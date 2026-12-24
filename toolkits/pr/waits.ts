@@ -247,14 +247,6 @@ const GATE_WAIT: {
         )
       : wait("tend", "plain", "checking conflicts", why, null),
   unstacked: (_facts, why) => wait("tend", "plain", "stacked", why, null),
-  notAdr: (_facts, why) =>
-    wait(
-      "person",
-      "waits",
-      "ADR: the person's",
-      why,
-      "The person merges it, or picks Merge it on its build-and-land ask and Tend merges it.",
-    ),
   notHeld: (_facts, why) =>
     wait(
       "reviewer",

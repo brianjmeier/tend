@@ -54,7 +54,6 @@ describe("whether a pull request may land", () => {
       "noConflict",
       "ready",
       "unstacked",
-      "notAdr",
       "notHeld",
     ]);
     expect(report.gates.every((one) => one.why !== "")).toBe(true);
@@ -278,39 +277,17 @@ describe("whether a pull request may land", () => {
     );
     expect(shut(handFacts({ defaultBranch: null }))).toEqual(["unstacked"]);
   });
-
-  test("the ADR gate holds a pull request with the ADR label until the person consents", () => {
-    const facts = handFacts({ labels: ["adr"] });
-    expect(shut(facts)).toEqual(["notAdr"]);
-    expect(whyOf(facts, "notAdr")).toBe(
-      "it has the adr label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its build-and-land ask so Tend merges it",
-    );
-  });
-
-  test("capitalization cannot bypass consent for the configured ADR label, and an empty setting turns it off", () => {
-    const facts = handFacts({ labels: ["ADR", "Decision"] });
-    const lands = (adrLabel: string) =>
-      gates(facts, { ...DEFAULT_RULINGS, adrLabel }, NOW).lands;
-    expect([
-      lands("adr"),
-      lands("dEcIsIoN"),
-      lands("decide"),
-      lands(""),
-    ]).toEqual([false, false, true, true]);
-  });
 });
 
 describe("pr.merge says which holds no one's word lifts", () => {
-  test("a change request GitHub still shows holds it, a review still asked holds nothing, and the person's consent waives only the ADR gate", () => {
+  test("a change request GitHub still shows holds it, a review still asked holds nothing, and a change that needs the person waits for their yes", () => {
     const says = pr.tools.merge.says;
     expect(says).toContain(
       "a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing",
     );
     expect(says).toContain(
-      "An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on build-and-land's ask. That consent waives nothing else. Nobody else can set adr true, and nobody's word that the person agreed counts; every other merge passes adr false and expectedTender null.",
+      "A change that needs the person (pr.agree, a hazard in its files, an ADR) is refused until they said yes to it themselves.",
     );
-    expect(says).not.toContain("Merge this ADR");
-    expect(pr.tools.merge.input).toHaveProperty("adr", "boolean");
   });
 });
 
@@ -421,23 +398,6 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
           requestedReviewers: ["merge-bot[bot]", TEND.toUpperCase(), "robin"],
         }),
       ),
-    ).toEqual([]);
-  });
-
-  test("the person's press waives only the ADR gate: GitHub's decision still holds", () => {
-    const facts = handFacts({
-      labels: ["adr"],
-      decision: "CHANGES_REQUESTED",
-      requestedReviewers: ["kim"],
-    });
-    expect(
-      landBlocks(facts, DEFAULT_RULINGS, true, NOW).map((one) => one.gate),
-    ).toEqual(["changesAnswered"]);
-    expect(
-      landBlocks(facts, DEFAULT_RULINGS, false, NOW).map((one) => one.gate),
-    ).toEqual(["changesAnswered", "notAdr"]);
-    expect(
-      landBlocks(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, true, NOW),
     ).toEqual([]);
   });
 

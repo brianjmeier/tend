@@ -29,8 +29,6 @@ import {
   answeredWords,
   NOTHING_DONE,
   owedOf,
-  adrMergesWords,
-  ADR_WORDS,
   CHANGES_WORDS,
   STACKED_WORDS,
   STILL_DRAFT_WORDS,
@@ -88,7 +86,6 @@ const book = (
 
 const OPEN: Stops = {
   stacked: false,
-  adr: false,
   changes: false,
   yes: [],
   draftBlocks: [],
@@ -699,21 +696,21 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     ]).toEqual([["ready"], [CHANGES_WORDS], true]);
   });
 
-  test("an ADR it made a draft stays one while its auto-merge is on, since GitHub could merge it without the person", () => {
+  test("a change that waits for a yes and that it made a draft stays one while its auto-merge is on, since GitHub could merge it without the person", () => {
     const ended = book([set("#4", "person")], { drafted: true });
     const owes = owed(
       ended,
       allMet(ended),
       shown({ draft: true, autoMerge: true }),
-      { ...OPEN, adr: true },
+      { ...OPEN, yes: ["your yes: an ADR"] },
     );
     expect([owes.writes, owes.waits]).toEqual([
-      [],
-      [adrMergesWords("its auto-merge is still on")],
+      ["autoMergeOff"],
+      ["your yes: an ADR"],
     ]);
   });
 
-  test("an ADR it made a draft is readied, and its auto-merge stays off for the person", () => {
+  test("a change that waits for a yes and that it made a draft is readied, and its auto-merge stays off for the person", () => {
     const ended = book([set("#4", "person")], {
       drafted: true,
       requeue: true,
@@ -721,9 +718,12 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     });
     const owes = owed(ended, allMet(ended), shown({ draft: true }), {
       ...OPEN,
-      adr: true,
+      yes: ["your yes: an ADR"],
     });
-    expect([owes.writes, owes.waits]).toEqual([["ready"], [ADR_WORDS]]);
+    expect([owes.writes, owes.waits]).toEqual([
+      ["ready"],
+      ["your yes: an ADR"],
+    ]);
   });
 
   test("a queued pull request that is blocked is taken out of the merge queue before anything else, and kept to go back in once nothing blocks it", () => {

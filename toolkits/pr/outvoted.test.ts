@@ -251,8 +251,6 @@ describe("the watch look dismisses a change request later approvals outvote, the
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([
       merged.kind,
@@ -1248,8 +1246,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     const refused = [
       tender.kind,
@@ -1261,8 +1257,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([refused, person.kind, writesSent(g).map((one) => one.url)]).toEqual(
       [
@@ -1410,8 +1404,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "queue",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([
       hows,

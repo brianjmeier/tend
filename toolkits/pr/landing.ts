@@ -29,13 +29,7 @@ import {
 } from "../github/facts";
 import { commented, NAME, ownWords } from "../garden/voice";
 import { withDismissals } from "./dismissals";
-import {
-  actingOf,
-  adrConsent,
-  byWatch,
-  handOfActing,
-  UNDRAWN_WORDS,
-} from "./acting";
+import { actingOf, byWatch, handOfActing, UNDRAWN_WORDS } from "./acting";
 import {
   blockedRefusal,
   keepsDraft,
@@ -76,7 +70,7 @@ import {
   type Rewritten,
 } from "./depends";
 import { keptChecked, stillChecking } from "./far";
-import { changesStand, draftBlocks, isAdr, landBlocks } from "./gates";
+import { changesStand, draftBlocks, landBlocks } from "./gates";
 import {
   answeredWords,
   owedOf,
@@ -869,7 +863,6 @@ export const planned = (
     shownOf(facts),
     {
       stacked: blocks.some((one) => one.gate === "unstacked"),
-      adr: isAdr(facts, rulings),
       changes: changesStand(facts, rulings),
       yes: own.filter((one) => one.holds === "merge").map((one) => one.line),
       draftBlocks: [
@@ -1855,12 +1848,9 @@ export const merge = async (
   ref: PrRef,
   how: MergeWay,
   head: string,
-  adr: boolean,
-  expectedTender: Json,
 ): Promise<Wrote> => {
   if (byWatch(tend)) return watchMerge(tend, ref, how, head);
-  const consent = adrConsent(tend, adr, expectedTender);
-  const who = await actRefusal(tend, ref, "merges", consent);
+  const who = await actRefusal(tend, ref, "merges");
   if (who !== null) return who;
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused") return invalid(ruled.refusal.why);
@@ -1879,12 +1869,9 @@ export const merge = async (
     const gated = blocksRefusal(
       ref,
       "land yet",
-      landBlocks(
-        facts,
-        now.rulings,
-        consent !== null || person,
-        tend.world.clock.now(),
-      ).map((one) => one.why),
+      landBlocks(facts, now.rulings, person, tend.world.clock.now()).map(
+        (one) => one.why,
+      ),
     );
     const held = blockedRefusal(
       ref.number,
@@ -1899,7 +1886,7 @@ export const merge = async (
       own.map((one) => one.line),
     );
     return (
-      actorRefusal(tend, ref, local.record.tending, "merges", consent) ??
+      actorRefusal(tend, ref, local.record.tending, "merges") ??
       (waits === null ? null : denied(waits)) ??
       (gated === null ? null : denied(gated)) ??
       (held === null ? null : denied(held)) ??
@@ -1944,7 +1931,7 @@ export const close = async (
       namesOf(tend),
     );
     return (
-      actorRefusal(tend, ref, local.record.tending, "closes", null) ??
+      actorRefusal(tend, ref, local.record.tending, "closes") ??
       (held === null ? null : denied(held)) ??
       unedited(local)
     );
@@ -2027,7 +2014,6 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
             ref.number,
             itself,
             open.length > 0,
-            !thePerson(tend) && isAdr(facts, now.rulings),
             !thePerson(tend) && changesStand(facts, now.rulings),
             own.some((one) => one.holds === "merge"),
           )
@@ -2049,15 +2035,12 @@ const mergesTooSoon = (
   number: number,
   itself: string,
   awaitsReview: boolean,
-  awaitsPerson: boolean,
   awaitsAnswer: boolean,
   awaitsYes: boolean,
 ): string | null => {
   const stays = `#${number} stays a draft: ${itself}, so GitHub could merge it`;
   if (awaitsReview)
     return `${stays} before the review it waits for: it is marked ready once that is over or the review is in`;
-  if (awaitsPerson)
-    return `${stays} without the person, whose word an ADR needs: they end that on GitHub or mark it ready`;
   if (awaitsYes)
     return `${stays} before the person says yes to it: they say it on their card, or end that on GitHub`;
   return awaitsAnswer

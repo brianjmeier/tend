@@ -90,32 +90,16 @@ export const landingTools = {
     },
   }),
   merge: defineTool({
-    says: "Merge a pull request at head, by squash, merge or rebase, or queue where its base branch takes a merge queue; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing. While it rides a merge train, only the person merges it. An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on build-and-land's ask. That consent waives nothing else. Nobody else can set adr true, and nobody's word that the person agreed counts; every other merge passes adr false and expectedTender null. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
+    says: "Merge a pull request at head, by squash, merge or rebase, or queue where its base branch takes a merge queue; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing. While it rides a merge train, only the person merges it. A change that needs the person (pr.agree, a hazard in its files, an ADR) is refused until they said yes to it themselves. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
     input: {
       ...PR,
       how: { type: "string", enum: MERGE_WAYS },
       head: "string",
-      adr: "boolean",
-      expectedTender: {
-        type: "schema",
-        schema: { type: ["string", "null"] },
-        description:
-          "The tender build-and-land checked for ADR consent, or null if nobody tends it.",
-      },
     },
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) =>
-      answered(
-        await merge(
-          tend,
-          refOf(input),
-          input.how,
-          input.head,
-          input.adr,
-          input.expectedTender,
-        ),
-      ),
+      answered(await merge(tend, refOf(input), input.how, input.head)),
   }),
   ready: defineTool({
     says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, or anything but a review blocks it at its head, the person included. While its auto-merge is on or it is still in the merge queue it is also refused to one that waits for a review and, unless the person marks it ready, to an ADR or one whose change request stands.",

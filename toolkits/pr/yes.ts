@@ -1,5 +1,6 @@
 import {
   done,
+  refused,
   stampOf,
   titled,
   type Answer,
@@ -11,6 +12,7 @@ import {
 import type { PrFacts } from "../github/facts";
 import { actingOf } from "./acting";
 import { changeAgreement } from "./agreeing";
+import { openAt } from "./blocks";
 import {
   agreementHolds,
   agreementKey,
@@ -24,6 +26,7 @@ import {
 } from "./agreement";
 import { fresh, type PrRef, type Refused } from "./reads";
 import { readRecord, type PrRecord } from "./record";
+import { isAdr } from "./gates";
 import { hazardsOf, spot, spottedKey } from "./hazards";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, named, wrote, type Wrote } from "./send";
@@ -50,10 +53,28 @@ export const changeOf = (ref: PrRef, facts: PrFacts) => ({
   headRef: facts.headRef,
 });
 
+// What an ADR decides is all of it, so a yes is to the head the person read.
+const adrAt = (head: string): Asking => ({
+  covers: `adr:${head}`,
+  what: "it is an ADR, a decision that is yours",
+  look: "the decision it records",
+});
+
 const EVERY_CHANGE: Asking = {
   covers: "every-change",
   what: "you asked that nothing lands without you",
   look: "the pull request",
+};
+
+// What must land first. While a review is waited for, too, the change stays open for it.
+const turnOf = (record: PrRecord, facts: PrFacts): readonly string[] => {
+  const open = openAt(record.blocked, facts.head).map((set) => set.block);
+  return open.some((block) => block.kind === "review")
+    ? []
+    : open.flatMap((block) => {
+        if (block.kind === "pr") return [`#${block.pr}`];
+        return block.kind === "ticket" ? [block.ticket] : [];
+      });
 };
 
 /** Everything a change is judged on, from what is kept now: the one way any caller gets a Judging. */
@@ -80,10 +101,11 @@ export const judgingOf = (
     facts,
     rulings,
     now,
-    turn: [],
+    turn: turnOf(record, facts),
     needs: [
       ...namedNeeds(agreement),
       ...(hazards.kind === "asks" ? hazards.asks : []),
+      ...(isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
       ...(everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
     ],
     carried: record.carried.map((one) => one.proof),
@@ -213,6 +235,28 @@ export const askYes = async (
     wait: { kind: "blocks" },
     answerBy: stampOf(tend.world.clock.now() + DAY_MS),
   });
+};
+
+export const askYesOn = async (tend: Tend, ref: PrRef): Promise<Answer> => {
+  const ruled = rulingsOf(tend);
+  if (ruled.kind === "refused")
+    return { kind: "refused", refusal: ruled.refusal };
+  const [record, found] = await Promise.all([
+    readRecord(tend, ref),
+    fresh(tend, ref, "all"),
+  ]);
+  if (record.kind === "refused") return refused(record.refusing, record.why);
+  if (found.kind !== "found") return refused(found.refusing, found.why);
+  const judging = await judgingNow(
+    tend,
+    ref,
+    record.record,
+    found.facts,
+    ruled.rulings,
+  );
+  return "kind" in judging
+    ? refused(judging.refusing, judging.why)
+    : askYes(tend, ref, judging);
 };
 
 export type Said = PrRef & {

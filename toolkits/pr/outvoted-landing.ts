@@ -378,8 +378,6 @@ const steps = async (
         ...refOf(tended),
         how: step.how,
         head: step.head,
-        adr: false,
-        expectedTender: null,
       });
       const { read, step: kept } = await judgedCall(
         tend,

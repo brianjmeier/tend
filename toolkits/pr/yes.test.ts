@@ -56,6 +56,7 @@ type Shows = {
   readonly autoMerge?: boolean;
   readonly requested?: readonly string[];
   readonly files?: readonly string[];
+  readonly labels?: readonly string[];
 };
 
 const MIGRATION = "db/migrations/7-shelves.sql";
@@ -88,6 +89,9 @@ const planted = async (
             headRefOid: at.head,
             headRefName: me,
             isDraft: now.draft ?? false,
+            labels: {
+              nodes: (now.labels ?? []).map((name) => ({ name })),
+            },
             files: filesOf(now.files ?? ["src/shelf.ts"]),
             ...(now.autoMerge === true
               ? { autoMergeRequest: { mergeMethod: "SQUASH" } }
@@ -179,8 +183,6 @@ const planted = async (
       ...ONE,
       how: "squash",
       head: at.head,
-      adr: false,
-      expectedTender: null,
     });
   };
   const pushes = (): void => {
@@ -403,6 +405,22 @@ test("a merged change leaves no agreement: the next one on its branch names its 
     evidence: "12 pass",
   });
   expect([kindOf(merged), kindOf(proved)]).toEqual(["done", "invalid"]);
+});
+
+test("an ADR asks for the yes at each head, whatever case its label is in, and an empty label asks for none", async () => {
+  const adr: Shows = { labels: ["ADR"] };
+  const { look, cards, says, pushes, proves } = await planted([]);
+  await look(adr);
+  await says(YES);
+  await look(adr);
+  const answered = cards().length;
+  pushes();
+  await proves();
+  await look(adr);
+  const moved = cards().length;
+  const off = await planted([], { "pr.adrLabel": "" });
+  await off.look(adr);
+  expect([answered, moved, off.cards().length]).toEqual([0, 1, 0]);
 });
 
 describe("nothing without me", () => {

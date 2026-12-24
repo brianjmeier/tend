@@ -10,7 +10,7 @@ import {
   safeCodec,
 } from "../agreeing";
 import { REVIEW_KINDS } from "../agreement";
-import { sayNotYet, sayYes } from "../yes";
+import { askYesOn, sayNotYet, sayYes } from "../yes";
 import { answered, PR } from "./answers";
 
 const SAID = {
@@ -82,6 +82,13 @@ export const agreementTools = {
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await sayNotYet(tend, input)),
+  }),
+  askYes: defineTool({
+    says: "Raises the one card that asks the person's yes to a change that needs it, once it is ready, and closes it once nothing is asked.",
+    input: PR,
+    onlyReads: false,
+    calledBy: "toolkit:build-and-land",
+    call: (tend, input) => askYesOn(tend, input),
   }),
   agreed: defineTool({
     says: "What a change's agreement says at a head: whether its proof is named, which proofs that head still owes, the agreement in words, whether the garden's own Reviewer was asked, and whether it was asked on the terms as they stand now.",

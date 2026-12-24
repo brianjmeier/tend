@@ -18,7 +18,7 @@ import {
 import { client, delayedRead } from "../../github/client";
 import { pullHead } from "../../github/pulls";
 import type { PrFacts } from "../../github/facts";
-import { agreementHolds, type Hold } from "../agreement";
+import { agreementHolds, holdsOf, type Hold, type Judging } from "../agreement";
 import { judgingNow } from "../yes";
 import { gates, landingOf, type Landing } from "../gates";
 import { opinions } from "../hands";
@@ -60,6 +60,7 @@ const judged = async (
     record: PrRecord,
     waits: readonly Wait[],
     own: readonly Hold[],
+    judging: Judging,
   ) => Answer,
   history: "all" | "open",
 ): Promise<Answer> => {
@@ -98,7 +99,13 @@ const judged = async (
       await waitsNow(tend, ref, found.facts, kept.record, read.rulings),
     ),
     agreementHolds(judging),
+    judging,
   );
+};
+
+const standing = (judging: Judging): Json => {
+  const [first] = holdsOf(judging);
+  return first === undefined ? null : { who: first.who, line: first.line };
 };
 
 // pr.diff names the files; a view repeats none of them.
@@ -396,7 +403,7 @@ export const readTools = {
       ),
   }),
   gates: defineTool({
-    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, byThePerson, true when only the person's own act ends it, and keepsDraft, false when it stays open while it waits. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
+    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; stand, who has it now and what it waits for, or null once it may merge; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, byThePerson, true when only the person's own act ends it, and keepsDraft, false when it stays open while it waits. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
     input: PR,
     onlyReads: true,
     calledBy: "anyone",
@@ -404,7 +411,7 @@ export const readTools = {
       judged(
         tend,
         input,
-        (found, rulings, record, _waits, own) => {
+        (found, rulings, record, _waits, own, judging) => {
           const closed = notOpen(
             refOf(input),
             found.facts.state,
@@ -417,6 +424,7 @@ export const readTools = {
             head: found.facts.head,
             lands: report.lands && own.length === 0,
             holds: own,
+            stand: standing(judging),
             gates: report.gates,
             reviewers: report.reviewers,
             blocked: blockedNow(tend, record, found.facts.head),

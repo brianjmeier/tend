@@ -166,7 +166,9 @@ const run = (row: Row) => {
       [],
       DEFAULT_RULINGS,
       (hand) => hand,
-      [],
+      row.label === "ADR"
+        ? [{ who: "person", line: "your yes: an ADR", holds: "merge" }]
+        : [],
     );
     const accepted: Write[] = [];
     const answeredNo: AnsweredNo[] = [];

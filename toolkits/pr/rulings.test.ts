@@ -90,7 +90,6 @@ describe("the rulings, as a set", () => {
       followUpsOnceApproved: changedBy({ followUpsOnceApproved: false }),
       landNeedsApproval: changedBy({ landNeedsApproval: false }),
       stackedStayDrafts: changedBy({ stackedStayDrafts: false }),
-      adrLabel: changedBy({ adrLabel: "" }),
       readFirst: changedBy({ readFirst: true }),
     }).toEqual({
       followUpsOnceApproved: [
@@ -102,20 +101,11 @@ describe("the rulings, as a set", () => {
         "unapproved with feedback: approved",
       ],
       stackedStayDrafts: ["stacked: unstacked"],
-      adrLabel: ["adr: notAdr"],
       readFirst: [
         "unapproved with feedback: owes",
         "unapproved with feedback: unread",
       ],
     });
-  });
-
-  test("another ADR label moves the ADR gate to that label", () => {
-    const relabelled = { ...DEFAULT_RULINGS, adrLabel: "decision" };
-    expect([
-      gates(handFacts({ labels: ["adr"] }), relabelled, NOW).lands,
-      gates(handFacts({ labels: ["decision"] }), relabelled, NOW).lands,
-    ]).toEqual([true, false]);
   });
 
   test("every ruling the person can set is a declared setting with a label, its default and a control that can write it", () => {

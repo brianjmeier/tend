@@ -163,8 +163,6 @@ describe("a pull request keeps its status in words after leaving the active pipe
           ...ONE,
           head: head(1, 1),
           how: "squash",
-          adr: false,
-          expectedTender: null,
         })
       ).kind,
     ).toBe("done");

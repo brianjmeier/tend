@@ -126,123 +126,6 @@ export const landsByYouTrouble = (
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
 });
 
-const contextOf = (
-  pull: TitledPull,
-  head: string,
-  approvedAt: string,
-  reasons: readonly string[],
-): string => {
-  if (head !== approvedAt)
-    return `${byLink(pull)} moved to ${shortOf(head)} after it was approved at ${shortOf(approvedAt)}, and its Builder ended, so nobody reviews or merges it. Review it and merge it yourself, or leave it.`;
-  if (reasons.length === 0)
-    return `${byLink(pull)} passed review in Build and land at ${shortOf(head)} and nothing holds it, but its Builder ended, so Tend merges it only on your word.`;
-  return [
-    `${byLink(pull)} passed review in Build and land at ${shortOf(head)}, but its Builder ended, so Tend does not merge it. Only you can clear what holds it:`,
-    ...reasons.map((one) => `- ${one}`),
-    `Clear them and merge it yourself, or leave it.`,
-  ].join("\n");
-};
-
-export const builderEndedKey = (number: number, head: string): string =>
-  `builder-ended-${number}-${head}`;
-
-const LEAVE_IT = {
-  label: "Leave it",
-  consequence:
-    "It stays open and unmerged, and Tend asks nothing more about it at this head.",
-  lean: false,
-  whole: null,
-  call: null,
-};
-
-export const builderEndedTrouble = (
-  pull: TitledPull,
-  head: string,
-  approvedAt: string,
-  reasons: readonly string[],
-  now: number,
-): Trouble => ({
-  key: builderEndedKey(pull.number, head),
-  holdsUp: `${byNumber(pull)}, which nobody carries now`,
-  context: contextOf(pull, head, approvedAt, reasons),
-  questions: [
-    {
-      question: `What becomes of ${byNumber(pull)}?`,
-      options:
-        head === approvedAt && reasons.length === 0
-          ? [
-              {
-                label: "Merge it",
-                consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there, and the board reads it landed once GitHub has merged it.`,
-                lean: true,
-                whole: null,
-                call: {
-                  tool: "build-and-land.merge",
-                  input: { number: pull.number, head },
-                },
-              },
-              LEAVE_IT,
-            ]
-          : [{ ...LEAVE_IT, lean: true }],
-      several: false,
-    },
-  ],
-  wait: { kind: "blocks" },
-  answerBy: stampOf(now + ANSWER_WITHIN_MS),
-});
-
-export const adrAskKey = (
-  owner: string,
-  repo: string,
-  number: number,
-  head: string,
-): string => `adr-merge-${owner}/${repo}#${number}-${head}`;
-
-export const adrMergesItself = (why: string): string =>
-  `it is a draft ADR and ${why}, so marking it ready could merge it: end that on GitHub, or mark it ready yourself`;
-
-export const ADR_READY_WHY =
-  "it is ready now, so the ask that stands is whether Tend merges it";
-
-export const ADR_HELD_WHY =
-  "something holds it now, so Tend merges nothing and asks again once nothing does";
-
-export const adrMergeTrouble = (
-  pull: TitledPull,
-  head: string,
-  now: number,
-): Trouble => ({
-  key: adrAskKey(pull.owner, pull.repo, pull.number, head),
-  holdsUp: `${byNumber(pull)}, an ADR that merges only on your word`,
-  context: `${byLink(pull)} is an ADR. It passed review in Build and land at ${shortOf(head)}, and nothing else holds it: it is approved, ready, green, mergeable and unblocked. Tend merges an ADR only if you say so here.`,
-  questions: [
-    {
-      question: `Should Tend merge the ADR ${byNumber(pull)}?`,
-      options: [
-        {
-          label: "Merge it",
-          consequence: `Tend merges it at ${shortOf(head)} by squash, or joins the merge queue there. If it moved or anything holds it by then, nothing merges.`,
-          lean: false,
-          whole: null,
-          call: {
-            tool: "build-and-land.mergeAdr",
-            input: {
-              owner: pull.owner,
-              repo: pull.repo,
-              number: pull.number,
-              head,
-            },
-          },
-        },
-        LEAVE_IT,
-      ],
-      several: false,
-    },
-  ],
-  wait: { kind: "blocks" },
-  answerBy: stampOf(now + ANSWER_WITHIN_MS),
-});
-
 export const MOVED_SINCE_ASKED =
   "the work moved since the person was asked, so nothing was done";
 
@@ -255,18 +138,7 @@ export const NO_REVIEW_WAITS_WHY =
 export const PICKED_BY_THE_PERSON =
   "this runs on the person's word, picked on Build and land's ask or called by them, never routed by a Tendy";
 
-export const STILL_DRAFT = "it is still a draft: mark it ready for review";
-
-export const HEAD_MOVED_WHY =
-  "its head moved, so the ask about it that stands now is at its new head";
-
 export const MOVED_LINE = "moved after review, nobody carries it";
-
-export const tendedNowWhy = (name: string): string =>
-  `${name} tends it now, so it is not yours alone`;
-
-export const HANDED_BACK_WHY =
-  "its Builder ended, so Tend does not merge it: the ask about it that stands now names what holds it";
 
 export const BACK_TO_DRAFT =
   "it went back to draft after Tend readied it at this head: mark it ready yourself once it may land";
@@ -280,6 +152,12 @@ export const notMergedLetter = (
 
 export const githubNoReason = (why: string): string =>
   `GitHub did not merge it: ${why}`;
+
+export const ASKED_ON_THE_CHANGE =
+  "Tend asks for your yes on the pull request's own card now, only where it needs one, so nothing is asked here";
+
+export const unreviewedLetter = (url: string, head: string): string =>
+  `${url} moved to ${shortOf(head)} after its review, and nobody works on it, so that head is neither reviewed nor merged. Start a Fixer that takes it, and put it in with build-and-land.take.`;
 
 export const DEQUEUED = "it left the merge queue at this head";
 
@@ -396,12 +274,6 @@ export const TAKE_SAYS =
 export const REVIEW_AGAIN_SAYS =
   "Runs when the person picks Hand it in again on the ask a Reviewer gone raised: a new Reviewer under your garden reads the work tendy handed in at head, round round. The same again answers the same Reviewer, and work that moved since is refused. It runs on the person's word only, never yours.";
 
-export const MERGE_SAYS =
-  "Runs when the person picks Merge it on the ask a Builder that ended raised: the approved pull request number of your garden is merged by squash at head through pr.merge, once nothing holds it. Merged already it answers so, and one that moved since, or that someone tends now, is refused. It runs on the person's word only, never yours.";
-
-export const MERGE_ADR_SAYS =
-  "Runs only when the person picks Merge it on the ask Build and land raised about an ADR: the ADR owner/repo#number of your garden, approved in Build and land at head, is merged by squash at that head, or joins its merge queue, through pr.merge with the person's consent. Refused unless that ask stands at that head, it is still an ADR, nothing else holds it, it is on no train and its tender is the one Build and land holds or nobody. Neither you nor any other ask can call it, and nobody's word that the person agreed counts.";
-
 export const FLOW_NAME = "Who builds what";
 
 export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where it stands`;
@@ -458,7 +330,6 @@ export type HeldOn = {
   readonly waiting: readonly string[];
   readonly unknown: boolean;
   readonly unapproved: boolean;
-  readonly adr: boolean;
 };
 
 const logins = (named: readonly string[]): string =>
@@ -470,7 +341,6 @@ export const githubHeldLine = (held: HeldOn): string => {
     ...(held.waiting.length > 0 ? [`waiting ${logins(held.waiting)}`] : []),
     ...(held.unknown ? ["review state unknown"] : []),
     ...(held.unapproved ? ["needs GitHub approval"] : []),
-    ...(held.adr ? ["ADR"] : []),
   ];
   const line = parts.length > 0 ? parts.join(" · ") : "held on GitHub";
   return `${line.charAt(0).toUpperCase()}${line.slice(1)}`;

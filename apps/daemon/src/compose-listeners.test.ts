@@ -5329,7 +5329,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     ]);
   });
 
-  test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is not merged by the head's look; the person's Merge it on the ask it raised merges it by squash at that head once", async () => {
+  test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is merged by squash at that head once, with nobody asked", async () => {
     const daemon = await heading("yolo");
     const { builder, commit } = await wholeRun(daemon, act);
     await rpc(daemon, "tendies.end", daemon.app, {
@@ -5337,37 +5337,20 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       why: "done with it",
     });
     approvedAt(daemon, builder, commit, "main", false);
-    const merging = (seen: Awaited<ReturnType<typeof firstData>>) =>
-      seen.data.asks.find((one) =>
-        questionsOf(one).some((question) =>
-          question.options.some((option) => option.label === "Merge it"),
-        ),
-      );
-    const ask = merging(
-      await stepped(
-        daemon.clock,
-        () => firstData(daemon),
-        (seen) => merging(seen) !== undefined,
-        (4 * LOOP_LOOK_MS) / STEP_MS,
-      ),
-    )!;
-    const before = daemon.github.merged.length;
-    const answered = await rpc(daemon, "asks.answer", daemon.app, {
-      ask: ask.id,
-      version: ask.version,
-      replies: [{ kind: "picked", labels: ["Merge it"], words: "" }],
-    });
-    await restingThrough(
+    await stepped(
       daemon.clock,
-      2 * LOOP_LOOK_MS,
       async () => daemon.github.merged.length,
+      (sent) => sent > 0,
+      (4 * LOOP_LOOK_MS) / STEP_MS,
+    );
+    const asks = (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
+      (one) => one.askedBy !== "proposal",
     );
     await daemon.stop();
-    expect([before, answered.status, daemon.github.merged]).toEqual([
-      0,
-      200,
+    expect([daemon.github.merged, asks]).toEqual([
       [{ merge_method: "squash", sha: commit }],
-    ]);
+      [],
+    ] as never);
   });
 
   test("an approved Builder's stacked draft stays a draft: approved at its head and green, it is neither marked ready nor merged, its Fixer is told nothing of it, and the looks after a restart of the daemon do the same", async () => {

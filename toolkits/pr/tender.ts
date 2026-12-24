@@ -3,7 +3,6 @@ import {
   callerOf,
   getTendy,
   parseBranch,
-  standsIn,
   tendyAbove,
   type Answer,
   type Json,
@@ -14,7 +13,7 @@ import {
   type WorktreeLeaving,
 } from "tend";
 
-import { actingOf, UNDRAWN_WORDS, type AdrConsent } from "./acting";
+import { actingOf, byBuildAndLand, UNDRAWN_WORDS } from "./acting";
 
 import {
   byHeadWords,
@@ -688,32 +687,17 @@ const keptTending = async (tend: Tend, ref: PrRef): Promise<Tending | null> => {
   return kept.kind === "kept" ? kept.record.tending : null;
 };
 
-const tendsInGarden = (
-  tend: Tend,
-  tender: TendyId,
-  garden: TendyId,
-): boolean => {
-  const entry = getTendy(tend.roster(), tender);
-  return entry !== null && standsIn(entry) === garden;
-};
-
 export const actorRefusal = (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
   act: string,
-  consent: AdrConsent | null,
 ): Refused | null => {
   const acting = actingOf(tend);
   if (acting.kind === "person") return null;
   if (acting.kind === "undrawn") return denied(UNDRAWN_WORDS);
   const me = acting.kind === "tendy" ? acting.tendy : null;
   const tender = tenderOf(tend, tending);
-  const garden = tending?.garden ?? null;
-  if (consent !== null && tender !== consent.expectedTender)
-    return denied(
-      `The tender of ${named(ref)} changed during the merge check. Nothing was merged.`,
-    );
   if (me !== null && tender === me) return null;
   if (
     me !== null &&
@@ -722,20 +706,11 @@ export const actorRefusal = (
     getTendy(tend.roster(), tender)?.parent === me
   )
     return null;
+  const inMyGarden = me !== null && tending?.garden === me;
   if (
-    consent !== null &&
-    me !== null &&
-    tender !== null &&
-    tend.madeBy.kind === "offered" &&
-    garden === me &&
-    tendsInGarden(tend, tender, me)
-  )
-    return null;
-  if (
-    me !== null &&
     tender === null &&
-    tend.madeBy.kind === "offered" &&
-    garden === me
+    inMyGarden &&
+    (byBuildAndLand(tend) || tend.madeBy.kind === "offered")
   )
     return null;
   if (tender === null)
@@ -752,11 +727,10 @@ export const actRefusal = async (
   tend: Tend,
   ref: PrRef,
   act: string,
-  consent: AdrConsent | null,
 ): Promise<Refused | null> =>
   actingOf(tend).kind === "person"
     ? null
-    : actorRefusal(tend, ref, await keptTending(tend, ref), act, consent);
+    : actorRefusal(tend, ref, await keptTending(tend, ref), act);
 
 const standsOffAnyTake = async (
   tend: Tend,

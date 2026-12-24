@@ -866,8 +866,6 @@ describe("a pull request waits for one person's review", () => {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     shows(g, asked("kim"), approved, DRAFT);
     const kept = doneOf(await keepAs(fixer));
@@ -1213,8 +1211,6 @@ describe("a check blocks a pull request until it passes (39699bf6d, 2d029d9d8)",
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     shows(g, DRAFT);
     const readied = await call(g.press(g.home), "pr.ready", ONE);
@@ -1278,8 +1274,6 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
       ...ONE,
       how: "squash",
       head: head(1, 2),
-      adr: false,
-      expectedTender: null,
     });
     shows(g, pushed, DRAFT);
     const readied = await call(person, "pr.ready", ONE);
@@ -1304,8 +1298,6 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
           ...ONE,
           how: "squash",
           head: head(1, 1),
-          adr: false,
-          expectedTender: null,
         }),
       ),
     ).toEqual({ merged: 1, head: head(1, 1), how: "squash" });
@@ -1325,8 +1317,6 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     expect([
       kindOf(merged),
@@ -1357,16 +1347,12 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     shows(g, QUEUED, { headRefOid: head(1, 2) });
     const queued = await call(fixer, "pr.merge", {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     expect([
       kindOf(direct),
@@ -1400,8 +1386,6 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
           ...ONE,
           how: "squash",
           head: head(1, 1),
-          adr: false,
-          expectedTender: null,
         }),
       ),
     ).toEqual({ queued: 1, head: head(1, 1), position: 3 });
@@ -1423,8 +1407,6 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
           ...ONE,
           how: "squash",
           head: head(1, 1),
-          adr: false,
-          expectedTender: null,
         }),
       ),
     ).toEqual({ queued: 1, head: head(1, 1), position: 2 });
@@ -1461,8 +1443,6 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
           ...ONE,
           how: "squash",
           head: head(1, 1),
-          adr: false,
-          expectedTender: null,
         }),
       ),
     ).toContain("Pull request is not mergeable");
@@ -1480,8 +1460,6 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
           ...ONE,
           how: "squash",
           head: head(1, 1),
-          adr: false,
-          expectedTender: null,
         }),
       ),
     ).toEqual({ merged: 1, head: head(1, 1), how: "squash" });
@@ -1533,16 +1511,12 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     shows(g);
     const byPerson = await call(person, "pr.merge", {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     shows(g, DRAFT);
     const readied = await call(fixer, "pr.ready", ONE);
@@ -1822,8 +1796,6 @@ describe("who merges a pull request (AFTER-126)", () => {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
       "denied",
@@ -1838,8 +1810,6 @@ describe("who merges a pull request (AFTER-126)", () => {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
       "denied",
@@ -1878,8 +1848,6 @@ describe("a listener of the Tendy that started a pull request's tender merges it
                 ...ONE,
                 how: "squash",
                 head: head(1, 1),
-                adr: false,
-                expectedTender: null,
               }),
             );
             return { kind: "settled" as const };
@@ -1940,15 +1908,11 @@ describe("a listener of the Tendy that started a pull request's tender merges it
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     const other = await call(g.wear("fixer"), "pr.merge", {
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     shows(g);
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }));
@@ -2115,8 +2079,6 @@ describe("a Tendy that no longer tends a pull request, or never tended it, neith
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     const closed = await call(tend, "pr.close", { ...ONE, comment: null });
     return [
@@ -2235,8 +2197,6 @@ describe("only a tending pr recorded decides a merge or a close, never a pull-re
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     const closed = await call(tend, "pr.close", { ...ONE, comment: null });
     return [
@@ -2867,8 +2827,6 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
                   ...ONE,
                   how: "squash",
                   head: head(1, 1),
-                  adr: false,
-                  expectedTender: null,
                 }
               : { ...ONE, comment: null },
           ),
@@ -2977,276 +2935,9 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
   });
 });
 
-describe("the person's Merge it pick on build-and-land's ask lets Tend merge an ADR through pr.merge, waiving nothing else", () => {
-  const MERGE_ADR = "Merge it";
+describe("an ADR lands on the person's yes, like any change that needs them", () => {
   const ADR: Pull = { labels: { nodes: [{ name: "adr" }] } };
-  const NOT_ADR =
-    "it has the adr label: an ADR lands only with the person's consent";
-  const offering = (id: string, bindTender = true) =>
-    defineToolkit({
-      id,
-      name: "Offering",
-      needs: "Needs nothing beside it.",
-      jobs: [],
-      settings: [],
-      secrets: [],
-      words: {},
-      tools: {
-        raise: {
-          says: "Raises an ask whose one option merges the pull request.",
-          input: { adr: "boolean" },
-          onlyReads: false,
-          calledBy: "anyone",
-          call: async (tend: Tend, input: { readonly adr: boolean }) =>
-            tend.trouble({
-              key: `adr-${String(input.adr)}`,
-              holdsUp: null,
-              context: "Merge it?",
-              questions: [
-                {
-                  question: "Merge it?",
-                  options: [
-                    {
-                      label: MERGE_ADR,
-                      consequence: "Tend merges it.",
-                      lean: true,
-                      whole: null,
-                      call: { tool: `${id}.act`, input: { adr: input.adr } },
-                    },
-                  ],
-                  several: false,
-                },
-              ],
-              wait: { kind: "nothing" },
-              answerBy: stampOf(tend.world.clock.now() + 60_000),
-            }),
-        },
-        act: {
-          says: "Calls pr.merge as its ask offered.",
-          input: { adr: "boolean" },
-          onlyReads: false,
-          calledBy: "anyone",
-          call: async (tend: Tend, input: { readonly adr: boolean }) => {
-            const tender =
-              input.adr && bindTender
-                ? (doneOf(await tend.call("pr.tender", ONE)).tender ?? null)
-                : null;
-            const consent = input.adr
-              ? { adr: true, ...(bindTender ? { expectedTender: tender } : {}) }
-              : { adr: false, expectedTender: null };
-            return tend.call("pr.merge", {
-              ...ONE,
-              how: "squash",
-              head: head(1, 1),
-              ...consent,
-            });
-          },
-        },
-      },
-      listens: [],
-      publishes: {},
-      base: false,
-      supervises: null,
-      skills: [],
-      components: {},
-      results: [],
-      ended: async () => {},
-    });
-  const plantedBy = (id: string): Garden => plantedOffering(offering(id));
-  const picked = async (
-    g: Garden,
-    by: Tend,
-    id: string,
-    adr: boolean,
-  ): Promise<readonly string[]> => {
-    const raised = await call(by, `${id}.raise`, { adr });
-    if (raised.kind === "refused") return ["raise refused", why(raised)];
-    const answered = await g.answer(g.record().asks.at(-1)!.id, MERGE_ADR);
-    return answered.kind === "refused"
-      ? [kindOf(answered), why(answered)]
-      : [answered.kind];
-  };
-  const merges = (g: Garden): readonly Json[] =>
-    allSent(g)
-      .filter((sent) => sent.method === "PUT")
-      .map((sent) => sent.body);
-  const nameIn = (g: Garden, tendy: TendyId): string =>
-    g.roster.roster().entries.find((one) => one.id === tendy)!.name;
-  const tenderWords = (name: string): string =>
-    `${name} tends o/r#1, and only its tender or the person's own press merges it: write to ${name} with messages.mail`;
-  const adrShown = (g: Garden, ...changes: readonly Pull[]): void => {
-    shows(g, ADR, ...changes);
-    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }));
-  };
-
-  test("picked on build-and-land's own option with adr, it merges the ADR its garden's live tender tends, at that head", async () => {
-    const g = plantedBy("build-and-land");
-    const lead = g.wear("lead");
-    await tookUnder(g, lead);
-    adrShown(g);
-    expect([await picked(g, lead, "build-and-land", true), merges(g)]).toEqual([
-      ["done"],
-      [{ merge_method: "squash", sha: head(1, 1) }],
-    ] as never);
-  });
-
-  test("picked after its tender ended, on a pull request still kept in that garden, it merges the ADR", async () => {
-    const g = plantedBy("build-and-land");
-    const lead = g.wear("lead");
-    await g.leave(await tookUnder(g, lead), { kind: "person" });
-    adrShown(g);
-    expect([await picked(g, lead, "build-and-land", true), merges(g)]).toEqual([
-      ["done"],
-      [{ merge_method: "squash", sha: head(1, 1) }],
-    ] as never);
-  });
-
-  test("the build-and-land offer must explicitly expect no tender when the Fixer ended: one that leaves expectedTender out is refused and merges nothing", async () => {
-    const g = plantedOffering(offering("build-and-land", false));
-    const lead = g.wear("lead");
-    await g.leave(await tookUnder(g, lead), { kind: "person" });
-    adrShown(g);
-    expect([
-      (await picked(g, lead, "build-and-land", true))[0],
-      merges(g),
-    ]).toEqual(["invalid", []] as never);
-  });
-
-  test("build-and-land's ordinary option, without adr, neither merges for its garden's tender nor lands an ADR", async () => {
-    const tended = plantedBy("build-and-land");
-    const lead = tended.wear("lead");
-    const fixer = await tookUnder(tended, lead);
-    adrShown(tended);
-    const kept = plantedBy("build-and-land");
-    const keeper = kept.wear("lead");
-    await kept.leave(await tookUnder(kept, keeper), { kind: "person" });
-    adrShown(kept);
-    const ordinary = await picked(tended, lead, "build-and-land", false);
-    const unconsented = await picked(kept, keeper, "build-and-land", false);
-    expect([
-      ordinary,
-      merges(tended),
-      unconsented[0],
-      unconsented[1]?.includes(NOT_ADR),
-      merges(kept),
-    ]).toEqual([
-      ["denied", tenderWords(nameIn(tended, fixer))],
-      [],
-      "denied",
-      true,
-      [],
-    ] as never);
-  });
-
-  test("adr from another toolkit's option, or from a Tendy itself, grants no merge and lifts no ADR gate", async () => {
-    const foreign = plantedBy("picker");
-    const lead = foreign.wear("lead");
-    const fixer = await tookUnder(foreign, lead);
-    adrShown(foreign);
-    const offered = await picked(foreign, lead, "picker", true);
-    const byTender = await call(foreign.tendOf(fixer), "pr.merge", {
-      ...ONE,
-      how: "squash",
-      head: head(1, 1),
-      adr: true,
-      expectedTender: null,
-    });
-    expect([
-      offered,
-      kindOf(byTender),
-      why(byTender).includes(NOT_ADR),
-      merges(foreign),
-    ]).toEqual([
-      ["denied", tenderWords(nameIn(foreign, fixer))],
-      "denied",
-      true,
-      [],
-    ] as never);
-  });
-
-  test("picked in one garden, it neither merges nor lands an ADR tended or kept in another", async () => {
-    const tended = plantedBy("build-and-land");
-    const fixer = await tookUnder(tended, tended.wear("lead"));
-    const mine = tended.wear("lead");
-    adrShown(tended);
-    const kept = plantedBy("build-and-land");
-    await kept.leave(await tookUnder(kept, kept.wear("lead")), {
-      kind: "person",
-    });
-    const theirs = kept.wear("lead");
-    adrShown(kept);
-    expect([
-      await picked(tended, mine, "build-and-land", true),
-      merges(tended),
-      await picked(kept, theirs, "build-and-land", true),
-      merges(kept),
-    ]).toEqual([
-      ["denied", tenderWords(nameIn(tended, fixer))],
-      [],
-      [
-        "denied",
-        "nobody tends o/r#1, and only its tender or the person's own press merges it: take it first with pr.take",
-      ],
-      [],
-    ] as never);
-  });
-
-  test("the person's pick lifts only the ADR gate: a change request GitHub shows, another head, red CI or a block still hold it, and a review asked of a person holds nothing", async () => {
-    const held = async (
-      shown: readonly Pull[],
-      before: (g: Garden, fixer: TendyId) => Promise<unknown> = async () =>
-        null,
-    ): Promise<readonly Json[]> => {
-      const g = plantedBy("build-and-land");
-      const lead = g.wear("lead");
-      const fixer = await tookUnder(g, lead);
-      adrShown(g, ...shown);
-      await before(g, fixer);
-      adrShown(g, ...shown);
-      const answer = await picked(g, lead, "build-and-land", true);
-      return [
-        answer[0] ?? null,
-        merges(g).length,
-        (answer[1] ?? "").includes(NOT_ADR),
-      ];
-    };
-    const moved: Pull = {
-      headRefOid: head(1, 2),
-      reviews: startOf([
-        {
-          id: "R1",
-          author: { __typename: "User", login: "ana" },
-          authorAssociation: "MEMBER",
-          state: "APPROVED",
-          body: "",
-          commit: { oid: head(1, 2) },
-        },
-      ]),
-    };
-    expect([
-      await held([{ reviewDecision: "CHANGES_REQUESTED" }]),
-      await held([
-        {
-          reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] },
-        },
-      ]),
-      await held([moved]),
-      await held([
-        {
-          commits: {
-            nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }],
-          },
-        },
-      ]),
-      await held([], (g, fixer) => blockAs(g.tendOf(fixer), "approvals: 9")),
-    ]).toEqual([
-      ["denied", 0, false],
-      ["done", 1, false],
-      ["invalid", 0, false],
-      ["denied", 0, false],
-      ["denied", 0, false],
-    ] as never);
-  });
+  const NOT_YET = "your yes: it is an ADR, a decision that is yours";
 
   test("a Tendy marks a draft ADR ready once CI is green, and its merge is still refused without the person", async () => {
     const { g } = planted();
@@ -3260,15 +2951,13 @@ describe("the person's Merge it pick on build-and-land's ask lets Tend merge an 
       ...ONE,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     expect([doneOf(readied), kindOf(merging), did(g)]).toEqual([
       { ready: 1, sent: true },
       "denied",
       ["ready"],
     ]);
-    expect(why(merging)).toContain(NOT_ADR);
+    expect(why(merging)).toContain(NOT_YET);
   });
 
   test("a Tendy does not mark a draft ADR ready while its auto-merge is on, since GitHub could merge it without the person; the person does", async () => {
@@ -3302,18 +2991,16 @@ describe("the person's Merge it pick on build-and-land's ask lets Tend merge an 
     expect(doneOf(await keepAs(fixer)).wrote).toEqual(["ready"]);
   });
 
-  test("the person's own press still lands an ADR, with or without adr", async () => {
-    const g = plantedBy("build-and-land");
-    await tookUnder(g, g.wear("lead"));
-    adrShown(g);
+  test("the person's own press still lands an ADR", async () => {
+    const { g } = planted();
+    shows(g, ADR);
+    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }));
     expect(
       doneOf(
         await call(g.press(g.home), "pr.merge", {
           ...ONE,
           how: "squash",
           head: head(1, 1),
-          adr: true,
-          expectedTender: null,
         }),
       ),
     ).toEqual({ merged: 1, head: head(1, 1), how: "squash" });
@@ -3375,8 +3062,6 @@ describe("authority when a merge read is in flight", () => {
             ...ONE,
             how: queue ? "queue" : "squash",
             head: head(1, 1),
-            adr: false,
-            expectedTender: null,
           });
           await Promise.race([
             arrived.promise,

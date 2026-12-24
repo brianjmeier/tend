@@ -356,7 +356,6 @@ const GATE_HOLDS: {
   changesAnswered: () => stays("reviewer", "changes asked on GitHub"),
   approved: (facts) => stays("reviewer", people(facts)),
   notHeld: () => stays("reviewer", "held by a reviewer"),
-  notAdr: () => stays("person", "your yes: an ADR"),
 };
 
 const gateHolds = ({ facts, rulings, now }: Judging): readonly Hold[] =>

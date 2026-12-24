@@ -138,8 +138,6 @@ describe("the held pull requests stand in a pipeline, by code", () => {
       number: 1,
       how: "squash",
       head: head(1, 1),
-      adr: false,
-      expectedTender: null,
     });
     await g.advance(60_000);
     expect([listed, merged.kind, g.published(`pr.${PIPELINE}`)]).toEqual([
@@ -230,26 +228,6 @@ describe("what the bar is", () => {
 
   test("every gate GitHub judges holds for the person's own merge, no merge rule is unmet, no named gate stands and the person does not hold it", () => {
     expect(atBar(facts, EMPTY)).toBe(true);
-  });
-
-  test("an ADR waits on nothing but the person's consent, their own merge or their pick of Merge it so Tend merges it", () => {
-    expect(
-      waitsOf(
-        handFacts({ labels: ["adr"] }),
-        EMPTY,
-        DEFAULT_RULINGS,
-        { bot: null, asked: ASKED_NONE, own: [] },
-        0,
-        null,
-        NAMES,
-      ).map((one) => [one.who, one.short, one.then]),
-    ).toEqual([
-      [
-        "person",
-        "ADR: the person's",
-        "The person merges it, or picks Merge it on its build-and-land ask and Tend merges it.",
-      ],
-    ]);
   });
 
   test("each alone keeps it below: CI not green, no approval at the head, a check, a preview, an action for the person, and not being open", () => {
@@ -346,9 +324,8 @@ describe("where a pull request stands", () => {
     ]);
   });
 
-  test("an ADR waits on the person even when a reviewer or the bot comes first in what it waits on", () => {
+  test("a change that needs the person is theirs even while a reviewer is asked, too", () => {
     const facts = handFacts({
-      labels: ["adr"],
       requestedReviewers: ["marco"],
       reviews: [],
     });
@@ -356,13 +333,17 @@ describe("where a pull request stands", () => {
       facts,
       EMPTY,
       DEFAULT_RULINGS,
-      { bot: null, asked: ASKED_NONE, own: [] },
+      {
+        bot: null,
+        asked: ASKED_NONE,
+        own: [{ who: "person", line: "your yes: an ADR", holds: "merge" }],
+      },
       0,
       null,
       NAMES,
     );
     const stand = standOf("t-fern", 0, facts, DEFAULT_RULINGS, waits);
-    expect([waits[0]?.short, stand?.yours]).toEqual(["marco requested", true]);
+    expect([waits[0]?.short, stand?.yours]).toEqual(["your yes: an ADR", true]);
   });
 });
 

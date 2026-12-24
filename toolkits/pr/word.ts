@@ -381,8 +381,6 @@ const offered = (
           ...ref,
           head: commit,
           how: "squash",
-          adr: false,
-          expectedTender: null,
         },
       },
     });
