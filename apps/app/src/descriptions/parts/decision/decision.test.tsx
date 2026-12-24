@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  waitFor,
   within,
 } from "@testing-library/react";
 
@@ -727,6 +728,29 @@ test("a secret is typed into a masked field beside its name, and where to sign i
       replies: [{ kind: "words", words: "sk-test-1234" }],
     },
   ]);
+});
+
+test("on a sign-in card the only link is the sign-in page; the asker's words are plain, and stay plain once it is answered", async () => {
+  const page = "https://accounts.example.test/o/oauth2/auth?client=made-up";
+  const signingIn = (ask: Call): Call => ({
+    ...ask,
+    context:
+      "Sign in to Example Cloud: the [sign-in page](https://elsewhere.example.test/sign-in) or https://elsewhere.example.test/also",
+    wants: {
+      ...answersOf(ask.wants)!,
+      kind: "secret",
+      signIn: { url: page, opens: "fromTheCard" },
+      questions: [{ ...capQuestion(ask), options: [], ownWords: "masked" }],
+    },
+  });
+  const { view } = drawnLive(DECIDES, asking(signingIn));
+  const before = view
+    .getAllByRole("link")
+    .map((one) => one.getAttribute("href"));
+  typed(view.getByLabelText("Cap per endpoint, or per plan?"), "made-up-code");
+  fireEvent.click(view.getByRole("button", { name: "Keep" }));
+  await waitFor(() => expect(view.getByText("Answered")).toBeTruthy());
+  expect([before, view.queryAllByRole("link")]).toEqual([[page], []]);
 });
 
 test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {

@@ -135,6 +135,7 @@ describe("a program's question, seen as an ask", () => {
       title: "Two questions",
       line: "Which checks? And one more question.",
       why: null,
+      wordsDrawn: "linked",
       wants: { kind: "answer" },
       questions: [
         {
@@ -645,6 +646,24 @@ describe("an ask's one line, what is being asked", () => {
       null,
       "Two questions",
     ]);
+  });
+
+  test("an ask answered by signing in draws its asker's words plain; any other draws them linked", () => {
+    const answers = answersOf(WORDS.wants);
+    if (answers === null) throw new Error("the words ask waits on an answer");
+    const page = "https://accounts.example.test/o";
+    const asked = (wants: Call["wants"]): string | undefined =>
+      viewsOf(holding([{ ...WORDS, wants }]), WREN)[0]?.wordsDrawn;
+    expect([
+      asked({
+        ...answers,
+        kind: "secret",
+        signIn: { url: page, opens: "fromTheCard" },
+      }),
+      asked({ ...answers, kind: "signIn", url: page }),
+      asked({ ...answers, kind: "secret", signIn: null }),
+      asked({ ...answers, kind: "answer" }),
+    ]).toEqual(["plain", "plain", "linked", "linked"]);
   });
 });
 
