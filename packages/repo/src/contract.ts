@@ -243,7 +243,7 @@ const heldLayouts = async (
               at(name),
               base,
               LIMITS,
-              "delete",
+              { delete: wanted[name]!, whole: true },
               null,
               always,
             )
@@ -1203,7 +1203,7 @@ export const repoClauses: Readonly<
         branch(`${WORK}-ignored-held`),
       );
       await worktree(subject, bracketed, branch(`${WORK}-bracketed-held`));
-      await bench.ignoredClone(ignored);
+      const ignoredClone = await bench.ignoredClone(ignored);
       const touched = await bench.touch(ignored);
       const besides = await bench.bracketedClone(bracketed);
       const [one, two] = [
@@ -1217,7 +1217,7 @@ export const repoClauses: Readonly<
             ignored,
             one,
             LIMITS,
-            "delete",
+            { delete: [inTree(ignoredClone)], whole: true },
             null,
             always,
           ),
@@ -1225,7 +1225,7 @@ export const repoClauses: Readonly<
             bracketed,
             two,
             LIMITS,
-            "delete",
+            { delete: [inTree("app/[id]")], whole: true },
             null,
             always,
           ),
@@ -1241,6 +1241,35 @@ export const repoClauses: Readonly<
         [await bench.kept(dir, first(one)), await bench.kept(dir, first(two))],
         [[touched], [...besides].sort()],
         "the changes saved beside an ignored or bracketed repository are not all of them",
+      );
+    },
+
+  "a give-up holding what it was shown is refused, naming what the worktree holds now, when a repository appeared since, and removes nothing":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const at = `${bench.base}/appeared`;
+      const dir = await worktree(subject, at, branch(`${WORK}-appeared`));
+      const clone = await bench.nestedClone(at);
+      same(
+        "removeWorktree",
+        await repo.removeWorktree(
+          at,
+          ref(`refs/tend/changes/${WORK}-appeared`),
+          LIMITS,
+          { delete: [], whole: true },
+          null,
+          always,
+        ),
+        { kind: "nested", nested: [inTree(clone)], whole: true },
+        "a give-up holding what it was shown removed a repository that appeared since",
+      );
+      same(
+        "worktrees",
+        done("worktrees", await repo.worktrees(dir)).worktrees.map(
+          (one) => one.at,
+        ),
+        [at],
+        "a give-up holding what it was shown removed the worktree",
       );
     },
 
@@ -1342,7 +1371,7 @@ export const repoClauses: Readonly<
           at,
           base,
           { bytes: MOST, entries: 2 },
-          "delete",
+          { delete: [], whole: false },
           null,
           always,
         ),

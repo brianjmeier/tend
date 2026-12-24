@@ -249,15 +249,22 @@ test("a worktree no Tendy owns has a Give up press with a glyph; given up, the r
   );
 });
 
-test("a give up that is refused says why on its row, and the report is not read again", async () => {
+test("a give up that is refused says why on its row, and the report is read again so the row shows what the worktree holds now", async () => {
   const { view, names } = strayDrawn(() => ({
     kind: "refused",
-    refusal: { kind: { kind: "invalid" }, why: "it has changes not committed" },
+    refusal: {
+      kind: { kind: "invalid" },
+      why: "what it holds changed since it was shown",
+    },
   }));
   const press = await view.findByRole("button", { name: "Give up" });
   await act(async () => void fireEvent.click(press));
-  await view.findByRole("alert");
-  expect(names().filter((name) => name === "daemon.report")).toHaveLength(1);
+  expect((await view.findByRole("alert")).textContent).toContain(
+    "what it holds changed since it was shown",
+  );
+  await waitFor(() =>
+    expect(names().filter((name) => name === "daemon.report")).toHaveLength(2),
+  );
 });
 
 test("machine report cards align with the Health header on the left rather than centring on wide screens", async () => {

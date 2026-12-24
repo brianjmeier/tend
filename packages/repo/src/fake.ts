@@ -16,6 +16,7 @@ import {
   detachedWords,
   keptNowhereWords,
   movedOnWords,
+  keptBy,
   nextSave,
   noDefaultWords,
   unwantedWords,
@@ -612,8 +613,7 @@ export const fakeRepo = (): FakeRepo => {
       const checked = head(at, "remove");
       if ("kind" in checked) return checked;
       const held = heldIn(tree, limits.entries);
-      if (holding === "refuse" && (held.nested.length > 0 || !held.whole))
-        return { kind: "nested", ...held };
+      if (keptBy(holding, held)) return { kind: "nested", ...held };
       const over = [...tree.untracked]
         .filter(([, bytes]) => bytes > most)
         .map(([file, bytes]) => ({ file, bytes, stamp: `${bytes}` }))

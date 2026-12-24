@@ -102,7 +102,28 @@ export type Nested = {
 
 export type Limits = { readonly bytes: number; readonly entries: number };
 
-export type Holding = "refuse" | "delete";
+export type Holding =
+  "refuse" | { readonly delete: readonly Nested[]; readonly whole: boolean };
+
+const heldKey = (nested: readonly Nested[], whole: boolean): string =>
+  JSON.stringify([
+    nested.map((one) => `${one.place} ${one.path}`).sort(),
+    whole,
+  ]);
+
+export const sameHeld = (
+  one: { readonly nested: readonly Nested[]; readonly whole: boolean },
+  other: { readonly nested: readonly Nested[]; readonly whole: boolean },
+): boolean =>
+  heldKey(one.nested, one.whole) === heldKey(other.nested, other.whole);
+
+export const keptBy = (
+  holding: Holding,
+  held: { readonly nested: readonly Nested[]; readonly whole: boolean },
+): boolean =>
+  holding === "refuse"
+    ? held.nested.length > 0 || !held.whole
+    : !sameHeld(held, { nested: holding.delete, whole: holding.whole });
 
 const listed = (names: readonly string[]): string =>
   names.length < 2

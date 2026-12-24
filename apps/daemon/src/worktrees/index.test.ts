@@ -592,7 +592,14 @@ describe("worktrees", () => {
       whole: true,
     });
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
-    expect(await kept.giveUp(held, "delete", null, () => true)).toEqual({
+    expect(
+      await kept.giveUp(
+        held,
+        { delete: nested, whole: true },
+        null,
+        () => true,
+      ),
+    ).toEqual({
       kind: "removed",
       changes: parseRefName("refs/tend/changes/t-ash/ash-work/1") as RefName,
     });

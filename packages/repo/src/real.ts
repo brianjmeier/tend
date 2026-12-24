@@ -31,6 +31,7 @@ import {
   detachedWords,
   keptNowhereWords,
   movedOnWords,
+  keptBy,
   nextSave,
   noDefaultWords,
   unwantedWords,
@@ -1511,7 +1512,7 @@ export const gitRepo = (
         walk ?? (await filesHeld(found, limits.entries, signal)),
       );
       if (held.kind !== "repositories") return held;
-      if (holding === "refuse" && (held.nested.length > 0 || !held.whole))
+      if (keptBy(holding, held))
         return { kind: "nested", nested: held.nested, whole: held.whole };
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
