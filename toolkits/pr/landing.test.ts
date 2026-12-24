@@ -1428,7 +1428,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     shows(g, DRAFT);
     expect(
       doneOf(await call(person, "pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false });
+    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     comments(g, 1);

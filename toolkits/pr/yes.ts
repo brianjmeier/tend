@@ -23,6 +23,7 @@ import {
   type Agreement,
   type Asking,
   type Judging,
+  type Pressed,
 } from "./agreement";
 import { fresh, invalid, type PrRef, type Refused } from "./reads";
 import { readRecord, type Carried, type PrRecord } from "./record";
@@ -355,12 +356,31 @@ export const sayNotYet = async (
   return wrote({ notYet: said.head, told });
 };
 
-/** The person's own press that lands a change, now or once GitHub lets it, is their yes to all it asks and passes the rest of its agreement at that head. */
-export const yesByPress = async (
+type PressKept =
+  { readonly kind: "kept"; readonly before: Pressed | null } | Refused;
+
+const keepPress = async (
   tend: Tend,
   ref: PrRef,
   facts: PrFacts,
-): Promise<Refused | null> => {
+  move: (kept: Agreement) => Agreement,
+): Promise<PressKept> => {
+  const changed = await changeAgreement(
+    tend,
+    agreementKey(changeOf(ref, facts)),
+    move,
+  );
+  return changed.kind === "refused"
+    ? changed
+    : { kind: "kept", before: changed.was.pressed };
+};
+
+/** The person's own press that lands a change, now or once GitHub lets it, is their yes to all it asks and passes the rest of its agreement at that head. */
+export const pressOn = async (
+  tend: Tend,
+  ref: PrRef,
+  facts: PrFacts,
+): Promise<PressKept> => {
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused") return invalid(ruled.refusal.why);
   const record = await readRecord(tend, ref);
@@ -378,26 +398,26 @@ export const yesByPress = async (
     after: facts.arms.log.at(-1)?.id ?? null,
     covers: judging.needs.map((one) => one.covers),
   };
-  const changed = await changeAgreement(
-    tend,
-    agreementKey(changeOf(ref, facts)),
-    (kept) => ({ ...kept, pressed, notYet: null }),
-  );
-  if (changed.kind === "refused") return changed;
-  await closeCards(tend, ref);
-  return null;
+  const kept = await keepPress(tend, ref, facts, (was) => ({
+    ...was,
+    pressed,
+    notYet: null,
+  }));
+  if (kept.kind === "kept") await closeCards(tend, ref);
+  return kept;
 };
 
-/** GitHub refused the press, so it armed nothing, and a later arming is not to be taken for it. */
-export const pressRefused = async (
+/** The person's own way out ends their press at once: GitHub logs an end only of what it holds and only once it has done it. A press GitHub refused gives way to the one before it. */
+export const pressOff = async (
   tend: Tend,
   ref: PrRef,
   facts: PrFacts,
-): Promise<void> => {
-  await changeAgreement(tend, agreementKey(changeOf(ref, facts)), (kept) => ({
-    ...kept,
-    pressed: null,
-  }));
+  before: Pressed | null,
+): Promise<PressKept> => {
+  const kept = await tend.store.get(agreementKey(changeOf(ref, facts)));
+  return kept === null
+    ? { kind: "kept", before: null }
+    : keepPress(tend, ref, facts, (was) => ({ ...was, pressed: before }));
 };
 
 /** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */

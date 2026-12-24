@@ -131,8 +131,8 @@ import {
   judgingOf,
   unreadWords,
   asksNow,
-  pressRefused,
-  yesByPress,
+  pressOff,
+  pressOn,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
 
@@ -1835,11 +1835,12 @@ export const merge = async (
       position: facts.queuePosition,
     });
   if (facts.mergeQueue) {
-    const unkept = person ? await yesByPress(tend, ref, facts) : null;
-    if (unkept !== null) return unkept;
+    if (!person) return enqueued(tend, github, ref, facts);
+    const press = await pressOn(tend, ref, facts);
+    if (press.kind === "refused") return press;
     const joined = await enqueued(tend, github, ref, facts);
-    if (person && joined.kind === "refused")
-      await pressRefused(tend, ref, facts);
+    if (joined.kind === "refused")
+      await pressOff(tend, ref, facts, press.before);
     return joined;
   }
   if (how === "queue") return invalid(noQueueWords(ref.number));
@@ -1988,22 +1989,40 @@ type Drafting =
     }
   | Refused;
 
+// Out of the merge queue, where it stands in one. null where GitHub has done it or there was nothing to do.
+const outOfQueue = async (
+  tend: Tend,
+  github: Client,
+  ref: PrRef,
+  facts: PrFacts,
+): Promise<Refused | null> => {
+  if (facts.queuePosition === null) return null;
+  const out = await sendWrite(tend, github, facts, "dequeue", PRESS_METHOD);
+  return out.kind === "fault"
+    ? wroteRefusal(out.fault, ref, "taking it out of the merge queue")
+    : null;
+};
+
 const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   const github = client(tend);
   const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
-  const out =
-    found.facts.queuePosition === null
-      ? null
-      : await sendWrite(tend, github, found.facts, "dequeue", PRESS_METHOD);
-  if (out !== null && out.kind === "fault")
-    return wroteRefusal(out.fault, ref, "taking it out of the merge queue");
+  const press = thePerson(tend)
+    ? await pressOff(tend, ref, found.facts, null)
+    : null;
+  if (press?.kind === "refused") return press;
+  const stuck = await outOfQueue(tend, github, ref, found.facts);
+  if (stuck !== null) return stuck;
   const sent = found.facts.draft
     ? null
     : await sendWrite(tend, github, found.facts, "draft", PRESS_METHOD);
   if (sent !== null && sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, "the move to draft");
-  return { kind: "drafted", sent: sent !== null, dequeued: out !== null };
+  return {
+    kind: "drafted",
+    sent: sent !== null,
+    dequeued: found.facts.queuePosition !== null,
+  };
 };
 
 export const draft = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
@@ -2049,15 +2068,19 @@ export const autoMerge = async (
     return { ...unedited(null), records, others: pressed };
   });
   if (cleared.kind === "refused") return cleared;
-  const unkept = on ? await yesByPress(tend, ref, facts) : null;
-  if (unkept !== null) return unkept;
+  const press = on
+    ? await pressOn(tend, ref, facts)
+    : await pressOff(tend, ref, facts, null);
+  if (press.kind === "refused") return press;
+  const stuck = on ? null : await outOfQueue(tend, github, ref, facts);
+  if (stuck !== null) return stuck;
   const write: Write = on ? "autoMergeOn" : "autoMergeOff";
   const sent =
     facts.autoMerge === on
       ? null
       : await sendWrite(tend, github, facts, write, PRESS_METHOD);
   if (sent !== null && sent.kind === "fault") {
-    if (on) await pressRefused(tend, ref, facts);
+    if (on) await pressOff(tend, ref, facts, press.before);
     return wroteRefusal(sent.fault, ref, WRITE_WORDS[write]);
   }
   const changed = on
@@ -2071,7 +2094,11 @@ export const autoMerge = async (
       }))
     : null;
   if (changed !== null && changed.kind === "refused") return changed;
-  return wrote({ autoMerge: on, sent: sent !== null });
+  return wrote({
+    autoMerge: on,
+    sent: sent !== null,
+    dequeued: !on && facts.queuePosition !== null,
+  });
 };
 
 export const BOT_NUDGE = "pr.botNudge";

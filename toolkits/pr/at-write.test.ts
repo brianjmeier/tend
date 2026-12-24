@@ -205,7 +205,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, DRAFT);
     expect(
       doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false });
+    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 2);
@@ -463,7 +463,7 @@ describe("the keeper plans each write again from the rules and the record at the
         doneOf(
           await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }),
         ),
-      ).toEqual({ autoMerge: false, sent: false });
+      ).toEqual({ autoMerge: false, sent: false, dequeued: false });
       mutates(g, 2);
       shows(g, approvedAt(head(1, 1), "ana", "kim"));
       gate.resume.resolve();
@@ -618,7 +618,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     shows(g, approvedAt(head(1, 1), "ana", "kim"));
     expect(
       doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false });
+    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
     mutates(g, 1);
     answer(g.world.http, status(502, [], ""));
     shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"));

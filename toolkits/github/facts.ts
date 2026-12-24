@@ -93,6 +93,7 @@ const ARMING = [
   "AUTO_MERGE_DISABLED_EVENT",
   "REMOVED_FROM_MERGE_QUEUE_EVENT",
   "CONVERT_TO_DRAFT_EVENT",
+  "CLOSED_EVENT",
 ];
 
 const detailQuery = (discussion: boolean) => `
@@ -808,6 +809,7 @@ const ENDS: ReadonlySet<string> = new Set([
   "AutoMergeDisabledEvent",
   "RemovedFromMergeQueueEvent",
   "ConvertToDraftEvent",
+  "ClosedEvent",
 ]);
 
 const armsLog: Decoder<Arms> = {

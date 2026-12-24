@@ -588,6 +588,96 @@ describe("a change that needs the person's yes", () => {
     );
   });
 
+  test("turned off in Tend once it has joined the merge queue, the change leaves the queue and is held as before", async () => {
+    const made = await pressedOn();
+    const { g, fixer, merging } = made;
+    const before = mutations(g).length;
+    const joined = [ON, "AddedToMergeQueue"];
+    await pressing(made, false, { queue: "joined", arms: joined });
+    expect([
+      mutations(g).slice(before),
+      why(
+        await merging(fixer, {
+          queue: "open",
+          arms: [...joined, "RemovedFromMergeQueue"],
+        }),
+      ),
+    ]).toEqual([["dequeuePullRequest"], HELD_AGAIN]);
+  });
+
+  // GitHub logs nothing of a press it did not carry out, so the log alone would leave it standing.
+  const refusesPress = async (
+    { g, shows }: Awaited<ReturnType<typeof planted>>,
+    tool: "pr.autoMerge" | "pr.draft",
+    now: Shows,
+  ): Promise<void> => {
+    shows(now);
+    answer(
+      g.world.http,
+      ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
+    );
+    const said = await g
+      .press(g.home)
+      .call(tool, tool === "pr.draft" ? ONE : { ...ONE, on: false });
+    expect(said.kind).toBe("refused");
+  };
+
+  test.each(["pr.autoMerge", "pr.draft"] as const)(
+    "when GitHub refuses the person's own way out by %s, the clock takes auto-merge off within five minutes",
+    async (tool) => {
+      const made = await pressedOn();
+      const { g, shows } = made;
+      const armed = { autoMerge: true, arms: [ON] };
+      await refusesPress(made, tool, armed);
+      const before = mutations(g).length;
+      shows(armed, 2);
+      takes(made);
+      await g.advance(AFTERS_LOOK_MS);
+      await g.acted();
+      expect(mutations(g).slice(before)).toEqual([
+        "disablePullRequestAutoMerge",
+      ]);
+    },
+  );
+
+  test("a press GitHub never heard of, turned off again, leaves nothing for a later arming to pass on", async () => {
+    const made = await pressedOn();
+    const { g, fixer, shows, merging } = made;
+    shows({});
+    doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }));
+    expect(why(await merging(fixer, { autoMerge: true, arms: [ON] }))).toBe(
+      HELD_AGAIN,
+    );
+  });
+
+  test("turning auto-merge off on a change with nothing agreed keeps nothing of it, so the clock does not start to read it", async () => {
+    const { g, shows } = await planted(null);
+    shows();
+    doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }));
+    const before = allSent(g).length;
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect(allSent(g).length).toBe(before);
+  });
+
+  test("a merge into the queue GitHub refuses leaves the person's auto-merge as they set it", async () => {
+    const made = await pressedOn();
+    const { g, at, shows, look } = made;
+    const armed = { autoMerge: true, arms: [ON] };
+    shows({ ...armed, queue: "open" });
+    answer(
+      g.world.http,
+      ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
+    );
+    made.scripted.answers += 1;
+    const merged = await g
+      .press(g.home)
+      .call("pr.merge", { ...ONE, how: "queue", head: at.head });
+    const before = mutations(g).length;
+    await look(armed);
+    expect([merged.kind, mutations(g).slice(before)]).toEqual(["refused", []]);
+  });
+
   test("turned off on GitHub, the change is held as before and the card comes back", async () => {
     const { look, cards, fixer, merging } = await pressedOn();
     const gone = { arms: [ON, OFF] };
@@ -604,6 +694,7 @@ describe("a change that needs the person's yes", () => {
   test.each([
     ["turned off on GitHub", [ON, OFF, ON]],
     ["made a draft", [ON, "ConvertToDraft", ON]],
+    ["closed and opened again", [ON, "Closed", ON]],
     [
       "out of the merge queue",
       [ON, "AddedToMergeQueue", "RemovedFromMergeQueue", ON],
