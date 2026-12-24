@@ -1016,7 +1016,8 @@ export function OverlayApp({
               : null;
   const keptSpoken = useRef<Spoken | null>(null);
   if (spokenNow !== null) keptSpoken.current = spokenNow;
-  const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null);
+  const spoken =
+    spokenNow ?? (stage === "told" && capturesKept ? keptSpoken.current : null);
   const told = spokenNow?.look === "reply" ? spokenNow.reply : null;
   const toldCard = spokenNow?.look === "card" ? spokenNow.waiting.card : null;
   const announced = useAnnounced(spokenNow, isWhole);

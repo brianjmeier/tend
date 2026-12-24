@@ -2698,6 +2698,67 @@ describe("a card that a Tendy in Home raises after words over your other windows
     }
   });
 
+  /** Home's cards and words over a daemon that lists the screen recording setting so, and tells the page of a change only when the test says. */
+  const guarded = async (asks: readonly Call[], out: boolean) => {
+    let value = out;
+    let lists = true;
+    let changes = 0;
+    let heard = 0;
+    const m = await withCards(asks, [words(0, "here")], askedAfter(), {
+      "settings.listHere": () =>
+        lists
+          ? answered([
+              TURNED_ON,
+              overlaySetting(
+                OVERLAY_OUT_OF_CAPTURES_SETTING,
+                value,
+                { kind: "toggle" },
+                true,
+              ),
+            ])
+          : failed(503, "unreachable", "Tend's daemon is not answering"),
+      "overlay.here": () => {
+        if (heard === changes)
+          return failed(503, "unreachable", "Tend's daemon is not answering");
+        heard = changes;
+        return answered({ changes });
+      },
+    });
+    const later = () => act(async () => m.clock.advance(HERE_AGAIN_MS));
+    return {
+      ...m,
+      later,
+      /** The setting turns so, and the page hears of it. */
+      turns: async (now: boolean) => {
+        value = now;
+        changes += 1;
+        await later();
+      },
+      /** From now the daemon answers no reading of its settings, or answers again, and the page hears of a change. */
+      lists: async (now: boolean) => {
+        lists = now;
+        changes += 1;
+        await later();
+      },
+    };
+  };
+  const CARD_LINE = `${PERILLA.name} asks: Use Chrome?`;
+
+  test("a card's line beside Tendy goes the moment the shell cannot keep the window out, and comes back once it can", async () => {
+    const m = await guarded([FIRST], false);
+    await m.popped();
+    const before = line();
+    m.unprotected(true);
+    await m.turns(true);
+    await waitFor(() => expect(m.asked).toContain("out of captures: true"));
+    await act(async () => {});
+    const during = line();
+    m.unprotected(false);
+    await m.later();
+    await waitFor(() => expect(line()).toBe(CARD_LINE));
+    expect([before, during]).toEqual([CARD_LINE, undefined]);
+  });
+
   test("Home's reply that comes while an older card's line is up shows in its place, and once it is put away the line has its turn", async () => {
     const m = await withCards([FIRST]);
     await m.popped();
