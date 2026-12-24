@@ -3,7 +3,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('PR {0} into {1} at 
 
 on:
   pull_request:
-    branches-ignore: ["codex/public/pre-main*"]
+    branches-ignore: ["**/pre-main*"]
   workflow_dispatch:
   workflow_call:
 

@@ -83,9 +83,9 @@ const isSuite = (step: Step): boolean =>
   );
 
 describe("CI runs on the events that need a verdict, and no others", () => {
-  test("GitHub checks each integration PR, not its components, for every codex/public/pre-main* batch, and keeps manual and release calls", () => {
+  test("GitHub checks each integration PR, not its components, for every pre-main batch, and keeps manual and release calls", () => {
     expect(WORKFLOW.on).toEqual({
-      pull_request: { "branches-ignore": ["codex/public/pre-main*"] },
+      pull_request: { "branches-ignore": ["**/pre-main*"] },
       workflow_call: null,
       workflow_dispatch: null,
     });

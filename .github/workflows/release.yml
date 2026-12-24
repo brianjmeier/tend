@@ -158,7 +158,7 @@ jobs:
         run: |
           bun install --frozen-lockfile --ignore-scripts
           bun run --silent guidance released "$VERSION" > "$RUNNER_TEMP/released.json"
-          git switch --quiet --create codex/public/next-number origin/main
+          git switch --quiet --create ci/next-number origin/main
           bun install --frozen-lockfile --ignore-scripts
           next=$(bun tooling/release/next-number.ts)
           if [[ -z "$next" ]]; then
@@ -166,7 +166,7 @@ jobs:
             exit 0
           fi
           cp "$RUNNER_TEMP/released.json" apps/daemon/src/launched-with/released.json
-          branch=codex/public/next-number
+          branch=ci/next-number
           title="chore(release): Move main to $next after releasing Tend $VERSION"
           git -c user.name="Brian Meier" -c user.email=129860790+brianjmeier@users.noreply.github.com commit --quiet --all --message "$title"
           held=$(git ls-remote origin "refs/heads/$branch" | cut -f1)

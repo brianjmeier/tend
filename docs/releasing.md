@@ -1,6 +1,6 @@
 # Releasing Tend
 
-[CI](../.github/workflows/ci.yml) checks pull requests except components targeting `codex/public/pre-main`.
+[CI](../.github/workflows/ci.yml) checks pull requests except components targeting an `<author>/pre-main` batch.
 On a push to main, [the main workflow](../.github/workflows/main.yml) reuses a successful PR check
 only for the same tree and base commit. Otherwise it runs CI again.
 [The maintainer's Mac](local-cd.md#before-landing-one-command) may stand in for the macOS checks.
@@ -173,7 +173,7 @@ The manifest must name the same version and source commit as its source tag.
 The desktop binaries and signed APK come from that release. Before there is
 a public release, the checks use a [pinned source snapshot](../tooling/release/bootstrap.commit)
 at 0.0.0. This fixture is the reviewed 0.1.77 source with only its three
-version pins changed. It lives on the separate branch `codex/public-zero-base`
+version pins changed. It lives on the separate branch `ci/upgrade-base`
 and must never be tagged or distributed. The first delivery rehearses
 an upgrade from this fixture to the pinned version, then a second desktop
 upgrade from the candidate to a later one of the same number.

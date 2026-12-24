@@ -119,6 +119,8 @@ Keep behavior out of the launch prompt. The brief holds the assignment.
 ## Changes and coordination
 
 - Own only the paths named in the task.
+- Name a branch `<author>/<feature>`. The author is the person the work is
+  for, never the agent program.
 - Never force push.
 - Do not publish or mutate other external systems.
 - Keep Tend's own dependencies few. Add a package or crate only when the task
