@@ -28,3 +28,14 @@ export const pageFilePiece = struct<PageFilePiece>({
 
 export const pageFileGone = (page: string): string =>
   `page ${page} shows another file now: read the page again`;
+
+const NAMED_AT_MOST = 5;
+
+export const outsideWords = (addresses: readonly string[]): string => {
+  const named = addresses.slice(0, NAMED_AT_MOST).join(", ");
+  const more =
+    addresses.length > NAMED_AT_MOST
+      ? ` and ${addresses.length - NAMED_AT_MOST} more`
+      : "";
+  return `this design asks for ${addresses.length} ${addresses.length === 1 ? "address" : "addresses"} outside its file, which never load here: ${named}${more}. Write each into the file as a data: address, or leave it out, and draw the page again`;
+};

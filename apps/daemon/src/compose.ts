@@ -116,6 +116,7 @@ import {
   done,
   doneAll,
   refusal as refusalWith,
+  pagedFromFile,
   refused,
 } from "../../../packages/tend/src/answers";
 import {
@@ -1050,12 +1051,15 @@ const composeIn = async (
     await drainTalks?.();
     await writer.close();
   });
+  const hashing = { files: world.files, digest: world.crypto.digest };
+  const keptPages = pageFiles(hashing, `${under}/pages`, report);
   await recoverHomeInstall({
     writer: own,
     files: world.files,
     ids: world.ids,
     conversations: `${under}/conversations`,
     pages: `${under}/pages`,
+    holdingPages: keptPages.holding,
     report,
   }).catch((error) =>
     report("recovering an interrupted Home installation", error),
@@ -1089,8 +1093,6 @@ const composeIn = async (
       ? handedFolders(await handedAt(world.files, here.own))
       : named()),
   ];
-  const hashing = { files: world.files, digest: world.crypto.digest };
-  const keptPages = pageFiles(hashing, `${under}/pages`, report);
   const pluginPlace = async (): Promise<YourPlace> => {
     if (here.kind === "linked")
       return { kind: "refused", why: PLUGINS_WHERE_YOU_SIT };
@@ -2418,6 +2420,7 @@ const composeIn = async (
     files: world.files,
     conversations: `${under}/conversations`,
     pages: `${under}/pages`,
+    holdingPages: keptPages.holding,
     link: machines.link,
     linked: machines.reaches,
     secrets: () => settings.secretsGiven(),
@@ -2712,9 +2715,10 @@ const composeIn = async (
         (kept) => drawing.page(tendy, region, page, kept, made),
         drawing.files,
       );
-      return drawn.kind === "drawn"
-        ? drawn.answer
-        : refused("invalid", drawn.why);
+      if (drawn.kind === "refused") return refused("invalid", drawn.why);
+      return drawn.answer.kind === "done"
+        ? pagedFromFile(page, region, drawn.outside)
+        : drawn.answer;
     },
     propose: async (tendy, edit) =>
       answerOf(
