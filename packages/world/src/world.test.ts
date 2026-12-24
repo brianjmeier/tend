@@ -150,6 +150,14 @@ httpContract("fake", () => {
     body: encoded("hi"),
   });
   http.respondNever("GET", `${base}/stall`);
+  http.respondStreamed("GET", `${base}/trickle`, {
+    kind: "response",
+    status: 200,
+    headers: [],
+    body: new ReadableStream({
+      start: (controller) => controller.enqueue(encoded("part").slice()),
+    }),
+  });
   const moved = {
     kind: "response" as const,
     status: 302,
@@ -205,6 +213,12 @@ const server = Bun.serve({
     if (path === "/ping") return new Response("pong");
     if (path === "/echo") return new Response(await request.arrayBuffer());
     if (path === "/stall") return new Promise<Response>(() => {});
+    if (path === "/trickle")
+      return new Response(
+        new ReadableStream({
+          start: (controller) => controller.enqueue(encoded("part")),
+        }),
+      );
     if (path === "/moved")
       return new Response(null, {
         status: 302,

@@ -109,16 +109,13 @@ const unpacked = async (
     const path = long ?? (prefix && `${prefix}/`) + field(header, 0, 100);
     const text =
       (type === "0" || type === "") && length <= limits.file && TEXT.test(path);
-    const read = await take(
-      Math.ceil(length / BLOCK) * BLOCK,
-      text || type === "x",
-    );
-    long =
-      type === "x"
-        ? (/(?:^|\n)\d+ path=([^\n]*)\n/.exec(
-            decoder.decode(read.subarray(0, length)),
-          )?.[1] ?? null)
-        : null;
+    const naming = type === "x" && length <= limits.file;
+    const read = await take(Math.ceil(length / BLOCK) * BLOCK, text || naming);
+    long = naming
+      ? (/(?:^|\n)\d+ path=([^\n]*)\n/.exec(
+          decoder.decode(read.subarray(0, length)),
+        )?.[1] ?? null)
+      : null;
     if (text) {
       size += length;
       if (size > limits.text) return { kind: "unpacked" as const, files, size };
@@ -181,7 +178,7 @@ const download = async (
         `Commit ${commit} is not in the public repository ${PROJECT}.`,
         "will not help",
       );
-    if (response.status >= 500)
+    if (response.status === 429 || response.status >= 500)
       return unreached(`GitHub answered HTTP ${response.status}`);
     return missing(
       `GitHub answered HTTP ${response.status} for commit ${commit}.`,
