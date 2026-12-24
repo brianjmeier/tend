@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
 
-import notify from "../../../native/shell/capabilities/notify.json";
-import overlay from "../../../native/shell/capabilities/overlay.json";
-import overlaySwitch from "../../../native/shell/capabilities/overlay-switch.json";
-import phone from "../../../native/shell/capabilities/phone.json";
-import updates from "../../../native/shell/capabilities/updates.json";
-import mainWindow from "../../../native/shell/capabilities/window.json";
 import { shellIn, trayIn } from "./shell";
 
 describe("the window's page finds the shell by its mark", () => {
@@ -20,14 +15,16 @@ describe("the window's page finds the shell by its mark", () => {
 
 describe("Tauri refuses a page's call that its window is not allowed, and the page goes on as if it had been heard", () => {
   const SHELL = `${import.meta.dir}/../../../native/shell`;
-  const CAPABILITIES = [
-    notify,
-    overlay,
-    overlaySwitch,
-    phone,
-    updates,
-    mainWindow,
-  ];
+  const CAPABILITIES = readdirSync(`${SHELL}/capabilities`)
+    .filter((name) => name.endsWith(".json"))
+    .map(
+      (name) =>
+        JSON.parse(readFileSync(`${SHELL}/capabilities/${name}`, "utf8")) as {
+          readonly windows: readonly string[];
+          readonly platforms: readonly string[];
+          readonly permissions: readonly string[];
+        },
+    );
 
   const permissionOf = (command: string) =>
     `allow-${command.replaceAll("_", "-")}`;
@@ -64,7 +61,7 @@ describe("Tauri refuses a page's call that its window is not allowed, and the pa
     },
   );
 
-  test("everything the overlay's page asks of the shell, its window may ask", () => {
+  test("the overlay's window may ask the shell for what its page asks, and for nothing more", () => {
     const asked: string[] = [];
     const page = globalThis as { window?: object };
     const before = page.window;
@@ -73,19 +70,29 @@ describe("Tauri refuses a page's call that its window is not allowed, and the pa
         invoke: async (command: string) => void asked.push(command),
         transformCallback: () => 1,
       },
+      addEventListener: () => {},
+      removeEventListener: () => {},
     };
     try {
       const tray = trayIn(page.window, () => {})!;
-      const asks = Object.values(tray) as readonly ((given: unknown) => void)[];
-      for (const ask of asks) ask(() => {});
-      expect(asked).toHaveLength(asks.length);
+      for (const ask of Object.values(tray) as readonly ((
+        given: unknown,
+      ) => void)[])
+        ask(() => {});
     } finally {
       page.window = before;
     }
+    const reachesTheDaemon = [
+      "daemon_call",
+      "daemon_stream",
+      "daemon_stream_stop",
+    ];
     expect(
-      asked.filter(
-        (command) => !overlay.permissions.includes(permissionOf(command)),
+      sorted(
+        CAPABILITIES.filter(({ windows }) =>
+          windows.some((names) => new Bun.Glob(names).match("tend-overlay")),
+        ).flatMap(({ permissions }) => permissions),
       ),
-    ).toEqual([]);
+    ).toEqual(sorted([...asked, ...reachesTheDaemon].map(permissionOf)));
   });
 });
