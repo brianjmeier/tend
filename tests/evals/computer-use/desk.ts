@@ -759,23 +759,20 @@ export const playDesk = (
         ],
       };
     }
-    if (asked.action !== "window" && asked.action !== "focus")
+    if (asked.action !== "window")
       throw new Error("not played: " + asked.action);
     const app = shown().find((one) => one.window === asked.window);
     if (app === undefined) return {};
     if (asked.raise === true) raise(app);
     const field = asked.field as
       { readonly role: string; readonly name: string } | undefined;
-    const stands = partsOf(app).some(
+    const there = partsOf(app).find(
       (one) =>
         one.role === field?.role &&
         one.name === field.name &&
         one.secure !== true,
-    )
-      ? "same"
-      : "changed";
-    if (asked.action === "focus")
-      return { field: stands, keyboard: stands === "same" ? "has" : "none" };
+    );
+    const stands = there === undefined ? "changed" : "same";
     const points = asked.points as
       readonly { readonly x: number; readonly y: number }[] | undefined;
     return {
@@ -786,7 +783,15 @@ export const playDesk = (
       panel: desk.apps.some((one) => one.pid === app.pid && one.panel?.())
         ? "up"
         : "none",
-      ...(field === undefined ? {} : { field: stands }),
+      ...(field === undefined
+        ? {}
+        : {
+            field: stands,
+            ...(asked.gives === undefined
+              ? {}
+              : { keyboard: stands === "same" ? "has" : "none" }),
+            ...(asked.reads === true ? { holds: there?.value ?? "" } : {}),
+          }),
       ...(points === undefined
         ? {}
         : {

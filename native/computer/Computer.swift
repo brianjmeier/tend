@@ -325,11 +325,15 @@ struct FieldName: Equatable {
 
     enum Words { case role, subrole, title, description, label, placeholder }
 
+    /// The kinds that take text, or do not say what they are.
+    private static let TEXTS = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, kAXSecureTextFieldSubrole, kAXUnknownRole, ""] as [String]
+
     /// One part of a window as a field, when it is of the same kind as the one looked for or takes a password. Nil stands for a part that cannot be read.
     static func of(_ wanted: FieldName, _ read: (Words) throws -> String?) -> [FieldName?] {
         do {
             let role = try read(.role) ?? ""
-            let isSecure = [role, try read(.subrole)].contains(kAXSecureTextFieldSubrole as String)
+            let takesText = role == wanted.role || TEXTS.contains(role)
+            let isSecure = [role, takesText ? try read(.subrole) : try? read(.subrole)].contains(kAXSecureTextFieldSubrole as String)
             guard role == wanted.role || isSecure else { return [] }
             // In the order the rows of a look take them.
             for one in [Words.title, .description, .label, .placeholder] {
@@ -342,68 +346,94 @@ struct FieldName: Equatable {
 }
 
 /// What an app answered for a part, or nil when it has no such thing. Throws when that cannot be known.
-func said<Value>(_ error: AXError, _ value: Value?, for which: FieldName.Words) throws -> Value? {
+func said<Value>(_ error: AXError, _ value: Value?, for which: FieldName.Words?) throws -> Value? {
     switch error {
     case .success: return value
     case .noValue, .attributeUnsupported: return nil
     // macOS's own text area answers so for its description, each time and to the look as well.
-    case .failure where which != .role && which != .subrole: return nil
+    case .failure where which == .description: return nil
     default: throw Failure("An app could not tell of a field.")
     }
 }
 
-/// How a field stands to its row in the look.
+/// How a field stands to its row in the look. Renamed is one of the same kind under another name.
 enum FieldNow: String, Encodable {
-    case same, secure, changed
+    case same, renamed, secure, unread, changed
 
     /// `there` is what stands at its place now, with nil for what cannot be read.
     init(looked: FieldName, there: [FieldName?]) {
         let read = there.compactMap { $0 }
-        self = read.contains { $0.isSecure } ? .secure : read.count == there.count && read.contains(looked) ? .same : .changed
+        if read.contains(where: \.isSecure) { self = .secure; return }
+        if read.count < there.count { self = .unread; return }
+        self = read.contains(looked) ? .same : read.contains { $0.role == looked.role } ? .renamed : .changed
     }
 }
 
-/// What lies at a place, from the given windows down. What hangs over their edge counts too, and a part without a size of its own is looked into.
-func partsAt<Part>(_ place: CGPoint, from windows: [Part], most: Int, children: (Part) -> [Part], frame: (Part) -> CGRect?) -> [Part] {
-    var (found, next, read) = (windows.filter { frame($0).map { isAt(place, $0) } ?? false }, windows.flatMap(children), 0)
-    while !next.isEmpty, read < most {
+/// What a field holds, as text. Nil for anything but a text or a number.
+func heldText(_ value: Any?) -> String? { value as? String ?? (value as? NSNumber)?.stringValue }
+
+/// The parts with a place, from the given windows down, and whether all that was searched could be read. What hangs over their edge counts too, and a part without a size of its own is looked into. Everywhere looks into every part, wherever it lies.
+func partsAt<Part>(_ place: CGPoint, everywhere: Bool, from windows: [Part], most: Int, children: (Part) throws -> [Part], frame: (Part) throws -> CGRect?) -> (parts: [Part], isWhole: Bool) {
+    var (isWhole, read) = (true, 0)
+    func inside(_ part: Part) -> [Part] {
+        guard let all = try? children(part) else { isWhole = false; return [] }
+        return all
+    }
+    func at(_ part: Part) -> CGRect? {
+        do { return try frame(part) ?? .zero } catch { isWhole = false; return nil }
+    }
+    var found = windows.filter { at($0).map { isAt(place, $0) } ?? false }
+    var next = windows.flatMap(inside)
+    while !next.isEmpty {
         read += next.count
-        let framed = next.map { (part: $0, frame: frame($0) ?? .zero) }
+        guard read <= most else { return (found, false) }
+        let framed = next.compactMap { part in at(part).map { (part: part, frame: $0) } }
         found += framed.filter { isAt(place, $0.frame) }.map(\.part)
-        next = framed.filter { isAt(place, $0.frame) || $0.frame.isEmpty }.flatMap { children($0.part) }
+        next = framed.filter { everywhere || isAt(place, $0.frame) || $0.frame.isEmpty }.flatMap { inside($0.part) }
     }
-    return found
+    return (found, isWhole)
 }
 
-/// How a field stands to its row in the look, by what lies at its place now, with that field when it is the same.
-func fieldNow<Part>(_ looked: FieldName, at place: CGPoint, shown: [Part], from windows: [Part], most: Int, children: (Part) -> [Part], frame: (Part) -> CGRect?, read: (Part) -> [FieldName?]) -> (is: FieldNow, part: Part?) {
-    func standing(_ parts: [Part]) -> (is: FieldNow, part: Part?) {
-        let there = parts.flatMap { part in read(part).map { (name: $0, part: part) } }
-        let field = FieldNow(looked: looked, there: there.map(\.name))
+/// Reads the fields of an app's windows. `shown` is what the app itself says it shows at a place.
+struct Fields<Part> {
+    let windows: [Part]
+    let most: Int
+    let shown: (CGPoint) -> [Part]
+    let children: (Part) throws -> [Part]
+    let frame: (Part) throws -> CGRect?
+    let read: (Part) -> [FieldName?]
+
+    /// How a field stands to its row in the look, by what lies at its place now, with that field when it is the same.
+    func now(_ looked: FieldName, at place: CGPoint, everywhere: Bool) -> (is: FieldNow, part: Part?) {
+        let shown = shown(place)
+        let near = standing(looked, place, shown, everywhere: false)
+        // What is scrolled out of sight lies outside of what holds it, so every part of the window is searched for it.
+        guard everywhere, near.is == .renamed || near.is == .changed else { return near }
+        return standing(looked, place, shown, everywhere: true)
+    }
+
+    /// How the field stands that a text has begun in, wherever its page has moved it. Nil when it is there no more.
+    func since(_ looked: FieldName, _ part: Part) -> FieldNow? {
+        guard let at = try? frame(part), !at.isEmpty else { return nil }
+        let own = read(part)
+        let place = CGPoint(x: at.midX, y: at.midY)
+        let around = standing(looked, place, shown(place), everywhere: false).is
+        if around == .secure || around == .unread { return around }
+        return FieldNow(looked: looked, there: own)
+    }
+
+    private func standing(_ looked: FieldName, _ place: CGPoint, _ shown: [Part], everywhere: Bool) -> (is: FieldNow, part: Part?) {
+        let (parts, isWhole) = partsAt(place, everywhere: everywhere, from: windows, most: most, children: children, frame: frame)
+        let there = (shown + parts).flatMap { part in read(part).map { (name: $0, part: part) } }
+        let field = FieldNow(looked: looked, there: there.map(\.name) + (isWhole ? [] : [nil]))
         return (field, field == .same ? there.first { $0.name == looked }?.part : nil)
     }
-    let there = shown + partsAt(place, from: windows, most: most, children: children, frame: frame)
-    let field = standing(there)
-    // What is scrolled out of sight lies outside of what holds it, so every part of the window is searched for it.
-    guard field.is == .changed, let all = everyPart(of: windows, most: most, children: children) else { return field }
-    return standing(there + all.filter { frame($0).map { isAt(place, $0) } ?? false })
-}
-
-/// Every part of the given windows, from the top down. Nil when there are too many to search.
-func everyPart<Part>(of windows: [Part], most: Int, children: (Part) -> [Part]) -> [Part]? {
-    var (all, next) = (windows, windows.flatMap(children))
-    while !next.isEmpty {
-        all += next
-        if all.count > most { return nil }
-        next = next.flatMap(children)
-    }
-    return all
 }
 
 func isAt(_ place: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -1, dy: -1).contains(place) }
 
 /// A field of a page right before its value is set.
-struct Focused: Encodable {
+struct Focused {
     /// Whether it has the keyboard of its page, or `front` where its window has to come to the front first.
     enum Keyboard: String, Encodable { case has, none, front }
 
@@ -411,10 +441,12 @@ struct Focused: Encodable {
     let keyboard: Keyboard
 
     /// Chrome's pages give a field the keyboard wherever their window is. Others bring their app to the front for it, so there it is only given in front.
-    init(_ field: FieldNow, isChrome: Bool, isFront: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
-        guard field == .same else { (self.field, keyboard) = (field, .none); return }
-        guard isChrome || isFront() else { (self.field, keyboard) = (field, .front); return }
-        guard takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
+    init(_ field: FieldNow, isChrome: Bool, isFront: () -> Bool, isSecure: () -> Bool, isPersons: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
+        guard field == .same, isChrome || isFront() else {
+            (self.field, keyboard) = (field, field == .same ? .front : .none)
+            return
+        }
+        guard !isSecure(), !isPersons(), takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
         // A page can change a field once it has the keyboard, or take the keyboard on to another.
         self.field = again()
         keyboard = has() ? .has : .none
@@ -435,6 +467,54 @@ func isInside<Part>(_ part: Part, _ focused: Part?, same: (Part, Part) -> Bool, 
 /// Whether what the person types now may go to an app. macOS names one for the keyboard, or 0 for none, as it often does with Chrome. While the person writes in a panel, such as Home's chat, the app in front beneath it gets the keyboard back. In doubt it may. It goes by app, since the driver moves the keyboard between the windows of one.
 func mayBeTypedIn(_ pid: pid_t, named: pid_t, front: pid_t, top: pid_t?) -> Bool {
     [named, front, top].contains(pid) || (named == 0 && front == -1)
+}
+
+/// Who has the keyboard, seen from an app.
+enum Keys: String, Encodable {
+    case here
+    /// Something that lies over the app in front, such as Home's chat or a search of macOS.
+    case over
+    /// Another app, or the desktop, where the person went.
+    case away
+    /// macOS names nobody, as it often does with Chrome.
+    case unknown
+
+    /// By the program macOS names for the keyboard, or 0 for none, and the app in front, or -1 for none.
+    init(of pid: pid_t, named: pid_t, front: pid_t) {
+        self = switch named {
+        case 0: .unknown
+        case pid: .here
+        default: front == -1 || named == front ? .away : .over
+        }
+    }
+}
+
+/// Whether the person is in the way of giving a field in their app the keyboard: until the Tendy has taken over, and then until whoever may have it over that app was asked to let go.
+func isInTheWay(persons: Bool, _ keys: Keys, _ step: Question.Step) -> Bool {
+    guard persons else { return false }
+    return switch step {
+    case .behind: true
+    case .over: keys != .here
+    case .asked, .raised: keys != .here && keys != .unknown
+    }
+}
+
+/// The field that each window's text has begun in, for the further pieces of that text and to read what it holds.
+struct Begun<Part> {
+    private var fields: [UInt32: (looked: Question.Looked, part: Part)] = [:]
+
+    mutating func begins(_ window: UInt32, _ looked: Question.Looked, in part: Part?) {
+        // A window that is gone leaves its field here.
+        if fields.count >= 50 { fields = [:] }
+        fields[window] = part.map { (looked, $0) }
+    }
+
+    /// How that field stands for a further piece. Once the field itself is gone, only one of the same name takes its place.
+    func stands(_ window: UInt32, _ looked: Question.Looked, since: (Part) -> FieldNow?, now: () -> (is: FieldNow, part: Part?)) -> (is: FieldNow, part: Part?) {
+        if let field = fields[window], field.looked == looked, let since = since(field.part) { return (since, field.part) }
+        let found = now()
+        return found.is == .renamed ? (.changed, nil) : found
+    }
 }
 
 /// Gives a field the keyboard of its page, unless it has it, and says whether it has it then.
@@ -462,6 +542,11 @@ struct Standing: Encodable {
     let field: FieldNow?
     /// Whether what the person types now may go to that app.
     let persons: Bool
+    let keys: Keys
+    /// Whether that field has the keyboard of its page. Read only when it was to be given that.
+    let keyboard: Focused.Keyboard?
+    /// What that field holds, where that was asked and can be read.
+    let holds: String?
 }
 
 /// What a pointer sent to a window would meet.
@@ -478,7 +563,11 @@ struct Found: Encodable {
     let app: Identity
     /// Whether what the person types now may go to that app.
     let persons: Bool
+    let keys: Keys
 }
+
+/// Whether a program that runs is that app, or another copy of it.
+func isRunning(_ program: URL?, _ bundle: String?, as app: URL, _ wanted: String) -> Bool { program == app || (wanted != "" && bundle == wanted) }
 
 struct Hidden: Encodable {
     let kind = "hidden"
@@ -955,12 +1044,12 @@ struct Sent: Decodable {
 
 /// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.
 struct Question: Decodable {
-    enum Action: String, Decodable { case menus, owners, window, focus, app, release, arrived }
+    enum Action: String, Decodable { case menus, owners, window, app, release, arrived }
     let ask: Int
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field }
+    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, field, begun, gives, sure, reads }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
@@ -974,18 +1063,32 @@ struct Question: Decodable {
     func window() throws -> UInt32 { try fields.decode(UInt32.self, forKey: .window) }
     func points() throws -> [CGPoint]? { try fields.decodeIfPresent([Act.Spot].self, forKey: .points)?.map { CGPoint(x: $0.x, y: $0.y) } }
     /// A field by its row in a look, with its middle from the corner of the window.
-    struct Looked: Decodable, Equatable {
+    struct Looked: Decodable, Equatable, Sendable {
         let role: String
         let name: String
         let x: CGFloat
         let y: CGFloat
     }
     func field() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .field) }
+    /// How far a Tendy came that wants the field to have the keyboard of its page: it works from behind, has taken over, has also had Home's chat asked, or has had the window brought to the front as well.
+    enum Step: String, Decodable { case behind, over, asked, raised }
+    /// Nil when that field is not to be given the keyboard.
+    func gives() throws -> Step? { try fields.decodeIfPresent(Step.self, forKey: .gives) }
+    /// Whether the driver was asked about a panel that the Mac cannot tell, and saw none.
+    func sure() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .sure) ?? false }
+    /// Whether a text has begun in that field already.
+    func begun() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .begun) ?? false }
+    /// Whether to read what the field holds.
+    func reads() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .reads) ?? false }
     func windows() throws -> [UInt32] { try fields.decode([UInt32].self, forKey: .windows) }
     /// Whether to bring it to the front first.
     func raise() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .raise) ?? false }
     /// An app a Tendy wants to open, by name, bundle id or path.
     func app() throws -> String { try fields.decode(String.self, forKey: .app) }
+}
+
+extension FieldName {
+    init(_ looked: Question.Looked) { self.init(role: looked.role, name: looked.name, isSecure: false) }
 }
 
 private let saying = NSLock()

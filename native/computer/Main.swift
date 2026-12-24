@@ -441,33 +441,39 @@ enum Mac {
         let isUnder = frame.map { panelStops(shown, over: $0, of: pid) } ?? true
         let panel = isUnder ? .up : overApp(panels: filePanels(shown.filter { $0.pid == pid }, drawnBy: panes(everyWindow())),
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
+        let field = try question.field().map { Self.field($0, isBegun: try question.begun(), in: window, at: frame, of: app) }
+        let step = try question.gives()
+        let mayGive = try panel == .none || (panel == .unsure && question.sure())
+        let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
-                     field: try question.field().map { now($0, at: frame, of: app).is },
-                     persons: isPersons(pid))
+                     field: focused?.field ?? field?.is,
+                     persons: isPersons(pid),
+                     keys: keys(of: pid),
+                     keyboard: step == nil ? nil : focused?.keyboard ?? Focused.Keyboard.none,
+                     holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
 
+    /// Whether what the person types now may go to that app.
     nonisolated static func isPersons(_ pid: pid_t) -> Bool {
         let top = (onScreen() ?? []).first { $0[kCGWindowLayer as String] as? Int == 0 }
         return mayBeTypedIn(pid, named: frontApp(), front: inFront(), top: top?[kCGWindowOwnerPID as String] as? pid_t)
     }
 
+    nonisolated static func keys(of pid: pid_t) -> Keys { Keys(of: pid, named: frontApp(), front: inFront()) }
+
     nonisolated static let MOST_PARTS = 4_000
 
     /// Gives a field the keyboard of its page while it is the one of the look. Its app stays in front or behind, as it was.
-    nonisolated static func focus(_ question: Question) throws -> Focused {
-        let window = try question.window()
-        let pid = try owner(window)
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 1)
-        guard let looked = try question.field() else { throw Failure("No field was named.") }
-        guard let frame = row(window).flatMap(bounds) else { throw Failure("The window is gone.") }
-        let (field, found) = now(looked, at: frame, of: app)
+    nonisolated static func focus(_ found: (is: FieldNow, part: AXUIElement?), _ looked: Question.Looked, in window: CGWindowID, at frame: CGRect?, of app: AXUIElement, _ pid: pid_t, _ step: Question.Step) -> Focused? {
+        guard let frame else { return nil }
         // Without the same field nothing is given, so the app stands in for it.
-        let part = found ?? app
+        let part = found.part ?? app
         // Only the engine of Chrome, and of the apps built on it, has this attribute.
         let isChrome = attribute(part, "ChromeAXNodeId") != nil
-        return Focused(field, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, has: {
+        // A page can have a password field ready once its window comes to the front, and another field ends that.
+        return Focused(found.is, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, isSecure: { step != .raised && IsSecureEventInputEnabled() },
+                       isPersons: { isInTheWay(persons: isPersons(pid), keys(of: pid), step) }, has: {
             // A page that nobody sees tells what changed in it once it is asked what lies somewhere in it.
             var middle: AXUIElement?
             AXUIElementCopyElementAtPosition(app, Float(frame.midX), Float(frame.midY), &middle)
@@ -481,17 +487,55 @@ enum Mac {
         })
     }
 
+    private nonisolated static let begun = OSAllocatedUnfairLock<Begun<AXUIElement>>(uncheckedState: Begun())
+
+    /// How a field stands to its row in the look, with the field itself while it is there. Once something was written into it, the field itself counts, and not its place.
+    nonisolated static func field(_ looked: Question.Looked, isBegun: Bool, in window: UInt32, at frame: CGRect?, of app: AXUIElement) -> (is: FieldNow, part: AXUIElement?) {
+        func found() -> (is: FieldNow, part: AXUIElement?) { now(looked, at: frame, of: app, everywhere: !isBegun) }
+        guard isBegun else {
+            let field = found()
+            begun.withLockUnchecked { $0.begins(window, looked, in: field.part) }
+            return field
+        }
+        return begun.withLockUnchecked { $0 }.stands(window, looked, since: { part in
+            frame.flatMap { frame in settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), part) }, isUnread: { $0 == .unread }) }
+        }, now: found)
+    }
+
     /// How a field of the window with that frame stands to its row in the look, by what its app says is there now, with that field when it is the same.
-    nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement) -> (is: FieldNow, part: AXUIElement?) {
+    nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement, everywhere: Bool = true) -> (is: FieldNow, part: AXUIElement?) {
         guard let frame else { return (.changed, nil) }
         let place = CGPoint(x: frame.minX + looked.x, y: frame.minY + looked.y)
-        let wanted = FieldName(role: looked.role, name: looked.name, isSecure: false)
+        return settled({ fields(like: looked, at: frame, of: app).now(FieldName(looked), at: place, everywhere: everywhere) }, isUnread: { $0.is == .unread })
+    }
+
+    /// What is drawn anew while it is read cannot be read, and is there a moment later.
+    private nonisolated static func settled<Read>(_ read: () -> Read, isUnread: (Read) -> Bool) -> Read {
+        let until = ProcessInfo.processInfo.systemUptime + 0.3
+        var last = read()
+        for _ in 0..<2 where isUnread(last) && ProcessInfo.processInfo.systemUptime < until { last = read() }
+        return last
+    }
+
+    /// Reads the fields of the window with that frame that are like this one.
+    private nonisolated static func fields(like looked: Question.Looked, at frame: CGRect, of app: AXUIElement) -> Fields<AXUIElement> {
         func isHere(_ window: AXUIElement) -> Bool { placeOf(window).map { near($0, frame) } ?? false }
-        // All that lies at the place counts, whatever shows on top.
-        let shown = shownAt(place, of: app, isHere)
-        return fieldNow(wanted, at: place, shown: shown, from: windows(of: app).filter(isHere), most: MOST_PARTS, children: inside, frame: placeOf) { part in
-            FieldName.of(wanted) { try words($0, of: part) }
-        }
+        return Fields(windows: windows(of: app).filter(isHere), most: MOST_PARTS, shown: { shownAt($0, of: app, isHere) }, children: { part in
+            try answered(part, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        }, frame: { part in
+            var (origin, size) = (CGPoint.zero, CGSize.zero)
+            guard let at = try answered(part, kAXPositionAttribute), let extent = try answered(part, kAXSizeAttribute),
+                  CFGetTypeID(at) == AXValueGetTypeID(), CFGetTypeID(extent) == AXValueGetTypeID(),
+                  AXValueGetValue(at as! AXValue, .cgPoint, &origin), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+            return CGRect(origin: origin, size: size)
+        }, read: { part in FieldName.of(FieldName(looked)) { try words($0, of: part) } })
+    }
+
+    /// An attribute, or nil when an app has no such thing. Throws when that cannot be known.
+    nonisolated static func answered(_ one: AXUIElement, _ name: String, for which: FieldName.Words? = nil) throws -> CFTypeRef? {
+        var value: CFTypeRef?
+        let error = AXUIElementCopyAttributeValue(one, name as CFString, &value)
+        return try said(error, value, for: which)
     }
 
     nonisolated static func inside(_ one: AXUIElement) -> [AXUIElement] { attribute(one, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
@@ -519,11 +563,7 @@ enum Mac {
 
     /// What an app says of a part of its window, or nil when it says nothing. Throws when it cannot be read.
     nonisolated static func words(_ which: FieldName.Words, of one: AXUIElement) throws -> String? {
-        func read(_ name: String, of one: AXUIElement) throws -> CFTypeRef? {
-            var value: CFTypeRef?
-            let error = AXUIElementCopyAttributeValue(one, name as CFString, &value)
-            return try said(error, value, for: which)
-        }
+        func read(_ name: String, of one: AXUIElement) throws -> CFTypeRef? { try answered(one, name, for: which) }
         switch which {
         case .role: return try read(kAXRoleAttribute, of: one) as? String
         case .subrole: return try read(kAXSubroleAttribute, of: one) as? String
@@ -560,9 +600,11 @@ enum Mac {
         let names = ["CFBundleDisplayName", "CFBundleName"].compactMap { info[$0] as? String }
         let shown = names.first ?? app.deletingPathExtension().lastPathComponent
         let maker = Maker.of(app: app)
+        let own = NSWorkspace.shared.runningApplications.filter { isRunning($0.bundleURL?.resolvingSymlinksInPath(), $0.bundleIdentifier, as: app, bundle) }
+            .map(\.processIdentifier).first(where: isPersons)
         return Found(path: app.path, app: Identity(maker, name: shown, tend: [maker.bundle, bundle].contains(TEND_BUNDLE),
             left: leavesOut(excluded, bundle: bundle, name: shown, apps: names + enclosingApps(app) { _ in [] }), service: false),
-            persons: NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.resolvingSymlinksInPath() == app && isPersons($0.processIdentifier) })
+            persons: own != nil, keys: keys(of: own ?? -1))
     }
 
     /// The titles of an app's menus from the left. The first is always the Apple menu, whatever it is called.
@@ -584,7 +626,6 @@ enum Mac {
         case .menus: answered = try? answerLine(question.ask, menus(of: question.pid()))
         case .owners: answered = try? answerLine(question.ask, owners(question))
         case .window: answered = try? answerLine(question.ask, ready(question))
-        case .focus: answered = try? answerLine(question.ask, focus(question))
         case .app: answered = try? answerLine(question.ask, found(question.app(), leaving: question.excluded()))
         // The bar answers those itself: it alone heard who pressed, and knows where its Tendy goes.
         case .release, .arrived: answered = nil
