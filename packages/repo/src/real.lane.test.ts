@@ -177,6 +177,7 @@ const UNDERWAY: Readonly<Record<Underway, (at: string) => Promise<void>>> = {
 const branch = (text: string): Branch => parseBranch(text) as Branch;
 const ref = (text: string): RefName => parseRefName(text) as RefName;
 const CHANGES = ref("refs/tend/changes/t-bench/topic");
+const SAVED = ref(`${CHANGES}/1`);
 
 const keptIn = (dir: RepoDir, object: string): Promise<string> =>
   benchGit(["--git-dir", dir.path, "show", object], ROOT);
@@ -241,6 +242,38 @@ const serve = async (): Promise<Served> => {
       const file = `large-${next()}`;
       await writeFile(join(at, file), "x".repeat(bytes));
       return file;
+    },
+    nestedClone: async (at) => {
+      const name = `vendor/lib-${next()}`;
+      await mkdir(join(at, name), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      await writeFile(join(at, name, "work"), "mine\n");
+      return name;
+    },
+    submodule: async (at) => {
+      const name = `sub-${next()}`;
+      await benchGit(
+        [
+          "-c",
+          "protocol.file.allow=always",
+          "submodule",
+          "add",
+          "--quiet",
+          `file://${bare}`,
+          name,
+        ],
+        at,
+      );
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await writeFile(join(at, name, "README"), "edited in the submodule\n");
+      return name;
+    },
+    holds: async (at, path) => {
+      const found = await stat(join(at, path, ".git")).catch(() => null);
+      return found !== null;
     },
     ignoreNew: async (at) => {
       await writeFile(join(at, ".gitignore"), "*.ignored\n");
@@ -598,9 +631,9 @@ describe("the git repo", () => {
     await writeFile(join(at, "notes"), "unpublished");
     expect(await repo.removeWorktree(at, CHANGES, 100_000_000)).toEqual({
       kind: "removed",
-      changes: CHANGES,
+      changes: SAVED,
     });
-    expect(await keptIn(dir, `${CHANGES}:notes`)).toBe("unpublished");
+    expect(await keptIn(dir, `${SAVED}:notes`)).toBe("unpublished");
   });
 
   const treesOn = async (...names: readonly string[]) => {
@@ -919,10 +952,10 @@ describe("the git repo", () => {
     await benchGit(["restore", "--source=HEAD", "--worktree", "README"], at);
     expect(await repo.removeWorktree(at, CHANGES, 100_000_000)).toEqual({
       kind: "removed",
-      changes: CHANGES,
+      changes: SAVED,
     });
     answered(await repo.addWorktree(dir, branch("topic"), at, "kept"), "added");
-    answered(await repo.layBack(at, CHANGES), "laid-back");
+    answered(await repo.layBack(at, SAVED), "laid-back");
     expect(await benchGit(["show", ":README"], at)).toBe("my staged edit");
   });
 
@@ -1041,9 +1074,9 @@ describe("the git repo", () => {
     expect([created.startsWith("new-"), more]).toEqual([true, []]);
     expect(await repo.removeWorktree(keep, CHANGES, 100_000_000)).toEqual({
       kind: "removed",
-      changes: CHANGES,
+      changes: SAVED,
     });
-    expect(await keptIn(dir, `${CHANGES}:${created}`)).toBe("new");
+    expect(await keptIn(dir, `${SAVED}:${created}`)).toBe("new");
     expect(await exists(keep)).toBe(false);
     expect(
       await benchGit(
@@ -1194,14 +1227,14 @@ describe("the git repo", () => {
     await plant();
     expect(await repo.removeWorktree(at, CHANGES, 100_000_000)).toEqual({
       kind: "removed",
-      changes: CHANGES,
+      changes: SAVED,
     });
     answered(
       await repo.addWorktree(dir, branch("planted"), at, "kept"),
       "added",
     );
     await plant();
-    answered(await repo.layBack(at, CHANGES), "laid-back");
+    answered(await repo.layBack(at, SAVED), "laid-back");
     await plant();
     expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
       true,
@@ -1954,7 +1987,7 @@ describe("the git repo", () => {
     );
     expect(await repo.removeWorktree(at, CHANGES, 100_000_000)).toEqual({
       kind: "removed",
-      changes: CHANGES,
+      changes: SAVED,
     });
     const other = join(served.bench.base, "raced-too");
     answered(
@@ -2019,7 +2052,7 @@ describe("the git repo", () => {
     );
     expect(await repo.removeWorktree(at, CHANGES, 100_000_000)).toEqual({
       kind: "removed",
-      changes: CHANGES,
+      changes: SAVED,
     });
     answered(
       await repo.addWorktree(

@@ -31,7 +31,9 @@ import {
   detachedWords,
   keptNowhereWords,
   movedOnWords,
+  nestedWords,
   noDefaultWords,
+  savedAt,
   parseRemote,
   strandedOntoWords,
   strandedWords,
@@ -155,6 +157,8 @@ const FETCHED = [
   "+HEAD:refs/remotes/origin-head",
 ];
 const HELD = ["--remotes=origin", "--remotes=origin-tend"];
+const PATH_AT: Readonly<Record<string, number>> = { "1": 8, "2": 9, u: 10 };
+
 const KEPT_CHANGES = "Changes not committed when Tend gave up this worktree";
 const DEFAULT = "refs/remotes/origin-head";
 const PINNED = "refs/remotes/origin-pinned/";
@@ -1209,12 +1213,52 @@ export const gitRepo = (
         };
   };
 
+  const nestedIn = async (
+    where: Where,
+  ): Promise<{ readonly paths: readonly string[] } | RepoFault> => {
+    const others = await done(where, ["ls-files", "--others", "-z"]);
+    if (typeof others !== "string") return others;
+    const status = await done(where, [
+      "status",
+      "--porcelain=v2",
+      "-z",
+      "--ignore-submodules=none",
+    ]);
+    if (typeof status !== "string") return status;
+    const clones = others
+      .split("\0")
+      .filter((entry) => entry.endsWith("/"))
+      .map((entry) => entry.slice(0, -1));
+    const modules = status.split("\0").flatMap((entry) => {
+      const fields = entry.split(" ");
+      const pathAt = PATH_AT[fields[0] ?? ""];
+      return pathAt !== undefined && (fields[2] ?? "").startsWith("S")
+        ? [fields.slice(pathAt).join(" ")]
+        : [];
+    });
+    return { paths: [...new Set([...clones, ...modules])].sort() };
+  };
+
+  const linkedIn = async (
+    where: Where,
+    head: string,
+    tree: string,
+  ): Promise<readonly string[] | RepoFault> => {
+    const changed = await done(where, ["diff-tree", "-r", head, tree]);
+    if (typeof changed !== "string") return changed;
+    return changed.split("\n").flatMap((line) => {
+      const [modes = "", path = ""] = line.split("\t");
+      const [from = "", to = ""] = modes.split(" ");
+      return from === ":160000" || to === "160000" ? [path] : [];
+    });
+  };
+
   const keep = async (
     found: Found,
     head: string,
     changes: RefName,
     most: number,
-  ): Promise<RepoFault | null> => {
+  ): Promise<RefName | RepoFault> => {
     const where: Where = {
       kind: "worktree",
       clone: found.clone,
@@ -1263,15 +1307,21 @@ export const gitRepo = (
       }
       const tree = await git(where, ["write-tree"], null, apart, NOTHING);
       if (!tree.ok) return refusedBy(tree.stderr);
+      const linked = await linkedIn(where, head, tree.stdout);
+      if ("kind" in linked) return linked;
+      if (linked.length > 0) return refusedBy(nestedWords(linked));
       const commit = await committed(tree.stdout, [head, indexed]);
       if (typeof commit !== "string") return commit;
-      const kept = await done({ kind: "clone", clone: found.clone }, [
-        "update-ref",
-        "--",
+      const inClone: Where = { kind: "clone", clone: found.clone };
+      const taken = await done(inClone, [
+        "for-each-ref",
+        "--format=%(refname)",
         changes,
-        commit,
       ]);
-      return typeof kept === "string" ? null : kept;
+      if (typeof taken !== "string") return taken;
+      const saved = savedAt(changes, taken.split("\n"));
+      const kept = await done(inClone, ["update-ref", "--", saved, commit, ""]);
+      return typeof kept === "string" ? saved : kept;
     } finally {
       if ((await files.kind(index)).kind !== "missing")
         await files.remove(index);
@@ -1297,15 +1347,22 @@ export const gitRepo = (
       }
       const head = await headOf(found, "remove");
       if (typeof head !== "string") return head;
+      const nested = await nestedIn({
+        kind: "worktree",
+        clone: found.clone,
+        kept: found.kept,
+      });
+      if ("kind" in nested) return nested;
+      if (nested.paths.length > 0) return refusedBy(nestedWords(nested.paths));
       const dirty = await changed(found, head);
       if (typeof dirty !== "boolean") return dirty;
-      const unkept = dirty ? await keep(found, head, changes, most) : null;
-      if (unkept !== null) return unkept;
+      const saved = dirty ? await keep(found, head, changes, most) : null;
+      if (saved !== null && typeof saved !== "string") return saved;
       await files.remove(at);
       const unpruned = await prune(found.clone, at);
       if (unpruned !== null) return unpruned;
       await forget(found);
-      return { kind: "removed", changes: dirty ? changes : null };
+      return { kind: "removed", changes: saved };
     });
 
   const weighed = async (

@@ -83,6 +83,22 @@ export const oversizedWords = (
     ? `${files[0]} is a file no commit holds, over ${bytesWords(most)}: Tend keeps no file that large, so the worktree stays until it is moved out, deleted or ignored by git`
     : `${files.join(", ")} are files no commit holds, each over ${bytesWords(most)}: Tend keeps no file that large, so the worktree stays until they are moved out, deleted or ignored by git`;
 
+export const savedAt = (
+  changes: RefName,
+  taken: readonly string[],
+): RefName => {
+  const numbers = taken
+    .filter((ref) => ref.startsWith(`${changes}/`))
+    .map((ref) => Number(ref.slice(changes.length + 1)))
+    .filter((number) => Number.isSafeInteger(number) && number > 0);
+  return `${changes}/${Math.max(0, ...numbers) + 1}` as RefName;
+};
+
+export const nestedWords = (paths: readonly string[]): string =>
+  paths.length === 1
+    ? `${paths[0]} is a git repository of its own, a clone or a submodule with work in it, which Tend cannot save, so the worktree stays until that work is pushed, or moved out`
+    : `${paths.join(", ")} are git repositories of their own, clones or submodules with work in them, which Tend cannot save, so the worktree stays until that work is pushed, or moved out`;
+
 export const keptNowhereWords = (changes: RefName): string =>
   `${changes} is not in this machine's clone, so there are no changes there to lay back`;
 

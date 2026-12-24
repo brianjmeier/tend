@@ -174,6 +174,7 @@ const savedLine = (named: Naming) => (one: SavedChanges) => ({
   tendy: one.tendy,
   name: whose(named, one.tendy),
   branch: one.branch,
+  save: one.save,
   repository: one.remote,
   files: one.files,
   bytes: one.bytes,
@@ -198,7 +199,7 @@ const dropped = async (
   named: Naming,
   input: WorktreeDrop,
 ): Promise<Pressed> => {
-  const gone = await trees().dropSaved(input.tendy, input.branch);
+  const gone = await trees().dropSaved(input.tendy, input.branch, input.save);
   if (gone.kind === "dropped") {
     const { ref, files, bytes } = gone.saved;
     return {
@@ -210,7 +211,7 @@ const dropped = async (
     gone.kind === "none"
       ? refused(
           "gone",
-          `no changes ${whose(named, input.tendy)} left on ${input.branch} are saved on this machine`,
+          `no save ${input.save} of the changes ${whose(named, input.tendy)} left on ${input.branch} is on this machine`,
         )
       : refused("unreachable", faultWords(gone));
   return {
@@ -228,13 +229,13 @@ const dropPort =
       tend,
       {
         region: "saved",
-        ask: `Drop the changes ${whose(named, input.tendy)} left on ${input.branch}, saved on ${input.machine}? They are gone for good.`,
+        ask: `Drop save ${input.save} of the changes ${whose(named, input.tendy)} left on ${input.branch}, on ${input.machine}? They are gone for good.`,
         label: "Drop",
         tool: "worktrees.drop",
         proposed: DROP_PROPOSED,
         onlyYours:
           "only the person drops saved changes, with the press worktrees.drop drew",
-        pressed: `Drop on the changes of ${whose(named, input.tendy)} saved on ${input.branch}`,
+        pressed: `Drop on save ${input.save} of the changes ${whose(named, input.tendy)} left on ${input.branch}`,
       },
       input,
       () => dropped(trees, named, input),

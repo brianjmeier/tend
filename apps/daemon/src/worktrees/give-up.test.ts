@@ -151,7 +151,7 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
     repo.touch(`${ROOT}/${moss}`);
 
     const pressed = await call(pressedOn(seen, "worktrees"), INPUT);
-    const kept = `its uncommitted changes are kept at refs/tend/changes/${moss}/moss-work in this machine's clone`;
+    const kept = `its uncommitted changes are kept at refs/tend/changes/${moss}/moss-work/1 in this machine's clone`;
 
     expect([pressed, await owners(trees)]).toEqual([
       doneAll({ removed: `${ROOT}/${moss}`, changes: kept }),
@@ -200,11 +200,12 @@ describe("the cards say whose work it is by name", () => {
       machine: SHED,
       tendy: moss,
       branch: "moss-work",
+      save: 1,
     });
     await tool("giveUp", byFern(seen), { machine: SHED, owner: nobody });
 
     expect(seen.drawn.map(prose)).toEqual([
-      `Drop the changes Moss left on moss-work, saved on ${SHED}? They are gone for good.`,
+      `Drop save 1 of the changes Moss left on moss-work, on ${SHED}? They are gone for good.`,
       `Give up the worktree of a Tendy no longer on this machine's roster, on ${SHED}? No Tendy here owns it.`,
     ]);
     expect(seen.drawn.map(prose).join(" ")).not.toContain(nobody);
@@ -212,7 +213,7 @@ describe("the cards say whose work it is by name", () => {
 });
 
 describe("changes saved on this machine, as tools", () => {
-  const MOSS_WORK = `refs/tend/changes/${moss}/moss-work`;
+  const MOSS_WORK = `refs/tend/changes/${moss}/moss-work/1`;
 
   const saved = async () => {
     const shedded = await shed();
@@ -235,6 +236,7 @@ describe("changes saved on this machine, as tools", () => {
             tendy: moss,
             name: "Moss",
             branch: "moss-work",
+            save: 1,
             repository: remote,
             files: 1,
             bytes: 1,
@@ -251,7 +253,12 @@ describe("changes saved on this machine, as tools", () => {
   test("a Tendy's drop puts up a card with a press and drops nothing; the person's press drops the saved changes, says what was dropped and tells the Tendy", async () => {
     const { tool } = await saved();
     const seen: Seen = { drawn: [], mailed: [] };
-    const input = { machine: SHED, tendy: moss, branch: "moss-work" };
+    const input = {
+      machine: SHED,
+      tendy: moss,
+      branch: "moss-work",
+      save: 1,
+    };
 
     const proposed = await tool("drop", byFern(seen), input);
     const before = await tool("saved", byFern(seen), { machine: SHED });
@@ -282,7 +289,7 @@ describe("changes saved on this machine, as tools", () => {
         ),
     ).toBe(true);
     expect(seen.mailed[0]).toBe(
-      `The person pressed Drop on the changes of Moss saved on moss-work: dropped ${MOSS_WORK}, 1 file of 1 byte.`,
+      `The person pressed Drop on save 1 of the changes Moss left on moss-work: dropped ${MOSS_WORK}, 1 file of 1 byte.`,
     );
   });
 });

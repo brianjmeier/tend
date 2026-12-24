@@ -14,6 +14,7 @@ import {
 } from "../../world/src/index";
 import {
   detachedWords,
+  nestedWords,
   strandedOntoWords,
   underwayWords,
   type Checkout,
@@ -37,6 +38,9 @@ export type Bench = {
   fill(path: string): Promise<void>;
   ignoreNew(at: string): Promise<string>;
   large(at: string, bytes: number): Promise<string>;
+  nestedClone(at: string): Promise<string>;
+  submodule(at: string): Promise<string>;
+  holds(at: string, path: string): Promise<boolean>;
   kept(dir: RepoDir, ref: RefName): Promise<readonly string[] | null>;
   commit(at: string): Promise<CommitId>;
   advance(branch: Branch): Promise<CommitId>;
@@ -116,6 +120,7 @@ const KEEP = ref(`refs/tend/changes/${WORK}-kept`);
 const MOST = 1000;
 
 const everything = (): boolean => true;
+const first = (base: RefName): RefName => ref(`${base}/1`);
 const MAIN = "main";
 
 const ensured = async ({ repo, bench }: RepoSubject): Promise<RepoDir> =>
@@ -726,10 +731,15 @@ export const repoClauses: Readonly<
         `${bench.base}/work`,
         `${bench.base}/other`,
       ];
-      const [changes, again, none] = [
+      const [base, againBase, noneBase] = [
         ref(`refs/tend/changes/${WORK}`),
         ref(`refs/tend/changes/${WORK}-again`),
         ref(`refs/tend/changes/${WORK}-none`),
+      ];
+      const [changes, again, none] = [
+        first(base),
+        first(againBase),
+        first(noneBase),
       ];
       const dir = await worktree(subject, at, work);
       await bench.ignoreNew(at);
@@ -737,7 +747,7 @@ export const repoClauses: Readonly<
       const held = [await bench.touch(at), await bench.create(at)].sort();
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, changes, MOST),
+        await repo.removeWorktree(at, base, MOST),
         { kind: "removed", changes },
         "a worktree with uncommitted changes was not removed with them kept",
       );
@@ -766,7 +776,7 @@ export const repoClauses: Readonly<
         "the saved changes listed are not the one ref with its two files",
       );
       faulted(
-        await repo.removeWorktree(at, changes, MOST),
+        await repo.removeWorktree(at, base, MOST),
         "missing",
         "a worktree was removed twice",
       );
@@ -807,7 +817,7 @@ export const repoClauses: Readonly<
       );
       same(
         "removeWorktree",
-        await repo.removeWorktree(other, again, MOST),
+        await repo.removeWorktree(other, againBase, MOST),
         { kind: "removed", changes: again },
         "a worktree with changes laid back was not removed with them kept",
       );
@@ -838,7 +848,7 @@ export const repoClauses: Readonly<
       );
       same(
         "removeWorktree",
-        await repo.removeWorktree(at, none, MOST),
+        await repo.removeWorktree(at, noneBase, MOST),
         { kind: "removed", changes: null },
         "a clean worktree was not removed, or kept changes",
       );
@@ -854,14 +864,15 @@ export const repoClauses: Readonly<
     async (subject) => {
       const { repo, bench } = subject;
       const [at, other] = [`${bench.base}/large`, `${bench.base}/most`];
-      const [over, atMost] = [
+      const [overBase, mostBase] = [
         ref(`refs/tend/changes/${WORK}-over`),
         ref(`refs/tend/changes/${WORK}-most`),
       ];
+      const [over, atMost] = [first(overBase), first(mostBase)];
       const dir = await worktree(subject, at, branch(`${WORK}-large`));
       await bench.touch(at);
       const large = await bench.large(at, MOST + 1);
-      const refused = await repo.removeWorktree(at, over, MOST);
+      const refused = await repo.removeWorktree(at, overBase, MOST);
       same(
         "removeWorktree",
         refused.kind === "oversized"
@@ -899,7 +910,7 @@ export const repoClauses: Readonly<
       const most = await bench.large(other, MOST);
       same(
         "removeWorktree",
-        await repo.removeWorktree(other, atMost, MOST),
+        await repo.removeWorktree(other, mostBase, MOST),
         { kind: "removed", changes: atMost },
         "a worktree holding an untracked file at the most was not removed with it kept",
       );
@@ -908,6 +919,85 @@ export const repoClauses: Readonly<
         await bench.kept(dir, atMost),
         [most],
         "an untracked file at the most was not kept",
+      );
+    },
+
+  "a second save of a branch's changes never replaces the first: each gets the next number, and both are kept and listed":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [work, at] = [branch(`${WORK}-twice`), `${bench.base}/twice`];
+      const base = ref(`refs/tend/changes/${WORK}-twice`);
+      const [one, two] = [first(base), ref(`${base}/2`)];
+      const dir = await worktree(subject, at, work);
+      const touched = await bench.touch(at);
+      same(
+        "removeWorktree",
+        await repo.removeWorktree(at, base, MOST),
+        { kind: "removed", changes: one },
+        "a first save was not numbered 1",
+      );
+      done("addWorktree", await repo.addWorktree(dir, work, at, "kept"));
+      const created = await bench.create(at);
+      same(
+        "removeWorktree",
+        await repo.removeWorktree(at, base, MOST),
+        { kind: "removed", changes: two },
+        "a second save on the same branch did not take the next number",
+      );
+      same(
+        "kept",
+        [await bench.kept(dir, one), await bench.kept(dir, two)],
+        [[touched], [created]],
+        "a second save replaced the first, or holds the wrong changes",
+      );
+      same(
+        "saved",
+        done("saved", await repo.saved(dir)).saved.map((each) => each.ref),
+        [one, two],
+        "both saves are not listed",
+      );
+    },
+
+  "a worktree holding a git repository of its own, a clone with work in it or a submodule with edits, stays, refused naming it, and nothing is kept or removed":
+    async (subject) => {
+      const { repo, bench } = subject;
+      const [cloned, sub] = [`${bench.base}/cloned`, `${bench.base}/sub`];
+      const base = ref(`refs/tend/changes/${WORK}-nested`);
+      const dir = await worktree(subject, cloned, branch(`${WORK}-cloned`));
+      await worktree(subject, sub, branch(`${WORK}-sub`));
+      const clone = await bench.nestedClone(cloned);
+      const module = await bench.submodule(sub);
+      same(
+        "removeWorktree",
+        [
+          await repo.removeWorktree(cloned, base, MOST),
+          await repo.removeWorktree(sub, base, MOST),
+        ],
+        [
+          { kind: "refused", why: nestedWords([clone]) },
+          { kind: "refused", why: nestedWords([module]) },
+        ],
+        "a worktree holding a nested clone or an edited submodule was not refused naming it",
+      );
+      same(
+        "worktrees",
+        done("worktrees", await repo.worktrees(dir)).worktrees.map(
+          (one) => one.at,
+        ),
+        [cloned, sub],
+        "a worktree holding a repository of its own was removed",
+      );
+      same(
+        "kept",
+        await bench.kept(dir, first(base)),
+        null,
+        "a worktree refused for a repository of its own kept a ref",
+      );
+      same(
+        "nested",
+        [await bench.holds(cloned, clone), await bench.holds(sub, module)],
+        [true, true],
+        "the nested clone or the submodule's work was deleted",
       );
     },
 
