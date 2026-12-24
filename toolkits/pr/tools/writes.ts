@@ -71,7 +71,7 @@ const repliesOf = (
 
 export const writeTools = {
   open: defineTool({
-    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. body opens with why the change is made: what was wrong or missing before, and for whom; then what it does. With pr.mostFiles set, a branch that changes more files than that, counted in your checkout, is refused until it is split.",
+    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. body opens with why the change is made: what was wrong or missing before, and for whom; then what it does. With pr.mostFiles set, a branch that changes more files than that against base, as GitHub counts them, is refused until it is split.",
     input: {
       owner: "string",
       repo: "string",
