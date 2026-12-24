@@ -1981,25 +1981,25 @@ describe("a set of settings Home's Tendy proposes, answered over your other wind
   });
 });
 
+const SIGN_IN = "https://accounts.example.test/device?code=WXYZ-1234";
+
+const signInByHome: Call = {
+  id: CallId.spelled("ask-sign-in"),
+  from: JUNIPER,
+  askedBy: "tendy",
+  key: null,
+  version: 1,
+  changes: [],
+  context: "The sign-in code lasts five minutes.",
+  raisedAt: "2026-11-11T10:50:00Z",
+  wants: {
+    kind: "look",
+    what: "The sign-in page for gcloud",
+    at: { kind: "link", url: SIGN_IN },
+  },
+};
+
 describe("a link in a card over your other windows", () => {
-  const SIGN_IN = "https://accounts.example.test/device?code=WXYZ-1234";
-
-  const signInByHome: Call = {
-    id: CallId.spelled("ask-sign-in"),
-    from: JUNIPER,
-    askedBy: "tendy",
-    key: null,
-    version: 1,
-    changes: [],
-    context: "The sign-in code lasts five minutes.",
-    raisedAt: "2026-11-11T10:50:00Z",
-    wants: {
-      kind: "look",
-      what: "The sign-in page for gcloud",
-      at: { kind: "link", url: SIGN_IN },
-    },
-  };
-
   test("Open link hands the address to the shell's opener from right there, and the overlay neither follows it nor sends you to Tend's own window", async () => {
     const { told, opened } = mountedWith(
       { ...calm(fixture()), asks: [signInByHome] },
@@ -2234,6 +2234,23 @@ describe("a card that a Tendy in Home raises after words over your other windows
     ]).toEqual([`${PERILLA.name} asks: Use Chrome?`, true, []]);
     fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
     expect(m.asked.at(-1)).toBe("press");
+  });
+
+  test("a card that asks to sign in has its line, and its link opens in the browser from the card above the chat", async () => {
+    const m = await withCards([signInByHome]);
+    await m.popped();
+    expect(line()).toContain("The sign-in page for gcloud");
+    await m.stands();
+    fireEvent.click(body().getByRole("button", { name: /^Open the card\./ }));
+    m.opens();
+    await m.stands();
+    const card = document.querySelector<HTMLElement>("[data-overlay-card]")!;
+    fireEvent.click(within(card).getByRole("link", { name: "Open link" }));
+    expect([m.cards(), m.opened, m.answers()]).toEqual([
+      ["ask-sign-in"],
+      [SIGN_IN],
+      [],
+    ]);
   });
 
   test("Home's own card has its line too, in Home's name, and stands once: above the chat in its turn, and not in the chat as well", async () => {
