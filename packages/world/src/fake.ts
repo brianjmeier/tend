@@ -971,6 +971,8 @@ export const memFiles = (): MemFiles => {
   let held = new Map<string, string>();
   const unflushed = new Set<string>();
   const unlisted = new Set<string>();
+  const writes = new WeakMap<Entry, number>();
+  let stamped = 0;
   let spared = MEM_FREE_BYTES;
 
   const isFolder = (parts: readonly string[]): boolean =>
@@ -1198,9 +1200,10 @@ export const memFiles = (): MemFiles => {
     },
     stamp: async (path) => {
       const entry = entries.get(reach(path, true));
-      return hasBytes(entry)
-        ? `${entry.bytes.length}:${Bun.hash(entry.bytes)}`
-        : null;
+      if (!hasBytes(entry)) return null;
+      const write = writes.get(entry) ?? (stamped += 1);
+      writes.set(entry, write);
+      return `${entry.bytes.length}:${write}`;
     },
     size: async (path) => {
       const entry = entries.get(reach(path, true));

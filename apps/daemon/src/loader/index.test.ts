@@ -490,6 +490,53 @@ describe("the loader", () => {
     ]);
   });
 
+  test("a file saved wrong and saved back while a build read it is built again on the next beat, so what serves is what is on disk", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const files = fake.files;
+    const looked = roleFile("builder", ["shelf.peek"]);
+    await write(
+      files,
+      "/code/toolkits/shelf.ts",
+      toolkitFile("shelf", ["peek", "count"], null),
+    );
+    await write(files, "/code/roles/gardener.ts", roleFile("gardener", []));
+    await write(files, "/code/roles/builder.ts", looked);
+    const builds = fakeBuild(files);
+    let wrong: string | null = null;
+    const build: Build = async (folder, entries, signal) => {
+      const text = wrong;
+      wrong = null;
+      if (text === null) return builds.build(folder, entries, signal);
+      await write(files, "/code/roles/builder.ts", text);
+      const built = await builds.build(folder, entries, signal);
+      await write(files, "/code/roles/builder.ts", looked);
+      return built;
+    };
+    const stop = new AbortController();
+    const loaded = await loadCode(
+      { files, clock: fake.clock },
+      build,
+      async () => ["/code"],
+      [],
+      stop.signal,
+    );
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    wrong = roleFile("builder", ["shelf.count"]);
+    await write(
+      files,
+      "/code/roles/gardener.ts",
+      roleFile("gardener", ["shelf.peek"]),
+    );
+    await loaded.code.reread();
+    const read = builderCalls(loaded.code.now());
+    await beat(fake.clock);
+    stop.abort();
+    expect([read, builderCalls(loaded.code.now())]).toEqual([
+      ["shelf.count"],
+      ["shelf.peek"],
+    ]);
+  });
+
   test("reread builds the folders as they are now and resolves once that build serves, with no beat, and a beat with nothing new after it builds nothing", async () => {
     const { files, clock, builds, code, stop } = await planted(
       {},

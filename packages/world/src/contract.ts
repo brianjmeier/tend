@@ -788,7 +788,7 @@ export const filesContract = (
       ).toEqual(["folder", "file", "missing", "missing"]);
     });
 
-    test("a file's stamp holds while nothing writes it, moves when its content changes, reads through a symlink, and a missing path or a folder has none", async () => {
+    test("a file's stamp holds while nothing writes it, moves on every write, even of the same bytes, reads through a symlink, and a missing path or a folder has none", async () => {
       const { files, root } = await make();
       const note = `${root}/stamped/note.txt`;
       await files.writeAtomic(note, bytes("first"));
@@ -806,6 +806,8 @@ export const filesContract = (
         second === first,
         await files.stamp(`${root}/stamped/link`),
       ]).toEqual([false, false, second]);
+      await files.writeAtomic(note, bytes("second, and longer"));
+      expect((await files.stamp(note)) === second).toBe(false);
       expect([
         await files.stamp(`${root}/stamped/nothing`),
         await files.stamp(`${root}/stamped`),

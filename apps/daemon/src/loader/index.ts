@@ -203,6 +203,10 @@ const same = (one: Fingerprint, other: Fingerprint): boolean =>
   one.size === other.size &&
   [...one].every(([path, { hash }]) => other.get(path)?.hash === hash);
 
+const untouched = (one: Fingerprint, other: Fingerprint): boolean =>
+  one.size === other.size &&
+  [...one].every(([path, { stamp }]) => other.get(path)?.stamp === stamp);
+
 const unwalked = async (
   files: World["files"],
   path: string,
@@ -611,7 +615,10 @@ export const loadCode = async (
     );
     if (next.kind === "cancelled") return;
     if (
-      !same(await fingerprintIn(world.files, paths, files, dependencies), files)
+      !untouched(
+        await fingerprintIn(world.files, paths, files, dependencies),
+        files,
+      )
     )
       stale = true;
     if (!sameList(await asking(), paths)) {
@@ -632,7 +639,7 @@ export const loadCode = async (
     }
     if (!sameList(dependencies, next.joined.dependencies)) {
       dependencies = next.joined.dependencies;
-      seen = await fingerprintIn(world.files, paths, files, dependencies);
+      stale = true;
     }
     folders = next.joined.folders;
     state = { kind: kindOf(folders), since: nowAt(world.clock), folders };
