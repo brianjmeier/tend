@@ -538,6 +538,20 @@ describe("what a pull request owes", () => {
     ).toBe("nothing");
   });
 
+  test("a review bot's own later approval at the head does not answer the findings it left there", () => {
+    const fromBot = bot("review-bot");
+    const reviews = [
+      {
+        ...reviewed("R2", fromBot, "COMMENTED", HEAD),
+        body: "![P1 Badge] the lock leaks",
+      },
+      reviewed("R3", fromBot, "APPROVED", HEAD),
+    ];
+    expect(ids(owes(handFacts({ reviews }), DEFAULT_RULINGS, [], []))).toEqual([
+      "comment-review:R2",
+    ]);
+  });
+
   test("a resolved thread, or one its author or Tend opened, owes nothing", () => {
     const threads = [
       threadOf("T1", person("kim"), { resolved: true }),
@@ -680,6 +694,39 @@ describe("what a pull request owes when its findings are read first", () => {
         [["fix", "change:R2"]],
       ]),
     );
+  });
+
+  test("a review bot's findings left only in its review body wait to be read, and its own approval at the head seconds later does not answer them", () => {
+    const fromBot = bot("review-bot");
+    const facts = handFacts({
+      reviews: [
+        {
+          ...reviewed("R2", fromBot, "COMMENTED", HEAD),
+          submittedAt: "2026-01-05T09:02:00Z",
+          body: "Outside diff range comments (1)\n\nsrc/retry.ts: the retry never backs off.",
+        },
+        {
+          ...reviewed("R3", fromBot, "APPROVED", HEAD),
+          submittedAt: "2026-01-05T09:02:08Z",
+        },
+      ],
+    });
+    const read = judgedOn(facts);
+    expect([
+      owes(facts, READING, [], []).kind,
+      unreadIds(facts, []),
+      owing(
+        owes(facts, READING, [read("comment-review:R2", "needs-change")], []),
+      ),
+      owing(owes(facts, READING, [read("comment-review:R2", "nothing")], [])),
+      ids(owes(facts, DEFAULT_RULINGS, [], [])),
+    ]).toEqual([
+      "nothing",
+      ["comment-review:R2"],
+      [["fix", "comment-review:R2"]],
+      [],
+      [],
+    ]);
   });
 
   test("a change request with no words of its own is owed and never read", () => {

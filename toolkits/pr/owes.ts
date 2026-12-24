@@ -59,6 +59,7 @@ const hasLaterVerdictAtHead = (facts: PrFacts, review: Review): boolean => {
       (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") &&
       next.by !== null &&
       review.by !== null &&
+      !review.by.bot &&
       sameLogin(next.by.login, review.by.login) &&
       next.head === review.head,
   );
@@ -70,23 +71,31 @@ const onlyMarkers = (words: string): boolean => ONLY_MARKERS.test(words);
 
 const unquoted = (words: string): string => words.replace(/^> ?/gm, "");
 
-const fromOthers = (facts: PrFacts, review: Review): boolean => {
+const fromOthers = (
+  facts: PrFacts,
+  review: Review,
+  reading: boolean,
+): boolean => {
   const by = review.by;
   return (
     by === null ||
     (!byAuthor(facts, by) &&
       !tends(facts, by) &&
-      (!by.bot || BLOCKING_BADGE.test(review.body)))
+      (!by.bot || reading || BLOCKING_BADGE.test(review.body)))
   );
 };
 
 const hasWords = (body: string): boolean =>
   body.trim() !== "" && !onlyMarkers(body);
 
-const isCommentBy = (facts: PrFacts, review: Review): boolean =>
+const isCommentBy = (
+  facts: PrFacts,
+  review: Review,
+  reading: boolean,
+): boolean =>
   review.state === "COMMENTED" &&
   hasWords(review.body) &&
-  fromOthers(facts, review);
+  fromOthers(facts, review, reading);
 
 const isApprovalWithWords = (facts: PrFacts, review: Review): boolean =>
   review.state === "APPROVED" &&
@@ -197,7 +206,7 @@ const leftOf = (
   bot,
 });
 
-const left = (facts: PrFacts): readonly Left[] => [
+const left = (facts: PrFacts, reading: boolean): readonly Left[] => [
   ...facts.reviews
     .filter((review) => isApprovalWithWords(facts, review))
     .map((review) =>
@@ -214,7 +223,7 @@ const left = (facts: PrFacts): readonly Left[] => [
       ),
     ),
   ...facts.reviews
-    .filter((review) => isCommentBy(facts, review))
+    .filter((review) => isCommentBy(facts, review, reading))
     .map((review) =>
       leftOf(
         {
@@ -264,11 +273,13 @@ const left = (facts: PrFacts): readonly Left[] => [
     ),
 ];
 
-const feedback = (facts: PrFacts): readonly Debt[] =>
-  left(facts).flatMap((one) => (one.atHead === null ? [] : [one.atHead]));
+const feedback = (facts: PrFacts, reading: boolean): readonly Debt[] =>
+  left(facts, reading).flatMap((one) =>
+    one.atHead === null ? [] : [one.atHead],
+  );
 
 const leftAtAnyHead = (facts: PrFacts): readonly Debt[] =>
-  left(facts).flatMap((one) =>
+  left(facts, false).flatMap((one) =>
     (one.bot ? one.atHead !== null : one.hasSay) ? [one.debt] : [],
   );
 
@@ -434,9 +445,9 @@ const sorted = (
       (debt) =>
         !readChanges.includes(debt) || judgedOf(debt)?.verdict !== "nothing",
     );
-  const asked = facts.draft ? [] : feedback(facts);
   const approved = approvedOnce(facts, rulings);
   const reading = rulings.readFirst && !approved;
+  const asked = facts.draft ? [] : feedback(facts, reading);
   const owedAsked = reading
     ? asked.flatMap((debt) => judgedDebt(debt, judgedOf(debt), lapsed))
     : asked;
@@ -457,7 +468,9 @@ const sorted = (
   const left = approved && !facts.draft ? leftAtAnyHead(facts) : [];
   const followUps = writtenByTend(facts) ? left : [];
   const standing = [
-    ...[...owing, ...owedChanges, ...feedback(facts)].map((debt) => debt.id),
+    ...[...owing, ...owedChanges, ...feedback(facts, reading)].map(
+      (debt) => debt.id,
+    ),
     ...unsettled(facts),
   ].filter((id) => !debts.some((debt) => debt.id === id));
   return {
