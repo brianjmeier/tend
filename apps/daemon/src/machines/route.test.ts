@@ -27,7 +27,9 @@ import {
 import type { MachineId } from "../../../../packages/world/src/index";
 import {
   LISTS_NOTHING,
+  farLink,
   link,
+  linkServing,
   mintLinkCredential,
   serveLink,
   type Link,
@@ -2007,6 +2009,105 @@ describe("a machine that is linked and does not answer", () => {
     await b.wait(FAR_CALL_MS * 2);
     expect(b.seen).toEqual([]);
     b.life.abort();
+  });
+
+  test("on a daemon Home dialed, a call Tend keeps is kept under the id it was sent by once Home's link ends, without waiting out the time a read has, and the call sent goes on", async () => {
+    const AT_HOME = TendyId.spelled("t-at-home");
+    const clock = manualClock(FAKE_START);
+    const pipe = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(11n) });
+    const life = new AbortController();
+    const homeLife = new AbortController();
+    const sentUnder: string[] = [];
+    const kept: { readonly id: string; readonly goesOn: boolean }[] = [];
+    const toHome = farLink(
+      pipe.serve(devbox),
+      home,
+      credential,
+      {
+        call: async () => ({ kind: "failed", why: "Home asks devbox nothing" }),
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    ).link;
+    linkServing(
+      devbox,
+      pipe,
+      credential,
+      {
+        call: (id) => {
+          sentUnder.push(id);
+          return new Promise(() => {});
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      homeLife.signal,
+    );
+    const [say] = route(
+      [
+        reading("tendies.say", "app", async () => ({
+          kind: "read",
+          answer: done("here", "tendies.say"),
+        })),
+      ],
+      {
+        jobOf: () => null,
+        machine: devbox,
+        host: () => ({ kind: "away", machine: home }),
+        keeps: () => null,
+        root: () => AT_HOME,
+        link: (machine) => (machine === home ? toHome : null),
+        linked: () => [home],
+        clock,
+        ids: seqIds(),
+        waits: {
+          holds: () => false,
+          keep: async (call, underWay) => {
+            kept.push({ id: call.id, goesOn: underWay !== null });
+            return { kind: "kept" };
+          },
+        },
+        neverWritten: () => null,
+        readAfter: async () => true,
+        toolChangesNoneOfIt: () => false,
+        keepStarted: async () => {},
+        report,
+        keptFor: () => null,
+        moving: () => null,
+        copied: async () => null,
+        life: life.signal,
+      },
+    );
+    await connected(toHome);
+    const seen: Read<unknown>[] = [];
+    void say!
+      .run(
+        {
+          tendy: AT_HOME,
+          words: "still there?",
+          id: "say-1",
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        APP,
+        new AbortController().signal,
+      )
+      .then((read) => seen.push(read));
+    await until(() => sentUnder.length > 0);
+    homeLife.abort();
+    await until(() => seen.length > 0);
+    life.abort();
+    expect([seen, kept]).toEqual([
+      [{ kind: "waits", id: sentUnder[0]!, machine: home }],
+      [{ id: sentUnder[0]!, goesOn: true }],
+    ]);
   });
 });
 

@@ -24,7 +24,7 @@ import {
   type Ids,
   type MachineId,
 } from "../../../../packages/world/src/index";
-import type { Link } from "../link/index";
+import type { Link, LinkState } from "../link/index";
 import type { Report } from "../scope/task";
 import {
   ASKED,
@@ -437,10 +437,23 @@ const kept = async (
   return { kind: "waits", id, machine };
 };
 
-export const cutOff = (reached: Link | null): boolean => {
-  const state = reached?.state().kind;
-  return state === "down" || state === "signed-out";
-};
+const isCut = (state: LinkState): boolean =>
+  state.kind === "down" || state.kind === "signed-out";
+
+export const cutOff = (reached: Link | null): boolean =>
+  reached !== null && isCut(reached.state());
+
+const cutWhileAsked = (
+  reached: Link | null,
+  signal: AbortSignal,
+): Promise<"late"> =>
+  new Promise((resolve) => {
+    if (reached === null) return;
+    if (isCut(reached.state())) return resolve("late");
+    reached.watch((state) => {
+      if (isCut(state)) resolve("late");
+    }, signal);
+  });
 
 const waitsAlready = (machine: MachineId, options: RouteOptions): boolean => {
   const reached = options.link(machine);
@@ -473,12 +486,16 @@ const keptOrTried = async (
     options,
   );
   if (target.kind === "away" && options.neverWritten(name, input) === null) {
+    const watching = new AbortController();
     const late = await within<Tried | "late">(
       options.clock,
       FAR_READ_MS,
-      asked,
+      Promise.race([
+        asked,
+        cutWhileAsked(options.link(target.machine), watching.signal),
+      ]),
       () => "late",
-    );
+    ).finally(() => watching.abort());
     if (late === "late") {
       const call = askedOf(name, id, input, as, target.machine, target.about);
       const keeping = await keptIn(call, { answer: asked, stop }, options);
