@@ -93,7 +93,8 @@ const BUILT = {
   "native/shell/tests/seal/build.ts": "",
   "native/shell/tests/kept/starts.ts": "",
 };
-const CARGO = `#!/bin/sh\necho "$@" >>cargo-calls\n`;
+const HAS_CLIPPY = `[ "$*" = "clippy --version" ] && exit 0\n`;
+const CARGO = `#!/bin/sh\n${HAS_CLIPPY}echo "$@" >>cargo-calls\n`;
 
 test("a failing seal run pipes its whole report", async () => {
   const dir = await repo(
@@ -156,7 +157,7 @@ test("a shell run lints the window with clippy once its page is built, then test
     "refuses",
     { "build:page": "true" },
     {
-      "bin/cargo": `#!/bin/sh\necho "$@" >>cargo-calls\n[ "$1" = clippy ] && exit 101\nexit 0\n`,
+      "bin/cargo": `#!/bin/sh\n${HAS_CLIPPY}echo "$@" >>cargo-calls\n[ "$1" = clippy ] && exit 101\nexit 0\n`,
     },
   );
 
@@ -172,6 +173,25 @@ test("a shell run lints the window with clippy once its page is built, then test
     refused.code,
     await Bun.file(join(refuses, "cargo-calls")).text(),
   ]).toEqual([0, `${clippy}\n${tests}\n`, 101, `${clippy}\n`]);
+});
+
+test("a shell run on a Rust without clippy says so plainly, and builds and tests nothing", async () => {
+  const dir = await repo(
+    "no-clippy",
+    { "build:page": "touch page-built" },
+    {
+      "bin/cargo": `#!/bin/sh\necho "$@" >>cargo-calls\n[ "$1" = clippy ] && { echo "error: 'cargo-clippy' is not installed for the toolchain" >&2; exit 1; }\nexit 0\n`,
+    },
+  );
+
+  const ran = await pipedSlowly(dir, ["tooling/tests.ts", "shell"]);
+
+  expect([
+    ran.code,
+    ran.report.includes("clippy is not installed for this Rust"),
+    await Bun.file(join(dir, "cargo-calls")).text(),
+    await Bun.file(join(dir, "page-built")).exists(),
+  ]).toEqual([1, true, "clippy --version\n", false]);
 });
 
 test("the clippy check lints the window just as a shell run does, and tests nothing", async () => {

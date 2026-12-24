@@ -252,6 +252,17 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(/^channel = "([^"]+)"/m.exec(toolchain)?.[1]).toBe(named);
   });
 
+  test("the shell's job installs clippy with its Rust, as mise.toml names it", () => {
+    expect(
+      /^rust = \{[^}\n]*components = "[^"]*\bclippy\b/m.test(MISE),
+    ).toBeTrue();
+    const installs = jobRunning("test shell")![1]
+      .steps.map((step) => step.run ?? "")
+      .filter((run) => run.includes("rustup toolchain install"));
+    expect(installs).toHaveLength(1);
+    expect(installs[0]).toMatch(/--component clippy\b/);
+  });
+
   test("the checks and each suite run exactly once, and the suites together cover every folder", () => {
     expect(everyChange.map((step) => step.name)).toEqual([
       "check types",
