@@ -179,7 +179,9 @@ describe("with Notes allowed, and Mail open in front of it", () => {
       const sent = mac.asked
         .slice(before)
         .filter((one) => one.tool !== "list_windows");
-      expect(sent.map((one) => one.input.pid)).toEqual([NOTES.pid]);
+      expect(new Set(sent.map((one) => one.input.pid))).toEqual(
+        new Set([NOTES.pid]),
+      );
       expect(sent[0]!.input.delivery_mode ?? "background").toBe("background");
     });
 

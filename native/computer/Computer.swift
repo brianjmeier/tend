@@ -528,6 +528,43 @@ func takesKeyboard(has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Boo
     return has()
 }
 
+/// Whether the field a text goes into still has the cursor, which a page can move after any letter.
+enum TextCursor: Equatable, Encodable {
+    case there, unknown
+    case moved(FieldName)
+
+    init(isIn: Bool, now: FieldName?, isSeen: Bool) {
+        if isIn { self = .there; return }
+        // A page that nobody sees says late where its cursor is.
+        guard isSeen, let now else { self = .unknown; return }
+        self = .moved(now)
+    }
+
+    private enum Key: CodingKey { case `is`, role, name, isPassword }
+    func encode(to encoder: Encoder) throws {
+        var said = encoder.container(keyedBy: Key.self)
+        switch self {
+        case .there: try said.encode("there", forKey: .is)
+        case .unknown: try said.encode("unknown", forKey: .is)
+        case .moved(let now):
+            try said.encode("moved", forKey: .is)
+            try said.encode(now.role, forKey: .role)
+            try said.encode(now.name, forKey: .name)
+            try said.encode(now.isSecure, forKey: .isPassword)
+        }
+    }
+}
+
+/// Whether any of a window shows. Only windows of apps cover one: what the bar, the driver and macOS draw over everything lets it show.
+func shows(_ window: UInt32, in panes: [Pane]) -> Bool {
+    guard let at = panes.firstIndex(where: { $0.number == window }), let frame = panes[at].bounds else { return false }
+    let ours = drawings(panes)
+    let over = panes[..<at].filter { $0.layer == 0 && !ours.contains($0.number) }.compactMap(\.bounds)
+    return stride(from: frame.minX + 1, to: frame.maxX, by: 12).contains { x in
+        stride(from: frame.minY + 1, to: frame.maxY, by: 12).contains { y in !over.contains { $0.contains(CGPoint(x: x, y: y)) } }
+    }
+}
+
 /// A window right before it is acted in.
 struct Standing: Encodable {
     let pid: pid_t
@@ -545,6 +582,8 @@ struct Standing: Encodable {
     let keys: Keys
     /// Whether that field has the keyboard of its page. Read only when it was to be given that.
     let keyboard: Focused.Keyboard?
+    /// Read only for a further piece of a text.
+    let cursor: TextCursor?
     /// What that field holds, where that was asked and can be read.
     let holds: String?
 }

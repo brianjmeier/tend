@@ -451,6 +451,7 @@ enum Mac {
                      persons: isPersons(pid),
                      keys: keys(of: pid),
                      keyboard: step == nil ? nil : focused?.keyboard ?? Focused.Keyboard.none,
+                     cursor: try question.begun() ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil,
                      holds: try question.reads() ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil)
     }
 
@@ -461,6 +462,13 @@ enum Mac {
     }
 
     nonisolated static func keys(of pid: pid_t) -> Keys { Keys(of: pid, named: frontApp(), front: inFront()) }
+
+    nonisolated static func cursor(in part: AXUIElement?, of app: AXUIElement, isSeen: Bool) -> TextCursor {
+        guard let part, let now = element(attribute(app, kAXFocusedUIElementAttribute)) else { return .unknown }
+        let role = attribute(now, kAXRoleAttribute) as? String ?? ""
+        let named = FieldName.of(FieldName(role: role, name: "", isSecure: false)) { try words($0, of: now) }.first ?? nil
+        return TextCursor(isIn: isInside(part, now, same: CFEqual) { element(attribute($0, kAXParentAttribute)) }, now: named, isSeen: isSeen)
+    }
 
     nonisolated static let MOST_PARTS = 4_000
 

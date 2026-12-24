@@ -223,9 +223,10 @@ Stop leaves as it is. A Stop holds when Tend
 restarts. If Tend cannot read whom you stopped, the Mac is closed to every
 Tendy until you write to it. The driver cannot take back a call it runs, so one
 click or one drag already sent can still finish, but nothing more reaches an app a
-second after Stop. A text goes in pieces of about 16
-letters, each checked like an action of its own, so typing ends with the piece
-under way, and the Tendy hears how many letters were sent. An action that
+second after Stop. A text goes letter by letter where the driver presses keys, as in a
+browser, and in pieces of about 16 where it writes into the field itself. Each is
+checked like an action of its own, so typing ends with the piece under way, and the
+Tendy hears how many letters were sent. An action that
 goes on for 0.8 seconds after it was stopped ends with the driver itself. When the
 driver ends in the middle of an action in front, whatever ended it, the bar lets go
 of a mouse button that is still down, so what was being dragged is dropped where the
@@ -347,6 +348,13 @@ field. When it could not, the answer says that it is not known whether the field
 took the text. One such case: with macOS's "Add full stop with
 double-space" on, a page that stalls while text is typed can turn two of its
 spaces into ". ".
+
+A letter that goes in by keys waits until the one before it shows in the field, or for
+0.7 seconds where it never shows. Before each one, Tend asks whether the field still has
+the cursor. When the page has moved it, nothing more is typed, and the Tendy hears how many
+letters went in and which field has the cursor now. So a code goes on into the next box
+by its row, and what belongs in a password field is left to the person. When another
+window covers the page, it tells late where its cursor is, so the text goes on there.
 
 When the driver stops in the middle of a text, Tend reads the field back for up to two
 seconds. While the field holds all that was sent, the text goes on. Otherwise, once the

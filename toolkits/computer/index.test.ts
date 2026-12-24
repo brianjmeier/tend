@@ -1182,9 +1182,9 @@ describe("the person's Mac", () => {
       ],
       [
         "type",
-        { element: element_token, text: "</a>" },
+        { element: element_token, text: "<" },
         "type_text",
-        { element_token, text: "</a>", literal: true },
+        { element_token, text: "<", literal: true },
       ],
       ["key", { keys: ["return"] }, "press_key", { key: "return" }],
       ["key", { keys: ["Enter"] }, "press_key", { key: "return" }],

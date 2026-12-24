@@ -352,10 +352,12 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, keys: .over, keyboard: .has, holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
         precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && line.last == 0x0A)
+        let moved = said?["cursor"] as? [String: Any]
+        precondition(moved?["is"] as? String == "moved" && moved?["role"] as? String == "AXTextField" && moved?["name"] as? String == "Digit 2" && moved?["isPassword"] as? Bool == true)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
         precondition(looked == Question.Looked(role: "AXTextField", name: "Town", x: 10, y: 20.5))
         let unasked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[]}"#)
@@ -559,6 +561,19 @@ enum Tests {
             precondition(gives(keys, .over) == (keys == .here), "whoever may have them is asked first")
             for step in [Question.Step.asked, .raised] { precondition(gives(keys, step) == [.here, .unknown].contains(keys), "\(keys) \(step)") }
         }
+        // Where a page has its cursor before the next letter of a text.
+        let street = FieldName(role: "AXTextField", name: "Street", isSecure: false)
+        precondition(TextCursor(isIn: true, now: street, isSeen: true) == .there && TextCursor(isIn: true, now: nil, isSeen: false) == .there)
+        precondition(TextCursor(isIn: false, now: street, isSeen: true) == .moved(street))
+        precondition(TextCursor(isIn: false, now: street, isSeen: false) == .unknown && TextCursor(isIn: false, now: nil, isSeen: true) == .unknown, "a page nobody sees says late where its cursor is")
+        func pane(_ number: UInt32, _ x: CGFloat, _ width: CGFloat, layer: Int = 0, _ program: String = "/Applications/Notes.app/Contents/MacOS/Notes") -> Pane {
+            Pane(number: number, pid: 1, layer: layer, bounds: CGRect(x: x, y: 0, width: width, height: 300), program: program)
+        }
+        let target = pane(7, 0, 400)
+        precondition(shows(7, in: [target]) && shows(7, in: [pane(1, 0, 390), target]) && shows(7, in: [target, pane(1, 0, 400)]))
+        precondition(!shows(7, in: [pane(1, 0, 400), target]) && !shows(7, in: [pane(1, 0, 200), pane(2, 200, 200), target]), "one window or two together cover all of it")
+        precondition(!shows(7, in: [pane(1, 0, 400)]), "it is on another space, or minimised")
+        precondition(shows(7, in: [pane(1, 0, 400, layer: 25), pane(2, 0, 400, "/opt/tend/cua-driver"), target]), "what lies over everything lets it show")
         let copy = URL(fileURLWithPath: "/Users/me/Applications/Notes.app")
         let app = URL(fileURLWithPath: "/Applications/Notes.app")
         precondition(isRunning(app, nil, as: app, "") && isRunning(copy, "com.apple.Notes", as: app, "com.apple.Notes"), "a second copy of an app is that app")

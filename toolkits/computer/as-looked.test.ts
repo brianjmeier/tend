@@ -345,18 +345,18 @@ describe("a text that goes in piece by piece", () => {
     const window = await page(town());
     window.onceWritten(() => window.becomes({ isSecure: true }));
     const answer = await window.act("computer.type");
-    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 1) });
     expect(why(answer)).toContain("That is a password field");
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("ends where the person goes into its app, and the Tendy hears how far it came", async () => {
     const window = await page(town());
     window.onceWritten(() => window.now({ persons: true }));
     const answer = await window.act("computer.type");
-    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 1) });
     expect(why(answer)).toContain("computer.takeOver");
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("goes on in its field where the page moves it, such as by scrolling to it", async () => {
@@ -373,9 +373,9 @@ describe("a text that goes in piece by piece", () => {
       window.becomes({ isSecure: true });
     });
     const answer = await window.act("computer.type");
-    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 16) });
+    expect(window.held()).toMatchObject({ Town: WORDS.slice(0, 1) });
     expect(why(answer)).toContain("That is a password field");
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("does not begin in a field that moved since the look", async () => {
@@ -398,7 +398,7 @@ describe("a text that goes in piece by piece", () => {
     const answer = await window.act("computer.type");
     expect(window.writes()).toHaveLength(1);
     expect(why(answer)).toContain(says);
-    expect(why(answer)).toContain("The first 16 of 30 characters were sent.");
+    expect(why(answer)).toContain("The first 1 of 30 characters were sent.");
   });
 
   test("arrives whole in a field that counts its letters in its name", async () => {

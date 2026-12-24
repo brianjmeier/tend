@@ -170,7 +170,7 @@ describe("a long text", () => {
     const cut = lost.tend.call("computer.type", { ...field, text: LONG });
     const said = wordsOf((await timed(lost.g, cut, 5_000)).answer);
     expect(said).toContain(
-      "The rest was not taken. The first 32 of 1980 characters were sent. ",
+      "The rest was not taken. The first 17 of 1980 characters were sent. ",
     );
     expect(said).not.toContain("keyboard focus");
 
@@ -184,6 +184,190 @@ describe("a long text", () => {
     expect(wordsOf(answer)).toContain(
       `The first ${mac.touched().length} of 1980`,
     );
+  });
+});
+
+describe("a text the driver types by keys, as in a browser", () => {
+  const byKeys: Answers = (asked) =>
+    asked.tool === "type_text"
+      ? text("📨 Sent (unverified) 1 char(s).", { route: "synthetic_events" })
+      : calmMac(asked);
+  const sentTo = (mac: ReturnType<typeof playMac>) =>
+    mac.asked
+      .filter(({ tool }) => tool === "type_text")
+      .map(({ input }) => input.text);
+  const asksOf = (mac: ReturnType<typeof playMac>) =>
+    mac.questions.flatMap((one) => {
+      const { field, begun } = one as { readonly [key: string]: Json };
+      return field === undefined ? [] : [begun === true];
+    });
+  /** The page moves its cursor once this many letters went in. */
+  const moving = async (after: number, to: Json, words = "Lisbon") => {
+    const { mac, tend } = await ready((asked) => {
+      if (asked.tool === "type_text" && sentTo(mac).length === after)
+        mac.now({ cursor: to });
+      return byKeys(asked);
+    });
+    const said = wordsOf(
+      await tend.call("computer.type", { ...field, text: words }),
+    )!;
+    return { mac, said };
+  };
+
+  test("goes letter by letter, and in pieces where the driver writes into the field itself", async () => {
+    const keys = await ready(byKeys);
+    await keys.tend.call("computer.type", { ...field, text: "Zoë 👩‍👩‍👧!" });
+    expect(sentTo(keys.mac)).toEqual(["Z", "o", "ë", " ", "👩‍👩‍👧", "!"]);
+
+    const direct = await ready();
+    await direct.tend.call("computer.type", {
+      ...field,
+      text: "a line of words that is long",
+    });
+    expect(sentTo(direct.mac)).toEqual([
+      "a",
+      " line of words t",
+      "hat is long",
+    ]);
+  });
+
+  test("the cursor is asked after before each letter but the first", async () => {
+    const { mac, tend } = await ready(byKeys);
+    await tend.call("computer.type", { ...field, text: "Rio" });
+    expect(asksOf(mac)).toEqual([false, true, true]);
+  });
+
+  test("ends where the page moves its cursor to another field, and says where to go on", async () => {
+    const { mac, said } = await moving(
+      1,
+      {
+        is: "moved",
+        role: "AXTextField",
+        name: "Digit 2",
+        isPassword: false,
+      },
+      "483920",
+    );
+    expect(sentTo(mac)).toEqual(["4"]);
+    expect(said).toContain("The first 1 of 6 characters were sent.");
+    expect(said).toContain('moved its cursor to "Digit 2" (AXTextField)');
+    expect(said).toContain("type it there by its row");
+  });
+
+  test("ends where the page takes its cursor out of every field", async () => {
+    const { mac, said } = await moving(2, {
+      is: "moved",
+      role: "AXWebArea",
+      name: "Trip",
+      isPassword: false,
+    });
+    expect(sentTo(mac)).toEqual(["L", "i"]);
+    expect(said).toContain("took its cursor out of the field");
+    expect(said).not.toContain("Trip");
+  });
+
+  test("never says to go on in a password field", async () => {
+    const { mac, said } = await moving(3, {
+      is: "moved",
+      role: "AXTextField",
+      name: "Password",
+      isPassword: true,
+    });
+    expect(sentTo(mac)).toEqual(["L", "i", "s"]);
+    expect(said).toContain("The first 3 of 6 characters were sent.");
+    expect(said).toContain("moved its cursor to a password field");
+    expect(said).toContain("left to the person");
+    expect(said).not.toContain("by its row");
+  });
+
+  test("says where the cursor went also when macOS keeps the keys for that password field", async () => {
+    const { mac, tend } = await ready((asked) => {
+      if (asked.tool === "type_text")
+        mac.now({
+          secure: true,
+          cursor: {
+            is: "moved",
+            role: "AXTextField",
+            name: "Password",
+            isPassword: true,
+          },
+        });
+      return byKeys(asked);
+    });
+    const said = wordsOf(
+      await tend.call("computer.type", { ...field, text: "Lisbon" }),
+    );
+    expect(sentTo(mac)).toEqual(["L"]);
+    expect(said).toContain("moved its cursor to a password field");
+  });
+
+  /** Types into a page that shows each letter so much later. A letter that comes in while the driver writes the next one passes for that one, as with the real driver. */
+  const late = async (
+    words: string,
+    laterBy: (nth: number) => number,
+    shows: (held: string, letter: string) => string = (held, letter) =>
+      held + letter,
+  ) => {
+    let held = "";
+    let sent = 0;
+    let onTheirWay = 0;
+    const { g, mac, tend } = await ready((asked) => {
+      if (asked.tool !== "type_text") return calmMac(asked);
+      if (onTheirWay > 0)
+        return text("Sent 1 char(s) via partial AX write.", {
+          route: "accessibility",
+        });
+      sent += 1;
+      onTheirWay += 1;
+      g.clock.setTimeout(() => {
+        onTheirWay -= 1;
+        held = shows(held, String(asked.input.text));
+      }, laterBy(sent));
+      return byKeys(asked);
+    });
+    mac.fieldHolds(() => held);
+    const { answer, took } = await timed(
+      g,
+      tend.call("computer.type", { ...field, text: words }),
+      60_000,
+    );
+    await pass(g, 10_000);
+    return { mac, said: wordsOf(answer)!, held: () => held, took };
+  };
+
+  test("each letter waits until the one before it shows", async () => {
+    const { held, said, took } = await late("Lisbon", () => 150);
+    expect(held()).toBe("Lisbon");
+    expect(said).not.toContain("missing");
+    expect(took).toBeLessThan(2_000);
+  });
+
+  test("ends and says what is missing when a letter came too late for the next", async () => {
+    const { mac, held, said } = await late("Lisbon", (nth) =>
+      nth === 3 ? 900 : 20,
+    );
+    expect(held()).toBe("Lis");
+    expect(sentTo(mac)).toEqual(["L", "i", "s", "b"]);
+    expect(said).toContain("the field took the first 3 of 6 characters");
+    expect(said).toContain('Still missing is "bon"');
+  });
+
+  test("goes on in a field that leaves some letters out", async () => {
+    const { held, took } = await late(
+      "12 34",
+      () => 20,
+      (all, letter) => (letter === " " ? all : all + letter),
+    );
+    expect(held()).toBe("1234");
+    expect(took).toBeLessThan(2_000);
+  });
+
+  test("goes on to its end when nobody can tell where the cursor is", async () => {
+    for (const cursor of [{ is: "unknown" }, null]) {
+      const { mac, said } = await moving(1, cursor);
+      expect(sentTo(mac).join("")).toBe("Lisbon");
+      expect(said).not.toContain("moved its cursor");
+    }
   });
 });
 
@@ -219,9 +403,8 @@ describe("a piece that a field took in part which cannot be read", () => {
 
   test("is looked at before the rest is typed, whether the text was short or long", async () => {
     for (const [nth, arrived, words] of [
-      [1, 6, "Lisbon"],
       [1, 0, "Lisbon"],
-      [1, 5, WORDS],
+      [2, 3, "Lisbon"],
       [3, 5, WORDS],
       [3, null, WORDS],
     ] as const) {
@@ -233,9 +416,9 @@ describe("a piece that a field took in part which cannot be read", () => {
 
   test("counts for at least the letters the driver saw, and says how many more there may be", async () => {
     for (const [nth, arrived, sent, more] of [
-      [3, 5, 37, 11],
-      [3, 0, 32, 16],
-      [1, 5, 5, 11],
+      [3, 5, 22, 11],
+      [3, 0, 17, 16],
+      [2, 5, 6, 11],
     ] as const)
       expect(wordsOf(await typed(nth, arrived))).toContain(
         `The first ${sent} of 160 characters were sent, and up to ${more} more may have been. `,
@@ -245,7 +428,7 @@ describe("a piece that a field took in part which cannot be read", () => {
   test("may have arrived whole, when the driver gives no number that makes sense", async () => {
     for (const arrived of [-1, 17, 2.5, "5", null])
       expect(wordsOf(await typed(3, arrived))).toContain(
-        "The first 32 of 160 characters were sent, and up to 16 more may have been. ",
+        "The first 17 of 160 characters were sent, and up to 16 more may have been. ",
       );
   });
 
@@ -324,7 +507,7 @@ describe("what ends a text before it is all typed", () => {
     async (_when, end, why) => {
       const said = await typing(4, end);
       expect(said).toContain(why);
-      expect(said).toMatch(/ The first (?:48|64) of 1980 characters were sent/);
+      expect(said).toMatch(/ The first (?:49|65) of 1980 characters were sent/);
       expect(said).not.toMatch(
         /nothing (?:of it )?was|try again|try once more/i,
       );
@@ -405,7 +588,7 @@ describe("a key inside a text", () => {
           expect(wordsOf(answer)).toContain(way);
         expect(sent).toEqual([]);
       }
-      expect((await typed(kind, "hello")).sent).toEqual(["hello"]);
+      expect((await typed(kind, "hello")).sent).toEqual(["h", "ello"]);
     },
   );
 

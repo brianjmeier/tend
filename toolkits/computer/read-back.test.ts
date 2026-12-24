@@ -252,7 +252,7 @@ describe("after the driver stopped in the middle of a text", () => {
       if (asked.tool !== "type_text") return as("AXTextField")(asked);
       pieces += 1;
       return pieces < nth
-        ? text("Typed.", { verified: true })
+        ? text("Typed.", { verified: true, route: "accessibility" })
         : {
             ...text("type_text incomplete: delivered some of it.", {
               code: "type_text_incomplete",
@@ -353,7 +353,7 @@ describe("after the driver stopped in the middle of a text", () => {
 
   test("a page that stands still for a while and then shows the rest is waited for", async () => {
     const { kind, words } = await shows((sent, ms) =>
-      ms < 1_500 ? sent.slice(0, 16) : sent,
+      ms < 1_500 ? sent.slice(0, 4) : sent,
     );
     expect(kind).toBe("done");
     expect(words).toContain("All 35 characters were typed.");
@@ -361,7 +361,7 @@ describe("after the driver stopped in the middle of a text", () => {
 
   test("while a page shows letter after letter with pauses, nothing is called missing", async () => {
     const { kind, words } = await shows((sent, ms) =>
-      sent.slice(0, 16 + Math.floor(ms / 300)),
+      sent.slice(0, 4 + Math.floor(ms / 300)),
     );
     expect(kind).toBe("done");
     expect(words).toContain("Do not type it again yet");
@@ -370,9 +370,9 @@ describe("after the driver stopped in the middle of a text", () => {
 
   test("the missing part is named once the field took something new and then stood still", async () => {
     const { words, took } = await shows((sent, ms) =>
-      sent.slice(0, ms < 300 ? 16 : 20),
+      sent.slice(0, ms < 300 ? 4 : 9),
     );
-    expect(words).toContain("the field took the first 20 of 35 characters");
+    expect(words).toContain("the field took the first 9 of 35 characters");
     expect(took).toBeLessThan(1_500);
   });
 
@@ -385,7 +385,7 @@ describe("after the driver stopped in the middle of a text", () => {
 
   test("a field that cannot be read leaves the driver's own number", async () => {
     const { words } = await types(LONG, 2, 3, null);
-    expect(words).toContain("The first 19 of 35 characters were sent");
+    expect(words).toContain("The first 4 of 35 characters were sent");
   });
 
   test("it stays refused when the field took nothing", async () => {
