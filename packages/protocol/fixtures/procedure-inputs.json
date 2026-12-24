@@ -614,6 +614,14 @@
     "machine": "mac",
     "owner": "t-moss"
   },
+  "worktrees.saved": {
+    "machine": "mac"
+  },
+  "worktrees.drop": {
+    "machine": "mac",
+    "tendy": "t-moss",
+    "branch": "t-moss"
+  },
   "mail.deliver": {
     "to": "t-quiet-heron",
     "from": "soft Moss",

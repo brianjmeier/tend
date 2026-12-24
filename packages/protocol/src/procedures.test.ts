@@ -1518,6 +1518,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "resources.read": machine("mac"),
   "resources.press": machine("mac"),
   "worktrees.giveUp": machine("mac"),
+  "worktrees.saved": machine("mac"),
+  "worktrees.drop": machine("mac"),
   "mail.deliver": tendy("t-quiet-heron"),
   "waiting.drop": DAEMON,
   "terminals.open": tendy("t-builder-1"),

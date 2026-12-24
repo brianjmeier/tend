@@ -10,6 +10,7 @@ import {
   standsAt,
   parseBranch,
   parseCommitId,
+  parseRefName,
   succeeded,
   type Branch,
   type CommitId,
@@ -31,7 +32,6 @@ import {
   keptNowhereWords,
   movedOnWords,
   noDefaultWords,
-  oversizedWords,
   parseRemote,
   strandedOntoWords,
   strandedWords,
@@ -50,7 +50,9 @@ import {
   type Remote,
   type Repo,
   type RepoDir,
+  type Oversized,
   type RepoFault,
+  type Saved,
   type SignedOut,
   type Worktree,
 } from "./index";
@@ -1192,14 +1194,19 @@ export const gitRepo = (
       "-z",
     ]);
     if (typeof listed !== "string") return listed;
-    const over: string[] = [];
+    const over: Oversized[] = [];
     for (const file of listed.split("\0").filter((one) => one !== "")) {
       const bytes = await files.size(`${at}/${file}`);
-      if (bytes !== null && bytes > most) over.push(file);
+      if (bytes !== null && bytes > most)
+        over.push({ file, bytes, stamp: await files.stamp(`${at}/${file}`) });
     }
     return over.length === 0
       ? null
-      : refusedBy(oversizedWords(over.sort(), most));
+      : {
+          kind: "oversized",
+          files: over.sort((one, other) => one.file.localeCompare(other.file)),
+          most,
+        };
   };
 
   const keep = async (
@@ -1299,6 +1306,83 @@ export const gitRepo = (
       if (unpruned !== null) return unpruned;
       await forget(found);
       return { kind: "removed", changes: dirty ? changes : null };
+    });
+
+  const weighed = async (
+    clone: string,
+    ref: string,
+  ): Promise<
+    { readonly files: number; readonly bytes: number } | RepoFault
+  > => {
+    const where: Where = { kind: "clone", clone };
+    const changed = await done(where, ["diff-tree", "-r", `${ref}^1`, ref]);
+    if (typeof changed !== "string") return changed;
+    const blobs = changed
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => line.split(/\s/)[3] ?? "");
+    const kept = blobs.filter((blob) => !/^0+$/.test(blob));
+    if (kept.length === 0) return { files: blobs.length, bytes: 0 };
+    const sized = await git(
+      where,
+      ["cat-file", "--batch-check=%(objectsize)"],
+      null,
+      [],
+      encoder.encode(kept.map((blob) => `${blob}\n`).join("")),
+    );
+    if (!sized.ok) return refusedBy(sized.stderr);
+    const bytes = sized.stdout
+      .split("\n")
+      .reduce((sum, line) => sum + (Number(line) || 0), 0);
+    return { files: blobs.length, bytes };
+  };
+
+  const saved = (
+    dir: RepoDir,
+  ): Promise<
+    { readonly kind: "saved"; readonly saved: readonly Saved[] } | RepoFault
+  > =>
+    serially(async () => {
+      const record = await readRecord(dir.path);
+      if (record === null) return { kind: "missing", path: dir.path };
+      if ("kind" in record) return record;
+      const listed = await done({ kind: "clone", clone: dir.path }, [
+        "for-each-ref",
+        "--format=%(refname) %(committerdate:unix)",
+        "refs/tend/changes",
+      ]);
+      if (typeof listed !== "string") return listed;
+      const found: Saved[] = [];
+      for (const line of listed.split("\n").filter((one) => one !== "")) {
+        const [name = "", seconds = ""] = line.split(" ");
+        const ref = parseRefName(name);
+        if (typeof ref !== "string")
+          return refusedBy(`git listed ${name}, which is not a ref name`);
+        const weight = await weighed(dir.path, ref);
+        if ("kind" in weight) return weight;
+        found.push({ ref, ...weight, when: Number(seconds) * 1000 });
+      }
+      return { kind: "saved", saved: found };
+    });
+
+  const dropChanges = (
+    dir: RepoDir,
+    changes: RefName,
+  ): Promise<{ readonly kind: "dropped" } | RepoFault> =>
+    serially(async () => {
+      const record = await readRecord(dir.path);
+      if (record === null) return { kind: "missing", path: dir.path };
+      if ("kind" in record) return record;
+      const held = await resolve(dir.path, changes);
+      if (held === null) return { kind: "missing", path: changes };
+      const dropped = await done({ kind: "clone", clone: dir.path }, [
+        "update-ref",
+        "-d",
+        "--",
+        changes,
+        held,
+      ]);
+      return typeof dropped === "string" ? { kind: "dropped" } : dropped;
     });
 
   const layBack = (
@@ -2190,6 +2274,8 @@ export const gitRepo = (
     checkout,
     removeWorktree,
     layBack,
+    saved,
+    dropChanges,
     unpushed,
     remoteTip,
     push,

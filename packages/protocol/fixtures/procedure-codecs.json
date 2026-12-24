@@ -9034,6 +9034,20 @@
         }
       }
     },
+    "worktrees.drop": {
+      "input": {
+        "struct": {
+          "machine": "text",
+          "tendy": {
+            "id": "TendyId"
+          },
+          "branch": "text"
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
     "worktrees.giveUp": {
       "input": {
         "struct": {
@@ -9041,6 +9055,16 @@
           "owner": {
             "id": "TendyId"
           }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "worktrees.saved": {
+      "input": {
+        "struct": {
+          "machine": "text"
         }
       },
       "answer": {

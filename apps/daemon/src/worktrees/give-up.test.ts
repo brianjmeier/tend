@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   TendyId,
   type Answer,
+  type Json,
   type View,
   type WorktreeGiveUp,
 } from "../../../../packages/protocol/src/index";
@@ -15,8 +16,12 @@ import {
   manualClock,
   memFiles,
 } from "../../../../packages/world/src/fake";
-import { parseBranch, type Branch } from "../../../../packages/world/src/index";
-import { worktreesToolkit } from "./give-up";
+import {
+  parseBranch,
+  stampOf,
+  type Branch,
+} from "../../../../packages/world/src/index";
+import { worktreesToolkits } from "./give-up";
 import { strays, worktrees, type Worktrees } from "./index";
 
 const ROOT = "/work/tendies";
@@ -67,6 +72,7 @@ const shed = async (): Promise<{
   readonly repo: FakeRepo;
   readonly trees: Worktrees;
   readonly call: (tend: Tend, input: WorktreeGiveUp) => Promise<Answer>;
+  readonly tool: (name: string, tend: Tend, input: Json) => Promise<Answer>;
 }> => {
   const repo = fakeRepo();
   repo.serve(remote);
@@ -86,9 +92,24 @@ const shed = async (): Promise<{
     (owner) => (owner === fern ? "live" : "unknown"),
     manualClock(FAKE_START),
   );
-  const tool = worktreesToolkit(() => unowned, SHED).tools["giveUp"];
-  if (tool === undefined) throw new Error("no giveUp tool");
-  return { repo, trees, call: (tend, input) => tool.call(tend, input) };
+  const toolkits = worktreesToolkits(
+    () => unowned,
+    () => trees,
+    SHED,
+  );
+  const tool = (name: string, tend: Tend, input: Json): Promise<Answer> => {
+    const found = toolkits
+      .map((toolkit) => toolkit.tools[name])
+      .find((one) => one !== undefined);
+    if (found === undefined) throw new Error(`no ${name} tool`);
+    return found.call(tend, input as never);
+  };
+  return {
+    repo,
+    trees,
+    call: (tend, input) => tool("giveUp", tend, input),
+    tool,
+  };
 };
 
 const owners = async (trees: Worktrees): Promise<readonly TendyId[]> => {
@@ -158,5 +179,80 @@ describe("giving up a worktree no Tendy owns, as a tool", () => {
       ),
     ).toEqual(["denied", "invalid"]);
     expect(await owners(trees)).toEqual([moss]);
+  });
+});
+
+describe("changes saved on this machine, as tools", () => {
+  const MOSS_WORK = `refs/tend/changes/${moss}/moss-work`;
+
+  const saved = async () => {
+    const shedded = await shed();
+    shedded.repo.touch(`${ROOT}/${moss}`);
+    await shedded.trees.giveUp(
+      { at: `${ROOT}/${moss}`, branch: parseBranch("moss-work") as Branch },
+      null,
+    );
+    return shedded;
+  };
+
+  test("any Tendy reads the changes saved on this machine: whose, on which branch, of which repository, how many files and bytes, and when", async () => {
+    const { tool } = await saved();
+    const seen: Seen = { drawn: [], mailed: [] };
+
+    expect(await tool("saved", byFern(seen), { machine: SHED })).toEqual(
+      doneAll({
+        saved: [
+          {
+            tendy: moss,
+            branch: "moss-work",
+            repository: remote,
+            files: 1,
+            bytes: 1,
+            when: stampOf(0),
+          },
+        ],
+      }),
+    );
+    expect(
+      (await tool("saved", byFern(seen), { machine: "the loft" })).kind,
+    ).toBe("refused");
+  });
+
+  test("a Tendy's drop puts up a card with a press and drops nothing; the person's press drops the saved changes, says what was dropped and tells the Tendy", async () => {
+    const { tool } = await saved();
+    const seen: Seen = { drawn: [], mailed: [] };
+    const input = { machine: SHED, tendy: moss, branch: "moss-work" };
+
+    const proposed = await tool("drop", byFern(seen), input);
+    const before = await tool("saved", byFern(seen), { machine: SHED });
+    const refused = await tool("drop", pressedOn(seen, "plugins"), input);
+    const pressed = await tool("drop", pressedOn(seen, "worktrees"), input);
+    const after = await tool("saved", byFern(seen), { machine: SHED });
+    const again = await tool("drop", pressedOn(seen, "worktrees"), input);
+
+    expect([
+      proposed.kind,
+      before.kind === "done" ? (before.done["saved"] as Json[]).length : null,
+      refused.kind === "refused" ? refused.refusal.kind.kind : null,
+      pressed,
+      after,
+      again.kind === "refused" ? again.refusal.kind.kind : null,
+    ]).toEqual([
+      "done",
+      1,
+      "denied",
+      doneAll({ dropped: MOSS_WORK, files: 1, bytes: 1 }),
+      doneAll({ saved: [] }),
+      "gone",
+    ]);
+    expect(
+      seen.drawn[0]?.kind === "card" &&
+        seen.drawn[0].items.some(
+          (item) => item.kind === "press" && item.tool === "worktrees.drop",
+        ),
+    ).toBe(true);
+    expect(seen.mailed[0]).toBe(
+      `The person pressed Drop on the changes of ${moss} saved on moss-work: dropped ${MOSS_WORK}, 1 file of 1 byte.`,
+    );
   });
 });

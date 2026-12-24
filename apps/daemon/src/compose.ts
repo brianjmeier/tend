@@ -1165,6 +1165,7 @@ const composeIn = async (
       machinesListed(AbortSignal.any([unrouting.signal, tend.signal])),
     changing: () => changing,
     strays: () => unowned,
+    saving: () => trees,
     machine,
     again: async (input) =>
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),

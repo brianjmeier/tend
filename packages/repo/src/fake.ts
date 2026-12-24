@@ -17,7 +17,6 @@ import {
   keptNowhereWords,
   movedOnWords,
   noDefaultWords,
-  oversizedWords,
   strandedOntoWords,
   strandedWords,
   switchedWords,
@@ -51,6 +50,11 @@ export type FakeRepo = Repo & {
     at: string,
     bytes: number,
   ): { readonly kind: "created"; readonly file: string } | RepoFault;
+  grow(
+    at: string,
+    file: string,
+    bytes: number,
+  ): { readonly kind: "grown" } | RepoFault;
   kept(dir: RepoDir, changes: RefName): readonly string[] | null;
   commit(
     at: string,
@@ -81,7 +85,11 @@ export type FakeRepo = Repo & {
 export type Ignored = "folder" | "file" | "link" | "tracked" | "repository";
 
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean };
-type Changes = { readonly on: CommitId; readonly files: readonly string[] };
+type Changes = {
+  readonly on: CommitId;
+  readonly files: readonly string[];
+  readonly bytes: number;
+};
 type Local = {
   readonly remote: Remote;
   readonly branches: Map<Branch, CommitId>;
@@ -324,6 +332,13 @@ export const fakeRepo = (): FakeRepo => {
         tree.untracked = new Map([...tree.untracked, [file, bytes]]);
       return dirtied(at, "created", file);
     },
+    grow: (at, file, bytes) => {
+      const tree = trees.get(at);
+      if (tree === undefined || !tree.untracked.has(file))
+        return { kind: "missing", path: `${at}/${file}` };
+      tree.untracked = new Map([...tree.untracked, [file, bytes]]);
+      return { kind: "grown" };
+    },
     ignoreNew: (at) =>
       trees.has(at)
         ? { kind: "ignored", file: "kept.ignored" }
@@ -542,18 +557,41 @@ export const fakeRepo = (): FakeRepo => {
       if ("kind" in checked) return checked;
       const over = [...tree.untracked]
         .filter(([, bytes]) => bytes > most)
-        .map(([file]) => file)
-        .sort();
-      if (over.length > 0)
-        return { kind: "refused", why: oversizedWords(over, most) };
+        .map(([file, bytes]) => ({ file, bytes, stamp: `${bytes}` }))
+        .sort((one, other) => one.file.localeCompare(other.file));
+      if (over.length > 0) return { kind: "oversized", files: over, most };
       const dirty = tree.changes.length > 0;
       if (dirty)
         checked.local.kept.set(changes, {
           on: checked.tip,
           files: tree.changes,
+          bytes: tree.changes.reduce(
+            (sum, file) => sum + (tree.untracked.get(file) ?? 1),
+            0,
+          ),
         });
       trees.delete(at);
       return { kind: "removed", changes: dirty ? changes : null };
+    },
+    saved: async (dir) => {
+      const local = clones.get(dir.path);
+      if (local === undefined) return { kind: "missing", path: dir.path };
+      return {
+        kind: "saved",
+        saved: [...local.kept].map(([ref, kept]) => ({
+          ref,
+          files: kept.files.length,
+          bytes: kept.bytes,
+          when: 0,
+        })),
+      };
+    },
+    dropChanges: async (dir, changes) => {
+      const local = clones.get(dir.path);
+      if (local === undefined) return { kind: "missing", path: dir.path };
+      return local.kept.delete(changes)
+        ? { kind: "dropped" }
+        : { kind: "missing", path: changes };
     },
     layBack: async (at, changes) => {
       const tree = trees.get(at);

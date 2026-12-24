@@ -500,10 +500,62 @@ describe("worktrees", () => {
     if (large.kind !== "created") throw new Error("no file");
 
     expect(await kept.giveUp(held, null)).toEqual({
-      kind: "failed",
+      kind: "oversized",
       at: held.at,
       why: oversizedWords([large.file], LARGEST),
+      files: [
+        { file: large.file, bytes: LARGEST + 1, stamp: `${LARGEST + 1}` },
+      ],
     });
+    expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
+  });
+
+  test("the sweep reports a worktree kept for a file too large once, and again only when the files too large or their sizes change", async () => {
+    const fake = served();
+    const kept = over(fake);
+    const clock = manualClock(FAKE_START);
+    const reports: string[] = [];
+    const stop = new AbortController();
+    const settle = async (): Promise<void> => {
+      for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
+    };
+    const held = tree(
+      await kept.checkout(
+        ash,
+        { remote, branch: branch("ash-work"), from: "kept-or-default" },
+        null,
+      ),
+    );
+    fake.touch(held.at);
+    const large = fake.large(held.at, LARGEST + 1);
+    if (large.kind !== "created") throw new Error("no file");
+    const sweeping = sweepEvery(
+      kept,
+      endedBut([]),
+      clock,
+      (what) => reports.push(what),
+      () => undefined,
+      () => undefined,
+      stop.signal,
+    );
+    const counts: number[] = [];
+    const hour = async (change: () => void): Promise<void> => {
+      change();
+      clock.advance(SWEEP_EVERY_MS);
+      await settle();
+      counts.push(reports.length);
+    };
+    await settle();
+    counts.push(reports.length);
+    await hour(() => undefined);
+    await hour(() => fake.grow(held.at, large.file, LARGEST + 2));
+    await hour(() => undefined);
+    await hour(() => fake.large(held.at, LARGEST + 1));
+    await hour(() => undefined);
+    stop.abort();
+    await sweeping;
+
+    expect(counts).toEqual([1, 1, 2, 2, 3, 3]);
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
   });
 

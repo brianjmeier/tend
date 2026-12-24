@@ -1,11 +1,15 @@
 import type { CheckBranch } from "../../../../packages/tend/src/branch";
 import { TendyId } from "../../../../packages/protocol/src/index";
 import {
+  oversizedWords,
   signedOutWords,
   type BranchFrom,
+  type Oversized,
   type Remote,
   type Repo,
+  type RepoDir,
   type RepoFault,
+  type Saved,
   type Worktree,
 } from "../../../../packages/repo/src/index";
 import {
@@ -58,7 +62,28 @@ export type GaveUp =
   | Archived
   | { readonly kind: "missing" }
   | { readonly kind: "unread" }
-  | { readonly kind: "failed"; readonly at: string; readonly why: string };
+  | { readonly kind: "failed"; readonly at: string; readonly why: string }
+  | {
+      readonly kind: "oversized";
+      readonly at: string;
+      readonly why: string;
+      readonly files: readonly Oversized[];
+    };
+
+export type SavedChanges = {
+  readonly tendy: TendyId;
+  readonly branch: string;
+  readonly remote: Remote;
+  readonly ref: RefName;
+  readonly files: number;
+  readonly bytes: number;
+  readonly when: number;
+};
+
+export type Dropped =
+  | { readonly kind: "dropped"; readonly saved: SavedChanges }
+  | { readonly kind: "none" }
+  | RepoFault;
 
 export type Swept = {
   readonly at: string;
@@ -107,6 +132,11 @@ export type Worktrees = {
     worktree: Worktree,
     changes: RefName,
   ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
+  saved(): Promise<
+    | { readonly kind: "saved"; readonly saved: readonly SavedChanges[] }
+    | RepoFault
+  >;
+  dropSaved(tendy: TendyId, branch: string): Promise<Dropped>;
   held(): Promise<
     { readonly kind: "held"; readonly held: readonly Held[] } | RepoFault
   >;
@@ -139,6 +169,8 @@ export const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 export const WORKTREES_FLAG = "--worktrees";
 
+const CHANGES = "refs/tend/changes/";
+
 export const givenOf = (gave: GaveUp): GivenUp => {
   if (gave.kind === "archived" || gave.kind === "removed") return gave;
   if (gave.kind === "missing" || gave.kind === "unread")
@@ -170,6 +202,11 @@ export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "no-branch")
     return `the branch ${fault.branch} is no longer in this machine's clone, so nothing was checked out`;
   if (fault.kind === "signed-out") return signedOutWords(fault);
+  if (fault.kind === "oversized")
+    return oversizedWords(
+      fault.files.map((one) => one.file),
+      fault.most,
+    );
   return fault.why;
 };
 
@@ -333,6 +370,13 @@ export const worktrees = (
         `its commits could not be archived: ${faultWords(archived)}`,
       );
     const removed = await repo.removeWorktree(worktree.at, changes, largest);
+    if (removed.kind === "oversized")
+      return {
+        kind: "oversized",
+        at: worktree.at,
+        why: faultWords(removed),
+        files: removed.files,
+      };
     if (removed.kind !== "removed" && removed.kind !== "missing")
       return failed(faultWords(removed));
     const kept = removed.kind === "removed" ? removed.changes : null;
@@ -341,6 +385,73 @@ export const worktrees = (
     return removed.kind === "missing"
       ? { kind: "missing" }
       : { kind: "removed", changes: kept };
+  };
+
+  const savedOf = (remote: Remote, saved: Saved): SavedChanges | null => {
+    const rest = saved.ref.slice(CHANGES.length);
+    const cut = rest.indexOf("/");
+    const tendy = TendyId.parse(rest.slice(0, cut));
+    if (!saved.ref.startsWith(CHANGES) || cut < 1 || tendy.kind !== "id")
+      return null;
+    return {
+      tendy: tendy.id,
+      branch: rest.slice(cut + 1),
+      remote,
+      ref: saved.ref,
+      files: saved.files,
+      bytes: saved.bytes,
+      when: saved.when,
+    };
+  };
+
+  const savedIn = async (): Promise<
+    | {
+        readonly kind: "saved";
+        readonly saved: readonly (SavedChanges & { readonly dir: RepoDir })[];
+      }
+    | RepoFault
+  > => {
+    const clones = await repo.clones();
+    if (clones.kind !== "clones") return clones;
+    const found: (SavedChanges & { readonly dir: RepoDir })[] = [];
+    for (const clone of clones.clones) {
+      const listed = await repo.saved(clone.dir);
+      if (listed.kind !== "saved") return listed;
+      for (const one of listed.saved) {
+        const saved = savedOf(clone.remote, one);
+        if (saved !== null) found.push({ ...saved, dir: clone.dir });
+      }
+    }
+    return { kind: "saved", saved: found };
+  };
+
+  const saved = async (): Promise<
+    | { readonly kind: "saved"; readonly saved: readonly SavedChanges[] }
+    | RepoFault
+  > => {
+    const listed = await savedIn();
+    return listed.kind === "saved"
+      ? {
+          kind: "saved",
+          saved: listed.saved.map(({ dir: _dir, ...one }) => one),
+        }
+      : listed;
+  };
+
+  const dropSaved = async (
+    tendy: TendyId,
+    branch: string,
+  ): Promise<Dropped> => {
+    const listed = await savedIn();
+    if (listed.kind !== "saved") return listed;
+    const found = listed.saved.find(
+      (one) => one.tendy === tendy && one.branch === branch,
+    );
+    if (found === undefined) return { kind: "none" };
+    const dropped = await repo.dropChanges(found.dir, found.ref);
+    if (dropped.kind !== "dropped") return dropped;
+    const { dir: _dir, ...one } = found;
+    return { kind: "dropped", saved: one };
   };
 
   const giveUp = (
@@ -502,6 +613,8 @@ export const worktrees = (
     archive,
     giveUp,
     layBack: (worktree, changes) => repo.layBack(worktree.at, changes),
+    saved,
+    dropSaved,
     held,
     sweep,
     read,
@@ -522,6 +635,7 @@ export const sweepEvery = async (
   clear: (signal: AbortSignal) => Promise<void>,
   signal: AbortSignal,
 ): Promise<void> => {
+  let reported = new Map<string, string>();
   while (!signal.aborted) {
     const answer = await kept
       .sweep(fate, signal)
@@ -532,14 +646,22 @@ export const sweepEvery = async (
     if (answer.kind !== "swept")
       report("sweeping worktrees", new Error(faultWords(answer)));
     const swept = answer.kind === "swept" ? answer.swept : [];
+    const before = reported;
+    reported = new Map();
     for (const one of swept) {
       const given = givenOf(one.given);
-      if (given.kind === "kept")
+      const seen =
+        one.given.kind === "oversized" ? JSON.stringify(one.given.files) : null;
+      if (seen !== null) reported.set(one.at, seen);
+      if (
+        given.kind === "kept" &&
+        (seen === null || before.get(one.at) !== seen)
+      )
         report(
           `the worktree ${one.at} of ${one.owner} was kept`,
           new Error(given.why),
         );
-      else
+      else if (given.kind !== "kept")
         log({
           kind: "worktree",
           reason: given.kind,

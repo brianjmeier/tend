@@ -22,8 +22,8 @@ import type { Plugins } from "../plugins/index";
 import { pluginsToolkit } from "../plugins/toolkit";
 import { signInToolkit, type ProgramSignIns } from "../secrets/sign-in";
 import { settingsToolkits, type Changing } from "../settings/change";
-import { worktreesToolkit } from "../worktrees/give-up";
-import type { Strays } from "../worktrees/index";
+import { worktreesToolkits } from "../worktrees/give-up";
+import type { Strays, Worktrees } from "../worktrees/index";
 
 type Ports = {
   readonly proxying: Pick<McpProxy, "search" | "describe" | "call">;
@@ -36,6 +36,7 @@ type Ports = {
   readonly machines: ProcedurePort<"machines.held">;
   readonly changing: () => Changing;
   readonly strays: () => Strays;
+  readonly saving: () => Pick<Worktrees, "saved" | "dropSaved">;
   readonly machine: string;
   readonly again: (input: ModelsAskedAgain) => Promise<Answer>;
   readonly views: () => Views;
@@ -53,7 +54,7 @@ export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   derivedToolkit("machines.held", "Garden", "anyRole", ports.machines),
   ...settingsToolkits(ports.changing),
   signInToolkit(ports.signIn),
-  worktreesToolkit(ports.strays, ports.machine),
+  ...worktreesToolkits(ports.strays, ports.saving, ports.machine),
   modelsToolkit(ports.again),
   viewsToolkit(ports.views),
   lookToolkit(ports.look),
@@ -75,6 +76,7 @@ export const forInspection = (): readonly Toolkit[] =>
     machines: cannotCall,
     changing: cannotCall,
     strays: cannotCall,
+    saving: cannotCall,
     machine: "inspection",
     again: cannotCall,
     views: cannotCall,
