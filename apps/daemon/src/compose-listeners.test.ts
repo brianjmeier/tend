@@ -4211,6 +4211,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
   const handOf = (builder: TendyId, head: string): Json => ({
     branch: builder,
     head,
+    why: "The shelf holds no jars.",
     summary: SUMMARY,
   });
 

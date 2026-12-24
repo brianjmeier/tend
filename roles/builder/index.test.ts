@@ -348,10 +348,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       ),
     ).toEqual([]);
     expect(said("pull-requests")).toContain(
-      "For a pull request, push your branch with `branch.push`, then hand it in with `build.handIn`: your branch, its head commit and a summary of what the change does, its first line a title.",
+      "For a pull request, push your branch with `branch.push`, then hand it in with `build.handIn`: your branch, its head commit, why: what was wrong or missing before and for whom, and a summary of what the change does, its first line a title.",
     );
     expect(said("fixing")).toContain(
-      "When every finding is answered, push only if this is a pull request, then hand it in again with `build.handIn`: your branch, its head commit and what you changed.",
+      "When every finding is answered, push only if this is a pull request, then hand it in again with `build.handIn`: your branch, its head commit, why and what you changed.",
     );
     expect([
       words.includes("garden.leaveresult"),

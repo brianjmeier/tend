@@ -620,8 +620,14 @@ const handsIn = async (g: Garden, tend: Tend, me: TendyId): Promise<void> => {
   );
   scriptOpen(g, 1);
   expect(
-    (await tend.call("build.handIn", { branch: me, head: at, summary: "PR 1" }))
-      .kind,
+    (
+      await tend.call("build.handIn", {
+        branch: me,
+        head: at,
+        why: "Silent.",
+        summary: "PR 1",
+      })
+    ).kind,
   ).toBe("done");
 };
 
