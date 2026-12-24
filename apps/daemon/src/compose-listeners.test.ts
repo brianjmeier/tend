@@ -3195,6 +3195,51 @@ export default defineToolkit({
     }
   });
 
+  test("a child ended while it rests on its own background work no longer excuses its starter: once the end completes, the starter is reminded once", async () => {
+    const daemon = await openedOn(
+      await resultCode(),
+      await scratch(),
+      manualClock(FAKE_START),
+      sourcesCounted(),
+    );
+    try {
+      const top = await startUnder(daemon, "builder", await homeOf(daemon));
+      const topName = (await linesOf(daemon)).find(
+        (one) => one.id === top,
+      )!.name;
+      daemon.program.play([{ kind: "agent", name: "lead-held" }]);
+      const lead = await startChild(daemon, tendyToken(daemon, 0), top, "Lead");
+      daemon.program.play([
+        { kind: "tell", event: { kind: "background", work: "running" } },
+      ]);
+      const child = await startChild(
+        daemon,
+        tendyToken(daemon, 1),
+        lead,
+        "Lid checker",
+      );
+      await until(
+        () => linesOf(daemon),
+        (lines) =>
+          lines.find((one) => one.id === child)?.state.kind === "waits",
+      );
+      daemon.program.report("lead-held");
+      await until(
+        () => linesOf(daemon),
+        (lines) => lines.find((one) => one.id === lead)?.state.kind === "waits",
+      );
+      const quiet = await lettersTo(daemon, lead, idleReminder([], topName));
+      await rpc(daemon, "tendies.end", daemon.app, {
+        tendy: child,
+        why: "the lid is checked",
+      });
+      const reminded = await deliveredWith(daemon, idleReminder([], topName));
+      expect([quiet, reminded.length]).toEqual([[], 1]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   const CHORES_TOOL = `import { defineToolkit, done, getTendy, type TendyId } from "tend"
 
 export default defineToolkit({

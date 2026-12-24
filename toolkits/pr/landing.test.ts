@@ -885,6 +885,71 @@ describe("a pull request waits for one person's review", () => {
     ]);
   });
 
+  test("a tender waiting for a person's review is promised it, apart from what the pull request owes, until that person reviews", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const tender = idOf(fixer);
+    await call(fixer, "pr.take", ONE);
+    const approved = approvedAt(head(1, 1), "ana");
+    shows(g, asked("kim"), approved);
+    shows(g, asked("kim"), approved, DRAFT);
+    comments(g, 1);
+    await waitAs(fixer, "review: kim");
+    const waiting = g
+      .promised(tender)
+      .map((one) => [
+        one.key,
+        one.words,
+        Date.parse(one.until) - g.world.clock.now(),
+      ]);
+    shows(g, byKim("APPROVED", "2026-01-05T09:10:00Z"), DRAFT);
+    await keepAs(fixer);
+    expect([waiting, g.promised(tender)]).toEqual([
+      [["pr:o/r#1 awaits", "kim's review of o/r#1", WAIT_LASTS_MS]],
+      [],
+    ] as never);
+  });
+
+  test("a tender waiting for a check and for approvals is promised them beside a review, under the same key, as none of them holds back what the pull request owes", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const tender = idOf(fixer);
+    await call(fixer, "pr.take", ONE);
+    const approved = approvedAt(head(1, 1), "ana");
+    shows(g, asked("kim"), approved);
+    shows(g, asked("kim"), approved, DRAFT);
+    comments(g, 1);
+    await waitAs(fixer, "check: e2e");
+    shows(g, asked("kim"), approved);
+    shows(g, asked("kim"), approved, DRAFT);
+    comments(g, 1);
+    await waitAs(fixer, "approvals: 2");
+    expect(g.promised(tender).map((one) => [one.key, one.words])).toEqual([
+      ["pr:o/r#1 awaits", "its e2e check and 2 approvals of o/r#1"],
+    ]);
+  });
+
+  test("a tender that leaves a pull request while it waits for a person's review is promised that review no more", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const tender = idOf(fixer);
+    await call(fixer, "pr.take", ONE);
+    const approved = approvedAt(head(1, 1), "ana");
+    shows(g, asked("kim"), approved);
+    shows(g, asked("kim"), approved, DRAFT);
+    comments(g, 1);
+    await waitAs(fixer, "review: kim");
+    const waiting = g.promised(tender).map((one) => one.key);
+    await fixer.call("pr.leave", {
+      ...ONE,
+      why: "the person said to leave it",
+    });
+    expect([waiting, g.promised(tender)]).toEqual([
+      ["pr:o/r#1 awaits"],
+      [],
+    ] as never);
+  });
+
   test("while it waits only for a person's review, a draft may be marked ready and still does not turn auto-merge on", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");

@@ -354,6 +354,7 @@ import {
   finishingKey,
   finishingPart,
   firstRound,
+  isOver,
   promiseHolder,
   roundAhead,
   type Finishing,
@@ -4429,7 +4430,11 @@ const roster = (
       );
     }
     clearEnded(tendy);
-    if (owedFor !== "none" && owedFor.starter !== null)
+    if (
+      owedFor !== "none" &&
+      owedFor.starter !== null &&
+      !isOver(owedFor.round)
+    )
       options.childEnded(owedFor.starter);
     return endedAnswer(tendy, entry.name, gave);
   };
