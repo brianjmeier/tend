@@ -311,6 +311,70 @@ describe("a page in a region", () => {
   });
 });
 
+describe("a page drawn from a file", () => {
+  const SIDEBAR: FramedBody = {
+    kind: "file",
+    name: "sidebar.html",
+    html: "<!doctype html><html><head><title>Juniper</title><style>@font-face{font-family:J;src:url(data:font/woff2;base64,AAAA)}nav{background:#1d3b2a}</style></head><body><nav>Juniper</nav><script>document.body.dataset.ran = 'yes'</script></body></html>",
+    width: 1280,
+    height: 800,
+  };
+
+  test("runs its own scripts under the window's nonce and its own policy, which lets data: fonts in, with no object of Tend's, no colour scheme and no look of Tend's", async () => {
+    windowGives(NONCE);
+    const { frame } = await framed(SIDEBAR, {});
+    const srcdoc = frame.getAttribute("srcdoc")!;
+    const head = new window.DOMParser().parseFromString(
+      srcdoc,
+      "text/html",
+    ).head;
+    expect([
+      frame.getAttribute("sandbox"),
+      head.firstElementChild?.getAttribute("content"),
+      scriptsOf(srcdoc).map((one) => [
+        one.getAttribute("nonce"),
+        one.textContent,
+      ]),
+      srcdoc.includes(PAGE_CONTRACT.object),
+      srcdoc.includes("color-scheme"),
+      srcdoc.includes("--ink"),
+    ]).toEqual([
+      "allow-scripts",
+      PAGE_CONTRACT.file.policy,
+      [[NONCE, "document.body.dataset.ran = 'yes'"]],
+      false,
+      false,
+      false,
+    ]);
+    expect(PAGE_CONTRACT.file.policy).toContain("font-src data:");
+    expect(PAGE_CONTRACT.file.sandbox).toBe(PAGE_CONTRACT.scripted.sandbox);
+  });
+
+  test("is laid out in the window it was drawn for, under its file's name, on a mat apart from the card, and asks for no press", async () => {
+    windowGives(NONCE);
+    const { container, frame } = await framed(SIDEBAR, {});
+    const holder = container.querySelector("[data-page-file]")!;
+    expect([
+      frame.style.width,
+      frame.style.height,
+      holder.getAttribute("data-page-file"),
+      within(holder as HTMLElement).getByText("sidebar.html") !== null,
+      holder.contains(frame),
+      container.querySelectorAll("button").length,
+    ]).toEqual(["1280px", "800px", "sidebar.html", true, true, 0]);
+  });
+
+  test("in a window that gives no nonce runs nothing and says so, still under its name", async () => {
+    const { container, frame } = await framed(SIDEBAR, {});
+    expect([
+      frame.getAttribute("sandbox"),
+      frame.getAttribute("srcdoc")!.includes("nonce"),
+      container.textContent?.includes(NO_NONCE),
+      container.textContent?.includes("sidebar.html"),
+    ]).toEqual(["", false, true, true]);
+  });
+});
+
 describe("what a page's script asks", () => {
   test("is heard only from the page's own frame: the same ask from any other window shows nothing and sends nothing", async () => {
     windowGives(NONCE);

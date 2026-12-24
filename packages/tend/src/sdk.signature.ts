@@ -223,6 +223,8 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["gardensOver", 78],
   ["listedWords", 78],
   ["readsAsPattern", 78],
+  ["PAGE_FILE_BYTES", 90],
+  ["pageSide", 90],
 ];
 
 export const GONE: readonly (readonly [
@@ -290,7 +292,7 @@ export const SHAPES: readonly (readonly [
   ["GatedCall", 23, "5f2fd483a378af8b"],
   ["Got", 23, "4b83d13341105f22"],
   ["Hand", 23, "11a44ea9c0c749c1"],
-  ["Host", 88, "051d864ba3eb75db"],
+  ["Host", 90, "93f31ca711497cb4"],
   ["InferToolInput", 23, "c75a8f02b245c913"],
   ["Isolate", 23, "fb8c342b15290ddd"],
   ["Isolated", 23, "ff17fb0a7926ddd0"],
@@ -328,7 +330,7 @@ export const SHAPES: readonly (readonly [
   ["Outcome", 23, "acb7155e248adb5a"],
   ["Output", 23, "c43b023638948d04"],
   ["Over", 23, "8462e24607cd5516"],
-  ["PageBody", 23, "c36e36bd1bea573c"],
+  ["PageBody", 90, "d300b175f87450bb"],
   ["Place", 23, "b3d014e41ca12e98"],
   ["Press", 55, "1d6ff9385d3de598"],
   ["PressCited", 23, "707c62370a952199"],
@@ -401,7 +403,7 @@ export const SHAPES: readonly (readonly [
   ["Supervisor", 23, "6f197280d3f13545"],
   ["SupervisorDeclaration", 23, "85837fda118b0068"],
   ["Telling", 23, "7586306185cd6b12"],
-  ["Tend", 88, "2cdc696a35a96794"],
+  ["Tend", 90, "23a925aa96b7ba5c"],
   ["TendyId", 23, "b728f8b80046be53"],
   ["TendyLookup", 23, "2661dd7df1617815"],
   ["TendyRef", 23, "81d19a99046dd8cf"],
@@ -469,4 +471,5 @@ export const SHAPES: readonly (readonly [
   ["LinkedMachine", 73, "898bb6b94b353e21"],
   ["AllowedApp", 78, "61980a4b317e0b93"],
   ["WhenGone", 78, "7a364a6036b046a7"],
+  ["PageGiven", 90, "48028b2ce338fd39"],
 ];

@@ -1,5 +1,5 @@
 ID: BOARD-6
-Status: in-progress
+Status: in-review
 Landed:
 Type: feature
 Created: 2026-12-24
@@ -31,3 +31,14 @@ the garden.
   the board as it was made, and its links and buttons work inside it.
 - It reaches nothing outside the page.
 - It is clearly a design inside a frame, never mistaken for Tend's own UI.
+
+**Done**: the person chose no new page kind: `board.page` takes
+`{ kind: "file", file, width, height }`, one `.html` file in the Tendy's own
+folder, its scripts running, in its own look, laid out in the window it was
+made for. Tend keeps a copy by its SHA-256 outside the state document
+(`apps/daemon/src/draws/files.ts`) and serves it with `boards.pageFile` in
+pieces of 128 KiB, so links and the phone carry it once per change. The frame
+has the scripted page's sandbox and seal plus `data:` fonts, no `tend` object,
+and sits on a mat under its file's name. It shows on the phone and iPad too.
+One limit stays: a file is read whole into the daemon's memory, so it holds at
+most 64 MiB.

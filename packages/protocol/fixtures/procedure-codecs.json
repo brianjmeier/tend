@@ -3356,9 +3356,40 @@
                   }
                 },
                 "tells": "flag"
+              },
+              "file": {
+                "name": "text",
+                "hash": "text",
+                "bytes": "whole",
+                "width": {
+                  "refined": "whole"
+                },
+                "height": {
+                  "refined": "whole"
+                }
               }
             }
           }
+        }
+      }
+    },
+    "boards.pageFile": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "page": {
+            "id": "PageId"
+          },
+          "hash": "text",
+          "at": "whole"
+        }
+      },
+      "answer": {
+        "struct": {
+          "data": "text",
+          "total": "whole"
         }
       }
     },
@@ -3384,6 +3415,17 @@
                 },
                 "markdown": {
                   "markdown": "text"
+                },
+                "file": {
+                  "name": "text",
+                  "hash": "text",
+                  "bytes": "whole",
+                  "width": {
+                    "refined": "whole"
+                  },
+                  "height": {
+                    "refined": "whole"
+                  }
                 }
               }
             }

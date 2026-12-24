@@ -114,7 +114,7 @@ import {
   type ListItem,
   type Letter,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type PageId,
   type Params,
   type Pressed,
@@ -457,7 +457,7 @@ export type Paged = {
   readonly by: Hand;
   readonly region: RegionId;
   readonly page: PageId;
-  readonly body: PageBody;
+  readonly body: PageGiven;
   readonly made: Maker;
 };
 export type Mailed = {

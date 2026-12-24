@@ -12,7 +12,7 @@ import {
   type PhonePage,
 } from "../../../../packages/protocol/src/index";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
-import { pageBook, wordsPages, type PageShown } from "./book";
+import { pageBook, WHOLE_PAGES, wordsPages, type PageShown } from "./book";
 
 const OTTER = TendyId.spelled("t-dusk-otter");
 const SOWING = PageId.spelled("sowing");
@@ -87,5 +87,85 @@ describe("a page the phone held as drawn on the computer only, drawn again as wo
       kind: "refused",
       why: "It waits for the link to Fern.",
     });
+  });
+});
+
+describe("a page drawn from a file", () => {
+  const MOCK = `<!doctype html><title>Juniper</title><body>${"<p>Juniper row ünïcode</p>".repeat(12_000)}</body>`;
+  const BYTES = new TextEncoder().encode(MOCK);
+  const HASH = "c".repeat(64);
+  const FILE_PAGE = {
+    kind: "file",
+    name: "sidebar.html",
+    hash: HASH,
+    bytes: BYTES.length,
+    width: 1280,
+    height: 800,
+  } as const;
+  const PIECE = 128 * 1024;
+
+  const fileBook = (reader: "whole" | "phone") => {
+    const asked: number[] = [];
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "boards.page": () => answered({ revision: 1, body: FILE_PAGE }),
+        "boards.phonePage": () =>
+          answered({ kind: "crossed", revision: 1, body: FILE_PAGE }),
+        "boards.pageFile": (input) => {
+          const { at, hash } = input as { at: number; hash: string };
+          asked.push(at);
+          return answered({
+            data: Buffer.from(BYTES.subarray(at, at + PIECE)).toString(
+              "base64",
+            ),
+            total: hash === HASH ? BYTES.length : 0,
+          });
+        },
+      },
+    });
+    return {
+      asked,
+      book: pageBook(
+        client.call,
+        reader === "whole" ? WHOLE_PAGES : wordsPages(phoneWordsFor("phone")),
+      ),
+    };
+  };
+
+  test("is read in pieces and shown whole, with its name and window, on the computer and on the phone", async () => {
+    for (const reader of ["whole", "phone"] as const) {
+      const { book, asked } = fileBook(reader);
+      const settled = settledOf(book);
+      book.want(OTTER, SOWING, 1);
+
+      expect(await settled).toEqual({
+        kind: "shown",
+        body: {
+          kind: "file",
+          name: "sidebar.html",
+          html: MOCK,
+          width: 1280,
+          height: 800,
+        },
+        refused: null,
+      });
+      expect(asked.length).toBe(Math.ceil(BYTES.length / PIECE));
+    }
+  });
+
+  test("is fetched once for its hash, however often its page is drawn again", async () => {
+    const { book, asked } = fileBook("whole");
+    const first = settledOf(book);
+    book.want(OTTER, SOWING, 1);
+    await first;
+    const pieces = asked.length;
+
+    book.retry(OTTER, SOWING);
+    await settledOf(book);
+
+    expect(asked.length).toBe(pieces);
   });
 });

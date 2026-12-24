@@ -1158,8 +1158,10 @@ const daemon = async (
           SayId.spelled(`press-${world.ids.mint()}`),
           pressed,
         ),
-      page: (tendy, region, page, body, made) =>
-        drawing.page(tendy, region, page, body, made),
+      page: async (tendy, region, page, body, made) =>
+        body.kind === "file"
+          ? refused("invalid", "this bench keeps no page files")
+          : drawing.page(tendy, region, page, body, made),
       propose: async (tendy, edit) =>
         answerOf(
           await layouts.propose({ kind: "tendy", tendy }, edit, {

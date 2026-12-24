@@ -171,5 +171,34 @@ export const scriptedFraming = (
   srcdoc: scriptedDoc(html, nonce, parser, face, look),
 });
 
+const fileDoc = (
+  html: string,
+  nonce: string | null,
+  parser: DOMParser,
+): string => {
+  const doc = parser.parseFromString(html, "text/html");
+  doc
+    .querySelectorAll("script")
+    .forEach((script) =>
+      nonce === null ? script.remove() : script.setAttribute("nonce", nonce),
+    );
+  const policy = doc.createElement("meta");
+  policy.setAttribute("http-equiv", "Content-Security-Policy");
+  policy.setAttribute("content", PAGE_CONTRACT.file.policy);
+  const base = doc.createElement("base");
+  base.setAttribute("target", PAGE_CONTRACT.target);
+  doc.head.prepend(policy, base);
+  return `<!doctype html>${doc.documentElement.outerHTML}`;
+};
+
+export const fileFraming = (
+  html: string,
+  nonce: string | null,
+  parser: DOMParser,
+): Framing => ({
+  sandbox: nonce === null ? "" : PAGE_CONTRACT.file.sandbox,
+  srcdoc: fileDoc(html, nonce, parser),
+});
+
 export const htmlTitleOf = (html: string): string =>
   new window.DOMParser().parseFromString(html, "text/html").title.trim();

@@ -2,6 +2,8 @@ import {
   MCP_PROXY_RESULT,
   type Answer,
   type Json,
+  type PageBody,
+  type RegionId,
   type ResourceKind,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
@@ -23,11 +25,44 @@ import type {
 import type { Data } from "../../../../packages/view/src/index";
 import { thrownWords, type World } from "../../../../packages/world/src/index";
 
+export type KeptPageIn = (tendy: TendyId, region: RegionId) => PageBody | null;
+
+type ReadPage = Exclude<PageBody, { readonly kind: "file" }>;
+
+export type FileHtml = (hash: string) => Promise<string | null>;
+
+const filesRead = async (
+  data: Data,
+  by: TendyId,
+  pageIn: KeptPageIn,
+  html: FileHtml,
+): Promise<PageIn> => {
+  const readOne = async (body: PageBody | null): Promise<ReadPage | null> => {
+    if (body?.kind !== "file") return body;
+    const text = await html(body.hash);
+    return text === null
+      ? { kind: "markdown", markdown: `${body.name} is no longer kept` }
+      : { kind: "html", html: text };
+  };
+  const read = new Map<RegionId, ReadPage | null>(
+    await Promise.all(
+      data.drawn
+        .filter((one) => one.by === by && one.view.kind === "page")
+        .map(
+          async (one) =>
+            [one.region, await readOne(pageIn(by, one.region))] as const,
+        ),
+    ),
+  );
+  return (_tendy, region) => read.get(region) ?? null;
+};
+
 export const exportBoard = async (
   world: World,
   under: string,
   data: Data,
-  pageIn: PageIn,
+  keptPageIn: KeptPageIn,
+  html: FileHtml,
   leases: () => Promise<readonly ResourceKind[]>,
   by: TendyId,
   format: BoardFormat,
@@ -37,6 +72,7 @@ export const exportBoard = async (
   const folder = `${under}/${by}/${world.ids.mint()}`;
   try {
     const now = world.clock.now();
+    const pageIn = await filesRead(data, by, keptPageIn, html);
     const held = boardShowsResources(data, by, now) ? await leases() : [];
     const selected = selectBlocks(snapshot(data, by, pageIn, now, held), scope);
     if (selected.kind === "refused") return refused("invalid", selected.why);

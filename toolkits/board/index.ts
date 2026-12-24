@@ -17,6 +17,8 @@ import {
   nullable,
   PAGE_BOUNDS,
   PAGE_COLOURS,
+  PAGE_FILE_BYTES,
+  pageSide,
   PAGE_TOLD,
   PAGE_TYPE,
   press,
@@ -38,7 +40,7 @@ import {
   type ComponentName,
   type Hand,
   type Json,
-  type PageBody,
+  type PageGiven,
   type Press,
   type Region,
   type Roster,
@@ -120,11 +122,15 @@ export const GARDEN_TEMPLATE = statements(
   'comments = Comments("right")',
 );
 
-type WrittenBody = Extract<PageBody, { readonly kind: "html" | "markdown" }>;
+type WrittenBody = Extract<
+  PageGiven,
+  { readonly kind: "html" | "markdown" | "file" }
+>;
 
 const writtenBody = union<WrittenBody>({
   html: { html: text },
   markdown: { markdown: text },
+  file: { file: text, width: pageSide, height: pageSide },
 });
 
 type Elements = BoardScope;
@@ -304,7 +310,10 @@ const handName = (roster: Roster, hand: Hand): string => {
   return "Tend";
 };
 
-const BODY_WORDS = '{ kind: "html", html } or { kind: "markdown", markdown }';
+const BODY_WORDS =
+  '{ kind: "html", html }, { kind: "markdown", markdown } or { kind: "file", file, width, height }';
+
+const FROM_A_FILE = `A finished design or mock in its own colours, type, logo and pictures is drawn from a file: { kind: "file", file, width, height } names one .html document in your folder, at most ${PAGE_FILE_BYTES / (1024 * 1024)} MiB, with its styles, scripts, fonts and pictures written into it as data: addresses, and the window it was made for in pixels, as 1280 by 800, or 390 by 844 for a phone. Tend keeps a copy of it as it is when drawn: draw it again after you change the file. Its scripts run, and the rules above on colours, type and words do not hold for it. It is sealed: nothing loads from an address, no link leaves it, and it has no tend.press or tend.tell, so it reaches nothing outside its frame; inline handlers such as onclick do not run, so attach handlers with addEventListener. It is shown on the board, on the phone and on the iPad under its file's name, where the person clicks through it and comments on it: never serve it on a port or open a tunnel for it.`;
 
 const ELEMENTS_WORDS = '{ kind: "whole" } or { kind: "some", elements: [...] }';
 
@@ -504,7 +513,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, its body ${BODY_WORDS}, in a region of your board, ${PAGE_HELD} Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, its body ${BODY_WORDS}, in a region of your board, ${PAGE_HELD} An html page's scripts do not run: a page whose scripts run in Tend's look, and may ask for a press or tell you, is drawn with board.scripted. ${FROM_A_FILE} ${RULE}`,
       input: {
         region: "string",
         page: "string",
@@ -525,7 +534,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_HELD} presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_HELD} presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} A finished design in its own look is drawn with board.page from a file. ${RULE}`,
       input: {
         region: "string",
         page: "string",

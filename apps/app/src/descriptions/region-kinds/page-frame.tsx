@@ -10,10 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
-import type {
-  PageBody,
-  Press,
-} from "../../../../../packages/protocol/src/index";
+import type { Press } from "../../../../../packages/protocol/src/index";
 import {
   presser,
   type PressedOn,
@@ -22,6 +19,7 @@ import {
 import {
   asksOf,
   atOwnWidth,
+  fileFraming,
   scriptedFraming,
   sizeOf,
   windowNonce,
@@ -49,8 +47,9 @@ import { useCardSeat, useCardSelected } from "../card";
 import { Marked } from "../../comments/spots";
 import { useWords } from "../../transcript/markdown";
 import { WEB } from "../../transcript/markdown-inline";
+import type { ShownBody, ShownFile } from "../../pages/book";
 
-export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>;
+export type FramedBody = Exclude<ShownBody, { readonly kind: "markdown" }>;
 
 export const STOPPED_LAST_TIME =
   "This page's script stopped the app the last time it ran, so it is not running now.";
@@ -691,6 +690,44 @@ function GuardedFrame(shown: Shown) {
   );
 }
 
+function FileFrame({
+  title,
+  body,
+  nonce,
+}: {
+  readonly title: string;
+  readonly body: ShownFile;
+  readonly nonce: string | null;
+}) {
+  const framing = useMemo(
+    () => fileFraming(body.html, nonce, new window.DOMParser()),
+    [body.html, nonce],
+  );
+  return (
+    <div
+      data-page-file={body.name}
+      className="flex flex-none flex-col gap-2 rounded-card bg-paper-deep p-3"
+    >
+      <p className="m-0 font-mono text-meta text-muted">{body.name}</p>
+      {nonce === null ? (
+        <p className="m-0 text-meta text-amber">{NO_NONCE}</p>
+      ) : null}
+      <div className="relative flex-none">
+        <Marked>
+          <iframe
+            title={title}
+            sandbox={framing.sandbox}
+            srcDoc={framing.srcdoc}
+            data-scripted=""
+            className="block flex-none border-0 bg-surface"
+            style={{ width: `${body.width}px`, height: `${body.height}px` }}
+          />
+        </Marked>
+      </div>
+    </div>
+  );
+}
+
 export function PageFrame({
   title,
   name,
@@ -705,6 +742,8 @@ export function PageFrame({
   readonly tendyName: string;
 }) {
   const nonce = windowNonce(document);
+  if (body.kind === "file")
+    return <FileFrame title={title} body={body} nonce={nonce} />;
   if (body.kind === "scripted" && nonce !== null)
     return (
       <GuardedFrame
