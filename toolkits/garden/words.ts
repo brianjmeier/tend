@@ -124,7 +124,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "Safety",
-    says: "A check on each call a Tendy makes, by a reviewer the person sets up; it is off where none is set. A refused call answers with the reason. Do not retry it or route around it: say what was refused and why you needed it, and the person can allow it.",
+    says: "A check on each call a Tendy makes, by a reviewer the person sets up; it is off where none is set. A refused call answers with the reason. Do not retry it or route around it: say what was refused and why you needed it, and the person can allow it. A key, a token and a whole environment are secrets: read one variable by its name, never all of them. If a secret was printed anyway, say so at once, naming only the variable, so the person can replace it.",
   },
   {
     word: "machine",
