@@ -1909,10 +1909,37 @@ const ghRan = (g: Garden) =>
 
 const stdinOf = (g: Garden) => new TextDecoder().decode(ghRan(g)[0]!.stdin);
 
-const ASSET =
-  "https://github.com/user-attachments/assets/3f2b7c1e-8a4d-4e6f-9b0a-1c2d3e4f5a6b";
-const OTHER_ASSET =
-  "https://github.com/user-attachments/assets/7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d";
+const DEMO_ID = "3f2b7c1e-8a4d-4e6f-9b0a-1c2d3e4f5a6b";
+const SHOT_ID = "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d";
+const BEFORE_ID = "c0ffee00-1111-4222-8333-444455556666";
+
+const uploaded = (id: string) =>
+  `https://github.com/user-attachments/assets/${id}`;
+
+const signed = (id: string, extension: string) =>
+  `https://private-user-images.githubusercontent.com/1000/2000-${id}.${extension}?jwt=made.up.token`;
+
+const player = (name: string, id: string) =>
+  [
+    '<details open="" class="details-reset border rounded-2">',
+    '  <summary class="tmp-px-3 py-2">',
+    '    <svg aria-hidden="true" height="16" viewBox="0 0 16 16" width="16" class="octicon octicon-device-camera-video"><path d="M0 0"></path>',
+    "</svg>",
+    `    <span class="m-1">${name}</span>`,
+    '    <span class="dropdown-caret"></span>',
+    "  </summary>",
+    "",
+    `  <video src="${signed(id, "mp4")}" data-canonical-src="${signed(id, "mp4")}" controls="controls" muted="muted" class="d-block rounded-bottom-2 border-top width-fit" style="max-height:640px; min-height: 200px">`,
+    "",
+    "  </video>",
+    "</details>",
+  ].join("\n");
+
+const linked = (id: string) =>
+  `<a href="${uploaded(id)}" rel="nofollow">${uploaded(id)}</a>`;
+
+const image = (alt: string, id: string) =>
+  `<a target="_blank" rel="noopener noreferrer" href="${signed(id, "png")}"><img src="${signed(id, "png")}" alt="${alt}" style="max-width: 100%;"></a>`;
 
 const rendered = (body: string, bodyHTML: string) =>
   graphqlOk({
@@ -2004,8 +2031,8 @@ describe("pr.attach", () => {
     answer(
       g.world.http,
       rendered(
-        `## Demo\n\n${ASSET}\n\nThe kettle sings when it boils.`,
-        `<h2>Demo</h2>\n<details open><summary>demo.mp4</summary><video src="${ASSET}" controls="controls"></video></details>\n<p>The kettle sings when it boils.</p>`,
+        `## Demo\n\n${uploaded(DEMO_ID)}\n\nThe kettle sings when it boils.`,
+        `<h2 dir="auto">Demo</h2>\n${player("demo.mp4", DEMO_ID)}\n<p dir="auto">The kettle sings when it boils.</p>`,
       ),
     );
     const done = doneOf(
@@ -2032,8 +2059,8 @@ describe("pr.attach", () => {
     answer(
       g.world.http,
       rendered(
-        `![after.png](${OTHER_ASSET}) Watch it: ${ASSET}`,
-        `<p><img src="${OTHER_ASSET}" alt="after.png"></p>\n<p>Watch it: <a href="${ASSET}">${ASSET}</a></p>`,
+        `![after.png](${uploaded(SHOT_ID)}) Watch it: ${uploaded(DEMO_ID)}`,
+        `<p dir="auto">${image("after.png", SHOT_ID)} Watch it: ${linked(DEMO_ID)}</p>`,
       ),
     );
     const done = doneOf(
@@ -2059,7 +2086,10 @@ describe("pr.attach", () => {
     const fixer = await inCheckout(g, ["videos/demo.mp4"]);
     answer(
       g.world.http,
-      rendered(`Before the upload.\n\n${ASSET}`, "<p>Before the upload.</p>"),
+      rendered(
+        `Before the upload.\n\n${uploaded(DEMO_ID)}`,
+        '<p dir="auto">Before the upload.</p>',
+      ),
     );
     const done = doneOf(
       await call(fixer, "pr.attach", {
@@ -2072,6 +2102,73 @@ describe("pr.attach", () => {
     expect(done.videos).toEqual([
       { file: "videos/demo.mp4", shows: "not rendered yet" },
     ]);
+  });
+
+  test("attach names each of two videos by the file GitHub's player shows, whatever their order", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, [
+      "videos/before.mp4",
+      "videos/after.mp4",
+    ]);
+    answer(
+      g.world.http,
+      rendered(
+        `The kettle.\n\n${uploaded(DEMO_ID)}\n\nThen: ${uploaded(BEFORE_ID)}`,
+        `<p dir="auto">The kettle.</p>\n${player("after.mp4", DEMO_ID)}\n<p dir="auto">Then: ${linked(BEFORE_ID)}</p>`,
+      ),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["videos/before.mp4", "videos/after.mp4"],
+        to: { kind: "append" },
+        caption: null,
+      }),
+    );
+    expect(done.videos).toEqual([
+      { file: "videos/before.mp4", shows: "link" },
+      { file: "videos/after.mp4", shows: "player" },
+    ]);
+  });
+
+  test("attach leaves a video reference in a code block, table cell, list item or quote where it is", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4"]);
+    const kept = [
+      "Steps:",
+      "",
+      "- open it ![](videos/demo.mp4) here",
+      "  ![](videos/demo.mp4) and then",
+      "![](videos/demo.mp4) carried on lazily",
+      "",
+      "| Before | After |",
+      "| --- | --- |",
+      "| ![](videos/demo.mp4) | kettle |",
+      "",
+      "```md",
+      "Watch it: ![](videos/demo.mp4) inline",
+      "```",
+      "",
+      "> quoted ![](videos/demo.mp4) here",
+      "",
+      "    ![](videos/demo.mp4) indented",
+      "",
+      "Use `![](videos/demo.mp4)` to embed it.",
+    ].join("\n");
+    await call(fixer, "pr.attach", {
+      ...ONE,
+      files: ["videos/demo.mp4"],
+      to: {
+        kind: "replace",
+        body: `${kept}\n\nPlain: ![](videos/demo.mp4) done.`,
+      },
+      caption: null,
+    });
+    expect(stdinOf(g)).toBe(
+      `${kept}\n\nPlain:\n\n![](videos/demo.mp4)\n\ndone.`,
+    );
   });
 
   test("attach puts a video's reference alone on its own paragraph, so GitHub plays it", async () => {
