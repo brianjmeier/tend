@@ -224,13 +224,22 @@ fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
     all
 }
 
+struct Measured<'a> {
+    kit: bool,
+    kit_part: Option<&'a str>,
+    laid_out: bool,
+    layout_size: Option<usize>,
+    layout_part: Option<&'a str>,
+}
+
 struct Framing {
     frames: String,
     code: String,
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, kit_part: Option<&str>, laid_out: bool, layout_size: Option<usize>, layout_part: Option<&str>, net: u16) -> Framing {
+    fn of(framed: &[Framed], key: &str, code: String, measured: &Measured, net: u16) -> Framing {
+        let Measured { kit: measures_kit, kit_part, laid_out, layout_size, layout_part } = measured;
         let size = layout_size.map_or_else(|| "null".to_owned(), |index| index.to_string());
         let lpart = layout_part.map_or_else(|| "null".to_owned(), |part| json!(part).to_string());
         let kpart = kit_part.map_or_else(|| "null".to_owned(), |part| json!(part).to_string());
@@ -601,10 +610,10 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
             if overlaid {
                 overlay::floated(&built)?;
             } else {
-                let _ = reaching.set((built.inner_size()?.height, built.outer_size()?.height));
+                reaching.set((built.inner_size()?.height, built.outer_size()?.height)).expect("the window is measured once");
             }
             #[cfg(not(target_os = "macos"))]
-            let _ = reaching.set((built.inner_size()?.height, built.outer_size()?.height));
+            reaching.set((built.inner_size()?.height, built.outer_size()?.height)).expect("the window is measured once");
             Ok(())
         })
         .build(context)
@@ -614,8 +623,8 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let key = app.handle().invoke_key().to_owned();
     drop(sizing.set(app.handle().clone()));
     let framed = if laid_out || kit_part.is_some() { Vec::new() } else { frames(net, udp, &key) };
-    let measures_kit = window == "mac";
-    drop(framing.set(Framing::of(&framed, &key, code, measures_kit, kit_part, laid_out, layout_size, layout_part, net)));
+    let measured = Measured { kit: window == "mac", kit_part, laid_out, layout_size, layout_part };
+    drop(framing.set(Framing::of(&framed, &key, code, &measured, net)));
     let handle = app.handle().clone();
     let held: Held = Arc::default();
     let holding = Arc::clone(&held);
