@@ -42,6 +42,7 @@ import {
   type Above,
   type AboveAt,
   type Answer,
+  whenWords,
   type At,
   type PressKept,
   type Hand,
@@ -96,6 +97,7 @@ import {
   FileError,
   parseBranch,
   parseRefName,
+  stampOf,
   TIP,
   type Branch,
   type CommitId,
@@ -155,6 +157,7 @@ import {
   type KeptCarry,
 } from "../../../../packages/tend/src/holding";
 import {
+  personsTimeWords,
   nameKey,
   tendiesNamed,
   type MadeBy,
@@ -837,6 +840,7 @@ const opening = async (
     machine: setup.machine,
     repositoriesHeld: async () => ({ kind: "held", held: [String(REMOTE)] }),
     notes: () => NO_NOTE_FACTS,
+    zone: () => "UTC",
     writer,
     own,
     registry: () => setup.registry,
@@ -2028,6 +2032,41 @@ describe("the roster", () => {
     ]).toEqual([stalled, stalled, stalled, stalled, at, at]);
     expect([calls, starter, reopened]).toEqual([
       { ...stalled, owes: "build.handIn or build.stop" },
+      { kind: "idle" },
+      { kind: "idle" },
+    ]);
+  });
+
+  test("the Tendy of a garden the person snoozed reads waiting for the time the person gave, in the person's words and on its line too, until that time passes; a Tendy inside it reads its own state", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const garden = await unbriefedUnder(b, b.roster.root()!);
+    const until = new Date(FAKE_START + 60 * 60_000).toISOString() as At;
+    await b.roster.snoozeInto({
+      garden,
+      until,
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    const inside = await unbriefedUnder(b, garden, {
+      kind: "tendy",
+      tendy: garden,
+    });
+    const snoozed = b.roster.state(garden);
+    const line = b.roster.lines().find((one) => one.id === garden)!.state;
+    const insideState = b.roster.state(inside);
+    fake.clock.advance(60 * 60_000);
+    const passed = b.roster.state(garden);
+    await b.stop();
+    const waits = {
+      kind: "waits" as const,
+      forStep: personsTimeWords(whenWords(until, stampOf(FAKE_START), "UTC")),
+    };
+    expect([snoozed, line, insideState, passed]).toEqual([
+      waits,
+      waits,
       { kind: "idle" },
       { kind: "idle" },
     ]);

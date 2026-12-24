@@ -24,7 +24,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "snooze",
-    says: "A garden set aside until a time, with every Tendy in it: `garden.snooze` snoozes it until a preset, a moment or a new end, or wakes it with until awake. It waits in its machine's Backyard, keeps working a few turns at a time under the settings of where it grew, and what its Tendies ask the person reaches them when it wakes. At its time it goes back to its exact place. Your call is a proposal the person answers; theirs acts at once.",
+    says: "A garden set aside until a time, with every Tendy in it: `garden.snooze` snoozes it until a preset, a moment or a new end, or wakes it with until awake. It waits in its machine's Backyard, keeps working a few turns at a time under the settings of where it grew, and what its Tendies ask the person reaches them when it wakes. At its time it goes back to its exact place. Until then the garden's own Tendy is not reminded of work it owes; the Tendies inside it are, as usual. Your call is a proposal the person answers; theirs acts at once.",
   },
   {
     word: "Backyard",
@@ -52,11 +52,11 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "work",
-    says: "Where a Tendy's work stands, its status in `garden.peers` and on every board above it: working (a turn runs; a quiet one still reads working, with how long), needs you (an ask of its own blocks on the person), waits for something named (a free turn, the Tendies it started, its own background work), waiting for an agent (no account can run it yet), Stalled (it owed a result, was reminded, and rested again), moving, interrupted by a restart, or idle. Idle is right only once your result is left or none is owed. While work is left, never end a turn unless you wait on a condition, and name it in your standing.",
+    says: "Where a Tendy's work stands, its status in `garden.peers` and on every board above it: working (a turn runs; a quiet one still reads working, with how long), needs you (an ask of its own blocks on the person), waits for something named (a free turn, the Tendies it started, its own background work, the time the person gave), waiting for an agent (no account can run it yet), Stalled (it owed a result, was reminded, and rested again), moving, interrupted by a restart, or idle. Idle is right only once your result is left or none is owed. While work is left, never end a turn unless you wait on a condition, and name it in your standing.",
   },
   {
     word: "condition",
-    says: "What a Tendy's work waits on, so it rests only while something will wake it: an ask of yours that blocks on the person, a Tendy you started that still owes you its result, or background work you run. A listener wakes you, but it is not a condition. When you owe a result and rest on no condition, Tend reminds you once, and resting again marks you Stalled. A call that answers queued names what it waits for in waitsFor: it waits, it was not refused.",
+    says: "What a Tendy's work waits on, so it rests only while something will wake it: an ask of yours that blocks on the person, a Tendy you started that still owes you its result, background work you run, or a time the person gave. When the person says to take it up later, propose `garden.snooze` of your garden until then; once they agree, you rest until it. A time you name alone is not a condition, and a listener wakes you but is not one either. When you owe a result and rest on no condition, Tend reminds you once, and resting again marks you Stalled. A call that answers queued names what it waits for in waitsFor: it waits, it was not refused.",
   },
   {
     word: "dependency",

@@ -1,5 +1,4 @@
 import {
-  atRest,
   isRecord,
   placeWordsOf,
   whole,
@@ -16,7 +15,13 @@ import { done, doneAll, refusal, refused, type Outcome } from "../answers";
 import { refusesNothing, type SettingDeclaration } from "../declare";
 import { ToolkitId } from "../ids";
 import type { Offered } from "../offer";
-import { getTendy, tendyAbove, treeBelow, type RosterEntry } from "../ports";
+import {
+  getTendy,
+  restsNow as entryRests,
+  tendyAbove,
+  treeBelow,
+  type RosterEntry,
+} from "../ports";
 import { asItsTendy, type ItsTendyWords, type Tend } from "../tend";
 import type { InferToolInput, ToolInputSchema } from "../tool-schema";
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit";
@@ -783,7 +788,7 @@ export const defineLeasePool = <
 
   const restsNow = (tend: Tend, tendy: string): boolean => {
     const entry = entryOf(tend, tendy);
-    return entry === null || atRest(entry.state);
+    return entry === null || entryRests(entry, tend.world.clock.now());
   };
 
   const watch = async (

@@ -69,6 +69,7 @@ import {
   type PressKept,
   type ArchivedLine,
   type CallId,
+  whenWords,
   type At,
   type Decoder,
   type Deletion,
@@ -159,6 +160,8 @@ import {
   type KeptStart,
 } from "../../../../packages/tend/src/starts";
 import {
+  personsTimeWords,
+  restsOnPersonsTime,
   tendiesNamed,
   tendyAbove,
   type ArchivedEntry,
@@ -187,6 +190,7 @@ import {
   parseRefName,
   sleep,
   within,
+  stampOf,
   thrownWords,
   TIP,
   type Branch,
@@ -491,6 +495,7 @@ export type TendiesOptions = {
   readonly notes: (garden: TendyId) => NoteFacts;
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[];
   readonly names: (garden: TendyId) => RouteNames;
+  readonly zone: () => string;
   readonly fenced: () => string | null;
   readonly proposed: (tendy: TendyId) => void;
   readonly pointedLines: (
@@ -1885,11 +1890,28 @@ const roster = (
       : { kind: "waits", forStep: andJoined(waits.map((one) => one.words)) };
   };
 
+  const waitsUntilWake = (tendy: TendyId): WorkState | null => {
+    const record = find(tendy);
+    if (record === null || record.kind !== "live") return null;
+    const snooze = snoozeOf(record);
+    const now = world.clock.now();
+    return snooze.kind === "snoozed" &&
+      restsOnPersonsTime({ id: tendy, snooze }, now)
+      ? {
+          kind: "waits",
+          forStep: personsTimeWords(
+            whenWords(snooze.until, stampOf(now), options.zone()),
+          ),
+        }
+      : null;
+  };
+
   const state = (tendy: TendyId): WorkState =>
     ownWork(tendy) ??
     waitsOnStarted(tendy) ??
     missedOf(tendy) ??
     waitsOnPromised(tendy) ??
+    waitsUntilWake(tendy) ??
     IDLE;
 
   const line = (entry: Live): TendyLine => ({
