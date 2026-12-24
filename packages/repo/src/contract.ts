@@ -1416,23 +1416,23 @@ export const repoClauses: Readonly<
       const base = ref(`refs/tend/changes/${WORK}-unwanted`);
       const dir = await worktree(subject, at, branch(`${WORK}-unwanted`));
       await bench.touch(at);
-      let asked = 0;
+      const asked: (RefName | null)[] = [];
       const answer = await repo.removeWorktree(
         at,
         base,
         LIMITS,
         "refuse",
         null,
-        () => {
-          asked += 1;
+        async (changes) => {
+          asked.push(changes);
           return false;
         },
       );
       same(
         "removeWorktree",
-        [answer.kind, asked > 0],
-        ["refused", true],
-        "a removal its caller no longer wanted went on, or never asked",
+        [answer.kind, asked],
+        ["refused", [first(base)]],
+        "a removal its caller no longer wanted went on, or never asked with the save it had made",
       );
       same(
         "worktrees",
