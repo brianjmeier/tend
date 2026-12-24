@@ -38,6 +38,21 @@ describe("a migration that only adds", () => {
       "a new type, in a transaction with a lock limit",
       "begin; set local lock_timeout = '2s'; create type lid as enum ('on', 'off'); commit;",
     ],
+    ["a new schema", "create schema if not exists shop;"],
+    ["a new sequence", "create sequence shop.shelf_no;"],
+    ["a new type", "create type lid as enum ('on', 'off');"],
+    [
+      "a table made only if it was not there",
+      "create table if not exists shelf (id int);",
+    ],
+    [
+      "row rules forced on a table it makes",
+      "create table shelf (id int); alter table shelf force row level security;",
+    ],
+    [
+      "a limit on how long a statement runs",
+      "set statement_timeout to 5000; alter table shelf add column lid text;",
+    ],
   ])("%s", (_name, sql) => {
     expect(statement(sql)).toBeNull();
   });
@@ -92,6 +107,29 @@ describe("a migration that may do more", () => {
       "a table that joins one that was there",
       "create table a partition of b for values in (1)",
     ],
+    ["deleting rows", "delete from shelf"],
+    [
+      "a default for a column that was there",
+      "alter table shelf alter column lid set default ''",
+    ],
+    [
+      "a column that may no longer be empty",
+      "alter table shelf alter column lid set not null",
+    ],
+    [
+      "a new rule on a table's rows",
+      "alter table shelf add constraint n check (n > 0)",
+    ],
+    ["dropping an index", "drop index lids"],
+    ["dropping a policy", "drop policy own on shelf"],
+    ["taking a right away", "revoke select on shelf from reader"],
+    ["row rules turned off", "alter table shelf disable row level security"],
+    ["a view", "create view lids as select lid from shelf"],
+    [
+      "a trigger",
+      "create trigger t before insert on shelf execute function f()",
+    ],
+    ["an extension", "create extension vector"],
     ["a function", "create function f() returns int as '' language sql"],
     ["a new value in a type", "alter type lid add value ''"],
   ])("%s", (_name, sql) => {
@@ -104,6 +142,21 @@ describe("a migration that may do more", () => {
         "create table if not exists shelf (id int); create index i on shelf (id);",
       ),
     ).toBe("create index i on shelf (id)");
+  });
+
+  test.each([
+    ["first", (bad: string, good: string) => `${bad}; ${good}; ${good};`],
+    [
+      "in the middle",
+      (bad: string, good: string) => `${good}; ${bad}; ${good};`,
+    ],
+    ["last", (bad: string, good: string) => `${good}; ${good}; ${bad}`],
+  ])("one bad statement %s makes the whole file ask", (_where, file) => {
+    expect(
+      statement(
+        file("drop table lids", "alter table shelf add column lid text"),
+      ),
+    ).toBe("drop table lids");
   });
 
   test("the first statement that does more is the one named, after any that only add", () => {
