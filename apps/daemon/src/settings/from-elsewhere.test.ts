@@ -14,9 +14,10 @@ import { decodeRules } from "../../../../toolkits/safety-rules/rules";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { TEND_SETTINGS } from "../compose";
 import type { Registry } from "../registry/index";
-import { openWriter } from "../state/index";
+import { openWriter, type Writer } from "../state/index";
 import { fakeSecretStore } from "./fake";
 import {
+  HOME_PART,
   declarationsOf,
   settingsOn,
   type GardenValue,
@@ -107,12 +108,12 @@ const unheardAt = (at: TendyId): readonly GardenValue[] =>
       })) ?? null,
   }));
 
-const settingsWith = async (made: {
+const openedWith = async (made: {
   readonly above: readonly TendyId[];
   readonly far: ReadonlyMap<TendyId, readonly GardenValue[] | null>;
   readonly satAt: (garden: TendyId) => boolean;
   readonly sitsHere: boolean;
-}): Promise<Settings> => {
+}): Promise<{ readonly settings: Settings; readonly writer: Writer }> => {
   const { world } = fakeWorld(FAKE_START);
   const writing = await openWriter(world, "/bench/state", "a garden elsewhere");
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing));
@@ -136,8 +137,12 @@ const settingsWith = async (made: {
     chosenElsewhere: new Map(),
   });
   if (opening.kind !== "opened") throw new Error(opening.why);
-  return opening.settings;
+  return { settings: opening.settings, writer: writing.writer };
 };
+
+const settingsWith = async (
+  made: Parameters<typeof openedWith>[0],
+): Promise<Settings> => (await openedWith(made)).settings;
 
 const idsTaken = (
   settings: Settings,
@@ -414,8 +419,18 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
     test.each([
       ["refuses", rule("deny", "rm *"), [rule("deny", "rm *")]],
       ["allows", rule("allow", "rm *"), []],
+      [
+        "is of a tier not known here",
+        rule("denyForever", "rm *"),
+        [rule("denyForever", "rm *")],
+      ],
+      [
+        "cannot be read",
+        { bash: { deny: "rm *" } },
+        [{ bash: { deny: "rm *" } }],
+      ],
     ] as const)(
-      "a rule of Home there that %s is in force only where it holds work back",
+      "a rule of Home there that %s is in force unless it clearly allows",
       async (_does, listed, inForce) => {
         const settings = await settingsWith({
           above,
@@ -429,6 +444,19 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
         expect(settings.taken(SHELF, RULES)!.value).toEqual([...inForce]);
       },
     );
+
+    test("rules kept at Home here that cannot be read stay in force, so Safety refuses every call", async () => {
+      const { settings, writer } = await openedWith({
+        above,
+        far: new Map([[KITCHEN, null]]),
+        satAt: () => false,
+        sitsHere: true,
+      });
+      const torn = { bash: { deny: "rm *", allow: ["ls"] } };
+      await writer.commit(() => new Map([[HOME_PART, { [RULES]: torn }]]));
+      const { value } = settings.taken(SHELF, RULES)!;
+      expect([value, typeof decodeRules(value)]).toEqual([[torn], "string"]);
+    });
 
     test("what the garden here chose itself stands beside it", async () => {
       const settings = await settingsWith({
