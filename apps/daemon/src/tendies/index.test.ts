@@ -8081,6 +8081,7 @@ describe("a role whose Tendies work in a worktree", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
           ...over,
         },
         by,
@@ -8146,6 +8147,7 @@ describe("a role whose Tendies work in a worktree", () => {
             pointed: [],
           },
           [],
+          "here",
         ),
       ).toMatchObject({
         refusal: {
@@ -8365,6 +8367,7 @@ describe("a role whose Tendies work in a worktree", () => {
           pointed: [],
         },
         [],
+        "here",
       );
       await named(b, home);
       const tendy = startedTendy(
@@ -8382,6 +8385,7 @@ describe("a role whose Tendies work in a worktree", () => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             },
             home,
           ),
