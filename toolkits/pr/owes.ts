@@ -11,6 +11,7 @@ import {
   type Thread,
 } from "../github/facts";
 import { sameBlock } from "./blocks";
+import { closesFence, opensFence } from "./fences";
 import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
 import {
   type Block,
@@ -91,13 +92,15 @@ const hasWords = (body: string): boolean =>
 export const answerMarker = (finding: string): string =>
   `<!-- tend answers ${finding} -->`;
 
-const FENCE = /^ {0,3}(?:```|~~~)/;
-
 const standsAlone = (body: string, line: string): boolean => {
-  let fenced = false;
+  let fence: string | null = null;
   for (const one of body.split(/\r?\n/)) {
-    if (FENCE.test(one)) fenced = !fenced;
-    else if (!fenced && one.trim() === line) return true;
+    if (fence !== null) {
+      if (closesFence(fence, one)) fence = null;
+    } else {
+      fence = opensFence(one);
+      if (fence === null && one.trim() === line) return true;
+    }
   }
   return false;
 };

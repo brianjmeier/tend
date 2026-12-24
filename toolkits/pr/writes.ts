@@ -51,6 +51,7 @@ import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
 import { afterBot, CLEAR, hold, release } from "./after-bot";
 import { unedited } from "./depends";
+import { closesFence, opensFence } from "./fences";
 import { answerMarker } from "./owes";
 import { headMovedWords } from "./landing";
 import {
@@ -318,7 +319,7 @@ const whereOf = (item: ReplyItem): Where => {
 const marked = (words: string, marker: string | null): string =>
   marker === null
     ? clipped(words, BODY_LIMIT)
-    : `${clipped(words, BODY_LIMIT - marker.length - 2)}\n\n${marker}`;
+    : `${marker}\n\n${clipped(words, BODY_LIMIT - marker.length - 2)}`;
 
 type ItemAnswer =
   | { readonly kind: "item"; readonly item: { readonly [field: string]: Json } }
@@ -883,7 +884,6 @@ const videoReference = (files: readonly string[]): RegExp | null => {
       );
 };
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const HEADING = /^ {0,3}#/;
 const NOT_PLAIN = /^(\s|>|[-*+]\s|\d+[.)]\s)|\|/;
 
@@ -904,16 +904,6 @@ const paragraphsOf = (
     .filter((piece) => piece !== "");
 };
 
-const closes = (fence: string, line: string): boolean => {
-  const opens = FENCE.exec(line)?.[1];
-  return (
-    opens !== undefined &&
-    opens[0] === fence[0] &&
-    opens.length >= fence.length &&
-    line.trim() === opens
-  );
-};
-
 const apart = (words: string, files: readonly string[]): string => {
   const reference = videoReference(files);
   if (reference === null) return words;
@@ -924,7 +914,7 @@ const apart = (words: string, files: readonly string[]): string => {
   let blankAfter = false;
   for (const line of words.split("\n")) {
     if (fence !== null) {
-      if (closes(fence, line)) fence = null;
+      if (closesFence(fence, line)) fence = null;
       out.push(line);
       continue;
     }
@@ -939,7 +929,7 @@ const apart = (words: string, files: readonly string[]): string => {
       blankAfter = false;
       kept = false;
     }
-    fence = FENCE.exec(line)?.[1] ?? null;
+    fence = opensFence(line);
     if (fence !== null || HEADING.test(line)) {
       kept = false;
       out.push(line);

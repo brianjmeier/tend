@@ -992,7 +992,7 @@ describe("what a pull request owes when its findings are read first", () => {
     ]);
   });
 
-  test("an answer counts only on a line of its own, never quoted or inside a fenced block", () => {
+  test("an answer counts only on a line of its own, never quoted or inside a fenced block, which only a fence of the same character and at least its length closes", () => {
     const marker = answerMarker("comment-review:R2");
     const answeredBy = (body: string): readonly string[] =>
       ids(
@@ -1020,11 +1020,17 @@ describe("what a pull request owes when its findings are read first", () => {
       answeredBy(`🌱 Tendy here. You said:\n\n> It holds.\n>\n> ${marker}`),
       answeredBy(`🌱 Tendy here.\n\n\`\`\`\n${marker}\n\`\`\``),
       answeredBy(`🌱 Tendy here. It holds, ${marker}`),
+      answeredBy(`~~~\n\`\`\`\n${marker}\n~~~`),
+      answeredBy(`\`\`\`\`\n\`\`\`\n${marker}\n\`\`\`\``),
+      answeredBy(`\`\`\`ts\nconst lid = 1\n\`\`\`\n${marker}`),
     ]).toEqual([
       ["thread:T1"],
       ["comment-review:R2", "thread:T1"],
       ["comment-review:R2", "thread:T1"],
       ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["thread:T1"],
     ]);
   });
 
