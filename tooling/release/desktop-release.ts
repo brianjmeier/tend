@@ -11,6 +11,12 @@ import {
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
+import {
+  candidateIdOf,
+  releasePage,
+  versionOfBuild,
+} from "../../packages/protocol/src/candidate";
+import { checkedOut } from "./source";
 
 import {
   $,
@@ -143,14 +149,16 @@ export const otherTrust = (
 /** The published app, held to the key and the address its own updater trusts. */
 const fetchPublished = async (
   target: Target,
-  version: string,
+  build: string,
   out: string,
 ): Promise<void> => {
   const { bin, suffix } = TARGETS[target];
+  const version = versionOfBuild(build);
+  const page = releasePage(build);
   const distribution = needed("DISTRIBUTION");
   const key = (await $`bun tooling/release/desktop.ts key`.text()).trim();
   await Bun.write(join(out, "pubkey"), `${key}\n`);
-  const url = `https://github.com/${distribution}/releases/download/v${version}/Tend-${version}-${suffix}`;
+  const url = `https://github.com/${distribution}/releases/download/${page}/Tend-${version}-${suffix}`;
   const archive = join(out, "published.tar.gz");
   for (const ext of ["", ".sig"])
     await $`curl --proto =https --proto-redir =https -fsSL --retry 3 ${url + ext} -o ${archive + ext}`;
@@ -164,6 +172,20 @@ const fetchPublished = async (
   );
   if (other !== null)
     throw new Failed(`the published ${version} app holds another ${other}`);
+};
+
+/** A published build beside the page its source builds, both needed before its updater can run. */
+const publishedBeside = async (
+  target: Target,
+  build: string,
+  source: string,
+  out: string,
+): Promise<void> => {
+  const fetched = await Promise.allSettled([
+    $`bun run build:page`.cwd(source),
+    fetchPublished(target, build, out),
+  ]);
+  for (const each of fetched) if (each.status === "rejected") throw each.reason;
 };
 
 /** What a repository that has released nothing yet upgrades from: a snapshot, built here. */
@@ -265,12 +287,7 @@ const pack = async (): Promise<void> => {
     mkdirSync(folder, { recursive: true });
 
   if (isPublished) {
-    const fetched = await Promise.allSettled([
-      $`bun run build:page`.cwd(previous),
-      fetchPublished(target, old, folders.old),
-    ]);
-    for (const each of fetched)
-      if (each.status === "rejected") throw each.reason;
+    await publishedBeside(target, old, previous, folders.old);
   } else await buildFirst(target, previous, folders.old);
   await buildCandidate(target, next, folders.new);
   await requestsBeside(previous, folders.old);
@@ -426,6 +443,43 @@ const forward = async (closers: Closers): Promise<void> => {
   );
 };
 
+/** The oldest candidate still offered updates itself to this one, across every upgrade step that landed since. */
+const elder = async (closers: Closers): Promise<void> => {
+  const target = targetFor();
+  const { app } = TARGETS[target];
+  const build = needed("ELDER_BUILD");
+  const commit = needed("ELDER_COMMIT");
+  if (candidateIdOf(build)?.commit !== commit.slice(0, 8))
+    throw new Refused(`${build} was not cut from ${commit}`);
+  const temp = needed("RUNNER_TEMP");
+  const root = join(temp, target);
+  const candidate = join(root, "new");
+  if (!existsSync(join(candidate, app)))
+    throw new Refused(`${candidate} holds no candidate to update to`);
+  const from = join(root, "elder");
+  mkdirSync(from);
+  const source = await mkdtemp(join(temp, "tend-elder-"));
+  closers.push(() => rm(source, { recursive: true, force: true }));
+  await checkedOut(commit, source);
+  shareCargo(source);
+  await publishedBeside(target, build, source, from);
+  const driver = join(root, "elder-driver");
+  await buildDriver(source, driver);
+  await requestsBeside(source, from);
+  await upgradeBoth(
+    target,
+    {
+      from,
+      to: candidate,
+      old: versionOfBuild(build),
+      next: needed("VERSION"),
+      driver,
+    },
+    null,
+    closers,
+  );
+};
+
 /** Whether a peer's archive is exactly the one the signed app says it ships. */
 export const shipsPeer = (
   manifest: {
@@ -505,7 +559,7 @@ const signed = async (closers: Closers): Promise<void> => {
 };
 
 const USAGE =
-  "usage: bun tooling/release/desktop-release.ts package, probe, forward, signed, or restore <target>...";
+  "usage: bun tooling/release/desktop-release.ts package, probe, forward, elder, signed, or restore <target>...";
 
 const main = async (words: readonly string[], closers: Closers) => {
   const [verb, ...rest] = words;
@@ -514,6 +568,7 @@ const main = async (words: readonly string[], closers: Closers) => {
     if (verb === "package") return pack();
     if (verb === "probe") return probe(closers);
     if (verb === "forward") return forward(closers);
+    if (verb === "elder") return elder(closers);
     if (verb === "signed") return signed(closers);
   }
   throw new Refused(USAGE);

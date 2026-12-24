@@ -14,13 +14,17 @@ const baselineFor = (): string => {
   return baseline;
 };
 
-const checkOutOld = async (): Promise<void> => {
-  const baseline = baselineFor();
-  const previous = join(needed("RUNNER_TEMP"), "current");
-  await $`git clone --quiet --local --no-checkout . ${previous}`;
-  await $`git -C ${previous} checkout --quiet --detach ${baseline}`;
-  await $`bun install --frozen-lockfile`.cwd(previous);
+export const checkedOut = async (
+  commit: string,
+  dir: string,
+): Promise<void> => {
+  await $`git clone --quiet --local --no-checkout . ${dir}`;
+  await $`git -C ${dir} checkout --quiet --detach ${commit}`;
+  await $`bun install --frozen-lockfile`.cwd(dir);
 };
+
+const checkOutOld = (): Promise<void> =>
+  checkedOut(baselineFor(), join(needed("RUNNER_TEMP"), "current"));
 
 /** Hold both commits to the plan, before anything of theirs runs. */
 const checkPlan = async (): Promise<void> => {

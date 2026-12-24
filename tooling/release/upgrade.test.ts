@@ -4,6 +4,7 @@ import {
   followingPatch,
   mobileCode,
   nextVersion,
+  oldestCandidate,
   plan,
   previousAndroidRelease,
   previousRelease,
@@ -246,4 +247,34 @@ test("phone numbers grow with main and stay above every number a version gave", 
   expect(phoneNumberOf([], "v0.0.24")).toBe(2024);
   expect(nextVersion("0.0.11")).toBe("0.0.12");
   expect(nextVersion("0.0.999")).toBe("0.1.0");
+});
+
+test("the second start is the oldest candidate still offered that came after the latest release", () => {
+  const candidate = (sha8: string, commits: number | null, more = {}) => ({
+    tag_name: `candidate-${sha8}`,
+    name:
+      commits === null ? null : `Candidate ${sha8}, commit ${commits} on main`,
+    draft: false,
+    prerelease: true,
+    ...more,
+  });
+  const releases = [
+    { tag_name: "v0.0.25", draft: false, prerelease: false },
+    candidate("aaaaaaaa", 872),
+    candidate("bbbbbbbb", 880),
+    candidate("cccccccc", 905),
+    candidate("dddddddd", 890),
+    candidate("eeeeeeee", 860, { draft: true }),
+    candidate("ffffffff", null),
+    {
+      tag_name: "candidate-nothex!",
+      name: "Candidate nothex!, commit 875 on main",
+      draft: false,
+      prerelease: true,
+    },
+  ];
+  expect(oldestCandidate(releases, 872)).toBe("candidate-bbbbbbbb");
+  expect(oldestCandidate(releases, 0)).toBe("candidate-aaaaaaaa");
+  expect(oldestCandidate(releases, 905)).toBeNull();
+  expect(oldestCandidate([], 0)).toBeNull();
 });
