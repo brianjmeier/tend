@@ -1628,6 +1628,25 @@ describe("work a tool promised to mail back holds a Tendy's ended turns until th
     ]);
   });
 
+  test("two promises that run out together while the daemon is down remind the Tendy once, and tell its starter nothing until the turn that reminder starts ends", async () => {
+    const b = family(null);
+    await b.promise(CHILD, "lease", "its database", 60_000);
+    await b.promise(CHILD, "browser", "its browser", 60_000);
+    await b.turn(CHILD, IDLE);
+    await b.stop();
+    b.advance(120_000);
+    await b.restart();
+    b.advance(0);
+    await settle();
+    const woken = [b.sent.map((one) => one.key), roundOf(b.parts.get(CHILD))];
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    await b.stop();
+    expect([woken, b.sent.map((one) => one.key)]).toEqual([
+      [[REMINDER], { n: 1, state: "reminded" }],
+      [REMINDER, TOLD_IDLE],
+    ]);
+  });
+
   test("a promise made after the reminder that runs out judges the reminded round: its starter is told the Tendy stalled", async () => {
     const b = family(null);
     await b.turn(CHILD, IDLE);
