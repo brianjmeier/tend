@@ -109,6 +109,7 @@ import {
   unlistedRefusal,
 } from "../models/index";
 import type { Registry } from "../registry/index";
+import { foldersRefusal } from "../worktrees/rebuildable";
 import type { Offered } from "./change";
 import type { Scope, Settings, Taken } from "./index";
 
@@ -612,6 +613,40 @@ export const CODE_OWN_SETTING: SettingDecl = {
   refuses: refusesNothing,
   critical: { why: "it decides what code Tend loads and runs", runs: "later" },
 };
+
+export const REBUILDABLE_FOLDERS = SettingId.spelled("rebuildable.folders");
+
+export const REBUILDABLE_FREE_UNDER = SettingId.spelled(
+  "rebuildable.freeUnder",
+);
+
+export const REBUILDABLE_SETTINGS: readonly SettingDecl[] = [
+  {
+    shownOn: "page",
+    job: tendJobId("gardens"),
+    id: REBUILDABLE_FOLDERS,
+    label:
+      "Folders in this garden's worktrees that build again on their own, such as .next or apps/*/.next, joined by commas",
+    default: "",
+    control: { kind: "text", trims: true },
+    refuses: foldersRefusal,
+    critical: {
+      why: "it names folders Tend deletes from Tendies' worktrees",
+      runs: "never",
+    },
+  },
+  {
+    shownOn: "page",
+    job: tendJobId("gardens"),
+    id: REBUILDABLE_FREE_UNDER,
+    label:
+      "Clear those folders from Tendies at rest when this machine has fewer free GB than this",
+    default: 0,
+    control: { kind: "count", least: 0, most: 100_000 },
+    refuses: refusesNothing,
+    critical: null,
+  },
+];
 
 export const ownFoldersOf = (chosen: Json | null): readonly string[] =>
   typeof chosen === "string" && chosen !== "" ? [chosen] : [];

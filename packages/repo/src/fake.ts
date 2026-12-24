@@ -31,6 +31,7 @@ export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId;
   touch(at: string): { readonly kind: "touched" } | RepoFault;
   create(at: string): { readonly kind: "created" } | RepoFault;
+  ignore(at: string, folder: string): { readonly kind: "ignoring" } | RepoFault;
   commit(
     at: string,
   ): { readonly kind: "committed"; readonly commit: CommitId } | RepoFault;
@@ -71,6 +72,7 @@ type Tree = {
   dirty: boolean;
   detached: CommitId | null;
   underway: Underway | null;
+  readonly ignored: Set<string>;
 };
 type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean };
 type Head = {
@@ -269,6 +271,12 @@ export const fakeRepo = (): FakeRepo => {
     },
     touch: (at) => dirtied(at, "touched"),
     create: (at) => dirtied(at, "created"),
+    ignore: (at, folder) => {
+      const tree = trees.get(at);
+      if (tree === undefined) return { kind: "missing", path: at };
+      tree.ignored.add(folder);
+      return { kind: "ignoring" };
+    },
     commit: (at) => {
       const tree = trees.get(at);
       const local = tree === undefined ? undefined : clones.get(tree.dir);
@@ -434,6 +442,7 @@ export const fakeRepo = (): FakeRepo => {
         dirty: false,
         detached: null,
         underway: null,
+        ignored: new Set(),
       });
       return { kind: "added" };
     },
@@ -686,6 +695,13 @@ export const fakeRepo = (): FakeRepo => {
       return readings.delete(at)
         ? { kind: "unread" }
         : { kind: "missing", path: at };
+    },
+    ignored: async (at, signal) => {
+      signal?.throwIfAborted();
+      const tree = trees.get(at);
+      return tree === undefined
+        ? { kind: "missing", path: at }
+        : { kind: "ignored", paths: [...tree.ignored].sort() };
     },
     olderGit: (signal) =>
       new Promise((resolve) => {

@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
+  appendFile,
   cp,
   chmod,
   mkdir,
@@ -210,6 +211,16 @@ const serve = async (): Promise<Served> => {
     },
     create: async (at) => {
       await writeFile(join(at, `new-${next()}`), "new\n");
+    },
+    ignore: async (at, folder) => {
+      await mkdir(join(at, folder), { recursive: true });
+      await writeFile(join(at, folder, "built"), "built\n");
+      const exclude = await benchGit(
+        ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+        at,
+      );
+      await mkdir(dirname(exclude), { recursive: true });
+      await appendFile(exclude, `/${folder}/\n`);
     },
     commit: async (at) => {
       await benchGit(["add", "-A"], at);

@@ -455,11 +455,12 @@ describe("worktrees", () => {
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash]);
   });
 
-  test("the sweep runs at once and then every hour on the clock it is given, reports what it kept, and stops with its signal", async () => {
+  test("the sweep runs at once and then every hour on the clock it is given, clears what rebuilds after each round, reports what it kept, and stops with its signal", async () => {
     const fake = served();
     const kept = over(fake);
     const clock = manualClock(FAKE_START);
     const reports: string[] = [];
+    const cleared: (readonly TendyId[])[] = [];
     const stop = new AbortController();
     const settle = async (): Promise<void> => {
       for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
@@ -479,6 +480,9 @@ describe("worktrees", () => {
       (what, error) => reports.push(`${what}: ${String(error)}`),
       () => undefined,
       () => undefined,
+      async () => {
+        cleared.push((await heldBy(kept)).map((one) => one.owner));
+      },
       stop.signal,
     );
     await settle();
@@ -505,6 +509,7 @@ describe("worktrees", () => {
       [ash, birch],
       [ash],
     ]);
+    expect(cleared).toEqual([[ash], [ash]]);
     expect(reports.map((said) => said.includes(held.at))).toEqual([true, true]);
   });
 
@@ -555,6 +560,7 @@ describe("worktrees", () => {
       (what, error) => reports.push(`${what}: ${String(error)}`),
       (entry) => logged.push(`${entry.kind} ${entry.reason} ${entry.subject}`),
       (strangers) => found.push(strangers),
+      async () => undefined,
       stop.signal,
     );
     for (let turns = 0; turns < 50; turns += 1) await Promise.resolve();
@@ -656,6 +662,7 @@ describe("worktrees", () => {
       (what, error) => reports.push(`${what}: ${String(error)}`),
       () => undefined,
       () => undefined,
+      async () => undefined,
       stop.signal,
     );
     await settle();
