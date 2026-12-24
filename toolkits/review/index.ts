@@ -262,7 +262,7 @@ const earlierWords = (findings: readonly Finding[]): readonly string[] =>
   findings.length === 0
     ? []
     : [
-        "Your earlier findings on it, each to check at this head first:",
+        "Your earlier findings on it. Check each at this head first, then look for the same kind of mistake beside its fix and anywhere else in the change:",
         ...findingLines(findings).map(quoted),
       ];
 
@@ -907,7 +907,7 @@ export default defineToolkit({
       call: assign,
     },
     post: {
-      says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',
+      says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. A finding is one example of a kind of mistake: ask what made it possible, and name in its body that kind and every place in the change where it holds. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',
       input: {
         head: "string",
         verdict: { type: "string", enum: VERDICTS },
