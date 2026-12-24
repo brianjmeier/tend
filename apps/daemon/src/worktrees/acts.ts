@@ -4,6 +4,7 @@ import type {
 } from "../../../../packages/tend/src/branch";
 import { TendyId, type Answer } from "../../../../packages/protocol/src/index";
 import {
+  nestedWords,
   oversizedWords,
   signedOutWords,
   type Leaving,
@@ -96,6 +97,8 @@ const faulted = (fault: RepoFault): Answer => {
       "gone",
       `the branch ${fault.branch} is no longer in this machine's clone`,
     );
+  if (fault.kind === "nested")
+    return refused("invalid", nestedWords(fault.nested));
   if (fault.kind === "oversized")
     return refused(
       "invalid",

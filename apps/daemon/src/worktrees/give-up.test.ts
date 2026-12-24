@@ -8,8 +8,12 @@ import {
   type WorktreeGiveUp,
 } from "../../../../packages/protocol/src/index";
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake";
-import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
-import { done, doneAll } from "../../../../packages/tend/src/answers";
+import {
+  parseRemote,
+  savedElsewhereWords,
+  type Remote,
+} from "../../../../packages/repo/src/index";
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import {
   FAKE_START,
@@ -20,6 +24,7 @@ import {
   parseBranch,
   stampOf,
   type Branch,
+  type RefName,
 } from "../../../../packages/world/src/index";
 import { worktreesToolkits } from "./give-up";
 import { strays, worktrees, type Worktrees } from "./index";
@@ -201,6 +206,7 @@ describe("the cards say whose work it is by name", () => {
       tendy: moss,
       branch: "moss-work",
       save: 1,
+      commit: "0".repeat(40),
     });
     await tool("giveUp", byFern(seen), { machine: SHED, owner: nobody });
 
@@ -215,6 +221,11 @@ describe("the cards say whose work it is by name", () => {
 describe("changes saved on this machine, as tools", () => {
   const MOSS_WORK = `refs/tend/changes/${moss}/moss-work/1`;
 
+  const savedCommit = async (trees: Worktrees): Promise<string> => {
+    const listed = await trees.saved();
+    return listed.kind === "saved" ? (listed.saved[0]?.commit ?? "") : "";
+  };
+
   const saved = async () => {
     const shedded = await shed();
     shedded.repo.touch(`${ROOT}/${moss}`);
@@ -226,7 +237,7 @@ describe("changes saved on this machine, as tools", () => {
   };
 
   test("any Tendy reads the changes saved on this machine: whose, on which branch, of which repository, how many files and bytes, and when", async () => {
-    const { tool } = await saved();
+    const { tool, trees } = await saved();
     const seen: Seen = { drawn: [], mailed: [] };
 
     expect(await tool("saved", byFern(seen), { machine: SHED })).toEqual(
@@ -237,6 +248,7 @@ describe("changes saved on this machine, as tools", () => {
             name: "Moss",
             branch: "moss-work",
             save: 1,
+            commit: await savedCommit(trees),
             repository: remote,
             files: 1,
             bytes: 1,
@@ -250,14 +262,32 @@ describe("changes saved on this machine, as tools", () => {
     ).toBe("refused");
   });
 
+  test("a press on a drop card whose save no longer holds the commit it names is refused as gone, and drops nothing", async () => {
+    const { tool, trees } = await saved();
+    const seen: Seen = { drawn: [], mailed: [] };
+    const answer = await tool("drop", pressedOn(seen, "worktrees"), {
+      machine: SHED,
+      tendy: moss,
+      branch: "moss-work",
+      save: 1,
+      commit: "f".repeat(40),
+    });
+
+    expect(answer).toEqual(
+      refused("gone", savedElsewhereWords(MOSS_WORK as RefName)),
+    );
+    expect(await savedCommit(trees)).not.toBe("");
+  });
+
   test("a Tendy's drop puts up a card with a press and drops nothing; the person's press drops the saved changes, says what was dropped and tells the Tendy", async () => {
-    const { tool } = await saved();
+    const { tool, trees } = await saved();
     const seen: Seen = { drawn: [], mailed: [] };
     const input = {
       machine: SHED,
       tendy: moss,
       branch: "moss-work",
       save: 1,
+      commit: await savedCommit(trees),
     };
 
     const proposed = await tool("drop", byFern(seen), input);

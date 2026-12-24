@@ -164,13 +164,14 @@ export type WorktreesSavedAsked = MessageOf<typeof worktreesSavedAsked>;
 export const worktreesSavedAsked = message({ machine: text });
 
 export const SAVED_SAYS =
-  "Lists the changes not committed that Tend saved on a machine when it gave up a worktree: whose they were, the branch and which save of it, numbered from 1 with the newest highest, the repository, how many files and bytes, and when. A save never replaces another. They stay in that machine's clone of the repository, never pushed, until their Tendy is restored or the person drops them with worktrees.drop.";
+  "Lists the changes not committed that Tend saved on a machine when it gave up a worktree: whose they were, the branch and which save of it, numbered from 1 with the newest highest and never used again, the save's commit, the repository, how many files and bytes, and when. A save never replaces another. They stay in that machine's clone of the repository, never pushed, until their Tendy is restored or the person drops them with worktrees.drop.";
 
 export type WorktreeDrop = MessageOf<typeof worktreeDrop>;
 export const worktreeDrop = message({
   machine: text,
   tendy: TendyId,
   branch: text,
+  commit: text,
   save: {
     ...whole,
     schema: {
@@ -182,4 +183,4 @@ export const worktreeDrop = message({
 });
 
 export const DROP_SAYS =
-  "Drops changes Tend saved on a machine, named by the machine, the Tendy whose they were, the branch and the save, as worktrees.saved lists them: they are gone for good. Called by a Tendy, it drops nothing: it goes up as a card on your board, and only the person's press drops them.";
+  "Drops changes Tend saved on a machine, named by the machine, the Tendy whose they were, the branch, the save and its commit, as worktrees.saved lists them: they are gone for good. Refused when that save no longer holds that commit. Called by a Tendy, it drops nothing: it goes up as a card on your board, and only the person's press drops them.";

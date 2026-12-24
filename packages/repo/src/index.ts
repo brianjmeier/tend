@@ -83,21 +83,33 @@ export const oversizedWords = (
     ? `${files[0]} is a file no commit holds, over ${bytesWords(most)}: Tend keeps no file that large, so the worktree stays until it is moved out, deleted or ignored by git`
     : `${files.join(", ")} are files no commit holds, each over ${bytesWords(most)}: Tend keeps no file that large, so the worktree stays until they are moved out, deleted or ignored by git`;
 
-export const savedAt = (
+export const nextSave = (
   changes: RefName,
   taken: readonly string[],
-): RefName => {
+  used: number,
+): number => {
   const numbers = taken
     .filter((ref) => ref.startsWith(`${changes}/`))
     .map((ref) => Number(ref.slice(changes.length + 1)))
     .filter((number) => Number.isSafeInteger(number) && number > 0);
-  return `${changes}/${Math.max(0, ...numbers) + 1}` as RefName;
+  return Math.max(used, ...numbers) + 1;
 };
 
-export const nestedWords = (paths: readonly string[]): string =>
-  paths.length === 1
-    ? `${paths[0]} is a git repository of its own, a clone or a submodule with work in it, which Tend cannot save, so the worktree stays until that work is pushed, or moved out`
-    : `${paths.join(", ")} are git repositories of their own, clones or submodules with work in them, which Tend cannot save, so the worktree stays until that work is pushed, or moved out`;
+export type Nested = {
+  readonly path: string;
+  readonly kind: "clone" | "submodule";
+};
+
+const nestedOne = (nested: Nested): string =>
+  nested.kind === "clone"
+    ? `${nested.path} is a git repository of its own, which Tend cannot save: the worktree stays until that repository is moved out of it or deleted`
+    : `${nested.path} is a submodule with work no remote holds, which Tend cannot save: the worktree stays until that work is pushed, or the submodule is moved out or deleted`;
+
+export const nestedWords = (nested: readonly Nested[]): string =>
+  nested.map(nestedOne).join("; ");
+
+export const savedElsewhereWords = (changes: RefName): string =>
+  `${changes} no longer holds the save this drop named, so nothing was dropped`;
 
 export const keptNowhereWords = (changes: RefName): string =>
   `${changes} is not in this machine's clone, so there are no changes there to lay back`;
@@ -160,6 +172,7 @@ export type Oversized = {
 
 export type Saved = {
   readonly ref: RefName;
+  readonly commit: CommitId;
   readonly files: number;
   readonly bytes: number;
   readonly when: number;
@@ -184,7 +197,8 @@ export type RepoFault =
       readonly kind: "oversized";
       readonly files: readonly Oversized[];
       readonly most: number;
-    };
+    }
+  | { readonly kind: "nested"; readonly nested: readonly Nested[] };
 
 export type BranchFrom = "kept" | "kept-or-default";
 
@@ -260,6 +274,7 @@ export type Repo = {
   dropChanges(
     dir: RepoDir,
     changes: RefName,
+    commit: CommitId,
   ): Promise<{ readonly kind: "dropped" } | RepoFault>;
   unpushed(
     at: string,

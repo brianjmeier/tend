@@ -16,15 +16,16 @@ import {
   detachedWords,
   keptNowhereWords,
   movedOnWords,
-  nestedWords,
+  nextSave,
   noDefaultWords,
-  savedAt,
+  savedElsewhereWords,
   strandedOntoWords,
   strandedWords,
   switchedWords,
   unheldWords,
   unlandedWords,
   underwayWords,
+  type Nested,
   type Remote,
   type Repo,
   type RepoDir,
@@ -55,7 +56,8 @@ export type FakeRepo = Repo & {
   nest(
     at: string,
     path: string,
-  ): { readonly kind: "nested"; readonly path: string } | RepoFault;
+    kind: Nested["kind"],
+  ): { readonly kind: "put"; readonly path: string } | RepoFault;
   nesting(at: string): readonly string[];
   grow(
     at: string,
@@ -94,6 +96,7 @@ export type Ignored = "folder" | "file" | "link" | "tracked" | "repository";
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean };
 type Changes = {
   readonly on: CommitId;
+  readonly commit: CommitId;
   readonly files: readonly string[];
   readonly bytes: number;
 };
@@ -103,6 +106,7 @@ type Local = {
   fetched: Map<RefName, CommitId>;
   readonly pinned: Map<RefName, CommitId>;
   readonly kept: Map<RefName, Changes>;
+  readonly used: Map<RefName, number>;
 };
 type Tree = {
   readonly dir: string;
@@ -110,7 +114,7 @@ type Tree = {
   on: Branch;
   changes: readonly string[];
   untracked: ReadonlyMap<string, number>;
-  nested: readonly string[];
+  nested: readonly Nested[];
   detached: CommitId | null;
   underway: Underway | null;
   readonly ignored: Map<string, Ignored>;
@@ -274,6 +278,7 @@ export const fakeRepo = (): FakeRepo => {
             fetched: new Map(),
             pinned: new Map(),
             kept: new Map(),
+            used: new Map(),
           }
         : found[1];
     local.fetched = new Map(reached.refs);
@@ -340,13 +345,13 @@ export const fakeRepo = (): FakeRepo => {
         tree.untracked = new Map([...tree.untracked, [file, bytes]]);
       return dirtied(at, "created", file);
     },
-    nest: (at, path) => {
+    nest: (at, path, kind) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
-      tree.nested = [...tree.nested, path];
-      return { kind: "nested", path };
+      tree.nested = [...tree.nested, { path, kind }];
+      return { kind: "put", path };
     },
-    nesting: (at) => trees.get(at)?.nested ?? [],
+    nesting: (at) => (trees.get(at)?.nested ?? []).map((one) => one.path),
     grow: (at, file, bytes) => {
       const tree = trees.get(at);
       if (tree === undefined || !tree.untracked.has(file))
@@ -573,8 +578,10 @@ export const fakeRepo = (): FakeRepo => {
       if ("kind" in checked) return checked;
       if (tree.nested.length > 0)
         return {
-          kind: "refused",
-          why: nestedWords([...tree.nested].sort()),
+          kind: "nested",
+          nested: [...tree.nested].sort((one, other) =>
+            one.path.localeCompare(other.path),
+          ),
         };
       const over = [...tree.untracked]
         .filter(([, bytes]) => bytes > most)
@@ -582,10 +589,17 @@ export const fakeRepo = (): FakeRepo => {
         .sort((one, other) => one.file.localeCompare(other.file));
       if (over.length > 0) return { kind: "oversized", files: over, most };
       const dirty = tree.changes.length > 0;
-      const saved = savedAt(changes, [...checked.local.kept.keys()]);
+      const number = nextSave(
+        changes,
+        [...checked.local.kept.keys()],
+        checked.local.used.get(changes) ?? 0,
+      );
+      const saved = `${changes}/${number}` as RefName;
+      if (dirty) checked.local.used.set(changes, number);
       if (dirty)
         checked.local.kept.set(saved, {
           on: checked.tip,
+          commit: mint(checked.tip),
           files: tree.changes,
           bytes: tree.changes.reduce(
             (sum, file) => sum + (tree.untracked.get(file) ?? 1),
@@ -602,18 +616,22 @@ export const fakeRepo = (): FakeRepo => {
         kind: "saved",
         saved: [...local.kept].map(([ref, kept]) => ({
           ref,
+          commit: kept.commit,
           files: kept.files.length,
           bytes: kept.bytes,
           when: 0,
         })),
       };
     },
-    dropChanges: async (dir, changes) => {
+    dropChanges: async (dir, changes, commit) => {
       const local = clones.get(dir.path);
       if (local === undefined) return { kind: "missing", path: dir.path };
-      return local.kept.delete(changes)
-        ? { kind: "dropped" }
-        : { kind: "missing", path: changes };
+      const kept = local.kept.get(changes);
+      if (kept === undefined) return { kind: "missing", path: changes };
+      if (kept.commit !== commit)
+        return { kind: "refused", why: savedElsewhereWords(changes) };
+      local.kept.delete(changes);
+      return { kind: "dropped" };
     },
     layBack: async (at, changes) => {
       const tree = trees.get(at);

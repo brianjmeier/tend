@@ -12,7 +12,7 @@ import { ToolkitId } from "../../../../packages/tend/src/ids";
 import type { MadeBy } from "../../../../packages/tend/src/ports";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
-import { stampOf } from "../../../../packages/world/src/index";
+import { parseCommitId, stampOf } from "../../../../packages/world/src/index";
 import {
   changesWords,
   commitsWords,
@@ -175,6 +175,7 @@ const savedLine = (named: Naming) => (one: SavedChanges) => ({
   name: whose(named, one.tendy),
   branch: one.branch,
   save: one.save,
+  commit: one.commit,
   repository: one.remote,
   files: one.files,
   bytes: one.bytes,
@@ -199,7 +200,17 @@ const dropped = async (
   named: Naming,
   input: WorktreeDrop,
 ): Promise<Pressed> => {
-  const gone = await trees().dropSaved(input.tendy, input.branch, input.save);
+  const commit = parseCommitId(input.commit);
+  if (typeof commit !== "string") {
+    const answer = refused("invalid", `${input.commit} is not a commit id`);
+    return { answer, words: `Kept: ${input.commit} is not a commit id.` };
+  }
+  const gone = await trees().dropSaved(
+    input.tendy,
+    input.branch,
+    input.save,
+    commit,
+  );
   if (gone.kind === "dropped") {
     const { ref, files, bytes } = gone.saved;
     return {
@@ -213,7 +224,10 @@ const dropped = async (
           "gone",
           `no save ${input.save} of the changes ${whose(named, input.tendy)} left on ${input.branch} is on this machine`,
         )
-      : refused("unreachable", faultWords(gone));
+      : refused(
+          gone.kind === "refused" ? "gone" : "unreachable",
+          faultWords(gone),
+        );
   return {
     answer,
     words: `Kept: ${answer.kind === "refused" ? answer.refusal.why : ""}.`,

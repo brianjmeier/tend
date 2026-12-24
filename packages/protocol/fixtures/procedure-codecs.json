@@ -9045,6 +9045,7 @@
             "id": "TendyId"
           },
           "branch": "text",
+          "commit": "text",
           "save": "whole"
         }
       },
