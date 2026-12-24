@@ -35,13 +35,8 @@ import { forTender, type Tended } from "./tender";
 import { askedSince, BOT_NUDGE, headMoved } from "./landing";
 import { atWrite, type Local } from "./at-write";
 import { commitWaits, recordOf, unedited, type Edited } from "./depends";
-import {
-  byWatch,
-  leftWords,
-  unmoved,
-  unmovedOf,
-  watchNo,
-} from "./outvoted-plan";
+import { byWatch } from "./acting";
+import { leftWords, unmoved, unmovedOf, watchNo } from "./outvoted-plan";
 import { madeSinceHead } from "./owes";
 import {
   failedOf,

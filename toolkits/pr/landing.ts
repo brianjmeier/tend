@@ -29,7 +29,13 @@ import {
 } from "../github/facts";
 import { commented, NAME, ownWords } from "../garden/voice";
 import { withDismissals } from "./dismissals";
-import { actingOf, adrConsent, handOfActing, UNDRAWN_WORDS } from "./acting";
+import {
+  actingOf,
+  adrConsent,
+  byWatch,
+  handOfActing,
+  UNDRAWN_WORDS,
+} from "./acting";
 import {
   blockedRefusal,
   keepsDraft,
@@ -84,7 +90,7 @@ import {
 } from "./owed";
 import { madeSinceHead } from "./owes";
 import { atWrite, localNow, ridingWords, type Local } from "./at-write";
-import { byWatch, replanned, watchNo } from "./outvoted-plan";
+import { replanned, unmoved, watchNo } from "./outvoted-plan";
 import {
   fresh,
   isMissing,
@@ -1706,7 +1712,7 @@ const merged = async (
   record: PrRecord,
   facts: PrFacts,
   how: MergeHow,
-  saidNo: (no: Refused) => Wrote,
+  saidNo: (no: Refused) => Promise<Wrote>,
 ): Promise<Wrote> => {
   const sent = await sentOnce(tend, client(tend), (within) =>
     within.rest("PUT", `${pullPath(ref)}/merge`, {
@@ -1740,6 +1746,24 @@ const merged = async (
   });
 };
 
+const checksRunAgain = async (
+  tend: Tend,
+  ref: PrRef,
+  head: string,
+  no: Refused,
+): Promise<Wrote> => {
+  if (no.refusing !== "denied") return no;
+  const again = await fresh(tend, ref, "all");
+  return again.kind === "found" &&
+    again.facts.head === head &&
+    again.facts.ci === "running"
+    ? unmoved(
+        "changed",
+        `${named(ref)}'s checks run again at ${short(head)}, and GitHub merges it only once they pass; nothing was merged`,
+      )
+    : watchNo(tend, no);
+};
+
 const watchMerge = async (
   tend: Tend,
   ref: PrRef,
@@ -1769,7 +1793,8 @@ const watchMerge = async (
   );
   if (cleared.kind === "refused") return cleared;
   if (cleared.value.stop !== null) return cleared.value.stop;
-  const saidNo = (no: Refused): Wrote => watchNo(tend, no);
+  const saidNo = (no: Refused): Promise<Wrote> =>
+    checksRunAgain(tend, ref, facts.head, no);
   if (how === "queue") {
     const queued = await enqueued(tend, github, ref, facts);
     return queued.kind === "refused" ? saidNo(queued) : queued;
@@ -1841,7 +1866,7 @@ export const merge = async (
     });
   if (facts.mergeQueue) return enqueued(tend, github, ref, facts);
   if (how === "queue") return invalid(noQueueWords(ref.number));
-  return merged(tend, ref, cleared.value, facts, how, (no) => no);
+  return merged(tend, ref, cleared.value, facts, how, async (no) => no);
 };
 
 export const ONLY_THE_OPENING =

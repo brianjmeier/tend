@@ -219,16 +219,69 @@ describe("the watch look dismisses a change request later approvals outvote, the
       ]),
     ).toBe("settled");
     expect(writesSent(g).length).toBe(sent);
-    // The policy may land the PR, but cannot create evidence that a person pressed Dismiss.
+  });
+
+  test("the dismissal the watch made is Tend's own: pr.gates, pr.owes and the person's pr.merge count it without a confirmation", async () => {
+    const { g, me } = await held();
+    const before = shown(APPROVALS, false, {});
+    const after = shown(APPROVALS, true, {});
+    g.world.http.respond(
+      "PUT",
+      MERGE,
+      status(405, [], JSON.stringify({ message: "Not now." })),
+    );
+    await look(g, [before, before, before, DISMISS_OK, after, after, after]);
     answer(g.world.http, after);
-    const checked = await g.press(g.home).call("pr.gates", ONE);
-    expect(checked).toMatchObject({
+    expect(await g.press(g.home).call("pr.gates", ONE)).toMatchObject({
+      kind: "done",
+      done: { lands: true, reviewers: { changes: [] } },
+    });
+    answer(g.world.http, after);
+    expect(await g.tendOf(me).call("pr.owes", ONE)).toMatchObject({
+      kind: "done",
+      done: {
+        owed: { kind: "nothing" },
+        standing: [],
+        landing: { kind: "lands" },
+      },
+    });
+    answer(g.world.http, after);
+    g.world.http.respond("PUT", MERGE, ok({ merged: true }));
+    const merged = await g.press(g.home).call("pr.merge", {
+      ...ONE,
+      how: "squash",
+      head: AT,
+      adr: false,
+      expectedTender: null,
+    });
+    expect([
+      merged.kind,
+      writesSent(g).filter((one) => one.url === MERGE).length,
+    ]).toEqual(["done", 2]);
+  });
+
+  test("a dismissal under Tend's login, in Tend's words, that Tend has no record of making is still the person's to confirm", async () => {
+    const { g } = await held();
+    answer(
+      g.world.http,
+      shown(APPROVALS, true, {
+        timelineItems: startOf([
+          {
+            actor: { __typename: "User", login: TEND },
+            dismissalMessage: MESSAGE,
+            previousReviewState: "CHANGES_REQUESTED",
+            review: { id: "R0" },
+          },
+        ]),
+      }),
+    );
+    expect(await g.press(g.home).call("pr.gates", ONE)).toMatchObject({
       kind: "done",
       done: { lands: false, reviewers: { changes: ["wren"] } },
     });
   });
 
-  test("a linked machine with a different sign-in never treats the watch's dismissal as human", async () => {
+  test("a linked machine with a different sign-in counts the watch's dismissal as Tend's own", async () => {
     const { g } = await held();
     const before = shown(APPROVALS, false, QUEUED);
     const after = shown(APPROVALS, true, QUEUED);
@@ -252,7 +305,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
     answer(g.world.http, shownAt(1, APPROVALS, true, QUEUED, "different"));
     expect(await there.call("pr.gates", ONE)).toMatchObject({
       kind: "done",
-      done: { lands: false, reviewers: { changes: ["wren"] } },
+      done: { reviewers: { changes: [] } },
     });
   });
 
@@ -1417,6 +1470,49 @@ describe("GitHub asking to try again is not GitHub answering no", () => {
         `Tend has tried 3 times to land it on ${LINK} at ${AT.slice(0, 7)}, and it has not gone through: GitHub asks to try again: ${BASE_MODIFIED} Tend tries again on each look.`,
       ],
     ]);
+  });
+
+  test("a merge GitHub refuses while the dismissal's re-run required check is queued lands once the check passes, at the same head, with no letter", async () => {
+    const { g, me } = await held();
+    const queued = shown(APPROVALS, true, {
+      commits: {
+        nodes: [
+          {
+            commit: {
+              oid: AT,
+              statusCheckRollup: {
+                state: "PENDING",
+                contexts: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  totalCount: 0,
+                  nodes: [],
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    g.world.http.respond(
+      "PUT",
+      MERGE,
+      refusedWith(405, 'Required status check "build" is queued.'),
+    );
+    g.world.http.respond("PUT", MERGE, ok({ merged: true }));
+    await look(g, [
+      before,
+      before,
+      before,
+      DISMISS_OK,
+      after,
+      after,
+      queued,
+      queued,
+    ]);
+    await look(g, [queued]);
+    expect(merges(g)).toBe(1);
+    await look(g, AFTER);
+    expect([merges(g), lettersTo(g, me)]).toEqual([2, []]);
   });
 
   test("a refusal that stays true at the head is kept, and its letter ends with one period", async () => {

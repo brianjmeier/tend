@@ -46,7 +46,7 @@ import {
 import { readRecord } from "./record";
 import { dismissalChoices } from "./gates";
 import { decisionKey, dismissalAction, rememberDismissal } from "./dismissals";
-import { actingOf } from "./acting";
+import { actingOf, byWatch } from "./acting";
 import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
 import { afterBot, CLEAR, hold, release } from "./after-bot";
@@ -56,7 +56,6 @@ import { answerMarker } from "./owes";
 import { headMovedWords } from "./landing";
 import {
   attemptClaimed,
-  byWatch,
   leftWords,
   replanned,
   unmoved,
@@ -514,7 +513,13 @@ const watchClaim = async (
     const others = new Map(
       attemptClaimed(local, review, head, tend.world.clock.now()),
     );
-    const key = decisionKey(ref, review, "CHANGES_REQUESTED", facts.tend);
+    const key = decisionKey(
+      ref,
+      review,
+      "CHANGES_REQUESTED",
+      facts.tend,
+      "person",
+    );
     if (local.kept(key) !== true) others.set(key, false);
     return { ...unedited(null), others };
   });
@@ -572,31 +577,48 @@ export const dismiss = async (
   if (sent.kind === "fault")
     return watchNo(tend, answeredRefusal(sent.fault, ref, "the dismissal"));
   const standing = facts.reviews.find((one) => one.id === review);
-  if (!automatic && standing && facts.tend !== null) {
-    const payload = isRecord(sent.value)
-      ? sent.value.dismissPullRequestReview
-      : null;
-    const result = isRecord(payload) ? payload.pullRequestReview : null;
-    if (
-      !isRecord(result) ||
-      result.id !== review ||
-      result.state !== "DISMISSED"
-    )
-      return denied(
-        "GitHub did not confirm the named dismissal. Check the pull request before trying again.",
-      );
-    if (
-      !(await rememberDismissal(tend, ref, review, standing.state, facts.tend))
-    )
-      return denied(
-        "GitHub dismissed the review, but Tend could not keep your decision. Confirm the dismissal on the pull request card.",
-      );
-  }
-  return wrote({
+  const done = {
     dismissed: review,
     was: standing?.state ?? null,
     by: standing?.by?.login ?? null,
-  });
+  };
+  if (!standing || facts.tend === null) return wrote(done);
+  const payload = isRecord(sent.value)
+    ? sent.value.dismissPullRequestReview
+    : null;
+  const result = isRecord(payload) ? payload.pullRequestReview : null;
+  const confirmed =
+    isRecord(result) && result.id === review && result.state === "DISMISSED";
+  const kept =
+    confirmed &&
+    (await rememberDismissal(
+      tend,
+      ref,
+      review,
+      standing.state,
+      facts.tend,
+      automatic ? "watch" : "person",
+    ));
+  if (automatic)
+    return wrote(
+      kept
+        ? done
+        : {
+            ...done,
+            troubles: [
+              "dismissed, but Tend could not keep that it did, so the person confirms it on the pull request card",
+            ],
+          },
+    );
+  if (!confirmed)
+    return denied(
+      "GitHub did not confirm the named dismissal. Check the pull request before trying again.",
+    );
+  return kept
+    ? wrote(done)
+    : denied(
+        "GitHub dismissed the review, but Tend could not keep your decision. Confirm the dismissal on the pull request card.",
+      );
 };
 
 export const confirmDismissal = async (
@@ -627,6 +649,7 @@ export const confirmDismissal = async (
     review,
     "CHANGES_REQUESTED",
     actor.login,
+    "person",
   ))
     ? wrote({ confirmed: review })
     : denied(

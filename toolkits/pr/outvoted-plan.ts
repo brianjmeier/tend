@@ -18,7 +18,7 @@ import {
   type PrFacts,
   type Review,
 } from "../github/facts";
-import { PR_TOOLKIT } from "./acting";
+import { byWatch } from "./acting";
 import { among, askedKey, askedOf, dueOf, type Asked } from "./asked";
 import { ridingWords, type Local, type Riding } from "./at-write";
 import { openAt } from "./blocks";
@@ -310,14 +310,6 @@ export const evidenceAt = (
 
 export const leftWords = (ref: PrRef): string =>
   `the watch's Tendy no longer tends ${named(ref)}`;
-
-export const WATCH = "watch";
-
-export const byWatch = (tend: Tend): boolean =>
-  tend.caller.kind === "tendy" &&
-  tend.madeBy.kind === "listener" &&
-  String(tend.madeBy.toolkit) === PR_TOOLKIT &&
-  String(tend.madeBy.listener) === WATCH;
 
 export type Unmoved = "changed" | "githubSaidNo";
 

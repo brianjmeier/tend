@@ -10,7 +10,7 @@ import {
 import type { PrFacts } from "../github/facts";
 import { askAgain } from "./asking";
 import { landOutvoted } from "./outvoted-landing";
-import { WATCH } from "./outvoted-plan";
+import { WATCH } from "./acting";
 import {
   forTender,
   linkOf,
