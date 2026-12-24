@@ -1,4 +1,4 @@
-import { extname, join, normalize } from "node:path";
+import { basename, extname, join, normalize } from "node:path";
 
 import {
   titled,
@@ -791,39 +791,92 @@ const howAttached = (
 const escapedForPattern = (words: string): string =>
   words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const referenceOf = (file: string): string =>
-  `!\\[[^\\]\\n]*\\]\\((?:\\./)?${escapedForPattern(normalize(file))}\\)`;
-
-const paragraphBreak = (newlines: string, edge: boolean): string =>
-  edge || newlines.length >= 2 ? newlines : "\n\n";
-
-const apart = (words: string, files: readonly string[]): string =>
-  files
+const videoReference = (files: readonly string[]): RegExp | null => {
+  const videos = files
     .filter((file) => kindOf(file) === "video")
-    .reduce(
-      (so, file) =>
-        so.replace(
-          new RegExp(`(\\n*)[ \\t]*(${referenceOf(file)})[ \\t]*(\\n*)`, "g"),
-          (
-            found: string,
-            before: string,
-            link: string,
-            after: string,
-            at: number,
-            whole: string,
-          ) =>
-            `${paragraphBreak(before, at === 0)}${link}${paragraphBreak(after, at + found.length === whole.length)}`,
-        ),
-      words,
-    );
+    .map((file) => escapedForPattern(normalize(file)));
+  return videos.length === 0
+    ? null
+    : new RegExp(
+        `!\\[[^\\]\\n]*\\]\\((?:\\./)?(?:${videos.join("|")})\\)`,
+        "g",
+      );
+};
 
-const placed = (files: readonly string[], words: string): readonly string[] => {
-  const at = (file: string): number =>
-    words.search(new RegExp(referenceOf(file)));
-  return [
-    ...files.filter((file) => at(file) >= 0).sort((a, b) => at(a) - at(b)),
-    ...files.filter((file) => at(file) < 0),
-  ];
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const HEADING = /^ {0,3}#/;
+const NOT_PLAIN = /^(\s|>|[-*+]\s|\d+[.)]\s)|\|/;
+
+const inCodeSpan = (line: string, at: number): boolean =>
+  (line.slice(0, at).match(/`/g) ?? []).length % 2 === 1;
+
+const paragraphsOf = (
+  line: string,
+  reference: RegExp,
+): readonly string[] | null => {
+  const found = [...line.matchAll(reference)].filter(
+    (one) => !inCodeSpan(line, one.index),
+  );
+  if (found.length === 0) return null;
+  const cuts = found.flatMap((one) => [one.index, one.index + one[0].length]);
+  return [0, ...cuts]
+    .map((from, at) => line.slice(from, [...cuts, line.length][at]).trim())
+    .filter((piece) => piece !== "");
+};
+
+const closes = (fence: string, line: string): boolean => {
+  const opens = FENCE.exec(line)?.[1];
+  return (
+    opens !== undefined &&
+    opens[0] === fence[0] &&
+    opens.length >= fence.length &&
+    line.trim() === opens
+  );
+};
+
+const apart = (words: string, files: readonly string[]): string => {
+  const reference = videoReference(files);
+  if (reference === null) return words;
+  const alone = new RegExp(`^(?:${reference.source})$`);
+  const out: string[] = [];
+  let fence: string | null = null;
+  let kept = false;
+  let blankAfter = false;
+  for (const line of words.split("\n")) {
+    if (fence !== null) {
+      if (closes(fence, line)) fence = null;
+      out.push(line);
+      continue;
+    }
+    if (line.trim() === "") {
+      kept = false;
+      blankAfter = false;
+      out.push(line);
+      continue;
+    }
+    if (blankAfter) {
+      out.push("");
+      blankAfter = false;
+      kept = false;
+    }
+    fence = FENCE.exec(line)?.[1] ?? null;
+    if (fence !== null || HEADING.test(line)) {
+      kept = false;
+      out.push(line);
+      continue;
+    }
+    kept = kept || NOT_PLAIN.test(line);
+    const paragraphs = kept ? null : paragraphsOf(line, reference);
+    if (paragraphs === null) {
+      out.push(line);
+      continue;
+    }
+    if (alone.test(paragraphs[0]!) && (out.at(-1) ?? "").trim() !== "")
+      out.push("");
+    out.push(paragraphs.join("\n\n"));
+    blankAfter = alone.test(paragraphs.at(-1)!);
+  }
+  return out.join("\n");
 };
 
 const RENDERED = `
@@ -867,47 +920,67 @@ const readBack = async (tend: Tend, ref: PrRef): Promise<Rendered> => {
 const ASSET = /user-attachments\/assets\/([0-9A-Fa-f-]{36})/g;
 
 const assetsIn = (words: string): readonly string[] => [
-  ...new Set([...words.matchAll(ASSET)].map((one) => one[1]!)),
+  ...new Set([...words.matchAll(ASSET)].map((one) => one[1]!.toLowerCase())),
 ];
+
+const PLAYER_NAME = /<span class="m-1">([^<]*)<\/span>/;
+const PLAYER = /<video\b[^>]*>/;
+const ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+const unescapedHtml = (words: string): string =>
+  words
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&amp;", "&");
+
+type Player = { readonly name: string; readonly ids: readonly string[] };
+
+const playersIn = (html: string): readonly Player[] =>
+  [...html.matchAll(/<details\b[\s\S]*?<\/details>/g)].flatMap(([block]) => {
+    const name = PLAYER_NAME.exec(block)?.[1];
+    const video = PLAYER.exec(block)?.[0];
+    return name === undefined || video === undefined
+      ? []
+      : [
+          {
+            name: unescapedHtml(name),
+            ids: (video.match(ID) ?? []).map((id) => id.toLowerCase()),
+          },
+        ];
+  });
 
 type Shows = "player" | "link" | "not rendered yet" | "not known";
 
 type Shown = { readonly file: string; readonly shows: Shows };
 
-const showsOf = (asset: string, html: string): Shows => {
-  if (!html.includes(asset)) return "not rendered yet";
-  return (html.match(/<video\b[^>]*>/g) ?? []).some((tag) =>
-    tag.includes(asset),
-  )
-    ? "player"
-    : "link";
-};
-
 const shownIn = (
   rendered: Rendered,
   before: string,
-  order: readonly string[],
+  files: readonly string[],
 ): readonly Shown[] => {
+  const videos = files.filter((file) => kindOf(file) === "video");
+  if (rendered.kind === "unread")
+    return videos.map((file) => ({ file, shows: "not known" }));
   const had = new Set(assetsIn(before));
-  const uploaded =
-    rendered.kind === "read"
-      ? assetsIn(rendered.body).filter((one) => !had.has(one))
-      : [];
-  return order
-    .filter((file) => kindOf(file) === "video")
-    .map((file) => ({
-      file,
-      shows:
-        rendered.kind === "read" && uploaded.length === order.length
-          ? showsOf(uploaded[order.indexOf(file)]!, rendered.bodyHTML)
-          : "not known",
-    }));
+  const added = assetsIn(rendered.body).filter((one) => !had.has(one));
+  const html = rendered.bodyHTML.toLowerCase();
+  const playing = playersIn(rendered.bodyHTML)
+    .filter((player) => player.ids.some((id) => added.includes(id)))
+    .map((player) => player.name);
+  const unrendered = added.some((id) => !html.includes(id));
+  return videos.map((file) => {
+    if (playing.includes(basename(file))) return { file, shows: "player" };
+    if (added.length === 0) return { file, shows: "not known" };
+    return { file, shows: unrendered ? "not rendered yet" : "link" };
+  });
 };
 
 const unknownWhy = (rendered: Rendered): string =>
   rendered.kind === "unread"
     ? `the description could not be read back: ${rendered.why}`
-    : "the description read back does not hold one new upload for each file";
+    : "the description read back holds no new upload";
 
 const howShown = (shown: readonly Shown[], rendered: Rendered): string =>
   [
@@ -1042,11 +1115,7 @@ export const attach = async (
       how,
     });
   const rendered = await readBack(tend, ref);
-  const shown = shownIn(
-    rendered,
-    `${found.facts.body}\n${words}`,
-    placed(files, words),
-  );
+  const shown = shownIn(rendered, `${found.facts.body}\n${words}`, files);
   return wrote({
     files: [...files],
     to: "body",
