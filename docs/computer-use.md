@@ -261,7 +261,7 @@ long you think. The click is then refused, and the Tendy hears that you are writ
 A click is also refused while another field, a menu or a picker is open there, while
 you dictate, and for five seconds after you opened the chat, sent from it or pressed
 anything else in it. When the open chat has lost the keyboard, its box says "Press
-here to type".
+here to type". The shortcut that opens the chat gives it the keyboard back as well.
 
 | Tool                | Does                                                                      |
 | ------------------- | ------------------------------------------------------------------------- |
