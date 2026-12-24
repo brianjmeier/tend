@@ -6,6 +6,7 @@ import type { Clock } from "../../../../packages/world/src/index";
 import type { Arrival } from "../kit/offered";
 import { outcomeOf } from "../outcome";
 import { BottomSheet, SheetPresses } from "./native";
+import type { PhoneSight } from "../../../../packages/protocol/src/index";
 import type { Asked, Pin, SurfaceAsk, Talk } from "./surface";
 
 export const TALK_FRESH_MS = 5 * 60_000;
@@ -25,9 +26,13 @@ type Sending =
 
 const RESTING: Sending = { kind: "resting" };
 
+/** What of the screen goes with the words: only what the person pressed Include for. */
+export const sightSent = (talk: Talk): PhoneSight | null =>
+  talk.included ? talk.offered : null;
+
 // Words with the screen beside them always go to Home, which is who reads a screen.
 const receiverOf = (talk: Talk, pin: Pin | null): Pin | null =>
-  talk.to === "pinned" && talk.seen === null ? pin : null;
+  talk.to === "pinned" && sightSent(talk) === null ? pin : null;
 
 const deliver = async (
   call: Call,
@@ -37,7 +42,11 @@ const deliver = async (
   const id = SayId.spelled(talk.id);
   const outcome = outcomeOf(
     pin === null
-      ? await call("phone.say", { id, words: talk.words, seen: talk.seen })
+      ? await call("phone.say", {
+          id,
+          words: talk.words,
+          seen: sightSent(talk),
+        })
       : await call("tendies.say", {
           tendy: pin.id,
           words: talk.words,
@@ -127,6 +136,7 @@ export function Talking({
   }, [id, up]);
 
   if (talk === null) return null;
+  const sight = sightSent(talk);
   if (sending.kind !== "asks")
     return (
       <p
@@ -145,9 +155,9 @@ export function Talking({
       <p className="m-0 max-h-40 overflow-y-auto text-ui wrap-anywhere">
         {talk.words}
       </p>
-      {talk.seen === null ? null : (
+      {sight === null ? null : (
         <p className="m-0 text-meta text-muted">
-          With what {talk.seen.app} showed.
+          With what {sight.app} showed.
         </p>
       )}
       <p role="alert" className="m-0 text-ui wrap-anywhere">

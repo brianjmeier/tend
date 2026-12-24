@@ -78,7 +78,10 @@ export type Talk = {
   readonly words: string;
   readonly at: number;
   readonly to: TalkTo;
-  readonly seen: PhoneSight | null;
+  /** The text of the app the person called the assistant over, as the phone read it. */
+  readonly offered: PhoneSight | null;
+  /** Whether the person pressed Include for it on the card, for this one message. */
+  readonly included: boolean;
 };
 
 export type AssistantState = "unavailable" | "off" | "on";
@@ -214,7 +217,8 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
       words: spokenOnPhone,
       at: whole,
       to: words<TalkTo>(["home", "pinned"]),
-      seen: nullable(phoneSight),
+      offered: nullable(phoneSight),
+      included: flag,
     }),
   ),
   assistant: words<AssistantState>(["unavailable", "off", "on"]),

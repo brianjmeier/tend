@@ -25,7 +25,7 @@ class TalkActivity : Activity(), RecognitionListener {
   private var asking = false
   private var over = false
   private var onDevice = true
-  // The text of the app the person called the assistant over. It goes only if they press Include, each time.
+  // The text of the app the person called the assistant over, and whether they pressed Include for this one message.
   private var offered: Sight? = null
   private var included = false
   private lateinit var heading: TextView
@@ -90,12 +90,10 @@ class TalkActivity : Activity(), RecognitionListener {
     super.onDestroy()
   }
 
-  private fun sent(): Sight? = if (included) offered else null
-
   private fun showBeside() {
     val sight = offered
     include.visibility = if (sight == null) View.GONE else View.VISIBLE
-    beside.visibility = if (sent() == null) View.GONE else View.VISIBLE
+    beside.visibility = if (sight == null || !included) View.GONE else View.VISIBLE
     if (sight == null) return
     beside.text = getString(R.string.tend_talk_beside, sight.app)
     include.text = if (included) getString(R.string.tend_talk_leave_out) else getString(R.string.tend_talk_include, sight.app)
@@ -183,7 +181,7 @@ class TalkActivity : Activity(), RecognitionListener {
   }
 
   private fun keep(heard: String) {
-    if (!Talks.add(this, heard, intent.getStringExtra(TO) ?: Talks.HOME, sent())) return stopped(R.string.tend_talk_full)
+    if (!Talks.add(this, heard, intent.getStringExtra(TO) ?: Talks.HOME, offered, included)) return stopped(R.string.tend_talk_full)
     openTend()
   }
 

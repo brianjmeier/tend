@@ -104,7 +104,8 @@ const TALK: Talk = {
   words: "Have someone fix this",
   at: FAKE_START,
   to: "home",
-  seen: { app: "Slack", text: "The release build fails" },
+  offered: { app: "Slack", text: "The release build fails" },
+  included: true,
 };
 
 const RESTING: SurfaceRead = {
@@ -355,14 +356,21 @@ describe("what the phone's shell says about its native surfaces", () => {
         open: "tend://pinned",
         share: { id: SHARE_ID, text: "a link" },
       },
-      { ...RESTING, talk: { ...TALK, seen: null }, assistant: "on" },
+      {
+        ...RESTING,
+        talk: { ...TALK, offered: null, included: false },
+        assistant: "on",
+      },
       { ...RESTING, talk: TALK },
       { ...RESTING, talk: { ...TALK, id: "not-a-uuid" } },
       { ...RESTING, talk: { ...TALK, words: " " } },
       { ...RESTING, talk: { ...TALK, to: "t-moss" } },
       {
         ...RESTING,
-        talk: { ...TALK, seen: { app: "Slack", text: "a".repeat(4_097) } },
+        talk: {
+          ...TALK,
+          offered: { app: "Slack", text: "a".repeat(4_097) },
+        },
       },
       { ...RESTING, assistant: "maybe" },
       { ...RESTING, share: { id: "not-a-uuid", text: "a link" } },
@@ -556,7 +564,7 @@ describe("an alert the phone was opened by", () => {
     await act(async () => links.front());
     await waitFor(() => expect(gardenShown()).toBe(true));
     expect(rpcBodies(daemon, "phone.say")).toEqual([
-      { id: TALK.id, words: TALK.words, seen: TALK.seen },
+      { id: TALK.id, words: TALK.words, seen: TALK.offered },
     ]);
   });
 

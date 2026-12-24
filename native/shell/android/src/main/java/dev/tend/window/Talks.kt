@@ -19,7 +19,8 @@ object Talks {
 
   private fun queue(prefs: SharedPreferences) = JSONArray(prefs.getString(KEY, "[]"))
 
-  fun add(context: Context, words: String, to: String, seen: Sight?): Boolean = synchronized(Surface.lock) {
+  // Keeps what the assistant offered beside whether the person pressed Include. The page decides what goes.
+  fun add(context: Context, words: String, to: String, offered: Sight?, included: Boolean): Boolean = synchronized(Surface.lock) {
     val prefs = Surface.prefs(context)
     val talks = queue(prefs)
     val said = words.trim()
@@ -30,7 +31,8 @@ object Talks {
         .put("words", Text.capped(said, MOST_WORDS))
         .put("at", System.currentTimeMillis())
         .put("to", to)
-        .put("seen", seen?.let { JSONObject().put("app", it.app).put("text", it.text) } ?: JSONObject.NULL),
+        .put("offered", offered?.let { JSONObject().put("app", it.app).put("text", it.text) } ?: JSONObject.NULL)
+        .put("included", included),
     )
     prefs.edit().putString(KEY, talks.toString()).commit()
   }
