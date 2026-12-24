@@ -1,3 +1,4 @@
+import { outsideAddressesIn } from "../../../../packages/protocol/src/page-check";
 import {
   PAGE_FILE_BYTES,
   PAGE_PIECE_BYTES,
@@ -17,7 +18,11 @@ import type { Report } from "../scope/task";
 export type GivenFile = Extract<PageGiven, { readonly kind: "file" }>;
 
 type Taken =
-  | { readonly kind: "kept"; readonly body: PageFile }
+  | {
+      readonly kind: "kept";
+      readonly body: PageFile;
+      readonly outside: readonly string[];
+    }
   | { readonly kind: "refused"; readonly why: string };
 
 export type Pieced =
@@ -25,7 +30,11 @@ export type Pieced =
   | { readonly kind: "refused"; readonly why: string };
 
 export type Drawn<A> =
-  | { readonly kind: "drawn"; readonly answer: A }
+  | {
+      readonly kind: "drawn";
+      readonly answer: A;
+      readonly outside: readonly string[];
+    }
   | { readonly kind: "refused"; readonly why: string };
 
 export type PageFiles = {
@@ -38,6 +47,7 @@ export type PageFiles = {
   piece(hash: string, at: number): Promise<Pieced>;
   html(hash: string): Promise<string | null>;
   sweep(named: ReadonlySet<string>): Promise<void>;
+  holding<T>(work: () => Promise<T>): Promise<T>;
 };
 
 export type Hashing = {
@@ -129,6 +139,7 @@ export const pageFiles = (
     }
     return {
       kind: "kept",
+      outside: outsideAddressesIn(new TextDecoder().decode(bytes)),
       body: {
         kind: "file",
         name: nameOf(real),
@@ -155,7 +166,8 @@ export const pageFiles = (
   const filing = serially();
 
   return {
-    sweep,
+    sweep: (named) => filing(() => sweep(named)),
+    holding: (work) => filing(work),
     drawFrom: <A>(
       folder: string,
       given: GivenFile,
@@ -167,7 +179,7 @@ export const pageFiles = (
         if (taken.kind === "refused") return taken;
         const answer = await draw(taken.body);
         await sweep(named());
-        return { kind: "drawn", answer };
+        return { kind: "drawn", answer, outside: taken.outside };
       }),
     piece: async (hash, at) => {
       const total = HASH.test(hash) ? await files.size(keptAt(hash)) : null;

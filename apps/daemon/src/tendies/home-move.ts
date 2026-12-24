@@ -42,6 +42,7 @@ import {
   climbs,
   crossesHome,
   sentCodec,
+  sentOnWire,
   stampCodec,
   type HomeCopy,
   type Sent,
@@ -163,6 +164,7 @@ export type HomeMoveOptions = {
   >;
   readonly conversations: string;
   readonly pages: string;
+  readonly holdingPages: <T>(work: () => Promise<T>) => Promise<T>;
   readonly link: (machine: MachineId) => Link | null;
   readonly linked: () => readonly MachineId[];
   readonly secrets: () => readonly SecretGiven[];
@@ -385,7 +387,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const heard = await asked(
       link,
       FAR_HOME,
-      payload as unknown as Json,
+      sentOnWire(payload),
       TAKE_DEADLINE_MS,
       signal,
     );

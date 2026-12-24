@@ -266,11 +266,15 @@ describe("board.page", () => {
       says.includes("draw it again after you change the file"),
       says.includes("no tend.press or tend.tell"),
       says.includes("a link to one of its own #ids moves within it"),
+      says.includes("the draw names each address outside the file it asks for"),
+      says.includes(
+        "Its inline handlers, as onclick, and its javascript: links run as written",
+      ),
       says.includes(
         "on the phone and the iPad it shows as it first draws, without its scripts",
       ),
       says.includes("Never serve it on a port or open a tunnel for it"),
-    ]).toEqual([true, true, true, true, true, true, true, true]);
+    ]).toEqual([true, true, true, true, true, true, true, true, true, true]);
   });
 
   test("a page whose body is not one of html or markdown, or has none, is refused and nothing is drawn", async () => {

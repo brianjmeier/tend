@@ -1079,6 +1079,14 @@ export const memFiles = (): MemFiles => {
     readRange: async (path, offset, length) =>
       (await files.read(path)).slice(offset, offset + length),
     readRegular: async (path, most) => {
+      const parts = partsOf(path);
+      const linkAlong = parts
+        .slice(0, -1)
+        .some(
+          (_, at) =>
+            entries.get(pathOf(parts.slice(0, at + 1)))?.kind === "link",
+        );
+      if (linkAlong) return { kind: "link" };
       const entry = entries.get(reach(path, false));
       if (entry === undefined) return { kind: "missing" };
       if (entry.kind === "link") return { kind: "link" };
