@@ -66,7 +66,8 @@ const lastSaid = (rows: readonly Row[]): number | null => {
 
 export type Finder = {
   readonly finding: Finding | null;
-  readonly open: () => void;
+  /** With the words to look for, or null to leave them as they were. */
+  readonly open: (words: string | null) => void;
 };
 
 export const useFinder = (
@@ -139,5 +140,11 @@ export const useFinder = (
       },
     };
   }, [opened, tendy, asked, words, wanted, looked, hit]);
-  return { finding, open: () => setAsked((was) => was + 1) };
+  return {
+    finding,
+    open: (words) => {
+      if (words !== null) setWords(words);
+      setAsked((was) => was + 1);
+    },
+  };
 };

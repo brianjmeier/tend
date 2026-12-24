@@ -7,8 +7,6 @@ export type Seat = (tendy: TendyId) => ReactNode;
 
 export type Talking = {
   readonly open: () => void;
-  /** Open with room for the conversation, not only the message box. */
-  readonly read: () => void;
   readonly fold: (() => void) | null;
 };
 
@@ -46,6 +44,9 @@ export type Seats = {
 };
 
 const Seated = createContext<Seats | null>(null);
+
+/** Grows a chat shrunk to its message box, so the conversation shows. One drawn at a fixed size has nothing to grow. */
+export const MakeRoom = createContext<() => void>(() => {});
 
 export const NO_SEATS =
   "What a description's talk seat holds is handed in where the description is drawn.";

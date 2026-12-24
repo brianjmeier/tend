@@ -250,6 +250,32 @@ describe("the frame round the gardens", () => {
     ]);
   });
 
+  test("/find in a chat shrunk to its message box gives it room for the conversation", async () => {
+    mountedIn(MOSS, { script: NO_TRANSCRIPT });
+    fireEvent.click(
+      await body().findByRole("button", { name: "Say something to Moss" }),
+    );
+    const talk = () =>
+      within(body().getByRole("dialog", { name: "Talking to Moss" }));
+    for (
+      let step = 0;
+      step < 4 && talk().queryByRole("log") !== null;
+      step += 1
+    )
+      fireEvent.click(
+        talk().getByRole("button", { name: /^Make it (smaller|bigger)$/ }),
+      );
+    const shrunk = talk().queryByRole("log");
+    const message = talk().getByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "/find jam " } });
+    fireEvent.keyDown(message, { key: "Enter" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(talk().getByRole("searchbox")),
+    );
+    const shown = talk().queryByRole("log") !== null;
+    expect([shrunk, shown]).toEqual([null, true]);
+  });
+
   test("a garden pressed in the tree opens its tab, and the path and the bar follow it", async () => {
     mounted({});
     fireEvent.click(

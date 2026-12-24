@@ -1542,6 +1542,39 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     ]);
   });
 
+  test("/find opens the find bar on the phone, with the words after it looked for, and sends nothing to the Tendy", async () => {
+    const client = mountedOnPhone(fixture());
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    const talk = await opened(MOSS, "Moss");
+    const offered = (await suggested(talk)).filter((row) =>
+      row.startsWith("/find"),
+    );
+    await typed(talk, "/find");
+    const field = () =>
+      within(talk).getByRole<HTMLInputElement>("searchbox", {
+        name: "Find in messages",
+      });
+    const bare = [document.activeElement === field(), field().value];
+    await typed(talk, "/find quince jam");
+    expect([
+      offered,
+      bare,
+      field().value,
+      within(talk).getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Message",
+      }).value,
+      client.calls.some((call) => call.name === "tendies.say"),
+      [...new Set(outsideOf(client))],
+    ]).toEqual([
+      ["/findFind words in this conversation"],
+      [true, ""],
+      "quince jam",
+      "",
+      false,
+      [],
+    ]);
+  });
+
   test("R on an open Tendy opens no rename and says it is done on the computer", async () => {
     const client = mountedOnPhone(fixture());
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());

@@ -95,7 +95,7 @@ export function EndedTalk({
   const finder = useFinder(client, line.id, kept);
   useBoxCommands(boxes, line.id, (command) => {
     if (command.kind !== "find") return false;
-    finder.open();
+    finder.open(null);
     return true;
   });
   const wholes = useTendyWholes(client, line.id);

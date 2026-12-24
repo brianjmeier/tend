@@ -1779,10 +1779,11 @@ function Shell(props: ShellProps) {
     if (order.kind === "find") {
       const [chat] = shownTendy(leaf.active, home.id);
       if (chat === undefined) return;
+      if (runInBox(chat, order)) return;
       const talking = chatInView(chat);
-      if (!runInBox(chat, order) && talking !== undefined)
-        runOnceDrawn(chat, order);
-      return talking?.read();
+      if (talking === undefined) return;
+      runOnceDrawn(chat, order);
+      return talking.open();
     }
     if (order.kind === "talk") return foot === null ? undefined : talkTo(foot);
     if (order.kind === "start") return startFrom(order.noGarden);

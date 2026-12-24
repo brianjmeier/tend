@@ -43,7 +43,7 @@ import {
   waitsOnYou,
   whoIn,
 } from "../../live";
-import { useSeats } from "../../seats";
+import { MakeRoom, useSeats } from "../../seats";
 import { useWindowPorts } from "../../window";
 import { useKeeping } from "../keeping";
 import { useShellRoom } from "../shell/shell";
@@ -266,6 +266,9 @@ export const Corner = memo(function Corner({
     wantsPress.current = false;
     press.current?.focus({ preventScroll: true });
   }, [open]);
+  const makeRoom = useCallback(() => {
+    if (!aboveSmallest(latest.current)) keep(readingOf(latest.current));
+  }, [keep]);
   const focusMessage = useCallback(() => {
     drawnBubble.current
       ?.querySelector<HTMLElement>("[data-composer] textarea")
@@ -278,13 +281,9 @@ export const Corner = memo(function Corner({
       wantsField.current = true;
       keep({ ...latest.current, open: true });
     };
-    const reading = (): void => {
-      wantsField.current = !open;
-      keep(readingOf(latest.current));
-    };
     return drawnBeside(
       tendy,
-      { open: opening, read: reading, fold: open ? fold : null },
+      { open: opening, fold: open ? fold : null },
       paneId,
     );
   }, [drawnBeside, tendy, open, talks, keep, fold, paneId, focusMessage]);
@@ -525,7 +524,9 @@ export const Corner = memo(function Corner({
                 aboveSmallest(kept) && "touch:[container-type:size]",
               )}
             >
-              {talk(tendy, shownIn(kept, pane))}
+              <MakeRoom.Provider value={makeRoom}>
+                {talk(tendy, shownIn(kept, pane))}
+              </MakeRoom.Provider>
             </div>
             {grips.map((grip) => (
               <span

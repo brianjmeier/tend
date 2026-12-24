@@ -1225,6 +1225,7 @@ describe("the / menu over the box", () => {
       "/modelChoose the model",
       "/effortSet the thinking level",
       "/forkReturn to a previous message to edit it",
+      "/findFind words in this conversation",
       "/reviewReview the branch",
       "/reload",
     ]);
