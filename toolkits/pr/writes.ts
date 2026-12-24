@@ -16,12 +16,25 @@ import {
   type Tend,
 } from "tend";
 
-import { client, type Client, type Fault } from "../github/client";
+import { client, faultWords, type Client, type Fault } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
-import { dismissalOf, mention, shape, type PrFacts } from "../github/facts";
+import {
+  absentOr,
+  dismissalOf,
+  mention,
+  shape,
+  type PrFacts,
+} from "../github/facts";
 import { commented, ownWords, replied, type Reply } from "../garden/voice";
 import { drawSeed } from "./progress";
-import { discussion, fresh, invalid, type PrRef, type Refused } from "./reads";
+import {
+  discussion,
+  fresh,
+  invalid,
+  READ_STALL_MS,
+  type PrRef,
+  type Refused,
+} from "./reads";
 import {
   REFUSED_BY_GITHUB,
   reviewerOf,
@@ -775,6 +788,144 @@ const howAttached = (
   return `Wrote ${named(ref)}'s description with ${files.join(", ")} attached inline.`;
 };
 
+const escapedForPattern = (words: string): string =>
+  words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const referenceOf = (file: string): string =>
+  `!\\[[^\\]\\n]*\\]\\((?:\\./)?${escapedForPattern(normalize(file))}\\)`;
+
+const paragraphBreak = (newlines: string, edge: boolean): string =>
+  edge || newlines.length >= 2 ? newlines : "\n\n";
+
+const apart = (words: string, files: readonly string[]): string =>
+  files
+    .filter((file) => kindOf(file) === "video")
+    .reduce(
+      (so, file) =>
+        so.replace(
+          new RegExp(`(\\n*)[ \\t]*(${referenceOf(file)})[ \\t]*(\\n*)`, "g"),
+          (
+            found: string,
+            before: string,
+            link: string,
+            after: string,
+            at: number,
+            whole: string,
+          ) =>
+            `${paragraphBreak(before, at === 0)}${link}${paragraphBreak(after, at + found.length === whole.length)}`,
+        ),
+      words,
+    );
+
+const placed = (files: readonly string[], words: string): readonly string[] => {
+  const at = (file: string): number =>
+    words.search(new RegExp(referenceOf(file)));
+  return [
+    ...files.filter((file) => at(file) >= 0).sort((a, b) => at(a) - at(b)),
+    ...files.filter((file) => at(file) < 0),
+  ];
+};
+
+const RENDERED = `
+query($owner: String!, $name: String!, $number: Int!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { body bodyHTML } }
+}`;
+
+type Description = { readonly body: string; readonly bodyHTML: string };
+
+const renderedAnswer = shape<{
+  readonly repository: { readonly pullRequest: Description | null };
+}>({
+  repository: shape({
+    pullRequest: absentOr(shape({ body: text, bodyHTML: text }), null),
+  }),
+});
+
+type Rendered =
+  | ({ readonly kind: "read" } & Description)
+  | { readonly kind: "unread"; readonly why: string };
+
+const readBack = async (tend: Tend, ref: PrRef): Promise<Rendered> => {
+  const read = await client(tend).within(READ_STALL_MS, (bounded) =>
+    bounded.graphql(RENDERED, {
+      owner: ref.owner,
+      name: ref.repo,
+      number: ref.number,
+    }),
+  );
+  if (read.kind === "fault")
+    return { kind: "unread", why: faultWords(read.fault) };
+  const answer = decodeWith(renderedAnswer, read.value);
+  if (answer.kind === "refused") return { kind: "unread", why: answer.why };
+  const shown = answer.value.repository.pullRequest;
+  return shown === null
+    ? { kind: "unread", why: `GitHub did not show ${named(ref)}` }
+    : { kind: "read", ...shown };
+};
+
+const ASSET = /user-attachments\/assets\/([0-9A-Fa-f-]{36})/g;
+
+const assetsIn = (words: string): readonly string[] => [
+  ...new Set([...words.matchAll(ASSET)].map((one) => one[1]!)),
+];
+
+type Shows = "player" | "link" | "not rendered yet" | "not known";
+
+type Shown = { readonly file: string; readonly shows: Shows };
+
+const showsOf = (asset: string, html: string): Shows => {
+  if (!html.includes(asset)) return "not rendered yet";
+  return (html.match(/<video\b[^>]*>/g) ?? []).some((tag) =>
+    tag.includes(asset),
+  )
+    ? "player"
+    : "link";
+};
+
+const shownIn = (
+  rendered: Rendered,
+  before: string,
+  order: readonly string[],
+): readonly Shown[] => {
+  const had = new Set(assetsIn(before));
+  const uploaded =
+    rendered.kind === "read"
+      ? assetsIn(rendered.body).filter((one) => !had.has(one))
+      : [];
+  return order
+    .filter((file) => kindOf(file) === "video")
+    .map((file) => ({
+      file,
+      shows:
+        rendered.kind === "read" && uploaded.length === order.length
+          ? showsOf(uploaded[order.indexOf(file)]!, rendered.bodyHTML)
+          : "not known",
+    }));
+};
+
+const unknownWhy = (rendered: Rendered): string =>
+  rendered.kind === "unread"
+    ? `the description could not be read back: ${rendered.why}`
+    : "the description read back does not hold one new upload for each file";
+
+const howShown = (shown: readonly Shown[], rendered: Rendered): string =>
+  [
+    ...shown.map(({ file, shows }) => {
+      if (shows === "player") return `${file} plays in place.`;
+      if (shows === "link")
+        return `${file} shows as a plain link, not a player, most often because other text on its line or paragraph keeps the link from standing alone.`;
+      if (shows === "not rendered yet")
+        return `GitHub has not rendered ${file} in the description yet, so whether it plays is not known.`;
+      return `Whether ${file} plays is not known, as ${unknownWhy(rendered)}.`;
+    }),
+    ...(shown.some(({ shows }) => shows === "link")
+      ? [
+          "The description is left as written: give each such link a paragraph of its own with pr.edit.",
+        ]
+      : []),
+  ].join(" ");
+
 export const attach = async (
   tend: Tend,
   ref: PrRef,
@@ -842,9 +993,9 @@ export const attach = async (
   ]);
   const words =
     to.kind === "comment"
-      ? commented(to.body)
+      ? commented(apart(to.body, files))
       : to.kind === "replace"
-        ? to.body
+        ? apart(to.body, files)
         : "";
   const command = to.kind === "comment" ? "comment" : "edit";
   const bodyFile = to.kind === "append" ? [] : ["--body-file", "-"];
@@ -882,10 +1033,25 @@ export const attach = async (
       why: `gh pr ${command} --attach could not upload ${files.join(", ")} to ${named(ref)}, so nothing was attached: ${said}`,
     };
   }
+  const how = howAttached(ref, files, to);
+  if (to.kind === "comment" || !files.some((file) => kindOf(file) === "video"))
+    return wrote({
+      files: [...files],
+      to: to.kind === "comment" ? "comment" : "body",
+      url: stdout,
+      how,
+    });
+  const rendered = await readBack(tend, ref);
+  const shown = shownIn(
+    rendered,
+    `${found.facts.body}\n${words}`,
+    placed(files, words),
+  );
   return wrote({
     files: [...files],
-    to: to.kind === "comment" ? "comment" : "body",
+    to: "body",
     url: stdout,
-    how: howAttached(ref, files, to),
+    videos: shown.map((one) => ({ ...one })),
+    how: `${how} ${howShown(shown, rendered)}`,
   });
 };
