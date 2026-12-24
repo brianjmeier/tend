@@ -18,7 +18,7 @@ const url = (id: CommitId) =>
 const Archive = (
   Bun as typeof Bun & {
     Archive: new (
-      files: Record<string, string>,
+      files: Record<string, string | Uint8Array>,
       options: { compress: "gzip" },
     ) => { bytes(): Promise<Uint8Array> };
   }
@@ -331,5 +331,92 @@ describe("garden.source", () => {
     expect(g.world.http.sent().map((one) => one.url)).toEqual(
       Array(4).fill(url(SHA)),
     );
+  });
+
+  test("pictures and videos past the source limit do not keep the text beside them from being read", async () => {
+    const g = planted();
+    g.built({ kind: "commit", commit: SHA });
+    const deep = `${"folder/".repeat(20)}deep.ts`;
+    const wide = `${"w".repeat(120)}.ts`;
+    g.world.http.respond("GET", url(SHA), {
+      kind: "response",
+      status: 200,
+      headers: [],
+      body: await new Archive(
+        {
+          [`tend-${SHA}/site/watch.mp4`]: new Uint8Array(65 * 1024 * 1024),
+          [`tend-${SHA}/${deep}`]: "export const ready = 1",
+          [`tend-${SHA}/${wide}`]: "export const ready = 2",
+        },
+        { compress: "gzip" },
+      ).bytes(),
+    });
+    expect(await g.tendOf(g.home).call("garden.source", search)).toMatchObject({
+      kind: "done",
+      done: {
+        commit: SHA,
+        matches: [
+          { path: deep, line: 1, text: "export const ready = 1" },
+          { path: wide, line: 1, text: "export const ready = 2" },
+        ],
+      },
+    });
+  });
+
+  test("a refusal names the build’s commit and says whether asking again can help", async () => {
+    const g = planted();
+    g.built({ kind: "commit", commit: SHA });
+    const ask = () => g.tendOf(g.home).call("garden.source", search);
+    g.world.http.respond("GET", url(SHA), {
+      kind: "response",
+      status: 404,
+      headers: [],
+      body: new Uint8Array(),
+    });
+    expect(await ask()).toMatchObject({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "gone" },
+        why: `Commit ${SHA} is not in the public repository brianjmeier/tend. Asking again will not help. Do not substitute another revision.`,
+      },
+    });
+    for (const answer of [
+      { kind: "unreachable", why: "github.com did not answer." },
+      { kind: "response", status: 503, headers: [], body: new Uint8Array() },
+    ] as const) {
+      g.world.http.respond("GET", url(SHA), answer);
+      expect(await ask()).toMatchObject({
+        kind: "refused",
+        refusal: {
+          kind: { kind: "unreachable" },
+          why: expect.stringMatching(
+            new RegExp(
+              `^The public source of commit ${SHA} could not be reached now \\(.+\\)\\. Asking again may help\\. Do not substitute another revision\\.$`,
+            ),
+          ),
+        },
+      });
+    }
+    g.world.http.respond("GET", url(SHA), {
+      kind: "response",
+      status: 200,
+      headers: [],
+      body: await new Archive(
+        Object.fromEntries(
+          Array.from({ length: 65 }, (_, i) => [
+            `tend-${SHA}/big/${i}.ts`,
+            "x".repeat(1024 * 1024),
+          ]),
+        ),
+        { compress: "gzip" },
+      ).bytes(),
+    });
+    expect(await ask()).toMatchObject({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "gone" },
+        why: `The public source of commit ${SHA} holds more text than Tend reads. Asking again will not help. Do not substitute another revision.`,
+      },
+    });
   });
 });

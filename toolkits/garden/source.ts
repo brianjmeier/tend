@@ -13,14 +13,11 @@ const PAGE = 32;
 const PAGE_TEXT = 16_384;
 const LINE_WIDTH = 360;
 const MAX_FILE = 1024 * 1024;
-const MAX_ARCHIVE = 64 * MAX_FILE;
+const MAX_SOURCE = 64 * MAX_FILE;
+const BLOCK = 512;
 const TEXT =
   /\.(?:[cm]?[jt]sx?|rs|swift|kt|kts|java|css|html|toml|json|ya?ml|md|sh|sql|nix|py|xml|plist)$/;
-const Archive = (
-  Bun as typeof Bun & {
-    Archive: new (data: Uint8Array) => { files(): Promise<Map<string, Blob>> };
-  }
-).Archive;
+const decoder = new TextDecoder();
 
 type File = { readonly path: string; readonly text: string };
 type Snapshot = {
@@ -28,7 +25,11 @@ type Snapshot = {
   readonly commit: CommitId;
   readonly files: readonly File[];
 };
-type Missing = { readonly kind: "missing"; readonly why: string };
+type Missing = {
+  readonly kind: "missing";
+  readonly why: string;
+  readonly again: "may help" | "will not help";
+};
 type Query = {
   readonly path: string;
   readonly find: string;
@@ -45,20 +46,66 @@ type Loading = {
 
 const snapshots = new WeakMap<World, Snapshot | Loading>();
 
+const field = (header: Uint8Array, at: number, length: number) =>
+  decoder.decode(header.subarray(at, at + length)).replace(/\0.*$/s, "");
+
+const taking = (stream: ReadableStream<Uint8Array>) => {
+  const chunks = stream[Symbol.asyncIterator]();
+  let held: Uint8Array = new Uint8Array();
+  return async (size: number, keep: boolean) => {
+    const taken = new Uint8Array(keep ? size : 0);
+    for (let at = 0; at < size;) {
+      if (held.length === 0) {
+        const next = await chunks.next();
+        if (next.done) throw new Error("Tend source archive ends early");
+        held = next.value;
+      }
+      const part = held.subarray(0, size - at);
+      if (keep) taken.set(part, at);
+      at += part.length;
+      held = held.subarray(part.length);
+    }
+    return taken;
+  };
+};
+
 const unpack = async (body: Uint8Array, signal: AbortSignal) => {
-  const gzip = new Blob([body.slice()])
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"));
-  const tar = new Bun.ArrayBufferSink();
+  const take = taking(
+    new Blob([body.slice()])
+      .stream()
+      .pipeThrough(new DecompressionStream("gzip")),
+  );
+  const files: File[] = [];
   let size = 0;
-  for await (const chunk of gzip) {
+  let long: string | null = null;
+  for (;;) {
     signal.throwIfAborted();
-    size += chunk.byteLength;
-    if (size > MAX_ARCHIVE)
-      throw new Error("Tend source archive exceeds the size limit");
-    tar.write(chunk);
+    const header = await take(BLOCK, true);
+    if (header.every((byte) => byte === 0)) return { files, size };
+    const length = Number.parseInt(field(header, 124, 12), 8);
+    if (!Number.isSafeInteger(length))
+      throw new Error("Tend source archive has a broken header");
+    const type = field(header, 156, 1);
+    const prefix = field(header, 345, 155);
+    const path = long ?? (prefix && `${prefix}/`) + field(header, 0, 100);
+    const text =
+      (type === "0" || type === "") && length <= MAX_FILE && TEXT.test(path);
+    const read = await take(
+      Math.ceil(length / BLOCK) * BLOCK,
+      text || type === "x",
+    );
+    long =
+      type === "x"
+        ? (/(?:^|\n)\d+ path=([^\n]*)\n/.exec(
+            decoder.decode(read.subarray(0, length)),
+          )?.[1] ?? null)
+        : null;
+    if (text) {
+      size += length;
+      if (size > MAX_SOURCE) return { files, size };
+      files.push({ path, text: decoder.decode(read.subarray(0, length)) });
+    }
   }
-  return new Archive(new Uint8Array(tar.end())).files();
 };
 
 const download = async (
@@ -78,43 +125,51 @@ const download = async (
     },
     signal,
   );
-  if (response.kind !== "response")
-    return { kind: "missing", why: response.why };
-  if (response.status !== 200)
+  const unreached = (why: string): Missing => ({
+    kind: "missing",
+    why: `The public source of commit ${commit} could not be reached now (${why}).`,
+    again: "may help",
+  });
+  if (response.kind !== "response") return unreached(response.why);
+  if (response.status === 404)
     return {
       kind: "missing",
-      why: `GitHub returned HTTP ${response.status} for ${PROJECT} at ${commit}.`,
+      why: `Commit ${commit} is not in the public repository ${PROJECT}.`,
+      again: "will not help",
     };
+  if (response.status !== 200)
+    return unreached(`GitHub answered HTTP ${response.status}`);
 
   const prefix = `${REPOSITORY}-${commit}/`;
-  const files: File[] = [];
-  try {
-    const archive = await unpack(response.body, signal);
-    for (const [name, blob] of archive) {
-      signal.throwIfAborted();
-      if (!name.startsWith(prefix))
-        return {
-          kind: "missing",
-          why: "The source archive has the wrong revision.",
-        };
-      if (blob.size <= MAX_FILE && TEXT.test(name))
-        files.push({
-          path: name.slice(prefix.length),
-          text: await blob.text(),
-        });
-    }
-  } catch {
+  const unpacked = await unpack(response.body, signal).catch(() => null);
+  if (unpacked === null)
+    return unreached("its archive could not be read whole");
+  if (unpacked.size > MAX_SOURCE)
     return {
       kind: "missing",
-      why: "The public source archive could not be read.",
+      why: `The public source of commit ${commit} holds more text than Tend reads.`,
+      again: "will not help",
     };
-  }
-  if (files.length === 0)
+  if (unpacked.files.some((file) => !file.path.startsWith(prefix)))
     return {
       kind: "missing",
-      why: "The public source archive has no readable files.",
+      why: `GitHub's archive for commit ${commit} holds another revision.`,
+      again: "will not help",
     };
-  return { kind: "snapshot", commit, files };
+  if (unpacked.files.length === 0)
+    return {
+      kind: "missing",
+      why: `The public source of commit ${commit} has no readable files.`,
+      again: "will not help",
+    };
+  return {
+    kind: "snapshot",
+    commit,
+    files: unpacked.files.map((file) => ({
+      path: file.path.slice(prefix.length),
+      text: file.text,
+    })),
+  };
 };
 
 const load = (world: World, commit: CommitId): Loading => {
@@ -217,8 +272,8 @@ export const source = async (
   const snapshot = await read(tend, commit);
   if (snapshot.kind === "missing")
     return refused(
-      "unreachable",
-      `${snapshot.why} The source for this build is unavailable. Do not substitute another revision.`,
+      snapshot.again === "may help" ? "unreachable" : "gone",
+      `${snapshot.why} Asking again ${snapshot.again}. Do not substitute another revision.`,
     );
 
   const revision = {
