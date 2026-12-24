@@ -132,6 +132,7 @@ const OWN: Pairs = [
   ["GIT_ALLOW_PROTOCOL", "file:http:https:ssh"],
   ["GIT_NO_REPLACE_OBJECTS", "1"],
   ["GIT_OPTIONAL_LOCKS", "0"],
+  ["GIT_NO_LAZY_FETCH", "1"],
 ];
 
 const SWITCHES: readonly string[] = [
