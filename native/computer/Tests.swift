@@ -599,17 +599,29 @@ enum Tests {
         precondition(!shows(7, in: [pane(1, 0, 400), target]) && !shows(7, in: [pane(1, 0, 200), pane(2, 200, 200), target]), "one window or two together cover all of it")
         precondition(!shows(7, in: [pane(1, 0, 400)]), "it is on another space, or minimised")
         precondition(shows(7, in: [pane(1, 0, 400, layer: 25), pane(2, 0, 400, "/opt/tend/cua-driver"), target]), "what lies over everything lets it show")
-        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last. Each answer takes it a while, and after eight the time is over.
+        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last.
         func asked(_ answers: [String?]) -> Int {
-            var count = 0
+            var (count, clock) = (0, 0)
             let ask: () -> String? = { count += 1; return answers[min(count, answers.count) - 1] }
-            asksUntilSure(ask, isWeb: { $0 != "row" }, isPage: { $0 == "page" }, same: { (a: String, b: String) in a == b }, isOver: { count == 8 }, waits: {})
+            asksUntilSure(ask, isWeb: { (one: String) in one != "row" }, isPage: { (one: String) in one == "page" }, same: { (a: String, b: String) in a == b },
+                          isSeen: true, atMost: 140, now: { clock }, waits: { clock += 20 })
             return count
         }
         precondition(asked(["button"]) == 2 && asked(["page", "button"]) == 3, "a part of a page counts once it is named twice in a row")
         precondition(asked(["button", "page", "page", "button"]) == 5 && asked(["link", "button"]) == 3, "Chrome takes an early answer back")
         precondition(asked(["page"]) == 8, "the bare page may be all there is")
         precondition(asked(["row"]) == 1 && asked([nil]) == 1, "only a web page answers from before")
+        /// The answer that is gone by, where Chrome gives the one from before for so long.
+        func goneBy(_ before: String, for ms: Int, then now: String, isSeen: Bool) -> String {
+            var (said, clock) = ("", 0)
+            let ask: () -> String? = { said = clock < ms ? before : now; return said }
+            asksUntilSure(ask, isWeb: { (_: String) in true }, isPage: { (one: String) in one == "page" }, same: { (a: String, b: String) in a == b },
+                          isSeen: isSeen, atMost: 500, now: { clock }, waits: { clock += 20 })
+            return said
+        }
+        precondition(goneBy("group", for: 240, then: "button", isSeen: false) == "button", "a page that nobody sees can stay with an answer for a while")
+        precondition(goneBy("button", for: 240, then: "banner", isSeen: false) == "banner", "what opened over a row meanwhile counts")
+        precondition(goneBy("button", for: 20, then: "banner", isSeen: true) == "banner")
         // Whether a row still shows at its middle: what the app shows there, with what holds it.
         let row = FieldName(role: "AXRow", name: "Lisbon", isSecure: false)
         typealias Part = (name: FieldName?, frame: CGRect?)
