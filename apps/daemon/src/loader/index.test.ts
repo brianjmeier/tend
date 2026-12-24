@@ -26,7 +26,7 @@ import {
   type Code,
   type CodeState,
 } from "./index";
-import { pointsAt } from "./sdk";
+import { NOT_EXTENDED, pointsAt } from "./sdk";
 import { DERIVED_PROVIDED } from "../settings/test-support/provided";
 
 const ACCEPTANCE = resolve(
@@ -110,6 +110,8 @@ const moduleOf = async (files: Files, text: string): Promise<unknown> => {
     }),
   };
 };
+
+const SHELF = toolkitFile("shelf", ["peek", "count"], null);
 
 type Builds = {
   readonly build: Build;
@@ -559,6 +561,97 @@ describe("the loader", () => {
       builds.seen.length - built,
       builds.most(),
     ]).toEqual([["shelf.peek", "shelf.count"], "current", 0, 1]);
+  });
+
+  test("a beat still looking when a file is saved and reread builds nothing after the reread answers", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const looking = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let holds = false;
+    const files: Files = {
+      ...fake.files,
+      stamp: async (path) => {
+        const stamp = await fake.files.stamp(path);
+        if (holds && path === "/code/roles/builder.ts") {
+          holds = false;
+          looking.resolve();
+          await release.promise;
+        }
+        return stamp;
+      },
+    };
+    await write(files, "/code/toolkits/shelf.ts", SHELF);
+    await write(files, "/code/roles/gardener.ts", roleFile("gardener", []));
+    await write(
+      files,
+      "/code/roles/builder.ts",
+      roleFile("builder", ["shelf.peek"]),
+    );
+    const builds = fakeBuild(files);
+    const stop = new AbortController();
+    const loaded = await loadCode(
+      { files, clock: fake.clock },
+      builds.build,
+      async () => ["/code"],
+      [],
+      stop.signal,
+    );
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    const { code } = loaded;
+    const before = builds.seen.length;
+    holds = true;
+    fake.clock.advance(BEAT_MS);
+    await looking.promise;
+    await write(
+      files,
+      "/code/roles/builder.ts",
+      roleFile("builder", ["shelf.count"]),
+    );
+    const reread = code.reread();
+    await drain();
+    release.resolve();
+    await reread;
+    const answered = [builderCalls(code.now()), code.state().kind];
+    await beat(fake.clock);
+    await beat(fake.clock);
+    stop.abort();
+    expect([answered, builds.seen.length - before]).toEqual([
+      [["shelf.count"], "current"],
+      1,
+    ]);
+  });
+
+  test("a file saved while a build runs is built once more by the reread that follows, and no beat after it builds again", async () => {
+    const { files, clock, builds, code, stop } = await planted(
+      {},
+      [],
+      ["/code"],
+    );
+    const before = builds.seen.length;
+    const release = builds.hold();
+    await write(
+      files,
+      "/code/roles/gardener.ts",
+      roleFile("gardener", ["shelf.peek"]),
+    );
+    await beat(clock);
+    await write(
+      files,
+      "/code/roles/builder.ts",
+      roleFile("builder", ["shelf.count"]),
+    );
+    const reread = code.reread();
+    await drain();
+    release();
+    await reread;
+    const answered = [builderCalls(code.now()), code.state().kind];
+    await beat(clock);
+    await beat(clock);
+    stop.abort();
+    expect([answered, builds.seen.length - before]).toEqual([
+      [["shelf.count"], "current"],
+      2,
+    ]);
   });
 
   test("reread with nothing new since the last build builds nothing, and serves what it served", async () => {
@@ -1503,6 +1596,69 @@ describe("your folder's .tend, which is this machine's alone", () => {
       { kind: "symlink", to: "/another/checkout" },
       "current",
     ]);
+  });
+});
+
+describe("the tsconfig.json a build places in your folder", () => {
+  const pointed = async (folders: () => readonly string[]) => {
+    const { files, clock } = fakeWorld(FAKE_START);
+    await write(files, "/code/toolkits/shelf.ts", SHELF);
+    await write(files, "/code/roles/gardener.ts", roleFile("gardener", []));
+    await write(
+      files,
+      "/mine/toolkits/lamp.ts",
+      toolkitFile("lamp", ["light"], null),
+    );
+    const builds = fakeBuild(files);
+    const point = pointsAt(files, { kind: "tree", root: "/sdk" });
+    const stop = new AbortController();
+    const loaded = await loadCode(
+      { files, clock },
+      async (folder, entries, signal) => {
+        const notes = folder.kind === "yours" ? await point(folder.path) : [];
+        const built = await builds.build(folder, entries, signal);
+        return built.kind === "built" ? { ...built, notes } : built;
+      },
+      async () => folders(),
+      [],
+      stop.signal,
+    );
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    return { files, clock, builds, code: loaded.code, stop };
+  };
+  const POINTER = "/mine/tsconfig.json";
+
+  test("is no edit of yours: after the reread that joins the folder, or a start with it, the code stays current and no beat builds it again", async () => {
+    let folders = ["/code"];
+    const joined = await pointed(() => folders);
+    folders = ["/code", "/mine"];
+    await joined.code.reread();
+    const started = await pointed(() => ["/code", "/mine"]);
+    for (const { files, clock, builds, code, stop } of [joined, started]) {
+      expect((await files.kind(POINTER)).kind).toBe("file");
+      const before = builds.seen.length;
+      builds.hold();
+      await beat(clock);
+      const kind = code.state().kind;
+      stop.abort();
+      expect([kind, builds.seen.length - before]).toEqual(["current", 0]);
+    }
+  });
+
+  test("is yours to change: edited, the next beat says what it lost; taken away, the next beat places it again", async () => {
+    const { files, clock, code, stop } = await pointed(() => [
+      "/code",
+      "/mine",
+    ]);
+    const notes = () => code.state().folders[1];
+    await write(files, POINTER, "{}\n");
+    await beat(clock);
+    expect(notes()).toMatchObject({ kind: "current", notes: [NOT_EXTENDED] });
+    await files.remove(POINTER);
+    await beat(clock);
+    stop.abort();
+    expect(notes()).toMatchObject({ kind: "current", notes: [] });
+    expect((await files.kind(POINTER)).kind).toBe("file");
   });
 });
 
