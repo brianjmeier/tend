@@ -187,6 +187,25 @@ export const doneOf = (
   return answered.done as { readonly [field: string]: Json };
 };
 
+export const PROOF = "the tests pass at the head";
+
+/** Names one proof for the change on a Tendy's branch and records it at a head, as a Builder does before it hands in. */
+export const proves = async (
+  tend: Pick<Tend, "call">,
+  head: string,
+): Promise<void> => {
+  doneOf(
+    await tend.call("pr.agree", {
+      proof: [{ kind: "shown", what: PROOF }],
+      needsYou: [],
+      safe: [],
+    }),
+  );
+  doneOf(
+    await tend.call("pr.proved", { what: PROOF, head, evidence: "12 pass" }),
+  );
+};
+
 export const missingPull: Answered = ok({
   data: {
     rateLimit: { cost: 1, remaining: 3999, resetAt: "2026-01-05T10:00:00Z" },

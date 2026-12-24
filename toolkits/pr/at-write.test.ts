@@ -341,7 +341,6 @@ test("a bot under Tend's own login, named as the review bot, grants no outvote",
 const ADR: Pull = {
   labels: { pageInfo: { hasNextPage: false }, nodes: [{ name: "adr" }] },
 };
-const LINK = "https://github.com/o/r/pull/1#issuecomment-9";
 const writes = (g: Garden): readonly string[] =>
   did(g).filter((one) => one !== "comment");
 const firstGraphql = (): ((url: string) => boolean) => {
@@ -385,50 +384,41 @@ describe("the keeper plans each write again from the rules and the record at the
     });
   }
 
-  for (const order of ["proof first", "proof during the read"] as const) {
-    test(`a proof that ends the hold stops the keep's auto-merge off (${order})`, async () => {
-      const gate = newGate();
-      const g = garden({
-        toolkits: [
-          github,
-          gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
-        ],
-        roles: [role("fixer")],
-      });
-      signedIn(g.world.processes, "t0ken");
-      const fixer = g.wear("fixer");
-      const person = g.press(g.home);
-      const proves = async (): Promise<void> => {
-        shows(g, DRAFT, AUTO);
-        shows(g, DRAFT, AUTO);
-        comments(g, 2);
-        doneOf(
-          await person.call("pr.proved", {
-            ...ONE,
-            block: "preview",
-            link: LINK,
-          }),
-        );
-      };
-      shows(g, DRAFT);
-      comments(g, 2);
-      doneOf(await person.call("pr.block", { ...ONE, by: "preview" }));
-      expect(writes(g)).toEqual([]);
-      if (order === "proof first") await proves();
+  test("lifting the hold during the keep's read stops its auto-merge off", async () => {
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
+      ],
+      roles: [role("fixer")],
+    });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    const person = g.press(g.home);
+    const lifts = async (): Promise<void> => {
+      shows(g, DRAFT, AUTO);
       shows(g, DRAFT, AUTO);
       comments(g, 2);
-      const keeping = fixer.call("pr.keepBlocks", {
-        ...ONE,
-        from: { kind: "github" },
-      });
-      await reached(gate, keeping);
-      if (order === "proof during the read") await proves();
-      mutates(g, 1);
-      gate.resume.resolve();
-      await keeping;
-      expect(writes(g)).toEqual([]);
+      doneOf(await person.call("pr.unblock", { ...ONE, by: "approvals: 9" }));
+    };
+    shows(g, DRAFT);
+    comments(g, 2);
+    doneOf(await person.call("pr.block", { ...ONE, by: "approvals: 9" }));
+    expect(writes(g)).toEqual([]);
+    shows(g, DRAFT, AUTO);
+    comments(g, 2);
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
     });
-  }
+    await reached(gate, keeping);
+    await lifts();
+    mutates(g, 1);
+    gate.resume.resolve();
+    await keeping;
+    expect(writes(g)).toEqual([]);
+  });
 
   for (const at of ["ready", "autoMergeOn"] as const) {
     test(`the person's Auto merge off while the keep's ${at} is about to leave: auto-merge ends off`, async () => {

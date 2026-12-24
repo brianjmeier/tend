@@ -16,6 +16,7 @@ import { landable, PIPELINE, PIPELINE_EVERY_MS, pipeline } from "./pipeline";
 import { endReading, readingTools } from "./reading";
 import { assignReview, endReviewing, reviewed } from "./reviewing";
 import { SETTINGS } from "./rulings";
+import { agreementTools } from "./tools/agreement";
 import { claimTools } from "./tools/claims";
 import { tendingTools } from "./tools/tending";
 import { landingTools } from "./tools/landing";
@@ -50,6 +51,7 @@ export default defineToolkit({
     ...claimTools,
     ...tendingTools,
     ...landingTools,
+    ...agreementTools,
     ...trainTools,
     ...farTools,
     dismissalsHere,

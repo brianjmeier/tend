@@ -21,7 +21,6 @@ import {
   movedNote,
   parseBlock,
   pressedBlock,
-  withProof,
   withReason,
   type Doers,
   type Names,
@@ -120,8 +119,6 @@ describe("what blocks a pull request, written", () => {
         "#4",
         "gar-12",
         "check: e2e",
-        "preview",
-        "testRecord",
         "approvals: 2",
         "review: @kim-dev",
         "person: decide the naming",
@@ -131,8 +128,6 @@ describe("what blocks a pull request, written", () => {
       { kind: "pr", pr: 4 },
       { kind: "ticket", ticket: "GAR-12" },
       { kind: "check", check: "e2e" },
-      { kind: "preview" },
-      { kind: "testRecord" },
       { kind: "approvals", count: 2 },
       { kind: "review", login: "kim-dev" },
       {
@@ -225,11 +220,13 @@ describe("who removes a block", () => {
 
   test("a Tendy removes a block it set, never another hand's: that is refused naming who set it", () => {
     const blocked = book(
-      [set("preview", "tendy:t-1"), set("#4", "tendy:t-2")],
+      [set("approvals: 9", "tendy:t-1"), set("#4", "tendy:t-2")],
       {},
     );
     expect(
-      left(lifted(blocked, blockOf("preview"), setting("tendy:t-1", false))),
+      left(
+        lifted(blocked, blockOf("approvals: 9"), setting("tendy:t-1", false)),
+      ),
     ).toEqual([{ kind: "pr", pr: 4 }]);
     expect(
       left(lifted(blocked, blockOf("#4"), setting("tendy:t-1", false))),
@@ -329,11 +326,11 @@ describe("who removes a block", () => {
   });
 
   test("a block kept keeps its setter, one added counts open until a keep judges it, and a change unjudges the head", () => {
-    const blocked = book([set("preview", "tendy:t-1")], {
+    const blocked = book([set("approvals: 9", "tendy:t-1")], {
       unmet: [],
       judgedAt: HEAD,
     });
-    const moved = withReason(blocked, blockOf("testRecord"), {
+    const moved = withReason(blocked, blockOf("approvals: 8"), {
       kind: "hand",
       by: "person",
       at: 1,
@@ -342,7 +339,11 @@ describe("who removes a block", () => {
       moved.blocks.map((one) => one.reasons.map((reason) => reason.by)),
       moved.unmet,
       moved.judgedAt,
-    ]).toEqual([[["tendy:t-1"], ["person"]], [{ kind: "testRecord" }], null]);
+    ]).toEqual([
+      [["tendy:t-1"], ["person"]],
+      [{ kind: "approvals", count: 8 }],
+      null,
+    ]);
   });
 
   test("the same hand adding the same block again adds nothing, and another hand's reason stands beside it", () => {
@@ -396,23 +397,6 @@ describe("who removes a block", () => {
     const fern = lifted(both, blockOf("#4"), setting("tendy:t-1", false));
     if (fern.kind !== "blocked") throw new Error(fern.why);
     expect(fern.blocked.blocks[0]?.reasons).toEqual([train]);
-  });
-
-  test("a proof is recorded only for a block the pull request has", () => {
-    const proof = {
-      kind: "preview" as const,
-      head: HEAD,
-      link: "https://github.com/o/r/pull/7#issuecomment-1",
-      by: "tendy:t-1",
-      at: 1,
-    };
-    expect(withProof(book([set("testRecord", "person")], {}), proof)).toEqual({
-      kind: "refused",
-      why: "does not wait for preview: add it with pr.block first",
-    });
-    expect(withProof(book([set("preview", "person")], {}), proof).kind).toBe(
-      "blocked",
-    );
   });
 });
 
@@ -488,40 +472,28 @@ describe("judging what blocks it", () => {
     ]).toEqual([false, true, true, false, false, false, false, false]);
   });
 
-  test("a preview ends only at the head it was recorded at, a check once it passed, and a ticket or an action never by judging", () => {
-    const proofs = [
-      {
-        kind: "preview" as const,
-        head: OLD_HEAD,
-        link: "l",
-        by: "person",
-        at: 1,
-      },
-    ];
+  test("a check ends once it passed, and a ticket or an action never by judging", () => {
     const blocked = book(
       [
-        set("preview", "person"),
         set("check: e2e", "person"),
         set("GAR-12", "person"),
         set("person: launch first", "person"),
       ],
-      { proofs },
+      {},
     );
-    expect(
-      judge(blocked, handFacts({}), new Set()).map((one) => one.met),
-    ).toEqual([false, false, false, false]);
-    expect(
-      judge(
-        blocked,
-        handFacts({ head: OLD_HEAD, passedChecks: ["e2e"] }),
-        new Set(),
-      ).map((one) => one.met),
-    ).toEqual([true, true, false, false]);
+    const met = (passedChecks: readonly string[]): readonly boolean[] =>
+      judge(blocked, handFacts({ passedChecks }), new Set()).map(
+        (one) => one.met,
+      );
+    expect([met([]), met(["e2e"])]).toEqual([
+      [false, false, false],
+      [true, false, false],
+    ]);
   });
 });
 
 describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
-  const blocked = book([set("preview", "person")], {});
+  const blocked = book([set("approvals: 9", "person")], {});
   const took = (...accepted: readonly Write[]): Done => ({
     accepted,
     answeredNo: [],
@@ -547,7 +519,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       refused?.requeue,
     ]).toEqual([
       ["autoMergeOff", "draft"],
-      ["waits for preview"],
+      ["waits for approvals: 9"],
       true,
       true,
       "REBASE",
@@ -784,7 +756,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
   });
 
   test("a dequeue GitHub answered no at this head is not sent again at it", () => {
-    const refused = book([set("preview", "person")], {
+    const refused = book([set("approvals: 9", "person")], {
       answeredNo: [
         { write: "dequeue", head: HEAD, why: "GitHub answered HTTP 422" },
       ],
@@ -819,7 +791,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
   });
 
   test("a draft Tend made that the person readied is left as it is, while auto-merge shown on is turned off again whenever something is unmet, and goes back on by the method it was turned off with", () => {
-    const waited = book([set("preview", "person")], {
+    const waited = book([set("approvals: 9", "person")], {
       drafted: true,
       requeue: true,
       requeueMethod: "SQUASH",
@@ -838,7 +810,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
   });
 
   test("after a dequeue went through and auto-merge off failed, the next keep sends auto-merge off again, and keeps the method GitHub showed", () => {
-    const waited = book([set("preview", "person")], {
+    const waited = book([set("approvals: 9", "person")], {
       drafted: true,
       requeue: false,
     });
@@ -874,7 +846,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       head: HEAD,
       why: "GitHub answered no",
     };
-    const refused = book([set("preview", "person")], { answeredNo: [no] });
+    const refused = book([set("approvals: 9", "person")], { answeredNo: [no] });
     const atHead = owed(
       refused,
       judge(refused, handFacts({}), new Set()),
@@ -931,13 +903,13 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
 
 describe("the refusal a merge, close, ready or auto-merge press meets (53bec6d78)", () => {
   test("names what blocks it, and counts an at-head block open at a head no keep has judged", () => {
-    const met = book([set("preview", "person"), set("#4", "person")], {
+    const met = book([set("approvals: 9", "person"), set("#4", "person")], {
       unmet: [],
       judgedAt: OLD_HEAD,
     });
     expect(blockedRefusal(7, met, OLD_HEAD, names)).toBeNull();
     expect(blockedRefusal(7, met, HEAD, names)).toStartWith(
-      "#7 waits for preview: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included",
+      "#7 waits for approvals: 9: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included",
     );
     expect(blockedRefusal(7, null, HEAD, names)).toBeNull();
   });
@@ -1000,13 +972,13 @@ describe("the comments Tend posts (06264d13f4)", () => {
   });
 
   test("a change says what changed and what blocks the pull request now", () => {
-    const now = book([set("#4", "person"), set("preview", "tendy:t-2")], {
-      unmet: [{ kind: "preview" }],
+    const now = book([set("#4", "person"), set("approvals: 9", "tendy:t-2")], {
+      unmet: [{ kind: "approvals", count: 9 }],
     });
     expect(
       changedNote("tendy:t-2", 1, [set("#4", "person")], now, [], names)?.words,
     ).toBe(
-      "🌱 Tendy here. Moss changed what blocks this pull request: added a preview round at this head. It waits for a preview round at this head.",
+      "🌱 Tendy here. Moss changed what blocks this pull request: added 9 approvals at this head. It waits for 9 approvals at this head.",
     );
     expect(
       changedNote("person", 1, [set("#4", "person")], book([], {}), [], names)
@@ -1031,13 +1003,13 @@ describe("the comments Tend posts (06264d13f4)", () => {
       changedNote(
         "tendy:t-1",
         1,
-        [set("preview", "tendy:t-2")],
+        [set("approvals: 9", "tendy:t-2")],
         book([], {}),
         ["tendy:t-2"],
         names,
       )?.words,
     ).toBe(
-      "🌱 Tendy here. Fern changed what blocks this pull request: removed a preview round at this head for Moss. Nothing blocks it now.",
+      "🌱 Tendy here. Fern changed what blocks this pull request: removed 9 approvals at this head for Moss. Nothing blocks it now.",
     );
   });
 });
@@ -1080,10 +1052,10 @@ describe("a wait several hands hold is worded for all of them", () => {
       changedNote("tendy:t-1", 1, [held], book([], {}), ["tendy:t-2"], names)
         ?.words;
     const words =
-      "🌱 Tendy here. Fern changed what blocks this pull request: removed a preview round at this head for Moss. Nothing blocks it now.";
+      "🌱 Tendy here. Fern changed what blocks this pull request: removed 9 approvals at this head for Moss. Nothing blocks it now.";
     expect([
-      removed(heldBy("preview", ["tendy:t-2", NINE], ["tendy:t-1", TEN])),
-      removed(heldBy("preview", ["tendy:t-1", NINE], ["tendy:t-2", TEN])),
+      removed(heldBy("approvals: 9", ["tendy:t-2", NINE], ["tendy:t-1", TEN])),
+      removed(heldBy("approvals: 9", ["tendy:t-1", NINE], ["tendy:t-2", TEN])),
     ]).toEqual([words, words]);
   });
 

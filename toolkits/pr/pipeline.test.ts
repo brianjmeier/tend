@@ -262,7 +262,7 @@ describe("what the bar is", () => {
       },
     });
     const gated = blockedBy({ kind: "check", check: "deploy" });
-    const ruled = blockedBy({ kind: "preview" });
+    const ruled = blockedBy({ kind: "approvals", count: 9 });
     const held = blockedBy({
       kind: "action",
       doer: "person",
@@ -454,7 +454,7 @@ describe("the saved ready-to-land column", () => {
     );
     const blocked = await g
       .press(g.home)
-      .call("pr.block", { ...ONE, by: "preview" });
+      .call("pr.block", { ...ONE, by: "approvals: 9" });
     if (blocked.kind !== "done") throw Error(JSON.stringify(blocked));
     await g.advance(60_000);
     expect(g.published("pr.pipeline")).toEqual(line(1));

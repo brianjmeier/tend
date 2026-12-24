@@ -369,8 +369,12 @@ describe("what a pull request waits on, at its head", () => {
   test("a block stands in for ready", () => {
     const facts = handFacts({});
     expect(
-      shorts(facts, { bot: null, asked: NONE }, blockedBy({ kind: "preview" })),
-    ).toEqual(["needs a preview"]);
+      shorts(
+        facts,
+        { bot: null, asked: NONE },
+        blockedBy({ kind: "approvals", count: 9 }),
+      ),
+    ).toEqual(["needs 9 approvals"]);
   });
 
   test("every short is at most three words", () => {

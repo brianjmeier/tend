@@ -39,7 +39,7 @@ import {
   status,
   TEND,
 } from "../../toolkits/github/fixtures";
-import { missingPull, scriptOpen } from "../../toolkits/pr/fixtures";
+import { missingPull, proves, scriptOpen } from "../../toolkits/pr/fixtures";
 import { pipelineOf } from "../../toolkits/pr/pipeline";
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch";
 import pr from "../../toolkits/pr/index";
@@ -75,7 +75,6 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g;
 const NOT_PICKED = [
   "pr.resolve",
   "pr.block",
-  "pr.proved",
   "pr.review",
   "pr.draft",
   "pr.autoMerge",
@@ -606,6 +605,7 @@ const owedGardenOf = (
 const handsIn = async (g: Garden, tend: Tend, me: TendyId): Promise<void> => {
   g.worktree(me, "https://github.com/o/r.git");
   const at = g.commitIn(me);
+  await proves(tend, at);
   answer(
     g.world.http,
     ok({

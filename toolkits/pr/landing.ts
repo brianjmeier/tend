@@ -56,7 +56,6 @@ import {
   sameBlock,
   unmetOf,
   withoutLifted,
-  withProof,
   withReason,
   type Doer,
   type Doers,
@@ -110,7 +109,6 @@ import {
   type Block,
   type Blocked,
   type PrRecord,
-  type ProofKind,
   type SetBlock,
 } from "./record";
 import { sameReviewer, together } from "./reviewers";
@@ -706,8 +704,7 @@ const liftEnded = async (
 };
 
 const sameJudging = (now: Blocked, judged: Blocked): boolean =>
-  JSON.stringify([now.blocks, now.proofs]) ===
-  JSON.stringify([judged.blocks, judged.proofs]);
+  JSON.stringify(now.blocks) === JSON.stringify(judged.blocks);
 
 type KeptAfter = { readonly blocked: Blocked | null; readonly same: boolean };
 
@@ -1614,45 +1611,6 @@ export const unblock = async (
       await closeHold(tend, ref, target);
   }
   return upstreamAfter(tend, ref, moved.answer);
-};
-
-const plainLink = (link: string): boolean => !/[\s()<>]/.test(link);
-
-export const proved = async (
-  tend: Tend,
-  ref: PrRef,
-  kind: ProofKind,
-  link: string,
-): Promise<Wrote> => {
-  const prefix = `https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`;
-  const into =
-    link === prefix ||
-    link.startsWith(`${prefix}#`) ||
-    link.startsWith(`${prefix}/`);
-  if (!into || !plainLink(link))
-    return invalid(
-      `the link must point into #${ref.number}, like ${prefix}#issuecomment-123: the comment that records it`,
-    );
-  const found = await fresh(tend, ref, "all");
-  if (found.kind !== "found") return found;
-  const by = actingHand(tend);
-  if (by === null) return denied(UNDRAWN_WORDS);
-  const proof = {
-    kind,
-    head: found.facts.head,
-    link,
-    by,
-    at: tend.world.clock.now(),
-  };
-  const changed = await change<string | null>(tend, ref, (record) => {
-    const result = withProof(record.blocked ?? NOT_BLOCKED, proof);
-    return result.kind === "refused"
-      ? { record, value: result.why }
-      : { record: { ...record, blocked: result.blocked }, value: null };
-  });
-  if (changed.kind === "refused") return changed;
-  if (changed.value !== null) return invalid(`${named(ref)} ${changed.value}`);
-  return blocksAnswer(tend, ref, await keep(tend, ref, READ_GITHUB), []);
 };
 
 const blocksRefusal = (

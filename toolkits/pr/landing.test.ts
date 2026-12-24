@@ -63,7 +63,6 @@ const REST = "https://api.github.com/repos/o/r";
 const COMMENTS = `${REST}/issues/1/comments`;
 const MERGE = `${REST}/pulls/1/merge`;
 const NODE = "PR_kettle_1";
-const LINK = "https://github.com/o/r/pull/1#issuecomment-9";
 const NUDGE = "@review-bot please resolve the threads you opened";
 
 const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`);
@@ -411,12 +410,12 @@ describe("blocks: what a keep does", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    const done = doneOf(await blockAs(fixer, "preview"));
+    const done = doneOf(await blockAs(fixer, "approvals: 9"));
     expect(did(g)).toEqual(["comment"]);
     expect(said(g)).toEqual([
-      `🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: added a preview round at this head. It waits for a preview round at this head.`,
+      `🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: added 9 approvals at this head. It waits for 9 approvals at this head.`,
     ]);
-    expect(done.blockedBy).toEqual(["preview"]);
+    expect(done.blockedBy).toEqual(["approvals: 9"]);
   });
 
   test("while it is blocked a keep turns auto-merge off and puts the pull request back to draft, approved or not, and posts one comment naming the block, its setter and what ends it; a second keep posts nothing (581a0e2bda)", async () => {
@@ -424,7 +423,7 @@ describe("blocks: what a keep does", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(fixer, "preview");
+    await blockAs(fixer, "approvals: 9");
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 1);
@@ -434,10 +433,10 @@ describe("blocks: what a keep does", () => {
     expect(did(g)).toEqual(["comment", "autoMergeOff", "draft", "comment"]);
     expect(done.wrote).toEqual(["auto-merge off", "draft"]);
     expect(said(g)[1]).toContain(
-      `- a preview round at this head, set by ${nameOf(fixer)} at 2026-`,
+      `- 9 approvals at this head, set by ${nameOf(fixer)} at 2026-`,
     );
     expect(said(g)[1]).toContain(
-      "It goes back to ready once a preview round passes at its head and is recorded with pr.proved.",
+      "It goes back to ready once it has 9 approvals at its head from people other than its author and Tendy.",
     );
   });
 
@@ -446,7 +445,7 @@ describe("blocks: what a keep does", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(fixer, "preview");
+    await blockAs(fixer, "approvals: 9");
     shows(g, { isMergeQueueEnabled: true, mergeQueueEntry: { position: 1 } });
     mutates(g, 2);
     comments(g, 1);
@@ -510,7 +509,7 @@ describe("blocks: what a keep does", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(fixer, "preview");
+    await blockAs(fixer, "approvals: 9");
     shows(g);
     mutates(g, 1);
     g.world.http.respond(
@@ -553,7 +552,7 @@ describe("blocks: what a keep does", () => {
     const refusedAnswer = await blockAs(g.wear("fixer"), "soon");
     expect([kindOf(refusedAnswer), why(refusedAnswer)]).toEqual([
       "invalid",
-      '"soon" is not a block: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, review: <login>, or <doer>: <what> where the doer is person or a Tendy\'s name',
+      '"soon" is not a block: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n>, review: <login>, or <doer>: <what> where the doer is person or a Tendy\'s name',
     ]);
     expect(g.world.http.sent()).toEqual([]);
   });
@@ -582,15 +581,17 @@ describe("who removes a block (eeb329f39)", () => {
   test("any block but an action or a check is removed by the person or whoever set it, never another Tendy", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
-    await blockedAs(g, fixer, "preview");
-    const theirs = await unblockAs(g.wear("reviewer"), "preview");
+    await blockedAs(g, fixer, "approvals: 9");
+    const theirs = await unblockAs(g.wear("reviewer"), "approvals: 9");
     expect([kindOf(theirs), why(theirs)]).toEqual([
       "denied",
-      `only the person, whoever set it or the Tendy that started its setter removes "preview"; ${nameOf(fixer)} set it: keep it, or ask the person`,
+      `only the person, whoever set it or the Tendy that started its setter removes "approvals: 9"; ${nameOf(fixer)} set it: keep it, or ask the person`,
     ]);
-    expect(doneOf(await unblockedAs(g, fixer, "preview")).blocks).toEqual([]);
+    expect(doneOf(await unblockedAs(g, fixer, "approvals: 9")).blocks).toEqual(
+      [],
+    );
     expect(said(g).at(-1)).toBe(
-      `🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: removed a preview round at this head. Nothing blocks it now.`,
+      `🌱 Tendy here. ${capital(nameOf(fixer))} changed what blocks this pull request: removed 9 approvals at this head. Nothing blocks it now.`,
     );
   });
 
@@ -647,11 +648,13 @@ describe("who removes a block (eeb329f39)", () => {
     if (starter.caller.who.kind !== "tendy")
       throw new Error("the starter is a Tendy");
     g.roster.put({ ...entry, parent: starter.caller.who.tendy });
-    await blockedAs(g, child, "preview");
-    expect(kindOf(await unblockAs(sibling, "preview"))).toBe("denied");
-    expect(doneOf(await unblockedAs(g, starter, "preview")).blocks).toEqual([]);
+    await blockedAs(g, child, "approvals: 9");
+    expect(kindOf(await unblockAs(sibling, "approvals: 9"))).toBe("denied");
+    expect(
+      doneOf(await unblockedAs(g, starter, "approvals: 9")).blocks,
+    ).toEqual([]);
     expect(said(g).at(-1)).toBe(
-      `🌱 Tendy here. ${capital(nameOf(starter))} changed what blocks this pull request: removed a preview round at this head for ${nameOf(child)}. Nothing blocks it now.`,
+      `🌱 Tendy here. ${capital(nameOf(starter))} changed what blocks this pull request: removed 9 approvals at this head for ${nameOf(child)}. Nothing blocks it now.`,
     );
   });
 
@@ -659,36 +662,11 @@ describe("who removes a block (eeb329f39)", () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     const none = await unblockAs(fixer, "#4");
-    await blockedAs(g, fixer, "preview");
+    await blockedAs(g, fixer, "approvals: 9");
     const other = await unblockAs(fixer, "#4");
     expect([why(none), why(other)]).toEqual([
       "nothing blocks #1",
-      "#1 does not wait for #4; it waits for preview",
-    ]);
-  });
-
-  test("a proof is recorded only with a link into that pull request, and only for a block it has", async () => {
-    const { g } = planted();
-    const fixer = g.wear("fixer");
-    const elsewhere = await call(fixer, "pr.proved", {
-      ...ONE,
-      block: "preview",
-      link: "https://github.com/o/r/pull/2#issuecomment-9",
-    });
-    expect([kindOf(elsewhere), why(elsewhere)]).toEqual([
-      "invalid",
-      "the link must point into #1, like https://github.com/o/r/pull/1#issuecomment-123: the comment that records it",
-    ]);
-    expect(g.world.http.sent()).toEqual([]);
-    shows(g);
-    const none = await call(fixer, "pr.proved", {
-      ...ONE,
-      block: "preview",
-      link: LINK,
-    });
-    expect([kindOf(none), why(none)]).toEqual([
-      "invalid",
-      "o/r#1 does not wait for preview: add it with pr.block first",
+      "#1 does not wait for #4; it waits for approvals: 9",
     ]);
   });
 });
@@ -973,14 +951,11 @@ describe("a pull request waits for one person's review", () => {
     await call(fixer, "pr.take", ONE);
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(fixer, "preview");
-    shows(g, DRAFT);
-    shows(g, DRAFT);
-    doneOf(
-      await call(fixer, "pr.proved", { ...ONE, block: "preview", link: LINK }),
-    );
-    shows(g, asked("kim"), DRAFT);
-    shows(g, asked("kim"), DRAFT);
+    await blockAs(fixer, "approvals: 2");
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "lee"));
+    expect(doneOf(await keepAs(fixer)).blockedBy).toEqual([]);
+    shows(g, asked("kim"), DRAFT, approvedAt(head(1, 1), "ana", "lee"));
+    shows(g, asked("kim"), DRAFT, approvedAt(head(1, 1), "ana", "lee"));
     comments(g, 1);
     const waited = doneOf(await waitAs(fixer, "review: kim"));
     expect(
@@ -1289,17 +1264,12 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
   const metAtFirstHead = async (g: Garden, tend: Tend): Promise<void> => {
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(tend, "preview");
-    shows(g, DRAFT);
-    shows(g, DRAFT);
-    expect(
-      doneOf(
-        await call(tend, "pr.proved", { ...ONE, block: "preview", link: LINK }),
-      ).blockedBy,
-    ).toEqual([]);
+    await blockAs(tend, "approvals: 2");
+    shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
+    expect(doneOf(await keepAs(tend)).blockedBy).toEqual([]);
   };
 
-  test("a merge press judges at-head blocks at the head GitHub shows at the press: a preview proved at the old head blocks again after a push no keep has judged, the person's press too", async () => {
+  test("a merge press judges at-head blocks at the head GitHub shows at the press: approvals of the old head block again after a push no keep has judged, the person's press too", async () => {
     const { g } = planted();
     await metAtFirstHead(g, g.wear("fixer"));
     const person = g.press(g.home);
@@ -1315,7 +1285,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     const readied = await call(person, "pr.ready", ONE);
     expect([kindOf(merged), why(merged)]).toEqual([
       "denied",
-      blockedWords("preview"),
+      blockedWords("approvals: 2"),
     ]);
     expect(kindOf(readied)).toBe("denied");
     expect(did(g)).toEqual(["comment"]);
@@ -1687,10 +1657,10 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     );
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(person, "preview");
+    await blockAs(person, "approvals: 9");
     shows(g);
     expect(why(await call(person, "pr.autoMerge", { ...ONE, on: true }))).toBe(
-      blockedWords("preview"),
+      blockedWords("approvals: 9"),
     );
     expect(did(g)).toEqual(["comment"]);
   });
@@ -1734,18 +1704,18 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     const person = g.press(g.home);
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(person, "testRecord");
+    await blockAs(person, "approvals: 9");
     shows(g, DRAFT);
     expect(
       doneOf(await call(person, "pr.view", { ...ONE, reading: "whole" }))
         .blocked,
     ).toEqual([
       {
-        by: "testRecord",
+        by: "approvals: 9",
         setBy: "the person",
         reasons: ["the person set it"],
         at: "2026-01-05T09:00:00.000Z",
-        ends: "a test record is posted at its head and recorded with pr.proved",
+        ends: "it has 9 approvals at its head from people other than its author and Tendy",
         byThePerson: false,
         keepsDraft: true,
       },
@@ -1812,7 +1782,7 @@ describe("facts Tend's own code passes", () => {
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(fixer, "preview");
+    await blockAs(fixer, "approvals: 9");
     shows(g);
     mutates(g, 1);
     comments(g, 1);
@@ -1832,7 +1802,7 @@ describe("facts Tend's own code passes", () => {
     const { g, heard } = planted();
     shows(g, DRAFT);
     comments(g, 1);
-    await blockAs(g.press(g.home), "preview");
+    await blockAs(g.press(g.home), "approvals: 9");
     heard.input = {
       ...ONE,
       from: { kind: "given", facts: JSON.stringify({ number: 1 }), open: [] },
@@ -2487,7 +2457,6 @@ describe("pr.unblock takes any block as pr.view shows it (fix round)", () => {
             holding: null,
             blocked: {
               blocks: [{ block: what, by: `tendy:${idOf(fixer)}`, at: 1 }],
-              proofs: [],
               unmet: [what],
               judgedAt: null,
               drafted: false,
@@ -2784,7 +2753,7 @@ describe("two keeps racing (fix round)", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 4);
-    await Promise.all([keepAs(person), blockAs(person, "preview")]);
+    await Promise.all([keepAs(person), blockAs(person, "approvals: 9")]);
     const writes = allSent(g)
       .slice(from)
       .flatMap((sent) =>
@@ -3269,7 +3238,7 @@ describe("the person's Merge it pick on build-and-land's ask lets Tend merge an 
           },
         },
       ]),
-      await held([], (g, fixer) => blockAs(g.tendOf(fixer), "preview")),
+      await held([], (g, fixer) => blockAs(g.tendOf(fixer), "approvals: 9")),
     ]).toEqual([
       ["denied", 0, false],
       ["done", 1, false],

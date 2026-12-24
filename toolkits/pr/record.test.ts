@@ -2,7 +2,16 @@ import { describe, expect, test } from "bun:test";
 import type { Json, Store } from "tend";
 import { memoryStore } from "tend/testing";
 
-import { change, decodeRecord, EMPTY, keyOf, readRecord } from "./record";
+import {
+  change,
+  decodeRecord,
+  EMPTY,
+  keyOf,
+  readRecord,
+  storedRecord,
+} from "./record";
+
+const { carried: _carried, ...BEFORE_AGREEMENTS } = EMPTY;
 
 const ONE = { owner: "Acme", repo: "Kettle", number: 7 };
 
@@ -134,10 +143,12 @@ describe("the record pr keeps per pull request", () => {
       merged: [],
       noted: null,
     };
-    expect(decodeRecord(KEY, { ...EMPTY, blocked }).kind).toBe("refused");
+    expect(decodeRecord(KEY, { ...BEFORE_AGREEMENTS, blocked }).kind).toBe(
+      "refused",
+    );
     expect(
       decodeRecord(KEY, {
-        ...EMPTY,
+        ...BEFORE_AGREEMENTS,
         blocked: {
           ...blocked,
           blocks: [
@@ -211,7 +222,6 @@ describe("the record pr keeps per pull request", () => {
             reasons: [{ kind: "earlier", by: "person", at: 4 }],
           },
         ],
-        proofs: [],
         unmet: [
           { kind: "pr", pr: 5 },
           {
@@ -294,7 +304,7 @@ describe("the record pr keeps per pull request", () => {
       value: null,
     }));
     expect(held.now()).toEqual({
-      ...EMPTY,
+      ...BEFORE_AGREEMENTS,
       progress: [
         { by: "tendy:t-x", comment: 4, seed: 1, edits: 2, lines: ["one"] },
       ],
@@ -307,10 +317,48 @@ describe("the record pr keeps per pull request", () => {
   });
 });
 
+describe("a proof kept as a block, before agreements", () => {
+  const kept = (kind: string, at: number): Json => ({
+    block: { kind },
+    reasons: [{ kind: "hand", by: "person", at }],
+  });
+  const before = {
+    ...BEFORE_AGREEMENTS,
+    blocked: {
+      blocks: [kept("preview", 1), kept("testRecord", 2)],
+      proofs: [],
+      unmet: [{ kind: "preview" }, { kind: "testRecord" }],
+      judgedAt: "abc",
+      drafted: true,
+      requeue: false,
+      requeueMethod: null,
+      merged: [],
+      noted: null,
+      answeredNo: [],
+    },
+  } as unknown as Json;
+
+  test("is carried as a proof, and blocks nothing of its own", () => {
+    const read = decodeRecord(KEY, before);
+    if (read.kind === "refused") throw new Error(read.why);
+    expect([
+      read.record.carried.map((one) => one.proof),
+      read.record.blocked?.blocks,
+      read.record.blocked?.unmet,
+    ]).toEqual([["a preview round", "a test record"], [], []]);
+  });
+
+  test("is stored back as it was, so the version that wrote it still reads it", () => {
+    const read = decodeRecord(KEY, before);
+    if (read.kind === "refused") throw new Error(read.why);
+    expect(storedRecord(read.record)).toEqual(before);
+  });
+});
+
 test("a 0.0.7 manual hold remains readable and effective on update", () => {
   const block = { kind: "pr", pr: 1 } as const;
   const prior = {
-    ...EMPTY,
+    ...BEFORE_AGREEMENTS,
     blocked: {
       blocks: [{ block, by: "person", at: 10 }],
       proofs: [],
@@ -336,7 +384,7 @@ describe("a wait kept before Tend recorded why it stands", () => {
   const block = { kind: "pr", pr: 1 } as const;
   const blockedWith = (sets: readonly Json[]): Json =>
     ({
-      ...EMPTY,
+      ...BEFORE_AGREEMENTS,
       blocked: {
         blocks: sets,
         proofs: [],

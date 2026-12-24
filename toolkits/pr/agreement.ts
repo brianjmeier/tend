@@ -206,6 +206,8 @@ export type Judging = {
   readonly now: number;
   readonly turn: readonly string[];
   readonly needs: readonly { readonly what: string }[];
+  /** Proofs a version before agreements kept as blocks. They hold until the change's own terms name what proves it. */
+  readonly carried: readonly string[];
 };
 
 const drafts = (who: Who, line: string): Hold => ({
@@ -231,12 +233,19 @@ const acceptedNow = (kept: Agreement, head: string): boolean =>
   kept.review.head === head &&
   kept.review.terms === termsId(kept.terms);
 
-const proofHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
-  if (kept.review === null || acceptedNow(kept, facts.head)) return [];
-  if (kept.terms === null) return [drafts("tender", "names the proof")];
-  return unshown(kept, facts.head).map((one) =>
-    drafts("tender", `owes its proof: ${one.what}`),
-  );
+const owesProof = (what: string): Hold =>
+  drafts("tender", `owes its proof: ${what}`);
+
+const proofHolds = ({
+  agreement: kept,
+  facts,
+  carried,
+}: Judging): readonly Hold[] => {
+  if (acceptedNow(kept, facts.head)) return [];
+  if (kept.terms !== null)
+    return unshown(kept, facts.head).map((one) => owesProof(one.what));
+  if (carried.length > 0) return carried.map(owesProof);
+  return kept.review === null ? [] : [drafts("tender", "names the proof")];
 };
 
 const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
@@ -307,7 +316,7 @@ const queued = (position: number): Hold =>
 export const holdsOf = (judging: Judging): readonly Hold[] => {
   const { agreement: kept, facts, turn, needs } = judging;
   const all: readonly Hold[] = [
-    ...proofHolds(kept, facts),
+    ...proofHolds(judging),
     ...reviewHolds(kept, facts),
     ...ciHolds(kept, facts),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),

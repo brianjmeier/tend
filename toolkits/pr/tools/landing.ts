@@ -12,7 +12,6 @@ import {
   keepBlocks,
   merge,
   MERGE_WAYS,
-  proved,
   ready,
   unblock,
 } from "../landing";
@@ -67,18 +66,6 @@ export const landingTools = {
     calledBy: "anyone",
     call: async (tend, input) =>
       answered(await unblock(tend, refOf(input), input.by)),
-  }),
-  proved: defineTool({
-    says: "Record that a pull request's preview or testRecord block ended at its head as GitHub shows it now, with the link to the comment on that pull request that shows it; a new head blocks it again.",
-    input: {
-      ...PR,
-      block: { type: "string", enum: ["preview", "testRecord"] },
-      link: "string",
-    },
-    onlyReads: false,
-    calledBy: "anyone",
-    call: async (tend, input) =>
-      answered(await proved(tend, refOf(input), input.block, input.link)),
   }),
   keepBlocks: defineTool({
     says: 'Judge what blocks a pull request at its head now and write what that asks: out of the merge queue, draft or ready, auto-merge off or on, one comment saying why; a check that passed or a ticket that closed stops blocking it and its setter is told. from is { kind: "github" } to read GitHub now, or { kind: "given", facts, open } with facts (github.pulls\' facts as JSON) and open (its repository\'s open pull request numbers), which are read again by no one only when Tend\'s own code passes them; from a Tendy they are ignored and GitHub is read.',

@@ -37,7 +37,7 @@ import {
 } from "../github/fixtures";
 import pr from "../pr/index";
 import { PULL_HEAD_QUERY } from "../github/facts";
-import { allSent, graphqlOk } from "../pr/fixtures";
+import { allSent, graphqlOk, proves } from "../pr/fixtures";
 import { answersOf } from "../../packages/protocol/src/index";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
@@ -262,6 +262,12 @@ const loopGarden = () => {
   const handIn = async (builder: TendyId, summary: string): Promise<Answer> => {
     const at = g.commitIn(builder);
     heads.set(builder, at);
+    // Through the seam: a role that picked pr's own tools would carry pr's listeners, too.
+    const building = g.tendOf(builder);
+    await proves(
+      { call: (call, input) => building.call("seam.ask", { call, input }) },
+      at,
+    );
     const known = numbers.get(builder);
     const number = known ?? numbers.size + 1;
     numbers.set(builder, number);
@@ -820,7 +826,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       await reviewing(LINK),
       g.record().mails,
     ]).toEqual([
-      { number: 1, url: LINK, opened: true },
+      { number: 1, url: LINK, opened: true, owes: [] },
       1,
       [{ owner: "o", repo: "r", number: 1, link: LINK }],
       [reviewer],
@@ -891,7 +897,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       entry(built)?.owing,
     ]).toEqual([
       ["unreachable", 0, before, "open"],
-      { number: 1, url: LINK, opened: false },
+      { number: 1, url: LINK, opened: false, owes: [] },
       1,
       1,
       "in review",
@@ -933,7 +939,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       entry(built)?.owing,
     ]).toEqual([
       ["unreachable", 1, "in review", "open", null],
-      { number: 1, url: LINK, opened: true },
+      { number: 1, url: LINK, opened: true, owes: [] },
       1,
       1,
       "in review",

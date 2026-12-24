@@ -1,0 +1,91 @@
+import { decodeWith, defineTool, refused, type Answer } from "tend";
+
+import {
+  agree,
+  keepOurReview,
+  needsCodec,
+  proofCodec,
+  prove,
+  safeCodec,
+} from "../agreeing";
+import { REVIEW_KINDS } from "../agreement";
+import { answered } from "./answers";
+
+const misread = (field: string, why: string): Answer =>
+  refused("invalid", `${field} does not read: ${why}`);
+
+export const agreementTools = {
+  agree: defineTool({
+    says: 'Say, before you build or fix, how the change on your worktree\'s branch is proven and whether it needs the person. It lands without them once the proof is in at the head that merges, a Reviewer accepts both the change and the proof, and GitHub\'s own approvals are there. proof is what would convince a doubtful reader: { kind: "check", check } for a check GitHub runs, which Tend reads itself, or { kind: "shown", what } for what you show at the head and record with pr.proved, such as a before and after comparison, a run against a copy of real data, or a demo. Prefer what a machine can repeat. A change to permissions or to who sees customer data asks for stronger proof, not for the person: every role against every route, or a formal model. needsYou is empty unless it holds a deploy hazard (hazard: a risky migration, a deploy order, infrastructure), something that cannot be undone (undo: deleting real data, messaging people) or a choice only the person can make (choice: a new look, how the product behaves); look says what they look at to decide. Tend asks them itself once there is something to see, so never ask for that yes or hold a draft for it. safe answers a hazard Tend spots in the files, by path, with why it is none. Call it again to change any of it: a Reviewer then reads the change again.',
+    input: {
+      proof: {
+        type: "schema",
+        schema: { type: "array" },
+        description:
+          '[{ kind: "check", check }, { kind: "shown", what }], at least one',
+      },
+      needsYou: {
+        type: "schema",
+        schema: { type: "array" },
+        description:
+          '[{ why: "hazard", "undo" or "choice", what, look }], or [] when it does not need the person',
+      },
+      safe: {
+        type: "schema",
+        schema: { type: "array" },
+        description: "[{ path, why }], or []",
+      },
+    },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) => {
+      const proof = decodeWith(proofCodec, input.proof);
+      if (proof.kind === "refused") return misread("proof", proof.why);
+      const needsYou = decodeWith(needsCodec, input.needsYou);
+      if (needsYou.kind === "refused") return misread("needsYou", needsYou.why);
+      const safe = decodeWith(safeCodec, input.safe);
+      if (safe.kind === "refused") return misread("safe", safe.why);
+      return answered(
+        await agree(tend, {
+          proof: proof.value,
+          needsYou: needsYou.value,
+          safe: safe.value,
+        }),
+      );
+    },
+  }),
+  proved: defineTool({
+    says: "Record that a proof you agreed with pr.agree holds at a commit of the branch your worktree stands on: what is the proof as you named it, head the full commit id you showed it at, evidence what you ran and what it showed, with a link where there is one. Its answer says what that commit still owes. A new commit owes every proof again. A check GitHub runs is read by Tend and never recorded here.",
+    input: { what: "string", head: "string", evidence: "string" },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) => answered(await prove(tend, input)),
+  }),
+  ourReview: defineTool({
+    says: "Keeps where a garden's own Reviewer stands on a change: asked, accepted or changes, for a round at a head. What it accepted is the agreement as it stood when it was asked.",
+    input: {
+      owner: "string",
+      repo: "string",
+      branch: "string",
+      kind: { type: "string", enum: REVIEW_KINDS },
+      head: "string",
+      round: "number",
+      by: {
+        type: "schema",
+        schema: { type: ["string", "null"] },
+        description: "The Reviewer's id, or null when it has ended.",
+      },
+    },
+    onlyReads: false,
+    calledBy: "toolkit:build-and-land",
+    call: async (tend, input) =>
+      answered(
+        await keepOurReview(tend, input, {
+          kind: input.kind,
+          head: input.head,
+          round: input.round,
+          by: typeof input.by === "string" ? input.by : null,
+        }),
+      ),
+  }),
+};

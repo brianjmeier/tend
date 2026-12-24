@@ -1,0 +1,269 @@
+import {
+  callerOf,
+  list,
+  parseCommitId,
+  struct,
+  text,
+  union,
+  unnamedReference,
+  unnamedWords,
+  words,
+  type Json,
+  type Tend,
+} from "tend";
+
+import {
+  agreed,
+  branchKey,
+  decodeAgreement,
+  NEED_WHYS,
+  ourReview,
+  shownAt,
+  termsId,
+  unshown,
+  type Agreement,
+  type KeptAgreement,
+  type Need,
+  type NeedWhy,
+  type OurReview,
+  type Proof,
+  type Safe,
+} from "./agreement";
+import { invalid, repositoryIn, type Refused } from "./reads";
+import { blank, wrote, type Wrote } from "./send";
+
+export type Naming = {
+  readonly proof: readonly Proof[];
+  readonly needsYou: readonly Need[];
+  readonly safe: readonly Safe[];
+};
+
+export const proofCodec = list(
+  union<Proof>({ check: { check: text }, shown: { what: text } }),
+);
+
+export const needsCodec = list(
+  struct<Need>({ why: words<NeedWhy>(NEED_WHYS), what: text, look: text }),
+);
+
+export const safeCodec = list(struct<Safe>({ path: text, why: text }));
+
+export const LINE_AT_MOST = 200;
+
+export const EVIDENCE_AT_MOST = 2_000;
+
+export const NO_PROOF =
+  "name at least one proof: a check GitHub runs, or something you show at the head, such as a before and after comparison";
+
+export const NOT_ON_GITHUB =
+  "your worktree's repository is not on GitHub, so no pull request carries an agreement";
+
+export const BY_ITS_TENDY =
+  "only the Tendy whose worktree holds the change names how it is proven";
+
+export const NAME_IT_FIRST =
+  "say first how this change is proven, and whether it needs the person, with pr.agree; then hand it in";
+
+const oneLine = (what: string, value: string): string | null =>
+  blank(value) || /[\r\n<>]/.test(value) || [...value].length > LINE_AT_MOST
+    ? `${what} is one line of at most ${LINE_AT_MOST} characters, without <, > or a line break`
+    : null;
+
+const proofName = (one: Proof): string =>
+  one.kind === "check" ? one.check : one.what;
+
+const wrongIn = (named: Naming): string | null => {
+  if (named.proof.length === 0) return NO_PROOF;
+  const names = named.proof.map((one) => `${one.kind} ${proofName(one)}`);
+  if (new Set(names).size !== names.length) return "each proof is named once";
+  const lines = [
+    ...named.proof.map((one) => oneLine("a proof", proofName(one))),
+    ...named.needsYou.flatMap((one) => [
+      oneLine("what needs the person", one.what),
+      oneLine("what the person looks at", one.look),
+    ]),
+    ...named.safe.flatMap((one) => [
+      oneLine("a path", one.path),
+      oneLine("why it is safe", one.why),
+    ]),
+  ];
+  const wrong = lines.find((one) => one !== null);
+  if (wrong !== undefined) return wrong;
+  const unnamed = unnamedReference(
+    named.needsYou.flatMap((one) => [one.what, one.look]),
+  );
+  return unnamed === null ? null : unnamedWords(unnamed);
+};
+
+type On = {
+  readonly kind: "on";
+  readonly by: string;
+  readonly branch: string;
+  readonly key: string;
+};
+
+const onBranch = async (tend: Tend): Promise<On | Refused> => {
+  const me = callerOf(tend);
+  if (me === null) return invalid(BY_ITS_TENDY);
+  const here = await tend.worktree();
+  if (here.kind === "none") return invalid(here.why);
+  const repository = repositoryIn(here.remote);
+  if (repository === null) return invalid(NOT_ON_GITHUB);
+  const [owner, repo] = repository.split("/") as [string, string];
+  return {
+    kind: "on",
+    by: `tendy:${me}`,
+    branch: here.branch,
+    key: branchKey(owner, repo, here.branch),
+  };
+};
+
+const unkept = (key: string): Refused => ({
+  kind: "refused",
+  missingPull: false,
+  refusing: "unreachable",
+  why: `pr could not keep ${key}, so nothing changed: call it again`,
+});
+
+export const readAgreement = async (
+  tend: Pick<Tend, "store">,
+  key: string,
+): Promise<KeptAgreement> => decodeAgreement(key, await tend.store.get(key));
+
+export type AgreementChanged = {
+  readonly kind: "changed";
+  readonly was: Agreement;
+  readonly now: Agreement;
+};
+
+export const changeAgreement = async (
+  tend: Pick<Tend, "store">,
+  key: string,
+  move: (kept: Agreement) => Agreement | Refused,
+): Promise<AgreementChanged | Refused> => {
+  const seen: { outcome: AgreementChanged | Refused } = {
+    outcome: unkept(key),
+  };
+  const written = await tend.store.update(key, (raw) => {
+    const read = decodeAgreement(key, raw);
+    if (read.kind === "refused") {
+      seen.outcome = read;
+      return raw;
+    }
+    const now = move(read.agreement);
+    if ("kind" in now) {
+      seen.outcome = now;
+      return raw;
+    }
+    seen.outcome = { kind: "changed", was: read.agreement, now };
+    return now as unknown as Json;
+  });
+  return written.kind === "written" ? seen.outcome : unkept(key);
+};
+
+export const agree = async (tend: Tend, named: Naming): Promise<Wrote> => {
+  const on = await onBranch(tend);
+  if (on.kind === "refused") return on;
+  const wrong = wrongIn(named);
+  if (wrong !== null) return invalid(wrong);
+  const at = tend.world.clock.now();
+  const changed = await changeAgreement(tend, on.key, (kept) =>
+    agreed(kept, { ...named, by: on.by, at }),
+  );
+  if (changed.kind === "refused") return changed;
+  const review = changed.was.review;
+  return wrote({
+    agreed: on.branch,
+    reviewedAgain:
+      review !== null &&
+      termsId(changed.was.terms) !== termsId(changed.now.terms),
+  });
+};
+
+const notAgreedWords = (what: string, kept: Agreement): string => {
+  const names = (kept.terms?.proof ?? []).flatMap((one) =>
+    one.kind === "shown" ? [one.what] : [],
+  );
+  if (names.length === 0)
+    return `no proof you show is agreed for this change, so "${what}" records nothing: name it with pr.agree first`;
+  return `"${what}" is not a proof agreed for this change: write one of ${names.map((one) => `"${one}"`).join(", ")}, or change the agreement with pr.agree`;
+};
+
+export const prove = async (
+  tend: Tend,
+  one: {
+    readonly what: string;
+    readonly head: string;
+    readonly evidence: string;
+  },
+): Promise<Wrote> => {
+  const on = await onBranch(tend);
+  if (on.kind === "refused") return on;
+  if (typeof parseCommitId(one.head) !== "string")
+    return invalid(
+      `${one.head} is not a commit: give the full commit id you proved it at`,
+    );
+  if (blank(one.evidence) || [...one.evidence].length > EVIDENCE_AT_MOST)
+    return invalid(
+      `the evidence says what you ran and what it showed, with a link where there is one, in at most ${EVIDENCE_AT_MOST} characters`,
+    );
+  const at = tend.world.clock.now();
+  const changed = await changeAgreement(tend, on.key, (kept) =>
+    (kept.terms?.proof ?? []).some(
+      (proof) => proof.kind === "shown" && proof.what === one.what,
+    )
+      ? shownAt(kept, { ...one, evidence: one.evidence.trim(), by: on.by, at })
+      : invalid(notAgreedWords(one.what, kept)),
+  );
+  return changed.kind === "refused"
+    ? changed
+    : wrote({
+        proved: one.what,
+        head: one.head,
+        owes: unshown(changed.now, one.head).map((left) => left.what),
+      });
+};
+
+/** What a hand-in still owes at its head, or the refusal of one whose proof nobody named. */
+export const owedAtHandIn = async (
+  tend: Pick<Tend, "store">,
+  owner: string,
+  repo: string,
+  branch: string,
+  head: string,
+): Promise<
+  { readonly kind: "owes"; readonly owes: readonly string[] } | Refused
+> => {
+  const kept = await readAgreement(tend, branchKey(owner, repo, branch));
+  if (kept.kind === "refused") return kept;
+  return kept.agreement.terms === null
+    ? invalid(NAME_IT_FIRST)
+    : {
+        kind: "owes",
+        owes: unshown(kept.agreement, head).map((one) => one.what),
+      };
+};
+
+export const keepOurReview = async (
+  tend: Tend,
+  at: {
+    readonly owner: string;
+    readonly repo: string;
+    readonly branch: string;
+  },
+  review: Omit<OurReview, "terms">,
+): Promise<Wrote> => {
+  const changed = await changeAgreement(
+    tend,
+    branchKey(at.owner, at.repo, at.branch),
+    (kept) => ourReview(kept, review),
+  );
+  return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
+};
+
+export const forgetAgreement = async (
+  tend: Pick<Tend, "store">,
+  key: string,
+): Promise<void> => {
+  await tend.store.remove(key);
+};

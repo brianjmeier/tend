@@ -86,6 +86,7 @@ const judging = (
   now: NOW,
   turn: [],
   needs: [],
+  carried: [],
   ...over,
 });
 
@@ -104,6 +105,23 @@ describe("who has a change, and what it waits for", () => {
     [
       "a proof shown only at an older head is owed again",
       judging(accepted(shown(NAMED, OLD_HEAD), OLD_HEAD), GREEN),
+      ["tender", "owes its proof: a demo"],
+    ],
+    [
+      "a proof kept as a block before agreements is still owed",
+      judging(NO_AGREEMENT, GREEN, { carried: ["a preview round"] }),
+      ["tender", "owes its proof: a preview round"],
+    ],
+    [
+      "terms of its own replace a proof kept as a block",
+      judging(asked(shown(NAMED, HEAD), HEAD), GREEN, {
+        carried: ["a preview round"],
+      }),
+      ["ourReviewer", "round 1"],
+    ],
+    [
+      "a proof is owed where our Reviewer never took the change, too",
+      judging(NAMED, GREEN),
       ["tender", "owes its proof: a demo"],
     ],
     [
