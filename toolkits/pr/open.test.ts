@@ -409,6 +409,24 @@ describe("pr.open and the most files a pull request may change", () => {
     ]);
   });
 
+  test("with a limit set, a comparison that lists no files is refused, saying the files could not be counted, and nothing is opened", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond(
+      "GET",
+      COMPARE,
+      ok({ status: "ahead", ahead_by: 1, behind_by: 0, total_commits: 1 }),
+    );
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const answered = await asBuilder(g, ASKED);
+    expect([answered.kind, why(answered), posts(g)]).toEqual([
+      "refused",
+      "the files robin/kettle changes against main could not be counted: GitHub's comparison of the two listed no files; nothing was sent",
+      [],
+    ]);
+  });
+
   test("with a limit set, a comparison GitHub refuses is refused, and nothing is sent", async () => {
     const g = planted("t0ken");
     g.choose("pr.mostFiles", "2");

@@ -145,8 +145,8 @@ const look = async (
   return null;
 };
 
-const comparedShape = shape<{ readonly files: readonly unknown[] }>({
-  files: absentOr(list(shape({ filename: text })), []),
+const comparedShape = shape<{ readonly files: readonly unknown[] | null }>({
+  files: absentOr(list(shape({ filename: text })), null),
 });
 
 const overMostFiles = async (
@@ -164,8 +164,15 @@ const overMostFiles = async (
   );
   if (read.kind === "fault") return faultRefusal(read.fault);
   const compared = decodeWith(comparedShape, read.value);
-  if (compared.kind === "refused")
-    return faultRefusal({ kind: "decode", why: compared.why });
+  const uncounted = (why: string): Refused => ({
+    kind: "refused",
+    missingPull: false,
+    refusing: "unreachable",
+    why: `the files ${asked.head} changes against ${asked.base} could not be counted: ${why}; ${SENT_NONE}`,
+  });
+  if (compared.kind === "refused") return uncounted(compared.why);
+  if (compared.value.files === null)
+    return uncounted("GitHub's comparison of the two listed no files");
   const listed = compared.value.files.length;
   if (listed <= most.value) return null;
   const counted =
