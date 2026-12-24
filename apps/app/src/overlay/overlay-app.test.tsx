@@ -1241,6 +1241,23 @@ describe("Home's Tendy over your other windows", () => {
       ]);
     });
 
+    test("words left in the find bar keep it only while the cursor is there", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      fireEvent.input(m.field, { target: { value: "/find lockfile" } });
+      fireEvent.keyDown(m.field, { key: "Enter", code: "Enter" });
+      const find = await body().findByRole("searchbox", {
+        name: "Find in messages",
+      });
+      expect([
+        document.activeElement,
+        (find as HTMLInputElement).value,
+      ]).toEqual([find, "lockfile"]);
+      m.waits(PRESSED_FOR_MS);
+      const finding = await m.asks();
+      act(() => find.blur());
+      expect([finding, await m.asks()]).toEqual(["used", "let-go"]);
+    });
+
     test("a press or a key elsewhere in the chat keeps it for a while", async () => {
       const m = await opened(clientOf(calm(fixture())));
       m.waits(PRESSED_FOR_MS);

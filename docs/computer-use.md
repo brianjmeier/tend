@@ -283,7 +283,7 @@ or put anything there, it keeps the keyboard until you send or close it, however
 long you think, also while Tend's own window is in front. What the Tendy wanted is then
 refused, and it hears that you are writing.
 The chat keeps the keyboard too while another field, a menu or a picker is open there, while
-you dictate, and for five seconds after you opened the chat, sent from it or pressed
+the cursor is in the find bar, while you dictate, and for five seconds after you opened the chat, sent from it or pressed
 anything else in it. The Tendy then hears to try again in a few seconds, as it does when
 the chat does not answer within a second. While something else has the keyboard over the app in front, such as
 a search of macOS, nothing is sent and no window comes forward, and the Tendy hears to

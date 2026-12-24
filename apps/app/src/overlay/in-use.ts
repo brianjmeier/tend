@@ -19,6 +19,9 @@ export const PRESSED_FOR_MS = 5_000;
 const TYPED_IN =
   "textarea, input:not([type=checkbox], [type=radio], [type=button])";
 
+/** Where words left behind are a search and nothing the person still means to send. */
+const SEARCH = "input[type=search]";
+
 const MESSAGE = 'textarea[aria-label="Message"]';
 
 export type InUse = Extract<ChatKeyboard, "writing" | "used">;
@@ -40,8 +43,10 @@ export const inUseOn = (
   const fields = [
     ...page.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>(TYPED_IN),
   ];
-  if (isWriting || fields.some((field) => field.value.trim() !== ""))
-    return "writing";
+  const holdsWords = fields.some(
+    (field) => !field.matches(SEARCH) && field.value.trim() !== "",
+  );
+  if (isWriting || holdsWords) return "writing";
   const at = page.activeElement;
   const isInOther =
     at !== null && at.matches(`${TYPED_IN}, select`) && !at.matches(MESSAGE);
