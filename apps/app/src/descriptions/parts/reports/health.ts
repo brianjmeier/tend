@@ -5,6 +5,7 @@ import {
   type MachineEntry,
   type MachineLink,
   type ReportedGroup,
+  type ShownHolds,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { buildWords } from "../../../../../../packages/view/src/machines";
@@ -23,7 +24,7 @@ export type TroubleLine = {
   readonly about: string;
   readonly times: string;
   readonly when: string;
-  readonly giveUp: TendyId | null;
+  readonly giveUp: ({ readonly owner: TendyId } & ShownHolds) | null;
 };
 
 export type HealthBody =
@@ -108,7 +109,7 @@ const troubleOf = (
         group.count === 1
           ? `at ${at(group.lastSeen)}`
           : `first at ${at(group.firstSeen)}, last at ${at(group.lastSeen)}`,
-      giveUp: group.giveUp === null ? null : group.giveUp.owner,
+      giveUp: group.giveUp,
     }));
 };
 

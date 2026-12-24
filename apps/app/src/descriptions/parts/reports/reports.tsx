@@ -1,6 +1,9 @@
 import { useState } from "react";
 
-import type { TendyId } from "../../../../../../packages/protocol/src/index";
+import type {
+  ShownHolds,
+  TendyId,
+} from "../../../../../../packages/protocol/src/index";
 import { Reports } from "../../../../../../packages/kit/src/parts/reports/reports";
 import {
   hereMachineOf,
@@ -29,17 +32,22 @@ import { useHealth } from "./use-health";
 
 function GiveUp({
   machine,
-  owner,
+  giveUp,
   again,
 }: {
   readonly machine: string;
-  readonly owner: TendyId;
+  readonly giveUp: { readonly owner: TendyId } & ShownHolds;
   readonly again: () => void;
 }) {
   const ask = usePresses().ask;
   const [refusal, setRefusal] = useState<string | null>(null);
   const press = () =>
-    void ask({ kind: "giveUpWorktree", machine, owner }).then((answer) =>
+    void ask({
+      kind: "giveUpWorktree",
+      machine,
+      owner: giveUp.owner,
+      shown: { holds: giveUp.holds, whole: giveUp.whole },
+    }).then((answer) =>
       answer.kind === "done" ? again() : setRefusal(answer.why),
     );
   return (
@@ -105,7 +113,11 @@ function Body({
                   {line.about}, {line.times}, {line.when}
                 </span>
                 {line.giveUp === null ? null : (
-                  <GiveUp machine={machine} owner={line.giveUp} again={again} />
+                  <GiveUp
+                    machine={machine}
+                    giveUp={line.giveUp}
+                    again={again}
+                  />
                 )}
               </li>
             ))}

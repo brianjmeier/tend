@@ -149,7 +149,11 @@ const STRAY = {
   count: 1,
   firstSeen: "2026-11-11T09:20:00.000Z",
   lastSeen: "2026-11-11T09:20:00.000Z",
-  giveUp: { owner: "t-moss" },
+  giveUp: {
+    owner: "t-moss",
+    holds: [{ path: "vendor/lib", place: "worktree" }],
+    whole: true,
+  },
 };
 
 const strayDrawn = (givenUp: () => unknown) => {
@@ -234,7 +238,14 @@ test("a worktree no Tendy owns has a Give up press with a glyph; given up, the r
     expect(names().filter((name) => name === "daemon.report")).toHaveLength(2),
   );
   expect(calls.find((call) => call.name === "worktrees.giveUp")?.input).toEqual(
-    { machine: "local", owner: "t-moss" },
+    {
+      machine: "local",
+      owner: "t-moss",
+      shown: {
+        holds: [{ path: "vendor/lib", place: "worktree" }],
+        whole: true,
+      },
+    },
   );
 });
 

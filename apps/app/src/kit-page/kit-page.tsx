@@ -610,7 +610,7 @@ const KIT_REPORT: DaemonReport = {
       count: 1,
       firstSeen: "2026-11-11T10:50:00.000Z",
       lastSeen: "2026-11-11T10:50:00.000Z",
-      giveUp: { owner: KIT_MOSS },
+      giveUp: { owner: KIT_MOSS, holds: [], whole: true },
     },
   ],
 };

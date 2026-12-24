@@ -25,7 +25,11 @@
         "count": 1,
         "firstSeen": "2026-11-16T09:01:00.000Z",
         "lastSeen": "2026-11-16T09:01:00.000Z",
-        "giveUp": { "owner": "t-moss" }
+        "giveUp": {
+          "owner": "t-moss",
+          "holds": [{ "path": "vendor/lib", "place": "worktree" }],
+          "whole": true
+        }
       }
     ]
   },

@@ -16,6 +16,7 @@ import type {
   SettingChange,
   TypedChange,
   SourceBinding,
+  ShownHolds,
   TendyId,
   ThreadId,
   WordAsked,
@@ -160,6 +161,7 @@ type Asks = {
   readonly giveUpWorktree: {
     readonly machine: string;
     readonly owner: TendyId;
+    readonly shown: ShownHolds;
   };
   readonly readArchive: Record<never, never>;
   readonly restoreTendy: { readonly tendy: TendyId };

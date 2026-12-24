@@ -85,6 +85,16 @@ const benchOf = (repo: FakeRepo): Bench => ({
   filesInUninitialisedSubmodule: async (at) =>
     placed(repo, at, "blank", ["worktree"]),
   gitBelowTrackedInSubmodule: async (at) => placed(repo, at, "deep", BOTH),
+  bareRepository: async (at) =>
+    placed(repo, at, "vendor/store.git", ["worktree"]),
+  otherCaseGitFolder: async (at) => placed(repo, at, "cased", ["worktree"]),
+  ignoredClone: async (at) => placed(repo, at, "vendor/lib", ["worktree"]),
+  bracketedClone: async (at) => {
+    placed(repo, at, "app/[id]", ["worktree"]);
+    return ["app/i", "app/d"].map(
+      (file) => answered(repo.write(at, file), "written").file,
+    );
+  },
   kept: async (dir, changes) => repo.kept(dir, changes),
   commit: async (at) => {
     const made = repo.commit(at);
@@ -226,7 +236,7 @@ const bent = (bend: Bend): RepoSubject => {
         };
       return answer;
     },
-    removeWorktree: async (at, changes, limits, holding, signal) => {
+    removeWorktree: async (at, changes, limits, holding, signal, wanted) => {
       if (bend === "forces-removals") fake.commit(at);
       if (bend === "keeps-any-size")
         return fake.removeWorktree(
@@ -235,10 +245,18 @@ const bent = (bend: Bend): RepoSubject => {
           { ...limits, bytes: Number.MAX_SAFE_INTEGER },
           holding,
           signal,
+          wanted,
         );
       if (bend === "deletes-repositories")
-        return fake.removeWorktree(at, changes, limits, "delete", signal);
-      return fake.removeWorktree(at, changes, limits, holding, signal);
+        return fake.removeWorktree(
+          at,
+          changes,
+          limits,
+          "delete",
+          signal,
+          wanted,
+        );
+      return fake.removeWorktree(at, changes, limits, holding, signal, wanted);
     },
     unpushed: async (at, signal) => {
       const answer = await fake.unpushed(at, signal);

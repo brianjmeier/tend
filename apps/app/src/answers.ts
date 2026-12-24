@@ -397,8 +397,8 @@ export const answersOn = (call: Call): Answering => ({
       commentAnswerOf,
       (why) => ({ kind: "refused", why: `${FAILED}: ${why}` }),
     ),
-  giveUpWorktree: ({ machine, owner }) =>
-    call("worktrees.giveUp", { machine, owner }).then((called) =>
+  giveUpWorktree: ({ machine, owner, shown }) =>
+    call("worktrees.giveUp", { machine, owner, shown }).then((called) =>
       archivedAnswerOf(called, GIVE_UP_REFUSED),
     ),
   readSettings: ({ garden }) =>

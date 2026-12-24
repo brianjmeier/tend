@@ -858,7 +858,7 @@ const check = async (given: Given): Promise<number> => {
         `give up the worktree at ${worktree.at}`,
         "removed, its unpushed commits archived first",
         async () => {
-          const gave = await kept.giveUp(worktree, "refuse", null);
+          const gave = await kept.giveUp(worktree, "refuse", null, () => true);
           return {
             got: gaveUpWords(gave),
             worked: gave.kind !== "failed",

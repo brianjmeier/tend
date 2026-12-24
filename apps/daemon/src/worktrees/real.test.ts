@@ -157,7 +157,12 @@ describe("worktrees over real git", () => {
       `refs/remotes/origin-head ${await git(["--git-dir", bare, "rev-parse", "refs/heads/main"], ROOT, "")}`,
     );
     expect(
-      await kept.giveUp({ at, branch: branch("cedar-work") }, "refuse", null),
+      await kept.giveUp(
+        { at, branch: branch("cedar-work") },
+        "refuse",
+        null,
+        () => true,
+      ),
     ).toEqual({ kind: "removed", changes: null });
   });
 
@@ -202,7 +207,7 @@ describe("worktrees over real git", () => {
       held.kind === "held" ? held.held.map((each) => each.owner) : held,
     ).toEqual([ash, birch]);
 
-    expect(await kept.giveUp(mine, "refuse", null)).toEqual({
+    expect(await kept.giveUp(mine, "refuse", null, () => true)).toEqual({
       kind: "archived",
       ref: parseRefName("refs/tend/archive/t-ash/ash-work") as RefName,
       changes: null,
@@ -224,7 +229,7 @@ describe("worktrees over real git", () => {
     const changes = parseRefName(
       "refs/tend/changes/t-birch/birch-work/1",
     ) as RefName;
-    expect(await kept.giveUp(theirs, "refuse", null)).toEqual({
+    expect(await kept.giveUp(theirs, "refuse", null, () => true)).toEqual({
       kind: "removed",
       changes,
     });
