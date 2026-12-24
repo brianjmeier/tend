@@ -43,6 +43,7 @@ import {
   type UpdatesPort,
 } from "./updates";
 import { BehindData } from "./behind-data";
+import { StartingNewTend, type Refreshing } from "./refreshing";
 import { useBuildStanding } from "./use-build-standing";
 import { useUpdateSnapshot } from "./use-update-snapshot";
 
@@ -701,15 +702,21 @@ export function BuildsGate({
   port,
   clock,
   again,
+  refreshing,
+  reached,
   children,
 }: {
   readonly port: UpdatesPort;
   readonly clock: Clock;
   readonly again: number;
+  readonly refreshing: Refreshing;
+  readonly reached: boolean;
   readonly children: ReactNode;
 }) {
   const standing = useBuildStanding(port.builds, clock, again);
   const [refused, setRefused] = useState<string | null>(null);
+  if (refreshing.kind === "starting" && (standing.kind !== "same" || !reached))
+    return <StartingNewTend refreshing={refreshing} />;
   if (standing.kind === "behind")
     return (
       <BehindData port={port} window={standing.window} data={standing.data} />

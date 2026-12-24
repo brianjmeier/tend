@@ -18,6 +18,7 @@ import {
   UpdateSlot,
 } from "./update-settings";
 import type { Builds, Offers, UpdateSnapshot, UpdatesPort } from "./updates";
+import type { Refreshing } from "./refreshing";
 import { TimersContext } from "../kit/timers";
 import { pressClass } from "../kit/primitives";
 import {
@@ -510,6 +511,7 @@ test("a late subscription is released after unmount", async () => {
 
 const STAYS = async (): Promise<void> => {};
 
+const NOT_REFRESHING: Refreshing = { kind: "none" };
 const OLDER_WORDS =
   "This app runs Tend 0.1.1; the daemon it reached runs 0.1.2. Restart this app to open the build that is installed.";
 
@@ -541,7 +543,13 @@ test("a window and a daemon of two builds show the banner and no garden, after t
     { kind: "same", build: "0.1.2+bbbbbbbbbbbb" },
   ]);
   const view = render(
-    <BuildsGate port={gated(daemon.builds)} clock={clock} again={0}>
+    <BuildsGate
+      port={gated(daemon.builds)}
+      clock={clock}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -562,11 +570,68 @@ test("a window and a daemon of two builds show the banner and no garden, after t
   expect(daemon.asked.length).toBe(4);
 });
 
+test("after a Refresh the starting screen owns the moment: reaching the old daemon shows no builds-differ banner, the new one opens the garden, and past the limit the banner is the real error", async () => {
+  const clock = manualClock(0);
+  const old: Builds = {
+    kind: "differ",
+    window: "0.1.2+bbbbbbbbbbbb",
+    daemon: "0.1.1+aaaaaaaaaaaa",
+  };
+  const starting: Refreshing = {
+    kind: "starting",
+    from: "Tend 0.1.1",
+    to: "Tend 0.1.2",
+  };
+  const gate = (refreshing: Refreshing, builds: () => Promise<Builds>) => (
+    <BuildsGate
+      port={gated(builds)}
+      clock={clock}
+      again={0}
+      refreshing={refreshing}
+      reached
+    >
+      <p>the garden</p>
+    </BuildsGate>
+  );
+  const daemon = answering([
+    old,
+    old,
+    old,
+    { kind: "same", build: old.window },
+  ]);
+  const view = render(gate(starting, daemon.builds));
+  await waitFor(() => expect(daemon.asked.length).toBe(1));
+  for (const _ of [1, 2]) await act(async () => clock.advance(BUILDS_EVERY_MS));
+  await waitFor(() => expect(daemon.asked.length).toBe(3));
+  expect(view.getByText("Starting the new Tend…")).toBeTruthy();
+  expect([view.queryByRole("alert"), view.queryByText("the garden")]).toEqual([
+    null,
+    null,
+  ]);
+  await act(async () => clock.advance(BUILDS_EVERY_MS));
+  await view.findByText("the garden");
+  expect(view.queryByText("Starting the new Tend…")).toBeNull();
+  cleanup();
+  const stuck = answering([old, old, old]);
+  const late = render(gate({ ...starting, kind: "late" }, stuck.builds));
+  await waitFor(() => expect(stuck.asked.length).toBe(1));
+  for (const _ of [1, 2]) await act(async () => clock.advance(BUILDS_EVERY_MS));
+  await waitFor(() => expect(stuck.asked.length).toBe(3));
+  expect(await late.findByRole("alert")).toBeTruthy();
+  expect(late.queryByText("Starting the new Tend…")).toBeNull();
+});
+
 test("a window and a daemon of the same build show the garden and ask once", async () => {
   const clock = manualClock(0);
   const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }]);
   const view = render(
-    <BuildsGate port={gated(daemon.builds)} clock={clock} again={0}>
+    <BuildsGate
+      port={gated(daemon.builds)}
+      clock={clock}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -587,6 +652,8 @@ test("a build check the shell refuses keeps the garden and asks again", async ()
       })}
       clock={clock}
       again={0}
+      refreshing={NOT_REFRESHING}
+      reached
     >
       <p>the garden</p>
     </BuildsGate>,
@@ -610,7 +677,13 @@ test("a window that matched its daemon asks again when told to, and shows the ba
     },
   ]);
   const gate = (again: number) => (
-    <BuildsGate port={gated(daemon.builds)} clock={clock} again={again}>
+    <BuildsGate
+      port={gated(daemon.builds)}
+      clock={clock}
+      again={again}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>
   );
@@ -634,7 +707,13 @@ const shownDiffering = async (
   const clock = manualClock(0);
   const builds = answering([{ kind: "differ", window, daemon }]);
   const view = render(
-    <BuildsGate port={gated(builds.builds, restart)} clock={clock} again={0}>
+    <BuildsGate
+      port={gated(builds.builds, restart)}
+      clock={clock}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -922,7 +1001,13 @@ const behind = async (initial: UpdateSnapshot) => {
   const updates = fixture(initial);
   const port: UpdatesPort = { ...updates.port, builds: async () => BEHIND };
   const view = render(
-    <BuildsGate port={port} clock={manualClock(0)} again={0}>
+    <BuildsGate
+      port={port}
+      clock={manualClock(0)}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );

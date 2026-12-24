@@ -324,7 +324,7 @@ import type { Scroll } from "./transcript/scroll";
 import type { Visibility } from "./transcript/visibility";
 import type { Layout, ScreenKind, Screens } from "./screen/screen";
 import { BuildsGate, UpdateSlot } from "./updates/update-settings";
-import { StartingNewTend, useRefreshing } from "./updates/refreshing";
+import { useRefreshing } from "./updates/refreshing";
 import type { UpdatesPort } from "./updates/updates";
 import type { OverlaySwitch } from "./overlay/switch";
 import { readingKey } from "./transcript/reading";
@@ -3256,11 +3256,6 @@ export function GardenApp(props: GardenAppProps) {
     [holdStore],
   );
   const page = (): ReactNode => {
-    if (
-      refreshing.kind === "starting" &&
-      (daemon.kind === "down" || daemon.kind === "connecting")
-    )
-      return <StartingNewTend refreshing={refreshing} />;
     if (daemon.kind === "down")
       return (
         <div
@@ -3425,7 +3420,13 @@ export function GardenApp(props: GardenAppProps) {
           {props.updates === null ? (
             page()
           ) : (
-            <BuildsGate port={props.updates} clock={props.clock} again={older}>
+            <BuildsGate
+              port={props.updates}
+              clock={props.clock}
+              again={older}
+              refreshing={refreshing}
+              reached={daemon.kind === "ready" || daemon.kind === "lost"}
+            >
               {page()}
             </BuildsGate>
           )}
