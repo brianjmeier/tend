@@ -10,6 +10,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import type { SettingDecl } from "../../../../packages/tend/src/declare";
 import type { Toolkit } from "../../../../packages/tend/src/toolkit";
+import { decodeRules } from "../../../../toolkits/safety-rules/rules";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { TEND_SETTINGS } from "../compose";
 import type { Registry } from "../registry/index";
@@ -230,9 +231,15 @@ describe("a Tendy here whose garden stands under one on another machine", () => 
   ] as const)(
     "%s, takes each setting from Home wherever it runs, and from there what lets calls through",
     async (_where, sitsHere, ownHere) => {
+      const allowed: ReadonlyMap<string, Json> = new Map([
+        [RULES, rule("allow", "ls")],
+        [DECISIONS, decision("allow", "make tea")],
+      ]);
       const settings = await settingsWith({
         above: [HOME],
-        far: new Map([[HOME, listedAt(HOME, () => THERE)]]),
+        far: new Map([
+          [HOME, listedAt(HOME, ({ id }) => allowed.get(id) ?? THERE)],
+        ]),
         satAt: () => false,
         sitsHere,
       });
@@ -491,17 +498,17 @@ describe("the computer the person sits at, with Home on another machine", () => 
     decision("allow", "make tea"),
     decision("refuse", "make jam"),
   ];
-  const THEIRS = new Map([
+  const THEIRS: ReadonlyMap<SettingId, readonly Json[]> = new Map([
     [RULES, [ls, rm, git]],
     [DECISIONS, [tea, jam]],
   ]);
-  const homeThere = (sitsHere: boolean) =>
+  const homeThere = (sitsHere: boolean, theirs = THEIRS) =>
     settingsWith({
       above: [HOME],
       far: new Map([
         [
           HOME,
-          [...THEIRS].map(([id, items]): GardenValue => ({
+          [...theirs].map(([id, items]): GardenValue => ({
             id,
             value: items,
             from: { kind: "chosen", at: HOME },
@@ -570,6 +577,60 @@ describe("the computer the person sits at, with Home on another machine", () => 
       cleared.kind,
       settings.items(SHELF, DECISIONS).map((one) => one.value),
     ]).toEqual(["done", [jam]]);
+  });
+
+  test.each([
+    [
+      "in an older form that cannot be read",
+      { bash: { deny: "rm *" } },
+      [{ bash: { deny: "rm *" } }],
+      "refuses every call",
+      [],
+    ],
+    [
+      "in an older form that refuses and allows",
+      { bash: { deny: ["rm *"], allow: ["ls"] } },
+      [rm],
+      "reads",
+      [ls],
+    ],
+    [
+      "of a tier it does not know",
+      rule("denyForever", "rm *"),
+      [rule("denyForever", "rm *")],
+      "refuses every call",
+      [],
+    ],
+    [
+      "that allows calls of a kind it does not know",
+      { kind: "spell", tier: "allow", pattern: "ls" },
+      [{ kind: "spell", tier: "allow", pattern: "ls" }],
+      "refuses every call",
+      [],
+    ],
+  ] as const)(
+    "of a rule of Home's %s, leaves out only what clearly allows",
+    async (_form, theirs, inForce, safety, uncounted) => {
+      const settings = await homeThere(
+        true,
+        new Map([[RULES, [theirs as Json]]]),
+      );
+      const value = settings.taken(SHELF, RULES)!.value;
+      const row = settings
+        .listedHere()
+        .find((one) => one.setting.id === RULES)!;
+      expect(value).toEqual([...inForce] as Json);
+      expect(
+        typeof decodeRules(value) === "string" ? "refuses every call" : "reads",
+      ).toBe(safety);
+      expect(row.items!.map((one) => one.value)).toEqual([...uncounted]);
+    },
+  );
+
+  test("of a decision of Home's that cannot be read, takes it as it is, and Safety names it as one it skips", async () => {
+    const torn = { says: "Bread", grants: { kind: "forbid" } };
+    const settings = await homeThere(true, new Map([[DECISIONS, [torn, tea]]]));
+    expect(settings.taken(SHELF, DECISIONS)!.value).toEqual([torn]);
   });
 
   test("tells other machines Home's rules as Home has them, and nothing of what is kept on it", async () => {

@@ -212,12 +212,15 @@ const foundWords = (item: Json): string => {
   return "empty";
 };
 
+const isRow = (item: Fields): boolean =>
+  Object.keys(item).some((key) => ROW_FIELDS.includes(key));
+
 const withItem = (rules: Rules, item: Json, at: number): Rules => {
   if (!isFields(item))
     throw new Malformed(
       `rule ${at} is ${foundWords(item)}, and a rule is an object of kind, tier and pattern`,
     );
-  return Object.keys(item).some((key) => ROW_FIELDS.includes(key))
+  return isRow(item)
     ? withRow(rules, item, at)
     : joined(rules, objectRules(item));
 };
@@ -244,6 +247,7 @@ const rowsOf = (kind: On, tiers: Tiers): readonly Json[] =>
   );
 
 export const olderRows = (kept: Json): readonly Json[] => {
+  if (isFields(kept) && isRow(kept)) return [kept];
   const rules = isFields(kept) ? decodeRules(kept) : "not an object";
   if (typeof rules === "string") return [kept];
   return [
@@ -253,14 +257,14 @@ export const olderRows = (kept: Json): readonly Json[] => {
   ];
 };
 
-export const holdsBack = (rule: Json): boolean =>
-  isFields(rule) &&
-  TIER_NAMES.some((tier) => tier !== "allow" && tier === rule.tier);
-
 export const rulesRefusal = (value: Json): string | null => {
   const rules = decodeRules(value);
   return typeof rules === "string" ? rules : null;
 };
+
+/** Each rule but one that clearly allows. Safety refuses every call while one of them cannot be read. */
+export const holdsBack = (rule: Json): boolean =>
+  !isFields(rule) || rule.tier !== "allow" || rulesRefusal([rule]) !== null;
 
 export const narrowing = (file: Json): Rules | null => {
   if (!isFields(file)) return null;

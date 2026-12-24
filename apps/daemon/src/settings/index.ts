@@ -548,6 +548,21 @@ export const settingsOn = async (
   const holdsBack = ({ critical }: Declared, value: Json): boolean =>
     critical?.tightens?.(value) === true;
 
+  /** The items of a list, one kept in an older form as those it means. */
+  const readAs = (
+    { older }: Declared,
+    items: readonly ListItem[],
+  ): readonly ListItem[] =>
+    older === null
+      ? items
+      : items.flatMap(({ value, from }) => itemsIn(older(value), from));
+
+  const holding = (
+    declared: Declared,
+    items: readonly ListItem[],
+  ): readonly ListItem[] =>
+    readAs(declared, items).filter(({ value }) => holdsBack(declared, value));
+
   const walked = (
     part: (key: PartKey) => Json | null,
     way: readonly TendyId[],
@@ -569,9 +584,7 @@ export const settingsOn = async (
       const taken = further("past");
       if (taken.items === null)
         return holdsBack(declared, chosen.value) ? chosen : taken;
-      const items = (chosen.items ?? []).filter(({ value }) =>
-        holdsBack(declared, value),
-      );
+      const items = holding(declared, chosen.items ?? []);
       return items.length === 0 ? taken : grown(items, from, taken);
     };
     if (!options.hosts(at)) {
@@ -580,9 +593,7 @@ export const settingsOn = async (
         return listed;
       // It may narrow what is allowed above it, so until it is heard only what holds back comes past it.
       if (options.far(at) === null) {
-        const items = (further("past").items ?? []).filter(({ value }) =>
-          holdsBack(declared, value),
-        );
+        const items = holding(declared, further("past").items ?? []);
         return items.length === 0
           ? listed
           : {
@@ -801,7 +812,7 @@ export const settingsOn = async (
     const uncounted =
       home === null
         ? []
-        : (listedFor(home, id, declared).items ?? []).filter(
+        : readAs(declared, listedFor(home, id, declared).items ?? []).filter(
             ({ value, from }) =>
               from.kind === "chosen" && !holdsBack(declared, value),
           );
