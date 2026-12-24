@@ -5,6 +5,7 @@ import { CallCard } from "../asks/call-card";
 import { SaidSettings } from "../asks/said-settings";
 import { Skipping } from "../asks/skip";
 import { isEditable, shortcutOf, type Platform } from "../shell/keys";
+import { useWords, WordsContext } from "../transcript/words-context";
 import { moreWords, type WaitingCard as Waiting } from "./cards";
 import { useStoodAWhile, type StandTimers } from "./stood";
 
@@ -42,7 +43,7 @@ function KeyboardGoesOn({
   );
 }
 
-const JUST_CHANGED = "The card changed just now.";
+export const JUST_CHANGED = "The card changed just now.";
 
 /** One card that waits, as Tend draws it, above Home's chat. */
 export function WaitingCard({
@@ -66,6 +67,11 @@ export function WaitingCard({
   const stoodAsItIs = useStoodAWhile(`${card.key} ${card.version}`, clock);
   const answers: Acts = (act) =>
     stoodAsItIs ? onAct(act) : Promise.reject(new Error(JUST_CHANGED));
+  const words = useWords();
+  const opens = (href: string): void =>
+    stoodAsItIs
+      ? words.open(href)
+      : words.notice({ words: JUST_CHANGED, tone: "info" });
   return (
     <div
       data-overlay-card={card.ask}
@@ -84,12 +90,14 @@ export function WaitingCard({
     >
       <Skipping.Provider value={() => onSkip(card)}>
         <KeyboardGoesOn key={card.key} to={onGone}>
-          <CallCard
-            call={card}
-            onAct={answers}
-            opens={false}
-            rows={SaidSettings}
-          />
+          <WordsContext.Provider value={{ ...words, open: opens }}>
+            <CallCard
+              call={card}
+              onAct={answers}
+              opens={false}
+              rows={SaidSettings}
+            />
+          </WordsContext.Provider>
           {others === null ? null : (
             <p className="m-0 text-meta text-muted">{others}</p>
           )}
