@@ -1041,6 +1041,7 @@ export const listeners = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       const on = startedOf(
@@ -1055,6 +1056,7 @@ export const listeners = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       const quiet = (
@@ -1073,6 +1075,7 @@ export const listeners = (make: MakeBench): void => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             }),
           ),
         )
@@ -1093,6 +1096,7 @@ export const listeners = (make: MakeBench): void => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             }),
           ),
         )
@@ -1176,6 +1180,7 @@ export const listeners = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -1218,6 +1223,7 @@ export const listeners = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -1233,6 +1239,7 @@ export const listeners = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -2212,6 +2219,7 @@ export const supervisors = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -2253,6 +2261,7 @@ export const supervisors = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -2270,6 +2279,7 @@ export const supervisors = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -2312,6 +2322,7 @@ export const supervisors = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -2329,6 +2340,7 @@ export const supervisors = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -2518,6 +2530,7 @@ export const supervisors = (make: MakeBench): void => {
             once: `${ownerOf(tend)}`,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           });
           if (helper.kind === "done")
             helped.push(helper.done.started as TendyId);
@@ -2563,6 +2576,7 @@ export const supervisors = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -2783,6 +2797,7 @@ export const briefs = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         });
       expect(kindOf(await given("Check the note.\n> Used `notes.add`."))).toBe(
         "done",
@@ -2812,6 +2827,7 @@ export const briefs = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       ).toBe("done");
@@ -2853,6 +2869,7 @@ export const briefs = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       ).toBe("invalid");
@@ -2870,6 +2887,7 @@ export const briefs = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       ).toBe("done");
@@ -2976,6 +2994,7 @@ export const tendies = (make: MakeBench): void => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const started = lead.roster().entries.length;
       expect(
@@ -2990,6 +3009,7 @@ export const tendies = (make: MakeBench): void => {
           once: "week",
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ).toEqual(first);
       expect(lead.roster().entries).toHaveLength(started);
@@ -3006,6 +3026,7 @@ export const tendies = (make: MakeBench): void => {
             once: "week",
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       ).toBe("invalid");
@@ -3024,6 +3045,7 @@ export const tendies = (make: MakeBench): void => {
           from: { kind: "clone" },
         },
         tells: "nobody",
+        reach: "all",
       });
       expect([pinned, lead.roster().entries.length]).toEqual([
         refused(
@@ -3062,6 +3084,7 @@ export const tendies = (make: MakeBench): void => {
           once: "week",
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         });
       const first = await week("Week plan");
       const started = lead.roster().entries.length;
@@ -3090,6 +3113,7 @@ export const tendies = (make: MakeBench): void => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const unnamed = await lead.start({
         role: "planner",
@@ -3102,6 +3126,7 @@ export const tendies = (make: MakeBench): void => {
         once: "month",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const started = lead.roster().entries.length;
       const taken = await lead.start({
@@ -3115,6 +3140,7 @@ export const tendies = (make: MakeBench): void => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const unsaid = await lead.start({
         role: "planner",
@@ -3149,6 +3175,7 @@ export const tendies = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -3175,6 +3202,7 @@ export const tendies = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -3191,6 +3219,7 @@ export const tendies = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -3206,6 +3235,7 @@ export const tendies = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -3246,6 +3276,7 @@ export const tendies = (make: MakeBench): void => {
                 once: null,
                 reads: { kind: "tip" },
                 tells: "nobody",
+                reach: "all",
               }),
           },
           shut: {
@@ -3760,6 +3791,7 @@ export const results = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       );
@@ -4104,6 +4136,7 @@ export const places = (make: MakeBench): void => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             });
           },
         },
@@ -4138,6 +4171,7 @@ export const places = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       );
@@ -4153,6 +4187,7 @@ export const places = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       const beside = startedOf(
@@ -4167,6 +4202,7 @@ export const places = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       expect([
@@ -4189,6 +4225,7 @@ export const places = (make: MakeBench): void => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             }),
           ),
         ),
@@ -4210,6 +4247,7 @@ export const places = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       expect(parentIn(home, child)).toBe(b.home);
@@ -4227,6 +4265,7 @@ export const places = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       ).toEqual([
@@ -4266,6 +4305,7 @@ export const places = (make: MakeBench): void => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             }),
           );
           const inside = await tend.start({
@@ -4279,6 +4319,7 @@ export const places = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           });
           answers.push(inside);
           parents.push(
@@ -4304,6 +4345,7 @@ export const places = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       );
@@ -4341,6 +4383,7 @@ export const places = (make: MakeBench): void => {
               once: null,
               reads: { kind: "tip" },
               tells: "starter",
+              reach: "all",
             }),
           );
           return { kind: "allow", reason: "helped", words: null };
@@ -4381,6 +4424,7 @@ export const places = (make: MakeBench): void => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       expect(
         await lead.start({
@@ -4394,6 +4438,7 @@ export const places = (make: MakeBench): void => {
           once: "week",
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ).toEqual(first);
       expect(parentIn(lead, startedOf(first))).toBe(b.home);
@@ -4408,6 +4453,7 @@ export const places = (make: MakeBench): void => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const brief = await lead.start({
         role: "planner",
@@ -4420,6 +4466,7 @@ export const places = (make: MakeBench): void => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       expect([whyOf(other)[0], whyOf(brief)[0]]).toEqual([
         "invalid",
@@ -4444,6 +4491,7 @@ export const places = (make: MakeBench): void => {
               once: "day",
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             }),
           ),
         ),
@@ -4465,6 +4513,7 @@ export const places = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       const other = await b.tendOf(beside);
@@ -5523,6 +5572,7 @@ export const gardens = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         ),
       );
@@ -5538,6 +5588,7 @@ export const gardens = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       const peer = await b.wear("planner");
@@ -5696,6 +5747,7 @@ export const gardens = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -5711,6 +5763,7 @@ export const gardens = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -5757,6 +5810,7 @@ export const gardens = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       const pressed = await b.press("re.change", {
@@ -5790,6 +5844,7 @@ export const gardens = (make: MakeBench): void => {
                 once: "aide",
                 reads: { kind: "tip" },
                 tells: "nobody",
+                reach: "all",
               }),
             );
           else ended = await tend.end(helper, "looked");
@@ -5835,6 +5890,7 @@ export const gardens = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       expect([
@@ -5858,6 +5914,7 @@ export const gardens = (make: MakeBench): void => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const [fern, moss, sedge] = [
         startedOf(await lead.start(under(tendyOf(lead), "Fern"))),
@@ -5931,6 +5988,7 @@ export const gardens = (make: MakeBench): void => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const [fern, moss, sedge, rush] = [
         startedOf(await lead.start(under(tendyOf(lead), "Fern"))),
@@ -7148,6 +7206,7 @@ export const handing = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -7212,6 +7271,7 @@ export const handing = (make: MakeBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -7307,6 +7367,7 @@ export const handing = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -8688,6 +8749,7 @@ export const pressing = (make: MakePressingBench): void => {
                 once: null,
                 reads: { kind: "tip" },
                 tells: "nobody",
+                reach: "all",
               }),
           },
         },
@@ -8856,6 +8918,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       if (started === null) throw new Error("the lead started no fixer");
@@ -9033,6 +9096,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       if (started === null) throw new Error("the lead started no fixer");
@@ -9148,6 +9212,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         );
         if (started === null) throw new Error("the lead started no fixer");
@@ -9303,6 +9368,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         );
         if (again === null) throw new Error("the lead started no new fixer");
@@ -9412,6 +9478,7 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       const ended = startedBy(
@@ -9426,6 +9493,7 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       if (kept === null || ended === null)
@@ -10405,6 +10473,7 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
                   once: null,
                   reads: { kind: "tip" },
                   tells: "nobody",
+                  reach: "all",
                 }),
               );
               if (opener === null)
@@ -11251,6 +11320,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -11312,6 +11382,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -11338,6 +11409,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const beside = await reader.start({
         role: "fixer",
@@ -11350,6 +11422,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const another = await reader.start({
         role: "reader",
@@ -11362,6 +11435,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       expect([fixer, beside, kindOf(another)]).toEqual([
         keepsNone("fixer"),
@@ -11441,6 +11515,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -11885,6 +11960,7 @@ export const describing = (
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         "started",
       ) as TendyId;
@@ -12613,6 +12689,7 @@ export const recentCalls = (make: MakeBench): void => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
           "started",
         ) as TendyId,
@@ -12872,6 +12949,7 @@ export const fetching = (make: MakeFetchingBench): void => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       );
       if (started === null)
@@ -13063,6 +13141,7 @@ export const pins = (make: MakePinningBench): void => {
         once: null,
         reads,
         tells: "nobody",
+        reach: "all",
       });
 
     test("its own Tendy and the Tendy above it move it, each answering the commit it stands at, and a Tendy beside it is refused in words that say who may", async () => {
@@ -13159,6 +13238,7 @@ export const pins = (make: MakePinningBench): void => {
                 once: null,
                 reads: pinnedAt.reads,
                 tells: "nobody",
+                reach: "all",
               });
               const reader = startedBy(started);
               if (reader !== null)

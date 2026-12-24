@@ -1826,6 +1826,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const fixer = g.tendOf(
       (started.kind === "done" ? started.done.started : "") as TendyId,
@@ -2059,6 +2060,7 @@ describe("a Tendy that no longer tends a pull request, or never tended it, neith
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const first = g.tendOf(
       (started.kind === "done" ? started.done.started : "") as TendyId,
@@ -2104,6 +2106,7 @@ describe("a Tendy that no longer tends a pull request, or never tended it, neith
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const elsewhere = g.tendOf(
       (started.kind === "done" ? started.done.started : "") as TendyId,
@@ -2700,6 +2703,7 @@ const tookUnder = async (g: Garden, by: Tend): Promise<TendyId> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const fixer = (
     started.kind === "done" ? started.done.started : ""

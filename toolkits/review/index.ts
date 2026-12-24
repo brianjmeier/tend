@@ -473,6 +473,7 @@ const start = async (
     once: `${kept.key}#${n}`,
     reads: readingOf(kept.change),
     tells: "nobody",
+    reach: "all",
   });
   const reviewer = valueOf(started, "started", text);
   if (reviewer.kind !== "value") {

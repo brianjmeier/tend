@@ -126,6 +126,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   parent: TendyId.spelled("t-garden"),
   machine,
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   state: { kind: "idle" },
   turns: 0,
@@ -779,6 +780,14 @@ describe("Home keeps the last listing of each linked machine", () => {
     ]).toEqual([[null], []]);
   });
 
+  test("a Tendy's reach goes on its line to a daemon that reads it, and is left off for one from before", () => {
+    const { reach: _reach, ...before } = READS;
+    const listing = liveOnly([{ ...tendy("t-port"), reach: "limited" }]);
+    const reachOf = (asked: Json): unknown =>
+      (listingFor(asked, listing).live[0] as Record<string, unknown>)["reach"];
+    expect([reachOf(READS), reachOf(before)]).toEqual(["limited", undefined]);
+  });
+
   test("an earlier daemon accepts the exact fields sent for a Tendy running on a program", () => {
     const priorLine = struct<
       Omit<Tendy, "kept"> & {
@@ -817,6 +826,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       worktree: null,
       state: shown.state,
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 3,
       result: null,
@@ -835,7 +845,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     const line = farLine(shown, entry);
     const asked = { reads: "stalls", quiet: "working" };
     const prior = listingFor(asked, liveOnly([line]));
-    const { kept: _kept, ...expected } = shown;
+    const { kept: _kept, reach: _reach, ...expected } = shown;
     expect(
       decodeWith(priorLine, JSON.parse(JSON.stringify(prior.live[0]))),
     ).toEqual({

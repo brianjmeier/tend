@@ -241,6 +241,7 @@ const plantedWith = async (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
   );
   if (started === null) throw new Error("the lead started no fixer");

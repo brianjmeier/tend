@@ -12,6 +12,7 @@ import {
   holding,
   heldAway,
   roleHeld,
+  withinReach,
   type Code,
   type Held,
   type Holding,
@@ -170,13 +171,20 @@ const configuredHolding = (
       activeHolds = new Map();
     },
     holds: (entry) =>
-      resolve(entry.role, carried(entry), entry.parent === null),
-    starting: (role, under) =>
-      under === null
-        ? resolve(role, [], true)
-        : resolve(role, carried({ ...under, role }), false),
+      withinReach(
+        resolve(entry.role, carried(entry), entry.parent === null),
+        entry.reach,
+      ),
+    starting: (role, reach, under) =>
+      withinReach(
+        under === null
+          ? resolve(role, [], true)
+          : resolve(role, carried({ ...under, role }), false),
+        reach,
+      ),
     everyRoleReads: (call) => !internal.has(call) && held.everyRoleReads(call),
     calledBy: held.calledBy,
+    reachesTendies: held.reachesTendies,
   };
 };
 
@@ -209,9 +217,10 @@ export const holdingWithServers = (
   return {
     beginRoster: () => current().beginRoster(),
     holds: (entry) => current().holds(entry),
-    starting: (role, under) => current().starting(role, under),
+    starting: (role, reach, under) => current().starting(role, reach, under),
     everyRoleReads: (call) => current().everyRoleReads(call),
     calledBy: (call) => current().calledBy(call),
+    reachesTendies: (call) => current().reachesTendies(call),
   };
 };
 

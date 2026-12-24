@@ -75,6 +75,7 @@ const tendy = (name: string, line: string): FarTendy => ({
   parent: TendyId.spelled("t-garden"),
   machine: devbox,
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   state: { kind: "idle" },
   turns: 0,

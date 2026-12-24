@@ -67,6 +67,7 @@ const entry = (
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -482,6 +483,7 @@ describe("a start under a key", () => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     ).catch((error: unknown) => String(error));
     stopsAfterKeeping.clear();
@@ -497,6 +499,7 @@ describe("a start under a key", () => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     expect([lost, again, starts]).toEqual([
@@ -533,6 +536,7 @@ describe("a start under a key", () => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     const writer = writers[0]!;
@@ -563,6 +567,7 @@ describe("a start under a key", () => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     const renamed = await asBuilder((tend) =>
@@ -577,6 +582,7 @@ describe("a start under a key", () => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     const otherBrief = await asBuilder((tend) =>
@@ -591,6 +597,7 @@ describe("a start under a key", () => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     expect([again, renamed, otherBrief.kind, starts.length]).toEqual([
@@ -628,6 +635,7 @@ describe("a start under a key", () => {
         once: "week",
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
     await asBuilder(week);
     const writer = writers[0]!;
@@ -683,6 +691,7 @@ describe("a start under a key", () => {
         once: JSON.stringify([`assigned/t-builder/${checker}`, checker]),
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
     const asBuilder = () =>
       withTend(
@@ -728,6 +737,7 @@ describe("a start while this machine has never heard Home's settings", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
         runner.start(
           { kind: "tendy", tendy: BUILDER },
@@ -744,6 +754,7 @@ describe("a start while this machine has never heard Home's settings", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
         ),
       ]);

@@ -1736,8 +1736,8 @@ const composeIn = async (
     background: (what, work) =>
       ownTask(runtime.scope("runs"), what, report, work),
     holding: held,
-    owes: (role, under) =>
-      resultsHeld(registry(), held.starting(role, under)).length > 0,
+    owes: (role, reach, under) =>
+      resultsHeld(registry(), held.starting(role, reach, under)).length > 0,
     holds: (entry) =>
       heldShown(
         registry(),
@@ -2492,6 +2492,7 @@ const composeIn = async (
           once: null,
           reads: { kind: "tip" },
           tells: "starter",
+          reach: "all",
         },
         starter,
       ),
@@ -3910,7 +3911,7 @@ const composeIn = async (
             .map((one) => one.id)
             .join(", ")}`,
         };
-      const worn = held.starting(role.id, null);
+      const worn = held.starting(role.id, "all", null);
       return answered({
         tools: worn.tools.map((one) => one.call),
         listens: [

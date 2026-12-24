@@ -233,6 +233,7 @@ describe("reading.assign gives items to one Reader under a key", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const give = () =>
       lead.call("seam.go", {
@@ -872,6 +873,7 @@ const CRASHES = defineToolkit({
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           });
         const kept = {
           parent,

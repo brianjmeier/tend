@@ -174,6 +174,7 @@ export function SetupTour({
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           }),
         (called): Started => {
           const why = noticeOf(called);

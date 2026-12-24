@@ -207,6 +207,7 @@ async function verify() {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     })) as Answer,
   );
   assert.ok(builder);

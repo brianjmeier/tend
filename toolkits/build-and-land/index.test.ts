@@ -3144,6 +3144,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     doneOf(
       await loop.g
@@ -3250,6 +3251,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const fixer = String(doneOf(started).started) as TendyId;
     doneOf(
@@ -3506,6 +3508,7 @@ describe("the flow lands what it approved, from the head's look", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const next = String(doneOf(started).started) as TendyId;
       const ref = { owner: "o", repo: "r", number: 1 };
@@ -3733,6 +3736,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     doneOf(
       await loop.g
@@ -3789,6 +3793,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const next = String(doneOf(started).started) as TendyId;
     doneOf(
@@ -5369,6 +5374,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     return String(doneOf(started).started) as TendyId;
   };
@@ -6112,6 +6118,7 @@ const gardenUnder = async (
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     ).started,
   ) as TendyId;

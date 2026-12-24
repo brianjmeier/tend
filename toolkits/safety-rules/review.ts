@@ -965,6 +965,7 @@ const reviewerFor = async (
       once: `${tendy}.${round}`,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
     "started",
     text,

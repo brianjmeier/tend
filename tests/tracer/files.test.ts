@@ -191,6 +191,7 @@ const ran = async (root: string): Promise<Seen> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })) as Answer,
     );
     if (tendy === null)

@@ -55,6 +55,7 @@ import {
   type SettingId,
   type Subject,
   type TendyId,
+  type TendyReach,
   type TendyStart,
   type View,
   type ReportedGroup,
@@ -185,6 +186,7 @@ import {
 } from "../../../../packages/tend/src/work";
 import {
   givenRoleRefusal,
+  limitedReachWords,
   notOnRoster,
   programToolRefusal,
   resultOwedRefusal,
@@ -229,6 +231,7 @@ import type { Trouble, TroubleIn } from "../../../../packages/tend/src/trouble";
 import {
   helperParentRefusal,
   helperTellsRefusal,
+  limitedStartRefusal,
   onceRefusal,
   tendyStartRefusal,
 } from "../../../../packages/tend/src/starting";
@@ -1195,16 +1198,21 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       );
     if (own.supervises?.helpers.includes(input.role) !== true)
       return refused("denied", notAHelperWords(own, input.role));
+    const helper: TendyStart =
+      getTendy(lookup.now(), made.owner)?.reach === "limited"
+        ? { ...input, reach: "limited" }
+        : input;
     return (
-      helperTellsRefusal(input) ??
-      helperParentRefusal(made.toolkit, made.owner, input) ??
-      briefed(input.role, input.brief, made.owner) ??
-      gatedStart(TEND_HAND, input, made.toolkit, null, claim, null)
+      helperTellsRefusal(helper) ??
+      helperParentRefusal(made.toolkit, made.owner, helper) ??
+      briefed(helper.role, helper.reach, helper.brief, made.owner) ??
+      gatedStart(TEND_HAND, helper, made.toolkit, null, claim, null)
     );
   };
 
   const briefed = (
     role: RoleId,
+    reach: TendyReach,
     brief: string,
     under: TendyId,
   ): Answer | null => {
@@ -1213,7 +1221,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return briefRefusal(
       callsPicked(code),
       holding
-        .starting(role, getTendy(lookup.now(), under))
+        .starting(role, reach, getTendy(lookup.now(), under))
         .tools.map((one) => one.call),
       role,
       brief,
@@ -1384,6 +1392,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
   };
 
+  const reachRefusal = (by: Hand, to: TendyId, what: string): Answer | null => {
+    if (by.kind !== "tendy" || by.tendy === to) return null;
+    const own = getTendy(lookup.now(), by.tendy);
+    return own?.reach === "limited"
+      ? refused("denied", limitedReachWords(own.name, what))
+      : null;
+  };
+
   const roleNow = (tendy: TendyId): RoleId =>
     getTendy(lookup.now(), tendy)?.role ?? UNWORN;
 
@@ -1392,9 +1408,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     garden: TendyId,
     role: RoleId,
     place: Place,
-  ): TendyId | Answer =>
-    givenRoleRefusal(registry(), roleNow(by), role) ??
-    (place === "beside" ? garden : by);
+  ): TendyId | Answer => {
+    const own = getTendy(lookup.now(), by);
+    return (
+      (own === null ? null : limitedStartRefusal(own)) ??
+      givenRoleRefusal(registry(), roleNow(by), role) ??
+      (place === "beside" ? garden : by)
+    );
+  };
 
   const startAs = async (
     by: Hand,
@@ -1404,7 +1425,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   ): Promise<Answer> => {
     const drawn =
       made.kind === "pressed"
-        ? briefed(input.role, input.brief, input.parent)
+        ? briefed(input.role, input.reach, input.brief, input.parent)
         : null;
     if (drawn !== null) return drawn;
     if (made.kind === "helping") return helperStart(made, input, claim);
@@ -1474,6 +1495,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     fork: async (tend, by, role, brief, place, name) => {
       const refusing = briefed(
         role,
+        "all",
         brief,
         place === "beside" ? tend.caller.garden : by,
       );
@@ -1510,6 +1532,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       givenRoleRefusal(registry(), roleNow(by), role) ??
       takeRole(by, role, tend.caller.who, tend.madeBy),
     changeRole: async (tend, by, tendy, role) =>
+      reachRefusal(tend.caller.who, tendy, "this change of role") ??
       givenRoleRefusal(registry(), roleNow(by), role) ??
       takeRole(tendy, role, tend.caller.who, tend.madeBy),
     leaveResult: async (_tend, within, by, outcome, words) => {
@@ -1542,8 +1565,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     mail: async (tend, toolkit, to, body) =>
       tend.caller.kind === "person" && tend.madeBy.kind === "pressed"
         ? say(to, body, tend.madeBy.pressed)
-        : (unheard(tend.caller, to) ?? mailed(tend, toolkit, to, body)),
+        : (reachRefusal(tend.caller.who, to, "this mail") ??
+          unheard(tend.caller, to) ??
+          mailed(tend, toolkit, to, body)),
     assign: async (tend, toolkit, to, words, about) =>
+      reachRefusal(tend.caller.who, to, "this hand-off") ??
       unheard(tend.caller, to) ??
       assign(
         mailHandOf(tend.caller, tend.madeBy),
@@ -1561,6 +1587,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     settled: (tend, toolkit, to, key) =>
       settled(tend.caller.who, to, { toolkit, key }),
     fyi: async (tend, toolkit, to, body) =>
+      reachRefusal(tend.caller.who, to, "this fyi") ??
       unheard(tend.caller, to) ??
       fyi(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)),
     unfyi: async (tend, to, id) => {
@@ -1598,7 +1625,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     place,
     described,
     noteFacts,
-    comment: (by, letter) =>
+    comment: async (by, letter) =>
+      reachRefusal(by, letter.to, "this comment") ??
       comments.deliver(by, letter, `tool-${world.ids.mint()}`),
     reply: comments.reply,
     resolve: comments.resolve,
@@ -1688,7 +1716,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       startable().map((one) => ({
         ...one,
         holds: holding
-          .starting(one.role, getTendy(lookup.now(), actsFor(tend.caller)))
+          .starting(
+            one.role,
+            "all",
+            getTendy(lookup.now(), actsFor(tend.caller)),
+          )
           .tools.map((tool) => tool.call),
       })),
     opensRole: (tend) =>

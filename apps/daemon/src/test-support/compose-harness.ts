@@ -1035,6 +1035,7 @@ export const startBuilder = async (daemon: Daemon): Promise<TendyId> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer.body as Answer);
   if (started === null) throw new Error(JSON.stringify(answer.body));
@@ -1247,6 +1248,7 @@ export const startUnder = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer.body as Answer);
   if (started === null) throw new Error(JSON.stringify(answer.body));
@@ -1580,8 +1582,8 @@ const actOf = (call: GatedCall): string | null => (call.gated.kind === "tool" &&
 const helpers = (tend: Tend) => tend.roster().entries.filter((entry) => entry.helping !== null)
 
 const acted = async (tend: Tend, act: string): Promise<string> => {
-  if (act === "start") return JSON.stringify(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help keep.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))
-  if (act === "start-other") return JSON.stringify(await tend.start({ role: "noter", parent: actsFor(tend.caller), name: null, brief: "Note.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+  if (act === "start") return JSON.stringify(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help keep.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" }))
+  if (act === "start-other") return JSON.stringify(await tend.start({ role: "noter", parent: actsFor(tend.caller), name: null, brief: "Note.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" }))
   if (act === "end") return JSON.stringify(await Promise.all(helpers(tend).map((entry) => tend.end(entry.id, "kept enough"))))
   return JSON.stringify(helpers(tend).map((entry) => ({ role: entry.role, parent: entry.parent, helping: entry.helping })))
 }
@@ -2511,6 +2513,7 @@ export const startOn = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer);
   if (started === null) throw new Error(JSON.stringify(answer));
@@ -2661,7 +2664,7 @@ export default defineToolkit({
       },
     },
     end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.end(input.tendy as never, "done") },
-    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start({ role: input.role, parent: input.place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
+    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start({ role: input.role, parent: input.place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody", reach: "all" }) },
     draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }, "own") },
     page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
     propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
@@ -2708,6 +2711,7 @@ export const briefedOn = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer);
   if (started === null) throw new Error(JSON.stringify(answer));
@@ -3786,6 +3790,7 @@ export const startKeeper = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
 export const startedOnceRead = (pair: Pair, parent: TendyId): Promise<Answer> =>
   until(
@@ -4602,6 +4607,7 @@ export const startedThere = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
 export const treeOn = async (daemon: Daemon): Promise<readonly string[]> =>
   (await firstData(daemon)).data.tendies
@@ -5300,8 +5306,8 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) },
-    startOnce: { says: "Starts a Builder once by key through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: "floor", reads: { kind: "tip" }, tells: "nobody" }) },
+    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" }) },
+    startOnce: { says: "Starts a Builder once by key through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: "floor", reads: { kind: "tip" }, tells: "nobody", reach: "all" }) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -5336,6 +5342,7 @@ export const formOf = (input: Json): Json => ({
   ...(input as Record<string, Json>),
   reads: { kind: "tip" },
   tells: "nobody",
+  reach: "all",
 });
 export const mcpCalled = async (
   daemon: Pick<Daemon, "socket">,
@@ -5408,7 +5415,7 @@ export default defineToolkit({
       call: async (tend, input) => {
         const way = (tend as unknown as Readonly<Record<string, unknown>>).procedure
         if (typeof way !== "function") return refused("denied", "no way around garden.start")
-        return done("reached", (await way("tendies.start", { role: "builder", parent: input.parent, name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Json)
+        return done("reached", (await way("tendies.start", { role: "builder", parent: input.parent, name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" })) as Json)
       },
     },
   },

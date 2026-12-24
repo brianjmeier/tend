@@ -45,6 +45,7 @@ import {
   text,
   thread,
   ToolkitId,
+  tendyReach,
   tendyResult,
   view,
   whole,
@@ -63,6 +64,7 @@ import {
   type Json,
   type ProposedSettings,
   type Question,
+  type TendyReach,
   type TendyResult,
   type Thread,
 } from "../../../../packages/protocol/src/index";
@@ -110,6 +112,7 @@ export const RESTS_AT_MOST_MS = 2_000;
 export type FarTendy = Tendy & {
   readonly turns: number;
   readonly result: TendyResult | null;
+  readonly reach: TendyReach;
 };
 
 export type FarArchived = ArchivedLine;
@@ -218,6 +221,7 @@ const lineFields = {
 
 const farTendyLine = struct<FarTendy>({
   ...lineFields,
+  reach: tendyReach,
   board: gardenBoard,
   troubles: list(regionTrouble),
   components: list(listedComponent),
@@ -236,6 +240,7 @@ const LISTED_SINCE = {
   standing: NO_STANDING,
   knownBy: [],
   notes: NO_NOTE_FACTS,
+  reach: "all",
 } as const;
 
 const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] };
@@ -343,6 +348,7 @@ export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({
   ...one,
   turns: entry.turns,
   result: entry.result,
+  reach: entry.reach,
 });
 
 // What a daemon from before a quiet turn read as working asked with, so a machine knows it reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
@@ -357,6 +363,7 @@ export const READS = {
   says: true,
   leaves: true,
   origins: true,
+  reach: true,
 } as const;
 
 const linesThen = (
@@ -378,6 +385,20 @@ const linesThen = (
 };
 
 const withoutKept = ({ kept: _kept, ...line }: FarTendy) => line;
+
+// A daemon from before a Tendy's reach was kept refuses it on a line.
+const beforeReach = (listing: FarListing): FarListing => {
+  const lineThen = ({ reach: _reach, ...line }: FarTendy): FarTendy =>
+    line as FarTendy;
+  return {
+    ...listing,
+    live: listing.live.map(lineThen),
+    relayed:
+      listing.relayed === null
+        ? null
+        : { ...listing.relayed, line: lineThen(listing.relayed.line) },
+  };
+};
 
 const withoutGardens = (
   listing: FarListing,
@@ -491,7 +512,8 @@ const beforeLeaving = (listing: FarListing): FarListing => {
 export const listingFor = (asked: Json, current: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
   const said = reads["says"] === true ? current : asksThen(current, askBefore);
-  const listing = reads["leaves"] === true ? said : beforeLeaving(said);
+  const left = reads["leaves"] === true ? said : beforeLeaving(said);
+  const listing = reads["reach"] === true ? left : beforeReach(left);
   const shaped =
     reads["quiet"] === "working"
       ? listing

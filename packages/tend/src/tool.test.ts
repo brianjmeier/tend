@@ -112,6 +112,27 @@ describe("defineTool checks one tool where it is declared", () => {
     ).toThrow(why);
   });
 
+  test("a tool says that it reaches other Tendies, and one that only reads, or says it any other way, is refused", () => {
+    const ringing = {
+      says: "Rings another Tendy.",
+      input: {},
+      onlyReads: false,
+      reachesTendies: true,
+      calledBy: "anyone",
+      call: async () => done("rung", true),
+    } as const;
+    expect([defineTool(ringing).reachesTendies, add.reachesTendies]).toEqual([
+      true,
+      undefined,
+    ]);
+    const why =
+      "a tool: reachesTendies must be true, on a tool that changes something, or left out";
+    expect(() => defineTool({ ...ringing, onlyReads: true })).toThrow(why);
+    expect(() =>
+      defineTool({ ...ringing, reachesTendies: "yes" as never }),
+    ).toThrow(why);
+  });
+
   test("the tool comes back deeply frozen", () => {
     expect([
       Object.isFrozen(add),

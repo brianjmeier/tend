@@ -121,6 +121,7 @@ const ran = async (): Promise<Seen> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })) as Answer;
       const id = startedBy(answer);
       if (id === null)

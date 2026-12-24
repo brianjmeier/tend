@@ -150,6 +150,7 @@ const below = async (g: Garden, parent: Tend): Promise<Tend> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const id = startedBy(started);
   if (id === null) throw new Error(whyOf(started));
@@ -1240,6 +1241,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       )!,
     );
@@ -1265,6 +1267,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       )!,
     );

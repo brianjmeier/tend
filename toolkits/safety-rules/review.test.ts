@@ -451,6 +451,7 @@ describe("the words of a check", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const child = g.tendOf(g.record().starts.at(-1)!.tendy);
     const { body } = await checking(g, child, "plate");
@@ -1259,6 +1260,7 @@ describe("an allow that rests on a press the person made", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       )!,
     );

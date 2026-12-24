@@ -454,6 +454,7 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const gardener = (started as Extract<Answer, { kind: "done" }>).done
       .started as TendyId;
@@ -789,6 +790,7 @@ describe("Safety for a Tendy here", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
     );
     const beside = (await linesOf(pair.home)).find(

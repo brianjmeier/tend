@@ -406,6 +406,7 @@ describe("the tracer: Home puts its own build on the machine it links, starts it
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })) as Answer;
     const answer = await running().waits.until(
       "a Tendy started on devbox",

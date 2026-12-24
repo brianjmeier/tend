@@ -667,6 +667,7 @@ const started = async (
     once: askKey(at.meeting.id, at.placed.verdict.section),
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const tendy = valueOf(start, "started", text);
   if (tendy.kind !== "value") return start;

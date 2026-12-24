@@ -19,6 +19,7 @@ import type { Gated, RosterEntry } from "./ports";
 import { defineRole, type Role } from "./role";
 import { defineToolkit, type Toolkit } from "./toolkit";
 import { derivedToolkit } from "./derived";
+import { CallName } from "./ids";
 
 const GARDEN = TendyId.spelled("t-garden");
 
@@ -88,6 +89,7 @@ const wearing = (wears: string): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -136,7 +138,8 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
     expect(
       roles.map(
         (wears) =>
-          held.starting(RoleId.spelled(wears), wearing("builder")).toolkits,
+          held.starting(RoleId.spelled(wears), "all", wearing("builder"))
+            .toolkits,
       ),
     ).toEqual(roles.map(page));
   });
@@ -171,7 +174,7 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
     ];
     expect(held.holds(wearing("keeper")).why).toEqual(why);
     expect(
-      held.starting(RoleId.spelled("keeper"), wearing("keeper")).why,
+      held.starting(RoleId.spelled("keeper"), "all", wearing("keeper")).why,
     ).toEqual(why);
     expect(held.holds(wearing("keeper")).toolkits).toEqual(
       why.map((one) => one.toolkit),
@@ -250,7 +253,7 @@ describe("the skills a Tendy holds", () => {
     );
     expect([
       named(held.holds(wearing("keeper"))),
-      named(held.starting(RoleId.spelled("keeper"), wearing("keeper"))),
+      named(held.starting(RoleId.spelled("keeper"), "all", wearing("keeper"))),
     ]).toEqual([
       ["planning", "lighting", "ringing"],
       ["planning", "lighting", "ringing"],
@@ -428,9 +431,9 @@ describe("a derived toolkit only Home's Tendy carries", () => {
     expect(
       [
         held.holds(home),
-        held.starting(gardener, null),
+        held.starting(gardener, "all", null),
         held.holds({ ...inner, parent: GARDEN }),
-        held.starting(gardener, home),
+        held.starting(gardener, "all", home),
       ].map((one) => [calls(one), one.toolkits]),
     ).toEqual([
       [
@@ -490,5 +493,76 @@ describe("who may carry a derived toolkit, as its declaration says", () => {
       false,
       "Settings is carried only by the head of a garden, as its declaration says, so a garden does not add it to builder",
     ]);
+  });
+});
+
+describe("a Tendy started with limited reach", () => {
+  const bell = defineToolkit({
+    id: "bell",
+    name: "bell",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      ring: {
+        says: "Rings another Tendy.",
+        input: {},
+        onlyReads: false,
+        reachesTendies: true,
+        calledBy: "anyone",
+        call: async () => done("rung", 0),
+      },
+      hush: {
+        says: "Hushes the bell.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async () => done("hushed", 0),
+      },
+    },
+    listens: [],
+    words: {},
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+  const code = codeOf(
+    [bell, kit("tally", false)],
+    [role("keeper", ["bell"]), role("ringer", [], ["bell.ring"])],
+  );
+  const held = holding(
+    () => code,
+    () => [],
+  );
+  const calls = (one: Held): readonly string[] =>
+    one.tools.map((tool) => tool.call);
+
+  test("holds none of the tools that reach other Tendies, whether its role picks or carries them, and one started with all holds them", () => {
+    expect([
+      calls(held.holds({ ...wearing("keeper"), reach: "limited" })),
+      calls(held.holds({ ...wearing("ringer"), reach: "limited" })),
+      calls(held.starting(RoleId.spelled("keeper"), "limited", null)),
+      calls(held.holds(wearing("keeper"))),
+      calls(held.starting(RoleId.spelled("ringer"), "all", null)),
+    ]).toEqual([
+      ["bell.hush"],
+      [],
+      ["bell.hush"],
+      ["bell.ring", "bell.hush"],
+      ["bell.ring"],
+    ]);
+  });
+
+  test("a tool that reaches other Tendies says so, and the others do not", () => {
+    expect([
+      held.reachesTendies(CallName.spelled("bell.ring")),
+      held.reachesTendies(CallName.spelled("bell.hush")),
+      held.reachesTendies(CallName.spelled("tally.look")),
+    ]).toEqual([true, false, false]);
   });
 });

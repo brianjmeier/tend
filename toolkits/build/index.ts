@@ -352,6 +352,7 @@ const startBuilder = async (
       once: `${key}#${kept.starts}`,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
     "started",
     text,

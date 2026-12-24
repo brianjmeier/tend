@@ -80,6 +80,7 @@ export const start = async (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     },
     as,
   );

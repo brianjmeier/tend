@@ -231,6 +231,7 @@ const tendyToken = async (daemon: Daemon): Promise<string> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   })) as Answer;
   if (startedBy(builder) === null) throw new Error(JSON.stringify(builder));
   return daemon.program.launches().at(-1)!.mcp.env[TOKEN_VARIABLE]!;

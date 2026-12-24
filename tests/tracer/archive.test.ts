@@ -173,6 +173,7 @@ const ran = async (root: string): Promise<Seen> => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     );

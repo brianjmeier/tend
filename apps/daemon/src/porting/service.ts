@@ -676,6 +676,7 @@ export const porting = (options: PortingOptions): Porting => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "limited",
       });
       if (started.kind === "refused")
         return { kind: "unstarted", why: started.refusal.why };

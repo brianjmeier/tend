@@ -318,6 +318,27 @@ describe("garden.about", () => {
     ]);
   });
 
+  test("a Tendy started with limited reach is told so in place of the roles it could start, and of nothing a Tendy it starts would do", async () => {
+    const g = planted();
+    const builder = g.wear("builder");
+    const entry = g.roster
+      .roster()
+      .entries.find((one) => one.id === tendyOf(builder))!;
+    g.roster.put({ ...entry, reach: "limited" });
+    const about = aboutOf(
+      await builder.call("garden.about", { word: "you" }),
+    ).split("\n");
+    expect([
+      about[2],
+      about.some((line) => line.startsWith("You can start")),
+      about.some((line) => line.startsWith("A Tendy you start")),
+    ]).toEqual([
+      "You were started with limited reach: you neither write to another Tendy nor start one, and hold no tool that would.",
+      false,
+      false,
+    ]);
+  });
+
   test("Home's Tendy is told the name it is kept under and that it is the Tendy of Home, apart from its role, and a Tendy it started is told it stands in Home, below Home's Tendy by that name", async () => {
     const g = planted();
     const home = g.roster
@@ -353,6 +374,7 @@ describe("garden.about", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -851,6 +873,7 @@ describe("garden.start", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     expect([
       whyOf(unnamed),

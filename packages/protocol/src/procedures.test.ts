@@ -110,6 +110,7 @@ describe("the procedures the acceptance run drives", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ),
     ).toBe(true);
@@ -164,6 +165,7 @@ describe("the procedures the acceptance run drives", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     };
     expect([
       decodeWith(start, { ...given, name: "checkout speed" }),
@@ -190,6 +192,7 @@ describe("the procedures the acceptance run drives", () => {
       works: { kind: "garden" },
       once: null,
       tells: "starter",
+      reach: "all",
     };
     const pinned = {
       kind: "commit",
@@ -227,6 +230,7 @@ describe("the procedures the acceptance run drives", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     };
     expect([
       decodes(decodeWith(start, { ...given, tells: "starter" })),

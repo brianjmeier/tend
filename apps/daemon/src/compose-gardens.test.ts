@@ -414,6 +414,7 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     );
@@ -3462,6 +3463,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const typo = await rpc(daemon, "settings.write", daemon.app, {
       tendy: home,
@@ -4606,6 +4608,7 @@ describe("the person starts, restores and forgets a Tendy on either machine, and
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
     const unchosen = await fromDevbox();
     const bare = await bareRemote(await scratch(), "remote.git");
@@ -4659,6 +4662,7 @@ describe("the person starts, restores and forgets a Tendy on either machine, and
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     };
     const unlinked = (
       await rpc(pair.far(), "tendies.start", pair.far().app, start)
@@ -4674,6 +4678,7 @@ describe("the person starts, restores and forgets a Tendy on either machine, and
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     const launches = [
@@ -5412,6 +5417,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5507,6 +5513,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5575,6 +5582,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5661,6 +5669,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5873,6 +5882,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;

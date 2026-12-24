@@ -510,6 +510,7 @@ const startReader = (
     once: JSON.stringify([stored, once]),
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
 
 const start = async (

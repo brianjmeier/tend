@@ -5,7 +5,7 @@ import {
   type TendyId,
 } from "../../protocol/src/index";
 import { refusal } from "./answers";
-import { toolsHeld, type Holding } from "./holding";
+import { limitedReachWords, toolsHeld, type Holding } from "./holding";
 import { toolkitOf, type CallName } from "./ids";
 import { expandToJsonSchema } from "./tool-schema";
 import {
@@ -95,7 +95,10 @@ export const admit = (
   const entry = getTendy(roster, claimed.who.tendy);
   if (entry === null)
     return refusedWith(notOnRoster(claimed.who.tendy, roster));
-  if (call.within !== null) return admitted(tendyCaller(entry));
+  if (call.within !== null)
+    return entry.reach === "limited" && holding.reachesTendies(call.call)
+      ? refusedWith(refusal("denied", limitedReachWords(entry.name, call.call)))
+      : admitted(tendyCaller(entry));
   return held(tendyCaller(entry), entry, call.call, holding);
 };
 

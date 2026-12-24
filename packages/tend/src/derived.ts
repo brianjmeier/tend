@@ -70,6 +70,7 @@ export const derivedAsking = <N extends ToolProcedureName, A>(
     says: tool.says,
     input: toolSchemaOf(asked),
     onlyReads: tool.onlyReads,
+    ...(tool.reachesTendies === true ? { reachesTendies: true } : {}),
     calledBy: "anyone",
     call,
   };

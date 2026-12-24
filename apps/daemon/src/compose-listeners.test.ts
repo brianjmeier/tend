@@ -1116,6 +1116,7 @@ export default defineRole({
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const started = startedBy(answer);
     if (started === null) throw new Error(JSON.stringify(answer));
@@ -7190,6 +7191,7 @@ describe("a Tendy's name, through the daemon's socket, with the real Builder rol
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })
     ).body;
     const lines = (await linesOf(daemon)).filter(isListed);
