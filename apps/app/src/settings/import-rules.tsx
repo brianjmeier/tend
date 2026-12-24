@@ -134,6 +134,10 @@ const writeWords = (own: number, rows: number): string =>
     ? `Import these ${counted(rows, "rule", "rules")}`
     : `Replace Home's ${counted(own, "rule", "rules")} with these ${rows}`;
 
+/** Said of a file with a rule that refuses unless a more exact one allows. */
+const NOT_LIFTED =
+  "An allow kept there does not lift one that refuses, and only Allow once gets past it.";
+
 const HOME_RULES_WORDS: Readonly<Record<HomeRules, string | null>> = {
   count: null,
   "only refuse":
@@ -259,7 +263,11 @@ export function ImportRules({
             rows={picked.rows.filter(allowsEvery)}
           />
           {words === null ? null : (
-            <p className="m-0 text-meta text-muted">{words}</p>
+            <p className="m-0 text-meta text-muted">
+              {tiered(picked.rows, ["deny"]) === 0
+                ? words
+                : `${words} ${NOT_LIFTED}`}
+            </p>
           )}
           <Note notice={refusal} />
           <div className="flex flex-wrap gap-2">

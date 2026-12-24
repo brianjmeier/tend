@@ -8,7 +8,10 @@ import {
 } from "react";
 
 import {
+  isRecord,
   SettingId,
+  type ItemField,
+  type Json,
   type ListedSetting,
   type Picked,
   type StartsOn,
@@ -25,6 +28,38 @@ import { allPicks, useMachineReads } from "./machine-picks";
 import type { DeclaredState } from "./use-declared";
 
 export const SAFETY_RULES = SettingId.spelled("safety-rules.rules");
+
+/** Whether Home runs on another machine than this window's computer, by what that computer lists for itself. */
+export const HomeAwayShown = createContext(false);
+
+const UNLESS_ALLOWED = "deny";
+
+/** Whether a rule refuses unless a more exact one allows. While Home runs on another machine, nothing kept on the computer the person sits at lifts such a rule of Home's. */
+export const refusesUnless = (rule: Json): boolean =>
+  isRecord(rule) && rule.tier === UNLESS_ALLOWED;
+
+/** The fields of Home's rules, with what such a rule does on this computer said of it. */
+export const awayFields = (
+  fields: readonly ItemField[],
+): readonly ItemField[] =>
+  fields.map((field) =>
+    field.path.join(".") === "tier" && field.control.kind === "select"
+      ? {
+          ...field,
+          control: {
+            ...field.control,
+            options: field.control.options.map((option) =>
+              option.value === UNLESS_ALLOWED
+                ? {
+                    ...option,
+                    words: `${option.words}. On this computer only Allow once gets past it`,
+                  }
+                : option,
+            ),
+          },
+        }
+      : field,
+  );
 
 export const addsToWords = (above: string): string =>
   `These rules add to ${above}'s and cannot loosen them.`;

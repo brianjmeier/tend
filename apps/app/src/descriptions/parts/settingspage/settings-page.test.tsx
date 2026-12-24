@@ -3063,16 +3063,21 @@ describe("Safety while Home runs on another machine", () => {
   const itemsOf = (values: readonly Json[], from: From): readonly ListItem[] =>
     values.map((value) => ({ value, from }));
 
-  const shownWith = async (here: readonly ListedSetting[]) => {
+  const shownWith = async (
+    here: readonly ListedSetting[],
+    atHome: ListedSetting = rulesRow(
+      [ls, rm],
+      AT_HOME,
+      itemsOf([ls, rm], AT_HOME),
+      null,
+    ),
+  ) => {
     const client = fakeClient({
       live: [],
       reachable: true,
       stream: [],
       script: {
-        "settings.list": () =>
-          answered([
-            rulesRow([ls, rm], AT_HOME, itemsOf([ls, rm], AT_HOME), null),
-          ]),
+        "settings.list": () => answered([atHome]),
         "settings.listHere": () => answered(here),
         "settings.changeHere": ({ id }) =>
           answered({ kind: "done", done: { changed: [id] } }),
@@ -3206,6 +3211,69 @@ describe("Safety while Home runs on another machine", () => {
       ["Home's, does not count here"],
       [],
     ]);
+  });
+
+  describe("a rule of Home's that refuses unless a more exact one allows", () => {
+    const REFUSES = "Refuse, unless a more exact rule allows";
+    const tiered = (rules: readonly Json[]): ListedSetting => {
+      const row = rulesRow(rules, AT_HOME, itemsOf(rules, AT_HOME), null);
+      return {
+        ...row,
+        setting: {
+          ...row.setting,
+          control: {
+            kind: "list",
+            titledBy: "pattern",
+            shows: [["tier"]],
+            starts: { kind: "command", tier: "allow", pattern: "" },
+            fields: RULE_FIELDS.map((field) =>
+              field.path[0] === "tier"
+                ? {
+                    ...field,
+                    control: {
+                      kind: "select",
+                      options: [
+                        { value: "allow", words: "Allow" },
+                        { value: "deny", words: REFUSES },
+                      ],
+                    },
+                  }
+                : field,
+            ),
+          },
+        },
+      };
+    };
+    const AWAY = [rulesRow([], HERE, itemsOf([ls], AT_HOME), HOME)];
+    const KEPT_WHILE_HOME_IS_HERE = [
+      rulesRow([make], HERE, itemsOf([make], HERE), null),
+    ];
+    const NOTE =
+      "What Home's rules refuse stays refused here: an allow kept here does not lift it. Allow once on the card lets a single call through.";
+    const noteOf = (): string | null =>
+      group()!.querySelector("[data-heading-note]")?.textContent ?? null;
+    const ruleWords = (): readonly string[] =>
+      within(row(RULES_ID))
+        .queryAllByText(/^(Allow|Refuse)/)
+        .map((one) => one.textContent ?? "");
+
+    test("is said to hold on this computer, where it is listed and beside what is kept here", async () => {
+      await shownWith(AWAY, tiered([ls, rm]));
+      expect([ruleWords(), noteOf()]).toEqual([
+        ["Allow", `${REFUSES}. On this computer only Allow once gets past it`],
+        NOTE,
+      ]);
+    });
+
+    test("is not spoken of where Home has none", async () => {
+      await shownWith(AWAY, tiered([ls]));
+      expect([ruleWords(), noteOf()]).toEqual([["Allow"], null]);
+    });
+
+    test("reads as it always does with Home on this computer", async () => {
+      await shownWith(KEPT_WHILE_HOME_IS_HERE, tiered([ls, rm]));
+      expect([ruleWords(), noteOf()]).toEqual([["Allow", REFUSES], null]);
+    });
   });
 
   test("with nothing listed for this computer, the group is not there", async () => {
@@ -5036,10 +5104,14 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
       { value: "local", label: "the machine you sit at" },
       { value: "devbox", label: "devbox" },
     ];
+    const NOT_LIFTED =
+      " An allow kept there does not lift one that refuses, and only Allow once gets past it.";
+    const NONE_REFUSES = { bash: { allow: ["ls*"], check: ["hg push*"] } };
     const saidIn = async (
       window: string,
       machines: readonly Machine[],
       seat: readonly ListedSetting[] | "unread",
+      file: Json = OLD,
     ) => {
       const answers = () =>
         seat === "unread"
@@ -5066,18 +5138,26 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
         () => {},
       );
       await waitFor(() => expect(row(RULES.id)).not.toBeNull());
-      await picked("old-rules.json", JSON.stringify(OLD));
+      await picked("old-rules.json", JSON.stringify(file));
       await waitFor(() => expect(writePress()).not.toBeNull());
       await act(async () => {});
-      return [ONLY_REFUSE, NOT_KNOWN].filter(
-        (words) => within(row(RULES.id)).queryByText(words) !== null,
-      );
+      return [ONLY_REFUSE, NOT_KNOWN]
+        .flatMap((words) => [words, `${words}${NOT_LIFTED}`])
+        .filter((words) => within(row(RULES.id)).queryByText(words) !== null);
     };
 
     test.each([
-      ["only refuse there", [rulesListed(HOME)], [ONLY_REFUSE]],
+      [
+        "only refuse there",
+        [rulesListed(HOME)],
+        [`${ONLY_REFUSE}${NOT_LIFTED}`],
+      ],
       ["count there as Home has them", [], []],
-      ["are not known, as it cannot be read", "unread", [NOT_KNOWN]],
+      [
+        "are not known, as it cannot be read",
+        "unread",
+        [`${NOT_KNOWN}${NOT_LIFTED}`],
+      ],
     ] as const)(
       "says so in its own window and in a linked machine's where they %s",
       async (_what, seat, said) => {
@@ -5087,6 +5167,12 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
         ]).toEqual([[...said], [...said]]);
       },
     );
+
+    test("speaks of lifting a rule only where the file holds one that refuses unless a more exact one allows", async () => {
+      expect(
+        await saidIn("local", BOTH, [rulesListed(HOME)], NONE_REFUSES),
+      ).toEqual([ONLY_REFUSE]);
+    });
 
     test("says nothing of it where no machine is linked", async () => {
       expect(await saidIn("local", LOCAL, "unread")).toEqual([]);
