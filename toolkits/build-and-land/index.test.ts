@@ -4275,6 +4275,51 @@ describe("the plan says what waits on what", () => {
     ] as never);
   });
 
+  test("a ticket that waits takes a new brief under its key until its Builder starts, which starts from the brief kept last; a ticket started keeps its brief", async () => {
+    const loop = loopGarden();
+    const { g, lead, start, look, shows } = loop;
+    const first = await start("shelf", "Build the shelf.");
+    const jars = (brief: string) =>
+      lead.call("build-and-land.start", {
+        key: "jars",
+        brief,
+        waitsOn: ["shelf"],
+      });
+    const kept = doneOf(await jars("Put the jars on the shelf."));
+    const replaced = doneOf(
+      await jars("Put the jars on the shelf, labels out."),
+    );
+    const again = doneOf(await jars("Put the jars on the shelf, labels out."));
+    const started = await lead.call("build-and-land.start", {
+      key: "shelf",
+      brief: "Build the shelf in oak.",
+      waitsOn: [],
+    });
+    await firstRound(loop, first);
+    shows(first, { state: "MERGED" });
+    await look();
+    await look();
+    expect([
+      kept,
+      replaced,
+      again,
+      refusedAs(started),
+      g
+        .record()
+        .starts.filter((one) => String(one.role) === "builder")
+        .map((one) => one.brief),
+    ]).toEqual([
+      { waits: { key: "jars", on: ["shelf"] } },
+      { replaced: { key: "jars", on: ["shelf"] } },
+      { waits: { key: "jars", on: ["shelf"] } },
+      [
+        "invalid",
+        "shelf is already built from another brief: findings go to its Builder, and new work takes a key of its own",
+      ],
+      ["Build the shelf.", "Put the jars on the shelf, labels out."],
+    ] as never);
+  });
+
   test("waits are kept before any Builder starts for them, and a longer loop or a ticket waiting on itself is refused with the path it would close", async () => {
     const loop = loopGarden();
     const { g, lead, start } = loop;
