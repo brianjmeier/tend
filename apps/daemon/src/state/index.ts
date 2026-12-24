@@ -26,7 +26,7 @@ import {
   lockPath,
 } from "./paths";
 import {
-  buildThatWrote,
+  writtenIn,
   inspected,
   land,
   readiedThrough,
@@ -584,34 +584,51 @@ const setAside = async (
 
 const LANDING = "keeping-before";
 
+type Before = { readonly build: BuildId; readonly revision: number };
+
+const beforeIn = (database: Database, writing: Writing): Before | null => {
+  const written = writtenIn(database);
+  const wrote = BuildId.parse(written?.build ?? "");
+  return writing.kind === "build" &&
+    written !== null &&
+    wrote.kind === "id" &&
+    newerBuild(writing.build, wrote.id)
+    ? { build: wrote.id, revision: written.revision }
+    : null;
+};
+
 const keptBefore = async (
   place: Place,
   dir: string,
   writing: Writing,
 ): Promise<Kept | null> => {
-  if (
-    writing.kind !== "build" ||
-    !(await isFile(place.files, databasePath(dir)))
-  )
-    return null;
+  if (!(await isFile(place.files, databasePath(dir)))) return null;
   const landing = `${dir}/${LANDING}`;
   await place.files.remove(landing);
-  const before = readOpened(place.databases, databasePath(dir), (database) => {
-    const wrote = BuildId.parse(buildThatWrote(database) ?? "");
-    if (wrote.kind !== "id" || !newerBuild(writing.build, wrote.id))
-      return null;
-    database.copyTo(databasePath(landing));
-    return wrote.id;
-  });
+  const path = databasePath(dir);
+  const before = readOpened(place.databases, path, (database) =>
+    beforeIn(database, writing),
+  );
   if (before === null) return null;
-  const slot = beforeSlotOf(dir, before);
-  if (await isFile(place.files, databasePath(slot))) {
+  const slot = beforeSlotOf(dir, before.build);
+  const kept = (await isFile(place.files, databasePath(slot)))
+    ? readOpened(place.databases, databasePath(slot), writtenIn)
+    : null;
+  if (kept !== null && kept.revision >= before.revision) return null;
+  readOpened(place.databases, path, (database) =>
+    database.copyTo(databasePath(landing)),
+  );
+  const landed = readOpened(place.databases, databasePath(landing), writtenIn);
+  if (landed?.build !== before.build || landed.revision !== before.revision) {
     await place.files.remove(landing);
-    return null;
+    throw new Error(
+      `the copy of ${path} kept for build ${before.build} does not read back as it was written, so this build does not start over it`,
+    );
   }
+  await place.files.remove(slot);
   await place.files.rename(landing, slot);
   await place.files.flushFolder(dir);
-  return { build: before, slot };
+  return { build: before.build, slot };
 };
 
 const prunedBefore = async (
@@ -763,7 +780,7 @@ const recordedBuild = async (
   if (!(await isFile(place.files, path))) return { kind: "unread" };
   const database = place.databases.open(path);
   try {
-    return { kind: "read", build: buildThatWrote(database) };
+    return { kind: "read", build: writtenIn(database)?.build ?? null };
   } catch (error) {
     if (error instanceof DatabaseError) return { kind: "unread" };
     throw error;

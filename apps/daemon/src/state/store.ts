@@ -161,11 +161,16 @@ const storedIn = (database: Database): Stored => {
   };
 };
 
-export const buildThatWrote = (database: Database): string | null => {
+export type Written = {
+  readonly revision: number;
+  readonly build: string | null;
+};
+
+export const writtenIn = (database: Database): Written | null => {
   const [document] = database.rows(
     SELECT_DOCUMENT_QUERY,
-  ) as unknown as readonly { readonly build: string | null }[];
-  return document?.build ?? null;
+  ) as unknown as readonly Written[];
+  return document ?? null;
 };
 
 export type Standing =

@@ -60,19 +60,18 @@ type Upgraded =
 const taken = async (
   writer: Writer,
   upgrades: readonly Upgrade[],
-  refuses: (upgrade: Upgrade) => boolean,
-  report: Report,
+  waiting: (upgrade: Upgrade, error: unknown) => void,
 ): Promise<Upgraded> => {
   for (const upgrade of upgrades) {
     try {
       await upgrade.step(writer);
     } catch (error) {
-      if (refuses(upgrade))
+      if (upgrade.failing === "refuses the start")
         return {
           kind: "refused",
           why: `${upgrade.unfinished}: ${thrownWords(error)}`,
         };
-      report(`${upgrade.unfinished}; Tend will retry on restart`, error);
+      waiting(upgrade, error);
     }
   }
   return { kind: "upgraded" };
@@ -87,17 +86,21 @@ export const upgradedAtStart = (
   taken(
     writer,
     upgrades.filter((one) => one.runs === runs),
-    (one) => one.failing === "refuses the start",
-    report,
+    (upgrade, error) =>
+      report(`${upgrade.unfinished}; Tend will retry on restart`, error),
   );
 
-export const upgradedCopy = (
+export type CopyUpgraded =
+  | { readonly kind: "upgraded"; readonly unfinished: readonly string[] }
+  | { readonly kind: "refused"; readonly why: string };
+
+export const upgradedCopy = async (
   writer: Writer,
   upgrades: readonly Upgrade[],
-): Promise<Upgraded> =>
-  taken(
-    writer,
-    upgrades,
-    () => true,
-    () => {},
+): Promise<CopyUpgraded> => {
+  const unfinished: string[] = [];
+  const answer = await taken(writer, upgrades, (upgrade, error) =>
+    unfinished.push(`${upgrade.unfinished} (${thrownWords(error)})`),
   );
+  return answer.kind === "refused" ? answer : { kind: "upgraded", unfinished };
+};

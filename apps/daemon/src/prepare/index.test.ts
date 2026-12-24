@@ -77,12 +77,19 @@ const prepared = (fake: FakeWorld, upgrades: readonly Upgrade[]) =>
     upgrades,
   });
 
-const upgrade = (runs: Upgrade["runs"], step: Upgrade["step"]): Upgrade => ({
+const upgrade = (
+  runs: Upgrade["runs"],
+  failing: Upgrade["failing"],
+  step: Upgrade["step"],
+): Upgrade => ({
   runs,
-  failing: "waits for the next start",
+  failing,
   unfinished: "the lists of leases could not be turned",
   step,
 });
+
+const breaking = (): Promise<void> =>
+  Promise.reject(new Error("a board is not a record"));
 
 describe("the dry run of a start", () => {
   test("kept state opens on a copy: exit 0, and the real folder is untouched", async () => {
@@ -123,14 +130,16 @@ describe("the dry run of a start", () => {
     expect([...(await bytesUnder(fake, SCRATCH)).keys()]).toEqual([]);
   });
 
-  test("an upgrade step that would fail on the copy refuses the update in its words, before the switch", async () => {
+  test("an upgrade step that would refuse the start refuses the update in its words, before the switch", async () => {
     const fake = fakeWorld(FAKE_START);
     await written(fake, 2);
     const before = await bytesUnder(fake, UNDER);
     expect(
       await prepared(fake, [
-        upgrade("as the state opens", () =>
-          Promise.reject(new Error("a board is not a record")),
+        upgrade(
+          "once the roster opens, where Home is",
+          "refuses the start",
+          breaking,
         ),
       ]),
     ).toEqual({
@@ -138,6 +147,19 @@ describe("the dry run of a start", () => {
       why: `${STATE} would not finish upgrading under build ${BUILD}: the lists of leases could not be turned: a board is not a record`,
     });
     expect(await bytesUnder(fake, UNDER)).toEqual(before);
+  });
+
+  test("an upgrade step a start would only retry lets the update go on, and says it will be left unfinished", async () => {
+    const fake = fakeWorld(FAKE_START);
+    await written(fake, 2);
+    expect(
+      await prepared(fake, [
+        upgrade("as the state opens", "waits for the next start", breaking),
+      ]),
+    ).toEqual({
+      kind: "opens",
+      said: `${STATE} opens under build ${BUILD} as it is. Build ${BUILD} will start with these upgrades unfinished, and try them again at each start: the lists of leases could not be turned (a board is not a record).`,
+    });
   });
 
   test("every upgrade step runs on the copy, Home's too, and the real folder is untouched", async () => {
@@ -153,9 +175,14 @@ describe("the dry run of a start", () => {
       };
     expect(
       await prepared(fake, [
-        upgrade("as the state opens", marking("lists")),
+        upgrade(
+          "as the state opens",
+          "waits for the next start",
+          marking("lists"),
+        ),
         upgrade(
           "once Home's writes are gated, where Home is",
+          "refuses the start",
           marking("automations"),
         ),
       ]),
