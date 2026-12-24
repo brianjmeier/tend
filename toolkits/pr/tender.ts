@@ -349,12 +349,18 @@ const matchesRepository = (repo: string | null, ref: PrRef) =>
 const isRepository = (remote: string, ref: PrRef): boolean =>
   matchesRepository(repositoryIn(remote), ref);
 
-export const branchConflict = async (
+export type BranchHeld =
+  | { readonly kind: "free" }
+  | { readonly kind: "yours" }
+  | { readonly kind: "taken"; readonly why: string };
+
+export const branchHeld = async (
   tend: Tend,
   by: string,
   repository: string,
   branch: string,
-): Promise<string | null> => {
+): Promise<BranchHeld> => {
+  let held: BranchHeld = { kind: "free" };
   for (const { tending } of await known(tend)) {
     if (
       tending.branch !== branch ||
@@ -363,9 +369,13 @@ export const branchConflict = async (
       continue;
     const owner = tenderOf(tend, tending);
     if (owner !== null && owner !== by)
-      return `${nameOf(tend, owner)} tends ${named(tending.pull)} on ${branch}. Leave the pull request before handing off its branch.`;
+      return {
+        kind: "taken",
+        why: `${nameOf(tend, owner)} tends ${named(tending.pull)} on ${branch}. Leave the pull request before handing off its branch.`,
+      };
+    if (owner === by) held = { kind: "yours" };
   }
-  return null;
+  return held;
 };
 
 const staysWords = (ref: PrRef, branch: Branch, remote: string): string =>

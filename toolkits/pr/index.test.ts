@@ -183,6 +183,7 @@ describe("the pr toolkit", () => {
       "claim",
       "release",
       "checkBranch",
+      "checkWrite",
       "take",
       "leave",
       "tended",
