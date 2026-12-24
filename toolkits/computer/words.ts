@@ -73,7 +73,13 @@ const WHY_REFUSED: { readonly [reason: string]: string } = {
 export const PASSWORD =
   "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
 export const WEB_DROPDOWN =
-  "That is a web dropdown, and nothing was done. While its app is in front, choose an option by its name with computer.set. Otherwise take over with computer.takeOver and click it, or leave it to the person.";
+  "That is a web dropdown, and nothing was done. Take over with computer.takeOver and click it, or leave it to the person. Once you have taken over and its app is in front, computer.set chooses an option by its name.";
+export const ONLY_OVER =
+  "That is done there only once you have taken over, since the person may be using that app, or it has to come to the front for it, so nothing was done. Take over with computer.takeOver and do it then, or leave it to the person.";
+export const OPEN_ALREADY =
+  "The person may be using that app, so it was not opened again. Find its windows with computer.windows and look at them, or take over with computer.takeOver to open it.";
+export const NO_KEYBOARD =
+  "That field did not take the keyboard of its page, so nothing was done. Click it with computer.click, then look again and set it.";
 export const TARGET_CHANGED =
   "What you aimed at moved, changed or went away since your look, so nothing was done. Look again, and aim by what it shows now.";
 /** Why the driver sent nothing after comparing the window with the look, or null when that is not why. */

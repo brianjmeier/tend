@@ -351,6 +351,8 @@ type Allowed =
 /** What the helper says of a window, right before something is done there. */
 type Now = {
   readonly secure: boolean;
+  /** Whether what the person types may go to that app. */
+  readonly persons: boolean;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
@@ -369,6 +371,9 @@ export const appNamed = (name: string): AppHere => ({
   left: false,
   service: false,
 });
+
+/** How the helper says whether a field has the keyboard of its page, or why it was not given it. */
+export type HelpersKeyboard = "has" | "none" | "front";
 
 export type PlayedMac = {
   readonly asked: Asked[];
@@ -397,6 +402,8 @@ export type PlayedMac = {
       readonly [key: string]: Json;
     }) => "same" | "secure" | "changed",
   ): void;
+  /** What comes of giving a field the keyboard of its page. It has it then unless a test says more. */
+  keyboardIs(says: () => HelpersKeyboard): void;
   /** That window is an Open or Save panel. */
   panelIs(window: number): void;
   /** What the helper says an app's menus are called, from the left. */
@@ -427,9 +434,16 @@ export const playMac = (
 ): PlayedMac => {
   const helper = `${folder}/tend-computer`;
   const apps = new Map<string, Partial<AppHere> | "cannot say">();
-  let now: Now = { secure: false, panel: "none", front: true, lands: true };
+  let now: Now = {
+    secure: false,
+    persons: false,
+    panel: "none",
+    front: true,
+    lands: true,
+  };
   const panels = new Set<Json>();
   let fieldNow: Parameters<PlayedMac["fieldIs"]>[0] = () => "same";
+  let keyboardIs: Parameters<PlayedMac["keyboardIs"]>[0] = () => "has";
   let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
     null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
@@ -470,7 +484,11 @@ export const playMac = (
       const app = appOf(name, told.exclude);
       return app === null
         ? "cannot say"
-        : { path: `/Applications/${name}.app`, app };
+        : {
+            path: `/Applications/${name}.app`,
+            app,
+            persons: now.persons,
+          };
     }
     if (told.action === "owners") {
       const owners = (told.windows as readonly number[]).map((one) =>
@@ -480,12 +498,18 @@ export const playMac = (
         ? "cannot say"
         : { owners: owners.filter((one) => one !== null) };
     }
+    if (told.action === "focus") {
+      const keyboard = keyboardIs();
+      const field = fieldNow(told.field as { readonly [key: string]: Json });
+      return { field, keyboard: field === "same" ? keyboard : "none" };
+    }
     const owner = ownerOf(told.window as Json, told.exclude);
     return owner === null || owner.app === null
       ? "cannot say"
       : {
           ...owner,
           secure: now.secure,
+          persons: now.persons,
           panel: now.panel,
           ...(told.points === undefined
             ? {}
@@ -692,6 +716,9 @@ export const playMac = (
     },
     fieldIs: (says) => {
       fieldNow = says;
+    },
+    keyboardIs: (says) => {
+      keyboardIs = says;
     },
     panelIs: (window) => {
       panels.add(window);

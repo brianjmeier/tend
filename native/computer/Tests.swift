@@ -352,7 +352,7 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .secure))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: true, panel: .unsure, pointer: Pointer(front: true, lands: false), field: .secure, persons: true))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
         precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? Bool == true && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "secure" && line.last == 0x0A)
@@ -434,6 +434,9 @@ enum Tests {
             Part("Country", box(20, 240, 100, 20)),
         ])
         func stands(_ name: String, _ y: CGFloat, most: Int = 100) -> FieldNow {
+            standing(name, y, most: most).is
+        }
+        func standing(_ name: String, _ y: CGFloat, most: Int = 100) -> (is: FieldNow, part: Part?) {
             fieldNow(field(name), at: CGPoint(x: 70, y: y), shown: [], from: [list], most: most, children: { $0.inside }, frame: { $0.frame }) { [field($0.name, secure: $0.name == "Key")] }
         }
         precondition(stands("Town", 50) == .same && stands("Country", 250) == .same)
@@ -441,7 +444,50 @@ enum Tests {
         precondition(stands("Harbour", 250) == .same, "it is scrolled out of sight, and another field shows at its place")
         precondition(stands("Harbour", 650) == .changed && stands("Street", 660 + 40) == .changed, "place and name count there too")
         precondition(stands("Street", 750) == .secure, "a password field counts there too")
+        precondition(standing("Town", 50).part?.name == "Town" && standing("Street", 650).part?.name == "Street" && standing("Harbour", 650).part == nil, "the field itself comes with it, and nothing else does")
         precondition(stands("Street", 650, most: 7) == .changed && stands("Street", 650, most: 8) == .same, "a window that cannot be searched whole tells nothing")
+    }
+
+    static func keyboard() throws {
+        /// A field that has the keyboard after it was asked about so many times since it was given it.
+        func takes(after readings: Int?, has: Bool = false) -> (is: Bool, given: Int) {
+            var (given, read) = (0, 0)
+            let took = takesKeyboard(has: {
+                guard given > 0 else { return has }
+                read += 1
+                return readings.map { read > $0 } ?? false
+            }, gives: { given += 1 }, waits: {})
+            return (took, given)
+        }
+        precondition(takes(after: 0) == (true, 1) && takes(after: 5) == (true, 1), "a page can take a moment")
+        precondition(takes(after: nil) == (false, 1), "one that never has it does not take it")
+        precondition(takes(after: nil, has: true) == (true, 0), "one that has it is left alone")
+        /// What comes of it, and how often anything was done to give it the keyboard.
+        func focused(_ field: FieldNow = .same, isChrome: Bool = true, isFront: Bool = false, takes: Bool = true, keeps: Bool = true, again: FieldNow = .same) -> (field: FieldNow, keyboard: Focused.Keyboard, given: Int) {
+            var (given, isAsked) = (0, false)
+            let one = Focused(field, isChrome: isChrome, isFront: { isFront }, has: { given > 0 && takes && (keeps || !isAsked) }, gives: { given += 1 }, waits: {},
+                              again: { isAsked = true; return again })
+            return (one.field, one.keyboard, given)
+        }
+        for isFront in [true, false] { precondition(focused(isFront: isFront) == (.same, .has, 1), "a page of Chrome, wherever its window is") }
+        precondition(focused(isChrome: false) == (.same, .front, 0) && focused(isChrome: false, isFront: true) == (.same, .has, 1), "an app that comes to the front for it")
+        precondition(focused(.changed) == (.changed, .none, 0) && focused(.secure) == (.secure, .none, 0), "nothing moves for another field")
+        precondition(focused(takes: false) == (.same, .none, 1))
+        precondition(focused(again: .secure) == (.secure, .has, 1) && focused(again: .changed) == (.changed, .has, 1), "a page can change a field once it has the keyboard")
+        precondition(focused(keeps: false) == (.same, .none, 1), "a page can take the keyboard on to another field")
+        // A date is typed into a part of its field, so what holds the keyboard may lie inside it.
+        let around = [3: 2, 2: 1, 1: 0]
+        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: ==, around: { around[$0] }) }
+        precondition(holds(3, 3) && holds(1, 3) && !holds(3, 1) && !holds(4, 3) && !holds(3, nil))
+        precondition(!isInside(-1, 0, same: ==, around: { $0 + 1 }), "it ends in a page that goes round")
+        // Of an app 41 and another one, 50.
+        func persons(named: pid_t, front: pid_t, top: pid_t?) -> Bool { mayBeTypedIn(41, named: named, front: front, top: top) }
+        precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
+        precondition(persons(named: 0, front: 41, top: 41) && persons(named: 0, front: -1, top: nil), "in doubt it may")
+        precondition(persons(named: 50, front: 41, top: 41) && persons(named: 50, front: 41, top: 50) && persons(named: 50, front: 50, top: 41), "while the person writes in Home's chat, the app beneath stays theirs")
+        let asked = try question(#"{"ask":3,"action":"focus","window":7,"field":{"role":"AXTextField","name":"Town","x":10,"y":20}}"#)
+        let line = try String(decoding: answerLine(asked.ask, Focused(.same, isChrome: true, isFront: { false }, has: { true }, gives: {}, waits: {}, again: { .same })), as: UTF8.self)
+        precondition(asked.action == .focus && line.contains(#""keyboard":"has""#) && line.contains(#""field":"same""#), line)
     }
 
     static func question(_ line: String) throws -> Question {
@@ -688,6 +734,7 @@ enum Tests {
         try replacedWhileRunning()
         try windows()
         asLooked()
+        try keyboard()
         let context = CGContext(data: nil, width: view.width, height: view.height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         let shot = try jpeg(context.makeImage()!)

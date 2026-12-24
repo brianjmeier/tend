@@ -17,6 +17,14 @@ type Frame = {
   readonly h: number;
 };
 
+/** What a page sets without the keyboard. */
+const WITHOUT_KEYBOARD = [
+  "AXSlider",
+  "AXPopUpButton",
+  "AXCheckBox",
+  "AXRadioButton",
+];
+
 const PAGE = /^\s*- (?:\[\d+\] )?AXWebArea\b/;
 const depthOf = (row: string): number => row.search(/\S|$/);
 
@@ -83,6 +91,8 @@ export type Seen = {
   fieldOf(aim: Aim): Looked | null;
   /** Whether that is a dropdown of a web page. */
   isWebDropdown(aim: Aim): boolean;
+  /** Whether that is a field of a web page that needs the keyboard of its page to be set. */
+  needsKeyboard(aim: Aim): boolean;
   /** Where in the window a pointer sent to that element or point goes, since the window may have moved. Empty for a row outside the window, such as one of a menu that hangs over its edge. */
   pointsAt(aim: Aim): readonly Spot[];
 };
@@ -148,6 +158,7 @@ export const seenIn = (
   const areas = new Set<Aim>();
   const fields = new Map<Aim, Looked>();
   const dropdowns = new Set<Aim>();
+  const forKeyboard = new Set<Aim>();
   const outOfSight = new Set<Aim>();
   if (Array.isArray(facts.elements))
     for (const one of facts.elements) {
@@ -167,6 +178,11 @@ export const seenIn = (
       });
       if (one.role === "AXPopUpButton" && one.in_web_content === true)
         dropdowns.add(one.element_token);
+      if (
+        one.in_web_content === true &&
+        !WITHOUT_KEYBOARD.includes(String(one.role))
+      )
+        forKeyboard.add(one.element_token);
       if (secrets.has(numberOf(one.element_token)))
         secure.set(one.element_token, frame);
       if (one.role === "AXTextArea") areas.add(one.element_token);
@@ -191,6 +207,7 @@ export const seenIn = (
     at,
     fieldOf: (aim) => fields.get(aim) ?? null,
     isWebDropdown: (aim) => dropdowns.has(aim),
+    needsKeyboard: (aim) => forKeyboard.has(aim),
     isTextArea: (aim) => areas.has(aim),
     isOutOfSight: (aim) => outOfSight.has(aim),
     inMenuBar: (aim) => typeof aim === "string" && bar.has(numberOf(aim)),

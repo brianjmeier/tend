@@ -259,10 +259,11 @@ why: the screen is locked, the app is starting or not responding, or the window
 is a popup whose rows are in another one.
 
 The overlay's chat has the keyboard while it is open. When a Tendy that has taken
-over clicks, the chat lets go of it and stays open. Once you have pressed in its box
+over clicks, or writes, presses a key or chooses from a menu in the app beneath, the
+chat lets go of it and stays open. Once you have pressed in its box
 or put anything there, it keeps the keyboard until you send or close it, however
-long you think. The click is then refused, and the Tendy hears that you are writing.
-A click is also refused while another field, a menu or a picker is open there, while
+long you think. What the Tendy wanted is then refused, and it hears that you are writing.
+That is so too while another field, a menu or a picker is open there, while
 you dictate, and for five seconds after you opened the chat, sent from it or pressed
 anything else in it. When the open chat has lost the keyboard, its box says "Press
 here to type". The shortcut that opens the chat gives it the keyboard back as well.
@@ -302,6 +303,21 @@ they differ, nothing is written, and the Tendy hears to look again. A field that
 a password is left to the person, and a text that is typed piece by piece ends there.
 A dropdown of a web page is set by the name of its option only while its app is in
 front. Otherwise the Tendy takes over and clicks it, or leaves it to the person.
+
+While an app is in front, you may be typing in it. In an app you are using, in any of its
+windows, a Tendy takes over before it writes, presses a key, clicks, chooses from a menu or
+opens the app again, and hears so. Until then it can look and scroll there. This holds for
+every click, since the driver decides only during a click whether it uses a pointer. While
+you write in Home's chat, the app beneath the chat counts as the one you are using. When
+Tend cannot tell which app is in front, all of this holds too. While macOS reports secure
+keyboard entry, nothing goes into any field.
+
+Before Tend sets the value of a field in a web page, it gives that field the keyboard of
+its page, and then holds the field against the look once more. In Chrome, and in apps
+built on it, the app stays where it is. Safari and other apps that show pages have to
+come to the front for it, so there the Tendy has to take over first, and setting a value
+then brings the window to the front. When a field does not take the keyboard, nothing is
+written, and the Tendy hears to click it first.
 
 After typing, the answer goes by what the driver could tell of the
 field. When it could not, the answer says that it is not known whether the field

@@ -301,7 +301,7 @@ enum Mac {
     /// What shows where no allowed window is.
     static let PLAIN = CGColor(gray: 0.5, alpha: 1)
 
-    static func inFront() -> pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1 }
+    nonisolated static func inFront() -> pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1 }
 
     static func glance(_ view: View, _ look: () -> Look) async throws -> Data {
         let hidden = try JSONEncoder().encode(Hidden())
@@ -443,14 +443,47 @@ enum Mac {
                                             marks: marks(app), isShown: shown.contains { $0.number == window })
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: IsSecureEventInputEnabled(), panel: panel,
                      pointer: try question.points().map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
-                     field: try question.field().map { now($0, at: frame, of: app) })
+                     field: try question.field().map { now($0, at: frame, of: app).is },
+                     persons: isPersons(pid))
+    }
+
+    nonisolated static func isPersons(_ pid: pid_t) -> Bool {
+        let top = (onScreen() ?? []).first { $0[kCGWindowLayer as String] as? Int == 0 }
+        return mayBeTypedIn(pid, named: frontApp(), front: inFront(), top: top?[kCGWindowOwnerPID as String] as? pid_t)
     }
 
     nonisolated static let MOST_PARTS = 4_000
 
-    /// How a field of the window with that frame stands to its row in the look, by what its app says is there now.
-    nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement) -> FieldNow {
-        guard let frame else { return .changed }
+    /// Gives a field the keyboard of its page while it is the one of the look. Its app stays in front or behind, as it was.
+    nonisolated static func focus(_ question: Question) throws -> Focused {
+        let window = try question.window()
+        let pid = try owner(window)
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        guard let looked = try question.field() else { throw Failure("No field was named.") }
+        guard let frame = row(window).flatMap(bounds) else { throw Failure("The window is gone.") }
+        let (field, found) = now(looked, at: frame, of: app)
+        // Without the same field nothing is given, so the app stands in for it.
+        let part = found ?? app
+        // Only the engine of Chrome, and of the apps built on it, has this attribute.
+        let isChrome = attribute(part, "ChromeAXNodeId") != nil
+        return Focused(field, isChrome: isChrome, isFront: { keyWindow(of: pid, app) == window }, has: {
+            // A page that nobody sees tells what changed in it once it is asked what lies somewhere in it.
+            var middle: AXUIElement?
+            AXUIElementCopyElementAtPosition(app, Float(frame.midX), Float(frame.midY), &middle)
+            return attribute(part, kAXFocusedAttribute) as? Bool == true || isInside(part, element(attribute(app, kAXFocusedUIElementAttribute)), same: CFEqual) { element(attribute($0, kAXParentAttribute)) }
+        }, gives: {
+            AXUIElementSetAttributeValue(part, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        }, waits: { usleep(10_000) }, again: {
+            // The page may have scrolled to it.
+            guard let at = placeOf(part) else { return .changed }
+            return now(Question.Looked(role: looked.role, name: looked.name, x: at.midX - frame.minX, y: at.midY - frame.minY), at: frame, of: app).is
+        })
+    }
+
+    /// How a field of the window with that frame stands to its row in the look, by what its app says is there now, with that field when it is the same.
+    nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement) -> (is: FieldNow, part: AXUIElement?) {
+        guard let frame else { return (.changed, nil) }
         let place = CGPoint(x: frame.minX + looked.x, y: frame.minY + looked.y)
         let wanted = FieldName(role: looked.role, name: looked.name, isSecure: false)
         func isHere(_ window: AXUIElement) -> Bool { placeOf(window).map { near($0, frame) } ?? false }
@@ -528,7 +561,8 @@ enum Mac {
         let shown = names.first ?? app.deletingPathExtension().lastPathComponent
         let maker = Maker.of(app: app)
         return Found(path: app.path, app: Identity(maker, name: shown, tend: [maker.bundle, bundle].contains(TEND_BUNDLE),
-            left: leavesOut(excluded, bundle: bundle, name: shown, apps: names + enclosingApps(app) { _ in [] }), service: false))
+            left: leavesOut(excluded, bundle: bundle, name: shown, apps: names + enclosingApps(app) { _ in [] }), service: false),
+            persons: NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.resolvingSymlinksInPath() == app && isPersons($0.processIdentifier) })
     }
 
     /// The titles of an app's menus from the left. The first is always the Apple menu, whatever it is called.
@@ -550,6 +584,7 @@ enum Mac {
         case .menus: answered = try? answerLine(question.ask, menus(of: question.pid()))
         case .owners: answered = try? answerLine(question.ask, owners(question))
         case .window: answered = try? answerLine(question.ask, ready(question))
+        case .focus: answered = try? answerLine(question.ask, focus(question))
         case .app: answered = try? answerLine(question.ask, found(question.app(), leaving: question.excluded()))
         // The bar does that itself, since it alone heard who pressed.
         case .release: answered = nil
