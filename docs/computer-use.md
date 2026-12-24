@@ -369,8 +369,9 @@ whole window. While taking over, a click goes to the app itself, so a window ove
 the point does not catch it. When the driver says that it sent nothing, because
 the app takes only the real pointer, the page has no rows or the click would open
 a dropdown of a web page, the click is sent once more with that pointer. A second
-click at the same place goes with it as well, unless Tend saw the first one change
-something. A click with it, a
+click at the same place, with the same button and as often, goes with it as well, unless
+Tend saw the first one change something. What changes by itself, as a clock does, does
+not count. A click with it, a
 scroll or either end of a drag that another window would catch is not sent. Only
 for a click with the real pointer, dropdowns of web pages among them, a small gap
 stays open: a window that comes up

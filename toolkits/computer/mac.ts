@@ -80,8 +80,8 @@ type OnBar = Use & {
   readonly isHere: boolean;
   // The windows it acts in. Nobody else acts in them while it is here.
   readonly windows: ReadonlySet<number>;
-  /** Where its last action was a click in front that was not seen to change anything, or null. */
-  readonly inVain: Place | null;
+  /** Its last action, when that was a click in front. */
+  readonly lastClick: Click | null;
   readonly bar: Bar | null;
   readonly since: number;
   readonly lastAct: number;
@@ -244,6 +244,15 @@ type Fields = { readonly [key: string]: Json };
 /** A place inside a window, as a click is aimed at it. */
 export type Place = Spot & { readonly window: number };
 
+/** A click in front, as it was made. */
+export type Click = {
+  readonly place: Place;
+  readonly button: Json;
+  readonly count: Json;
+  /** The rows that changed after it. None when no change was seen, and null when it changed more than rows. */
+  readonly rows: ReadonlySet<string> | null;
+};
+
 /** How something is sent while the Tendy has taken over. */
 export type Front = {
   /** Where in the window the person's own pointer goes, when it is used. */
@@ -292,8 +301,8 @@ export type Mac = {
   /** Why the person's Stop closes this Mac to a Tendy, or null. */
   stopped(heard: Heard): Promise<Answer | null>;
   isFront(tendy: TendyId): boolean;
-  inVain(tendy: TendyId): Place | null;
-  clickedInVain(tendy: TendyId, place: Place | null): void;
+  lastClick(tendy: TendyId): Click | null;
+  clicked(tendy: TendyId, click: Click | null): void;
   /** The titles of an app's menus from the left, the Apple menu first, or null when they cannot be read. */
   menus(window: Window): Promise<readonly string[] | null>;
   /** What each Tendy last saw in each window. */
@@ -556,7 +565,7 @@ const macOn = (tend: Tend): Mac => {
           ? [mode.window]
           : []),
       ]),
-      inVain: was?.inVain ?? null,
+      lastClick: was?.lastClick ?? null,
       bar,
       since: kept !== undefined && kept.bar === bar ? kept.since : now,
       lastAct: now,
@@ -1163,10 +1172,10 @@ const macOn = (tend: Tend): Mac => {
       return leave(tendy);
     },
     isFront: (tendy) => hereNow(tendy)?.mode.kind === "front",
-    inVain: (tendy) => hereNow(tendy)?.inVain ?? null,
-    clickedInVain: (tendy, place) => {
+    lastClick: (tendy) => hereNow(tendy)?.lastClick ?? null,
+    clicked: (tendy, click) => {
       const one = hereNow(tendy);
-      if (one !== null) onBar.set(tendy, { ...one, inVain: place });
+      if (one !== null) onBar.set(tendy, { ...one, lastClick: click });
     },
     menus: async ({ pid }) => {
       const said = await bar?.ask({ action: "menus", pid });

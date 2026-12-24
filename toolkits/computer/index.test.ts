@@ -2331,6 +2331,25 @@ describe("the person's Mac", () => {
     });
   });
 
+  test("a refusal that only names the front still says something to a Tendy that has taken over", async () => {
+    const { tend } = ready((asked) =>
+      asked.tool === "click"
+        ? {
+            ...text("Use delivery_mode foreground for this.", {
+              effect: "refused",
+              code: "other",
+            }),
+            isError: true,
+          }
+        : calmMac(asked),
+    );
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    const said = why(await tend.call("computer.click", click));
+    expect(said).toContain("Look, and judge by that what came of it");
+    expect(said).not.toMatch(/foreground|delivery_mode/);
+  });
+
   describe("a second click at the same place while taking over", () => {
     const ROWS = {
       nothing: () =>
@@ -2347,9 +2366,15 @@ describe("the person's Mac", () => {
     type Window = "with rows" | "without rows";
     /** Notes, where a click changes that in its rows, or whose window has none. */
     const open = async (changes: keyof typeof ROWS, window: Window) => {
+      let isClicked = false;
       const all = ready((asked) => {
+        if (asked.tool === "click") isClicked = true;
         if (asked.tool !== "get_window_state") return calmMac(asked);
-        if (asked.input.since !== undefined) return ROWS[changes]();
+        if (asked.input.since !== undefined) {
+          const isSince = isClicked;
+          isClicked = false;
+          return ROWS[isSince ? changes : "nothing"]();
+        }
         const seen = calmMac(asked) as {
           readonly structuredContent: { readonly [key: string]: Json };
         };
@@ -2408,6 +2433,69 @@ describe("the person's Mac", () => {
       expect(await act(all, "click", place)).not.toContain(AGAIN);
       await act(all, "click", place);
       expect(clicks(all.mac)).toEqual(["background", "background"]);
+    });
+
+    /** A window whose clock ticks before each reading, and that shows a new row after so many of its readings. */
+    const ticking = async (added: (reading: number) => boolean) => {
+      let readings = 0;
+      const all = ready((asked) => {
+        if (
+          asked.tool !== "get_window_state" ||
+          asked.input.since === undefined
+        )
+          return calmMac(asked);
+        readings += 1;
+        return text("read", {
+          snapshot_id: `s0000001${readings}`,
+          since_status: "diff",
+          tree_diff: [
+            `~ [3] AXStaticText "12:00:0${readings}"`,
+            ...(added(readings)
+              ? ['~ [2] AXStaticText "2 in the basket"']
+              : []),
+          ].join("\n"),
+        });
+      });
+      await look(all.tend);
+      await all.tend.call("computer.takeOver", { why: "sorting" });
+      return all;
+    };
+
+    test("goes with the real pointer when all that changed after the first changes by itself, as a clock does", async () => {
+      const all = await ticking(() => false);
+      await act(all, "click", place);
+      await act(all, "click", place);
+      expect(clicks(all.mac)).toEqual(["background", "foreground"]);
+    });
+
+    test("goes to the app again when the first changed something beside such a clock", async () => {
+      // The first reading is the one after the first click.
+      const all = await ticking((reading) => reading === 1);
+      await act(all, "click", place);
+      await act(all, "click", place);
+      expect(clicks(all.mac)).toEqual(["background", "background"]);
+    });
+
+    test("goes to the app when it is with the other button, or is a double click after a single one", async () => {
+      for (const [first, second] of [
+        [{}, { button: "right" }],
+        [{ button: "right" }, {}],
+        [{}, { count: 2 }],
+        [{ count: 2 }, { count: 1 }],
+      ] as const) {
+        const all = await open("nothing", "with rows");
+        await act(all, "click", { ...place, ...first });
+        await act(all, "click", { ...place, ...second });
+        expect(clicks(all.mac)).toEqual(["background", "background"]);
+        // What is not named is a single click with the left button.
+        await act(all, "click", {
+          ...place,
+          button: "left",
+          count: 1,
+          ...second,
+        });
+        expect(clicks(all.mac).at(-1)).toBe("foreground");
+      }
     });
 
     test("counts by its place, however it is named, and goes to the app anywhere else", async () => {
