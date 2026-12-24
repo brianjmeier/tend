@@ -97,13 +97,23 @@ export const nextSave = (
 
 export type Nested = {
   readonly path: string;
-  readonly kind: "clone" | "submodule";
+  readonly kind: "clone" | "submodule" | "pinned";
+  readonly gitdir: string | null;
 };
 
-const nestedOne = (nested: Nested): string =>
-  nested.kind === "clone"
-    ? `${nested.path} is a git repository of its own, which Tend cannot save: the worktree stays until that repository is moved out of it or deleted`
-    : `${nested.path} is a submodule with work no remote holds, which Tend cannot save: the worktree stays until that work is pushed, or the submodule is moved out or deleted`;
+const nestedOne = (nested: Nested): string => {
+  if (nested.kind === "clone")
+    return `${nested.path} is a git repository of its own, which Tend cannot save: the worktree stays until that repository is moved out of it or deleted`;
+  const folder =
+    nested.gitdir === null
+      ? "the submodule"
+      : `its git folder ${nested.gitdir}`;
+  if (nested.kind === "submodule")
+    return nested.gitdir === null
+      ? `${nested.path} is a submodule with work no remote holds, which Tend cannot save: the worktree stays until that work is pushed, or the submodule is moved out or deleted`
+      : `${nested.path} is a submodule with commits on a branch no remote has, which Tend cannot save: the worktree stays until they are pushed, or ${folder} is moved out or deleted`;
+  return `${nested.path} is a submodule holding commits that no branch holds, such as a tag's, a stash's or another worktree's, so no push releases them and Tend cannot save them: the worktree stays until ${folder} is moved out, or deleted once you no longer need them`;
+};
 
 export const nestedWords = (nested: readonly Nested[]): string =>
   nested.map(nestedOne).join("; ");

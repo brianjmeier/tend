@@ -59,6 +59,14 @@ const benchOf = (repo: FakeRepo): Bench => ({
     answered(repo.nest(at, "sub", "submodule"), "put").path,
   submoduleCommitted: async (at) =>
     answered(repo.nest(at, "sub", "submodule"), "put").path,
+  nestedSubmoduleTagged: async (at) =>
+    answered(repo.nest(at, "outer/inner", "pinned"), "put").path,
+  submoduleRemoved: async (at) =>
+    answered(repo.nest(at, "sub", "submodule"), "put").path,
+  submoduleElsewhere: async (at) =>
+    answered(repo.nest(at, "sub", "pinned"), "put").path,
+  cloneInSubmodule: async (at) =>
+    answered(repo.nest(at, "sub/vendor/lib", "clone"), "put").path,
   trackedClone: async (at) =>
     answered(repo.nest(at, "src", "clone"), "put").path,
   holds: async (at, path) => repo.nesting(at).includes(path),

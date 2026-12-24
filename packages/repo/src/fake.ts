@@ -348,7 +348,7 @@ export const fakeRepo = (): FakeRepo => {
     nest: (at, path, kind) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
-      tree.nested = [...tree.nested, { path, kind }];
+      tree.nested = [...tree.nested, { path, kind, gitdir: null }];
       return { kind: "put", path };
     },
     nesting: (at) => (trees.get(at)?.nested ?? []).map((one) => one.path),

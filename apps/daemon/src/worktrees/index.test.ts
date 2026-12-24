@@ -576,7 +576,9 @@ describe("worktrees", () => {
     );
     fake.touch(held.at);
     fake.nest(held.at, "vendor/lib", "clone");
-    const nested = [{ path: "vendor/lib", kind: "clone" }] as const;
+    const nested = [
+      { path: "vendor/lib", kind: "clone", gitdir: null },
+    ] as const;
 
     expect(await kept.giveUp(held, null)).toEqual({
       kind: "nested",

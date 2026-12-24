@@ -226,6 +226,19 @@ const serve = async (): Promise<Served> => {
     counter += 1;
     return counter;
   };
+  const addSubmodule = (at: string, name: string): Promise<string> =>
+    benchGit(
+      [
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "--quiet",
+        `file://${bare}`,
+        name,
+      ],
+      at,
+    );
   const bench: Bench = {
     remote: parseRemote(`file://${bare}`) as Remote,
     base: join(folder, "work"),
@@ -291,6 +304,71 @@ const serve = async (): Promise<Served> => {
       await benchGit(["add", "--", name], at);
       await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
       return name;
+    },
+    nestedSubmoduleTagged: async (at) => {
+      const [outer, inner] = [`outer-${next()}`, `inner-${next()}`];
+      await addSubmodule(at, outer);
+      await benchGit(["commit", "--quiet", "-m", `add ${outer}`], at);
+      await addSubmodule(join(at, outer), inner);
+      await benchGit(
+        ["commit", "--quiet", "-m", `add ${inner}`],
+        join(at, outer),
+      );
+      await benchGit(
+        ["push", "--quiet", "origin", `HEAD:refs/heads/${outer}`],
+        join(at, outer),
+      );
+      await benchGit(["add", "--", outer], at);
+      await benchGit(["commit", "--quiet", "-m", `point ${outer}`], at);
+      const deep = join(at, outer, inner);
+      await writeFile(join(deep, "README"), "only a tag holds this\n");
+      await benchGit(["commit", "--quiet", "-am", "tagged"], deep);
+      await benchGit(["tag", "kept"], deep);
+      await benchGit(["reset", "--quiet", "--hard", "HEAD~1"], deep);
+      return `${outer}/${inner}`;
+    },
+    submoduleRemoved: async (at) => {
+      const name = `sub-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await writeFile(join(at, name, "README"), "committed, then removed\n");
+      await benchGit(["commit", "--quiet", "-am", "inner"], join(at, name));
+      await benchGit(["add", "--", name], at);
+      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      await benchGit(["submodule", "deinit", "--quiet", "--force", name], at);
+      await benchGit(["rm", "--quiet", name], at);
+      await benchGit(["commit", "--quiet", "-m", `remove ${name}`], at);
+      return name;
+    },
+    submoduleElsewhere: async (at, elsewhere) => {
+      const name = `sub-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await benchGit(
+        ["worktree", "add", "--quiet", "--detach", elsewhere],
+        join(at, name),
+      );
+      await writeFile(join(elsewhere, "README"), "only another worktree\n");
+      await benchGit(["commit", "--quiet", "-am", "elsewhere"], elsewhere);
+      return name;
+    },
+    cloneInSubmodule: async (at) => {
+      const name = `sub-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      const exclude = await benchGit(
+        ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+        join(at, name),
+      );
+      await mkdir(dirname(exclude), { recursive: true });
+      await writeFile(exclude, "vendor/\n");
+      await mkdir(join(at, name, "vendor", "lib"), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name, "vendor", "lib"),
+      );
+      await writeFile(join(at, name, "vendor", "lib", "work"), "mine\n");
+      return `${name}/vendor/lib`;
     },
     trackedClone: async (at) => {
       const name = `src-${next()}`;
@@ -1139,6 +1217,80 @@ describe("the git repo", () => {
         ahead: 1,
       },
     });
+  });
+
+  test("runs nothing a submodule's own config or hooks name while it reads the submodule's git folder for work no remote holds", async () => {
+    const { repo, remote, bench, folder } = await ready();
+    const dir = await ensured(repo, remote);
+    const at = join(bench.base, "planted-sub");
+    answered(
+      await repo.addWorktree(dir, branch("planted-sub"), at, "kept-or-default"),
+      "added",
+    );
+    const name = await bench.submoduleCommitted(at);
+    await writeFile(join(at, name, "README"), "stashed\n");
+    await benchGit(["stash", "--quiet"], join(at, name));
+    const stashed = await benchGit(
+      ["cat-file", "commit", "refs/stash"],
+      join(at, name),
+    );
+    const signed = stashed.replace(
+      /^(committer .*)$/m,
+      "$1\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n planted\n -----END PGP SIGNATURE-----",
+    );
+    const forged = await sh(
+      ["hash-object", "-t", "commit", "-w", "--stdin"],
+      join(at, name),
+      `${signed}\n`,
+    );
+    await benchGit(
+      ["update-ref", "-m", "signed", "refs/stash", forged],
+      join(at, name),
+    );
+    const gitdir = await benchGit(
+      ["rev-parse", "--absolute-git-dir"],
+      join(at, name),
+    );
+    const program = join(folder, "planted-sub");
+    await world.files.writeProgram(
+      program,
+      encoder.encode(
+        `#!/bin/sh\ntouch ${join(folder, "marker-planted-sub")}\ncat >/dev/null 2>&1\nexit 0\n`,
+      ),
+    );
+    for (const hook of ["reference-transaction", "post-checkout"])
+      await world.files.writeProgram(
+        join(gitdir, "hooks", hook),
+        encoder.encode(
+          `#!/bin/sh\ntouch ${join(folder, `marker-hook-${hook}`)}\nexit 0\n`,
+        ),
+      );
+    const config = join(gitdir, "config");
+    await writeFile(
+      config,
+      `${await readFile(config, "utf8")}${[
+        "[core]",
+        `\tfsmonitor = ${program}`,
+        `\tpager = ${program}`,
+        `\tsshCommand = ${program}`,
+        "[log]",
+        "\tshowSignature = true",
+        "[gpg]",
+        `\tprogram = ${program}`,
+        "[diff]",
+        `\texternal = ${program}`,
+        "[alias]",
+        `\tstash = !${program}`,
+        "",
+      ].join("\n")}`,
+    );
+
+    const refused = await repo.removeWorktree(at, CHANGES, 100_000_000);
+
+    expect(refused.kind).toBe("nested");
+    expect(
+      (await readdir(folder)).filter((one) => one.startsWith("marker-")),
+    ).toEqual([]);
   });
 
   test("runs nothing a repository's or a worktree's own config names", async () => {
