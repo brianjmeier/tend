@@ -1,0 +1,264 @@
+import { describe, expect, test } from "bun:test";
+
+import type { PrFacts } from "../github/facts";
+import {
+  handFacts,
+  HEAD,
+  OLD_HEAD,
+  person,
+  reviewed,
+} from "../github/fixtures";
+import {
+  agreed,
+  decodeAgreement,
+  holdsOf,
+  leavesDraft,
+  merges,
+  NO_AGREEMENT,
+  ourReview,
+  shownAt,
+  termsId,
+  type Agreement,
+  type Judging,
+  type OurReview,
+  type Terms,
+} from "./agreement";
+import { DEFAULT_RULINGS } from "./rulings";
+
+const NOW = Date.parse("2026-01-05T10:00:00Z");
+
+const DEMO = { kind: "shown", what: "a demo" } as const;
+
+const TERMS: Terms = {
+  proof: [DEMO, { kind: "check", check: "test" }],
+  needsYou: [],
+  safe: [],
+  by: "tendy:t-1",
+  at: NOW,
+};
+
+const GREEN: Partial<PrFacts> = {
+  draft: true,
+  ci: "green",
+  passedChecks: ["test"],
+  mergeable: "MERGEABLE",
+  reviews: [],
+};
+
+const APPROVED: Partial<PrFacts> = {
+  ...GREEN,
+  draft: false,
+  reviews: [reviewed("R1", person("kim"), "APPROVED", HEAD)],
+};
+
+const shown = (agreement: Agreement, head: string): Agreement =>
+  shownAt(agreement, {
+    what: "a demo",
+    head,
+    evidence: "https://github.com/o/r/pull/1#issuecomment-1",
+    by: "tendy:t-1",
+    at: NOW,
+  });
+
+const review = (
+  kind: OurReview["kind"],
+  head: string,
+): Omit<OurReview, "terms"> => ({ kind, head, round: 1, by: "t-2" });
+
+const asked = (agreement: Agreement, head: string): Agreement =>
+  ourReview(agreement, review("asked", head));
+
+const accepted = (agreement: Agreement, head: string): Agreement =>
+  ourReview(asked(agreement, head), review("accepted", head));
+
+const NAMED = agreed(NO_AGREEMENT, TERMS);
+
+const PROVED = accepted(shown(NAMED, HEAD), HEAD);
+
+const judging = (
+  agreement: Agreement,
+  facts: Partial<PrFacts>,
+  over: Partial<Judging> = {},
+): Judging => ({
+  agreement,
+  facts: handFacts(facts),
+  rulings: DEFAULT_RULINGS,
+  now: NOW,
+  turn: [],
+  needs: [],
+  ...over,
+});
+
+const first = (one: Judging): readonly [string, string] | null => {
+  const [hold] = holdsOf(one);
+  return hold === undefined ? null : [hold.who, hold.line];
+};
+
+describe("who has a change, and what it waits for", () => {
+  test.each([
+    [
+      "in review with no proof named, its tender names it",
+      judging(asked(NO_AGREEMENT, OLD_HEAD), GREEN),
+      ["tender", "names the proof"],
+    ],
+    [
+      "a proof shown only at an older head is owed again",
+      judging(accepted(shown(NAMED, OLD_HEAD), OLD_HEAD), GREEN),
+      ["tender", "owes its proof: a demo"],
+    ],
+    [
+      "proved and asked, our Reviewer has it",
+      judging(asked(shown(NAMED, HEAD), HEAD), GREEN),
+      ["ourReviewer", "round 1"],
+    ],
+    [
+      "our Reviewer asked for changes, so its tender has it",
+      judging(
+        ourReview(asked(shown(NAMED, HEAD), HEAD), review("changes", HEAD)),
+        GREEN,
+      ),
+      ["tender", "changes asked, round 1"],
+    ],
+    [
+      "accepted while its checks run",
+      judging(PROVED, { ...GREEN, ci: "running", passedChecks: [] }),
+      ["ci", "CI running"],
+    ],
+    [
+      "accepted while its checks fail",
+      judging(PROVED, { ...GREEN, ci: "red", passedChecks: [] }),
+      ["tender", "CI failing"],
+    ],
+    [
+      "a check agreed as proof that never ran is not passed by a green CI",
+      judging(PROVED, { ...GREEN, passedChecks: ["lint"] }),
+      ["ci", "test to pass"],
+    ],
+    [
+      "accepted and green, waiting its turn",
+      judging(PROVED, GREEN, { turn: ["#41"] }),
+      ["turn", "after #41"],
+    ],
+    [
+      "ready, with no approval on GitHub",
+      judging(PROVED, { ...GREEN, draft: false }),
+      ["reviewer", "approval on GitHub"],
+    ],
+    [
+      "ready, asked of a person",
+      judging(PROVED, {
+        ...GREEN,
+        draft: false,
+        requestedReviewers: ["kim"],
+      }),
+      ["reviewer", "kim to approve"],
+    ],
+    [
+      "approved, with the person's yes open",
+      judging(PROVED, APPROVED, {
+        needs: [{ what: "adds a migration" }],
+      }),
+      ["person", "your yes: adds a migration"],
+    ],
+    [
+      "queued to merge",
+      judging(PROVED, { ...APPROVED, queuePosition: 2 }),
+      ["queue", "2nd in queue"],
+    ],
+  ] as const)("%s", (_name, one, expected) => {
+    expect(first(one)).toEqual([...expected]);
+  });
+
+  test("proved, accepted, green and approved, nothing holds it", () => {
+    expect(holdsOf(judging(PROVED, APPROVED))).toEqual([]);
+  });
+});
+
+describe("what holds the draft and what holds the merge", () => {
+  test("the person's yes holds the merge and never the draft", () => {
+    const one = judging(PROVED, APPROVED, {
+      needs: [{ what: "adds a migration" }],
+    });
+    expect([leavesDraft(one), merges(one)]).toEqual([true, false]);
+  });
+
+  test("a missing proof, our Reviewer, red checks and its turn each hold the draft", () => {
+    expect(
+      [
+        judging(asked(NAMED, HEAD), GREEN),
+        judging(asked(shown(NAMED, HEAD), HEAD), GREEN),
+        judging(PROVED, { ...GREEN, ci: "red" }),
+        judging(PROVED, GREEN, { turn: ["#41"] }),
+      ].map(leavesDraft),
+    ).toEqual([false, false, false, false]);
+  });
+
+  test("it lands without the person once its agreed proof is in", () => {
+    const one = judging(PROVED, APPROVED);
+    expect([leavesDraft(one), merges(one)]).toEqual([true, true]);
+  });
+
+  test("a change our Reviewer never took lands on GitHub's word alone", () => {
+    const one = judging(NO_AGREEMENT, APPROVED);
+    expect([leavesDraft(one), merges(one)]).toEqual([true, true]);
+  });
+});
+
+describe("an acceptance is of terms at a head", () => {
+  test("changing the terms ends it at the same head", () => {
+    const loosened = agreed(PROVED, {
+      ...TERMS,
+      proof: [{ kind: "check", check: "test" }],
+    });
+    expect(first(judging(loosened, GREEN))).toEqual(["ourReviewer", "round 1"]);
+  });
+
+  test("naming the same terms again, by another hand, keeps it", () => {
+    const again = agreed(PROVED, { ...TERMS, by: "tendy:t-9", at: NOW + 1 });
+    expect(leavesDraft(judging(again, GREEN))).toBe(true);
+  });
+
+  test("terms changed while our Reviewer read are not what it accepted", () => {
+    const changed = agreed(asked(shown(NAMED, HEAD), HEAD), {
+      ...TERMS,
+      proof: [DEMO],
+    });
+    const late = ourReview(changed, review("accepted", HEAD));
+    expect(leavesDraft(judging(late, GREEN))).toBe(false);
+  });
+
+  test("a push ends it", () => {
+    expect(leavesDraft(judging(PROVED, { ...GREEN, head: OLD_HEAD }))).toBe(
+      false,
+    );
+  });
+
+  test("one given before terms were kept stands for its own head", () => {
+    const before = accepted(NO_AGREEMENT, HEAD);
+    expect([
+      leavesDraft(judging(before, GREEN)),
+      leavesDraft(judging(before, { ...GREEN, head: OLD_HEAD })),
+    ]).toEqual([true, false]);
+  });
+});
+
+describe("what is kept reads back", () => {
+  test("an agreement survives the store", () => {
+    const kept = JSON.parse(JSON.stringify(PROVED));
+    expect(decodeAgreement("agreed:o/r:x", kept)).toEqual({
+      kind: "kept",
+      agreement: PROVED,
+    });
+  });
+
+  test("nothing kept is no agreement, and what does not read is refused", () => {
+    expect([
+      decodeAgreement("agreed:o/r:x", null),
+      decodeAgreement("agreed:o/r:x", { terms: 4 }).kind,
+    ]).toEqual([{ kind: "kept", agreement: NO_AGREEMENT }, "refused"]);
+  });
+
+  test("the terms' id leaves out who named them and when", () => {
+    expect(termsId({ ...TERMS, by: "x", at: 1 })).toBe(termsId(TERMS));
+  });
+});

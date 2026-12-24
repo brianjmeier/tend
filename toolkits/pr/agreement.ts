@@ -1,0 +1,330 @@
+import {
+  decodeWith,
+  list,
+  nullable,
+  struct,
+  text,
+  union,
+  whole,
+  words,
+  type Json,
+} from "tend";
+
+import { sameLogin, type PrFacts } from "../github/facts";
+import { botLogin, gates, type Gate, type GateName } from "./gates";
+import type { PrRef, Refused } from "./reads";
+import { together } from "./reviewers";
+import type { Rulings } from "./rulings";
+
+export type Proof =
+  | { readonly kind: "check"; readonly check: string }
+  | { readonly kind: "shown"; readonly what: string };
+
+export const NEED_WHYS = ["hazard", "undo", "choice"] as const;
+
+export type NeedWhy = (typeof NEED_WHYS)[number];
+
+export type Need = {
+  readonly why: NeedWhy;
+  readonly what: string;
+  readonly look: string;
+};
+
+export type Safe = { readonly path: string; readonly why: string };
+
+export type Terms = {
+  readonly proof: readonly Proof[];
+  readonly needsYou: readonly Need[];
+  readonly safe: readonly Safe[];
+  readonly by: string;
+  readonly at: number;
+};
+
+export type Shown = {
+  readonly what: string;
+  readonly head: string;
+  readonly evidence: string;
+  readonly by: string;
+  readonly at: number;
+};
+
+export const REVIEW_KINDS = ["asked", "accepted", "changes"] as const;
+
+/** Where our own Reviewer stands on a change, on the terms it was asked about. */
+export type OurReview = {
+  readonly kind: (typeof REVIEW_KINDS)[number];
+  readonly head: string;
+  readonly round: number;
+  readonly by: string | null;
+  readonly terms: string;
+};
+
+export type Yes = { readonly covers: string; readonly at: number };
+
+export type Agreement = {
+  readonly terms: Terms | null;
+  readonly shown: readonly Shown[];
+  readonly review: OurReview | null;
+  readonly yes: readonly Yes[];
+};
+
+export const NO_AGREEMENT: Agreement = {
+  terms: null,
+  shown: [],
+  review: null,
+  yes: [],
+};
+
+export const AGREED_PREFIX = "agreed:";
+
+export type Change = PrRef & Pick<PrFacts, "fork" | "headRef">;
+
+const repositoryKey = (owner: string, repo: string): string =>
+  `${AGREED_PREFIX}${owner.toLowerCase()}/${repo.toLowerCase()}`;
+
+export const branchKey = (
+  owner: string,
+  repo: string,
+  branch: string,
+): string => `${repositoryKey(owner, repo)}:${branch}`;
+
+// A fork's branch may share its name with one of the repository's own, so a fork's change is known by its number.
+export const agreementKey = (change: Change): string =>
+  change.fork
+    ? `${repositoryKey(change.owner, change.repo)}#${change.number}`
+    : branchKey(change.owner, change.repo, change.headRef);
+
+const proof = union<Proof>({ check: { check: text }, shown: { what: text } });
+
+const terms = struct<Terms>({
+  proof: list(proof),
+  needsYou: list(
+    struct<Need>({ why: words<NeedWhy>(NEED_WHYS), what: text, look: text }),
+  ),
+  safe: list(struct<Safe>({ path: text, why: text })),
+  by: text,
+  at: whole,
+});
+
+const agreement = struct<Agreement>({
+  terms: nullable(terms),
+  shown: list(
+    struct<Shown>({
+      what: text,
+      head: text,
+      evidence: text,
+      by: text,
+      at: whole,
+    }),
+  ),
+  review: nullable(
+    struct<OurReview>({
+      kind: words<OurReview["kind"]>(REVIEW_KINDS),
+      head: text,
+      round: whole,
+      by: nullable(text),
+      terms: text,
+    }),
+  ),
+  yes: list(struct<Yes>({ covers: text, at: whole })),
+});
+
+export type KeptAgreement =
+  { readonly kind: "kept"; readonly agreement: Agreement } | Refused;
+
+export const decodeAgreement = (
+  key: string,
+  value: Json | null,
+): KeptAgreement => {
+  if (value === null) return { kind: "kept", agreement: NO_AGREEMENT };
+  const read = decodeWith(agreement, value);
+  return read.kind === "decoded"
+    ? { kind: "kept", agreement: read.value }
+    : {
+        kind: "refused",
+        missingPull: false,
+        refusing: "invalid",
+        why: `what pr keeps under ${key} does not read as this version's agreement (${read.why}), so it is left as it is: a newer pr wrote it, or it was changed by hand`,
+      };
+};
+
+export const termsId = (named: Terms | null): string =>
+  named === null
+    ? ""
+    : JSON.stringify([named.proof, named.needsYou, named.safe]);
+
+export const agreed = (kept: Agreement, named: Terms): Agreement => ({
+  ...kept,
+  terms: named,
+});
+
+export const shownAt = (kept: Agreement, one: Shown): Agreement => ({
+  ...kept,
+  shown: [...kept.shown.filter((had) => had.what !== one.what), one],
+});
+
+const sameRound = (one: OurReview, other: Omit<OurReview, "terms">): boolean =>
+  one.head === other.head && one.round === other.round;
+
+// A verdict is on the terms its Reviewer was asked about, not on what they became while it read.
+export const ourReview = (
+  kept: Agreement,
+  now: Omit<OurReview, "terms">,
+): Agreement => ({
+  ...kept,
+  review: {
+    ...now,
+    terms:
+      now.kind !== "asked" &&
+      kept.review !== null &&
+      sameRound(kept.review, now)
+        ? kept.review.terms
+        : termsId(kept.terms),
+  },
+});
+
+export type Who =
+  | "tender"
+  | "ourReviewer"
+  | "ci"
+  | "turn"
+  | "reviewer"
+  | "person"
+  | "queue"
+  | "tend";
+
+export type Hold = {
+  readonly who: Who;
+  readonly line: string;
+  readonly holds: "draft" | "merge";
+};
+
+export type Judging = {
+  readonly agreement: Agreement;
+  readonly facts: PrFacts;
+  readonly rulings: Rulings;
+  readonly now: number;
+  readonly turn: readonly string[];
+  readonly needs: readonly { readonly what: string }[];
+};
+
+const drafts = (who: Who, line: string): Hold => ({
+  who,
+  line,
+  holds: "draft",
+});
+
+const stays = (who: Who, line: string): Hold => ({ who, line, holds: "merge" });
+
+export const unshown = (
+  kept: Agreement,
+  head: string,
+): readonly Extract<Proof, { readonly kind: "shown" }>[] =>
+  (kept.terms?.proof ?? []).filter(
+    (one): one is Extract<Proof, { readonly kind: "shown" }> =>
+      one.kind === "shown" &&
+      !kept.shown.some((had) => had.what === one.what && had.head === head),
+  );
+
+const acceptedNow = (kept: Agreement, head: string): boolean =>
+  kept.review?.kind === "accepted" &&
+  kept.review.head === head &&
+  kept.review.terms === termsId(kept.terms);
+
+const proofHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
+  if (kept.review === null || acceptedNow(kept, facts.head)) return [];
+  if (kept.terms === null) return [drafts("tender", "names the proof")];
+  return unshown(kept, facts.head).map((one) =>
+    drafts("tender", `owes its proof: ${one.what}`),
+  );
+};
+
+const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
+  const review = kept.review;
+  if (review === null || acceptedNow(kept, facts.head)) return [];
+  const current =
+    review.head === facts.head && review.terms === termsId(kept.terms);
+  return [
+    review.kind === "changes" && current
+      ? drafts("tender", `changes asked, round ${review.round}`)
+      : drafts("ourReviewer", `round ${review.round}`),
+  ];
+};
+
+const ciHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
+  if (facts.ci === "red") return [drafts("tender", "CI failing")];
+  if (facts.ci !== "green")
+    return [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
+  return (kept.terms?.proof ?? []).flatMap((one) =>
+    one.kind === "check" && !facts.passedChecks.includes(one.check)
+      ? [drafts("ci", `${one.check} to pass`)]
+      : [],
+  );
+};
+
+const people = (facts: PrFacts): string => {
+  const asked = facts.requestedReviewers.filter(
+    (login) =>
+      !botLogin(login) &&
+      !sameLogin(login, facts.author.login) &&
+      (facts.tend === null || !sameLogin(login, facts.tend)),
+  );
+  return asked.length === 0
+    ? "approval on GitHub"
+    : `${together(asked)} to approve`;
+};
+
+// What our own holds say already is left out here: the draft itself, and CI.
+const GATE_HOLDS: {
+  readonly [G in GateName]: ((facts: PrFacts, one: Gate) => Hold) | null;
+} = {
+  ready: null,
+  ciGreen: null,
+  unstacked: (facts) => drafts("turn", `after ${facts.baseRef}`),
+  readWhole: () => stays("tend", "reviews partly read"),
+  noConflict: (facts) =>
+    facts.mergeable === "CONFLICTING"
+      ? stays("tender", `conflicts with ${facts.baseRef}`)
+      : stays("tend", "checking conflicts"),
+  changesAnswered: () => stays("reviewer", "changes asked on GitHub"),
+  approved: (facts) => stays("reviewer", people(facts)),
+  notHeld: () => stays("reviewer", "held by a reviewer"),
+  notAdr: () => stays("person", "your yes: an ADR"),
+};
+
+const gateHolds = ({ facts, rulings, now }: Judging): readonly Hold[] =>
+  gates(facts, rulings, now).gates.flatMap((one) => {
+    const hold = one.passes ? null : GATE_HOLDS[one.gate];
+    return hold === null ? [] : [hold(facts, one)];
+  });
+
+const ORDINALS = ["1st", "2nd", "3rd"];
+
+const queued = (position: number): Hold =>
+  stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
+
+/** Everything a change waits for now, first the one that has it. */
+export const holdsOf = (judging: Judging): readonly Hold[] => {
+  const { agreement: kept, facts, turn, needs } = judging;
+  const all: readonly Hold[] = [
+    ...proofHolds(kept, facts),
+    ...reviewHolds(kept, facts),
+    ...ciHolds(kept, facts),
+    ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
+    ...needs.map((one) => stays("person", `your yes: ${one.what}`)),
+    ...gateHolds(judging),
+  ];
+  const held = [
+    ...all.filter((one) => one.holds === "draft"),
+    ...all.filter((one) => one.holds === "merge"),
+  ];
+  return facts.queuePosition !== null && held.length === 0
+    ? [queued(facts.queuePosition)]
+    : held;
+};
+
+export const leavesDraft = (judging: Judging): boolean =>
+  holdsOf(judging).every((one) => one.holds !== "draft");
+
+export const merges = (judging: Judging): boolean =>
+  holdsOf(judging).length === 0;
