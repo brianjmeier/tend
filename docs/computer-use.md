@@ -259,7 +259,9 @@ over clicks, the chat lets go of it and stays open. Once you have pressed in its
 or put anything there, it keeps the keyboard until you send or close it, however
 long you think. The click is then refused, and the Tendy hears that you are writing.
 A click is also refused while another field, a menu or a picker is open there, while
-you dictate, and for two seconds after you pressed anything else in it.
+you dictate, and for five seconds after you opened the chat, sent from it or pressed
+anything else in it. When the open chat has lost the keyboard, its box says "Press
+here to type".
 
 | Tool                | Does                                                                      |
 | ------------------- | ------------------------------------------------------------------------- |

@@ -663,6 +663,8 @@ export type TalkProps = {
   readonly platform: Platform;
   readonly pointing: Pointing;
   readonly sighting: Sighting | null;
+  /** Whether the chat looks open while what the person types goes to another app. */
+  readonly lostKeyboard: boolean;
 };
 
 export function Talk({
@@ -690,6 +692,7 @@ export function Talk({
   platform,
   pointing,
   sighting,
+  lostKeyboard,
 }: TalkProps) {
   const onHeld = useCallback<TalkProps["onHeld"]>(
     (change) =>
@@ -1933,6 +1936,7 @@ export function Talk({
               shared={shared}
               platform={platform}
               placeholder={placeholderOf({
+                lostKeyboard,
                 needsYou: tendy.state.kind === "waitingOnYou",
                 boxAnswers:
                   asked === "shown" ? (boxAnswer?.placeholder ?? null) : null,

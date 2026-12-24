@@ -66,7 +66,7 @@ import {
 } from "./companion";
 import { SenseMarks } from "./ear-level";
 import { stayHere } from "./here";
-import { inUseOn, useWriting } from "./in-use";
+import { inUseOn, useKeyboard } from "./in-use";
 import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
@@ -662,18 +662,22 @@ export function OverlayApp({
     () => sightingOf(client.call, allowingOf(client.call)),
     [client],
   );
-  const writing = useWriting(
+  const keyboard = useKeyboard(
+    tray,
     held.draft !== "" || held.files.length > 0,
     shown.kind === "open",
     clock.now,
   );
-  const reads = useRef(writing);
-  reads.current = writing;
+  const reads = useRef(keyboard);
+  reads.current = keyboard;
+  const sees = useRef(shown.kind);
+  sees.current = shown.kind;
   const letsGo = useCallback(async (): Promise<ChatKeyboard> => {
-    const { isWriting, untouchedMs } = reads.current;
+    const { isWriting, untouchedMs, lost } = reads.current;
     const inUse = inUseOn(document, isWriting(), untouchedMs());
-    const keyboard = await tray.letGo(inUse !== null);
-    return keyboard === "kept" ? (inUse ?? "used") : keyboard;
+    const went = await tray.letGo(inUse !== null, sees.current);
+    if (went === "let-go") lost();
+    return went === "kept" ? (inUse ?? "used") : went;
   }, [tray]);
   const senses = useCompanion(
     companion,
@@ -841,7 +845,7 @@ export function OverlayApp({
           "flex h-dvh w-dvw gap-2 overflow-hidden bg-transparent",
           laid,
         )}
-        {...writing.follows}
+        {...keyboard.follows}
         onKeyDown={putAway}
       >
         <button
@@ -912,6 +916,7 @@ export function OverlayApp({
                 onAct={onAct}
                 files={files}
                 sighting={sighting}
+                lostKeyboard={keyboard.isLost}
               />
             </LiveData>
             {notice === null ? null : (

@@ -215,12 +215,23 @@ fn a_chat_without_the_keyboard_is_put_away_without_moving_it() {
 #[test]
 fn for_a_tendy_that_takes_over_the_open_chat_lets_the_keyboard_go_unless_the_page_says_it_is_in_use() {
     let mac = Mac::with_in_front("Chrome", "a page");
-    assert_eq!((let_go_unless(true, &mac), mac.asked.get()), (Ok(KeyboardLet::Elsewhere), 0));
+    assert_eq!((let_go_unless(true, Tray::Open, Tray::Open, &mac), mac.asked.get()), (Ok(KeyboardLet::Elsewhere), 0));
     mac.chat_takes_it();
-    assert_eq!((let_go_unless(true, &mac), mac.typing_reaches()), (Ok(KeyboardLet::Kept), CHAT));
-    assert_eq!((let_go_unless(false, &mac), mac.typing_reaches()), (Ok(KeyboardLet::LetGo), "a page"));
+    assert_eq!((let_go_unless(true, Tray::Open, Tray::Open, &mac), mac.typing_reaches()), (Ok(KeyboardLet::Kept), CHAT));
+    assert_eq!((let_go_unless(false, Tray::Open, Tray::Open, &mac), mac.typing_reaches()), (Ok(KeyboardLet::LetGo), "a page"));
     let told = [KeyboardLet::Elsewhere, KeyboardLet::LetGo, KeyboardLet::Kept].map(|one| serde_json::to_value(one).expect("it is written"));
     assert_eq!(told, ["elsewhere", "let-go", "kept"]);
+}
+
+#[test]
+fn a_chat_that_has_opened_before_the_page_hears_of_it_keeps_the_keyboard() {
+    let mac = Mac::with_in_front("Chrome", "a page");
+    mac.chat_takes_it();
+    for sees in [Tray::Away, Tray::Told] {
+        assert_eq!((let_go_unless(false, sees, Tray::Open, &mac), mac.typing_reaches()), (Ok(KeyboardLet::Kept), CHAT));
+    }
+    assert_eq!((let_go_unless(false, Tray::Away, Tray::Away, &mac), mac.typing_reaches()), (Ok(KeyboardLet::LetGo), "a page"));
+    assert_eq!(serde_json::from_value::<Tray>(serde_json::json!("open")).expect("the page's word is read"), Tray::Open);
 }
 
 #[test]

@@ -55,7 +55,18 @@ export const trayIn = (
           void invoke("overlay_holds", { holds: kind }).catch(said),
         tell: (telling) => void invoke("overlay_tell", { telling }).catch(said),
         settled: () => void invoke("overlay_settled").catch(said),
-        letGo: (inUse) => invoke<KeyboardLet>("overlay_let_go", { inUse }),
+        letGo: (inUse, sees) =>
+          invoke<KeyboardLet>("overlay_let_go", { inUse, sees }),
+        keyboard: (told) => {
+          const has = (): void => told(true);
+          const lost = (): void => told(false);
+          window.addEventListener("focus", has);
+          window.addEventListener("blur", lost);
+          return () => {
+            window.removeEventListener("focus", has);
+            window.removeEventListener("blur", lost);
+          };
+        },
       }
     : null;
 
