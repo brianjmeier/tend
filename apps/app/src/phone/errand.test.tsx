@@ -125,7 +125,32 @@ const armed = async (bench: Bench): Promise<void> => {
   await act(async () => bench.clock.advance(ERRAND_ARMS_MS));
 };
 
+const inPage = (name: string): Promise<void> =>
+  new Promise((resolve) => {
+    const there = () => body().queryByRole("button", { name }) !== null;
+    if (there()) return resolve();
+    const watch = new MutationObserver(() => {
+      if (!there()) return;
+      watch.disconnect();
+      resolve();
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  });
+
 describe("what Home asks of the phone", () => {
+  test("a sheet's wait has begun by the time it is in the page, so a press once the wait is over does what it showed", async () => {
+    await running(await benched(), async (bench) => {
+      const answer = bench.asked(ALARM);
+      await inPage("Set alarm");
+      await armed(bench);
+      fireEvent.click(body().getByRole("button", { name: "Set alarm" }));
+      expect([bench.asks, await answer]).toEqual([
+        [{ kind: "errand", errand: ALARM }],
+        done("phone", "alarm"),
+      ]);
+    });
+  });
+
   test("a press or a tap away on a sheet that has just come up does nothing; a press after does what it showed, and Home hears it", async () => {
     await running(await benched(), async (bench) => {
       const answer = bench.asked(LINK);

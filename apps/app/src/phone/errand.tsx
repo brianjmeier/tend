@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { Call } from "../../../../packages/client/src/index";
 import {
@@ -196,7 +196,7 @@ export function Errands({
   const next = errands.find((one) => !ended.has(one.id));
   const nextId = next?.id ?? null;
   // A press meant for the page beneath does nothing to a sheet that has just come up, or come back in front.
-  useEffect(() => {
+  useLayoutEffect(() => {
     setArmed(null);
     if (nextId === null || !inFront) return;
     const timer = clock.setTimeout(() => setArmed(nextId), ERRAND_ARMS_MS);
