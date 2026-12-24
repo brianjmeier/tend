@@ -2394,25 +2394,28 @@ const start = async (
   ]);
   const refusal = waitRefusal(key, waitsOn, tickets, waits);
   if (refusal !== null) return refusal;
-  if (
-    tickets.has(key) ||
+  if (tickets.has(key)) return begin(tend, head, key, brief, "start");
+  const free =
     observed(head, tickets, waits, waitsOn, tend.world.clock.now()).standing
-      .kind === "free"
-  )
-    return begin(tend, head, key, brief, "start");
+      .kind === "free";
+  if (free && !waits.has(key)) return begin(tend, head, key, brief, "start");
   const fresh: Waiting = { key, brief, waitsOn, ask: "none", starting: false };
-  const seen: { was: Waiting | null } = { was: null };
+  const seen: { was: Waiting | null; now: Waiting } = { was: null, now: fresh };
   const kept = await tend.store.update(waitKeyOf(head, key), (now) => {
     const read = decodeWith(waitingCodec, now);
     seen.was = read.kind === "decoded" ? read.value : null;
-    if (seen.was === null) return fresh as unknown as Json;
-    return seen.was.starting
-      ? now
-      : ({ ...seen.was, brief, waitsOn } as unknown as Json);
+    seen.now =
+      seen.was === null
+        ? fresh
+        : seen.was.starting
+          ? seen.was
+          : { ...seen.was, brief, waitsOn };
+    return seen.now as unknown as Json;
   });
   if (kept.kind !== "written") return KEPT_NOTHING;
-  if (seen.was?.starting === true && !sameWait(seen.was, fresh))
+  if (!sameWait(seen.now, fresh))
     return refused("invalid", otherBriefWords(key));
+  if (free) return begin(tend, head, key, brief, seen.now);
   await placeFlow(tend, head);
   return done(
     seen.was === null || sameWait(seen.was, fresh) ? "waits" : "replaced",
