@@ -1839,6 +1839,59 @@ describe("a time the person gave, a snooze of the Tendy's garden, holds its ende
     ]);
   });
 
+  test("a Tendy still waiting at the wake on a child it started keeps its round, so the child goes on excusing it", async () => {
+    const reminded = started(LEAD);
+    const b = bench({
+      parts: new Map([
+        [
+          CHILD,
+          { ...reminded, round: { ...reminded.round, state: "reminded" } },
+        ],
+        [GRAND, { ...started(CHILD), starterRound: 1 }],
+      ]),
+      entries: [
+        entry(LEAD, null, null, { kind: "idle" }),
+        entry(CHILD, LEAD, null, { kind: "idle" }),
+        entry(GRAND, CHILD, null, {
+          kind: "working",
+          verb: "reading",
+          silentFor: null,
+        }),
+      ],
+    });
+    b.snoozed(CHILD, MONDAY, CHILD);
+    await b.turn(CHILD, startedBy(BY_TEND), IDLE);
+    b.advance(MONDAY - AT);
+    await b.woke(CHILD);
+    await b.stop();
+    expect([b.sent, roundOf(b.parts.get(CHILD))]).toEqual([
+      [],
+      { n: 1, state: "reminded" },
+    ]);
+  });
+
+  test("work reminded before the snooze is not stalled by the toolkit's look once the time has passed but before the wake has run; the wake reminds it afresh", async () => {
+    const b = bench({
+      parts: new Map(),
+      entries: [entry(LONE, null, null, { kind: "idle" })],
+    });
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    await b.turn(LONE, IDLE);
+    await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    b.snoozed(LONE, MONDAY, LONE);
+    await b.turn(LONE, startedBy(BY_TEND), IDLE);
+    b.advance(MONDAY - AT + 60_000);
+    const held = await b.oblige(LONE, "lid", "h1", "the lid: fix it");
+    const before = b.parts.get(LONE)?.obligations[0]?.round.state;
+    await b.woke(LONE);
+    await b.stop();
+    expect([held, before, b.sent.map((one) => one.words)]).toEqual([
+      "held",
+      "reminded",
+      [stillOwedWords("the lid: fix it"), stillOwedWords("the lid: fix it")],
+    ]);
+  });
+
   test("a Tendy inside a garden snoozed above it rests on no time of its own: it is reminded as usual", async () => {
     const b = family(null);
     b.snoozed(CHILD, MONDAY, LEAD);

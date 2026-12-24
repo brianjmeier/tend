@@ -157,6 +157,7 @@ import {
   type KeptCarry,
 } from "../../../../packages/tend/src/holding";
 import {
+  personsTimeWords,
   nameKey,
   tendiesNamed,
   type MadeBy,
@@ -180,7 +181,6 @@ import {
   homeRunsWords,
   intoBackyardWords,
   openTendies,
-  personsTimeWords,
   roleChangedWords,
   type OpenedTendies,
   type Tendies,

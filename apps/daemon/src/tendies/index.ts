@@ -159,6 +159,7 @@ import {
   type KeptStart,
 } from "../../../../packages/tend/src/starts";
 import {
+  personsTimeWords,
   restsOnPersonsTime,
   tendiesNamed,
   tendyAbove,
@@ -754,9 +755,6 @@ const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN };
 const OWED: WorkState = { kind: "working", verb: "working", silentFor: null };
 
 export const BACKGROUND_WORK = "its background work";
-
-export const personsTimeWords = (when: string): string =>
-  `the time the person gave, ${when}`;
 
 export const BACK_PERSON =
   "Only the person takes a Tendy's conversation back to an earlier message.";

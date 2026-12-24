@@ -28,6 +28,7 @@ import {
   peersOf,
   seenFrom,
   personCaller,
+  personsTimeWords,
   restsNow,
   restsOnPersonsTime,
   seenBy,
@@ -593,7 +594,7 @@ test("a caller says once what it acts as: a Tendy in its garden, a supervisor of
   });
 });
 
-test("a Tendy rests on the person's time only while its own garden is snoozed and the time is still ahead; resting then counts as resting for the lease pools, working does not", () => {
+test("a Tendy rests on the person's time only while its own garden is snoozed and the time is still ahead; resting then counts as resting for the lease pools, working or any other wait does not", () => {
   const now = Date.parse("2026-12-24T12:00:00.000Z");
   const later = "2026-12-28T09:00:00.000Z" as At;
   const fern = entry("t-aaaa1111bbbb", "quiet fern", "t-home", "builder", null);
@@ -607,7 +608,11 @@ test("a Tendy rests on the person's time only while its own garden is snoozed an
     },
   });
   const own = snoozedBy(fern.id, later);
-  const waits = { kind: "waits" as const, forStep: "Mon 9:00" };
+  const waits = {
+    kind: "waits" as const,
+    forStep: personsTimeWords("Mon 9:00"),
+  };
+  const background = { kind: "waits" as const, forStep: "its background work" };
   const working = {
     kind: "working" as const,
     verb: "reading",
@@ -626,7 +631,8 @@ test("a Tendy rests on the person's time only while its own garden is snoozed an
     restsNow(fern, now),
     restsNow({ ...own, state: waits }, now),
     restsNow({ ...own, state: working }, now),
+    restsNow({ ...own, state: background }, now),
     restsNow({ ...fern, state: waits }, now),
     restsNow({ ...snoozedBy("t-home", later), state: waits }, now),
-  ]).toEqual([true, true, false, false, false]);
+  ]).toEqual([true, true, false, false, false, false]);
 });

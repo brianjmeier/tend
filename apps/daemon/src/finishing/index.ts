@@ -17,6 +17,7 @@ import type { CallName } from "../../../../packages/tend/src/ids";
 import {
   getTendy,
   restsOnPersonsTime,
+  sleepsInOwnGarden,
   type Cause,
   type Obligated,
   type Promised,
@@ -799,14 +800,13 @@ export const finishing = ({
       was === "none" ||
       entry === null ||
       open.has(tendy) ||
-      was.sending.some((one) => one.to === tendy && one.kind === "reminder")
+      was.sending.some((one) => one.to === tendy && one.kind === "reminder") ||
+      waiting(entry, was, LIFTED, listed.entries)
     )
       return;
     const fresh = eachObligation({ ...was, round: afresh(was.round) }, (one) =>
       one.idle ? { ...one, round: afresh(one.round) } : one,
     );
-    if (waiting(entry, fresh, LIFTED, listed.entries))
-      return settle(tendy, was, fresh, [], null);
     const starter =
       fresh.starter === null ? null : getTendy(listed, fresh.starter);
     const idle = idlePath(entry, fresh, starter);
@@ -938,7 +938,7 @@ export const finishing = ({
       const entry = getTendy(roster(), tendy);
       const excused =
         entry !== null &&
-        (promisesOf(entry, was).waits.length > 0 || restsUntilWake(entry));
+        (promisesOf(entry, was).waits.length > 0 || sleepsInOwnGarden(entry));
       if (held.idle && !open.has(tendy) && !excused)
         confirmed(tendy, was, held);
       return true;
