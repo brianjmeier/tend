@@ -2189,7 +2189,10 @@ describe("the person's Mac", () => {
       [
         "it opens a dropdown of a web page",
         {
-          ...text("Not opened.", { code: "select_menu_would_raise_window" }),
+          ...text("Not opened.", {
+            code: "select_menu_would_raise_window",
+            effect: "refused",
+          }),
           isError: true,
         },
       ],
@@ -2239,6 +2242,88 @@ describe("the person's Mac", () => {
         expect(clicks(mac)).toEqual(["background"]);
       },
     );
+
+    test("is not sent again when the driver does not say that it sent nothing", async () => {
+      for (const effect of [null, "partial"]) {
+        const { tend, mac } = await takingOver(
+          {
+            ...text("Not known.", {
+              code: "background_unavailable",
+              ...(effect === null ? {} : { effect }),
+            }),
+            isError: true,
+          },
+          calmMac,
+        );
+        expect((await tend.call("computer.click", place)).kind).toBe("refused");
+        expect(clicks(mac)).toEqual(["background"]);
+      }
+    });
+
+    test("nothing more is sent when the person closes the app in between", async () => {
+      const { g, tend, mac } = await takingOver(POINTER_READER, calmMac);
+      mac.atQuestion(3, () => g.choose("overlay.allowed", []));
+      expect((await tend.call("computer.click", place)).kind).toBe("refused");
+      expect(clicks(mac)).toEqual(["background"]);
+    });
+
+    test.each([
+      ["lets go of it", "let-go", ["background", "foreground"]],
+      ["is being written in", "writing", ["background"]],
+      ["was just used", "used", ["background"]],
+    ] as const)(
+      "the real pointer waits for the overlay's chat as the first click does, when the chat %s",
+      async (_how, keyboard, sent) => {
+        const { g, tend, mac } = ready((asked) => {
+          if (asked.tool !== "click") return calmMac(asked);
+          if (asked.input.delivery_mode === "foreground") return calmMac(asked);
+          // It takes the keyboard after the first click.
+          mac.now({ front: false });
+          return POINTER_READER as ReturnType<typeof text>;
+        });
+        await look(tend);
+        await tend.call("computer.takeOver", { why: "sorting" });
+        g.chat(() => {
+          mac.now({ front: keyboard === "let-go" });
+          return keyboard;
+        });
+        const answer = await tend.call("computer.click", place);
+        expect(clicks(mac)).toEqual([...sent]);
+        if (keyboard === "writing")
+          expect(why(answer)).toContain("writing in Tend's chat");
+      },
+    );
+
+    test("a Stop while the chat is asked ends it before the real pointer is used", async () => {
+      const { g, tend, mac } = ready((asked) => {
+        if (asked.tool !== "click") return calmMac(asked);
+        mac.now({ front: false });
+        return POINTER_READER as ReturnType<typeof text>;
+      });
+      await look(tend);
+      await tend.call("computer.takeOver", { why: "sorting" });
+      g.chat(async () => {
+        await mac.press(String(own(tend)));
+        await g.settle();
+        return "let-go" as const;
+      });
+      expect(why(await tend.call("computer.click", place))).toContain("Stop");
+      expect(clicks(mac)).toEqual(["background"]);
+    });
+
+    test("what is refused there never says to take over again", async () => {
+      const refusal = notSent("target_changed", "hit_mismatch");
+      const { tend } = await takingOver(refusal, calmMac);
+      const inFront = why(await tend.call("computer.click", place));
+      expect(inFront).toContain("Something else is at that point");
+      expect(inFront).toContain("Look again");
+      expect(inFront).not.toContain("takeOver");
+
+      await tend.call("computer.giveBack", {});
+      expect(why(await tend.call("computer.click", place))).toContain(
+        "take over with computer.takeOver",
+      );
+    });
 
     test("one that changed nothing says that some apps take only the real pointer, unless it was used", async () => {
       const sent =
