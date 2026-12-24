@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TendyId } from "../../../../packages/protocol/src/index";
+import { TendyId, type Json } from "../../../../packages/protocol/src/index";
 import {
   fakeRepo,
   foldered,
@@ -29,6 +29,9 @@ const ash = TendyId.spelled("t-ash");
 const birch = TendyId.spelled("t-birch");
 const oak = TendyId.spelled("t-oak");
 const bytes = new TextEncoder().encode("built");
+
+const named = (...folders: readonly string[]): Json =>
+  folders.map((folder) => ({ folder }));
 
 type Bench = {
   readonly fake: FakeRepo;
@@ -62,8 +65,9 @@ const checkedOut = async (
   files.place(`${at}/.next/server/app.js`, bytes);
   files.place(`${at}/dist/keep.txt`, bytes);
   files.place(`${at}/.env`, bytes);
-  fake.ignore(at, ".next");
-  fake.ignore(at, ".env");
+  fake.ignore(at, ".next", "folder");
+  fake.ignore(at, "dist", "tracked");
+  fake.ignore(at, ".env", "file");
   return answer.worktree;
 };
 
@@ -78,7 +82,7 @@ const freeing = (files: MemFiles, low: number, after: number): MemFiles => {
   };
 };
 
-const rebuildable = rebuildableOf(".next, dist", 20);
+const rebuildable = rebuildableOf(named(".next", "dist"), 20);
 
 const resting = (owner: TendyId): Owned => ({
   name: owner === ash ? "Ash" : "Birch",
@@ -98,7 +102,7 @@ const clearing = (
       repo: fake,
       files,
       owned,
-      tell: async (head, words) => {
+      inform: async (head, words) => {
         told.push({ head, words });
       },
       report: (what, error) => reports.push(`${what}: ${String(error)}`),
@@ -110,7 +114,7 @@ const there = async (files: MemFiles, path: string): Promise<boolean> =>
   (await files.kind(path)).kind !== "missing";
 
 describe("clearing rebuildable folders when the disk runs low", () => {
-  test("a resting Tendy's worktree loses only the named folder git ignores, and the garden's head is mailed what was freed", async () => {
+  test("a resting Tendy's worktree loses only the named folder git ignores, and the garden's head is told what was freed", async () => {
     const made = bench();
     const tree = await checkedOut(made, ash);
     const files = freeing(made.files, 4 * GB, 7.5 * GB);
@@ -120,6 +124,7 @@ describe("clearing rebuildable folders when the disk runs low", () => {
     expect(await there(files, `${tree.at}/.next`)).toBe(false);
     expect(await there(files, `${tree.at}/dist/keep.txt`)).toBe(true);
     expect(await there(files, `${tree.at}/.env`)).toBe(true);
+    expect(await there(files, `${tree.at}/.git/tend-aside`)).toBe(false);
     expect(made.told.map((one) => one.head)).toEqual([oak]);
     expect(made.told[0]!.words).toContain("3.5 GB");
     expect(made.told[0]!.words).toContain(`Ash's worktree at ${tree.at}`);
@@ -135,6 +140,78 @@ describe("clearing rebuildable folders when the disk runs low", () => {
     await clearing(made, files, resting);
 
     expect(await there(files, `${tree.at}/.next/server/app.js`)).toBe(true);
+    expect(made.told).toEqual([]);
+  });
+
+  test("a Tendy that starts working once its folders are listed keeps them whole", async () => {
+    const made = bench();
+    const tree = await checkedOut(made, ash);
+    const files = freeing(made.files, 4 * GB, 7.5 * GB);
+    let asked = 0;
+
+    await clearing(made, files, (owner) => {
+      asked += 1;
+      return { ...resting(owner), working: asked > 1 };
+    });
+
+    expect(await there(files, `${tree.at}/.next/server/app.js`)).toBe(true);
+    expect(made.told).toEqual([]);
+  });
+
+  test("a folder is moved out of the worktree before it is deleted, so a delete that fails leaves nothing half there", async () => {
+    const made = bench();
+    const tree = await checkedOut(made, ash);
+    made.files.spare(4 * GB);
+    const files: MemFiles = {
+      ...made.files,
+      remove: async (path) => {
+        if (
+          path.endsWith("tend-aside") &&
+          (await made.files.kind(path)).kind === "folder" &&
+          (await made.files.list(path)).length > 0
+        )
+          throw new Error("the disk failed");
+        await made.files.remove(path);
+      },
+    };
+
+    await clearing(made, files, resting);
+
+    expect(await there(files, `${tree.at}/.next`)).toBe(false);
+    expect(made.reports.map((one) => one.includes("the disk failed"))).toEqual([
+      true,
+    ]);
+  });
+
+  test("a listed folder that has become a link is left where it is, and what it points to is never touched", async () => {
+    const made = bench();
+    const tree = await checkedOut(made, ash);
+    await made.files.remove(`${tree.at}/.next`);
+    made.files.place("/outside/keys/id", bytes);
+    made.files.link("/outside/keys", `${tree.at}/.next`);
+    const files = freeing(made.files, 4 * GB, 7.5 * GB);
+
+    await clearing(made, files, resting);
+
+    expect(await there(files, "/outside/keys/id")).toBe(true);
+    expect((await files.kind(`${tree.at}/.next`)).kind).toBe("symlink");
+    expect(made.told).toEqual([]);
+  });
+
+  test("a listed folder reached through a link out of the worktree is left whole", async () => {
+    const made = bench();
+    const tree = await checkedOut(made, ash);
+    made.files.place("/outside/web/.next/id", bytes);
+    made.files.link("/outside/web", `${tree.at}/apps`);
+    made.fake.ignore(tree.at, "apps/.next", "folder");
+    const files = freeing(made.files, 4 * GB, 7.5 * GB);
+
+    await clearing(made, files, (owner) => ({
+      ...resting(owner),
+      rebuildable: rebuildableOf(named("apps/.next"), 20),
+    }));
+
+    expect(await there(files, "/outside/web/.next/id")).toBe(true);
     expect(made.told).toEqual([]);
   });
 
@@ -154,12 +231,11 @@ describe("clearing rebuildable folders when the disk runs low", () => {
     const tree = await checkedOut(made, ash);
     const files = freeing(made.files, 1 * GB, 30 * GB);
 
-    for (const off of [rebuildableOf("", 20), rebuildableOf(".next", 0)]) {
+    for (const off of [rebuildableOf([], 20), rebuildableOf(named(".next"), 0)])
       await clearing(made, files, (owner) => ({
         ...resting(owner),
         rebuildable: off,
       }));
-    }
 
     expect(await there(files, `${tree.at}/.next/server/app.js`)).toBe(true);
     expect(made.told).toEqual([]);
@@ -176,12 +252,12 @@ describe("clearing rebuildable folders when the disk runs low", () => {
     expect(made.told).toEqual([]);
   });
 
-  test("a name matches the folder at any depth, a path with a slash only from the worktree's root, and what is inside a named folder goes with it", async () => {
+  test("a name matches the folder at any depth, a path with a slash only from the worktree's root, and an ignored folder inside a named one goes with it", async () => {
     const made = bench();
     const tree = await checkedOut(made, ash);
-    made.fake.ignore(tree.at, "apps/web/.turbo");
-    made.fake.ignore(tree.at, "apps/web/build/cache");
-    made.fake.ignore(tree.at, "packages/build");
+    made.fake.ignore(tree.at, "apps/web/.turbo", "folder");
+    made.fake.ignore(tree.at, "apps/web/build/cache", "folder");
+    made.fake.ignore(tree.at, "packages/build", "folder");
     made.files.place(`${tree.at}/apps/web/.turbo/log`, bytes);
     made.files.place(`${tree.at}/apps/web/build/cache/one`, bytes);
     made.files.place(`${tree.at}/apps/web/build/index.ts`, bytes);
@@ -190,7 +266,7 @@ describe("clearing rebuildable folders when the disk runs low", () => {
 
     await clearing(made, files, (owner) => ({
       ...resting(owner),
-      rebuildable: rebuildableOf(".turbo, apps/*/build", 20),
+      rebuildable: rebuildableOf(named(".turbo", "apps/*/build"), 20),
     }));
 
     expect(await there(files, `${tree.at}/apps/web/.turbo`)).toBe(false);
@@ -202,11 +278,26 @@ describe("clearing rebuildable folders when the disk runs low", () => {
 });
 
 describe("the folders a garden names", () => {
-  test("are names or paths inside the worktree, never above it, at its root, or a bare *", () => {
-    expect(foldersRefusal(".next, apps/*/.next, .turbo")).toBeNull();
-    expect(foldersRefusal("")).toBeNull();
-    for (const wrong of ["/tmp", "../out", "apps/../..", ".", "*", "apps/*"])
-      expect(foldersRefusal(wrong)).not.toBeNull();
-    expect(foldersRefusal(3)).not.toBeNull();
+  test("are folder names or paths inside the worktree whose last part names the folder", () => {
+    expect(foldersRefusal(named(".next", "apps/*/.next", ".turbo"))).toBeNull();
+    expect(foldersRefusal([])).toBeNull();
+    for (const wrong of [
+      "/tmp",
+      "../out",
+      "apps/../..",
+      ".",
+      "",
+      "*",
+      "**",
+      "***",
+      "*/**",
+      "apps/**/.next",
+      "apps/*",
+      "*.pem",
+      ".next*",
+    ])
+      expect(foldersRefusal(named(wrong))).not.toBeNull();
+    expect(foldersRefusal(".next")).not.toBeNull();
+    expect(foldersRefusal([".next"])).not.toBeNull();
   });
 });

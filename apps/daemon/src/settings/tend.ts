@@ -623,28 +623,45 @@ export const REBUILDABLE_FREE_UNDER = SettingId.spelled(
 export const REBUILDABLE_SETTINGS: readonly SettingDecl[] = [
   {
     shownOn: "page",
-    job: tendJobId("gardens"),
+    job: tendJobId("safety"),
     id: REBUILDABLE_FOLDERS,
     label:
-      "Folders in this garden's worktrees that build again on their own, such as .next or apps/*/.next, joined by commas",
-    default: "",
-    control: { kind: "text", trims: true },
+      "Folders Tend may delete from worktrees of Tendies at rest when this computer's disk runs low, as they build again on their own",
+    default: [],
+    control: {
+      kind: "list",
+      titledBy: "folder",
+      shows: [],
+      starts: { folder: "" },
+      fields: [
+        {
+          path: ["folder"],
+          label: "Folder, such as .next or apps/*/.next",
+          control: ONE_LINE,
+          when: null,
+        },
+      ],
+    },
     refuses: foldersRefusal,
     critical: {
       why: "it names folders Tend deletes from Tendies' worktrees",
       runs: "never",
+      tightens: () => false,
     },
   },
   {
     shownOn: "page",
-    job: tendJobId("gardens"),
+    job: tendJobId("safety"),
     id: REBUILDABLE_FREE_UNDER,
     label:
-      "Clear those folders from Tendies at rest when this machine has fewer free GB than this",
+      "Delete those folders when this computer has fewer free GB than this",
     default: 0,
     control: { kind: "count", least: 0, most: 100_000 },
     refuses: refusesNothing,
-    critical: null,
+    critical: {
+      why: "it decides when Tend deletes folders from Tendies' worktrees",
+      runs: "never",
+    },
   },
 ];
 

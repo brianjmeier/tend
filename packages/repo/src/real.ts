@@ -1952,11 +1952,27 @@ export const gitRepo = (
       return { kind: "landed", branch: main, commit };
     });
 
+  const holdsRepository = async (folder: string): Promise<boolean> => {
+    const left = [folder];
+    for (let at = left.pop(); at !== undefined; at = left.pop()) {
+      for (const path of await files.list(at)) {
+        if (path.endsWith("/.git")) return true;
+        if ((await files.kind(path)).kind === "folder") left.push(path);
+      }
+    }
+    return false;
+  };
+
   const ignored = async (
     at: string,
     signal: AbortSignal | null,
   ): Promise<
-    { readonly kind: "ignored"; readonly paths: readonly string[] } | RepoFault
+    | {
+        readonly kind: "ignored";
+        readonly folders: readonly string[];
+        readonly aside: string;
+      }
+    | RepoFault
   > => {
     signal?.throwIfAborted();
     const found = await find(at, "local");
@@ -1967,6 +1983,7 @@ export const gitRepo = (
       clone: found.clone,
       kept: found.kept,
     };
+    const aside = `${found.kept.gitdir}/tend-aside`;
     const ran = await git(
       where,
       [
@@ -1983,7 +2000,7 @@ export const gitRepo = (
     );
     if (!ran.ok) return refusedBy(ran.stderr);
     const listed = ran.stdout.split("\0").filter((path) => path !== "");
-    if (listed.length === 0) return { kind: "ignored", paths: [] };
+    if (listed.length === 0) return { kind: "ignored", folders: [], aside };
     const checked = await git(
       where,
       ["check-ignore", "-z", "--stdin"],
@@ -1992,13 +2009,18 @@ export const gitRepo = (
       encoder.encode(listed.join("\0")),
     );
     if (!checked.ok && checked.code !== 1) return refusedBy(checked.stderr);
-    return {
-      kind: "ignored",
-      paths: checked.stdout
-        .split("\0")
-        .filter((path) => path !== "")
-        .map((path) => (path.endsWith("/") ? path.slice(0, -1) : path)),
-    };
+    const folders: string[] = [];
+    for (const path of checked.stdout.split("\0")) {
+      const named = path.endsWith("/") ? path.slice(0, -1) : path;
+      const full = `${at}/${named}`;
+      if (
+        named !== "" &&
+        (await files.kind(full)).kind === "folder" &&
+        !(await holdsRepository(full))
+      )
+        folders.push(named);
+    }
+    return { kind: "ignored", folders, aside };
   };
 
   return {

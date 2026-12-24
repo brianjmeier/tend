@@ -31,7 +31,11 @@ export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId;
   touch(at: string): { readonly kind: "touched" } | RepoFault;
   create(at: string): { readonly kind: "created" } | RepoFault;
-  ignore(at: string, folder: string): { readonly kind: "ignoring" } | RepoFault;
+  ignore(
+    at: string,
+    path: string,
+    holds: Ignored,
+  ): { readonly kind: "ignoring" } | RepoFault;
   commit(
     at: string,
   ): { readonly kind: "committed"; readonly commit: CommitId } | RepoFault;
@@ -58,6 +62,8 @@ export type FakeRepo = Repo & {
   land(remote: Remote, branch: Branch): { readonly kind: "landed" } | RepoFault;
 };
 
+export type Ignored = "folder" | "file" | "link" | "tracked" | "repository";
+
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean };
 type Local = {
   readonly remote: Remote;
@@ -72,7 +78,7 @@ type Tree = {
   dirty: boolean;
   detached: CommitId | null;
   underway: Underway | null;
-  readonly ignored: Set<string>;
+  readonly ignored: Map<string, Ignored>;
 };
 type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean };
 type Head = {
@@ -271,10 +277,10 @@ export const fakeRepo = (): FakeRepo => {
     },
     touch: (at) => dirtied(at, "touched"),
     create: (at) => dirtied(at, "created"),
-    ignore: (at, folder) => {
+    ignore: (at, path, holds) => {
       const tree = trees.get(at);
       if (tree === undefined) return { kind: "missing", path: at };
-      tree.ignored.add(folder);
+      tree.ignored.set(path, holds);
       return { kind: "ignoring" };
     },
     commit: (at) => {
@@ -442,7 +448,7 @@ export const fakeRepo = (): FakeRepo => {
         dirty: false,
         detached: null,
         underway: null,
-        ignored: new Set(),
+        ignored: new Map(),
       });
       return { kind: "added" };
     },
@@ -701,7 +707,14 @@ export const fakeRepo = (): FakeRepo => {
       const tree = trees.get(at);
       return tree === undefined
         ? { kind: "missing", path: at }
-        : { kind: "ignored", paths: [...tree.ignored].sort() };
+        : {
+            kind: "ignored",
+            folders: [...tree.ignored]
+              .filter(([, holds]) => holds === "folder")
+              .map(([path]) => path)
+              .sort(),
+            aside: `${at}/.git/tend-aside`,
+          };
     },
     olderGit: (signal) =>
       new Promise((resolve) => {

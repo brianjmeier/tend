@@ -1,4 +1,8 @@
-import type { Json, TendyId } from "../../../../packages/protocol/src/index";
+import {
+  isRecord,
+  type Json,
+  type TendyId,
+} from "../../../../packages/protocol/src/index";
 import type { Repo } from "../../../../packages/repo/src/index";
 import { thrownWords, type Files } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
@@ -21,9 +25,12 @@ export type Owned = {
 export type Clearing = {
   readonly kept: Pick<Worktrees, "held">;
   readonly repo: Pick<Repo, "ignored">;
-  readonly files: Pick<Files, "free" | "remove">;
+  readonly files: Pick<
+    Files,
+    "free" | "remove" | "rename" | "kind" | "canonicalize" | "createDirAll"
+  >;
   readonly owned: (owner: TendyId) => Owned | null;
-  readonly tell: (head: TendyId, words: string) => Promise<void>;
+  readonly inform: (head: TendyId, words: string) => Promise<void>;
   readonly report: Report;
 };
 
@@ -40,48 +47,53 @@ type Told = {
   readonly cleared: Cleared[];
 };
 
-const foldersIn = (value: Json): readonly string[] =>
-  typeof value === "string"
-    ? value
-        .split(",")
-        .map((folder) => folder.trim())
-        .filter((folder) => folder !== "")
-    : [];
+const STARS = /^\*+$/;
+
+const folderOf = (item: Json): string | null =>
+  isRecord(item) && typeof item.folder === "string" ? item.folder.trim() : null;
 
 const folderRefusal = (folder: string): string | null => {
   const parts = folder.split("/");
   if (folder.startsWith("/"))
     return `${folder} starts at the root of the machine: name a folder inside the worktree, such as .next`;
   if (parts.some((part) => part === "" || part === "." || part === ".."))
-    return `${folder} is not a path inside the worktree: name a folder inside it, such as .next or apps/*/.next`;
-  if (parts.at(-1) === "*")
-    return `${folder} names no folder, only *: end it with the folder's name, such as apps/*/.next`;
+    return `${JSON.stringify(folder)} is not a path inside the worktree: name a folder inside it, such as .next or apps/*/.next`;
+  if (parts.some((part) => STARS.test(part) && part !== "*"))
+    return `${folder} has a part of stars alone, which would match every path: use one * for one folder, such as apps/*/.next`;
+  if (parts.at(-1)!.includes("*"))
+    return `${folder} does not end in a folder's name: end it with the name itself, such as apps/*/.next`;
   return null;
 };
 
 export const foldersRefusal = (value: Json): string | null => {
-  if (typeof value !== "string")
-    return "the folders are text, joined by commas, such as .next, apps/*/.next";
-  return (
-    foldersIn(value)
-      .map(folderRefusal)
-      .find((why) => why !== null) ?? null
-  );
+  if (!Array.isArray(value))
+    return 'the folders are a list of items, each { "folder": ".next" }';
+  for (const item of value) {
+    const folder = folderOf(item);
+    if (folder === null)
+      return `${JSON.stringify(item)} is not an item: each is { "folder": ".next" }`;
+    const why = folderRefusal(folder);
+    if (why !== null) return why;
+  }
+  return null;
 };
 
 export const rebuildableOf = (
   folders: Json,
   freeUnderGb: Json,
 ): Rebuildable | null => {
-  const named = foldersIn(folders);
   if (
-    named.length === 0 ||
+    !Array.isArray(folders) ||
+    folders.length === 0 ||
     foldersRefusal(folders) !== null ||
     typeof freeUnderGb !== "number" ||
     freeUnderGb <= 0
   )
     return null;
-  return { folders: named, freeUnder: freeUnderGb * GB };
+  return {
+    folders: folders.flatMap((item) => folderOf(item) ?? []),
+    freeUnder: freeUnderGb * GB,
+  };
 };
 
 const partMatches = (pattern: string, part: string): boolean =>
@@ -119,11 +131,11 @@ const toldWords = ({ freeUnder, free, cleared }: Told): string => {
         `${one.name}'s worktree at ${one.at}: ${one.paths.join(", ")}, ${gbWords(one.freed)}`,
     )
     .join("; ");
-  return `This machine's disk had ${gbWords(free)} free, under the ${gbWords(freeUnder)} your garden keeps free, so Tend cleared the rebuildable folders your garden names from worktrees of Tendies at rest and freed ${gbWords(freed)}. ${each}. They are built again the next time a Tendy builds there.`;
+  return `This machine's disk had ${gbWords(free)} free, under the ${gbWords(freeUnder)} your garden keeps free, so Tend cleared the rebuildable folders named for it from worktrees of Tendies at rest and freed ${gbWords(freed)}. ${each}. They are built again the next time a Tendy builds there.`;
 };
 
 const clearing = async (
-  { kept, repo, files, owned, tell, report }: Clearing,
+  { kept, repo, files, owned, inform, report }: Clearing,
   signal: AbortSignal | null,
 ): Promise<void> => {
   const all = await kept.held();
@@ -132,6 +144,13 @@ const clearing = async (
     return;
   }
   const told = new Map<TendyId, Told>();
+  const resting = (owner: TendyId): boolean => owned(owner)?.working === false;
+  const tell = async (): Promise<void> => {
+    for (const [head, words] of told)
+      await inform(head, toldWords(words)).catch((error: unknown) =>
+        report(`telling ${head} what was cleared`, error),
+      );
+  };
   for (const { owner, worktree } of all.held) {
     if (signal?.aborted) break;
     const first = owned(owner);
@@ -147,12 +166,31 @@ const clearing = async (
       );
       continue;
     }
-    const paths = listed.paths.filter((path) =>
-      named(rebuildable.folders, path),
-    );
-    if (paths.length === 0 || owned(owner)?.working !== false) continue;
-    for (const path of paths) await files.remove(`${worktree.at}/${path}`);
-    const after = await files.free(worktree.at);
+    const root = await files.canonicalize(worktree.at);
+    const paths: string[] = [];
+    await files.remove(listed.aside);
+    await files.createDirAll(listed.aside);
+    for (const path of listed.folders) {
+      const full = `${worktree.at}/${path}`;
+      if (
+        !named(rebuildable.folders, path) ||
+        (await files.kind(full)).kind !== "folder" ||
+        (await files.canonicalize(full)) !== `${root}/${path}` ||
+        !resting(owner)
+      )
+        continue;
+      await files.rename(full, `${listed.aside}/${paths.length}`);
+      paths.push(path);
+    }
+    if (paths.length === 0) {
+      await files.remove(listed.aside);
+      continue;
+    }
+    await files
+      .remove(listed.aside)
+      .catch((error: unknown) =>
+        report(`deleting what was cleared from ${worktree.at}`, error),
+      );
     const head = told.get(first.head) ?? {
       freeUnder: rebuildable.freeUnder,
       free,
@@ -162,14 +200,11 @@ const clearing = async (
       at: worktree.at,
       name: first.name,
       paths,
-      freed: Math.max(0, after - free),
+      freed: Math.max(0, (await files.free(worktree.at)) - free),
     });
     told.set(first.head, head);
   }
-  for (const [head, words] of told)
-    await tell(head, toldWords(words)).catch((error: unknown) =>
-      report(`telling ${head} what was cleared`, error),
-    );
+  await tell();
 };
 
 export const clearWhenLow = (

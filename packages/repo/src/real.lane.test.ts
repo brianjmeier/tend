@@ -112,6 +112,24 @@ const sh = async (
 const benchGit = (args: readonly string[], cwd: string): Promise<string> =>
   sh(args, cwd, "");
 
+const madeIn = async (
+  at: string,
+  dir: string,
+  name: string,
+): Promise<string> => {
+  await mkdir(join(at, dir), { recursive: true });
+  return join(at, dir, name);
+};
+
+const excluded = async (at: string, line: string): Promise<void> => {
+  const exclude = await benchGit(
+    ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+    at,
+  );
+  await mkdir(dirname(exclude), { recursive: true });
+  await appendFile(exclude, `${line}\n`);
+};
+
 const committed = (said: string): CommitId => {
   const id = /^\[[^\]]* ([0-9a-f]{40,64})\]/.exec(said)?.[1];
   if (id === undefined) throw new Error(`git commit said no commit: ${said}`);
@@ -213,14 +231,36 @@ const serve = async (): Promise<Served> => {
       await writeFile(join(at, `new-${next()}`), "new\n");
     },
     ignore: async (at, folder) => {
-      await mkdir(join(at, folder), { recursive: true });
-      await writeFile(join(at, folder, "built"), "built\n");
-      const exclude = await benchGit(
-        ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
-        at,
-      );
-      await mkdir(dirname(exclude), { recursive: true });
-      await appendFile(exclude, `/${folder}/\n`);
+      await writeFile(await madeIn(at, folder, "built"), "built\n");
+      await excluded(at, `/${folder}/`);
+    },
+    ignoreFile: async (at, name) => {
+      await writeFile(await madeIn(at, ".", name), "secret\n");
+      await excluded(at, `/${name}`);
+    },
+    nest: async (at, folder) => {
+      const inner = dirname(await madeIn(at, `${folder}/inner`, "work"));
+      await benchGit(["init", "--quiet"], inner);
+      await writeFile(join(inner, "work"), "not committed\n");
+      await excluded(at, `/${folder}/`);
+    },
+    track: async (at, folder) => {
+      await writeFile(await madeIn(at, folder, "keep"), "kept\n");
+      await writeFile(await madeIn(at, folder, "built"), "built\n");
+      await excluded(at, `/${folder}/`);
+      await benchGit(["add", "--force", `${folder}/keep`], at);
+      await benchGit(["commit", "--quiet", "-m", `track ${folder}`], at);
+    },
+    link: async (at, name) => {
+      const outside = await mkdtemp(join(folder, "outside-"));
+      await mkdir(join(outside, ".git"));
+      await mkdir(dirname(join(at, name)), { recursive: true });
+      await symlink(outside, join(at, name));
+      await excluded(at, `/${name}`);
+    },
+    fill: async (path) => {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "half\n");
     },
     commit: async (at) => {
       await benchGit(["add", "-A"], at);

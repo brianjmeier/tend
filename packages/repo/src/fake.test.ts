@@ -40,8 +40,21 @@ const benchOf = (repo: FakeRepo): Bench => ({
     answered(repo.create(at), "created");
   },
   ignore: async (at, folder) => {
-    answered(repo.ignore(at, folder), "ignoring");
+    answered(repo.ignore(at, folder, "folder"), "ignoring");
   },
+  ignoreFile: async (at, name) => {
+    answered(repo.ignore(at, name, "file"), "ignoring");
+  },
+  nest: async (at, folder) => {
+    answered(repo.ignore(at, folder, "repository"), "ignoring");
+  },
+  track: async (at, folder) => {
+    answered(repo.ignore(at, folder, "tracked"), "ignoring");
+  },
+  link: async (at, name) => {
+    answered(repo.ignore(at, name, "link"), "ignoring");
+  },
+  fill: async () => {},
   commit: async (at) => {
     const made = repo.commit(at);
     if (made.kind !== "committed")
