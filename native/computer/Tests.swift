@@ -359,10 +359,12 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false), row: false, field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false, home: true), row: false, field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && said?["row"] as? Bool == false && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && said?["row"] as? Bool == false && line.last == 0x0A)
+        let pointer: [String: Bool]? = said?["pointer"] as? [String: Bool]
+        precondition(pointer == ["front": true, "lands": false, "home": true])
         let moved = said?["cursor"] as? [String: Any]
         precondition(moved?["is"] as? String == "moved" && moved?["role"] as? String == "AXTextField" && moved?["name"] as? String == "Digit 2" && moved?["isPassword"] as? Bool == true)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
@@ -689,17 +691,27 @@ enum Tests {
             (9, CGRect(x: 0, y: 0, width: 400, height: 20)), (8, CGRect(x: 300, y: 0, width: 100, height: 100)),
             (2, CGRect(x: 150, y: 0, width: 100, height: 100)), (1, CGRect(x: 100, y: 0, width: 300, height: 100)),
         ]
-        func reaches(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> Bool {
-            lands(inside, in: 1, at: frame, ours: [9]) { point, below in
+        func caught(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> UInt32? {
+            catcher(of: inside, in: 1, at: frame, ours: [9]) { (point: CGPoint, below: UInt32) -> UInt32 in
                 let from = below == 0 ? 0 : order.firstIndex { $0.window == below }! + 1
                 return order[from...].first { $0.at.contains(point) }?.window ?? 0
             }
         }
+        func reaches(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> Bool { caught(inside, frame) == nil }
         let (free, covered, noted) = (CGPoint(x: 10, y: 50), CGPoint(x: 60, y: 50), CGPoint(x: 210, y: 50))
         precondition(reaches([free]) && !reaches([covered]) && !reaches([free, covered]), "both ends of a drag count")
         precondition(!reaches([noted]), "a window of any layer counts when it takes the pointer")
         precondition(reaches([CGPoint(x: 10, y: 10)]), "the bar's own window lets it through")
         precondition(!reaches([free], CGRect(x: 160, y: 0, width: 300, height: 100)) && !reaches([free], nil), "a point goes with its window")
+        let named: [UInt32?] = [caught([free, noted]), caught([covered]), caught([free], nil)]
+        precondition(named == [8, 2, 0], "it is named, or 0 when nobody can tell")
+        let tends = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
+        func pane(_ number: UInt32, _ layer: Int, _ program: String) -> Pane { Pane(number: number, pid: 5, layer: layer, bounds: nil, program: program) }
+        let program: String = tends.path + "/tend-window"
+        let floating: [Pane] = [pane(8, 3, program), pane(2, 0, program), pane(6, 101, program), pane(7, 3, "/Applications/Notes.app/Contents/MacOS/Notes")]
+        let asked: [UInt32] = [8, 2, 6, 7, 0]
+        let homes: [Bool] = asked.map { (one: UInt32) -> Bool in isHomes(one, among: floating, beside: tends) }
+        precondition(homes == [true, false, false, false, false], "only Tend's window that floats is Home's, not Tend's own, a menu of it or another app's note")
         let sent = try question(#"{"ask":4,"action":"window","window":7,"exclude":["Diary"],"raise":true}"#)
         let (window, raises, excluded) = (try sent.window(), try sent.raise(), try sent.excluded())
         precondition(window == 7 && raises && excluded == ["Diary"])

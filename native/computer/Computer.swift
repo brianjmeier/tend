@@ -142,17 +142,23 @@ func drawings(_ panes: [Pane]) -> Set<UInt32> {
     Set(panes.filter { ["tend-computer", "cua-driver"].contains(URL(fileURLWithPath: $0.program).lastPathComponent) }.map(\.number))
 }
 
-/// Whether a pointer at each of these points inside a window reaches it, where the window is now.
+/// The window that catches a pointer at one of these points inside a window, where that is now, or nil when it reaches the window at each. It is 0 when nobody can tell.
 /// `taking` is what macOS says takes the pointer there, below the window it is given, or from the top for 0. Windows of `ours` let a program's pointer through.
-func lands(_ points: [CGPoint], in window: UInt32, at frame: CGRect?, ours: Set<UInt32>, taking: (CGPoint, UInt32) -> UInt32) -> Bool {
-    guard let frame else { return false }
-    return points.allSatisfy { inside in
+func catcher(of points: [CGPoint], in window: UInt32, at frame: CGRect?, ours: Set<UInt32>, taking: (CGPoint, UInt32) -> UInt32) -> UInt32? {
+    guard let frame else { return 0 }
+    for inside in points {
         let point = CGPoint(x: frame.minX + inside.x, y: frame.minY + inside.y)
         var takes = taking(point, 0)
         var passed = ours
         while passed.remove(takes) != nil { takes = taking(point, takes) }
-        return takes == window
+        if takes != window { return takes }
     }
+    return nil
+}
+
+/// Whether a window is that of Home's Tendy, with its line or its chat. It is the one of Tend's that floats over every app.
+func isHomes(_ window: UInt32, among panes: [Pane], beside folder: URL?) -> Bool {
+    panes.contains { $0.number == window && $0.layer == Int(CGWindowLevelForKey(.floatingWindow)) && isTends(program: URL(fileURLWithPath: $0.program), beside: folder) }
 }
 
 /// Whether a panel macOS draws from another program may have the keys meant for a window.
@@ -656,6 +662,8 @@ struct Pointer: Encodable {
     let front: Bool
     /// Whether a pointer at every point asked about reaches the window.
     let lands: Bool
+    /// Whether Home's Tendy, with its line or its chat, is what would catch it.
+    let home: Bool
 }
 
 /// An app that is to be opened.

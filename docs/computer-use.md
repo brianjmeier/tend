@@ -420,7 +420,9 @@ a dropdown of a web page, the click is sent once more with that pointer. A secon
 click at the same place, with the same button and as often, goes with it as well, unless
 Tend saw the first one change something. What changes by itself, as a clock does, does
 not count. A click with it, a
-scroll or either end of a drag that another window would catch is not sent. Only
+scroll or either end of a drag that another window would catch is not sent. When that is
+Home's Tendy, alone or with its line or chat, the Tendy hears so, and to choose another
+point or ask you to put that away or drag it aside. Only
 for a click with the real pointer, dropdowns of web pages among them, a small gap
 stays open: a window that comes up
 in the moment between this check and the press can still catch it. Tend
