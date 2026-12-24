@@ -153,6 +153,14 @@ export const nestedWords = (
   return `${held}, and Tend gives up by itself only a worktree that provably holds none, so it stays until the person gives it up, which deletes ${nested.length === 0 ? "whatever it holds" : nested.length === 1 ? "that repository" : "those repositories"} with it`;
 };
 
+export const strangeWords = (nested: readonly string[]): string =>
+  `it holds ${nested.length === 1 ? "a repository" : "repositories"} at ${listed(nested)} that Tend did not see when it gave the worktree up, so Tend leaves it there: move out what you need and delete the folder`;
+
+export const NOT_LEFT =
+  "it is not the folder of a removed worktree that Tend left there, so Tend deletes nothing there and forgets it";
+
+export type Stuck = { readonly at: string; readonly why: string };
+
 export const unwantedWords =
   "it was wanted again by the time Tend was about to remove it, so nothing was removed";
 
@@ -337,9 +345,17 @@ export type Repo = {
     limits: Limits,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: (changes: RefName | null) => boolean | Promise<boolean>,
   ): Promise<
     { readonly kind: "removed"; readonly changes: RefName | null } | RepoFault
+  >;
+  /** Deletes the folders of removed worktrees that a stop or a fault left, as the clones' own records name them. */
+  clearGoing(
+    root: string,
+    entries: number,
+    signal: AbortSignal | null,
+  ): Promise<
+    { readonly kind: "cleared"; readonly stuck: readonly Stuck[] } | RepoFault
   >;
   layBack(
     at: string,

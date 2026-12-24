@@ -19,6 +19,7 @@ import {
   type RepoDir,
   type RepoFault,
   type Saved,
+  type Stuck,
   type Worktree,
 } from "../../../../packages/repo/src/index";
 import {
@@ -65,6 +66,9 @@ export type GivenUp =
   | Removed
   | Archived
   | { readonly kind: "kept"; readonly at: string; readonly why: string };
+
+/** Asked last, once what the worktree held is kept, with what giving it up will answer. */
+export type Wanted = (going: Removed | Archived) => boolean | Promise<boolean>;
 
 export type GaveUp =
   | Removed
@@ -131,6 +135,7 @@ export type Sweep = {
   readonly kind: "swept";
   readonly swept: readonly Swept[];
   readonly strangers: readonly Stranger[];
+  readonly stuck: readonly Stuck[];
 };
 
 export type Reading =
@@ -159,7 +164,7 @@ export type Worktrees = {
     worktree: Worktree,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: Wanted,
   ): Promise<GaveUp>;
   repositories(
     worktree: Worktree,
@@ -406,7 +411,7 @@ export const worktrees = (
     worktree: Worktree,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: Wanted,
   ): Promise<GaveUp> => {
     const failed = (why: string): GaveUp => ({
       kind: "failed",
@@ -420,28 +425,20 @@ export const worktrees = (
       return failed(faultWords(unpushed));
     const newest =
       unpushed.kind === "unpushed" ? unpushed.commits[0] : undefined;
-    const held =
-      newest !== undefined && holding === "refuse"
-        ? await repositories(worktree, signal)
-        : null;
-    if (held !== null && held.kind !== "repositories")
-      return failed(faultWords(held));
-    if (held !== null && (held.nested.length > 0 || !held.whole))
-      return nestedOf(worktree, {
-        kind: "nested",
-        nested: held.nested,
-        whole: held.whole,
-      });
     const commits = newest === undefined ? null : await keep(worktree, newest);
     if (commits !== null && commits.kind !== "kept")
       return failed(`its commits could not be kept: ${faultWords(commits)}`);
+    const goneWith = (saved: RefName | null): Removed | Archived =>
+      commits === null
+        ? { kind: "removed", changes: saved }
+        : { kind: "archived", ref: commits.ref, changes: saved };
     const removed = await repo.removeWorktree(
       worktree.at,
       changes,
       limits,
       holding,
       signal,
-      wanted,
+      (saved) => wanted(goneWith(saved)),
     );
     if (
       commits !== null &&
@@ -459,12 +456,9 @@ export const worktrees = (
       };
     if (removed.kind !== "removed" && removed.kind !== "missing")
       return failed(faultWords(removed));
-    const kept = removed.kind === "removed" ? removed.changes : null;
-    if (commits !== null)
-      return { kind: "archived", ref: commits.ref, changes: kept };
-    return removed.kind === "missing"
-      ? { kind: "missing" }
-      : { kind: "removed", changes: kept };
+    if (removed.kind === "missing" && commits === null)
+      return { kind: "missing" };
+    return goneWith(removed.kind === "removed" ? removed.changes : null);
   };
 
   const savedOf = (remote: Remote, saved: Saved): SavedChanges | null => {
@@ -563,7 +557,7 @@ export const worktrees = (
     worktree: Worktree,
     holding: Holding,
     signal: AbortSignal | null,
-    wanted: () => boolean,
+    wanted: Wanted,
   ): Promise<GaveUp> =>
     givingUp(worktree, holding, signal, wanted).catch((error: unknown) => ({
       kind: "failed",
@@ -620,7 +614,16 @@ export const worktrees = (
           whole: true,
         });
     }
-    return { kind: "swept", swept, strangers };
+    const cleared = await repo.clearGoing(root, limits.entries, signal);
+    return {
+      kind: "swept",
+      swept,
+      strangers,
+      stuck:
+        cleared.kind === "cleared"
+          ? cleared.stuck
+          : [{ at: root, why: faultWords(cleared) }],
+    };
   };
 
   const folder = async (at: string, read: Reading): Promise<Reading> => {
@@ -801,6 +804,14 @@ export const sweepEvery = async (
             ...keptWords(given),
           ].join(": "),
         });
+    }
+    for (const { at, why } of answer.kind === "swept" ? answer.stuck : []) {
+      reported.set(at, why);
+      if (before.get(at) !== why)
+        report(
+          `deleting ${at}, what is left of a removed worktree`,
+          new Error(why),
+        );
     }
     if (answer.kind === "swept")
       found(answer.strangers, keptBack(answer.swept));
