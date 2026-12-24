@@ -960,7 +960,7 @@ export function OverlayApp({
           ? captured.words
           : null;
   const lineShown = line !== null;
-  const open = shown.kind === "open" && talkable !== null;
+  const open = shown.kind === "open" && talking !== null;
   const { replies, isWhole, since } = useHomesTalk(
     client,
     home?.id ?? null,

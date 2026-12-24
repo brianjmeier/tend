@@ -1999,6 +1999,18 @@ describe("Home's Tendy in screen recordings and shares", () => {
     ]).toEqual([null, expect.anything()]);
   });
 
+  test("a chat opened before the window is out of captures takes the keyboard the moment it is drawn", async () => {
+    const scene = over(true, calm(fixture()));
+    const release = scene.capturesSlowly();
+    scene.told({ kind: "open", left: true, up: true });
+    await waitFor(() =>
+      expect(scene.captures()).toEqual(["out of captures: true"]),
+    );
+    await release();
+    const box = await body().findByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+  });
+
   test("when the shell cannot keep the window out, nothing Home says and no card shows, the chat says why, and once a later try keeps it out they show", async () => {
     const scene = over(true, withCard());
     scene.unprotected(true);
