@@ -259,11 +259,6 @@ const crossed = (first: Jog, then: Jog): number =>
   Number(between(first.high, then)) +
   2 * Number(level(first.high, then.low));
 
-const swapped = (one: Jog, other: Jog): boolean =>
-  one.gap === other.gap &&
-  level(one.high, other.low) &&
-  level(other.high, one.low);
-
 const jogsOf = (legs: readonly Leg[]): readonly Jog[] =>
   legs.flatMap((leg) =>
     leg.gaps.flatMap((gap, step) => {
@@ -281,26 +276,6 @@ const jogsOf = (legs: readonly Leg[]): readonly Jog[] =>
           ];
     }),
   );
-
-const apart = (legs: readonly Leg[]): readonly Leg[] => {
-  const jogs = jogsOf(legs);
-  const moved = jogs.filter((jog) =>
-    jogs.some(
-      (other) => other.leg.index < jog.leg.index && swapped(jog, other),
-    ),
-  );
-  return legs.map((leg) => ({
-    ...leg,
-    holds: leg.holds.map((hold, at) =>
-      moved.some(
-        (jog) =>
-          jog.leg === leg && (leg.forward ? jog.step : jog.step + 1) === at,
-      )
-        ? hold + SPACE.track / 2
-        : hold,
-    ),
-  }));
-};
 
 const untangled = (jogs: readonly Jog[]): readonly Jog[] =>
   jogs.reduce<readonly Jog[]>((order, jog) => {
@@ -358,30 +333,65 @@ const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
     const from = columns.acrossOf(end.id);
     return spread(from, from + breadthOf(end.id), many, at);
   };
-  const legs = apart(
-    given.edges.map((edge, index) => {
-      const [from, to] = [
-        columns.columnOf(edge.from),
-        columns.columnOf(edge.to),
-      ];
-      const forward = to > from;
-      return {
-        index,
-        forward,
-        gaps: Array.from({ length: Math.abs(to - from) }, (_, step) =>
-          forward ? from + step : from - 1 - step,
-        ),
-        holds: [
-          acrossAt(ends[2 * index]!),
-          ...runs[index]!,
-          acrossAt(ends[2 * index + 1]!),
-        ],
-      };
-    }),
+  const first: readonly Leg[] = given.edges.map((edge, index) => {
+    const [from, to] = [columns.columnOf(edge.from), columns.columnOf(edge.to)];
+    const forward = to > from;
+    return {
+      index,
+      forward,
+      gaps: Array.from({ length: Math.abs(to - from) }, (_, step) =>
+        forward ? from + step : from - 1 - step,
+      ),
+      holds: [
+        acrossAt(ends[2 * index]!),
+        ...runs[index]!,
+        acrossAt(ends[2 * index + 1]!),
+      ],
+    };
+  });
+  const turns = jogsOf(first);
+  const orders = Array.from({ length: Math.max(0, count - 1) }, (_, gap) =>
+    untangled(turns.filter((jog) => jog.gap === gap)),
   );
+  const slack = (leg: Leg, at: number): number | null => {
+    if (at !== 0 && at !== leg.holds.length - 1) return null;
+    const end = ends[2 * leg.index + (at === 0 ? 0 : 1)]!;
+    const [, many] = sides.get(end)!;
+    return Math.min(SPACE.track / 2, breadthOf(end.id) / (many + 1) / 3);
+  };
+  const moves = orders.flatMap((order) =>
+    order.flatMap((one, place) =>
+      order
+        .slice(place + 1)
+        .filter((then) => level(one.high, then.low))
+        .flatMap((then) =>
+          [
+            { leg: then.leg, at: then.leg.forward ? then.step : then.step + 1 },
+            { leg: one.leg, at: one.leg.forward ? one.step + 1 : one.step },
+          ]
+            .flatMap((end) => {
+              const by = slack(end.leg, end.at);
+              return by === null ? [] : [{ ...end, by }];
+            })
+            .slice(0, 1),
+        ),
+    ),
+  );
+  const legs = first.map((leg) => ({
+    ...leg,
+    holds: leg.holds.map(
+      (hold, at) =>
+        hold +
+        (moves.find((move) => move.leg === leg && move.at === at)?.by ?? 0),
+    ),
+  }));
   const jogs = jogsOf(legs);
-  const tracks = Array.from({ length: Math.max(0, count - 1) }, (_, gap) =>
-    untangled(jogs.filter((jog) => jog.gap === gap)),
+  const tracks = orders.map((order) =>
+    order.flatMap((turn) =>
+      jogs.filter(
+        (jog) => jog.leg.index === turn.leg.index && jog.step === turn.step,
+      ),
+    ),
   );
   const reach = Array.from({ length: count }, (_, column) =>
     Math.max(
@@ -447,6 +457,7 @@ const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
     ]),
   );
   const placedLabels: Box[] = [];
+  const spans = lines.map(spanOf);
   const edges = lines.map((points, index) => {
     const size = given.edges[index]!.label;
     if (size.width === 0) return { points, label: null };
@@ -455,7 +466,7 @@ const squared = (given: ToLay, axes: Axes, columns: Columns): Squared => {
       size,
       [...boxes.values(), ...columns.names],
       placedLabels,
-      lines.filter((_, other) => other !== index),
+      spans.filter((_, other) => other !== index),
     );
     placedLabels.push(box);
     return { points, label: centreOf(box) };
@@ -1525,27 +1536,29 @@ const pointAlongPolyline = (
   return { point: points[0]!, horizontal: true };
 };
 
+type Span = { readonly line: readonly Point[]; readonly bounds: Box };
+
+const spanOf = (line: readonly Point[]): Span => {
+  const [xs, ys] = [line.map((point) => point.x), line.map((point) => point.y)];
+  return {
+    line,
+    bounds: {
+      x: Math.min(...xs),
+      y: Math.min(...ys),
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys),
+    },
+  };
+};
+
 const placeLabelClear = (
   points: readonly Point[],
   size: Size,
   obstacles: readonly Box[],
   placedLabels: readonly Box[],
-  lines: readonly (readonly Point[])[],
+  spans: readonly Span[],
 ): Box => {
   const fractions = [0.5, 0.36, 0.64, 0.25, 0.75];
-  const spans = lines.map((line) => ({
-    line,
-    bounds: {
-      x: Math.min(...line.map((point) => point.x)),
-      y: Math.min(...line.map((point) => point.y)),
-      width:
-        Math.max(...line.map((point) => point.x)) -
-        Math.min(...line.map((point) => point.x)),
-      height:
-        Math.max(...line.map((point) => point.y)) -
-        Math.min(...line.map((point) => point.y)),
-    },
-  }));
   const offsets = [0, -16, 16, -30, 30];
   let fallback: Box | undefined;
   let leastPenalty = Number.POSITIVE_INFINITY;
@@ -1679,6 +1692,7 @@ const routeAllEdges = (
       ? []
       : pointsOf(edge, index, from);
   });
+  const spans = lines.map(spanOf);
   return input.edges.map((edge, index) => {
     const points = lines[index]!;
     if (points.length === 0 || edge.label.width <= 0)
@@ -1688,7 +1702,7 @@ const routeAllEdges = (
       edge.label,
       labelObstacles,
       placedLabels,
-      lines.filter((_, other) => other !== index),
+      spans.filter((_, other) => other !== index),
     );
     placedLabels.push(label);
     return { from: edge.from, to: edge.to, points, label };

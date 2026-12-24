@@ -406,6 +406,63 @@ const crowded = (given: ToLay, laid: Laid): readonly string[] => {
   );
 };
 
+const squeezed = (given: ToLay, laid: Laid): readonly string[] => {
+  const sides = new Map<string, { box: Box; flat: boolean; at: number[] }>();
+  given.edges.forEach((edge, index) =>
+    [
+      [edge.from, laid.edges[index]!.points[0]!] as const,
+      [edge.to, laid.edges[index]!.points.at(-1)!] as const,
+    ].forEach(([id, point]) => {
+      const box = at(laid, id);
+      const face = faceOf(point, box);
+      const flat = face === "top" || face === "bottom";
+      const key = `${id} ${face}`;
+      const side = sides.get(key) ?? { box, flat, at: [] };
+      sides.set(key, { ...side, at: [...side.at, flat ? point.x : point.y] });
+    }),
+  );
+  return [...sides].flatMap(([key, side]) => {
+    const [from, length] = side.flat
+      ? [side.box.x, side.box.width]
+      : [side.box.y, side.box.height];
+    const least = ((2 / 3) * length) / (side.at.length + 1) - 0.5;
+    const stops = [
+      from,
+      ...[...side.at].sort((one, other) => one - other),
+      from + length,
+    ];
+    return stops
+      .slice(1)
+      .flatMap((stop, step) =>
+        stop - stops[step]! < least ? [`ends on ${key} stand too close`] : [],
+      );
+  });
+};
+
+const ring = (size: number, laned: boolean, height: number): ToLay => ({
+  direction: "across",
+  nodes: Array.from({ length: size }, (_, index) => [`s${index}`, `t${index}`])
+    .flat()
+    .map((id) => ({
+      id,
+      width: 150,
+      height,
+      lane: laned ? `Lane ${id.slice(1)}` : null,
+    })),
+  edges: Array.from({ length: size }, (_, index) => ({
+    from: `s${index}`,
+    to: `t${(index + 1) % size}`,
+    label: NO_LABEL,
+  })),
+  lanes: laned
+    ? Array.from({ length: size }, (_, index) => ({
+        name: `Lane ${index}`,
+        width: 60,
+        height: 18,
+      }))
+    : [],
+});
+
 const wordsAstray = (given: ToLay, laid: Laid): readonly string[] => {
   const labels = labelBoxes(given, laid);
   return labels.flatMap((label, index) =>
@@ -905,14 +962,59 @@ describe("the Graph's layout", () => {
         { ...laned, direction: "down" as const },
       ].map((given) => {
         const laid = laidOut(given);
-        return [sharedStretches(laid), crossings(laid), through(laid)];
+        return [
+          sharedStretches(laid),
+          crossings(laid),
+          through(laid),
+          squeezed(given, laid),
+        ];
       }),
     ).toEqual([
-      [0, 1, []],
-      [0, 1, []],
-      [0, 1, []],
-      [0, 1, []],
+      [0, 1, [], []],
+      [0, 1, [], []],
+      [0, 1, [], []],
+      [0, 1, [], []],
     ]);
+  });
+
+  test("a ring of edges between cards of one height, each card feeding the next one over, shares no stretch of line, however many cards ring round, with lanes and without, across and down, and no end moves near another or past a corner", () => {
+    expect(
+      [2, 3, 4].flatMap((size) =>
+        [false, true].flatMap((laned) =>
+          (["across", "down"] as const).map((direction) => {
+            const given = { ...ring(size, laned, 48), direction };
+            const laid = laidOut(given);
+            return [sharedStretches(laid), squeezed(given, laid)];
+          }),
+        ),
+      ),
+    ).toEqual(Array.from({ length: 12 }, () => [0, []]));
+  });
+
+  test("where a ring's ends share a crowded side, moving one apart keeps it clear of the next end and inside the side", () => {
+    const given = ring(2, true, 48);
+    const extra = (prefix: string): readonly string[] =>
+      Array.from({ length: 10 }, (_, index) => `${prefix}${index}`);
+    const crowded: ToLay = {
+      ...given,
+      nodes: [
+        ...given.nodes,
+        ...[...extra("v"), ...extra("u")].map((id) => ({
+          id,
+          width: 150,
+          height: 48,
+          lane: "Lane 2",
+        })),
+      ],
+      edges: [
+        ...[...given.edges].reverse(),
+        ...extra("u").map((id) => ({ from: "s0", to: id, label: NO_LABEL })),
+        ...extra("v").map((id) => ({ from: id, to: "t0", label: NO_LABEL })),
+      ],
+      lanes: [...given.lanes, { name: "Lane 2", width: 60, height: 18 }],
+    };
+    const laid = laidOut(crowded);
+    expect([sharedStretches(laid), squeezed(crowded, laid)]).toEqual([0, []]);
   });
 
   test("where many edges turn in one gap, an edge's words stand clear of every card and other words, even when every place beside its line has other lines under it, across, down and in lanes", () => {
