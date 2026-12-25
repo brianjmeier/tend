@@ -637,7 +637,7 @@ describe("the board filled for a Tendy", () => {
     ).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" });
   });
 
-  test("a row stalled owing its result says only Stalled in place of what it last said, on its row, in the tree and in its own header, with how long ago it stalled, and asks nothing of the person", () => {
+  test("a row stalled with another Tendy told of it says Stalled and who was told in place of what it last said, on its row, in the tree and in its own header, with how long ago it stalled, and asks nothing of the person", () => {
     const at = new Date(FIXTURE_NOW - 12 * 60_000).toISOString();
     const state = {
       kind: "missed",
@@ -652,7 +652,7 @@ describe("the board filled for a Tendy", () => {
         tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy,
       ),
     };
-    const said = "Stalled";
+    const said = "Stalled · Juniper was told";
     const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!;
     const facts = gardenFactsOf(opened(MOSS), missed, FIXTURE_NOW);
     expect([

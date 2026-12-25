@@ -332,8 +332,8 @@ const QUIET_EXAMPLE: WorkState = {
 
 const STALL_EXAMPLE: WorkState = {
   kind: "missed",
-  owes: "its result",
-  owedTo: "Fern",
+  owes: "the fixes acme/shop#7 still needs",
+  owedTo: null,
   failure: "it stopped again after one reminder",
   at: "2026-12-17T09:00:00.000Z",
 };

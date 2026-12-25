@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { unnamedReference, type Trouble } from "tend";
 
-import { landsByYouTrouble, waitClosedTrouble } from "./words";
+import { landsByYouTrouble, proofLetter, waitClosedTrouble } from "./words";
 
 const HEAD = "c93d54c000000000000000000000000000000000";
 
@@ -46,3 +46,17 @@ test("a ticket whose key says what it is keeps its key alone", () => {
     ).questions[0]!.question,
   ).toBe("What becomes of lids?");
 });
+
+test.each([
+  ["what it still has to show", true],
+  ["that nothing is agreed", false],
+])(
+  "the letter about a proof that says %s opens with a name for the work, up to its first colon",
+  (_, named) => {
+    const letter = proofLetter(PULL, HEAD, named, ["the tests pass"]);
+    expect([letter.split(":")[0], letter.includes(PULL.url)]).toEqual([
+      "the proof acme/shelf#5153 still needs",
+      true,
+    ]);
+  },
+);

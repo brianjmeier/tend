@@ -98,7 +98,7 @@ describe("a face", () => {
         state: "idle",
         dot: "stall",
         pose: "quiet",
-        word: "Stalled",
+        word: "Stalled · Juniper was told",
       },
     ],
     ["owing a result, with a call on the person", OWED, true, NEEDS],
