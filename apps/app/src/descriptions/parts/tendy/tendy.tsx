@@ -60,12 +60,15 @@ import {
   keptBubbleOf,
   modeOf,
   onPhone,
+  pulledHeightOf,
   readingOf,
+  settledAt,
   shownIn,
   stepOf,
   type Grip,
   type Gripped,
   type Kept,
+  type Mode,
 } from "./sizes";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { ArrivingTendy } from "../../arriving";
@@ -85,9 +88,11 @@ const GRIPS: Readonly<Record<Grip, string>> = {
   side: "absolute inset-y-3 left-0 w-1.5 cursor-ew-resize touch-none",
 };
 
-const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"];
-
-const PHONE_GRIPS: readonly Grip[] = ["top"];
+const GRIPS_IN: Readonly<Record<Mode, readonly Grip[]>> = {
+  side: ["corner", "top", "side"],
+  split: ["top"],
+  turns: [],
+};
 
 const EASED_FRAME =
   "motion-safe:transition-[inset,gap,max-height,opacity] motion-safe:duration-(--duration-glide) motion-safe:ease-(--ease-out)";
@@ -95,6 +100,7 @@ const EASED_FRAME =
 export type Bubble = {
   readonly unkept: boolean;
   readonly keptIn: (pane: Size) => Kept;
+  readonly settledIn: (pane: Size) => Kept;
   readonly show: (kept: Kept) => void;
   readonly keep: (kept: Kept) => void;
 };
@@ -119,14 +125,18 @@ export const useBubble = (
     setShown(null);
     setHeld(next);
   }, []);
+  const settledIn = useCallback(
+    (pane: Size): Kept => held ?? firstIn(pane),
+    [held, firstIn],
+  );
   const keptIn = useCallback(
-    (pane: Size): Kept => shown ?? held ?? firstIn(pane),
-    [shown, held, firstIn],
+    (pane: Size): Kept => shown ?? settledIn(pane),
+    [shown, settledIn],
   );
   const unkept = held === null;
   return useMemo(
-    () => ({ unkept, keptIn, show: setShown, keep }),
-    [unkept, keptIn, keep],
+    () => ({ unkept, keptIn, settledIn, show: setShown, keep }),
+    [unkept, keptIn, settledIn, keep],
   );
 };
 
@@ -233,13 +243,14 @@ function BubbleTitle({
 export const Corner = memo(function Corner({
   tendy,
   pane,
-  bubble: { keptIn, show, keep },
+  bubble: { keptIn, settledIn, show, keep },
 }: {
   readonly tendy: TendyId;
   readonly pane: Size;
   readonly bubble: Bubble;
 }) {
   const kept = keptIn(pane);
+  const settled = settledIn(pane);
   const live = useLive();
   const { beside } = useSeats();
   const { granted, stops } = useWindowPorts();
@@ -303,10 +314,19 @@ export const Corner = memo(function Corner({
   const who = whoIn(live.data, tendy);
   const shared = useContext(ArrivingTendy);
   const arriving = shared !== null && shared.tendy === tendy ? shared : null;
-  const fullTurn = coversPane(kept, pane) && onPhone(pane);
+  const fullTurn = coversPane(settled, pane) && onPhone(pane);
   const fullPhone = fullTurn && mobile;
   const { talkHead } = useShellRoom();
   const headInBar = fullPhone && talkHead !== null;
+  const dragged = kept !== settled;
+  const pulled = fullPhone && dragged;
+  const grips = GRIPS_IN[modeOf(pane)];
+  useLayoutEffect(() => {
+    const held = dragging.current;
+    if (held === null || grips.includes(held.grip)) return;
+    dragging.current = null;
+    keep(held.was);
+  }, [grips, keep]);
   const [touchedDown, setTouchedDown] = useState(false);
   const hanging = arriving !== null && !fullPhone && !touchedDown;
   const down = useCallback(() => setTouchedDown(true), []);
@@ -389,17 +409,14 @@ export const Corner = memo(function Corner({
     onPointerUp: (event: ReactPointerEvent<HTMLElement>): void => {
       const held = dragging.current;
       dragging.current = null;
-      if (held !== null) keep(draggedBy(held, event));
+      if (held !== null) keep(settledAt(draggedBy(held, event), pane));
     },
     onPointerCancel: letGo,
     onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>): void => {
       if (event.target === event.currentTarget) letGo();
     },
   });
-  const step = stepOf(kept, pane);
-  const mode = modeOf(pane);
-  const grips =
-    mode === "side" ? WIDE_GRIPS : mode === "split" ? PHONE_GRIPS : [];
+  const step = stepOf(settled, pane);
   const named = shownNameOf(live.data, planted);
   const foldKeys = escapeStops ? null : printedFor("out", "none");
   const words = kept.open
@@ -442,13 +459,19 @@ export const Corner = memo(function Corner({
             role="dialog"
             aria-modal="false"
             aria-label={`Talking to ${named}`}
-            style={bubbleStyleOf(kept, pane)}
+            style={
+              pulled
+                ? { height: pulledHeightOf(kept, pane) }
+                : bubbleStyleOf(kept, pane)
+            }
             className={cx(
               "pointer-events-auto relative z-[1] flex max-h-full min-w-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-pop select-text",
               fullPhone &&
-                "w-full! h-full! max-h-full! rounded-none border-0 shadow-none",
+                "w-full! max-h-full! rounded-none border-0 shadow-none",
+              fullPhone && !pulled && "h-full!",
               fullTurn &&
-                "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
+                "keyboard:w-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
+              fullTurn && !dragged && "keyboard:h-full!",
             )}
             onKeyDown={escaped}
           >
@@ -525,7 +548,7 @@ export const Corner = memo(function Corner({
               )}
             >
               <MakeRoom.Provider value={makeRoom}>
-                {talk(tendy, shownIn(kept, pane))}
+                {talk(tendy, shownIn(kept, settled, pane))}
               </MakeRoom.Provider>
             </div>
             {grips.map((grip) => (

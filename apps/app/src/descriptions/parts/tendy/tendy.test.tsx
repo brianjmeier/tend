@@ -531,6 +531,137 @@ test("on a phone the bubble takes the pane's width, opens on the whole screen, a
   ]).toEqual([["356px", "612px"], ["356px", ""], ["356px", "350px"], ["top"]]);
 });
 
+const phoneDrag = (view: View) => {
+  const forms: (string | undefined)[] = [];
+  const formOf = () =>
+    bubbleOf(view)!.querySelector<HTMLElement>("[role=log]")?.dataset.asked;
+  const at = (clientY: number) => ({
+    pointerId: 1,
+    clientX: 200,
+    clientY,
+    pointerType: "touch",
+  });
+  const grip = () =>
+    view.container.querySelector<HTMLElement>('[data-grip="top"]')!;
+  return {
+    forms,
+    down: (y: number) =>
+      fireEvent.pointerDown(grip(), { ...at(y), button: 0, buttons: 1 }),
+    move: (y: number) => {
+      fireEvent.pointerMove(grip(), { ...at(y), buttons: 1 });
+      forms.push(formOf());
+    },
+    up: (y: number) => {
+      fireEvent.pointerUp(grip(), at(y));
+      return formOf();
+    },
+  };
+};
+
+test("on a phone a drag across the top of the screen follows the finger and changes form once, when the finger lifts", () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  [1, 2].forEach(() => step(view));
+  const { forms, down, move, up } = phoneDrag(view);
+  const heights: string[] = [];
+  down(400);
+  [130, 140, 120, 150, 90, 139, 100].forEach((y) => {
+    move(y);
+    heights.push(sizeOf(view)[1]!);
+  });
+  expect([forms, heights, up(100)]).toEqual([
+    Array(7).fill("left to the garden"),
+    ["612px", "610px", "612px", "600px", "612px", "611px", "612px"],
+    "shown",
+  ]);
+});
+
+test("on a phone the full screen keeps its form while it is dragged down, and becomes the card when the finger lifts", () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  const { forms, down, move, up } = phoneDrag(view);
+  down(100);
+  [180, 101, 240].forEach(move);
+  expect([forms, up(240), sizeOf(view)]).toEqual([
+    ["shown", "shown", "shown"],
+    "left to the garden",
+    ["356px", "472px"],
+  ]);
+});
+
+test("on a phone the board's own controls stay while the bubble is dragged across the top of the screen, and go once it settles there", () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  [1, 2].forEach(() => step(view));
+  const controls = () =>
+    ["[data-zoom]", "[data-aim-strip]"].map(
+      (one) => view.container.querySelector(one) !== null,
+    );
+  const { down, move, up } = phoneDrag(view);
+  down(400);
+  const held = [130, 150, 120].map((y) => {
+    move(y);
+    return controls();
+  });
+  up(120);
+  expect([held, controls()]).toEqual([
+    [
+      [true, true],
+      [true, true],
+      [true, true],
+    ],
+    [false, false],
+  ]);
+});
+
+test("a phone turned on its side in the middle of a drag, where the bubble has no grip, ends the drag at the size it began with", async () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  const { forms, down, move } = phoneDrag(view);
+  down(100);
+  move(190);
+  const pulled = sizeOf(view);
+  scroll.wide = 700;
+  scroll.tall = 388;
+  await act(async () => scroll.resize());
+  expect([
+    pulled,
+    forms,
+    view.container.querySelectorAll("[data-grip]").length,
+    sizeOf(view),
+  ]).toEqual([["356px", "522px"], ["shown"], 0, ["668px", "300px"]]);
+});
+
+test("a finger that slips a few points on the full screen's edge leaves it full", () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  const { down, move, up } = phoneDrag(view);
+  down(100);
+  move(112);
+  expect([up(112), sizeOf(view)]).toEqual(["shown", ["356px", "612px"]]);
+});
+
+test("the step press keeps its words while the bubble is dragged", () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  const { down, move, up } = phoneDrag(view);
+  const words = () =>
+    view
+      .getByRole("button", { name: /^Make it (bigger|smaller)$/ })
+      .getAttribute("aria-label");
+  down(100);
+  move(300);
+  const held = words();
+  up(300);
+  expect([held, words()]).toEqual(["Make it smaller", "Make it bigger"]);
+});
+
 test("the bubble's size follows the pane, kept as shares of it", async () => {
   const { view, scroll } = drawnAt(1000, 600, NOTHING_WAITS());
   fireEvent.click(tendyOf(view));
