@@ -83,7 +83,12 @@ import buildAndLand, {
   waitClosedTrouble,
   waitedOnWords,
 } from "./index";
-import { draftLine, LATER_PUSH_LINE, unreviewedLetter } from "./words";
+import {
+  draftLine,
+  LANDS_IT,
+  LATER_PUSH_LINE,
+  unreviewedLetter,
+} from "./words";
 
 const IDLE_AGAIN = "it went idle again with no result after its reminder";
 
@@ -2250,6 +2255,24 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(loop.standOf(await loop.flow(), "shelf")?.slice(0, 2)).toEqual([
       "Tend",
       draftLine(LATER_PUSH_LINE),
+    ]);
+  });
+
+  test("once the branch is back at the head its Reviewer read, an approval of it reads as landing next again", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    const read = loop.heads.get(built)!;
+    pushedOnly(loop, built);
+    loop.shows(built);
+    await loop.look();
+    loop.heads.set(built, read);
+    loop.shows(built);
+    await loop.look();
+    await postedAt(loop, reviewer, read, "approve");
+    expect(loop.standOf(await loop.flow(), "shelf")?.slice(0, 2)).toEqual([
+      "Tend",
+      draftLine(LANDS_IT),
     ]);
   });
 

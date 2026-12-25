@@ -1867,10 +1867,12 @@ const lookedOpen = async (
           { ...loop.handedIn, round: loop.round },
           builds,
         );
-  // Where its approval would say it lands, a later push says what comes instead.
+  // Where its approval would say it lands, a later push says what comes instead, for as long as the branch stands there.
   const stand = elsewhere
     ? { head: loop.handedIn.head, who: "tend", line: LATER_PUSH_LINE }
-    : loop.stand;
+    : loop.stand?.line === LATER_PUSH_LINE
+      ? null
+      : loop.stand;
   const stood = await standKept(tend, key, loop, stand);
   if (stood.kind !== "done") return stood;
   const verdict =

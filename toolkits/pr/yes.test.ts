@@ -347,6 +347,7 @@ const planted = async (
     cards,
     says,
     scripted,
+    readsSent,
     lists,
     shows,
     reviewedAs,
@@ -1204,37 +1205,50 @@ test("an ADR asks for the yes at each head, whatever case its label is in, and a
 });
 
 describe("a wait until a time", () => {
-  test("stays promised past its time until the look that ends it, so its tender is never told the time will not come", async () => {
-    const { g, fixer, me, shows } = await planted(null);
-    const MINUTE_MS = 60_000;
-    const comes = g.world.clock.now() + 62 * MINUTE_MS;
-    g.world.http.respond(
-      "POST",
-      `${REST}/issues/1/comments`,
-      ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
-    );
-    shows({ draft: true }, 60);
-    doneOf(
-      await fixer.call("pr.waitFor", {
-        ...ONE,
-        on: `until ${new Date(comes).toISOString().slice(0, 19)}Z`,
-      }),
-    );
-    const holds = () =>
-      g.promised(me).some((one) => Date.parse(one.until) > g.world.clock.now());
-    await g.advance(comes - g.world.clock.now());
-    await g.acted();
-    const seen: Json[] = [];
-    for (let minute = 0; minute < 6; minute += 1) {
-      seen.push(holds());
-      await g.advance(MINUTE_MS);
+  const MINUTE_MS = 60_000;
+
+  // Taking it, one look every five minutes and the watch's every fifteen, up to the time.
+  const READS_BEFORE = 17;
+
+  // Pr looks three minutes after the time, and again five minutes later.
+  test.each([
+    ["the look after it", 0, 3],
+    ["the look after one that fails", 1, 8],
+  ])(
+    "stays promised past its time until %s ends it, so its tender is never told the time will not come",
+    async (_name, fails, ends) => {
+      const { g, fixer, me, shows, readsSent, scripted } = await planted(null);
+      const comes = g.world.clock.now() + 62 * MINUTE_MS;
+      g.world.http.respond(
+        "POST",
+        `${REST}/issues/1/comments`,
+        ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
+      );
+      shows({ draft: true }, READS_BEFORE);
+      doneOf(
+        await fixer.call("pr.waitFor", {
+          ...ONE,
+          on: `until ${new Date(comes).toISOString().slice(0, 19)}Z`,
+        }),
+      );
+      const holds = () =>
+        g
+          .promised(me)
+          .some((one) => Date.parse(one.until) > g.world.clock.now());
+      await g.advance(comes - g.world.clock.now());
       await g.acted();
-    }
-    expect([seen, g.promised(me)]).toEqual([
-      [true, true, true, false, false, false],
-      [],
-    ] as never);
-  });
+      // One answer left over would hide the look that fails.
+      expect(readsSent()).toBe(scripted.answers);
+      let held = 0;
+      for (let minute = 0; minute < 10; minute += 1) {
+        if (minute === fails * 5) shows({ draft: true }, 10);
+        if (holds()) held += 1;
+        await g.advance(MINUTE_MS);
+        await g.acted();
+      }
+      expect([held, g.promised(me)]).toEqual([ends, []] as never);
+    },
+  );
 });
 
 describe("nothing without me", () => {
