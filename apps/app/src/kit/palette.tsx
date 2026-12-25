@@ -141,7 +141,7 @@ export function Palette({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="flex max-h-[calc(100dvh-140px)] w-[620px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop"
+      className="flex max-h-[calc(100dvh-140px)] w-[620px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette floating"
       onKeyDown={trap}
     >
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-meta font-semibold text-muted touch:py-1 touch:text-pane-title touch:text-ink">

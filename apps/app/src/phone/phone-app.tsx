@@ -379,7 +379,7 @@ function Paired(props: PairedProps) {
         <section
           data-phone-line=""
           aria-label={shown.title}
-          className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
+          className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong floating-quiet bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
         >
           <LineWords
             shown={shown}

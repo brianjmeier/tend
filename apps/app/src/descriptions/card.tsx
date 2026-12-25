@@ -578,7 +578,7 @@ function Bar({
     <div
       role="toolbar"
       aria-label={`What you can do with ${shape.name}`}
-      className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card"
+      className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 floating-quiet shadow-card"
     >
       {commentable ? (
         <BarPress
@@ -621,7 +621,7 @@ function Bar({
       {refused === null ? null : (
         <p
           role="alert"
-          className="m-0 rounded-press border border-line bg-paper px-2 py-1 text-meta text-red shadow-card"
+          className="m-0 rounded-press border border-line bg-paper px-2 py-1 text-meta text-red floating-quiet shadow-card"
         >
           {refused}
         </p>

@@ -697,7 +697,7 @@ function Bubble({
       spoken.note !== null ? (
         <span
           className={cx(
-            "absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
+            "absolute -top-2 rounded-full opacity-0 floating transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
             toward.left ? "-left-2" : "-right-2",
           )}
         >
@@ -1289,7 +1289,7 @@ export function OverlayApp({
             onTransitionEnd={ended}
             style={{ transformOrigin: corner }}
             className={cx(
-              "leaves m-0 mx-5 rounded-palette bg-card px-3 py-2 text-ui text-ink shadow-pop",
+              "leaves m-0 mx-5 rounded-palette px-3 py-2 text-ui text-ink floating",
               shown.up ? "mt-5" : "mb-5",
             )}
           >

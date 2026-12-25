@@ -311,7 +311,7 @@ const Above = memo(function Above({
             className="mb-3 border-b border-line pb-1"
             data-above={part.starter}
           >
-            <div className="opacity-70" data-above-rows="">
+            <div className="opacity-70 dark:opacity-85" data-above-rows="">
               <Rows
                 rows={part.rows}
                 open={NO_OPEN}

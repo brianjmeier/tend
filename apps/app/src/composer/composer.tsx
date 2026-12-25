@@ -282,7 +282,7 @@ function BoxMenu({
   return (
     <div
       data-menu=""
-      className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 max-h-[40vh] overflow-y-auto rounded-menu bg-card p-1 shadow-pop"
+      className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 max-h-[40vh] overflow-y-auto rounded-menu p-1 floating"
     >
       <div role="listbox" aria-label={menu.name}>
         {menu.rows.map((row, index) => (
