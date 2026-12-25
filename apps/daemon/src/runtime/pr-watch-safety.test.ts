@@ -16,12 +16,12 @@ import {
   head,
   ok,
   pull,
-  signedIn,
   SQUASH_ONLY,
   startOf,
   submittedOf,
   TEND,
   type Answered,
+  onGitHub,
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
 import { graphqlOk, ONE } from "../../../../toolkits/pr/fixtures";
@@ -170,7 +170,7 @@ describe("on the daemon, with the real Fixer's picks and a Safety that reviews, 
       ],
       [PICKS_ONLY],
     );
-    signedIn(b.processes, "t0ken");
+    onGitHub(b, "t0ken");
     const wearer = await b.wear("fixer");
     expect((await wearer.call("pr.take", ONE)).kind).toBe("done");
     const own = await wearer.call("pr.dismiss", {
@@ -211,7 +211,7 @@ describe("on the daemon, with the real Fixer's picks and a Safety that reviews, 
       ],
       [PICKS_ONLY],
     );
-    signedIn(b.processes, "t0ken");
+    onGitHub(b, "t0ken");
     const wearer = await b.wear("fixer");
     await wearer.call("pr.take", ONE);
     [
@@ -245,7 +245,7 @@ describe("on the daemon, the outvoted reviewer of a pull request Tend wrote is l
     rule: () => Ruling | Promise<Ruling>,
   ): Promise<number> => {
     const b = await safetyDaemon([github, pr, judge([], rule)], [PICKS_ONLY]);
-    signedIn(b.processes, "t0ken");
+    onGitHub(b, "t0ken");
     b.http.respond("POST", ASK, ok({}));
     const wearer = await b.wear("fixer");
     await wearer.call("pr.take", ONE);

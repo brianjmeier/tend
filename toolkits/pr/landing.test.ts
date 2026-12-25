@@ -24,7 +24,7 @@ import {
   kindOf,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
@@ -221,7 +221,7 @@ const plantedWith = (
     toolkits: [github, keeping, lander(heard), tickets(linear), ...supervising],
     roles: [role("fixer"), role("reviewer"), ...heads],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return { g, heard, linear };
 };
 
@@ -1811,7 +1811,7 @@ describe("a listener of the Tendy that started a pull request's tender merges it
       toolkits: [github, keeping, merger(heard)],
       roles: [role("fixer"), lead],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const starter = g.wear("lead");
     const started = await starter.start({
       role: "fixer",
@@ -2415,7 +2415,7 @@ const plantedOffering = (offers: Toolkit): Garden => {
     toolkits: [github, keeping, offers],
     roles: [role("fixer"), lead],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return g;
 };
 
@@ -2719,7 +2719,7 @@ describe("authority when a merge read is in flight", () => {
             toolkits: [github, guarded],
             roles: [role("fixer")],
           });
-          signedIn(g.world.processes, "t0ken");
+          onGitHub(g.world, "t0ken");
           const owner = g.wear("fixer");
           doneOf(await call(owner, "pr.take", ONE));
           shows(g, { isMergeQueueEnabled: queue });
@@ -2800,7 +2800,7 @@ test("a hold committed during the ready read stops the ready: the pull request s
     },
   } as typeof pr;
   const g = garden({ toolkits: [github, guarded], roles: [role("fixer")] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   const owner = g.wear("fixer");
   doneOf(await call(owner, "pr.take", ONE));
   shows(g, DRAFT);

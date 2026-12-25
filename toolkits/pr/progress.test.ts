@@ -9,7 +9,7 @@ import {
   detailOf,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   status,
   TEND,
 } from "../github/fixtures";
@@ -86,7 +86,7 @@ const handed = async (): Promise<{
   readonly commit: string;
 }> => {
   const g = garden({ toolkits: [github, pr, review], roles: [LEAD, REVIEWER] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("repository", REMOTE);
   const commit = g.offer(REMOTE).commit;
   answer(g.world.http, at(commit));

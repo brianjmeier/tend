@@ -16,13 +16,17 @@ import {
 
 import { HERE } from "../garden/voice";
 
+// One point for each hundred pull requests: a second list inside a pull request would double it.
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
   rateLimit { cost remaining resetAt }
+  viewer { login }
   repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    ended: pullRequests(states: [CLOSED, MERGED], first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number updatedAt state } }
     pullRequests(states: OPEN, first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
-      nodes { number updatedAt headRefOid baseRefOid mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      nodes { number title author { login } updatedAt isDraft reviewDecision headRefOid baseRefName baseRef { target { oid } } mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
     }
   }
 }`;

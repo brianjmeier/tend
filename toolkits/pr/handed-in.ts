@@ -1,5 +1,7 @@
 import { decodeWith, flag, list, text, whole, type Tend } from "tend";
 
+import { headMoved } from "../github/looks";
+
 import { client } from "../github/client";
 import { absentOr, shape } from "../github/facts";
 import { owedAtHandIn } from "./agreeing";
@@ -120,6 +122,7 @@ export const handedIn = async (tend: Tend, asked: HandedIn): Promise<Wrote> => {
     return invalid(
       notTheTipWords(asked.branch, asked.head, looked.branch.target.oid),
     );
+  headMoved(tend);
   const standing = looked.pullRequests.nodes.find(
     (one) => !one.isCrossRepository,
   );

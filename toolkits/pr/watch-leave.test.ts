@@ -17,7 +17,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   SQUASH_ONLY,
   startOf,
   status,
@@ -163,7 +163,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
       ],
       roles: [role],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     const fixer = g.wear("fixer");
     await fixer.call("pr.take", ONE);
@@ -179,6 +179,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
     await reached(gate, looking);
     gate.resume.resolve();
     await looking;
+    await g.acted();
     expect(requests(g)).toEqual(ASKED);
   });
 
@@ -197,6 +198,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
     shows(g, 3);
     answering(g);
     await g.advance(WATCH_LOOK_MS);
+    await g.acted();
     expect(requests(g)).toEqual(ASKED);
   });
 
@@ -215,7 +217,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
         ],
         roles: [role],
       });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
       g.choose("automations", "on");
       const fixer = g.wear("fixer");
       await fixer.call("pr.take", ONE);
@@ -253,6 +255,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
     shows(g, 3);
     answering(g);
     await g.advance(WATCH_LOOK_MS);
+    await g.acted();
     expect(requests(g)).toEqual(ASKED);
   });
 });
@@ -348,7 +351,7 @@ describe("the outvoted dismissal and a leave during it", () => {
       .map((mail) => mail.body);
   const setup = async (kit: typeof pr) => {
     const g = garden({ toolkits: [github, kit], roles: [role] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     const tend = g.wear("fixer");
     await tend.call("pr.take", ONE);

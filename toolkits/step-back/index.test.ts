@@ -22,9 +22,11 @@ import {
   detailOf,
   head,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   TEND,
+  GRAPHQL,
+  drive,
 } from "../github/fixtures";
 import messages from "../messages/index";
 import pr from "../pr/index";
@@ -225,7 +227,7 @@ const plantedWith = async (
     },
     BY_LINE,
   );
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   const lead = g.wear("lead");
   if (carried)
     expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done");
@@ -359,11 +361,26 @@ describe("step-back, carried by the Fixers of a garden", () => {
     ).toEqual([true, true]);
   });
 
+  test("a GitHub that answers too late is one the next look may reach, not something somebody must act on", async () => {
+    const { g } = await planted(true);
+    const before = (await g.acted()).length;
+    g.world.http.respondNever("POST", GRAPHQL);
+    await g.advance(LOOK_MS);
+    await drive(g, g.acted(), 500, 40_000);
+    const failed = (await g.acted())
+      .slice(before)
+      .flatMap(({ outcome }) =>
+        outcome.kind === "failed" ? [outcome.refusal.kind.kind] : [],
+      );
+    expect(failed).toEqual(["unreachable"]);
+  });
+
   test("two looks at once tell the Fixer once", async () => {
     const { g, queued, letters } = await planted(true);
     queued(blockedAt(3));
     queued(blockedAt(3));
     await Promise.all([g.advance(LOOK_MS), g.advance(LOOK_MS)]);
+    await g.acted();
     expect(letters()).toEqual([letterOf(LINK, 3, 6)]);
   });
 

@@ -12,6 +12,7 @@ import {
 } from "tend";
 
 import { fixOf } from "../garden/voice";
+import { mayPass } from "../github/client";
 import {
   AT_ANY_HEAD,
   foundOf,
@@ -313,7 +314,7 @@ const readOf = (answer: Answer): Read => {
   if (left !== null) return left.because === "changed" ? "changed" : "saidNo";
   if (answer.kind === "done") return "done";
   if (answer.kind === "queued") return "held";
-  return answer.refusal.kind.kind === "unreachable" ? "unsure" : "stopped";
+  return mayPass(answer) ? "unsure" : "stopped";
 };
 
 type Called = { readonly read: Read; readonly step: Step | null };

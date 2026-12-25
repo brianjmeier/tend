@@ -23,7 +23,7 @@ import {
   detailOf,
   head,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   TEND,
 } from "../../toolkits/github/fixtures";
@@ -149,7 +149,7 @@ const readerGarden = async (threadWords: string) => {
     toolkits: [github, pr, reading, tendyToolkit, messagesToolkit],
     roles: [gardener, fixer, reader],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("pr.readFirst", true);
   const tender = g.wear("fixer");
   const fixing = (

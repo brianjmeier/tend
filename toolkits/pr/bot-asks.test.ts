@@ -18,7 +18,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   status,
   TEND,
   type Pull,
@@ -181,7 +181,7 @@ const fixer = defineRole({
 
 const unheld = (ask: string, resolve: string): Watched => {
   const g = garden({ toolkits: [github, keeping], roles: [fixer] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   if (ask !== "") g.choose("pr.botAsk", ask);
   if (resolve !== "") g.choose("pr.botNudge", resolve);
   const tend = g.wear("fixer");
@@ -1952,7 +1952,7 @@ describe("a released PR stays released while the watch runs", () => {
           },
         } as typeof pr;
         const g = garden({ toolkits: [github, gated], roles: [fixer] });
-        signedIn(g.world.processes, "t0ken");
+        onGitHub(g.world, "t0ken");
         g.choose("pr.botAsk", ASK);
         g.choose("pr.botNudge", RESOLVE);
         const tender = g.wear("fixer");

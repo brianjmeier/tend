@@ -1,24 +1,6 @@
-import {
-  decodeWith,
-  flag,
-  json,
-  list,
-  stampOf as stamp,
-  text,
-  whole,
-  type Decoder,
-  type Json,
-  type Tend,
-  type World,
-} from "tend";
+import { decodeWith, json, list, text, type Decoder, type Json } from "tend";
 
-import {
-  client,
-  faultWords,
-  type Client,
-  type Fault,
-  type Read,
-} from "./client";
+import type { Client, Fault, Read } from "./client";
 import {
   absentOr,
   allowedFields,
@@ -35,7 +17,6 @@ import {
   headCommit,
   MORE_CHECKS,
   isWhole,
-  LIST_QUERY,
   methodsOf,
   MOST_PAGES,
   OLDER_DISMISSALS,
@@ -63,26 +44,7 @@ import {
   type Review,
 } from "./facts";
 
-export const DETAIL_MAX_AGE_MS = 10 * 60_000;
-export const DETAIL_READS_AT_ONCE = 4;
-export const DETAIL_STALL_MS = 20_000;
-export const DETAILS_DEADLINE_MS = 45_000;
-
 export type Query = { readonly owner: string; readonly repo: string };
-
-export type Item =
-  | { readonly item: "read"; readonly facts: PrFacts; readonly readAt: string }
-  | {
-      readonly item: "failed";
-      readonly number: number;
-      readonly fault: Fault;
-      readonly why: string;
-    };
-
-export type Pass = { readonly items: readonly Item[]; readonly spent: number };
-
-export const caughtUp = (item: Item, actedAt: string): boolean =>
-  item.item === "read" && Date.parse(item.readAt) > Date.parse(actedAt);
 
 const faulted = <T>(fault: Fault): Read<T> => ({ kind: "fault", fault });
 
@@ -91,53 +53,6 @@ const decoded = <T>(decoder: Decoder<T>, value: Json): Read<T> => {
   return read.kind === "decoded"
     ? { kind: "read", value: read.value }
     : faulted({ kind: "decode", why: read.why });
-};
-
-type ListPage = {
-  readonly repository: {
-    readonly pullRequests: {
-      readonly pageInfo: {
-        readonly hasNextPage: boolean;
-        readonly endCursor: string | null;
-      };
-      readonly nodes: readonly Json[];
-    };
-  };
-};
-
-const listPage = shape<ListPage>({
-  repository: shape({
-    pullRequests: shape({
-      pageInfo: shape({ hasNextPage: flag, endCursor: absentOr(text, null) }),
-      nodes: list(json),
-    }),
-  }),
-});
-
-const listed = async (
-  github: Client,
-  query: Query,
-  after: string | null,
-  so: readonly Json[],
-): Promise<Read<readonly Json[]>> => {
-  const data = await github.graphql(LIST_QUERY, {
-    owner: query.owner,
-    name: query.repo,
-    after,
-  });
-  if (data.kind === "fault") return data;
-  const page = decodeWith(listPage, data.value);
-  if (page.kind === "refused")
-    return faulted({
-      kind: "decode",
-      why: `no open pull requests listed for ${query.owner}/${query.repo}: ${page.why}`,
-    });
-  const { pageInfo, nodes } = page.value.repository.pullRequests;
-  const all = [...so, ...nodes];
-  const next = pageInfo.endCursor;
-  if (!pageInfo.hasNextPage || next === null || next === after)
-    return { kind: "read", value: all };
-  return listed(github, query, next, all);
 };
 
 const pullRequestOf = shape<{
@@ -430,6 +345,23 @@ type PullHead = Pick<
   | "queuePosition"
 >;
 
+/** The same facts from a whole read, for whoever asks only where the head stands. */
+export const headOf = (facts: PrFacts): PullHead => ({
+  title: facts.title,
+  state: facts.state,
+  decision: facts.decision,
+  head: facts.head,
+  headRef: facts.headRef,
+  baseHead: facts.baseHead,
+  baseRef: facts.baseRef,
+  draft: facts.draft,
+  mergeable: facts.mergeable,
+  fork: facts.fork,
+  ci: facts.ci,
+  mergeQueue: facts.mergeQueue,
+  queuePosition: facts.queuePosition,
+});
+
 export const pullHead = async (
   github: Client,
   query: Query,
@@ -600,143 +532,5 @@ export const pull = async (
       behind,
       methodsOf(answer.value.repository),
     ),
-  };
-};
-
-const detailWithin = (
-  tend: Tend,
-  github: Client,
-  query: Query,
-  number: number,
-  by: number,
-): Promise<Read<PrFacts | null>> => {
-  const left = Math.min(by - tend.world.clock.now(), DETAIL_STALL_MS);
-  return left <= 0
-    ? Promise.resolve(faulted({ kind: "timeout" }))
-    : github.within(left, (bounded) => pull(bounded, query, number, "all"));
-};
-
-type Kept = {
-  readonly listed: string;
-  readonly at: number;
-  readonly facts: PrFacts;
-};
-
-const keptBy = new WeakMap<World, Map<string, Kept>>();
-
-const keptIn = (world: World): Map<string, Kept> => {
-  const found = keptBy.get(world);
-  if (found !== undefined) return found;
-  const made = new Map<string, Kept>();
-  keptBy.set(world, made);
-  return made;
-};
-
-const LEFT_BY_EARLIER_BUILDS = ["facts:", "detail:"] as const;
-
-const keyPrefix = (query: Query): string => `${query.owner}/${query.repo}#`;
-
-const numbered = shape<{ readonly number: number }>({ number: whole });
-
-const itemOf = async (
-  tend: Tend,
-  github: Client,
-  query: Query,
-  kept: Map<string, Kept>,
-  node: Json,
-  now: number,
-  by: number,
-): Promise<Item | null> => {
-  const named = decodeWith(numbered, node);
-  if (named.kind === "refused")
-    return {
-      item: "failed",
-      number: 0,
-      fault: { kind: "decode", why: "a listed pull request has no number" },
-      why: "a listed pull request has no number",
-    };
-  const number = named.value.number;
-  const key = `${keyPrefix(query)}${number}`;
-  const listedAs = JSON.stringify(node);
-  const last = kept.get(key) ?? null;
-  if (
-    last !== null &&
-    last.facts.mergeable !== "UNKNOWN" &&
-    last.listed === listedAs &&
-    now - last.at < DETAIL_MAX_AGE_MS
-  )
-    return { item: "read", facts: last.facts, readAt: stamp(now) };
-  const read = await detailWithin(tend, github, query, number, by);
-  if (read.kind === "read") {
-    if (read.value === null) return null;
-    kept.set(key, { listed: listedAs, at: now, facts: read.value });
-    return { item: "read", facts: read.value, readAt: stamp(now) };
-  }
-  if (last !== null)
-    return { item: "read", facts: last.facts, readAt: stamp(last.at) };
-  return {
-    item: "failed",
-    number,
-    fault: read.fault,
-    why: faultWords(read.fault),
-  };
-};
-
-const inFours = async <T, U>(
-  all: readonly T[],
-  each: (one: T) => Promise<U>,
-): Promise<readonly U[]> => {
-  const answered: U[] = [];
-  const cursor = { next: 0 };
-  const worker = async (): Promise<void> => {
-    while (cursor.next < all.length) {
-      const at = cursor.next;
-      cursor.next += 1;
-      answered[at] = await each(all[at] as T);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(DETAIL_READS_AT_ONCE, all.length) }, worker),
-  );
-  return answered;
-};
-
-export const readPulls = async (
-  tend: Tend,
-  query: Query,
-): Promise<Read<Pass>> => {
-  const earlier = (await tend.store.keys()).filter((key) =>
-    LEFT_BY_EARLIER_BUILDS.some((prefix) => key.startsWith(prefix)),
-  );
-  await Promise.all(earlier.map((key) => tend.store.remove(key)));
-  const github = client(tend);
-  const by = tend.world.clock.now() + DETAILS_DEADLINE_MS;
-  const open = await github.within(DETAILS_DEADLINE_MS, (bounded) =>
-    listed(bounded, query, null, []),
-  );
-  if (open.kind === "fault") return open;
-  const now = tend.world.clock.now();
-  const kept = keptIn(tend.world);
-  const items = await inFours(open.value, (node) =>
-    itemOf(tend, github, query, kept, node, now, by),
-  );
-  if (github.signInRefused())
-    return faulted({ kind: "sign-in-refused", status: 401 });
-  if (tend.signal.aborted) return faulted({ kind: "cancelled" });
-  const prefix = keyPrefix(query);
-  const still = new Set(
-    open.value.flatMap((node) => {
-      const named = decodeWith(numbered, node);
-      return named.kind === "decoded" ? [`${prefix}${named.value.number}`] : [];
-    }),
-  );
-  for (const key of kept.keys())
-    if (key.startsWith(prefix) && !still.has(key)) kept.delete(key);
-  return {
-    kind: "read",
-    value: {
-      items: items.filter((item): item is Item => item !== null),
-      spent: github.spent(),
-    },
   };
 };

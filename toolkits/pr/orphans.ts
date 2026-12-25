@@ -1,6 +1,7 @@
 import {
   actsFor,
   callerOf,
+  refusal,
   tellOnce,
   text,
   valueOf,
@@ -11,6 +12,7 @@ import {
   type TendyId,
 } from "tend";
 
+import { lookRefusing } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
   tenderOf,
@@ -30,7 +32,7 @@ import {
   OWES_NOTHING,
 } from "./left";
 import { owedFindings } from "./owes";
-import { forLook, SETTLED, type PrRef } from "./reads";
+import { forLook, TELLING, SETTLED, type PrRef } from "./reads";
 import {
   changeAt,
   keyOf,
@@ -153,9 +155,15 @@ const lookAt = async (
   tend: Tend,
   one: Known,
   rulings: Rulings,
+  since = 0,
 ): Promise<Looked> => {
+  const began = tend.world.clock.now();
   const pull = one.tending.pull;
-  const found = await forLook(tend, pull, "open");
+  const found = await forLook(tend, pull, {
+    ...TELLING,
+    history: "open",
+    since,
+  });
   if (found.kind === "delayed") return NONE;
   if (found.kind === "refused" && found.refusing !== "gone")
     return {
@@ -178,8 +186,10 @@ const lookAt = async (
         unheard: { tendy: unheard.id, name: unheard.name },
       },
     };
-  return owes === null
-    ? NONE
+  if (owes === null) return NONE;
+  // A Fixer is started on what it owes now, not on what an earlier look kept.
+  return since === 0
+    ? lookAt(tend, one, rulings, began)
     : {
         kind: "orphan",
         orphan: {
@@ -362,8 +372,12 @@ const adoptAll = async (tend: Tend, seen: Orphans): Promise<Outcome> => {
     const fault = await adopt(tend, me, orphan);
     if (fault !== null) faults.push(fault);
   }
-  if (faults.length > 0) throw new Error(faults.join("; "));
-  return SETTLED;
+  return faults.length === 0
+    ? SETTLED
+    : {
+        kind: "failed",
+        refusal: refusal(lookRefusing(tend, "look"), faults.join("; ")),
+      };
 };
 
 export const orphans: ListenerDeclaration<Orphans> = {

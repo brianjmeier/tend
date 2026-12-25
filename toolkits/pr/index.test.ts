@@ -19,15 +19,16 @@ import {
   flush,
   head,
   kindOf,
-  listPage,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
   why,
   type Answered,
+  listsOpen,
+  listed,
 } from "../github/fixtures";
 import { decoded } from "../../packages/protocol/test-support/decoded";
 import { missingPull, missingRepository } from "./fixtures";
@@ -78,7 +79,7 @@ const planted = (token: string | null): Garden => {
       }),
     ],
   });
-  if (token !== null) signedIn(g.world.processes, token);
+  if (token !== null) onGitHub(g.world, token);
   return g;
 };
 
@@ -470,6 +471,35 @@ describe("pr.view", () => {
     faulted("pr.view", { ...ONE, reading: "whole" }, (g) =>
       answer(g.world.http, broken),
     ));
+
+  test("a rest is refused as one, with when it ends and which allowance ran out, and holds every toolkit's reads until then", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const until = "2026-01-05T09:51:43.000Z";
+    const rested = `GitHub's GraphQL allowance ran out, resting until ${until}`;
+    answer(
+      g.world.http,
+      status(
+        200,
+        [
+          ["X-RateLimit-Remaining", "0"],
+          ["X-RateLimit-Reset", String(Date.parse(until) / 1_000)],
+          ["X-RateLimit-Resource", "graphql"],
+        ],
+        JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      ),
+    );
+
+    const viewed = await tend.call("pr.view", { ...ONE, reading: "whole" });
+    const listed = await tend.call("github.pulls", { owner: "o", repo: "r" });
+
+    const resting: Answer = {
+      kind: "refused",
+      refusal: { kind: { kind: "resting", until }, why: rested },
+    };
+    expect([viewed, listed]).toEqual([resting, resting]);
+    expect(g.world.http.sent().length).toBe(1);
+  });
 
   test("a missing token is refused invalid", () =>
     noToken("pr.view", { ...ONE, reading: "whole" }));
@@ -1463,7 +1493,7 @@ const unapproved = (version: number): Answered =>
 describe("pr.gates", () => {
   test("judges the head GitHub shows at the call, read fresh, never the listing's cache", async () => {
     const g = planted("t0ken");
-    answer(g.world.http, listPage([[1, 1]]));
+    listsOpen(g.world.http, [listed(1, 1)]);
     answer(g.world.http, detail(1, 1));
     await call(g, "github.pulls", { owner: "o", repo: "r" });
     answer(g.world.http, unapproved(2));

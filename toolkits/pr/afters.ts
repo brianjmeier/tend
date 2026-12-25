@@ -16,8 +16,9 @@ import {
   type TendyId,
 } from "tend";
 
-import { client, type Client } from "../github/client";
+import { looker, lookRefusing, mayPass, type Client } from "../github/client";
 import { shape, type PrFacts } from "../github/facts";
+import { stateOf, type How } from "../github/looks";
 import { lookerOf } from "./tender";
 import { commentedSince, verdictSince } from "./blocks";
 import {
@@ -32,7 +33,8 @@ import {
 import { tellOnceIn } from "./orphans";
 import {
   faultRefusal,
-  fresh,
+  forLook,
+  TELLING,
   isMissing,
   repoPath,
   SETTLED,
@@ -56,6 +58,9 @@ import { named } from "./send";
 import { AFTERS_LOOK_MS } from "./until";
 
 export const AFTERS_TOLD = "afters:told";
+
+// What it reads keeps what is held from landing, so it may use the calls the other looks leave.
+const KEEPING: How = { ...TELLING, asking: "asked" };
 
 type Looked = {
   readonly pull: PrRef;
@@ -132,11 +137,22 @@ const mergedFact = (pull: PrRef, number: number): Fact => ({
 
 // One look at a waited-on pull request is one observation, shared by every wait on it this look.
 const seenOf = async (
+  tend: Tend,
   github: Client,
   waited: PrRef,
   at: number,
 ): Promise<Seen> => {
   const number = waited.number;
+  const pending: Seen = {
+    kind: "pending",
+    at,
+    resume: { kind: "look", every: AFTERS_LOOK_MS },
+  };
+  const listed = await stateOf(tend, waited, number, KEEPING.asking);
+  const known = listed.kind === "read" ? listed.value : null;
+  if (known === "open") return pending;
+  if (known === "merged") return { kind: "met", at };
+  if (known === "closed") return { kind: "impossible", at, why: LEFT.closed };
   const read = await github.rest(
     "GET",
     `${repoPath(waited)}/pulls/${number}`,
@@ -159,7 +175,7 @@ const seenOf = async (
     };
   if (decoded.value.merged) return { kind: "met", at };
   return decoded.value.state === "open"
-    ? { kind: "pending", at, resume: { kind: "look", every: AFTERS_LOOK_MS } }
+    ? pending
     : { kind: "impossible", at, why: LEFT.closed };
 };
 
@@ -285,11 +301,11 @@ type Owing = {
 const owes = async (
   tend: Tend,
   me: TendyId,
-  github: Client,
   one: Looked,
   merged: readonly number[],
 ): Promise<Owing> => {
-  const found = await fresh(tend, one.pull, "all", github);
+  const found = await forLook(tend, one.pull, KEEPING);
+  if (found.kind === "delayed") return { kind: "stops", troubles: [] };
   if (found.kind === "refused")
     return {
       kind: "stops",
@@ -411,7 +427,7 @@ const keptOf = async (
       ...(await givenUp(tend, me, pull, kept)),
       ...(await answeredNoOf(tend, me, pull, kept)),
     ];
-  if (kept.kind === "refused" && kept.refusal.kind.kind === "unreachable")
+  if (kept.kind === "refused" && mayPass(kept))
     return [`${named(pull)}: ${kept.refusal.why}`];
   const why =
     kept.kind === "refused"
@@ -430,12 +446,11 @@ const keptOf = async (
 const lookAt = async (
   tend: Tend,
   me: TendyId,
-  github: Client,
   seen: ReadonlyMap<string, Seen>,
   one: Looked,
 ): Promise<readonly string[]> => {
   const read = await readAfters(tend, me, seen, one);
-  const owed = await owes(tend, me, github, one, read.merged);
+  const owed = await owes(tend, me, one, read.merged);
   const troubles = [...read.troubles, ...owed.troubles];
   if (owed.kind !== "owes") return troubles;
   const kept = await tend.call("pr.keepBlocks", {
@@ -453,7 +468,7 @@ const keepAll = async (
 ): Promise<Outcome> => {
   const me = callerOf(tend);
   if (me === null) return SETTLED;
-  const github = client(tend);
+  const github = looker(tend, KEEPING.asking);
   const now = tend.world.clock.now();
   const waited = waitedOn(looked);
   const seen = await seenOnce(
@@ -461,14 +476,20 @@ const keepAll = async (
     new Map(),
     now,
     AFTERS_LOOK_MS,
-    (fact) => seenOf(github, waited.get(fact.key)!, now),
+    (fact) => seenOf(tend, github, waited.get(fact.key)!, now),
   );
   const troubles: string[] = [];
   for (const one of looked)
-    troubles.push(...(await lookAt(tend, me, github, seen, one)));
+    troubles.push(...(await lookAt(tend, me, seen, one)));
   return troubles.length === 0
     ? SETTLED
-    : { kind: "failed", refusal: refusal("unreachable", troubles.join("; ")) };
+    : {
+        kind: "failed",
+        refusal: refusal(
+          lookRefusing(tend, KEEPING.asking),
+          troubles.join("; "),
+        ),
+      };
 };
 
 export const afters: ListenerDeclaration<readonly Looked[]> = {

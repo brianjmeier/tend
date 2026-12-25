@@ -1,9 +1,15 @@
-import { defineRole, type Answer, type Json, type Tend } from "tend";
+import { defineRole, isRecord, type Answer, type Json, type Tend } from "tend";
 import { garden, type FakeWorld, type Garden } from "tend/testing";
 
 import github from "./index";
-import type { Author, PrFacts, Review, Thread } from "./facts";
-import type { Item } from "./pulls";
+import {
+  LIST_QUERY,
+  type Author,
+  type PrFacts,
+  type Review,
+  type Thread,
+} from "./facts";
+import type { Item } from "./looks";
 
 export const GRAPHQL = "https://api.github.com/graphql";
 
@@ -102,6 +108,67 @@ export const listPage = (
       },
     },
   });
+
+const decoder = new TextDecoder();
+
+const asked = (request: { readonly body: Uint8Array }): string => {
+  try {
+    const body = JSON.parse(decoder.decode(request.body)) as Json;
+    return isRecord(body) ? String(body.query) : "";
+  } catch {
+    return "";
+  }
+};
+
+export const isListing = (request: { readonly body: Uint8Array }): boolean =>
+  asked(request) === LIST_QUERY;
+
+/** GitHub shows a pull request like this from now on, to every read of one and until it is told otherwise. Writes stay scripted. */
+export const showsPull = (http: Http, shown: () => Answered): void =>
+  http.respondAlways((request) =>
+    request.url === GRAPHQL &&
+    !isListing(request) &&
+    asked(request).trimStart().startsWith("query")
+      ? shown()
+      : null,
+  );
+
+/** What was sent to GitHub beside the listing every look shares. */
+export const readsSent = ({ http }: Pick<FakeWorld, "http">) =>
+  http.sent().filter((request) => !isListing(request));
+
+/** What GitHub lists as open from now on, for every look that asks. */
+export const listsOpen = (http: Http, nodes: readonly Json[]): void =>
+  http.respondAlways((request) =>
+    isListing(request)
+      ? ok({
+          data: {
+            rateLimit: {
+              cost: 1,
+              remaining: 4000,
+              resetAt: "2026-01-05T10:00:00Z",
+            },
+            viewer: { login: TEND },
+            repository: {
+              defaultBranchRef: { name: "main" },
+              pullRequests: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes,
+              },
+            },
+          },
+        })
+      : null,
+  );
+
+/** A signed-in machine whose GitHub lists nothing as open, so each look reads the pull request a test scripts in full. */
+export const onGitHub = (
+  world: Pick<FakeWorld, "http" | "processes">,
+  token: string,
+): void => {
+  signedIn(world.processes, token);
+  listsOpen(world.http, []);
+};
 
 export const startOf = (nodes: readonly Json[]): Json => ({
   pageInfo: { hasPreviousPage: false, startCursor: null },
@@ -394,3 +461,147 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   changed: { paths: ["src/kettle.ts"], whole: true, moved: false },
   ...changes,
 });
+
+/** GitHub's own answer once the GraphQL allowance is gone, as it was received: a 200, with the reset only in its headers. */
+export const spentAnswer = (resetAt: number): Answered =>
+  status(
+    200,
+    [
+      ["x-ratelimit-limit", "5000"],
+      ["x-ratelimit-remaining", "0"],
+      ["x-ratelimit-used", "5000"],
+      ["x-ratelimit-resource", "graphql"],
+      ["x-ratelimit-reset", String(Math.ceil(resetAt / 1_000))],
+    ],
+    JSON.stringify({
+      errors: [
+        {
+          type: "RATE_LIMIT",
+          code: "graphql_rate_limit",
+          message: "API rate limit already exceeded for user ID 1.",
+        },
+      ],
+    }),
+  );
+
+/** What GitHub charges a read of one pull request in full, as measured. */
+export const FULL_READ_POINTS = 3;
+
+const togetherOf = (one: Pull): Json => {
+  const state = /"statusCheckRollup":\{"state":"(\w+)"/.exec(
+    JSON.stringify(one.commits ?? null),
+  )?.[1];
+  return state === undefined ? null : { state };
+};
+
+/** A GitHub that holds its pull requests, shows each as it stands when asked, and charges the login's allowance for it. */
+export const livingGitHub = (
+  world: Pick<FakeWorld, "http" | "processes" | "clock">,
+  token: string,
+  standing: readonly Pull[],
+) => {
+  const pulls = new Map(standing.map((one) => [Number(one.number), one]));
+  const updated = new Map<number, number>();
+  const meter = { points: 0, listings: 0, full: [] as number[] };
+  const window = { remaining: 5_000, resetAt: world.clock.now() + 3_600_000 };
+  const charged = (cost: number, data: { readonly [field: string]: Json }) => {
+    if (world.clock.now() >= window.resetAt) {
+      window.remaining = 5_000;
+      window.resetAt += 3_600_000;
+    }
+    if (window.remaining < cost) return spentAnswer(window.resetAt);
+    meter.points += cost;
+    window.remaining -= cost;
+    return ok({
+      data: {
+        rateLimit: {
+          cost,
+          remaining: window.remaining,
+          resetAt: new Date(window.resetAt).toISOString(),
+        },
+        viewer: { login: TEND },
+        ...data,
+      },
+    });
+  };
+  const updatedAt = (number: number): string =>
+    new Date(updated.get(number) ?? 0).toISOString();
+  const isOpen = (one: Pull): boolean => one.state === "OPEN";
+  // What LIST_QUERY asks for and no more: of the checks, only what they come to together.
+  const rowOf = (one: Pull): Json => ({
+    number: one.number ?? 0,
+    title: one.title ?? "",
+    author: one.author ?? null,
+    updatedAt: updatedAt(Number(one.number)),
+    isDraft: one.isDraft ?? false,
+    reviewDecision: one.reviewDecision ?? null,
+    headRefOid: one.headRefOid ?? "",
+    baseRefName: one.baseRefName ?? "",
+    baseRef: { target: { oid: one.baseRefOid ?? null } },
+    mergeable: one.mergeable ?? "UNKNOWN",
+    mergeQueueEntry: one.mergeQueueEntry ?? null,
+    autoMergeRequest: one.autoMergeRequest ?? null,
+    commits: {
+      nodes: [{ commit: { statusCheckRollup: togetherOf(one) } }],
+    },
+  });
+  signedIn(world.processes, token);
+  world.http.respondAlways((request) => {
+    const query = asked(request).trimStart();
+    if (request.url !== GRAPHQL || !query.startsWith("query")) return null;
+    const { variables } = JSON.parse(decoder.decode(request.body)) as {
+      readonly variables: {
+        readonly number?: number;
+        readonly after?: string | null;
+      };
+    };
+    if (query.includes("pullRequests(states: OPEN")) {
+      const all = [...pulls.values()];
+      const open = all.filter(isOpen);
+      const from = Number(variables.after ?? 0);
+      const more = open.length > from + 100;
+      meter.listings += 1;
+      return charged(1, {
+        repository: {
+          defaultBranchRef: { name: "main" },
+          ended: {
+            nodes: all
+              .filter((one) => !isOpen(one))
+              .map((one) => ({
+                number: one.number ?? 0,
+                updatedAt: updatedAt(Number(one.number)),
+                state: one.state ?? "CLOSED",
+              })),
+          },
+          pullRequests: {
+            pageInfo: {
+              hasNextPage: more,
+              endCursor: more ? String(from + 100) : null,
+            },
+            nodes: open.slice(from, from + 100).map(rowOf),
+          },
+        },
+      });
+    }
+    if (query.includes("search(query:"))
+      return charged(1, { search: { issueCount: 0, nodes: [] } });
+    const number = variables.number ?? 0;
+    const whole = query.includes("reviewThreads(last: 100) {");
+    if (whole) meter.full.push(number);
+    return charged(whole ? FULL_READ_POINTS : 1, {
+      repository: {
+        defaultBranchRef: { name: "main" },
+        pullRequest: pulls.get(number) ?? null,
+      },
+    });
+  });
+  return {
+    meter,
+    window,
+    /** Changes a pull request; unseen leaves when it was last updated as it was, as GitHub does for a check or its base. */
+    change: (number: number, now: Pull, how: "seen" | "unseen"): void => {
+      pulls.set(number, { ...pulls.get(number), ...now });
+      if (how === "seen") updated.set(number, world.clock.now());
+    },
+  };
+};

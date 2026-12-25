@@ -17,7 +17,7 @@ import {
   type Answered,
   detailOf,
   pull,
-  signedIn,
+  onGitHub,
   TEND,
 } from "../github/fixtures";
 import { opening, scriptOpen } from "./fixtures";
@@ -86,7 +86,7 @@ const planted = (): Garden => {
       role("fixer", "pr.pull-request"),
     ],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return g;
 };
 

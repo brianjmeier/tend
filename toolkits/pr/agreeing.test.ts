@@ -4,7 +4,7 @@ import { defineRole, type Json, type Tend, type TendyId } from "tend";
 import { garden } from "tend/testing";
 
 import github from "../github/index";
-import { ends, kindOf, signedIn, why } from "../github/fixtures";
+import { ends, kindOf, onGitHub, why } from "../github/fixtures";
 import { BY_ITS_TENDY, NO_PROOF, NOT_ON_GITHUB } from "./agreeing";
 import { branchKey, decodeAgreement, type Agreement } from "./agreement";
 import { doneOf, keeping } from "./fixtures";
@@ -38,7 +38,7 @@ const role = defineRole({
 
 const building = (remote: string) => {
   const g = garden({ toolkits: [github, keeping], roles: [role] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   const builder = g.wear("builder");
   g.worktree(idOf(builder), remote);
   return { g, builder, head: g.commitIn(idOf(builder)) };

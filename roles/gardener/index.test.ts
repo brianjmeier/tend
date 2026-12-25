@@ -11,7 +11,7 @@ import {
   answer,
   detailOf,
   pull,
-  signedIn,
+  onGitHub,
   TEND,
 } from "../../toolkits/github/fixtures";
 import board from "../../toolkits/board/index";
@@ -445,7 +445,7 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
       toolkits: [gardenToolkit, messagesToolkit, github, pr, review],
       roles: [gardener, reviewer],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("repository", "https://github.com/o/r.git");
     const commit = g.offer("https://github.com/o/r.git").commit;
     answer(
@@ -482,7 +482,7 @@ describe("the Gardener looks for a pull request nobody tends in its garden", () 
 
   test("a Builder opens a pull request in Home and Home ends it: Home's look starts one Fixer inside Home for it", async () => {
     const g = planted();
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const builder = g.wear("builder");
     scriptOpen(g, 1);
     await builder.call("pr.open", opening(1));

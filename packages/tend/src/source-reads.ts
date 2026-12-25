@@ -12,6 +12,7 @@ export const AGAIN_GAP_MS = 5_000;
 
 const RESTS = Symbol.for("tend.rests");
 
+/** Throw it from a source or a listener that cannot go on before a time it knows: Tend shows why and until when, and wakes nobody for it. */
 export const resting = (until: number, why: string): Error =>
   Object.assign(new Error(why), { [RESTS]: until });
 
