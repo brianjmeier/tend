@@ -179,6 +179,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
     await reached(gate, looking);
     gate.resume.resolve();
     await looking;
+    await g.acted();
     expect(requests(g)).toEqual(ASKED);
   });
 
@@ -197,6 +198,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
     shows(g, 3);
     answering(g);
     await g.advance(WATCH_LOOK_MS);
+    await g.acted();
     expect(requests(g)).toEqual(ASKED);
   });
 
@@ -253,6 +255,7 @@ describe("a re-request of reviewers that a leave stopped is not kept as asked", 
     shows(g, 3);
     answering(g);
     await g.advance(WATCH_LOOK_MS);
+    await g.acted();
     expect(requests(g)).toEqual(ASKED);
   });
 });

@@ -99,8 +99,13 @@ const lettersIn = (g: Garden): readonly string[] =>
   g.record().mails.map((one) => one.body);
 
 test("26 Fixers whose drafts nothing changes cost their login one listing a minute, and no full read", async () => {
-  const { passes, meter } = await tending(drafts);
+  const { g, passes, meter } = await tending(drafts);
+  const programs = g.world.processes.ran().length;
   await passes(LOOKED_FOR * MINUTE_MS);
+  // The machine's sign-in, asked for all of them.
+  expect(g.world.processes.ran().length - programs).toBeLessThanOrEqual(
+    LOOKED_FOR,
+  );
   expect(meter.full).toEqual([]);
   expect(meter.points).toBeLessThanOrEqual(LOOKED_FOR);
 });

@@ -26,7 +26,7 @@ import {
   type Window,
 } from "./allowance";
 import { absentOr, shape } from "./facts";
-import { machineSignIn, type SignIn } from "./sign-in";
+import { forgetSignIn, signInNow } from "./sign-in";
 
 export type Method = Parameters<World["http"]["send"]>[0]["method"];
 
@@ -328,11 +328,7 @@ const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
 type Shared = {
   spent: number;
   signInRefused: boolean;
-  signIn: Promise<SignIn> | null;
-  readonly ask: (refused: string | null) => Promise<SignIn>;
 };
-
-type SignInAsked = "asks again" | "asked again";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -365,34 +361,21 @@ const rested = <T>(rest: Rest): Read<T> =>
 const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
   const now = (): number => reach.world.clock.now();
 
-  const signedIn = (): Promise<SignIn> => {
-    const asked = shared.signIn ?? shared.ask(null);
-    shared.signIn = asked;
-    return asked;
-  };
-
-  const signedInAs = async (): Promise<
-    Read<{
-      readonly login: Login;
-      readonly token: string;
-      readonly signIn: Promise<SignIn>;
-    }>
-  > => {
+  const signedInAs = async (
+    refusedToken: string | null,
+  ): Promise<Read<{ readonly login: Login; readonly token: string }>> => {
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
     if (shared.signInRefused)
       return faulted({ kind: "sign-in-refused", status: 401 });
-    const asked = signedIn();
-    const signIn = await asked;
+    const signIn = await signInNow(reach.world, refusedToken);
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
-    if (signIn.kind === "unavailable") {
-      if (shared.signIn === asked) shared.signIn = null;
+    if (signIn.kind === "unavailable")
       return faulted({ kind: "unreachable", why: signIn.why });
-    }
     if (signIn.kind === "none") return faulted({ kind: "no-sign-in" });
     const { token } = signIn;
     return {
       kind: "read",
-      value: { login: loginOf(reach.world, token), token, signIn: asked },
+      value: { login: loginOf(reach.world, token), token },
     };
   };
 
@@ -400,11 +383,11 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     method: Method,
     url: string,
     body: Json | null,
-    signingIn: SignInAsked,
+    refusedToken: string | null,
   ): Promise<Read<Answered>> => {
-    const asked = await signedInAs();
+    const asked = await signedInAs(refusedToken);
     if (asked.kind === "fault") return asked;
-    const { login, signIn, token } = asked.value;
+    const { login, token } = asked.value;
     const of = url === GRAPHQL ? GRAPHQL_ALLOWANCE : REST_ALLOWANCE;
     const at = now();
     const rest = login.allowances.rest(of, asking, at);
@@ -436,14 +419,12 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     const seen = seenIn(answer, of);
     const refused = refusedBy(login, answer, seen, at);
     if (refused !== null) return rested(refused);
-    if (answer.status === 401 && signingIn === "asked again") {
+    if (answer.status === 401 && refusedToken !== null) {
       shared.signInRefused = true;
+      forgetSignIn(reach.world);
       return faulted({ kind: "sign-in-refused", status: answer.status });
     }
-    if (answer.status === 401) {
-      if (shared.signIn === signIn) shared.signIn = shared.ask(token);
-      return sendRaw(method, url, body, "asked again");
-    }
+    if (answer.status === 401) return sendRaw(method, url, body, token);
     if (answer.status < 200 || answer.status >= 300)
       return faulted({
         kind: "status",
@@ -458,7 +439,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     url: string,
     body: Json | null,
   ): Promise<Read<AnsweredJson>> => {
-    const sent = await sendRaw(method, url, body, "asks again");
+    const sent = await sendRaw(method, url, body, null);
     if (sent.kind === "fault") return sent;
     const { login, seen, body: said } = sent.value;
     if (said.length === 0)
@@ -534,7 +515,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
   };
 
   const restText = async (path: string): Promise<Read<string>> => {
-    const sent = await sendRaw("GET", `${REST}${path}`, null, "asks again");
+    const sent = await sendRaw("GET", `${REST}${path}`, null, null);
     if (sent.kind === "fault") return sent;
     charged(sent.value);
     return { kind: "read", value: decoder.decode(sent.value.body) };
@@ -618,7 +599,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     cancelledBy,
     within,
     login: async () => {
-      const asked = await signedInAs();
+      const asked = await signedInAs(null);
       return asked.kind === "fault"
         ? asked
         : { kind: "read", value: asked.value.login };
@@ -634,8 +615,6 @@ const clientFor = (reach: Reach, asking: Asking): Client =>
     {
       spent: 0,
       signInRefused: false,
-      signIn: null,
-      ask: (refused) => machineSignIn(reach.world, reach.signal, refused),
     },
     asking,
   );

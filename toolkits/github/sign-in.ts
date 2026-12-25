@@ -16,6 +16,9 @@ type Asked = {
 
 export const SIGN_IN_MS = 5_000;
 
+/** How long the machine's sign-in is kept before the machine is asked again, so one that changed is noticed soon. */
+export const SIGN_IN_KEPT_MS = 60_000;
+
 export const handedToChildren = (
   env: Pick<World["env"], "var">,
 ): readonly (readonly [string, string])[] => handedOn(env, ["PATH", "HOME"]);
@@ -91,7 +94,7 @@ const passwordIn = (filled: string): string =>
     ?.slice("password=".length)
     .trim() ?? "";
 
-export const machineSignIn = async (
+const machineSignIn = async (
   machine: Machine,
   signal: AbortSignal,
   refused: string | null,
@@ -106,4 +109,45 @@ export const machineSignIn = async (
   if (failure !== null && (git === "" || git === refused))
     return { kind: "unavailable", why: failure };
   return signInOf(git !== "" && git !== refused ? git : gh || git);
+};
+
+type Kept = {
+  readonly asked: Promise<SignIn>;
+  readonly at: number;
+  /** The token GitHub had refused when this was asked, so everyone it refused with that one shares this answer. */
+  readonly after: string | null;
+};
+
+// In memory alone, and only what the machine is signed in with now.
+const kept = new WeakMap<Machine, Kept>();
+
+/** The machine's sign-in, asked once for everyone and kept a short while, or asked again now where GitHub refused the token it had. */
+export const signInNow = async (
+  machine: Machine,
+  refused: string | null,
+): Promise<SignIn> => {
+  const now = machine.clock.now();
+  const last = kept.get(machine);
+  if (last !== undefined && now - last.at < SIGN_IN_KEPT_MS) {
+    if (refused === null || last.after === refused) return last.asked;
+    const was = await last.asked;
+    if (kept.get(machine) !== last) return signInNow(machine, refused);
+    if (was.kind === "token" && was.token !== refused) return was;
+  }
+  // It ends by itself in time, so a call that is cut off takes it from nobody who waits for it.
+  const one: Kept = {
+    asked: machineSignIn(machine, new AbortController().signal, refused),
+    at: now,
+    after: refused,
+  };
+  kept.set(machine, one);
+  const answered = await one.asked;
+  if (answered.kind !== "token" && kept.get(machine) === one)
+    kept.delete(machine);
+  return answered;
+};
+
+/** GitHub refused what the machine gave again: the next call asks the machine anew. */
+export const forgetSignIn = (machine: Machine): void => {
+  kept.delete(machine);
 };

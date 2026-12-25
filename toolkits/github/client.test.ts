@@ -11,6 +11,7 @@ import {
   type Fault,
   type Read,
 } from "./client";
+import { SIGN_IN_KEPT_MS } from "./sign-in";
 import {
   answer,
   type Answered,
@@ -471,6 +472,7 @@ describe("the budget", () => {
     answer(http, limited(windowHeaders(0, "2026-01-05T09:51:43Z")));
     await client(tend).graphql(QUESTION, {});
     signedIn(g.world.processes, "an0ther");
+    g.clock.advance(SIGN_IN_KEPT_MS);
     answer(http, spending(4_999, "2026-01-05T10:00:00Z"));
 
     expect(wordsOf(await client(tend).graphql(QUESTION, {}))).toBe("answered");

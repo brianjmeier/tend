@@ -31,6 +31,7 @@ import {
 } from "./fixtures";
 import github from "./index";
 import { client } from "./client";
+import { SIGN_IN_KEPT_MS } from "./sign-in";
 import type { PrFacts } from "./facts";
 import {
   caughtUp,
@@ -756,6 +757,100 @@ describe("the machine's sign-in", () => {
 
     expect(itemsOf(await pulls(g.wear("lander"))).length).toBe(2);
     expect(asked(g)).toEqual(["gh auth token --hostname github.com"]);
+  });
+
+  test("the machine is asked once for everyone who reads, at once or one after another, until a short while passed", async () => {
+    const g = planted("t0ken");
+    livingGitHub(g.world, "t0ken", [pull(1, 1)]);
+    const reads = () =>
+      Promise.all([
+        client(g.wear("lander")).graphql("query { a }", {}),
+        look(g.wear("reviewer"), QUERY, 1, "all"),
+        client(g.wear("reviewer")).graphql("query { b }", {}),
+      ]);
+    await reads();
+    g.clock.advance(SIGN_IN_KEPT_MS - 1);
+    await reads();
+    const before = asked(g).length;
+    g.clock.advance(1);
+    await reads();
+    expect([before, asked(g).length]).toEqual([1, 2]);
+  });
+
+  test("a sign-in that changed is used within that short while, with no restart, and the one before it is sent no more", async () => {
+    const g = planted("0ld");
+    const read = async (): Promise<void> => {
+      answer(g.world.http, listPage([]));
+      await pulls(g.wear("lander"));
+    };
+    await read();
+    signedIn(g.world.processes, "n3w");
+    g.clock.advance(SIGN_IN_KEPT_MS);
+    await read();
+    await read();
+    expect(bearers(g)).toEqual(["bearer 0ld", "bearer n3w", "bearer n3w"]);
+  });
+
+  test("one GitHub refuses is asked for again at once, and everyone after uses the new one", async () => {
+    const g = planted("0ld");
+    answer(g.world.http, listPage([]));
+    await pulls(g.wear("lander"));
+    signedIn(g.world.processes, "n3w");
+    answer(g.world.http, status(401, [], '{"message": "Bad credentials"}'));
+    answer(g.world.http, listPage([]));
+    answer(g.world.http, listPage([]));
+    await pulls(g.wear("lander"));
+    await pulls(g.wear("reviewer"));
+    expect(bearers(g).slice(1)).toEqual([
+      "bearer 0ld",
+      "bearer n3w",
+      "bearer n3w",
+    ]);
+    expect(asked(g).length).toBe(2);
+  });
+
+  test("a machine that was signed out, or whose sign-in GitHub refused twice, is asked again by the very next call", async () => {
+    const out = planted(null);
+    out.world.processes.scriptArgs("gh", ["auth", "token"], ends(1, ""));
+    out.world.processes.scriptArgs(
+      "git",
+      ["credential", "fill"],
+      ends(128, ""),
+    );
+    const signedOut = await pulls(out.wear("lander"));
+    signedIn(out.world.processes, "back");
+    answer(out.world.http, listPage([]));
+
+    const g = planted("expired");
+    for (const _ of [1, 2])
+      answer(g.world.http, status(401, [], '{"message": "Bad credentials"}'));
+    const twice = await pulls(g.wear("lander"));
+    signedIn(g.world.processes, "back");
+    answer(g.world.http, listPage([]));
+
+    expect([
+      why(signedOut),
+      itemsOf(await pulls(out.wear("lander"))),
+      why(twice),
+      itemsOf(await pulls(g.wear("lander"))),
+    ]).toEqual([NO_SIGN_IN, [], REFUSED, []]);
+  });
+
+  test("a call cut off while the machine is asked leaves the others that wait for it signed in", async () => {
+    const g = planted("t0ken");
+    livingGitHub(g.world, "t0ken", []);
+    const cut = new AbortController();
+    const tend = g.wear("lander");
+    const first = client({ ...tend, signal: cut.signal }).graphql(
+      "query { a }",
+      {},
+    );
+    const second = client(tend).graphql("query { b }", {});
+    cut.abort();
+    expect([(await first).kind, (await second).kind]).toEqual([
+      "fault",
+      "read",
+    ]);
   });
 
   test("reads refused at once are asked of the machine once more between them, and the pass starts no read after the refusal", async () => {
