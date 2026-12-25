@@ -20,18 +20,13 @@ import {
   lifted,
   movedNote,
   parseBlock,
-  pressedBlock,
-  withProof,
   withReason,
-  type Doers,
   type Names,
 } from "./blocks";
 import {
   answeredWords,
   NOTHING_DONE,
   owedOf,
-  adrMergesWords,
-  ADR_WORDS,
   CHANGES_WORDS,
   STACKED_WORDS,
   STILL_DRAFT_WORDS,
@@ -57,17 +52,8 @@ const names: Names = (hand) =>
     "tendy:t-2": "Moss",
   })[hand] ?? "a Tendy that has ended";
 
-const doers: Doers = (name) =>
-  ({
-    person: { hand: "person", startedBy: null },
-    Fern: { hand: "tendy:t-1", startedBy: null },
-    Moss: { hand: "tendy:t-2", startedBy: "tendy:t-1" },
-  })[name] ?? null;
-
-const PERSON_PRESSES = { hand: "person", startedBy: null };
-
 const blockOf = (written: string): Block => {
-  const read = parseBlock(written, 7, doers);
+  const read = parseBlock(written, 7);
   if (read.kind !== "block") throw new Error(read.why);
   return read.block;
 };
@@ -89,8 +75,8 @@ const book = (
 
 const OPEN: Stops = {
   stacked: false,
-  adr: false,
   changes: false,
+  own: [],
   draftBlocks: [],
 };
 
@@ -111,49 +97,26 @@ const owed = (
   judged: ReturnType<typeof judge>,
   seen: Shown,
   stops: Stops,
-) => owedOf(blocked, judged, seen, stops, names);
+) => owedOf(blocked, judged, seen, stops);
 
 describe("what blocks a pull request, written", () => {
   test("each kind reads from its words, and anything else is refused naming the kinds", () => {
     expect(
-      [
-        "#4",
-        "gar-12",
-        "check: e2e",
-        "preview",
-        "testRecord",
-        "approvals: 2",
-        "review: @kim-dev",
-        "person: decide the naming",
-        "Fern: rebase it",
-      ].map(blockOf),
+      ["#4", "gar-12", "check: e2e", "approvals: 2", "review: @kim-dev"].map(
+        blockOf,
+      ),
     ).toEqual([
       { kind: "pr", pr: 4 },
       { kind: "ticket", ticket: "GAR-12" },
       { kind: "check", check: "e2e" },
-      { kind: "preview" },
-      { kind: "testRecord" },
       { kind: "approvals", count: 2 },
       { kind: "review", login: "kim-dev" },
-      {
-        kind: "action",
-        doer: "person",
-        what: "decide the naming",
-        startedBy: null,
-      },
-      { kind: "action", doer: "tendy:t-1", what: "rebase it", startedBy: null },
     ]);
-    expect(blockOf("Moss: rebase it")).toEqual({
-      kind: "action",
-      doer: "tendy:t-2",
-      what: "rebase it",
-      startedBy: "tendy:t-1",
-    });
-    const soon = parseBlock("soon", 7, doers);
+    const soon = parseBlock("soon", 7);
     expect(soon.kind === "refused" ? soon.why : "").toContain(BLOCK_FORMS);
   });
 
-  test("a pull request blocked by itself, no approvals, a doer nobody is and words with markup are refused", () => {
+  test("a pull request blocked by itself, no approvals, a hold on a person or a Tendy by name and words with markup are refused", () => {
     expect(
       [
         "#7",
@@ -162,152 +125,68 @@ describe("what blocks a pull request, written", () => {
         "review: ",
         "review: o/kitchen",
         "Sage: water it",
-        "person: <b>x</b>",
+        "person: decide the naming",
+        "check: <b>x</b>",
         "check: one\ntwo",
-      ].filter((one) => parseBlock(one, 7, doers).kind !== "refused"),
+      ].filter((one) => parseBlock(one, 7).kind !== "refused"),
     ).toEqual([]);
   });
 
-  test("each block is shown as it is written, with the doer's name", () => {
-    expect(
-      ["#4", "GAR-12", "check: e2e", "approvals: 2", "Fern: rebase it"].map(
-        (one) => byWords(blockOf(one), names),
-      ),
-    ).toEqual([
-      "#4",
-      "GAR-12",
-      "check: e2e",
-      "approvals: 2",
-      "Fern: rebase it",
-    ]);
-  });
-
-  test("on the Draft press, plain words become an action for the presser, while words naming a doer nobody is are refused", () => {
-    const sage = pressedBlock("Sage: water it", 7, doers, PERSON_PRESSES);
-    expect([
-      pressedBlock("#4", 7, doers, PERSON_PRESSES),
-      pressedBlock("waiting on legal", 7, doers, PERSON_PRESSES),
-      sage.kind === "refused" ? sage.why : sage,
-    ]).toEqual([
-      { kind: "block", block: { kind: "pr", pr: 4 } },
-      {
-        kind: "block",
-        block: {
-          kind: "action",
-          doer: "person",
-          what: "waiting on legal",
-          startedBy: null,
-        },
-      },
-      '"Sage" names no doer: a doer is person or the name of a Tendy on the roster',
-    ]);
+  test("each block is shown as it is written", () => {
+    const written = ["#4", "GAR-12", "check: e2e", "approvals: 2"];
+    expect(written.map((one) => byWords(blockOf(one)))).toEqual(written);
   });
 });
 
-describe("who removes a block", () => {
-  const setting = (
-    by: string,
-    person: boolean,
-    started: readonly string[] = [],
-  ) => ({ by, person, started, at: 1, names, live: () => true });
-  const ended = (by: string, person: boolean) => ({
-    by,
-    person,
-    started: [],
+describe("who lifts a wait", () => {
+  const by = (who: "person" | "tender" | "other") => ({
+    by: who === "person" ? "person" : "tendy:t-1",
+    person: who === "person",
+    tender: who === "tender",
     at: 1,
     names,
-    live: (hand: string) => hand !== "tendy:t-2",
   });
   const left = (changed: ReturnType<typeof lifted>) =>
     changed.kind === "blocked"
-      ? changed.blocked.blocks.map((one) => one.block)
+      ? changed.blocked.blocks.map((one) => byWords(one.block))
       : changed.why;
+  const EVERY = ["#4", "GAR-12", "check: e2e", "approvals: 9", "review: kim"];
 
-  test("a Tendy removes a block it set, never another hand's: that is refused naming who set it", () => {
-    const blocked = book(
-      [set("preview", "tendy:t-1"), set("#4", "tendy:t-2")],
-      {},
-    );
-    expect(
-      left(lifted(blocked, blockOf("preview"), setting("tendy:t-1", false))),
-    ).toEqual([{ kind: "pr", pr: 4 }]);
-    expect(
-      left(lifted(blocked, blockOf("#4"), setting("tendy:t-1", false))),
-    ).toBe(
-      'only the person, whoever set it or the Tendy that started its setter removes "#4"; Moss set it: keep it, or ask the person',
-    );
-  });
+  test.each(EVERY)(
+    "%s, set by a Tendy that has ended, is lifted by whoever tends the pull request now, or the person, and by nobody else",
+    (written) => {
+      const blocked = book([set(written, "tendy:t-gone")], {});
+      expect([
+        left(lifted(blocked, blockOf(written), by("tender"))),
+        left(lifted(blocked, blockOf(written), by("person"))),
+        left(lifted(blocked, blockOf(written), by("other"))),
+      ]).toEqual([
+        [],
+        [],
+        `only the person, the Tendy that tends it or the one at the head of its garden lifts "${written}"`,
+      ]);
+    },
+  );
 
-  test("the Tendy that started a block's setter removes it too, and no other Tendy does", () => {
-    const blocked = book([set("GAR-12", "tendy:t-2")], {});
-    expect(
-      left(
-        lifted(
-          blocked,
-          blockOf("GAR-12"),
-          setting("tendy:t-1", false, ["tendy:t-2"]),
-        ),
-      ),
-    ).toEqual([]);
-    expect(
-      lifted(
-        blocked,
-        blockOf("GAR-12"),
-        setting("tendy:t-1", false, ["tendy:t-3"]),
-      ).kind,
-    ).toBe("refused");
-  });
-
-  test("an action is marked done by its doer or the person, never by its setter", () => {
-    const blocked = book([set("Moss: rebase it", "tendy:t-1")], {});
-    const action = blockOf("Moss: rebase it");
-    expect(left(lifted(blocked, action, setting("tendy:t-1", false)))).toBe(
-      'only Moss or the person marks "Moss: rebase it" done',
+  test("what the person set only the person lifts, also where a Tendy set it too", () => {
+    const theirs = book([set("GAR-12", "person")], {});
+    const both = withReason(
+      book([set("GAR-12", "tendy:t-2")], {}),
+      blockOf("GAR-12"),
+      { kind: "hand", by: "person", at: 2 },
     );
-    expect(left(lifted(blocked, action, setting("tendy:t-2", false)))).toEqual(
-      [],
-    );
-    expect(left(lifted(blocked, action, setting("person", true)))).toEqual([]);
-  });
-
-  test("an action for the person is lifted by the person, its setter or the Tendy that started its setter, and by no other Tendy", () => {
-    const blocked = book([set("person: try the new page", "tendy:t-1")], {});
-    const action = blockOf("person: try the new page");
+    const lifting = lifted(both, blockOf("GAR-12"), by("tender"));
     expect([
-      left(lifted(blocked, action, setting("tendy:t-1", false))),
-      left(lifted(blocked, action, setting("tendy:t-2", false, ["tendy:t-1"]))),
-      left(lifted(blocked, action, setting("person", true))),
-      left(lifted(blocked, action, setting("tendy:t-3", false))),
+      left(lifted(theirs, blockOf("GAR-12"), by("tender"))),
+      lifting.kind === "blocked"
+        ? lifting.blocked.blocks[0]?.reasons.map((one) => one.by)
+        : lifting.why,
+      left(lifted(both, blockOf("GAR-12"), by("person"))),
     ]).toEqual([
+      '"GAR-12" stands because the person set it: ask the person',
+      ["person"],
       [],
-      [],
-      [],
-      'only the person marks "the person: try the new page" done',
     ]);
-  });
-
-  test("an action whose doer has ended is marked done by the person or the Tendy that started its doer, never by its setter", () => {
-    const blocked = book([set("Moss: rebase it", "tendy:t-3")], {});
-    const action = blockOf("Moss: rebase it");
-    expect(left(lifted(blocked, action, ended("tendy:t-3", false)))).toBe(
-      '"Moss: rebase it" is for a Tendy that has ended, so only the person or Fern, which started it, marks it done',
-    );
-    expect(left(lifted(blocked, action, ended("tendy:t-1", false)))).toEqual(
-      [],
-    );
-    expect(left(lifted(blocked, action, ended("person", true)))).toEqual([]);
-  });
-
-  test("a check is removed by the person only, even by the Tendy that set it", () => {
-    const blocked = book([set("check: e2e", "tendy:t-1")], {});
-    expect(
-      left(lifted(blocked, blockOf("check: e2e"), setting("tendy:t-1", false))),
-    ).toBe(
-      '"check: e2e" lifts by itself when its check passes at the head; removing it by hand is the person\'s',
-    );
-    expect(
-      left(lifted(blocked, blockOf("check: e2e"), setting("person", true))),
-    ).toEqual([]);
   });
 
   test("the same hand setting its wait again renews it from then, keeping one reason; an older setting changes nothing", () => {
@@ -329,11 +208,11 @@ describe("who removes a block", () => {
   });
 
   test("a block kept keeps its setter, one added counts open until a keep judges it, and a change unjudges the head", () => {
-    const blocked = book([set("preview", "tendy:t-1")], {
+    const blocked = book([set("approvals: 9", "tendy:t-1")], {
       unmet: [],
       judgedAt: HEAD,
     });
-    const moved = withReason(blocked, blockOf("testRecord"), {
+    const moved = withReason(blocked, blockOf("approvals: 8"), {
       kind: "hand",
       by: "person",
       at: 1,
@@ -342,7 +221,11 @@ describe("who removes a block", () => {
       moved.blocks.map((one) => one.reasons.map((reason) => reason.by)),
       moved.unmet,
       moved.judgedAt,
-    ]).toEqual([[["tendy:t-1"], ["person"]], [{ kind: "testRecord" }], null]);
+    ]).toEqual([
+      [["tendy:t-1"], ["person"]],
+      [{ kind: "approvals", count: 8 }],
+      null,
+    ]);
   });
 
   test("the same hand adding the same block again adds nothing, and another hand's reason stands beside it", () => {
@@ -367,25 +250,6 @@ describe("who removes a block", () => {
     ]).toEqual([blocked, [["tendy:t-1", "person"]], HEAD]);
   });
 
-  test("a Tendy lifting its own reason leaves another's standing, saying who still holds it; the person's lift takes every reason", () => {
-    const blocked = withReason(
-      book([set("#4", "tendy:t-1")], {}),
-      blockOf("#4"),
-      { kind: "hand", by: "person", at: 9 },
-    );
-    const fern = lifted(blocked, blockOf("#4"), setting("tendy:t-1", false));
-    if (fern.kind !== "blocked") throw new Error(fern.why);
-    expect([
-      fern.blocked.blocks.map((one) => one.reasons),
-      left(lifted(fern.blocked, blockOf("#4"), setting("tendy:t-1", false))),
-      left(lifted(blocked, blockOf("#4"), setting("person", true))),
-    ]).toEqual([
-      [[{ kind: "hand", by: "person", at: 9 }]],
-      'only the person, whoever set it or the Tendy that started its setter removes "#4"; the person set it: keep it, or ask the person',
-      [],
-    ]);
-  });
-
   test("a Tendy never lifts a train's reason with pr.unblock: lifting its own reason leaves the train's", () => {
     const train = { kind: "train" as const, by: "tendy:t-1", at: 2, steps: [] };
     const both = withReason(
@@ -393,26 +257,9 @@ describe("who removes a block", () => {
       blockOf("#4"),
       train,
     );
-    const fern = lifted(both, blockOf("#4"), setting("tendy:t-1", false));
+    const fern = lifted(both, blockOf("#4"), by("tender"));
     if (fern.kind !== "blocked") throw new Error(fern.why);
     expect(fern.blocked.blocks[0]?.reasons).toEqual([train]);
-  });
-
-  test("a proof is recorded only for a block the pull request has", () => {
-    const proof = {
-      kind: "preview" as const,
-      head: HEAD,
-      link: "https://github.com/o/r/pull/7#issuecomment-1",
-      by: "tendy:t-1",
-      at: 1,
-    };
-    expect(withProof(book([set("testRecord", "person")], {}), proof)).toEqual({
-      kind: "refused",
-      why: "does not wait for preview: add it with pr.block first",
-    });
-    expect(withProof(book([set("preview", "person")], {}), proof).kind).toBe(
-      "blocked",
-    );
   });
 });
 
@@ -488,40 +335,24 @@ describe("judging what blocks it", () => {
     ]).toEqual([false, true, true, false, false, false, false, false]);
   });
 
-  test("a preview ends only at the head it was recorded at, a check once it passed, and a ticket or an action never by judging", () => {
-    const proofs = [
-      {
-        kind: "preview" as const,
-        head: OLD_HEAD,
-        link: "l",
-        by: "person",
-        at: 1,
-      },
-    ];
+  test("a check ends once it passed, and a ticket never by judging", () => {
     const blocked = book(
-      [
-        set("preview", "person"),
-        set("check: e2e", "person"),
-        set("GAR-12", "person"),
-        set("person: launch first", "person"),
-      ],
-      { proofs },
+      [set("check: e2e", "person"), set("GAR-12", "person")],
+      {},
     );
-    expect(
-      judge(blocked, handFacts({}), new Set()).map((one) => one.met),
-    ).toEqual([false, false, false, false]);
-    expect(
-      judge(
-        blocked,
-        handFacts({ head: OLD_HEAD, passedChecks: ["e2e"] }),
-        new Set(),
-      ).map((one) => one.met),
-    ).toEqual([true, true, false, false]);
+    const met = (passedChecks: readonly string[]): readonly boolean[] =>
+      judge(blocked, handFacts({ passedChecks }), new Set()).map(
+        (one) => one.met,
+      );
+    expect([met([]), met(["e2e"])]).toEqual([
+      [false, false],
+      [true, false],
+    ]);
   });
 });
 
 describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
-  const blocked = book([set("preview", "person")], {});
+  const blocked = book([set("approvals: 9", "person")], {});
   const took = (...accepted: readonly Write[]): Done => ({
     accepted,
     answeredNo: [],
@@ -547,7 +378,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       refused?.requeue,
     ]).toEqual([
       ["autoMergeOff", "draft"],
-      ["waits for preview"],
+      ["waits for approvals: 9"],
       true,
       true,
       "REBASE",
@@ -655,6 +486,18 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     ]);
   });
 
+  test("what the agreement still holds takes auto-merge off, and turns it on again only once nothing of it is left", () => {
+    const own = ["round 1"];
+    const made = book([], { requeue: true, requeueMethod: "SQUASH" });
+    const writes = (blocked: Blocked | null, one: Shown, stops: Stops) =>
+      owedOf(blocked, [], one, stops).writes;
+    expect([
+      writes(null, shown({ autoMerge: true, queued: true }), { ...OPEN, own }),
+      writes(made, shown({}), { ...OPEN, own }),
+      writes(made, shown({}), OPEN),
+    ]).toEqual([["dequeue", "autoMergeOff"], [], ["autoMergeOn"]]);
+  });
+
   test("waiting on work that lands first beside a person's review it stays ready for that review, held from merging, while that wait alone still makes it a draft (PULL-5)", () => {
     const review = set("review: kim", "person");
     const lands = [set("#4", "person"), set("GAR-12", "person")];
@@ -673,7 +516,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       writes(both, shown({})),
       writes(made, shown({ draft: true })),
       writes(alone, shown({})),
-      blockedRefusal(7, both, HEAD, names)?.includes("leave draft"),
+      blockedRefusal(7, both, HEAD)?.includes("leave draft"),
       blocksView(both.blocks, names).map((one) => one.keepsDraft),
       movedNote(judged, "draft", HEAD, names),
     ]).toEqual([
@@ -726,21 +569,21 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     ]).toEqual([["ready"], [CHANGES_WORDS], true]);
   });
 
-  test("an ADR it made a draft stays one while its auto-merge is on, since GitHub could merge it without the person", () => {
+  test("a change that waits for a yes and that it made a draft stays one while its auto-merge is on, since GitHub could merge it without the person", () => {
     const ended = book([set("#4", "person")], { drafted: true });
     const owes = owed(
       ended,
       allMet(ended),
       shown({ draft: true, autoMerge: true }),
-      { ...OPEN, adr: true },
+      { ...OPEN, own: ["your own: an ADR"] },
     );
     expect([owes.writes, owes.waits]).toEqual([
-      [],
-      [adrMergesWords("its auto-merge is still on")],
+      ["autoMergeOff"],
+      ["your own: an ADR"],
     ]);
   });
 
-  test("an ADR it made a draft is readied, and its auto-merge stays off for the person", () => {
+  test("a change that waits for a yes and that it made a draft is readied, and its auto-merge stays off for the person", () => {
     const ended = book([set("#4", "person")], {
       drafted: true,
       requeue: true,
@@ -748,9 +591,12 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     });
     const owes = owed(ended, allMet(ended), shown({ draft: true }), {
       ...OPEN,
-      adr: true,
+      own: ["your own: an ADR"],
     });
-    expect([owes.writes, owes.waits]).toEqual([["ready"], [ADR_WORDS]]);
+    expect([owes.writes, owes.waits]).toEqual([
+      ["ready"],
+      ["your own: an ADR"],
+    ]);
   });
 
   test("a queued pull request that is blocked is taken out of the merge queue before anything else, and kept to go back in once nothing blocks it", () => {
@@ -784,7 +630,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
   });
 
   test("a dequeue GitHub answered no at this head is not sent again at it", () => {
-    const refused = book([set("preview", "person")], {
+    const refused = book([set("approvals: 9", "person")], {
       answeredNo: [
         { write: "dequeue", head: HEAD, why: "GitHub answered HTTP 422" },
       ],
@@ -819,7 +665,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
   });
 
   test("a draft Tend made that the person readied is left as it is, while auto-merge shown on is turned off again whenever something is unmet, and goes back on by the method it was turned off with", () => {
-    const waited = book([set("preview", "person")], {
+    const waited = book([set("approvals: 9", "person")], {
       drafted: true,
       requeue: true,
       requeueMethod: "SQUASH",
@@ -838,7 +684,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
   });
 
   test("after a dequeue went through and auto-merge off failed, the next keep sends auto-merge off again, and keeps the method GitHub showed", () => {
-    const waited = book([set("preview", "person")], {
+    const waited = book([set("approvals: 9", "person")], {
       drafted: true,
       requeue: false,
     });
@@ -874,7 +720,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       head: HEAD,
       why: "GitHub answered no",
     };
-    const refused = book([set("preview", "person")], { answeredNo: [no] });
+    const refused = book([set("approvals: 9", "person")], { answeredNo: [no] });
     const atHead = owed(
       refused,
       judge(refused, handFacts({}), new Set()),
@@ -931,15 +777,15 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
 
 describe("the refusal a merge, close, ready or auto-merge press meets (53bec6d78)", () => {
   test("names what blocks it, and counts an at-head block open at a head no keep has judged", () => {
-    const met = book([set("preview", "person"), set("#4", "person")], {
+    const met = book([set("approvals: 9", "person"), set("#4", "person")], {
       unmet: [],
       judgedAt: OLD_HEAD,
     });
-    expect(blockedRefusal(7, met, OLD_HEAD, names)).toBeNull();
-    expect(blockedRefusal(7, met, HEAD, names)).toStartWith(
-      "#7 waits for preview: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included",
+    expect(blockedRefusal(7, met, OLD_HEAD)).toBeNull();
+    expect(blockedRefusal(7, met, HEAD)).toStartWith(
+      "#7 waits for approvals: 9: it does not merge, close, leave draft or turn auto-merge on, for anyone, the person included",
     );
-    expect(blockedRefusal(7, null, HEAD, names)).toBeNull();
+    expect(blockedRefusal(7, null, HEAD)).toBeNull();
   });
 
   test("pr.view's list says each open block, who set it, when and what ends it", () => {
@@ -950,7 +796,6 @@ describe("the refusal a merge, close, ready or auto-merge press meets (53bec6d78
         reasons: ["Fern set it"],
         at: "2026-01-04T09:00:00.000Z",
         ends: "GAR-12 closes: done, canceled, a duplicate or gone",
-        byThePerson: false,
         keepsDraft: true,
       },
     ]);
@@ -959,10 +804,7 @@ describe("the refusal a merge, close, ready or auto-merge press meets (53bec6d78
 
 describe("the comments Tend posts (06264d13f4)", () => {
   const blocked = book(
-    [
-      set("person: launch on tuesday, see https://example.test", "tendy:t-1"),
-      set("#4", "person"),
-    ],
+    [set("approvals: 9", "tendy:t-1"), set("#4", "person")],
     {},
   );
   const judged = judge(blocked, handFacts({}), new Set());
@@ -971,9 +813,9 @@ describe("the comments Tend posts (06264d13f4)", () => {
     expect(movedNote(judged, "draft", HEAD, names)?.words).toBe(
       [
         "🌱 Tendy here. I moved this pull request to draft: it is blocked, and a draft is what keeps GitHub from merging it.",
-        "- an action for the person, set by Fern at 2026-01-04T09:00:00.000Z",
+        "- 9 approvals at this head, set by Fern at 2026-01-04T09:00:00.000Z",
         "- #4, set by the person at 2026-01-04T09:00:00.000Z",
-        "It goes back to ready once the person marks the action done and #4 merges.",
+        "It goes back to ready once it has 9 approvals at its head from people other than its author and Tendy and #4 merges.",
       ].join("\n"),
     );
   });
@@ -986,30 +828,29 @@ describe("the comments Tend posts (06264d13f4)", () => {
     ]).toEqual([null, null, null]);
   });
 
-  test("never carry an action's words, a mention or a link a caller supplied", () => {
+  test("never carry a mention or a link a caller supplied", () => {
     const mentioning: Names = (hand) =>
       hand === "tendy:t-1" ? "@ana https://example.test" : names(hand);
     const words = [
       movedNote(judged, "draft", HEAD, mentioning)?.words,
-      changedNote("tendy:t-1", 1, [], blocked, [], mentioning)?.words,
+      changedNote("tendy:t-1", 1, [], blocked, mentioning)?.words,
     ].join("\n");
-    expect(words).not.toContain("tuesday");
     expect(words).not.toContain("@ana");
     expect(words).not.toContain("https://");
     expect(inert("@ana https://x")).toBe("@\u200bana https:\u200b//x");
   });
 
   test("a change says what changed and what blocks the pull request now", () => {
-    const now = book([set("#4", "person"), set("preview", "tendy:t-2")], {
-      unmet: [{ kind: "preview" }],
+    const now = book([set("#4", "person"), set("approvals: 9", "tendy:t-2")], {
+      unmet: [{ kind: "approvals", count: 9 }],
     });
     expect(
-      changedNote("tendy:t-2", 1, [set("#4", "person")], now, [], names)?.words,
+      changedNote("tendy:t-2", 1, [set("#4", "person")], now, names)?.words,
     ).toBe(
-      "🌱 Tendy here. Moss changed what blocks this pull request: added a preview round at this head. It waits for a preview round at this head.",
+      "🌱 Tendy here. Moss changed what blocks this pull request: added 9 approvals at this head. It waits for 9 approvals at this head.",
     );
     expect(
-      changedNote("person", 1, [set("#4", "person")], book([], {}), [], names)
+      changedNote("person", 1, [set("#4", "person")], book([], {}), names)
         ?.words,
     ).toBe(
       "🌱 Tendy here. The person changed what blocks this pull request: removed #4. Nothing blocks it now.",
@@ -1020,24 +861,22 @@ describe("the comments Tend posts (06264d13f4)", () => {
         1,
         [set("#4", "person")],
         book([set("#4", "person")], {}),
-        [],
         names,
       ),
     ).toBeNull();
   });
 
-  test("a block its setter's starter removed says it was removed for the setter", () => {
+  test("a block another hand removed says it was removed for its setter", () => {
     expect(
       changedNote(
         "tendy:t-1",
         1,
-        [set("preview", "tendy:t-2")],
+        [set("approvals: 9", "tendy:t-2")],
         book([], {}),
-        ["tendy:t-2"],
         names,
       )?.words,
     ).toBe(
-      "🌱 Tendy here. Fern changed what blocks this pull request: removed a preview round at this head for Moss. Nothing blocks it now.",
+      "🌱 Tendy here. Fern changed what blocks this pull request: removed 9 approvals at this head for Moss. Nothing blocks it now.",
     );
   });
 });
@@ -1075,15 +914,14 @@ describe("a wait several hands hold is worded for all of them", () => {
     ]);
   });
 
-  test("a wait the starter removed says whom it was removed for, whichever reason came first", () => {
+  test("a wait another hand lifted says whom it was lifted for, whichever reason came first", () => {
     const removed = (held: SetBlock): string | undefined =>
-      changedNote("tendy:t-1", 1, [held], book([], {}), ["tendy:t-2"], names)
-        ?.words;
+      changedNote("tendy:t-1", 1, [held], book([], {}), names)?.words;
     const words =
-      "🌱 Tendy here. Fern changed what blocks this pull request: removed a preview round at this head for Moss. Nothing blocks it now.";
+      "🌱 Tendy here. Fern changed what blocks this pull request: removed 9 approvals at this head for Moss. Nothing blocks it now.";
     expect([
-      removed(heldBy("preview", ["tendy:t-2", NINE], ["tendy:t-1", TEN])),
-      removed(heldBy("preview", ["tendy:t-1", NINE], ["tendy:t-2", TEN])),
+      removed(heldBy("approvals: 9", ["tendy:t-2", NINE], ["tendy:t-1", TEN])),
+      removed(heldBy("approvals: 9", ["tendy:t-1", NINE], ["tendy:t-2", TEN])),
     ]).toEqual([words, words]);
   });
 

@@ -1,6 +1,7 @@
 import { BOARD_COMPONENTS, defineToolkit, KNOWN_BY, own } from "tend";
 
 import { afters } from "./afters";
+import { endReviews } from "./agreeing";
 import { endClaims } from "./claims";
 import { dismissalsHere } from "./dismissals";
 import { farTools } from "./far";
@@ -12,10 +13,12 @@ import { PULL_REQUESTS } from "./left";
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge";
 import { orphans } from "./orphans";
 import { PULL_WORD, pullDetail, pullWord } from "./word";
+import { endOpenPulls, readingOpen } from "./open-pulls";
 import { landable, PIPELINE, PIPELINE_EVERY_MS, pipeline } from "./pipeline";
 import { endReading, readingTools } from "./reading";
 import { assignReview, endReviewing, reviewed } from "./reviewing";
 import { SETTINGS } from "./rulings";
+import { agreementTools } from "./tools/agreement";
 import { claimTools } from "./tools/claims";
 import { tendingTools } from "./tools/tending";
 import { landingTools } from "./tools/landing";
@@ -50,6 +53,7 @@ export default defineToolkit({
     ...claimTools,
     ...tendingTools,
     ...landingTools,
+    ...agreementTools,
     ...trainTools,
     ...farTools,
     dismissalsHere,
@@ -57,7 +61,7 @@ export default defineToolkit({
     reviewed,
     ...readingTools,
   },
-  listens: [watching, orphans, afters, placing, farChecks],
+  listens: [watching, readingOpen, orphans, afters, placing, farChecks],
   words: { pull: { pattern: PULL_WORD, read: pullWord, detail: pullDetail } },
   publishes: {
     [PIPELINE]: { shape: "list", every: PIPELINE_EVERY_MS, read: pipeline },
@@ -114,5 +118,7 @@ export default defineToolkit({
     await endTendings(tend, ending);
     await endReviewing(tend, tendy);
     await endReading(tend, tendy);
+    await endOpenPulls(tend, tendy);
+    await endReviews(tend, tendy);
   },
 });

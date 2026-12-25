@@ -1,6 +1,6 @@
 import type { Answer, Tend, TendyId } from "tend";
 
-import { upstreamOf, upstreamUntil, upstreamWords } from "./owes";
+import { excusedNow, firstWords } from "./owes";
 import { keyOf, type PrRecord } from "./record";
 import type { PrRef } from "./reads";
 import { named } from "./send";
@@ -10,12 +10,12 @@ export const upstreamPromised = (
   record: PrRecord,
   now: number,
 ): { readonly words: string; readonly within: number } | null => {
-  const upstream = upstreamOf(record, now);
-  return upstream.length === 0
+  const excused = excusedNow(record, now);
+  return excused === null
     ? null
     : {
-        words: `${upstreamWords(upstream)} to land before ${named(ref)}`,
-        within: upstreamUntil(record, upstream) - now,
+        words: `${firstWords(excused.by)} before ${named(ref)}`,
+        within: excused.until - now,
       };
 };
 

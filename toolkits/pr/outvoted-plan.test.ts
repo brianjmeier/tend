@@ -62,6 +62,7 @@ const evidence = (facts: PrFacts, more: Partial<Evidence>): Evidence => ({
   tender: true,
   asked: NONE,
   now: NOW,
+  own: [],
   ...more,
 });
 
@@ -182,16 +183,14 @@ describe("the one decision of what the watch does by itself", () => {
     expect(kindOf(plan(evidence(pending({}), { record })))).toBe("wait blocks");
   });
 
-  test("a draft, red or running CI, a conflict or an ADR label waits, never acts", () => {
+  test("a draft, red or running CI, or a conflict waits, never acts", () => {
     const shown = [
       pending({ draft: true }),
       pending({ ci: "red" }),
       pending({ ci: "running" }),
       pending({ mergeable: "CONFLICTING" }),
-      pending({ labels: ["adr"] }),
     ].map((facts) => kindOf(plan(evidence(facts, {}))));
     expect(shown).toEqual([
-      "wait gates",
       "wait gates",
       "wait gates",
       "wait gates",

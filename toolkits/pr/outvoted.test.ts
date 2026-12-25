@@ -251,8 +251,6 @@ describe("the watch look dismisses a change request later approvals outvote, the
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([
       merged.kind,
@@ -647,9 +645,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
       g.world.http,
       graphqlOk({ convertPullRequestToDraft: { pullRequest: { number: 1 } } }),
     );
-    await g
-      .press(g.home)
-      .call("pr.block", { ...ONE, by: "person: sign the release" });
+    await g.press(g.home).call("pr.waitFor", { ...ONE, on: "approvals: 9" });
     const from = writesSent(g).length;
     await look(
       g,
@@ -680,9 +676,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
       g.world.http,
       graphqlOk({ convertPullRequestToDraft: { pullRequest: { number: 1 } } }),
     );
-    await g
-      .press(g.home)
-      .call("pr.draft", { ...ONE, blockedBy: "waiting on legal" });
+    await g.press(g.home).call("pr.waitFor", { ...ONE, on: "approvals: 9" });
     const from = writesSent(g).length;
     await look(
       g,
@@ -1149,9 +1143,11 @@ describe("the watch decides from one plan, and each write judges it again at its
     ]);
     await g.advance(60_000);
     const pipeline = g.published("pr.pipeline") as {
-      items: readonly { readonly group: string }[];
+      items: readonly { readonly group: string; readonly tags: Json }[];
     };
-    expect(pipeline.items.map((one) => one.group)).toEqual(["Queue"]);
+    expect(pipeline.items.map((one) => [one.group, one.tags])).toEqual([
+      ["People can look", ["merge queue"]],
+    ]);
   });
 
   test("while a train holds it, the outvoted reviewer of a pull request Tend wrote is asked again as usual", async () => {
@@ -1248,8 +1244,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     const refused = [
       tender.kind,
@@ -1261,8 +1255,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([refused, person.kind, writesSent(g).map((one) => one.url)]).toEqual(
       [
@@ -1410,8 +1402,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "queue",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([
       hows,

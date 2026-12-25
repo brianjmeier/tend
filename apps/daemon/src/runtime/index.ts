@@ -1,4 +1,4 @@
-import { unknownCallWords } from "../settings/old-calls";
+import { oldInputWords, unknownCallWords } from "../settings/old-calls";
 import {
   TEND_HAND,
   CheckId,
@@ -993,6 +993,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
           unknownCallWords(call, noToolWords(call)),
         ),
       );
+    const old = oldInputWords(call, input);
+    if (old !== null) return answered(refused("invalid", old));
     const toolkit = toolkitOf(call);
     const ruled = await judging(
       {

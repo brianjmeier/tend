@@ -1,11 +1,5 @@
 import type { MergeMethod } from "../github/facts";
-import {
-  blockedWords,
-  keepsDraft,
-  unmetOf,
-  type Judged,
-  type Names,
-} from "./blocks";
+import { blockedWords, keepsDraft, unmetOf, type Judged } from "./blocks";
 import {
   NOT_BLOCKED,
   type AnsweredNo,
@@ -36,8 +30,9 @@ const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH";
 
 export type Stops = {
   readonly stacked: boolean;
-  readonly adr: boolean;
   readonly changes: boolean;
+  /** What the change's own agreement still holds: its proof, our Reviewer or the person's yes. GitHub knows of none of it, so nothing may merge by itself meanwhile. */
+  readonly own: readonly string[];
   readonly draftBlocks: readonly string[];
 };
 
@@ -60,9 +55,6 @@ export const UNKEPT_METHOD =
 export const STACKED_WORDS =
   "stacked: auto-merge stays off until its base is the default branch";
 
-export const ADR_WORDS =
-  "an ADR: auto-merge stays off until the person turns it on again";
-
 export const mergesByItself = ({
   autoMerge,
   queued,
@@ -72,9 +64,6 @@ export const mergesByItself = ({
   if (autoMerge) return "its auto-merge is still on";
   return queued ? "it is still in the merge queue" : null;
 };
-
-export const adrMergesWords = (why: string): string =>
-  `ready: it is an ADR and ${why}, so GitHub could merge it without the person: they end that on GitHub or mark it ready`;
 
 export const changesMergeWords = (why: string): string =>
   `ready: ${why}, so GitHub could merge it over the change request that stands`;
@@ -112,7 +101,7 @@ const answeredSince = (
 ];
 
 const standsInWay = (unmet: readonly Block[], stops: Stops): boolean =>
-  unmet.length > 0 || stops.changes || stops.adr;
+  unmet.length > 0 || stops.own.length > 0 || stops.changes;
 
 const readyMayGo = (
   book: Blocked,
@@ -173,7 +162,6 @@ const waitOwed = (
   unmet: readonly Block[],
   shown: Shown,
   stops: Stops,
-  names: Names,
 ): Owed => {
   const writes = waitWrites(book, unmet, shown, stops).filter(
     allowedAt(book, shown.head),
@@ -195,7 +183,8 @@ const waitOwed = (
   return {
     writes,
     waits: [
-      ...unmet.map((block) => blockedWords(block, names)),
+      ...unmet.map((block) => blockedWords(block)),
+      ...stops.own,
       ...standingNo(book, shown.head).map(answeredWords),
     ],
     next,
@@ -223,14 +212,10 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(readyOwed && !readyGoes && stops.draftBlocks.length > 0
       ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`]
       : []),
-    ...(readyOwed && itself !== null && stops.adr
-      ? [adrMergesWords(itself)]
-      : []),
     ...(readyOwed && itself !== null && stops.changes
       ? [changesMergeWords(itself)]
       : []),
     ...(onOwed && !unkept && stops.stacked ? [STACKED_WORDS] : []),
-    ...(onOwed && !unkept && stops.adr ? [ADR_WORDS] : []),
     ...(onOwed && !unkept && stops.changes ? [CHANGES_WORDS] : []),
     ...(onOwed && !unkept && !stops.stacked && stillDraft
       ? [STILL_DRAFT_WORDS]
@@ -273,11 +258,10 @@ export const owedOf = (
   judged: readonly Judged[],
   shown: Shown,
   stops: Stops,
-  names: Names,
 ): Owed => {
   const unmet = unmetOf(judged);
   const kept = book ?? NOT_BLOCKED;
-  return unmet.length > 0
-    ? waitOwed(kept, unmet, shown, stops, names)
+  return unmet.length > 0 || stops.own.length > 0
+    ? waitOwed(kept, unmet, shown, stops)
     : releaseOwed(kept, shown, stops);
 };

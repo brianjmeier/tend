@@ -17,6 +17,8 @@ import {
 import { MERGE_METHODS, type MergeMethod } from "../github/facts";
 import type { PrRef, Refused } from "./reads";
 
+import { untilOf, untilWords } from "./until";
+
 export type Claim = { readonly tendy: string; readonly until: number };
 
 export type Progress = {
@@ -30,17 +32,10 @@ export type Progress = {
 export type Block =
   | { readonly kind: "pr"; readonly pr: number }
   | { readonly kind: "ticket"; readonly ticket: string }
-  | {
-      readonly kind: "action";
-      readonly doer: string;
-      readonly what: string;
-      readonly startedBy: string | null;
-    }
   | { readonly kind: "check"; readonly check: string }
-  | { readonly kind: "preview" }
-  | { readonly kind: "testRecord" }
   | { readonly kind: "approvals"; readonly count: number }
-  | { readonly kind: "review"; readonly login: string };
+  | { readonly kind: "review"; readonly login: string }
+  | { readonly kind: "until"; readonly at: number };
 
 export const REASON_KINDS = ["hand", "train", "earlier"] as const;
 
@@ -82,16 +77,6 @@ export const setOf = (block: Block, reasons: Reasons): SetBlock => ({
   reasons,
 });
 
-export type ProofKind = "preview" | "testRecord";
-
-export type Proof = {
-  readonly kind: ProofKind;
-  readonly head: string;
-  readonly link: string;
-  readonly by: string;
-  readonly at: number;
-};
-
 export const WRITES = [
   "dequeue",
   "draft",
@@ -110,7 +95,6 @@ export type AnsweredNo = {
 
 export type Blocked = {
   readonly blocks: readonly SetBlock[];
-  readonly proofs: readonly Proof[];
   readonly unmet: readonly Block[];
   readonly judgedAt: string | null;
   readonly drafted: boolean;
@@ -162,7 +146,18 @@ export type Tending = {
   readonly fork: boolean | null;
 };
 
+/** A hold a version before agreements kept as a block: a proof still owed, or something the person was to clear, which their yes does now. It is stored back as it was, so that version still reads the record. */
+export type Carried = {
+  readonly kind: "proof" | "person";
+  readonly what: string;
+  readonly kept: Json;
+  /** What that version kept as shown for it, and the heads it was shown at. */
+  readonly proofs: readonly Json[];
+  readonly shownAt: readonly string[];
+};
+
 export type PrRecord = {
+  readonly carried: readonly Carried[];
   readonly claim: Claim | null;
   readonly progress: readonly Progress[];
   readonly blocked: Blocked | null;
@@ -174,6 +169,7 @@ export type PrRecord = {
 };
 
 export const EMPTY: PrRecord = {
+  carried: [],
   claim: null,
   progress: [],
   blocked: null,
@@ -186,7 +182,6 @@ export const EMPTY: PrRecord = {
 
 export const NOT_BLOCKED: Blocked = {
   blocks: [],
-  proofs: [],
   unmet: [],
   judgedAt: null,
   drafted: false,
@@ -211,13 +206,6 @@ export const refOfKey = (key: string): PrRef | null => {
 export const keyOf = (ref: PrRef): string =>
   `${RECORD_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`;
 
-const actionWhole = struct<Extract<Block, { readonly kind: "action" }>>({
-  kind: words(["action"]),
-  doer: text,
-  what: text,
-  startedBy: nullable(text),
-});
-
 const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
   pr: struct<Extract<Block, { readonly kind: "pr" }>>({
     kind: words(["pr"]),
@@ -227,23 +215,9 @@ const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
     kind: words(["ticket"]),
     ticket: text,
   }),
-  action: {
-    decode: (value, where, refuse) =>
-      actionWhole.decode(
-        isRecord(value) ? { startedBy: null, ...value } : value,
-        where,
-        refuse,
-      ),
-  },
   check: struct<Extract<Block, { readonly kind: "check" }>>({
     kind: words(["check"]),
     check: text,
-  }),
-  preview: struct<Extract<Block, { readonly kind: "preview" }>>({
-    kind: words(["preview"]),
-  }),
-  testRecord: struct<Extract<Block, { readonly kind: "testRecord" }>>({
-    kind: words(["testRecord"]),
   }),
   approvals: struct<Extract<Block, { readonly kind: "approvals" }>>({
     kind: words(["approvals"]),
@@ -252,6 +226,10 @@ const BLOCK: { readonly [K in Block["kind"]]: Decoder<Block> } = {
   review: struct<Extract<Block, { readonly kind: "review" }>>({
     kind: words(["review"]),
     login: text,
+  }),
+  until: struct<Extract<Block, { readonly kind: "until" }>>({
+    kind: words(["until"]),
+    at: whole,
   }),
 };
 
@@ -263,8 +241,6 @@ const block: Decoder<Block> = {
     return BLOCK[tagged as Block["kind"]].decode(value, where, refuse);
   },
 };
-
-const proofKind = words<ProofKind>(["preview", "testRecord"]);
 
 const handReason = struct<Exclude<Reason, TrainReason>>({
   kind: words<Exclude<ReasonKind, "train">>(["hand", "earlier"]),
@@ -331,15 +307,6 @@ const setBlock: Decoder<SetBlock> = {
 
 const blockedWhole: Decoder<Blocked> = struct<Blocked>({
   blocks: list(setBlock),
-  proofs: list(
-    struct<Proof>({
-      kind: proofKind,
-      head: text,
-      link: text,
-      by: text,
-      at: whole,
-    }),
-  ),
   unmet: list(block),
   judgedAt: nullable(text),
   drafted: flag,
@@ -367,6 +334,15 @@ const blocked: Decoder<Blocked> = {
 };
 
 const record: Decoder<PrRecord> = struct<PrRecord>({
+  carried: list(
+    struct<Carried>({
+      kind: words<Carried["kind"]>(["proof", "person"]),
+      what: text,
+      kept: json,
+      proofs: list(json),
+      shownAt: list(text),
+    }),
+  ),
   claim: nullable(struct<Claim>({ tendy: text, until: whole })),
   progress: list(
     struct<Progress>({
@@ -544,12 +520,98 @@ const withBlocked = ({ rules, gates, held, ...value }: Fields): Fields =>
     ? value
     : { ...value, blocked: blockedFrom(rules, gates, held) };
 
+const CARRIED_PROOFS: Readonly<Record<string, string>> = {
+  preview: "a preview round",
+  testRecord: "a test record",
+};
+
+type CarriedAs = Pick<Carried, "kind" | "what">;
+
+// What a Tendy was named to do is a proof whoever works on the change shows; nobody waits on one Tendy by name.
+const carriedAs = (block: Json | undefined): CarriedAs | null => {
+  if (!isObject(block) || typeof block.kind !== "string") return null;
+  if (Object.hasOwn(CARRIED_PROOFS, block.kind))
+    return { kind: "proof", what: CARRIED_PROOFS[block.kind]! };
+  return block.kind === "action" && typeof block.what === "string"
+    ? {
+        kind: block.doer === "person" ? "person" : "proof",
+        what: block.what,
+      }
+    : null;
+};
+
+// Versions before this one know no wait that ends at a time, so it is stored as something for the person to clear, in words that read back.
+const timed = (block: Json): Json => {
+  if (!isObject(block) || block.kind !== "action") return block;
+  const at = typeof block.what === "string" ? untilOf(block.what) : null;
+  return at === null ? block : { kind: "until", at };
+};
+
+const timedStored = (one: Block): Json =>
+  one.kind === "until"
+    ? {
+        kind: "action",
+        doer: "person",
+        what: untilWords(one.at),
+        startedBy: null,
+      }
+    : { ...one };
+
+const withTimed = (set: Json): Json =>
+  isObject(set) ? { ...set, block: timed(set.block ?? null) } : set;
+
+const carriedSet = (set: Json): CarriedAs | null =>
+  isObject(set) ? carriedAs(set.block) : null;
+
+const blockOf = (kept: Json): Json =>
+  isObject(kept) ? (kept.block ?? null) : null;
+
+const kindOf = (set: Json): Json => {
+  const block = blockOf(set);
+  return isObject(block) ? (block.kind ?? null) : null;
+};
+
+const withCarried = (value: Fields): Fields => {
+  const book = value.blocked;
+  if (!isObject(book)) return { ...value, carried: [] };
+  const { proofs, ...rest } = book;
+  const sets = listOf(book.blocks).map(withTimed);
+  const unmet = listOf(book.unmet).map(timed);
+  return {
+    ...value,
+    carried: sets.flatMap((kept) => {
+      const as = carriedSet(kept);
+      if (as === null) return [];
+      const shown = listOf(proofs).filter(
+        (one) => isObject(one) && one.kind === kindOf(kept),
+      );
+      return [
+        {
+          ...as,
+          kept,
+          proofs: shown,
+          shownAt: shown.flatMap((one) =>
+            isObject(one) && typeof one.head === "string" ? [one.head] : [],
+          ),
+        },
+      ];
+    }),
+    blocked: {
+      ...rest,
+      blocks: sets.filter((set) => carriedSet(set) === null),
+      unmet: unmet.filter((one) => carriedAs(one) === null),
+    },
+  };
+};
+
 const withAddedFields = (value: Json): Json =>
   isObject(value)
     ? withTendingFields(
         withTending(
-          withBlocked(
-            withReadKeyed(withoutBar({ ...ADDED_SINCE_FIRST, ...value })),
+          withCarried(
+            withBlocked(
+              withReadKeyed(withoutBar({ ...ADDED_SINCE_FIRST, ...value })),
+            ),
           ),
         ),
       )
@@ -569,6 +631,7 @@ export const readRecord = async (
 ): Promise<Kept> => decodeRecord(keyOf(ref), await tend.store.get(keyOf(ref)));
 
 const isEmpty = (kept: PrRecord): boolean =>
+  kept.carried.length === 0 &&
   kept.claim === null &&
   kept.progress.length === 0 &&
   kept.blocked === null &&
@@ -578,8 +641,30 @@ const isEmpty = (kept: PrRecord): boolean =>
   kept.waits.length === 0 &&
   kept.tending === null;
 
-export const storedRecord = (record: PrRecord): Json | null =>
-  isEmpty(record) ? null : (record as unknown as Json);
+// Written as the versions before agreements wrote it, so one of them that runs again after an update still reads it.
+const blockedStored = ({ blocked: book, carried }: PrRecord): Json => {
+  if (book === null && carried.length === 0) return null;
+  const kept = carried.map((one) => one.kept);
+  const { blocks, unmet, ...rest } = book ?? NOT_BLOCKED;
+  return {
+    ...rest,
+    blocks: [
+      ...blocks.map((set) => ({ ...set, block: timedStored(set.block) })),
+      ...kept,
+    ],
+    unmet: [...unmet.map(timedStored), ...kept.map(blockOf)],
+    proofs: carried.flatMap((one) => one.proofs),
+  } as unknown as Json;
+};
+
+export const storedRecord = (record: PrRecord): Json | null => {
+  if (isEmpty(record)) return null;
+  const { carried: _carried, ...rest } = record;
+  return {
+    ...rest,
+    blocked: blockedStored(record),
+  } as unknown as Json;
+};
 
 export type Changed<T> =
   | { readonly kind: "changed"; readonly record: PrRecord; readonly value: T }

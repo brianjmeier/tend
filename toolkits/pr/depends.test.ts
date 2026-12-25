@@ -25,10 +25,9 @@ const S1 = { owner: "o", repo: "s", number: 1 };
 const FERN: Setting = {
   by: "tendy:t-fern",
   person: false,
-  started: [],
+  tender: true,
   at: 20,
   names: (hand) => hand,
-  live: () => true,
 };
 
 const waitingOn = (
@@ -168,14 +167,14 @@ describe("waits kept by older versions beside this one's", () => {
     ]);
   });
 
-  test("a 0.0.7 wait is lifted by its author and stays for another Tendy, saying who set it before Tend recorded why", async () => {
+  test("a 0.0.7 wait is lifted by whoever tends its pull request and stays for another Tendy", async () => {
     const { tend } = memory({ [keyOf(R1)]: waitingOn(2, {}) });
     const moss = await commitWaits(tend, R1, (repo) =>
       blocksEdited(
         repo,
         R1,
         { kind: "remove", block: { kind: "pr", pr: 2 } },
-        { ...FERN, by: "tendy:t-moss" },
+        { ...FERN, by: "tendy:t-moss", tender: false },
         NO_FAR,
       ),
     );
@@ -190,7 +189,7 @@ describe("waits kept by older versions beside this one's", () => {
     );
     expect([moss.kind === "refused" ? moss.why : moss.kind, fern.kind]).toEqual(
       [
-        'only the person, whoever set it or the Tendy that started its setter removes "#2"; tendy:t-fern set it before Tend recorded why: keep it, or ask the person',
+        'only the person, the Tendy that tends it or the one at the head of its garden lifts "#2"',
         "committed",
       ],
     );

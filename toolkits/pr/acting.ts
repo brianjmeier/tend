@@ -41,25 +41,11 @@ export const actingOf = (tend: Tend): Acting => {
 
 const BUILD_AND_LAND = "build-and-land";
 
-export type AdrConsent = { readonly expectedTender: string | null };
-
-export const adrConsent = (
-  tend: Tend,
-  adr: boolean,
-  expectedTender: unknown,
-): AdrConsent | null => {
-  const made = tend.madeBy;
-  if (
-    adr !== true ||
-    tend.caller.kind !== "person" ||
-    made.kind !== "offered" ||
-    String(made.toolkit) !== BUILD_AND_LAND
-  )
-    return null;
-  return expectedTender === null || typeof expectedTender === "string"
-    ? { expectedTender }
-    : null;
-};
+/** Build and land's own look, by the head of the garden it runs in. */
+export const byBuildAndLand = (tend: Tend): boolean =>
+  tend.caller.kind === "tendy" &&
+  tend.madeBy.kind === "listener" &&
+  String(tend.madeBy.toolkit) === BUILD_AND_LAND;
 
 export const handOfActing = (acting: Acting): string | null => {
   if (acting.kind === "person") return "person";

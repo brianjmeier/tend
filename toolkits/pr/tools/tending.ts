@@ -10,6 +10,7 @@ import {
   type Tend,
 } from "tend";
 
+import { readStand } from "../stand";
 import {
   branchHeld,
   tendedByCaller,
@@ -157,15 +158,18 @@ export const tendingTools = {
     calledBy: "any-toolkit",
     call: async (tend) =>
       doneAll({
-        tendings: (await watchedTendings(tend)).map(
-          ({ tendy, tended, fork }) => ({
-            tendy,
-            owner: tended.owner,
-            repo: tended.repo,
-            number: tended.number,
-            link: tended.link,
-            fork,
-          }),
+        tendings: await Promise.all(
+          (await watchedTendings(tend)).map(
+            async ({ tendy, tended, fork }) => ({
+              tendy,
+              owner: tended.owner,
+              repo: tended.repo,
+              number: tended.number,
+              link: tended.link,
+              fork,
+              title: (await readStand(tend, tended))?.title ?? null,
+            }),
+          ),
         ),
       }),
   }),

@@ -31,6 +31,7 @@ import { rulingsOf, type Rulings } from "./rulings";
 import { together } from "./reviewers";
 import { named, short, wrote, type Wrote } from "./send";
 import { forTender } from "./tender";
+import { heldBy, judgingOf } from "./yes";
 
 export type Attempt = {
   readonly review: string;
@@ -47,6 +48,8 @@ export type Evidence = {
   readonly tender: boolean;
   readonly asked: Asked;
   readonly now: number;
+  /** What the change's own agreement still holds, in words. */
+  readonly own: readonly string[];
 };
 
 export type WaitOn = "train" | "blocks" | "gates" | "method" | "asks";
@@ -159,8 +162,11 @@ export const plan = (evidence: Evidence): Plan => {
   const shut = gates(facts, rulings, evidence.now).gates.filter(
     (one) => !one.passes && one.gate !== "changesAnswered",
   );
-  if (shut.length > 0)
-    return wait("gates", shut.map((one) => one.why).join("; "));
+  if (shut.length > 0 || evidence.own.length > 0)
+    return wait(
+      "gates",
+      [...evidence.own, ...shut.map((one) => one.why)].join("; "),
+    );
   const method = methodOf(facts);
   if (method.kind === "unknown") return wait("method", method.why);
   const first = pending[0];
@@ -292,12 +298,30 @@ export const stepExpected = (
   return step.saidNo === null && !step.stopped;
 };
 
+const ownWords = (
+  tend: Tend,
+  local: Local,
+  facts: PrFacts,
+  rulings: Rulings,
+): readonly string[] => {
+  const judging = judgingOf(
+    local.kept,
+    local.pull,
+    local.record,
+    facts,
+    rulings,
+    tend.world.clock.now(),
+  );
+  return "kind" in judging ? [judging.why] : heldBy(judging);
+};
+
 export const evidenceAt = (
   tend: Tend,
   local: Local,
   facts: PrFacts,
   rulings: Rulings,
 ): Evidence => ({
+  own: ownWords(tend, local, facts, rulings),
   facts,
   record: local.record,
   riding: local.riding,

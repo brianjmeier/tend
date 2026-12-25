@@ -30,6 +30,7 @@ import {
 import { PIPELINE } from "./pipeline";
 import pr from "./index";
 import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left";
+import type { PrRef } from "./reads";
 import { ORPHAN_LOOK_MS } from "./orphans";
 
 export const REST = "https://api.github.com/repos/o/r";
@@ -185,6 +186,37 @@ export const doneOf = (
   if (answered.kind !== "done")
     throw new Error(`the call was not done: ${JSON.stringify(answered)}`);
   return answered.done as { readonly [field: string]: Json };
+};
+
+export const PROOF = "the tests pass at the head";
+
+/** Names one proof for the change on a Tendy's branch and records it at a head, as a Builder does before it hands in. */
+export const proves = async (
+  tend: Pick<Tend, "call">,
+  head: string,
+): Promise<void> => {
+  doneOf(
+    await tend.call("pr.agree", {
+      proof: [{ kind: "shown", what: PROOF }],
+      needsYou: [],
+      safe: [],
+    }),
+  );
+  doneOf(
+    await tend.call("pr.proved", { what: PROOF, head, evidence: "12 pass" }),
+  );
+};
+
+/** Has a pull request wait, by the hand of whoever tends it: a Tendy takes it first. */
+export const waits = async (
+  tend: Tend,
+  input: PrRef & { readonly on: string },
+): Promise<Answer> => {
+  const { on: _on, ...ref } = input;
+  const me = tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
+  const tender = doneOf(await tend.call("pr.tender", ref)).tender;
+  if (me !== null && tender !== me) await tend.call("pr.take", ref);
+  return tend.call("pr.waitFor", input);
 };
 
 export const missingPull: Answered = ok({

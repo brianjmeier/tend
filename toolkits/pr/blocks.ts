@@ -13,24 +13,20 @@ import {
   setOf,
   type Block,
   type Blocked,
-  type Proof,
   type Reason,
   type ReasonKind,
   type SetBlock,
   type Write,
 } from "./record";
 import { reviewerOf, together } from "./reviewers";
+import { clockWords, untilOf, untilWords } from "./until";
 
 export const BLOCK_FORMS =
-  "#<pr> like #41, a ticket like GAR-12, check: <check>, preview, testRecord, approvals: <n>, review: <login>, or <doer>: <what> where the doer is person or a Tendy's name";
+  "#<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n>, review: <login> or until <time in UTC>, like until 2026-12-28T09:00Z";
 
 export const WORDS_AT_MOST = 200;
 
 export type Names = (hand: string) => string;
-
-export type Doer = { readonly hand: string; readonly startedBy: string | null };
-
-export type Doers = (name: string) => Doer | null;
 
 export type Parsed =
   | { readonly kind: "block"; readonly block: Block }
@@ -60,160 +56,98 @@ const prOf = (trimmed: string, own: number): Parsed => {
     : parsed({ kind: "pr", pr });
 };
 
-const namedOf = (trimmed: string, doers: Doers): Parsed => {
-  const colon = trimmed.indexOf(":");
-  if (colon < 0)
-    return refusedWith(
-      `"${trimmed}" is not a block: write one of ${BLOCK_FORMS}`,
-    );
-  const name = trimmed.slice(0, colon).trim();
-  const value = trimmed.slice(colon + 1).trim();
-  if (name === "check")
-    return fits(value)
+const WAITS: {
+  readonly [name: string]: (value: string, written: string) => Parsed;
+} = {
+  check: (value) =>
+    fits(value)
       ? parsed({ kind: "check", check: value })
       : refusedWith(
           `a check is named in one line of at most ${WORDS_AT_MOST} characters, without <, > or a line break`,
-        );
-  if (name === "approvals") {
+        ),
+  approvals: (value, written) => {
     const count = /^\d+$/.test(value) ? Number(value) : 0;
     return count < 1
       ? refusedWith(
-          `"${trimmed}" counts no approvals: write approvals: <n>, like approvals: 2`,
+          `"${written}" counts no approvals: write approvals: <n>, like approvals: 2`,
         )
       : parsed({ kind: "approvals", count });
-  }
-  if (name === "review") {
+  },
+  review: (value, written) => {
     const login = reviewerOf(value);
     return LOGIN.test(login)
       ? parsed({ kind: "review", login })
       : refusedWith(
-          `"${trimmed}" names no person: write review: <login>, like review: kim`,
+          `"${written}" names no person: write review: <login>, like review: kim`,
         );
-  }
-  const doer = doers(name);
-  if (doer === null)
-    return refusedWith(
-      `"${name}" names no doer: a doer is person or the name of a Tendy on the roster`,
-    );
-  return fits(value)
-    ? parsed({
-        kind: "action",
-        doer: doer.hand,
-        what: value,
-        startedBy: doer.startedBy,
-      })
-    : refusedWith(
-        `what is to be done is one line of at most ${WORDS_AT_MOST} characters, without <, > or a line break`,
-      );
+  },
 };
 
-export const parseBlock = (
-  written: string,
-  own: number,
-  doers: Doers,
-): Parsed => {
+const namedOf = (trimmed: string): Parsed => {
+  const [, name = "", value = ""] = /^([^:]*):(.*)$/s.exec(trimmed) ?? [];
+  const read = Object.hasOwn(WAITS, name.trim()) ? WAITS[name.trim()] : null;
+  return read == null
+    ? refusedWith(
+        `"${trimmed}" is nothing that ends by itself: write one of ${BLOCK_FORMS}. What proves the change, or needs the person, is named with pr.agree`,
+      )
+    : read(value.trim(), trimmed);
+};
+
+export const parseBlock = (written: string, own: number): Parsed => {
   const trimmed = written.trim();
   if (trimmed.startsWith("#")) return prOf(trimmed, own);
   if (TICKET.test(trimmed))
     return parsed({ kind: "ticket", ticket: trimmed.toUpperCase() });
-  if (trimmed === "preview" || trimmed === "testRecord")
-    return parsed({ kind: trimmed });
-  return namedOf(trimmed, doers);
+  const at = untilOf(trimmed);
+  return at === null ? namedOf(trimmed) : parsed({ kind: "until", at });
 };
 
-const blockShaped = (trimmed: string): boolean =>
-  trimmed.includes(":") ||
-  trimmed.startsWith("#") ||
-  TICKET.test(trimmed) ||
-  trimmed === "preview" ||
-  trimmed === "testRecord";
-
-export const pressedBlock = (
-  written: string,
-  own: number,
-  doers: Doers,
-  presser: Doer,
-): Parsed => {
-  const what = written.trim();
-  if (blockShaped(what)) return parseBlock(what, own, doers);
-  return fits(what)
-    ? parsed({
-        kind: "action",
-        doer: presser.hand,
-        what,
-        startedBy: presser.startedBy,
-      })
-    : refusedWith(
-        `what is to be done is one line of at most ${WORDS_AT_MOST} characters, without <, > or a line break`,
-      );
-};
-
-const keyOfBlock = (block: Block): string =>
-  JSON.stringify(
-    block.kind === "action"
-      ? { kind: block.kind, doer: block.doer, what: block.what }
-      : block,
-  );
+const keyOfBlock = (block: Block): string => JSON.stringify(block);
 
 export const sameBlock = (one: Block, other: Block): boolean =>
   keyOfBlock(one) === keyOfBlock(other);
 
 const atHead = (block: Block): boolean =>
-  block.kind === "preview" ||
-  block.kind === "testRecord" ||
-  block.kind === "approvals" ||
-  block.kind === "check";
+  block.kind === "approvals" || block.kind === "check";
 
 const approvalWords = (count: number): string =>
   `${count} ${count === 1 ? "approval" : "approvals"}`;
 
-export const byWords = (block: Block, names: Names): string => {
+export const byWords = (block: Block): string => {
   if (block.kind === "pr") return `#${block.pr}`;
   if (block.kind === "ticket") return block.ticket;
-  if (block.kind === "action") return `${names(block.doer)}: ${block.what}`;
   if (block.kind === "check") return `check: ${block.check}`;
   if (block.kind === "approvals") return `approvals: ${block.count}`;
-  if (block.kind === "review") return `review: ${block.login}`;
-  return block.kind;
+  if (block.kind === "until") return untilWords(block.at);
+  return `review: ${block.login}`;
 };
 
-export const endsWords = (block: Block, names: Names): string => {
+export const endsWords = (block: Block): string => {
   if (block.kind === "pr") return `#${block.pr} merges`;
   if (block.kind === "ticket")
     return `${block.ticket} closes: done, canceled, a duplicate or gone`;
-  if (block.kind === "action")
-    return `${block.doer === "person" ? "the person" : `${names(block.doer)} or the person`} marks it done with pr.unblock`;
   if (block.kind === "check")
-    return `its ${block.check} check passes at the head, or the person removes it`;
+    return `its ${block.check} check passes at the head`;
+  if (block.kind === "until") return `it is ${clockWords(block.at)}`;
   if (block.kind === "review")
     return `${block.login} approves it or asks for changes`;
-  if (block.kind === "preview")
-    return "a preview round passes at its head and is recorded with pr.proved";
-  if (block.kind === "testRecord")
-    return "a test record is posted at its head and recorded with pr.proved";
   return `it has ${approvalWords(block.count)} at its head from people other than its author and ${NAME}`;
 };
 
 export const inert = (words: string): string =>
   words.replaceAll("@", "@\u200b").replaceAll("://", ":\u200b//");
 
-const publicBy = (block: Block, names: Names): string => {
-  if (block.kind === "action")
-    return `an action for ${inert(names(block.doer))}`;
+const publicBy = (block: Block): string => {
   if (block.kind === "check") return `its ${inert(block.check)} check`;
-  if (block.kind === "preview") return "a preview round at this head";
-  if (block.kind === "testRecord") return "a test record at this head";
   if (block.kind === "approvals")
     return `${approvalWords(block.count)} at this head`;
   if (block.kind === "review") return `a review by ${inert(block.login)}`;
-  return byWords(block, names);
+  return byWords(block);
 };
 
-const publicEnds = (block: Block, names: Names): string => {
-  if (block.kind === "action")
-    return `${inert(names(block.doer))} marks the action done`;
+const publicEnds = (block: Block): string => {
   if (block.kind === "check") return `its ${inert(block.check)} check passes`;
-  return endsWords(block, names);
+  return endsWords(block);
 };
 
 const withAdded = (
@@ -232,26 +166,10 @@ export type Changed =
 export type Setting = {
   readonly by: string;
   readonly person: boolean;
-  readonly started: readonly string[];
+  /** Whether by tends the pull request now, or heads its garden, whoever set its waits. */
+  readonly tender: boolean;
   readonly at: number;
   readonly names: Names;
-  readonly live: (hand: string) => boolean;
-};
-
-const actionRefusal = (
-  block: Extract<Block, { readonly kind: "action" }>,
-  by: string,
-  setting: Setting,
-): string | null => {
-  if (block.doer === setting.by) return null;
-  if (setting.live(block.doer))
-    return `only ${block.doer === "person" ? "the person" : `${setting.names(block.doer)} or the person`} marks "${by}" done`;
-  if (block.startedBy !== null && block.startedBy === setting.by) return null;
-  const starter =
-    block.startedBy === null
-      ? ""
-      : ` or ${setting.names(block.startedBy)}, which started it,`;
-  return `"${by}" is for a Tendy that has ended, so only the person${starter} marks it done`;
 };
 
 export const sameReason = (one: Reason, other: Reason): boolean =>
@@ -318,10 +236,6 @@ export const withReason = (
 export const drawnOnly = (set: SetBlock): boolean =>
   set.reasons.every((one) => one.kind === "train");
 
-const ownReason = (reason: Reason, setting: Setting): boolean =>
-  reason.kind !== "train" &&
-  (reason.by === setting.by || setting.started.includes(reason.by));
-
 const REASON_WORDS: { readonly [K in ReasonKind]: string } = {
   hand: "set it",
   train: "drew it on the merge train",
@@ -334,71 +248,33 @@ export const reasonWords = (reason: Reason, names: Names): string =>
 export const holdersOf = (set: SetBlock, names: Names): string =>
   together([...new Set(set.reasons.map((one) => names(one.by)))]);
 
-const othersRefusal = (set: SetBlock, setting: Setting): string => {
-  const by = byWords(set.block, setting.names);
-  return `only the person, whoever set it or the Tendy that started its setter removes "${by}"; ${together(set.reasons.map((one) => reasonWords(one, setting.names)))}: keep it, or ask the person`;
-};
+const PERSON = "person";
 
+/** Whoever tends a pull request now lifts what it waits for, so no wait outlives the Tendy that set it. What the person set stays theirs, and an arrow of the train comes off with the train. */
 export const lifted = (
   book: Blocked,
   block: Block,
   setting: Setting,
 ): Changed => {
   const set = book.blocks.find((kept) => sameBlock(kept.block, block));
+  const by = byWords(block);
   if (set === undefined)
-    return {
-      kind: "refused",
-      why: `does not wait for ${byWords(block, setting.names)}`,
-    };
+    return { kind: "refused", why: `does not wait for ${by}` };
   if (setting.person) return { kind: "blocked", blocked: dropped(book, block) };
-  const by = byWords(block, setting.names);
-  const withoutOwn = (): Changed => ({
-    kind: "blocked",
-    blocked: withSet(
-      book,
-      block,
-      set.reasons.filter((one) => !ownReason(one, setting)),
-    ),
-  });
-  if (block.kind === "action") {
-    // A hold the person is to clear is lifted by whoever set it for them, once they say so: the person rarely finds the press on another board.
-    if (
-      block.doer === "person" &&
-      set.reasons.some((one) => ownReason(one, setting))
-    )
-      return withoutOwn();
-    const barred = actionRefusal(block, by, setting);
-    return barred === null
-      ? { kind: "blocked", blocked: dropped(book, block) }
-      : { kind: "refused", why: barred };
-  }
-  if (block.kind === "check")
+  if (!setting.tender)
     return {
       kind: "refused",
-      why: `"${by}" lifts by itself when its check passes at the head; removing it by hand is the person's`,
+      why: `only the person, the Tendy that tends it or the one at the head of its garden lifts "${by}"`,
     };
-  if (!set.reasons.some((one) => ownReason(one, setting)))
-    return { kind: "refused", why: othersRefusal(set, setting) };
-  return withoutOwn();
-};
-
-export const withProof = (book: Blocked, proof: Proof): Changed => {
-  if (!book.blocks.some((set) => set.block.kind === proof.kind))
-    return {
-      kind: "refused",
-      why: `does not wait for ${proof.kind}: add it with pr.block first`,
-    };
-  return {
-    kind: "blocked",
-    blocked: {
-      ...book,
-      proofs: [
-        ...book.proofs.filter((kept) => kept.kind !== proof.kind),
-        proof,
-      ],
-      judgedAt: null,
-    },
-  };
+  const left = set.reasons.filter(
+    (one) => one.kind === "train" || one.by === PERSON,
+  );
+  return left.length === set.reasons.length
+    ? {
+        kind: "refused",
+        why: `"${by}" stands because ${together(set.reasons.map((one) => reasonWords(one, setting.names)))}: ask the person`,
+      }
+    : { kind: "blocked", blocked: withSet(book, block, left) };
 };
 
 export const approvalsAtHead = (facts: PrFacts): number =>
@@ -443,16 +319,13 @@ export const judge = (
   facts: PrFacts,
   merged: ReadonlySet<number>,
 ): readonly Judged[] => {
-  const proved = (kind: Proof["kind"]): boolean =>
-    book.proofs.some((kept) => kept.kind === kind && kept.head === facts.head);
   const met = ({ block, at }: SetBlock): boolean => {
     if (block.kind === "pr") return merged.has(block.pr);
     if (block.kind === "approvals")
       return approvalsAtHead(facts) >= block.count;
     if (block.kind === "review") return verdictSince(facts, block.login, at);
     if (block.kind === "check") return facts.passedChecks.includes(block.check);
-    if (block.kind === "ticket" || block.kind === "action") return false;
-    return proved(block.kind);
+    return false;
   };
   return book.blocks.map((set) => ({ set, met: met(set) }));
 };
@@ -460,18 +333,16 @@ export const judge = (
 export const unmetOf = (judged: readonly Judged[]): readonly Block[] =>
   judged.filter((one) => !one.met).map((one) => one.set.block);
 
-export const blockedWords = (block: Block, names: Names): string =>
-  `waits for ${byWords(block, names)}`;
+export const blockedWords = (block: Block): string =>
+  `waits for ${byWords(block)}`;
 
 export const blockedShort = (block: Block): string => {
   if (block.kind === "pr") return `waits for #${block.pr}`;
   if (block.kind === "ticket") return `waits for ${block.ticket}`;
-  if (block.kind === "action")
-    return block.doer === "person" ? "needs the person" : "needs a Tendy";
   if (block.kind === "check") return "needs a check";
   if (block.kind === "approvals") return `needs ${approvalWords(block.count)}`;
-  if (block.kind === "review") return `waits for ${block.login}`;
-  return block.kind === "preview" ? "needs a preview" : "needs test record";
+  if (block.kind === "until") return `waits until ${clockWords(block.at)}`;
+  return `waits for ${block.login}`;
 };
 
 export type Note = { readonly id: string; readonly words: string };
@@ -499,9 +370,9 @@ export const movedNote = (
   if (write === "draft" && drafting.length > 0) {
     const words = movedToDraft(
       drafting.map(
-        (set) => `- ${publicBy(set.block, names)}, ${setterWords(set, names)}`,
+        (set) => `- ${publicBy(set.block)}, ${setterWords(set, names)}`,
       ),
-      together(drafting.map((set) => publicEnds(set.block, names))),
+      together(drafting.map((set) => publicEnds(set.block))),
     );
     return {
       id: `${head}:draft:${idOf(drafting.map((set) => set.block))}`,
@@ -522,15 +393,11 @@ const waitsOn = (blocks: number, unmet: readonly string[]): string => {
 const capitalized = (words: string): string =>
   `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
 
-const clearedWords = (
-  set: SetBlock,
-  started: readonly string[],
-  names: Names,
-): string => {
-  const forStarted = firstOfEach(set).filter((one) => started.includes(one.by));
-  return forStarted.length === 0
-    ? publicBy(set.block, names)
-    : `${publicBy(set.block, names)} for ${together(forStarted.map((one) => inert(names(one.by))))}`;
+const clearedWords = (set: SetBlock, by: string, names: Names): string => {
+  const others = firstOfEach(set).filter((one) => one.by !== by);
+  return others.length === 0
+    ? publicBy(set.block)
+    : `${publicBy(set.block)} for ${together(others.map((one) => inert(names(one.by))))}`;
 };
 
 export const changedNote = (
@@ -538,17 +405,16 @@ export const changedNote = (
   at: number,
   kept: readonly SetBlock[],
   now: Blocked,
-  started: readonly string[],
   names: Names,
 ): Note | null => {
   const before = kept.map((set) => set.block);
   const after = now.blocks.map((set) => set.block);
   const added = after
     .filter((block) => !before.some((one) => sameBlock(one, block)))
-    .map((block) => publicBy(block, names));
+    .map((block) => publicBy(block));
   const removed = kept
     .filter((set) => !after.some((one) => sameBlock(one, set.block)))
-    .map((set) => clearedWords(set, started, names));
+    .map((set) => clearedWords(set, by, names));
   if (added.length === 0 && removed.length === 0) return null;
   const changed = [
     removed.length === 0 ? "" : `removed ${together(removed)}`,
@@ -558,7 +424,7 @@ export const changedNote = (
     .join(" and ");
   const unmet = now.blocks
     .filter((set) => now.unmet.some((one) => sameBlock(one, set.block)))
-    .map((set) => publicBy(set.block, names));
+    .map((set) => publicBy(set.block));
   return {
     id: `set:${at}:${idOf(before)}>${idOf(after)}`,
     words: blocksChanged(
@@ -590,6 +456,15 @@ export const openAt = (
 
 export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
 
+/** What sets aside what a pull request owes while it stands: work that lands first, or a time. */
+export type Excuse = Extract<
+  Block,
+  { readonly kind: "pr" | "ticket" | "until" }
+>;
+
+export const isExcuse = (block: Block): block is Excuse =>
+  isUpstream(block) || block.kind === "until";
+
 export const isUpstream = (block: Block): block is Upstream =>
   block.kind === "pr" || block.kind === "ticket";
 
@@ -607,30 +482,23 @@ export const blockedRefusal = (
   number: number,
   book: Blocked | null,
   head: string,
-  names: Names,
 ): string | null => {
   const open = openAt(book, head);
   if (open.length === 0) return null;
   const held = keepsDraft(open.map((set) => set.block))
     ? "merge, close, leave draft or turn auto-merge on"
     : "merge, close or turn auto-merge on";
-  return `#${number} waits for ${open.map((set) => byWords(set.block, names)).join(", ")}: it does not ${held}, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`;
+  return `#${number} waits for ${open.map((set) => byWords(set.block)).join(", ")}: it does not ${held}, for anyone, the person included, until each wait ends. pr.view says what ends each; pr.unblock removes one`;
 };
-
-export type Hold = Extract<Block, { readonly kind: "action" }>;
-
-export const isHold = (block: Block): block is Hold =>
-  block.kind === "action" && block.doer === "person";
 
 export const blocksView = (sets: readonly SetBlock[], names: Names) => {
   const keeping = draftingOf(sets.map((set) => set.block));
   return sets.map((set) => ({
-    by: byWords(set.block, names),
+    by: byWords(set.block),
     setBy: holdersOf(set, names),
     reasons: set.reasons.map((one) => reasonWords(one, names)),
     at: stamp(set.at),
-    ends: endsWords(set.block, names),
-    byThePerson: isHold(set.block),
+    ends: endsWords(set.block),
     keepsDraft: keeping.includes(set.block),
   }));
 };
@@ -652,6 +520,4 @@ export const liftedMail = (
   set: SetBlock,
   number: number,
   why: string,
-  names: Names,
-): string =>
-  `#${number} no longer waits for ${byWords(set.block, names)}: ${why}.`;
+): string => `#${number} no longer waits for ${byWords(set.block)}: ${why}.`;

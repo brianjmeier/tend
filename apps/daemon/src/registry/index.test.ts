@@ -1474,6 +1474,31 @@ describe("the registry over several folders", () => {
     ]);
   });
 
+  test.each([
+    ["pr.block", "pr.agree", "pr.waitFor"],
+    ["build-and-land.merge", "pr.agree", "lands by itself"],
+    ["build-and-land.mergeAdr", "the person's yes", "own card"],
+  ])(
+    "a role of the second folder that still picks %s, which is gone, is listed with what to use in its place, and the rest loads",
+    async (gone, first, second) => {
+      const { files, load } = await planted({
+        "/code/toolkits/shelf.ts": { default: shelf },
+        "/code/roles/gardener.ts": { default: bare(GARDENER, []) },
+        "/mine/roles/keeper.ts": { default: bare("keeper", [gone]) },
+        "/mine/roles/lighter.ts": { default: bare("lighter", ["shelf.peek"]) },
+      });
+      const loaded = await loadRegistry(files, load, ["/code", "/mine"], []);
+      const registry = registryOf(loaded);
+      const refused =
+        loaded.kind === "refused" ? [] : loaded.refused.map((one) => one.why);
+      expect([
+        registry.roles().map((role) => String(role.id)),
+        refused.length,
+        [gone, first, second].every((words) => refused[0]?.includes(words)),
+      ]).toEqual([["gardener", "lighter"], 1, true]);
+    },
+  );
+
   test("what came from each folder is its roles by id and its toolkits by name and by id, and a toolkit the daemon provides came from none", async () => {
     const { files, load } = await planted({
       "/code/toolkits/shelf.ts": { default: shelf },

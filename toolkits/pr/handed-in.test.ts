@@ -14,6 +14,8 @@ import build from "../build/index";
 import github from "../github/index";
 import { answer, kindOf, ok, signedIn, status, why } from "../github/fixtures";
 import { notTheTipWords } from "./handed-in";
+import { NAME_IT_FIRST } from "./agreeing";
+import { PROOF, proves } from "./fixtures";
 import pr from "./index";
 
 const REMOTE = "https://github.com/o/r.git";
@@ -40,7 +42,9 @@ const role = (id: string, tools: readonly string[]) =>
 const planted = (): Garden => {
   const g = garden({
     toolkits: [github, pr, build],
-    roles: [role("builder", ["build.handIn", "build.stop"])],
+    roles: [
+      role("builder", ["build.handIn", "build.stop", "pr.agree", "pr.proved"]),
+    ],
   });
   signedIn(g.world.processes, "t0ken");
   return g;
@@ -90,22 +94,28 @@ const posts = (g: Garden): number =>
     .sent()
     .filter((one) => one.method === "POST" && one.url === PULLS).length;
 
-const builderIn = (
-  g: Garden,
-): {
+type Building = {
   readonly builder: Tend;
   readonly branch: string;
   readonly head: string;
-} => {
+};
+
+const unagreedIn = (g: Garden): Building => {
   const builder = g.wear("builder");
   g.worktree(idOf(builder), REMOTE);
   return { builder, branch: idOf(builder), head: g.commitIn(idOf(builder)) };
 };
 
+const builderIn = async (g: Garden): Promise<Building> => {
+  const building = unagreedIn(g);
+  await proves(building.builder, building.head);
+  return building;
+};
+
 describe("pr.handedIn receives a Builder's hand-in", () => {
   test("a head that is not the remote branch's tip is refused, nothing opens and no result is kept", async () => {
     const g = planted();
-    const { builder, branch, head } = builderIn(g);
+    const { builder, branch, head } = await builderIn(g);
     answer(g.world.http, looked("c".repeat(40), []));
     const handed = await builder.call("build.handIn", {
       branch,
@@ -126,9 +136,49 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     ]);
   });
 
+  test("a hand-in whose proof nobody named is refused before GitHub is asked, and no result is kept", async () => {
+    const g = planted();
+    const { builder, branch, head } = unagreedIn(g);
+    const handed = await builder.call("build.handIn", {
+      branch,
+      head,
+      why: "Silent.",
+      summary: "Sing.",
+    });
+    expect([
+      kindOf(handed),
+      why(handed),
+      g.world.http.sent().length,
+      getTendy(builder.roster(), idOf(builder))?.result,
+    ]).toEqual(["invalid", NAME_IT_FIRST, 0, null]);
+  });
+
+  test("a proof shown at an older commit is owed at the head handed in, and the answer says so", async () => {
+    const g = planted();
+    const { builder, branch } = await builderIn(g);
+    const head = g.commitIn(idOf(builder));
+    answer(
+      g.world.http,
+      looked(head, [
+        {
+          number: 4,
+          url: "https://github.com/o/r/pull/4",
+          isCrossRepository: false,
+        },
+      ]),
+    );
+    const handed = await builder.call("build.handIn", {
+      branch,
+      head,
+      why: "Silent.",
+      summary: "Sing.",
+    });
+    expect(doneOf(handed).owes).toEqual([PROOF]);
+  });
+
   test("a branch that has an open pull request opens nothing and answers that one", async () => {
     const g = planted();
-    const { builder, branch, head } = builderIn(g);
+    const { builder, branch, head } = await builderIn(g);
     answer(
       g.world.http,
       looked(head, [
@@ -146,14 +196,19 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
       summary: "Sing.",
     });
     expect([doneOf(handed), posts(g)]).toEqual([
-      { number: 4, url: "https://github.com/o/r/pull/4", opened: false },
+      {
+        number: 4,
+        url: "https://github.com/o/r/pull/4",
+        opened: false,
+        owes: [],
+      },
       0,
     ]);
   });
 
   test("when opening is refused, the refusal reaches the Builder's call and no result is kept; the next hand-in opens it", async () => {
     const g = planted();
-    const { builder, branch, head } = builderIn(g);
+    const { builder, branch, head } = await builderIn(g);
     answer(g.world.http, looked(head, []));
     answer(g.world.http, branchesFound(branch));
     g.world.http.respond("POST", PULLS, status(403, [], "{}"));
@@ -184,7 +239,12 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
     expect([first.kind, kept, doneOf(second)]).toEqual([
       "refused",
       null,
-      { number: 9, url: "https://github.com/o/r/pull/9", opened: true },
+      {
+        number: 9,
+        url: "https://github.com/o/r/pull/9",
+        opened: true,
+        owes: [],
+      },
     ]);
   });
 
@@ -207,7 +267,7 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
 
   test("only build can hand in a branch, so a direct call from either the Builder or the person is refused", async () => {
     const g = planted();
-    const { builder, branch, head } = builderIn(g);
+    const { builder, branch, head } = await builderIn(g);
     const own = await builder.call("pr.handedIn", {
       branch,
       head,
@@ -230,8 +290,8 @@ describe("pr.handedIn receives a Builder's hand-in", () => {
 });
 
 describe("pr.handedIn and the most files a pull request may change", () => {
-  const handedInWith = (g: Garden, files: number) => {
-    const { builder, branch, head } = builderIn(g);
+  const handedInWith = async (g: Garden, files: number) => {
+    const { builder, branch, head } = await builderIn(g);
     answer(g.world.http, looked(head, []));
     answer(g.world.http, branchesFound(branch));
     g.world.http.respond(
@@ -258,7 +318,7 @@ describe("pr.handedIn and the most files a pull request may change", () => {
   test("a fresh hand-in over the set limit is counted on GitHub, with no local copy of the pushed branch, opens nothing and keeps no result", async () => {
     const g = planted();
     g.choose("pr.mostFiles", "2");
-    const { builder, branch, head } = handedInWith(g, 3);
+    const { builder, branch, head } = await handedInWith(g, 3);
     const handed = await builder.call("build.handIn", {
       branch,
       head,
@@ -281,7 +341,7 @@ describe("pr.handedIn and the most files a pull request may change", () => {
   test("a hand-in of a branch within the set limit opens it", async () => {
     const g = planted();
     g.choose("pr.mostFiles", "2");
-    const { builder, branch, head } = handedInWith(g, 2);
+    const { builder, branch, head } = await handedInWith(g, 2);
     const handed = await builder.call("build.handIn", {
       branch,
       head,
@@ -289,7 +349,12 @@ describe("pr.handedIn and the most files a pull request may change", () => {
       summary: "Sing.",
     });
     expect([doneOf(handed), posts(g)]).toEqual([
-      { number: 9, url: "https://github.com/o/r/pull/9", opened: true },
+      {
+        number: 9,
+        url: "https://github.com/o/r/pull/9",
+        opened: true,
+        owes: [],
+      },
       1,
     ]);
   });

@@ -384,6 +384,24 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     ).toEqual([]);
   });
 
+  test("it names how its change is proven before it builds, shows it at the commit it hands in, and never holds a change for the person", () => {
+    const body = (name: string): string =>
+      builder.skills.find((skill) => skill.name === name)!.body;
+    expect([
+      body("role").includes(
+        "say with `pr.agree` how it will be proven before you build it",
+      ),
+      body("pull-requests").includes("record it with `pr.proved`"),
+      body("pull-requests").includes("never hold it or ask for that yes"),
+      builder.tools.map(String).filter((call) => call.startsWith("pr.")),
+    ]).toEqual([
+      true,
+      true,
+      true,
+      expect.arrayContaining(["pr.agree", "pr.proved"]),
+    ]);
+  });
+
   test("its words never name a review: nothing in the Builder's own file says its work is reviewed", () => {
     expect(
       builder.skills

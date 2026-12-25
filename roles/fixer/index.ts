@@ -618,7 +618,7 @@ const landingWords = (
 ): string => {
   const opening = `Your pull request ${pull.link} at ${short(head)} owes nothing, and`;
   return lands.kind === "lands"
-    ? `${opening} every gate to land it passes. Tend merges nothing by itself.`
+    ? `${opening} every gate to land it passes. Nothing on it is left for you to do.`
     : `${opening} one thing that is not yours to clear stands before it lands: ${lands.why}.`;
 };
 
@@ -748,6 +748,8 @@ export default defineRole({
     "tendy.proposeName",
     "tendy.standing",
     "tendy.compact",
+    "pr.agree",
+    "pr.proved",
     "pr.gates",
     "pr.ready",
     "pr.merge",

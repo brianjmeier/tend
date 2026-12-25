@@ -21,7 +21,7 @@ import {
 } from "../github/fixtures";
 import { FAR_CHECK_MS } from "./far-checks";
 import { OWED_PREFIX } from "./far";
-import { doneOf, keeping, planted, REST } from "./fixtures";
+import { doneOf, keeping, planted, REST, waits as says } from "./fixtures";
 import { EMPTY, keyOf, NOT_BLOCKED } from "./record";
 
 const A = { owner: "o", repo: "r", number: 1 };
@@ -87,11 +87,11 @@ const blocked = async (
   stands(g, on);
   stands(g, on);
   comments(g, waits);
-  return tend.call("pr.block", {
+  return says(tend, {
     owner: "o",
     repo: "r",
     number: waits,
-    by: `#${on}`,
+    on: `#${on}`,
   });
 };
 
@@ -220,8 +220,8 @@ describe("a wait that closes a loop through another machine is refused like one 
       comments(g, n);
     }
     const both = await Promise.all([
-      near.call("pr.block", { owner: "o", repo: "r", number: 1, by: "#2" }),
-      far.call("pr.block", { owner: "o", repo: "r", number: 2, by: "#1" }),
+      says(near, { owner: "o", repo: "r", number: 1, on: "#2" }),
+      says(far, { owner: "o", repo: "r", number: 2, on: "#1" }),
     ]);
     const sides = [
       { tend: near, number: 1 },
@@ -271,7 +271,7 @@ describe("a wait that closes a loop through another machine is refused like one 
     }
     const both = await Promise.all([
       near.call("pr.trainEdge", { from: B, to: A, kind: "after", steps: [] }),
-      far.call("pr.block", { owner: "o", repo: "r", number: 2, by: "#1" }),
+      says(far, { owner: "o", repo: "r", number: 2, on: "#1" }),
     ]);
     expect([
       both.map((one) => one.kind).includes("refused"),
@@ -393,6 +393,7 @@ describe("the second read of the linked machines is owed until it is kept", () =
     g.link(DEVBOX, { kind: "answers", held: [], lacks: [] });
     onDevbox(g);
     const near = g.wear("fixer");
+    doneOf(await near.call("pr.take", { owner: "o", repo: "r", number: 1 }));
     g.breakOnce({ keep: "pr" }, 4);
     const kept = await blocked(g, near, 1, 2);
     const owed = await owedKeys(g);
@@ -679,6 +680,7 @@ describe("M1: waits older versions kept, read across machines", () => {
         value: JSON.stringify(train(B, C)),
       }),
     );
+    doneOf(await near.call("pr.take", { owner: "o", repo: "r", number: 1 }));
     const before = await Promise.all(
       [keyOf(A), keyOf(C), "train:t-old"].map((key) => peeked(near, key)),
     );

@@ -2,12 +2,7 @@ import { expect, test } from "bun:test";
 
 import { unnamedReference, type Trouble } from "tend";
 
-import {
-  adrMergeTrouble,
-  builderEndedTrouble,
-  landsByYouTrouble,
-  waitClosedTrouble,
-} from "./words";
+import { landsByYouTrouble, waitClosedTrouble } from "./words";
 
 const HEAD = "c93d54c000000000000000000000000000000000";
 
@@ -29,16 +24,6 @@ const headlines = (trouble: Trouble): readonly string[] => [
 ];
 
 test.each([
-  ["merging an ADR", adrMergeTrouble(PULL, HEAD, 0)],
-  ["a Builder that ended", builderEndedTrouble(PULL, HEAD, HEAD, [], 0)],
-  [
-    "a Builder that ended, held",
-    builderEndedTrouble(PULL, HEAD, HEAD, ["CI is red"], 0),
-  ],
-  [
-    "a Builder that ended, moved",
-    builderEndedTrouble(PULL, HEAD, "0".repeat(40), [], 0),
-  ],
   ["what only the person clears", landsByYouTrouble(PULL, HEAD, ["it"], 0)],
   ["a wait that cannot end", waitClosedTrouble(LIDS, JARS, "closed", 0)],
 ])(

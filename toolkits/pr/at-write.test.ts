@@ -21,7 +21,7 @@ import {
   TEND,
   type Pull,
 } from "../github/fixtures";
-import { allSent, doneOf, graphqlOk, ONE } from "./fixtures";
+import { allSent, doneOf, graphqlOk, ONE, waits } from "./fixtures";
 import pr from "./index";
 import { outvotedChangeRequests } from "./outvoted";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -194,7 +194,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment"]);
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     const keeping = fixer.call("pr.keepBlocks", {
@@ -205,7 +205,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, DRAFT);
     expect(
       doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false });
+    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 2);
@@ -226,7 +226,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT);
     doneOf(await fixer.call("pr.trainAdd", ONE));
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
@@ -255,7 +255,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
@@ -295,7 +295,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     const keeping = fixer.call("pr.keepBlocks", {
@@ -306,7 +306,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g);
     mutates(g, 1);
     comments(g, 2);
-    await g.press(g.home).call("pr.block", { ...ONE, by: "person: legal" });
+    await waits(g.press(g.home), { ...ONE, on: "approvals: 9" });
     comments(g, 2);
     mutates(g, 2);
     shows(g, DRAFT);
@@ -341,7 +341,6 @@ test("a bot under Tend's own login, named as the review bot, grants no outvote",
 const ADR: Pull = {
   labels: { pageInfo: { hasNextPage: false }, nodes: [{ name: "adr" }] },
 };
-const LINK = "https://github.com/o/r/pull/1#issuecomment-9";
 const writes = (g: Garden): readonly string[] =>
   did(g).filter((one) => one !== "comment");
 const firstGraphql = (): ((url: string) => boolean) => {
@@ -366,7 +365,7 @@ describe("the keeper plans each write again from the rules and the record at the
       shows(g, ADR, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
       mutates(g, 2);
@@ -385,50 +384,41 @@ describe("the keeper plans each write again from the rules and the record at the
     });
   }
 
-  for (const order of ["proof first", "proof during the read"] as const) {
-    test(`a proof that ends the hold stops the keep's auto-merge off (${order})`, async () => {
-      const gate = newGate();
-      const g = garden({
-        toolkits: [
-          github,
-          gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
-        ],
-        roles: [role("fixer")],
-      });
-      signedIn(g.world.processes, "t0ken");
-      const fixer = g.wear("fixer");
-      const person = g.press(g.home);
-      const proves = async (): Promise<void> => {
-        shows(g, DRAFT, AUTO);
-        shows(g, DRAFT, AUTO);
-        comments(g, 2);
-        doneOf(
-          await person.call("pr.proved", {
-            ...ONE,
-            block: "preview",
-            link: LINK,
-          }),
-        );
-      };
-      shows(g, DRAFT);
-      comments(g, 2);
-      doneOf(await person.call("pr.block", { ...ONE, by: "preview" }));
-      expect(writes(g)).toEqual([]);
-      if (order === "proof first") await proves();
+  test("lifting the hold during the keep's read stops its auto-merge off", async () => {
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
+      ],
+      roles: [role("fixer")],
+    });
+    signedIn(g.world.processes, "t0ken");
+    const fixer = g.wear("fixer");
+    const person = g.press(g.home);
+    const lifts = async (): Promise<void> => {
+      shows(g, DRAFT, AUTO);
       shows(g, DRAFT, AUTO);
       comments(g, 2);
-      const keeping = fixer.call("pr.keepBlocks", {
-        ...ONE,
-        from: { kind: "github" },
-      });
-      await reached(gate, keeping);
-      if (order === "proof during the read") await proves();
-      mutates(g, 1);
-      gate.resume.resolve();
-      await keeping;
-      expect(writes(g)).toEqual([]);
+      doneOf(await person.call("pr.unblock", { ...ONE, by: "approvals: 9" }));
+    };
+    shows(g, DRAFT);
+    comments(g, 2);
+    doneOf(await waits(person, { ...ONE, on: "approvals: 9" }));
+    expect(writes(g)).toEqual([]);
+    shows(g, DRAFT, AUTO);
+    comments(g, 2);
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
     });
-  }
+    await reached(gate, keeping);
+    await lifts();
+    mutates(g, 1);
+    gate.resume.resolve();
+    await keeping;
+    expect(writes(g)).toEqual([]);
+  });
 
   for (const at of ["ready", "autoMergeOn"] as const) {
     test(`the person's Auto merge off while the keep's ${at} is about to leave: auto-merge ends off`, async () => {
@@ -454,7 +444,7 @@ describe("the keeper plans each write again from the rules and the record at the
       shows(g, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
       if (at === "autoMergeOn") mutates(g, 1);
@@ -473,7 +463,7 @@ describe("the keeper plans each write again from the rules and the record at the
         doneOf(
           await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }),
         ),
-      ).toEqual({ autoMerge: false, sent: false });
+      ).toEqual({ autoMerge: false, sent: false, dequeued: false });
       mutates(g, 2);
       shows(g, approvedAt(head(1, 1), "ana", "kim"));
       gate.resume.resolve();
@@ -506,7 +496,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       shows(g, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
       mutates(g, 1);
@@ -567,7 +557,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
     shows(g, DRAFT, free);
     mutates(g, 1);
@@ -578,17 +568,17 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     });
     await reached(gate, keeping);
     shows(g, free);
-    Array.from({ length: 5 }).forEach(() => shows(g, AUTO, free));
+    Array.from({ length: 4 }).forEach(() => shows(g, AUTO, free));
     comments(g, 8);
-    expect(
-      (await person.call("pr.block", { ...ONE, by: "person: legal" })).kind,
-    ).toBe("done");
+    expect((await waits(person, { ...ONE, on: "approvals: 9" })).kind).toBe(
+      "done",
+    );
     gate.resume.resolve();
     await keeping;
     Array.from({ length: 6 }).forEach(() => shows(g, DRAFT, free));
     comments(g, 4);
     expect(
-      (await person.call("pr.unblock", { ...ONE, by: "person: legal" })).kind,
+      (await person.call("pr.unblock", { ...ONE, by: "approvals: 9" })).kind,
     ).toBe("done");
     expect(writes(g)).toEqual([
       "autoMergeOff",
@@ -616,7 +606,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     comments(g, 2);
@@ -628,7 +618,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     shows(g, approvedAt(head(1, 1), "ana", "kim"));
     expect(
       doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false });
+    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
     mutates(g, 1);
     answer(g.world.http, status(502, [], ""));
     shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"));

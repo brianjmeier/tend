@@ -159,13 +159,16 @@ const run = (row: Row) => {
             ? null
             : withoutLifted(
                 book,
-                endedBy(book, facts).map((one) => one.set),
+                endedBy(book, facts, 0).map((one) => one.set),
               ),
       },
       facts,
       [],
       DEFAULT_RULINGS,
       (hand) => hand,
+      row.label === "ADR"
+        ? [{ who: "person", line: "your yes: an ADR", holds: "merge" }]
+        : [],
     );
     const accepted: Write[] = [];
     const answeredNo: AnsweredNo[] = [];
