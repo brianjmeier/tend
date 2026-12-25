@@ -283,7 +283,7 @@ or put anything there, it keeps the keyboard until you send or close it, however
 long you think, also while Tend's own window is in front. What the Tendy wanted is then
 refused, and it hears that you are writing.
 The chat keeps the keyboard too while another field, a menu or a picker is open there, while
-you dictate, and for five seconds after you opened the chat, sent from it or pressed
+the cursor is in the find bar, while you dictate, and for five seconds after you opened the chat, sent from it or pressed
 anything else in it. The Tendy then hears to try again in a few seconds, as it does when
 the chat does not answer within a second. While something else has the keyboard over the app in front, such as
 a search of macOS, nothing is sent and no window comes forward, and the Tendy hears to
@@ -374,7 +374,7 @@ spaces into ". ".
 A letter that goes in by keys waits until the one before it shows in the field, or for
 0.7 seconds where it never shows. Before each one, Tend asks whether the field still has
 the cursor. When it has not, nothing more is typed, and the Tendy hears how many
-letters went in and which field has the cursor now. So a code goes on into the next box
+letters the field took and which field has the cursor now. So a code goes on into the next box
 by its row, and what belongs in a password field is left to the person. When another
 window covers the page, it can tell late where its cursor is, so the text goes on there,
 unless the cursor is in a password field.
@@ -382,8 +382,10 @@ unless the cursor is in a password field.
 When the driver stops in the middle of a text, Tend reads the field back for up to two
 seconds. While the field holds all that was sent, the text goes on. Otherwise, once the
 field stands still, the Tendy hears how much of the text the field took and what is still missing, so it types only
-that. When the field cannot be read, or letters may still be on their way, the Tendy
-hears that part of the text may be missing or stand in another field, and to take over or ask you before it types the rest.
+that. The number comes from what is new in the field and never from what was sent. When the field holds something
+else, cannot be read, or may still get letters, the Tendy hears that the number is not known and how much was sent
+at most. Then it is to compare the text with the field, or to take over or ask you before it types the rest. Where
+letters went in by keys, it also hears which field has the cursor now.
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
@@ -418,7 +420,9 @@ a dropdown of a web page, the click is sent once more with that pointer. A secon
 click at the same place, with the same button and as often, goes with it as well, unless
 Tend saw the first one change something. What changes by itself, as a clock does, does
 not count. A click with it, a
-scroll or either end of a drag that another window would catch is not sent. Only
+scroll or either end of a drag that another window would catch is not sent. When that is
+Home's Tendy, alone or with its line or chat, the Tendy hears so, and to choose another
+point or ask you to put that away or drag it aside. Only
 for a click with the real pointer, dropdowns of web pages among them, a small gap
 stays open: a window that comes up
 in the moment between this check and the press can still catch it. Tend

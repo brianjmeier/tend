@@ -17,6 +17,7 @@ import {
   type Script,
 } from "../../../../packages/client/src/fake";
 import {
+  ABOUT_NOTHING,
   CallId,
   GATE_SAFETY,
   GATE_WORDS,
@@ -1241,6 +1242,23 @@ describe("Home's Tendy over your other windows", () => {
       ]);
     });
 
+    test("words left in the find bar keep it only while the cursor is there", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      fireEvent.input(m.field, { target: { value: "/find lockfile" } });
+      fireEvent.keyDown(m.field, { key: "Enter", code: "Enter" });
+      const find = await body().findByRole("searchbox", {
+        name: "Find in messages",
+      });
+      expect([
+        document.activeElement,
+        (find as HTMLInputElement).value,
+      ]).toEqual([find, "lockfile"]);
+      m.waits(PRESSED_FOR_MS);
+      const finding = await m.asks();
+      act(() => find.blur());
+      expect([finding, await m.asks()]).toEqual(["used", "let-go"]);
+    });
+
     test("a press or a key elsewhere in the chat keeps it for a while", async () => {
       const m = await opened(clientOf(calm(fixture())));
       m.waits(PRESSED_FOR_MS);
@@ -2373,7 +2391,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
   };
   const withCards = async (
     asks: readonly Call[],
-    rows = [words(0, "here")],
+    rows: readonly Row[] = [words(0, "here")],
     stashes: Stashes = askedAfter(),
     more: Script = {},
     paced?: (client: Client) => Client,
@@ -3364,6 +3382,51 @@ describe("a card that a Tendy in Home raises after words over your other windows
       m.cards(),
       m.client.calls.filter(({ name }) => name.startsWith("asks.")),
     ]).toEqual([[], []]);
+  });
+
+  describe("with an old message of theirs from here loaded, as /find does, and what came between missing", () => {
+    const old = { ...words(0, "old"), n: 3 };
+    const kept = (): Stashes => {
+      const asked = [
+        { id: "old", before: [] },
+        { id: "here", before: [FIRST.id] },
+      ];
+      return (key) =>
+        key === ASKED_KEY
+          ? { read: () => JSON.stringify(asked), write: () => {} }
+          : NOWHERE;
+    };
+
+    test("no card from before the person's latest words shows, and a newer one does", async () => {
+      const m = await withCards(
+        [FIRST, SECOND],
+        [old, { ...words(4, "here"), n: 90 }],
+        kept(),
+      );
+      await m.popped();
+      expect(line()).toBe(`${PERILLA.name} asks: Which footer?`);
+      m.opens();
+      expect(m.cards()).toEqual(["ask-footer"]);
+    });
+
+    test("none shows while their latest words are not loaded, nor does what Home says later, since they may have written elsewhere", async () => {
+      const m = await withCards([FIRST], [old, turn(90, "opened")], kept());
+      await m.says({
+        n: 91,
+        at: "2026-11-11T10:50:00Z",
+        row: {
+          kind: "mail",
+          from: { kind: "tendy", tendy: PERILLA.id },
+          words: "The page is live.",
+          about: ABOUT_NOTHING,
+        },
+      });
+      await m.says(said(92, 51, "It is live."));
+      await m.says(turn(93, "ended"));
+      expect(m.tells()).toEqual([]);
+      m.opens();
+      expect(m.cards()).toEqual([]);
+    });
   });
 
   test("nothing shows for a card from before those words, or once the person wrote to Home from elsewhere", async () => {

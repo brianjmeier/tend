@@ -142,17 +142,23 @@ func drawings(_ panes: [Pane]) -> Set<UInt32> {
     Set(panes.filter { ["tend-computer", "cua-driver"].contains(URL(fileURLWithPath: $0.program).lastPathComponent) }.map(\.number))
 }
 
-/// Whether a pointer at each of these points inside a window reaches it, where the window is now.
+/// The window that catches a pointer at one of these points inside a window, where that is now, or nil when it reaches the window at each. It is 0 when nobody can tell.
 /// `taking` is what macOS says takes the pointer there, below the window it is given, or from the top for 0. Windows of `ours` let a program's pointer through.
-func lands(_ points: [CGPoint], in window: UInt32, at frame: CGRect?, ours: Set<UInt32>, taking: (CGPoint, UInt32) -> UInt32) -> Bool {
-    guard let frame else { return false }
-    return points.allSatisfy { inside in
+func catcher(of points: [CGPoint], in window: UInt32, at frame: CGRect?, ours: Set<UInt32>, taking: (CGPoint, UInt32) -> UInt32) -> UInt32? {
+    guard let frame else { return 0 }
+    for inside in points {
         let point = CGPoint(x: frame.minX + inside.x, y: frame.minY + inside.y)
         var takes = taking(point, 0)
         var passed = ours
         while passed.remove(takes) != nil { takes = taking(point, takes) }
-        return takes == window
+        if takes != window { return takes }
     }
+    return nil
+}
+
+/// Whether a window is that of Home's Tendy, with its line or its chat. It is the one of Tend's that floats over every app.
+func isHomes(_ window: UInt32, among panes: [Pane], beside folder: URL?) -> Bool {
+    panes.contains { $0.number == window && $0.layer == Int(CGWindowLevelForKey(.floatingWindow)) && isTends(program: URL(fileURLWithPath: $0.program), beside: folder) }
 }
 
 /// Whether a panel macOS draws from another program may have the keys meant for a window.
@@ -330,17 +336,23 @@ struct FieldName: Equatable {
 
     /// One part of a window as a field, when it is of the same kind as the one looked for or takes a password. Nil stands for a part that cannot be read.
     static func of(_ wanted: FieldName, _ read: (Words) throws -> String?) -> [FieldName?] {
-        do {
-            let role = try read(.role) ?? ""
-            let takesText = role == wanted.role || TEXTS.contains(role)
-            let isSecure = [role, takesText ? try read(.subrole) : try? read(.subrole)].contains(kAXSecureTextFieldSubrole as String)
-            guard role == wanted.role || isSecure else { return [] }
+        let (role, subrole) = (Result { try read(.role) ?? "" }, Result { try read(.subrole) })
+        func name() throws -> String {
             // In the order the rows of a look take them.
             for one in [Words.title, .description, .label, .placeholder] {
                 let name = try read(one)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                if !name.isEmpty { return [FieldName(role: role, name: name, isSecure: isSecure)] }
+                if !name.isEmpty { return name }
             }
-            return [FieldName(role: role, name: "", isSecure: isSecure)]
+            return ""
+        }
+        // What says that it takes a password does, whatever else of it cannot be read.
+        if [try? role.get(), try? subrole.get()].contains(kAXSecureTextFieldSubrole as String) {
+            return [FieldName(role: (try? role.get()) ?? "", name: (try? name()) ?? "", isSecure: true)]
+        }
+        do {
+            let role = try role.get()
+            if role == wanted.role || TEXTS.contains(role) { _ = try subrole.get() }
+            return role == wanted.role ? [FieldName(role: role, name: try name(), isSecure: false)] : []
         } catch { return [nil] }
     }
 }
@@ -534,7 +546,7 @@ enum TextCursor: Equatable, Encodable {
     case moved(FieldName)
 
     init(isIn: Bool, now: FieldName?, isSeen: Bool) {
-        if isIn { self = .there; return }
+        if isIn && now?.isSecure != true { self = .there; return }
         // A page that nobody sees can say late where its cursor is, and a password field is not risked for that.
         guard let now, isSeen || now.isSecure else { self = .unknown; return }
         self = .moved(now)
@@ -573,14 +585,19 @@ func showsRow<Part>(_ row: FieldName, at place: CGPoint, _ shown: [Part], read: 
     }
 }
 
+/// Chrome can stay with an answer from before for up to this long, on a page that nobody sees.
+let UNSEEN_HOLDS_MS = 250
+
 /// Asks what lies at a place until the answer holds. Chrome works that out only once it is asked, later for a page that nobody sees, and can answer from before meanwhile.
-/// So a part of its page counts once it is named twice in a row. The bare page may be all there is, so that is asked for only so long.
-func asksUntilSure<Part>(_ ask: () -> Part?, isWeb: (Part) -> Bool, isPage: (Part) -> Bool, same: (Part, Part) -> Bool, isOver: () -> Bool, waits: () -> Void) {
-    var last: Part?
+/// So a part of its page counts once it is named twice in a row, and in a page that nobody sees once that has held for a while. The bare page may be all there is, so that is asked for only so long.
+func asksUntilSure<Part>(_ ask: () -> Part?, isWeb: (Part) -> Bool, isPage: (Part) -> Bool, same: (Part, Part) -> Bool, isSeen: Bool, atMost: Int, now: () -> Int, waits: () -> Void) {
+    let began = now()
+    var last: (part: Part, since: Int)?
     while true {
-        guard let now = ask(), isWeb(now), !isOver() else { return }
-        if let last, !isPage(now), same(last, now) { return }
-        last = now
+        guard let part = ask(), isWeb(part), now() - began < atMost else { return }
+        if let last, same(last.part, part) {
+            if !isPage(part), isSeen || now() - last.since >= UNSEEN_HOLDS_MS { return }
+        } else { last = (part, now()) }
         waits()
     }
 }
@@ -645,6 +662,8 @@ struct Pointer: Encodable {
     let front: Bool
     /// Whether a pointer at every point asked about reaches the window.
     let lands: Bool
+    /// Whether Home's Tendy, with its line or its chat, is what would catch it.
+    let home: Bool
 }
 
 /// An app that is to be opened.

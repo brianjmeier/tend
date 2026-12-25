@@ -439,7 +439,8 @@ enum Mac {
         let asked = try question.asks() ? points ?? [] : []
         let around = try Around(window, of: pid, asks: {
             guard !asked.isEmpty, let frame = row(window).flatMap(bounds) else { return }
-            for point in asked { settles(app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)) }
+            let isSeen = onScreen().map { shows(window, in: panes($0)) } ?? false
+            for point in asked { settles(app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y), isSeen: isSeen) }
         }, shown: {
             guard let rows = onScreen() else { throw Failure("The Mac could not list its windows.") }
             return panes(rows)
@@ -452,8 +453,13 @@ enum Mac {
         let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
         let typed = Typed(holds: { reads ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil },
                           cursor: { isBegun ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil })
+        func met(at places: [CGPoint]) -> Pointer {
+            let caught: UInt32? = catcher(of: places, in: window, at: frame, ours: drawings(shown), taking: takesPointer)
+            let isHome: Bool = caught.map { (one: UInt32) -> Bool in isHomes(one, among: shown, beside: folder()) } ?? false
+            return Pointer(front: frontApp() == pid, lands: caught == nil, home: isHome)
+        }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
-                     pointer: points.map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
+                     pointer: points.map(met),
                      row: try question.row().map { looked in frame.map { isOpen(looked, at: $0, of: app) } ?? false },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
@@ -462,10 +468,9 @@ enum Mac {
                      cursor: typed.cursor, holds: typed.holds)
     }
 
-    nonisolated static func settles(_ app: AXUIElement, at place: CGPoint) {
-        let end = DispatchTime.now() + .milliseconds(500)
+    nonisolated static func settles(_ app: AXUIElement, at place: CGPoint, isSeen: Bool) {
         asksUntilSure({ part(of: app, at: place) }, isWeb: isChrome, isPage: { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" }, same: { CFEqual($0, $1) },
-                      isOver: { DispatchTime.now() >= end }, waits: { usleep(20_000) })
+                      isSeen: isSeen, atMost: 500, now: { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }, waits: { usleep(20_000) })
     }
 
     nonisolated static func isOpen(_ row: Question.Looked, at frame: CGRect, of app: AXUIElement) -> Bool {

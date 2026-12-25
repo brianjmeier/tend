@@ -58,7 +58,15 @@ import {
   WEB_DROPDOWN,
 } from "./words";
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
-import { isCut, movedTo, typesAll, type Moved, type Sent } from "./typing";
+import {
+  isCut,
+  movedTo,
+  typesAll,
+  type Moved,
+  type Reading,
+  type Sent,
+  type Stopped,
+} from "./typing";
 
 const EVERY_MS = 100;
 // How long a field stands still after it took something new until no more of it is expected.
@@ -125,6 +133,13 @@ class Held extends Error {
 const held = (kind: Parameters<typeof refused>[0], why: string): Held =>
   new Held(refused(kind, why));
 
+/** Before a letter of a text is sent: the cursor left its field. */
+class Left extends Held {
+  constructor(readonly moved: Moved) {
+    super(refused("invalid", movedTo(moved)));
+  }
+}
+
 const UNREAD_APPS = tryAgain("The Mac could not tell whose window that is");
 
 export const NO_WINDOW =
@@ -186,6 +201,9 @@ const ROW_COVERED =
 const COVERED =
   "Another window would catch the pointer there, so nothing was done. Look again, or choose another point.";
 
+const UNDER_HOME =
+  "Home's Tendy stands there over every app, alone or with its line or chat, and would catch the pointer, so nothing was done. Choose another point, or scroll until what you want is clear of it. If neither works, ask the person to put the line or chat away, or to drag Tendy aside. No Tendy can do that.";
+
 /** Why nobody but the person uses an app, or null. */
 const neverUsed = (app: AppHere): Held | null => {
   if (app.tend) return held("gone", NO_WINDOW);
@@ -214,8 +232,12 @@ type Standing = {
   readonly secure: "off" | "left" | "on";
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
-  /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
-  readonly pointer: { readonly front: boolean; readonly lands: boolean } | null;
+  /** Whether its app is in front, whether a pointer would reach it, and whether Home's Tendy is what would catch it. Null when no points were asked about. */
+  readonly pointer: {
+    readonly front: boolean;
+    readonly lands: boolean;
+    readonly home: boolean;
+  } | null;
   /** Whether the row that was asked about still shows at its middle, with nothing over it. */
   readonly row: boolean;
   /** What became of the field that was asked about since the look. Null when none was. */
@@ -261,7 +283,7 @@ const standingIn = (said: Said | null): Standing | null => {
     (field !== null && !isFieldNow(field))
   )
     return null;
-  const { front, lands }: Said = isRecord(pointer) ? pointer : {};
+  const { front, lands, home }: Said = isRecord(pointer) ? pointer : {};
   return {
     pid,
     app,
@@ -269,7 +291,7 @@ const standingIn = (said: Said | null): Standing | null => {
     panel,
     pointer:
       typeof front === "boolean" && typeof lands === "boolean"
-        ? { front, lands }
+        ? { front, lands, home: home === true }
         : null,
     row: said?.row === true,
     field,
@@ -329,12 +351,6 @@ export type Front = {
 /** The driver's tools that press keys, beside typing. They always go to one process, never to the front. */
 const TYPES = ["press_key", "hotkey"];
 const WRITES = ["type_text", "set_value", ...TYPES];
-
-/** What a field holds, and whether that was as wanted or stood still for long enough, so that no more is on its way. */
-export type Reading = { readonly text: string; readonly isSettled: boolean };
-
-/** What the field of a text held before it, and holds since the driver stopped in the middle. */
-export type Stopped = { readonly before: string; readonly now: Reading };
 
 export type Mac = {
   /** The window of that number, when a Tendy was shown it. */
@@ -1020,8 +1036,7 @@ const macOn = (tend: Tend): Mac => {
           };
         },
         (now) => {
-          if (isByKeys && now.cursor.is === "moved")
-            throw held("invalid", movedTo(now.cursor));
+          if (isByKeys && now.cursor.is === "moved") throw new Left(now.cursor);
           if (now.field === "secure") throw held("denied", PASSWORD);
           staysOutOfTheWay(tool, now, doing.who.tendy);
           isAsLooked(now.field, isBegun);
@@ -1080,7 +1095,12 @@ const macOn = (tend: Tend): Mac => {
         (text !== null && isWanted(text)) ||
         (changedAt === null ? isOver : at - changedAt >= SETTLES_AFTER_MS);
       if (isSettled || isOver || ending.aborted)
-        return text === null ? null : { text, isSettled };
+        return text === null
+          ? null
+          : {
+              ...{ text, isSettled },
+              moved: now?.cursor.is === "moved" ? now.cursor : null,
+            };
       await sleep(clock, EVERY_MS, ending).catch(() => {});
     }
   };
@@ -1138,7 +1158,7 @@ const macOn = (tend: Tend): Mac => {
       });
     let stopped: Stopped | null = null;
     /** Whether the field holds all that was sent, when the driver counted less. Its count can be late. */
-    const isAllThere = async (): Promise<boolean> => {
+    const isAllThere = async (isByKeys: boolean): Promise<boolean> => {
       if (before === null) return false;
       const all = before + sofar;
       const now = await holds(
@@ -1148,7 +1168,9 @@ const macOn = (tend: Tend): Mac => {
         (text) => text === all,
         STANDS_STILL_MS,
       );
-      stopped = now === null ? null : { before, now };
+      // Where the app puts a text in by itself, the cursor was never in that field.
+      const moved = isByKeys ? (now?.moved ?? null) : null;
+      stopped = now === null ? null : { before, now: { ...now, moved } };
       return now?.text === all;
     };
     const withStop = (told: Told): Told => ({
@@ -1183,7 +1205,7 @@ const macOn = (tend: Tend): Mac => {
         // Nothing went in when it refused the first piece whole.
         const isThere =
           (isShort || (told.kind === "refused" && !isFirst)) &&
-          (await isAllThere());
+          (await isAllThere(!isFirst && isByKeys));
         if (isThere && isShort)
           return {
             kind: "sent",
@@ -1196,6 +1218,10 @@ const macOn = (tend: Tend): Mac => {
             : told,
         };
       } catch (error) {
+        if (error instanceof Left && isBegun) {
+          await isAllThere(true);
+          return { kind: "moved", moved: error.moved, stopped };
+        }
         const refusal =
           error instanceof Held && error.answer.kind === "refused"
             ? error.answer.refusal.why
@@ -1342,7 +1368,8 @@ const macOn = (tend: Tend): Mac => {
                 now = await raised(doing, target, aims(true));
                 showsRow(now);
               }
-              if (!now.pointer.lands) throw held("denied", COVERED);
+              if (!now.pointer.lands)
+                throw held("denied", now.pointer.home ? UNDER_HOME : COVERED);
               return sent(doing, now.app, tool, {
                 ...at,
                 ...input,
