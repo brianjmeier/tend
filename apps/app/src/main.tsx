@@ -262,6 +262,7 @@ const paintedWhile = (signal: AbortSignal) => ({
   remember: (appearance: Appearance) => {
     if (!signal.aborted) keptAt(LAST_LOOK).write(appearance);
   },
+  remembered: keptAt(LAST_LOOK).read,
   turn: (change: () => void) => {
     if (!signal.aborted) faceTurn(change);
   },

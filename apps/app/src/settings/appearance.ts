@@ -25,6 +25,7 @@ export type AppearanceEdge = AppearanceKept & {
   readonly onMachine: (changed: () => void) => void;
   readonly paint: (face: Face) => void;
   readonly remember: (appearance: Appearance) => void;
+  readonly remembered: () => string | null;
   readonly turn: (change: () => void) => void;
 };
 
@@ -66,7 +67,7 @@ export const keptAppearance = async (
 ): Promise<KeptAppearance> => {
   const read = await edge.read();
   if (read !== null) edge.remember(read);
-  let chosen = read ?? "system";
+  let chosen = read ?? appearanceIn(edge.remembered()) ?? "system";
   const watchers = new Set<() => void>();
   let writing = 0;
   let landed: Promise<string | null> = Promise.resolve(null);

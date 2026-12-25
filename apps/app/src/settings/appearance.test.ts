@@ -213,6 +213,13 @@ describe("the appearance the daemon keeps for this machine", () => {
     expect(heard).toEqual([true]);
   });
 
+  test("with the daemon unreachable it keeps the look last kept on this device", async () => {
+    const edge = fakeAppearanceEdge({ kind: "unreachable" }, false);
+    edge.remember("dark");
+    const appearance = await keptAppearance(edge);
+    expect([appearance.chosen(), edge.painted()]).toEqual(["dark", ["dark"]]);
+  });
+
   test("with the daemon unreachable it is System and the page works; a choice says it was not kept", async () => {
     const edge = fakeAppearanceEdge({ kind: "unreachable" }, false);
     const appearance = await keptAppearance(edge);
