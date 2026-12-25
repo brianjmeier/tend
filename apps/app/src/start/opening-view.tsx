@@ -1,5 +1,6 @@
 import {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -11,7 +12,14 @@ import {
 } from "react";
 
 import type { Palette } from "../../../../packages/view/src/index";
-import { reelingIn, Rider, ridingDown, roped, SPRITE } from "../face/rider";
+import {
+  reelingIn,
+  Rider,
+  ridingDown,
+  ROOT,
+  roped,
+  SPRITE,
+} from "../face/rider";
 import { Sprite } from "../face/sprite";
 import { cx } from "../kit/icons";
 import {
@@ -20,6 +28,8 @@ import {
   type Opening,
   type Screen,
   type Shown,
+  type Tendy,
+  type Waits,
 } from "./opening";
 
 const Opens = createContext<Opening | null>(null);
@@ -39,17 +49,17 @@ const useJoined = (join: ((opening: Opening) => () => void) | null): void => {
 };
 
 /** Tells the opening what the window shows. */
-export function WindowShows({ kind }: { readonly kind: "stopped" | "garden" }) {
+export function WindowShows({ kind }: { readonly kind: "notice" | "garden" }) {
   useJoined(useCallback((opening) => opening.shows({ kind }), [kind]));
   return null;
 }
 
-/** What the window waits for: read out at once, seen only when it takes long. */
+/** What the window waits for: read out at once, said by Tendy when it takes long. */
 export function WindowWaits({
-  words,
+  waits,
   children,
 }: {
-  readonly words: string;
+  readonly waits: Waits;
   readonly children: ReactNode;
 }) {
   const opening = useContext(Opens);
@@ -57,13 +67,13 @@ export function WindowWaits({
     opening?.watch ?? NEVER,
     () => opening === null || opening.now().kind === "over",
   );
-  const screen = useMemo<Screen>(() => ({ kind: "waiting", words }), [words]);
+  const screen = useMemo<Screen>(() => ({ kind: "waiting", waits }), [waits]);
   useJoined(useCallback((opens) => opens.shows(screen), [screen]));
   return over ? (
     children
   ) : (
     <p role="status" className="sr-only">
-      {words}
+      {waits.words}
     </p>
   );
 }
@@ -236,19 +246,87 @@ function Cover({ cover }: { readonly cover: Open["cover"] }) {
   );
 }
 
-function Words({ words }: { readonly words: string | null }) {
-  const last = useRef(words);
-  if (words !== null) last.current = words;
+const SAYS_ASIDE = 34;
+const SAYS_ABOVE = 6;
+const SAYS_WIDEST = 224;
+const SAYS_FROM_EDGE = 12;
+const WORD_MS = 85;
+
+type Said = {
+  readonly says: string;
+  readonly tendy: Exclude<Tendy, { readonly kind: "away" }>;
+};
+
+const besideOf = (
+  tendy: Said["tendy"],
+): { readonly x: number; readonly y: number } =>
+  tendy.kind === "rope"
+    ? { x: tendy.leg.knot.x, y: tendy.leg.poses[0]!.root.y }
+    : { x: tendy.box.x + SPRITE.width * ROOT.x, y: tendy.box.y };
+
+const settled = (tendy: Tendy): tendy is Said["tendy"] =>
+  tendy.kind === "stands" || (tendy.kind === "rope" && tendy.leg.loops);
+
+function Says({ shown }: { readonly shown: Open }) {
+  const last = useRef<Said | null>(null);
+  const at = useRef<HTMLDivElement | null>(null);
+  const says = settled(shown.tendy) ? shown.says : null;
+  if (says !== null && settled(shown.tendy))
+    last.current = { says, tendy: shown.tendy };
+  const said = last.current;
+  const beside = said?.tendy ?? null;
+  useLayoutEffect(() => {
+    if (at.current === null || beside?.kind !== "rope") return;
+    const { leg, since } = beside;
+    const sways = played(
+      at.current,
+      leg.poses.map(({ root }) => ({
+        transform: `translateX(${root.x - leg.knot.x}px)`,
+      })),
+      { duration: leg.ms, iterations: Infinity },
+      since,
+    );
+    return () => sways.cancel();
+  }, [beside]);
+  if (said === null) return null;
+  const { x, y } = besideOf(said.tendy);
+  const right = x - SAYS_ASIDE;
   return (
-    <p
-      data-words=""
-      className={cx(
-        "absolute inset-x-0 top-1/2 m-0 -translate-y-1/2 px-20 text-center text-row-title text-balance text-muted transition-opacity duration-(--duration-fade) ease-(--ease-out)",
-        words === null ? "opacity-0" : "opacity-100",
-      )}
+    <div
+      ref={at}
+      className="absolute"
+      style={{ right: `calc(100% - ${right}px)`, top: y - SAYS_ABOVE }}
     >
-      {last.current}
-    </p>
+      <div
+        key={said.says}
+        data-says=""
+        data-leaving={says === null ? "" : undefined}
+        className="speaks relative w-max origin-[100%_24px]"
+        style={{ maxWidth: Math.min(SAYS_WIDEST, right - SAYS_FROM_EDGE) }}
+      >
+        <span
+          className="speech-tail top-[18px] -right-[9px]"
+          style={{ clipPath: "polygon(0 0, 100% 50%, 0 100%)" }}
+        />
+        <p className="m-0 rounded-palette bg-card px-4 py-3 text-row-title text-ink">
+          {said.says.split(" ").map((word, nth) => (
+            <Fragment key={nth}>
+              <span
+                className="says-word"
+                style={{ animationDelay: `${(nth + 1) * WORD_MS}ms` }}
+              >
+                {word}
+              </span>{" "}
+            </Fragment>
+          ))}
+          <span className="says-dots">
+            <i />
+            <i />
+            <i />
+          </span>
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -270,7 +348,7 @@ function Drawn({
   return (
     <>
       <Cover cover={shown.cover} />
-      <Words words={shown.words} />
+      <Says shown={shown} />
       {shown.tendy.kind === "stands" ? (
         <Standing
           palette={shown.palette}

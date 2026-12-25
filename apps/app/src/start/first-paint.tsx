@@ -9,6 +9,7 @@ import {
   TroublesIn,
 } from "../descriptions/could-not-draw";
 import { Icon } from "../kit/icons";
+import { WAITS_HERE } from "./opening";
 import { WindowShows, WindowWaits } from "./opening-view";
 import { Loader } from "../kit/loader";
 import { Press } from "../kit/primitives";
@@ -129,7 +130,7 @@ function Starting<R>({
   if (reached.kind === "reaching")
     return (
       <div data-first-paint="reaching" className={ROOT_FRAME}>
-        <WindowWaits words={REACHING_WORDS}>
+        <WindowWaits waits={WAITS_HERE}>
           <p className="flex items-center gap-2 text-body text-muted">
             <Loader />
             {REACHING_WORDS}
@@ -143,7 +144,7 @@ function Starting<R>({
   };
   return (
     <div data-first-paint="failed" className={`fades-in ${ROOT_FRAME}`}>
-      <WindowShows kind="stopped" />
+      <WindowShows kind="notice" />
       <div className="flex max-w-[60ch] flex-col items-start gap-3">
         <p
           role="alert"

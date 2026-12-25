@@ -10,6 +10,7 @@ import {
   openingOn,
   PATIENCE_MS,
   REVEAL_MS,
+  WAITS_THERE,
   type Corner,
   type Shown,
 } from "./opening";
@@ -26,9 +27,12 @@ const CORNER: Corner = {
   }),
 };
 
-const WAITS = { kind: "waiting", words: "Waiting for Tend." } as const;
+const WAITS = {
+  kind: "waiting",
+  waits: { words: "Waiting for Tend.", says: "I'm waiting for Tend" },
+} as const;
 const GARDEN = { kind: "garden" } as const;
-const STOPPED = { kind: "stopped" } as const;
+const NOTICE = { kind: "notice" } as const;
 
 const memory = (): Place => {
   let kept: string | null = null;
@@ -140,14 +144,14 @@ test("with slow data Tendy hangs and sways, and after a while a line says what i
   const { opening, passes, gardenFrom, connecting } = await opened(FIRST());
   await passes(LOWERS_MS);
   expect(legIn(opening.now()).leg.loops).toBe(true);
-  expect(open(opening.now()).words).toBeNull();
+  expect(open(opening.now()).says).toBeNull();
   expect(open(opening.now()).cover).toEqual({ kind: "off" });
   await passes(PATIENCE_MS - LOWERS_MS);
-  expect(open(opening.now()).words).toBe("Waiting for Tend.");
+  expect(open(opening.now()).says).toBe("I'm waiting for Tend");
   await passes(20_000);
   expect(legIn(opening.now()).leg.loops).toBe(true);
   await gardenFrom(connecting, CORNER);
-  expect(open(opening.now()).words).toBeNull();
+  expect(open(opening.now()).says).toBeNull();
   expect(legIn(opening.now()).leg.loops).toBe(false);
 });
 
@@ -156,10 +160,10 @@ test("one screen that waits giving way to the next keeps the rope and the patien
   await passes(2_000);
   const { leg } = legIn(opening.now());
   connecting();
-  opening.shows({ kind: "waiting", words: "Waiting for the computer." });
+  opening.shows({ kind: "waiting", waits: WAITS_THERE });
   await passes(PATIENCE_MS - 2_000);
   expect(legIn(opening.now()).leg).toBe(leg);
-  expect(open(opening.now()).words).toBe("Waiting for the computer.");
+  expect(open(opening.now()).says).toBe(WAITS_THERE.says);
 });
 
 test("a connection that fails leaves Tendy on its rope with the page readable, and the drop goes on when it comes back", async () => {
@@ -168,13 +172,13 @@ test("a connection that fails leaves Tendy on its rope with the page readable, a
   await passes(4_000);
   const { leg } = legIn(opening.now());
   connecting();
-  const stopped = await shows(STOPPED);
+  const told = await shows(NOTICE);
   expect(legIn(opening.now()).leg).toBe(leg);
   expect(open(opening.now())).toMatchObject({
-    words: null,
+    says: null,
     cover: { kind: "off" },
   });
-  await gardenFrom(stopped, CORNER);
+  await gardenFrom(told, CORNER);
   expect(legIn(opening.now()).leg.poses.at(-1)!.root.y).toBeCloseTo(SPOT.y);
 });
 

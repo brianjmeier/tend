@@ -331,7 +331,7 @@ function Paired(props: PairedProps) {
         data-phone-line=""
         className={cx(SAFE_PAGE, "fades-in flex flex-col justify-center gap-3")}
       >
-        <WindowShows kind="stopped" />
+        <WindowShows kind="notice" />
         <LineWords
           shown={shown}
           heading="h1"
@@ -997,7 +997,7 @@ export function PhoneApp({
       </>
     );
   if (client === null)
-    return <WindowWaits words={WAITS_THERE}>{null}</WindowWaits>;
+    return <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>;
   return (
     <>
       <Paired

@@ -1235,6 +1235,50 @@
   }
 }
 
+@utility says-word {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: tend-says-word var(--duration-speak) var(--ease-out) backwards;
+  }
+}
+
+@keyframes tend-says-word {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility says-dots {
+  white-space: nowrap;
+  & > i {
+    display: inline-block;
+    width: 4px;
+    height: 4px;
+    margin-inline-end: 3px;
+    border-radius: 9999px;
+    background-color: var(--color-leaf);
+    @media (prefers-reduced-motion: no-preference) {
+      animation: tend-says-dot 1200ms var(--ease-breeze) infinite;
+    }
+  }
+  & > i:nth-child(2) {
+    animation-delay: 160ms;
+  }
+  & > i:nth-child(3) {
+    animation-delay: 320ms;
+  }
+}
+
+@keyframes tend-says-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-4px);
+  }
+}
+
 @utility speech-tail {
   position: absolute;
   width: var(--speech-tail);

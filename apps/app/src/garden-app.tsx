@@ -3275,7 +3275,7 @@ export function GardenApp(props: GardenAppProps) {
           className="fades-in flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink"
           data-app=""
         >
-          <WindowShows kind="stopped" />
+          <WindowShows kind="notice" />
           {props.updates === null ? null : (
             <UpdateSlot port={props.updates} daemon="down" />
           )}
@@ -3305,8 +3305,8 @@ export function GardenApp(props: GardenAppProps) {
         props.reach.settings.kind === "own" ? WAITS_THERE : WAITS_HERE;
       return (
         <div className={WAITING_FRAME} data-app="">
-          <WindowWaits words={waitsFor}>
-            <EmptyState icon="sprout">{waitsFor}</EmptyState>
+          <WindowWaits waits={waitsFor}>
+            <EmptyState icon="sprout">{waitsFor.words}</EmptyState>
           </WindowWaits>
         </div>
       );

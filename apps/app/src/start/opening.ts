@@ -17,9 +17,12 @@ import type { Point } from "../kit/pointer-drag";
 import type { Place } from "../shell/tabs";
 import type { Box } from "../transcript/scroll";
 
+/** What a window waits for: as the page has it, and as Tendy says it. */
+export type Waits = { readonly words: string; readonly says: string };
+
 export type Screen =
-  | { readonly kind: "waiting"; readonly words: string }
-  | { readonly kind: "stopped" }
+  | { readonly kind: "waiting"; readonly waits: Waits }
+  | { readonly kind: "notice" }
   | { readonly kind: "garden" };
 
 export type Corner = {
@@ -47,7 +50,7 @@ export type Shown =
       readonly palette: Palette;
       readonly corner: Corner | null;
       readonly cover: Cover;
-      readonly words: string | null;
+      readonly says: string | null;
     };
 
 type Open = Extract<Shown, { readonly kind: "opening" }>;
@@ -72,8 +75,14 @@ export type Opening = {
   readonly resized: () => void;
 };
 
-export const WAITS_HERE = "Waiting for Tend on this machine to answer.";
-export const WAITS_THERE = "Waiting for the computer to answer.";
+export const WAITS_HERE: Waits = {
+  words: "Waiting for Tend on this machine to answer.",
+  says: "I'm waiting for this machine to answer",
+};
+export const WAITS_THERE: Waits = {
+  words: "Waiting for the computer to answer.",
+  says: "I'm waiting for the computer to answer",
+};
 
 export const LOWERS_MS = 800;
 export const PATIENCE_MS = 3_000;
@@ -147,7 +156,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     palette: last.palette,
     corner: null,
     cover: { kind: "off" },
-    words: null,
+    says: null,
   };
 
   const changes = (change: Partial<Open>): void => {
@@ -198,7 +207,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   const ends = (cover: number, takes: number): void => {
     changes({
       cover: { kind: "lifts", at: clock.monotonic() + cover },
-      words: null,
+      says: null,
     });
     after(cover + takes, over);
   };
@@ -242,8 +251,8 @@ export const openingOn = (ports: OpeningPorts): Opening => {
       ends(ms, REVEAL_MS);
     });
   };
-  const waits = (words: string): void => {
-    changes({ words: patient ? words : null, cover: { kind: "off" } });
+  const waits = ({ says }: Waits): void => {
+    changes({ says: patient ? says : null, cover: { kind: "off" } });
   };
   // The corner Tendy is on its way to can be drawn anew, or go.
   const moved = (): boolean => {
@@ -262,10 +271,10 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     if (shown.kind === "over" || roomNow === null) return;
     if (leaving && !moved()) return;
     const now = screen();
-    if (now?.kind === "waiting") return waits(now.words);
-    if (now?.kind === "stopped")
-      return changes({ words: null, cover: { kind: "off" } });
-    changes({ words: null, cover: { kind: "on" } });
+    if (now?.kind === "waiting") return waits(now.waits);
+    if (now?.kind === "notice")
+      return changes({ says: null, cover: { kind: "off" } });
+    changes({ says: null, cover: { kind: "on" } });
     if (!begun) return after(FINDS_MS, () => (begun ? undefined : over()));
     if (now === null) return goes();
     const corner = nearest(roomNow());
