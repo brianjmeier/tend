@@ -180,3 +180,37 @@ test("with little of the allowance left the looks wait, and a person's pr.ready 
     expect.objectContaining({ kind: "done" }),
   ]);
 });
+
+test("while the allowance is spent every look says it rests until the reset and mails nobody, and the first after it works", async () => {
+  const { g, passes, window } = await tending(drafts.slice(0, 5), true);
+  window.remaining = 0;
+  const reset = new Date(window.resetAt).toISOString();
+  const left = window.resetAt - g.clock.now();
+  const before = (await g.acted()).length;
+  const mails = lettersIn(g).length;
+  await passes(left - 1);
+  const resting = (await g.acted())
+    .slice(before)
+    .flatMap(({ outcome }) =>
+      outcome.kind === "settled"
+        ? []
+        : [outcome.kind === "failed" ? outcome.refusal : outcome],
+    );
+  await passes(3 * MINUTE_MS);
+  const after = (await g.acted()).slice(-5).map((one) => one.outcome.kind);
+  const rest = `GitHub's GraphQL allowance ran out, resting until ${reset}`;
+  expect(resting.length).toBeGreaterThan(0);
+  expect(
+    resting.filter(
+      (one) =>
+        !("kind" in one && "why" in one) ||
+        JSON.stringify(one.kind) !==
+          JSON.stringify({ kind: "resting", until: reset }) ||
+        !one.why.endsWith(rest),
+    ),
+  ).toEqual([]);
+  expect([lettersIn(g).length - mails, after]).toEqual([
+    0,
+    Array.from({ length: 5 }, () => "settled"),
+  ]);
+});

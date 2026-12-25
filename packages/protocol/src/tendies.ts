@@ -271,6 +271,9 @@ export type HeldToolkit = {
   readonly from: readonly HeldFrom[];
 };
 
+/** What a listener did that waits for a rest to end: no failure, though it stands where one would, in words every reader knows. */
+export const PAUSED = "paused";
+
 export type ListenerFailed = {
   readonly at: At;
   readonly what: string;

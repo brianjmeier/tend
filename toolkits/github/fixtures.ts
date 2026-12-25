@@ -480,8 +480,18 @@ export const livingGitHub = (
       window.remaining = 5_000;
       window.resetAt += 3_600_000;
     }
+    if (window.remaining < cost)
+      return status(
+        200,
+        [
+          ["x-ratelimit-remaining", "0"],
+          ["x-ratelimit-reset", String(Math.ceil(window.resetAt / 1_000))],
+          ["x-ratelimit-resource", "graphql"],
+        ],
+        JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      );
     meter.points += cost;
-    window.remaining = Math.max(window.remaining - cost, 0);
+    window.remaining -= cost;
     return ok({
       data: {
         rateLimit: {
