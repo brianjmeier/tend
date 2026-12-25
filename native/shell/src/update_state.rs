@@ -149,7 +149,7 @@ impl<B: Backend> State<B> {
         match (tries.until, kept) {
             (Until::Later, _) => (self.next_check)(checks_between(tries.failures).saturating_sub(tries.skipped).max(1)).map_or_else(String::new, |at| format!("Trying again at {at}.")),
             (Until::Retry { .. }, Some(_)) => format!("Refresh first, and {} is prepared again after.", tries.name),
-            (Until::Retry { ports: true }, None) => "Retry starts an agent to port your folder to the new SDK.".into(),
+            (Until::Retry { ports: true }, None) => "Retry checks again, and can start an agent to port your folder to the new SDK.".into(),
             (Until::Retry { ports: false }, None) => "Retry tries again.".into(),
         }
     }
