@@ -271,19 +271,21 @@ impl Stager {
                 return Err("The installed folder and the running daemon have different builds. Restart Tend first.".into());
             }
             swap::check_exchange(&self.layout, &self.io.exchange)?;
-            return Ok(bundle);
         }
+        Ok(bundle)
+    }
+
+    fn keep_running_app(&self) -> Result<(), String> {
         if self.is_behind() {
             // This older copy wrote none of the kept state, so it never replaces the app an earlier update kept.
-            return Ok(bundle);
+            return Ok(());
         }
         let previous = self.layout.previous();
         remove_tree(&previous)?;
         if let Some(parent) = previous.parent() {
             std::fs::create_dir_all(parent).map_err(|error| format!("{} could not be made: {error}", parent.display()))?;
         }
-        (self.io.clone_bundle)(&self.layout.application, &previous)?;
-        Ok(bundle)
+        (self.io.clone_bundle)(&self.layout.application, &previous)
     }
 
     fn unpack(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
@@ -366,7 +368,10 @@ impl Stager {
         let bundle = self.unpack(build, &bytes).map_err(InstallFailure::Untouched)?;
         self.prepare(&bundle).map_err(InstallFailure::Untouched)?;
         match self.layout.shape {
-            Shape::MacBundle => replace_mac_bundle(&bytes).map_err(InstallFailure::Incomplete)?,
+            Shape::MacBundle => {
+                self.keep_running_app().map_err(InstallFailure::Untouched)?;
+                replace_mac_bundle(&bytes).map_err(InstallFailure::Incomplete)?;
+            }
             Shape::LinuxDirectory => swap::swap_in(&self.layout, &self.io.exchange, &bundle, build)?,
         }
         if let Err(message) = remove_tree(&self.directory(build)) {
@@ -866,22 +871,26 @@ mod tests {
     }
 
     #[test]
-    fn staging_unpacks_beside_the_app_clones_the_running_bundle_and_dry_runs_the_staged_daemon() {
+    fn staging_unpacks_beside_the_app_and_dry_runs_the_staged_daemon_and_only_refresh_keeps_the_running_bundle() {
         let world = World::new();
         let stager = world.stager();
+        let kept = world.layout.data.join("installs/previous/Tend.app/Contents/Info.plist");
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, "the build before").unwrap();
         let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
         let bundle = stager.stage(&build(STAGED_ID), &download).unwrap();
         assert_eq!(bundle, world.staged(STAGED_ID).join(APP));
         assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), "staged");
         assert!(!world.staged(STAGED_ID).join("unpacking").exists());
-        let previous = world.layout.data.join("installs/previous/Tend.app/Contents/Info.plist");
-        assert_eq!(std::fs::read_to_string(previous).unwrap(), "running");
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "the build before", "preparing leaves the rollback copy as it was");
         assert_eq!(std::fs::read_to_string(world.layout.application.join("Contents/Info.plist")).unwrap(), "running");
         let data = world.layout.data.to_string_lossy().into_owned();
         let sdk = world.layout.application.join("Contents/Resources/code").to_string_lossy().into_owned();
         assert_eq!(*world.runs.lock().unwrap(), [vec!["--version".to_string()], vec!["--prepare".into(), "--under".into(), data, "--against".into(), sdk]]);
         stager.stage(&build(STAGED_ID), &download).unwrap();
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "the build before");
         stager.install(&build(STAGED_ID), &download, |_| Ok(())).unwrap();
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "running");
         assert!(!world.staged(STAGED_ID).exists());
     }
 
@@ -952,6 +961,8 @@ mod tests {
         let world = World::new();
         let stager = world.stager();
         let build = build(STAGED_ID);
+        std::fs::create_dir_all(world.layout.previous().join("Contents")).unwrap();
+        std::fs::write(world.layout.previous().join("Contents/Info.plist"), "the build before").unwrap();
         let download = stager.write_download(&build, "0.0.1-alpha.90", &application_tarball()).unwrap();
         let bundle = stager.stage(&build, &download).unwrap();
         std::fs::write(bundle.join("Contents/Info.plist"), "changed after staging").unwrap();
@@ -959,10 +970,11 @@ mod tests {
         let result = stager.install(&build, &download, |_| panic!("an incompatible toolkit must block the switch"));
         assert!(matches!(result, Err(InstallFailure::Untouched(why)) if why == "Calendar no longer type-checks"));
         assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), "staged");
-        assert_eq!(std::fs::read_to_string(world.layout.previous().join("Contents/Info.plist")).unwrap(), "running");
+        assert_eq!(std::fs::read_to_string(world.layout.previous().join("Contents/Info.plist")).unwrap(), "the build before");
         assert_eq!(std::fs::read_to_string(world.layout.application.join("Contents/Info.plist")).unwrap(), "running");
         *world.refuse_prepare.lock().unwrap() = None;
         stager.install(&build, &download, |_| Ok(())).unwrap();
+        assert_eq!(std::fs::read_to_string(world.layout.previous().join("Contents/Info.plist")).unwrap(), "running");
     }
 
     #[test]
@@ -1156,7 +1168,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_owner_stages_on_its_own_and_the_installer_finds_the_running_bundle_already_cloned() {
+    async fn the_owner_stages_on_its_own_leaving_the_rollback_copy_and_refresh_clones_the_running_bundle_before_replacing_it() {
         let world = World::new();
         let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
@@ -1166,6 +1178,7 @@ mod tests {
         let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
         assert_eq!(staged.downloaded, Some(backend.tarball.len() as u64));
+        assert!(!backend.previous.exists(), "preparing leaves installs/previous as it was");
         assert!(backend.installed_after_clone.lock().unwrap().is_empty());
         owner.install(staged.token.as_deref().unwrap()).await.unwrap();
         while restarts.load(Ordering::SeqCst) == 0 {
