@@ -601,7 +601,7 @@ const daemon = async (
     const talks = conversations(
       world,
       `${UNDER}/conversations`,
-      attached(world, `${UNDER}/conversations`).prepare,
+      attached(world, `${UNDER}/conversations`),
       async () => null,
       {
         reminded: () => true,

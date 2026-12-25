@@ -29,6 +29,7 @@ export const STORE_BYTES = 2 * 1024 * 1024 * 1024;
 export const FREE_FLOOR_BYTES = 1024 * 1024 * 1024;
 export const SWEEP_MS = 60 * 60 * 1000;
 export const IDLE_UPLOAD_MS = 10 * 60 * 1000;
+export const QUIET_SHARE_MS = 60 * 1000;
 export const INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
 export const INLINE_IMAGES_BYTES = 32 * 1024 * 1024;
 
@@ -82,6 +83,14 @@ export type Attached = {
     kept: "sent" | "back",
   ): Promise<void>;
   prepare(tendy: TendyId, files: readonly KeptFile[]): Promise<Prepared>;
+  /** Says the person has sent this upload already, though its words come once it is whole, and how often they had pressed Stop by then. */
+  sending(tendy: TendyId, upload: UploadId, stops: number): void;
+  /** How often the person had pressed Stop when they sent the first of these, or null when Tend does not know. */
+  stopsWhenSent(files: readonly FileId[]): number | null;
+  /** Says the words these files belong to are here. */
+  arrived(files: readonly FileId[]): void;
+  /** What the person sent and is still coming, until nothing of it has come for a minute. */
+  onTheirWay(tendy: TendyId): readonly FileFacts[];
   inlines(files: readonly KeptFile[]): readonly boolean[];
   sweep(): Promise<void>;
 };
@@ -93,6 +102,11 @@ type Staged = {
   received: number;
   touchedAt: number;
 };
+
+const sameFacts = (one: FileFacts, other: FileFacts): boolean =>
+  one.name === other.name &&
+  one.mimeType === other.mimeType &&
+  one.sizeBytes === other.sizeBytes;
 
 const hasLineBreak = (value: string): boolean => /[\0\r\n]/.test(value);
 
@@ -150,6 +164,8 @@ export const attached = (
 ): Attached => {
   const { files, clock, ids } = world;
   const staged = new Map<UploadId, Staged>();
+  const coming = new Map<FileId, Staged>();
+  const sentWith = new Map<FileId, number>();
   const serial = serially();
 
   const folderOf = (tendy: TendyId): string => `${under}/${tendy}/${FOLDER}`;
@@ -191,6 +207,7 @@ export const attached = (
     );
 
   const remove = async (tendy: TendyId, id: string): Promise<void> => {
+    sentWith.delete(FileId.spelled(id));
     await files.remove(pathOf(tendy, id));
     await files.remove(sideOf(tendy, id));
   };
@@ -217,14 +234,19 @@ export const attached = (
 
   const close = async (token: UploadId, upload: Staged): Promise<void> => {
     staged.delete(token);
+    coming.delete(upload.id);
+    sentWith.delete(upload.id);
     await files.remove(partOf(upload));
   };
 
+  const isIdle = (upload: Staged): boolean =>
+    clock.now() - upload.touchedAt > IDLE_UPLOAD_MS;
+
   const dropIdle = async (): Promise<void> => {
     for (const [token, upload] of [...staged.entries()]) {
-      if (clock.now() - upload.touchedAt > IDLE_UPLOAD_MS)
-        await close(token, upload);
+      if (isIdle(upload)) await close(token, upload);
     }
+    for (const [id, upload] of coming) if (isIdle(upload)) coming.delete(id);
   };
 
   const open = (tendy: TendyId, token: UploadId): Staged | null => {
@@ -330,6 +352,7 @@ export const attached = (
           return refusedWith(MISMATCH);
         }
         staged.delete(token);
+        upload.touchedAt = clock.now();
         await files.rename(partOf(upload), pathOf(tendy, upload.id));
         await writeSide(tendy, upload.id, {
           ...upload.facts,
@@ -353,6 +376,7 @@ export const attached = (
     mark: (tendy, marked, kept) =>
       serial(async () => {
         for (const id of marked) {
+          sentWith.delete(id);
           const was = await readSide(tendy, id);
           if (was !== null && was.kept !== kept)
             await writeSide(tendy, id, { ...was, kept });
@@ -382,6 +406,28 @@ export const attached = (
         });
       }
       return { kind: "ready", attachments };
+    },
+    sending: (tendy, token, stops) => {
+      const upload = open(tendy, token);
+      if (upload === null) return;
+      // The phone uploads a file again when its first try broke off.
+      for (const [id, tried] of coming)
+        if (tried.tendy === tendy && sameFacts(tried.facts, upload.facts))
+          coming.delete(id);
+      coming.set(upload.id, upload);
+      sentWith.set(upload.id, stops);
+    },
+    stopsWhenSent: (sent) => {
+      const stops = sent.flatMap((id) => sentWith.get(id) ?? []);
+      return stops.length === sent.length ? Math.min(...stops) : null;
+    },
+    arrived: (here) => here.forEach((id) => coming.delete(id)),
+    onTheirWay: (tendy) => {
+      const sent = [...coming.values()].filter((one) => one.tendy === tendy);
+      const last = Math.max(...sent.map((one) => one.touchedAt));
+      return clock.now() - last > QUIET_SHARE_MS
+        ? []
+        : sent.map(({ facts }) => facts);
     },
     inlines: inlinesOf,
     sweep: () =>

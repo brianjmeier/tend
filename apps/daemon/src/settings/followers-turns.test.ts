@@ -116,7 +116,7 @@ const bench = async (can: Capabilities) => {
     const talks = conversations(
       world,
       "/tend/turns",
-      attached(world, "/tend/turns").prepare,
+      attached(world, "/tend/turns"),
       async () => null,
       {
         reminded: () => true,

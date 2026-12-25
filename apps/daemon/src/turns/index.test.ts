@@ -200,6 +200,11 @@ const sayAfter = (words: string, id: string): Delivery => ({
   seen: null,
 });
 
+const ONE_WAITS =
+  "The person sent you another message. It waits for this turn to end, and the person may still change that.";
+const TWO_WAIT =
+  "The person sent you 2 more messages. They wait for this turn to end, and the person may still change that.";
+
 const settle = (): Promise<void> =>
   new Promise((resolve) => {
     setImmediate(resolve);
@@ -310,7 +315,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   const kept = conversations(
     world,
     UNDER,
-    attached(world, UNDER).prepare,
+    attached(world, UNDER),
     async () => null,
     {
       reminded: () => true,
@@ -372,7 +377,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       conversations(
         world,
         UNDER,
-        attached(world, UNDER).prepare,
+        attached(world, UNDER),
         async () => null,
         {
           reminded: () => true,
@@ -666,7 +671,7 @@ describe("deliveries go in the way the program can take them", () => {
     await settle();
     expect(modes(b.program)).toEqual([
       ["prompt", "first"],
-      ["prompt", "and also this"],
+      ["prompt", `${ONE_WAITS}\n\nand also this`],
       ["prompt", "why?"],
     ]);
     expect(JSON.stringify(await b.rows())).not.toContain('"screen"');
@@ -699,7 +704,7 @@ describe("deliveries go in the way the program can take them", () => {
     await settle();
     expect(modes(b.program)).toEqual([
       ["prompt", "first"],
-      ["prompt", "and also this"],
+      ["prompt", `${ONE_WAITS}\n\nand also this`],
       ["prompt", "why? beside one"],
       ["prompt", "screen after"],
     ]);
@@ -856,7 +861,8 @@ describe("a turn gone quiet", () => {
     expect(await conversation.deliver(person("waiting two"))).toEqual({
       kind: "queued",
     });
-    expect(modes(steering)).toEqual([["prompt", "waiting one"]]);
+    const told = ["prompt", `${ONE_WAITS}\n\nwaiting one`];
+    expect(modes(steering)).toEqual([told]);
     await settle();
     b.w.clock.advance(STALL_SILENCE_MS);
     await settle();
@@ -865,10 +871,7 @@ describe("a turn gone quiet", () => {
       verb: "working",
       silentFor: STALL_SILENCE_MS,
     });
-    expect(modes(steering)).toEqual([
-      ["prompt", "waiting one"],
-      ["steer", "waiting two"],
-    ]);
+    expect(modes(steering)).toEqual([told, ["steer", "waiting two"]]);
     expect(await conversation.deliver(mail("over to you"))).toEqual({
       kind: "steered",
     });
@@ -1317,7 +1320,7 @@ describe("stop", () => {
     expect(modes(b.program).map(([, text]) => text)).toEqual([
       "start",
       "after Tend's stop",
-      "after the person's Stop",
+      `${ONE_WAITS}\n\nafter the person's Stop`,
     ]);
   });
 });
@@ -1364,7 +1367,9 @@ describe("rest and restart", () => {
       why: "stopped",
     });
     expect(await next.deliver(person("go"))).toEqual({ kind: "queued" });
-    expect(modes(program)).toEqual([["prompt", "the brief moved\n\ntwo"]]);
+    expect(modes(program)).toEqual([
+      ["prompt", `the brief moved\n\n${ONE_WAITS}\n\ntwo`],
+    ]);
   });
 });
 
@@ -1713,7 +1718,7 @@ describe("turn events", () => {
     const kept = conversations(
       w.world,
       UNDER,
-      attached(w.world, UNDER).prepare,
+      attached(w.world, UNDER),
       async () => null,
       {
         reminded: () => true,
@@ -2098,7 +2103,7 @@ describe("a switch moves the conversation to another route between turns", () =>
     expect([asked, b.program.launches().length]).toEqual([[ELSEWHERE], 2]);
     expect(b.program.deliveries().map((one) => one.text)).toEqual([
       "peek",
-      CARRY_ON_AFTER_MOVE,
+      `${ONE_WAITS}\n\n${CARRY_ON_AFTER_MOVE}`,
       "then this",
     ]);
     expect(
@@ -3133,7 +3138,7 @@ describe("one id per send", () => {
     });
     expect([modes(program), modes(later)]).toEqual([
       [
-        ["prompt", "and the honey"],
+        ["prompt", `${ONE_WAITS}\n\nand the honey`],
         ["prompt", "and more"],
       ],
       [],
@@ -3528,7 +3533,7 @@ describe("steering one queued message", () => {
     await settle();
     stop.abort();
     expect(modes(steering).slice(0, 2)).toEqual([
-      ["prompt", "and the honey"],
+      ["prompt", `${TWO_WAIT}\n\nand the honey`],
       ["steer", "go on"],
     ]);
     const bread = {
@@ -3781,7 +3786,10 @@ describe("a message steered into a live run", () => {
       ["and the pears"],
       [["say-pears", { kind: "held", waitsFor: `${BUILDER} ended` }]],
     ]);
-    expect(modes(later)[0]).toEqual(["prompt", "and the pears"]);
+    expect(modes(later)[0]).toEqual([
+      "prompt",
+      `${ONE_WAITS}\n\nand the pears`,
+    ]);
   });
 
   test("words given as a turn its program never started before it died go first in line, kept on disk, and the next conversation runs them first without saying them twice", async () => {
@@ -4221,7 +4229,10 @@ describe("a message steered into a live run", () => {
     expect([
       kept.kind === "read" ? kept.held.words.map((one) => one.words) : kept,
       modes(later)[0],
-    ]).toEqual([["and the pears"], ["prompt", "and the pears"]]);
+    ]).toEqual([
+      ["and the pears"],
+      ["prompt", `${ONE_WAITS}\n\nand the pears`],
+    ]);
   });
 
   test("a person's stop pressed while it is still being handed over takes its place in order: the stop gives it back once the program has stopped, and it never runs after", async () => {
@@ -5574,7 +5585,7 @@ describe("words the person says after the run", () => {
     return { b, ...opened };
   };
 
-  test("are never steered into a program that can steer: they wait for the turn to end and start the next one, while words said now steer in past them", async () => {
+  test("are never steered into a program that can steer: the turn is told they wait, and they start the next one, while words said now steer in past them", async () => {
     const { b, conversation } = await liveOn(STEERS);
     expect(
       await conversation.deliver(sayAfter("then the honey", "say-honey")),
@@ -5584,25 +5595,30 @@ describe("words the person says after the run", () => {
     ).toEqual({ kind: "steered" });
     expect(modes(b.program)).toEqual([
       ["prompt", "first"],
+      ["steer", ONE_WAITS],
       ["steer", "and the jam now"],
     ]);
     b.freeCalls();
     await settle();
     expect(modes(b.program)).toEqual([
       ["prompt", "first"],
+      ["steer", ONE_WAITS],
       ["steer", "and the jam now"],
       ["prompt", "then the honey"],
     ]);
   });
 
-  test("are not steered in when the turn goes silent either", async () => {
+  test("are not steered in when the turn goes silent either, and the turn is told of them once", async () => {
     const { b, conversation } = await liveOn(STEERS);
     await conversation.deliver(sayAfter("then the honey", "say-honey"));
     b.w.clock.advance(STALL_SILENCE_MS);
     await settle();
     expect([conversation.state(), modes(b.program)]).toEqual([
       { kind: "working", verb: "working", silentFor: STALL_SILENCE_MS },
-      [["prompt", "first"]],
+      [
+        ["prompt", "first"],
+        ["steer", ONE_WAITS],
+      ],
     ]);
   });
 
@@ -5614,8 +5630,74 @@ describe("words the person says after the run", () => {
     });
     expect(modes(b.program)).toEqual([
       ["prompt", "first"],
+      ["steer", ONE_WAITS],
       ["steer", "then the honey"],
     ]);
+  });
+
+  test("what the turn was told of them is Tend's row, is never kept to be sent again, and goes from no later turn", async () => {
+    const { b, conversation } = await liveOn(STEERS);
+    await conversation.deliver(sayAfter("then the honey", "say-honey"));
+    const held = await readHeld(
+      b.w.world.files,
+      `${UNDER}/${BUILDER}/held.json`,
+    );
+    await conversation.stop(TEND_HAND);
+    b.freeCalls();
+    await until(() => b.program.deliveries().length === 3);
+    await settle();
+    expect([
+      held.kind === "read" ? held.held.words.map((one) => one.words) : held,
+      modes(b.program),
+    ]).toEqual([
+      ["then the honey"],
+      [
+        ["prompt", "first"],
+        ["steer", ONE_WAITS],
+        ["prompt", "then the honey"],
+      ],
+    ]);
+    const read = await liveOn(STEERS);
+    await read.conversation.deliver(sayAfter("then the honey", "say-honey"));
+    read.b.freeCalls();
+    await settle();
+    expect(
+      (await read.b.rows()).flatMap((row) =>
+        row.kind === "mail" ? [[row.from.kind, row.words]] : [],
+      ),
+    ).toEqual([["tend", ONE_WAITS]]);
+  });
+
+  test("are not told again by a call answered while the program is still taking the line that tells of them", async () => {
+    const b = bench(STEERS, null);
+    const { running } = await launched(b.program);
+    const taken = Promise.withResolvers<void>();
+    const steers: string[] = [];
+    const conversation = b.kept.open(
+      BUILDER,
+      {
+        ...running,
+        deliver: async (delivery) => {
+          if (delivery.mode === "steer") {
+            steers.push(delivery.text);
+            await taken.promise;
+          }
+          return running.deliver(delivery);
+        },
+      },
+      STEERS,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    b.program.play([{ kind: "pause" }]);
+    await conversation.deliver(say("first", "say-first"));
+    await settle();
+    const waits = conversation.deliver(sayAfter("then the honey", "say-honey"));
+    await until(() => steers.length === 1);
+    expect(conversation.waiting()).toBeNull();
+    taken.resolve();
+    expect(await waits).toEqual({ kind: "queued" });
+    expect([steers, conversation.waiting()]).toEqual([[ONE_WAITS], null]);
   });
 
   test("with no run live, words said after start a turn as words said now do", async () => {
@@ -5646,6 +5728,7 @@ describe("words the person says after the run", () => {
     await settle();
     expect(modes(b.program)).toEqual([
       ["prompt", "first"],
+      ["steer", ONE_WAITS],
       ["steer", "and the jam"],
       ["prompt", "then the honey"],
     ]);
