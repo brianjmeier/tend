@@ -344,6 +344,12 @@ const hasSidebarRelease = (
   snapshot.phase !== "idle" &&
   snapshot.phase !== "unavailable";
 
+const UNDER_WAY: ReadonlySet<UpdateSnapshot["phase"]> = new Set([
+  "checking",
+  "downloading",
+  "staging",
+]);
+
 function SidebarUpdate({
   snapshot,
   actions,
@@ -423,13 +429,15 @@ function SidebarUpdate({
         >
           <span className="relative inline-flex">
             <Icon name="download" size={NAV_GLYPH} />
-            <span
-              data-update-dot=""
-              className={cx(
-                "absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome",
-                problem ? "bg-red" : "bg-accent",
-              )}
-            />
+            {problem || !UNDER_WAY.has(snapshot.phase) ? (
+              <span
+                data-update-dot=""
+                className={cx(
+                  "absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome",
+                  problem ? "bg-red" : "bg-accent",
+                )}
+              />
+            ) : null}
           </span>
         </button>
       </Tip>

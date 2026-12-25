@@ -945,7 +945,7 @@ test("the sidebar only adds a fourth button for a newer release, and forgets an 
   world.emit({ ...offer, revision: 14, version: "0.0.1-alpha.80" });
   expect(button()).toBeNull();
   world.emit({ ...offer, revision: 15 });
-  expect(button()?.querySelector("[data-update-dot]")).toBeTruthy();
+  expect(button()).not.toBeNull();
   await openUpdate(view);
   fireEvent.pointerDown(document.body);
   expect(view.queryByRole("dialog")).toBeNull();
@@ -955,6 +955,36 @@ test("the sidebar only adds a fourth button for a newer release, and forgets an 
   expect(view.queryByRole("dialog")).toBeNull();
   world.emit({ ...offer, revision: 17 });
   expect(button()?.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("the sidebar's dot waits while Tend checks, downloads and prepares, and shows once the update is ready or has failed", async () => {
+  const under = {
+    ...idle,
+    version: "0.0.2",
+    token: "offer",
+  } as const;
+  const world = fixture({ ...under, phase: "checking" });
+  const view = render(<Slot port={world.port} daemon="up" />);
+  const dot = () =>
+    view
+      .getByRole("button", { name: "Updates" })
+      .querySelector("[data-update-dot]");
+  await view.findByRole("button", { name: "Updates" });
+  expect(dot()).toBeNull();
+  world.emit({ ...under, revision: 2, phase: "downloading", downloaded: 9 });
+  expect(dot()).toBeNull();
+  world.emit({ ...under, revision: 3, phase: "staging" });
+  expect(dot()).toBeNull();
+  world.emit({ ...staged, revision: 4, version: "0.0.2", token: "offer" });
+  expect(dot()?.className).toContain("bg-accent");
+  world.emit({
+    ...under,
+    revision: 5,
+    phase: "failed",
+    token: null,
+    message: "Could not download 0.0.2. The download stalled and was stopped.",
+  });
+  expect(dot()?.className).toContain("bg-red");
 });
 
 test("the real footer only has three controls when a check returns no release", async () => {
