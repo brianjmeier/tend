@@ -47,6 +47,7 @@ export const OFFERS = {
     "files.begin",
     "files.append",
     "files.complete",
+    "files.stop",
     "files.discard",
   ],
   listen: [

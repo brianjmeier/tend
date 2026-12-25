@@ -513,6 +513,7 @@
   },
   "files.begin": {
     "tendy": "t-quiet-heron",
+    "upload": "u-7",
     "name": "plan.md",
     "mimeType": "text/markdown",
     "sizeBytes": 2048
@@ -524,6 +525,10 @@
     "data": "IyBQbGFuCg=="
   },
   "files.complete": {
+    "tendy": "t-quiet-heron",
+    "upload": "u-7"
+  },
+  "files.stop": {
     "tendy": "t-quiet-heron",
     "upload": "u-7"
   },
@@ -802,12 +807,14 @@
     "text": "The CSV import loses its first row."
   },
   "shares.begin": {
+    "upload": "u-8",
     "name": "receipt.jpg",
     "mimeType": "image/jpeg",
     "sizeBytes": 8
   },
   "shares.append": { "upload": "u-8", "offset": 0, "data": "/9j/4AAQSkY=" },
   "shares.complete": { "upload": "u-8" },
+  "shares.stop": { "upload": "u-8" },
   "shares.media": {
     "id": "share-2",
     "text": "The receipt from Tuesday.",

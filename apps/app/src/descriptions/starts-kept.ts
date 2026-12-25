@@ -77,15 +77,19 @@ const removeIn =
     }
   };
 
-const openedIn = (factory: IDBFactory): Promise<IDBDatabase> =>
+export const databaseIn = (
+  factory: IDBFactory,
+  name: string,
+  store: string,
+): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
-    const opening = factory.open(NOTES_DATABASE, 1);
+    const opening = factory.open(name, 1);
     let blocked = false;
     opening.onblocked = () => {
       blocked = true;
       reject(new Error("another window still holds the previous version"));
     };
-    opening.onupgradeneeded = () => opening.result.createObjectStore(NOTES);
+    opening.onupgradeneeded = () => opening.result.createObjectStore(store);
     opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => {
       const database = opening.result;
@@ -113,7 +117,7 @@ export const openedNotes = async (
   factory: IDBFactory,
 ): Promise<OpenedNotes> => {
   try {
-    const database = await openedIn(factory);
+    const database = await databaseIn(factory, NOTES_DATABASE, NOTES);
     return {
       kind: "opened",
       base: {

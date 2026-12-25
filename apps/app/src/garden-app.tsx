@@ -178,7 +178,9 @@ import {
 import { machineSignInCalls } from "./reach/sign-in";
 import { restoreTendy } from "./archive/restore";
 import type { FilePorts } from "./composer/attachments";
-import { draftsKey, sendsKey, stashKey, type Stashes } from "./composer/stash";
+import { draftsKey, stashKey, type Stashes } from "./composer/stash";
+import type { Outbox } from "./conversation/outbox";
+import { useOutbox } from "./conversation/use-outbox";
 import type { Stored } from "./stored/stored";
 import { seenKey } from "./descriptions/seen-key";
 import {
@@ -642,6 +644,7 @@ type ShellProps = GardenAppProps & {
   readonly home: Tendy;
   readonly tabs: HeldTabs;
   readonly holdStore: HoldStore;
+  readonly outbox: Outbox;
   readonly holding: Holding;
   readonly lost: Lost | null;
   readonly archiving: Archiving;
@@ -945,6 +948,7 @@ function Shell(props: ShellProps) {
     home,
     tabs,
     holdStore,
+    outbox,
     holding,
     lost,
     archiving,
@@ -2220,7 +2224,7 @@ function Shell(props: ShellProps) {
         notice={setNotice}
         onSettings={programsOf}
         stashAt={stashes(stashKey(tendy))}
-        sendsAt={stashes(sendsKey(tendy, "window"))}
+        outbox={outbox}
         readingAt={stashes(readingKey(tendy))}
         boxes={boxes}
         stops={stops}
@@ -3191,6 +3195,13 @@ export function GardenApp(props: GardenAppProps) {
     props.reach.offered,
   );
   const [holdStore] = useState(createHoldStore);
+  const outbox = useOutbox({
+    call: props.client.call,
+    timers: props.clock,
+    stashes: props.stashes,
+    from: "window",
+    files: props.files,
+  });
   const draftsAt = useMemo(
     () => props.stashes(draftsKey("window")),
     [props.stashes],
@@ -3402,6 +3413,7 @@ export function GardenApp(props: GardenAppProps) {
             home={shown.home}
             tabs={tabs}
             holdStore={holdStore}
+            outbox={outbox}
             holding={holding}
             lost={lost}
             archiving={archiving}

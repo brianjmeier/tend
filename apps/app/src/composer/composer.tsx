@@ -153,7 +153,7 @@ type Reply = {
 };
 
 export type ComposerProps = {
-  readonly shared: SharedDraft | null;
+  readonly shared: SharedBox | null;
   readonly placeholder: string;
   readonly draft: string | Reply;
   readonly onDraft: (draft: string) => void;
@@ -222,6 +222,11 @@ const LOOKS: Readonly<Record<Look, string>> = {
 };
 
 const HEADING = "[-webkit-text-stroke:0.5px_currentColor]";
+
+/** A share in the box, which this one press sends. */
+export type SharedBox = Omit<SharedDraft, "handOver"> & {
+  readonly send: () => void;
+};
 
 const BOX_TEXT =
   "px-1.5 py-[5px] touch:py-[11px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
@@ -893,7 +898,7 @@ export function Composer(props: ComposerProps) {
   const draft = message.slice(prefix.length);
   const onDraft = (words: string): void => editMessage(prefix + words);
   const continues = shared === null && continueShows(carryOn, message, files);
-  const locked = shared !== null && (shared.busy || shared.delivered);
+  const locked = shared !== null && shared.busy;
   const field = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<Caret | null>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -1082,8 +1087,8 @@ export function Composer(props: ComposerProps) {
     <ContinuePress carryOn={carryOn} />
   ) : (
     <GlyphPress
-      glyph={shared?.delivered ? "check" : "up"}
-      words={shared?.delivered ? "Clear sent share" : SEND}
+      glyph="up"
+      words={SEND}
       keys={printedForBox("send")}
       look="filled"
       current={false}
@@ -1243,11 +1248,6 @@ export function Composer(props: ComposerProps) {
               disabled={locked}
               onPress={shared.discard}
             />
-            {shared.status === null ? null : (
-              <span className="text-meta text-muted" role="status">
-                {shared.status}
-              </span>
-            )}
           </div>
         )}
       </div>

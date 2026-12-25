@@ -4220,6 +4220,9 @@
           "tendy": {
             "id": "TendyId"
           },
+          "upload": {
+            "id": "UploadId"
+          },
           "name": "text",
           "mimeType": "text",
           "sizeBytes": "whole"
@@ -4228,9 +4231,7 @@
       "answer": {
         "union": {
           "begun": {
-            "upload": {
-              "id": "UploadId"
-            }
+            "received": "whole"
           },
           "refused": {
             "refusal": {
@@ -4342,6 +4343,28 @@
       "answer": {
         "struct": {
           "data": "text"
+        }
+      }
+    },
+    "files.stop": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "upload": {
+            "id": "UploadId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "discarded": {},
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
         }
       }
     },
@@ -6651,6 +6674,9 @@
     "shares.begin": {
       "input": {
         "struct": {
+          "upload": {
+            "id": "UploadId"
+          },
           "name": "text",
           "mimeType": "text",
           "sizeBytes": {
@@ -6661,9 +6687,7 @@
       "answer": {
         "union": {
           "begun": {
-            "upload": {
-              "id": "UploadId"
-            }
+            "received": "whole"
           },
           "refused": {
             "refusal": {
@@ -6738,6 +6762,25 @@
       },
       "answer": {
         "#": "answer"
+      }
+    },
+    "shares.stop": {
+      "input": {
+        "struct": {
+          "upload": {
+            "id": "UploadId"
+          }
+        }
+      },
+      "answer": {
+        "union": {
+          "discarded": {},
+          "refused": {
+            "refusal": {
+              "#": "refusal"
+            }
+          }
+        }
       }
     },
     "stored.next": {

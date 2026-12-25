@@ -1,0 +1,663 @@
+import { describe, expect, test } from "bun:test";
+
+import { answered, fakeClient } from "../../../../packages/client/src/fake";
+import { refusal, type Call } from "../../../../packages/client/src/index";
+import {
+  SayId,
+  TendyId,
+  UploadId,
+  type FileFacts,
+} from "../../../../packages/protocol/src/index";
+import { manualClock } from "../../../../packages/world/src/fake";
+import { memorySends, readFile } from "../../test-support/files";
+import { NO_ROOM_ON_MACHINE, uploadsKeeper } from "../../test-support/uploads";
+import { attaching, base64Of, pickedOf } from "../composer/attachments";
+import type { Stashes } from "../composer/stash";
+import { outboxOf, shareKey, type Outbox, type SharePort } from "./outbox";
+import {
+  aheadOf,
+  CLOSED_BEFORE_ANSWER,
+  nameOfAhead,
+  type Outgoing,
+} from "./outgoing";
+import { SEND_PIECE_BYTES, WAITS_FOR_CONNECTION } from "./upload";
+
+const HOME = TendyId.spelled("t-home");
+const MOSS = TendyId.spelled("t-moss");
+const SHARE = SayId.spelled("0b0e7c9a-5d1f-4c55-9b38-2f6a1e0d7c11");
+
+const MOVIE = new Uint8Array(SEND_PIECE_BYTES * 3 + 9).map((_, n) => n % 249);
+
+const FACTS: FileFacts = {
+  name: "Recording.mp4",
+  mimeType: "video/mp4",
+  sizeBytes: MOVIE.byteLength,
+};
+
+const settle = async (): Promise<void> => {
+  for (let turn = 0; turn < 200; turn += 1) await Promise.resolve();
+};
+
+type Arrived = {
+  readonly name: string;
+  readonly id: string;
+  readonly words: string;
+  readonly files: readonly string[];
+};
+
+/** A computer and a phone that outlive the pages opened over them. */
+const scene = () => {
+  const machine = uploadsKeeper();
+  const kept = new Map<string, string>();
+  const sends = memorySends();
+  const arrived: Arrived[] = [];
+  const asked: { readonly name: string; readonly input: unknown }[] = [];
+  const phone = {
+    shares: new Set<string>([SHARE]),
+    hidden: new Set<string>(),
+    back: [] as { readonly words: string; readonly files: readonly number[] }[],
+  };
+  const line = {
+    up: true,
+    /** Sees each call before it is made; answers whether it and its answer get through. */
+    cut: (_name: string): "through" | "call" | "answer" => "through",
+  };
+  const said = (name: string, input: Record<string, unknown>) => {
+    const lost = ((input["files"] ?? []) as readonly string[]).find(
+      (file) => !machine.holds(file),
+    );
+    if (lost !== undefined)
+      return answered({
+        kind: "refused",
+        refusal: {
+          kind: { kind: "invalid" },
+          why: `Tend keeps no file ${lost}.`,
+        },
+      } as const);
+    if (!arrived.some((one) => one.id === input["id"]))
+      arrived.push({
+        name,
+        id: input["id"] as string,
+        words: (input["words"] ?? input["text"]) as string,
+        files: (input["files"] ?? []) as readonly string[],
+      });
+    return answered({ kind: "done", done: { said: true } } as const);
+  };
+  const through = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      ...machine.script,
+      "tendies.say": (input) => said("say", input),
+      "shares.receive": (input) => said("share", input),
+      "shares.media": (input) => said("media", input),
+    },
+  }).call;
+  const down = refusal("unreachable", "the line is down");
+  const call: Call = async (name, input) => {
+    const cut = line.up ? line.cut(name) : "call";
+    if (cut === "call") return down;
+    asked.push({ name, input });
+    const answer = await through(name, input);
+    return cut === "answer" ? down : answer;
+  };
+  const stashes: Stashes = (key) => ({
+    read: () => kept.get(key) ?? null,
+    write: (text) => void kept.set(key, text),
+  });
+  const shares: SharePort = {
+    picked: (_id, _index, facts) => ({
+      ...facts,
+      piece: async (offset, length) =>
+        base64Of(MOVIE.subarray(offset, offset + length)),
+      blob: null,
+    }),
+    sending: (id) => void phone.hidden.add(id),
+    sent: async (id) => {
+      phone.shares.delete(id);
+      return null;
+    },
+    back: (id, words, files) => {
+      phone.hidden.delete(id);
+      phone.back.push({ words, files });
+    },
+  };
+  const opened = () => {
+    const clock = manualClock(0);
+    const page = sends.page();
+    const outbox = outboxOf({
+      call,
+      timers: clock,
+      stashes,
+      from: "window",
+      files: { read: readFile, kept: page },
+      shares,
+    });
+    const stop = outbox.start();
+    return {
+      clock,
+      outbox,
+      close: () => {
+        stop();
+        page.close();
+        phone.hidden.clear();
+      },
+    };
+  };
+  return { machine, kept, sends, arrived, asked, phone, line, opened };
+};
+
+const picked = () => {
+  const read = pickedOf(
+    new File([MOVIE], FACTS.name, { type: FACTS.mimeType }),
+    readFile,
+  );
+  if (read.kind === "refused") throw new Error(read.why);
+  return read.picked;
+};
+
+const said = (
+  id: string,
+  words: string,
+  slots: Outgoing["slots"] = [],
+): Outgoing => ({
+  id: SayId.spelled(id),
+  way: "talk",
+  words,
+  goes: "now",
+  pointed: [],
+  sight: null,
+  slots,
+});
+
+const shared = (outbox: Outbox, port: SharePort["picked"]): void =>
+  outbox.send(HOME, {
+    ...said(SHARE, "Look at this"),
+    way: "share",
+    goes: "after",
+    slots: [attaching(shareKey(SHARE, 0), port(SHARE, 0, FACTS))],
+  });
+
+const FILM = UploadId.spelled("film-1");
+
+const movie = () => attaching(FILM, picked());
+
+const pickedShare: SharePort["picked"] = (_id, _index, facts) => ({
+  ...facts,
+  piece: async (offset, length) =>
+    base64Of(MOVIE.subarray(offset, offset + length)),
+  blob: null,
+});
+
+const MEDIA: Arrived = {
+  name: "media",
+  id: SHARE,
+  words: "Look at this",
+  files: [`${SHARE}-0.mp4`],
+};
+
+describe("messages on their way", () => {
+  test("two messages with a file each and a short one arrive in the order they were sent, however fast each file is", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    const slow = Promise.withResolvers<void>();
+    const film = picked();
+    outbox.send(
+      MOSS,
+      said("one", "the film", [
+        attaching(FILM, {
+          ...film,
+          piece: async (offset, length) => {
+            await slow.promise;
+            return film.piece(offset, length);
+          },
+        }),
+      ]),
+    );
+    outbox.send(
+      MOSS,
+      said("two", "a second film", [
+        attaching(UploadId.spelled("film-2"), picked()),
+      ]),
+    );
+    outbox.send(MOSS, said("three", "and a word"));
+    outbox.send(HOME, said("four", "someone else"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["someone else"]);
+    const sends = outbox.lane(MOSS);
+    expect(nameOfAhead(aheadOf(sends, SayId.spelled("three"))!)).toBe(
+      "Recording.mp4",
+    );
+    slow.resolve();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual([
+      "someone else",
+      "the film",
+      "a second film",
+      "and a word",
+    ]);
+  });
+
+  test("Send now lets one message go before an upload, and no other", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "files.append" ? "call" : "through");
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    outbox.send(MOSS, said("two", "a word"));
+    outbox.send(MOSS, said("three", "another word"));
+    await settle();
+    expect(at.arrived).toEqual([]);
+    outbox.sendNow(MOSS, SayId.spelled("three"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["another word"]);
+  });
+
+  test("a message that failed for good holds nothing up; taken back, it gives its words and its files that arrived", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.machine.refuse.add("Recording.mp4");
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    outbox.send(MOSS, said("two", "a word"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["a word"]);
+    const [failed] = outbox.lane(MOSS);
+    expect(failed?.slots).toMatchObject([
+      { kind: "failed", why: NO_ROOM_ON_MACHINE },
+    ]);
+    expect(outbox.takeBack(MOSS, SayId.spelled("one"))).toEqual({
+      words: "the film",
+      slots: [],
+    });
+    at.machine.refuse.clear();
+    outbox.send(MOSS, said("three", "the film again", [movie()]));
+    await settle();
+    expect(at.arrived.at(-1)).toMatchObject({
+      words: "the film again",
+      files: ["film-1.mp4"],
+    });
+  });
+
+  test("a lost line is waited for and never ends a message: words that nothing answered go out once it is back, still in order", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    at.line.up = false;
+    outbox.send(MOSS, said("one", "first"));
+    outbox.send(MOSS, said("two", "second"));
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000]) {
+      await settle();
+      expect(clock.pending()).toEqual([wait]);
+      if (clock.now() === 45_000) at.line.up = true;
+      clock.advance(wait);
+    }
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["first", "second"]);
+  });
+
+  test("a file stopped while its message is still in the box leaves nothing on the machine", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    const slot = movie();
+    at.line.cut = (name) => (name === "files.complete" ? "call" : "through");
+    const ended = outbox.attach(MOSS, slot);
+    await settle();
+    expect(at.machine.held()).toEqual([FILM]);
+    outbox.unattach(MOSS, slot);
+    await settle();
+    expect([await ended, at.machine.held()]).toEqual([null, []]);
+  });
+
+  test("a Tendy one window has nothing left for is still gone on with while another window's message to it waits", async () => {
+    const at = scene();
+    const first = at.opened();
+    const second = at.opened();
+    at.line.up = false;
+    first.outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    at.line.up = true;
+    second.outbox.send(MOSS, said("two", "a word"));
+    await settle();
+    second.outbox.settle(MOSS, () => []);
+    second.close();
+    first.close();
+    at.opened();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["a word", "the film"]);
+  });
+
+  test("one message is sent by one window: a second window leaves it alone until the first has closed", async () => {
+    const at = scene();
+    at.line.up = false;
+    const first = at.opened();
+    first.outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    const second = at.opened();
+    await settle();
+    expect(second.outbox.lane(MOSS)).toEqual([]);
+    first.close();
+    at.line.up = true;
+    const third = at.opened();
+    await settle();
+    expect(third.outbox.lane(MOSS).map((send) => send.words)).toEqual([
+      "the film",
+    ]);
+    expect(at.arrived.map((one) => one.words)).toEqual(["the film"]);
+  });
+});
+
+describe("a share from another app", () => {
+  const STEPS = [
+    "shares.begin",
+    "shares.append",
+    "shares.append",
+    "shares.append",
+    "shares.append",
+    "shares.complete",
+    "shares.media",
+  ];
+
+  for (const [at_, step] of STEPS.entries())
+    for (const lost of ["call", "answer"] as const)
+      test(`Tend closed when the ${lost} of step ${at_ + 1}, ${step}, is lost goes on where it was on opening, and it arrives once`, async () => {
+        const at = scene();
+        let calls = 0;
+        at.line.cut = () => {
+          const mine = calls;
+          calls += 1;
+          if (mine < at_) return "through";
+          return mine === at_ ? lost : "call";
+        };
+        const first = at.opened();
+        shared(first.outbox, pickedShare);
+        await settle();
+        expect(at.phone.shares.has(SHARE)).toBe(true);
+        first.close();
+
+        at.line.cut = () => "through";
+        const second = at.opened();
+        await settle();
+        expect(at.phone.hidden.has(SHARE)).toBe(true);
+        expect(at.arrived).toEqual([MEDIA]);
+        expect(at.machine.bytesOf(`${SHARE}-0`)).toEqual(MOVIE);
+        expect(at.machine.taken()).toBe(MOVIE.byteLength);
+        expect(second.outbox.lane(HOME)).toEqual([]);
+        expect(at.phone.shares.has(SHARE)).toBe(false);
+        second.close();
+
+        const before = at.asked.length;
+        at.opened();
+        await settle();
+        expect(at.asked.length).toBe(before);
+      });
+
+  test("says how much has arrived as it goes, and what holds it while the line is down", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    let pieces = 0;
+    at.line.cut = (name) => {
+      if (name === "shares.append") pieces += 1;
+      return pieces > 2 ? "call" : "through";
+    };
+    const seen: unknown[] = [];
+    outbox.watch(() => {
+      const slot = outbox.lane(HOME)[0]?.slots[0];
+      if (slot?.kind === "attaching") seen.push([slot.sent, slot.stalled]);
+    });
+    shared(outbox, pickedShare);
+    await settle();
+    expect(seen.filter((one, i) => !Bun.deepEquals(one, seen[i - 1]))).toEqual([
+      [0, null],
+      [SEND_PIECE_BYTES, null],
+      [SEND_PIECE_BYTES * 2, null],
+      [
+        SEND_PIECE_BYTES * 2,
+        { why: "the line is down", words: WAITS_FOR_CONNECTION },
+      ],
+    ]);
+    pieces = 0;
+    at.line.cut = () => "through";
+    clock.advance(1_000);
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+  });
+
+  test("taken back halfway, its pieces are removed and it is the phone's again with the words as edited; sent again, it arrives once", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "shares.complete" ? "call" : "through");
+    shared(outbox, pickedShare);
+    await settle();
+    expect(at.machine.held().length).toBe(1);
+    outbox.takeBack(HOME, SHARE);
+    await settle();
+    expect([
+      at.machine.held(),
+      at.phone.back,
+      at.phone.shares.has(SHARE),
+      outbox.lane(HOME),
+    ]).toEqual([[], [{ words: "Look at this", files: [0] }], true, []]);
+    at.line.cut = () => "through";
+    shared(outbox, pickedShare);
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+  });
+
+  test("taken back while the line is down and sent again, it still arrives: the stop that was waiting no longer removes it", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+    shared(outbox, pickedShare);
+    await settle();
+    at.line.up = false;
+    outbox.takeBack(HOME, SHARE);
+    await settle();
+    at.line.up = true;
+    at.line.cut = (name) => (name === "shares.media" ? "call" : "through");
+    shared(outbox, pickedShare);
+    await settle();
+    at.line.cut = () => "through";
+    clock.advance(1_000);
+    await settle();
+    expect(at.asked.some((one) => one.name === "shares.stop")).toBe(false);
+    expect(at.arrived).toEqual([MEDIA]);
+  });
+
+  test("a short text sent after it waits for it, also over a restart", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.cut = (name) => (name === "shares.complete" ? "call" : "through");
+    shared(first.outbox, pickedShare);
+    first.outbox.send(HOME, said("word", "what do you think?"));
+    await settle();
+    first.close();
+    at.line.cut = () => "through";
+    at.opened();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual([
+      "Look at this",
+      "what do you think?",
+    ]);
+  });
+});
+
+describe("a file its machine has dropped since it arrived", () => {
+  /** Everything the machine kept goes just before the message that carries it. */
+  const dropping = (at: ReturnType<typeof scene>, name: string): void => {
+    let dropped = false;
+    at.line.cut = (called) => {
+      if (called === name && !dropped) {
+        dropped = true;
+        at.machine.forget();
+      }
+      return "through";
+    };
+  };
+
+  test("goes again on Retry, from the bytes kept here, for a composer's file and for a share", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    dropping(at, "tendies.say");
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    expect(outbox.lane(MOSS)[0]?.travel).toEqual({
+      kind: "failed",
+      why: "Tend keeps no file film-1.mp4.",
+    });
+    expect([...at.sends.files.keys()]).toEqual([FILM]);
+    outbox.retry(MOSS, SayId.spelled("one"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["the film"]);
+    expect([...at.sends.files.keys()]).toEqual([]);
+
+    dropping(at, "shares.media");
+    shared(outbox, pickedShare);
+    await settle();
+    expect(at.arrived.length).toBe(1);
+    outbox.retry(HOME, SHARE);
+    await settle();
+    expect(at.arrived.at(-1)).toEqual(MEDIA);
+  });
+
+  test("goes again after Tend was closed and opened, with no press when its message had not been handed over", async () => {
+    const at = scene();
+    const first = at.opened();
+    const second = said("two", "the film", [movie()]);
+    at.line.cut = (name) => (name === "tendies.say" ? "call" : "through");
+    first.outbox.send(
+      MOSS,
+      said("one", "a film before it", [
+        attaching(UploadId.spelled("film-0"), picked()),
+      ]),
+    );
+    first.outbox.send(MOSS, second);
+    await settle();
+    first.close();
+    at.machine.forget();
+    at.line.cut = () => "through";
+    const again = at.opened();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["the film"]);
+    again.outbox.retry(MOSS, SayId.spelled("one"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual([
+      "the film",
+      "a film before it",
+    ]);
+  });
+});
+
+describe("words their machine may have already", () => {
+  test("cannot be taken back while nothing has answered, not even once they wait again behind another; they can be forgotten, and refused words can be taken back", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    at.line.cut = () => "answer";
+    outbox.send(MOSS, said("one", "hello"));
+    outbox.send(MOSS, said("two", "are you there?"));
+    await settle();
+    expect(
+      outbox.lane(MOSS).map(({ handed, travel }) => [handed, travel.kind]),
+    ).toEqual([
+      [true, "retrying"],
+      [true, "held"],
+    ]);
+    for (const id of ["one", "two"])
+      expect(outbox.takeBack(MOSS, SayId.spelled(id))).toBeNull();
+    expect(outbox.lane(MOSS).length).toBe(2);
+    at.line.cut = () => "through";
+    clock.advance(1_000);
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual([
+      "hello",
+      "are you there?",
+    ]);
+
+    outbox.send(MOSS, said("three", "to forget"));
+    at.line.cut = () => "answer";
+    outbox.send(MOSS, said("four", "a file that never came", []));
+    await settle();
+    outbox.forget(MOSS, SayId.spelled("four"));
+    expect(outbox.lane(MOSS).map((send) => send.words)).not.toContain(
+      "a file that never came",
+    );
+  });
+
+  test("a message its machine refused did not arrive, so it can be taken back", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => {
+      if (name === "tendies.say") at.machine.forget();
+      return "through";
+    };
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    expect(outbox.takeBack(MOSS, SayId.spelled("one"))).toMatchObject({
+      words: "the film",
+      slots: [{ kind: "attached" }],
+    });
+  });
+});
+
+describe("what comes back when a page closed", () => {
+  test("a message still waiting for its file goes on from the file the browser kept, and the kept file goes once it has arrived", async () => {
+    const at = scene();
+    const first = at.opened();
+    let pieces = 0;
+    at.line.cut = (name) =>
+      name === "files.append" && (pieces += 1) > 2 ? "call" : "through";
+    first.outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    first.close();
+    expect([...at.sends.files.keys()]).toEqual([FILM]);
+    at.line.cut = () => "through";
+    at.opened();
+    await settle();
+    expect(at.arrived).toEqual([
+      { name: "say", id: "one", words: "the film", files: ["film-1.mp4"] },
+    ]);
+    expect(at.machine.bytesOf(FILM)).toEqual(MOVIE);
+    expect(at.machine.taken()).toBe(MOVIE.byteLength);
+    expect([...at.sends.files.keys()]).toEqual([]);
+  });
+
+  test("words its machine may already have come back as not delivered, for the person to send again", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.cut = () => "answer";
+    first.outbox.send(MOSS, said("one", "hello"));
+    await settle();
+    first.close();
+    at.line.cut = () => "through";
+    const second = at.opened();
+    await settle();
+    expect(second.outbox.lane(MOSS)[0]?.travel).toEqual({
+      kind: "failed",
+      why: CLOSED_BEFORE_ANSWER,
+    });
+    expect(at.arrived.length).toBe(1);
+    second.outbox.retry(MOSS, SayId.spelled("one"));
+    await settle();
+    expect(at.arrived.length).toBe(1);
+  });
+
+  test("lines an older Tend kept still come back", async () => {
+    const at = scene();
+    at.kept.set(
+      `tend.chat.sends.window.${MOSS}`,
+      JSON.stringify([
+        {
+          id: "old",
+          words: "from before",
+          goes: "now",
+          files: [],
+          why: "Gone",
+        },
+        { broken: true },
+      ]),
+    );
+    const { outbox } = at.opened();
+    outbox.open(MOSS);
+    expect(outbox.lane(MOSS)).toMatchObject([
+      { words: "from before", travel: { kind: "failed", why: "Gone" } },
+    ]);
+  });
+});

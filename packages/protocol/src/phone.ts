@@ -104,6 +104,7 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "shares.begin",
   "shares.append",
   "shares.complete",
+  "shares.stop",
   "shares.media",
   "phone.unpair",
   "stored.read",

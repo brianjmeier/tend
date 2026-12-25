@@ -4308,21 +4308,23 @@ export const uploadOver = async (
     (total, piece) => total + piece.byteLength,
     0,
   );
+  const upload = crypto.randomUUID();
   const begun = (
     await rpc(daemon, "files.begin", daemon.app, {
       tendy,
+      upload,
       name,
       mimeType,
       sizeBytes,
     })
-  ).body as { kind: string; upload: string };
+  ).body as { kind: string };
   if (begun.kind !== "begun") throw new Error(JSON.stringify(begun));
   let offset = 0;
   for (const piece of pieces) {
     const appended = (
       await rpc(daemon, "files.append", daemon.app, {
         tendy,
-        upload: begun.upload,
+        upload,
         offset,
         data: Buffer.from(piece).toString("base64"),
       })
@@ -4333,7 +4335,7 @@ export const uploadOver = async (
   const done = (
     await rpc(daemon, "files.complete", daemon.app, {
       tendy,
-      upload: begun.upload,
+      upload,
     })
   ).body as {
     kind: string;

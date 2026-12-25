@@ -1279,7 +1279,7 @@
   },
   "files.begin": {
     "kind": "begun",
-    "upload": "u-7"
+    "received": 0
   },
   "files.append": {
     "kind": "appended",
@@ -1293,6 +1293,9 @@
       "mimeType": "text/markdown",
       "sizeBytes": 2048
     }
+  },
+  "files.stop": {
+    "kind": "discarded"
   },
   "files.discard": {
     "kind": "refused",
@@ -1829,7 +1832,7 @@
   "phone.errandEnded": { "kind": "done", "done": { "errand": "errand-1" } },
   "person.activity": { "active": true },
   "shares.receive": { "kind": "done", "done": { "mailed": "t-home" } },
-  "shares.begin": { "kind": "begun", "upload": "u-8" },
+  "shares.begin": { "kind": "begun", "received": 8 },
   "shares.append": { "kind": "appended", "received": 8 },
   "shares.complete": {
     "kind": "kept",
@@ -1840,6 +1843,7 @@
       "sizeBytes": 8
     }
   },
+  "shares.stop": { "kind": "discarded" },
   "shares.media": { "kind": "done", "done": { "received": "share-2" } },
   "phone.unpair": {
     "kind": "done",

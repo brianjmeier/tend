@@ -64,6 +64,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
       "files.begin",
       "files.append",
       "files.complete",
+      "files.stop",
       "files.discard",
     ],
     listen: [

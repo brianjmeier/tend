@@ -125,18 +125,21 @@ const homeAtWork = async (
     expect(status).toBe(200);
     return body as {
       readonly kind: string;
-      readonly upload: string;
       readonly file: { readonly id: string };
     };
   };
-  const begin = async ({ name, mimeType, bytes }: Shared) =>
-    (
-      await call("shares.begin", {
-        name,
-        mimeType,
-        sizeBytes: bytes.length,
-      })
-    ).upload;
+  const begin = async (
+    { name, mimeType, bytes }: Shared,
+    upload: string = crypto.randomUUID(),
+  ) => {
+    await call("shares.begin", {
+      upload,
+      name,
+      mimeType,
+      sizeBytes: bytes.length,
+    });
+    return upload;
+  };
   const finish = async (upload: string, { bytes }: Shared) => {
     await call("shares.append", {
       upload,
@@ -352,6 +355,27 @@ test("a share still uploading when the person pressed Stop waits behind that Sto
   }
 });
 
+test("a share caught on its way by the person's Stop still waits behind it when its line drops and its upload is begun again", async () => {
+  const m = await homeAtWork(STEERS);
+  try {
+    m.program.play([{ kind: "pause" }]);
+    await m.types("Water the ferns.", "now");
+    await m.givenOnce(1);
+    const picture = await m.begin(PICTURE);
+    await m.givenOnce(2);
+    await m.stops();
+    m.program.carryOn();
+    await m.idle();
+    await m.begin(PICTURE, picture);
+    const files = [await m.finish(picture, PICTURE)];
+    await m.shareFiles("share-1", "This fern.", files);
+    await m.idle();
+    expect(m.given()).toHaveLength(2);
+  } finally {
+    await m.end();
+  }
+});
+
 test("a share that stalled for a minute before the person's Stop waits behind it, though its upload finishes after", async () => {
   const m = await homeAtWork(STEERS);
   try {
@@ -380,12 +404,12 @@ test("a share whose first file is still being taken when the person presses Stop
     ...world,
     files: {
       ...world.files,
-      appendPrivate: async (path, bytes) => {
-        if (path.endsWith(".part") && bytes.length === 0) {
+      writePrivate: async (path, bytes) => {
+        if (path.includes("/files/.") && path.endsWith(".json")) {
           reached.resolve();
           await gate.promise;
         }
-        return world.files.appendPrivate(path, bytes);
+        return world.files.writePrivate(path, bytes);
       },
     },
   }));
@@ -478,9 +502,9 @@ test("a file sent again after its upload broke off is told of once in a turn", a
     m.program.play([{ kind: "pause" }]);
     await m.types("Water the ferns.", "now");
     await m.givenOnce(1);
-    await m.begin(PICTURE);
+    const picture = await m.begin(PICTURE);
     await m.givenOnce(2);
-    await m.begin(PICTURE);
+    await m.begin(PICTURE, picture);
     await m.types("Any news?", "now");
     expect(m.given().map((one) => one.mode)).toEqual([
       "prompt",

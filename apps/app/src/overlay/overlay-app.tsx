@@ -57,7 +57,8 @@ import { everyOf } from "../kit/timers";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
 import { outcomeOf } from "../outcome";
-import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash";
+import { draftsKey, stashKey, type Stashes } from "../composer/stash";
+import { useOutbox } from "../conversation/use-outbox";
 import type { Outside } from "../transcript/markdown";
 import type { Scroll } from "../transcript/scroll";
 import type { Leaves } from "../transcript/tail-loader";
@@ -879,6 +880,13 @@ export function OverlayApp({
   const every = useMemo(() => everyOf(clock), [clock]);
   const now = useNow(clock, every, NOW_EVERY_MS);
   const [held, setHeld] = useState<Held>(NOTHING_HELD);
+  const outbox = useOutbox({
+    call: client.call,
+    timers: clock,
+    stashes,
+    from: "overlay",
+    files,
+  });
   const [stops] = useState(stopsOf);
   const [shows] = useState(showsOf);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -1252,7 +1260,7 @@ export function OverlayApp({
                 onHeld={(change) => setHeld(change)}
                 onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
                 stashAt={stashes(stashKey(talking.home.id))}
-                sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
+                outbox={outbox}
                 readingAt={stashes(readingKey(talking.home.id))}
                 boxes={NO_BOXES}
                 stops={stops}
