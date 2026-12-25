@@ -1332,6 +1332,19 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect([lettered, g.promised(head)]).toEqual([1, []] as never);
   });
 
+  test("a stepped-back change saved again for a later push stays the head's own: its grace counts from the verdict, not from the save", async () => {
+    const { loop, built, reviewer } = await handedInAgain();
+    const { g, head, look } = loop;
+    await changesAsked(loop, built, reviewer);
+    loop.shows(built);
+    await look();
+    const dropped = g.promised(head);
+    pushedOnly(loop, built);
+    loop.shows(built);
+    await look();
+    expect([dropped, g.promised(head)]).toEqual([[], []] as never);
+  });
+
   test("a change past the step-back limit whose Builder has ended is the head's own, with nobody working on it", async () => {
     const { loop, built, reviewer } = await handedInAgain();
     const { g, head, look } = loop;

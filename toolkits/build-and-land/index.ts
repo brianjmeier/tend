@@ -1090,7 +1090,9 @@ const replacedReview = async (
       : acted(tend, loop, pull, handed, review, builds),
   );
   if (sent.kind === "moved") return LOOKED;
-  return sent.kind === "done" ? { kind: "loop", loop: after } : sent;
+  if (sent.kind !== "done") return sent;
+  if (loop.round > STEP_BACK_AFTER) await verdictCame(tend, key);
+  return { kind: "loop", loop: after };
 };
 
 const handedTo = async (
@@ -1207,6 +1209,17 @@ const afterVerdict = (loop: Loop, review: Review, builds: boolean): Loop =>
         verdict: review.verdict,
         assigned: { ...loop.assigned, findings: review.findings },
       };
+
+const verdictKeyOf = (key: string): string => `verdict/${key}`;
+
+const verdictCame = async (tend: Tend, key: string): Promise<void> => {
+  await tend.store.put(verdictKeyOf(key), tend.world.clock.now());
+};
+
+const verdictAt = async (tend: Tend, key: string): Promise<number | null> => {
+  const read = decodeWith(whole, await tend.store.get(verdictKeyOf(key)));
+  return read.kind === "decoded" ? read.value : null;
+};
 
 const changeLoop = async (
   tend: Tend,
@@ -1338,7 +1351,7 @@ const judged = async (
   const after = afterVerdict(loop, review, builds);
   if (loop.round > STEP_BACK_AFTER && review.verdict === "changes") {
     const blockers = findingLines(review.findings);
-    return sendAfterChange(
+    const sent = await sendAfterChange(
       tend,
       head,
       key,
@@ -1351,6 +1364,8 @@ const judged = async (
         blockers,
       ),
     );
+    if (sent.kind === "done") await verdictCame(tend, key);
+    return sent;
   }
   const answer = await acted(tend, loop, pull, handed, review, builds);
   return answer.kind === "refused" ? answer : written(tend, key, after);
@@ -2512,10 +2527,7 @@ const standOn = async (tend: Tend, head: TendyId): Promise<Answer> => {
     true,
     true,
   );
-  const now = tend.world.clock.now();
-  const words = changes.some(
-    (one) => one.withHead && now - one.movedAt >= LOOK_MS,
-  )
+  const words = changes.some((one) => one.withHead)
     ? ""
     : changes
         .filter((one) => !UNWAITED.has(one.stands.step))
@@ -3055,15 +3067,30 @@ const changeOf = async (
     movedAt: loop.movedAt,
     beside: own ? besideOf(roster, loop) : [],
     waitsOn: [],
-    withHead: withHeadNow(roster, loop, current),
+    withHead: withHeadNow(
+      roster,
+      loop,
+      current,
+      await verdictAt(tend, keyOf(garden, loop.tendy)),
+      tend.world.clock.now(),
+    ),
   };
 };
 
-const withHeadNow = (roster: Roster, loop: Loop, current: Stands): boolean => {
+const STEPPED_BACK_GRACE_MS = LOOK_MS / 2;
+
+const withHeadNow = (
+  roster: Roster,
+  loop: Loop,
+  current: Stands,
+  since: number | null,
+  now: number,
+): boolean => {
   const tendy = getTendy(roster, loop.tendy as TendyId);
   return (
     current.step === worksOn(tendy, loop) &&
     steppedBack(loop) &&
+    (since === null || now - since >= STEPPED_BACK_GRACE_MS) &&
     (tendy === null || idle(tendy))
   );
 };
@@ -3481,6 +3508,7 @@ const gardenOfKey = (key: string): string => {
     first === "flow" ||
     first === "delayed" ||
     first === "lands" ||
+    first === "verdict" ||
     first === "last"
     ? (second ?? "")
     : (first ?? "");
