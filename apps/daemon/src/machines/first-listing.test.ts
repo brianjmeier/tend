@@ -256,6 +256,7 @@ const bench = async (over: {
     drawing: () => 0,
     stopping: life.signal,
     holdsRoot: () => false,
+    answersFor: () => false,
   });
   return {
     clock,
