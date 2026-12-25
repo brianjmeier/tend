@@ -436,6 +436,7 @@ import {
   OVERLAY_EXCLUDED,
   OVERLAY_HERE,
   OVERLAY_ON,
+  OVERLAY_OUT_OF_CAPTURES,
   OVERLAY_OUT_OF_CAPTURES_DECL,
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
@@ -3275,7 +3276,10 @@ const composeIn = async (
     before: readonly McpProxyServer[],
   ): Promise<Answer> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
-    if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
+    if (ids.some((id) => OVERLAY_HERE.includes(id)))
+      overlayPage.changed(
+        ids.includes(OVERLAY_OUT_OF_CAPTURES) ? "captures" : "others",
+      );
     if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
       await overlay.listen(false);
     if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();

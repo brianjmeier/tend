@@ -49,7 +49,7 @@ const writes = async (
   }) => void = () => {},
 ) => {
   const g = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const mac = playMac(
@@ -240,28 +240,61 @@ describe("after a value was set", () => {
 
 describe("after the driver stopped in the middle of a text", () => {
   const LONG = "a house by the sea with a wide door";
+  const NOWHERE = { is: "there" } as const;
+  const ELSEWHERE = {
+    is: "moved",
+    role: "AXTextField",
+    name: "Digit 2",
+    isPassword: false,
+  } as const;
   /** Types it, and the driver says of one piece that so many of its letters arrived. The first reading is of the field before that. */
   const types = (
     typed: string,
     nth: number,
     delivered_chars: number,
     ...readings: readonly (string | null)[]
+  ) =>
+    typesUntil(
+      "accessibility",
+      NOWHERE,
+      typed,
+      nth,
+      delivered_chars,
+      ...readings,
+    );
+  /** The same by that way, and the cursor is there once that piece was sent. */
+  const typesUntil = (
+    route: "accessibility" | "synthetic_events",
+    cursor: typeof NOWHERE | typeof ELSEWHERE,
+    typed: string,
+    nth: number,
+    delivered_chars: number,
+    ...readings: readonly (string | null)[]
   ) => {
     let pieces = 0;
-    return writes(["computer.type", { text: typed }], readings, (asked) => {
+    let moves = (): void => {};
+    const answers: Answers = (asked) => {
       if (asked.tool !== "type_text") return as("AXTextField")(asked);
       pieces += 1;
-      return pieces < nth
-        ? text("Typed.", { verified: true, route: "accessibility" })
-        : {
-            ...text("type_text incomplete: delivered some of it.", {
-              code: "type_text_incomplete",
-              delivered_chars,
-              effect: "partial",
-            }),
-            isError: true,
-          };
-    });
+      if (pieces < nth) return text("Typed.", { verified: true, route });
+      moves();
+      return {
+        ...text("type_text incomplete: delivered some of it.", {
+          code: "type_text_incomplete",
+          delivered_chars,
+          effect: "partial",
+        }),
+        isError: true,
+      };
+    };
+    return writes(
+      ["computer.type", { text: typed }],
+      readings,
+      answers,
+      ({ mac }) => {
+        moves = () => mac.now({ cursor });
+      },
+    );
   };
 
   test.each([
@@ -288,11 +321,87 @@ describe("after the driver stopped in the middle of a text", () => {
     expect(words).not.toContain("missing");
   });
 
-  test("the Tendy hears what the field holds when that is something else", async () => {
+  test("the Tendy hears that nobody knows how much of it came when the field holds something else", async () => {
     const { words } = await types(LONG, 2, 3, "", "Harbour");
+    expect(words).toContain(
+      "It is not known how many of the 35 characters the field took",
+    );
+    expect(words).toContain(
+      "the first 4 for certain and no more than the first 17",
+    );
     expect(words).toContain('holds 7 characters now: "Harbour"');
+    expect(words).not.toContain("the field took the first");
     expect(words).not.toContain("were sent");
   });
+
+  test.each([
+    // A page can tell of a letter only once the next text has begun.
+    ["bdfhjkmp", 0, "kkz", "kkzdb", 1, "dfhjkmp"],
+    // The page keeps its cursor in front of what was there.
+    ["bdfhjkmp", 3, "aab", "bdfhaab", 4, "jkmp"],
+    // In the middle of the same letters it can have gone in at more than one place.
+    ["bdfhjkmp", 1, "bbdbdbb", "bbdbdbdbb", 2, "fhjkmp"],
+    ["bdfhjkmp", 1, "dbdbdb", "dbdbxbddb", 2, "fhjkmp"],
+  ] as const)(
+    "what was sent of %s is counted by what is new in the field, wherever that stands",
+    async (typed, counted, before, held, came, rest) => {
+      const { words } = await types(typed, 2, counted, before, held);
+      expect(words).toContain(
+        `the field took the first ${came} of 8 characters`,
+      );
+      expect(words).toContain(`Still missing is "${rest}"`);
+    },
+  );
+
+  test("letters that can be read in two ways prove no number", async () => {
+    // One from before and one that was sent, or both that were sent in front of the last.
+    const { words } = await types("bdfhjkmp", 2, 0, "aab", "aabdb");
+    expect(words).toContain("not known how many of the 8 characters");
+    expect(words).toContain('holds 5 characters now: "aabdb"');
+  });
+
+  test("letters that are new in the field and are not the ones that were sent prove no number", async () => {
+    const { words } = await types("bdfhjkmp", 2, 0, "aab", "aabzz");
+    expect(words).toContain("not known how many of the 8 characters");
+    expect(words).not.toContain("the field took the first");
+  });
+
+  test.each([
+    ["the number is known", "", "a house", "the field took the first 7 of 35"],
+    ["it is not", "", "Harbour", "not known how many of the 35"],
+  ] as const)(
+    "the Tendy hears where the cursor is now when %s",
+    async (_what, before, held, says) => {
+      const byKeys = "synthetic_events";
+      const readings = [before, held] as const;
+      const moved = await typesUntil(
+        byKeys,
+        ELSEWHERE,
+        LONG,
+        2,
+        0,
+        ...readings,
+      );
+      expect(moved.words).toContain(says);
+      expect(moved.words).toContain(
+        'The cursor is now in "Digit 2" (AXTextField)',
+      );
+      const stayed = await typesUntil(byKeys, NOWHERE, LONG, 2, 0, ...readings);
+      expect(stayed.words).toContain(says);
+      expect(stayed.words).not.toContain("The cursor is now");
+      // An app that puts a text in by itself leaves the cursor where it was.
+      const byApp = await typesUntil(
+        "accessibility",
+        ELSEWHERE,
+        LONG,
+        2,
+        3,
+        ...readings,
+      );
+      expect(byApp.words).toContain(says);
+      expect(byApp.words).not.toContain("The cursor is now");
+    },
+  );
 
   test("a long one goes on while the field holds all that was sent, whatever the driver counts", async () => {
     const sent: string[] = [];
@@ -365,6 +474,7 @@ describe("after the driver stopped in the middle of a text", () => {
     );
     expect(kind).toBe("done");
     expect(words).toContain("Do not type it again yet");
+    expect(words).toContain("not known how many of the 35 characters");
     expect(words).not.toContain("Still missing");
   });
 
@@ -383,9 +493,15 @@ describe("after the driver stopped in the middle of a text", () => {
     expect(took).toBeLessThan(2_500);
   });
 
-  test("a field that cannot be read leaves the driver's own number", async () => {
+  test("a field that cannot be read proves no number, and the Tendy hears what was sent", async () => {
     const { words } = await types(LONG, 2, 3, null);
-    expect(words).toContain("The first 4 of 35 characters were sent");
+    expect(words).toContain(
+      "It is not known how many of the 35 characters the field took",
+    );
+    expect(words).toContain(
+      "the first 4 for certain and no more than the first 17",
+    );
+    expect(words).toContain("Do not type it again yet");
   });
 
   test("it stays refused when the field took nothing", async () => {

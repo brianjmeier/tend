@@ -38,7 +38,7 @@ const ready = (
   allowed: Parameters<PlayedMac["allow"]>[0] = YES,
 ) => {
   const planted = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"]), role("watcher", [])],
   });
   const g: Garden = {
@@ -500,6 +500,33 @@ describe("the person's Mac", () => {
       `${name} is working in Notes in the background`,
     ]);
     expect(mac.asked.at(-1)!.input).not.toHaveProperty("delivery_mode");
+  });
+
+  test("the bar is told to keep its windows out of screen recordings with every line, where Tend lists that setting and it is on, and to let them show where it is off or not listed", async () => {
+    const told = [];
+    for (const outOfCaptures of [true, false, "not listed"] as const) {
+      const planted = garden({
+        toolkits: [computer, personsSettings("", outOfCaptures)],
+        roles: [role("driver", ["computer"])],
+      });
+      const tend = planted.wear("driver");
+      allows(planted, tend, ["Notes", "Notes\nTend"]);
+      const mac = playMac(planted.world.processes, "/opt/tend", YES, calmMac);
+      played.push(mac);
+      await tend.call("computer.look", { window: 7 });
+      await tend.call("computer.takeOver", { why: "sorting the list" });
+      await tend.call("computer.click", click);
+      told.push([
+        outOfCaptures,
+        [...new Set(mac.keptOut)],
+        mac.acts.length > 0,
+      ]);
+    }
+    expect(told).toEqual([
+      [true, [true], true],
+      [false, [false], true],
+      ["not listed", [false], true],
+    ]);
   });
 
   test("taking over changes the bar and puts every action in front until it is given back", async () => {
@@ -2049,7 +2076,7 @@ describe("the person's Mac", () => {
   });
 
   test("when the list of apps left out cannot be read, nothing is seen and the person is to look at it", async () => {
-    const settings = personsSettings("");
+    const settings = personsSettings("", "not listed");
     const [excluded, allowed] = settings.settings;
     const g = garden({
       toolkits: [
@@ -2723,6 +2750,25 @@ describe("the person's Mac", () => {
       expect(await act(all, "click", place)).toContain("catch the pointer");
       expect(clicks(all.mac)).toEqual(["background"]);
     });
+  });
+
+  test("what Home's own line or chat beside Tendy would catch is not sent, and the Tendy hears whose it is and what to do", async () => {
+    const { tend, mac } = ready();
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    mac.now({ lands: false, home: true });
+    const before = mac.asked.length;
+    for (const [call, input] of [
+      ["computer.scroll", { ...click, direction: "down", notches: 1 }],
+      ["computer.drag", { window: 7, x: 10, y: 20, toX: 30, toY: 40 }],
+    ] as const) {
+      const said = why(await tend.call(call, input));
+      expect(said).toContain("Home's Tendy stands there");
+      expect(said).toContain("Choose another point");
+      expect(said).toContain("ask the person to put the line or chat away");
+      expect(said).not.toContain("Another window");
+    }
+    expect(mac.asked).toHaveLength(before);
   });
 
   test("in front, a scroll whose point another window covers is not sent", async () => {

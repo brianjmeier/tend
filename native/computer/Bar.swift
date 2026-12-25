@@ -59,6 +59,8 @@ final class Bar: NSObject {
     private var monitors: [Any] = []
     private var presses = Presses()
     private var buttonMonitors: [Any] = []
+    /// Whether the daemon said to keep the bar's windows out of screen recordings and shares. Until it says so, they show there.
+    private var isKeptOut = false
 
     func run() {
         let app = NSApplication.shared
@@ -85,6 +87,7 @@ final class Bar: NSObject {
                 }
                 guard let sent = try? JSONDecoder().decode(Sent.self, from: Data(line.utf8)) else { continue }
                 Bar.onMain {
+                    if let out = sent.outOfCaptures { self.keepsOut(out) }
                     if let rows = sent.rows { self.show(rows) }
                     if let act = sent.act { self.act(act) }
                 }
@@ -107,15 +110,16 @@ final class Bar: NSObject {
     }
 
     private func panel(_ frame: NSRect, _ view: NSView) -> NSPanel {
-        let made = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        made.level = .statusBar
-        made.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        made.isOpaque = false
-        made.backgroundColor = .clear
-        made.hidesOnDeactivate = false
-        made.contentView = view
-        made.setFrame(frame, display: true)
-        return made
+        barPanel(frame, view, keptOut: isKeptOut)
+    }
+
+    private func keepsOut(_ out: Bool) {
+        guard out != isKeptOut else { return }
+        isKeptOut = out
+        var windows: [NSWindow] = edges
+        windows += actors.map(\.stage)
+        if let pill { windows.append(pill) }
+        keepOut(windows, out)
     }
 
     @objc private func redraw() {

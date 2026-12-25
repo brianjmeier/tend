@@ -359,10 +359,12 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false), row: false, field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false, home: true), row: false, field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && said?["row"] as? Bool == false && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && said?["row"] as? Bool == false && line.last == 0x0A)
+        let pointer: [String: Bool]? = said?["pointer"] as? [String: Bool]
+        precondition(pointer == ["front": true, "lands": false, "home": true])
         let moved = said?["cursor"] as? [String: Any]
         precondition(moved?["is"] as? String == "moved" && moved?["role"] as? String == "AXTextField" && moved?["name"] as? String == "Digit 2" && moved?["isPassword"] as? Bool == true)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
@@ -407,6 +409,12 @@ enum Tests {
         for one in [FieldName.Words.role, .subrole, .title] {
             precondition(read([.role: "AXTextField", .subrole: "", .title: "Town"], failing: one) == [nil], "a failed reading is not an empty one")
         }
+        let secure = "AXSecureTextField"
+        for one in [FieldName.Words.title, .description, .label, .placeholder] {
+            precondition(read([.role: "AXTextField", .subrole: secure], failing: one) == [field("", secure: true)], "its name cannot be read, and it takes a password all the same")
+        }
+        precondition(read([.role: secure, .title: "Key"], failing: .subrole) == [field("Key", secure, secure: true)], "its role says so by itself")
+        precondition(read([.subrole: secure, .title: "Key"], failing: .role) == [field("Key", "", secure: true)], "its subrole says so by itself")
         /// A part by macOS's answers for it, where every other attribute is unsupported.
         func answered(_ role: String, _ answers: [FieldName.Words: AXError], like wanted: FieldName) -> [FieldName?] {
             FieldName.of(wanted) { which in
@@ -449,7 +457,7 @@ enum Tests {
                 if part.name == failing { throw Failure("not read") }
                 return part
             }
-            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { $0.inside }, frame: { try read($0).frame })
+            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { (one: Part) in one.inside }, frame: { (one: Part) in try read(one).frame })
             return (parts.map(\.name), isWhole)
         }
         func names(_ place: CGPoint) -> [String] { search(place).names }
@@ -471,13 +479,13 @@ enum Tests {
         ])
         /// The fields of that window, where one part cannot be read or tells no children.
         func fields(most: Int = 100, unread: String? = nil, childless: String? = nil) -> Fields<Part> {
-            Fields(windows: [list], most: most, shown: { _ in [] }, children: { part in
+            Fields(windows: [list], most: most, shown: { _ in [] }, children: { (part: Part) in
                 if part.name == childless { throw Failure("not read") }
                 return part.inside
-            }, frame: { part in
+            }, frame: { (part: Part) in
                 if part.name == unread { throw Failure("not read") }
                 return part.frame
-            }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+            }, read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         }
         func standing(_ name: String, _ y: CGFloat, everywhere: Bool = true, in all: Fields<Part>? = nil) -> (is: FieldNow, part: Part?) {
             (all ?? fields()).now(field(name), at: CGPoint(x: 70, y: y), everywhere: everywhere)
@@ -517,7 +525,8 @@ enum Tests {
         precondition(further(7, town, since: nil, now: (.renamed, nil)) == (.changed, nil) && further(7, village, since: .same, now: (.renamed, nil)) == (.changed, nil), "another one in its place")
         begun.begins(7, town, in: nil)
         precondition(further(7, town, since: .same) == (.changed, nil), "none was found when the text began")
-        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { $0.inside }, frame: { $0.frame }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { (one: Part) in one.inside }, frame: { (one: Part) in one.frame },
+                           read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         precondition(since("Town", row("Town"), in: shows) == .secure, "a password field that shows where it is now")
     }
 
@@ -553,9 +562,9 @@ enum Tests {
         precondition(focused(keeps: false) == (.same, .none, 1), "a page can take the keyboard on to another field")
         // A date is typed into a part of its field, so what holds the keyboard may lie inside it.
         let around = [3: 2, 2: 1, 1: 0]
-        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: ==, around: { around[$0] }) }
+        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in around[one] }) }
         precondition(holds(3, 3) && holds(1, 3) && !holds(3, 1) && !holds(4, 3) && !holds(3, nil))
-        precondition(!isInside(-1, 0, same: ==, around: { $0 + 1 }), "it ends in a page that goes round")
+        precondition(!isInside(-1, 0, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in one + 1 }), "it ends in a page that goes round")
         // Of an app 41 and another one, 50.
         func persons(named: pid_t, front: pid_t, top: pid_t?) -> Bool { mayBeTypedIn(41, named: named, front: front, top: top) }
         precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
@@ -577,7 +586,8 @@ enum Tests {
         precondition(TextCursor(isIn: false, now: street, isSeen: true) == .moved(street))
         precondition(TextCursor(isIn: false, now: street, isSeen: false) == .unknown && TextCursor(isIn: false, now: nil, isSeen: true) == .unknown, "a page nobody sees says late where its cursor is")
         let password = FieldName(role: "AXTextField", name: "Password", isSecure: true)
-        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password) && TextCursor(isIn: true, now: password, isSeen: false) == .there, "a password field ends the text there as well")
+        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password), "a password field ends the text there as well")
+        precondition([true, false].allSatisfy { (isSeen: Bool) in TextCursor(isIn: true, now: password, isSeen: isSeen) == .moved(password) }, "also one that lies inside the row that is typed into")
         // A letter shows, and its page takes the cursor on, between the first and the second reading.
         var page = (text: "4", cursor: TextCursor.there)
         func reads<Value>(_ value: Value) -> Value { page = ("48", .moved(password)); return value }
@@ -591,22 +601,34 @@ enum Tests {
         precondition(!shows(7, in: [pane(1, 0, 400), target]) && !shows(7, in: [pane(1, 0, 200), pane(2, 200, 200), target]), "one window or two together cover all of it")
         precondition(!shows(7, in: [pane(1, 0, 400)]), "it is on another space, or minimised")
         precondition(shows(7, in: [pane(1, 0, 400, layer: 25), pane(2, 0, 400, "/opt/tend/cua-driver"), target]), "what lies over everything lets it show")
-        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last. Each answer takes it a while, and after eight the time is over.
+        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last.
         func asked(_ answers: [String?]) -> Int {
-            var count = 0
+            var (count, clock) = (0, 0)
             let ask: () -> String? = { count += 1; return answers[min(count, answers.count) - 1] }
-            asksUntilSure(ask, isWeb: { $0 != "row" }, isPage: { $0 == "page" }, same: { (a: String, b: String) in a == b }, isOver: { count == 8 }, waits: {})
+            asksUntilSure(ask, isWeb: { (one: String) in one != "row" }, isPage: { (one: String) in one == "page" }, same: { (a: String, b: String) in a == b },
+                          isSeen: true, atMost: 140, now: { clock }, waits: { clock += 20 })
             return count
         }
         precondition(asked(["button"]) == 2 && asked(["page", "button"]) == 3, "a part of a page counts once it is named twice in a row")
         precondition(asked(["button", "page", "page", "button"]) == 5 && asked(["link", "button"]) == 3, "Chrome takes an early answer back")
         precondition(asked(["page"]) == 8, "the bare page may be all there is")
         precondition(asked(["row"]) == 1 && asked([nil]) == 1, "only a web page answers from before")
+        /// The answer that is gone by, where Chrome gives the one from before for so long.
+        func goneBy(_ before: String, for ms: Int, then now: String, isSeen: Bool) -> String {
+            var (said, clock) = ("", 0)
+            let ask: () -> String? = { said = clock < ms ? before : now; return said }
+            asksUntilSure(ask, isWeb: { (_: String) in true }, isPage: { (one: String) in one == "page" }, same: { (a: String, b: String) in a == b },
+                          isSeen: isSeen, atMost: 500, now: { clock }, waits: { clock += 20 })
+            return said
+        }
+        precondition(goneBy("group", for: 240, then: "button", isSeen: false) == "button", "a page that nobody sees can stay with an answer for a while")
+        precondition(goneBy("button", for: 240, then: "banner", isSeen: false) == "banner", "what opened over a row meanwhile counts")
+        precondition(goneBy("button", for: 20, then: "banner", isSeen: true) == "banner")
         // Whether a row still shows at its middle: what the app shows there, with what holds it.
         let row = FieldName(role: "AXRow", name: "Lisbon", isSecure: false)
         typealias Part = (name: FieldName?, frame: CGRect?)
         let whole = CGRect(x: 0, y: 90, width: 400, height: 20)
-        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { [$0.name] }, frame: \.frame) }
+        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { (one: Part) in [one.name] }, frame: { (one: Part) in one.frame }) }
         let (words, lisbon) = (Part(FieldName(role: "AXStaticText", name: "Lisbon", isSecure: false), whole), Part(row, whole))
         precondition(isOpen([lisbon]) && isOpen([words, lisbon]), "it is there itself, or holds what is")
         let header = Part(FieldName(role: "AXHeading", name: "Cities", isSecure: false), CGRect(x: 0, y: 80, width: 400, height: 40))
@@ -669,17 +691,27 @@ enum Tests {
             (9, CGRect(x: 0, y: 0, width: 400, height: 20)), (8, CGRect(x: 300, y: 0, width: 100, height: 100)),
             (2, CGRect(x: 150, y: 0, width: 100, height: 100)), (1, CGRect(x: 100, y: 0, width: 300, height: 100)),
         ]
-        func reaches(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> Bool {
-            lands(inside, in: 1, at: frame, ours: [9]) { point, below in
+        func caught(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> UInt32? {
+            catcher(of: inside, in: 1, at: frame, ours: [9]) { (point: CGPoint, below: UInt32) -> UInt32 in
                 let from = below == 0 ? 0 : order.firstIndex { $0.window == below }! + 1
                 return order[from...].first { $0.at.contains(point) }?.window ?? 0
             }
         }
+        func reaches(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> Bool { caught(inside, frame) == nil }
         let (free, covered, noted) = (CGPoint(x: 10, y: 50), CGPoint(x: 60, y: 50), CGPoint(x: 210, y: 50))
         precondition(reaches([free]) && !reaches([covered]) && !reaches([free, covered]), "both ends of a drag count")
         precondition(!reaches([noted]), "a window of any layer counts when it takes the pointer")
         precondition(reaches([CGPoint(x: 10, y: 10)]), "the bar's own window lets it through")
         precondition(!reaches([free], CGRect(x: 160, y: 0, width: 300, height: 100)) && !reaches([free], nil), "a point goes with its window")
+        let named: [UInt32?] = [caught([free, noted]), caught([covered]), caught([free], nil)]
+        precondition(named == [8, 2, 0], "it is named, or 0 when nobody can tell")
+        let tends = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
+        func pane(_ number: UInt32, _ layer: Int, _ program: String) -> Pane { Pane(number: number, pid: 5, layer: layer, bounds: nil, program: program) }
+        let program: String = tends.path + "/tend-window"
+        let floating: [Pane] = [pane(8, 3, program), pane(2, 0, program), pane(6, 101, program), pane(7, 3, "/Applications/Notes.app/Contents/MacOS/Notes")]
+        let asked: [UInt32] = [8, 2, 6, 7, 0]
+        let homes: [Bool] = asked.map { (one: UInt32) -> Bool in isHomes(one, among: floating, beside: tends) }
+        precondition(homes == [true, false, false, false, false], "only Tend's window that floats is Home's, not Tend's own, a menu of it or another app's note")
         let sent = try question(#"{"ask":4,"action":"window","window":7,"exclude":["Diary"],"raise":true}"#)
         let (window, raises, excluded) = (try sent.window(), try sent.raise(), try sent.excluded())
         precondition(window == 7 && raises && excluded == ["Diary"])
@@ -819,6 +851,25 @@ enum Tests {
         try presses()
     }
 
+    /// The bar's windows, kept out of screen recordings and shares only once a line says so. None of them is ever shown here.
+    @MainActor
+    static func barWindows() throws {
+        let decoder = JSONDecoder()
+        let told: [Bool?] = try [#"{"rows":[],"outOfCaptures":true}"#, #"{"act":{"does":"go","at":null},"outOfCaptures":false}"#, #"{"rows":[]}"#].map { (line: String) -> Bool? in
+            try decoder.decode(Sent.self, from: Data(line.utf8)).outOfCaptures
+        }
+        precondition(told == [true, false, nil], "\(told)")
+        let frame = NSRect(x: 0, y: 0, width: 40, height: 40)
+        let kept = barPanel(frame, NSView(), keptOut: true)
+        let shown = barPanel(frame, NSView(), keptOut: false)
+        precondition(kept.sharingType == .none && shown.sharingType == .readOnly && !kept.isVisible && !shown.isVisible)
+        let stage = barPanel(frame, NSView(), keptOut: false)
+        keepOut([stage], true)
+        precondition(stage.sharingType == .none)
+        keepOut([stage], false)
+        precondition(stage.sharingType == .readOnly)
+    }
+
     /// Who pressed what, in order, from events that are made and never posted.
     static func presses() throws {
         func kept(_ heard: [(CGEventType, pid: Int64)], down: Set<CGMouseButton>) -> Set<CGMouseButton> {
@@ -848,6 +899,7 @@ enum Tests {
         precondition(kept([(.mouseMoved, hand), (.leftMouseDragged, hand)], down: [.left]) == [.left], "a move is no press")
     }
 
+    @MainActor
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == WAIT {
             _ = readLine()
@@ -881,6 +933,7 @@ enum Tests {
         let portrait = View(display: 2, bounds: CGRect(x: 0, y: 0, width: 1200, height: 1920), application: 8, window: kCGNullWindowID)
         precondition(portrait.width == 800 && portrait.height == 1280)
         try bar()
+        try barWindows()
         try replacedApp()
         try makers()
         keysKept()

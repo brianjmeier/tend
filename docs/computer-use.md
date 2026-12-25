@@ -56,19 +56,24 @@ goes with the words you say over an app, and the pictures it takes with
 `overlay.look` come only from windows of apps you allowed for Home. It is the
 same list, the same card and the same check.
 
-On macOS 27 and later, Settings has **Keep Home's Tendy out of screen recordings
-and screens you share**, on until you turn it off. While it is on, Home's Tendy
-over your other windows stays out of screen recordings and screens you share.
-Nothing Home says and no card shows beside it until its window is kept out; when
-the window cannot be kept out, the chat says so and Tend tries again. Turn the
-setting off to film Home's Tendy, as for a demo; the window follows at once.
-When Tend's window has not read the setting as on by the time it makes Home's
-Tendy's window, as when it could not reach its daemon, that window starts out
-shown in recordings, and nothing Home says and no card shows until the setting
-is read, so for that time a recording can show Tendy alone. On older
-macOS, or on a Mac whose version Tend cannot read, the setting is not there and
-Home's Tendy shows in recordings and shares; Tend's log says when it could not
-read the version. Tend's own window is never kept out.
+On macOS 27 and later, Settings has **Keep Tend over your other apps out of
+screen recordings and screens you share**, on until you turn it off. While it is
+on, Home's Tendy over your other windows stays out of screen recordings and
+screens you share, and so do the bar, the green edge and the Tendy on the
+desktop while a Tendy uses your computer. Nothing Home says and no card shows
+beside Home's Tendy until its window is kept out; when the window cannot be kept
+out, the chat says so and Tend tries again. The bar is kept out once Tend tells
+it so, with each thing it shows; when that does not reach it, the bar shows in
+recordings. The bar holds only who uses your computer, what for in the Tendy's
+own few words, and Stop or Take it back. Turn the setting off to film Tend at
+work, as for a demo: Home's Tendy follows at once, and the bar with the next
+thing it shows. When Tend's window has not read the setting as on by the time
+it makes Home's Tendy's window, as when it could not reach its daemon, that
+window starts out shown in recordings, and nothing Home says and no card shows
+until the setting is read, so for that time a recording can show Tendy alone.
+On older macOS, or on a Mac whose version Tend cannot read, the setting is not
+there, and Home's Tendy and the bar show in recordings and shares; Tend's log
+says when it could not read the version. Tend's own window is never kept out.
 
 The first time a Tendy needs an app, a card asks:
 
@@ -283,7 +288,7 @@ or put anything there, it keeps the keyboard until you send or close it, however
 long you think, also while Tend's own window is in front. What the Tendy wanted is then
 refused, and it hears that you are writing.
 The chat keeps the keyboard too while another field, a menu or a picker is open there, while
-you dictate, and for five seconds after you opened the chat, sent from it or pressed
+the cursor is in the find bar, while you dictate, and for five seconds after you opened the chat, sent from it or pressed
 anything else in it. The Tendy then hears to try again in a few seconds, as it does when
 the chat does not answer within a second. While something else has the keyboard over the app in front, such as
 a search of macOS, nothing is sent and no window comes forward, and the Tendy hears to
@@ -374,7 +379,7 @@ spaces into ". ".
 A letter that goes in by keys waits until the one before it shows in the field, or for
 0.7 seconds where it never shows. Before each one, Tend asks whether the field still has
 the cursor. When it has not, nothing more is typed, and the Tendy hears how many
-letters went in and which field has the cursor now. So a code goes on into the next box
+letters the field took and which field has the cursor now. So a code goes on into the next box
 by its row, and what belongs in a password field is left to the person. When another
 window covers the page, it can tell late where its cursor is, so the text goes on there,
 unless the cursor is in a password field.
@@ -382,8 +387,10 @@ unless the cursor is in a password field.
 When the driver stops in the middle of a text, Tend reads the field back for up to two
 seconds. While the field holds all that was sent, the text goes on. Otherwise, once the
 field stands still, the Tendy hears how much of the text the field took and what is still missing, so it types only
-that. When the field cannot be read, or letters may still be on their way, the Tendy
-hears that part of the text may be missing or stand in another field, and to take over or ask you before it types the rest.
+that. The number comes from what is new in the field and never from what was sent. When the field holds something
+else, cannot be read, or may still get letters, the Tendy hears that the number is not known and how much was sent
+at most. Then it is to compare the text with the field, or to take over or ask you before it types the rest. Where
+letters went in by keys, it also hears which field has the cursor now.
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
@@ -418,7 +425,9 @@ a dropdown of a web page, the click is sent once more with that pointer. A secon
 click at the same place, with the same button and as often, goes with it as well, unless
 Tend saw the first one change something. What changes by itself, as a clock does, does
 not count. A click with it, a
-scroll or either end of a drag that another window would catch is not sent. Only
+scroll or either end of a drag that another window would catch is not sent. When that is
+Home's Tendy, alone or with its line or chat, the Tendy hears so, and to choose another
+point or ask you to put that away or drag it aside. Only
 for a click with the real pointer, dropdowns of web pages among them, a small gap
 stays open: a window that comes up
 in the moment between this check and the press can still catch it. Tend
@@ -456,6 +465,8 @@ the daemon. It checks that its direct parent is the adjacent daemon. It takes
 a JSON request on stdin, opens no listener and writes no file.
 
 `bar` shows the rows above and says when one is stopped, until its input closes.
+Each line it is sent says whether to keep its windows out of screen recordings
+and shares, as the setting above is on and listed.
 It also answers whose a window is, by the signature of the program that owns it,
 whether that app is from the App Store, and whether it is Tend or an app the
 person leaves out. It brings a window to the front when asked, says whether a
@@ -633,7 +644,9 @@ A daemon with no helper beside it refuses in words.
   Home's own cards stand in its chat. No Tendy can press it with computer use, as
   with every window of Tend.
 - **Screen shares.** These lines and cards, and Home's replies, stand over your other
-  apps, so others see them too when you share or record your whole screen.
+  apps. Where **Keep Tend over your other apps out of screen recordings and
+  screens you share** is off, or not there on older macOS, others see them too
+  when you share or record your whole screen.
 - **Haiku for Home.** Under the listening switch, "Home's Tendy answers on
   Haiku" pins Home's own Tendy, and no other, to Haiku through Claude Code.
   It is off by default. Turned off, Home has back the pin it had, or none.

@@ -17,6 +17,7 @@ import {
   type Script,
 } from "../../../../packages/client/src/fake";
 import {
+  ABOUT_NOTHING,
   CallId,
   GATE_SAFETY,
   GATE_WORDS,
@@ -1241,6 +1242,23 @@ describe("Home's Tendy over your other windows", () => {
       ]);
     });
 
+    test("words left in the find bar keep it only while the cursor is there", async () => {
+      const m = await opened(clientOf(calm(fixture())));
+      fireEvent.input(m.field, { target: { value: "/find lockfile" } });
+      fireEvent.keyDown(m.field, { key: "Enter", code: "Enter" });
+      const find = await body().findByRole("searchbox", {
+        name: "Find in messages",
+      });
+      expect([
+        document.activeElement,
+        (find as HTMLInputElement).value,
+      ]).toEqual([find, "lockfile"]);
+      m.waits(PRESSED_FOR_MS);
+      const finding = await m.asks();
+      act(() => find.blur());
+      expect([finding, await m.asks()]).toEqual(["used", "let-go"]);
+    });
+
     test("a press or a key elsewhere in the chat keeps it for a while", async () => {
       const m = await opened(clientOf(calm(fixture())));
       m.waits(PRESSED_FOR_MS);
@@ -1942,15 +1960,18 @@ describe("Home's Tendy in screen recordings and shares", () => {
       { kind: "toggle" },
       true,
     );
-  /** The overlay over a daemon that lists the setting so, or not at all as on older macOS, and tells the page of a change only when the test says. */
+  /** The overlay over a daemon that lists the setting so, or not at all as on older macOS, and answers the page's wait only once a setting changes, saying whether the screen recording setting did. */
   const over = (
     listed: boolean | "not listed",
     data: Data,
     paced: (client: Client) => Client = (client) => client,
   ) => {
     let value = listed;
-    let changes: number | null = null;
     let lists = true;
+    let counted = { changes: 1, captures: 1 };
+    let told: typeof counted | null = null;
+    let wakes = Promise.withResolvers<void>();
+    let heres = 0;
     const client = clientOf(data, {
       "settings.listHere": () =>
         lists
@@ -1959,26 +1980,43 @@ describe("Home's Tendy in screen recordings and shares", () => {
               ...(value === "not listed" ? [] : [OUT_OF_CAPTURES(value)]),
             ])
           : failed(503, "unreachable", "Tend's daemon is not answering"),
-      "overlay.here": () => {
-        const now = changes;
-        changes = null;
-        return now === null
-          ? failed(503, "unreachable", "Tend's daemon is not answering")
-          : answered({ changes: now });
-      },
+      "overlay.here": () => answered(counted),
     });
+    const waits = (client: Client): Client => ({
+      ...client,
+      call: (async (name: string, input: unknown) => {
+        if (name === "overlay.here") {
+          heres += 1;
+          while (told === counted) await wakes.promise;
+          told = counted;
+        }
+        return client.call(name as never, input as never);
+      }) as Client["call"],
+    });
+    const changes = (captures: boolean) => {
+      counted = {
+        changes: counted.changes + 1,
+        captures: counted.captures + (captures ? 1 : 0),
+      };
+      wakes.resolve();
+      wakes = Promise.withResolvers<void>();
+    };
     const clock = manualClock(FIXTURE_NOW);
-    const shown = renderOverlay(paced(client), clock, () => NOWHERE);
+    const shown = renderOverlay(paced(waits(client)), clock, () => NOWHERE);
     return {
       ...shown,
       client,
       captures: () =>
         shown.asked.filter((one) => one.startsWith("out of captures")),
+      /** Whether the page waits for its next change. */
+      waits: () => heres >= 2,
       turns: async (now: boolean) => {
         value = now;
-        changes = 7;
+        changes(true);
         await act(async () => clock.advance(HERE_AGAIN_MS));
       },
+      /** The person allows an app, which is a setting of the overlay too. */
+      allows: () => act(async () => changes(false)),
       /** From now the daemon answers no reading of its settings, or answers again. */
       lists: (now: boolean) => {
         lists = now;
@@ -2094,6 +2132,27 @@ describe("Home's Tendy in screen recordings and shares", () => {
       expect([listed, card()]).toEqual([listed, expect.anything()]);
       cleanup();
     }
+  });
+
+  test("allowing an app while the setting is off is no change of it, so the chat stays up", async () => {
+    let hangs = false;
+    const scene = over(false, withCard(), (client) => ({
+      ...client,
+      call: (async (name: string, input: unknown) => {
+        if (name === "settings.listHere" && hangs) await new Promise(() => {});
+        return client.call(name as never, input as never);
+      }) as Client["call"],
+    }));
+    scene.told({ kind: "open", left: true, up: true });
+    await body().findByRole("radio", { name: "Save" });
+    await waitFor(() => expect(scene.waits()).toBe(true));
+    hangs = true;
+    await scene.allows();
+    await scene.later();
+    expect([card(), body().queryByText(CAPTURES_UNREAD)]).toEqual([
+      expect.anything(),
+      null,
+    ]);
   });
 
   test("when the shell cannot keep the window out, nothing Home says and no card shows, the chat says why, and once a later try keeps it out they show", async () => {
@@ -2373,7 +2432,7 @@ describe("a card that a Tendy in Home raises after words over your other windows
   };
   const withCards = async (
     asks: readonly Call[],
-    rows = [words(0, "here")],
+    rows: readonly Row[] = [words(0, "here")],
     stashes: Stashes = askedAfter(),
     more: Script = {},
     paced?: (client: Client) => Client,
@@ -3364,6 +3423,51 @@ describe("a card that a Tendy in Home raises after words over your other windows
       m.cards(),
       m.client.calls.filter(({ name }) => name.startsWith("asks.")),
     ]).toEqual([[], []]);
+  });
+
+  describe("with an old message of theirs from here loaded, as /find does, and what came between missing", () => {
+    const old = { ...words(0, "old"), n: 3 };
+    const kept = (): Stashes => {
+      const asked = [
+        { id: "old", before: [] },
+        { id: "here", before: [FIRST.id] },
+      ];
+      return (key) =>
+        key === ASKED_KEY
+          ? { read: () => JSON.stringify(asked), write: () => {} }
+          : NOWHERE;
+    };
+
+    test("no card from before the person's latest words shows, and a newer one does", async () => {
+      const m = await withCards(
+        [FIRST, SECOND],
+        [old, { ...words(4, "here"), n: 90 }],
+        kept(),
+      );
+      await m.popped();
+      expect(line()).toBe(`${PERILLA.name} asks: Which footer?`);
+      m.opens();
+      expect(m.cards()).toEqual(["ask-footer"]);
+    });
+
+    test("none shows while their latest words are not loaded, nor does what Home says later, since they may have written elsewhere", async () => {
+      const m = await withCards([FIRST], [old, turn(90, "opened")], kept());
+      await m.says({
+        n: 91,
+        at: "2026-11-11T10:50:00Z",
+        row: {
+          kind: "mail",
+          from: { kind: "tendy", tendy: PERILLA.id },
+          words: "The page is live.",
+          about: ABOUT_NOTHING,
+        },
+      });
+      await m.says(said(92, 51, "It is live."));
+      await m.says(turn(93, "ended"));
+      expect(m.tells()).toEqual([]);
+      m.opens();
+      expect(m.cards()).toEqual([]);
+    });
   });
 
   test("nothing shows for a card from before those words, or once the person wrote to Home from elsewhere", async () => {

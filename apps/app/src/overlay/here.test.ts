@@ -8,11 +8,14 @@ import {
 import {
   decodeWith,
   flag,
+  json,
   struct,
+  text,
   whole,
 } from "../../../../packages/protocol/src/index";
 import {
   HERE_AGAIN_MS,
+  NONE_READ,
   NOT_ASKED,
   NOT_TOLD,
   overlayHere,
@@ -96,7 +99,8 @@ const here = (
   shown = true,
   letGo = NOT_ASKED,
   tendy: TendyStands = NOT_TOLD,
-) => ({ changes, shown, letGo, tendy });
+  captures = NONE_READ,
+) => ({ changes, shown, letGo, tendy, captures });
 
 test("the overlay's page keeps telling the daemon it is there with the changes it has read, hears of each change once, tries again while the daemon is away, and says nothing more once it leaves", async () => {
   const { clock, visibility, client, leave, answers, told, heard } = bench();
@@ -165,11 +169,18 @@ test("a page that is asked to let the keyboard go does so once and says what cam
   ]);
 });
 
-test("a daemon of an older build, which refuses a field it does not know, is told the page is there without it, and one that comes after it is told all again", async () => {
+test("a daemon of an older build, which refuses a field it does not know, is told the page is there without it, one field after another, and one that comes after it is told all again", async () => {
   const clock = manualClock(FAKE_START);
   const heard: unknown[] = [];
-  let isOlder = true;
-  const older = struct({ changes: whole, shown: flag });
+  let builds = [
+    struct({ changes: whole, shown: flag }),
+    struct({
+      changes: whole,
+      shown: flag,
+      letGo: struct({ n: whole, keyboard: text }),
+      tendy: struct({ n: whole, stands: json }),
+    }),
+  ];
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -177,10 +188,10 @@ test("a daemon of an older build, which refuses a field it does not know, is tol
     script: {
       "overlay.here": (input) => {
         heard.push(input);
-        const read = decodeWith(isOlder ? older : overlayHere, input);
+        const read = decodeWith(builds[0] ?? overlayHere, input);
         return read.kind === "refused"
           ? failed(400, "invalid", read.why)
-          : answered(isOlder ? { changes: 1 } : { changes: 1, letGo: null });
+          : answered({ changes: 1 });
       },
     },
   });
@@ -195,20 +206,58 @@ test("a daemon of an older build, which refuses a field it does not know, is tol
     async () => "elsewhere",
     async () => null,
   );
+  const again = async () => {
+    clock.advance(HERE_AGAIN_MS);
+    await settle();
+  };
   await settle();
-  clock.advance(HERE_AGAIN_MS);
-  await settle();
-  const refused = here(0);
-  expect(heard).toEqual([refused, { changes: 0, shown: true }]);
+  await again();
+  await again();
+  const { captures: _, ...keyboard } = here(0);
+  expect(heard).toEqual([here(0), keyboard, { changes: 0, shown: true }]);
 
-  isOlder = false;
+  builds = builds.slice(1);
   client.reaches(false);
   release();
   await settle();
   client.reaches(true);
-  clock.advance(HERE_AGAIN_MS);
-  await settle();
-  expect(heard.slice(2)).toEqual([here(0)]);
+  await again();
+  await again();
+  expect(heard.slice(3)).toEqual([here(0), keyboard]);
+  leave();
+});
+
+test("told how many times the screen recording setting changed, the page hears whether a change was of it, and from a daemon that does not count them every change may be", async () => {
+  const clock = manualClock(FAKE_START);
+  const of: string[] = [];
+  let answer: object = { changes: 1, captures: 1 };
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: { "overlay.here": () => answered(answer) },
+  });
+  let release = client.holds();
+  const leave = stayHere(
+    client.call,
+    clock,
+    fakeVisibility(),
+    (changed) => void of.push(changed),
+    async () => "elsewhere",
+    async () => null,
+  );
+  for (const next of [
+    { changes: 1, captures: 1 },
+    { changes: 2, captures: 1 },
+    { changes: 3, captures: 2 },
+    { changes: 4 },
+  ]) {
+    answer = next;
+    release();
+    release = client.holds();
+    await settle();
+  }
+  expect(of).toEqual(["captures", "others", "captures", "captures"]);
   leave();
 });
 

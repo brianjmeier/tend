@@ -138,7 +138,7 @@ describe("the overlay's page saying it is there", () => {
     await settle();
     seen.push(page.shown());
     says(1, false);
-    page.changed();
+    page.changed("others");
     await settle();
     seen.push(page.shown());
     says(2);
@@ -161,7 +161,7 @@ describe("the overlay's page saying it is there", () => {
     says(1);
     await settle();
     expect(answers).toEqual([]);
-    page.changed();
+    page.changed("others");
     await settle();
     expect(answers).toEqual([2]);
     says(1);
@@ -169,6 +169,45 @@ describe("the overlay's page saying it is there", () => {
     says(2);
     await settle();
     expect(answers).toEqual([2, 2]);
+  });
+});
+
+describe("the overlay's page told whether the screen recording setting changed", () => {
+  const reads = () => {
+    const { page } = made();
+    const heard = (changes: number, captures: number | null) =>
+      page.here(
+        { changes, shown: true, letGo: NOT_ASKED, tendy: NOT_TOLD, captures },
+        new AbortController().signal,
+      );
+    return { page, heard };
+  };
+
+  test("a page that says which change of it it read hears how many there were, and a change of another setting of the overlay leaves that count as it was", async () => {
+    const { page, heard } = reads();
+    const first = await heard(NONE_READ, NONE_READ);
+    const waits = heard(first.changes, first.captures!);
+    page.changed("others");
+    const other = await waits;
+    const waitsAgain = heard(other.changes, other.captures!);
+    page.changed("captures");
+    const own = await waitsAgain;
+    expect(
+      [first, other, own].map(({ changes, captures }) => [changes, captures]),
+    ).toEqual([
+      [1, 1],
+      [2, 1],
+      [3, 2],
+    ]);
+  });
+
+  test("a page of an older build, which says nothing of it, is told nothing of it", async () => {
+    const { page } = made();
+    const told = await page.here(
+      { changes: NONE_READ, shown: true, letGo: NOT_ASKED, tendy: NOT_TOLD },
+      new AbortController().signal,
+    );
+    expect(Object.hasOwn(told, "captures")).toBe(false);
   });
 });
 
@@ -228,7 +267,7 @@ describe("the overlay's page asked to let the keyboard go", () => {
         new AbortController().signal,
       );
       const asked = page.letGo();
-      page.changed();
+      page.changed("others");
       const told = await heard;
       clock.advance(PAGE_ANSWERS_WITHIN_MS);
       await asked;
@@ -242,7 +281,7 @@ describe("the overlay's page asked to let the keyboard go", () => {
     });
     expect(decodeWith(overlayChanges, now)).toEqual({
       kind: "decoded",
-      value: { changes: 2, letGo: 2, tendy: null },
+      value: { changes: 2, letGo: 2, tendy: null, captures: null },
     });
     expect(decodeWith(overlayChanges, old)).toMatchObject({ kind: "decoded" });
   });

@@ -27,9 +27,10 @@ export type Use = {
 
 export type Said = { readonly [key: string]: unknown };
 
+/** Each line the bar is sent says whether its windows are kept out of screen recordings and shares. One it is not told of shows in them. */
 export type Bar = {
-  show(rows: readonly Row[]): Promise<void>;
-  act(act: Act): Promise<void>;
+  show(rows: readonly Row[], outOfCaptures: boolean): Promise<void>;
+  act(act: Act, outOfCaptures: boolean): Promise<void>;
   /** Asks the Mac one thing, read afresh once the rows shown so far are drawn. Null when it did not answer in time, or at all. */
   ask(question: { readonly [key: string]: Json }): Promise<Said | null>;
   readonly ended: () => boolean;
@@ -53,6 +54,9 @@ export type Acting = {
 
 /** Once it is back where it came out from, it leaves. */
 export type Act = Acting | { readonly does: "leave"; readonly at: null };
+
+/** Tend's setting that keeps Home's Tendy, and the bar's windows with it, out of screen recordings and shares. Tend lists it only where macOS keeps such a window out. */
+export const OUT_OF_CAPTURES = "overlay.outOfCaptures";
 
 export const NEEDS_MAC =
   "Computer use needs the person's Mac running Tend for macOS.";
@@ -158,8 +162,8 @@ export const openBar = async (
       "Tend could not show the person that you are using their computer",
     );
   return {
-    show: (rows) => write({ rows }),
-    act: (act) => write({ act }),
+    show: (rows, outOfCaptures) => write({ rows, outOfCaptures }),
+    act: (act, outOfCaptures) => write({ act, outOfCaptures }),
     ask: (question) => {
       if (over) return Promise.resolve(null);
       asked += 1;

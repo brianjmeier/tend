@@ -45,6 +45,21 @@ test("words in the box or in a card's field, and a file or a quote beside the bo
   ]).toEqual(["writing", "writing", "writing"]);
 });
 
+test("words left in a search, as in the find bar, are no writing: the search is in use while it has the cursor, and lets go once it has not", () => {
+  const found = (on: string): Document => {
+    const page = focused(
+      `<input type="search" aria-label="Find in messages">${MESSAGE}`,
+      on,
+    );
+    page.querySelector<HTMLInputElement>("[type=search]")!.value = "lockfile";
+    return page;
+  };
+  expect([
+    inUseOn(found("[type=search]"), false, Infinity),
+    inUseOn(found("textarea"), false, Infinity),
+  ]).toEqual(["used", null]);
+});
+
 test("an empty field of a card with the keyboard, an open menu, dictation, and a press or a key just now are in use", () => {
   const other = `${MESSAGE}<input type="text"><input type="checkbox">`;
   expect([

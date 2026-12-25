@@ -14,21 +14,32 @@ import type { Timers } from "../kit/timers";
 import { outcomeOf } from "../outcome";
 import type { Visibility } from "../transcript/visibility";
 
+/** What the page tells the daemon of itself: all it knows, or as much as a daemon of an older build takes. One that refuses a field it does not know is told less the next time. */
+type Says = "all" | "keyboard" | "bare";
+
+const LESS: Readonly<Record<Says, Says>> = {
+  all: "keyboard",
+  keyboard: "bare",
+  bare: "all",
+};
+
 export const stayHere = (
   call: Call,
   clock: Timers,
   visibility: Pick<Visibility, "watch">,
-  changed: () => void,
+  /** A setting of the overlay changed: the screen recording setting among them, as far as the daemon says, or only others. */
+  changed: (of: "captures" | "others") => void,
   letsGo: () => Promise<ChatKeyboard>,
   draws: (drawn: Drawn) => Promise<OnScreen | null>,
 ): (() => void) => {
   let run = 0;
   let changes = NONE_READ;
+  let captures = NONE_READ;
   let again: unknown = null;
   let letGo = NOT_ASKED;
   let tendy = NOT_TOLD;
   let drawn: Drawn = "shown";
-  let saysAll = true;
+  let says: Says = "all";
   /** What the page was asked, done in the time a Tendy waits for it, or else what counts as not done. */
   const inTime = <T>(work: () => Promise<T>, late: T): Promise<T> =>
     within<T>(
@@ -41,12 +52,17 @@ export const stayHere = (
     const told = outcomeOf(
       await call(
         "overlay.here",
-        saysAll ? { changes, shown, letGo, tendy } : { changes, shown },
+        says === "all"
+          ? { changes, shown, letGo, tendy, captures }
+          : says === "keyboard"
+            ? { changes, shown, letGo, tendy }
+            : { changes, shown },
       ),
     );
     if (mine !== run) return;
     if (told.kind !== "answer") {
       changes = NONE_READ;
+      captures = NONE_READ;
       letGo = NOT_ASKED;
       tendy = NOT_TOLD;
       // A daemon that comes back knows nothing of what the page hid.
@@ -54,18 +70,19 @@ export const stayHere = (
         drawn = "shown";
         void draws("shown").catch(() => null);
       }
-      // The daemon of an older build refuses a field that it does not know.
-      saysAll = !(
-        saysAll &&
-        told.kind === "refused" &&
-        told.cause === "invalid"
-      );
+      says =
+        told.kind === "refused" && told.cause === "invalid"
+          ? LESS[says]
+          : "all";
       again = clock.setTimeout(() => void stay(mine, shown), HERE_AGAIN_MS);
       return;
     }
     if (told.answer.changes !== changes) {
       changes = told.answer.changes;
-      changed();
+      const counted = told.answer.captures ?? null;
+      const of = counted === captures ? "others" : "captures";
+      if (counted !== null) captures = counted;
+      changed(of);
     }
     const asked = told.answer.letGo ?? null;
     const drawing = told.answer.tendy ?? null;

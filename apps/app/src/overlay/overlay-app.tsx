@@ -91,6 +91,7 @@ import {
   latestReply,
   readUpTo,
   toldOf,
+  unbroken,
   UNKNOWN,
   type Replies,
   type Reply,
@@ -218,9 +219,9 @@ const useCompanion = (
         client.call,
         clock,
         visibility,
-        () => {
+        (of) => {
           void companion.reread();
-          void captures.read();
+          if (of === "captures") void captures.read();
         },
         letsGo,
         draws,
@@ -300,20 +301,20 @@ const useHomesTalk = (
       held.release();
     };
   }, [client, home, timers]);
-  const transcript = useSyncExternalStore(
+  const view = useSyncExternalStore(
     live === null ? nothingHeard : live.heard,
-    () => live?.view().transcript ?? null,
+    () => live?.view() ?? null,
   );
   return useMemo(() => {
-    if (transcript === null || transcript.kind !== "read") return READING_TALK;
-    const { rows } = transcript;
+    if (view === null || view.transcript.kind !== "read") return READING_TALK;
+    const rows = unbroken(view.transcript.rows, view.history.gaps);
     const latest = latestNews(rows, isAskedHere) ?? latestReply(rows);
     return {
       replies: { kind: "read", latest },
       isWhole: latest !== null && isWhole(rows, latest),
       since: askedHereSince(rows, isAskedHere),
     };
-  }, [transcript, isAskedHere]);
+  }, [view, isAskedHere]);
 };
 
 const useBubble = (replies: Replies, open: boolean) => {

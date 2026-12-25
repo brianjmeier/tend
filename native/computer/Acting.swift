@@ -47,6 +47,27 @@ private let TYPES_FOR = 0.9
 /// A point of all screens, as a panel that covers one of them has it. Outside that panel nothing of it shows.
 func inside(_ stage: CGRect, _ spot: CGPoint) -> CGPoint { CGPoint(x: spot.x - stage.minX, y: spot.y - stage.minY) }
 
+/// A window of the bar, over every app and space, kept out of screen recordings and shares while the person keeps Tend out of them.
+@MainActor
+func barPanel(_ frame: NSRect, _ view: NSView, keptOut: Bool) -> NSPanel {
+    let made = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    made.level = .statusBar
+    made.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    made.isOpaque = false
+    made.backgroundColor = .clear
+    made.hidesOnDeactivate = false
+    made.contentView = view
+    made.setFrame(frame, display: true)
+    keepOut([made], keptOut)
+    return made
+}
+
+/// Keeps these windows out of screen recordings and shares, or lets them show there.
+@MainActor
+func keepOut(_ windows: [NSWindow], _ out: Bool) {
+    for window in windows { window.sharingType = out ? .none : .readOnly }
+}
+
 /// The Tendy that has this Mac, as one screen shows it: it flies to what it acts on, jabs at it or types, and breathes in between.
 /// Each screen has one and all are told the same, so it flies from one screen into the next.
 @MainActor

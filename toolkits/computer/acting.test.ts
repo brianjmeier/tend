@@ -74,7 +74,7 @@ const pass = async (g: Garden, ms: number) => {
 
 const plays = async (isFront: boolean, answers: Answers = calmMac) => {
   const g = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const mac = playMac(

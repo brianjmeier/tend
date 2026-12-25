@@ -255,7 +255,7 @@ const templated = (data: Data): Data => ({
 /** The card computer use raises on the Mac when a Tendy of Moss, on a linked machine, needs Chrome. */
 const appCard = async (): Promise<Call> => {
   const g = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const mac = playMac(
