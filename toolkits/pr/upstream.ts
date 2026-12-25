@@ -11,22 +11,40 @@ import { AFTERS_LOOK_MS } from "./until";
 // A time that comes ends nothing by itself: the look after it does, and one look may be slow or fail. A promise that ran out before then would tell its tender the time will not come.
 export const LIFTED_WITHIN_MS = 2 * AFTERS_LOOK_MS;
 
+type Timed = Extract<Block, { readonly kind: "until" }>;
+
+const timesStanding = (record: PrRecord, now: number): readonly Timed[] => {
+  const book = record.blocked;
+  if (book === null) return [];
+  return book.blocks.flatMap(({ block, reasons }) =>
+    block.kind === "until" &&
+    reasons.some((reason) => reason.kind === "hand") &&
+    book.unmet.some((one) => sameBlock(one, block)) &&
+    now < block.at + LIFTED_WITHIN_MS
+      ? [block]
+      : [],
+  );
+};
+
 export const upstreamPromised = (
   ref: PrRef,
   record: PrRecord,
   now: number,
 ): { readonly words: string; readonly within: number } | null => {
   const excused = excusedNow(record, now);
-  return excused === null
+  const times = timesStanding(record, now);
+  const by = [
+    ...times,
+    ...(excused?.by ?? []).filter((block) => block.kind !== "until"),
+  ];
+  return by.length === 0
     ? null
     : {
-        words: `${firstWords(excused.by)} before ${named(ref)}`,
+        words: `${firstWords(by)} before ${named(ref)}`,
         within:
           Math.max(
-            excused.until,
-            ...excused.by.map((block) =>
-              block.kind === "until" ? block.at + LIFTED_WITHIN_MS : 0,
-            ),
+            excused?.until ?? 0,
+            ...times.map((block) => block.at + LIFTED_WITHIN_MS),
           ) - now,
       };
 };
