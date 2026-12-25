@@ -25,6 +25,7 @@ import {
   planted,
   pulls,
   signedIn,
+  spentAnswer,
   status,
   why,
 } from "./fixtures";
@@ -224,6 +225,85 @@ describe("the budget", () => {
       restingWords("2026-01-05T09:51:43.000Z", SPENT),
     ]);
     expect(itemsOf(await pulls(tend))).toEqual([]);
+  });
+
+  test("GitHub's own answer to a spent allowance rests until the reset in its headers, and a write it met is no final no", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    const received = 1_798_178_007_000;
+    g.clock.advance(received - 5 * MINUTE - g.clock.now());
+    answer(g.world.http, spentAnswer(received));
+    const sent = await github.graphqlWrite(
+      "mutation { done }",
+      {},
+      {
+        kind: "safe",
+      },
+    );
+
+    expect(wordsOf(sent)).toBe(
+      restingWords(new Date(received).toISOString(), SPENT),
+    );
+    expect(sent.kind === "fault" && isAnsweredNo(sent.fault)).toBe(false);
+  });
+
+  test.each([
+    ["an error of a type nobody has named yet", 200, "QUOTA_GONE"],
+    ["an error with no type", 200, undefined],
+    ["another refusing status", 400, "QUOTA_GONE"],
+  ])(
+    "%s, with none left and nothing answered, is the allowance too",
+    async (_what, code, type) => {
+      const g = planted("t0ken");
+      const github = client(g.wear("lander"));
+      answer(
+        g.world.http,
+        status(
+          code,
+          windowHeaders(0, "2026-01-05T09:51:43Z"),
+          JSON.stringify({
+            errors: [{ message: "No more", ...(type ? { type } : {}) }],
+          }),
+        ),
+      );
+      expect(wordsOf(await github.graphql(QUESTION, {}))).toBe(
+        restingWords("2026-01-05T09:51:43.000Z", SPENT),
+      );
+    },
+  );
+
+  test("the last call of a window is answered: what it was refused for stands, and the rest begins after it", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    answer(
+      g.world.http,
+      status(
+        200,
+        windowHeaders(0, "2026-01-05T09:51:43Z"),
+        JSON.stringify({
+          data: { done: null },
+          errors: [{ type: "UNPROCESSABLE", message: "It is a draft" }],
+        }),
+      ),
+    );
+    const last = await github.graphql(QUESTION, {});
+    expect([
+      wordsOf(last),
+      wordsOf(await github.graphql(QUESTION, {})),
+    ]).toEqual([
+      "GitHub refused the query: It is a draft",
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+    ]);
+  });
+
+  test("a spent allowance is no final no under either name GitHub gives it", () => {
+    const named = ["RATE_LIMITED", "RATE_LIMIT"].map((type): Fault => ({
+      kind: "graphql",
+      type,
+      path: [],
+      why: "API rate limit already exceeded",
+    }));
+    expect(named.map(isAnsweredNo)).toEqual([false, false]);
   });
 
   test("a RATE_LIMITED error that names no reset rests until the one the answers before it named, when they said it was nearly spent", async () => {

@@ -12,6 +12,7 @@ import {
 import type { Garden } from "tend/testing";
 
 import {
+  spentAnswer,
   answer,
   detailOf,
   head,
@@ -1051,6 +1052,27 @@ describe("every waiting record is read on every look, each wait write is done on
       methodsFrom(g, from).length,
       letters.some((one) => one.includes("can merge now")),
     ]).toEqual([["failed"], 2, false]);
+  });
+
+  test("a spent allowance gives up no write: auto-merge refused for it is owed still, and sent again once the allowance is back", async () => {
+    const { g, tender, from } = await waitingOn(4, []);
+    stands(g, 4, "merged", 2);
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    mutates(g, 1);
+    answer(g.world.http, spentAnswer(g.clock.now() + 6 * 60_000));
+    comments(g, 1);
+    await look(g);
+    const first = methodsFrom(g, from).length;
+    shows(g);
+    shows(g);
+    mutates(g, 1);
+    await look(g);
+    expect([
+      first,
+      methodsFrom(g, from).length,
+      lettersTo(g, idOf(tender)).some((one) => one.includes("can merge now")),
+    ]).toEqual([1, 2, false]);
   });
 
   test("R1: an untyped GraphQL error on a wait's draft is a fault: the draft is owed again on the next look", async () => {

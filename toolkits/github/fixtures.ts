@@ -462,6 +462,28 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   ...changes,
 });
 
+/** GitHub's own answer once the GraphQL allowance is gone, as it was received: a 200, with the reset only in its headers. */
+export const spentAnswer = (resetAt: number): Answered =>
+  status(
+    200,
+    [
+      ["x-ratelimit-limit", "5000"],
+      ["x-ratelimit-remaining", "0"],
+      ["x-ratelimit-used", "5000"],
+      ["x-ratelimit-resource", "graphql"],
+      ["x-ratelimit-reset", String(Math.ceil(resetAt / 1_000))],
+    ],
+    JSON.stringify({
+      errors: [
+        {
+          type: "RATE_LIMIT",
+          code: "graphql_rate_limit",
+          message: "API rate limit already exceeded for user ID 1.",
+        },
+      ],
+    }),
+  );
+
 /** What GitHub charges a read of one pull request in full, as measured. */
 export const FULL_READ_POINTS = 3;
 
@@ -480,16 +502,7 @@ export const livingGitHub = (
       window.remaining = 5_000;
       window.resetAt += 3_600_000;
     }
-    if (window.remaining < cost)
-      return status(
-        200,
-        [
-          ["x-ratelimit-remaining", "0"],
-          ["x-ratelimit-reset", String(Math.ceil(window.resetAt / 1_000))],
-          ["x-ratelimit-resource", "graphql"],
-        ],
-        JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
-      );
+    if (window.remaining < cost) return spentAnswer(window.resetAt);
     meter.points += cost;
     window.remaining -= cost;
     return ok({

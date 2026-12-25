@@ -168,8 +168,11 @@ export const lookRefusing = (
   return rest === null ? "unreachable" : { kind: "resting", until: rest.until };
 };
 
+// GitHub's documents say the first, and its answers the second.
+const SPENT_TYPES: readonly string[] = ["RATE_LIMITED", "RATE_LIMIT"];
+
 export const PASSING_ERROR_TYPES: readonly string[] = [
-  "RATE_LIMITED",
+  ...SPENT_TYPES,
   "TIMEOUT",
   "SERVICE_UNAVAILABLE",
   "INTERNAL",
@@ -243,7 +246,11 @@ const refusedBy = (
   const exhausted = seen.window?.remaining === 0;
   const refused =
     answer.status === 429 ||
-    (answer.status === 403 && (retryAfter !== null || exhausted));
+    (answer.status === 403 && retryAfter !== null) ||
+    (exhausted &&
+      answer.status >= 400 &&
+      answer.status < 500 &&
+      answer.status !== 401);
   if (!refused) return null;
   if (retryAfter !== null)
     return allowances.slowed(now + retryAfter * 1_000, now);
@@ -481,7 +488,11 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     if (read.kind === "refused")
       return faulted({ kind: "decode", why: read.why });
     const { data, errors } = read.value;
-    if (errors.some((error) => error.type === "RATE_LIMITED"))
+    // With none left and nothing answered it is the allowance, whatever GitHub calls it.
+    const spent =
+      errors.some(({ type }) => SPENT_TYPES.includes(type ?? "")) ||
+      (data === null && errors.length > 0 && seen.window?.remaining === 0);
+    if (spent)
       return rested(login.allowances.spent(seen.of, seen.window, now()));
     const limit = decodedOr(spentShape, data, { rateLimit: null }).rateLimit;
     shared.spent += limit?.cost ?? 1;
