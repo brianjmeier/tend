@@ -201,16 +201,21 @@ describe("a text the driver types by keys, as in a browser", () => {
       const { field, begun } = one as { readonly [key: string]: Json };
       return field === undefined ? [] : [begun === true];
     });
-  /** The page moves its cursor once this many letters went in. */
-  const moving = async (after: number, to: Json, words = "Lisbon") => {
-    const { mac, tend } = await ready((asked) => {
+  /** The page moves its cursor once this many letters went in. Its field shows those it got, or cannot be read. */
+  const moving = async (
+    after: number,
+    to: Json,
+    words = "Lisbon",
+    shows: (sent: string) => string | null = (sent) => sent,
+  ) => {
+    const { g, mac, tend } = await ready((asked) => {
       if (asked.tool === "type_text" && sentTo(mac).length === after)
         mac.now({ cursor: to });
       return byKeys(asked);
     });
-    const said = wordsOf(
-      await tend.call("computer.type", { ...field, text: words }),
-    )!;
+    mac.fieldHolds(() => shows(sentTo(mac).join("")));
+    const calling = tend.call("computer.type", { ...field, text: words });
+    const said = wordsOf((await timed(g, calling, 10_000)).answer)!;
     return { mac, said };
   };
 
@@ -249,12 +254,56 @@ describe("a text the driver types by keys, as in a browser", () => {
       "483920",
     );
     expect(sentTo(mac)).toEqual(["4"]);
-    expect(said).toContain("The first 1 of 6 characters were sent.");
+    expect(said).toContain("the field took the first 1 of 6 characters");
+    expect(said).toContain('Still missing is "83920"');
     expect(said).toContain('The cursor is now in "Digit 2" (AXTextField)');
     // The person or another Tendy can have moved it as well.
     expect(said).not.toContain("page moved");
     expect(said).toContain("type it there by its row");
   });
+
+  test("a letter that went astray as the cursor moved is not counted", async () => {
+    const digits = {
+      is: "moved",
+      role: "AXTextField",
+      name: "Digit 2",
+      isPassword: false,
+    } as const;
+    const { mac, said } = await moving(3, digits, "483920", (sent) =>
+      sent.slice(0, 2),
+    );
+    expect(sentTo(mac)).toEqual(["4", "8", "3"]);
+    expect(said).toContain("the field took the first 2 of 6 characters");
+    expect(said).toContain('Still missing is "3920"');
+    expect(said).toContain('The cursor is now in "Digit 2" (AXTextField)');
+    expect(said).not.toContain("first 3");
+  });
+
+  test.each([
+    ["cannot be read", () => null],
+    ["writes it another way", (sent: string) => sent.replaceAll("8", "·")],
+  ] as const)(
+    "how much came is not known when the field %s, and what was sent is not taken for it",
+    async (_what, shows) => {
+      const { said } = await moving(
+        3,
+        {
+          is: "moved",
+          role: "AXTextField",
+          name: "Digit 2",
+          isPassword: false,
+        },
+        "483920",
+        shows,
+      );
+      expect(said).toContain(
+        "It is not known how many of the 6 characters the field took",
+      );
+      expect(said).toContain("no more than the first 3");
+      expect(said).toContain('The cursor is now in "Digit 2" (AXTextField)');
+      expect(said).not.toContain("were sent");
+    },
+  );
 
   test("ends where the page takes its cursor out of every field", async () => {
     const { mac, said } = await moving(2, {
@@ -276,7 +325,7 @@ describe("a text the driver types by keys, as in a browser", () => {
       isPassword: true,
     });
     expect(sentTo(mac)).toEqual(["L", "i", "s"]);
-    expect(said).toContain("The first 3 of 6 characters were sent.");
+    expect(said).toContain("the field took the first 3 of 6 characters");
     expect(said).toContain("The cursor is now in a password field");
     expect(said).toContain("left to the person");
     expect(said).not.toContain("by its row");
@@ -417,20 +466,20 @@ describe("a piece that a field took in part which cannot be read", () => {
   });
 
   test("counts for at least the letters the driver saw, and says how many more there may be", async () => {
-    for (const [nth, arrived, sent, more] of [
-      [3, 5, 22, 11],
-      [3, 0, 17, 16],
-      [2, 5, 6, 11],
+    for (const [nth, arrived, sent, most] of [
+      [3, 5, 22, 33],
+      [3, 0, 17, 33],
+      [2, 5, 6, 17],
     ] as const)
       expect(wordsOf(await typed(nth, arrived))).toContain(
-        `The first ${sent} of 160 characters were sent, and up to ${more} more may have been. `,
+        `It is not known how many of the 160 characters the field took. Tend sent the first ${sent} for certain and no more than the first ${most}. `,
       );
   });
 
   test("may have arrived whole, when the driver gives no number that makes sense", async () => {
     for (const arrived of [-1, 17, 2.5, "5", null])
       expect(wordsOf(await typed(3, arrived))).toContain(
-        "The first 17 of 160 characters were sent, and up to 16 more may have been. ",
+        "Tend sent the first 17 for certain and no more than the first 33. ",
       );
   });
 
