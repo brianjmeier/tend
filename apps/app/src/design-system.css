@@ -804,6 +804,24 @@
   --color-line-strong: #5a7266;
 }
 
+:root[data-appearance="dark"]:has(.floating[aria-modal="true"])
+  .floating[data-side] {
+  --color-surface-strong: #33493e;
+  --color-muted: #d3dfd7;
+  --color-faint: #cbd8cf;
+  --color-turn: #3d564a;
+  --color-hover: #3d564a;
+  --color-selected: #33604a;
+  --color-accent-wash: #33604a;
+  --color-control: #425b4f;
+  --color-control-hover: #4b6559;
+  --color-line: #4a6256;
+  --color-line-strong: #678073;
+  --color-green: #b4d8b9;
+  --color-amber: #e3cd9d;
+  --color-red: #f2c2bf;
+}
+
 @utility rows-inset {
   --row-inset: calc(var(--spacing) * 4);
 }

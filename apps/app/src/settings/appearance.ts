@@ -6,6 +6,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { appearanceHere, type Data } from "../../../../packages/view/src/index";
 import { noticeOf, outcomeOf } from "../outcome";
+import type { Place } from "../shell/tabs";
 
 export type { Appearance };
 
@@ -28,6 +29,28 @@ export type AppearanceEdge = AppearanceKept & {
   readonly remembered: () => string | null;
   readonly turn: (change: () => void) => void;
 };
+
+/** Keeps the look on this device for the next start. Storage that is full or refused costs only that, never the start itself. */
+export const lookKeptIn = (
+  place: Place,
+  said: (error: unknown) => void,
+): Pick<AppearanceEdge, "remember" | "remembered"> => ({
+  remember: (appearance) => {
+    try {
+      place.write(appearance);
+    } catch (error) {
+      said(error);
+    }
+  },
+  remembered: () => {
+    try {
+      return place.read();
+    } catch (error) {
+      said(error);
+      return null;
+    }
+  },
+});
 
 export type Appearances = {
   readonly chosen: () => Appearance;

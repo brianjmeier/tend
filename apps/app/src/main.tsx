@@ -65,6 +65,7 @@ import {
   hearing,
   keptAppearance,
   LAST_LOOK,
+  lookKeptIn,
 } from "./settings/appearance";
 import { faceTurnOn } from "./settings/face-turn";
 import {
@@ -134,6 +135,10 @@ const keptAt = (key: string): Place => ({
 });
 
 const stashes: Stashes = keptAt;
+
+const lastLook = lookKeptIn(keptAt(LAST_LOOK), (error) =>
+  console.error("Could not keep the look on this device", error),
+);
 
 const storedFor = new WeakMap<Client, Stored>();
 
@@ -260,9 +265,9 @@ const paintedWhile = (signal: AbortSignal) => ({
     if (!signal.aborted) paintedOn.paint(face);
   },
   remember: (appearance: Appearance) => {
-    if (!signal.aborted) keptAt(LAST_LOOK).write(appearance);
+    if (!signal.aborted) lastLook.remember(appearance);
   },
-  remembered: keptAt(LAST_LOOK).read,
+  remembered: lastLook.remembered,
   turn: (change: () => void) => {
     if (!signal.aborted) faceTurn(change);
   },

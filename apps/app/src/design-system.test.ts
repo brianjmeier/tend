@@ -21,6 +21,9 @@ const DARK = ':root[data-appearance="dark"]';
 
 const FLOATING = `${DARK} :is(.floating, .floating-quiet)`;
 
+const OVER_A_DIALOG = `${DARK}:has(.floating[aria-modal="true"])
+  .floating[data-side]`;
+
 const SOURCES = fileURLToPath(new URL("./", import.meta.url));
 
 const blockOf = (selector: string): string => {
@@ -74,6 +77,51 @@ const scrimAlphaIn = (selector: string, name: string): number => {
     throw new Error(`${selector} declares no --color-${name}`);
   return Number(alpha) / 100;
 };
+
+const closedAt = (source: string, open: number): number => {
+  let depth = 0;
+  for (let at = open; at < source.length; at += 1) {
+    if (source[at] === "{") depth += 1;
+    if (source[at] === "}") depth -= 1;
+    if (depth === 0) return at + 1;
+  }
+  return source.length;
+};
+
+/** The classes of each element's className as one look, wherever in it they are written, and of each string kept outside one. */
+const looksIn = (source: string): readonly ReadonlySet<string>[] => {
+  const spans = [...source.matchAll(/className=\{/g)].map((match) => {
+    const open = match.index + match[0].length - 1;
+    return [match.index, closedAt(source, open)] as const;
+  });
+  const alone = [...source.matchAll(/"[^"\n]*"|`[^`]*`/g)].filter(
+    ({ index }) => !spans.some(([from, to]) => index > from && index < to),
+  );
+  return [
+    ...spans.map(([from, to]) => source.slice(from, to)),
+    ...alone.map(([text]) => text),
+  ].map((text) => new Set(text.split(/[\s"'`{}(),$]+/)));
+};
+
+const FILL = /^(?:\S+:)?bg-/;
+
+const GROUND = /^(?:\S+:)?bg-(?:card|surface|paper)$/;
+
+const PLACED = /^(?:fixed|--z-(?:menu|dialog|drag))$/;
+
+const ownFillsIn = (source: string): readonly string[] =>
+  looksIn(source).flatMap((look) => {
+    const classes = [...look];
+    const has = (pattern: RegExp) => classes.some((one) => pattern.test(one));
+    if (look.has("floating")) return has(FILL) ? ["a fill of its own"] : [];
+    if (look.has("floating-quiet")) return [];
+    if (has(/^(?:\S+:)?shadow-pop$/)) return ["the pop shadow alone"];
+    if (has(PLACED) && has(GROUND)) return ["placed over the page"];
+    return look.has("shadow-card") &&
+      has(/^(?:bg-paper|absolute|pointer-events-auto)$/)
+      ? ["the card shadow over the page"]
+      : [];
+  });
 
 const PALETTES = [
   "role-1",
@@ -393,35 +441,63 @@ describe("the design system sheet", () => {
     ).toEqual([]);
   });
 
-  test("words read on whatever floats in the dark, on its rows, on its selected row and on its presses", () => {
-    const readsOn = (grounds: readonly string[], words: readonly string[]) =>
-      grounds.flatMap((ground) =>
-        words
-          .filter((word) => contrastRatio(word, ground) < 4.5)
-          .map((word) => `${word} on ${ground}`),
+  test("words read on whatever floats in the dark, and on a popup over an open dialog, on their rows, their selected row and their presses", () => {
+    const tokens = (selectors: readonly string[]) => (name: string) => {
+      const declares = selectors.find((selector) =>
+        blockOf(selector).includes(`--color-${name}: #`),
       );
-    const words = ["ink", "muted", "accent-text"].map((name) =>
-      hexIn(DARK, name),
-    );
-    const faint = hexIn(FLOATING, "faint");
-    const step = hexIn(DARK, "surface-strong");
-    expect([
-      ...readsOn(
-        [
-          step,
-          ...["hover", "selected", "control"].map((name) =>
-            hexIn(FLOATING, name),
+      return hexIn(declares ?? DARK, name);
+    };
+    const short = [[FLOATING], [OVER_A_DIALOG, FLOATING]].flatMap(
+      (selectors) => {
+        const drawn = tokens(selectors);
+        return [
+          ["surface-strong", "hover", "selected", "control"].flatMap((ground) =>
+            ["ink", "muted", "faint", "accent-text"].map(
+              (word) => [ground, word] as const,
+            ),
           ),
-        ],
-        [...words, faint],
-      ),
-      ...readsOn(
-        [step, hexIn(FLOATING, "hover")],
-        ["green", "amber", "red", "waits-text"].map((name) =>
-          hexIn(DARK, name),
-        ),
-      ),
-    ]).toEqual([]);
+          ["surface-strong", "hover"].flatMap((ground) =>
+            ["green", "amber", "red", "waits-text"].map(
+              (word) => [ground, word] as const,
+            ),
+          ),
+        ]
+          .flat()
+          .filter(
+            ([ground, word]) => contrastRatio(drawn(word), drawn(ground)) < 4.5,
+          )
+          .map(([ground, word]) => `${selectors[0]}: ${word} on ${ground}`);
+      },
+    );
+    expect(short).toEqual([]);
+  });
+
+  test("a popup over an open dialog is one step lighter than the dialog in the dark, and no lighter once the dialog has gone", () => {
+    const drawn = (appearance: "light" | "dark", dialog: string) => {
+      const bed = groundBedOf(
+        `${dialog}<div id="popup" class="floating" data-side="bottom"></div>`,
+        appearance,
+      );
+      return bed.ground(bed.root.querySelector("#popup")!);
+    };
+    const open = '<div class="floating" role="dialog" aria-modal="true"></div>';
+    const channels = (hex: string) =>
+      [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+    const step = hexIn(DARK, "surface-strong");
+    const over = hexIn(OVER_A_DIALOG, "surface-strong");
+    const rise = lightness(over) - lightness(step);
+    expect({
+      over: drawn("dark", open),
+      alone: drawn("dark", ""),
+      light: drawn("light", open),
+      isAStep: rise >= 5 && rise <= 7,
+    }).toEqual({
+      over: channels(over),
+      alone: channels(step),
+      light: channels("#ffffff"),
+      isAStep: true,
+    });
   });
 
   test("whatever floats is drawn on its own step in the dark, with its rows one step up, and as it always was in the light, on the page and on the chrome", () => {
@@ -468,58 +544,47 @@ describe("the design system sheet", () => {
     });
   });
 
-  test("nothing that floats picks its own fill: the pop shadow stands alone only on what you work in or what draws its own ground", async () => {
-    const drawn = await Promise.all(
+  test("a look that floats and picks its own fill is found however its classes are written", () => {
+    expect(
+      [
+        '<div className="floating bg-card p-1" />',
+        '<div className={cx("floating p-1", "bg-card")} />',
+        "<div className={`floating ${wide} bg-surface`} />",
+        'const PANEL = "rounded-menu bg-card shadow-pop";',
+        "<div className={`rounded-menu bg-card shadow-pop ${wide}`} />",
+        '<div role="menu" className="fixed z-30 bg-card p-1" />',
+        '<div className="z-[var(--z-menu)] bg-surface p-1" />',
+        '<div className="fixed bottom-0 bg-surface shadow-card" />',
+        '<div className="absolute bg-surface shadow-card" />',
+        '<div className="pointer-events-auto bg-paper shadow-card" />',
+        '<div className="floating p-1" />',
+        '<div className={cx(POPUP, "w-max")} />',
+        '<div className="fixed bottom-0 floating-quiet bg-surface" />',
+        '<div className="rounded-card bg-card shadow-card" />',
+      ].map((source) => ownFillsIn(source).length > 0),
+    ).toEqual([...Array(10).fill(true), ...Array(4).fill(false)]);
+  });
+
+  test("nothing in the app floats on a fill of its own, but what you work in, what fills the screen and what draws its own ground", async () => {
+    const found = await Promise.all(
       [...new Bun.Glob("**/*.tsx").scanSync(SOURCES)]
         .filter((path) => !path.endsWith(".test.tsx"))
-        .map(async (path) => ({
-          path,
-          classes: [
-            ...(await Bun.file(`${SOURCES}${path}`).text()).matchAll(
-              /"([^"\n]*)"/g,
-            ),
-          ].map((match) => match[1]!.split(" ")),
-        })),
-    );
-    const having = (kept: (classes: readonly string[]) => boolean) =>
-      drawn
-        .flatMap(({ path, classes }) => classes.filter(kept).map(() => path))
-        .sort();
-    expect({
-      ownShadow: [
-        ...new Set(
-          having((classes) =>
-            classes.some((one) => one.split(":").at(-1) === "shadow-pop"),
+        .map(async (path) =>
+          ownFillsIn(await Bun.file(`${SOURCES}${path}`).text()).map(
+            (why) => `${path}: ${why}`,
           ),
         ),
-      ],
-      ownFill: having(
-        (classes) =>
-          classes.includes("floating") &&
-          classes.some((one) => /^(\S+:)?bg-/.test(one)),
-      ),
-      quietOnItsOwn: having(
-        (classes) =>
-          classes.includes("shadow-card") &&
-          !classes.includes("floating-quiet") &&
-          ["bg-paper", "absolute", "pointer-events-auto"].some((one) =>
-            classes.includes(one),
-          ),
-      ),
-      floats: having((classes) => classes.includes("floating")).length > 20,
-    }).toEqual({
-      ownShadow: [
-        "descriptions/parts/sidebar/sidebar.tsx",
-        "descriptions/parts/tendy/tendy.tsx",
-        "descriptions/parts/toast/toast.tsx",
-        "overlay/overlay-app.tsx",
-        "phone/pairing-screen.tsx",
-        "terminal/panel.tsx",
-      ],
-      ownFill: [],
-      quietOnItsOwn: [],
-      floats: true,
-    });
+    );
+    expect(found.flat().sort()).toEqual([
+      "descriptions/parts/plots/questions.tsx: placed over the page",
+      "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
+      "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
+      "descriptions/parts/tendy/tendy.tsx: the pop shadow alone",
+      "descriptions/parts/toast/toast.tsx: the pop shadow alone",
+      "overlay/overlay-app.tsx: the pop shadow alone",
+      "phone/pairing-screen.tsx: the pop shadow alone",
+      "terminal/panel.tsx: the pop shadow alone",
+    ]);
   });
 
   test("a keyboard chip on the dark chrome draws its own words' colour on a wash of them", () => {
