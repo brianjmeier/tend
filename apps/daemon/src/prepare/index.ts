@@ -183,16 +183,36 @@ const codeWords = (
   };
 };
 
+const WORK_PREFIX = "tend-prepare-";
+
+export const DEAD_WORK_MS = 15 * 60_000;
+
+const sweptDeadWork = async (world: Place, scratch: string): Promise<void> => {
+  const before = world.clock.now() - DEAD_WORK_MS;
+  const found = await world.files.list(scratch).catch(() => []);
+  for (const path of found) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const began = Number(name.slice(WORK_PREFIX.length).split("-")[0]);
+    if (
+      name.startsWith(WORK_PREFIX) &&
+      Number.isSafeInteger(began) &&
+      began < before
+    )
+      await world.files.remove(path).catch(() => undefined);
+  }
+};
+
 export const prepare = async (
   world: Place,
   preparing: Preparing,
 ): Promise<Prepared> => {
+  await sweptDeadWork(world, preparing.scratch);
   if ((await world.files.kind(preparing.state)).kind !== "folder")
     return {
       kind: "opens",
       said: `No kept state in ${preparing.state}; nothing to open.`,
     };
-  const work = `${preparing.scratch}/tend-prepare-${world.ids.mint()}`;
+  const work = `${preparing.scratch}/${WORK_PREFIX}${world.clock.now()}-${world.ids.mint()}`;
   const copy = `${work}/state`;
   try {
     const copied = await copiedState(world, preparing.state, copy);

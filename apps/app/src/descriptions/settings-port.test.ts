@@ -81,6 +81,7 @@ const SNAPSHOT: UpdateSnapshot = {
   staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false },
   waiting: null,
   kept: null,
+  refreshedFrom: null,
   build: "",
   running: "released",
   offered: null,
@@ -92,10 +93,6 @@ const updatesWorld = () => {
   const done: string[] = [];
   const port: UpdatesPort = {
     state: async () => SNAPSHOT,
-    prepare: async (_, step) => {
-      done.push(step);
-      return SNAPSHOT;
-    },
     cancel: async () => {
       done.push("cancel");
       return SNAPSHOT;
@@ -218,8 +215,6 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
   const gate = refusing();
   const port = askingUpdates(world.port, gate.asks);
   const answers = [
-    await port.prepare("offer", "download"),
-    await port.prepare("offer", "stage"),
     await port.cancel(),
     await port.install("staged-86"),
     await port.switchNow(),
@@ -229,14 +224,6 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
   ];
   expect([gate.said, world.done, answers]).toEqual([
     [
-      {
-        title: "Download the Tend update?",
-        why: "Your current version stays open until you refresh",
-      },
-      {
-        title: "Install the Tend update?",
-        why: "Your current version stays open until you refresh",
-      },
       {
         title: "Cancel the pending update?",
         why: "Tend keeps running the current version",
@@ -250,8 +237,8 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
         why: "Tend restarts for every garden on this machine",
       },
       {
-        title: "Retry the update of Tend?",
-        why: "Tend restarts for every garden on this machine",
+        title: "Check for a newer Tend?",
+        why: "Tend downloads and prepares a newer build, and, if your folder needs the new SDK, can start an agent that edits it; nothing restarts until someone presses Refresh",
       },
       {
         title: "Offer candidates on this computer too?",

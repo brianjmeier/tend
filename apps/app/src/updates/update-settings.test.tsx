@@ -18,6 +18,7 @@ import {
   UpdateSlot,
 } from "./update-settings";
 import type { Builds, Offers, UpdateSnapshot, UpdatesPort } from "./updates";
+import type { Refreshing } from "./refreshing";
 import { TimersContext } from "../kit/timers";
 import { pressClass } from "../kit/primitives";
 import {
@@ -54,6 +55,7 @@ const idle: UpdateSnapshot = {
   staged: null,
   waiting: null,
   kept: null,
+  refreshedFrom: null,
   build: "",
   running: "released",
   offered: null,
@@ -87,10 +89,6 @@ const fixture = (initial: UpdateSnapshot) => {
         calls.push("dispose");
         listeners.delete(callback);
       };
-    },
-    prepare: async (token: string, step: "download" | "stage") => {
-      calls.push(`${step}:${token}`);
-      return current;
     },
     cancel: async () => {
       calls.push("cancel");
@@ -513,6 +511,7 @@ test("a late subscription is released after unmount", async () => {
 
 const STAYS = async (): Promise<void> => {};
 
+const NOT_REFRESHING: Refreshing = { kind: "none" };
 const OLDER_WORDS =
   "This app runs Tend 0.1.1; the daemon it reached runs 0.1.2. Restart this app to open the build that is installed.";
 
@@ -544,7 +543,13 @@ test("a window and a daemon of two builds show the banner and no garden, after t
     { kind: "same", build: "0.1.2+bbbbbbbbbbbb" },
   ]);
   const view = render(
-    <BuildsGate port={gated(daemon.builds)} clock={clock} again={0}>
+    <BuildsGate
+      port={gated(daemon.builds)}
+      clock={clock}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -565,11 +570,68 @@ test("a window and a daemon of two builds show the banner and no garden, after t
   expect(daemon.asked.length).toBe(4);
 });
 
+test("after a Refresh the starting screen owns the moment: reaching the old daemon shows no builds-differ banner, the new one opens the garden, and past the limit the banner is the real error", async () => {
+  const clock = manualClock(0);
+  const old: Builds = {
+    kind: "differ",
+    window: "0.1.2+bbbbbbbbbbbb",
+    daemon: "0.1.1+aaaaaaaaaaaa",
+  };
+  const starting: Refreshing = {
+    kind: "starting",
+    from: "Tend 0.1.1",
+    to: "Tend 0.1.2",
+  };
+  const gate = (refreshing: Refreshing, builds: () => Promise<Builds>) => (
+    <BuildsGate
+      port={gated(builds)}
+      clock={clock}
+      again={0}
+      refreshing={refreshing}
+      reached
+    >
+      <p>the garden</p>
+    </BuildsGate>
+  );
+  const daemon = answering([
+    old,
+    old,
+    old,
+    { kind: "same", build: old.window },
+  ]);
+  const view = render(gate(starting, daemon.builds));
+  await waitFor(() => expect(daemon.asked.length).toBe(1));
+  for (const _ of [1, 2]) await act(async () => clock.advance(BUILDS_EVERY_MS));
+  await waitFor(() => expect(daemon.asked.length).toBe(3));
+  expect(view.getByText("Starting the new Tend…")).toBeTruthy();
+  expect([view.queryByRole("alert"), view.queryByText("the garden")]).toEqual([
+    null,
+    null,
+  ]);
+  await act(async () => clock.advance(BUILDS_EVERY_MS));
+  await view.findByText("the garden");
+  expect(view.queryByText("Starting the new Tend…")).toBeNull();
+  cleanup();
+  const stuck = answering([old, old, old]);
+  const late = render(gate({ ...starting, kind: "late" }, stuck.builds));
+  await waitFor(() => expect(stuck.asked.length).toBe(1));
+  for (const _ of [1, 2]) await act(async () => clock.advance(BUILDS_EVERY_MS));
+  await waitFor(() => expect(stuck.asked.length).toBe(3));
+  expect(await late.findByRole("alert")).toBeTruthy();
+  expect(late.queryByText("Starting the new Tend…")).toBeNull();
+});
+
 test("a window and a daemon of the same build show the garden and ask once", async () => {
   const clock = manualClock(0);
   const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }]);
   const view = render(
-    <BuildsGate port={gated(daemon.builds)} clock={clock} again={0}>
+    <BuildsGate
+      port={gated(daemon.builds)}
+      clock={clock}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -590,6 +652,8 @@ test("a build check the shell refuses keeps the garden and asks again", async ()
       })}
       clock={clock}
       again={0}
+      refreshing={NOT_REFRESHING}
+      reached
     >
       <p>the garden</p>
     </BuildsGate>,
@@ -613,7 +677,13 @@ test("a window that matched its daemon asks again when told to, and shows the ba
     },
   ]);
   const gate = (again: number) => (
-    <BuildsGate port={gated(daemon.builds)} clock={clock} again={again}>
+    <BuildsGate
+      port={gated(daemon.builds)}
+      clock={clock}
+      again={again}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>
   );
@@ -637,7 +707,13 @@ const shownDiffering = async (
   const clock = manualClock(0);
   const builds = answering([{ kind: "differ", window, daemon }]);
   const view = render(
-    <BuildsGate port={gated(builds.builds, restart)} clock={clock} again={0}>
+    <BuildsGate
+      port={gated(builds.builds, restart)}
+      clock={clock}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -767,51 +843,39 @@ test("when personal code blocks a new build, only Ask Home can start a conversat
   expect(sends()).toEqual([]);
 });
 
-test("the sidebar keeps the chosen update through Download, Install and Refresh, and can fold away", async () => {
+test("the sidebar follows an update Tend downloads and prepares by itself, whose one press is Refresh, and can fold away", async () => {
   const world = fixture({
     ...idle,
-    phase: "available",
-    version: "0.0.2",
-    token: "offer",
-  });
-  const view = render(<Slot port={world.port} daemon="up" />);
-  await openUpdate(view);
-  fireEvent.click(await view.findByRole("button", { name: "Download" }));
-  expect(world.calls).toEqual(["download:offer"]);
-  world.emit({
-    ...idle,
-    revision: 2,
     phase: "downloading",
     version: "0.0.2",
     token: "offer",
     downloaded: 109,
   });
+  const view = render(<Slot port={world.port} daemon="up" />);
+  await openUpdate(view);
   expect(view.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(
     false,
   );
+  expect(
+    view
+      .getAllByRole("button")
+      .map((one) => one.getAttribute("aria-label") ?? one.textContent),
+  ).toEqual(["Updates", "Close updates", "Cancel"]);
   fireEvent.click(pressOf(view, "Close updates"));
   world.emit({
     ...idle,
     revision: 3,
-    phase: "downloaded",
+    phase: "staging",
     version: "0.0.2",
     token: "offer",
-    downloaded: 1000,
-    total: 1000,
   });
-  expect(view.queryByRole("button", { name: "Install" })).toBeNull();
   await openUpdate(view);
-  fireEvent.click(pressOf(view, "Install"), { detail: 2 });
-  expect(world.calls).toEqual(["download:offer"]);
-  fireEvent.click(pressOf(view, "Install"));
-  expect(world.calls).toEqual(["download:offer", "stage:offer"]);
+  expect(view.queryByRole("button", { name: "Refresh" })).toBeNull();
   world.emit({ ...staged, revision: 4, version: "0.0.2", token: "offer" });
-  fireEvent.click(pressOf(view, "Refresh"));
-  expect(world.calls).toEqual([
-    "download:offer",
-    "stage:offer",
-    "install:offer",
-  ]);
+  fireEvent.click(pressOf(view, "Refresh"), { detail: 2 });
+  expect(world.calls).toEqual([]);
+  await act(async () => void fireEvent.click(pressOf(view, "Refresh")));
+  expect(world.calls).toEqual(["install:offer"]);
 });
 
 test("waiting for active work can be cancelled without forcing a restart", async () => {
@@ -872,17 +936,16 @@ test("the sidebar only adds a fourth button for a newer release, and forgets an 
   pressOf(view, "Retry");
   const offer = {
     ...idle,
-    phase: "available",
+    phase: "downloading",
     token: "new",
     version: "0.0.2",
   } as const;
   world.emit({ ...offer, revision: 13, version: idle.currentVersion });
   expect(button()).toBeNull();
-  expect(view.queryByRole("button", { name: "Download" })).toBeNull();
   world.emit({ ...offer, revision: 14, version: "0.0.1-alpha.80" });
   expect(button()).toBeNull();
   world.emit({ ...offer, revision: 15 });
-  expect(button()?.querySelector("[data-update-dot]")).toBeTruthy();
+  expect(button()).not.toBeNull();
   await openUpdate(view);
   fireEvent.pointerDown(document.body);
   expect(view.queryByRole("dialog")).toBeNull();
@@ -892,6 +955,36 @@ test("the sidebar only adds a fourth button for a newer release, and forgets an 
   expect(view.queryByRole("dialog")).toBeNull();
   world.emit({ ...offer, revision: 17 });
   expect(button()?.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("the sidebar's dot waits while Tend checks, downloads and prepares, and shows once the update is ready or has failed", async () => {
+  const under = {
+    ...idle,
+    version: "0.0.2",
+    token: "offer",
+  } as const;
+  const world = fixture({ ...under, phase: "checking" });
+  const view = render(<Slot port={world.port} daemon="up" />);
+  const dot = () =>
+    view
+      .getByRole("button", { name: "Updates" })
+      .querySelector("[data-update-dot]");
+  await view.findByRole("button", { name: "Updates" });
+  expect(dot()).toBeNull();
+  world.emit({ ...under, revision: 2, phase: "downloading", downloaded: 9 });
+  expect(dot()).toBeNull();
+  world.emit({ ...under, revision: 3, phase: "staging" });
+  expect(dot()).toBeNull();
+  world.emit({ ...staged, revision: 4, version: "0.0.2", token: "offer" });
+  expect(dot()?.className).toContain("bg-accent");
+  world.emit({
+    ...under,
+    revision: 5,
+    phase: "failed",
+    token: null,
+    message: "Could not download 0.0.2. The download stalled and was stopped.",
+  });
+  expect(dot()?.className).toContain("bg-red");
 });
 
 test("the real footer only has three controls when a check returns no release", async () => {
@@ -923,16 +1016,28 @@ const BEHIND: Builds = {
 const offered: UpdateSnapshot = {
   ...idle,
   revision: 10,
-  phase: "available",
+  phase: "downloading",
   currentVersion: "0.0.22",
   version: "0.0.25",
   token: "offered-25",
+};
+const prepared: UpdateSnapshot = {
+  ...offered,
+  revision: 13,
+  phase: "staged",
+  staged: { buildId: "0.0.25+cccccccccccc", untested: false },
 };
 const behind = async (initial: UpdateSnapshot) => {
   const updates = fixture(initial);
   const port: UpdatesPort = { ...updates.port, builds: async () => BEHIND };
   const view = render(
-    <BuildsGate port={port} clock={manualClock(0)} again={0}>
+    <BuildsGate
+      port={port}
+      clock={manualClock(0)}
+      again={0}
+      refreshing={NOT_REFRESHING}
+      reached
+    >
       <p>the garden</p>
     </BuildsGate>,
   );
@@ -940,59 +1045,40 @@ const behind = async (initial: UpdateSnapshot) => {
   return { ...updates, view };
 };
 
-test("a copy older than its data shows no garden, and one press downloads, prepares and installs the update", async () => {
+test("a copy older than its data shows no garden, prepares the update by itself and installs it with one press", async () => {
   const { view, calls, emit } = await behind(offered);
   expect(view.queryByText("the garden")).toBeNull();
   view.getByText(
     "This copy is 0.0.22, which is older. Update it to open them again.",
   );
-  expect(calls).toEqual([]);
-  const press = await view.findByRole("button", { name: "Update Tend" });
-  await act(async () => void fireEvent.click(press));
-  expect(calls).toEqual(["download:offered-25"]);
-  emit({
-    ...offered,
-    revision: 11,
-    phase: "downloading",
-    downloaded: 1_048_576,
-    total: 2_097_152,
-  });
+  emit({ ...offered, revision: 11, downloaded: 1_048_576, total: 2_097_152 });
   view.getByText("Downloading 0.0.25: 1.0 of 2.0 MB");
-  emit({
-    ...offered,
-    revision: 12,
-    phase: "downloaded",
-    downloaded: 2_097_152,
-    total: 2_097_152,
-  });
-  await waitFor(() => expect(calls.at(-1)).toBe("stage:offered-25"));
-  emit({
-    ...offered,
-    revision: 13,
-    phase: "staged",
-    staged: { buildId: "0.0.25+cccccccccccc", untested: false },
-  });
-  await waitFor(() => expect(calls.at(-1)).toBe("install:offered-25"));
-  expect(calls.length).toBe(3);
+  expect(view.queryByRole("button")).toBeNull();
+  emit({ ...offered, revision: 12, phase: "staging" });
+  view.getByText("Preparing 0.0.25");
+  emit(prepared);
+  const press = await view.findByRole("button", { name: "Update Tend" });
+  expect(calls).toEqual([]);
+  await act(async () => void fireEvent.click(press));
+  await waitFor(() => expect(calls).toEqual(["install:offered-25"]));
 });
 
-test("an update that stops says why and is tried again only when asked", async () => {
+test("an update that stops says why, and Retry asks again", async () => {
   const { view, calls, emit } = await behind(offered);
-  const press = await view.findByRole("button", { name: "Update Tend" });
-  await act(async () => void fireEvent.click(press));
   emit({
     ...offered,
     revision: 11,
     phase: "failed",
     token: null,
-    message: "The download stalled and was stopped. Try again.",
+    message:
+      "Could not download 0.0.25. The download stalled and was stopped. Trying again at 14:55.",
   });
   expect((await view.findByRole("alert")).textContent).toBe(
-    "The download stalled and was stopped. Try again.",
+    "Could not download 0.0.25. The download stalled and was stopped. Trying again at 14:55.",
   );
-  expect(calls).toEqual(["download:offered-25"]);
+  expect(calls).toEqual([]);
   await act(async () => void fireEvent.click(pressOf(view, "Retry")));
-  expect(calls).toEqual(["download:offered-25", "retry"]);
+  expect(calls).toEqual(["retry"]);
 });
 
 test("a check begun before the copy knew it was behind is made again, not shown as a failure", async () => {
@@ -1009,7 +1095,7 @@ test("a check begun before the copy knew it was behind is made again, not shown 
     message: "The Tend user service has no running daemon.",
   });
   await waitFor(() => expect(calls).toEqual(["retry"]));
-  emit({ ...offered, revision: 12 });
+  emit(prepared);
   await view.findByRole("button", { name: "Update Tend" });
   expect(view.queryByRole("alert")).toBeNull();
 });
@@ -1116,7 +1202,7 @@ test("the update card names a candidate as one, even when it has the running num
   const offer: UpdateSnapshot = {
     ...CANDIDATE,
     revision: 2,
-    phase: "available",
+    phase: "downloading",
     version: "0.0.26",
     token: "update-2",
     notes: "0.0.26+880.bbbbbbbb.0123456789ab",
@@ -1141,7 +1227,7 @@ test("the update card names a candidate as one, even when it has the running num
 test("with one candidate prepared, a newer one is offered by its own name", async () => {
   const { port } = fixture({
     ...CANDIDATE,
-    phase: "available",
+    phase: "downloading",
     version: "0.0.26",
     token: "update-3",
     notes: "0.0.26+890.cccccccc.0123456789ab",
@@ -1160,16 +1246,17 @@ test("once a newer version is released, a candidate no longer says that it stays
     {
       ...CANDIDATE,
       offers: "released",
-      phase: "available",
+      phase: "staged",
       version: "0.0.26",
       token: "update-4",
       notes: "0.0.26+900.dddddddd.0123456789ab",
       offered: "released",
+      staged: { buildId: "0.0.26+900.dddddddd.0123456789ab", untested: false },
     },
     false,
     async () => {},
   );
-  await view.findByText("Tend 0.0.26 is available");
+  await view.findByText("0.0.26 ready");
   expect(view.queryByText(/You keep/)).toBeNull();
 });
 
@@ -1189,7 +1276,7 @@ test("the card opens the candidate's page, which lists what landed, and a releas
     "https://github.com/example/tend/releases/tag/candidate-bbbbbbbb";
   const offer: UpdateSnapshot = {
     ...CANDIDATE,
-    phase: "available",
+    phase: "downloading",
     version: "0.0.26",
     token: "update-4",
     notes: "0.0.26+880.bbbbbbbb.0123456789ab",

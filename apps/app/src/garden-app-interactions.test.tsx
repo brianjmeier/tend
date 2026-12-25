@@ -6337,6 +6337,7 @@ describe("a window whose page is older than its daemon", () => {
     staged: null,
     waiting: null,
     kept: null,
+    refreshedFrom: null,
     build: "",
     running: "released",
     offered: null,
@@ -6347,7 +6348,6 @@ describe("a window whose page is older than its daemon", () => {
     const told = { builds: first };
     const port: UpdatesPort = {
       state: async () => idle,
-      prepare: async () => idle,
       cancel: async () => idle,
       install: async () => idle,
       switchNow: async () => idle,
@@ -7147,6 +7147,7 @@ describe("the top strip of every page the desktop window shows", () => {
     staged: null,
     waiting: null,
     kept: null,
+    refreshedFrom: null,
     build: "",
     running: "released",
     offered: null,
@@ -7155,7 +7156,6 @@ describe("the top strip of every page the desktop window shows", () => {
   };
   const differing: UpdatesPort = {
     state: async () => idle,
-    prepare: async () => idle,
     cancel: async () => idle,
     install: async () => idle,
     switchNow: async () => idle,
