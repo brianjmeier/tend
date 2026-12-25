@@ -83,7 +83,7 @@ import buildAndLand, {
   waitClosedTrouble,
   waitedOnWords,
 } from "./index";
-import { draftLine, unreviewedLetter } from "./words";
+import { draftLine, LATER_PUSH_LINE, unreviewedLetter } from "./words";
 
 const IDLE_AGAIN = "it went idle again with no result after its reminder";
 
@@ -2219,10 +2219,16 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const read = loop.heads.get(built)!;
     const pushed = pushedOnly(loop, built);
     await postedAt(loop, reviewer, read, "approve");
+    const said: Json[] = [];
     for (const _ of [1, 2]) {
       shownTo(loop, built, LANDABLE, 3);
       await loop.look();
+      said.push(loop.standOf(await loop.flow(), "shelf")!.slice(0, 2));
     }
+    expect(said).toEqual([
+      ["Tend", LATER_PUSH_LINE],
+      ["its Fixer", "owes its proof: the tests pass at the…"],
+    ]);
     expect([
       merges(loop),
       mailedTo(loop, built).filter(
@@ -2230,6 +2236,21 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       ).length,
       mailedTo(loop, built).filter((one) => one.includes("no agreed proof")),
     ]).toEqual([[], 1, []] as never);
+  });
+
+  test("an approval of a head Tend saw pushed past never reads as landing next", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    const read = loop.heads.get(built)!;
+    pushedOnly(loop, built);
+    loop.shows(built);
+    await loop.look();
+    await postedAt(loop, reviewer, read, "approve");
+    expect(loop.standOf(await loop.flow(), "shelf")?.slice(0, 2)).toEqual([
+      "Tend",
+      draftLine(LATER_PUSH_LINE),
+    ]);
   });
 
   test("the graph says changes were asked only once whoever works on it was told", async () => {

@@ -42,6 +42,7 @@ import {
 } from "./fixtures";
 import pr from "./index";
 import { WAIT_LASTS_MS } from "./owes";
+import { LIFTED_WITHIN_MS } from "./upstream";
 import {
   headMovedWords,
   notAskedWords,
@@ -742,7 +743,7 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
 
   const HOUR_MS = 60 * 60_000;
 
-  test("a time its tender waits until is promised to it up to that time, and beside a ticket until the later of the two ends", async () => {
+  test("a time its tender waits until is promised to it past that time, until pr has surely looked again, and beside a ticket until the later of the two ends", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     const tender = idOf(fixer);
@@ -763,7 +764,7 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g, DRAFT);
     shows(g, DRAFT);
     expect([alone, await waits("GAR-12")]).toEqual([
-      [["2026-01-05 10:00 UTC before o/r#1", HOUR_MS]],
+      [["2026-01-05 10:00 UTC before o/r#1", HOUR_MS + LIFTED_WITHIN_MS]],
       [["2026-01-05 10:00 UTC and GAR-12 to land before o/r#1", WAIT_LASTS_MS]],
     ]);
   });

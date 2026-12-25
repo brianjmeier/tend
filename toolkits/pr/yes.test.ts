@@ -31,7 +31,8 @@ import { allSent, doneOf, graphqlOk, ONE, PROOF, REST } from "./fixtures";
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
-import { AFTERS_LOOK_MS } from "./afters";
+import { branchKey } from "./agreement";
+import { AFTERS_LOOK_MS } from "./until";
 import { keepOurReview } from "./agreeing";
 import { LISTED_SHORT } from "./hazards";
 import { MOST_FILE_PAGES } from "./reads";
@@ -79,6 +80,18 @@ const EARLIER = {
               }
             : raw,
         );
+        return done("kept", true);
+      },
+    },
+    plantNewer: {
+      says: "Keeps an agreement as a later version would write it.",
+      input: { branch: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (tend: Tend, input: { readonly branch: string }) => {
+        await tend.store.put(branchKey("o", "r", input.branch), {
+          version: "later",
+        });
         return done("kept", true);
       },
     },
@@ -640,6 +653,59 @@ describe("a change that needs the person's yes", () => {
     },
   );
 
+  // The person pressed on, and then the agreement was written by a later version.
+  const unreadable = async () => {
+    const made = await pressedOn();
+    doneOf(
+      await made.g
+        .press(made.g.home)
+        .call("pr.plantNewer", { branch: made.me }),
+    );
+    return made;
+  };
+
+  const WAYS_OUT = [
+    ["pr.autoMerge", { ...ONE, on: false }],
+    ["pr.draft", ONE],
+  ] as const;
+
+  test.each([
+    ["pr.autoMerge", { autoMerge: true }, "disablePullRequestAutoMerge"],
+    ["pr.draft", { autoMerge: true }, "convertPullRequestToDraft"],
+    ["pr.autoMerge", { queue: "joined" }, "dequeuePullRequest"],
+  ] as const)(
+    "the person's own way out by %s from %p reaches GitHub though what was agreed cannot be read",
+    async (tool, now, sent) => {
+      const made = await unreadable();
+      const { g, shows } = made;
+      const before = mutations(g).length;
+      shows({ ...now, arms: [ON] });
+      takes(made);
+      const input = WAYS_OUT.find(([name]) => name === tool)![1];
+      const said = await g.press(g.home).call(tool, input);
+      expect([said.kind, mutations(g).slice(before)]).toEqual(["done", [sent]]);
+    },
+  );
+
+  test("auto-merge is not turned on over an agreement that cannot be read, even where GitHub has it on", async () => {
+    const { g, shows } = await unreadable();
+    shows({ autoMerge: true, arms: [ON] });
+    const said = await g
+      .press(g.home)
+      .call("pr.autoMerge", { ...ONE, on: true });
+    expect(why(said)).toContain("does not read as this version's agreement");
+  });
+
+  test.each(WAYS_OUT)(
+    "with nothing to end on GitHub, %s says that what was agreed cannot be read, as the press may still stand",
+    async (tool, input) => {
+      const { g, shows } = await unreadable();
+      shows({ draft: true });
+      const said = await g.press(g.home).call(tool, input);
+      expect(why(said)).toContain("does not read as this version's agreement");
+    },
+  );
+
   test("a press GitHub never heard of, turned off again, leaves nothing for a later arming to pass on", async () => {
     const made = await pressedOn();
     const { g, fixer, shows, merging } = made;
@@ -1135,6 +1201,40 @@ test("an ADR asks for the yes at each head, whatever case its label is in, and a
   const off = await planted([], { "pr.adrLabel": "" });
   await off.look(adr);
   expect([answered, moved, off.cards().length]).toEqual([0, 1, 0]);
+});
+
+describe("a wait until a time", () => {
+  test("stays promised past its time until the look that ends it, so its tender is never told the time will not come", async () => {
+    const { g, fixer, me, shows } = await planted(null);
+    const MINUTE_MS = 60_000;
+    const comes = g.world.clock.now() + 62 * MINUTE_MS;
+    g.world.http.respond(
+      "POST",
+      `${REST}/issues/1/comments`,
+      ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
+    );
+    shows({ draft: true }, 60);
+    doneOf(
+      await fixer.call("pr.waitFor", {
+        ...ONE,
+        on: `until ${new Date(comes).toISOString().slice(0, 19)}Z`,
+      }),
+    );
+    const holds = () =>
+      g.promised(me).some((one) => Date.parse(one.until) > g.world.clock.now());
+    await g.advance(comes - g.world.clock.now());
+    await g.acted();
+    const seen: Json[] = [];
+    for (let minute = 0; minute < 6; minute += 1) {
+      seen.push(holds());
+      await g.advance(MINUTE_MS);
+      await g.acted();
+    }
+    expect([seen, g.promised(me)]).toEqual([
+      [true, true, true, false, false, false],
+      [],
+    ] as never);
+  });
 });
 
 describe("nothing without me", () => {

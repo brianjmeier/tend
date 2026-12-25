@@ -134,6 +134,7 @@ import {
   DRAFTED_LINE,
   draftLine,
   LANDS_IT,
+  LATER_PUSH_LINE,
   NAMES_PROOF_LINE,
   NOT_MERGED_LINE,
   owesLine,
@@ -1866,9 +1867,23 @@ const lookedOpen = async (
           { ...loop.handedIn, round: loop.round },
           builds,
         );
+  // Where its approval would say it lands, a later push says what comes instead.
+  const stand = elsewhere
+    ? { head: loop.handedIn.head, who: "tend", line: LATER_PUSH_LINE }
+    : loop.stand;
+  const stood = await standKept(tend, key, loop, stand);
+  if (stood.kind !== "done") return stood;
   const verdict =
     loop.verdict === null
-      ? await judged(tend, head, key, loop, pull, loop.handedIn, builds)
+      ? await judged(
+          tend,
+          head,
+          key,
+          { ...loop, stand },
+          pull,
+          loop.handedIn,
+          builds,
+        )
       : LOOKED;
   // A review is of the head it was asked for, so it is read wherever the branch stands; nothing else is done at a head nobody handed in.
   if (verdict.kind !== "done" || elsewhere) return verdict;

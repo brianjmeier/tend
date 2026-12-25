@@ -4,6 +4,10 @@ import { excusedNow, firstWords } from "./owes";
 import { keyOf, type PrRecord } from "./record";
 import type { PrRef } from "./reads";
 import { named } from "./send";
+import { AFTERS_LOOK_MS } from "./until";
+
+// A time that comes ends nothing by itself: the look after it does, and one look may be slow or fail. A promise that ran out before then would tell its tender the time will not come.
+export const LIFTED_WITHIN_MS = 2 * AFTERS_LOOK_MS;
 
 export const upstreamPromised = (
   ref: PrRef,
@@ -15,7 +19,13 @@ export const upstreamPromised = (
     ? null
     : {
         words: `${firstWords(excused.by)} before ${named(ref)}`,
-        within: excused.until - now,
+        within:
+          Math.max(
+            excused.until,
+            ...excused.by.map((block) =>
+              block.kind === "until" ? block.at + LIFTED_WITHIN_MS : 0,
+            ),
+          ) - now,
       };
 };
 

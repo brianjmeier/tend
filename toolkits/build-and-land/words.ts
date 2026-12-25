@@ -310,6 +310,8 @@ export const owesLine = (what: readonly string[]): string =>
 
 export const LANDS_IT = "lands it at the next look";
 
+export const LATER_PUSH_LINE = "takes the later push next";
+
 export const DRAFTED_LINE = "put back after it was ready";
 
 export const NOT_MERGED_LINE = "GitHub did not merge it";

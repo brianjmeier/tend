@@ -53,8 +53,7 @@ import { agreementHolds } from "./agreement";
 import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
 import { named } from "./send";
-
-export const AFTERS_LOOK_MS = 5 * 60_000;
+import { AFTERS_LOOK_MS } from "./until";
 
 export const AFTERS_TOLD = "afters:told";
 
