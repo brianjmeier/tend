@@ -726,7 +726,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
       expect(lastSubject(bench)).toBe("Start");
       const [call] = bench.reminders.open();
       expect(call!.context).toContain("secret.env changed too");
-      expect(call!.context).toContain("the update goes on.");
+      expect(call!.context).toContain("Press Retry to go on.");
     };
 
     const once = await portBench({ git: true });

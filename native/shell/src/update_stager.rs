@@ -124,6 +124,8 @@ pub struct Stager {
     io: StageIo,
 }
 
+const PREPARED_MARK: &str = "prepared";
+
 const CHANGED_ON_DISK: &str = "The prepared download changed on disk after its signature was checked. Nothing was installed; check again to download it anew.";
 
 fn remove_tree(path: &Path) -> Result<(), String> {
@@ -223,13 +225,19 @@ impl Stager {
         remove_tree(&self.layout.staged_root())
     }
 
-    fn keep_only(&self, build: &Build) -> Result<(), String> {
+    fn keep_only(&self, build: &Build, and_prepared: bool) -> Result<(), String> {
         let root = self.layout.staged_root();
         let unreadable = |error: std::io::Error| format!("{} could not be read: {error}", root.display());
-        for entry in std::fs::read_dir(&root).map_err(unreadable)? {
-            let entry = entry.map_err(unreadable)?;
-            if entry.file_name() != build.id.as_str() {
-                remove_tree(&entry.path())?;
+        let entries = match std::fs::read_dir(&root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(unreadable(error)),
+        };
+        for entry in entries {
+            let path = entry.map_err(unreadable)?.path();
+            let ready = and_prepared && path.join(PREPARED_MARK).is_file();
+            if path.file_name() != Some(std::ffi::OsStr::new(&build.id)) && !ready {
+                remove_tree(&path)?;
             }
         }
         Ok(())
@@ -242,11 +250,17 @@ impl Stager {
             }
             StageFailure::Discarded(message)
         })?;
-        let bundle = self.stage_verified(build, &tarball)?;
-        if let Err(message) = self.keep_only(build) {
-            eprintln!("[tend] an earlier prepared update stays: {message}");
+        let staged = self.stage_verified(build, &tarball);
+        let kept = match &staged {
+            Ok(_) => std::fs::write(self.directory(build).join(PREPARED_MARK), b"")
+                .map_err(|error| format!("{} could not be marked prepared: {error}", self.directory(build).display()))
+                .and_then(|()| self.keep_only(build, false)),
+            Err(_) => self.keep_only(build, true),
+        };
+        if let Err(message) = kept {
+            eprintln!("[tend] an earlier update stays on disk: {message}");
         }
-        Ok(bundle)
+        staged
     }
 
     pub fn room_to_download(&self) -> Result<(), String> {
@@ -296,22 +310,20 @@ impl Stager {
         }
         let previous = self.layout.previous();
         let beside = |word: &str| previous.with_file_name(format!(".{word}-{}", previous.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())));
-        let (incoming, outgoing) = (beside("incoming"), beside("outgoing"));
+        let incoming = beside("incoming");
         if let Some(parent) = previous.parent() {
             std::fs::create_dir_all(parent).map_err(|error| format!("{} could not be made: {error}", parent.display()))?;
         }
         remove_tree(&incoming)?;
-        remove_tree(&outgoing)?;
         if let Err(message) = (self.io.clone_bundle)(&self.layout.application, &incoming) {
             remove_tree(&incoming)?;
             return Err(message);
         }
-        let moved = |from: &Path, to: &Path| std::fs::rename(from, to).map_err(|error| format!("{} could not be moved to {}: {error}", from.display(), to.display()));
         if previous.exists() {
-            moved(&previous, &outgoing)?;
+            (self.io.exchange)(&incoming, &previous)?;
+            return remove_tree(&incoming);
         }
-        moved(&incoming, &previous)?;
-        remove_tree(&outgoing)
+        std::fs::rename(&incoming, &previous).map_err(|error| format!("{} could not be moved to {}: {error}", incoming.display(), previous.display()))
     }
 
     fn unpack(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
@@ -1050,6 +1062,23 @@ mod tests {
         *world.refuse_prepare.lock().unwrap() = None;
         stager.stage(&build(newer), &download).unwrap();
         assert!(!world.staged(STAGED_ID).exists());
+    }
+
+    #[test]
+    fn refusals_keep_only_the_ready_build_and_the_newest_refused_one() {
+        let world = World::new();
+        let stager = world.stager();
+        let ready = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        stager.stage(&build(STAGED_ID), &ready).unwrap();
+        *world.refuse_prepare.lock().unwrap() = Some("Calendar no longer type-checks".into());
+        for newer in ["0.0.1-alpha.91+dddddddddddd", "0.0.1-alpha.92+eeeeeeeeeeee", "0.0.1-alpha.93+ffffffffffff"] {
+            *world.staged_id.lock().unwrap() = newer.into();
+            let download = stager.write_download(&build(newer), newer.split('+').next().unwrap(), &application_tarball()).unwrap();
+            assert!(matches!(stager.stage(&build(newer), &download), Err(StageFailure::DryRun(_))));
+        }
+        let mut left: Vec<_> = std::fs::read_dir(world.layout.data.join("installs/staged")).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, [STAGED_ID, "0.0.1-alpha.93+ffffffffffff"]);
     }
 
     #[test]

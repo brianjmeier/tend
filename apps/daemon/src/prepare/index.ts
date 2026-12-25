@@ -188,9 +188,9 @@ const WORK_PREFIX = "tend-prepare-";
 export const DEAD_WORK_MS = 15 * 60_000;
 
 const sweptDeadWork = async (world: Place, scratch: string): Promise<void> => {
-  if ((await world.files.kind(scratch)).kind !== "folder") return;
   const before = world.clock.now() - DEAD_WORK_MS;
-  for (const path of await world.files.list(scratch)) {
+  const found = await world.files.list(scratch).catch(() => []);
+  for (const path of found) {
     const name = path.slice(path.lastIndexOf("/") + 1);
     const began = Number(name.slice(WORK_PREFIX.length).split("-")[0]);
     if (
@@ -198,7 +198,7 @@ const sweptDeadWork = async (world: Place, scratch: string): Promise<void> => {
       Number.isSafeInteger(began) &&
       began < before
     )
-      await world.files.remove(path);
+      await world.files.remove(path).catch(() => undefined);
   }
 };
 

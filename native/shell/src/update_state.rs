@@ -29,7 +29,7 @@ pub(crate) struct Candidate<A> {
 pub(crate) enum Prepared {
     Fetching,
     Fetched(Download),
-    Refused(Download),
+    Refused(Download, Refusal),
     Staged(Download),
 }
 
@@ -37,7 +37,7 @@ impl Prepared {
     fn download(&self) -> Option<&Download> {
         match self {
             Prepared::Fetching => None,
-            Prepared::Fetched(download) | Prepared::Refused(download) | Prepared::Staged(download) => Some(download),
+            Prepared::Fetched(download) | Prepared::Refused(download, _) | Prepared::Staged(download) => Some(download),
         }
     }
     fn settled(&self) -> bool {
@@ -69,14 +69,21 @@ pub(crate) enum Until {
     Retry { ports: bool },
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct Refusal {
+    said: String,
+    until: Until,
+}
+
 pub(crate) struct Tries {
     build: String,
+    name: String,
     failures: u32,
     skipped: u32,
     until: Until,
     said: Option<String>,
     version: Option<String>,
-    kept: bool,
+    kept: Option<String>,
 }
 
 pub(crate) const MOST_CHECKS_BETWEEN_TRIES: u32 = 72;
@@ -138,25 +145,29 @@ impl<B: Backend> State<B> {
         self.fallback = None;
         self.describe();
     }
-    fn tail(&self, tries: &Tries) -> Option<String> {
-        match tries.until {
-            Until::Later => (self.next_check)(checks_between(tries.failures).saturating_sub(tries.skipped).max(1)).map(|at| format!("Trying again at {at}.")),
-            Until::Retry { .. } if tries.kept => None,
-            Until::Retry { ports: true } => Some("Retry starts an agent to port your folder to the new SDK.".into()),
-            Until::Retry { ports: false } => Some("Retry tries again.".into()),
+    fn tail(&self, tries: &Tries, kept: Option<&String>) -> String {
+        match (tries.until, kept) {
+            (Until::Later, _) => (self.next_check)(checks_between(tries.failures).saturating_sub(tries.skipped).max(1)).map_or_else(String::new, |at| format!("Trying again at {at}.")),
+            (Until::Retry { .. }, Some(_)) => format!("Refresh first, and {} is prepared again after.", tries.name),
+            (Until::Retry { ports: true }, None) => "Retry starts an agent to port your folder to the new SDK.".into(),
+            (Until::Retry { ports: false }, None) => "Retry tries again.".into(),
         }
     }
     fn shown(&self) -> Option<(String, Option<String>)> {
         let tries = self.tries.as_ref()?;
+        let ready = self.candidate.as_ref().filter(|candidate| matches!(candidate.prepared, Prepared::Staged(..))).map(Candidate::called);
+        let kept = tries.kept.as_ref().filter(|name| ready.as_ref() == Some(*name));
         let concerned = match &self.candidate {
             None => true,
-            Some(candidate) => tries.kept || candidate.build.id == tries.build,
+            Some(candidate) => kept.is_some() || candidate.build.id == tries.build,
         };
         let said = tries.said.clone().filter(|_| concerned)?;
-        let words = match self.tail(tries) {
-            Some(tail) => format!("{said} {tail}"),
+        let said = match kept {
+            Some(name) => format!("{said} Kept {name}."),
             None => said,
         };
+        let tail = self.tail(tries, kept);
+        let words = if tail.is_empty() { said } else { format!("{said} {tail}") };
         Some((words, tries.version.clone()))
     }
     pub(crate) fn rest(&mut self) {
@@ -165,10 +176,13 @@ impl<B: Backend> State<B> {
             self.candidate = self.fallback.take();
         }
         self.fallback = None;
-        let shown = self.shown();
+        let mut shown = self.shown();
         self.view.phase = match self.candidate.as_ref().map(|candidate| &candidate.prepared) {
             Some(Prepared::Staged(..)) => Phase::Staged,
-            Some(Prepared::Refused(..)) => Phase::Ready,
+            Some(Prepared::Refused(_, refusal)) => {
+                shown = shown.or_else(|| Some((refusal.said.clone(), None)));
+                Phase::Ready
+            }
             _ if shown.is_some() => Phase::Failed,
             _ => Phase::Idle,
         };
@@ -180,14 +194,17 @@ impl<B: Backend> State<B> {
             }
         }
     }
-    fn record(&mut self, build: &str, said: Option<String>, until: Until, kept: bool) {
+    fn record(&mut self, said: Option<String>, until: Until, kept: Option<String>) {
+        let Some((build, name)) = self.candidate.as_ref().map(|candidate| (candidate.build.id.clone(), candidate.called())) else {
+            return;
+        };
         let failures = self.tries.as_ref().filter(|tries| tries.build == build).map_or(1, |tries| tries.failures.saturating_add(1));
         let version = self.view.version.clone();
-        self.tries = Some(Tries { build: build.to_owned(), failures, skipped: 0, until, said, version, kept });
+        self.tries = Some(Tries { build, name, failures, skipped: 0, until, said, version, kept });
     }
     pub(crate) fn held_back(&mut self) {
-        if let Some(build) = self.candidate.as_ref().filter(|candidate| !candidate.prepared.settled()).map(|candidate| candidate.build.id.clone()) {
-            self.record(&build, None, Until::Retry { ports: false }, false);
+        if self.candidate.as_ref().is_some_and(|candidate| !candidate.prepared.settled()) {
+            self.record(None, Until::Retry { ports: false }, None);
         }
     }
     fn waits(&mut self, build: &str) -> bool {
@@ -205,23 +222,25 @@ impl<B: Backend> State<B> {
             }
         }
     }
-    fn port(&self, build: &str) -> Port {
-        let refused_for_sdk = self.tries.as_ref().is_some_and(|tries| tries.build == build && tries.until == Until::Retry { ports: true });
+    fn port(&self, build: &str, refused: Option<Until>) -> Port {
+        let sdk = Until::Retry { ports: true };
+        let refused_for_sdk = refused == Some(sdk) || self.tries.as_ref().is_some_and(|tries| tries.build == build && tries.until == sdk);
         if self.asked == Asked::Person && refused_for_sdk { Port::OnSdkRefusal } else { Port::Never }
     }
     fn set_back(&mut self, sentence: String, until: Until, refused: Option<Download>) {
-        let Some(build) = self.candidate.as_ref().map(|candidate| candidate.build.id.clone()) else {
+        if self.candidate.is_none() {
             self.rest();
             return;
-        };
+        }
         let ready = self.fallback.as_ref().filter(|fallback| matches!(fallback.prepared, Prepared::Staged(..))).map(Candidate::called);
         if let Some(kept) = ready {
-            self.record(&build, Some(format!("{sentence} Kept {kept}.")), until, true);
+            self.record(Some(sentence), until, Some(kept));
             self.candidate = self.fallback.take();
         } else {
-            self.record(&build, Some(sentence), until, false);
+            self.record(Some(sentence), until, None);
+            let said = self.shown().map_or_else(String::new, |(words, _)| words);
             match (refused, self.candidate.as_mut()) {
-                (Some(download), Some(candidate)) => candidate.prepared = Prepared::Refused(download),
+                (Some(download), Some(candidate)) => candidate.prepared = Prepared::Refused(download, Refusal { said, until }),
                 _ => self.forget(),
             }
         }
@@ -262,14 +281,19 @@ impl<B: Backend> State<B> {
             candidate.standing = checked.standing;
             candidate.page = checked.page;
             let again = match &candidate.prepared {
-                Prepared::Refused(download) | Prepared::Fetched(download) => Some((candidate.build.clone(), download.clone())),
+                Prepared::Refused(download, refusal) => Some((candidate.build.clone(), download.clone(), Some(refusal.until))),
+                Prepared::Fetched(download) => Some((candidate.build.clone(), download.clone(), None)),
                 Prepared::Fetching | Prepared::Staged(..) => None,
             };
-            let Some((build, download)) = again else {
+            let Some((build, download, refused)) = again else {
                 self.rest();
                 return Next::Rest;
             };
-            let port = self.port(&build.id);
+            if self.asked == Asked::Schedule && matches!(refused, Some(Until::Retry { .. })) {
+                self.rest();
+                return Next::Rest;
+            }
+            let port = self.port(&build.id, refused);
             self.view.phase = Phase::Staging;
             return Next::Stage(build, download, port);
         }

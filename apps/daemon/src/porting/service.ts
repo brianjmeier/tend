@@ -142,7 +142,7 @@ const editsWords = (changed: readonly string[], stay: string): string =>
 
 const waitsWords = (left: Left, changed: readonly string[]): string => {
   if (left.kind === "folder" && left.still === null)
-    return "The folder type-checks against the new SDK, so the update goes on.";
+    return "The folder type-checks against the new SDK. Press Retry to go on.";
   const waits =
     "The update waits until the folder type-checks against the new SDK.";
   if (left.kind === "unstarted") return `${waits} Retry tries again.`;

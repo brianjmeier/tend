@@ -694,6 +694,8 @@ pub(crate) mod tests {
         refuse_commit: AtomicBool,
         permit_drops: Arc<AtomicUsize>,
         fail_install: bool,
+        withdrawn: AtomicBool,
+        refuse_install: Mutex<Option<String>>,
     }
     impl Fake {
         fn offer(&self, version: &str, id: &str, untested: bool) {
@@ -708,10 +710,14 @@ pub(crate) mod tests {
             let gate = self.check_gate.clone();
             let (version, build) = self.offered.lock().unwrap().clone();
             let refused = self.refuse_check.lock().unwrap().clone();
+            let withdrawn = self.withdrawn.load(Ordering::SeqCst);
             Box::pin(async move {
                 gate.pass().await;
                 if let Some(message) = refused {
                     return Err(message);
+                }
+                if withdrawn {
+                    return Ok(None);
                 }
                 Ok(Some(Checked {
                     version,
@@ -779,8 +785,12 @@ pub(crate) mod tests {
             self.installs.lock().unwrap().push((build.id, download.tarball));
             let gate = self.install_gate.clone();
             let fail = self.fail_install;
+            let refused = self.refuse_install.lock().unwrap().clone();
             Box::pin(async move {
                 gate.pass().await;
+                if let Some(message) = refused {
+                    return Err(InstallFailure::Untouched(message));
+                }
                 if fail {
                     Err(InstallFailure::Incomplete("package lock".into()))
                 } else {
@@ -839,6 +849,8 @@ pub(crate) mod tests {
             refuse_commit: AtomicBool::new(false),
             permit_drops: Arc::new(AtomicUsize::new(0)),
             fail_install,
+            withdrawn: AtomicBool::new(false),
+            refuse_install: Mutex::new(None),
         });
         let restarts = Arc::new(AtomicUsize::new(0));
         let observed = restarts.clone();
@@ -1183,7 +1195,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a_ready_update_stays_ready_while_a_newer_one_is_refused() {
-        for (refusal, tail) in [(Some(SDK_REFUSAL), ""), (None, " Trying again at 19:40.")] {
+        for (refusal, tail) in [(Some(SDK_REFUSAL), " Refresh first, and alpha.87 is prepared again after."), (None, " Trying again at 19:40.")] {
             let (owner, backend, restarts) = world(false);
             let token = staged(&owner).await;
             backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
@@ -1207,6 +1219,50 @@ pub(crate) mod tests {
             assert_eq!(backend.installs.lock().unwrap()[0].0, "2.0.0-alpha.86+aaaaaaaaaaaa");
             assert_eq!(restarts.load(Ordering::SeqCst), 1);
         }
+    }
+
+    #[tokio::test]
+    async fn a_refused_build_keeps_its_sentence_when_a_newer_download_is_canceled_or_the_offer_is_withdrawn() {
+        let refused_alone = |backend: &Fake| *backend.refuse_dry_run.lock().unwrap() = Some("The state document is from a newer build.".into());
+        let said = "Could not prepare alpha.86: The state document is from a newer build. Retry tries again.";
+        let (owner, backend, _) = world(false);
+        refused_alone(&backend);
+        assert_eq!(settled_on(&owner, Asked::Schedule).await.message.as_deref(), Some(said));
+        backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
+        backend.download_gate.held.store(true, Ordering::SeqCst);
+        owner.check(Asked::Schedule).await.unwrap();
+        phase(&owner, Phase::Downloading).await;
+        let canceled = owner.cancel().await.unwrap();
+        assert_eq!((canceled.phase, canceled.message.as_deref()), (Phase::Ready, Some(said)));
+        owner.shutdown().await.unwrap();
+
+        let (owner, backend, _) = world(false);
+        refused_alone(&backend);
+        settled_on(&owner, Asked::Schedule).await;
+        backend.withdrawn.store(true, Ordering::SeqCst);
+        let withdrawn = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((withdrawn.phase, withdrawn.message.as_deref()), (Phase::Ready, Some(said)));
+        let wire = serde_json::to_value(&withdrawn).unwrap();
+        assert!(wire["message"].is_string(), "a ready row always carries its words");
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn once_the_kept_build_is_gone_the_row_no_longer_says_it_is_kept() {
+        let (owner, backend, _) = world(false);
+        let token = staged(&owner).await;
+        backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
+        *backend.refuse_dry_run.lock().unwrap() = Some(SDK_REFUSAL.into());
+        assert!(settled_on(&owner, Asked::Schedule).await.message.unwrap().contains("Kept alpha.86. Refresh first"));
+        *backend.refuse_install.lock().unwrap() = Some("Calendar no longer type-checks.".into());
+        owner.install(&token).await.unwrap();
+        backend.install_gate.release();
+        let refused = until(&owner, |state| state.phase == Phase::Failed).await;
+        assert_eq!(refused.message.as_deref(), Some("Calendar no longer type-checks."));
+        let after = settled_on(&owner, Asked::Schedule).await;
+        let said = after.message.unwrap();
+        assert!(!said.contains("Kept") && said.ends_with("Retry starts an agent to port your folder to the new SDK."), "{said}");
+        owner.shutdown().await.unwrap();
     }
 
     #[tokio::test]

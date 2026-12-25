@@ -125,6 +125,36 @@ describe("the dry run of a start", () => {
     );
   });
 
+  test("a leftover the sweep cannot remove does not refuse the dry run", async () => {
+    const fake = fakeWorld(FAKE_START);
+    await written(fake, 5);
+    const stuck = `${SCRATCH}/tend-prepare-${FAKE_START - DEAD_WORK_MS - 1}-held`;
+    await fake.files.writePrivate(`${stuck}/state/state.db`, new Uint8Array(8));
+    const world = {
+      ...fake.world,
+      files: {
+        ...fake.world.files,
+        remove: (path: string) =>
+          path === stuck
+            ? Promise.reject(new Error("operation not permitted"))
+            : fake.world.files.remove(path),
+      },
+    };
+    expect(
+      await prepare(world, {
+        state: STATE,
+        scratch: SCRATCH,
+        build: BUILD,
+        compiler: NO_SDK,
+        against: { kind: "previous", under: UNDER },
+        upgrades: [],
+      }),
+    ).toEqual({
+      kind: "opens",
+      said: `${STATE} opens under build ${BUILD} as it is.`,
+    });
+  });
+
   test("state an older build wrote opens on the copy, and no before-slot is kept in the real folder or anywhere", async () => {
     const fake = fakeWorld(FAKE_START);
     const older = await openBuildWriter(
