@@ -1177,7 +1177,7 @@ function Canvas({
   const [asked, setAsked] = useState<HTMLElement | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [stripTall, setStripTall] = useState(0);
-  const covering = coversPane(bubble.keptIn(pane), pane);
+  const covering = coversPane(bubble.settledIn(pane), pane);
   const phone = onPhone(pane);
   const layoutSig = useRef<readonly unknown[]>([]);
   const nextSig: readonly unknown[] = [
