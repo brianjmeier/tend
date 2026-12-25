@@ -869,11 +869,24 @@ export const listeners = (options: ListenersOptions): Listeners => {
     void ran
       .then((outcome) => {
         const acts = failings.find((one) => one.rest === null);
+        const lasting = failings.find(
+          (one) => one.failure === "somebody must act",
+        );
         const rest =
           outcome.kind === "failed"
             ? restOf(outcome.refusal)
             : (thrown.rest ?? (acts === undefined ? restIn(failings) : null));
-        if (rest !== null) return rested(unit, "act", rest);
+        // What somebody must act on stays when the rest is over, so it is told beside one.
+        if (rest !== null && lasting === undefined)
+          return rested(unit, "act", rest);
+        if (rest !== null && lasting !== undefined)
+          return failed(
+            unit,
+            "act",
+            lasting.what,
+            new Error(lasting.why),
+            lasting.failure,
+          );
         if (outcome.kind === "crashed")
           return failed(
             unit,
@@ -890,8 +903,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
             new Error(outcome.refusal.why),
             failureOf(outcome.refusal),
           );
-        const worst =
-          failings.find((one) => one.failure === "somebody must act") ?? acts;
+        const worst = lasting ?? acts;
         if (worst !== undefined)
           return failed(
             unit,
@@ -972,7 +984,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
         "next look may repair it",
       );
     if (looked.kind === "looked" && looked.look.kind === "crashed") {
-      const rest = thrown.rest ?? restIn(refusedLooking);
+      const lasting = refusedLooking.some(
+        (one) => one.failure === "somebody must act",
+      );
+      const rest = lasting ? null : (thrown.rest ?? restIn(refusedLooking));
       if (rest === null)
         failed(
           unit,

@@ -32,7 +32,7 @@ import {
   OWES_NOTHING,
 } from "./left";
 import { owedFindings } from "./owes";
-import { forLook, SETTLED, type PrRef } from "./reads";
+import { forLook, TELLING, SETTLED, type PrRef } from "./reads";
 import {
   changeAt,
   keyOf,
@@ -159,7 +159,11 @@ const lookAt = async (
 ): Promise<Looked> => {
   const began = tend.world.clock.now();
   const pull = one.tending.pull;
-  const found = await forLook(tend, pull, "open", since);
+  const found = await forLook(tend, pull, {
+    ...TELLING,
+    history: "open",
+    since,
+  });
   if (found.kind === "delayed") return NONE;
   if (found.kind === "refused" && found.refusing !== "gone")
     return {
@@ -372,7 +376,7 @@ const adoptAll = async (tend: Tend, seen: Orphans): Promise<Outcome> => {
     ? SETTLED
     : {
         kind: "failed",
-        refusal: refusal(lookRefusing(tend), faults.join("; ")),
+        refusal: refusal(lookRefusing(tend, "look"), faults.join("; ")),
       };
 };
 

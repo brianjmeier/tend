@@ -215,6 +215,9 @@ type Logins = { readonly known: Map<string, Login>; last: Login | null };
 
 const logins = new WeakMap<World, Logins>();
 
+/** The one the machine is signed in as, and the one before it, whose last calls may still be out. */
+const LOGINS_KEPT = 2;
+
 export const loginOf = (world: World, token: string): Login => {
   const all = logins.get(world) ?? { known: new Map(), last: null };
   logins.set(world, all);
@@ -222,7 +225,10 @@ export const loginOf = (world: World, token: string): Login => {
     allowances: allowances(),
     onWrite: [],
   };
+  all.known.delete(token);
   all.known.set(token, login);
+  for (const old of [...all.known.keys()].slice(0, -LOGINS_KEPT))
+    all.known.delete(old);
   all.last = login;
   return login;
 };
@@ -230,13 +236,13 @@ export const loginOf = (world: World, token: string): Login => {
 export const lastLogin = (world: World): Login | null =>
   logins.get(world)?.last ?? null;
 
-/** The rest Tend's own looks keep now, in either allowance they read with, or null while GitHub answers them. */
-export const restingNow = (world: World): Rest | null => {
+/** The rest whoever asks keeps now, in either allowance they read with, or null while GitHub answers. */
+export const restingNow = (world: World, asking: Asking): Rest | null => {
   const login = lastLogin(world);
   if (login === null) return null;
   const now = world.clock.now();
   return (
-    login.allowances.rest(GRAPHQL_ALLOWANCE, "look", now) ??
-    login.allowances.rest(REST_ALLOWANCE, "look", now)
+    login.allowances.rest(GRAPHQL_ALLOWANCE, asking, now) ??
+    login.allowances.rest(REST_ALLOWANCE, asking, now)
   );
 };

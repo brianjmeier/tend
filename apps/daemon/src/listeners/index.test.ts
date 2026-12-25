@@ -2091,6 +2091,31 @@ describe("what a listener last did, kept beside its last look", () => {
         "The listener tally.look of the toolkit tally, which your role picks, was refused tally.count: Not yours.",
       ]);
     });
+
+    test.each(["answers", "throws"])(
+      "what somebody must act on is told at once, and once, though the run %s a rest",
+      async (how) => {
+        const t = tallied();
+        t.read = async () => ({ n: 0 });
+        t.count = async () => refused("denied", "Not yours.");
+        t.then = async (tend) => {
+          await tend.call("tally.count", {});
+          if (how === "answers") return restingAt(20);
+          throw resting(FAKE_START + 20 * MINUTE, WHY);
+        };
+        const d = await daemonOf(tallyCode(t));
+        await stepped(d, MINUTE);
+        const first = d.told.map((one) => one.words);
+        await stepped(d, 5 * MINUTE);
+        await d.stop();
+        expect([first, d.told.length]).toEqual([
+          [
+            "The listener tally.look of the toolkit tally, which your role picks, was refused tally.count: Not yours.",
+          ],
+          1,
+        ]);
+      },
+    );
   });
 
   test("a refusal somebody must act on is told at once though the looks before it failed in passing, and what fails after it is not told again", async () => {

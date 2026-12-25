@@ -253,8 +253,25 @@ const planted = async (
   const fails = (now: boolean): void => {
     failing.now = now;
   };
+  const left = { calls: 3_999, until: "2026-01-05T10:00:00Z" };
+  const leaves = (calls: number, until: number): void => {
+    left.calls = calls;
+    left.until = new Date(until).toISOString();
+  };
+  const leaving = (shown: Answered): Answered =>
+    shown.kind !== "response"
+      ? shown
+      : {
+          ...shown,
+          body: new TextEncoder().encode(
+            new TextDecoder()
+              .decode(shown.body)
+              .replace('"remaining":3999', `"remaining":${left.calls}`)
+              .replace("2026-01-05T10:00:00Z", left.until),
+          ),
+        };
   showsPull(g.world.http, () =>
-    failing.now ? status(502, [], "") : shownAs(showing.now),
+    failing.now ? status(502, [], "") : leaving(shownAs(showing.now)),
   );
   shows();
   doneOf(await fixer.call("pr.take", ONE));
@@ -346,6 +363,7 @@ const planted = async (
     cards,
     says,
     fails,
+    leaves,
     lists,
     shows,
     reviewedAs,
@@ -483,6 +501,19 @@ describe("a change that needs the person's yes", () => {
       seen.push(undone());
     }
     expect(seen).toEqual([1, 2]);
+  });
+
+  test("a bot's auto-merge is undone as soon while few calls are left, though the looks that only tell wait", async () => {
+    const { g, look, shows, leaves } = await planted([LOOK]);
+    await look();
+    const before = mutations(g).length;
+    leaves(450, g.clock.now() + 45 * 60_000);
+    await g.press(g.home).call("pr.view", { ...ONE, reading: "whole" });
+    shows({ autoMerge: true });
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect(mutations(g).slice(before)).toEqual(["disablePullRequestAutoMerge"]);
   });
 
   test("an ADR that waits for the yes, with nothing agreed on it, has auto-merge turned off within five minutes", async () => {

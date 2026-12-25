@@ -20,6 +20,7 @@ import {
   type Pull,
   listsOpen,
   readsSent,
+  isListing,
 } from "../github/fixtures";
 import type { Names } from "./blocks";
 import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
@@ -325,6 +326,59 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
       "read on GitHub",
       PEOPLE_CAN_LOOK,
       [],
+    ]);
+  });
+
+  test("a repository with more open pull requests than a look lists is searched for the ones Tend opened, however long ago they were touched", async () => {
+    const g = inRepository();
+    g.wear("fixer");
+    let pages = 0;
+    g.world.http.respondAlways((request) =>
+      isListing(request)
+        ? ok({
+            data: {
+              viewer: { login: TEND },
+              repository: {
+                defaultBranchRef: { name: "main" },
+                pullRequests: {
+                  pageInfo: {
+                    hasNextPage: true,
+                    endCursor: `after ${(pages += 1)}`,
+                  },
+                  nodes: [],
+                },
+              },
+            },
+          })
+        : null,
+    );
+    answer(
+      g.world.http,
+      ok({
+        data: {
+          search: {
+            issueCount: 1,
+            nodes: [
+              {
+                number: 7,
+                title: "Keep the lid on",
+                url: "https://github.com/o/r/pull/7",
+                author: { login: TEND },
+                isDraft: true,
+                headRefName: "work-7",
+                baseRefName: "main",
+                headRefOid: head(7, 1),
+                updatedAt: "2025-01-04T00:00:00Z",
+                labels: { nodes: [] },
+              },
+            ],
+          },
+        },
+      }),
+    );
+    await looked(g);
+    expect(listed(g)).toEqual([
+      ["o/r#7", "Keep the lid on", NOBODY_HAS_IT, BETWEEN_TENDIES, []],
     ]);
   });
 

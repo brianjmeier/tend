@@ -17,6 +17,7 @@ import { openPullsOf } from "../github/looks";
 import {
   failedOf,
   faultRefusal,
+  find,
   FIND_LIMIT,
   SETTLED,
   type PrRef,
@@ -28,6 +29,9 @@ export const OPEN_PULLS = "open";
 export const OPEN_PULLS_LOOK_MS = 15 * 60_000;
 
 const PREFIX = "open:";
+
+/** GitHub's word for whoever is signed in, which is the login Tend opens pull requests under. */
+const TENDS_LOGIN = "@me";
 
 export type OpenPull = {
   readonly number: number;
@@ -118,6 +122,19 @@ const dueNow = async (tend: Tend): Promise<Due | null> => {
     : { by, owner, repo };
 };
 
+// A repository with more open pull requests than a look lists is searched for the login's own.
+const searched = async (tend: Tend, ref: Pick<Due, "owner" | "repo">) => {
+  const found = await find(tend, ref, {
+    author: TENDS_LOGIN,
+    head: null,
+    base: null,
+    label: null,
+  });
+  return found.kind === "found"
+    ? { pulls: found.rows, more: found.total - found.shown }
+    : found;
+};
+
 const readOpen = async (
   tend: Tend,
   { by, owner, repo }: Due,
@@ -127,19 +144,27 @@ const readOpen = async (
     return delayedRead(tend, open.fault)
       ? SETTLED
       : failedOf(faultRefusal(open.fault));
-  const ours = open.value.filter((one) => one.ours);
+  const listed = open.value.whole
+    ? {
+        pulls: open.value.pulls.filter((one) => one.ours),
+        more: 0,
+      }
+    : await searched(tend, { owner, repo });
+  if ("kind" in listed)
+    return listed.kind === "delayed" ? SETTLED : failedOf(listed);
+  const { pulls } = listed;
   await tend.store.put(keyFor({ owner, repo }), {
     owner,
     repo,
     by,
     at: tend.world.clock.now(),
-    pulls: ours.slice(0, FIND_LIMIT).map(({ number, title, draft, head }) => ({
+    pulls: pulls.slice(0, FIND_LIMIT).map(({ number, title, draft, head }) => ({
       number,
       title,
       draft,
       head,
     })),
-    more: Math.max(ours.length - FIND_LIMIT, 0),
+    more: listed.more + Math.max(pulls.length - FIND_LIMIT, 0),
   });
   return SETTLED;
 };

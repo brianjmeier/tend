@@ -487,6 +487,13 @@ export const spentAnswer = (resetAt: number): Answered =>
 /** What GitHub charges a read of one pull request in full, as measured. */
 export const FULL_READ_POINTS = 3;
 
+const togetherOf = (one: Pull): Json => {
+  const state = /"statusCheckRollup":\{"state":"(\w+)"/.exec(
+    JSON.stringify(one.commits ?? null),
+  )?.[1];
+  return state === undefined ? null : { state };
+};
+
 /** A GitHub that holds its pull requests, shows each as it stands when asked, and charges the login's allowance for it. */
 export const livingGitHub = (
   world: Pick<FakeWorld, "http" | "processes" | "clock">,
@@ -520,10 +527,23 @@ export const livingGitHub = (
   const updatedAt = (number: number): string =>
     new Date(updated.get(number) ?? 0).toISOString();
   const isOpen = (one: Pull): boolean => one.state === "OPEN";
+  // What LIST_QUERY asks for and no more: of the checks, only what they come to together.
   const rowOf = (one: Pull): Json => ({
-    ...one,
+    number: one.number ?? 0,
+    title: one.title ?? "",
+    author: one.author ?? null,
     updatedAt: updatedAt(Number(one.number)),
+    isDraft: one.isDraft ?? false,
+    reviewDecision: one.reviewDecision ?? null,
+    headRefOid: one.headRefOid ?? "",
+    baseRefName: one.baseRefName ?? "",
     baseRef: { target: { oid: one.baseRefOid ?? null } },
+    mergeable: one.mergeable ?? "UNKNOWN",
+    mergeQueueEntry: one.mergeQueueEntry ?? null,
+    autoMergeRequest: one.autoMergeRequest ?? null,
+    commits: {
+      nodes: [{ commit: { statusCheckRollup: togetherOf(one) } }],
+    },
   });
   signedIn(world.processes, token);
   world.http.respondAlways((request) => {

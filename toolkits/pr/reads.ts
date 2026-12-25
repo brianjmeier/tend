@@ -41,7 +41,7 @@ import {
   type PullState,
   type Rollup,
 } from "../github/facts";
-import { look, type Told } from "../github/looks";
+import { look, type How } from "../github/looks";
 import { allChecks, pull, type History } from "../github/pulls";
 import { withDismissals } from "./dismissals";
 
@@ -192,14 +192,16 @@ export const fresh = async (
   github: Client = client(tend),
 ): Promise<Found> => foundOf(tend, ref, await readPull(github, ref, history));
 
+/** How a look that only tells or shows reads. */
+export const TELLING: How = { history: "all", since: 0, asking: "look" };
+
 // What Tend reads by its own clock: the listing every look shares, and a full read only of what changed. It never stands in for facts at a write.
 export const forLook = async (
   tend: Tend,
   ref: PrRef,
-  history: Told,
-  since = 0,
+  how: How,
 ): Promise<Found | { kind: "delayed" }> => {
-  const read = await look(tend, ref, ref.number, history, since);
+  const read = await look(tend, ref, ref.number, how);
   return read.kind === "fault" && delayedRead(tend, read.fault)
     ? { kind: "delayed" }
     : foundOf(tend, ref, read);
@@ -333,7 +335,7 @@ export const find = async (
       refusing: "invalid",
       why: refusal,
     };
-  const github = byClock(tend) ? looker(tend) : client(tend);
+  const github = byClock(tend) ? looker(tend, "look") : client(tend);
   const data = await github.within(
     tend.madeBy.kind === "listener" ? 12_000 : READ_STALL_MS,
     (bounded) =>

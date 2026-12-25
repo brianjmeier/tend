@@ -29,6 +29,7 @@ import { owedFindings, type Sorted } from "../owes";
 import {
   faultRefusal,
   forLook,
+  TELLING,
   diff,
   ELSEWHERE_COMMITS,
   ELSEWHERE_PULLS,
@@ -71,7 +72,9 @@ const judged = async (
     return { kind: "refused", refusal: read.refusal };
   const [kept, found] = await Promise.all([
     readRecord(tend, ref),
-    byClock(tend) ? forLook(tend, ref, ended) : fresh(tend, ref, "all"),
+    byClock(tend)
+      ? forLook(tend, ref, { ...TELLING, history: ended })
+      : fresh(tend, ref, "all"),
   ]);
   if (kept.kind === "refused") return refusing(kept);
   // Only pr.owes says to a listener that there is nothing to tell yet. Whoever asks for the facts themselves is refused.
@@ -270,7 +273,10 @@ export const readTools = {
     call: async (tend, input) => {
       if (input.reading === "head") {
         if (byClock(tend)) {
-          const seen = await forLook(tend, input, "open");
+          const seen = await forLook(tend, input, {
+            ...TELLING,
+            history: "open",
+          });
           if (seen.kind === "delayed") return doneAll({ delayed: true });
           return seen.kind === "found"
             ? doneAll({ facts: headOf(seen.facts) })

@@ -31,7 +31,14 @@ import {
   type Owing,
 } from "./owes";
 import type { Upstream } from "./blocks";
-import { failedOf, forLook, fresh, SETTLED, type PrRef } from "./reads";
+import {
+  failedOf,
+  forLook,
+  TELLING,
+  fresh,
+  SETTLED,
+  type PrRef,
+} from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
 import { together } from "./reviewers";
@@ -139,14 +146,14 @@ const yesAsked = async (
     : {
         kind: "failed",
         refusal: refusal(
-          lookRefusing(tend),
+          lookRefusing(tend, "look"),
           `${named(tended)}: ${judging.unread}`,
         ),
       };
 };
 
 const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const found = await forLook(tend, tended, "all");
+  const found = await forLook(tend, tended, TELLING);
   if (found.kind === "delayed") return SETTLED;
   if (found.kind !== "found")
     return found.missingPull ? SETTLED : failedOf(found);

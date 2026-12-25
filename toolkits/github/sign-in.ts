@@ -114,6 +114,7 @@ const machineSignIn = async (
 type Kept = {
   readonly asked: Promise<SignIn>;
   readonly at: number;
+  answered: boolean;
   /** The token GitHub had refused when this was asked, so everyone it refused with that one shares this answer. */
   readonly after: string | null;
 };
@@ -121,27 +122,36 @@ type Kept = {
 // In memory alone, and only what the machine is signed in with now.
 const kept = new WeakMap<Machine, Kept>();
 
-/** The machine's sign-in, asked once for everyone and kept a short while, or asked again now where GitHub refused the token it had. */
+/** Whether the sign-in kept a short while will do, or it must be the machine's now, as for a write. */
+export type SignInAsk = "kept" | "now";
+
+/** The machine's sign-in, asked once for everyone who asks meanwhile, and asked again where GitHub refused the token it had. */
 export const signInNow = async (
   machine: Machine,
   refused: string | null,
+  ask: SignInAsk,
 ): Promise<SignIn> => {
   const now = machine.clock.now();
   const last = kept.get(machine);
-  if (last !== undefined && now - last.at < SIGN_IN_KEPT_MS) {
-    if (refused === null || last.after === refused) return last.asked;
+  const recent = last !== undefined && now - last.at < SIGN_IN_KEPT_MS;
+  if (recent && refused === null && (ask === "kept" || !last.answered))
+    return last.asked;
+  if (recent && refused !== null) {
+    if (last.after === refused) return last.asked;
     const was = await last.asked;
-    if (kept.get(machine) !== last) return signInNow(machine, refused);
+    if (kept.get(machine) !== last) return signInNow(machine, refused, ask);
     if (was.kind === "token" && was.token !== refused) return was;
   }
   // It ends by itself in time, so a call that is cut off takes it from nobody who waits for it.
   const one: Kept = {
     asked: machineSignIn(machine, new AbortController().signal, refused),
     at: now,
+    answered: false,
     after: refused,
   };
   kept.set(machine, one);
   const answered = await one.asked;
+  one.answered = true;
   if (answered.kind !== "token" && kept.get(machine) === one)
     kept.delete(machine);
   return answered;

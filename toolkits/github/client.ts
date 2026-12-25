@@ -20,13 +20,19 @@ import {
   REST_ALLOWANCE,
   restingNow,
   type Allowance,
+  type Allowances,
   type Asking,
   type Login,
   type Rest,
   type Window,
 } from "./allowance";
 import { absentOr, shape } from "./facts";
-import { forgetSignIn, signInNow } from "./sign-in";
+import {
+  forgetSignIn,
+  signInNow,
+  type SignIn,
+  type SignInAsk,
+} from "./sign-in";
 
 export type Method = Parameters<World["http"]["send"]>[0]["method"];
 
@@ -163,8 +169,9 @@ export const mayPass = (answer: Answer): boolean =>
 /** What a look that met several troubles is refused as: a rest while GitHub rests, since that is what holds it. */
 export const lookRefusing = (
   tend: Pick<Tend, "world">,
+  asking: Asking,
 ): "unreachable" | Resting => {
-  const rest = restingNow(tend.world);
+  const rest = restingNow(tend.world, asking);
   return rest === null ? "unreachable" : { kind: "resting", until: rest.until };
 };
 
@@ -222,7 +229,11 @@ const header = (answer: Response, name: string): string | null =>
 const seconds = (value: string | null): number | null =>
   value !== null && /^\d+$/.test(value) ? Number(value) : null;
 
-type Seen = { readonly of: Allowance; readonly window: Window | null };
+type Seen = {
+  readonly of: Allowance;
+  readonly window: Window | null;
+  readonly retryAfter: number | null;
+};
 
 const seenIn = (answer: Response, of: Allowance): Seen => {
   const remaining = seconds(header(answer, "x-ratelimit-remaining"));
@@ -233,8 +244,19 @@ const seenIn = (answer: Response, of: Allowance): Seen => {
       remaining === null || resetAt === null
         ? null
         : { remaining, resetAt: resetAt * 1_000 },
+    retryAfter: seconds(header(answer, "retry-after")),
   };
 };
+
+// What GitHub asks to wait holds every call, whatever else it says.
+const spentRest = (
+  allowances: Allowances,
+  { of, window, retryAfter }: Seen,
+  now: number,
+): Rest =>
+  retryAfter === null
+    ? allowances.spent(of, window, now)
+    : allowances.slowed(now + retryAfter * 1_000, now);
 
 const refusedBy = (
   { allowances }: Login,
@@ -242,7 +264,7 @@ const refusedBy = (
   seen: Seen,
   now: number,
 ): Rest | null => {
-  const retryAfter = seconds(header(answer, "retry-after"));
+  const { retryAfter } = seen;
   const exhausted = seen.window?.remaining === 0;
   const refused =
     answer.status === 429 ||
@@ -252,10 +274,8 @@ const refusedBy = (
       answer.status < 500 &&
       answer.status !== 401);
   if (!refused) return null;
-  if (retryAfter !== null)
-    return allowances.slowed(now + retryAfter * 1_000, now);
-  return exhausted
-    ? allowances.spent(seen.of, seen.window, now)
+  return exhausted || retryAfter !== null
+    ? spentRest(allowances, seen, now)
     : allowances.slowed(null, now);
 };
 
@@ -328,6 +348,9 @@ const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
 type Shared = {
   spent: number;
   signInRefused: boolean;
+  /** Whom this client reads and writes as, from its first call to its last. */
+  signIn: Promise<SignIn> | null;
+  readonly asks: SignInAsk;
 };
 
 const encoder = new TextEncoder();
@@ -367,7 +390,14 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
     if (shared.signInRefused)
       return faulted({ kind: "sign-in-refused", status: 401 });
-    const signIn = await signInNow(reach.world, refusedToken);
+    const asked =
+      refusedToken === null && shared.signIn !== null
+        ? shared.signIn
+        : signInNow(reach.world, refusedToken, shared.asks);
+    shared.signIn = asked;
+    const signIn = await asked;
+    if (signIn.kind !== "token" && shared.signIn === asked)
+      shared.signIn = null;
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
     if (signIn.kind === "unavailable")
       return faulted({ kind: "unreachable", why: signIn.why });
@@ -473,8 +503,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     const spent =
       errors.some(({ type }) => SPENT_TYPES.includes(type ?? "")) ||
       (data === null && errors.length > 0 && seen.window?.remaining === 0);
-    if (spent)
-      return rested(login.allowances.spent(seen.of, seen.window, now()));
+    if (spent) return rested(spentRest(login.allowances, seen, now()));
     const limit = decodedOr(spentShape, data, { rateLimit: null }).rateLimit;
     shared.spent += limit?.cost ?? 1;
     const resetAt = Date.parse(limit?.resetAt ?? "");
@@ -609,18 +638,17 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
   };
 };
 
-const clientFor = (reach: Reach, asking: Asking): Client =>
+const clientFor = (reach: Reach, asking: Asking, asks: SignInAsk): Client =>
   clientOver(
     reach,
-    {
-      spent: 0,
-      signInRefused: false,
-    },
+    { spent: 0, signInRefused: false, signIn: null, asks },
     asking,
   );
 
-/** GitHub for what a person or a Tendy asked for, and for every write. */
-export const client = (reach: Reach): Client => clientFor(reach, "asked");
+/** GitHub for what a person or a Tendy asked for, and for every write, as whoever the machine is signed in as now. */
+export const client = (reach: Reach): Client =>
+  clientFor(reach, "asked", "now");
 
-/** GitHub for what Tend reads by its own clock: it waits before the allowance runs out, so what is asked for still goes through. */
-export const looker = (reach: Reach): Client => clientFor(reach, "look");
+/** GitHub for what Tend reads by its own clock, with the sign-in kept for it. A look waits before the allowance runs out, so what is asked for still goes through; one that keeps a hold is as good as asked for. */
+export const looker = (reach: Reach, asking: Asking): Client =>
+  clientFor(reach, asking, "kept");

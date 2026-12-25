@@ -11,7 +11,6 @@ import {
   type Fault,
   type Read,
 } from "./client";
-import { SIGN_IN_KEPT_MS } from "./sign-in";
 import {
   answer,
   type Answered,
@@ -297,6 +296,19 @@ describe("the budget", () => {
     ]);
   });
 
+  test("a spent answer that asks to wait holds every call until then, though its status is 200", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    answer(g.world.http, limited([["Retry-After", "120"]]));
+    const words = restingWords("2026-01-05T09:02:00.000Z", SLOWED);
+
+    expect([
+      wordsOf(await github.graphql(QUESTION, {})),
+      wordsOf(await github.rest("GET", "/repos/o/r", null)),
+    ]).toEqual([words, words]);
+    expect(g.world.http.sent().length).toBe(1);
+  });
+
   test("a spent allowance is no final no under either name GitHub gives it", () => {
     const named = ["RATE_LIMITED", "RATE_LIMIT"].map((type): Fault => ({
       kind: "graphql",
@@ -342,7 +354,7 @@ describe("the budget", () => {
     await client(tend).graphql(QUESTION, {});
 
     const asked = await client(tend).graphql(QUESTION, {});
-    const looked = await looker(tend).graphql(QUESTION, {});
+    const looked = await looker(tend, "look").graphql(QUESTION, {});
 
     expect([asked.kind, wordsOf(looked)]).toEqual([
       "read",
@@ -445,7 +457,7 @@ describe("the budget", () => {
     for (const left of [900, 600, 300]) {
       answer(http, spending(left, "2026-01-05T10:00:00Z"));
       await client(tend).graphql(QUESTION, {});
-      const words = wordsOf(await looker(tend).graphql(QUESTION, {}));
+      const words = wordsOf(await looker(tend, "look").graphql(QUESTION, {}));
       untils.push(words.split(" ").at(-1) ?? "");
     }
     expect([...new Set(untils)]).toEqual(["2026-01-05T10:00:00.000Z"]);
@@ -472,7 +484,6 @@ describe("the budget", () => {
     answer(http, limited(windowHeaders(0, "2026-01-05T09:51:43Z")));
     await client(tend).graphql(QUESTION, {});
     signedIn(g.world.processes, "an0ther");
-    g.clock.advance(SIGN_IN_KEPT_MS);
     answer(http, spending(4_999, "2026-01-05T10:00:00Z"));
 
     expect(wordsOf(await client(tend).graphql(QUESTION, {}))).toBe("answered");
@@ -487,10 +498,10 @@ describe("the budget", () => {
     answer(http, spending(498, "2026-01-05T10:00:00Z"));
     await client(tend).graphql(QUESTION, {});
 
-    const waits = await looker(tend).graphql(QUESTION, {});
+    const waits = await looker(tend, "look").graphql(QUESTION, {});
     const asked = await client(tend).graphql(QUESTION, {});
     g.clock.advance(31 * MINUTE);
-    const later = await looker(tend).graphql(QUESTION, {});
+    const later = await looker(tend, "look").graphql(QUESTION, {});
 
     expect(wordsOf(waits)).toBe(
       restingWords(

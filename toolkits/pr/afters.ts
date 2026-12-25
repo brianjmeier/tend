@@ -18,7 +18,7 @@ import {
 
 import { looker, lookRefusing, mayPass, type Client } from "../github/client";
 import { shape, type PrFacts } from "../github/facts";
-import { stateOf } from "../github/looks";
+import { stateOf, type How } from "../github/looks";
 import { lookerOf } from "./tender";
 import { commentedSince, verdictSince } from "./blocks";
 import {
@@ -34,6 +34,7 @@ import { tellOnceIn } from "./orphans";
 import {
   faultRefusal,
   forLook,
+  TELLING,
   isMissing,
   repoPath,
   SETTLED,
@@ -57,6 +58,9 @@ import { named } from "./send";
 import { AFTERS_LOOK_MS } from "./until";
 
 export const AFTERS_TOLD = "afters:told";
+
+// What it reads keeps what is held from landing, so it may use the calls the other looks leave.
+const KEEPING: How = { ...TELLING, asking: "asked" };
 
 type Looked = {
   readonly pull: PrRef;
@@ -144,7 +148,7 @@ const seenOf = async (
     at,
     resume: { kind: "look", every: AFTERS_LOOK_MS },
   };
-  const listed = await stateOf(tend, waited, number);
+  const listed = await stateOf(tend, waited, number, KEEPING.asking);
   const known = listed.kind === "read" ? listed.value : null;
   if (known === "open") return pending;
   if (known === "merged") return { kind: "met", at };
@@ -300,7 +304,7 @@ const owes = async (
   one: Looked,
   merged: readonly number[],
 ): Promise<Owing> => {
-  const found = await forLook(tend, one.pull, "all");
+  const found = await forLook(tend, one.pull, KEEPING);
   if (found.kind === "delayed") return { kind: "stops", troubles: [] };
   if (found.kind === "refused")
     return {
@@ -464,7 +468,7 @@ const keepAll = async (
 ): Promise<Outcome> => {
   const me = callerOf(tend);
   if (me === null) return SETTLED;
-  const github = looker(tend);
+  const github = looker(tend, KEEPING.asking);
   const now = tend.world.clock.now();
   const waited = waitedOn(looked);
   const seen = await seenOnce(
@@ -481,7 +485,10 @@ const keepAll = async (
     ? SETTLED
     : {
         kind: "failed",
-        refusal: refusal(lookRefusing(tend), troubles.join("; ")),
+        refusal: refusal(
+          lookRefusing(tend, KEEPING.asking),
+          troubles.join("; "),
+        ),
       };
 };
 

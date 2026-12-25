@@ -23,7 +23,7 @@ import {
 } from "tend";
 
 import { sameLogin, type PrFacts } from "../github/facts";
-import { failedOf, forLook, fresh, SETTLED } from "../pr/reads";
+import { failedOf, forLook, TELLING, fresh, SETTLED } from "../pr/reads";
 import { ticketsOfPull } from "../tickets/word";
 import {
   allDone,
@@ -772,7 +772,7 @@ const stepped = async (
 type Reads = Map<string, Read>;
 
 const read = async (tend: Tend, held: Pull, reads: Reads): Promise<Read> => {
-  const found = await forLook(tend, held, "all");
+  const found = await forLook(tend, held, TELLING);
   if (found.kind === "delayed") {
     const late: Read = { kind: "failed", outcome: SETTLED };
     reads.set(held.link, late);

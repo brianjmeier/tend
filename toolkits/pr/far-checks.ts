@@ -68,7 +68,7 @@ const checkAll = async (
     ? SETTLED
     : {
         kind: "failed",
-        refusal: refusal(lookRefusing(tend), troubles.join("; ")),
+        refusal: refusal(lookRefusing(tend, "look"), troubles.join("; ")),
       };
 };
 

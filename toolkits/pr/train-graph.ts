@@ -8,7 +8,7 @@ import {
 
 import type { PrFacts } from "../github/facts";
 import { blockedShort, byWords, openAt } from "./blocks";
-import { forLook, SETTLED, type PrRef } from "./reads";
+import { forLook, TELLING, SETTLED, type PrRef } from "./reads";
 import { EMPTY, keyOf, type PrRecord, type SetBlock } from "./record";
 import { rulingsOf, type Rulings } from "./rulings";
 import { named } from "./send";
@@ -179,7 +179,7 @@ const seenOf = async (
   reads: boolean,
   rulings: Rulings,
 ): Promise<Seen> => {
-  const found = await forLook(tend, pull, "all");
+  const found = await forLook(tend, pull, TELLING);
   const tender = tenderOf(tend, record.tending);
   const facts = found.kind === "found" ? found.facts : null;
   return {

@@ -280,5 +280,5 @@ export const askAgain = async (
   const trouble = await askOn(tend, me, pull, facts, rulings);
   return trouble === null
     ? SETTLED
-    : { kind: "failed", refusal: refusal(lookRefusing(tend), trouble) };
+    : { kind: "failed", refusal: refusal(lookRefusing(tend, "look"), trouble) };
 };

@@ -13,7 +13,7 @@ import {
   type World,
 } from "tend";
 
-import { lastLogin, type Login } from "./allowance";
+import { lastLogin, type Asking, type Login } from "./allowance";
 import {
   byClock,
   client,
@@ -38,8 +38,14 @@ import { pull, type Query } from "./pulls";
 
 const MINUTE_MS = 60_000;
 
-/** How long one listing serves every look, for each hundred pull requests it holds: it costs a point for each hundred. */
+/** How long one listing serves every look. It costs a point for each page. */
 export const LISTING_SERVES_MS = MINUTE_MS;
+
+/** How many pages of a hundred a look lists, the last updated first. One past them is read by itself. */
+export const LISTED_PAGES = 3;
+
+/** How long a look waits for the listing, which leaves it time to read the pull request without one. */
+export const LISTING_STALL_MS = 10_000;
 
 /** How long a full read stands while the listing shows no change, by what could still change unseen. */
 export const STANDS_MS = {
@@ -143,7 +149,8 @@ const page = shape<Page>({
 
 type Listing = {
   readonly at: number;
-  readonly pages: number;
+  /** Whether every open pull request is in it: not where there are more than a look lists, or GitHub did not answer in time. */
+  readonly whole: boolean;
   readonly viewer: string | null;
   readonly defaultBranch: string | null;
   readonly rows: readonly Row[];
@@ -155,10 +162,10 @@ type Listing = {
 /** How much of an ended pull request is read: all of it, or only that it ended. */
 export type Told = "all" | "open";
 
-/** A full read, and what the listing showed of it when it was made. */
 const enough = (told: Told, asked: Told): boolean =>
   told === "all" || asked === "open";
 
+/** A full read, and what the listing showed of it when it was made. */
 type Kept = {
   readonly history: Told;
   readonly row: Row | null;
@@ -236,9 +243,15 @@ export const headMoved = (tend: { readonly world: World }): void => {
 
 type Looking = Pick<Tend, "world" | "signal">;
 
+const cutOff = (fault: Fault, asking: Asking): boolean =>
+  fault.kind === "cancelled" ||
+  // Its reader waits to leave calls for what is asked for, which this may be.
+  (fault.kind === "resting" && asking === "asked");
+
 /** One read in the air serves everyone who wants it meanwhile; when whoever began it was cut off, another reads for itself. */
 const inOne = async <T>(
   tend: Looking,
+  asking: Asking,
   keep: Keep,
   key: string,
   read: () => Promise<Read<T>>,
@@ -247,9 +260,9 @@ const inOne = async <T>(
   if (going !== undefined) {
     const answered = await going;
     return answered.kind === "fault" &&
-      answered.fault.kind === "cancelled" &&
+      cutOff(answered.fault, asking) &&
       !tend.signal.aborted
-      ? inOne(tend, keep, key, read)
+      ? inOne(tend, asking, keep, key, read)
       : answered;
   }
   const mine = read().finally(() => {
@@ -259,41 +272,79 @@ const inOne = async <T>(
   return mine;
 };
 
-type Pages = Omit<Listing, "at" | "rows" | "unread"> & {
+type Pages = Pick<Listing, "whole" | "viewer" | "defaultBranch" | "ended"> & {
   readonly nodes: readonly Json[];
 };
 
-const pagesFrom = async (
+const NO_PAGES: Pages = {
+  whole: false,
+  viewer: null,
+  defaultBranch: null,
+  ended: null,
+  nodes: [],
+};
+
+/** How much is listed: every page, or as many as a look has time for. */
+type Extent = "every page" | "a look's";
+
+// Nothing more can be read either, or whoever asked is gone.
+const endsTheLook = ({ kind }: Fault): boolean =>
+  kind === "resting" ||
+  kind === "cancelled" ||
+  kind === "no-sign-in" ||
+  kind === "sign-in-refused";
+
+const pagesOf = async (
+  tend: Looking,
   github: Client,
   query: Query,
-  after: string | null,
-  so: Pages,
+  extent: Extent,
 ): Promise<Read<Pages>> => {
-  const data = await github.graphql(LIST_QUERY, {
-    owner: query.owner,
-    name: query.repo,
-    after,
-  });
-  if (data.kind === "fault") return data;
-  const read = decodeWith(page, data.value);
-  if (read.kind === "refused")
-    return faulted({
-      kind: "decode",
-      why: `no open pull requests listed for ${query.owner}/${query.repo}: ${read.why}`,
-    });
-  const { viewer, repository } = read.value;
-  const { pageInfo, nodes } = repository.pullRequests;
-  const all: Pages = {
-    viewer: viewer?.login ?? null,
-    defaultBranch: repository.defaultBranchRef?.name ?? null,
-    ended: repository.ended?.nodes ?? null,
-    pages: so.pages + 1,
-    nodes: [...so.nodes, ...nodes],
-  };
-  const next = pageInfo.endCursor;
-  if (!pageInfo.hasNextPage || next === null || next === after)
-    return { kind: "read", value: all };
-  return pagesFrom(github, query, next, all);
+  const clock = tend.world.clock;
+  const by = clock.now() + LISTING_STALL_MS;
+  let so: Pages = NO_PAGES;
+  let after: string | null = null;
+  for (let pages = 0; ; pages += 1) {
+    if (extent === "a look's" && (pages === LISTED_PAGES || clock.now() >= by))
+      return { kind: "read", value: so };
+    const variables: Json = { owner: query.owner, name: query.repo, after };
+    const data: Read<Json> =
+      extent === "every page"
+        ? await github.graphql(LIST_QUERY, variables)
+        : await github.within(by - clock.now(), (bounded) =>
+            bounded.graphql(LIST_QUERY, variables),
+          );
+    const read: Read<Page> =
+      data.kind === "fault" ? data : decodedPage(query, data.value);
+    if (read.kind === "fault")
+      return extent === "every page" || endsTheLook(read.fault)
+        ? read
+        : { kind: "read", value: so };
+    const { viewer, repository }: Page = read.value;
+    const { pageInfo, nodes }: Page["repository"]["pullRequests"] =
+      repository.pullRequests;
+    const next: string | null = pageInfo.endCursor;
+    const whole = !pageInfo.hasNextPage || next === null || next === after;
+    so = {
+      whole,
+      viewer: viewer?.login ?? null,
+      defaultBranch: repository.defaultBranchRef?.name ?? null,
+      ended: repository.ended?.nodes ?? null,
+      nodes: [...so.nodes, ...nodes],
+    };
+    if (whole) return { kind: "read", value: so };
+    after = next;
+  }
+};
+
+const decodedPage = (query: Query, value: Json): Read<Page> => {
+  const read = decodeWith(page, value);
+  return read.kind === "decoded"
+    ? { kind: "read", value: read.value }
+    : faulted({
+        kind: "decode",
+        why: `no open pull requests listed for ${query.owner}/${query.repo}: ${read.why}`,
+      });
 };
 
 const listedNow = async (
@@ -301,16 +352,11 @@ const listedNow = async (
   github: Client,
   keep: Keep,
   query: Query,
+  extent: Extent,
 ): Promise<Read<Listing>> => {
   const at = tend.world.clock.now();
   const turn = keep.turn;
-  const read = await pagesFrom(github, query, null, {
-    viewer: null,
-    defaultBranch: null,
-    ended: null,
-    pages: 0,
-    nodes: [],
-  });
+  const read = await pagesOf(tend, github, query, extent);
   if (read.kind === "fault") return read;
   const { nodes, ...told } = read.value;
   const rows: Row[] = [];
@@ -336,9 +382,11 @@ const listedNow = async (
 
 const listing = async (
   tend: Looking,
+  asking: Asking,
   github: Client,
   keep: Keep,
   query: Query,
+  extent: Extent,
 ): Promise<Read<Listing>> => {
   const key = repositoryKey(query);
   const kept = keep.listings.get(key);
@@ -346,9 +394,12 @@ const listing = async (
   return kept !== undefined &&
     age !== null &&
     age >= 0 &&
-    age < LISTING_SERVES_MS * Math.max(kept.pages, 1)
+    age < LISTING_SERVES_MS &&
+    (kept.whole || extent === "a look's")
     ? { kind: "read", value: kept }
-    : inOne(tend, keep, key, () => listedNow(tend, github, keep, query));
+    : inOne(tend, asking, keep, `${key} ${extent}`, () =>
+        listedNow(tend, github, keep, query, extent),
+      );
 };
 
 const isStacked = (one: Row, defaultBranch: string | null): boolean =>
@@ -357,10 +408,17 @@ const isStacked = (one: Row, defaultBranch: string | null): boolean =>
 const checksRun = (one: Row): boolean =>
   /"state":"(?:PENDING|EXPECTED)"/.test(JSON.stringify(one.commits));
 
+// One that failed reads red while others still run, and the listing holds only what they come to together.
+const checksEnded = ({ ci, checks }: PrFacts): boolean => {
+  if (ci === "running") return false;
+  if (ci !== "red") return true;
+  return checks !== null && checks.every((one) => one.ci !== "running");
+};
+
 const standsFor = (now: Row, facts: PrFacts, stacked: boolean): number => {
   if (
     facts.mergeable === "UNKNOWN" ||
-    facts.ci === "running" ||
+    !checksEnded(facts) ||
     now.mergeQueueEntry !== null ||
     checksRun(now)
   )
@@ -407,8 +465,11 @@ const stands = (
   at: number,
 ): boolean => {
   const age = at - kept.at;
+  if (now === null && kept.facts.state !== "open")
+    return endedStands(kept, shown, age);
+  // Past what is listed, only its own read says how it stands.
   if (now === null)
-    return kept.facts.state !== "open" && endedStands(kept, shown, age);
+    return !shown.whole && kept.row === null && age < LISTING_SERVES_MS;
   return (
     kept.row !== null &&
     kept.facts.state === "open" &&
@@ -416,6 +477,13 @@ const stands = (
     mergesAsRead(now, kept.facts) &&
     readsAs(kept.row, shown.defaultBranch) === readsAs(now, shown.defaultBranch)
   );
+};
+
+/** How a look reads: how much of one that ended, no earlier than a time where it is about to act on it, and as Tend's own look or as something asked for, which may use the last calls. */
+export type How = {
+  readonly history: Told;
+  readonly since: number;
+  readonly asking: Asking;
 };
 
 type Seen = {
@@ -431,9 +499,9 @@ const seen = async (
   query: Query,
   number: number,
   shown: Listing,
-  history: Told,
-  since = 0,
+  how: How,
 ): Promise<Read<Seen>> => {
+  const { history, since, asking } = how;
   const key = pullKey(query, number);
   const now = shown.rows.find((one) => one.number === number) ?? null;
   const kept = keep.facts.get(key);
@@ -452,49 +520,61 @@ const seen = async (
         history: kept.history,
       },
     };
-  const read = await inOne(tend, keep, key, async (): Promise<Read<Seen>> => {
-    const at = tend.world.clock.now();
-    const turn = keep.turn;
-    const answered = await pull(github, query, number, history);
-    if (answered.kind === "fault") return answered;
-    const facts = answered.value;
-    const told = facts?.state === "open" ? "all" : history;
-    if (facts === null) keep.facts.delete(key);
-    else if (keep.turn === turn)
-      keep.facts.set(key, {
-        history: told,
-        row: now,
-        endedAs: endedAs(shown, number),
-        at,
-        facts,
-      });
-    return { kind: "read", value: { facts, readAt: at, history: told } };
-  });
+  const read = await inOne(
+    tend,
+    asking,
+    keep,
+    key,
+    async (): Promise<Read<Seen>> => {
+      const at = tend.world.clock.now();
+      const turn = keep.turn;
+      const answered = await pull(github, query, number, history);
+      if (answered.kind === "fault") return answered;
+      const facts = answered.value;
+      const told = facts?.state === "open" ? "all" : history;
+      if (facts === null) keep.facts.delete(key);
+      else if (keep.turn === turn)
+        keep.facts.set(key, {
+          history: told,
+          row: now,
+          endedAs: endedAs(shown, number),
+          at,
+          facts,
+        });
+      return { kind: "read", value: { facts, readAt: at, history: told } };
+    },
+  );
   return read.kind === "fault" || enough(read.value.history, history)
     ? read
-    : seen(tend, github, keep, query, number, shown, history, since);
+    : seen(tend, github, keep, query, number, shown, how);
 };
 
 const within = <T>(
   tend: Looking,
+  asking: Asking,
   read: (github: Client, keep: Keep) => Promise<Read<T>>,
 ): Promise<Read<T>> =>
-  looker(tend).within(LOOK_STALL_MS, async (github) => {
+  looker(tend, asking).within(LOOK_STALL_MS, async (github) => {
     const login = await github.login();
     return login.kind === "fault" ? login : read(github, keepOf(login.value));
   });
 
-/** What Tend's own looks read of one pull request: the listing they share, and a full read only where it shows a change or the last full read no longer stands. Never for a write, which reads GitHub itself. */
+/** What Tend's own looks read of one pull request: the listing they share, and a full read only where it shows a change, holds no word of it, or the last full read no longer stands. Never for a write, which reads GitHub itself. */
 export const look = (
   tend: Looking,
   query: Query,
   number: number,
-  history: Told,
-  /** Read no earlier than this, for a look about to act on it. */
-  since = 0,
+  how: How,
 ): Promise<Read<PrFacts | null>> =>
-  within(tend, async (github, keep) => {
-    const shown = await listing(tend, github, keep, query);
+  within(tend, how.asking, async (github, keep) => {
+    const shown = await listing(
+      tend,
+      how.asking,
+      github,
+      keep,
+      query,
+      "a look's",
+    );
     if (shown.kind === "fault") return shown;
     const read = await seen(
       tend,
@@ -503,8 +583,7 @@ export const look = (
       query,
       number,
       shown.value,
-      history,
-      since,
+      how,
     );
     return read.kind === "fault"
       ? read
@@ -520,14 +599,15 @@ export type OpenPull = {
   readonly ours: boolean;
 };
 
-/** Whether a pull request is open, closed or merged, where the listing every look shares says so, or null where it is older than what that holds. */
+/** Whether a pull request is open, closed or merged, where the listing every look shares says so, or null where that does not hold it. */
 export const stateOf = (
   tend: Looking,
   query: Query,
   number: number,
+  asking: Asking,
 ): Promise<Read<PullState | null>> =>
-  within(tend, async (github, keep) => {
-    const shown = await listing(tend, github, keep, query);
+  within(tend, asking, async (github, keep) => {
+    const shown = await listing(tend, asking, github, keep, query, "a look's");
     if (shown.kind === "fault") return shown;
     const { rows, ended } = shown.value;
     if (rows.some((one) => one.number === number))
@@ -539,28 +619,28 @@ export const stateOf = (
     };
   });
 
-/** Every open pull request of a repository, from the listing every look shares. */
+/** The open pull requests of a repository, from the listing every look shares, and whether those are all of them. */
 export const openPullsOf = (
   tend: Looking,
   query: Query,
-): Promise<Read<readonly OpenPull[]>> =>
-  within(tend, async (github, keep) => {
-    const shown = await listing(tend, github, keep, query);
+): Promise<
+  Read<{ readonly whole: boolean; readonly pulls: readonly OpenPull[] }>
+> =>
+  within(tend, "look", async (github, keep) => {
+    const shown = await listing(tend, "look", github, keep, query, "a look's");
     if (shown.kind === "fault") return shown;
-    const { rows, viewer } = shown.value;
-    return {
-      kind: "read",
-      value: rows.map((one) => ({
-        number: one.number,
-        title: one.title,
-        draft: one.isDraft,
-        head: one.headRefOid,
-        ours:
-          viewer !== null &&
-          one.author !== null &&
-          sameLogin(one.author.login, viewer),
-      })),
-    };
+    const { rows, viewer, whole } = shown.value;
+    const pulls = rows.map((one) => ({
+      number: one.number,
+      title: one.title,
+      draft: one.isDraft,
+      head: one.headRefOid,
+      ours:
+        viewer !== null &&
+        one.author !== null &&
+        sameLogin(one.author.login, viewer),
+    }));
+    return { kind: "read", value: { whole, pulls } };
   });
 
 export type Item =
@@ -614,15 +694,16 @@ export const readPulls = async (
   );
   await Promise.all(earlier.map((key) => tend.store.remove(key)));
   const clock = tend.world.clock;
-  const github = byClock(tend) ? looker(tend) : client(tend);
+  const asking: Asking = byClock(tend) ? "look" : "asked";
+  const github = asking === "look" ? looker(tend, asking) : client(tend);
   const by = clock.now() + DETAILS_DEADLINE_MS;
   const login = await github.login();
   if (login.kind === "fault") return login;
   const keep = keepOf(login.value);
   const open = await github.within(DETAILS_DEADLINE_MS, (bounded) =>
-    byClock(tend)
-      ? listing(tend, bounded, keep, query)
-      : listedNow(tend, bounded, keep, query),
+    asking === "look"
+      ? listing(tend, asking, bounded, keep, query, "every page")
+      : listedNow(tend, bounded, keep, query, "every page"),
   );
   if (open.kind === "fault") return open;
   const shown = open.value;
@@ -632,7 +713,11 @@ export const readPulls = async (
       left <= 0
         ? faulted({ kind: "timeout" })
         : await github.within(left, (bounded) =>
-            seen(tend, bounded, keep, query, number, shown, "all"),
+            seen(tend, bounded, keep, query, number, shown, {
+              history: "all",
+              since: 0,
+              asking,
+            }),
           );
     if (read.kind === "read")
       return read.value.facts === null
