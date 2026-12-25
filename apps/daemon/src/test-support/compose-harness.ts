@@ -4152,7 +4152,6 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           ),
         });
-      github.asked.push(asked.variables);
       if (asked.query.includes("pullRequests(states: OPEN"))
         return githubAnswer({
           data: {
@@ -4165,6 +4164,7 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           },
         });
+      github.asked.push(asked.variables);
       const data = {
         rateLimit: RATE,
         viewer: { login: "tend-agent" },

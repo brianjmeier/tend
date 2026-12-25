@@ -9,6 +9,7 @@ import {
   head,
   ok,
   pull,
+  onGitHub,
   signedIn,
   status,
   TEND,
@@ -110,7 +111,7 @@ type Tended = { readonly g: Garden; readonly me: TendyId };
 
 const held = async (): Promise<Tended> => {
   const g = garden({ toolkits: [github, pr], roles: [role("fixer")] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);

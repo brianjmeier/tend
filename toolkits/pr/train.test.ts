@@ -16,7 +16,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   status,
   TEND,
   why,
@@ -1287,7 +1287,7 @@ describe("an after arrow is read from the wait it stands for", () => {
         }),
       ],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fern = g.wear("fixer");
     doneOf(await add(g, fern, 1));
     doneOf(await add(g, fern, 2));

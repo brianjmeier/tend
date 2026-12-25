@@ -6,6 +6,7 @@ import {
   type TendyId,
 } from "tend";
 
+import { lookRefusing } from "../github/client";
 import { owedIn, recheck, type Owed, type OwedAt } from "./far";
 import { settleMoved } from "./landing";
 import { SETTLED } from "./reads";
@@ -65,7 +66,10 @@ const checkAll = async (
   for (const one of owed) troubles.push(...(await checkedOnce(tend, one)));
   return troubles.length === 0
     ? SETTLED
-    : { kind: "failed", refusal: refusal("unreachable", troubles.join("; ")) };
+    : {
+        kind: "failed",
+        refusal: refusal(lookRefusing(tend, "look"), troubles.join("; ")),
+      };
 };
 
 const owedNow = async (tend: Tend): Promise<readonly OwedAt[] | null> => {

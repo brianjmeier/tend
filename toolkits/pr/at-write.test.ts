@@ -15,7 +15,7 @@ import {
   person,
   pull,
   reviewed,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
@@ -189,7 +189,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
@@ -220,7 +220,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
 
   test("a pull request on a merge train that waits for the person does not get auto-merge back from a Tendy's keep", async () => {
     const g = garden({ toolkits: [github, pr], roles: [role("fixer")] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     doneOf(await fixer.call("pr.take", ONE));
     shows(g, AUTO);
@@ -249,7 +249,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     doneOf(await fixer.call("pr.take", ONE));
     shows(g, AUTO);
@@ -290,7 +290,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
@@ -359,7 +359,7 @@ describe("the keeper plans each write again from the rules and the record at the
         ],
         roles: [role("fixer")],
       });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
       g.choose("pr.adrLabel", "decision");
       const fixer = g.wear("fixer");
       shows(g, ADR, AUTO);
@@ -393,7 +393,7 @@ describe("the keeper plans each write again from the rules and the record at the
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     const person = g.press(g.home);
     const lifts = async (): Promise<void> => {
@@ -439,7 +439,7 @@ describe("the keeper plans each write again from the rules and the record at the
         ],
         roles: [role("fixer")],
       });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
       const fixer = g.wear("fixer");
       shows(g, AUTO);
       mutates(g, 2);
@@ -490,7 +490,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
         toolkits: [github, gatedTool("keepBlocks", gate, nthEnable(2), pause)],
         roles: [role("fixer")],
       });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
       const fixer = g.wear("fixer");
       const person = g.press(g.home);
       shows(g, AUTO);
@@ -550,7 +550,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     const person = g.press(g.home);
     const free = approvedAt(head(1, 1), "ana", "kim");
@@ -601,7 +601,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);

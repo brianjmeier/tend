@@ -10,10 +10,10 @@ import {
   detailOf,
   head,
   pull,
-  signedIn,
   startOf,
   TEND,
   type Answered,
+  onGitHub,
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
 import messages from "../../../../toolkits/messages/index";
@@ -80,7 +80,7 @@ const reading = async () => {
     [github, pr, readingToolkit, messages],
     [gardener, { ...fixer, worksIn: inAFolder }, reader],
   );
-  signedIn(b.processes, "t0ken");
+  onGitHub(b, "t0ken");
   b.choose("pr.readFirst", true);
   const fixing = await b.wear("fixer");
   if (fixing.caller.who.kind !== "tendy")

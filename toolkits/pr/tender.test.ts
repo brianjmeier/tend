@@ -10,7 +10,7 @@ import {
   detailOf,
   kindOf,
   pull,
-  signedIn,
+  onGitHub,
   TEND,
   why,
 } from "../github/fixtures";
@@ -388,7 +388,7 @@ describe("whether a tended pull request comes from a fork", () => {
     "is not known when it is taken, and its watch keeps what GitHub shows: from a fork %p",
     async (fork) => {
       const g = garden({ toolkits: [github, keeping], roles: [peeking] });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
       const fixer = g.wear("fixer");
       doneOf(await fixer.call("pr.take", ONE));
       const taken = await forkOf(fixer);

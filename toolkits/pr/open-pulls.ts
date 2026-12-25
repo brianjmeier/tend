@@ -12,7 +12,16 @@ import {
   type TendyId,
 } from "tend";
 
-import { failedOf, find, SETTLED, type PrRef } from "./reads";
+import { delayedRead } from "../github/client";
+import { openPullsOf } from "../github/looks";
+import {
+  failedOf,
+  faultRefusal,
+  find,
+  FIND_LIMIT,
+  SETTLED,
+  type PrRef,
+} from "./reads";
 import { gardenRepository } from "./reviewing";
 
 export const OPEN_PULLS = "open";
@@ -113,29 +122,49 @@ const dueNow = async (tend: Tend): Promise<Due | null> => {
     : { by, owner, repo };
 };
 
+// A repository with more open pull requests than a look lists is searched for the login's own.
+const searched = async (tend: Tend, ref: Pick<Due, "owner" | "repo">) => {
+  const found = await find(tend, ref, {
+    author: TENDS_LOGIN,
+    head: null,
+    base: null,
+    label: null,
+  });
+  return found.kind === "found"
+    ? { pulls: found.rows, more: found.total - found.shown }
+    : found;
+};
+
 const readOpen = async (
   tend: Tend,
   { by, owner, repo }: Due,
 ): Promise<Outcome> => {
-  const found = await find(
-    tend,
-    { owner, repo },
-    { author: TENDS_LOGIN, head: null, base: null, label: null },
-  );
-  if (found.kind === "delayed") return SETTLED;
-  if (found.kind === "refused") return failedOf(found);
+  const open = await openPullsOf(tend, { owner, repo });
+  if (open.kind === "fault")
+    return delayedRead(tend, open.fault)
+      ? SETTLED
+      : failedOf(faultRefusal(open.fault));
+  const listed = open.value.whole
+    ? {
+        pulls: open.value.pulls.filter((one) => one.ours),
+        more: 0,
+      }
+    : await searched(tend, { owner, repo });
+  if ("kind" in listed)
+    return listed.kind === "delayed" ? SETTLED : failedOf(listed);
+  const { pulls } = listed;
   await tend.store.put(keyFor({ owner, repo }), {
     owner,
     repo,
     by,
     at: tend.world.clock.now(),
-    pulls: found.rows.map(({ number, title, draft, head }) => ({
+    pulls: pulls.slice(0, FIND_LIMIT).map(({ number, title, draft, head }) => ({
       number,
       title,
       draft,
       head,
     })),
-    more: found.total - found.shown,
+    more: listed.more + Math.max(pulls.length - FIND_LIMIT, 0),
   });
   return SETTLED;
 };

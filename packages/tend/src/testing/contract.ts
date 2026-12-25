@@ -9932,6 +9932,8 @@ export type HoldingGiven = {
   readonly roles: readonly Role[];
   readonly carried: string;
   readonly signIn: (processes: FakeProcesses) => void;
+  /** Whether a request reads a pull request itself, and not the listing its looks share. */
+  readonly reads: (request: { readonly body: Uint8Array }) => boolean;
   readonly every: number;
   readonly opener: string;
   readonly taker: string;
@@ -10368,7 +10370,8 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
       };
       const look = async (step: Looking, at: number): Promise<Json> => {
         if (step.github !== "not asked") given.github(b.http, step.github);
-        const before = b.http.sent().length;
+        const reads = () => b.http.sent().filter(given.reads).length;
+        const before = reads();
         await b.advance(given.every);
         await b.acted();
         if (step.github === "owes") owing = true;
@@ -10377,8 +10380,7 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
         const fixers = await b.started(given.fixer);
         return {
           step: at,
-          asked:
-            step.github === "not asked" ? null : b.http.sent().length - before,
+          asked: step.github === "not asked" ? null : reads() - before,
           fixers,
           invariant: step.github === "fault" ? null : await invariant(fixers),
         };

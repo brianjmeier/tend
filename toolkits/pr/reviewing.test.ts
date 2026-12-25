@@ -25,6 +25,7 @@ import {
   kindOf,
   ok,
   pull,
+  onGitHub,
   signedIn,
   TEND,
   why,
@@ -184,7 +185,7 @@ const planted = (): Garden => {
     toolkits: [gardenToolkit, github, pr, review],
     roles: [LEAD, POSTER, DESK],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return g;
 };
 
@@ -547,7 +548,7 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
       toolkits: [gardenToolkit, messagesToolkit, github, pr, review],
       roles: [gardener, reviewer],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const started = await g.tendOf(g.home).call("pr.assignReview", {
       ...ONE,
       role: "reviewer",
@@ -734,7 +735,7 @@ const assignedGarden = async (
       }),
     ],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("repository", REMOTE);
   const commit = g.offer(REMOTE).commit;
   const lead = g.wear("assigner");
@@ -1003,7 +1004,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
       toolkits: ASSIGNMENT_TOOLKITS,
       roles: [ASSIGNER, reviewer],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("repository", REMOTE);
     const commit = g.offer(REMOTE).commit;
     const lead = g.wear("assigner");

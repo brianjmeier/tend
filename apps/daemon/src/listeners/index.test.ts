@@ -16,10 +16,12 @@ import {
   type RefusalKind,
   type RoleInfo,
   type SourceBinding,
+  type Answer,
 } from "../../../../packages/protocol/src/index";
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake";
 import { fakeRepo } from "../../../../packages/repo/src/fake";
 import { worktreeActs } from "../worktrees/acts";
+import { resting } from "../../../../packages/tend/src/source-reads";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import { admission } from "../../../../packages/tend/src/admission";
 import {
@@ -216,7 +218,9 @@ const gate = (): Gate => {
 type Tally = {
   readonly looks: string[];
   readonly hands: { readonly caller: Caller; readonly madeBy: MadeBy }[];
-  answer: () => Promise<Json>;
+  answer: (tend: Tend) => Promise<Json>;
+  count: (tend: Tend) => Promise<Answer>;
+  counted: number;
   then: (tend: Tend) => Promise<void | Outcome>;
   read: (tend: Tend) => Promise<Json>;
 };
@@ -235,7 +239,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
         input: {},
         onlyReads: true,
         calledBy: "anyone",
-        call: async (tend) => done("count", (await tend.store.get("n")) ?? 0),
+        call: (tend) => t.count(tend),
       },
     },
     listens: [
@@ -245,7 +249,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
         when: async (tend: Tend) => {
           t.looks.push(version);
           t.hands.push({ caller: tend.caller, madeBy: tend.madeBy });
-          return t.answer();
+          return t.answer(tend);
         },
         then: async (tend: Tend) => {
           const said = await t.then(tend);
@@ -274,6 +278,8 @@ const tallied = (): Tally => ({
   looks: [],
   hands: [],
   answer: async () => true,
+  count: async (tend) => done("count", (await tend.store.get("n")) ?? 0),
+  counted: 0,
   then: async () => {},
   read: async (tend) => ({ n: (await tend.store.get("n")) ?? 0 }),
 });
@@ -1903,7 +1909,6 @@ describe("what a listener last did, kept beside its last look", () => {
   test("a refusal the next look can pass is told after three in a row; one that somebody must act on is told at once", async () => {
     const passing: readonly RefusalKind[] = [
       { kind: "unreachable" },
-      { kind: "resting", until: "2026-01-05T10:00:00.000Z" },
       faulted({ kind: "unreachable" }),
       faulted({ kind: "deadline" }),
       faulted({ kind: "refused", why: "it had not yet read it" }),
@@ -1928,6 +1933,189 @@ describe("what a listener last did, kept beside its last look", () => {
       passing.map(() => [0, 0, 1, 1]),
       lasting.map(() => [1, 1, 1, 1]),
     ]);
+  });
+
+  describe("a rest that ends by itself is no failure", () => {
+    const WHY = "The shop's daily allowance ran out";
+    const refusedUntil = (minutes: number): Answer => ({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "resting", until: ranAt(minutes) },
+        why: WHY,
+      },
+    });
+    const restingAt = (minutes: number): Outcome => ({
+      kind: "failed",
+      refusal: {
+        kind: { kind: "resting", until: ranAt(minutes) },
+        why: WHY,
+      },
+    });
+    const PAUSED = {
+      what: "paused",
+      why: `${WHY}, until ${ranAt(20)}`,
+    };
+
+    const ways: readonly (readonly [string, (t: Tally) => void])[] = [
+      [
+        "a look that throws it",
+        (t) => {
+          t.answer = async () => {
+            throw resting(FAKE_START + 20 * MINUTE, WHY);
+          };
+        },
+      ],
+      [
+        "an act that throws it",
+        (t) => {
+          t.then = async () => {
+            throw resting(FAKE_START + 20 * MINUTE, WHY);
+          };
+        },
+      ],
+      [
+        "an act that answers it",
+        (t) => {
+          t.then = async () => restingAt(20);
+        },
+      ],
+    ];
+
+    test.each(ways)(
+      "%s wakes nobody while the rest lasts, reports nothing, and stands in the listener's own list with why and until when",
+      async (_way, rests) => {
+        const t = tallied();
+        t.read = async () => ({ n: 0 });
+        rests(t);
+        const d = await daemonOf(tallyCode(t));
+        await stepped(d, 19 * MINUTE);
+        await d.stop();
+        expect([d.told, d.reports, d.schedule.ran(STOCKER)[0]?.failed]).toEqual(
+          [[], [], { at: ranAt(19), ...PAUSED }],
+        );
+      },
+    );
+
+    test("a call its look or its act was refused for a rest is a rest too, even when the listener makes an error of its own of it", async () => {
+      const outcomes = async (where: "look" | "act") => {
+        const t = tallied();
+        t.read = async () => ({ n: 0 });
+        t.count = async () => refusedUntil(20);
+        const calls = async (tend: Tend): Promise<true> => {
+          const count = await tend.call("tally.count", {});
+          if (count.kind === "refused") throw new Error("no count to be had");
+          return true;
+        };
+        if (where === "look") t.answer = calls;
+        else
+          t.then = async (tend) => {
+            await calls(tend);
+          };
+        const d = await daemonOf(tallyCode(t));
+        await stepped(d, 10 * MINUTE);
+        await d.stop();
+        return [d.told, d.schedule.ran(STOCKER)[0]?.failed];
+      };
+      const paused = [[], { at: ranAt(10), ...PAUSED }];
+      expect([await outcomes("look"), await outcomes("act")]).toEqual([
+        paused,
+        paused,
+      ]);
+    });
+
+    test("words that say until when are not told it twice", async () => {
+      const t = tallied();
+      t.read = async () => ({ n: 0 });
+      const why = `${WHY}, resting until ${ranAt(20)}`;
+      t.then = async () => {
+        throw resting(FAKE_START + 20 * MINUTE, why);
+      };
+      const d = await daemonOf(tallyCode(t));
+      await stepped(d, MINUTE);
+      await d.stop();
+      expect(d.schedule.ran(STOCKER)[0]?.failed?.why).toBe(why);
+    });
+
+    test("work still held once the rest is over is told, once, after the looks any passing failure has", async () => {
+      const t = tallied();
+      t.read = async () => ({ n: 0 });
+      let looks = 0;
+      t.then = async () => {
+        looks += 1;
+        return restingAt(looks + 1);
+      };
+      const d = await daemonOf(tallyCode(t));
+      await stepped(d, 3 * MINUTE);
+      const early = d.told.length;
+      await stepped(d, 3 * MINUTE);
+      await d.stop();
+      expect([early, d.told.map((one) => one.words)]).toEqual([
+        0,
+        [
+          `The listener tally.look of the toolkit tally, which your role picks, is held by one rest after another: ${WHY}, until ${ranAt(5)}`,
+        ],
+      ]);
+    });
+
+    test("one that works again between two rests is told of neither, and one that then fails is told as before", async () => {
+      const t = tallied();
+      t.read = async () => ({ n: 0 });
+      let looks = 0;
+      t.then = async () => {
+        looks += 1;
+        if (looks > 12) throw new Error("the jar broke");
+        if (looks % 2 === 0) return { kind: "settled" };
+        return restingAt(looks + 1);
+      };
+      const d = await daemonOf(tallyCode(t));
+      await stepped(d, 12 * MINUTE);
+      const resting = d.told.length;
+      await stepped(d, 3 * MINUTE);
+      await d.stop();
+      expect([resting, d.told.length]).toEqual([0, 1]);
+    });
+
+    test("a real refusal beside a rest is still a failure", async () => {
+      const t = tallied();
+      t.read = async () => ({ n: 0 });
+      const answers = [refusedUntil(20), refused("denied", "Not yours.")];
+      t.count = async () => answers[t.counted++ % 2]!;
+      t.then = async (tend) => {
+        await tend.call("tally.count", {});
+        await tend.call("tally.count", {});
+      };
+      const d = await daemonOf(tallyCode(t));
+      await stepped(d, MINUTE);
+      await d.stop();
+      expect(d.told.map((one) => one.words)).toEqual([
+        "The listener tally.look of the toolkit tally, which your role picks, was refused tally.count: Not yours.",
+      ]);
+    });
+
+    test.each(["answers", "throws"])(
+      "what somebody must act on is told at once, and once, though the run %s a rest",
+      async (how) => {
+        const t = tallied();
+        t.read = async () => ({ n: 0 });
+        t.count = async () => refused("denied", "Not yours.");
+        t.then = async (tend) => {
+          await tend.call("tally.count", {});
+          if (how === "answers") return restingAt(20);
+          throw resting(FAKE_START + 20 * MINUTE, WHY);
+        };
+        const d = await daemonOf(tallyCode(t));
+        await stepped(d, MINUTE);
+        const first = d.told.map((one) => one.words);
+        await stepped(d, 5 * MINUTE);
+        await d.stop();
+        expect([first, d.told.length]).toEqual([
+          [
+            "The listener tally.look of the toolkit tally, which your role picks, was refused tally.count: Not yours.",
+          ],
+          1,
+        ]);
+      },
+    );
   });
 
   test("a refusal somebody must act on is told at once though the looks before it failed in passing, and what fails after it is not told again", async () => {

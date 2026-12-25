@@ -18,6 +18,9 @@ import {
   startOf,
   TEND,
   type Pull,
+  listsOpen,
+  readsSent,
+  isListing,
 } from "../github/fixtures";
 import type { Names } from "./blocks";
 import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
@@ -31,7 +34,7 @@ import {
   pipelineOf,
 } from "./pipeline";
 import { hasNow, standOf } from "./stand";
-import { graphqlOk, ONE, planted, REST } from "./fixtures";
+import { ONE, planted, REST } from "./fixtures";
 import pr from "./index";
 import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -183,12 +186,10 @@ describe("the held pull requests stand in a pipeline, by code", () => {
       expect(waited).toBeLessThan(60_000);
     }
     expect(
-      g.world.http
-        .sent()
-        .map(
-          (one) =>
-            JSON.parse(new TextDecoder().decode(one.body)).variables.number,
-        ),
+      readsSent(g.world).map(
+        (one) =>
+          JSON.parse(new TextDecoder().decode(one.body)).variables.number,
+      ),
     ).toEqual([1, 2, 3]);
     expect(
       (await g.acted())
@@ -249,20 +250,13 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
   const node = (number: number, title: string, isDraft: boolean): Json => ({
     number,
     title,
-    url: `https://github.com/o/r/pull/${number}`,
     author: { login: TEND },
     isDraft,
-    headRefName: `work-${number}`,
     baseRefName: "main",
+    mergeable: "MERGEABLE",
     headRefOid: head(number, 1),
     updatedAt: "2026-01-04T00:00:00Z",
-    labels: { nodes: [] },
   });
-  const found = (nodes: readonly Json[], total: number) =>
-    graphqlOk({
-      rateLimit: { cost: 1, remaining: 4000, resetAt: "2026-01-05T10:00:00Z" },
-      search: { issueCount: total, nodes },
-    });
   const listed = (g: Garden): readonly (readonly Json[])[] =>
     (
       g.published(`pr.${PIPELINE}`) as { readonly items: readonly Listed[] }
@@ -273,12 +267,6 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
       group,
       [...tags],
     ]);
-  const searches = (g: Garden): readonly string[] =>
-    g.world.http
-      .sent()
-      .filter((one) => one.url === GRAPHQL)
-      .map((one) => JSON.parse(new TextDecoder().decode(one.body)).variables.q)
-      .filter((q) => typeof q === "string");
   const inRepository = (): Garden => {
     const g = planted("t0ken");
     g.choose("repository", "https://github.com/o/r.git");
@@ -293,30 +281,25 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
   test("a draft nobody tends is listed by its title among those between Tendies, and one that is ready among those people can look at", async () => {
     const g = inRepository();
     g.wear("fixer");
-    answer(
-      g.world.http,
-      found(
-        [node(7, "Keep the lid on", true), node(8, "Oil the hinge", false)],
-        2,
-      ),
-    );
+    listsOpen(g.world.http, [
+      node(7, "Keep the lid on", true),
+      node(8, "Oil the hinge", false),
+      {
+        ...(node(9, "Fix the latch", false) as object),
+        author: { login: "kim" },
+      },
+    ]);
     await looked(g);
-    expect([listed(g), searches(g)]).toEqual([
-      [
-        ["o/r#7", "Keep the lid on", NOBODY_HAS_IT, BETWEEN_TENDIES, []],
-        ["o/r#8", "Oil the hinge", NOBODY_HAS_IT, PEOPLE_CAN_LOOK, []],
-      ],
-      ["repo:o/r is:pr is:open author:@me"],
+    expect(listed(g)).toEqual([
+      ["o/r#7", "Keep the lid on", NOBODY_HAS_IT, BETWEEN_TENDIES, []],
+      ["o/r#8", "Oil the hinge", NOBODY_HAS_IT, PEOPLE_CAN_LOOK, []],
     ]);
   });
 
   test("one a Tendy tends is listed once, and says it is not read yet until its first look", async () => {
     const g = inRepository();
     await g.wear("fixer").call("pr.take", ONE);
-    const listing = found([node(1, "Keep the lid on", true)], 1);
-    // The watch reads first, and cannot read a list as one pull request.
-    answer(g.world.http, listing);
-    answer(g.world.http, listing);
+    listsOpen(g.world.http, [node(1, "Keep the lid on", true)]);
     await looked(g);
     expect(listed(g)).toEqual([
       [
@@ -329,10 +312,13 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
     ]);
   });
 
-  test("those GitHub counts past what one read shows are said, not dropped", async () => {
+  test("those past the hundred it shows are said, not dropped", async () => {
     const g = inRepository();
     g.wear("fixer");
-    answer(g.world.http, found([node(7, "Keep the lid on", true)], 13));
+    listsOpen(
+      g.world.http,
+      Array.from({ length: 112 }, (_, at) => node(at + 1, "Oil it", true)),
+    );
     await looked(g);
     expect(listed(g).at(-1)).toEqual([
       "o/r",
@@ -343,10 +329,63 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
     ]);
   });
 
+  test("a repository with more open pull requests than a look lists is searched for the ones Tend opened, however long ago they were touched", async () => {
+    const g = inRepository();
+    g.wear("fixer");
+    let pages = 0;
+    g.world.http.respondAlways((request) =>
+      isListing(request)
+        ? ok({
+            data: {
+              viewer: { login: TEND },
+              repository: {
+                defaultBranchRef: { name: "main" },
+                pullRequests: {
+                  pageInfo: {
+                    hasNextPage: true,
+                    endCursor: `after ${(pages += 1)}`,
+                  },
+                  nodes: [],
+                },
+              },
+            },
+          })
+        : null,
+    );
+    answer(
+      g.world.http,
+      ok({
+        data: {
+          search: {
+            issueCount: 1,
+            nodes: [
+              {
+                number: 7,
+                title: "Keep the lid on",
+                url: "https://github.com/o/r/pull/7",
+                author: { login: TEND },
+                isDraft: true,
+                headRefName: "work-7",
+                baseRefName: "main",
+                headRefOid: head(7, 1),
+                updatedAt: "2025-01-04T00:00:00Z",
+                labels: { nodes: [] },
+              },
+            ],
+          },
+        },
+      }),
+    );
+    await looked(g);
+    expect(listed(g)).toEqual([
+      ["o/r#7", "Keep the lid on", NOBODY_HAS_IT, BETWEEN_TENDIES, []],
+    ]);
+  });
+
   test("the list goes with the Tendy that read it", async () => {
     const g = inRepository();
     const reader = g.wear("fixer");
-    answer(g.world.http, found([node(7, "Keep the lid on", true)], 1));
+    listsOpen(g.world.http, [node(7, "Keep the lid on", true)]);
     await looked(g);
     const before = listed(g).length;
     if (reader.caller.who.kind !== "tendy") throw new Error("not a Tendy");

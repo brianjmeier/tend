@@ -34,7 +34,8 @@ import {
   ok,
   pull,
   type Pull,
-  signedIn,
+  onGitHub,
+  readsSent,
   startOf,
   status,
   TEND,
@@ -254,7 +255,7 @@ describe("what a Fixer reaches beyond the round's reads and replies", () => {
       toolkits: [github, pr, tendyToolkit, messagesToolkit],
       roles: [fixer],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const before = g.wear("fixer");
     const waits = async (by: Tend, on: string): Promise<void> => {
       answer(g.world.http, BLOCKED_DRAFT);
@@ -550,7 +551,7 @@ const owedGardenOf = (
     ],
     roles,
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   const tend = g.wear(wearing);
   const me = (
     tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
@@ -576,8 +577,7 @@ const owedGardenOf = (
       .mails.filter((mail) => mail.to === me)
       .map((mail) => mail.body);
   const asked = (): readonly Json[] =>
-    g.world.http
-      .sent()
+    readsSent(g.world)
       .filter((request) => request.url === GRAPHQL)
       .map(
         (request) =>

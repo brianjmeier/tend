@@ -16,10 +16,10 @@ import {
   head,
   ok,
   pull,
-  signedIn,
   startOf,
   TEND,
   type Pull,
+  onGitHub,
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
 import pr from "../../../../toolkits/pr/index";
@@ -2640,7 +2640,7 @@ describe("a tended pull request, as pr's watch records it and the judge holds it
       toolkits: [github, { ...pr, listens } as typeof pr],
       roles: [fixer],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     const wearer = g.wear("fixer");
     await wearer.call("pr.take", ONE);

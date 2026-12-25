@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  PAUSED,
   tendJobId,
   questionsOf,
   withQuestions,
@@ -3471,6 +3472,27 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       EMBER,
       ember,
     );
+
+  test("a listener that waits for a rest to end says so and until when, and is no trouble", () => {
+    const paused: TendyHolds = {
+      ...ember,
+      listeners: ember.listeners.map((one) =>
+        one.failed === null
+          ? one
+          : { ...one, failed: { ...one.failed, what: PAUSED, why: "spent" } },
+      ),
+    };
+    const view = viewOf(
+      filled(holding(withHolds(fixture()), EMBER, paused), opened(FERN)),
+      "holds",
+      "holds",
+    );
+    const due = view.tendies[1]!.listeners[1]!;
+    expect([due.failed, due.trouble]).toEqual([
+      "5m ago it paused: spent",
+      false,
+    ]);
+  });
 
   test("each Tendy of the garden is a group: the garden's own Tendy first; a toolkit held beyond the role says why in words, and listeners say when they looked and acted, a failure since their last look in the trouble voice", () => {
     const view = viewOf(

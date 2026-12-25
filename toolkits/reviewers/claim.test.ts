@@ -4,7 +4,15 @@ import { TOOL_DEADLINE_MS } from "tend";
 import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
-import { drive, ok, startOf, status, TEND } from "../github/fixtures";
+import {
+  drive,
+  ok,
+  startOf,
+  status,
+  TEND,
+  listsOpen,
+  listed,
+} from "../github/fixtures";
 import { GROUPS } from "./board";
 import { ADR_WHY, LOOK_MS, waitsWords } from "./index";
 import {
@@ -81,10 +89,10 @@ describe("a post's claim and the hold it posts", () => {
     reviewsIn(g, idOf(other), "lead");
     for (const toolkit of ["pr", "github"])
       expect(g.carry(idOf(other), "lead", toolkit).kind).toBe("done");
-    planting.queue([opened(7, 1, KIM)]);
-    planting.detailed(opened(7, 1, KIM));
-    planting.queue([opened(7, 1, KIM)]);
-    planting.detailed(opened(7, 1, KIM));
+    listsOpen(g.world.http, [
+      { ...(listed(7, 1) as object), headRefOid: headOf(g, 7, 1) },
+    ]);
+    for (const _ of [1, 2, 3]) planting.detailed(opened(7, 1, KIM));
     await g.advance(LOOK_MS);
     await g.acted();
     const reviewers = planting.starts().map((one) => one.tendy);

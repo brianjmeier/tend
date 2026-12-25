@@ -1,22 +1,38 @@
 import {
   decodedOr,
   decodeWith,
+  isRecord,
   json,
   list,
-  nullable,
-  stampOf as stamp,
-  struct,
   text,
   thrownWords,
   whole,
+  type Answer,
   type Decoder,
   type Json,
   type Tend,
   type World,
 } from "tend";
 
+import {
+  GRAPHQL_ALLOWANCE,
+  loginOf,
+  REST_ALLOWANCE,
+  restingNow,
+  type Allowance,
+  type Allowances,
+  type Asking,
+  type Login,
+  type Rest,
+  type Window,
+} from "./allowance";
 import { absentOr, shape } from "./facts";
-import { machineSignIn, type SignIn } from "./sign-in";
+import {
+  forgetSignIn,
+  signInNow,
+  type SignIn,
+  type SignInAsk,
+} from "./sign-in";
 
 export type Method = Parameters<World["http"]["send"]>[0]["method"];
 
@@ -26,11 +42,6 @@ type Response = Extract<HttpAnswer, { readonly kind: "response" }>;
 
 const GRAPHQL = "https://api.github.com/graphql";
 const REST = "https://api.github.com";
-const BUDGET = "budget";
-
-const FIRST_REST_MS = 5 * 60_000;
-const LONGEST_BLIND_REST_MS = 30 * 60_000;
-const LONGEST_REST_MS = 60 * 60_000;
 
 export const WRITE_STALL_MS = 12_000;
 export const WRITE_TRIES = 3;
@@ -39,7 +50,7 @@ export const FIRST_PAUSE_MS = 2_000;
 export type Fault =
   | { readonly kind: "no-sign-in" }
   | { readonly kind: "sign-in-refused"; readonly status: number }
-  | { readonly kind: "resting"; readonly until: string }
+  | ({ readonly kind: "resting" } & Rest)
   | { readonly kind: "unreachable"; readonly why: string }
   | { readonly kind: "timeout" }
   | { readonly kind: "cancelled" }
@@ -57,6 +68,10 @@ export type Fault =
       readonly why: string;
     };
 
+/** Whether Tend acts by its own clock: a listener that ships with it, or one a Tendy wrote. */
+export const byClock = ({ madeBy }: Pick<Tend, "madeBy">): boolean =>
+  madeBy.kind === "listener" || madeBy.kind === "written";
+
 export const delayedRead = (tend: Tend, fault: Fault): boolean => {
   if (fault.kind === "tried") return delayedRead(tend, fault.last);
   return tend.madeBy.kind === "listener" && fault.kind === "timeout";
@@ -73,7 +88,7 @@ export type Again =
       readonly landed: () => Promise<Read<Json | null>>;
     };
 
-export type Reach = Pick<Tend, "world" | "store" | "signal">;
+export type Reach = Pick<Tend, "world" | "signal">;
 
 export type Client = {
   graphql(query: string, variables: Json): Promise<Read<Json>>;
@@ -95,6 +110,7 @@ export type Client = {
     ms: number,
     work: (bounded: Client) => Promise<Read<T>>,
   ): Promise<Read<T>>;
+  login(): Promise<Read<Login>>;
   spent(): number;
   signInRefused(): boolean;
 };
@@ -106,7 +122,7 @@ export const faultWords = (fault: Fault): string => {
     case "sign-in-refused":
       return `GitHub refused the sign-in of the machine this runs on (HTTP ${fault.status}): run gh auth login on it again`;
     case "resting":
-      return `GitHub rate limit hit, resting until ${fault.until}`;
+      return `${fault.why}, resting until ${fault.until}`;
     case "unreachable":
       return `GitHub could not be reached: ${fault.why}`;
     case "timeout":
@@ -127,14 +143,43 @@ export const faultWords = (fault: Fault): string => {
 export const isSignInFault = (fault: Fault): boolean =>
   fault.kind === "no-sign-in" || fault.kind === "sign-in-refused";
 
-export const restingOf = (fault: Fault): string | null => {
+const restingOf = (fault: Fault): string | null => {
   if (fault.kind === "resting") return fault.until;
   if (fault.kind === "tried") return restingOf(fault.last);
   return null;
 };
 
+/** What a fault is to whoever asked: a rest says until when, a missing sign-in is for a person, and anything else may pass. */
+export type FaultRefusing = "invalid" | "unreachable" | Resting;
+
+export type Resting = { readonly kind: "resting"; readonly until: string };
+
+export const refusingOf = (fault: Fault): FaultRefusing => {
+  const until = restingOf(fault);
+  if (until !== null) return { kind: "resting", until };
+  return isSignInFault(fault) ? "invalid" : "unreachable";
+};
+
+/** A refusal that may be gone at the next try with nobody doing anything: GitHub was not reached, or rests. */
+export const mayPass = (answer: Answer): boolean =>
+  answer.kind === "refused" &&
+  (answer.refusal.kind.kind === "unreachable" ||
+    answer.refusal.kind.kind === "resting");
+
+/** What a look that met several troubles is refused as: a rest while GitHub rests, since that is what holds it. */
+export const lookRefusing = (
+  tend: Pick<Tend, "world">,
+  asking: Asking,
+): "unreachable" | Resting => {
+  const rest = restingNow(tend.world, asking);
+  return rest === null ? "unreachable" : { kind: "resting", until: rest.until };
+};
+
+// GitHub's documents say the first, and its answers the second.
+const SPENT_TYPES: readonly string[] = ["RATE_LIMITED", "RATE_LIMIT"];
+
 export const PASSING_ERROR_TYPES: readonly string[] = [
-  "RATE_LIMITED",
+  ...SPENT_TYPES,
   "TIMEOUT",
   "SERVICE_UNAVAILABLE",
   "INTERNAL",
@@ -177,45 +222,6 @@ const writeSentAgainAfter = (fault: Fault): boolean =>
 
 const faulted = <T>(fault: Fault): Read<T> => ({ kind: "fault", fault });
 
-type Budget = {
-  readonly until: number | null;
-  readonly refusals: number;
-  readonly remaining: number | null;
-  readonly resetAt: number | null;
-};
-
-const FRESH: Budget = {
-  until: null,
-  refusals: 0,
-  remaining: null,
-  resetAt: null,
-};
-
-const budget = struct<Budget>({
-  until: nullable(whole),
-  refusals: whole,
-  remaining: nullable(whole),
-  resetAt: nullable(whole),
-});
-
-const budgetOf = (kept: Json | null): Budget => decodedOr(budget, kept, FRESH);
-
-const restingUntil = (kept: Budget, now: number): number | null =>
-  kept.until !== null && kept.until > now ? kept.until : null;
-
-const refusedFor = (
-  kept: Budget,
-  reset: number | null,
-  now: number,
-): Budget => {
-  const refusals = kept.refusals + 1;
-  const blind =
-    now + Math.min(FIRST_REST_MS * 2 ** (refusals - 1), LONGEST_BLIND_REST_MS);
-  const asked = Math.min(reset ?? blind, now + LONGEST_REST_MS);
-  const until = reset === null ? Math.max(kept.until ?? asked, asked) : asked;
-  return { ...kept, until, refusals };
-};
-
 const header = (answer: Response, name: string): string | null =>
   answer.headers.find(([each]) => each.toLowerCase() === name)?.[1].trim() ??
   null;
@@ -223,24 +229,54 @@ const header = (answer: Response, name: string): string | null =>
 const seconds = (value: string | null): number | null =>
   value !== null && /^\d+$/.test(value) ? Number(value) : null;
 
-type Limited =
-  | { readonly kind: "free" }
-  | { readonly kind: "limited"; readonly reset: number | null };
+type Seen = {
+  readonly of: Allowance;
+  readonly window: Window | null;
+  readonly retryAfter: number | null;
+};
 
-const rateLimited = (answer: Response, now: number): Limited => {
-  const retryAfter = seconds(header(answer, "retry-after"));
-  const exhausted = header(answer, "x-ratelimit-remaining") === "0";
-  const refused =
-    answer.status === 429 ||
-    (answer.status === 403 && (retryAfter !== null || exhausted));
-  if (!refused) return { kind: "free" };
-  if (retryAfter !== null)
-    return { kind: "limited", reset: now + retryAfter * 1_000 };
+const seenIn = (answer: Response, of: Allowance): Seen => {
+  const remaining = seconds(header(answer, "x-ratelimit-remaining"));
   const resetAt = seconds(header(answer, "x-ratelimit-reset"));
   return {
-    kind: "limited",
-    reset: exhausted && resetAt !== null ? resetAt * 1_000 : null,
+    of: header(answer, "x-ratelimit-resource") ?? of,
+    window:
+      remaining === null || resetAt === null
+        ? null
+        : { remaining, resetAt: resetAt * 1_000 },
+    retryAfter: seconds(header(answer, "retry-after")),
   };
+};
+
+// What GitHub asks to wait holds every call, whatever else it says.
+const spentRest = (
+  allowances: Allowances,
+  { of, window, retryAfter }: Seen,
+  now: number,
+): Rest =>
+  retryAfter === null
+    ? allowances.spent(of, window, now)
+    : allowances.slowed(now + retryAfter * 1_000, now);
+
+const refusedBy = (
+  { allowances }: Login,
+  answer: Response,
+  seen: Seen,
+  now: number,
+): Rest | null => {
+  const { retryAfter } = seen;
+  const exhausted = seen.window?.remaining === 0;
+  const refused =
+    answer.status === 429 ||
+    (answer.status === 403 && retryAfter !== null) ||
+    (exhausted &&
+      answer.status >= 400 &&
+      answer.status < 500 &&
+      answer.status !== 401);
+  if (!refused) return null;
+  return exhausted || retryAfter !== null
+    ? spentRest(allowances, seen, now)
+    : allowances.slowed(null, now);
 };
 
 const graphqlAnswer = shape<{
@@ -281,6 +317,16 @@ const spentShape: Decoder<{
   ),
 });
 
+const stringsIn = (body: Json | null): readonly string[] =>
+  isRecord(body) && isRecord(body.variables)
+    ? Object.values(body.variables).filter((one) => typeof one === "string")
+    : [];
+
+const isWrite = (method: Method, url: string, body: Json | null): boolean =>
+  url === GRAPHQL
+    ? isRecord(body) && String(body.query).trimStart().startsWith("mutation")
+    : method !== "GET";
+
 const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
   new Promise((resolve) => {
     if (reach.signal.aborted) {
@@ -302,11 +348,10 @@ const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
 type Shared = {
   spent: number;
   signInRefused: boolean;
+  /** Whom this client reads and writes as, from its first call to its last. */
   signIn: Promise<SignIn> | null;
-  readonly ask: (refused: string | null) => Promise<SignIn>;
+  readonly asks: SignInAsk;
 };
-
-type Asking = "asks again" | "asked again";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -325,79 +370,65 @@ const messageOf = (body: Uint8Array): string | null => {
   }
 };
 
-const clientOver = (reach: Reach, shared: Shared): Client => {
+type Answered = {
+  readonly login: Login;
+  readonly seen: Seen;
+  readonly body: Uint8Array;
+};
+
+type AnsweredJson = Omit<Answered, "body"> & { readonly value: Json };
+
+const rested = <T>(rest: Rest): Read<T> =>
+  faulted({ kind: "resting", ...rest });
+
+const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
   const now = (): number => reach.world.clock.now();
 
-  const change = async (move: (kept: Budget) => Budget): Promise<Budget> => {
-    const changed = { budget: FRESH };
-    const written = await reach.store.update(BUDGET, (kept) => {
-      changed.budget = move(budgetOf(kept));
-      return { ...changed.budget };
-    });
-    if (written.kind === "closed")
-      changed.budget = move(budgetOf(await reach.store.get(BUDGET)));
-    return changed.budget;
-  };
-
-  const refuse = async (reset: number | null): Promise<Fault> => {
-    const at = now();
-    const kept = await change((held) => refusedFor(held, reset, at));
-    return { kind: "resting", until: stamp(kept.until ?? at) };
-  };
-
-  const answered = async (
-    until: number | null,
-    limit: {
-      readonly remaining: number | null;
-      readonly resetAt: number | null;
-    } | null,
-  ): Promise<void> => {
-    const at = now();
-    await change((held) => {
-      if (restingUntil(held, at) !== null) return held;
-      return {
-        until,
-        refusals: 0,
-        remaining: limit === null ? held.remaining : limit.remaining,
-        resetAt: limit === null ? held.resetAt : limit.resetAt,
-      };
-    });
-  };
-
-  const signedIn = (): Promise<SignIn> => {
-    const asked = shared.signIn ?? shared.ask(null);
+  const signedInAs = async (
+    refusedToken: string | null,
+  ): Promise<Read<{ readonly login: Login; readonly token: string }>> => {
+    if (reach.signal.aborted) return faulted({ kind: "cancelled" });
+    if (shared.signInRefused)
+      return faulted({ kind: "sign-in-refused", status: 401 });
+    const asked =
+      refusedToken === null && shared.signIn !== null
+        ? shared.signIn
+        : signInNow(reach.world, refusedToken, shared.asks);
     shared.signIn = asked;
-    return asked;
+    const signIn = await asked;
+    if (signIn.kind !== "token" && shared.signIn === asked)
+      shared.signIn = null;
+    if (reach.signal.aborted) return faulted({ kind: "cancelled" });
+    if (signIn.kind === "unavailable")
+      return faulted({ kind: "unreachable", why: signIn.why });
+    if (signIn.kind === "none") return faulted({ kind: "no-sign-in" });
+    const { token } = signIn;
+    return {
+      kind: "read",
+      value: { login: loginOf(reach.world, token), token },
+    };
   };
 
   const sendRaw = async (
     method: Method,
     url: string,
     body: Json | null,
-    asking: Asking,
-  ): Promise<Read<Uint8Array>> => {
-    if (reach.signal.aborted) return faulted({ kind: "cancelled" });
+    refusedToken: string | null,
+  ): Promise<Read<Answered>> => {
+    const asked = await signedInAs(refusedToken);
+    if (asked.kind === "fault") return asked;
+    const { login, token } = asked.value;
+    const of = url === GRAPHQL ? GRAPHQL_ALLOWANCE : REST_ALLOWANCE;
     const at = now();
-    const resting = restingUntil(budgetOf(await reach.store.get(BUDGET)), at);
-    if (resting !== null)
-      return faulted({ kind: "resting", until: stamp(resting) });
-    if (shared.signInRefused)
-      return faulted({ kind: "sign-in-refused", status: 401 });
-    const asked = signedIn();
-    const signIn = await asked;
-    if (reach.signal.aborted) return faulted({ kind: "cancelled" });
-    if (signIn.kind === "unavailable") {
-      if (shared.signIn === asked) shared.signIn = null;
-      return faulted({ kind: "unreachable", why: signIn.why });
-    }
-    if (signIn.kind === "none") return faulted({ kind: "no-sign-in" });
+    const rest = login.allowances.rest(of, asking, at);
+    if (rest !== null) return rested(rest);
     const request = {
       method,
       url,
       redirects: "follow" as const,
       socket: null,
       headers: [
-        ["authorization", `bearer ${signIn.token}`],
+        ["authorization", `bearer ${token}`],
         ["user-agent", "tend"],
         ["accept", "application/vnd.github+json"],
       ] as const,
@@ -410,40 +441,47 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
         kind: "unreachable",
         why: String(error),
       }));
+    if (isWrite(method, url, body))
+      for (const told of login.onWrite) told([url, ...stringsIn(body)]);
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
     if (answer.kind !== "response")
       return faulted({ kind: "unreachable", why: answer.why });
-    const limited = rateLimited(answer, at);
-    if (limited.kind === "limited") return faulted(await refuse(limited.reset));
-    if (answer.status === 401 && asking === "asked again") {
+    const seen = seenIn(answer, of);
+    const refused = refusedBy(login, answer, seen, at);
+    if (refused !== null) return rested(refused);
+    if (answer.status === 401 && refusedToken !== null) {
       shared.signInRefused = true;
+      forgetSignIn(reach.world);
       return faulted({ kind: "sign-in-refused", status: answer.status });
     }
-    if (answer.status === 401) {
-      if (shared.signIn === asked) shared.signIn = shared.ask(signIn.token);
-      return sendRaw(method, url, body, "asked again");
-    }
+    if (answer.status === 401) return sendRaw(method, url, body, token);
     if (answer.status < 200 || answer.status >= 300)
       return faulted({
         kind: "status",
         status: answer.status,
         message: messageOf(answer.body),
       });
-    return { kind: "read", value: answer.body };
+    return { kind: "read", value: { login, seen, body: answer.body } };
   };
 
   const send = async (
     method: Method,
     url: string,
     body: Json | null,
-  ): Promise<Read<Json>> => {
-    const sent = await sendRaw(method, url, body, "asks again");
+  ): Promise<Read<AnsweredJson>> => {
+    const sent = await sendRaw(method, url, body, null);
     if (sent.kind === "fault") return sent;
-    if (sent.value.length === 0) return { kind: "read", value: null };
+    const { login, seen, body: said } = sent.value;
+    if (said.length === 0)
+      return { kind: "read", value: { login, seen, value: null } };
     try {
       return {
         kind: "read",
-        value: JSON.parse(decoder.decode(sent.value)) as Json,
+        value: {
+          login,
+          seen,
+          value: JSON.parse(decoder.decode(said)) as Json,
+        },
       };
     } catch (error) {
       return faulted({ kind: "decode", why: thrownWords(error) });
@@ -456,21 +494,27 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
   ): Promise<Read<Json>> => {
     const sent = await send("POST", GRAPHQL, { query, variables });
     if (sent.kind === "fault") return sent;
-    const read = decodeWith(graphqlAnswer, sent.value);
+    const { login, seen, value } = sent.value;
+    const read = decodeWith(graphqlAnswer, value);
     if (read.kind === "refused")
       return faulted({ kind: "decode", why: read.why });
     const { data, errors } = read.value;
-    if (errors.some((error) => error.type === "RATE_LIMITED"))
-      return faulted(await refuse(null));
+    // With none left and nothing answered it is the allowance, whatever GitHub calls it.
+    const spent =
+      errors.some(({ type }) => SPENT_TYPES.includes(type ?? "")) ||
+      (data === null && errors.length > 0 && seen.window?.remaining === 0);
+    if (spent) return rested(spentRest(login.allowances, seen, now()));
     const limit = decodedOr(spentShape, data, { rateLimit: null }).rateLimit;
     shared.spent += limit?.cost ?? 1;
     const resetAt = Date.parse(limit?.resetAt ?? "");
-    const reset = Number.isFinite(resetAt) ? resetAt : null;
-    const exhausted = limit?.remaining === 0 && reset !== null && reset > now();
-    await answered(exhausted ? reset : null, {
-      remaining: limit?.remaining ?? null,
-      resetAt: reset,
-    });
+    const remaining = limit?.remaining ?? null;
+    login.allowances.answered(
+      seen.of,
+      remaining !== null && Number.isFinite(resetAt)
+        ? { remaining, resetAt }
+        : seen.window,
+      now(),
+    );
     const first = errors[0];
     if (first !== undefined)
       return faulted({
@@ -483,6 +527,11 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     return { kind: "read", value: data };
   };
 
+  const charged = ({ login, seen }: Pick<Answered, "login" | "seen">): void => {
+    shared.spent += 1;
+    login.allowances.answered(seen.of, seen.window, now());
+  };
+
   const rest = async (
     method: Method,
     path: string,
@@ -490,27 +539,25 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
   ): Promise<Read<Json>> => {
     const sent = await send(method, `${REST}${path}`, body);
     if (sent.kind === "fault") return sent;
-    shared.spent += 1;
-    await answered(null, null);
-    return sent;
+    charged(sent.value);
+    return { kind: "read", value: sent.value.value };
   };
 
   const restText = async (path: string): Promise<Read<string>> => {
-    const sent = await sendRaw("GET", `${REST}${path}`, null, "asks again");
+    const sent = await sendRaw("GET", `${REST}${path}`, null, null);
     if (sent.kind === "fault") return sent;
-    shared.spent += 1;
-    await answered(null, null);
-    return { kind: "read", value: decoder.decode(sent.value) };
+    charged(sent.value);
+    return { kind: "read", value: decoder.decode(sent.value.body) };
   };
 
   const cancelledBy = (signal: AbortSignal): Client =>
     clientOver(
       {
         world: reach.world,
-        store: reach.store,
         signal: AbortSignal.any([reach.signal, signal]),
       },
       shared,
+      asking,
     );
 
   const bounded = async <T>(
@@ -580,15 +627,28 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
       tried((within) => within.rest(method, path, body), again, 1),
     cancelledBy,
     within,
+    login: async () => {
+      const asked = await signedInAs(null);
+      return asked.kind === "fault"
+        ? asked
+        : { kind: "read", value: asked.value.login };
+    },
     spent: () => shared.spent,
     signInRefused: () => shared.signInRefused,
   };
 };
 
+const clientFor = (reach: Reach, asking: Asking, asks: SignInAsk): Client =>
+  clientOver(
+    reach,
+    { spent: 0, signInRefused: false, signIn: null, asks },
+    asking,
+  );
+
+/** GitHub for what a person or a Tendy asked for, and for every write, as whoever the machine is signed in as now. */
 export const client = (reach: Reach): Client =>
-  clientOver(reach, {
-    spent: 0,
-    signInRefused: false,
-    signIn: null,
-    ask: (refused) => machineSignIn(reach.world, reach.signal, refused),
-  });
+  clientFor(reach, "asked", "now");
+
+/** GitHub for what Tend reads by its own clock, with the sign-in kept for it. A look waits before the allowance runs out, so what is asked for still goes through; one that keeps a hold is as good as asked for. */
+export const looker = (reach: Reach, asking: Asking): Client =>
+  clientFor(reach, asking, "kept");

@@ -15,8 +15,9 @@ import {
   type Tend,
 } from "tend";
 
-import { client, delayedRead } from "../../github/client";
-import { pullHead } from "../../github/pulls";
+import { byClock, client, delayedRead } from "../../github/client";
+import type { Told } from "../../github/looks";
+import { headOf, pullHead } from "../../github/pulls";
 import type { PrFacts } from "../../github/facts";
 import { agreementHolds, holdsOf, type Hold, type Judging } from "../agreement";
 import { judgingNow } from "../yes";
@@ -26,7 +27,9 @@ import { blockedNow } from "../landing";
 import { mergesByItself } from "../owed";
 import { owedFindings, type Sorted } from "../owes";
 import {
+  faultRefusal,
   forLook,
+  TELLING,
   diff,
   ELSEWHERE_COMMITS,
   ELSEWHERE_PULLS,
@@ -62,21 +65,26 @@ const judged = async (
     own: readonly Hold[],
     judging: Judging,
   ) => Answer,
-  history: "all" | "open",
+  ended: Told = "all",
 ): Promise<Answer> => {
   const read = rulingsOf(tend);
   if (read.kind === "refused")
     return { kind: "refused", refusal: read.refusal };
   const [kept, found] = await Promise.all([
     readRecord(tend, ref),
-    history === "open"
-      ? forLook(tend, ref, history)
-      : fresh(tend, ref, history),
+    byClock(tend)
+      ? forLook(tend, ref, { ...TELLING, history: ended })
+      : fresh(tend, ref, "all"),
   ]);
   if (kept.kind === "refused") return refusing(kept);
-  if (found.kind === "delayed") return doneAll({ delayed: true });
+  // Only pr.owes says to a listener that there is nothing to tell yet. Whoever asks for the facts themselves is refused.
+  const quiet = ended === "open" && tend.madeBy.kind === "listener";
+  if (found.kind === "delayed")
+    return quiet
+      ? doneAll({ delayed: true })
+      : refusing(faultRefusal({ kind: "timeout" }));
   if (found.kind !== "found")
-    return history === "open" && found.missingPull
+    return quiet && found.missingPull
       ? doneAll({ absent: true })
       : refusing(found);
   if (found.facts.state !== "open")
@@ -264,6 +272,16 @@ export const readTools = {
     calledBy: "anyone",
     call: async (tend, input) => {
       if (input.reading === "head") {
+        if (byClock(tend)) {
+          const seen = await forLook(tend, input, {
+            ...TELLING,
+            history: "open",
+          });
+          if (seen.kind === "delayed") return doneAll({ delayed: true });
+          return seen.kind === "found"
+            ? doneAll({ facts: headOf(seen.facts) })
+            : refusing(seen);
+        }
         const read = await client(tend).within(15_000, (bounded) =>
           pullHead(bounded, input, input.number),
         );
@@ -281,16 +299,12 @@ export const readTools = {
           ? doneAll({ facts: found.facts })
           : refusing(found);
       }
-      return judged(
-        tend,
-        input,
-        (found, _rulings, record, waits) =>
-          doneAll({
-            facts: withoutPaths(found.facts),
-            blocked: blockedNow(tend, record, found.facts.head),
-            waits,
-          }),
-        "all",
+      return judged(tend, input, (found, _rulings, record, waits) =>
+        doneAll({
+          facts: withoutPaths(found.facts),
+          blocked: blockedNow(tend, record, found.facts.head),
+          waits,
+        }),
       );
     },
   }),
@@ -399,7 +413,7 @@ export const readTools = {
             waits,
           });
         },
-        tend.madeBy.kind === "listener" ? "open" : "all",
+        "open",
       ),
   }),
   gates: defineTool({
@@ -408,33 +422,28 @@ export const readTools = {
     onlyReads: true,
     calledBy: "anyone",
     call: (tend, input) =>
-      judged(
-        tend,
-        input,
-        (found, rulings, record, _waits, own, judging) => {
-          const closed = notOpen(
-            refOf(input),
-            found.facts.state,
-            "no gate is judged on it",
-          );
-          if (closed !== null) return refusing(closed);
-          const report = gates(found.facts, rulings, tend.world.clock.now());
-          return doneAll({
-            number: found.facts.number,
-            head: found.facts.head,
-            lands: report.lands && own.length === 0,
-            holds: own,
-            stand: standing(judging),
-            gates: report.gates,
-            reviewers: report.reviewers,
-            blocked: blockedNow(tend, record, found.facts.head),
-            mergesByItself: mergesByItself({
-              autoMerge: found.facts.autoMerge,
-              queued: found.facts.queuePosition !== null,
-            }),
-          });
-        },
-        "all",
-      ),
+      judged(tend, input, (found, rulings, record, _waits, own, judging) => {
+        const closed = notOpen(
+          refOf(input),
+          found.facts.state,
+          "no gate is judged on it",
+        );
+        if (closed !== null) return refusing(closed);
+        const report = gates(found.facts, rulings, tend.world.clock.now());
+        return doneAll({
+          number: found.facts.number,
+          head: found.facts.head,
+          lands: report.lands && own.length === 0,
+          holds: own,
+          stand: standing(judging),
+          gates: report.gates,
+          reviewers: report.reviewers,
+          blocked: blockedNow(tend, record, found.facts.head),
+          mergesByItself: mergesByItself({
+            autoMerge: found.facts.autoMerge,
+            queued: found.facts.queuePosition !== null,
+          }),
+        });
+      }),
   }),
 };

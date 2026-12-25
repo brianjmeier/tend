@@ -12,7 +12,7 @@ import { garden, type Garden } from "tend/testing";
 
 import build from "../build/index";
 import github from "../github/index";
-import { answer, kindOf, ok, signedIn, status, why } from "../github/fixtures";
+import { answer, kindOf, ok, onGitHub, status, why } from "../github/fixtures";
 import { notTheTipWords } from "./handed-in";
 import { NAME_IT_FIRST } from "./agreeing";
 import { PROOF, proves } from "./fixtures";
@@ -46,7 +46,7 @@ const planted = (): Garden => {
       role("builder", ["build.handIn", "build.stop", "pr.agree", "pr.proved"]),
     ],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return g;
 };
 

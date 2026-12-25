@@ -14,14 +14,18 @@ import {
 } from "tend";
 
 import {
+  byClock,
   client,
   delayedRead,
   faultWords,
   isGone,
   isSignInFault,
+  looker,
+  refusingOf,
   type Client,
   type Fault,
   type Read,
+  type Resting,
 } from "../github/client";
 import {
   absentOr,
@@ -37,6 +41,7 @@ import {
   type PullState,
   type Rollup,
 } from "../github/facts";
+import { look, type How } from "../github/looks";
 import { allChecks, pull, type History } from "../github/pulls";
 import { withDismissals } from "./dismissals";
 
@@ -49,7 +54,7 @@ export type PrRef = {
 export type Refused = {
   readonly kind: "refused";
   readonly missingPull: boolean;
-  readonly refusing: "invalid" | "unreachable" | "gone" | "denied";
+  readonly refusing: "invalid" | "unreachable" | "gone" | "denied" | Resting;
   readonly why: string;
 };
 
@@ -79,7 +84,7 @@ const bytesOf = (value: string): number => encoder.encode(value).length;
 export const faultRefusal = (fault: Fault): Refused => ({
   kind: "refused",
   missingPull: false,
-  refusing: isSignInFault(fault) ? "invalid" : "unreachable",
+  refusing: refusingOf(fault),
   why: faultWords(fault),
 });
 
@@ -187,13 +192,16 @@ export const fresh = async (
   github: Client = client(tend),
 ): Promise<Found> => foundOf(tend, ref, await readPull(github, ref, history));
 
-// A delayed observation never stands in for facts at a write.
+/** How a look that only tells or shows reads. */
+export const TELLING: How = { history: "all", since: 0, asking: "look" };
+
+// What Tend reads by its own clock: the listing every look shares, and a full read only of what changed. It never stands in for facts at a write.
 export const forLook = async (
   tend: Tend,
   ref: PrRef,
-  history: History,
+  how: How,
 ): Promise<Found | { kind: "delayed" }> => {
-  const read = await readPull(client(tend), ref, history);
+  const read = await look(tend, ref, ref.number, how);
   return read.kind === "fault" && delayedRead(tend, read.fault)
     ? { kind: "delayed" }
     : foundOf(tend, ref, read);
@@ -327,7 +335,8 @@ export const find = async (
       refusing: "invalid",
       why: refusal,
     };
-  const data = await client(tend).within(
+  const github = byClock(tend) ? looker(tend, "look") : client(tend);
+  const data = await github.within(
     tend.madeBy.kind === "listener" ? 12_000 : READ_STALL_MS,
     (bounded) =>
       bounded.graphql(SEARCH, { q: searchOf(filters, ref), first: FIND_LIMIT }),
@@ -803,7 +812,7 @@ type Fetched =
   | { readonly kind: "lines"; readonly lines: readonly string[] }
   | {
       readonly kind: "unread";
-      readonly refusing: "gone" | "unreachable";
+      readonly refusing: Refused["refusing"];
       readonly why: string;
     }
   | Refused;
@@ -829,7 +838,7 @@ const fetchedLog = async (
   if (raw.kind === "fault")
     return {
       kind: "unread",
-      refusing: "unreachable",
+      refusing: refusingOf(raw.fault),
       why: faultWords(raw.fault),
     };
   const lines = linesOf(raw.value);
