@@ -13,7 +13,8 @@ export const NOTHING_WAITS: Waiting = { sent: [], coming: [] };
 
 export const NAME_MOST = 80;
 
-const HIDDEN = /[\p{C}\p{Zl}\p{Zp}]/gu;
+// U+2800 is a braille cell with no dots. Unicode counts it as a symbol.
+const HIDDEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
 
 const escaped = (character: string): string =>
   `\\u{${character.codePointAt(0)!.toString(16)}}`;

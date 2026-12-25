@@ -4239,13 +4239,14 @@ const composeIn = async (
     }),
     procedure("shares.begin", "app", (input) =>
       forHome(async (home) => {
+        const stops = talks.stops(home);
         const begun = await handed.begin(home, {
           name: input.name,
           mimeType: input.mimeType,
           sizeBytes: input.sizeBytes,
         });
         if (begun.kind === "refused") return begun;
-        handed.sending(home, begun.upload, talks.stops(home));
+        handed.sending(home, begun.upload, stops);
         ownTask(
           runtime.scope("runs"),
           "telling Home that files are on their way",

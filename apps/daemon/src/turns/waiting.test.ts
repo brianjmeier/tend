@@ -26,3 +26,14 @@ test("a name another app chose cannot start a line, turn the text around or run 
     `"${"🌱".repeat(NAME_MOST)}…"`,
   );
 });
+
+test("no character that shows as nothing passes unseen in a name", () => {
+  const unseen = [
+    0x34f, 0x115f, 0x1160, 0x17b4, 0x180b, 0x2800, 0x3164, 0xfe00, 0xfe0f,
+    0xffa0, 0xe0100, 0xe01ef,
+  ];
+  for (const point of unseen)
+    expect(coming(`a${String.fromCodePoint(point)}b`)).toContain(
+      `"a\\u{${point.toString(16)}}b"`,
+    );
+});

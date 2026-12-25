@@ -373,6 +373,42 @@ test("a share that stalled for a minute before the person's Stop waits behind it
   }
 });
 
+test("a share whose first file is still being taken when the person presses Stop waits behind it", async () => {
+  const gate = Promise.withResolvers<void>();
+  const reached = Promise.withResolvers<void>();
+  const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
+    ...world,
+    files: {
+      ...world.files,
+      appendPrivate: async (path, bytes) => {
+        if (path.endsWith(".part") && bytes.length === 0) {
+          reached.resolve();
+          await gate.promise;
+        }
+        return world.files.appendPrivate(path, bytes);
+      },
+    },
+  }));
+  try {
+    m.program.play([{ kind: "pause" }]);
+    await m.types("Water the ferns.", "now");
+    await m.givenOnce(1);
+    const begun = m.begin(PICTURE);
+    await reached.promise;
+    const stopping = m.stops();
+    await m.idle();
+    gate.resolve();
+    await stopping;
+    const files = [await m.finish(await begun, PICTURE)];
+    await m.shareFiles("share-1", "This fern.", files);
+    await m.idle();
+    expect(m.given()).toHaveLength(1);
+  } finally {
+    gate.resolve();
+    await m.end();
+  }
+});
+
 test.each([true, false])(
   "a share a toolkit still looks at when the person presses Stop waits behind it once the toolkit passes it on; with files: %p",
   async (withFiles) => {
