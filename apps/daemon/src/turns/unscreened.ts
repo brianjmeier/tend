@@ -8,6 +8,12 @@ export const isPerson = (delivery: Delivery): boolean =>
 export const shownOf = (delivery: Delivery): LetterRow =>
   delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING };
 
+/** The person's own words, or what they shared, whose words stay untrusted. */
+export const isSentByPerson = (delivery: Delivery): boolean =>
+  delivery.kind !== "fyi" &&
+  (isPerson(delivery) ||
+    (delivery.by.kind === "tend" && shownOf(delivery).about.kind === "shared"));
+
 /** What the person's screen showed, when nobody spoke. */
 export const isSight = (delivery: Delivery): boolean =>
   delivery.seen !== null && !isPerson(delivery);

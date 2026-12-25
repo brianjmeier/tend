@@ -4146,7 +4146,9 @@ const roster = (
     const said = (answer: Answer): Said => ({ kind: "said", answer });
     const entry = live(saying.tendy);
     if (!isLive(entry)) return said(entry);
-    if (saying.goes === "now") owed.delete(entry.id);
+    const shared = "shared" in saying;
+    const speaksNow = saying.goes === "now" && !shared;
+    if (speaksNow) owed.delete(entry.id);
     const woken = await wake(entry.id);
     if (woken.kind === "asleep") return said(refused("unreachable", woken.why));
     const still = live(saying.tendy);
@@ -4156,11 +4158,10 @@ const roster = (
       return said(
         refused("gone", `${entry.name}'s run ended before it heard you`),
       );
-    if (saying.goes === "now" && from === "here") await dismissAsks(entry.id);
+    if (speaksNow && from === "here") await dismissAsks(entry.id);
     const run = runs.live(entry.id);
     const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;
-    const shared = "shared" in saying;
     const letter =
       shared || spokenAt !== null
         ? {

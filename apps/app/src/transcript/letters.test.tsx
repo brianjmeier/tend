@@ -225,6 +225,18 @@ describe("a letter's folded line is the letter's own", () => {
     expect(view.container.textContent).toContain("A caption");
   });
 
+  test("a share of words alone is a phone delivery that opens with its words", () => {
+    const view = letter({
+      kind: "mail",
+      from: { kind: "tend" },
+      words: "A link to read",
+      about: { kind: "shared", files: [] },
+    });
+    expect(headings(view.container)).toEqual([
+      "Shared fromphoneA link to read",
+    ]);
+  });
+
   test("from a Tendy here, from a far Tendy and from Tend, the line is who sent it and the letter's first words, never the framing the program hears", () => {
     const rows = [
       {

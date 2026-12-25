@@ -538,7 +538,11 @@ export function Letter({
           icon="paperclip"
           verb="Shared from"
           party="phone"
-          gist={gistOf(shown.files.map((file) => file.name).join(", "))}
+          gist={gistOf(
+            shown.files.length === 0
+              ? words
+              : shown.files.map((file) => file.name).join(", "),
+          )}
           action={action}
           open={open}
           onToggle={toggle}

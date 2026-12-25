@@ -173,7 +173,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
   const kept = conversations(
     w.world,
     UNDER,
-    attached(w.world, UNDER).prepare,
+    attached(w.world, UNDER),
     async () => null,
     {
       reminded: () => true,
