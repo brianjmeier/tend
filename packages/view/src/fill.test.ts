@@ -638,7 +638,7 @@ describe("the board filled for a Tendy", () => {
     ).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" });
   });
 
-  test("a row stalled owing its result says Stalled, what it owes, to whom and why in place of what it last said, on its row, in the tree and in its own header, with how long ago it stalled, and asks nothing of the person", () => {
+  test("a row stalled with another Tendy told of it says Stalled and who was told in place of what it last said, on its row, in the tree and in its own header, with how long ago it stalled, and asks nothing of the person", () => {
     const at = new Date(FIXTURE_NOW - 12 * 60_000).toISOString();
     const state = {
       kind: "missed",
@@ -653,8 +653,7 @@ describe("the board filled for a Tendy", () => {
         tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy,
       ),
     };
-    const said =
-      "Stalled · owes garden.leaveResult to Juniper · it went idle again with no result after its reminder";
+    const said = "Stalled · Juniper was told";
     const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!;
     const facts = gardenFactsOf(opened(MOSS), missed, FIXTURE_NOW);
     expect([
@@ -667,11 +666,11 @@ describe("the board filled for a Tendy", () => {
     expect(facts.details.state.startsWith(`${said} · 12m`)).toBe(true);
   });
 
-  test("a row stalled with no Tendy told of it reads as needing the person, keeps its stall words on its row, and is listed among the troubles on its garden's asks", () => {
+  test("a row stalled with no Tendy told of it reads as needing the person, says Stalled on its row, and is listed among the troubles on its garden's asks", () => {
     const at = new Date(FIXTURE_NOW - 12 * 60_000).toISOString();
     const state = {
       kind: "missed",
-      owes: "review.post",
+      owes: "the review acme/shop#7 still needs",
       owedTo: null,
       failure: "it went idle again with no result after its reminder",
       at,
@@ -682,8 +681,7 @@ describe("the board filled for a Tendy", () => {
         tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy,
       ),
     };
-    const said =
-      "Stalled · owes review.post · it went idle again with no result after its reminder";
+    const said = "Stalled";
     const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!;
     expect([
       row.line,
@@ -699,7 +697,7 @@ describe("the board filled for a Tendy", () => {
           kind: "state",
           who: "Moss",
           words:
-            "Stopped with this owed: review.post. Why: it went idle again with no result after its reminder.",
+            "Stopped before this was done: the review acme/shop#7 still needs. It went idle again with no result after its reminder.",
           acts: [
             {
               word: "Remind it",

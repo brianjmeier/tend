@@ -861,7 +861,7 @@ const proofOwed = async (
   if (JSON.stringify(loop.owes) === JSON.stringify(owes)) return LOOKED;
   const told = await tend.assign(
     loop.tendy as TendyId,
-    proofLetter(pull.url, hand.head, named, what),
+    proofLetter(pull, hand.head, named, what),
     {
       key: proofKey(pull.url),
       generation: JSON.stringify(owes),

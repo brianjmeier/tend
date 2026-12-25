@@ -4,6 +4,7 @@ import {
   filledSince,
   flag,
   hand,
+  ITS_RESULT,
   list,
   nullable,
   ResultId,
@@ -19,7 +20,6 @@ import {
   type TendyId,
   type WorkState,
 } from "../../../../packages/protocol/src/index";
-import { resultCallsWords } from "../../../../packages/tend/src/holding";
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids";
 import type {
   Cause,
@@ -353,15 +353,13 @@ export const obligationLead = (words: string): string => {
     : `${lead.slice(0, OWED_AT_MOST - 1).trimEnd()}…`;
 };
 
-export const owedWords = (finishing: Finishing, stall: Stall): string => {
-  const { of } = stall;
-  if (of !== null)
-    return obligationLead(
-      finishing.obligations.find((one) => sameObligation(one, of))?.words ??
-        `work ${of.toolkit} gave it`,
-    );
-  return stall.owes.length === 0 ? LEAVE_RESULT : resultCallsWords(stall.owes);
-};
+export const owedWords = (finishing: Finishing, { of }: Stall): string =>
+  of === null
+    ? ITS_RESULT
+    : obligationLead(
+        finishing.obligations.find((one) => sameObligation(one, of))?.words ??
+          `work ${of.toolkit} gave it`,
+      );
 
 export const finishedOf = (
   finishing: Finishing | "none",

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ITS_RESULT,
   CallId,
   GARDENER,
   RoleId,
@@ -174,7 +175,7 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
   test("each rest names its kind, an unanswered proposal before a promise, and a stall shows over a promise, an approval or the person's time but not over its own work or a Tendy it started", () => {
     const stall: WorkState = {
       kind: "missed",
-      owes: "garden.leaveResult",
+      owes: ITS_RESULT,
       owedTo: null,
       failure: "it went idle again after its reminder",
       at: "2026-12-24T11:00:00.000Z",

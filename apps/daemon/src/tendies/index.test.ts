@@ -16,6 +16,7 @@ import { resolve } from "node:path";
 
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import {
+  ITS_RESULT,
   tendJobId,
   TEND_JOB_IDS,
   TEND_JOBS,
@@ -2040,7 +2041,7 @@ describe("the roster", () => {
     await b.stop();
     const stalled = {
       kind: "missed" as const,
-      owes: "garden.leaveResult",
+      owes: ITS_RESULT,
       owedTo: leadName,
       failure,
       at,
@@ -2054,7 +2055,7 @@ describe("the roster", () => {
       entry.stall?.at,
     ]).toEqual([stalled, stalled, stalled, stalled, at, at]);
     expect([calls, starter, reopened]).toEqual([
-      { ...stalled, owes: "build.handIn or build.stop" },
+      stalled,
       { kind: "idle" },
       { kind: "idle" },
     ]);
@@ -2295,7 +2296,7 @@ describe("the roster", () => {
     await b.stop();
     expect(state).toEqual({
       kind: "missed",
-      owes: "garden.leaveResult",
+      owes: ITS_RESULT,
       owedTo: null,
       failure,
       at,

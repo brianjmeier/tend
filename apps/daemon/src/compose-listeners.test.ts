@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import {
+  ITS_RESULT,
   isListed,
   questionsOf,
   BuildId,
@@ -3533,19 +3534,19 @@ export default defineToolkit({
     ]).toEqual([
       {
         kind: "missed",
-        owes: "garden.leaveResult",
+        owes: ITS_RESULT,
         owedTo: parentName,
         failure: IDLE_AGAIN,
         at: expect.any(String),
       },
       {
         kind: "missed",
-        owes: "garden.leaveResult",
+        owes: ITS_RESULT,
         owedTo: parentName,
         failure: IDLE_AGAIN,
         at: expect.any(String),
       },
-      `Stalled · owes garden.leaveResult to ${parentName} · ${IDLE_AGAIN}`,
+      `Stalled · owes its result to ${parentName} · ${IDLE_AGAIN}`,
     ]);
   });
 
@@ -4735,7 +4736,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       expect([
         line?.state.kind,
         peer?.status === workWords(line!.state),
-        peer?.status.startsWith("Stalled · owes build.handIn or build.stop"),
+        peer?.status.startsWith("Stalled · owes its result"),
         await flowSteps(daemon),
       ]).toEqual(["missed", true, true, ["stalled"]]);
       expect(
