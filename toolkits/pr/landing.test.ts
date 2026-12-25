@@ -41,7 +41,8 @@ import {
   writesSent,
 } from "./fixtures";
 import pr from "./index";
-import { WAIT_LASTS_MS } from "./owes";
+import { WAIT_LASTS_MS, WAIT_LASTS_WORDS } from "./owes";
+import { WATCH_LOOK_MS } from "./watch";
 import { LIFTED_WITHIN_MS } from "./upstream";
 import {
   headMovedWords,
@@ -738,6 +739,12 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     expect([waiting, g.promised(tender)]).toEqual([["pr:o/r#1"], []] as never);
   });
 
+  test("its words say a review, approvals or a check excuses the tender's rest for a while but not what it owes, and that saying it again renews it", () => {
+    expect(pr.tools.waitFor.says).toContain(
+      `A review, approvals or a check excuses your rest for ${WAIT_LASTS_WORDS} but not what it owes you, and saying it again renews it too.`,
+    );
+  });
+
   const untilIn = (g: Garden, ms: number): string =>
     `until ${new Date(g.world.clock.now() + ms).toISOString().slice(0, 19)}Z`;
 
@@ -795,6 +802,23 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
       ["nothing", 1],
       ["owed", 0],
     ]);
+  });
+
+  test("a tender whose pull request merges while it waits is promised nothing more once its watch sees it", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const tender = idOf(fixer);
+    await call(fixer, "pr.take", ONE);
+    shows(g, AUTO);
+    shows(g, AUTO);
+    mutates(g, 2);
+    comments(g, 2);
+    await waitAs(fixer, "GAR-12");
+    const waiting = g.promised(tender).length;
+    for (let read = 0; read < 100; read += 1) shows(g, { state: "MERGED" });
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    expect([waiting, g.promised(tender)]).toEqual([1, []] as never);
   });
 
   test("a tender that leaves the pull request it waits on is promised nothing more about it", async () => {
