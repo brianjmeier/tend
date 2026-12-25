@@ -111,8 +111,10 @@ finish, and when the new build added lines.
 
 ### When a port runs again
 
-The shell prepares a refused build again at every check, and asks for the
-port each time. What Tend does then:
+An automatic check never asks for the port, and does not prepare a build
+whose dry run refused again by itself. The port is asked for only when the
+person presses Retry on a build the dry run refused for the new SDK. What
+Tend does then:
 
 - While the build, the folder's committed files, the list of its uncommitted
   ones and its type errors are the same, the first call stands and no second
@@ -126,7 +128,7 @@ port each time. What Tend does then:
   then whose edits are in the folder. For the same reason nothing is committed
   when the files changed again after the agent ended, also when Tend's stop or a
   newer build cut the check off in between.
-- An agent that could not start is tried again at every check.
+- An agent that could not start is tried again at the next Retry.
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.
 - When Tend starts and the build of an open call is no longer staged, because it
@@ -137,8 +139,8 @@ port each time. What Tend does then:
   agent and compares any edits it left against that build's SDK.
 - While an agent that ran out its 20 minutes, or that ported to another build,
   cannot be ended, as when it has Tendies under it, nothing is checked,
-  committed or started beside it. The Updates row says why, and Tend tries
-  again at the next check.
+  committed or started beside it. The Updates row says why, and Retry tries
+  again.
 - Tend stops no commit that has begun, because a commit hook may have set the
   person's other edits aside and puts them back only at its end. A newer build
   waits for the commit. After a minute, or when Tend stops, Tend leaves it

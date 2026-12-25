@@ -142,11 +142,10 @@ const editsWords = (changed: readonly string[], stay: string): string =>
 
 const waitsWords = (left: Left, changed: readonly string[]): string => {
   if (left.kind === "folder" && left.still === null)
-    return "The folder type-checks against the new SDK, so the update goes on at the next check.";
+    return "The folder type-checks against the new SDK. Press Retry to go on.";
   const waits =
     "The update waits until the folder type-checks against the new SDK.";
-  if (left.kind === "unstarted")
-    return `${waits} Tend tries again at the next check.`;
+  if (left.kind === "unstarted") return `${waits} Retry tries again.`;
   if (left.kind !== "agent" && left.kind !== "broken") return waits;
   return changed.length > 0
     ? `${waits} Tend starts another agent only after you commit or discard changes there.`
@@ -395,7 +394,7 @@ export const porting = (options: PortingOptions): Porting => {
       ? null
       : {
           kind: "held",
-          why: `the agent that ports ${folder} to build ${build} could not be ended (${stopped.refusal.why}), so nothing is checked, committed or started beside it: Tend tries again at the next check`,
+          why: `the agent that ports ${folder} to build ${build} could not be ended (${stopped.refusal.why}), so nothing is checked, committed or started beside it: Retry tries again`,
         };
   };
 

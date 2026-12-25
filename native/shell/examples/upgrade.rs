@@ -53,7 +53,7 @@ pub mod host {
             return Err("The installed window has the wrong version".into());
         }
         let choice = Choice::in_folder(&stager.layout.data);
-        Ok(PluginBackend { app: app.clone(), running_build_id, stager: Ok(Arc::new(stager)), choice, releases: None, door, sleep: crate::update_checks::real_sleep() })
+        Ok(PluginBackend { app: app.clone(), running_build_id, refreshed_from: None, stager: Ok(Arc::new(stager)), choice, releases: None, door, sleep: crate::update_checks::real_sleep() })
     }
 }
 
@@ -111,7 +111,7 @@ async fn install(root: &str, old: &str, new: &str, port: &str, key: &str, proof:
     let artifact = Arc::new(checked.artifact);
     let build = checked.build;
     let download = backend.download(artifact.clone(), build.clone(), Arc::new(|_, _| {})).await?;
-    backend.stage(build.clone(), download.clone()).await.map_err(|e| format!("Stage: {e:?}"))?;
+    backend.stage(build.clone(), download.clone(), updater::Port::OnSdkRefusal).await.map_err(|e| format!("Stage: {e:?}"))?;
     let permit = backend.prepare_install(Hold::WhenIdle, Arc::new(|_| {})).await.map_err(|e| format!("Hold: {e:?}"))?;
     inspected.store(false, Ordering::SeqCst);
     let permit = backend.install(artifact, build, download, permit).await.map_err(|e| format!("Install: {e:?}"))?;

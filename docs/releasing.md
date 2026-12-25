@@ -144,19 +144,26 @@ Set this up once:
 ## Using a desktop update
 
 In the desktop app, **Updates** is the fourth button in the sidebar footer.
-A dot appears when an update is available. Open the panel and choose
-**Download** to fetch and verify it. **Install** unpacks the new version,
-checks its identity and prepares it alongside the running app. **Refresh**
-waits for active work to finish, switches versions and reopens Tend.
-Closing the panel leaves the operation running. Cancel stops a download
-or a pending wait. Switching immediately requires confirmation because
-it can interrupt work.
+Tend looks for a newer build on this computer's channel when it opens,
+every ten minutes and after the computer wakes. When it finds one, it
+downloads and verifies it, unpacks it beside the running app and dry runs
+its upgrade steps, all by itself. Nothing the Tendies do is interrupted,
+and a linked machine keeps its build until this computer refreshes.
 
-Scheduled checks and checks from the panel look for an update without
-automatically downloading it. An explicit local channel request can still
-prefetch a development build. The app that is currently running controls
-the upgrade experience, so older versions retain their previous controls
-until they upgrade.
+A dot appears once the update is ready. **Refresh** waits for active work
+to finish, switches versions and reopens Tend; only a person presses it.
+Cancel stops a download or a pending wait. Switching immediately requires
+confirmation because it can interrupt work.
+
+A download or preparation that fails says why once on the Updates row and
+keeps the running build, and a ready update stays ready. Tend tries it again
+ever more rarely, from the next check up to every twelve hours, and checks
+for free space before it downloads. A dry run that refused is not run again
+by itself: **Retry** runs it again and, when the dry run found code that
+needs the new SDK, hands the folder to the porting agent. An automatic check
+never starts one, and a canceled download waits for the person too. The app that is
+currently running controls the upgrade experience, so older versions
+retain their previous controls until they upgrade.
 
 ## What the checks prove
 

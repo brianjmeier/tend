@@ -16,7 +16,7 @@ import {
 import { oldDocument } from "../test-support/old-state";
 import type { Compiler } from "./code";
 import type { Upgrade } from "../upgrades/index";
-import { prepare, prepareArgs, runPrepare } from "./index";
+import { DEAD_WORK_MS, prepare, prepareArgs, runPrepare } from "./index";
 
 const UNDER = "/home/someone/tend";
 const STATE = `${UNDER}/state`;
@@ -106,6 +106,53 @@ describe("the dry run of a start", () => {
         ? await fake.files.list(SCRATCH)
         : [],
     ).toEqual([]);
+  });
+
+  test("a copy a dry run killed at its limit left behind is swept by the next dry run, and a live one beside it is not", async () => {
+    const fake = fakeWorld(FAKE_START);
+    await written(fake, 5);
+    const dead = `${SCRATCH}/tend-prepare-${FAKE_START - DEAD_WORK_MS - 1}-killed`;
+    const live = `${SCRATCH}/tend-prepare-${FAKE_START}-running`;
+    const other = `${SCRATCH}/someone-else`;
+    for (const folder of [dead, live, other])
+      await fake.files.writePrivate(
+        `${folder}/state/state.db`,
+        new Uint8Array(8),
+      );
+    await prepared(fake, []);
+    expect((await fake.files.list(SCRATCH)).sort()).toEqual(
+      [other, live].sort(),
+    );
+  });
+
+  test("a leftover the sweep cannot remove does not refuse the dry run", async () => {
+    const fake = fakeWorld(FAKE_START);
+    await written(fake, 5);
+    const stuck = `${SCRATCH}/tend-prepare-${FAKE_START - DEAD_WORK_MS - 1}-held`;
+    await fake.files.writePrivate(`${stuck}/state/state.db`, new Uint8Array(8));
+    const world = {
+      ...fake.world,
+      files: {
+        ...fake.world.files,
+        remove: (path: string) =>
+          path === stuck
+            ? Promise.reject(new Error("operation not permitted"))
+            : fake.world.files.remove(path),
+      },
+    };
+    expect(
+      await prepare(world, {
+        state: STATE,
+        scratch: SCRATCH,
+        build: BUILD,
+        compiler: NO_SDK,
+        against: { kind: "previous", under: UNDER },
+        upgrades: [],
+      }),
+    ).toEqual({
+      kind: "opens",
+      said: `${STATE} opens under build ${BUILD} as it is.`,
+    });
   });
 
   test("state an older build wrote opens on the copy, and no before-slot is kept in the real folder or anywhere", async () => {

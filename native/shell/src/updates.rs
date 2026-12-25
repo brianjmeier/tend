@@ -5,11 +5,11 @@ use crate::update_port::{Ported, needs_port, port};
 use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
 use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::update_choice::{Choice, Offers, Standing};
-use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, commits_in, is_newer_build};
+use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Port, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, commits_in, is_newer_build};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -34,6 +34,7 @@ pub struct BuildsState {
 pub struct PluginBackend<R: Runtime = tauri::Wry> {
     app: AppHandle<R>,
     running_build_id: String,
+    refreshed_from: Option<String>,
     stager: Result<Arc<Stager>, String>,
     choice: Choice,
     releases: Option<Releases>,
@@ -277,6 +278,8 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         let stager = self.stager.clone();
         Box::pin(async move {
             let stager = stager?;
+            let measured = stager.clone();
+            blocking("The free space could not be checked", move || measured.room_to_download()).await?;
             let mut update = (*artifact).clone();
             update.timeout = Some(DOWNLOAD_TIMEOUT);
             let downloaded = Arc::new(AtomicU64::new(0));
@@ -306,7 +309,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
                     }
                     let idle = last_progress.lock().map(|at| at.elapsed()).unwrap_or(Duration::ZERO);
                     if idle > DOWNLOAD_IDLE {
-                        return "The download stalled and was stopped. Try again.".into();
+                        return "The download stalled and was stopped.".into();
                     }
                 }
             };
@@ -322,18 +325,18 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn stage(&self, build: Build, download: Download) -> Preparing {
+    fn stage(&self, build: Build, download: Download, porting: Port) -> Preparing {
         let stager = self.stager.clone();
         let door = self.door.clone();
         Box::pin(async move {
             let staged = staged_on(stager.clone(), build.clone(), download.clone()).await;
-            let Err(StageFailure::Refused(why)) = &staged else { return staged };
-            if !needs_port(why) {
+            let Err(StageFailure::DryRun(why)) = &staged else { return staged };
+            if porting == Port::Never || !needs_port(why) {
                 return staged;
             }
             match port(&door, &build.id).await {
                 Ported::Again => staged_on(stager, build, download).await,
-                Ported::Stays(words) => Err(StageFailure::Refused(format!("{words} {why}"))),
+                Ported::Stays(words) => Err(StageFailure::DryRun(format!("{words} {why}"))),
             }
         })
     }
@@ -384,6 +387,10 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     fn running_build(&self) -> String {
         self.running_build_id.clone()
     }
+
+    fn refreshed_from(&self) -> Option<String> {
+        self.refreshed_from.clone()
+    }
 }
 
 async fn staged_on(stager: Result<Arc<Stager>, String>, build: Build, download: Download) -> Result<PathBuf, StageFailure> {
@@ -430,17 +437,22 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     let restarter = app.clone();
     let current = app.package_info().version.to_string();
     let kept = stager.as_ref().ok().and_then(|stager| stager.kept(&running_build_id));
+    let refreshed_from = choice.refreshed(&running_build_id, SystemTime::now());
+    let marked = (choice.clone(), running_build_id.clone());
     let owner = Updater::new(
         current,
         kept,
-        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager, choice, releases: github_releases(app.config()), door, sleep: real_sleep() }),
+        Arc::new(PluginBackend { app: app.clone(), running_build_id, refreshed_from, stager, choice, releases: github_releases(app.config()), door, sleep: real_sleep() }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
                 eprintln!("[tend] the update state could not be announced: {error}");
             }
         }),
-        Arc::new(move || crate::platform::restart(&restarter)),
+        Arc::new(move || {
+            marked.0.refreshing(&marked.1, SystemTime::now());
+            crate::platform::restart(&restarter);
+        }),
         next_check,
     );
     app.manage(UpdatesState { owner: owner.clone() });
@@ -455,9 +467,13 @@ fn owner(app: &AppHandle) -> Arc<Updater<PluginBackend>> {
 pub async fn native_builds(app: AppHandle) -> Result<Builds, String> {
     let held = app.state::<BuildsState>();
     let (behind, window, socket) = (held.behind.clone(), held.window.clone(), held.socket.clone());
-    tauri::async_runtime::spawn_blocking(move || builds_of(window.as_deref().map_err(String::as_str), behind(), || running_build_id(&socket, HEALTH_BOUND)))
+    let builds = tauri::async_runtime::spawn_blocking(move || builds_of(window.as_deref().map_err(String::as_str), behind(), || running_build_id(&socket, HEALTH_BOUND)))
         .await
-        .map_err(|error| format!("The builds could not be compared: {error}"))
+        .map_err(|error| format!("The builds could not be compared: {error}"))?;
+    if matches!(builds, Builds::Same { .. }) {
+        owner(&app).settle_refresh()?;
+    }
+    Ok(builds)
 }
 
 #[tauri::command]
@@ -472,17 +488,12 @@ pub fn native_update_state(app: AppHandle) -> Result<Snapshot, String> {
 
 #[tauri::command]
 pub async fn native_update_check(app: AppHandle) -> Result<Snapshot, String> {
-    owner(&app).discover(Asked::Person).await
+    owner(&app).check(Asked::Person).await
 }
 
 #[tauri::command]
 pub async fn native_update_choose(app: AppHandle, offers: Offers) -> Result<Snapshot, String> {
     owner(&app).choose(offers).await
-}
-
-#[tauri::command]
-pub async fn native_update_prepare(app: AppHandle, token: String, step: crate::updater::Preparation) -> Result<Snapshot, String> {
-    owner(&app).prepare_update(&token, step).await
 }
 
 #[tauri::command]
@@ -646,6 +657,7 @@ mod tests {
             Arc::new(PluginBackend {
                 app: app.handle().clone(),
                 running_build_id: app.package_info().version.to_string(),
+                refreshed_from: None,
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
                 releases: None,
@@ -655,7 +667,7 @@ mod tests {
             None,
             Arc::new(|_| {}),
             Arc::new(|| {}),
-            Arc::new(|| None),
+            Arc::new(|_| None),
         )
     }
 
@@ -668,17 +680,7 @@ mod tests {
         let world = World::new();
         *world.staged_id.lock().unwrap() = "1.0.1+abcdefabcdef".into();
         let owner = owner_of(&app, &world);
-        owner.discover(Asked::Person).await.unwrap();
-        let offer = settle(&owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await;
-        let token = offer.token.as_deref().unwrap();
-        let folder = world.staged("1.0.1+abcdefabcdef");
-        assert!(!folder.join("Tend-1.0.1.app.tar.gz").exists());
-        owner.prepare_update(token, crate::updater::Preparation::Download).await.unwrap();
-        let saved = settle(&owner, &[Phase::Downloaded, Phase::Failed]).await;
-        assert_eq!(saved.phase, Phase::Downloaded);
-        assert!(folder.join("Tend-1.0.1.app.tar.gz").is_file());
-        assert!(!folder.join("Tend.app").exists());
-        owner.prepare_update(token, crate::updater::Preparation::Stage).await.unwrap();
+        owner.check(Asked::Schedule).await.unwrap();
         let staged = settle(&owner, &[Phase::Staged, Phase::Ready, Phase::Failed, Phase::Idle]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
         assert_eq!(staged.version.as_deref(), Some("1.0.1"));
@@ -793,6 +795,7 @@ mod tests {
     struct Reader {
         world: World,
         owner: Arc<Updater<PluginBackend<tauri::test::MockRuntime>>>,
+        emitted: Arc<Mutex<Vec<Snapshot>>>,
         _app: tauri::App<tauri::test::MockRuntime>,
     }
 
@@ -807,24 +810,44 @@ mod tests {
             let backend = PluginBackend {
                 app: app.handle().clone(),
                 running_build_id: running.into(),
+                refreshed_from: None,
                 stager: Ok(Arc::new(world.stager())),
                 choice: Choice::in_folder(&world.layout.data),
                 releases: Some(Releases { list: format!("{}/list", channel.base), downloads: format!("{}/download", channel.base), pages: "https://github.com/example/tend/releases/tag".into(), search: CANDIDATE_SEARCH }),
                 door: Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") },
                 sleep,
             };
-            let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
-            Self { world, owner, _app: app }
+            let emitted = Arc::new(Mutex::new(Vec::new()));
+            let heard = emitted.clone();
+            let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(move |snapshot| heard.lock().unwrap().push(snapshot)), Arc::new(|| {}), Arc::new(|_| None));
+            Self { world, owner, emitted, _app: app }
+        }
+
+        async fn offered(&self, from: usize) -> Snapshot {
+            tokio::time::timeout(Duration::from_secs(60), async {
+                loop {
+                    let seen = self.emitted.lock().unwrap()[from..].to_vec();
+                    let checked = seen.iter().skip_while(|one| one.phase != Phase::Checking);
+                    if let Some(found) = checked.into_iter().find(|one| matches!(one.phase, Phase::Downloading | Phase::Idle | Phase::Failed)) {
+                        return found.clone();
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap()
         }
 
         async fn asked(&self) -> Snapshot {
-            self.owner.discover(Asked::Person).await.unwrap();
-            settle(&self.owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await
+            let from = self.emitted.lock().unwrap().len();
+            self.owner.check(Asked::Person).await.unwrap();
+            self.offered(from).await
         }
 
         async fn chose(&self, offers: Offers) -> Snapshot {
+            let from = self.emitted.lock().unwrap().len();
             self.owner.choose(offers).await.unwrap();
-            settle(&self.owner, &[Phase::Available, Phase::Failed, Phase::Idle]).await
+            self.offered(from).await
         }
     }
 
@@ -847,7 +870,7 @@ mod tests {
         assert_eq!(here.asked().await.phase, Phase::Idle);
 
         let offer = here.chose(Offers::Candidates).await;
-        assert_eq!((offer.phase, offer.offered, offer.notes.as_deref()), (Phase::Available, Some(Standing::Candidate), Some(LATER)));
+        assert_eq!((offer.phase, offer.offered, offer.notes.as_deref()), (Phase::Downloading, Some(Standing::Candidate), Some(LATER)));
         assert_eq!(offer.page.as_deref(), Some("https://github.com/example/tend/releases/tag/candidate-bbbbbbbb"));
 
         let back = here.chose(Offers::Released).await;
@@ -909,7 +932,7 @@ mod tests {
         let list = serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string();
         let channel = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", list), ("/download/candidate-00000875/latest.json", feed_of("0.0.26+875.cccccccc.0123456789ab"))]);
         let offer = Reader::on(&channel, "0.0.26+870.ab12cd34.0123456789ab").chose(Offers::Candidates).await;
-        assert_eq!((offer.phase, offer.notes.as_deref()), (Phase::Available, Some("0.0.26+875.cccccccc.0123456789ab")));
+        assert_eq!((offer.phase, offer.notes.as_deref()), (Phase::Downloading, Some("0.0.26+875.cccccccc.0123456789ab")));
         assert_eq!(channel.requests.load(Ordering::SeqCst), 2 + 4, "the released feed, the list, and the four candidates from 890 down to 875");
 
         let newest = github(vec![("/latest.json", feed_of("0.0.25+31efaa674eee")), ("/list", serde_json::Value::from((860..=890).rev().step_by(5).map(titled).collect::<Vec<_>>()).to_string())]);
@@ -927,7 +950,7 @@ mod tests {
         assert_eq!(stalled.phase, Phase::Failed);
         assert!(stalled.message.as_deref().is_some_and(|said| said.contains("could not all be read in time")), "{:?}", stalled.message);
         let offered = Reader::sleeping(&github(pages("0.0.27+901.cccccccc.0123456789ab")), HERE, at_once()).chose(Offers::Candidates).await;
-        assert_eq!((offered.phase, offered.offered), (Phase::Available, Some(Standing::Released)));
+        assert_eq!((offered.phase, offered.offered), (Phase::Downloading, Some(Standing::Released)));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -943,11 +966,11 @@ mod tests {
     async fn when_github_answers_only_in_part_the_part_it_answers_still_counts() {
         let released = "0.0.27+901.cccccccc.0123456789ab";
         let only_released = Reader::on(&github(vec![("/latest.json", feed_of(released))]), HERE).chose(Offers::Candidates).await;
-        assert_eq!((only_released.phase, only_released.offered), (Phase::Available, Some(Standing::Released)));
+        assert_eq!((only_released.phase, only_released.offered), (Phase::Downloading, Some(Standing::Released)));
         let mut pages = both(released, LATER);
         pages.remove(0);
         let only_candidate = Reader::on(&github(pages), HERE).chose(Offers::Candidates).await;
-        assert_eq!((only_candidate.phase, only_candidate.offered), (Phase::Available, Some(Standing::Candidate)));
+        assert_eq!((only_candidate.phase, only_candidate.offered), (Phase::Downloading, Some(Standing::Candidate)));
         let current = Reader::on(&github(vec![("/latest.json", feed_of(HERE))]), HERE).chose(Offers::Candidates).await;
         assert_eq!(current.phase, Phase::Failed, "nothing newer is only said when both were read");
         let down = Reader::on(&github(vec![]), HERE).chose(Offers::Candidates).await;
@@ -983,8 +1006,8 @@ mod tests {
             let app = app(&channel, &key, "1.0.0");
             let world = World::new();
             let owner = owner_of(&app, &world);
-            owner.discover(Asked::Person).await.unwrap();
-            let result = settle(&owner, &[Phase::Idle, Phase::Failed, Phase::Available]).await;
+            owner.check(Asked::Person).await.unwrap();
+            let result = settle(&owner, &[Phase::Idle, Phase::Failed]).await;
             assert_eq!((result.phase, result.version, result.token), (expected, None, None));
             if expected == Phase::Idle {
                 assert_eq!(result.message.as_deref(), Some("No newer version is available."));
@@ -1099,7 +1122,7 @@ mod tests {
             .expect("the shell starts with the committed updater block");
         let world = World::new();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
-        install_updates_on(app.handle(), Ok(world.stager()), Ok(RUNNING_ID.into()), Choice::in_folder(&world.layout.data), door, Arc::new(|| None));
+        install_updates_on(app.handle(), Ok(world.stager()), Ok(RUNNING_ID.into()), Choice::in_folder(&world.layout.data), door, Arc::new(|_| None));
         let owner = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.clone();
         assert_eq!(owner.read().unwrap().phase, Phase::Idle);
     }
@@ -1114,7 +1137,7 @@ mod tests {
         context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({ "pubkey": "RWT", "endpoints": ["http://127.0.0.1:5197/latest.json"] }));
         let app = tauri::test::mock_builder().plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
-        install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), Choice::in_folder(&world.layout.data), door, Arc::new(|| None));
+        install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), Choice::in_folder(&world.layout.data), door, Arc::new(|_| None));
         let state = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.read().unwrap();
         assert_eq!((state.phase, state.message.as_deref()), (Phase::Unavailable, Some("The window names no build.")));
     }

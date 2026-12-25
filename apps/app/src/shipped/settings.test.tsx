@@ -182,7 +182,6 @@ const NEVER = new Promise<never>(() => {});
 
 const STILL: UpdatesPort = {
   state: () => NEVER,
-  prepare: () => NEVER,
   cancel: () => NEVER,
   install: () => NEVER,
   switchNow: () => NEVER,

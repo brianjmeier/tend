@@ -43,6 +43,7 @@ import {
   type UpdatesPort,
 } from "./updates";
 import { BehindData } from "./behind-data";
+import { StartingNewTend, type Refreshing } from "./refreshing";
 import { useBuildStanding } from "./use-build-standing";
 import { useUpdateSnapshot } from "./use-update-snapshot";
 
@@ -61,9 +62,6 @@ const workOf = (
   press: UpdatePress,
 ): Promise<UpdateSnapshot> => {
   switch (press.act) {
-    case "download":
-    case "stage":
-      return port.prepare(press.token, press.act);
     case "install":
       return port.install(press.token);
     case "switchNow":
@@ -168,10 +166,8 @@ const steps = ["Download", "Install", "Refresh"] as const;
 
 const currentStep = (phase: UpdateSnapshot["phase"]): number | null => {
   switch (phase) {
-    case "available":
     case "downloading":
       return 0;
-    case "downloaded":
     case "staging":
     case "ready":
       return 1;
@@ -266,10 +262,8 @@ function UpdateSteps({
 
 const helper = (phase: UpdateSnapshot["phase"]): string | null => {
   switch (phase) {
-    case "available":
-      return "Tend will verify the download while you work.";
-    case "downloaded":
-      return "Install the update while your current version stays open.";
+    case "downloading":
+      return "Tend downloads and checks the update while you work.";
     case "staging":
       return "Installing and checking the new version…";
     case "staged":
@@ -350,6 +344,12 @@ const hasSidebarRelease = (
   snapshot.phase !== "idle" &&
   snapshot.phase !== "unavailable";
 
+const UNDER_WAY: ReadonlySet<UpdateSnapshot["phase"]> = new Set([
+  "checking",
+  "downloading",
+  "staging",
+]);
+
 function SidebarUpdate({
   snapshot,
   actions,
@@ -366,8 +366,7 @@ function SidebarUpdate({
   const line = updateLineOf(snapshot);
   const problem =
     failure !== null ||
-    (snapshot.message !== null &&
-      (snapshot.phase === "downloaded" || snapshot.phase === "staged")) ||
+    (snapshot.message !== null && snapshot.phase === "staged") ||
     snapshot.phase === "failed" ||
     snapshot.phase === "ready" ||
     snapshot.phase === "incomplete";
@@ -402,7 +401,6 @@ function SidebarUpdate({
   if (snapshot.phase === "checking") detail = progressOf(snapshot);
   else if (snapshot.phase === "waiting" && snapshot.waiting === null)
     detail = "Checking for active work…";
-  else if (snapshot.phase === "downloaded") detail = snapshot.message;
   else if (snapshot.phase === "staged")
     detail = [
       snapshot.staged.untested ? "Untested build" : "",
@@ -431,13 +429,15 @@ function SidebarUpdate({
         >
           <span className="relative inline-flex">
             <Icon name="download" size={NAV_GLYPH} />
-            <span
-              data-update-dot=""
-              className={cx(
-                "absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome",
-                problem ? "bg-red" : "bg-accent",
-              )}
-            />
+            {problem || !UNDER_WAY.has(snapshot.phase) ? (
+              <span
+                data-update-dot=""
+                className={cx(
+                  "absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-chrome",
+                  problem ? "bg-red" : "bg-accent",
+                )}
+              />
+            ) : null}
           </span>
         </button>
       </Tip>
@@ -710,15 +710,21 @@ export function BuildsGate({
   port,
   clock,
   again,
+  refreshing,
+  reached,
   children,
 }: {
   readonly port: UpdatesPort;
   readonly clock: Clock;
   readonly again: number;
+  readonly refreshing: Refreshing;
+  readonly reached: boolean;
   readonly children: ReactNode;
 }) {
   const standing = useBuildStanding(port.builds, clock, again);
   const [refused, setRefused] = useState<string | null>(null);
+  if (refreshing.kind === "starting" && (standing.kind !== "same" || !reached))
+    return <StartingNewTend refreshing={refreshing} />;
   if (standing.kind === "behind")
     return (
       <BehindData port={port} window={standing.window} data={standing.data} />

@@ -15,14 +15,12 @@ const nextStep = (
   port: UpdatesPort,
   snapshot: UpdateSnapshot,
 ): (() => Promise<UpdateSnapshot>) | null => {
-  if (snapshot.message !== null) return null;
   const { token } = snapshot;
-  if (token === null) return null;
-  if (snapshot.phase === "available")
-    return () => port.prepare(token, "download");
-  if (snapshot.phase === "downloaded")
-    return () => port.prepare(token, "stage");
-  return snapshot.phase === "staged" ? () => port.install(token) : null;
+  return snapshot.message === null &&
+    token !== null &&
+    snapshot.phase === "staged"
+    ? () => port.install(token)
+    : null;
 };
 
 export function BehindData({
@@ -60,7 +58,7 @@ export function BehindData({
       : snapshot.message);
   const shown = behindShown(buildCalled(ours), buildCalled(data), snapshot);
   const progress = snapshot === null ? null : progressOf(snapshot);
-  const busy = updating && stuck === null;
+  const busy = stuck === null && (updating || progress !== null);
   return (
     <div
       className="flex h-full flex-col items-center justify-center gap-3 bg-paper px-6 text-center text-ink"

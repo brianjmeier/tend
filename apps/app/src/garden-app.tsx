@@ -324,6 +324,7 @@ import type { Scroll } from "./transcript/scroll";
 import type { Visibility } from "./transcript/visibility";
 import type { Layout, ScreenKind, Screens } from "./screen/screen";
 import { BuildsGate, UpdateSlot } from "./updates/update-settings";
+import { useRefreshing } from "./updates/refreshing";
 import type { UpdatesPort } from "./updates/updates";
 import type { OverlaySwitch } from "./overlay/switch";
 import { readingKey } from "./transcript/reading";
@@ -3149,6 +3150,7 @@ const WAITING_FRAME =
 
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial, older } = useDaemon(props.client, props.clock);
+  const refreshing = useRefreshing(props.updates, props.clock);
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now);
   const now = useNow(props.clock, props.every, NOW_EVERY_MS);
   const listed = dataOf(daemon);
@@ -3264,7 +3266,9 @@ export function GardenApp(props: GardenAppProps) {
             <UpdateSlot port={props.updates} daemon="down" />
           )}
           <h1 className="m-0 text-pane-title font-semibold">
-            The daemon is not reachable
+            {refreshing.kind === "late"
+              ? "The new Tend did not start"
+              : "The daemon is not reachable"}
           </h1>
           <p role="alert" className="m-0 text-ui text-muted">
             {daemon.why}
@@ -3416,7 +3420,13 @@ export function GardenApp(props: GardenAppProps) {
           {props.updates === null ? (
             page()
           ) : (
-            <BuildsGate port={props.updates} clock={props.clock} again={older}>
+            <BuildsGate
+              port={props.updates}
+              clock={props.clock}
+              again={older}
+              refreshing={refreshing}
+              reached={daemon.kind === "ready" || daemon.kind === "lost"}
+            >
               {page()}
             </BuildsGate>
           )}
