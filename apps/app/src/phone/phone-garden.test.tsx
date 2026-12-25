@@ -2360,6 +2360,56 @@ test("a full conversation on a phone keeps its step press in Tend's bar, and a p
   ]).toEqual([true, false, true]);
 });
 
+test("a full conversation dragged down on a phone follows the finger with its name still in Tend's bar, and only the lifted finger makes it the card", async () => {
+  const scroll = fakeScroll();
+  scroll.wide = 360;
+  scroll.tall = 700;
+  scroll.sizeOf = (element) =>
+    element.firstElementChild?.hasAttribute("data-shell")
+      ? { width: 360, height: 800 }
+      : null;
+  mountedAs({
+    ...ON_A_PHONE,
+    data: templated(fixture()),
+    scroll: () => scroll,
+  });
+  await waitFor(() => expect(gardenLine(WREN)).not.toBeNull());
+  fireEvent.click(gardenLine(WREN)!);
+  await settled();
+  fireEvent.click(
+    body().getByRole("button", { name: /^Say something to Linden/ }),
+  );
+  await settled();
+  const grip = document.querySelector<HTMLElement>('[data-grip="top"]')!;
+  const seen = () => [
+    document.querySelector("[data-phone-talk]") !== null,
+    document.querySelector("[data-talk-head] [data-bubble-name]") !== null,
+    document.querySelector<HTMLElement>("[data-bubble]")!.style.height,
+  ];
+  const at = (clientY: number) => ({
+    pointerId: 1,
+    buttons: 1,
+    clientX: 180,
+    clientY,
+    pointerType: "touch",
+  });
+  fireEvent.pointerDown(grip, { ...at(100), button: 0 });
+  const held = [190, 101, 160].map((y) => {
+    fireEvent.pointerMove(grip, at(y));
+    return seen();
+  });
+  fireEvent.pointerUp(grip, at(160));
+  await settled();
+  expect([held, seen()]).toEqual([
+    [
+      [true, true, "calc(100% - 90px)"],
+      [true, true, "calc(100% - 1px)"],
+      [true, true, "calc(100% - 60px)"],
+    ],
+    [false, false, "552px"],
+  ]);
+});
+
 test("a conversation that fills its pane fills it edge to edge in a wider frame too, and the Tendy's press row folds away on the eased frame instead of vanishing", async () => {
   const scroll = fakeScroll();
   scroll.wide = 360;
