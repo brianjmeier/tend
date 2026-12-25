@@ -11,7 +11,7 @@ import {
   handFacts,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   TEND,
 } from "../github/fixtures";
 import { doneOf, keeping, REST } from "./fixtures";
@@ -349,7 +349,7 @@ describe("the train on the head's board", () => {
     });
   const planted = (board: string): Garden => {
     const g = garden({ toolkits: [github, keeping], roles: [head(board)] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     return g;
   };
   const shows = (g: Garden, n: number): void =>
@@ -573,7 +573,7 @@ describe("the train on the head's board", () => {
         }),
       ],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     await add(g, fixer, 1);
     const id = (fixer.caller.who as { readonly tendy: TendyId }).tendy;
@@ -605,7 +605,7 @@ describe("the train on the head's board", () => {
         }),
       ],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.automate(g.home, "on");
     await add(g, g.wear("fixer"), 1);
     const before = g.board(g.home).proposals.length;

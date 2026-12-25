@@ -10,7 +10,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   TEND,
   type Pull,
 } from "../github/fixtures";
@@ -101,7 +101,7 @@ const shows = (g: Garden, facts: Pull, times: number): void => {
 
 const planted = async (on: boolean): Promise<Garden> => {
   const g = garden({ toolkits: [github, keeping], roles: [role] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   g.choose("pr.botAsk", "@review-bot review");
   if (on) g.choose("pr.peopleAfterBot", true);
@@ -294,7 +294,7 @@ describe("work its tender owes on a pull request its head leaves", () => {
   test("is settled for the tender, so nothing reminds it of a pull request nobody tends now", async () => {
     const head = roleOf(GARDENER);
     const g = garden({ toolkits: [github, keeping], roles: [role, head] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     g.choose("pr.botAsk", "@review-bot review");
     const fixer = g.wear("fixer");

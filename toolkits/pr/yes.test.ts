@@ -22,10 +22,13 @@ import {
   kindOf,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   TEND,
   why,
+  showsPull,
+  type Answered,
+  status,
 } from "../github/fixtures";
 import { allSent, doneOf, graphqlOk, ONE, PROOF, REST } from "./fixtures";
 import pr from "./index";
@@ -135,9 +138,6 @@ const role = defineRole({
   offeredFirst: false,
 });
 
-// The watch reads it once in fifteen minutes, and the clock that keeps what holds it every five.
-const READS_A_LOOK = 4;
-
 const LOOK = {
   why: "choice",
   what: "a new look for the shelf",
@@ -190,71 +190,72 @@ const planted = async (
 ) => {
   const g = garden({ toolkits: [github, EARLIER, branch], roles: [role] });
   Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   const fixer = headed ? await startedBy(g, g.wear("fixer")) : g.wear("fixer");
   if (fixer.caller.who.kind !== "tendy") throw new Error("not a Tendy");
   const me: TendyId = fixer.caller.who.tendy;
   g.worktree(me, REMOTE);
   const at = { head: g.commitIn(me) };
-  const scripted = { answers: 0 };
-  const readsSent = (): number =>
-    allSent(g).filter((sent) => sent.url === GRAPHQL).length;
-  const shows = (now: Shows = {}, times = 1): void => {
-    scripted.answers += times;
-    for (let sent = 0; sent < times; sent += 1)
-      answer(
-        g.world.http,
-        detailOf(
-          {
-            ...pull(1, 1),
-            id: "PR1",
-            title: "Teach the shelf to sing",
-            headRefOid: at.head,
-            headRefName: me,
-            isDraft: now.draft ?? false,
-            labels: {
-              nodes: (now.labels ?? []).map((name) => ({ name })),
-            },
-            arms: armsOf(now.arms ?? []),
-            files: filesOf(
-              now.files ?? ["src/shelf.ts"],
-              now.more,
-              now.renamed === true ? "RENAMED" : "MODIFIED",
-            ),
-            ...(now.queue === undefined
-              ? {}
-              : {
-                  isMergeQueueEnabled: true,
-                  mergeQueueEntry:
-                    now.queue === "joined" ? { position: 1 } : null,
-                }),
-            ...(now.autoMerge === true
-              ? { autoMergeRequest: { mergeMethod: "SQUASH" } }
-              : {}),
-            reviewRequests: {
-              nodes: (now.requested ?? []).map((login) => ({
-                requestedReviewer: { __typename: "User", login },
-              })),
-            },
-            reviews: startOf(
-              now.approved === false
-                ? []
-                : [
-                    {
-                      id: "R9",
-                      author: { __typename: "User", login: "ana" },
-                      authorAssociation: "MEMBER",
-                      state: "APPROVED",
-                      body: "",
-                      commit: { oid: at.head },
-                    },
-                  ],
-            ),
-          },
-          { login: TEND },
+  const shownAs = (now: Shows): Answered =>
+    detailOf(
+      {
+        ...pull(1, 1),
+        id: "PR1",
+        title: "Teach the shelf to sing",
+        headRefOid: at.head,
+        headRefName: me,
+        isDraft: now.draft ?? false,
+        labels: {
+          nodes: (now.labels ?? []).map((name) => ({ name })),
+        },
+        arms: armsOf(now.arms ?? []),
+        files: filesOf(
+          now.files ?? ["src/shelf.ts"],
+          now.more,
+          now.renamed === true ? "RENAMED" : "MODIFIED",
         ),
-      );
+        ...(now.queue === undefined
+          ? {}
+          : {
+              isMergeQueueEnabled: true,
+              mergeQueueEntry: now.queue === "joined" ? { position: 1 } : null,
+            }),
+        ...(now.autoMerge === true
+          ? { autoMergeRequest: { mergeMethod: "SQUASH" } }
+          : {}),
+        reviewRequests: {
+          nodes: (now.requested ?? []).map((login) => ({
+            requestedReviewer: { __typename: "User", login },
+          })),
+        },
+        reviews: startOf(
+          now.approved === false
+            ? []
+            : [
+                {
+                  id: "R9",
+                  author: { __typename: "User", login: "ana" },
+                  authorAssociation: "MEMBER",
+                  state: "APPROVED",
+                  body: "",
+                  commit: { oid: at.head },
+                },
+              ],
+        ),
+      },
+      { login: TEND },
+    );
+  const showing: { now: Shows } = { now: {} };
+  const shows = (now: Shows = {}): void => {
+    showing.now = now;
   };
+  const failing = { now: false };
+  const fails = (now: boolean): void => {
+    failing.now = now;
+  };
+  showsPull(g.world.http, () =>
+    failing.now ? status(502, [], "") : shownAs(showing.now),
+  );
   shows();
   doneOf(await fixer.call("pr.take", ONE));
   const proves = async (): Promise<void> => {
@@ -274,12 +275,10 @@ const planted = async (
     );
   };
   if (needsYou !== null) await proves();
-  const look = async (now: Shows = {}, reads = READS_A_LOOK): Promise<void> => {
-    shows(now, reads);
+  const look = async (now: Shows = {}): Promise<void> => {
+    shows(now);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
-    // One answer left over would be read as GitHub's word at a later look.
-    expect(scripted.answers).toBe(readsSent());
   };
   const answered = new Set<string>();
   // Those open now, whoever closed the others: Tend, or the person by a press elsewhere.
@@ -346,8 +345,7 @@ const planted = async (
     look,
     cards,
     says,
-    scripted,
-    readsSent,
+    fails,
     lists,
     shows,
     reviewedAs,
@@ -478,7 +476,7 @@ describe("a change that needs the person's yes", () => {
     const undone = (): number => mutations(g).length - before;
     const seen: number[] = [];
     for (const _ of [1, 2]) {
-      shows({ autoMerge: true }, 2);
+      shows({ autoMerge: true });
       answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
       await g.advance(AFTERS_LOOK_MS);
       await g.acted();
@@ -490,8 +488,8 @@ describe("a change that needs the person's yes", () => {
   test("an ADR that waits for the yes, with nothing agreed on it, has auto-merge turned off within five minutes", async () => {
     const { g, fixer, look, shows } = await planted(null);
     const adr = { labels: ["adr"] };
-    await look(adr, 2);
-    shows({ ...adr, autoMerge: true }, 2);
+    await look(adr);
+    shows({ ...adr, autoMerge: true });
     answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
     await g.advance(AFTERS_LOOK_MS);
     await g.acted();
@@ -506,7 +504,7 @@ describe("a change that needs the person's yes", () => {
     await look();
     await g.leave(me, { kind: "person" });
     // The look for pull requests nobody tends reads it once, too.
-    shows({ autoMerge: true }, 3);
+    shows({ autoMerge: true });
     answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
     await g.advance(AFTERS_LOOK_MS);
     await g.acted();
@@ -527,7 +525,7 @@ describe("a change that needs the person's yes", () => {
       how: "queue",
       head: at.head,
     });
-    shows({ queue: "joined" }, 3);
+    shows({ queue: "joined" });
     await g.advance(AFTERS_LOOK_MS);
     await g.acted();
     expect([kindOf(joined), mutations(g)]).toEqual(["done", []]);
@@ -541,8 +539,7 @@ describe("a change that needs the person's yes", () => {
     "#1 does not land yet: round 1; your yes: a new look for the shelf";
 
   // GitHub takes the next write.
-  const takes = ({ g, scripted }: Awaited<ReturnType<typeof planted>>) => {
-    scripted.answers += 1;
+  const takes = ({ g }: Awaited<ReturnType<typeof planted>>) => {
     answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
   };
 
@@ -644,7 +641,7 @@ describe("a change that needs the person's yes", () => {
       const armed = { autoMerge: true, arms: [ON] };
       await refusesPress(made, tool, armed);
       const before = mutations(g).length;
-      shows(armed, 2);
+      shows(armed);
       takes(made);
       await g.advance(AFTERS_LOOK_MS);
       await g.acted();
@@ -736,7 +733,6 @@ describe("a change that needs the person's yes", () => {
       g.world.http,
       ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
     );
-    made.scripted.answers += 1;
     const merged = await g
       .press(g.home)
       .call("pr.merge", { ...ONE, how: "queue", head: at.head });
@@ -771,7 +767,7 @@ describe("a change that needs the person's yes", () => {
     async (_name, arms) => {
       const { g, fixer, shows, merging } = await pressedOn();
       const before = mutations(g).length;
-      shows({ autoMerge: true, arms }, 2);
+      shows({ autoMerge: true, arms });
       answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
       await g.advance(AFTERS_LOOK_MS);
       await g.acted();
@@ -1207,24 +1203,21 @@ test("an ADR asks for the yes at each head, whatever case its label is in, and a
 describe("a wait until a time", () => {
   const MINUTE_MS = 60_000;
 
-  // Taking it, one look every five minutes and the watch's every fifteen, up to the time.
-  const READS_BEFORE = 17;
-
   // Pr looks three minutes after the time, and again five minutes later.
   test.each([
     ["the look after it", 0, 3],
     ["the look after one that fails", 1, 8],
   ])(
     "stays promised past its time until %s ends it, so its tender is never told the time will not come",
-    async (_name, fails, ends) => {
-      const { g, fixer, me, shows, readsSent, scripted } = await planted(null);
+    async (_name, failed, ends) => {
+      const { g, fixer, me, shows, fails } = await planted(null);
       const comes = g.world.clock.now() + 62 * MINUTE_MS;
       g.world.http.respond(
         "POST",
         `${REST}/issues/1/comments`,
         ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
       );
-      shows({ draft: true }, READS_BEFORE);
+      shows({ draft: true });
       doneOf(
         await fixer.call("pr.waitFor", {
           ...ONE,
@@ -1237,11 +1230,10 @@ describe("a wait until a time", () => {
           .some((one) => Date.parse(one.until) > g.world.clock.now());
       await g.advance(comes - g.world.clock.now());
       await g.acted();
-      // One answer left over would hide the look that fails.
-      expect(readsSent()).toBe(scripted.answers);
+      fails(failed > 0);
       let held = 0;
       for (let minute = 0; minute < 10; minute += 1) {
-        if (minute === fails * 5) shows({ draft: true }, 10);
+        if (minute === failed * 5) fails(false);
         if (holds()) held += 1;
         await g.advance(MINUTE_MS);
         await g.acted();

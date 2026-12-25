@@ -8,6 +8,8 @@ import {
   type TendyId,
 } from "tend";
 
+import { headMoved } from "../github/looks";
+
 import {
   acceptedNow,
   agreed,
@@ -208,13 +210,13 @@ export const prove = async (
       ? shownAt(kept, { ...one, evidence: one.evidence.trim(), by: on.by, at })
       : invalid(notAgreedWords(one.what, kept)),
   );
-  return changed.kind === "refused"
-    ? changed
-    : wrote({
-        proved: one.what,
-        head: one.head,
-        owes: unshown(changed.now, one.head).map((left) => left.what),
-      });
+  if (changed.kind === "refused") return changed;
+  headMoved(tend);
+  return wrote({
+    proved: one.what,
+    head: one.head,
+    owes: unshown(changed.now, one.head).map((left) => left.what),
+  });
 };
 
 /** What a hand-in still owes at its head, or the refusal of one whose proof nobody named. */

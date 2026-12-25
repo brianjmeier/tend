@@ -21,7 +21,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   SQUASH_ONLY,
   startOf,
   status,
@@ -138,7 +138,7 @@ const held = async (): Promise<{
   readonly me: TendyId;
 }> => {
   const g = garden({ toolkits: [github, pr], roles: [role] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);
@@ -800,7 +800,7 @@ describe("watch authority and reconciliation", () => {
       offeredFirst: false,
     });
     const g = garden({ toolkits: [github, pr], roles: [limited] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     const wearer = g.wear("fixer");
     expect((await wearer.call("pr.take", ONE)).kind).toBe("done");
@@ -901,7 +901,7 @@ const judgedBy = async (
     ],
     roles: [role],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);
@@ -1364,7 +1364,7 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ],
     });
     const g = garden({ toolkits: [github, pr], roles: [mimic] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     g.wear("mimic");
     await look(g, [pending, pending, pending, DISMISS_OK]);

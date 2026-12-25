@@ -14,11 +14,13 @@ import {
 } from "tend";
 
 import {
+  byClock,
   client,
   delayedRead,
   faultWords,
   isGone,
   isSignInFault,
+  looker,
   refusingOf,
   type Client,
   type Fault,
@@ -39,6 +41,7 @@ import {
   type PullState,
   type Rollup,
 } from "../github/facts";
+import { look, type Told } from "../github/looks";
 import { allChecks, pull, type History } from "../github/pulls";
 import { withDismissals } from "./dismissals";
 
@@ -189,13 +192,14 @@ export const fresh = async (
   github: Client = client(tend),
 ): Promise<Found> => foundOf(tend, ref, await readPull(github, ref, history));
 
-// A delayed observation never stands in for facts at a write.
+// What Tend reads by its own clock: the listing every look shares, and a full read only of what changed. It never stands in for facts at a write.
 export const forLook = async (
   tend: Tend,
   ref: PrRef,
-  history: History,
+  history: Told,
+  since = 0,
 ): Promise<Found | { kind: "delayed" }> => {
-  const read = await readPull(client(tend), ref, history);
+  const read = await look(tend, ref, ref.number, history, since);
   return read.kind === "fault" && delayedRead(tend, read.fault)
     ? { kind: "delayed" }
     : foundOf(tend, ref, read);
@@ -329,7 +333,8 @@ export const find = async (
       refusing: "invalid",
       why: refusal,
     };
-  const data = await client(tend).within(
+  const github = byClock(tend) ? looker(tend) : client(tend);
+  const data = await github.within(
     tend.madeBy.kind === "listener" ? 12_000 : READ_STALL_MS,
     (bounded) =>
       bounded.graphql(SEARCH, { q: searchOf(filters, ref), first: FIND_LIMIT }),

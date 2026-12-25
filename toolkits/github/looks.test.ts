@@ -23,9 +23,23 @@ import {
   signedIn,
   status,
   why,
+  livingGitHub,
+  compared,
+  type Pull,
+  QUERY,
+  startOf,
 } from "./fixtures";
 import github from "./index";
-import { caughtUp, DETAIL_STALL_MS } from "./pulls";
+import { client } from "./client";
+import type { PrFacts } from "./facts";
+import {
+  caughtUp,
+  DETAIL_STALL_MS,
+  headMoved,
+  LISTING_SERVES_MS,
+  look,
+  STANDS_MS,
+} from "./looks";
 
 const MINUTE = 60_000;
 
@@ -158,7 +172,7 @@ describe("a pass", () => {
     expect(second.world.http.sent().length).toBe(2);
   });
 
-  test("an unchanged pull request whose detail is under ten minutes old is not read again", async () => {
+  test("an unchanged pull request read in full within the hour is not read again", async () => {
     const g = planted("t0ken");
     const tend = g.wear("lander");
     const http = g.world.http;
@@ -240,14 +254,14 @@ describe("a pass", () => {
     expect(heads(items)).toEqual([head(1, 1), head(2, 2)]);
   });
 
-  test("a detail ten minutes old is read again though its list fields did not change", async () => {
+  test("a full read an hour old is read again though its list fields did not change", async () => {
     const g = planted("t0ken");
     const tend = g.wear("lander");
     const http = g.world.http;
     answer(http, listPage([[1, 1]]));
     answer(http, detail(1, 1));
     await pulls(tend);
-    g.clock.advance(10 * MINUTE);
+    g.clock.advance(STANDS_MS.open);
     answer(http, listPage([[1, 1]]));
     answer(http, detail(1, 1));
 
@@ -256,14 +270,14 @@ describe("a pass", () => {
     expect(http.sent().length).toBe(2 + 2);
   });
 
-  test("a detail ten minutes old whose fresh read fails is answered from the kept copy, read when that copy was read", async () => {
+  test("a full read an hour old whose next one fails is answered from the kept copy, read when that copy was read", async () => {
     const g = planted("t0ken");
     const tend = g.wear("lander");
     const http = g.world.http;
     answer(http, listPage([[1, 1]]));
     answer(http, detail(1, 1));
     await pulls(tend);
-    g.clock.advance(10 * MINUTE);
+    g.clock.advance(STANDS_MS.open);
     answer(http, listPage([[1, 1]]));
     answer(http, status(200, [], '{"data": {"repository": '));
 
@@ -799,5 +813,196 @@ describe("cancelling", () => {
 
     expect(kindOf(answered)).toBe("unreachable");
     expect(http.sent().length).toBe(1);
+  });
+});
+
+describe("a look", () => {
+  const living = (standing: readonly Pull[]) => {
+    const g = planted(null);
+    const github = livingGitHub(g.world, "t0ken", standing);
+    const tend = g.wear("lander");
+    const sees = async (number: number) => {
+      const read = await look(tend, QUERY, number, "all");
+      return read.kind === "read" ? read.value : read.fault;
+    };
+    /** The pull requests read in full since it was last asked. */
+    const full = (): readonly number[] => github.meter.full.splice(0);
+    return { g, tend, sees, full, ...github };
+  };
+
+  const RUNNING = {
+    nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }],
+  };
+
+  test("everyone who looks at once shares one listing and one full read", async () => {
+    const { sees, full, meter } = living([pull(1, 1), pull(2, 1)]);
+    const seen = await Promise.all([1, 1, 2, 1].map(sees));
+    expect(seen.map((one) => (one as PrFacts).number)).toEqual([1, 1, 2, 1]);
+    expect([meter.listings, full()]).toEqual([1, [1, 2]]);
+  });
+
+  test("a look cut off while others wait on its read costs them nothing: another reads", async () => {
+    const { g, tend } = living([pull(1, 1)]);
+    const cut = new AbortController();
+    const first = look({ ...tend, signal: cut.signal }, QUERY, 1, "all");
+    const second = look(tend, QUERY, 1, "all");
+    cut.abort();
+    await flush();
+    expect([(await first).kind, (await second).kind]).toEqual([
+      "fault",
+      "read",
+    ]);
+    expect(g.world.http.sent().length).toBeLessThanOrEqual(4);
+  });
+
+  test.each([
+    ["while its checks run", { commits: RUNNING }, STANDS_MS.moving],
+    [
+      "with a thread open, which may be resolved without a date moving",
+      { baseRefName: "main" },
+      STANDS_MS.moving,
+    ],
+    ["open and quiet", { reviewThreads: startOf([]) }, STANDS_MS.open],
+    ["a draft", { isDraft: true }, STANDS_MS.draft],
+    ["merged", { state: "MERGED" }, STANDS_MS.ended],
+  ] as const)(
+    "%s, a full read stands so long and no longer when the listing shows no change",
+    async (_what, shown, stands) => {
+      const { g, sees, full } = living([{ ...pull(1, 1), ...shown }]);
+      await sees(1);
+      g.clock.advance(stands - 1);
+      await sees(1);
+      const before = full();
+      g.clock.advance(1);
+      await sees(1);
+      expect([before, full()]).toEqual([[1], [1]]);
+    },
+  );
+
+  test("a check only GitHub's REST answer shows running on a stacked pull request is read again as any that runs, though the listing says they passed", async () => {
+    const { g, sees, full } = living([
+      {
+        ...pull(1, 1),
+        isDraft: true,
+        baseRefName: "robin/pr-0",
+        reviewThreads: startOf([]),
+      },
+    ]);
+    g.world.http.respondAlways((request) => {
+      if (request.url.includes("/check-runs?"))
+        return ok({
+          total_count: 1,
+          check_runs: [
+            {
+              name: "dispatched",
+              status: "in_progress",
+              conclusion: null,
+              started_at: "2026-01-05T09:00:00Z",
+              completed_at: null,
+              check_suite: { id: 1 },
+              app: { slug: "github-actions" },
+            },
+          ],
+        });
+      return request.url.includes("/compare/") ? compared(0) : null;
+    });
+    const first = (await sees(1)) as PrFacts;
+    full();
+    g.clock.advance(STANDS_MS.moving);
+    await sees(1);
+    expect([first.ci, full()]).toEqual(["running", [1]]);
+  });
+
+  test("a look that must act on what it sees now reads it again, unless this look already did", async () => {
+    const { g, tend, sees, full } = living([pull(1, 1)]);
+    await sees(1);
+    g.clock.advance(1);
+    const now = g.clock.now();
+    full();
+    await look(tend, QUERY, 1, "all", now);
+    await look(tend, QUERY, 1, "all", now);
+    expect(full()).toEqual([1]);
+  });
+
+  test("a comment on one that merged is read at the next look, and one that merged long before any the listing holds is not read again", async () => {
+    const { g, sees, full, change } = living([
+      { ...pull(1, 1), state: "MERGED" },
+      { ...pull(2, 1), state: "MERGED" },
+    ]);
+    await Promise.all([1, 2].map(sees));
+    full();
+    g.clock.advance(LISTING_SERVES_MS);
+    change(1, { title: "Said on" }, "seen");
+    await Promise.all([1, 2].map(sees));
+    expect(full()).toEqual([1]);
+  });
+
+  test("a base that moves is a change only to a pull request stacked on another branch, which owes a rebase", async () => {
+    const { g, sees, full, change } = living([
+      pull(1, 1),
+      { ...pull(2, 1), baseRefName: "robin/pr-1" },
+    ]);
+    g.world.http.respondAlways((request) =>
+      request.url.startsWith("https://api.github.com/repos/")
+        ? compared(1)
+        : null,
+    );
+    await Promise.all([1, 2].map(sees));
+    full();
+    g.clock.advance(LISTING_SERVES_MS);
+    for (const number of [1, 2])
+      change(number, { baseRefOid: head(0, 2) }, "unseen");
+    await Promise.all([1, 2].map(sees));
+    expect(full()).toEqual([2]);
+  });
+
+  test("a listing serves a minute for each hundred it holds, so a repository with more costs a login no more", async () => {
+    const { g, sees, meter } = living(
+      Array.from({ length: 150 }, (_, at) => pull(at + 1, 1)),
+    );
+    await sees(150);
+    g.clock.advance(2 * LISTING_SERVES_MS - 1);
+    await sees(150);
+    const before = meter.listings;
+    g.clock.advance(1);
+    await sees(150);
+    expect([before, meter.listings]).toEqual([2, 4]);
+  });
+
+  test("what Tend writes is seen at once: the listing is read again, and the pull request it wrote to in full", async () => {
+    const { g, tend, sees, full, meter } = living([pull(1, 1), pull(2, 1)]);
+    await Promise.all([1, 2].map(sees));
+    full();
+    const listings = meter.listings;
+    g.world.http.respond(
+      "PATCH",
+      "https://api.github.com/repos/o/r/pulls/1",
+      ok({}),
+    );
+    await client(tend).restWrite(
+      "PATCH",
+      "/repos/o/r/pulls/1",
+      { body: "" },
+      {
+        kind: "safe",
+      },
+    );
+    await Promise.all([1, 2].map(sees));
+    expect([meter.listings - listings, full()]).toEqual([1, [1]]);
+  });
+
+  test("a branch Tend moved with git is listed again at the next look", async () => {
+    const { tend, sees, full, change } = living([pull(1, 1)]);
+    await sees(1);
+    full();
+    change(1, { headRefOid: head(1, 2) }, "seen");
+    const before = (await sees(1)) as PrFacts;
+    headMoved(tend);
+    const after = (await sees(1)) as PrFacts;
+    expect([before.head, after.head, full()]).toEqual([
+      head(1, 1),
+      head(1, 2),
+      [1],
+    ]);
   });
 });

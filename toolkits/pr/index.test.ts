@@ -19,15 +19,16 @@ import {
   flush,
   head,
   kindOf,
-  listPage,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
   why,
   type Answered,
+  listsOpen,
+  listed,
 } from "../github/fixtures";
 import { decoded } from "../../packages/protocol/test-support/decoded";
 import { missingPull, missingRepository } from "./fixtures";
@@ -78,7 +79,7 @@ const planted = (token: string | null): Garden => {
       }),
     ],
   });
-  if (token !== null) signedIn(g.world.processes, token);
+  if (token !== null) onGitHub(g.world, token);
   return g;
 };
 
@@ -1492,7 +1493,7 @@ const unapproved = (version: number): Answered =>
 describe("pr.gates", () => {
   test("judges the head GitHub shows at the call, read fresh, never the listing's cache", async () => {
     const g = planted("t0ken");
-    answer(g.world.http, listPage([[1, 1]]));
+    listsOpen(g.world.http, [listed(1, 1)]);
     answer(g.world.http, detail(1, 1));
     await call(g, "github.pulls", { owner: "o", repo: "r" });
     answer(g.world.http, unapproved(2));

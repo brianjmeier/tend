@@ -29,7 +29,7 @@ import {
   head as pullHead,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
@@ -37,7 +37,7 @@ import {
 } from "../github/fixtures";
 import pr from "../pr/index";
 import type { Stand } from "../pr/stand";
-import { PULL_HEAD_QUERY } from "../github/facts";
+import { DETAIL_QUERY } from "../github/facts";
 import { branchKey } from "../pr/agreement";
 import {
   allSent,
@@ -313,7 +313,7 @@ const loopGarden = () => {
     toolkits: [EARLIER, github, keeping, build, review, SEAM],
     roles: ROLES,
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("repository", REMOTE);
   const lead = g.wear("lead");
   const head = idOf(lead);
@@ -742,7 +742,7 @@ test("a slow review look continues with the next pull instead of spending a minu
       .sent()
       .filter((one) => one.url === GRAPHQL)
       .map((one) => JSON.parse(new TextDecoder().decode(one.body)))
-      .filter((body) => body.query === PULL_HEAD_QUERY)
+      .filter((body) => body.query === DETAIL_QUERY)
       .map((body) => body.variables.number as number);
   const before = numbers().length;
   g.world.http.respondNever("POST", GRAPHQL);
@@ -4433,7 +4433,7 @@ describe("the plan says what waits on what", () => {
           request.url === GRAPHQL
             ? JSON.parse(new TextDecoder().decode(request.body)).query
             : null;
-        if (!replaced && query === PULL_HEAD_QUERY) {
+        if (!replaced && query === DETAIL_QUERY) {
           replaced = true;
           doneOf(await lead.call("build-and-land.drop", { key: "jars" }));
           doneOf(
@@ -4488,7 +4488,7 @@ describe("the plan says what waits on what", () => {
                 }
               ).query
             : null;
-        if (replaced.length === 0 && query === PULL_HEAD_QUERY)
+        if (replaced.length === 0 && query === DETAIL_QUERY)
           replaced.push(
             await lead.call("build-and-land.drop", { key: "jars" }),
             await lead.call("build-and-land.start", {
@@ -4548,7 +4548,7 @@ describe("the plan says what waits on what", () => {
                   }
                 ).query
               : null;
-          if (drops.length === 0 && query === PULL_HEAD_QUERY)
+          if (drops.length === 0 && query === DETAIL_QUERY)
             drops.push(await lead.call("build-and-land.drop", { key: "jars" }));
           return send(request, signal);
         },

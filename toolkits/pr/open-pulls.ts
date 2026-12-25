@@ -12,7 +12,15 @@ import {
   type TendyId,
 } from "tend";
 
-import { failedOf, find, SETTLED, type PrRef } from "./reads";
+import { delayedRead } from "../github/client";
+import { openPullsOf } from "../github/looks";
+import {
+  failedOf,
+  faultRefusal,
+  FIND_LIMIT,
+  SETTLED,
+  type PrRef,
+} from "./reads";
 import { gardenRepository } from "./reviewing";
 
 export const OPEN_PULLS = "open";
@@ -20,9 +28,6 @@ export const OPEN_PULLS = "open";
 export const OPEN_PULLS_LOOK_MS = 15 * 60_000;
 
 const PREFIX = "open:";
-
-/** GitHub's word for whoever is signed in, which is the login Tend opens pull requests under. */
-const TENDS_LOGIN = "@me";
 
 export type OpenPull = {
   readonly number: number;
@@ -117,25 +122,24 @@ const readOpen = async (
   tend: Tend,
   { by, owner, repo }: Due,
 ): Promise<Outcome> => {
-  const found = await find(
-    tend,
-    { owner, repo },
-    { author: TENDS_LOGIN, head: null, base: null, label: null },
-  );
-  if (found.kind === "delayed") return SETTLED;
-  if (found.kind === "refused") return failedOf(found);
+  const open = await openPullsOf(tend, { owner, repo });
+  if (open.kind === "fault")
+    return delayedRead(tend, open.fault)
+      ? SETTLED
+      : failedOf(faultRefusal(open.fault));
+  const ours = open.value.filter((one) => one.ours);
   await tend.store.put(keyFor({ owner, repo }), {
     owner,
     repo,
     by,
     at: tend.world.clock.now(),
-    pulls: found.rows.map(({ number, title, draft, head }) => ({
+    pulls: ours.slice(0, FIND_LIMIT).map(({ number, title, draft, head }) => ({
       number,
       title,
       draft,
       head,
     })),
-    more: found.total - found.shown,
+    more: Math.max(ours.length - FIND_LIMIT, 0),
   });
   return SETTLED;
 };

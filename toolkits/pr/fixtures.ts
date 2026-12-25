@@ -19,13 +19,17 @@ import {
   answer,
   detailOf,
   GRAPHQL,
+  listsOpen,
   ok,
   pull,
+  onGitHub,
   signedIn,
   status,
   TEND,
   type Answered,
   type Http,
+  readsSent,
+  isListing,
 } from "../github/fixtures";
 import { PIPELINE } from "./pipeline";
 import pr from "./index";
@@ -166,7 +170,7 @@ const plant = (
     toolkits: [github, pr, ...supervising],
     roles: [role("fixer"), role("reviewer")],
   });
-  if (token !== null) signedIn(g.world.processes, token);
+  if (token !== null) onGitHub(g.world, token);
   return g;
 };
 
@@ -276,7 +280,7 @@ const isRead = (sent: Sent): boolean =>
     .startsWith("query");
 
 export const allSent = (g: Garden): readonly Sent[] =>
-  g.world.http.sent().map((request) => ({
+  readsSent(g.world).map((request) => ({
     method: request.method,
     url: request.url,
     body: bodyOf(request.body),
@@ -402,7 +406,11 @@ export const HOLDING: contract.HoldingGiven = {
   },
   held: "pr.tended",
   holds: listsTheOneThatOwes,
-  github: (http, says) => answer(http, SAYS[says]),
+  reads: (request) => !isListing(request),
+  github: (http, says) => {
+    listsOpen(http, []);
+    answer(http, SAYS[says]);
+  },
   unstarted: `No Fixer was started for ${ONE_LINK}`,
   listed: { source: `pr.${PIPELINE}`, every: 60_000, left: listsItLeft },
   inARow: FIXERS_IN_A_ROW,

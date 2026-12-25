@@ -993,7 +993,8 @@ describe("every waiting record is read on every look, each wait write is done on
       .slice(from)
       .map((one) =>
         one.url === GRAPHQL ? "detail" : one.url.replace(REST, ""),
-      );
+      )
+      .sort();
     expect([reads, didFrom(g, from)]).toEqual([
       ["/pulls/4", "/pulls/5", "/pulls/6", "detail", "detail", "detail"],
       [],
@@ -1014,7 +1015,8 @@ describe("every waiting record is read on every look, each wait write is done on
     const reads = allSent(g)
       .slice(from)
       .filter((one) => one.url !== GRAPHQL)
-      .map((one) => one.url.replace(REST, ""));
+      .map((one) => one.url.replace(REST, ""))
+      .sort();
     expect([reads, didFrom(g, from)]).toEqual([["/pulls/4", "/pulls/5"], []]);
   });
 

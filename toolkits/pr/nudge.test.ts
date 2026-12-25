@@ -16,7 +16,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   status,
   TEND,
   type Pull,
@@ -267,7 +267,7 @@ describe("the review bot is asked again on the clock", () => {
       toolkits: [github, pr],
       roles: [READS_ONLY, CARRIES_PR],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("pr.botNudge", NUDGE);
     const bystander = g.wear("bystander");
     const { me } = await holding(g, "reader");
@@ -288,7 +288,7 @@ describe("the review bot is asked again on the clock", () => {
       toolkits: [github, pr, notNow(rulings)],
       roles: [READS_ONLY],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("pr.botNudge", NUDGE);
     const { me } = await holding(g, "reader");
     return { g, me };

@@ -10,6 +10,7 @@ import {
 } from "tend";
 import { garden, type Garden } from "tend/testing";
 
+import { WATCH_LOOK_MS } from "./watch";
 import { GARDENER } from "../../packages/protocol/src/index";
 import github from "../github/index";
 import {
@@ -18,10 +19,13 @@ import {
   drive,
   GRAPHQL,
   pull,
-  signedIn,
+  onGitHub,
+  readsSent,
   status,
   TEND,
   type Answered,
+  livingGitHub,
+  startOf,
 } from "../github/fixtures";
 import { opening, scriptOpen } from "./fixtures";
 import pr from "./index";
@@ -78,7 +82,7 @@ const plantedWith = (
     ...(withFixer ? [plain("fixer", [])] : []),
   ];
   const g = garden({ toolkits: [github, kit], roles });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return g;
 };
 
@@ -135,7 +139,7 @@ const tendedBy = async (g: Garden, tendy: TendyId): Promise<Json> => {
   return held.kind === "done" ? (held.done.tended ?? null) : null;
 };
 
-const reads = (g: Garden): number => g.world.http.sent().length;
+const reads = (g: Garden): number => readsSent(g.world).length;
 
 describe("the look for an open pull request nobody tends", () => {
   test("a pull request whose tender ended, and which owes something, gets one Fixer inside the garden, recorded as its tender, and the garden's conversation is not woken for it", async () => {
@@ -157,6 +161,22 @@ describe("the look for an open pull request nobody tends", () => {
       [{ ...ONE, link: "https://github.com/o/r/pull/1" }],
       [],
     ]);
+  });
+
+  test("no Fixer is started for a thread somebody resolved since an earlier look read it, though GitHub moved no date for that", async () => {
+    const g = planted(true, true);
+    const opener = await openedBy(g, "builder");
+    const { change, meter } = livingGitHub(g.world, "t0ken", [
+      { ...pull(1, 1), reviews: startOf([]) },
+    ]);
+    await g.advance(WATCH_LOOK_MS);
+    await g.acted();
+    await g.leave(idOf(opener), { kind: "tendy", tendy: g.home });
+    change(1, { reviewThreads: startOf([]) }, "unseen");
+    const read = meter.full.length;
+    await g.advance(ORPHAN_LOOK_MS);
+    await g.acted();
+    expect([read, meter.full.length, fixers(g)]).toEqual([1, 2, []]);
   });
 
   test("a second look starts nothing and says nothing", async () => {
@@ -274,12 +294,10 @@ describe("the look for an open pull request nobody tends", () => {
     await drive(g, g.advance(ORPHAN_LOOK_MS), 500, 35_000);
     await g.acted();
     const numbers = () =>
-      g.world.http
-        .sent()
-        .map(
-          (one) =>
-            JSON.parse(new TextDecoder().decode(one.body)).variables.number,
-        );
+      readsSent(g.world).map(
+        (one) =>
+          JSON.parse(new TextDecoder().decode(one.body)).variables.number,
+      );
     expect(numbers()).toEqual([1]);
     expect(
       (await g.acted()).filter(

@@ -16,16 +16,16 @@ import build from "../build/index";
 import gardenToolkit from "../garden/index";
 import github from "../github/index";
 import {
-  answer,
   detailOf,
-  GRAPHQL,
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   TEND,
   type Pull,
+  showsPull,
+  status,
 } from "../github/fixtures";
 import messages from "../messages/index";
 import pr from "../pr/index";
@@ -138,7 +138,7 @@ type Row = {
 
 const ORG = "org-garden";
 
-const planted = async (facts: Json, served = 300) => {
+const planted = async (facts: Json) => {
   const g: Garden = garden({
     toolkits: [
       followUps,
@@ -163,19 +163,20 @@ const planted = async (facts: Json, served = 300) => {
       role("builder", ["build.handIn"], "board.garden"),
     ],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose(TOKEN, "lin_api_made_up_for_tests");
-  const queued = { n: 0 };
-  const serve = (
-    shown: Json,
-    n: number,
-    viewer: Json = { login: TEND },
-  ): void => {
-    for (const _ of Array.from({ length: n }))
-      answer(g.world.http, detailOf(shown, viewer));
-    queued.n += n;
+  const showing = { now: detailOf(facts, { login: TEND }), faults: 0 };
+  const serve = (shown: Json, viewer: Json = { login: TEND }): void => {
+    showing.now = detailOf(shown, viewer);
   };
-  serve(facts, served);
+  const faults = (n: number): void => {
+    showing.faults = n;
+  };
+  showsPull(g.world.http, () => {
+    if (showing.faults === 0) return showing.now;
+    showing.faults -= 1;
+    return status(502, [], "");
+  });
   const lead = g.wear("lead");
   expect(g.carry(idOf(lead), "fixer", "follow-ups").kind).toBe("done");
   let startedAt = 0;
@@ -253,18 +254,6 @@ const planted = async (facts: Json, served = 300) => {
         },
       });
       linear({ issueRelationCreate: { success: true } });
-    }
-  };
-  const drained = async (): Promise<void> => {
-    for (const _ of Array.from({ length: queued.n })) {
-      if (
-        g.world.http.sent().filter((one) => one.url === GRAPHQL).length >=
-        queued.n
-      )
-        return;
-      await g
-        .tendOf(fixer)
-        .call("pr.owes", { owner: "o", repo: "r", number: 1 });
     }
   };
   const commented = (on = "GAR-12"): void => {
@@ -400,7 +389,7 @@ const planted = async (facts: Json, served = 300) => {
     startFixer,
     look,
     serve,
-    drained,
+    faults,
     linear,
     linearFails,
     organization,
@@ -621,11 +610,10 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     });
     const marked = await planted(strangers);
     await marked.filedTwo();
-    const unknown = await planted(factsOf({}), 40);
+    const unknown = await planted(factsOf({}));
     await unknown.look();
     await unknown.written(TWO_TICKETS);
-    await unknown.drained();
-    unknown.serve(factsOf({}), 300, null);
+    unknown.serve(factsOf({}), null);
     unknown.files("GAR-50", "GAR-51");
     await unknown.look();
     expect([
@@ -763,17 +751,13 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
   });
 
   test("a source that stops waiting while its Reader reads it is answered as gone and dropped: the Reader is told so, nothing waits for it, and nothing is kept", async () => {
-    const { g, look, drained, serve, readers, named } = await planted(
-      factsOf({}),
-      40,
-    );
+    const { g, look, serve, readers, named } = await planted(factsOf({}));
     await look();
     const reader = g.tendOf(readers()[0]!);
     const item = (
       doneOf(await reader.call("reading.waiting", {})) as unknown as Waiting
     ).items[0]!.item;
-    await drained();
-    serve(factsOf({ reviews: startOf([]) }), 300);
+    serve(factsOf({ reviews: startOf([]) }));
     g.breakOnce({ keep: "reading" }, 0);
     await look();
     const gone = doneOf(
@@ -807,7 +791,6 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
     const {
       look,
       serve,
-      drained,
       written,
       files,
       replied,
@@ -815,7 +798,7 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
       named,
       replies,
       shownBoard,
-    } = await planted(unnamed, 40);
+    } = await planted(unnamed);
     await look();
     const { shown } = await written(TWO_TICKETS);
     await look();
@@ -826,14 +809,12 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
       replies(),
       await shownBoard(),
     ];
-    await drained();
     serve(
       factsOf({
         headRefName: "robin/kettle",
         title: "Kettle (GAR-13)",
         body: "",
       }),
-      300,
     );
     files("GAR-50", "GAR-51");
     replied();
@@ -1059,19 +1040,10 @@ describe("follow-ups, carried by the Fixers of a garden", () => {
 
 describe("the life of a follow-up", () => {
   test("a question about a merged pull request that is never answered stays asked, on the board and answerable, and weeks later its answer still starts the Builder", async () => {
-    const {
-      g,
-      look,
-      serve,
-      drained,
-      answered,
-      builders,
-      shownBoard,
-      filedTwo,
-    } = await planted(factsOf({}), 80);
+    const { g, look, serve, answered, builders, shownBoard, filedTwo } =
+      await planted(factsOf({}));
     await filedTwo();
-    await drained();
-    serve(factsOf(MERGED), 300);
+    serve(factsOf(MERGED));
     await look();
     await look();
     const merged = await shownBoard();
@@ -1102,7 +1074,6 @@ describe("the life of a follow-up", () => {
     const {
       look,
       serve,
-      drained,
       written,
       files,
       replied,
@@ -1111,22 +1082,19 @@ describe("the life of a follow-up", () => {
       named,
       shownBoard,
       filedTwo,
-    } = await planted(factsOf({}), 80);
+    } = await planted(factsOf({}));
     await filedTwo();
     await answered("GAR-50", LATER);
     await answered("GAR-51", LATER);
     await look();
-    await drained();
-    serve(factsOf({ state: "CLOSED", closedAt: "2026-01-05T09:00:00Z" }), 30);
+    serve(factsOf({ state: "CLOSED", closedAt: "2026-01-05T09:00:00Z" }));
     await look();
-    await drained();
     serve(
       factsOf({
         comments: {
           nodes: [commentBy("C2", "kim", "One more: the changelog.")],
         },
       }),
-      300,
     );
     await look();
     const { shown } = await written(manyTickets(1, "kim's comment"));
@@ -1146,13 +1114,13 @@ describe("the life of a follow-up", () => {
   });
 
   test("one with no ticket on a closed pull request is forgotten, and is not written again", async () => {
-    const { look, serve, drained, written, readers, shownBoard } =
-      await planted(factsOf({ headRefName: "robin/kettle" }), 40);
+    const { look, serve, written, readers, shownBoard } = await planted(
+      factsOf({ headRefName: "robin/kettle" }),
+    );
     await look();
     await written(TWO_TICKETS);
     await look();
-    await drained();
-    serve(factsOf({ headRefName: "robin/kettle", ...MERGED }), 300);
+    serve(factsOf({ headRefName: "robin/kettle", ...MERGED }));
     await look();
     await look();
     expect([await shownBoard(), readers().length]).toEqual([[], 1]);
@@ -1234,8 +1202,8 @@ describe("the life of a follow-up", () => {
 
 describe("what is left on a pull request after it merged", () => {
   const leftLate = async (late: (g: Garden) => void) => {
-    const planted_ = await planted(factsOf(QUIET_MERGE), 40);
-    const { g, fixer, look, drained, serve } = planted_;
+    const planted_ = await planted(factsOf(QUIET_MERGE));
+    const { g, fixer, look, serve } = planted_;
     await look();
     expect(
       (
@@ -1247,14 +1215,12 @@ describe("what is left on a pull request after it merged", () => {
         })
       ).kind,
     ).toBe("done");
-    await drained();
     late(g);
     serve(
       factsOf({
         ...QUIET_MERGE,
         comments: { nodes: [commentBy("C9", "ana", LATE)] },
       }),
-      300,
     );
     await look();
     await look();
@@ -1286,7 +1252,6 @@ describe("one owner, the pull request", () => {
       fixer,
       look,
       serve,
-      drained,
       written,
       files,
       replied,
@@ -1298,11 +1263,10 @@ describe("one owner, the pull request", () => {
       answered,
       builders,
       kept,
-    } = await planted(factsOf({}), 40);
+    } = await planted(factsOf({}));
     await look();
     await written(TWO_TICKETS.slice(0, 1));
-    await drained();
-    serve(factsOf(MERGED), 300);
+    serve(factsOf(MERGED));
     files("GAR-50");
     replied();
     commented();
@@ -1326,7 +1290,6 @@ describe("one owner, the pull request", () => {
       fixer,
       look,
       serve,
-      drained,
       written,
       files,
       replied,
@@ -1336,7 +1299,7 @@ describe("one owner, the pull request", () => {
       askers,
       answered,
       builders,
-    } = await planted(factsOf({}), 40);
+    } = await planted(factsOf({}));
     await look();
     await written(TWO_TICKETS.slice(0, 1));
     files("GAR-50");
@@ -1345,8 +1308,7 @@ describe("one owner, the pull request", () => {
     g.breakOnce({ keep: "follow-ups" }, 10);
     await look();
     const before = asks().length;
-    await drained();
-    serve(factsOf(MERGED), 300);
+    serve(factsOf(MERGED));
     await ended(fixer);
     const start = await answered("GAR-50", START_NOW);
     expect([before, askers(), start.kind, builders().length]).toEqual([
@@ -1389,20 +1351,10 @@ describe("one owner, the pull request", () => {
   });
 
   test("the questions of a merged pull request stay open when every Fixer that tended it is cleared, and answering both forgets it whole", async () => {
-    const {
-      fixer,
-      look,
-      serve,
-      drained,
-      ended,
-      answered,
-      builders,
-      kept,
-      filedTwo,
-    } = await planted(factsOf({}), 80);
+    const { fixer, look, serve, ended, answered, builders, kept, filedTwo } =
+      await planted(factsOf({}));
     await filedTwo();
-    await drained();
-    serve(factsOf(MERGED), 300);
+    serve(factsOf(MERGED));
     await look();
     await ended(fixer);
     const left = await kept();
@@ -1535,33 +1487,26 @@ describe("one owner, the pull request", () => {
     const {
       look,
       serve,
-      drained,
       written,
       files,
       replied,
       commented,
       named,
       shownBoard,
-    } = await planted(factsOf({ headRefName: "robin/kettle" }), 40);
+    } = await planted(factsOf({ headRefName: "robin/kettle" }));
     await look();
     await written(TWO_TICKETS.slice(0, 1));
     await look();
-    await drained();
     serve(
       factsOf({
         headRefName: "robin/kettle",
         state: "CLOSED",
         closedAt: "2026-01-05T09:00:00Z",
       }),
-      30,
     );
     await look();
     const closed = await shownBoard();
-    await drained();
-    serve(
-      factsOf({ headRefName: "robin/kettle", title: "Kettle (GAR-13)" }),
-      300,
-    );
+    serve(factsOf({ headRefName: "robin/kettle", title: "Kettle (GAR-13)" }));
     await look();
     await written(TWO_TICKETS.slice(0, 1));
     files("GAR-50");
@@ -1580,7 +1525,7 @@ describe("one owner, the pull request", () => {
   });
 
   test("a pull request GitHub does not show holds up no other: the Reader is shown the next pull request's source, and the board says why the first waits", async () => {
-    const { g, fixer, look, drained, serve, readers, shownBoard } =
+    const { g, fixer, look, serve, faults, readers, shownBoard } =
       await planted(factsOf({}));
     expect(
       (
@@ -1590,14 +1535,8 @@ describe("one owner, the pull request", () => {
       ).kind,
     ).toBe("done");
     await look();
-    await drained();
-    g.world.http.respond("POST", GRAPHQL, {
-      kind: "response",
-      status: 502,
-      headers: [],
-      body: new Uint8Array(),
-    });
-    serve(factsOf({}), 300);
+    faults(1);
+    serve(factsOf({}));
     await look();
     const shown = doneOf(
       await g.tendOf(readers().at(-1)!).call("reading.waiting", {}),

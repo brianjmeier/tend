@@ -10,7 +10,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   SQUASH_ONLY,
   startOf,
   status,
@@ -92,7 +92,7 @@ const lookShown = async (
   second: Answered,
 ): Promise<Garden> => {
   const g = garden({ toolkits: [github, pr], roles: [role] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   await g.wear("fixer").call("pr.take", ONE);
   answer(g.world.http, first);
@@ -272,7 +272,7 @@ describe("a request the request's own read narrows", () => {
     );
   const setup = async () => {
     const g = garden({ toolkits: [github, kit], roles: [peeker] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     const tend = g.wear("fixer");
     await tend.call("pr.take", ONE);

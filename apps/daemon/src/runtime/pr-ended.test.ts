@@ -8,10 +8,10 @@ import {
   detailOf,
   ok,
   pull,
-  signedIn,
   startOf,
   TEND,
   type Answered,
+  onGitHub,
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
 import messages from "../../../../toolkits/messages/index";
@@ -65,7 +65,7 @@ const holding = async (make: typeof readingDaemon) => {
     [github, pr, messages],
     [gardener, { ...fixer, worksIn: inAFolder }],
   );
-  signedIn(b.processes, "t0ken");
+  onGitHub(b, "t0ken");
   const fixing = await b.wear("fixer");
   if (fixing.caller.who.kind !== "tendy")
     throw new Error("the bench wore no Tendy");

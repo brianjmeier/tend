@@ -1,6 +1,7 @@
 import {
   decodedOr,
   decodeWith,
+  isRecord,
   json,
   list,
   text,
@@ -61,6 +62,10 @@ export type Fault =
       readonly why: string;
     };
 
+/** Whether Tend acts by its own clock: a listener that ships with it, or one a Tendy wrote. */
+export const byClock = ({ madeBy }: Pick<Tend, "madeBy">): boolean =>
+  madeBy.kind === "listener" || madeBy.kind === "written";
+
 export const delayedRead = (tend: Tend, fault: Fault): boolean => {
   if (fault.kind === "tried") return delayedRead(tend, fault.last);
   return tend.madeBy.kind === "listener" && fault.kind === "timeout";
@@ -99,6 +104,7 @@ export type Client = {
     ms: number,
     work: (bounded: Client) => Promise<Read<T>>,
   ): Promise<Read<T>>;
+  login(): Promise<Read<Login>>;
   spent(): number;
   signInRefused(): boolean;
 };
@@ -284,6 +290,16 @@ const spentShape: Decoder<{
   ),
 });
 
+const stringsIn = (body: Json | null): readonly string[] =>
+  isRecord(body) && isRecord(body.variables)
+    ? Object.values(body.variables).filter((one) => typeof one === "string")
+    : [];
+
+const isWrite = (method: Method, url: string, body: Json | null): boolean =>
+  url === GRAPHQL
+    ? isRecord(body) && String(body.query).trimStart().startsWith("mutation")
+    : method !== "GET";
+
 const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
   new Promise((resolve) => {
     if (reach.signal.aborted) {
@@ -348,12 +364,13 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     return asked;
   };
 
-  const sendRaw = async (
-    method: Method,
-    url: string,
-    body: Json | null,
-    signingIn: SignInAsked,
-  ): Promise<Read<Answered>> => {
+  const signedInAs = async (): Promise<
+    Read<{
+      readonly login: Login;
+      readonly token: string;
+      readonly signIn: Promise<SignIn>;
+    }>
+  > => {
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
     if (shared.signInRefused)
       return faulted({ kind: "sign-in-refused", status: 401 });
@@ -365,7 +382,22 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
       return faulted({ kind: "unreachable", why: signIn.why });
     }
     if (signIn.kind === "none") return faulted({ kind: "no-sign-in" });
-    const login = loginOf(reach.world, signIn.token);
+    const { token } = signIn;
+    return {
+      kind: "read",
+      value: { login: loginOf(reach.world, token), token, signIn: asked },
+    };
+  };
+
+  const sendRaw = async (
+    method: Method,
+    url: string,
+    body: Json | null,
+    signingIn: SignInAsked,
+  ): Promise<Read<Answered>> => {
+    const asked = await signedInAs();
+    if (asked.kind === "fault") return asked;
+    const { login, signIn, token } = asked.value;
     const of = url === GRAPHQL ? GRAPHQL_ALLOWANCE : REST_ALLOWANCE;
     const at = now();
     const rest = login.allowances.rest(of, asking, at);
@@ -376,7 +408,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
       redirects: "follow" as const,
       socket: null,
       headers: [
-        ["authorization", `bearer ${signIn.token}`],
+        ["authorization", `bearer ${token}`],
         ["user-agent", "tend"],
         ["accept", "application/vnd.github+json"],
       ] as const,
@@ -389,6 +421,8 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
         kind: "unreachable",
         why: String(error),
       }));
+    if (isWrite(method, url, body))
+      for (const told of login.onWrite) told([url, ...stringsIn(body)]);
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
     if (answer.kind !== "response")
       return faulted({ kind: "unreachable", why: answer.why });
@@ -400,7 +434,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
       return faulted({ kind: "sign-in-refused", status: answer.status });
     }
     if (answer.status === 401) {
-      if (shared.signIn === asked) shared.signIn = shared.ask(signIn.token);
+      if (shared.signIn === signIn) shared.signIn = shared.ask(token);
       return sendRaw(method, url, body, "asked again");
     }
     if (answer.status < 200 || answer.status >= 300)
@@ -572,6 +606,12 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
       tried((within) => within.rest(method, path, body), again, 1),
     cancelledBy,
     within,
+    login: async () => {
+      const asked = await signedInAs();
+      return asked.kind === "fault"
+        ? asked
+        : { kind: "read", value: asked.value.login };
+    },
     spent: () => shared.spent,
     signInRefused: () => shared.signInRefused,
   };

@@ -205,7 +205,11 @@ const allowances = (): Allowances => {
 };
 
 /** One login on one machine: its allowances are GitHub's for it, whichever toolkit, garden or Tendy calls. */
-export type Login = { readonly allowances: Allowances };
+export type Login = {
+  readonly allowances: Allowances;
+  /** Told what each write named, a path or GitHub's ids, once it was sent: what was read before it is old. */
+  readonly onWrite: ((named: readonly string[]) => void)[];
+};
 
 type Logins = { readonly known: Map<string, Login>; last: Login | null };
 
@@ -214,15 +218,21 @@ const logins = new WeakMap<World, Logins>();
 export const loginOf = (world: World, token: string): Login => {
   const all = logins.get(world) ?? { known: new Map(), last: null };
   logins.set(world, all);
-  const login = all.known.get(token) ?? { allowances: allowances() };
+  const login = all.known.get(token) ?? {
+    allowances: allowances(),
+    onWrite: [],
+  };
   all.known.set(token, login);
   all.last = login;
   return login;
 };
 
+export const lastLogin = (world: World): Login | null =>
+  logins.get(world)?.last ?? null;
+
 /** The rest Tend's own looks keep now, in either allowance they read with, or null while GitHub answers them. */
 export const restingNow = (world: World): Rest | null => {
-  const login = logins.get(world)?.last ?? null;
+  const login = lastLogin(world);
   if (login === null) return null;
   const now = world.clock.now();
   return (

@@ -1,7 +1,7 @@
 import { defineToolkit, doneAll, refused } from "tend";
 
 import { delayedRead, faultWords, refusingOf } from "./client";
-import { readPulls } from "./pulls";
+import { readPulls } from "./looks";
 
 export default defineToolkit({
   id: "github",

@@ -155,9 +155,11 @@ const lookAt = async (
   tend: Tend,
   one: Known,
   rulings: Rulings,
+  since = 0,
 ): Promise<Looked> => {
+  const began = tend.world.clock.now();
   const pull = one.tending.pull;
-  const found = await forLook(tend, pull, "open");
+  const found = await forLook(tend, pull, "open", since);
   if (found.kind === "delayed") return NONE;
   if (found.kind === "refused" && found.refusing !== "gone")
     return {
@@ -180,8 +182,10 @@ const lookAt = async (
         unheard: { tendy: unheard.id, name: unheard.name },
       },
     };
-  return owes === null
-    ? NONE
+  if (owes === null) return NONE;
+  // A Fixer is started on what it owes now, not on what an earlier look kept.
+  return since === 0
+    ? lookAt(tend, one, rulings, began)
     : {
         kind: "orphan",
         orphan: {

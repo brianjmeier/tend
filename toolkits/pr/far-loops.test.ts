@@ -14,7 +14,7 @@ import {
   detailOf,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   TEND,
   why,
   type Pull,
@@ -133,7 +133,7 @@ const plantable = (): Garden => {
       }),
     ],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return g;
 };
 
