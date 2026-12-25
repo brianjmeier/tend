@@ -2092,7 +2092,7 @@ describe("the roster", () => {
     ]);
   });
 
-  test("a Tendy whose end completes has its starter judged again, once it has ended; one nobody started tells nobody", async () => {
+  test("a Tendy whose end completes has its starter judged again, once it has ended, while it still owed its starter; one nobody started, or one that had finished, tells nobody", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const lead = await unbriefedUnder(b, b.roster.root()!);
     const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead });
@@ -2111,6 +2111,21 @@ describe("the roster", () => {
     const told = [...b.childEnded];
     const gone = b.roster.finishing(child);
     await b.roster.end(lone, PERSON, "the lid is fitted");
+    const finished = await unbriefedUnder(b, lead, {
+      kind: "tendy",
+      tendy: lead,
+    });
+    await b.roster.keepFinishing(finished, {
+      starter: lead,
+      starterRound: null,
+      round: { n: 1, state: "closed", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    });
+    await b.roster.end(finished, PERSON, "the hinge is on");
     await b.stop();
     expect([told, gone, b.childEnded]).toEqual([[lead], "none", [lead]]);
   });

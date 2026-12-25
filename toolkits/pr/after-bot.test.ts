@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defineRole, type Json } from "tend";
+import { GARDENER } from "../../packages/protocol/src/index";
 import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
@@ -23,24 +24,27 @@ const MINUTE = 60_000;
 const BOT = { __typename: "Bot", login: "review-bot" };
 const AT = head(1, 1);
 
-const role = defineRole({
-  id: "fixer",
-  tools: [
-    ...Object.keys(keeping.tools).map((name) => `pr.${name}`),
-    "github.pulls",
-  ],
-  listens: [],
-  skills: [],
-  settings: [],
-  secrets: [],
-  board: "board.garden",
-  helpers: [],
-  carries: [],
-  worksIn: { kind: "folder" },
-  programTools: "all",
-  palette: "role-1",
-  offeredFirst: false,
-});
+const roleOf = (id: string) =>
+  defineRole({
+    id,
+    tools: [
+      ...Object.keys(keeping.tools).map((name) => `pr.${name}`),
+      "github.pulls",
+    ],
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+const role = roleOf("fixer");
 
 const botReviewAt = (
   oid: string,
@@ -283,5 +287,26 @@ describe("without people asked after the review bot", () => {
     g.swap({ kind: "toolkit", toolkit: keeping });
     expect(await ask(g, UNREVIEWED)).toEqual({ requested: ["fern-dev"] });
     expect(requests(g)).toEqual([FERN]);
+  });
+});
+
+describe("work its tender owes on a pull request its head leaves", () => {
+  test("is settled for the tender, so nothing reminds it of a pull request nobody tends now", async () => {
+    const head = roleOf(GARDENER);
+    const g = garden({ toolkits: [github, keeping], roles: [role, head] });
+    signedIn(g.world.processes, "t0ken");
+    g.choose("automations", "on");
+    g.choose("pr.botAsk", "@review-bot review");
+    const fixer = g.wear("fixer");
+    const tender =
+      fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : null;
+    await fixer.call("pr.take", ONE);
+    await look(g, FINDINGS);
+    const owing = g.owed(tender!);
+    await g.tendOf(g.home).call("pr.leave", {
+      ...ONE,
+      why: "the person will finish it by hand",
+    });
+    expect([owing, g.owed(tender!)]).toEqual([["pr pr:o/r#1"], []]);
   });
 });

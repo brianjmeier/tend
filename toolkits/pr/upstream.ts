@@ -1,8 +1,10 @@
 import type { Answer, Tend, TendyId } from "tend";
 
-import { excusedNow, firstWords } from "./owes";
-import { keyOf, type PrRecord } from "./record";
+import { sameBlock } from "./blocks";
+import { excusedNow, firstWords, WAIT_LASTS_MS } from "./owes";
+import { keyOf, type Block, type PrRecord } from "./record";
 import type { PrRef } from "./reads";
+import { together } from "./reviewers";
 import { named } from "./send";
 import { AFTERS_LOOK_MS } from "./until";
 
@@ -55,3 +57,90 @@ export const dropUpstream = (
   tender: TendyId,
   ref: PrRef,
 ): Promise<Answer> => tend.unpromise(tender, keyOf(ref), null);
+
+const awaitsKey = (ref: PrRef): string => `${keyOf(ref)} awaits`;
+
+type Awaited = Extract<
+  Block,
+  { readonly kind: "review" | "check" | "approvals" }
+>;
+
+const isAwaited = (block: Block): block is Awaited =>
+  block.kind === "review" ||
+  block.kind === "check" ||
+  block.kind === "approvals";
+
+const awaitedWords = (block: Awaited): string => {
+  if (block.kind === "review") return `${block.login}'s review`;
+  if (block.kind === "check") return `its ${block.check} check`;
+  return `${block.count} ${block.count === 1 ? "approval" : "approvals"}`;
+};
+
+const awaitedNow = (
+  record: PrRecord,
+  now: number,
+): { readonly words: readonly string[]; readonly until: number } | null => {
+  const book = record.blocked;
+  if (book === null) return null;
+  const sets = book.blocks.filter(
+    (set) =>
+      isAwaited(set.block) &&
+      book.unmet.some((one) => sameBlock(one, set.block)) &&
+      set.reasons.some((reason) => reason.kind === "hand"),
+  );
+  const until = Math.max(
+    ...sets.flatMap((set) =>
+      set.reasons.flatMap((reason) =>
+        reason.kind === "hand" ? [reason.at + WAIT_LASTS_MS] : [],
+      ),
+    ),
+  );
+  return sets.length === 0 || until <= now
+    ? null
+    : {
+        words: sets.flatMap((set) =>
+          isAwaited(set.block) ? [awaitedWords(set.block)] : [],
+        ),
+        until,
+      };
+};
+
+const promiseAwaited = async (
+  tend: Tend,
+  tender: TendyId,
+  ref: PrRef,
+  record: PrRecord,
+  open: boolean,
+): Promise<Answer> => {
+  const now = tend.world.clock.now();
+  const awaited = open ? awaitedNow(record, now) : null;
+  return awaited === null
+    ? tend.unpromise(tender, awaitsKey(ref), null)
+    : tend.promise(
+        tender,
+        awaitsKey(ref),
+        `${together(awaited.words)} of ${named(ref)}`,
+        Math.ceil(awaited.until - now),
+      );
+};
+
+export const promiseWaits = async (
+  tend: Tend,
+  ref: PrRef,
+  record: PrRecord,
+  open: boolean,
+): Promise<void> => {
+  const tender = (record.tending?.tendy ?? null) as TendyId | null;
+  if (tender === null) return;
+  await promiseUpstream(tend, ref, record, open);
+  await promiseAwaited(tend, tender, ref, record, open);
+};
+
+export const dropWaits = async (
+  tend: Tend,
+  tender: TendyId,
+  ref: PrRef,
+): Promise<void> => {
+  await dropUpstream(tend, tender, ref);
+  await tend.unpromise(tender, awaitsKey(ref), null);
+};
