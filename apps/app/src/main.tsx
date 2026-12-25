@@ -58,9 +58,14 @@ import {
 } from "./phone/start";
 import type { Opening } from "./shell/tabs";
 import { platformOf } from "./shell/keys";
-import type { Appearances } from "./settings/appearance";
+import type { Appearance, Appearances } from "./settings/appearance";
 import type { UpdatesPort } from "./updates/updates";
-import { appearanceKept, hearing, keptAppearance } from "./settings/appearance";
+import {
+  appearanceKept,
+  hearing,
+  keptAppearance,
+  LAST_LOOK,
+} from "./settings/appearance";
 import { faceTurnOn } from "./settings/face-turn";
 import {
   boardOfQuery,
@@ -254,6 +259,9 @@ const paintedWhile = (signal: AbortSignal) => ({
   paint: (face: string) => {
     if (!signal.aborted) paintedOn.paint(face);
   },
+  remember: (appearance: Appearance) => {
+    if (!signal.aborted) keptAt(LAST_LOOK).write(appearance);
+  },
   turn: (change: () => void) => {
     if (!signal.aborted) faceTurn(change);
   },
@@ -386,9 +394,6 @@ const startPorts: StartPorts = {
   draw: drawn,
 };
 
-const machinePainted = (): void =>
-  paintedOn.paint(paintedOn.machineDark() ? "dark" : "light");
-
 const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) =>
     console.error(why),
@@ -397,7 +402,6 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const primary = boardOfQuery(window.location.search) === null;
   const main = shell !== null && primary;
   const updates = commands === null || !main ? null : updatesPortOf(commands);
-  machinePainted();
   startDrawn(
     startPorts,
     async (signal) => {
@@ -459,8 +463,6 @@ const startOverlay = (shell: Shell): void => {
   );
   const tray = trayIn(window, said);
   if (tray === null) return;
-  document.documentElement.dataset.overlay = "";
-  machinePainted();
   startDrawn(
     startPorts,
     async (signal) => {
@@ -504,7 +506,6 @@ const startPhone = (links: Links): void => {
   const { appearance: followed } = phoneWordsFor(named.device);
   const opening = openingFor(browserWindows);
   const screens = screensUnder(UNLIT);
-  machinePainted();
   startDrawn(
     startPorts,
     async (signal) => {

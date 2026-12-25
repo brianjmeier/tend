@@ -144,7 +144,7 @@ export const useCommented = (
 };
 
 const PANEL =
-  "flex min-h-0 flex-col overflow-y-auto border border-line bg-paper shadow-card";
+  "flex min-h-0 flex-col overflow-y-auto border border-line bg-paper floating-quiet shadow-card";
 
 const SHEET_LOOK =
   "pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[75%] keyboard:max-h-full flex-col";

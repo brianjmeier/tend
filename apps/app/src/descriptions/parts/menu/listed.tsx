@@ -165,7 +165,7 @@ export function WindowMenu({ name, rows, close }: Listed) {
             finalFocus={opener === null ? true : { current: opener }}
             className={cx(
               POPUP,
-              "w-max min-w-[200px] max-w-[min(340px,calc(100vw-16px))] bg-surface",
+              "w-max min-w-[200px] max-w-[min(340px,calc(100vw-16px))]",
             )}
           >
             <Title name={name} />

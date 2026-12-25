@@ -13,6 +13,8 @@ export type Face = "light" | "dark";
 
 export const APPEARANCE_SETTING = SettingId.spelled("appearance");
 
+export const LAST_LOOK = "tend.look";
+
 export type AppearanceKept = {
   readonly read: () => Promise<Appearance | null>;
   readonly write: (appearance: Appearance) => Promise<string | null>;
@@ -22,6 +24,7 @@ export type AppearanceEdge = AppearanceKept & {
   readonly machineDark: () => boolean;
   readonly onMachine: (changed: () => void) => void;
   readonly paint: (face: Face) => void;
+  readonly remember: (appearance: Appearance) => void;
   readonly turn: (change: () => void) => void;
 };
 
@@ -61,7 +64,9 @@ export const appearanceKept = (call: Call): AppearanceKept => ({
 export const keptAppearance = async (
   edge: AppearanceEdge,
 ): Promise<KeptAppearance> => {
-  let chosen = (await edge.read()) ?? "system";
+  const read = await edge.read();
+  if (read !== null) edge.remember(read);
+  let chosen = read ?? "system";
   const watchers = new Set<() => void>();
   let writing = 0;
   let landed: Promise<string | null> = Promise.resolve(null);
@@ -75,6 +80,7 @@ export const keptAppearance = async (
     });
   const become = (appearance: Appearance): void => {
     chosen = appearance;
+    edge.remember(appearance);
     repaint();
   };
   paint();

@@ -573,7 +573,7 @@ function Sheet({
         aria-modal="true"
         aria-label="Question"
         data-question-sheet=""
-        className="flex max-h-[90dvh] w-full flex-col bg-surface text-ink shadow-pop"
+        className="flex max-h-[90dvh] w-full flex-col text-ink floating"
         onClick={(event) => event.stopPropagation()}
       >
         {children}

@@ -227,7 +227,7 @@ export function DownloadsDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[70vh] w-[min(420px,calc(100vw-32px))] overflow-auto rounded-palette bg-surface p-4 shadow-pop"
+        className="max-h-[70vh] w-[min(420px,calc(100vw-32px))] overflow-auto rounded-palette p-4 floating"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-2 flex items-center justify-between gap-2">

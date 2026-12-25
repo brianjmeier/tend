@@ -172,7 +172,7 @@ function SpotBox({
     <div
       ref={setOwn}
       data-spot-box=""
-      className="flex max-h-full min-h-0 w-80 max-w-[min(100%,calc(100vw-32px))] flex-col overflow-y-auto rounded-card border border-line bg-paper px-2 shadow-card"
+      className="flex max-h-full min-h-0 w-80 max-w-[min(100%,calc(100vw-32px))] flex-col overflow-y-auto rounded-card border border-line bg-paper px-2 floating-quiet shadow-card"
     >
       <div ref={setHeld} data-spot-held="" className="flex flex-none flex-col">
         <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>

@@ -119,7 +119,7 @@ function Floating({
   return (
     <div
       ref={own}
-      className="fixed z-[var(--z-menu)] rounded-press bg-surface shadow-pop"
+      className="fixed z-[var(--z-menu)] rounded-press floating"
       style={at === null ? { left: 0, top: 0, visibility: "hidden" } : at}
     >
       {children}

@@ -816,7 +816,7 @@ export function CommentPanel({
       className={cx(
         "pointer-events-auto flex min-h-0 min-w-0 flex-none flex-col overflow-hidden bg-paper text-ink select-text",
         layout === "sheet"
-          ? "absolute inset-x-0 bottom-0 h-[85%] rounded-t-card border-t border-line pb-[var(--safe-area-inset-bottom)] keyboard:h-full keyboard:rounded-none"
+          ? "floating-quiet absolute inset-x-0 bottom-0 h-[85%] rounded-t-card border-t border-line pb-[var(--safe-area-inset-bottom)] keyboard:h-full keyboard:rounded-none"
           : "relative border-line data-[comment-side=left]:order-first data-[comment-side=left]:border-r data-[comment-side=right]:border-l",
       )}
       style={

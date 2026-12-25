@@ -449,7 +449,7 @@ function SidebarUpdate({
           tabIndex={-1}
           aria-label="Tend updates"
           data-update-slot=""
-          className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-[min(60dvh,24rem)] overflow-y-auto rounded-card border border-line bg-card p-3 text-ink shadow-pop outline-none"
+          className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-[min(60dvh,24rem)] overflow-y-auto rounded-card border border-line p-3 text-ink floating outline-none"
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();

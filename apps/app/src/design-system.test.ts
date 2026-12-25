@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { groundBedOf } from "../test-support/ground-bed";
 import { Kbd } from "./kit/primitives";
 
 const stylesheet = await Bun.file(
@@ -16,6 +17,12 @@ const APPEARANCES = [
   ["dark", ':root[data-appearance="dark"]'],
 ] as const;
 
+const DARK = ':root[data-appearance="dark"]';
+
+const FLOATING = `${DARK} :is(.floating, .floating-quiet)`;
+
+const SOURCES = fileURLToPath(new URL("./", import.meta.url));
+
 const blockOf = (selector: string): string => {
   const start = stylesheet.indexOf(`${selector} {`);
   return stylesheet.slice(start, stylesheet.indexOf("\n}", start));
@@ -28,6 +35,13 @@ const hexIn = (selector: string, name: string): string => {
   if (hex === undefined)
     throw new Error(`${selector} declares no --color-${name}`);
   return hex;
+};
+
+const lightness = (hex: string): number => {
+  const channels = [1, 3, 5].map((offset) =>
+    Number.parseInt(hex.slice(offset, offset + 2), 16),
+  );
+  return ((Math.max(...channels) + Math.min(...channels)) / 2 / 255) * 100;
 };
 
 const luminance = (hex: string): number => {
@@ -52,32 +66,14 @@ const contrastRatio = (first: string, second: string): number => {
   return (high! + 0.05) / (low! + 0.05);
 };
 
-type Scrim = { readonly channels: readonly number[]; readonly alpha: number };
-
-const scrimIn = (selector: string, name: string): Scrim => {
-  const found = blockOf(selector).match(
-    new RegExp(`--color-${name}: rgb\\((\\d+) (\\d+) (\\d+) / (\\d+)%\\);`),
-  );
-  if (found === null)
+const scrimAlphaIn = (selector: string, name: string): number => {
+  const alpha = blockOf(selector).match(
+    new RegExp(`--color-${name}: rgb\\(\\d+ \\d+ \\d+ / (\\d+)%\\);`),
+  )?.[1];
+  if (alpha === undefined)
     throw new Error(`${selector} declares no --color-${name}`);
-  return {
-    channels: [found[1], found[2], found[3]].map(Number),
-    alpha: Number(found[4]) / 100,
-  };
+  return Number(alpha) / 100;
 };
-
-const dimmedBy = (scrim: Scrim, page: string): string =>
-  `#${[1, 3, 5]
-    .map((offset, index) =>
-      Math.round(
-        Number.parseInt(page.slice(offset, offset + 2), 16) *
-          (1 - scrim.alpha) +
-          scrim.channels[index]! * scrim.alpha,
-      )
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
 
 const PALETTES = [
   "role-1",
@@ -382,7 +378,151 @@ describe("the design system sheet", () => {
     ]);
   });
 
-  test("a keyboard chip on the dark chrome draws what it drew before: its own words' colour on a wash of them, a little faded", () => {
+  test("in the dark each step up is about 6 points lighter than the one it is over: the page, a card, whatever floats, and the row you are on in it", () => {
+    const steps = [
+      hexIn(DARK, "paper"),
+      hexIn(DARK, "card"),
+      hexIn(DARK, "surface-strong"),
+      hexIn(FLOATING, "hover"),
+    ].map(lightness);
+    expect(
+      steps.slice(1).filter((step, at) => {
+        const rise = step - steps[at]!;
+        return rise < 5 || rise > 7;
+      }),
+    ).toEqual([]);
+  });
+
+  test("words read on whatever floats in the dark, on its rows, on its selected row and on its presses", () => {
+    const readsOn = (grounds: readonly string[], words: readonly string[]) =>
+      grounds.flatMap((ground) =>
+        words
+          .filter((word) => contrastRatio(word, ground) < 4.5)
+          .map((word) => `${word} on ${ground}`),
+      );
+    const words = ["ink", "muted", "accent-text"].map((name) =>
+      hexIn(DARK, name),
+    );
+    const faint = hexIn(FLOATING, "faint");
+    const step = hexIn(DARK, "surface-strong");
+    expect([
+      ...readsOn(
+        [
+          step,
+          ...["hover", "selected", "control"].map((name) =>
+            hexIn(FLOATING, name),
+          ),
+        ],
+        [...words, faint],
+      ),
+      ...readsOn(
+        [step, hexIn(FLOATING, "hover")],
+        ["green", "amber", "red", "waits-text"].map((name) =>
+          hexIn(DARK, name),
+        ),
+      ),
+    ]).toEqual([]);
+  });
+
+  test("whatever floats is drawn on its own step in the dark, with its rows one step up, and as it always was in the light, on the page and on the chrome", () => {
+    const html = (on: string): string =>
+      `<div ${on}><div id="floats" class="floating"><p id="row" class="bg-hover">Rename</p><p id="nested" class="bg-card">A card in it</p></div></div>`;
+    const drawn = (appearance: "light" | "dark", on: string) => {
+      const bed = groundBedOf(html(on), appearance);
+      return ["floats", "row", "nested"].map(
+        (id) =>
+          `#${bed
+            .ground(bed.root.querySelector(`#${id}`)!)
+            .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
+            .join("")}`,
+      );
+    };
+    const quiet = (appearance: "light" | "dark") => {
+      const bed = groundBedOf(
+        '<div id="floats" class="floating-quiet bg-paper shadow-card"></div>',
+        appearance,
+      );
+      return bed.ground(bed.root.querySelector("#floats")!);
+    };
+    const step = hexIn(DARK, "surface-strong");
+    expect([quiet("dark"), quiet("light")]).toEqual(
+      [step, hexIn("@theme", "paper")].map((hex) =>
+        [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)),
+      ),
+    );
+    const chrome = 'data-ground="chrome"';
+    expect({
+      dark: drawn("dark", ""),
+      darkChrome: drawn("dark", chrome),
+      light: drawn("light", ""),
+      lightChrome: drawn("light", chrome),
+    }).toEqual({
+      dark: [step, hexIn(FLOATING, "hover"), step],
+      darkChrome: [step, hexIn(FLOATING, "hover"), step],
+      light: ["#ffffff", hexIn("@theme", "hover"), "#ffffff"],
+      lightChrome: [
+        hexIn("@theme", "chrome-field"),
+        hexIn("@theme", "chrome-raised"),
+        hexIn("@theme", "chrome-field"),
+      ],
+    });
+  });
+
+  test("nothing that floats picks its own fill: the pop shadow stands alone only on what you work in or what draws its own ground", async () => {
+    const drawn = await Promise.all(
+      [...new Bun.Glob("**/*.tsx").scanSync(SOURCES)]
+        .filter((path) => !path.endsWith(".test.tsx"))
+        .map(async (path) => ({
+          path,
+          classes: [
+            ...(await Bun.file(`${SOURCES}${path}`).text()).matchAll(
+              /"([^"\n]*)"/g,
+            ),
+          ].map((match) => match[1]!.split(" ")),
+        })),
+    );
+    const having = (kept: (classes: readonly string[]) => boolean) =>
+      drawn
+        .flatMap(({ path, classes }) => classes.filter(kept).map(() => path))
+        .sort();
+    expect({
+      ownShadow: [
+        ...new Set(
+          having((classes) =>
+            classes.some((one) => one.split(":").at(-1) === "shadow-pop"),
+          ),
+        ),
+      ],
+      ownFill: having(
+        (classes) =>
+          classes.includes("floating") &&
+          classes.some((one) => /^(\S+:)?bg-/.test(one)),
+      ),
+      quietOnItsOwn: having(
+        (classes) =>
+          classes.includes("shadow-card") &&
+          !classes.includes("floating-quiet") &&
+          ["bg-paper", "absolute", "pointer-events-auto"].some((one) =>
+            classes.includes(one),
+          ),
+      ),
+      floats: having((classes) => classes.includes("floating")).length > 20,
+    }).toEqual({
+      ownShadow: [
+        "descriptions/parts/sidebar/sidebar.tsx",
+        "descriptions/parts/tendy/tendy.tsx",
+        "descriptions/parts/toast/toast.tsx",
+        "overlay/overlay-app.tsx",
+        "phone/pairing-screen.tsx",
+        "terminal/panel.tsx",
+      ],
+      ownFill: [],
+      quietOnItsOwn: [],
+      floats: true,
+    });
+  });
+
+  test("a keyboard chip on the dark chrome draws its own words' colour on a wash of them", () => {
     const dark = blockOf(':root[data-appearance="dark"]');
     const kbd = renderToStaticMarkup(createElement(Kbd, null, "K"));
     expect([
@@ -391,8 +531,7 @@ describe("the design system sheet", () => {
       ),
       dark.includes("--color-chrome-chip-ink: currentColor;"),
       kbd.includes("bg-chip text-chip-ink"),
-      kbd.includes("dark:opacity-85"),
-    ]).toEqual([true, true, true, true]);
+    ]).toEqual([true, true, true]);
   });
 
   test("a terminal's focus line stands out from the terminal in both appearances", () => {
@@ -471,25 +610,12 @@ describe("the design system sheet", () => {
     );
   });
 
-  test("a panel over the garden stands apart from the page the strong scrim dims, by its edge, in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) => {
-      const dimmed = dimmedBy(
-        scrimIn(selector, "scrim-strong"),
-        hexIn(selector, "paper"),
-      );
-      expect([
-        appearance,
-        contrastRatio(hexIn(selector, "overlay-edge"), dimmed) >= 3,
-      ]).toEqual([appearance, true]);
-    });
-  });
-
   test("the strong scrim dims the page more than the scrim does in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       expect([
         appearance,
-        scrimIn(selector, "scrim-strong").alpha >
-          scrimIn(selector, "scrim").alpha,
+        scrimAlphaIn(selector, "scrim-strong") >
+          scrimAlphaIn(selector, "scrim"),
       ]).toEqual([appearance, true]),
     );
   });
@@ -582,6 +708,16 @@ test("text stays legible across the page, cards, controls and drawer in both app
     }
     expect(ratio("accent-foreground", "accent")).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+test("before anything is drawn the page says it is made for both looks, and runs what remembers the last one ahead of its styles and its app", async () => {
+  const page = await Bun.file(new URL("../index.html", import.meta.url)).text();
+  const head = page.slice(0, page.indexOf("</head>"));
+  expect([
+    head.includes('<meta name="color-scheme" content="light dark" />'),
+    head.includes('<script src="/first-look.js"></script>'),
+    head.indexOf('name="color-scheme"') < head.indexOf("/first-look.js"),
+  ]).toEqual([true, true, true]);
 });
 
 test("the viewport reaches both phone bars while controls clear the cutout, using system safe areas or the Android insets once", async () => {

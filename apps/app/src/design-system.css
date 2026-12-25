@@ -531,7 +531,6 @@
   --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
   --color-scrim: rgb(12 30 23 / 37%);
   --color-scrim-strong: rgb(12 30 23 / 55%);
-  --color-overlay-edge: #ffffff;
   --color-terminal: #12271f;
   --color-terminal-ink: #e3eee7;
   --color-terminal-muted: #a3b8ac;
@@ -545,6 +544,7 @@
   --color-chrome-focus: #14694d;
   --color-chrome-field: #eef3f0;
   --color-chrome-edge: #d5dfd8;
+  --color-chrome-strong: var(--color-chrome-field);
   --color-chrome-chip: #d0e4d8;
   --color-chrome-chip-ink: #4a5e54;
   --color-chip: color-mix(in srgb, currentColor 12%, transparent);
@@ -672,6 +672,7 @@
   --color-paper-deep: #0b120f;
   --color-surface: #1b2822;
   --color-card: #1b2822;
+  --color-surface-strong: #273a31;
   --color-ink: #edf6ef;
   --color-muted: #bcccc2;
   --color-faint: #9eb2a8;
@@ -734,7 +735,6 @@
   --color-board-presence: #e57fc8;
   --color-scrim: rgb(0 0 0 / 55%);
   --color-scrim-strong: rgb(0 0 0 / 70%);
-  --color-overlay-edge: #5a7266;
   --color-terminal: #0a110e;
   --color-terminal-ink: #e3eee7;
   --color-terminal-muted: #a4b7ad;
@@ -748,6 +748,7 @@
   --color-chrome-focus: #87dfb9;
   --color-chrome-field: #16211c;
   --color-chrome-edge: transparent;
+  --color-chrome-strong: #273a31;
   --color-chrome-chip: color-mix(in srgb, currentColor 12%, transparent);
   --color-chrome-chip-ink: currentColor;
   --color-toast: #edf6ef;
@@ -777,6 +778,30 @@
 }
 @utility shadow-pop {
   box-shadow: var(--shadow-pop);
+}
+
+@utility floating {
+  background-color: var(--color-surface-strong);
+  box-shadow: var(--shadow-pop);
+}
+
+:root[data-appearance="dark"] .floating-quiet {
+  --color-paper: var(--color-surface-strong);
+  --shadow-card: var(--shadow-pop);
+}
+
+:root[data-appearance="dark"] :is(.floating, .floating-quiet) {
+  --color-surface: var(--color-surface-strong);
+  --color-card: var(--color-surface-strong);
+  --color-faint: #b4c6bc;
+  --color-turn: #33493e;
+  --color-hover: #33493e;
+  --color-selected: #2b5641;
+  --color-accent-wash: #2b5641;
+  --color-control: #384e43;
+  --color-control-hover: #425a4e;
+  --color-line: #3d5248;
+  --color-line-strong: #5a7266;
 }
 
 @utility rows-inset {
@@ -942,6 +967,7 @@
     --color-line: var(--color-chrome-high);
     --color-hover: var(--color-chrome-raised);
     --color-card: var(--color-chrome-field);
+    --color-surface-strong: var(--color-chrome-strong);
     --color-turn: var(--color-chrome-high);
     --color-line-strong: var(--color-chrome-high);
     --color-paper-deep: var(--color-chrome-high);

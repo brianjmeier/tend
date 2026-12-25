@@ -91,10 +91,7 @@ function BoxMenu({ name, rows, close }: Listed) {
     <div
       role="menu"
       aria-label={name}
-      className={cx(
-        POPUP,
-        "w-max min-w-[200px] max-w-full self-start bg-surface",
-      )}
+      className={cx(POPUP, "w-max min-w-[200px] max-w-full self-start")}
       onKeyDown={closesOnEscape(close.act, NOTHING_MORE)}
     >
       <Title name={name} />
