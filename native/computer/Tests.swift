@@ -407,6 +407,12 @@ enum Tests {
         for one in [FieldName.Words.role, .subrole, .title] {
             precondition(read([.role: "AXTextField", .subrole: "", .title: "Town"], failing: one) == [nil], "a failed reading is not an empty one")
         }
+        let secure = "AXSecureTextField"
+        for one in [FieldName.Words.title, .description, .label, .placeholder] {
+            precondition(read([.role: "AXTextField", .subrole: secure], failing: one) == [field("", secure: true)], "its name cannot be read, and it takes a password all the same")
+        }
+        precondition(read([.role: secure, .title: "Key"], failing: .subrole) == [field("Key", secure, secure: true)], "its role says so by itself")
+        precondition(read([.subrole: secure, .title: "Key"], failing: .role) == [field("Key", "", secure: true)], "its subrole says so by itself")
         /// A part by macOS's answers for it, where every other attribute is unsupported.
         func answered(_ role: String, _ answers: [FieldName.Words: AXError], like wanted: FieldName) -> [FieldName?] {
             FieldName.of(wanted) { which in
@@ -449,7 +455,7 @@ enum Tests {
                 if part.name == failing { throw Failure("not read") }
                 return part
             }
-            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { $0.inside }, frame: { try read($0).frame })
+            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { (one: Part) in one.inside }, frame: { (one: Part) in try read(one).frame })
             return (parts.map(\.name), isWhole)
         }
         func names(_ place: CGPoint) -> [String] { search(place).names }
@@ -471,13 +477,13 @@ enum Tests {
         ])
         /// The fields of that window, where one part cannot be read or tells no children.
         func fields(most: Int = 100, unread: String? = nil, childless: String? = nil) -> Fields<Part> {
-            Fields(windows: [list], most: most, shown: { _ in [] }, children: { part in
+            Fields(windows: [list], most: most, shown: { _ in [] }, children: { (part: Part) in
                 if part.name == childless { throw Failure("not read") }
                 return part.inside
-            }, frame: { part in
+            }, frame: { (part: Part) in
                 if part.name == unread { throw Failure("not read") }
                 return part.frame
-            }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+            }, read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         }
         func standing(_ name: String, _ y: CGFloat, everywhere: Bool = true, in all: Fields<Part>? = nil) -> (is: FieldNow, part: Part?) {
             (all ?? fields()).now(field(name), at: CGPoint(x: 70, y: y), everywhere: everywhere)
@@ -517,7 +523,8 @@ enum Tests {
         precondition(further(7, town, since: nil, now: (.renamed, nil)) == (.changed, nil) && further(7, village, since: .same, now: (.renamed, nil)) == (.changed, nil), "another one in its place")
         begun.begins(7, town, in: nil)
         precondition(further(7, town, since: .same) == (.changed, nil), "none was found when the text began")
-        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { $0.inside }, frame: { $0.frame }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { (one: Part) in one.inside }, frame: { (one: Part) in one.frame },
+                           read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         precondition(since("Town", row("Town"), in: shows) == .secure, "a password field that shows where it is now")
     }
 
@@ -553,9 +560,9 @@ enum Tests {
         precondition(focused(keeps: false) == (.same, .none, 1), "a page can take the keyboard on to another field")
         // A date is typed into a part of its field, so what holds the keyboard may lie inside it.
         let around = [3: 2, 2: 1, 1: 0]
-        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: ==, around: { around[$0] }) }
+        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in around[one] }) }
         precondition(holds(3, 3) && holds(1, 3) && !holds(3, 1) && !holds(4, 3) && !holds(3, nil))
-        precondition(!isInside(-1, 0, same: ==, around: { $0 + 1 }), "it ends in a page that goes round")
+        precondition(!isInside(-1, 0, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in one + 1 }), "it ends in a page that goes round")
         // Of an app 41 and another one, 50.
         func persons(named: pid_t, front: pid_t, top: pid_t?) -> Bool { mayBeTypedIn(41, named: named, front: front, top: top) }
         precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
@@ -577,7 +584,8 @@ enum Tests {
         precondition(TextCursor(isIn: false, now: street, isSeen: true) == .moved(street))
         precondition(TextCursor(isIn: false, now: street, isSeen: false) == .unknown && TextCursor(isIn: false, now: nil, isSeen: true) == .unknown, "a page nobody sees says late where its cursor is")
         let password = FieldName(role: "AXTextField", name: "Password", isSecure: true)
-        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password) && TextCursor(isIn: true, now: password, isSeen: false) == .there, "a password field ends the text there as well")
+        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password), "a password field ends the text there as well")
+        precondition([true, false].allSatisfy { (isSeen: Bool) in TextCursor(isIn: true, now: password, isSeen: isSeen) == .moved(password) }, "also one that lies inside the row that is typed into")
         // A letter shows, and its page takes the cursor on, between the first and the second reading.
         var page = (text: "4", cursor: TextCursor.there)
         func reads<Value>(_ value: Value) -> Value { page = ("48", .moved(password)); return value }
@@ -591,22 +599,34 @@ enum Tests {
         precondition(!shows(7, in: [pane(1, 0, 400), target]) && !shows(7, in: [pane(1, 0, 200), pane(2, 200, 200), target]), "one window or two together cover all of it")
         precondition(!shows(7, in: [pane(1, 0, 400)]), "it is on another space, or minimised")
         precondition(shows(7, in: [pane(1, 0, 400, layer: 25), pane(2, 0, 400, "/opt/tend/cua-driver"), target]), "what lies over everything lets it show")
-        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last. Each answer takes it a while, and after eight the time is over.
+        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last.
         func asked(_ answers: [String?]) -> Int {
-            var count = 0
+            var (count, clock) = (0, 0)
             let ask: () -> String? = { count += 1; return answers[min(count, answers.count) - 1] }
-            asksUntilSure(ask, isWeb: { $0 != "row" }, isPage: { $0 == "page" }, same: { (a: String, b: String) in a == b }, isOver: { count == 8 }, waits: {})
+            asksUntilSure(ask, isWeb: { (one: String) in one != "row" }, isPage: { (one: String) in one == "page" }, same: { (a: String, b: String) in a == b },
+                          isSeen: true, atMost: 140, now: { clock }, waits: { clock += 20 })
             return count
         }
         precondition(asked(["button"]) == 2 && asked(["page", "button"]) == 3, "a part of a page counts once it is named twice in a row")
         precondition(asked(["button", "page", "page", "button"]) == 5 && asked(["link", "button"]) == 3, "Chrome takes an early answer back")
         precondition(asked(["page"]) == 8, "the bare page may be all there is")
         precondition(asked(["row"]) == 1 && asked([nil]) == 1, "only a web page answers from before")
+        /// The answer that is gone by, where Chrome gives the one from before for so long.
+        func goneBy(_ before: String, for ms: Int, then now: String, isSeen: Bool) -> String {
+            var (said, clock) = ("", 0)
+            let ask: () -> String? = { said = clock < ms ? before : now; return said }
+            asksUntilSure(ask, isWeb: { (_: String) in true }, isPage: { (one: String) in one == "page" }, same: { (a: String, b: String) in a == b },
+                          isSeen: isSeen, atMost: 500, now: { clock }, waits: { clock += 20 })
+            return said
+        }
+        precondition(goneBy("group", for: 240, then: "button", isSeen: false) == "button", "a page that nobody sees can stay with an answer for a while")
+        precondition(goneBy("button", for: 240, then: "banner", isSeen: false) == "banner", "what opened over a row meanwhile counts")
+        precondition(goneBy("button", for: 20, then: "banner", isSeen: true) == "banner")
         // Whether a row still shows at its middle: what the app shows there, with what holds it.
         let row = FieldName(role: "AXRow", name: "Lisbon", isSecure: false)
         typealias Part = (name: FieldName?, frame: CGRect?)
         let whole = CGRect(x: 0, y: 90, width: 400, height: 20)
-        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { [$0.name] }, frame: \.frame) }
+        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { (one: Part) in [one.name] }, frame: { (one: Part) in one.frame }) }
         let (words, lisbon) = (Part(FieldName(role: "AXStaticText", name: "Lisbon", isSecure: false), whole), Part(row, whole))
         precondition(isOpen([lisbon]) && isOpen([words, lisbon]), "it is there itself, or holds what is")
         let header = Part(FieldName(role: "AXHeading", name: "Cities", isSecure: false), CGRect(x: 0, y: 80, width: 400, height: 40))
