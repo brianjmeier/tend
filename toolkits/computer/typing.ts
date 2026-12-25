@@ -1,5 +1,5 @@
 import type { Told } from "./driver";
-import { isPartTyped, PART_MISSING, plain, quoted } from "./words";
+import { isPartTyped, PART_MISSING, plain, quoted, shown } from "./words";
 
 // What the driver writes into a field by itself goes so many letters at a time, since nothing ends a call to it.
 const PIECE = 16;
@@ -81,9 +81,103 @@ export const movedTo = ({ role, name, isPassword }: Moved): string => {
   return `The cursor is now in ${field}. If the rest belongs there, look and type it there by its row.`;
 };
 
+/** What a field holds, and whether that was as wanted or stood still for long enough, so that no more is on its way. */
+export type Reading = {
+  readonly text: string;
+  readonly isSettled: boolean;
+  /** Where the cursor is, once it left that field. */
+  readonly moved: Moved | null;
+};
+/** What the field of a text held before it, and holds since the text stopped in the middle. */
+export type Stopped = { readonly before: string; readonly now: Reading };
+/** How many letters of a text were sent for certain, and how many at most. */
+export type Went = { readonly sure: number; readonly most: number };
+
+/** What was put into a text at one place, or null when it changed in another way. */
+const putInto = (before: string, now: string): string | null => {
+  let same = 0;
+  while (same < before.length && before[same] === now[same]) same += 1;
+  const after = before.slice(same);
+  return now.length >= before.length && now.endsWith(after)
+    ? now.slice(same, now.length - after.length)
+    : null;
+};
+
+/** How many letters of a text its field took, from the first on, or null when what it holds does not prove a number. */
+const tookOf = (
+  text: string,
+  { before, now }: Stopped,
+  { sure, most }: Went,
+): number | null => {
+  const fresh = putInto(before, now.text);
+  if (fresh === null) return null;
+  if (text.startsWith(fresh)) return lengthOf(fresh);
+  // A letter from before this text can show only now, and stands in front of it.
+  const letters = [...text];
+  for (let many = most; many >= Math.max(sure, 1); many -= 1)
+    if (fresh.endsWith(letters.slice(0, many).join(""))) return many;
+  return null;
+};
+
+/** How far a text came that stopped in the middle, by what its field holds. What was sent is never taken for what came. */
+export const typedSoFar = (
+  text: string,
+  stopped: Stopped | null,
+  went: Went,
+  moved: Moved | null,
+): { readonly isAny: boolean; readonly words: string } => {
+  if (stopped !== null && stopped.now.text === stopped.before + text)
+    return {
+      isAny: true,
+      words:
+        "Read back, the field holds the whole text. Type none of it again.",
+    };
+  const all = lengthOf(text);
+  const isSettled = stopped?.now.isSettled === true;
+  const took = isSettled ? tookOf(text, stopped, went) : null;
+  const where = moved === null ? [] : [movedTo(moved)];
+  if (took !== null)
+    return {
+      isAny: took > 0,
+      words: [
+        `The text stopped early. Read back, the field took the first ${took} of ${all} characters. Still missing is ${shown([...text].slice(took).join(""))}.`,
+        ...(moved === null
+          ? [
+              "Look whether that went into another field. If not, type only that with another call.",
+            ]
+          : where),
+      ].join(" "),
+    };
+  const { sure, most } = went;
+  const sent =
+    sure > 0 && sure < most ? `the first ${sure} for certain and ` : "";
+  const held = stopped?.now.text ?? "";
+  const holding =
+    held === ""
+      ? "holds nothing now"
+      : `holds ${lengthOf(held)} characters now: ${shown(held)}`;
+  return {
+    isAny: true,
+    words: [
+      `The text stopped early. It is not known how many of the ${all} characters the field took. Tend sent ${sent}no more than the first ${most}.`,
+      isSettled
+        ? `Read back, the field ${holding}. Compare that with your text before you type more of it.`
+        : // Letters may still be on their way, or it cannot be read.
+          PART_MISSING,
+      ...where,
+    ].join(" "),
+  };
+};
+
 /** What became of one piece. When it ended the typing, why, and whether the piece itself may have been sent. */
 export type Sent =
   | { readonly kind: "sent"; readonly told: Told }
+  /** It was not sent, since the cursor had left the field by then. */
+  | {
+      readonly kind: "moved";
+      readonly moved: Moved;
+      readonly stopped: Stopped | null;
+    }
   | {
       readonly kind: "ended";
       readonly why: string;
@@ -109,9 +203,13 @@ export const typesAll = async (
   /** How far it came, with a piece of which nobody knows. */
   const soFar = (unsure: string): string =>
     `The first ${done} of ${all} characters were sent${unsure === "" ? "" : `, and up to ${lengthOf(unsure)} more may have been`}`;
-  const told = (words: string, verified: boolean, isCut = false): Told => ({
+  const told = (
+    words: string,
+    verified: boolean,
+    went: Went | null = null,
+  ): Told => ({
     kind: "told",
-    facts: { verified, isCut },
+    facts: { verified, isCut: went !== null, went },
     pieces: [{ type: "text", text: words }],
   });
   while (rest !== "") {
@@ -125,6 +223,14 @@ export const typesAll = async (
       };
     const piece = nextOf(rest, isByKeys);
     const one = await send(piece, isByKeys);
+    if (one.kind === "moved") {
+      const went = { sure: done, most: done };
+      const moved = one.stopped?.now.moved ?? one.moved;
+      return {
+        kind: "ended",
+        why: typedSoFar(text, one.stopped, went, moved).words,
+      };
+    }
     if (one.kind === "ended") {
       if (one.piece === "sent") done += lengthOf(piece);
       return {
@@ -135,12 +241,20 @@ export const typesAll = async (
     if (one.told.kind === "refused") {
       const { facts } = one.told;
       const arrived = arrivedOf(facts, piece);
+      // The driver's own count of a piece it stopped in can be late.
+      const isAllSure = arrived !== null && !isCut(facts);
+      const most = done + (isAllSure ? arrived : lengthOf(piece));
       done += arrived ?? 0;
-      if (done === 0) return { kind: "typed", told: one.told };
+      const went = { sure: done, most };
+      if (done === 0)
+        return {
+          kind: "typed",
+          told: { ...one.told, facts: { ...facts, went } },
+        };
       const words = isCut(facts)
-        ? `${soFar([...piece].slice(arrived ?? 0).join(""))}. ${PART_MISSING}`
+        ? typedSoFar(text, null, went, null).words
         : `The rest was not taken. ${soFar(arrived === null ? piece : "")}. The field may have lost the keyboard. Look, then type the rest with another call.`;
-      return { kind: "typed", told: told(words, true, true) };
+      return { kind: "typed", told: told(words, true, went) };
     }
     done += lengthOf(piece);
     isSeen &&= one.told.facts.verified === true;

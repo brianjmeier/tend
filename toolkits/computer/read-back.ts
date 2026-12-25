@@ -1,8 +1,7 @@
-import { macOf, SHOWS_WITHIN_MS, type Doing, type Stopped } from "./mac";
+import { macOf, SHOWS_WITHIN_MS, type Doing } from "./mac";
 import type { Window } from "./seen";
-import { PART_MISSING, quoted } from "./words";
+import { shown } from "./words";
 
-const LONGEST_VALUE = 200;
 /** What holds a text letter by letter. Anything else can write a number or the name of an option in its own way. */
 const TEXTS = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
 
@@ -11,13 +10,6 @@ const NOT_READ_BACK =
   "It is not known whether the field holds it, since it could not be read back. Look, and judge by that, before you go on.";
 
 const lengthOf = (text: string): number => [...text].length;
-/** On one line, with the spaces at its ends, since one of them can be what went wrong. */
-const shown = (held: string): string => {
-  const line = held.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ");
-  return quoted(
-    line.length > LONGEST_VALUE ? `${line.slice(0, LONGEST_VALUE)}…` : line,
-  );
-};
 
 const isHeld = (held: string, value: string, isText: boolean): boolean => {
   if (held === value) return true;
@@ -57,35 +49,4 @@ export const readBack = async (
   const now = await mac.holds(doing, target, element, isIn, SHOWS_WITHIN_MS);
   if (now === null) return NOT_READ_BACK;
   return isIn(now.text) ? HOLDS_IT : differs(now.text, value, role);
-};
-
-/** How far a text came that the driver stopped in the middle of. */
-export const typedSoFar = (
-  text: string,
-  { before, now }: Stopped,
-): { readonly isAny: boolean; readonly words: string } => {
-  const held = now.text;
-  if (held === before + text)
-    return {
-      isAny: true,
-      words:
-        "Read back, the field holds the whole text. Type none of it again.",
-    };
-  // Letters may still be on their way.
-  if (!now.isSettled)
-    return { isAny: true, words: `The text stopped early. ${PART_MISSING}` };
-  const arrived = held.startsWith(before) ? held.slice(before.length) : null;
-  const holding =
-    held === ""
-      ? "holds nothing now"
-      : `holds ${lengthOf(held)} characters now: ${shown(held)}`;
-  return arrived !== null && text.startsWith(arrived)
-    ? {
-        isAny: arrived !== "",
-        words: `The text stopped early. Read back, the field took the first ${lengthOf(arrived)} of ${lengthOf(text)} characters. Still missing is ${shown(text.slice(arrived.length))}. Look whether that went into another field. If not, type only that with another call.`,
-      }
-    : {
-        isAny: true,
-        words: `The text stopped early. Read back, the field ${holding}. Compare that with your text before you type more of it.`,
-      };
 };
