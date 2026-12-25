@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { groundBedOf } from "../test-support/ground-bed";
 import { Kbd } from "./kit/primitives";
 
 const stylesheet = await Bun.file(
@@ -16,6 +17,15 @@ const APPEARANCES = [
   ["dark", ':root[data-appearance="dark"]'],
 ] as const;
 
+const DARK = ':root[data-appearance="dark"]';
+
+const FLOATING = `${DARK} :is(.floating, .floating-quiet)`;
+
+const OVER_A_DIALOG = `${DARK}:has(.floating[aria-modal="true"])
+  .floating[data-side]`;
+
+const SOURCES = fileURLToPath(new URL("./", import.meta.url));
+
 const blockOf = (selector: string): string => {
   const start = stylesheet.indexOf(`${selector} {`);
   return stylesheet.slice(start, stylesheet.indexOf("\n}", start));
@@ -28,6 +38,13 @@ const hexIn = (selector: string, name: string): string => {
   if (hex === undefined)
     throw new Error(`${selector} declares no --color-${name}`);
   return hex;
+};
+
+const lightness = (hex: string): number => {
+  const channels = [1, 3, 5].map((offset) =>
+    Number.parseInt(hex.slice(offset, offset + 2), 16),
+  );
+  return ((Math.max(...channels) + Math.min(...channels)) / 2 / 255) * 100;
 };
 
 const luminance = (hex: string): number => {
@@ -52,32 +69,59 @@ const contrastRatio = (first: string, second: string): number => {
   return (high! + 0.05) / (low! + 0.05);
 };
 
-type Scrim = { readonly channels: readonly number[]; readonly alpha: number };
-
-const scrimIn = (selector: string, name: string): Scrim => {
-  const found = blockOf(selector).match(
-    new RegExp(`--color-${name}: rgb\\((\\d+) (\\d+) (\\d+) / (\\d+)%\\);`),
-  );
-  if (found === null)
+const scrimAlphaIn = (selector: string, name: string): number => {
+  const alpha = blockOf(selector).match(
+    new RegExp(`--color-${name}: rgb\\(\\d+ \\d+ \\d+ / (\\d+)%\\);`),
+  )?.[1];
+  if (alpha === undefined)
     throw new Error(`${selector} declares no --color-${name}`);
-  return {
-    channels: [found[1], found[2], found[3]].map(Number),
-    alpha: Number(found[4]) / 100,
-  };
+  return Number(alpha) / 100;
 };
 
-const dimmedBy = (scrim: Scrim, page: string): string =>
-  `#${[1, 3, 5]
-    .map((offset, index) =>
-      Math.round(
-        Number.parseInt(page.slice(offset, offset + 2), 16) *
-          (1 - scrim.alpha) +
-          scrim.channels[index]! * scrim.alpha,
-      )
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
+const closedAt = (source: string, open: number): number => {
+  let depth = 0;
+  for (let at = open; at < source.length; at += 1) {
+    if (source[at] === "{") depth += 1;
+    if (source[at] === "}") depth -= 1;
+    if (depth === 0) return at + 1;
+  }
+  return source.length;
+};
+
+/** The classes of each element's className as one look, wherever in it they are written, and of each string kept outside one. */
+const looksIn = (source: string): readonly ReadonlySet<string>[] => {
+  const spans = [...source.matchAll(/className=\{/g)].map((match) => {
+    const open = match.index + match[0].length - 1;
+    return [match.index, closedAt(source, open)] as const;
+  });
+  const alone = [...source.matchAll(/"[^"\n]*"|`[^`]*`/g)].filter(
+    ({ index }) => !spans.some(([from, to]) => index > from && index < to),
+  );
+  return [
+    ...spans.map(([from, to]) => source.slice(from, to)),
+    ...alone.map(([text]) => text),
+  ].map((text) => new Set(text.split(/[\s"'`{}(),$]+/)));
+};
+
+const FILL = /^(?:\S+:)?bg-/;
+
+const GROUND = /^(?:\S+:)?bg-(?:card|surface|paper)$/;
+
+const PLACED = /^(?:fixed|--z-(?:menu|dialog|drag))$/;
+
+const ownFillsIn = (source: string): readonly string[] =>
+  looksIn(source).flatMap((look) => {
+    const classes = [...look];
+    const has = (pattern: RegExp) => classes.some((one) => pattern.test(one));
+    if (look.has("floating")) return has(FILL) ? ["a fill of its own"] : [];
+    if (look.has("floating-quiet")) return [];
+    if (has(/^(?:\S+:)?shadow-pop$/)) return ["the pop shadow alone"];
+    if (has(PLACED) && has(GROUND)) return ["placed over the page"];
+    return look.has("shadow-card") &&
+      has(/^(?:bg-paper|absolute|pointer-events-auto)$/)
+      ? ["the card shadow over the page"]
+      : [];
+  });
 
 const PALETTES = [
   "role-1",
@@ -382,7 +426,168 @@ describe("the design system sheet", () => {
     ]);
   });
 
-  test("a keyboard chip on the dark chrome draws what it drew before: its own words' colour on a wash of them, a little faded", () => {
+  test("in the dark each step up is about 6 points lighter than the one it is over: the page, a card, whatever floats, and the row you are on in it", () => {
+    const steps = [
+      hexIn(DARK, "paper"),
+      hexIn(DARK, "card"),
+      hexIn(DARK, "surface-strong"),
+      hexIn(FLOATING, "hover"),
+    ].map(lightness);
+    expect(
+      steps.slice(1).filter((step, at) => {
+        const rise = step - steps[at]!;
+        return rise < 5 || rise > 7;
+      }),
+    ).toEqual([]);
+  });
+
+  test("words read on whatever floats in the dark, and on a popup over an open dialog, on their rows, their selected row and their presses", () => {
+    const tokens = (selectors: readonly string[]) => (name: string) => {
+      const declares = selectors.find((selector) =>
+        blockOf(selector).includes(`--color-${name}: #`),
+      );
+      return hexIn(declares ?? DARK, name);
+    };
+    const short = [[FLOATING], [OVER_A_DIALOG, FLOATING]].flatMap(
+      (selectors) => {
+        const drawn = tokens(selectors);
+        return [
+          ["surface-strong", "hover", "selected", "control"].flatMap((ground) =>
+            ["ink", "muted", "faint", "accent-text"].map(
+              (word) => [ground, word] as const,
+            ),
+          ),
+          ["surface-strong", "hover"].flatMap((ground) =>
+            ["green", "amber", "red", "waits-text"].map(
+              (word) => [ground, word] as const,
+            ),
+          ),
+        ]
+          .flat()
+          .filter(
+            ([ground, word]) => contrastRatio(drawn(word), drawn(ground)) < 4.5,
+          )
+          .map(([ground, word]) => `${selectors[0]}: ${word} on ${ground}`);
+      },
+    );
+    expect(short).toEqual([]);
+  });
+
+  test("a popup over an open dialog is one step lighter than the dialog in the dark, and no lighter once the dialog has gone", () => {
+    const drawn = (appearance: "light" | "dark", dialog: string) => {
+      const bed = groundBedOf(
+        `${dialog}<div id="popup" class="floating" data-side="bottom"></div>`,
+        appearance,
+      );
+      return bed.ground(bed.root.querySelector("#popup")!);
+    };
+    const open = '<div class="floating" role="dialog" aria-modal="true"></div>';
+    const channels = (hex: string) =>
+      [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+    const step = hexIn(DARK, "surface-strong");
+    const over = hexIn(OVER_A_DIALOG, "surface-strong");
+    const rise = lightness(over) - lightness(step);
+    expect({
+      over: drawn("dark", open),
+      alone: drawn("dark", ""),
+      light: drawn("light", open),
+      isAStep: rise >= 5 && rise <= 7,
+    }).toEqual({
+      over: channels(over),
+      alone: channels(step),
+      light: channels("#ffffff"),
+      isAStep: true,
+    });
+  });
+
+  test("whatever floats is drawn on its own step in the dark, with its rows one step up, and as it always was in the light, on the page and on the chrome", () => {
+    const html = (on: string): string =>
+      `<div ${on}><div id="floats" class="floating"><p id="row" class="bg-hover">Rename</p><p id="nested" class="bg-card">A card in it</p></div></div>`;
+    const drawn = (appearance: "light" | "dark", on: string) => {
+      const bed = groundBedOf(html(on), appearance);
+      return ["floats", "row", "nested"].map(
+        (id) =>
+          `#${bed
+            .ground(bed.root.querySelector(`#${id}`)!)
+            .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
+            .join("")}`,
+      );
+    };
+    const quiet = (appearance: "light" | "dark") => {
+      const bed = groundBedOf(
+        '<div id="floats" class="floating-quiet bg-paper shadow-card"></div>',
+        appearance,
+      );
+      return bed.ground(bed.root.querySelector("#floats")!);
+    };
+    const step = hexIn(DARK, "surface-strong");
+    expect([quiet("dark"), quiet("light")]).toEqual(
+      [step, hexIn("@theme", "paper")].map((hex) =>
+        [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)),
+      ),
+    );
+    const chrome = 'data-ground="chrome"';
+    expect({
+      dark: drawn("dark", ""),
+      darkChrome: drawn("dark", chrome),
+      light: drawn("light", ""),
+      lightChrome: drawn("light", chrome),
+    }).toEqual({
+      dark: [step, hexIn(FLOATING, "hover"), step],
+      darkChrome: [step, hexIn(FLOATING, "hover"), step],
+      light: ["#ffffff", hexIn("@theme", "hover"), "#ffffff"],
+      lightChrome: [
+        hexIn("@theme", "chrome-field"),
+        hexIn("@theme", "chrome-raised"),
+        hexIn("@theme", "chrome-field"),
+      ],
+    });
+  });
+
+  test("a look that floats and picks its own fill is found however its classes are written", () => {
+    expect(
+      [
+        '<div className="floating bg-card p-1" />',
+        '<div className={cx("floating p-1", "bg-card")} />',
+        "<div className={`floating ${wide} bg-surface`} />",
+        'const PANEL = "rounded-menu bg-card shadow-pop";',
+        "<div className={`rounded-menu bg-card shadow-pop ${wide}`} />",
+        '<div role="menu" className="fixed z-30 bg-card p-1" />',
+        '<div className="z-[var(--z-menu)] bg-surface p-1" />',
+        '<div className="fixed bottom-0 bg-surface shadow-card" />',
+        '<div className="absolute bg-surface shadow-card" />',
+        '<div className="pointer-events-auto bg-paper shadow-card" />',
+        '<div className="floating p-1" />',
+        '<div className={cx(POPUP, "w-max")} />',
+        '<div className="fixed bottom-0 floating-quiet bg-surface" />',
+        '<div className="rounded-card bg-card shadow-card" />',
+      ].map((source) => ownFillsIn(source).length > 0),
+    ).toEqual([...Array(10).fill(true), ...Array(4).fill(false)]);
+  });
+
+  test("nothing in the app floats on a fill of its own, but what you work in, what fills the screen and what draws its own ground", async () => {
+    const found = await Promise.all(
+      [...new Bun.Glob("**/*.tsx").scanSync(SOURCES)]
+        .filter((path) => !path.endsWith(".test.tsx"))
+        .map(async (path) =>
+          ownFillsIn(await Bun.file(`${SOURCES}${path}`).text()).map(
+            (why) => `${path}: ${why}`,
+          ),
+        ),
+    );
+    expect(found.flat().sort()).toEqual([
+      "descriptions/parts/plots/questions.tsx: placed over the page",
+      "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
+      "descriptions/parts/sidebar/sidebar.tsx: the pop shadow alone",
+      "descriptions/parts/tendy/tendy.tsx: the pop shadow alone",
+      "descriptions/parts/toast/toast.tsx: the pop shadow alone",
+      "overlay/overlay-app.tsx: the pop shadow alone",
+      "phone/pairing-screen.tsx: the pop shadow alone",
+      "terminal/panel.tsx: the pop shadow alone",
+    ]);
+  });
+
+  test("a keyboard chip on the dark chrome draws its own words' colour on a wash of them", () => {
     const dark = blockOf(':root[data-appearance="dark"]');
     const kbd = renderToStaticMarkup(createElement(Kbd, null, "K"));
     expect([
@@ -391,8 +596,7 @@ describe("the design system sheet", () => {
       ),
       dark.includes("--color-chrome-chip-ink: currentColor;"),
       kbd.includes("bg-chip text-chip-ink"),
-      kbd.includes("dark:opacity-85"),
-    ]).toEqual([true, true, true, true]);
+    ]).toEqual([true, true, true]);
   });
 
   test("a terminal's focus line stands out from the terminal in both appearances", () => {
@@ -471,25 +675,12 @@ describe("the design system sheet", () => {
     );
   });
 
-  test("a panel over the garden stands apart from the page the strong scrim dims, by its edge, in both appearances", () => {
-    APPEARANCES.forEach(([appearance, selector]) => {
-      const dimmed = dimmedBy(
-        scrimIn(selector, "scrim-strong"),
-        hexIn(selector, "paper"),
-      );
-      expect([
-        appearance,
-        contrastRatio(hexIn(selector, "overlay-edge"), dimmed) >= 3,
-      ]).toEqual([appearance, true]);
-    });
-  });
-
   test("the strong scrim dims the page more than the scrim does in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       expect([
         appearance,
-        scrimIn(selector, "scrim-strong").alpha >
-          scrimIn(selector, "scrim").alpha,
+        scrimAlphaIn(selector, "scrim-strong") >
+          scrimAlphaIn(selector, "scrim"),
       ]).toEqual([appearance, true]),
     );
   });
@@ -582,6 +773,16 @@ test("text stays legible across the page, cards, controls and drawer in both app
     }
     expect(ratio("accent-foreground", "accent")).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+test("before anything is drawn the page says it is made for both looks, and runs what remembers the last one ahead of its styles and its app", async () => {
+  const page = await Bun.file(new URL("../index.html", import.meta.url)).text();
+  const head = page.slice(0, page.indexOf("</head>"));
+  expect([
+    head.includes('<meta name="color-scheme" content="light dark" />'),
+    head.includes('<script src="/first-look.js"></script>'),
+    head.indexOf('name="color-scheme"') < head.indexOf("/first-look.js"),
+  ]).toEqual([true, true, true]);
 });
 
 test("the viewport reaches both phone bars while controls clear the cutout, using system safe areas or the Android insets once", async () => {

@@ -142,7 +142,7 @@ export function Talking({
       <p
         role="status"
         data-phone-talk-waits=""
-        className="pointer-events-none fixed inset-x-4 top-[max(var(--safe-area-inset-top),16px)] z-40 m-0 flex flex-col gap-1 rounded-card border border-line-strong bg-surface px-4 py-3 text-ui text-ink shadow-pop"
+        className="pointer-events-none fixed inset-x-4 top-[max(var(--safe-area-inset-top),16px)] z-40 m-0 flex flex-col gap-1 rounded-card border border-line-strong px-4 py-3 text-ui text-ink floating"
       >
         <span className="line-clamp-3 wrap-anywhere">{talk.words}</span>
         <span className="text-meta text-muted">

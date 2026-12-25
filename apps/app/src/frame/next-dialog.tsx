@@ -46,7 +46,7 @@ export function NextDialog({
         role="dialog"
         aria-modal="true"
         aria-label={TITLE}
-        className="flex w-[380px] max-w-[calc(100vw-32px)] flex-col gap-1 rounded-palette bg-surface p-4 text-ink shadow-pop"
+        className="flex w-[380px] max-w-[calc(100vw-32px)] flex-col gap-1 rounded-palette p-4 text-ink floating"
         onClick={(event) => event.stopPropagation()}
       >
         <p className="m-0 text-ui font-semibold">{firstWords(here)}</p>

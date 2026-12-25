@@ -54,7 +54,7 @@ export function BoardLayoutDialog({
         role="dialog"
         aria-modal="true"
         aria-label="Board layout"
-        className="covers-in flex w-[420px] max-w-[calc(100vw-32px)] flex-col gap-3 rounded-palette bg-surface p-4 text-ui shadow-pop"
+        className="covers-in flex w-[420px] max-w-[calc(100vw-32px)] flex-col gap-3 rounded-palette p-4 text-ui floating"
       >
         <h2 className="m-0 text-pane-title font-semibold">Board layout</h2>
         <div

@@ -152,7 +152,7 @@ export function BottomSheet({
         tabIndex={-1}
         data-phone-offer=""
         onKeyDown={keyed}
-        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-surface p-5 text-ink shadow-pop outline-none touch:bottom-sheet touch:gap-4 touch:border-x-0 touch:border-b-0 touch:pt-6 touch:[--sheet-padding:20px] tablet:max-w-md"
+        className="flex max-h-full w-full max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-line-strong p-5 text-ink floating outline-none touch:bottom-sheet touch:gap-4 touch:border-x-0 touch:border-b-0 touch:pt-6 touch:[--sheet-padding:20px] tablet:max-w-md"
       >
         <h2
           id={heading}
@@ -277,7 +277,7 @@ export function TendyBubble({
       title={`Open ${name}`}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
       className={cx(
-        "fixed top-1/2 right-[max(var(--safe-area-inset-right),16px)] z-40 flex size-14 touch-none items-center justify-center rounded-full border border-line bg-surface text-ink shadow-pop select-none",
+        "fixed top-1/2 right-[max(var(--safe-area-inset-right),16px)] z-40 flex size-14 touch-none items-center justify-center rounded-full border border-line text-ink floating select-none",
         carried
           ? ""
           : "motion-safe:transition-transform motion-safe:duration-(--duration-glide)",

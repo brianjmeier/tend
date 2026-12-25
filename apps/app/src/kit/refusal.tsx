@@ -51,7 +51,7 @@ function Toast({
       role="status"
       onClick={onPress}
       title="Close"
-      className="pointer-events-auto relative flex w-max max-w-[calc(100%-32px)] min-h-8 cursor-pointer items-center gap-[10px] overflow-hidden rounded-card bg-surface px-3 py-[6px] text-ui leading-5 text-ink shadow-pop"
+      className="pointer-events-auto relative flex w-max max-w-[calc(100%-32px)] min-h-8 cursor-pointer items-center gap-[10px] overflow-hidden rounded-card px-3 py-[6px] text-ui leading-5 text-ink floating"
     >
       <span
         className={`flex h-5 flex-none items-center ${TONE_LOOK[notice.tone]}`}

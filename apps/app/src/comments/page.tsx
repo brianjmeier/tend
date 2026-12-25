@@ -314,7 +314,7 @@ function Asking({ onWhole }: { readonly onWhole: () => void }) {
   return (
     <div
       data-asking=""
-      className="pointer-events-auto flex flex-col items-start gap-1 rounded-press border border-line bg-paper p-2 shadow-card"
+      className="pointer-events-auto flex flex-col items-start gap-1 rounded-press border border-line bg-paper p-2 floating-quiet shadow-card"
     >
       <p role="status" className="m-0 text-meta text-muted">
         {AIMING}

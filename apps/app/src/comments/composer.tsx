@@ -262,7 +262,7 @@ export function SendTrouble({ tendy }: { readonly tendy: TendyId }) {
   return (
     <div
       data-send-trouble=""
-      className="pointer-events-auto flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pr-1 pl-3 text-meta shadow-card"
+      className="pointer-events-auto flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pr-1 pl-3 text-meta floating-quiet shadow-card"
     >
       {blocked ? (
         <Waits
@@ -327,7 +327,7 @@ export function SendLine({ tendy }: { readonly tendy: TendyId }) {
   return (
     <div
       data-send-line=""
-      className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pl-3 pr-1 text-meta shadow-card"
+      className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pl-3 pr-1 text-meta floating-quiet shadow-card"
     >
       <span className="font-medium text-amber">
         {counted(waiting, "comment")} to send

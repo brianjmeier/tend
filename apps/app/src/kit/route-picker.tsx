@@ -1900,7 +1900,7 @@ function Picker({
       initialFocus={false}
       finalFocus={false}
       className={cx(
-        "flex flex-col bg-surface shadow-pop outline-none",
+        "flex flex-col floating outline-none",
         sheet
           ? "bottom-sheet h-[min(520px,100%)] overflow-hidden tablet:max-w-[640px]"
           : "pops-in h-[min(440px,var(--available-height))] w-[600px] max-w-[calc(100vw-16px)] overflow-hidden rounded-palette",

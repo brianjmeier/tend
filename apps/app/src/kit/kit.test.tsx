@@ -342,7 +342,7 @@ describe("the trouble banner", () => {
 });
 
 describe("keyboard chips", () => {
-  test("a keyboard chip meets 4.5:1 contrast across light theme surfaces and on the dark page", () => {
+  test("a keyboard chip meets 4.5:1 contrast across light theme surfaces and on the dark page, a card and whatever floats", () => {
     const view = render(<Kbd>Esc</Kbd>);
     const chip = view.getByText("Esc");
     const lightSurfaces = [
@@ -360,7 +360,11 @@ describe("keyboard chips", () => {
         contrastOfElement(chip, surface, "muted", "light").ratio >= 4.5,
       ]),
     ).toEqual(lightSurfaces.map((surface) => [surface, true]));
-    const darkOnPaper = contrastOfElement(chip, "paper", "muted", "dark");
-    expect(darkOnPaper.ratio).toBeCloseTo(6.46, 1);
+    expect(
+      ["paper", "card", "surface-strong"].filter(
+        (surface) =>
+          contrastOfElement(chip, surface, "muted", "dark").ratio < 4.5,
+      ),
+    ).toEqual([]);
   });
 });

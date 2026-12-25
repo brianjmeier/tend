@@ -603,7 +603,7 @@ function Chip({
         data-compass={pointer.edge}
         aria-label={words}
         className={cx(
-          "absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta shadow-card touch:min-h-11 touch:min-w-11 touch:justify-center touch:rounded-full",
+          "absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta floating-quiet shadow-card touch:min-h-11 touch:min-w-11 touch:justify-center touch:rounded-full",
           look,
           FOCUS_RING,
         )}
@@ -868,7 +868,7 @@ function TouchZoom({
     <div
       data-zoom=""
       className={cx(
-        "absolute bottom-[19px] left-4 z-[1] flex items-center border border-line bg-surface p-0.5 shadow-card",
+        "absolute bottom-[19px] left-4 z-[1] flex items-center border border-line bg-surface p-0.5 floating-quiet shadow-card",
         width < 300
           ? "max-w-[calc(100%-96px)] flex-wrap rounded-card"
           : "rounded-full",
@@ -926,7 +926,7 @@ const Zoom = memo(
     return (
       <div
         data-zoom=""
-        className="absolute bottom-3 left-canvas-in z-[1] flex max-w-[max(144px,calc(100%-106px))] items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 shadow-card"
+        className="absolute bottom-3 left-canvas-in z-[1] flex max-w-[max(144px,calc(100%-106px))] items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-1 floating-quiet shadow-card"
       >
         <TipGroup>
           {showSteps ? (

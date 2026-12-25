@@ -6,12 +6,15 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { appearanceHere, type Data } from "../../../../packages/view/src/index";
 import { noticeOf, outcomeOf } from "../outcome";
+import type { Place } from "../shell/tabs";
 
 export type { Appearance };
 
 export type Face = "light" | "dark";
 
 export const APPEARANCE_SETTING = SettingId.spelled("appearance");
+
+export const LAST_LOOK = "tend.look";
 
 export type AppearanceKept = {
   readonly read: () => Promise<Appearance | null>;
@@ -22,8 +25,32 @@ export type AppearanceEdge = AppearanceKept & {
   readonly machineDark: () => boolean;
   readonly onMachine: (changed: () => void) => void;
   readonly paint: (face: Face) => void;
+  readonly remember: (appearance: Appearance) => void;
+  readonly remembered: () => string | null;
   readonly turn: (change: () => void) => void;
 };
+
+/** Keeps the look on this device for the next start. Storage that is full or refused costs only that, never the start itself. */
+export const lookKeptIn = (
+  place: Place,
+  said: (error: unknown) => void,
+): Pick<AppearanceEdge, "remember" | "remembered"> => ({
+  remember: (appearance) => {
+    try {
+      place.write(appearance);
+    } catch (error) {
+      said(error);
+    }
+  },
+  remembered: () => {
+    try {
+      return place.read();
+    } catch (error) {
+      said(error);
+      return null;
+    }
+  },
+});
 
 export type Appearances = {
   readonly chosen: () => Appearance;
@@ -61,7 +88,9 @@ export const appearanceKept = (call: Call): AppearanceKept => ({
 export const keptAppearance = async (
   edge: AppearanceEdge,
 ): Promise<KeptAppearance> => {
-  let chosen = (await edge.read()) ?? "system";
+  const read = await edge.read();
+  if (read !== null) edge.remember(read);
+  let chosen = read ?? appearanceIn(edge.remembered()) ?? "system";
   const watchers = new Set<() => void>();
   let writing = 0;
   let landed: Promise<string | null> = Promise.resolve(null);
@@ -75,6 +104,7 @@ export const keptAppearance = async (
     });
   const become = (appearance: Appearance): void => {
     chosen = appearance;
+    edge.remember(appearance);
     repaint();
   };
   paint();
