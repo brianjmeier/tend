@@ -19,9 +19,11 @@ import {
   faultWords,
   isGone,
   isSignInFault,
+  refusingOf,
   type Client,
   type Fault,
   type Read,
+  type Resting,
 } from "../github/client";
 import {
   absentOr,
@@ -49,7 +51,7 @@ export type PrRef = {
 export type Refused = {
   readonly kind: "refused";
   readonly missingPull: boolean;
-  readonly refusing: "invalid" | "unreachable" | "gone" | "denied";
+  readonly refusing: "invalid" | "unreachable" | "gone" | "denied" | Resting;
   readonly why: string;
 };
 
@@ -79,7 +81,7 @@ const bytesOf = (value: string): number => encoder.encode(value).length;
 export const faultRefusal = (fault: Fault): Refused => ({
   kind: "refused",
   missingPull: false,
-  refusing: isSignInFault(fault) ? "invalid" : "unreachable",
+  refusing: refusingOf(fault),
   why: faultWords(fault),
 });
 
@@ -803,7 +805,7 @@ type Fetched =
   | { readonly kind: "lines"; readonly lines: readonly string[] }
   | {
       readonly kind: "unread";
-      readonly refusing: "gone" | "unreachable";
+      readonly refusing: Refused["refusing"];
       readonly why: string;
     }
   | Refused;
@@ -829,7 +831,7 @@ const fetchedLog = async (
   if (raw.kind === "fault")
     return {
       kind: "unread",
-      refusing: "unreachable",
+      refusing: refusingOf(raw.fault),
       why: faultWords(raw.fault),
     };
   const lines = linesOf(raw.value);

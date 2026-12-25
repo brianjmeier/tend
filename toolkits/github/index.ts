@@ -1,19 +1,7 @@
-import { defineToolkit, doneAll, refused, type Refusing } from "tend";
+import { defineToolkit, doneAll, refused } from "tend";
 
-import {
-  delayedRead,
-  faultWords,
-  isSignInFault,
-  restingOf,
-  type Fault,
-} from "./client";
+import { delayedRead, faultWords, refusingOf } from "./client";
 import { readPulls } from "./pulls";
-
-const refusingOf = (fault: Fault): Refusing => {
-  const until = restingOf(fault);
-  if (until !== null) return { kind: "resting", until };
-  return isSignInFault(fault) ? "invalid" : "unreachable";
-};
 
 export default defineToolkit({
   id: "github",

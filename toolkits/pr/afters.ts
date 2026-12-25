@@ -16,7 +16,7 @@ import {
   type TendyId,
 } from "tend";
 
-import { client, type Client } from "../github/client";
+import { client, lookRefusing, mayPass, type Client } from "../github/client";
 import { shape, type PrFacts } from "../github/facts";
 import { lookerOf } from "./tender";
 import { commentedSince, verdictSince } from "./blocks";
@@ -411,7 +411,7 @@ const keptOf = async (
       ...(await givenUp(tend, me, pull, kept)),
       ...(await answeredNoOf(tend, me, pull, kept)),
     ];
-  if (kept.kind === "refused" && kept.refusal.kind.kind === "unreachable")
+  if (kept.kind === "refused" && mayPass(kept))
     return [`${named(pull)}: ${kept.refusal.why}`];
   const why =
     kept.kind === "refused"
@@ -468,7 +468,10 @@ const keepAll = async (
     troubles.push(...(await lookAt(tend, me, github, seen, one)));
   return troubles.length === 0
     ? SETTLED
-    : { kind: "failed", refusal: refusal("unreachable", troubles.join("; ")) };
+    : {
+        kind: "failed",
+        refusal: refusal(lookRefusing(tend), troubles.join("; ")),
+      };
 };
 
 export const afters: ListenerDeclaration<readonly Looked[]> = {

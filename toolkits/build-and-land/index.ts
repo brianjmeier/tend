@@ -48,6 +48,7 @@ import {
 } from "tend";
 
 import { resultCodec, type Result } from "../build/index";
+import { mayPass } from "../github/client";
 import {
   viewFacts,
   mention,
@@ -997,7 +998,7 @@ const reviewing = async (
     discussion,
     agreed.words,
   );
-  if (assignment.kind === "refused" && !unreached(assignment))
+  if (assignment.kind === "refused" && !mayPass(assignment))
     return stuckOn(tend, key, { ...loop, pull }, hand.head, assignment);
   const reviewer = valueOf(assignment, "reviewer", text);
   if (reviewer.kind !== "value") return reviewer;
@@ -1371,9 +1372,6 @@ const judged = async (
   return answer.kind === "refused" ? answer : written(tend, key, after);
 };
 
-const unreached = (answer: Answer): boolean =>
-  answer.kind === "refused" && answer.refusal.kind.kind === "unreachable";
-
 const asking = async (
   tend: Tend,
   key: string,
@@ -1451,7 +1449,7 @@ const merging = async (
   } as Json);
   const said = githubSaidNo(merged);
   if (said !== null) return refusedMerge(tend, key, loop, pull, facts, said);
-  if (merged.kind === "refused") return unreached(merged) ? merged : LOOKED;
+  if (merged.kind === "refused") return mayPass(merged) ? merged : LOOKED;
   if (merged.kind !== "done") return merged;
   if (Object.hasOwn(merged.done, "queued"))
     return written(tend, key, { ...loop, pull: { ...pull, state: "queued" } });
@@ -2781,7 +2779,7 @@ const take = async (
   if (
     assigned.kind === "refused" &&
     enters &&
-    assigned.refusal.kind.kind !== "unreachable" &&
+    !mayPass(assigned) &&
     ((await loopAt(tend, key))?.stuck ?? null) === null
   )
     await tend.store.remove(key);

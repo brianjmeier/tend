@@ -1342,7 +1342,7 @@ describe("one owner, the pull request", () => {
     files("GAR-50");
     replied();
     commented();
-    g.breakOnce({ keep: "follow-ups" }, 11);
+    g.breakOnce({ keep: "follow-ups" }, 10);
     await look();
     const before = asks().length;
     await drained();
@@ -1951,7 +1951,7 @@ describe("one owner, the pull request", () => {
     );
     await look();
     await written(TWO_TICKETS.slice(0, 1));
-    g.breakOnce({ keep: "follow-ups" }, 3);
+    g.breakOnce({ keep: "follow-ups" }, 2);
     await look();
     const toLinear = (): number =>
       g.world.http.sent().filter((one) => one.url === LINEAR).length;

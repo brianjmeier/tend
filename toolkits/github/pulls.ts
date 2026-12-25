@@ -632,7 +632,7 @@ const keptIn = (world: World): Map<string, Kept> => {
   return made;
 };
 
-const LEFT_BY_EARLIER_BUILDS = ["facts:", "detail:"] as const;
+const LEFT_BY_EARLIER_BUILDS = ["facts:", "detail:", "budget"] as const;
 
 const keyPrefix = (query: Query): string => `${query.owner}/${query.repo}#`;
 

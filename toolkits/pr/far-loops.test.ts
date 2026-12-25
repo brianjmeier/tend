@@ -394,7 +394,7 @@ describe("the second read of the linked machines is owed until it is kept", () =
     onDevbox(g);
     const near = g.wear("fixer");
     doneOf(await near.call("pr.take", { owner: "o", repo: "r", number: 1 }));
-    g.breakOnce({ keep: "pr" }, 4);
+    g.breakOnce({ keep: "pr" }, 3);
     const kept = await blocked(g, near, 1, 2);
     const owed = await owedKeys(g);
     await g.advance(FAR_CHECK_MS);
@@ -684,7 +684,7 @@ describe("M1: waits older versions kept, read across machines", () => {
     const before = await Promise.all(
       [keyOf(A), keyOf(C), "train:t-old"].map((key) => peeked(near, key)),
     );
-    g.breakOnce({ keep: "pr" }, 2);
+    g.breakOnce({ keep: "pr" }, 1);
     const cut = await blocked(g, near, 1, 4);
     const left = await Promise.all(
       [keyOf(A), keyOf(C), "train:t-old"].map((key) => peeked(near, key)),

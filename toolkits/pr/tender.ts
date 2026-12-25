@@ -368,7 +368,9 @@ const pickUp = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
 
 export const refusingOf = (answer: Answer): Refused["refusing"] => {
   if (answer.kind !== "refused") return "unreachable";
-  const kind = answer.refusal.kind.kind;
+  const { kind: refusedAs } = answer.refusal;
+  if (refusedAs.kind === "resting") return refusedAs;
+  const kind = refusedAs.kind;
   return kind === "invalid" || kind === "denied" || kind === "gone"
     ? kind
     : "unreachable";

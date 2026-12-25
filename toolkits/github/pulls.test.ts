@@ -79,7 +79,7 @@ describe("a pass", () => {
     answer(http, detail(2, 1));
     await pulls(tend);
 
-    expect(await g.keys("github")).toEqual(["budget"]);
+    expect(await g.keys("github")).toEqual([]);
   });
 
   test("facts an earlier build kept in durable state are removed the first time a pass runs, for every repository", async () => {
@@ -140,7 +140,7 @@ describe("a pass", () => {
     answer(g.world.http, detail(1, 1));
 
     expect(heads(itemsOf(await pulls(tend)))).toEqual([head(1, 1)]);
-    expect(await g.keys("github")).toEqual(["budget"]);
+    expect(await g.keys("github")).toEqual([]);
   });
 
   test("facts kept in one daemon's memory are not seen by another's", async () => {

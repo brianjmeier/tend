@@ -1,6 +1,7 @@
 import {
   actsFor,
   callerOf,
+  refusal,
   tellOnce,
   text,
   valueOf,
@@ -11,6 +12,7 @@ import {
   type TendyId,
 } from "tend";
 
+import { lookRefusing } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
   tenderOf,
@@ -362,8 +364,12 @@ const adoptAll = async (tend: Tend, seen: Orphans): Promise<Outcome> => {
     const fault = await adopt(tend, me, orphan);
     if (fault !== null) faults.push(fault);
   }
-  if (faults.length > 0) throw new Error(faults.join("; "));
-  return SETTLED;
+  return faults.length === 0
+    ? SETTLED
+    : {
+        kind: "failed",
+        refusal: refusal(lookRefusing(tend), faults.join("; ")),
+      };
 };
 
 export const orphans: ListenerDeclaration<Orphans> = {

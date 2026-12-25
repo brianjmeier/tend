@@ -7,6 +7,7 @@ import {
   type TendyId,
 } from "tend";
 
+import { lookRefusing } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import { askAgain } from "./asking";
 import { landOutvoted } from "./outvoted-landing";
@@ -137,7 +138,10 @@ const yesAsked = async (
     ? null
     : {
         kind: "failed",
-        refusal: refusal("unreachable", `${named(tended)}: ${judging.unread}`),
+        refusal: refusal(
+          lookRefusing(tend),
+          `${named(tended)}: ${judging.unread}`,
+        ),
       };
 };
 

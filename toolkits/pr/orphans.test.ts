@@ -308,9 +308,11 @@ describe("the look for an open pull request nobody tends", () => {
     expect([outcomes, startedOnFault, fixers(g).length]).toEqual([
       [
         {
-          kind: "crashed",
-          words:
-            "https://github.com/o/r/pull/1 could not be read: GitHub answered HTTP 502",
+          kind: "failed",
+          refusal: {
+            kind: { kind: "unreachable" },
+            why: "https://github.com/o/r/pull/1 could not be read: GitHub answered HTTP 502",
+          },
         },
       ],
       0,
@@ -437,7 +439,7 @@ describe("a Fixer started for a pull request that ends before its tending is kep
       kind: "tendy",
       tendy: g.home,
     });
-    g.breakOnce({ keep: "pr" }, 1);
+    g.breakOnce({ keep: "pr" }, 0);
     await look(g, [owing()]);
     const first = fixers(g)[0]?.tendy ?? null;
     const unkept = first === null ? null : await tendedBy(g, first);

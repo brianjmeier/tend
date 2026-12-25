@@ -471,6 +471,35 @@ describe("pr.view", () => {
       answer(g.world.http, broken),
     ));
 
+  test("a rest is refused as one, with when it ends and which allowance ran out, and holds every toolkit's reads until then", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const until = "2026-01-05T09:51:43.000Z";
+    const rested = `GitHub's GraphQL allowance ran out, resting until ${until}`;
+    answer(
+      g.world.http,
+      status(
+        200,
+        [
+          ["X-RateLimit-Remaining", "0"],
+          ["X-RateLimit-Reset", String(Date.parse(until) / 1_000)],
+          ["X-RateLimit-Resource", "graphql"],
+        ],
+        JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      ),
+    );
+
+    const viewed = await tend.call("pr.view", { ...ONE, reading: "whole" });
+    const listed = await tend.call("github.pulls", { owner: "o", repo: "r" });
+
+    const resting: Answer = {
+      kind: "refused",
+      refusal: { kind: { kind: "resting", until }, why: rested },
+    };
+    expect([viewed, listed]).toEqual([resting, resting]);
+    expect(g.world.http.sent().length).toBe(1);
+  });
+
   test("a missing token is refused invalid", () =>
     noToken("pr.view", { ...ONE, reading: "whole" }));
 
