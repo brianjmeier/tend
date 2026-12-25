@@ -1,3 +1,6 @@
+/** How often pr looks at what a pull request waits for, and lifts what has ended. */
+export const AFTERS_LOOK_MS = 5 * 60_000;
+
 const UNTIL = /^until (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)$/;
 
 /** The time in `until <time in UTC>`, or null where the words say none. */

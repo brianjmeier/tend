@@ -2010,7 +2010,8 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   const press = thePerson(tend)
     ? await pressOff(tend, ref, found.facts, null)
     : null;
-  if (press?.kind === "refused") return press;
+  // What GitHub ends it logs, and that ends the press too, kept or not.
+  if (press?.kind === "refused" && found.facts.draft) return press;
   const stuck = await outOfQueue(tend, github, ref, found.facts);
   if (stuck !== null) return stuck;
   const sent = found.facts.draft
@@ -2071,7 +2072,8 @@ export const autoMerge = async (
   const press = on
     ? await pressOn(tend, ref, facts)
     : await pressOff(tend, ref, facts, null);
-  if (press.kind === "refused") return press;
+  const ends = !on && (facts.autoMerge || facts.queuePosition !== null);
+  if (press.kind === "refused" && !ends) return press;
   const stuck = on ? null : await outOfQueue(tend, github, ref, facts);
   if (stuck !== null) return stuck;
   const write: Write = on ? "autoMergeOn" : "autoMergeOff";
@@ -2080,7 +2082,8 @@ export const autoMerge = async (
       ? null
       : await sendWrite(tend, github, facts, write, PRESS_METHOD);
   if (sent !== null && sent.kind === "fault") {
-    if (on) await pressOff(tend, ref, facts, press.before);
+    if (on && press.kind === "kept")
+      await pressOff(tend, ref, facts, press.before);
     return wroteRefusal(sent.fault, ref, WRITE_WORDS[write]);
   }
   const changed = on
