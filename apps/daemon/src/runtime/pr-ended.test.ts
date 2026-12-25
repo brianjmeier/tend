@@ -15,8 +15,8 @@ import {
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
 import messages from "../../../../toolkits/messages/index";
-import { AFTERS_LOOK_MS } from "../../../../toolkits/pr/afters";
 import pr from "../../../../toolkits/pr/index";
+import { AFTERS_LOOK_MS } from "../../../../toolkits/pr/until";
 import { readingDaemon, steeringDaemon } from "./test-support/bench";
 
 const inAFolder = { kind: "folder" } as const;
