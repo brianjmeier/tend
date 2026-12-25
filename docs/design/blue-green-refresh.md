@@ -104,13 +104,22 @@ until it is measured.
    - **Window:** the hidden new window shows on its first data, and the old
      window closes.
    - **Phone:** the new daemon dials the relay, and `ROUTE_REPLACED_CODE`
-     already makes the old one stop redialling. The relay must keep the
-     phone's own socket open across the swap, so the phone only subscribes
-     again. **This needs checking in `apps/relay`.**
-   - **Linked machines:** the new daemon dials them over ssh during the warm
-     step. A helper that accepts a second link while the first still runs
-     makes the swap cost only a message. **This needs checking in
-     `apps/helper`.**
+     already makes the old one stop redialling. But today a newer claim
+     drops the old endpoint and closes every phone pipe with code 4502
+     (`register` → `dropEndpoint` in the relay's `core.ts`). So the phone
+     must redial and subscribe again, and its own redial ladder and
+     `RECONNECT_GRACE_MS` decide its gap. To bring that gap under 1 s, the
+     relay must hand the phone's open pipes to the newer endpoint instead of
+     closing them. That is a relay change, and it ships to the relay before
+     the Mac relies on it.
+   - **Linked machines:** a linked machine is not a client of the Mac's
+     daemon. It runs its own daemon, with its own state lock (`placer.ts:945`,
+     `linking.ts`, `take-over.ts`). When the Mac places the new build there,
+     that daemon stops, climbs its own database and starts, which is a second
+     gap of its own. It needs the same budget, the same warm standby and the
+     same socket swap on that machine. The 700 ms gate measured on the Mac
+     does not cover it. Until it has its own gate, a linked machine keeps
+     today's path, and its gap is reported on its own.
 5. **Stop the old daemon.** It exits, and its label is booted out. Only now
    does the bundle move into place (`/Applications`, or the Linux folder
    swap). The plist for the new colour then points at the final path.
@@ -133,9 +142,15 @@ option 0 and says why.
 is unchanged:
 
 - If the new daemon fails before it takes the lock, nothing changed.
-- If it fails after taking the lock, the climb was rolled back in its
-  transaction. It lets go of the lock, the old daemon takes it back and lifts
-  the fence, and the old window never left the screen.
+- If the climb itself fails, its transaction rolled back. The new daemon lets
+  go of the lock, the old daemon takes it back and lifts the fence, and the
+  old window never left the screen.
+- If the new daemon fails after the climb has committed, but before the
+  socket rename, the database is already newer than the old daemon accepts.
+  The old daemon refuses it. So this path must first restore the copy taken
+  before the climb (`state/before-<build>`), then let the old daemon take
+  the lock back. The new daemon does not let go of the lock until the copy is
+  back in place.
 - If it fails after step 5, the kept build is the way back, as today.
 
 **Disk and memory.** For a few seconds there are two daemons (about 80–500
@@ -196,7 +211,13 @@ It runs headless and opens no window.
 - **What it reports** for each client: the gap from the last answer to the
   first data. It gives p50, p90, p99 and the worst case over 200 runs, for
   today's path, option 0 and option A.
-- **Gate:** the worst case must be ≤ 1000 ms for every client.
+- **Two times, kept apart:**
+  - the gap with no working daemon, which the 1 s target is about;
+  - the time a fenced daemon refuses new messages while it still serves
+    reads. It begins when the update hold fences, and it can be much longer
+    than the gap, because the hold waits for idle Tendies.
+- **Gate:** the gap's worst case must be ≤ 1000 ms for every client. The
+  fenced time is reported, not gated.
 - **Window start-up:** this cannot be measured headless on the Mac, so it is
   measured in the macOS desktop probe in CI (`desktop-upgrade.ts`). That
   probe adds timings to its "Window connected" line.
@@ -211,11 +232,14 @@ gap. The code bounds today's worst case at several seconds: up to 5 s of
 drain, plus the copy and the climb, plus a cold window, plus up to 3 s of
 redial. That fits what the person sees.
 
-## Decisions for the person
+## Decided
 
-1. Build option 0 first, then A? Or A only?
-2. Alternating launchd labels, or one small supervisor process that runs both
-   daemons? A supervisor is simpler to reason about, but it has to update
-   itself.
-3. If a Refresh's measured climb would break 1 s, is falling back to today's
-   path with the loading screen acceptable?
+- Tighten today's restart first, then build the switch.
+- When a Refresh's measured climb would break 1 s, it falls back to today's
+  path with the loading screen, and says why.
+
+## Decision for the person
+
+- Alternating launchd labels, or one small supervisor process that runs both
+  daemons? A supervisor is simpler to reason about, but it has to update
+  itself.
