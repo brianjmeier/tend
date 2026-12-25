@@ -3099,7 +3099,7 @@ describe("the garden shell on the daemon's data", () => {
     test("says it is connecting until the data arrives", () => {
       mounted({ stream: [] });
       expect(body().getByRole("status").textContent).toBe(
-        "Connecting to Tend.",
+        "Waiting for Tend on this machine to answer.",
       );
     });
 

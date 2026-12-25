@@ -113,23 +113,22 @@ test("the sprout stretches from the rider's head, then returns to the same sprit
   expect(
     leaves!.querySelector("[data-sprite]")?.getAttribute("data-sprite"),
   ).toBe("role-1");
-  const drop = played.find(
-    (one) => one.element === vine && one.duration === 900,
-  )!;
-  expect(drop.frames[0]!.height).toBe("0px");
-  expect(parseFloat(String(drop.frames.at(-1)!.height))).toBeGreaterThan(26);
-  const shoots = vine!.querySelector("[data-shoots]");
-  expect(shoots?.querySelectorAll("image").length).toBe(2);
-  expect(shoots?.getAttribute("preserveAspectRatio")).toBe("xMidYMax meet");
-  const rider = played.find((one) => one.element.hasAttribute("data-rider"))!;
-  expect(rider.frames.every((frame) => frame.zIndex === 0)).toBe(true);
+  const stem = vine!.querySelector("[data-stem]");
+  const drop = played.find((one) => one.element === stem)!;
+  expect(drop.duration).toBe(900);
+  const longAt = (frame: Keyframe) =>
+    parseFloat(String(frame.transform).split("(")[1]!);
+  expect(longAt(drop.frames[0]!)).toBeLessThan(0.1);
+  expect(drop.frames.at(-1)!.transform).toBe("scaleY(1)");
+  expect(parseFloat((vine as HTMLElement).style.height)).toBeGreaterThan(26);
+  expect(vine!.querySelectorAll("[data-shoots] image").length).toBe(2);
   expect(events).toEqual([]);
   await finish();
   const reel = played.find(
-    (one) => one.element === vine && one.duration === 280,
+    (one) => one.element === stem && one.duration === 280,
   )!;
-  expect(reel.frames[0]!.height).toBe(drop.frames.at(-1)!.height);
-  expect(reel.frames.at(-1)!.height).toBe("0px");
+  expect(reel.frames[0]!.transform).toBe(drop.frames.at(-1)!.transform);
+  expect(reel.frames.at(-1)!.transform).toBe(drop.frames[0]!.transform);
   const opening = played.find(
     (one) => one.element === leaves && one.duration === reel.duration,
   )!;

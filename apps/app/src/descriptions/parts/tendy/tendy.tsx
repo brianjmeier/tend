@@ -72,6 +72,7 @@ import {
 } from "./sizes";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { ArrivingTendy } from "../../arriving";
+import { StandsHere } from "../../../start/opening-view";
 import { TendyArrival } from "./rappelling";
 
 type Dragging = {
@@ -594,11 +595,10 @@ export const Corner = memo(function Corner({
               )}
               onClick={toggle}
             >
-              <span
-                className={cx(
-                  "flex",
-                  hanging && arriving.kind === "rappel" && "invisible",
-                )}
+              <StandsHere
+                palette={who.palette}
+                here={!fullPhone && pane.width > 0}
+                hidden={hanging && arriving.kind === "rappel"}
               >
                 <Sprite
                   palette={who.palette}
@@ -606,7 +606,7 @@ export const Corner = memo(function Corner({
                   pose={faceIn(live.data, planted).pose}
                   ahead={null}
                 />
-              </span>
+              </StandsHere>
               {arriving !== null && kept.open && !fullPhone ? (
                 <TendyArrival
                   palette={who.palette}
@@ -620,7 +620,7 @@ export const Corner = memo(function Corner({
                 <span
                   data-waits-dot=""
                   aria-hidden="true"
-                  className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface"
+                  className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface transition-opacity duration-(--duration-fade) peer-data-held:opacity-0"
                 />
               ) : null}
             </button>

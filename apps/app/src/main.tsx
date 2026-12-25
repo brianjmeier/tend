@@ -94,7 +94,18 @@ import {
 import {
   browserScroll as scroll,
   browserVisibility as visibility,
+  imageDecoded,
+  oncePainted,
 } from "./browser-window";
+import {
+  claimWhileOpen,
+  entrancesAt,
+  type Claims,
+} from "./descriptions/arriving";
+import { SHEETS } from "./face/sprite";
+import { PEEK } from "./spawn/spawn";
+import { openingOn } from "./start/opening";
+import { OpeningOver } from "./start/opening-view";
 import { screensOf, type Screens } from "./screen/screen";
 import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen";
 import { movedByIn } from "./screen/moved-by";
@@ -404,6 +415,35 @@ const startPorts: StartPorts = {
   draw: drawn,
 };
 
+const NEVER_FIRST: Claims = async () => false;
+
+const OPENED_KEY = "tend.opened";
+
+const STOOD_KEY = "tend.tendy.stood";
+
+const openedOver = (claims: Claims): StartPorts => {
+  const opening = openingOn({
+    clock,
+    still: () => reducedMotion.matches,
+    entrances: entrancesAt(
+      {
+        read: () => window.sessionStorage.getItem(OPENED_KEY),
+        write: (text) => window.sessionStorage.setItem(OPENED_KEY, text),
+      },
+      claims,
+    ),
+    stood: keptAt(STOOD_KEY),
+    drawn: async (palette) => {
+      await Promise.all([SHEETS[palette].sheet, PEEK].map(imageDecoded));
+    },
+    painted: oncePainted,
+  });
+  return {
+    ...startPorts,
+    draw: (page) => drawn(<OpeningOver opening={opening}>{page}</OpeningOver>),
+  };
+};
+
 const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) =>
     console.error(why),
@@ -413,7 +453,7 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const main = shell !== null && primary;
   const updates = commands === null || !main ? null : updatesPortOf(commands);
   startDrawn(
-    startPorts,
+    openedOver(primary ? claimWhileOpen : NEVER_FIRST),
     async (signal) => {
       const appearance = await keptAppearance({
         ...appearanceKept(bindings.client.call),
@@ -517,7 +557,7 @@ const startPhone = (links: Links): void => {
   const opening = openingFor(browserWindows);
   const screens = screensUnder(UNLIT);
   startDrawn(
-    startPorts,
+    openedOver(claimWhileOpen),
     async (signal) => {
       const [
         appearance,

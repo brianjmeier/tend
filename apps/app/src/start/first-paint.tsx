@@ -9,6 +9,7 @@ import {
   TroublesIn,
 } from "../descriptions/could-not-draw";
 import { Icon } from "../kit/icons";
+import { WindowShows, WindowWaits } from "./opening-view";
 import { Loader } from "../kit/loader";
 import { Press } from "../kit/primitives";
 import { TimersContext, type Timers } from "../kit/timers";
@@ -19,6 +20,8 @@ export type StartPorts = {
   readonly said: (line: string, error: Error) => void;
   readonly draw: (page: ReactElement) => void;
 };
+
+const REACHING_WORDS = "Reaching Tend on this machine";
 
 export const START_LIMIT_MS = 15_000;
 
@@ -126,10 +129,12 @@ function Starting<R>({
   if (reached.kind === "reaching")
     return (
       <div data-first-paint="reaching" className={ROOT_FRAME}>
-        <p className="flex items-center gap-2 text-body text-muted">
-          <Loader />
-          Reaching Tend on this machine
-        </p>
+        <WindowWaits words={REACHING_WORDS}>
+          <p className="flex items-center gap-2 text-body text-muted">
+            <Loader />
+            {REACHING_WORDS}
+          </p>
+        </WindowWaits>
       </div>
     );
   const again = (): void => {
@@ -137,7 +142,8 @@ function Starting<R>({
     setAttempt(begun(attempts));
   };
   return (
-    <div data-first-paint="failed" className={ROOT_FRAME}>
+    <div data-first-paint="failed" className={`fades-in ${ROOT_FRAME}`}>
+      <WindowShows kind="stopped" />
       <div className="flex max-w-[60ch] flex-col items-start gap-3">
         <p
           role="alert"
