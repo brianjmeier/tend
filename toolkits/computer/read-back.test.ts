@@ -336,9 +336,12 @@ describe("after the driver stopped in the middle of a text", () => {
 
   test.each([
     // A page can tell of a letter only once the next text has begun.
-    ["bdfhjkmp", 0, "aab", "aabdb", 1, "dfhjkmp"],
+    ["bdfhjkmp", 0, "kkz", "kkzdb", 1, "dfhjkmp"],
     // The page keeps its cursor in front of what was there.
     ["bdfhjkmp", 3, "aab", "bdfhaab", 4, "jkmp"],
+    // In the middle of the same letters it can have gone in at more than one place.
+    ["bdfhjkmp", 1, "bbdbdbb", "bbdbdbdbb", 2, "fhjkmp"],
+    ["bdfhjkmp", 1, "dbdbdb", "dbdbxbddb", 2, "fhjkmp"],
   ] as const)(
     "what was sent of %s is counted by what is new in the field, wherever that stands",
     async (typed, counted, before, held, came, rest) => {
@@ -349,6 +352,13 @@ describe("after the driver stopped in the middle of a text", () => {
       expect(words).toContain(`Still missing is "${rest}"`);
     },
   );
+
+  test("letters that can be read in two ways prove no number", async () => {
+    // One from before and one that was sent, or both that were sent in front of the last.
+    const { words } = await types("bdfhjkmp", 2, 0, "aab", "aabdb");
+    expect(words).toContain("not known how many of the 8 characters");
+    expect(words).toContain('holds 5 characters now: "aabdb"');
+  });
 
   test("letters that are new in the field and are not the ones that were sent prove no number", async () => {
     const { words } = await types("bdfhjkmp", 2, 0, "aab", "aabzz");

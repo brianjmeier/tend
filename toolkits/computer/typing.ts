@@ -93,14 +93,18 @@ export type Stopped = { readonly before: string; readonly now: Reading };
 /** How many letters of a text were sent for certain, and how many at most. */
 export type Went = { readonly sure: number; readonly most: number };
 
-/** What was put into a text at one place, or null when it changed in another way. */
-const putInto = (before: string, now: string): string | null => {
+/** Everything that may have been put into a text at one place, and nothing when it changed in another way. Between the same letters it can have gone in at more than one. */
+const putInto = (before: string, now: string): readonly string[] => {
+  const many = now.length - before.length;
+  if (many < 0) return [];
   let same = 0;
   while (same < before.length && before[same] === now[same]) same += 1;
-  const after = before.slice(same);
-  return now.length >= before.length && now.endsWith(after)
-    ? now.slice(same, now.length - after.length)
-    : null;
+  const all = new Set<string>();
+  for (let at = same; at >= 0; at -= 1) {
+    if (at < same && before[at] !== now[at + many]) break;
+    if (now.endsWith(before.slice(at))) all.add(now.slice(at, at + many));
+  }
+  return [...all];
 };
 
 /** How many letters of a text its field took, from the first on, or null when what it holds does not prove a number. */
@@ -109,14 +113,18 @@ const tookOf = (
   { before, now }: Stopped,
   { sure, most }: Went,
 ): number | null => {
-  const fresh = putInto(before, now.text);
-  if (fresh === null) return null;
-  if (text.startsWith(fresh)) return lengthOf(fresh);
-  // A letter from before this text can show only now, and stands in front of it.
   const letters = [...text];
-  for (let many = most; many >= Math.max(sure, 1); many -= 1)
-    if (fresh.endsWith(letters.slice(0, many).join(""))) return many;
-  return null;
+  const countIn = (fresh: string): readonly number[] => {
+    if (text.startsWith(fresh)) return [lengthOf(fresh)];
+    // A letter from before this text can show only now, and stands in front of it.
+    for (let many = most; many >= Math.max(sure, 1); many -= 1)
+      if (fresh.endsWith(letters.slice(0, many).join(""))) return [many];
+    return [];
+  };
+  const [took = null, ...others] = new Set(
+    putInto(before, now.text).flatMap(countIn),
+  );
+  return others.length === 0 ? took : null;
 };
 
 /** How far a text came that stopped in the middle, by what its field holds. What was sent is never taken for what came. */
