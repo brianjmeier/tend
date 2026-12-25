@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  ITS_RESULT,
   CallId,
   RoleId,
   TendyId,
@@ -29,7 +30,7 @@ const SINCE = "2026-11-11T11:00:00Z";
 
 const OWED = {
   kind: "missed",
-  owes: "garden.leaveResult",
+  owes: ITS_RESULT,
   owedTo: "Juniper",
   failure: "it went idle again with no result after its reminder",
   at: "2026-12-14T09:00:00.000Z",
@@ -97,7 +98,7 @@ describe("a face", () => {
         state: "idle",
         dot: "stall",
         pose: "quiet",
-        word: "Stalled · owes garden.leaveResult to Juniper · it went idle again with no result after its reminder",
+        word: "Stalled · Juniper was told",
       },
     ],
     ["owing a result, with a call on the person", OWED, true, NEEDS],
@@ -312,7 +313,7 @@ describe("what asks for the person's attention", () => {
       faceIn(data, tendy).word,
     ]).toEqual([
       [false, asksCalling(data).length, 0, "stall", "stuck"],
-      "Stalled · owes garden.leaveResult · it went idle again with no result after its reminder",
+      "Stalled",
     ]);
   });
 

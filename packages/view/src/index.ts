@@ -4,6 +4,7 @@ import {
   callTally,
   isListed,
   NEEDS_YOU,
+  STALLED,
   workWords,
   roleNameOf,
   type WantsKind,
@@ -234,7 +235,10 @@ export const faceOf = (state: WorkState, calls: boolean): Face => {
         state: "idle",
         dot: "stall",
         pose: "quiet",
-        word: workWords(state),
+        word:
+          state.owedTo === null
+            ? STALLED
+            : `${STALLED} · ${state.owedTo} was told`,
       };
     case "waits":
       return state.forStep === A_FREE_TURN

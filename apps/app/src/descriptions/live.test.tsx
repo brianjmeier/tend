@@ -3,7 +3,7 @@ import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 
-import { TendyId } from "../../../../packages/protocol/src/index";
+import { ITS_RESULT, TendyId } from "../../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Act } from "./acts";
 import {
@@ -98,4 +98,42 @@ test("a reading part drawn where no live data reaches it is a fault in the code 
   expect(() => render(named("t-moss"))).toThrow(
     "Nothing live reaches this part here.",
   );
+});
+
+test("a stalled Tendy's line in the garden around it says in one short sentence what is not done, and leaves the reason to its card", () => {
+  const lineOwing = (owes: string) => {
+    const data = fixture();
+    const stalled = {
+      ...data,
+      asks: [],
+      waiting: [],
+      tendies: data.tendies.map((one) =>
+        one.id === "t-tidal-wren"
+          ? {
+              ...one,
+              state: {
+                kind: "missed" as const,
+                owes,
+                owedTo: null,
+                failure: "it stopped again after one reminder",
+                at: one.activeAt,
+              },
+            }
+          : one,
+      ),
+    };
+    return needsUnder(
+      { ...liveOf([]), data: stalled },
+      TendyId.spelled("t-tidal-wren"),
+    ).map((need) => need.line);
+  };
+  expect([
+    lineOwing(ITS_RESULT),
+    lineOwing("the fixes acme/shop#7 still needs"),
+  ]).toEqual([
+    ["Linden: Stopped without leaving its result."],
+    [
+      "Linden: Stopped before this was done: the fixes acme/shop#7 still needs.",
+    ],
+  ]);
 });

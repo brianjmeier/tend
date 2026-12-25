@@ -12,8 +12,15 @@ export type TitledPull = {
   readonly title: string;
 };
 
+const numbered = ({
+  owner,
+  repo,
+  number,
+}: Pick<TitledPull, "owner" | "repo" | "number">): string =>
+  `${owner}/${repo}#${number}`;
+
 const byNumber = (pull: TitledPull): string =>
-  titled(pull.title, `${pull.owner}/${pull.repo}#${pull.number}`);
+  titled(pull.title, numbered(pull));
 
 const byLink = (pull: TitledPull): string => titled(pull.title, pull.url);
 
@@ -60,15 +67,18 @@ export const PROOF_JUDGED =
 
 export const proofKey = (url: string): string => `proof:${url}`;
 
+// The words open with a name for the work, up to the colon: a stall says them to a person on their own.
 export const proofLetter = (
-  url: string,
+  pull: Pick<TitledPull, "owner" | "repo" | "number" | "url">,
   head: string,
   named: boolean,
   owes: readonly string[],
 ): string =>
-  named
-    ? `${url} at ${shortOf(head)} still owes its proof: ${owes.join("; ")}. Show it at that head and record it with pr.proved, or change what proves it with pr.agree. Its Reviewer reads the change once that is in.`
-    : `${url} has no agreed proof. Say with pr.agree how it is proven and whether it needs the person, then record what you show at ${shortOf(head)} with pr.proved. Its Reviewer reads the change once that is in.`;
+  `the proof ${numbered(pull)} still needs: ${
+    named
+      ? `${owes.join("; ")}. Show it for ${pull.url} at ${shortOf(head)} and record it with pr.proved, or change what proves it with pr.agree.`
+      : `${pull.url} has no agreed proof. Say with pr.agree how it is proven and whether it needs the person, then record what you show at ${shortOf(head)} with pr.proved.`
+  } Its Reviewer reads the change once that is in.`;
 
 export const roundsKey = (tendy: string): string => `rounds-used-up-${tendy}`;
 

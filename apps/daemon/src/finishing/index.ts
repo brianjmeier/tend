@@ -103,7 +103,7 @@ export const idleTwiceWords = (name: string): string =>
 export const unremindedWords = (name: string, why: string): string =>
   `${name} owes a result and could not be reminded of it: ${why}`;
 
-export const IDLE_AGAIN = "it went idle again after its reminder";
+export const IDLE_AGAIN = "it stopped again after one reminder";
 
 export const unkeptReminder = (unkept: readonly Unkept[]): string =>
   unkept.length === 0
