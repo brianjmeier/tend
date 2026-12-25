@@ -1158,7 +1158,7 @@ pub(crate) mod tests {
         *backend.refuse_dry_run.lock().unwrap() = Some(SDK_REFUSAL.into());
         let refused = settled_on(&owner, Asked::Person).await;
         assert_eq!(refused.phase, Phase::Ready);
-        assert_eq!(refused.message.as_deref(), Some(format!("Could not prepare alpha.86: {SDK_REFUSAL} Retry starts an agent to port your folder to the new SDK.").as_str()));
+        assert_eq!(refused.message.as_deref(), Some(format!("Could not prepare alpha.86: {SDK_REFUSAL} Retry checks again, and can start an agent to port your folder to the new SDK.").as_str()));
         for _ in 0..5 {
             assert_eq!(settled_on(&owner, Asked::Schedule).await.phase, Phase::Ready);
         }
@@ -1261,7 +1261,7 @@ pub(crate) mod tests {
         assert_eq!(refused.message.as_deref(), Some("Calendar no longer type-checks."));
         let after = settled_on(&owner, Asked::Schedule).await;
         let said = after.message.unwrap();
-        assert!(!said.contains("Kept") && said.ends_with("Retry starts an agent to port your folder to the new SDK."), "{said}");
+        assert!(!said.contains("Kept") && said.ends_with("Retry checks again, and can start an agent to port your folder to the new SDK."), "{said}");
         owner.shutdown().await.unwrap();
     }
 

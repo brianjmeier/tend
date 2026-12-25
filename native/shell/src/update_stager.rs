@@ -250,14 +250,11 @@ impl Stager {
             }
             StageFailure::Discarded(message)
         })?;
-        let staged = self.stage_verified(build, &tarball);
-        let kept = match &staged {
-            Ok(_) => std::fs::write(self.directory(build).join(PREPARED_MARK), b"")
-                .map_err(|error| format!("{} could not be marked prepared: {error}", self.directory(build).display()))
-                .and_then(|()| self.keep_only(build, false)),
-            Err(_) => self.keep_only(build, true),
-        };
-        if let Err(message) = kept {
+        let staged = self.stage_verified(build, &tarball).and_then(|bundle| {
+            let mark = self.directory(build).join(PREPARED_MARK);
+            std::fs::write(&mark, b"").map(|()| bundle).map_err(|error| StageFailure::Refused(format!("{} could not be written: {error}", mark.display())))
+        });
+        if let Err(message) = self.keep_only(build, staged.is_err()) {
             eprintln!("[tend] an earlier update stays on disk: {message}");
         }
         staged
@@ -1079,6 +1076,22 @@ mod tests {
         let mut left: Vec<_> = std::fs::read_dir(world.layout.data.join("installs/staged")).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
         assert_eq!(left, [STAGED_ID, "0.0.1-alpha.93+ffffffffffff"]);
+    }
+
+    #[test]
+    fn a_build_whose_prepared_mark_cannot_be_written_is_refused_and_leaves_the_ready_one() {
+        let world = World::new();
+        let stager = world.stager();
+        let ready = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        stager.stage(&build(STAGED_ID), &ready).unwrap();
+        let newer = "0.0.1-alpha.91+dddddddddddd";
+        *world.staged_id.lock().unwrap() = newer.into();
+        let download = stager.write_download(&build(newer), "0.0.1-alpha.91", &application_tarball()).unwrap();
+        std::fs::create_dir_all(world.staged(newer).join(PREPARED_MARK).join("in the way")).unwrap();
+        let refused = refused(stager.stage(&build(newer), &download));
+        assert!(refused.ends_with("could not be written: Is a directory (os error 21)"), "{refused}");
+        assert!(world.staged(STAGED_ID).join(APP).is_dir(), "the ready build stays");
+        assert!(world.staged(STAGED_ID).join(PREPARED_MARK).is_file());
     }
 
     #[test]
