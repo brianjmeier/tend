@@ -11,6 +11,8 @@ import {
   yoloAtHome,
 } from "../../../../tests/acceptance/steps";
 import { OnTheMac } from "../../test-support/reach";
+import { uploadsKeeper } from "../../test-support/uploads";
+import { outboxIn, useOutboxIn } from "../../test-support/outbox";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   act,
@@ -297,6 +299,7 @@ const drawTalk = (
   const Held = () => {
     const [data, setData] = useState(first);
     const [held, setHeld] = useState<Held>(NOTHING_HELD);
+    const outbox = useOutboxIn(reached.call, clock, sendsAt);
     const [mount, setMount] = useState(0);
     useEffect(() => {
       shown.current = setData;
@@ -333,7 +336,7 @@ const drawTalk = (
                 onHeld={(change) => setHeld(change)}
                 onSettings={(garden) => settings.push(garden)}
                 stashAt={NOWHERE}
-                sendsAt={sendsAt}
+                outbox={outbox}
                 readingAt={NOWHERE}
                 boxes={boxes}
                 onAct={async (each) => {
@@ -678,22 +681,7 @@ describe("a program's question in the conversation", () => {
   test("with a file in the box, ⏎ on an open question that takes words is refused in the old words: nothing is answered or said, and the words and the file stay", async () => {
     const { acts, notices } = talking(
       {
-        "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
-        "files.append": (input) =>
-          answered({
-            kind: "appended",
-            received: Buffer.from(input.data, "base64").length,
-          }),
-        "files.complete": () =>
-          answered({
-            kind: "kept",
-            file: {
-              id: "f-1",
-              name: "shot.png",
-              mimeType: "image/png",
-              sizeBytes: 3,
-            },
-          }),
+        ...uploadsKeeper().script,
         "tendies.say": () => answered({ kind: "done", done: { said: true } }),
       },
       REED,
@@ -774,7 +762,7 @@ describe("a program's question in the conversation", () => {
                   onHeld={() => {}}
                   onSettings={() => {}}
                   stashAt={NOWHERE}
-                  sendsAt={NOWHERE}
+                  outbox={outboxIn(client.call, clock)}
                   readingAt={NOWHERE}
                   boxes={NO_BOXES}
                   onAct={async (act) => {
@@ -931,7 +919,7 @@ describe("a program's question in the conversation", () => {
                 onHeld={() => {}}
                 onSettings={() => {}}
                 stashAt={NOWHERE}
-                sendsAt={NOWHERE}
+                outbox={outboxIn(client.call, manualClock(0))}
                 readingAt={NOWHERE}
                 boxes={NO_BOXES}
                 onAct={async () => {}}
@@ -1225,7 +1213,7 @@ describe("the conversation region", () => {
     ).not.toBeNull();
   });
 
-  test("a send nothing answers is tried again at 1, 2, 4, 8 and 15 s under the same id every time, with the clock and Trying again… under it", async () => {
+  test("a send nothing answers is tried again at 1, 2, 4, 8 and 15 s under the same id every time, with the clock and Waiting for the connection under it", async () => {
     const app = await connected();
     const offline = fakeClient({
       reachable: false,
@@ -1243,7 +1231,7 @@ describe("the conversation region", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     for (const wait of [1_000, 2_000, 4_000, 8_000]) {
       await waitFor(() => expect(clock.pending()).toEqual([wait]));
-      expect(body().getByText("Trying again…")).toBeDefined();
+      expect(body().getByText("Waiting for the connection")).toBeDefined();
       expect(
         body().getByRole("status", { name: "Sending" }).getAttribute("title"),
       ).toBe("Tend is not answering");
@@ -1252,12 +1240,14 @@ describe("the conversation region", () => {
 
     await waitFor(() => expect(clock.pending()).toEqual([15_000]));
     act(() => clock.advance(15_000));
-    await waitFor(() => expect(body().queryByText("Trying again…")).toBeNull());
+    await waitFor(() =>
+      expect(body().queryByText("Waiting for the connection")).toBeNull(),
+    );
     await waitFor(async () => expect(await app.people()).toEqual([JAM_ROW]));
     expect(body().queryByText("Not delivered")).toBeNull();
   });
 
-  test("a send Tend never answers is given up after 30 s, tried again on the same ladder under the same id, and ends as Not delivered saying Tend did not answer", async () => {
+  test("a send Tend never answers is given up after 30 s and tried again under the same id for as long as it takes, and is not offered back, since Tend may have it", async () => {
     const app = await connected();
     const disconnected = fakeClient({
       reachable: true,
@@ -1282,11 +1272,11 @@ describe("the conversation region", () => {
       NOT_POINTING,
     );
     fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" });
-    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
       await waitFor(() => expect(clock.pending()).toEqual([30_000]));
       act(() => clock.advance(30_000));
       await waitFor(() => expect(clock.pending()).toEqual([wait]));
-      expect(body().getByText("Trying again…")).toBeDefined();
+      expect(body().getByText("Waiting for the connection")).toBeDefined();
       expect(
         body().getByRole("status", { name: "Sending" }).getAttribute("title"),
       ).toBe("Tend did not answer.");
@@ -1294,18 +1284,14 @@ describe("the conversation region", () => {
     }
     await waitFor(() => expect(clock.pending()).toEqual([30_000]));
     act(() => clock.advance(30_000));
-    const failed_ = (await body().findByText("Not delivered")).closest(
-      "[data-not-delivered]",
-    )!;
-    expect(failed_.textContent).toBe(
-      "Not deliveredTend did not answer.RetryDelete",
-    );
+    await body().findByText("Waiting for the connection");
+    expect(body().queryByText("Not delivered")).toBeNull();
     expect(body().getAllByText("put jam on the shelf")).toHaveLength(1);
     expect(await app.people()).toEqual([JAM_ROW]);
-    expect(clock.pending()).toEqual([]);
+    expect(body().queryByRole("button", { name: "Take back" })).toBeNull();
   });
 
-  test("a link that drops while a line is on its way and comes back delivers the line once", async () => {
+  test("a line whose answer was lost but whose row arrived is delivered, and is not sent again", async () => {
     const app = await connected();
     const { clock } = await app.open((call) => (name, input) => {
       if (name !== "tendies.say" || clock.now() > 0) return call(name, input);
@@ -1316,9 +1302,6 @@ describe("the conversation region", () => {
 
     await waitFor(() => expect(clock.pending()).toEqual([30_000]));
     act(() => clock.advance(30_000));
-    await waitFor(() => expect(clock.pending()).toEqual([1_000]));
-
-    act(() => clock.advance(1_000));
     await waitFor(() =>
       expect(body().queryByRole("status", { name: "Sending" })).toBeNull(),
     );
@@ -1330,6 +1313,7 @@ describe("the conversation region", () => {
       body().getByText("put jam on the shelf").closest("[data-entry-key]"),
     ).not.toBeNull();
     expect(body().queryByText("Not delivered")).toBeNull();
+    expect(clock.pending()).toEqual([]);
   });
 
   const keptIn = (kept: Map<string, string>): Place => ({
@@ -1550,7 +1534,7 @@ describe("the conversation region", () => {
     const jam = within(first.view.container)
       .getByText("Not delivered")
       .closest("[data-not-delivered]") as HTMLElement;
-    fireEvent.click(within(jam).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(jam).getByRole("button", { name: "Take back" }));
     await waitFor(() =>
       expect(
         within(first.view.container).queryByText("Not delivered"),
@@ -1575,23 +1559,7 @@ describe("the conversation region", () => {
     expect(body().queryByText("put jam on the shelf")).toBeNull();
   });
 
-  test("after the last wait the send stands as Not delivered with why; a refusal that is not passing is not tried again", async () => {
-    const { client, clock } = talking({}, REED, fixture(), []);
-    const field = await typed("put jam on the shelf");
-    act(() => client.reaches(false));
-    fireEvent.keyDown(field, { key: "Enter" });
-    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
-      await waitFor(() => expect(clock.pending()).toEqual([wait]));
-      act(() => clock.advance(wait));
-    }
-    const failed_ = (await body().findByText("Not delivered")).closest(
-      "[data-not-delivered]",
-    )!;
-    expect(failed_.textContent).toBe(
-      "Not deliveredTend is not answeringRetryDelete",
-    );
-    expect(clock.pending()).toEqual([]);
-    cleanup();
+  test("a refusal that is not passing stands as Not delivered with why, and is not tried again", async () => {
     const refused = talking(
       {
         "tendies.say": () => failed(400, "invalid", "words must not be empty"),
@@ -1605,11 +1573,11 @@ describe("the conversation region", () => {
       (await body().findByText("Not delivered")).closest(
         "[data-not-delivered]",
       )!.textContent,
-    ).toBe("Not deliveredwords must not be emptyRetryDelete");
+    ).toBe("Not deliveredwords must not be emptyRetryTake back");
     expect(refused.clock.pending()).toEqual([]);
   });
 
-  test("Not delivered stands on the message's own row with why; Retry says it again under the same id and Delete drops it, and it is kept when the conversation is mounted anew", async () => {
+  test("Not delivered stands on the message's own row with why; Retry says it again under the same id and Take back returns its words to the box, and it is kept when the conversation is mounted anew", async () => {
     const app = await connected();
     const kept = new Map<string, string>();
     const { remount } = await app.open(
@@ -1623,7 +1591,7 @@ describe("the conversation region", () => {
       (await body().findByText("Not delivered")).closest(
         "[data-not-delivered]",
       )!.textContent,
-    ).toBe("Not deliveredThistle has endedRetryDelete");
+    ).toBe("Not deliveredThistle has endedRetryTake back");
     expect(field.value).toBe("");
     expect(body().queryByRole("alert")).toBeNull();
     remount();
@@ -1654,8 +1622,9 @@ describe("the conversation region", () => {
     );
     fireEvent.keyDown(await typed("goodbye"), { key: "Enter" });
     await body().findByText("Not delivered");
-    fireEvent.click(body().getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(body().queryByText("goodbye")).toBeNull());
+    fireEvent.click(body().getByRole("button", { name: "Take back" }));
+    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull());
+    expect((await box()).value).toBe("goodbye");
     expect(body().getByText("hello")).toBeDefined();
   });
 
@@ -2350,7 +2319,7 @@ describe("the conversation region", () => {
       (await body().findByText("Not delivered")).closest(
         "[data-not-delivered]",
       )!.textContent,
-    ).toBe("Not deliveredThistle has ended on devboxRetryDelete");
+    ).toBe("Not deliveredThistle has ended on devboxRetryTake back");
     expect(document.querySelector("[data-waiting-says]")).toBeNull();
   });
 
@@ -3798,7 +3767,7 @@ describe("the conversation region", () => {
                 onHeld={() => {}}
                 onSettings={() => {}}
                 stashAt={NOWHERE}
-                sendsAt={NOWHERE}
+                outbox={outboxIn(client.call, manualClock(0))}
                 readingAt={NOWHERE}
                 boxes={NO_BOXES}
                 onAct={() => {}}
@@ -4528,22 +4497,7 @@ describe("going back to an earlier message", () => {
       {
         "tendies.goBack": () => REFUSED,
         "tendies.say": () => SAID,
-        "files.begin": () => answered({ kind: "begun", upload: "u-1" }),
-        "files.append": (input) =>
-          answered({
-            kind: "appended",
-            received: Buffer.from(input.data, "base64").length,
-          }),
-        "files.complete": () =>
-          answered({
-            kind: "kept",
-            file: {
-              id: "f-1",
-              name: "shot.png",
-              mimeType: "image/png",
-              sizeBytes: 3,
-            },
-          }),
+        ...uploadsKeeper().script,
       },
       REED,
       fixture(),

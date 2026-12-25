@@ -4,7 +4,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 
-import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index";
+import {
+  FileId,
+  SENT_AS_FILE,
+  UploadId,
+} from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
 import { TimersContext } from "../kit/timers";
 import { ScrollContext } from "../transcript/scroll";
@@ -933,6 +937,7 @@ describe("the route line's states", () => {
 });
 
 const kept = (id: string, name: string, sizeBytes: number): Slot => ({
+  picked: null,
   kind: "attached",
   key: id,
   file: { id: FileId.spelled(id), name, mimeType: "text/plain", sizeBytes },
@@ -954,12 +959,15 @@ describe("files in the box", () => {
   test("each attached file is a chip with its name and size and a press that removes it, and one chip says attaching… while any upload runs", () => {
     const attaching: Slot = {
       kind: "attaching",
-      key: "k-3",
+      key: UploadId.spelled("k-3"),
+      sent: 0,
+      stalled: null,
       picked: {
         name: "c.png",
         mimeType: "image/png",
         sizeBytes: 9,
-        bytes: async () => new Uint8Array(9),
+        piece: async () => "",
+        blob: null,
       },
     };
     const { view, removed } = composing(false, NO_ROUTE, NOT_STOPPING, [

@@ -1,54 +1,45 @@
 import {
-  refusal,
-  type Call,
-  type Refused,
-} from "../../../../packages/client/src/index";
-import {
-  decodedOr,
+  decodeWith,
+  factsOf,
+  flag,
   goes as goesWord,
+  isRecord,
   keptFile,
   list,
+  nullable,
+  pointed as pointedCard,
   SayId,
   struct,
   text,
+  UploadId,
+  whole,
+  words,
+  type FileFacts,
   type Goes,
   type KeptFile,
   type Pointed,
   type QueuedSay,
   type Row,
-  type TendyId,
   type WaitingCall,
 } from "../../../../packages/protocol/src/index";
-import { sleep, type Timers } from "../../../../packages/world/src/index";
 import {
-  attachedFiles,
+  attaching,
   keptSlots,
   readyFiles,
-  slotsLanded,
-  slotsRetried,
+  slotName,
   withoutFailed,
+  type Holdup,
+  type Picked,
   type Slot,
-  type Uploaded,
 } from "../composer/attachments";
 import { readKept, writeKept } from "../composer/stash";
-import { sayBeside } from "../composer/talk";
 import type { Place } from "../shell/tabs";
-import { outcomeOf } from "../outcome";
-
-export const RETRY_LADDER_MS: readonly number[] = [
-  1_000, 2_000, 4_000, 8_000, 15_000,
-];
-
-export const PASSING = "unreachable";
-
-export const SAY_PATIENCE_MS = 30_000;
-
-export const NO_ANSWER = "Tend did not answer.";
 
 export type Travel =
-  | { readonly kind: "attaching" }
+  /** Waits here for its own files, or for what was sent before it. */
+  | { readonly kind: "held" }
   | { readonly kind: "sending" }
-  | { readonly kind: "retrying"; readonly tries: number; readonly why: string }
+  | { readonly kind: "retrying"; readonly holdup: Holdup }
   | { readonly kind: "failed"; readonly why: string }
   | { readonly kind: "accepted" }
   | {
@@ -58,218 +49,165 @@ export type Travel =
       readonly seen: boolean;
     };
 
+/** Said to a Tendy in its conversation, or shared with Home from another app. */
+export type Way = "talk" | "share";
+
 export type Send = {
   readonly id: SayId;
+  readonly way: Way;
   readonly words: string;
   readonly goes: Goes;
   readonly pointed: readonly Pointed[];
   readonly sight: number | null;
   readonly slots: readonly Slot[];
+  /** Whether the person let it go before what was sent earlier. */
+  readonly first: boolean;
+  /** Whether its machine may have it already. */
+  readonly handed: boolean;
   readonly travel: Travel;
 };
+
+export type Outgoing = Omit<Send, "first" | "handed" | "travel">;
 
 export type Sends = readonly Send[];
 
 export type Change = (sends: Sends) => Sends;
 
-const travelling =
-  (id: SayId, travel: Travel): Change =>
+export const changed =
+  (id: SayId, change: Partial<Send>): Change =>
   (sends) =>
-    sends.map((send) => (send.id === id ? { ...send, travel } : send));
+    sends.map((send) => (send.id === id ? { ...send, ...change } : send));
 
-export const sent =
-  (
-    id: SayId,
-    words: string,
-    goes: Goes,
-    pointed: readonly Pointed[],
-    sight: number | null,
-    slots: readonly Slot[],
-  ): Change =>
-  (sends) => [
-    ...sends.filter((send) => send.id !== id),
-    {
-      id,
-      words,
-      goes,
-      pointed,
-      sight,
-      slots,
-      travel:
-        readyFiles(slots) === null
-          ? { kind: "attaching" }
-          : { kind: "sending" },
-    },
-  ];
-
-const slotted =
-  (change: (slots: readonly Slot[]) => readonly Slot[]): Change =>
-  (sends) =>
-    sends.map((send) =>
-      send.travel.kind === "attaching"
-        ? { ...send, slots: change(send.slots) }
-        : send,
-    );
-
-export const landedIn = (key: string, uploaded: Uploaded): Change =>
-  slotted((slots) => slotsLanded(slots, key, uploaded));
-
-export const attachingAgain = (key: string, again: string): Change =>
-  slotted((slots) => slotsRetried(slots, key, again));
-
-export const sentWithout =
-  (id: SayId): Change =>
-  (sends) =>
-    sends.map((send) =>
-      send.id === id ? { ...send, slots: withoutFailed(send.slots) } : send,
-    );
-
-export const released = (id: SayId): Change =>
-  travelling(id, { kind: "sending" });
-
-export const ready = (
-  sends: Sends,
-): readonly { readonly send: Send; readonly files: readonly KeptFile[] }[] =>
-  sends.flatMap((send) => {
-    const files =
-      send.travel.kind === "attaching" ? readyFiles(send.slots) : null;
-    return files === null ? [] : [{ send, files }];
-  });
+export const travelling = (id: SayId, travel: Travel): Change =>
+  changed(id, { travel });
 
 export const dropped =
   (id: SayId): Change =>
   (sends) =>
     sends.filter((send) => send.id !== id);
 
-export const holdsKey = (sends: Sends, key: string): boolean =>
-  sends.some((send) => send.slots.some((slot) => slot.key === key));
+export const added =
+  (send: Outgoing): Change =>
+  (sends) => [
+    ...dropped(send.id)(sends),
+    { ...send, first: false, handed: false, travel: { kind: "held" } },
+  ];
 
-export const retried =
+export const without =
   (id: SayId): Change =>
   (sends) =>
     sends.map((send) =>
-      send.id === id && send.travel.kind === "failed"
-        ? { ...send, travel: { kind: "sending" } }
-        : send,
+      send.id === id ? { ...send, slots: withoutFailed(send.slots) } : send,
     );
 
-export const deleted =
-  (id: SayId): Change =>
+export const slotted =
+  (slot: Slot): Change =>
   (sends) =>
-    sends.filter((send) => send.id !== id || send.travel.kind !== "failed");
+    sends.some((send) => send.slots.some((one) => one.key === slot.key))
+      ? sends.map((send) => ({
+          ...send,
+          slots: send.slots.map((one) => (one.key === slot.key ? slot : one)),
+        }))
+      : sends;
+
+const holdsUp = ({ travel, slots }: Send): boolean => {
+  if (travel.kind === "retrying") return true;
+  if (travel.kind === "sending") return slots.length > 0;
+  return (
+    travel.kind === "held" && slots.every((slot) => slot.kind !== "failed")
+  );
+};
+
+/** What was sent earlier and has to arrive before this one, if anything. */
+export const aheadOf = (sends: Sends, id: SayId): Send | null => {
+  const at = sends.findIndex((send) => send.id === id);
+  if (at < 0 || sends[at]!.first) return null;
+  return sends.slice(0, at).find(holdsUp) ?? null;
+};
+
+/** Whether taking it back is sure not to leave it with its machine as well. A share goes under its own id, so its machine takes it once. */
+export const canTakeBack = ({ handed, way, travel }: Send): boolean =>
+  !handed || (way === "share" && travel.kind === "failed");
+
+export const EARLIER_MESSAGE = "your earlier message";
+
+export const nameOfAhead = (send: Send): string => {
+  const slot =
+    send.slots.find((one) => one.kind !== "attached") ?? send.slots[0];
+  return slot === undefined ? EARLIER_MESSAGE : slotName(slot);
+};
+
+export const readyIn = (sends: Sends): Send | null =>
+  sends.find(
+    (send) =>
+      send.travel.kind === "held" &&
+      readyFiles(send.slots) !== null &&
+      aheadOf(sends, send.id) === null,
+  ) ?? null;
 
 const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   const travel = send.travel;
   if (travel.kind !== "waits") return send;
   const found = waiting.find((one) => one.id === travel.call);
   if (found !== undefined && found.refused !== null)
-    return { ...send, travel: { kind: "failed", why: found.refused.why } };
+    return {
+      ...send,
+      handed: false,
+      travel: { kind: "failed", why: found.refused.why },
+    };
   if (found !== undefined)
     return travel.seen ? send : { ...send, travel: { ...travel, seen: true } };
   return travel.seen ? { ...send, travel: { kind: "accepted" } } : send;
 };
 
-export const standing = (
-  sends: Sends,
-  rows: readonly Row[],
-  queued: readonly QueuedSay[],
-  waiting: readonly WaitingCall[],
-): Sends => {
-  const landed = new Set<SayId>([
-    ...queued.map((one) => one.id),
-    ...rows.flatMap((one) =>
-      one.row.kind === "person" && one.row.id !== null ? [one.row.id] : [],
-    ),
-  ]);
-  return sends.flatMap((send) =>
-    landed.has(send.id) ? [] : [linked(send, waiting)],
-  );
-};
+export const standing =
+  (
+    rows: readonly Row[],
+    queued: readonly QueuedSay[],
+    waiting: readonly WaitingCall[],
+  ): Change =>
+  (sends) => {
+    if (sends.length === 0) return sends;
+    const landed = new Set<SayId>([
+      ...queued.map((one) => one.id),
+      ...rows.flatMap((one) =>
+        one.row.kind === "person" && one.row.id !== null ? [one.row.id] : [],
+      ),
+    ]);
+    const next = sends.flatMap((send) =>
+      landed.has(send.id) ? [] : [linked(send, waiting)],
+    );
+    return sameSends(sends, next) ? sends : next;
+  };
 
 export const sameSends = (left: Sends, right: Sends): boolean =>
   left.length === right.length && left.every((send, at) => send === right[at]);
 
-export type Carry = {
-  readonly call: Call;
-  readonly timers: Timers;
-  readonly tendy: TendyId;
-  readonly change: (change: Change) => void;
-};
-
-const patient = async <T>(
-  timers: Timers,
-  calling: Promise<T>,
-): Promise<T | Refused> => {
-  const patience = new AbortController();
-  const late = (): Refused => refusal(PASSING, NO_ANSWER);
-  const called = await Promise.race([
-    calling,
-    sleep(timers, SAY_PATIENCE_MS, patience.signal).then(late, late),
-  ]);
-  patience.abort();
-  return called;
-};
-
-export const deliver = async (
-  { call, timers, tendy, change }: Carry,
-  {
-    id,
-    words,
-    goes,
-    pointed,
-    sight,
-  }: Pick<Send, "id" | "words" | "goes" | "pointed" | "sight">,
-  files: readonly KeptFile[],
-): Promise<void> => {
-  for (let tries = 0; ; tries += 1) {
-    const outcome = outcomeOf(
-      await patient(
-        timers,
-        sayBeside(
-          call,
-          {
-            tendy,
-            words,
-            id,
-            goes,
-            files: files.map((file) => file.id),
-            pointed,
-          },
-          sight,
-        ),
-      ),
-    );
-    if (outcome.kind === "waits")
-      return change(
-        travelling(id, {
-          kind: "waits",
-          call: outcome.call,
-          machine: outcome.machine,
-          seen: false,
-        }),
-      );
-    if (outcome.kind === "answer" && outcome.answer.kind === "refused")
-      return change(
-        travelling(id, { kind: "failed", why: outcome.answer.refusal.why }),
-      );
-    if (outcome.kind === "answer")
-      return change(travelling(id, { kind: "accepted" }));
-    const wait = RETRY_LADDER_MS[tries];
-    if (outcome.cause !== PASSING || wait === undefined)
-      return change(travelling(id, { kind: "failed", why: outcome.why }));
-    change(
-      travelling(id, { kind: "retrying", tries: tries + 1, why: outcome.why }),
-    );
-    await sleep(timers, wait, null);
-  }
-};
-
 export const CLOSED_BEFORE_ANSWER = "The page closed before Tend answered.";
 
-export const CLOSED_WHILE_ATTACHING =
-  "The page closed while its file was still attaching, so only the words came back.";
+type KeptSlot = FileFacts & {
+  readonly key: UploadId;
+  readonly file: KeptFile | null;
+  /** Whether its bytes are kept here too, so it can go again. */
+  readonly ours: boolean;
+};
 
-type Kept = {
+type KeptSend = {
+  readonly kind: "held";
+  readonly id: SayId;
+  readonly way: Way;
+  readonly words: string;
+  readonly goes: Goes;
+  readonly pointed: readonly Pointed[];
+  readonly first: boolean;
+  readonly handed: boolean;
+  readonly slots: readonly KeptSlot[];
+  /** Why it waits for the person to send it again, or null when it goes on by itself. */
+  readonly why: string | null;
+};
+
+/** What a Tend before this one kept of a message that did not go. */
+type KeptBefore = {
   readonly id: SayId;
   readonly words: string;
   readonly goes: Goes;
@@ -277,33 +215,95 @@ type Kept = {
   readonly why: string;
 };
 
-const keptSends = list(
-  struct<Kept>({
-    id: SayId,
-    words: text,
-    goes: goesWord,
-    files: list(keptFile),
-    why: text,
-  }),
-);
+type Kept = KeptSend | KeptBefore;
 
-const keptOf = ({ id, words, goes, slots, travel }: Send): readonly Kept[] => {
-  if (travel.kind === "accepted" || travel.kind === "waits") return [];
-  if (travel.kind === "attaching")
-    return [{ id, words, goes, files: [], why: CLOSED_WHILE_ATTACHING }];
+const keptBefore = struct<KeptBefore>({
+  id: SayId,
+  words: text,
+  goes: goesWord,
+  files: list(keptFile),
+  why: text,
+});
+
+const keptSend = struct<KeptSend>({
+  kind: words<"held">(["held"]),
+  id: SayId,
+  way: words<Way>(["talk", "share"]),
+  words: text,
+  goes: goesWord,
+  pointed: list(pointedCard),
+  first: flag,
+  handed: flag,
+  slots: list(
+    struct<KeptSlot>({
+      key: UploadId,
+      name: text,
+      mimeType: text,
+      sizeBytes: whole,
+      file: nullable(keptFile),
+      ours: flag,
+    }),
+  ),
+  why: nullable(text),
+});
+
+const keptSlotOf = (slot: Slot): KeptSlot => {
+  const key = UploadId.spelled(slot.key);
+  if (slot.kind === "attached") {
+    const ours = slot.picked !== null;
+    return { key, ...factsOf(slot.file), file: slot.file, ours };
+  }
+  const { name, mimeType, sizeBytes } = slot.picked;
+  return { key, name, mimeType, sizeBytes, file: null, ours: true };
+};
+
+const whyKept = ({ travel, handed, way }: Send): string | null => {
+  if (travel.kind === "failed") return travel.why;
+  return handed && way === "talk" ? CLOSED_BEFORE_ANSWER : null;
+};
+
+const keptOf = (send: Send): readonly KeptSend[] => {
+  const { id, way, words, goes, pointed, first, handed, slots, travel } = send;
+  if (travel.kind === "waits") return [];
+  if (travel.kind === "accepted" && way === "talk") return [];
   return [
     {
+      kind: "held",
       id,
+      way,
       words,
       goes,
-      files: attachedFiles(slots),
-      why: travel.kind === "failed" ? travel.why : CLOSED_BEFORE_ANSWER,
+      pointed,
+      first,
+      handed,
+      slots: slots.map(keptSlotOf),
+      why: whyKept(send),
     },
   ];
 };
 
-const keptIn = (place: Place): readonly Kept[] =>
-  decodedOr(keptSends, readKept(place), []);
+export const keptText = (sends: Sends): string =>
+  JSON.stringify(sends.flatMap(keptOf));
+
+const keptIn = (place: Place): readonly Kept[] => {
+  const all = readKept(place);
+  if (!Array.isArray(all)) return [];
+  return all.flatMap((one: unknown): readonly Kept[] => {
+    const read = decodeWith<Kept>(
+      isRecord(one) && "kind" in one ? keptSend : keptBefore,
+      one,
+    );
+    return read.kind === "decoded" ? [read.value] : [];
+  });
+};
+
+/** How many messages every window together keeps for one Tendy. */
+export const keptCount = (place: Place): number => keptIn(place).length;
+
+export const keptKeysIn = (place: Place): readonly string[] =>
+  keptIn(place).flatMap((one) =>
+    "kind" in one ? one.slots.map((slot) => slot.key) : [],
+  );
 
 export const keepSends = (
   place: Place,
@@ -318,20 +318,45 @@ export const keepSends = (
   return held;
 };
 
-export const keptSendsIn = (place: Place): Sends =>
-  keptIn(place).map(({ id, words, goes, files, why }) => ({
-    id,
-    words,
-    goes,
-    pointed: [],
-    sight: null,
-    slots: keptSlots(files),
-    travel: { kind: "failed", why },
-  }));
+export type PickedAgain = (
+  way: Way,
+  id: SayId,
+  key: UploadId,
+  facts: FileFacts,
+) => Picked;
 
-export const broughtBack =
-  (back: Sends): Change =>
-  (sends) => [
-    ...back.filter((one) => !sends.some((send) => send.id === one.id)),
-    ...sends,
-  ];
+export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
+  keptIn(place).map((one): Send => {
+    const { id, words, goes } = one;
+    if (!("kind" in one))
+      return {
+        id,
+        way: "talk",
+        words,
+        goes,
+        pointed: [],
+        sight: null,
+        slots: keptSlots(one.files),
+        first: false,
+        handed: true,
+        travel: { kind: "failed", why: one.why },
+      };
+    const { way, pointed, first, handed, why } = one;
+    return {
+      id,
+      way,
+      words,
+      goes,
+      pointed,
+      sight: null,
+      slots: one.slots.map(({ key, file, ours, ...facts }): Slot => {
+        const again = ours ? picked(way, id, key, facts) : null;
+        if (again !== null && (why === null || file === null))
+          return attaching(key, again);
+        return { kind: "attached", key, file: file!, picked: again };
+      }),
+      first,
+      handed,
+      travel: why === null ? { kind: "held" } : { kind: "failed", why },
+    };
+  });

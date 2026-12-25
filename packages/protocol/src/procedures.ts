@@ -1519,6 +1519,9 @@ export const PROCEDURES = {
   "shares.complete": unreadNext(
     procedure("theirMachine", shareUpload, completed, theRoot, unkept),
   ),
+  "shares.stop": unreadNext(
+    procedure("theirMachine", shareUpload, fileDiscarded, theRoot, unkept),
+  ),
   "shares.media": procedure(
     "theirMachine",
     sharedMedia,
@@ -1954,6 +1957,9 @@ export const PROCEDURES = {
   ),
   "files.complete": unreadNext(
     procedure("talks", uploadOf, completed, itsTendy, unkept),
+  ),
+  "files.stop": unreadNext(
+    procedure("removes", uploadOf, fileDiscarded, itsTendy, unkept),
   ),
   "files.discard": unreadNext(
     procedure("removes", fileOf, fileDiscarded, itsTendy, unkept),

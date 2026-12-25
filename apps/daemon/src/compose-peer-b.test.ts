@@ -716,6 +716,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         text: "Incoming",
       }),
       await rpc(pair.home, "shares.begin", pair.home.app, {
+        upload: "moving-upload",
         name: "photo.jpg",
         mimeType: "image/jpeg",
         sizeBytes: 10,

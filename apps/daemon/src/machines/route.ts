@@ -537,11 +537,13 @@ const WRITES_UNKEPT: readonly ProcedureName[] = [
   "files.begin",
   "files.append",
   "files.complete",
+  "files.stop",
   "files.discard",
   "shares.receive",
   "shares.begin",
   "shares.append",
   "shares.complete",
+  "shares.stop",
   "shares.media",
 ];
 

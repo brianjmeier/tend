@@ -1,0 +1,472 @@
+import type { Call } from "../../../../packages/client/src/index";
+import {
+  decodedOr,
+  list,
+  TendyId,
+  UploadId,
+  type FileFacts,
+  type SayId,
+} from "../../../../packages/protocol/src/index";
+import { sleep, type Timers } from "../../../../packages/world/src/index";
+import {
+  attachedFiles,
+  base64Of,
+  slotAgain,
+  withoutFailed,
+  type Attaching,
+  type FilePorts,
+  type Picked,
+  type Slot,
+} from "../composer/attachments";
+import {
+  readKept,
+  sendsKey,
+  sendsOpenKey,
+  writeKept,
+  type SendsFrom,
+  type Stashes,
+} from "../composer/stash";
+import { sayBeside } from "../composer/talk";
+import {
+  added,
+  aheadOf,
+  canTakeBack,
+  changed,
+  dropped,
+  keepSends,
+  keptCount,
+  keptKeysIn,
+  keptSendsIn,
+  keptText,
+  readyIn,
+  slotted,
+  travelling,
+  without,
+  type Change,
+  type Outgoing,
+  type Send,
+  type Sends,
+  type Way,
+} from "./outgoing";
+import { carry, heardOf, retryIn, stopped, toHome, toTendy } from "./upload";
+
+/** What the phone holds of a share while it is on its way. */
+export type SharePort = {
+  readonly picked: (id: SayId, index: number, facts: FileFacts) => Picked;
+  readonly sending: (id: SayId) => void;
+  readonly sent: (id: SayId) => Promise<string | null>;
+  readonly back: (id: SayId, words: string, files: readonly number[]) => void;
+};
+
+export type OutboxPorts = {
+  readonly call: Call;
+  readonly timers: Timers;
+  readonly stashes: Stashes;
+  readonly from: SendsFrom;
+  readonly files: Pick<FilePorts, "read" | "kept">;
+  readonly shares: SharePort | null;
+};
+
+export type TakenBack = {
+  readonly words: string;
+  readonly slots: readonly Slot[];
+};
+
+export type Outbox = {
+  /** Goes on with what was on its way when the page closed, until stopped. */
+  readonly start: () => () => void;
+  readonly watch: (changed: () => void) => () => void;
+  readonly version: () => number;
+  /** Brings back what is kept for one Tendy. */
+  readonly open: (tendy: TendyId) => void;
+  readonly lane: (tendy: TendyId) => Sends;
+  readonly slotNow: (slot: Slot) => Slot;
+  /** Starts a file on its way before its message is sent; null once stopped. */
+  readonly attach: (tendy: TendyId, slot: Attaching) => Promise<Slot | null>;
+  readonly unattach: (tendy: TendyId, slot: Slot) => void;
+  readonly send: (tendy: TendyId, send: Outgoing) => void;
+  readonly settle: (tendy: TendyId, change: Change) => void;
+  readonly sendNow: (tendy: TendyId, id: SayId) => void;
+  readonly retry: (tendy: TendyId, id: SayId) => void;
+  readonly sendWithout: (tendy: TendyId, id: SayId) => void;
+  /** Gives a message back to the box; null when a share went back to its own place, or when its machine may have it already. */
+  readonly takeBack: (tendy: TendyId, id: SayId) => TakenBack | null;
+  /** Forgets a message that did not go, whether or not its machine has it. */
+  readonly forget: (tendy: TendyId, id: SayId) => void;
+};
+
+const NO_SENDS: Sends = [];
+
+const tendyIds = list(TendyId);
+
+export const shareKey = (id: SayId, index: number): UploadId =>
+  UploadId.spelled(`${id}-${index}`);
+
+const shareIndex = (key: string): number =>
+  Number(key.slice(key.lastIndexOf("-") + 1));
+
+const onItsWay = ({ travel, way }: Send): boolean =>
+  travel.kind === "sending" ||
+  travel.kind === "retrying" ||
+  (travel.kind === "accepted" && way === "share");
+
+/** The files every window and Home's own window still have on their way. */
+const everyKeptKey = (stashes: Stashes): readonly string[] =>
+  (["window", "overlay"] as const).flatMap((from) =>
+    decodedOr(tendyIds, readKept(stashes(sendsOpenKey(from))), []).flatMap(
+      (tendy) => keptKeysIn(stashes(sendsKey(tendy, from))),
+    ),
+  );
+
+type Lane = { sends: Sends; mine: ReadonlySet<SayId>; kept: string };
+
+export const outboxOf = ({
+  call,
+  timers,
+  stashes,
+  from,
+  files,
+  shares,
+}: OutboxPorts): Outbox => {
+  const lanes = new Map<TendyId, Lane>();
+  const slots = new Map<string, Slot>();
+  const moving = new Map<string, AbortController>();
+  const stopping = new Map<string, AbortController>();
+  const watchers = new Set<() => void>();
+  const openAt = stashes(sendsOpenKey(from));
+  let version = 0;
+  let life = new AbortController();
+
+  const notify = (): void => {
+    version += 1;
+    for (const seen of [...watchers]) seen();
+  };
+
+  const placeOf = (tendy: TendyId) => stashes(sendsKey(tendy, from));
+
+  const openTendies = (): readonly TendyId[] =>
+    decodedOr(tendyIds, readKept(openAt), []);
+
+  /** Lists the Tendy while any window keeps a message for it, not only this one. */
+  const noteOpen = (tendy: TendyId): void => {
+    const open = openTendies();
+    const keeps = keptCount(placeOf(tendy)) > 0;
+    if (keeps === open.includes(tendy)) return;
+    writeKept(
+      openAt,
+      keeps ? [...open, tendy] : open.filter((one) => one !== tendy),
+    );
+  };
+
+  const commit = (tendy: TendyId, lane: Lane, sends: Sends): void => {
+    if (sends === lane.sends) return;
+    for (const { id } of lane.sends)
+      if (!sends.some((send) => send.id === id)) files.kept.release(id);
+    lane.sends = sends;
+    const text = keptText(sends);
+    if (text !== lane.kept) {
+      lane.kept = text;
+      lane.mine = keepSends(placeOf(tendy), lane.mine, sends);
+      noteOpen(tendy);
+    }
+    notify();
+  };
+
+  const laneOf = (tendy: TendyId): Lane => {
+    const held = lanes.get(tendy);
+    if (held !== undefined) return held;
+    const lane: Lane = { sends: NO_SENDS, mine: new Set(), kept: "[]" };
+    lanes.set(tendy, lane);
+    bringBack(tendy, lane);
+    return lane;
+  };
+
+  const change = (tendy: TendyId, by: Change): void => {
+    const lane = laneOf(tendy);
+    commit(tendy, lane, by(lane.sends));
+  };
+
+  const find = (tendy: TendyId, id: SayId): Send | null =>
+    laneOf(tendy).sends.find((send) => send.id === id) ?? null;
+
+  const carrierOf = (tendy: TendyId, way: Way) =>
+    way === "share" ? toHome(call) : toTendy(call, tendy);
+
+  const pickedAgain = (
+    way: Way,
+    id: SayId,
+    key: UploadId,
+    facts: FileFacts,
+  ): Picked => {
+    if (way === "share" && shares !== null)
+      return shares.picked(id, shareIndex(key), facts);
+    const { name, mimeType, sizeBytes } = facts;
+    return {
+      name,
+      mimeType,
+      sizeBytes,
+      piece: async (offset, length) => {
+        const bytes = await files.kept.read(key, offset, length);
+        if (bytes === null) throw new Error("the file is no longer kept");
+        return base64Of(bytes);
+      },
+      blob: null,
+    };
+  };
+
+  const slotIs = (slot: Slot): void => {
+    slots.set(slot.key, slot);
+    for (const [tendy, lane] of lanes)
+      commit(tendy, lane, slotted(slot)(lane.sends));
+    notify();
+  };
+
+  const move = async (
+    tendy: TendyId,
+    way: Way,
+    slot: Attaching,
+  ): Promise<Slot | null> => {
+    const mine = new AbortController();
+    stopping.get(slot.key)?.abort();
+    moving.get(slot.key)?.abort();
+    moving.set(slot.key, mine);
+    slotIs(slot);
+    const carried = await carry(
+      carrierOf(tendy, way),
+      timers,
+      slot.key,
+      slot.picked,
+      (sent) => slotIs({ ...slot, ...sent }),
+      AbortSignal.any([life.signal, mine.signal]),
+    );
+    if (carried.kind === "stopped") return null;
+    moving.delete(slot.key);
+    const { key, picked } = slot;
+    const next: Slot =
+      carried.kind === "kept"
+        ? { kind: "attached", key, file: carried.file, picked }
+        : { kind: "failed", key, picked, why: carried.why };
+    slotIs(next);
+    pump(tendy);
+    return next;
+  };
+
+  const drop = (tendy: TendyId, way: Way, key: UploadId): void => {
+    moving.get(key)?.abort();
+    moving.delete(key);
+    slots.delete(key);
+    void files.kept.drop(key);
+    const mine = new AbortController();
+    stopping.set(key, mine);
+    void stopped(
+      carrierOf(tendy, way),
+      timers,
+      key,
+      AbortSignal.any([life.signal, mine.signal]),
+    ).then(() => {
+      if (stopping.get(key) === mine) stopping.delete(key);
+    });
+  };
+
+  const say = (
+    tendy: TendyId,
+    { id, way, words, goes, pointed, sight, slots }: Send,
+  ) => {
+    const carried = attachedFiles(slots).map((file) => file.id);
+    if (way === "share")
+      return carried.length === 0
+        ? call("shares.receive", { id, text: words })
+        : call("shares.media", { id, text: words, files: carried });
+    return sayBeside(
+      call,
+      { tendy, words, id, goes, files: carried, pointed },
+      sight,
+    );
+  };
+
+  const settled = ({ slots: sent }: Send): void => {
+    for (const { key } of sent) {
+      slots.delete(key);
+      void files.kept.drop(UploadId.spelled(key));
+    }
+  };
+
+  const arrived = async (
+    tendy: TendyId,
+    { id, way }: Send,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    if (way === "talk" || shares === null) return;
+    for (let tries = 0; (await shares.sent(id)) !== null; tries += 1) {
+      await sleep(timers, retryIn(tries), signal).catch(() => undefined);
+      if (signal.aborted) return;
+    }
+    change(tendy, dropped(id));
+  };
+
+  const handOver = async (tendy: TendyId, id: SayId): Promise<void> => {
+    const { signal } = life;
+    change(tendy, changed(id, { travel: { kind: "sending" }, handed: true }));
+    for (let tries = 0; ; tries += 1) {
+      const send = find(tendy, id);
+      if (send === null) return;
+      const heard = await heardOf(timers, say(tendy, send));
+      if (signal.aborted || find(tendy, id) === null) return;
+      if (heard.kind === "passing" && heard.kept !== null)
+        return change(
+          tendy,
+          travelling(id, { kind: "waits", ...heard.kept, seen: false }),
+        );
+      if (heard.kind === "answer") {
+        change(tendy, travelling(id, { kind: "accepted" }));
+        settled(send);
+        return void arrived(tendy, send, signal);
+      }
+      if (heard.kind === "refused")
+        return change(
+          tendy,
+          changed(id, {
+            travel: { kind: "failed", why: heard.why },
+            handed: !heard.sure,
+          }),
+        );
+      if (aheadOf(laneOf(tendy).sends, id) !== null)
+        return change(tendy, travelling(id, { kind: "held" }));
+      change(tendy, travelling(id, { kind: "retrying", holdup: heard.holdup }));
+      await sleep(timers, retryIn(tries), signal).catch(() => undefined);
+      if (signal.aborted) return;
+    }
+  };
+
+  const pump = (tendy: TendyId): void => {
+    for (;;) {
+      const next = readyIn(laneOf(tendy).sends);
+      if (next === null) return;
+      void handOver(tendy, next.id).then(() => {
+        if (!life.signal.aborted) pump(tendy);
+      });
+    }
+  };
+
+  const goOn = (tendy: TendyId, send: Send): void => {
+    for (const slot of send.slots)
+      if (slot.kind === "attaching" && !moving.has(slot.key))
+        void move(tendy, send.way, slot);
+  };
+
+  const bringBack = (tendy: TendyId, lane: Lane): void => {
+    const back = keptSendsIn(placeOf(tendy), pickedAgain);
+    const returned = (sends: Sends): void => {
+      if (sends.length === 0) return;
+      const fresh = sends.filter(
+        (one) => !lane.sends.some((send) => send.id === one.id),
+      );
+      commit(tendy, lane, [...fresh, ...lane.sends]);
+      for (const send of fresh) goOn(tendy, send);
+      pump(tendy);
+    };
+    for (const send of back) if (send.way === "share") shares?.sending(send.id);
+    returned(back.filter((send) => send.travel.kind === "failed"));
+    const own = back.filter((send) => send.travel.kind === "held");
+    if (own.length === 0) return;
+    void Promise.all(
+      own.map(async (send) =>
+        (await files.kept.claim(send.id)) ? [send] : [],
+      ),
+    ).then((mine) => returned(mine.flat()));
+  };
+
+  return {
+    start: () => {
+      if (life.signal.aborted) {
+        life = new AbortController();
+        moving.clear();
+        for (const [tendy, lane] of lanes) {
+          for (const send of lane.sends) goOn(tendy, send);
+          commit(
+            tendy,
+            lane,
+            lane.sends.map((send) =>
+              onItsWay(send) ? { ...send, travel: { kind: "held" } } : send,
+            ),
+          );
+          pump(tendy);
+        }
+      }
+      for (const tendy of openTendies()) laneOf(tendy);
+      void files.kept.dropAllBut(new Set(everyKeptKey(stashes)));
+      const mine = life;
+      return () => mine.abort();
+    },
+    watch: (seen) => {
+      watchers.add(seen);
+      return () => watchers.delete(seen);
+    },
+    version: () => version,
+    open: (tendy) => void laneOf(tendy),
+    lane: (tendy) => lanes.get(tendy)?.sends ?? NO_SENDS,
+    slotNow: (slot) => slots.get(slot.key) ?? slot,
+    attach: (tendy, slot) => move(tendy, "talk", slot),
+    unattach: (tendy, slot) => drop(tendy, "talk", UploadId.spelled(slot.key)),
+    send: (tendy, send) => {
+      const now = send.slots.map((slot) => slots.get(slot.key) ?? slot);
+      if (send.way === "share") shares?.sending(send.id);
+      void files.kept.claim(send.id);
+      change(tendy, added({ ...send, slots: now }));
+      for (const { key, picked } of now)
+        if (picked !== null && picked.blob !== null)
+          void files.kept.keep(UploadId.spelled(key), picked.blob);
+      goOn(tendy, find(tendy, send.id)!);
+      pump(tendy);
+    },
+    settle: (tendy, by) => {
+      change(tendy, by);
+      pump(tendy);
+    },
+    sendNow: (tendy, id) => {
+      change(tendy, changed(id, { first: true }));
+      pump(tendy);
+    },
+    retry: (tendy, id) => {
+      const send = find(tendy, id);
+      if (send === null) return;
+      const again = send.slots.map(slotAgain);
+      change(tendy, changed(id, { slots: again, travel: { kind: "held" } }));
+      goOn(tendy, find(tendy, id)!);
+      pump(tendy);
+    },
+    sendWithout: (tendy, id) => {
+      const send = find(tendy, id);
+      if (send === null) return;
+      change(tendy, without(id));
+      for (const slot of send.slots)
+        if (slot.kind === "failed") drop(tendy, send.way, slot.key);
+      pump(tendy);
+    },
+    takeBack: (tendy, id) => {
+      const send = find(tendy, id);
+      if (send === null || !canTakeBack(send)) return null;
+      change(tendy, dropped(id));
+      const { way, words } = send;
+      for (const slot of send.slots)
+        if (way === "share" || slot.kind === "failed")
+          drop(tendy, way, UploadId.spelled(slot.key));
+      pump(tendy);
+      if (way === "talk") return { words, slots: withoutFailed(send.slots) };
+      shares?.back(
+        id,
+        words,
+        send.slots.map((slot) => shareIndex(slot.key)),
+      );
+      return null;
+    },
+    forget: (tendy, id) => {
+      const send = find(tendy, id);
+      if (send === null) return;
+      change(tendy, dropped(id));
+      for (const { key, picked } of send.slots)
+        if (picked !== null) drop(tendy, send.way, UploadId.spelled(key));
+      pump(tendy);
+    },
+  };
+};

@@ -10,6 +10,7 @@ import {
   RegionId,
   SayId,
   TendyId,
+  UploadId,
   type Hand,
   type KeptFile,
   type LiveLine,
@@ -5954,14 +5955,15 @@ const keptFile = async (
 ): Promise<KeptFile> => {
   const store = attached(w.world, UNDER);
   const bytes = new TextEncoder().encode(body);
-  const begun = await store.begin(BUILDER, {
+  const upload = UploadId.spelled(`upload-of-${name.replaceAll(".", "-")}`);
+  const begun = await store.begin(BUILDER, upload, {
     name,
     mimeType,
     sizeBytes: bytes.byteLength,
   });
   if (begun.kind !== "begun") throw new Error(begun.refusal.why);
-  await store.append(BUILDER, begun.upload, 0, bytes);
-  const done = await store.complete(BUILDER, begun.upload);
+  await store.append(BUILDER, upload, 0, bytes);
+  const done = await store.complete(BUILDER, upload);
   if (done.kind !== "kept") throw new Error(done.refusal.why);
   return done.file;
 };

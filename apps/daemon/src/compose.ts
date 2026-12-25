@@ -3547,7 +3547,7 @@ const composeIn = async (
     }),
     procedure("files.begin", "app", (input) =>
       keptFor(input.tendy, () =>
-        handed.begin(input.tendy, {
+        handed.begin(input.tendy, input.upload, {
           name: input.name,
           mimeType: input.mimeType,
           sizeBytes: input.sizeBytes,
@@ -3566,6 +3566,9 @@ const composeIn = async (
     ),
     procedure("files.complete", "app", (input) =>
       keptFor(input.tendy, () => handed.complete(input.tendy, input.upload)),
+    ),
+    procedure("files.stop", "app", (input) =>
+      keptFor(input.tendy, () => handed.stop(input.tendy, input.upload)),
     ),
     procedure("files.discard", "app", (input) =>
       keptFor(input.tendy, () => handed.discard(input.tendy, input.file)),
@@ -4240,13 +4243,13 @@ const composeIn = async (
     procedure("shares.begin", "app", (input) =>
       forHome(async (home) => {
         const stops = talks.stops(home);
-        const begun = await handed.begin(home, {
+        const begun = await handed.begin(home, input.upload, {
           name: input.name,
           mimeType: input.mimeType,
           sizeBytes: input.sizeBytes,
         });
         if (begun.kind === "refused") return begun;
-        handed.sending(home, begun.upload, stops);
+        await handed.sending(home, input.upload, stops);
         ownTask(
           runtime.scope("runs"),
           "telling Home that files are on their way",
@@ -4268,6 +4271,9 @@ const composeIn = async (
     ),
     procedure("shares.complete", "app", (input) =>
       forHome((home) => handed.complete(home, input.upload)),
+    ),
+    procedure("shares.stop", "app", (input) =>
+      forHome((home) => handed.stop(home, input.upload)),
     ),
     procedure("shares.media", "app", async (input, _as, signal) => {
       const entry = homeEntry();

@@ -1,3 +1,4 @@
+import { KEEPS_NO_SENDS } from "./composer/attachments";
 import {
   useEffect,
   useLayoutEffect,
@@ -131,7 +132,11 @@ function Example({
             copy: async () => {},
             file: async () => ({ kind: "desktop" }),
           },
-          files: { pick: async () => [], read: async () => new Uint8Array() },
+          files: {
+            pick: async () => [],
+            read: async () => new Uint8Array(),
+            kept: KEEPS_NO_SENDS,
+          },
         }}
       />
     </FirstWindow.Provider>

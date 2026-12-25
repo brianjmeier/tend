@@ -39,6 +39,7 @@ import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts";
 import { GardenApp } from "./garden-app";
 import { Press } from "./kit/primitives";
 import { FirstWindow } from "./first-home";
+import { sendKeepIn } from "./composer/send-keep";
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge";
 import { devPhoneShell } from "./phone/dev-shell";
 import type { StartNotes } from "./descriptions/starts";
@@ -246,6 +247,9 @@ const files: FilePorts = {
       input.click();
     }),
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
+  kept: sendKeepIn(window.indexedDB, navigator.locks, (why, error) =>
+    console.error(why, error),
+  ),
 };
 
 const paintedOn = {

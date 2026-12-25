@@ -11,27 +11,43 @@ the share stays on the phone. Later sets it aside until Tend returns to
 the foreground. Discard drops the local copy. An unsent share survives an
 app restart in its original form. Edits to that copy last for this session.
 
+On Send the message moves into Home's chat with the progress of each file, and
+the composer is empty again. It stays on the phone until Home's machine has
+it. A lost connection only holds it up: it goes on by itself, from the last
+piece that arrived. Tend sends while it is open. Closed or in the background,
+it goes on when it is opened again.
+
+A later message to Home waits for the one before it and says so. **Send now**
+lets it go first. **Take back** stops a message on its way, removes its pieces
+from the machine and puts it back in the composer. It is not offered while the
+machine may already have the message.
+
 Each share holds up to 8 files totaling 64 MiB plus up to 32,768 UTF-16 code
 units of text. The native queue holds 64 shares and at most 256 MiB of files.
 The receiving program can have a lower limit, such as four images per turn.
-When it refuses the share, the person can remove attachments and send again.
+When it refuses the share, the person can take it back, remove attachments and send again.
 No access to the entire photo library is needed.
 
 ## What Send does
 
 Text and links go through `shares.receive` with `{ id, text }`. With attachments
-the phone starts each file with `shares.begin`, streams pieces of up to
-256 KiB through `shares.append`, and takes the file id from `shares.complete`.
-It submits `shares.media` with `{ id, text, files }` only after every file
-arrives. Every call goes over the [sealed connection](../../apps/daemon/src/phone/providers.md)
+the phone names each upload itself and starts it with `shares.begin`, streams
+pieces of up to 256 KiB through `shares.append`, and takes the file id from
+`shares.complete`. Each of these can be repeated. `shares.begin` and
+`shares.append` answer how many bytes the machine has, so a retry goes on from
+there. The machine keeps an unfinished upload for 24 hours after its last
+piece, also over a restart. One that has been still for ten minutes makes way
+sooner when another file needs its room. `shares.stop` removes one. The phone submits
+`shares.media` with `{ id, text, files }` only after every file arrives. Every
+call goes over the [sealed connection](../../apps/daemon/src/phone/providers.md)
 and routes to the machine hosting Home. The phone cannot choose a destination
 folder or read other files through these calls.
 
-If delivery fails, the phone keeps the share for retry. Home’s daemon remembers
-the last 256 receipts by id and content digest across restarts. A media digest
-covers the text and the ordered names, types, sizes and bytes. A retry after a
-lost reply returns the receipt even if the files have new upload ids. Unsent
-duplicates expire with the daemon’s other unused uploads.
+If the machine refuses a share, the message says why in the chat, and the
+person can try again or take it back. Home's daemon remembers the last 256
+receipts by id and content digest across restarts. A media digest covers the
+text and the ordered names, types, sizes and bytes. A retry after a lost reply
+returns the receipt.
 
 ## When Home hears of it
 

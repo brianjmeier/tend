@@ -1253,25 +1253,24 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const answerOf = (reply: { readonly body: Uint8Array }) =>
       JSON.parse(new TextDecoder().decode(reply.body)) as {
         kind: string;
-        upload: string;
         file: { id: string };
       };
     const upload = async (name: string, bytes: string) => {
-      const begun = answerOf(
-        await phone.request("POST", "/v1/rpc/shares.begin", {
-          name,
-          mimeType: "image/jpeg",
-          sizeBytes: bytes.length,
-        }),
-      );
+      const upload = crypto.randomUUID();
+      await phone.request("POST", "/v1/rpc/shares.begin", {
+        upload,
+        name,
+        mimeType: "image/jpeg",
+        sizeBytes: bytes.length,
+      });
       await phone.request("POST", "/v1/rpc/shares.append", {
-        upload: begun.upload,
+        upload,
         offset: 0,
         data: Buffer.from(bytes).toString("base64"),
       });
       return answerOf(
         await phone.request("POST", "/v1/rpc/shares.complete", {
-          upload: begun.upload,
+          upload,
         }),
       ).file.id;
     };
@@ -1301,6 +1300,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     );
     const outside = await phone.request("POST", "/v1/rpc/files.begin", {
       tendy: root,
+      upload: "one-upload",
       name: "a.jpg",
       mimeType: "image/jpeg",
       sizeBytes: 1,

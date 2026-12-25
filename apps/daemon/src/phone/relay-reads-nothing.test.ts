@@ -595,6 +595,75 @@ test("a phone that unpairs itself is, to a relay, one more short call of the sam
   });
 });
 
+test("a file sent over a line that drops and gone on with over the next is, to a relay, two lines of sealed frames: not its name, its bytes, its upload or how much had arrived", async () => {
+  const UPLOAD = "marker-upload-Wd2";
+  const FILE = "marker-recording-Yc7.mp4";
+  const PIECES = ["marker-first-piece-Lm3", "marker-second-piece-Rn6"];
+  const drafts = proofDoor([]);
+  let received = 0;
+  const side = await answering(passThrough, {
+    ...drafts,
+    procedures: [
+      ...drafts.procedures,
+      procedure("shares.begin", "app", async () => ({
+        kind: "begun" as const,
+        received,
+      })),
+      procedure("shares.append", "app", async (input) => {
+        received = input.offset + atob(input.data).length;
+        return { kind: "appended" as const, received };
+      }),
+    ],
+  });
+  const device = await side.fake.world.crypto.mint("sign");
+  const first = await side.phone();
+  await first.challenge();
+  await first.pair(await side.code(), device, NAME, side.fingerprint);
+  const sizeBytes = PIECES.join("").length;
+  const begin = {
+    upload: UPLOAD,
+    name: FILE,
+    mimeType: "video/mp4",
+    sizeBytes,
+  };
+  await first.request("POST", "/v1/rpc/shares.begin", begin);
+  await first.request("POST", "/v1/rpc/shares.append", {
+    upload: UPLOAD,
+    offset: 0,
+    data: btoa(PIECES[0]!),
+  });
+  const second = await side.phone();
+  await second.challenge();
+  await second.prove(device, side.fingerprint);
+  const again = await second.request("POST", "/v1/rpc/shares.begin", begin);
+  await second.request("POST", "/v1/rpc/shares.append", {
+    upload: UPLOAD,
+    offset: PIECES[0]!.length,
+    data: btoa(PIECES[1]!),
+  });
+  await settle();
+  const carried = side.relay.carried();
+  side.owner.stop();
+  expect([jsonOf(again.body), received]).toEqual([
+    { kind: "begun", received: PIECES[0]!.length },
+    sizeBytes,
+  ]);
+  expect(pipeLines(carried).length).toBe(2);
+  expect(
+    markersCarried(carried, [
+      textMarker("the upload's id", UPLOAD),
+      textMarker("the file's name", FILE),
+      textMarker("the file's type", "video/mp4"),
+      ...PIECES.flatMap((piece, at) => [
+        textMarker(`piece ${at + 1}`, piece),
+        textMarker(`piece ${at + 1}, as sent`, btoa(piece)),
+      ]),
+      textMarker("a call that resumes", "shares.begin"),
+      textMarker("the answer to it", "received"),
+    ]),
+  ).toEqual([]);
+});
+
 const flipped = (frame: Uint8Array): Uint8Array => {
   const changed = frame.slice();
   changed[changed.length - 1] = (changed[changed.length - 1] ?? 0) ^ 1;

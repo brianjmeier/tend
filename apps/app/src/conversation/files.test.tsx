@@ -1,6 +1,7 @@
 import "../../test-support/dom";
 
 import { OnTheMac } from "../../test-support/reach";
+import { useOutboxIn } from "../../test-support/outbox";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   act,
@@ -33,7 +34,8 @@ import { TimersContext } from "../kit/tip";
 import { NOWHERE, type Place } from "../shell/tabs";
 import { ScrollContext } from "../transcript/scroll";
 import { fakeScroll } from "../../test-support/scroll";
-import { readFile } from "../../test-support/files";
+import { memorySends, readFile } from "../../test-support/files";
+import { uploadsKeeper, type UploadsKeeper } from "../../test-support/uploads";
 import {
   NO_ROOM_FOR_MESSAGE,
   DRAFT_CHANGED,
@@ -42,6 +44,7 @@ import {
   TOO_MANY_FILES,
   TOO_MANY_IMAGES,
   type FilePorts,
+  type SendKeep,
 } from "../composer/attachments";
 import {
   NOT_POINTING,
@@ -67,80 +70,6 @@ const REED = TendyId.spelled("t-reed");
 const fileOf = (name: string, type: string, text: string): File =>
   new File([text], name, { type });
 
-type Store = {
-  readonly kept: Map<
-    string,
-    {
-      readonly name: string;
-      readonly mimeType: string;
-      readonly bytes: number[];
-    }
-  >;
-  readonly refuse: Set<string>;
-  readonly discarded: string[];
-};
-
-const storeOf = (): Store => ({
-  kept: new Map(),
-  refuse: new Set(),
-  discarded: [],
-});
-
-const uploadsTo = (store: Store): Script => {
-  const open = new Map<
-    string,
-    {
-      readonly name: string;
-      readonly mimeType: string;
-      readonly bytes: number[];
-    }
-  >();
-  return {
-    "files.begin": (input) => {
-      if (store.refuse.has(input.name))
-        return answered({
-          kind: "refused",
-          refusal: {
-            kind: { kind: "invalid" },
-            why: "This machine is too low on free storage to accept another attachment.",
-          },
-        });
-      const upload = `u-${open.size + store.kept.size + 1}`;
-      open.set(upload, {
-        name: input.name,
-        mimeType: input.mimeType,
-        bytes: [],
-      });
-      return answered({ kind: "begun", upload });
-    },
-    "files.append": (input) => {
-      const into = open.get(input.upload)!;
-      into.bytes.push(...Buffer.from(input.data, "base64"));
-      return answered({ kind: "appended", received: into.bytes.length });
-    },
-    "files.complete": (input) => {
-      const done = open.get(input.upload)!;
-      open.delete(input.upload);
-      const id = `f-${store.kept.size + 1}`;
-      store.kept.set(id, done);
-      return answered({
-        kind: "kept",
-        file: {
-          id,
-          name: done.name,
-          mimeType: done.mimeType,
-          sizeBytes: done.bytes.length,
-        },
-      });
-    },
-    "files.discard": (input) => {
-      store.discarded.push(input.file);
-      store.kept.delete(input.file);
-      return answered({ kind: "discarded" });
-    },
-  };
-};
-
 type Said = { readonly words: string; readonly files: readonly string[] };
 
 const standOf = (
@@ -162,17 +91,21 @@ const standOf = (
 const talking = (given: {
   readonly tendy: TendyId;
   readonly script: Script;
-  readonly store: Store;
+  readonly store: UploadsKeeper;
   readonly rows: readonly TranscriptRow[];
   readonly queued: readonly QueuedSay[];
   readonly sendsAt: Place;
+  readonly sends: SendKeep;
 }) => {
   const said: Said[] = [];
   const drafts: string[] = [];
   const script: Script = {
-    ...uploadsTo(given.store),
+    ...given.store.script,
     "tendies.say": (input) => {
-      said.push({ words: input.words, files: input.files });
+      said.push({
+        words: input.words,
+        files: input.files.map((file) => given.store.fileOf(file).name),
+      });
       return answered({ kind: "done", done: { said: true } });
     },
     "tendies.keepDraft": (input) => {
@@ -193,11 +126,13 @@ const talking = (given: {
   const files: FilePorts = {
     pick: async () => picks.shift() ?? [],
     read: readFile,
+    kept: given.sends,
   };
   const ids = seqIds();
   const stops = stopsOf();
   const Held = () => {
     const [held, setHeld] = useState<Held>(NOTHING_HELD);
+    const outbox = useOutboxIn(client.call, clock, given.sendsAt, files);
     const data = fixture();
     return (
       <TimersContext.Provider value={clock}>
@@ -230,7 +165,7 @@ const talking = (given: {
                 onHeld={(change) => setHeld(change)}
                 onSettings={() => {}}
                 stashAt={NOWHERE}
-                sendsAt={given.sendsAt}
+                outbox={outbox}
                 readingAt={NOWHERE}
                 boxes={NO_BOXES}
                 files={files}
@@ -249,12 +184,20 @@ const talking = (given: {
 const talk = (
   tendy: TendyId,
   script: Script = {},
-  store: Store = storeOf(),
+  store: UploadsKeeper = uploadsKeeper(),
   rows: readonly TranscriptRow[] = [],
   queued: readonly QueuedSay[] = [],
 ) => ({
   store,
-  ...talking({ tendy, script, store, rows, queued, sendsAt: NOWHERE }),
+  ...talking({
+    tendy,
+    script,
+    store,
+    rows,
+    queued,
+    sendsAt: NOWHERE,
+    sends: memorySends().page(),
+  }),
 });
 
 const box = async (): Promise<HTMLTextAreaElement> =>
@@ -321,15 +264,19 @@ describe("files given to a Tendy from the box", () => {
       ]),
     );
     expect(
-      [...store.kept.values()].map((one) => Buffer.from(one.bytes).toString()),
+      store
+        .held()
+        .map((upload) => new TextDecoder().decode(store.bytesOf(upload))),
     ).toEqual(["# plan", "jam", "png"]);
     fireEvent.click(body().getByRole("button", { name: "Remove notes.txt" }));
-    await waitFor(() => expect(store.discarded).toEqual(["f-2"]));
+    await waitFor(() => expect(store.discarded).toEqual(["notes.txt"]));
     expect(boxChips()).toEqual(["plan.md · 1kb", "dot.png · 1kb"]);
     fireEvent.change(await box(), { target: { value: "read these" } });
     fireEvent.click(body().getByRole("button", { name: "Send" }));
     await waitFor(() =>
-      expect(said).toEqual([{ words: "read these", files: ["f-1", "f-3"] }]),
+      expect(said).toEqual([
+        { words: "read these", files: ["plan.md", "dot.png"] },
+      ]),
     );
     expect(boxChips()).toEqual([]);
   });
@@ -339,11 +286,13 @@ describe("files given to a Tendy from the box", () => {
     await attach(picks, [fileOf("notes.txt", "text/plain", "jam")]);
     await waitFor(() => expect(boxChips()).toEqual(["notes.txt · 1kb"]));
     fireEvent.click(body().getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(said).toEqual([{ words: "", files: ["f-1"] }]));
+    await waitFor(() =>
+      expect(said).toEqual([{ words: "", files: ["notes.txt"] }]),
+    );
   });
 
   test("each limit is refused in its old words: a fifth image, a ninth file, an empty file, an image of 8 MiB or more, and an upload the machine refuses", async () => {
-    const store = storeOf();
+    const store = uploadsKeeper();
     store.refuse.add("full.txt");
     const { picks, notices } = talk(REED, {}, store);
     await attach(
@@ -399,7 +348,7 @@ describe("files given to a Tendy from the box", () => {
     fireEvent.drop(surface, dragged([notes], ["Files"]));
     expect(document.querySelector("[data-file-drop]")).toBeNull();
     await waitFor(() => expect(boxChips()).toEqual(["notes.txt · 1kb"]));
-    expect(store.kept.size).toBe(1);
+    expect(store.held().length).toBe(1);
     fireEvent.dragEnter(surface, dragged([], ["text/plain"]));
     expect(document.querySelector("[data-file-drop]")).toBeNull();
   });
@@ -438,21 +387,22 @@ describe("Send while files still attach", () => {
       [...standing.querySelectorAll("[data-file-chip]")].map((chip) => [
         chip.getAttribute("aria-label"),
         chip.getAttribute("data-file-chip"),
+        chip.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow"),
       ]),
     ).toEqual([
-      ["Attaching a.txt", "plain"],
-      ["Attaching b.txt", "plain"],
+      ["Sending a.txt", "plain", "0"],
+      ["Sending b.txt", "plain", "0"],
     ]);
-    expect(body().getByText("Attaching…")).toBeDefined();
+    expect(body().getByText("Sending…")).toBeDefined();
     expect([boxChips(), (await box()).value]).toEqual([[], ""]);
     release();
     await waitFor(() =>
-      expect(said).toEqual([{ words: "read both", files: ["f-1", "f-2"] }]),
+      expect(said).toEqual([{ words: "read both", files: ["a.txt", "b.txt"] }]),
     );
   });
 
   const failing = async () => {
-    const store = storeOf();
+    const store = uploadsKeeper();
     store.refuse.add("bad.txt");
     const talked = talk(REED, {}, store);
     const release = talked.client.holds();
@@ -468,7 +418,7 @@ describe("Send while files still attach", () => {
     return { ...talked, failed };
   };
 
-  test("a file that fails shows Not delivered, says which file and why, and offers Retry, Send without it and Delete, each with a glyph", async () => {
+  test("a file that fails shows Not delivered, says which file and why, and offers Retry, Send without it and Take back, each with a glyph", async () => {
     const { failed, said } = await failing();
     expect(failed.querySelector("p")!.textContent).toBe(
       "“bad.txt” did not attach: This machine is too low on free storage to accept another attachment.",
@@ -482,7 +432,7 @@ describe("Send while files still attach", () => {
     ).toEqual([
       ["Retry", true],
       ["Send without it", true],
-      ["Delete", true],
+      ["Take back", true],
     ]);
     expect(
       document.querySelector("[data-slots] [data-file-chip='failed']")!
@@ -496,7 +446,9 @@ describe("Send while files still attach", () => {
     store.refuse.delete("bad.txt");
     fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
     await waitFor(() =>
-      expect(said).toEqual([{ words: "both please", files: ["f-1", "f-2"] }]),
+      expect(said).toEqual([
+        { words: "both please", files: ["ok.txt", "bad.txt"] },
+      ]),
     );
   });
 
@@ -506,29 +458,84 @@ describe("Send while files still attach", () => {
       within(failed).getByRole("button", { name: "Send without it" }),
     );
     await waitFor(() =>
-      expect(said).toEqual([{ words: "both please", files: ["f-1"] }]),
+      expect(said).toEqual([{ words: "both please", files: ["ok.txt"] }]),
     );
   });
 
-  test("Delete gives the words and the landed files back to an empty box, and discards them when the box is not empty", async () => {
+  test("Take back gives the words and the files that arrived back to an empty box, and holds them behind Restore over words already typed", async () => {
     const first = await failing();
     fireEvent.click(
-      within(first.failed).getByRole("button", { name: "Delete" }),
+      within(first.failed).getByRole("button", { name: "Take back" }),
     );
     await waitFor(async () => expect((await box()).value).toBe("both please"));
     expect([
       boxChips(),
       document.querySelector("[data-not-delivered]"),
-      first.store.discarded,
-    ]).toEqual([["ok.txt · 1kb"], null, []]);
+      first.store.held().length,
+    ]).toEqual([["ok.txt · 1kb"], null, 1]);
     cleanup();
     const second = await failing();
     fireEvent.change(await box(), { target: { value: "something new" } });
     fireEvent.click(
-      within(second.failed).getByRole("button", { name: "Delete" }),
+      within(second.failed).getByRole("button", { name: "Take back" }),
     );
-    await waitFor(() => expect(second.store.discarded).toEqual(["f-1"]));
-    expect([(await box()).value, boxChips()]).toEqual(["something new", []]);
+    const taken = await shown("[data-taken-back]");
+    expect([
+      taken.textContent,
+      (await box()).value,
+      boxChips(),
+      second.store.held().length,
+    ]).toEqual([
+      "Taken back: “both please”Restoreok.txt · 1kb",
+      "something new",
+      [],
+      1,
+    ]);
+  });
+
+  test("a message taken back while its file is on its way goes on uploading in the box, and is sent whole from there", async () => {
+    const { picks, said, client } = talk(REED);
+    const release = client.holds();
+    await attach(picks, [fileOf("a.txt", "text/plain", "aa")]);
+    fireEvent.change(await box(), { target: { value: "read it" } });
+    fireEvent.click(body().getByRole("button", { name: "Send" }));
+    const onItsWay = await shown("[data-attaching-caption]");
+    fireEvent.click(
+      within(onItsWay).getByRole("button", { name: "Take back" }),
+    );
+    await waitFor(async () => expect((await box()).value).toBe("read it"));
+    expect(boxChips()).toEqual(["attaching…"]);
+    release();
+    await waitFor(() => expect(boxChips()).toEqual(["a.txt · 1kb"]));
+    expect(said).toEqual([]);
+    fireEvent.click(body().getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(said).toEqual([{ words: "read it", files: ["a.txt"] }]),
+    );
+  });
+
+  test("a short message sent after an upload says what it waits for, and Send now sends it alone", async () => {
+    const { picks, said, client } = talk(REED);
+    const release = client.holds();
+    await attach(picks, [fileOf("film.mp4", "video/mp4", "film")]);
+    fireEvent.click(body().getByRole("button", { name: "Send" }));
+    await shown("[data-attaching-caption]");
+    fireEvent.change(await box(), { target: { value: "and a word" } });
+    fireEvent.click(body().getByRole("button", { name: "Send" }));
+    const waits = await body().findByText("Waits for film.mp4");
+    fireEvent.click(
+      within(waits.parentElement!).getByRole("button", { name: "Send now" }),
+    );
+    await waitFor(() =>
+      expect(body().queryByText("Waits for film.mp4")).toBeNull(),
+    );
+    release();
+    await waitFor(() =>
+      expect(said).toEqual([
+        { words: "and a word", files: [] },
+        { words: "", files: ["film.mp4"] },
+      ]),
+    );
   });
 });
 
@@ -584,7 +591,7 @@ describe("files back on Stop and Take back", () => {
         "tendies.withdraw": () =>
           answered({ kind: "taken", words: "queued words", files: [NOTES] }),
       },
-      storeOf(),
+      uploadsKeeper(),
       [],
       [
         {
@@ -614,7 +621,7 @@ describe("a sent message's files", () => {
       { name: "notes.txt", mimeType: "text/plain", sizeBytes: 10 },
       { name: "b.jpg", mimeType: "image/jpeg", sizeBytes: 10 },
     ];
-    talk(REED, {}, storeOf(), [
+    talk(REED, {}, uploadsKeeper(), [
       {
         kind: "person",
         words: "look",
@@ -651,15 +658,16 @@ describe("a long message", () => {
     expect(body().getByText(SENT_AS_FILE)).toBeDefined();
     fireEvent.click(body().getByRole("button", { name: "Send" }));
     await waitFor(() => expect(said.length).toBe(1));
-    const message = store.kept.get("f-2")!;
     expect([
-      message.name,
-      message.mimeType,
-      Buffer.from(message.bytes).toString(),
-    ]).toEqual(["message-id-2.txt", "text/plain", LONG]);
+      said[0]!.files,
+      store.held().map((upload) => store.bytesOf(upload).byteLength),
+    ]).toEqual([
+      ["notes.txt", "message-id-2.txt"],
+      [3, LONG.length],
+    ]);
     expect(said[0]).toEqual({
       words: `My message is attached as message-id-2.txt. Read the complete file and respond to it. It begins:\n\n${"x".repeat(599)}…`,
-      files: ["f-1", "f-2"],
+      files: ["notes.txt", "message-id-2.txt"],
     });
   });
 
@@ -683,7 +691,7 @@ describe("a long message", () => {
   });
 
   test("when its file cannot be made it is not sent, says so, and keeps its words", async () => {
-    const store = storeOf();
+    const store = uploadsKeeper();
     store.refuse.add("message-id-1.txt");
     const { notices, said } = talk(REED, {}, store);
     fireEvent.change(await box(), { target: { value: LONG } });
@@ -705,7 +713,7 @@ describe("a long message", () => {
     await waitFor(() =>
       expect(notices.map((notice) => notice.words)).toEqual([DRAFT_CHANGED]),
     );
-    await waitFor(() => expect(store.discarded).toEqual(["f-1"]));
+    await waitFor(() => expect(store.discarded).toEqual(["message-id-1.txt"]));
     expect([said, field.value === `${LONG} and more`]).toEqual([[], true]);
   });
 
@@ -720,7 +728,7 @@ describe("a long message", () => {
       expect(notices.map((notice) => notice.words)).toEqual([FILES_CHANGED]),
     );
     await waitFor(() =>
-      expect([store.discarded.length, store.kept.size]).toEqual([2, 0]),
+      expect([store.discarded.length, store.held().length]).toEqual([2, 0]),
     );
     expect([said, (await box()).value === LONG]).toEqual([[], true]);
   });
@@ -737,45 +745,34 @@ describe("a long message", () => {
 });
 
 describe("a line kept over a reload", () => {
-  test("a line whose file was still attaching when the page closed comes back after a reload with its words only and says so", async () => {
+  test("a message whose file was still on its way when the page closed goes on by itself after a reload, words and file", async () => {
     const kept = new Map<string, string>();
-    const place: Place = {
+    const sendsAt: Place = {
       read: () => kept.get("sends") ?? null,
       write: (text) => void kept.set("sends", text),
     };
-    const first = talking({
+    const store = uploadsKeeper();
+    const sends = memorySends().page();
+    const reloaded = {
       tendy: REED,
       script: {},
-      store: storeOf(),
+      store,
       rows: [],
       queued: [],
-      sendsAt: place,
-    });
+      sendsAt,
+      sends,
+    };
+    const first = talking(reloaded);
     first.client.holds();
     await attach(first.picks, [fileOf("plan.md", "text/markdown", "# plan")]);
     fireEvent.change(await box(), { target: { value: "read the plan" } });
     fireEvent.click(body().getByRole("button", { name: "Send" }));
     await shown("[data-attaching-caption]");
     cleanup();
-    const { said } = talking({
-      tendy: REED,
-      script: {},
-      store: storeOf(),
-      rows: [],
-      queued: [],
-      sendsAt: place,
-    });
-    const failed_ = await shown("[data-not-delivered]");
-    expect(failed_.textContent).toBe(
-      "Not deliveredThe page closed while its file was still attaching, so only the words came back.RetryDelete",
-    );
-    expect(
-      failed_.closest("[data-entry-key]")?.querySelector("[data-file-chip]") ??
-        null,
-    ).toBeNull();
-    fireEvent.click(within(failed_).getByRole("button", { name: "Retry" }));
+    const { said } = talking(reloaded);
     await waitFor(() =>
-      expect(said).toEqual([{ words: "read the plan", files: [] }]),
+      expect(said).toEqual([{ words: "read the plan", files: ["plan.md"] }]),
     );
+    await waitFor(() => expect(kept.get("sends")).toBe("[]"));
   });
 });
