@@ -122,7 +122,7 @@ import {
   type Wrote,
 } from "./send";
 import { agreementHolds, agreementKey, type Hold as Held } from "./agreement";
-import { promiseUpstream } from "./upstream";
+import { promiseWaits } from "./upstream";
 import { actorRefusal, actRefusal, looksAfter, lookerOf } from "./tender";
 import {
   changeOf,
@@ -1082,7 +1082,7 @@ const keepOnce = async (
     facts,
   );
   if (lifted.lifted.length > 0)
-    await promiseUpstream(tend, ref, lifted.record, true);
+    await promiseWaits(tend, ref, lifted.record, true);
   const book = lifted.record.blocked;
   const afters =
     book === null
@@ -1560,7 +1560,7 @@ const upstreamAfter = async (
 ): Promise<Wrote> => {
   if (wrote.kind === "refused") return wrote;
   const kept = await readRecord(tend, ref);
-  if (kept.kind === "kept") await promiseUpstream(tend, ref, kept.record, true);
+  if (kept.kind === "kept") await promiseWaits(tend, ref, kept.record, true);
   return wrote;
 };
 

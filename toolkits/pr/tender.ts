@@ -42,7 +42,7 @@ import {
   type PrRecord,
 } from "./record";
 import { blank, denied, named, wrote, type Wrote } from "./send";
-import { dropUpstream } from "./upstream";
+import { dropWaits } from "./upstream";
 
 export type Tended = PrRef & { readonly link: string };
 
@@ -964,7 +964,7 @@ const leaveAs = async (
   const { told } = changed.value;
   for (const left of told === null ? [me] : [me, told]) {
     await tend.settled(left, keyOf(ref));
-    await dropUpstream(tend, left, ref);
+    await dropWaits(tend, left, ref);
   }
   return told === null
     ? wrote({ left: linkOf(ref) })

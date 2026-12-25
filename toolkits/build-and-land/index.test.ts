@@ -1322,6 +1322,48 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     expect(toHead()).toHaveLength(1);
   });
 
+  test("the look that sends the step-back letter keeps the head's promise, so a head that answers within one look is not reminded; the next look drops it while the Builder stays idle", async () => {
+    const { loop, built, reviewer } = await handedInAgain();
+    const { g, head, look } = loop;
+    await changesAsked(loop, built, reviewer);
+    const lettered = g.promised(head).length;
+    loop.shows(built);
+    await look();
+    expect([lettered, g.promised(head)]).toEqual([1, []] as never);
+  });
+
+  test("a change past the step-back limit whose Builder has ended is the head's own, with nobody working on it", async () => {
+    const { loop, built, reviewer } = await handedInAgain();
+    const { g, head, look } = loop;
+    await changesAsked(loop, built, reviewer);
+    g.roster.remove(built);
+    loop.shows(built);
+    await look();
+    expect(g.promised(head)).toEqual([]);
+  });
+
+  test("a change past the step-back limit whose Builder works on the head's next step is waited on again, as the Builder works toward it", async () => {
+    const { loop, built, reviewer } = await handedInAgain();
+    const { g, shows, look, head, entry } = loop;
+    await changesAsked(loop, built, reviewer);
+    shows(built);
+    await look();
+    const withLead = g.promised(head);
+    await loop.lead.mail(
+      built,
+      "Check the hinge and prove that the lid stays on.",
+    );
+    g.roster.put({
+      ...entry(built)!,
+      state: { kind: "working", verb: "reading", silentFor: null },
+    });
+    await look();
+    expect([withLead, g.promised(head).map((one) => one.key)]).toEqual([
+      [],
+      ["lands"],
+    ] as never);
+  });
+
   test("while one change is with the garden lead, another open change promises the head nothing either, so the head is reminded of the one it must act on", async () => {
     const { loop, built, reviewer } = await handedInAgain();
     const { g, shows, look, head } = loop;

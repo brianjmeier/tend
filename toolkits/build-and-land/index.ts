@@ -2512,7 +2512,10 @@ const standOn = async (tend: Tend, head: TendyId): Promise<Answer> => {
     true,
     true,
   );
-  const words = changes.some((one) => one.withHead)
+  const now = tend.world.clock.now();
+  const words = changes.some(
+    (one) => one.withHead && now - one.movedAt >= LOOK_MS,
+  )
     ? ""
     : changes
         .filter((one) => !UNWAITED.has(one.stands.step))
@@ -3052,10 +3055,17 @@ const changeOf = async (
     movedAt: loop.movedAt,
     beside: own ? besideOf(roster, loop) : [],
     waitsOn: [],
-    withHead:
-      current.step === worksOn(getTendy(roster, loop.tendy as TendyId), loop) &&
-      steppedBack(loop),
+    withHead: withHeadNow(roster, loop, current),
   };
+};
+
+const withHeadNow = (roster: Roster, loop: Loop, current: Stands): boolean => {
+  const tendy = getTendy(roster, loop.tendy as TendyId);
+  return (
+    current.step === worksOn(tendy, loop) &&
+    steppedBack(loop) &&
+    (tendy === null || idle(tendy))
+  );
 };
 
 const waitingStep = (waiting: Waiting, seen: Observed): Step => {

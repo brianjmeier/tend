@@ -645,6 +645,7 @@ export type Garden = RoleBook &
     unload(role: string): void;
     record(): Recorded;
     promised(tendy: TendyId): readonly Promised[];
+    owed(tendy: TendyId): readonly string[];
     keys(toolkit: string): Promise<readonly string[]>;
     trouble(group: ReportedGroup): void;
     proxying(real: Proxied): void;
@@ -4461,6 +4462,10 @@ export const gardenDescribedBy = (
     },
     record: () => structuredClone(kept),
     promised: (tendy) => promises.get(tendy) ?? [],
+    owed: (tendy) =>
+      [...obligations.keys()]
+        .filter((one) => one.startsWith(`${tendy} `))
+        .map((one) => one.slice(tendy.length + 1)),
     trouble: (group) => {
       troubles.push(group);
     },
