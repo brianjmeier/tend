@@ -33,6 +33,8 @@ import type { PrRecord, SetBlock } from "./record";
 import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
 import { tenderOf } from "./tender";
+import { agreementHolds, type Hold } from "./agreement";
+import { judgingNow } from "./yes";
 import type { WaitTone, Who } from "./wait-tones";
 
 export type Wait = {
@@ -43,7 +45,11 @@ export type Wait = {
   readonly then: string | null;
 };
 
-export type Looks = { readonly bot: BotLook | null; readonly asked: Asked };
+export type Looks = {
+  readonly bot: BotLook | null;
+  readonly asked: Asked;
+  readonly own: readonly Hold[];
+};
 
 const wait = (
   who: Who,
@@ -241,14 +247,6 @@ const GATE_WAIT: {
         )
       : wait("tend", "plain", "checking conflicts", why, null),
   unstacked: (_facts, why) => wait("tend", "plain", "stacked", why, null),
-  notAdr: (_facts, why) =>
-    wait(
-      "person",
-      "waits",
-      "ADR: the person's",
-      why,
-      "The person merges it, or picks Merge it on its build-and-land ask and Tend merges it.",
-    ),
   notHeld: (_facts, why) =>
     wait(
       "reviewer",
@@ -304,12 +302,43 @@ export const READY: Wait = wait(
 );
 
 const blockWait = (set: SetBlock, names: Names): Wait => {
-  const line = `It waits for ${byWords(set.block, names)}, set by ${holdersOf(set, names)}.`;
-  const then = `It stops waiting once ${endsWords(set.block, names)}.`;
-  return set.block.kind === "action" && set.block.doer === "person"
-    ? wait("person", "waits", blockedShort(set.block), line, then)
-    : wait("tend", "plain", blockedShort(set.block), line, then);
+  const line = `It waits for ${byWords(set.block)}, set by ${holdersOf(set, names)}.`;
+  const then = `It stops waiting once ${endsWords(set.block)}.`;
+  return wait("tend", "plain", blockedShort(set.block), line, then);
 };
+
+const OWN_WHO: { readonly [W in Hold["who"]]: Who } = {
+  tender: "you",
+  ourReviewer: "ourReviewer",
+  ci: "ci",
+  turn: "tend",
+  bot: "bot",
+  reviewer: "reviewer",
+  person: "person",
+  queue: "queue",
+  tend: "tend",
+};
+
+const OWN_THEN: { readonly [W in Hold["who"]]: string | null } = {
+  tender: null,
+  ourReviewer: "It goes on once the garden's own Reviewer accepts this head.",
+  ci: null,
+  turn: null,
+  bot: null,
+  reviewer: null,
+  person: "Tend asks the person itself; nothing is asked of them elsewhere.",
+  queue: null,
+  tend: null,
+};
+
+const ownWait = ({ who, line }: Hold): Wait =>
+  wait(
+    OWN_WHO[who],
+    who === "person" ? "waits" : "plain",
+    line,
+    `It waits: ${line}.`,
+    OWN_THEN[who],
+  );
 
 export const waitsOf = (
   facts: PrFacts,
@@ -321,9 +350,10 @@ export const waitsOf = (
   names: Names,
 ): readonly Wait[] => {
   if (facts.state !== "open") return [];
-  const blocked = openAt(record.blocked, facts.head).map((set) =>
-    blockWait(set, names),
-  );
+  const blocked = [
+    ...openAt(record.blocked, facts.head).map((set) => blockWait(set, names)),
+    ...looks.own.map(ownWait),
+  ];
   if (facts.draft) return [...blocked, ...draftWaits(facts, rulings, now)];
   if (facts.queuePosition !== null)
     return [
@@ -360,12 +390,14 @@ const looksOf = async (
   ref: PrRef,
   facts: PrFacts,
   record: PrRecord,
+  rulings: Rulings,
 ): Promise<Looks> => {
-  const [bot, asked] = await Promise.all([
+  const [bot, asked, judging] = await Promise.all([
     botLookOf(tend, ref, facts, record),
     askedFor(tend, ref),
+    judgingNow(tend, ref, record, facts, rulings),
   ]);
-  return { bot, asked };
+  return { bot, asked, own: "kind" in judging ? [] : agreementHolds(judging) };
 };
 
 export const waitsShownTo = (
@@ -390,7 +422,7 @@ export const waitsNow = async (
     facts,
     record,
     rulings,
-    await looksOf(tend, ref, facts, record),
+    await looksOf(tend, ref, facts, record, rulings),
     tend.world.clock.now(),
     afterMsOf(tend),
     namesOf(tend),

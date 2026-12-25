@@ -33,7 +33,7 @@ export const trainTools = {
     },
   }),
   trainEdge: defineTool({
-    says: `Draw an edge on this garden's train from one pull request on it to another. after: the second waits for the first until it merges, as pr.block #<first> would. stacked: the second's base is the first's branch, seen on GitHub, and blocks nothing. steps: up to ${MOST_STEPS} calls, each {call, input}, kept with the edge for when the first merges; a call that merges or releases a merge is never a step. No edge closes a loop.`,
+    says: `Draw an edge on this garden's train from one pull request on it to another. after: the second waits for the first until it merges, as pr.waitFor #<first> would. stacked: the second's base is the first's branch, seen on GitHub, and blocks nothing. steps: up to ${MOST_STEPS} calls, each {call, input}, kept with the edge for when the first merges; a call that merges or releases a merge is never a step. No edge closes a loop.`,
     input: {
       from: EDGE_END,
       to: EDGE_END,
@@ -63,7 +63,7 @@ export const trainTools = {
       ),
   }),
   trainUnedge: defineTool({
-    says: "Remove an edge from this garden's train. An after edge's wait goes with it unless another reason holds it: a pr.block or a wait kept from before Tend recorded why; then stillWaits says who holds it. Only the person, the one that drew it, or the Tendy that started that one removes it.",
+    says: "Remove an edge from this garden's train. An after edge's wait goes with it unless another reason holds it: a pr.waitFor or a wait kept from before Tend recorded why; then stillWaits says who holds it. Only the person, the one that drew it, or the Tendy that started that one removes it.",
     input: { from: EDGE_END, to: EDGE_END },
     onlyReads: false,
     calledBy: "anyone",

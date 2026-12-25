@@ -69,9 +69,10 @@ export const leftLine = (
   ref: PrRef,
   why: string,
   owes: string | null,
+  title: string,
 ): Json => ({
   id: named(ref),
-  title: LEFT_TITLE,
+  title,
   end: "",
   word: `${why}; ${owes ?? OWES_NOT_READ}`,
   tone: "warn",

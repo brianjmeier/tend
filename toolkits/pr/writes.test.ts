@@ -1371,8 +1371,6 @@ describe("pr.dismiss", () => {
           ...ONE,
           head: request.head,
           how: "squash",
-          adr: false,
-          expectedTender: null,
         })
       ).kind,
     ).toBe("done");

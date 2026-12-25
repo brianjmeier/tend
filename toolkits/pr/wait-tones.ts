@@ -12,11 +12,20 @@ export const BADGE_TONES: { readonly [T in WaitTone]: BadgeTone } = {
 };
 
 export type Who =
-  "you" | "person" | "reviewer" | "bot" | "ci" | "tend" | "queue" | "draft";
+  | "you"
+  | "person"
+  | "ourReviewer"
+  | "reviewer"
+  | "bot"
+  | "ci"
+  | "tend"
+  | "queue"
+  | "draft";
 
 export const WHOS: readonly Who[] = [
   "you",
   "person",
+  "ourReviewer",
   "reviewer",
   "bot",
   "ci",

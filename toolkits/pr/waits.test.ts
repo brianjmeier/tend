@@ -44,6 +44,7 @@ const looking = (
 ): Looks => ({
   bot: botLookAt(facts, record, RABBIT, asks, NOW, AFTER, resolve),
   asked,
+  own: [],
 });
 
 const sentAt = (head: string, times: number): Asks => ({
@@ -266,30 +267,8 @@ describe("what a pull request waits on, at its head", () => {
     ]);
   });
 
-  test("what blocks it comes before everything, one wait for each, an action for the person waiting on the person", () => {
+  test("what blocks it comes before everything, one wait for each", () => {
     const facts = handFacts({ ci: "red" });
-    expect(
-      waitsOf(
-        facts,
-        blockedBy({
-          kind: "action",
-          doer: "person",
-          what: "decide the naming",
-          startedBy: null,
-        }),
-        DEFAULT_RULINGS,
-        looking(facts, null),
-        NOW,
-        AFTER,
-        NAMES,
-      )[0],
-    ).toEqual({
-      who: "person",
-      tone: "waits",
-      short: "needs the person",
-      line: "It waits for the person: decide the naming, set by Fern.",
-      then: "It stops waiting once the person marks it done with pr.unblock.",
-    });
     expect(
       waitsOf(
         facts,
@@ -305,7 +284,7 @@ describe("what a pull request waits on, at its head", () => {
 
   test("with no bot ask set, no bot wait is invented", () => {
     const facts = handFacts({});
-    expect(shorts(facts, { bot: null, asked: NONE })).toEqual([
+    expect(shorts(facts, { bot: null, asked: NONE, own: [] })).toEqual([
       "ready to merge",
     ]);
   });
@@ -369,8 +348,12 @@ describe("what a pull request waits on, at its head", () => {
   test("a block stands in for ready", () => {
     const facts = handFacts({});
     expect(
-      shorts(facts, { bot: null, asked: NONE }, blockedBy({ kind: "preview" })),
-    ).toEqual(["needs a preview"]);
+      shorts(
+        facts,
+        { bot: null, asked: NONE, own: [] },
+        blockedBy({ kind: "approvals", count: 9 }),
+      ),
+    ).toEqual(["needs 9 approvals"]);
   });
 
   test("every short is at most three words", () => {

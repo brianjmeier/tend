@@ -114,7 +114,7 @@ const seen = (
       read,
       record,
       DEFAULT_RULINGS,
-      { bot: null, asked: NONE },
+      { bot: null, asked: NONE, own: [] },
       0,
       null,
       NAMES,
@@ -131,7 +131,6 @@ const graphOf = (train: Train, seen: readonly Seen[]): Json =>
         seen.find((one) => keyOf(one.pull) === keyOf(pull))?.record ?? null,
     ),
     seen,
-    NAMES,
   );
 
 const FIVE: Train = {
@@ -230,15 +229,6 @@ describe("the train is drawn (PULL-10)", () => {
       one({ state: "closed" }, EMPTY),
       one(
         {},
-        blockedBy({
-          kind: "action",
-          doer: "person",
-          what: "release the Draft press hold",
-          startedBy: null,
-        }),
-      ),
-      one(
-        {},
         blockedBy({ kind: "check", check: "deploy" }, { kind: "pr", pr: 9 }),
       ),
       one({ ci: "red" }, EMPTY),
@@ -249,18 +239,6 @@ describe("the train is drawn (PULL-10)", () => {
       one({}, after(9)),
       one({}, blockedBy({ kind: "check", check: "deploy" })),
       one({}, blockedBy({ kind: "approvals", count: 2 })),
-      one(
-        {},
-        blockedBy(
-          {
-            kind: "action",
-            doer: "tendy:t-fern",
-            what: "rebase it",
-            startedBy: null,
-          },
-          { kind: "pr", pr: 9 },
-        ),
-      ),
       (
         graphOf({ members: [member(1)], edges: [] }, [unread]) as {
           readonly nodes: readonly (readonly Json[])[];
@@ -268,7 +246,6 @@ describe("the train is drawn (PULL-10)", () => {
       ).nodes[0],
     ]).toEqual([
       ["closed unmerged", "warn"],
-      ["needs the person", "waits"],
       ["needs a check", "plain"],
       ["CI red", "warn"],
       ["CI running", "plain"],
@@ -278,7 +255,6 @@ describe("the train is drawn (PULL-10)", () => {
       ["waits for #9", "plain"],
       ["needs a check", "plain"],
       ["needs 2 approvals", "plain"],
-      ["needs a Tendy", "plain"],
       ["pr-1", "o/r#1", "nobody tends", ["cannot be read", "warn"], "", ""],
     ]);
   });

@@ -24,6 +24,7 @@ import {
   endedBy,
   entryOf,
   hasTickets,
+  mayHoldItself,
   namesOf,
   planned,
   tendyHolders,
@@ -48,8 +49,9 @@ import {
   type PrRecord,
   type SetBlock,
 } from "./record";
+import { agreementHolds } from "./agreement";
+import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
-import { together } from "./reviewers";
 import { named } from "./send";
 
 export const AFTERS_LOOK_MS = 5 * 60_000;
@@ -68,7 +70,20 @@ const aftersOf = (book: Blocked): readonly SetBlock[] =>
 const numberOf = (set: SetBlock): number =>
   set.block.kind === "pr" ? set.block.pr : 0;
 
-const kept = (record: PrRecord): boolean => record.blocked !== null;
+// GitHub's own auto-merge waits for nothing Tend holds, and a bot may turn it on again at any time.
+const watched = async (
+  tend: Tend,
+  pull: PrRef,
+  record: PrRecord,
+): Promise<boolean> => {
+  if (record.blocked !== null) return true;
+  if (record.tending === null || !record.tending.watching) return false;
+  const ruled = rulingsOf(tend);
+  return (
+    ruled.kind === "rulings" &&
+    (await mayHoldItself(tend, pull, record, ruled.rulings))
+  );
+};
 
 const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
   const me = callerOf(tend);
@@ -83,8 +98,8 @@ const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
     if (
       pull !== null &&
       read.kind === "kept" &&
-      kept(read.record) &&
-      lookerOf(tend, read.record) === me
+      lookerOf(tend, read.record) === me &&
+      (await watched(tend, pull, read.record))
     )
       looked.push({
         pull,
@@ -164,18 +179,14 @@ const waitedOn = (looked: readonly Looked[]): ReadonlyMap<string, PrRef> =>
     ),
   );
 
-const removersOf = (tend: Tend, set: SetBlock, number: number): string => {
-  const unblock = `pr.unblock #${number}`;
-  if (set.reasons.some((one) => one.by === "person" || one.kind === "train"))
-    return `the person removes it with ${unblock}`;
-  const holders = [...new Set(set.reasons.map((one) => namesOf(tend)(one.by)))];
-  return holders.length === 1
-    ? `the person or ${holders[0]} removes it with ${unblock}`
-    : `the person removes it with ${unblock}, or ${together(holders)} each lift their own`;
+const removersOf = (set: SetBlock, number: number): string => {
+  const theirs = set.reasons.some(
+    (one) => one.by === "person" || one.kind === "train",
+  );
+  return `${theirs ? "the person" : "the person, or whoever tends it,"} removes it with pr.unblock #${number}`;
 };
 
 const leftWords = (
-  tend: Tend,
   pull: PrRef,
   set: SetBlock,
   number: number,
@@ -185,7 +196,7 @@ const leftWords = (
     left === "closed"
       ? `#${number} ${LEFT.closed}, so ${named(pull)} still waits for it`
       : `#${number} ${LEFT.missing}, so ${named(pull)} may wait for it for good`;
-  return `${what}, and Tend leaves it as it is: ${removersOf(tend, set, number)}.`;
+  return `${what}, and Tend leaves it as it is: ${removersOf(set, number)}.`;
 };
 
 type Read = {
@@ -217,7 +228,7 @@ const readAfters = async (
         AFTERS_TOLD,
         me,
         `${keyOf(one.pull)} after #${number}: ${left}`,
-        leftWords(tend, one.pull, set, number, left),
+        leftWords(one.pull, set, number, left),
       );
       if (told !== null) troubles.push(told);
     }
@@ -304,16 +315,29 @@ const owes = async (
         `${named(one.pull)}: the pr rulings could not be read: ${ruled.refusal.why}`,
       ],
     };
+  const judging = await judgingNow(
+    tend,
+    one.pull,
+    one.record,
+    found.facts,
+    ruled.rulings,
+  );
+  if ("kind" in judging)
+    return {
+      kind: "stops",
+      troubles: [`${named(one.pull)}: ${judging.why}`],
+    };
   const plan = planned(
     one.record,
     found.facts,
     merged,
     ruled.rulings,
     namesOf(tend),
+    agreementHolds(judging),
   );
   const owesSome =
     plan.owed.writes.length > 0 ||
-    endedBy(one.book, found.facts).length > 0 ||
+    endedBy(one.book, found.facts, tend.world.clock.now()).length > 0 ||
     hasTickets(one.book) ||
     recordOwed(one.book, plan.owed.next(one.book, NOTHING_DONE)) ||
     merged.length > one.book.merged.length;

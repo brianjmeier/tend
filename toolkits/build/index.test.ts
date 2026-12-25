@@ -18,6 +18,7 @@ import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
 import { answer, kindOf, ok, signedIn, why } from "../github/fixtures";
+import { proves } from "../pr/fixtures";
 import pr from "../pr/index";
 import { FIX_THE_KIND } from "../review/index";
 import build, {
@@ -175,7 +176,9 @@ const planted = (
       role("builder", [
         "build.handIn",
         "build.stop",
-        ...(toolkits.includes(pr) ? ["pr.tended"] : []),
+        ...(toolkits.includes(pr)
+          ? ["pr.tended", "pr.agree", "pr.proved"]
+          : []),
       ]),
       role("lead", ["seam.go", "seam.give", "build.handedIn", ...leads]),
     ],
@@ -242,12 +245,17 @@ const posts = (g: Garden): readonly Json[] =>
     .filter((one) => one.method === "POST" && one.url === PULLS)
     .map((one) => JSON.parse(new TextDecoder().decode(one.body)) as Json);
 
-const working = (
+const working = async (
   g: Garden,
   tend: Tend,
-): { readonly branch: string; readonly head: string } => {
+): Promise<{ readonly branch: string; readonly head: string }> => {
   g.worktree(idOf(tend), REMOTE);
-  return { branch: idOf(tend), head: g.commitIn(idOf(tend)) };
+  const head = g.commitIn(idOf(tend));
+  const names = tend
+    .startable()
+    .some((one) => one.picks.map(String).includes("pr.agree"));
+  if (names) await proves(tend, head);
+  return { branch: idOf(tend), head };
 };
 
 const assigned = async (
@@ -268,7 +276,7 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
   test("the hand-in opens a draft into the default branch, titled by the summary's first line, its description the why and then the summary, held by the Builder, and its answer names it", async () => {
     const g = planted(ALL);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     scriptHandIn(g, branch, head, 7);
     const handed = await builder.call("build.handIn", {
       branch,
@@ -281,7 +289,12 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
       posts(g),
       doneOf(await builder.call("pr.tended", {})).tended,
     ]).toEqual([
-      { number: 7, url: "https://github.com/o/r/pull/7", opened: true },
+      {
+        number: 7,
+        url: "https://github.com/o/r/pull/7",
+        opened: true,
+        owes: [],
+      },
       [
         {
           title: "Teach the kettle to sing",
@@ -308,7 +321,7 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
   test("the same hand-in twice opens one pull request and answers the same; another summary on the same head is the next round and opens no second one", async () => {
     const g = planted(ALL);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     scriptHandIn(g, branch, head, 7);
     const first = await builder.call("build.handIn", {
       branch,
@@ -357,7 +370,12 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
     ]).toEqual([
       first,
       1,
-      { number: 7, url: "https://github.com/o/r/pull/7", opened: false },
+      {
+        number: 7,
+        url: "https://github.com/o/r/pull/7",
+        opened: false,
+        owes: [],
+      },
       {
         kind: "handedIn",
         round: 2,
@@ -372,7 +390,7 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
   test("a branch its worktree does not hold, a head that is not a commit, an empty or missing why and an empty summary are each refused in words, and nothing is sent", async () => {
     const g = planted(ALL);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     const answers = [
       await builder.call("build.handIn", {
         branch: "someone/else",
@@ -445,7 +463,7 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
   test("a summary over the result's limit is refused in words before anything receives it, and a shorter one then hands in", async () => {
     const g = planted(ALL);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     const long = await builder.call("build.handIn", {
       branch,
       head,
@@ -486,7 +504,7 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
   test("the same hand-in twice at once opens one pull request: the second is told the first is still being received", async () => {
     const g = planted(ALL);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     scriptHandIn(g, branch, head, 7);
     const both = await Promise.all([
       builder.call("build.handIn", {
@@ -512,7 +530,7 @@ describe("a Builder started by garden.start hands in, and a draft pull request o
   test("in a garden without pull requests, a hand-in is kept and left as the result, and nothing is sent", async () => {
     const g = planted([build, SEAM]);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     const handed = await builder.call("build.handIn", {
       branch,
       head,
@@ -630,7 +648,7 @@ describe("build.assign gives a Builder its work under a key", () => {
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     await builder.call("build.handIn", {
       branch,
       head,
@@ -686,7 +704,7 @@ describe("build.assign gives a Builder its work under a key", () => {
     const builder = lead
       .roster()
       .entries.find((one) => one.role === "builder")!.id;
-    const { branch, head } = working(g, g.tendOf(builder));
+    const { branch, head } = await working(g, g.tendOf(builder));
     scriptHandIn(g, branch, head, 7);
     doneOf(
       await g.tendOf(builder).call("build.handIn", {
@@ -744,7 +762,7 @@ describe("build.assign gives a Builder its work under a key", () => {
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     await builder.call("build.handIn", {
       branch,
       head,
@@ -834,7 +852,7 @@ describe("a named then receives the result inside the Builder's call", () => {
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     const handed = await builder.call("build.handIn", {
       branch,
       head,
@@ -874,7 +892,7 @@ describe("a named then receives the result inside the Builder's call", () => {
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     refusing.now = true;
     const refusedNow = await builder.call("build.handIn", {
       branch,
@@ -915,7 +933,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     g.breakOnce("leaveResult", 0);
     const first = await builder.call("build.handIn", {
       branch,
@@ -966,7 +984,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
   test("a receipt that cannot be kept leaves the round with the Builder: nothing is released, and the same hand-in again opens no second pull request and is left", async () => {
     const g = planted(ALL);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     scriptHandIn(g, branch, head, 7);
     g.breakOnce({ keep: "build" }, 1);
     const first = await builder.call("build.handIn", {
@@ -1016,7 +1034,12 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
       owingOf(g, builder),
     ]).toEqual([
       ["unreachable", "open", null],
-      { number: 7, url: "https://github.com/o/r/pull/7", opened: false },
+      {
+        number: 7,
+        url: "https://github.com/o/r/pull/7",
+        opened: false,
+        owes: [],
+      },
       1,
       "https://github.com/o/r/pull/7",
       "nothing",
@@ -1033,7 +1056,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     g.breakOnce("leaveResult", 0);
     g.breakOnce({ keep: "build" }, 2);
     const first = await builder.call("build.handIn", {
@@ -1074,7 +1097,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     g.breakOnce({ keep: "build" }, 2);
     const first = await builder.call("build.handIn", {
       branch,
@@ -1141,7 +1164,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     doneOf(
       await builder.call("build.handIn", {
         branch,
@@ -1206,7 +1229,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     doneOf(
       await builder.call("build.handIn", {
         branch,
@@ -1292,7 +1315,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     g.breakOnce({ keep: "build" }, 1);
     const lost = await builder.call("build.handIn", {
       branch,
@@ -1337,7 +1360,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     stalling.now = true;
     const reached = new Promise<void>((resolve) => {
       stalling.reached = resolve;
@@ -1416,7 +1439,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
           tool: "seam.receive",
         }),
       );
-      const { branch, head } = working(g, builder);
+      const { branch, head } = await working(g, builder);
       g.breakOnce(broken, at);
       const first = await builder.call("build.handIn", {
         branch,
@@ -1479,7 +1502,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     g.breakOnce("leaveResult", 0);
     const first = await builder.call("build.handIn", {
       branch,
@@ -1556,7 +1579,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     doneOf(
       await builder.call("build.handIn", {
         branch,
@@ -1625,7 +1648,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     doneOf(
       await builder.call("build.handIn", {
         branch,
@@ -1685,7 +1708,7 @@ describe("a receiver's receipt is kept before the Builder's round is released", 
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     const rewritten = doneOf(await lead.call("build.older", { key: "kettle" }));
     doneOf(
       await builder.call("build.handIn", {
@@ -1714,7 +1737,7 @@ describe("a Builder that answers more work after its hand-in hands in again as t
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     await builder.call("build.handIn", {
       branch,
       head,
@@ -1758,7 +1781,7 @@ describe("a Builder that answers more work after its hand-in hands in again as t
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     await builder.call("build.handIn", {
       branch,
       head,
@@ -1789,7 +1812,7 @@ describe("a Builder that answers more work after its hand-in hands in again as t
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     findingFirst.now = true;
     const first = await builder.call("build.handIn", {
       branch,
@@ -1833,7 +1856,7 @@ describe("a Builder that answers more work after its hand-in hands in again as t
         tool: "seam.receive",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     await builder.call("build.handIn", {
       branch,
       head,
@@ -1925,7 +1948,7 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
         .pull;
     const g = planted(ALL);
     const builder = g.wear("builder");
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     scriptHandIn(g, branch, head, 7);
     await builder.call("build.handIn", {
       branch,
@@ -1940,7 +1963,7 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
         tool: "seam.receive",
       }),
     );
-    const worked = working(g, custom);
+    const worked = await working(g, custom);
     await custom.call("build.handIn", {
       branch: worked.branch,
       head: worked.head,
@@ -1951,7 +1974,7 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
     await stopper.call("build.stop", { why: "No speaker." });
     const bare = planted([build, SEAM]);
     const plain = bare.wear("builder");
-    const kept = working(bare, plain);
+    const kept = await working(bare, plain);
     await plain.call("build.handIn", {
       branch: kept.branch,
       head: kept.head,
@@ -1976,7 +1999,7 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
         tool: "seam.external",
       }),
     );
-    const { branch, head } = working(g, builder);
+    const { branch, head } = await working(g, builder);
     expect(
       doneOf(
         await builder.call("build.handIn", {
@@ -2010,7 +2033,7 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
     const g = planted(ALL);
     const lead = g.wear("lead");
     const first = builderOf(g, await assigned(g, lead, "kettle", BRIEF, DRAFT));
-    const one = working(g, first);
+    const one = await working(g, first);
     scriptHandIn(g, one.branch, one.head, 7);
     await first.call("build.handIn", {
       branch: one.branch,
@@ -2029,7 +2052,7 @@ describe("build.handedIn reads a Builder's last result, typed", () => {
         DRAFT,
       ),
     );
-    const two = working(g, second);
+    const two = await working(g, second);
     scriptHandIn(g, two.branch, two.head, 8);
     await second.call("build.handIn", {
       branch: two.branch,

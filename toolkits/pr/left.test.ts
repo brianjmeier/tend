@@ -31,6 +31,7 @@ import {
   byPersonWords,
   FIXERS_IN_A_ROW,
   leftByYouWords,
+  LEFT_TITLE,
   leftLine,
   OWES_NOTHING,
   pickedUpWords,
@@ -173,9 +174,9 @@ describe("the person's own end of its tender leaves a pull request alone", () =>
     const said = await listed(g);
     await look(g, [clean()]);
     expect([before, said, await listed(g)]).toEqual([
-      pipelineOf([leftLine(ONE, byPersonWords(name), null)], []),
-      pipelineOf([leftLine(ONE, byPersonWords(name), CI_OWED)], []),
-      pipelineOf([leftLine(ONE, byPersonWords(name), CI_OWED)], []),
+      pipelineOf([leftLine(ONE, byPersonWords(name), null, LEFT_TITLE)], []),
+      pipelineOf([leftLine(ONE, byPersonWords(name), CI_OWED, LEFT_TITLE)], []),
+      pipelineOf([leftLine(ONE, byPersonWords(name), CI_OWED, LEFT_TITLE)], []),
     ]);
   });
 
@@ -184,7 +185,10 @@ describe("the person's own end of its tender leaves a pull request alone", () =>
     const name = await endedByPerson(g);
     await look(g, [clean()]);
     expect(await listed(g)).toEqual(
-      pipelineOf([leftLine(ONE, byPersonWords(name), OWES_NOTHING)], []),
+      pipelineOf(
+        [leftLine(ONE, byPersonWords(name), OWES_NOTHING, LEFT_TITLE)],
+        [],
+      ),
     );
   });
 
@@ -256,7 +260,7 @@ describe("pr.take picks a left pull request up again", () => {
     ]).toEqual([
       leftByYouWords(ONE, left),
       [],
-      pipelineOf([leftLine(ONE, left, null)], []),
+      pipelineOf([leftLine(ONE, left, null, LEFT_TITLE)], []),
     ]);
   });
 
@@ -290,7 +294,7 @@ describe("pr.take picks a left pull request up again", () => {
     expect([whyOf(retaken), await held(g, builder), await listed(g)]).toEqual([
       leftByYouWords(ONE, left),
       [],
-      pipelineOf([leftLine(ONE, left, null)], []),
+      pipelineOf([leftLine(ONE, left, null, LEFT_TITLE)], []),
     ]);
   });
 
@@ -333,6 +337,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
               "the person will finish it by hand",
             ),
             CI_OWED,
+            LEFT_TITLE,
           ),
         ],
         [],
@@ -382,6 +387,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
               "the person said to leave it",
             ),
             null,
+            LEFT_TITLE,
           ),
         ],
         [],
@@ -405,6 +411,7 @@ describe("pr.leave lets a Tendy leave a pull request alone", () => {
             ONE,
             untendedLeftWords(nameOf(g, g.home), "the person said to leave it"),
             CI_OWED,
+            LEFT_TITLE,
           ),
         ],
         [],
@@ -471,8 +478,8 @@ describe(`the look starts at most ${FIXERS_IN_A_ROW} Fixers in a row for one pul
     await look(g, [owing()]);
     expect([fixers(g).length, line, await listed(g)]).toEqual([
       FIXERS_IN_A_ROW,
-      pipelineOf([leftLine(ONE, atBoundWords, CI_OWED)], []),
-      pipelineOf([leftLine(ONE, atBoundWords, CI_OWED)], []),
+      pipelineOf([leftLine(ONE, atBoundWords, CI_OWED, LEFT_TITLE)], []),
+      pipelineOf([leftLine(ONE, atBoundWords, CI_OWED, LEFT_TITLE)], []),
     ]);
   });
 

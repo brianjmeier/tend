@@ -7,8 +7,7 @@ import {
 } from "tend";
 
 import type { PrFacts } from "../github/facts";
-import { blockedShort, byWords, openAt, type Names } from "./blocks";
-import { namesOf } from "./landing";
+import { blockedShort, byWords, openAt } from "./blocks";
 import { fresh, SETTLED, type PrRef } from "./reads";
 import { EMPTY, keyOf, type PrRecord, type SetBlock } from "./record";
 import { rulingsOf, type Rulings } from "./rulings";
@@ -93,20 +92,6 @@ const blockedBy = (seen: readonly Seen[], one: Seen): readonly SetBlock[] => {
   );
 };
 
-const forPerson = (set: SetBlock): boolean =>
-  set.block.kind === "action" && set.block.doer === "person";
-
-const blockedStatus = (
-  first: SetBlock,
-  blocks: readonly SetBlock[],
-): Stands => {
-  const person = blocks.find(forPerson);
-  return [
-    blockedShort((person ?? first).block),
-    person === undefined ? "plain" : "waits",
-  ];
-};
-
 const notBlockWaits = (one: Seen): readonly Wait[] =>
   one.waits.slice(openAt(one.record.blocked, headOf(one)).length);
 
@@ -133,7 +118,9 @@ const openStands = (
 ): Stands => {
   const blocks = blockedBy(seen, one);
   const first = blocks[0];
-  if (first !== undefined) return blockedStatus(first, blocks);
+  const yours = one.waits.find((wait) => wait.who === "person");
+  if (yours !== undefined) return [yours.short, BADGE_TONES[yours.tone]];
+  if (first !== undefined) return [blockedShort(first.block), "plain"];
   if (facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch)
     return stackedOn(seen, one, facts);
   const said = notBlockWaits(one)[0] ?? READY;
@@ -153,9 +140,9 @@ const titleOf = (one: Seen): string =>
     ? named(one.pull)
     : clipped(`#${one.pull.number} ${one.facts.title}`, MOST_WORDS);
 
-const lineOf = (seen: readonly Seen[], one: Seen, names: Names): string => {
+const lineOf = (seen: readonly Seen[], one: Seen): string => {
   const tends = `${clipped(one.tender ?? "nobody", MOST_WORDS - 1)} tends`;
-  const blocks = blockedBy(seen, one).map((set) => byWords(set.block, names));
+  const blocks = blockedBy(seen, one).map((set) => byWords(set.block));
   const room = MOST_WORDS - wordsOf(tends).length - 1;
   const lead = blocks.length === 1 ? "waits for" : `${blocks.length} waits:`;
   return blocks.length === 0 || room < 3
@@ -167,14 +154,13 @@ export const drawTrain = (
   train: Train,
   arrows: readonly Edge[],
   seen: readonly Seen[],
-  names: Names,
 ): Json => ({
   name: TRAIN_NAME,
   none: TRAIN_NONE,
   nodes: seen.map((one) => [
     idOf(train, one.pull),
     titleOf(one),
-    lineOf(seen, one, names),
+    lineOf(seen, one),
     [...standsOf(seen, one)],
     "",
     one.facts === null ? "" : one.facts.url,
@@ -224,7 +210,7 @@ export const trainGraph = async (tend: Tend): Promise<Json> => {
         ruled.rulings,
       ),
     );
-  return drawTrain(read.train, read.arrows, seen, namesOf(tend));
+  return drawTrain(read.train, read.arrows, seen);
 };
 
 const placedKey = (tend: Tend): string =>

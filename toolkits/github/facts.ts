@@ -84,6 +84,18 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   }
 }`;
 
+// Whatever sets a pull request to land by itself, or ends that.
+const ARMING = [
+  "AUTO_MERGE_ENABLED_EVENT",
+  "AUTO_SQUASH_ENABLED_EVENT",
+  "AUTO_REBASE_ENABLED_EVENT",
+  "ADDED_TO_MERGE_QUEUE_EVENT",
+  "AUTO_MERGE_DISABLED_EVENT",
+  "REMOVED_FROM_MERGE_QUEUE_EVENT",
+  "CONVERT_TO_DRAFT_EVENT",
+  "CLOSED_EVENT",
+];
+
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -93,6 +105,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
+      arms: timelineItems(itemTypes: [${ARMING.join(", ")}], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
@@ -100,7 +113,8 @@ query($owner: String!, $name: String!, $number: Int!) {
       ${
         discussion
           ? `comments(last: ${COMMENT_WINDOW}) { ${COMMENT_NODES} }
-      reviewThreads(last: 100) { ${THREAD_NODES} }`
+      reviewThreads(last: 100) { ${THREAD_NODES} }
+      files(first: 100) { pageInfo { hasNextPage } nodes { path changeType } }`
           : ""
       }
     }
@@ -283,6 +297,7 @@ export type PrFacts = {
   readonly queuePosition: number | null;
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
+  readonly arms: Arms;
   readonly mergeMethods: readonly MergeMethod[] | null;
   readonly ci: Ci | null;
   readonly passedChecks: readonly string[];
@@ -295,6 +310,8 @@ export type PrFacts = {
   readonly whole: boolean;
   readonly comments: readonly Comment[];
   readonly threads: readonly Thread[];
+  /** null where the reading did not ask GitHub which files changed. */
+  readonly changed: Changed | null;
 };
 
 export const loginKey = (login: string): string => {
@@ -770,12 +787,91 @@ export type RawPull = {
   readonly isMergeQueueEnabled: boolean;
   readonly mergeQueueEntry: { readonly position: number } | null;
   readonly autoMergeRequest: Json;
+  readonly arms: Arms;
   readonly commits: HeadCommit;
   readonly reviewRequests: Requests;
   readonly reviews: Paged<Review | null>;
   readonly timelineItems: Paged<Dismissal | null> | null;
   readonly comments: Paged<Comment>;
   readonly reviewThreads: Paged<RawThread>;
+  readonly files: Changed | null;
+};
+
+/** GitHub's log of what set a pull request to land by itself and what ended that, oldest first; whole is false when it is only the end of the log. */
+export type Arms = {
+  readonly log: readonly { readonly id: string; readonly ends: boolean }[];
+  readonly whole: boolean;
+};
+
+const NO_LOG: Arms = { log: [], whole: false };
+
+const ENDS: ReadonlySet<string> = new Set([
+  "AutoMergeDisabledEvent",
+  "RemovedFromMergeQueueEvent",
+  "ConvertToDraftEvent",
+  "ClosedEvent",
+]);
+
+const armsLog: Decoder<Arms> = {
+  decode: (value, where, refuse) => {
+    const raw = shape<{
+      readonly nodes: readonly {
+        readonly __typename: string;
+        readonly id: string;
+      }[];
+      readonly pageInfo: { readonly hasPreviousPage: boolean };
+    }>({
+      nodes: list(
+        shape<{ readonly __typename: string; readonly id: string }>({
+          __typename: text,
+          id: text,
+        }),
+      ),
+      pageInfo: shape<{ readonly hasPreviousPage: boolean }>({
+        hasPreviousPage: flag,
+      }),
+    }).decode(value, where, refuse);
+    return {
+      log: raw.nodes.map((one) => ({
+        id: one.id,
+        ends: ENDS.has(one.__typename),
+      })),
+      whole: !raw.pageInfo.hasPreviousPage,
+    };
+  },
+};
+
+/** The paths a pull request changes; whole is false when GitHub listed only the first of them. */
+export type Changed = {
+  readonly paths: readonly string[];
+  readonly whole: boolean;
+  /** One of them moved, from a path GitHub names only in the full list. */
+  readonly moved: boolean;
+};
+
+const changedFiles: Decoder<Changed> = {
+  decode: (value, where, refuse) => {
+    const raw = shape<{
+      readonly nodes: readonly {
+        readonly path: string;
+        readonly changeType: string;
+      }[];
+      readonly pageInfo: { readonly hasNextPage: boolean };
+    }>({
+      nodes: list(
+        shape<{ readonly path: string; readonly changeType: string }>({
+          path: text,
+          changeType: text,
+        }),
+      ),
+      pageInfo: shape<{ readonly hasNextPage: boolean }>({ hasNextPage: flag }),
+    }).decode(value, where, refuse);
+    return {
+      paths: raw.nodes.map((one) => one.path),
+      whole: !raw.pageInfo.hasNextPage,
+      moved: raw.nodes.some((one) => one.changeType === "RENAMED"),
+    };
+  },
 };
 
 export const comment: Decoder<Comment> = {
@@ -1045,6 +1141,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     ),
     closedAt: absentOr(text, null),
     autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
+    arms: absentOr(armsLog, NO_LOG),
     reviewRequests: requests,
     reviews: paged(review),
     timelineItems: absentOr(paged(dismissal), null),
@@ -1054,6 +1151,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     reviewThreads: discussion
       ? paged(thread)
       : { decode: () => ({ nodes: [], pageInfo: null }) },
+    files: absentOr(changedFiles, null),
   });
 
 export const compared: Decoder<number> = {
@@ -1391,6 +1489,7 @@ export const factsOf = (
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
+    arms: raw.arms,
     mergeMethods,
     ci,
     passedChecks: passed,
@@ -1416,6 +1515,7 @@ export const factsOf = (
         said.filter((reply) => signedInAs(tend, reply.author)).at(-1)?.body ??
         null,
     })),
+    changed: raw.files,
   };
 };
 
@@ -1537,6 +1637,10 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   queuePosition: nullable(whole),
   autoMerge: flag,
   autoMergeMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
+  arms: struct<Arms>({
+    log: list(struct<Arms["log"][number]>({ id: text, ends: flag })),
+    whole: flag,
+  }),
   mergeMethods: nullable(list(words<MergeMethod>(MERGE_METHODS))),
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
@@ -1577,6 +1681,9 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   whole: flag,
   comments: list(keptComment),
   threads: list(keptThread),
+  changed: nullable(
+    struct<Changed>({ paths: list(text), whole: flag, moved: flag }),
+  ),
 });
 
 const ADDED_SINCE_FIRST: Pick<
@@ -1587,17 +1694,21 @@ const ADDED_SINCE_FIRST: Pick<
   | "failedChecks"
   | "checks"
   | "autoMergeMethod"
+  | "arms"
   | "mergeMethods"
   | "endedAt"
   | "mergedBy"
   | "mergeQueue"
+  | "changed"
 > = {
+  changed: null,
   body: "",
   behindBase: null,
   decision: null,
   failedChecks: [],
   checks: null,
   autoMergeMethod: null,
+  arms: NO_LOG,
   mergeMethods: null,
   endedAt: null,
   mergedBy: null,

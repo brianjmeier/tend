@@ -4232,6 +4232,10 @@ export const shownPull = (
     nodes: [],
   },
   comments: { nodes: [] },
+  files: {
+    pageInfo: { hasNextPage: false },
+    nodes: [{ path: "src/shelf.ts", changeType: "MODIFIED" }],
+  },
   reviewThreads: { nodes: threads },
 });
 export const LOOKER = `import { defineRole } from "tend"

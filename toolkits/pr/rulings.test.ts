@@ -90,7 +90,6 @@ describe("the rulings, as a set", () => {
       followUpsOnceApproved: changedBy({ followUpsOnceApproved: false }),
       landNeedsApproval: changedBy({ landNeedsApproval: false }),
       stackedStayDrafts: changedBy({ stackedStayDrafts: false }),
-      adrLabel: changedBy({ adrLabel: "" }),
       readFirst: changedBy({ readFirst: true }),
     }).toEqual({
       followUpsOnceApproved: [
@@ -102,20 +101,11 @@ describe("the rulings, as a set", () => {
         "unapproved with feedback: approved",
       ],
       stackedStayDrafts: ["stacked: unstacked"],
-      adrLabel: ["adr: notAdr"],
       readFirst: [
         "unapproved with feedback: owes",
         "unapproved with feedback: unread",
       ],
     });
-  });
-
-  test("another ADR label moves the ADR gate to that label", () => {
-    const relabelled = { ...DEFAULT_RULINGS, adrLabel: "decision" };
-    expect([
-      gates(handFacts({ labels: ["adr"] }), relabelled, NOW).lands,
-      gates(handFacts({ labels: ["decision"] }), relabelled, NOW).lands,
-    ]).toEqual([true, false]);
   });
 
   test("every ruling the person can set is a declared setting with a label, its default and a control that can write it", () => {
@@ -132,6 +122,13 @@ describe("the rulings, as a set", () => {
       ["pr.dismissalListsFindings", false, "toggle"],
       ["pr.holdMarker", "", "text"],
       ["pr.holdHours", 24, "count"],
+      [
+        "pr.hazardPaths",
+        "**/migrations/**, **/db/migrate/**, **/alembic/versions/**, **/*.tf, **/*.tfvars, **/Pulumi*.yaml, **/k8s/**, **/helm/**",
+        "text",
+      ],
+      ["pr.reviewerClearsAddOnly", true, "toggle"],
+      ["pr.nothingWithoutYou", "never", "text"],
       ["pr.mostFiles", "", "text"],
       ["pr.peopleAfterBot", false, "toggle"],
     ]);
@@ -187,6 +184,15 @@ describe("the rulings, as a set", () => {
       ],
       ["pr.holdMarker", "it decides which pull requests may land without you"],
       ["pr.holdHours", "it decides which pull requests may land without you"],
+      ["pr.hazardPaths", "it decides which pull requests may land without you"],
+      [
+        "pr.reviewerClearsAddOnly",
+        "it decides which pull requests may land without you",
+      ],
+      [
+        "pr.nothingWithoutYou",
+        "it decides which pull requests may land without you",
+      ],
       [
         "pr.mostFiles",
         "it decides which pull requests may be opened without splitting",

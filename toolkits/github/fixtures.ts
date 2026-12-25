@@ -116,6 +116,24 @@ export const pageBefore = (
   nodes,
 });
 
+export const filesOf = (
+  paths: readonly string[],
+  more = false,
+  changeType = "MODIFIED",
+): Json => ({
+  pageInfo: { hasNextPage: more },
+  nodes: paths.map((path) => ({ path, changeType })),
+});
+
+/** GitHub's log of what set a pull request to land by itself, oldest first, by what each entry is. */
+export const armsOf = (events: readonly string[], more = false): Json => ({
+  pageInfo: { hasPreviousPage: more },
+  nodes: events.map((event, at) => ({
+    __typename: `${event}Event`,
+    id: `E${at + 1}`,
+  })),
+});
+
 export type Pull = { [field: string]: Json };
 
 export const pull = (n: number, version: number): Pull => ({
@@ -135,6 +153,7 @@ export const pull = (n: number, version: number): Pull => ({
   isMergeQueueEnabled: false,
   mergeQueueEntry: null,
   autoMergeRequest: null,
+  arms: armsOf([]),
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
   reviewRequests: { nodes: [] },
   reviews: startOf([
@@ -177,6 +196,7 @@ export const pull = (n: number, version: number): Pull => ({
       },
     ],
   },
+  files: filesOf(["src/kettle.ts"]),
 });
 
 export const compareUrl = (base: string, at: string): string =>
@@ -358,6 +378,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   queuePosition: null,
   autoMerge: false,
   autoMergeMethod: null,
+  arms: { log: [], whole: true },
   mergeMethods: null,
   ci: "green",
   passedChecks: ["unit"],
@@ -370,5 +391,6 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   whole: true,
   comments: [],
   threads: [],
+  changed: { paths: ["src/kettle.ts"], whole: true, moved: false },
   ...changes,
 });

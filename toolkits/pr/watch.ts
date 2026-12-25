@@ -40,6 +40,7 @@ import { markStand, standOf } from "./stand";
 import { promiseUpstream } from "./upstream";
 import { waitsNow } from "./waits";
 import { finishWord } from "./word-status";
+import { askYes, forgetChange, judgingNow } from "./yes";
 
 export const WATCH_LOOK_MS = 15 * 60_000;
 
@@ -120,6 +121,26 @@ const afterWrites = async (
   return again.kind === "found" ? again.facts : null;
 };
 
+const yesAsked = async (
+  tend: Tend,
+  tended: Tended,
+  facts: PrFacts,
+  record: PrRecord,
+  rulings: Rulings,
+): Promise<Outcome | null> => {
+  const judging = await judgingNow(tend, tended, record, facts, rulings);
+  if ("kind" in judging) return failedOf(judging);
+  const asked = await askYes(tend, tended, judging);
+  if (asked.kind === "refused")
+    return { kind: "failed", refusal: asked.refusal };
+  return judging.unread === null
+    ? null
+    : {
+        kind: "failed",
+        refusal: refusal("unreachable", `${named(tended)}: ${judging.unread}`),
+      };
+};
+
 const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
   const found = await forLook(tend, tended, "all");
   if (found.kind === "delayed") return SETTLED;
@@ -151,6 +172,14 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
       }));
       if (known.kind === "refused") return failedOf(known);
     }
+    const asked = await yesAsked(
+      tend,
+      tended,
+      facts,
+      now.record,
+      ruled.rulings,
+    );
+    if (asked !== null) outcomes.push(asked);
     if (facts.state === "open")
       await markStand(
         tend,
@@ -163,7 +192,10 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
           await waitsNow(tend, tended, facts, now.record, ruled.rulings),
         ),
       );
-    else await finishWord(tend, tended, now.record.tending, facts.state);
+    else {
+      if (facts.state === "merged") await forgetChange(tend, tended, facts);
+      await finishWord(tend, tended, now.record.tending, facts.state);
+    }
     const owed = await recordOwed(
       tend,
       me,

@@ -4334,6 +4334,24 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
 
   const SUMMARY = "Teach the shelf to hold jars";
 
+  const proves = async (
+    daemon: Heading,
+    run: Act,
+    head: string,
+  ): Promise<void> => {
+    const what = "the tests pass at the head";
+    for (const [call, input] of [
+      [
+        "pr.agree",
+        { proof: [{ kind: "shown", what }], needsYou: [], safe: [] },
+      ],
+      ["pr.proved", { what, head, evidence: "12 pass" }],
+    ] as const) {
+      const answered = await run(daemon, AS_BUILDER, call, input);
+      if (answered.kind !== "done") throw new Error(JSON.stringify(answered));
+    }
+  };
+
   const handOf = (builder: TendyId, head: string): Json => ({
     branch: builder,
     head,
@@ -4358,7 +4376,9 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       headRefName: builder,
       isDraft: true,
     };
-    return { builder, commit: pushedAt(daemon, builder) };
+    const commit = pushedAt(daemon, builder);
+    await proves(daemon, run, commit);
+    return { builder, commit };
   };
 
   const handingIn = async (daemon: Heading, run: Act) => {
@@ -4449,7 +4469,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       refusalOf(seen.fixerCarries),
       seen.toHead,
     ]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: true, owes: [] },
+      },
       [seen.builder],
       [daemon.head],
       "done",
@@ -4469,6 +4492,8 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     expect(checked).toEqual([
       "build-and-land.start",
       "build.assign",
+      "pr.agree",
+      "pr.proved",
       "build.handIn",
       "pr.handedIn",
       "review.post",
@@ -4566,6 +4591,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
         lines[0].state.forStep === STANDS_BY_CHANGES,
     );
     const second = pushedAt(daemon, builder);
+    await proves(daemon, act, second);
     const again = await act(
       daemon,
       AS_BUILDER,
@@ -4606,7 +4632,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       role,
       reviewing,
     ]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: false } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: false, owes: [] },
+      },
       1,
       second,
       "done",
@@ -4695,6 +4724,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       .at(-1)!.cwd;
     const stoodFirst = daemon.repo.reading(checkout)?.commit;
     const second = pushedAt(daemon, builder);
+    await proves(daemon, act, second);
     await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, second));
     await reviewedAgain(daemon, second);
     const stoodSecond = daemon.repo.reading(checkout)?.commit;
@@ -4734,6 +4764,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
         (2 * LOOP_LOOK_MS) / STEP_MS,
       );
       const head = pushedAt(daemon, builder);
+      await proves(daemon, act, head);
       await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, head));
       await reviewedAgain(daemon, head);
       await daemon.clock.rest();
@@ -4830,7 +4861,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     await daemon.stop();
     expect(refusalOf(shipped)).toBe("denied");
     expect([first, again]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: true, owes: [] },
+      },
       first,
     ] as never);
     expect(
@@ -4891,7 +4925,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     await daemon.stop();
     expect(whileWaiting).toEqual([null, 0]);
     expect([first, again, daemon.github.opened.length, checked]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: true, owes: [] },
+      },
       first,
       1,
       ["build.handIn", "pr.handedIn", "build.handIn"],
@@ -5292,7 +5329,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     ]);
   });
 
-  test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is not merged by the head's look; the person's Merge it on the ask it raised merges it by squash at that head once", async () => {
+  test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is merged by squash at that head once, with nobody asked", async () => {
     const daemon = await heading("yolo");
     const { builder, commit } = await wholeRun(daemon, act);
     await rpc(daemon, "tendies.end", daemon.app, {
@@ -5300,37 +5337,20 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       why: "done with it",
     });
     approvedAt(daemon, builder, commit, "main", false);
-    const merging = (seen: Awaited<ReturnType<typeof firstData>>) =>
-      seen.data.asks.find((one) =>
-        questionsOf(one).some((question) =>
-          question.options.some((option) => option.label === "Merge it"),
-        ),
-      );
-    const ask = merging(
-      await stepped(
-        daemon.clock,
-        () => firstData(daemon),
-        (seen) => merging(seen) !== undefined,
-        (4 * LOOP_LOOK_MS) / STEP_MS,
-      ),
-    )!;
-    const before = daemon.github.merged.length;
-    const answered = await rpc(daemon, "asks.answer", daemon.app, {
-      ask: ask.id,
-      version: ask.version,
-      replies: [{ kind: "picked", labels: ["Merge it"], words: "" }],
-    });
-    await restingThrough(
+    await stepped(
       daemon.clock,
-      2 * LOOP_LOOK_MS,
       async () => daemon.github.merged.length,
+      (sent) => sent > 0,
+      (4 * LOOP_LOOK_MS) / STEP_MS,
+    );
+    const asks = (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
+      (one) => one.askedBy !== "proposal",
     );
     await daemon.stop();
-    expect([before, answered.status, daemon.github.merged]).toEqual([
-      0,
-      200,
+    expect([daemon.github.merged, asks]).toEqual([
       [{ merge_method: "squash", sha: commit }],
-    ]);
+      [],
+    ] as never);
   });
 
   test("an approved Builder's stacked draft stays a draft: approved at its head and green, it is neither marked ready nor merged, its Fixer is told nothing of it, and the looks after a restart of the daemon do the same", async () => {

@@ -15,6 +15,8 @@ import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
 import { namesOf } from "./landing";
 import { pickUpAction } from "./left";
+import { openNeeds, type Asking, type Safe } from "./agreement";
+import { judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
@@ -263,23 +265,29 @@ const offered = (
   now: number,
   left: boolean,
   worker: Worker | null,
+  asks: readonly Asking[],
 ): Actions => {
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
   const blocked = blocks.length > 0;
-  for (const block of blocks) {
-    if (!block.byThePerson) continue;
+  if (asks.length > 0)
     actions.push({
-      label: `Mark done · ${block.by}`,
-      confirm: `Mark “${block.by}” done on ${at}?`,
+      label: "Let it land",
+      confirm: `Say yes to ${at}: ${asks.map((one) => one.what).join("; ")}?`,
       prompt: null,
       then: [],
       by: null,
-      call: { tool: "pr.unblock", input: { ...ref, by: block.by } },
+      call: {
+        tool: "pr.sayYes",
+        input: {
+          ...ref,
+          head: commit,
+          covers: asks.map((one) => one.covers),
+        },
+      },
     });
-  }
   if (
     facts.draft &&
     !blocks.some((block) => block.keepsDraft) &&
@@ -301,7 +309,7 @@ const offered = (
       prompt: null,
       then: [],
       by: null,
-      call: { tool: "pr.draft", input: { ...ref, blockedBy: "" } },
+      call: { tool: "pr.draft", input: ref },
     });
   }
   actions.push({
@@ -362,8 +370,6 @@ const offered = (
           ...ref,
           head: commit,
           how: "squash",
-          adr: false,
-          expectedTender: null,
         },
       },
     });
@@ -414,6 +420,7 @@ const waitDetail = (one: Wait): string => {
 const detailsOf = (
   facts: PrFacts,
   waits: readonly Wait[],
+  cleared: readonly Safe[],
 ): Pick<WordDetail, "subtitle" | "card"> => {
   const branch = `${facts.headRef} → ${facts.baseRef} · ${short(facts.head)}`;
   const author = "@" + facts.author.login;
@@ -432,7 +439,14 @@ const detailsOf = (
     `CI ${facts.ci ?? "not reported"}`,
     `${threads} open ${threads === 1 ? "thread" : "threads"}`,
   ].join(" · ");
-  const contents = [`Text(${quoted(first.line)})`, ...others.map(waitDetail)];
+  const contents = [
+    `Text(${quoted(first.line)})`,
+    ...others.map(waitDetail),
+    ...cleared.map(
+      (one) =>
+        `Text(${quoted(`${one.path} only adds, so our Reviewer clears it: ${one.why}`)})`,
+    ),
+  ];
   return {
     subtitle: `${branch}\n${summary}`,
     card: `root = Stack("stack", [${contents.join(", ")}])`,
@@ -470,6 +484,15 @@ export const pullDetail = async (
     openAt(kept.record.blocked, facts.head),
     namesOf(tend),
   );
+  const judging = await judgingNow(
+    tend,
+    ref,
+    kept.record,
+    facts,
+    ruled.rulings,
+  );
+  if ("kind" in judging) throw new Error(judging.why);
+  const asks = openNeeds(judging);
   const waits = await waitsNow(tend, ref, facts, kept.record, ruled.rulings);
   const stand = standOf(
     tender ?? tend.caller.garden,
@@ -500,7 +523,7 @@ export const pullDetail = async (
     title: facts.title,
     url,
     status,
-    ...detailsOf(facts, waits),
+    ...detailsOf(facts, waits, judging.cleared),
     revision: JSON.stringify([
       nameOf(ref),
       facts.id,
@@ -517,6 +540,7 @@ export const pullDetail = async (
       facts.tend,
       dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
+      asks,
     ]),
     actions: offered(
       ref,
@@ -526,6 +550,7 @@ export const pullDetail = async (
       tend.world.clock.now(),
       left !== null,
       worker,
+      asks,
     ),
   };
 };
