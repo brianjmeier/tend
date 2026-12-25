@@ -1530,7 +1530,9 @@ test("a stall line is a group a reader names by who stopped and why", () => {
   const { view } = drawnStall([]);
   expect(
     within(
-      view.getByRole("group", { name: /^Linden: Stopped with this owed/ }),
+      view.getByRole("group", {
+        name: /^Linden: Stopped before this was done: the rebase/,
+      }),
     ).getAllByRole("button").length,
   ).toBeGreaterThan(1);
 });
