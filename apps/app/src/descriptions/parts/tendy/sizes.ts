@@ -77,7 +77,6 @@ export const coversPane = (kept: Kept, pane: Size): boolean =>
   kept.height >= 1 - EVEN &&
   (onPhone(pane) || pixelsOf(kept, pane).width >= roomOf(pane).width - 1);
 
-// A drag moves the size under the finger. What is drawn in it waits for the size to settle.
 export const shownIn = (size: Kept, settled: Kept, pane: Size): Shown => ({
   asks: coversPane(settled, pane) ? "shown" : "left to the garden",
   transcript: size.height < EVEN ? "hidden" : "shown",

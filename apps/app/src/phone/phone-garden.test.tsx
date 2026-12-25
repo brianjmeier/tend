@@ -2385,7 +2385,11 @@ test("a full conversation dragged down on a phone follows the finger with its na
     document.querySelector("[data-phone-talk]") !== null,
     document.querySelector("[data-talk-head] [data-bubble-name]") !== null,
     document.querySelector<HTMLElement>("[data-bubble]")!.style.height,
+    ["h-full!", "keyboard:h-full!"].filter((one) =>
+      document.querySelector("[data-bubble]")!.classList.contains(one),
+    ),
   ];
+  const full = seen();
   const at = (clientY: number) => ({
     pointerId: 1,
     buttons: 1,
@@ -2400,13 +2404,14 @@ test("a full conversation dragged down on a phone follows the finger with its na
   });
   fireEvent.pointerUp(grip, at(160));
   await settled();
-  expect([held, seen()]).toEqual([
+  expect([full, held, seen()]).toEqual([
+    [true, true, "612px", ["h-full!", "keyboard:h-full!"]],
     [
-      [true, true, "calc(100% - 90px)"],
-      [true, true, "calc(100% - 1px)"],
-      [true, true, "calc(100% - 60px)"],
+      [true, true, "calc(100% - 90px)", []],
+      [true, true, "calc(100% - 1px)", []],
+      [true, true, "calc(100% - 60px)", []],
     ],
-    [false, false, "552px"],
+    [false, false, "552px", []],
   ]);
 });
 

@@ -68,6 +68,7 @@ import {
   type Grip,
   type Gripped,
   type Kept,
+  type Mode,
 } from "./sizes";
 import { GlyphPress } from "../../../kit/glyph-press";
 import { ArrivingTendy } from "../../arriving";
@@ -87,9 +88,11 @@ const GRIPS: Readonly<Record<Grip, string>> = {
   side: "absolute inset-y-3 left-0 w-1.5 cursor-ew-resize touch-none",
 };
 
-const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"];
-
-const PHONE_GRIPS: readonly Grip[] = ["top"];
+const GRIPS_IN: Readonly<Record<Mode, readonly Grip[]>> = {
+  side: ["corner", "top", "side"],
+  split: ["top"],
+  turns: [],
+};
 
 const EASED_FRAME =
   "motion-safe:transition-[inset,gap,max-height,opacity] motion-safe:duration-(--duration-glide) motion-safe:ease-(--ease-out)";
@@ -315,7 +318,15 @@ export const Corner = memo(function Corner({
   const fullPhone = fullTurn && mobile;
   const { talkHead } = useShellRoom();
   const headInBar = fullPhone && talkHead !== null;
-  const pulled = fullPhone && kept !== settled;
+  const dragged = kept !== settled;
+  const pulled = fullPhone && dragged;
+  const grips = GRIPS_IN[modeOf(pane)];
+  useLayoutEffect(() => {
+    const held = dragging.current;
+    if (held === null || grips.includes(held.grip)) return;
+    dragging.current = null;
+    keep(held.was);
+  }, [grips, keep]);
   const [touchedDown, setTouchedDown] = useState(false);
   const hanging = arriving !== null && !fullPhone && !touchedDown;
   const down = useCallback(() => setTouchedDown(true), []);
@@ -406,9 +417,6 @@ export const Corner = memo(function Corner({
     },
   });
   const step = stepOf(settled, pane);
-  const mode = modeOf(pane);
-  const grips =
-    mode === "side" ? WIDE_GRIPS : mode === "split" ? PHONE_GRIPS : [];
   const named = shownNameOf(live.data, planted);
   const foldKeys = escapeStops ? null : printedFor("out", "none");
   const words = kept.open
@@ -462,7 +470,8 @@ export const Corner = memo(function Corner({
                 "w-full! max-h-full! rounded-none border-0 shadow-none",
               fullPhone && !pulled && "h-full!",
               fullTurn &&
-                "keyboard:w-full! keyboard:h-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
+                "keyboard:w-full! keyboard:max-h-full! keyboard:rounded-none keyboard:border-0 keyboard:shadow-none",
+              fullTurn && !dragged && "keyboard:h-full!",
             )}
             onKeyDown={escaped}
           >

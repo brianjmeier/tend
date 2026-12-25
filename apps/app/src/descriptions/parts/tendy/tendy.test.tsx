@@ -591,6 +591,51 @@ test("on a phone the full screen keeps its form while it is dragged down, and be
   ]);
 });
 
+test("on a phone the board's own controls stay while the bubble is dragged across the top of the screen, and go once it settles there", () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  [1, 2].forEach(() => step(view));
+  const controls = () =>
+    ["[data-zoom]", "[data-aim-strip]"].map(
+      (one) => view.container.querySelector(one) !== null,
+    );
+  const { down, move, up } = phoneDrag(view);
+  down(400);
+  const held = [130, 150, 120].map((y) => {
+    move(y);
+    return controls();
+  });
+  up(120);
+  expect([held, controls()]).toEqual([
+    [
+      [true, true],
+      [true, true],
+      [true, true],
+    ],
+    [false, false],
+  ]);
+});
+
+test("a phone turned on its side in the middle of a drag, where the bubble has no grip, ends the drag at the size it began with", async () => {
+  const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
+  measuredBubble(scroll);
+  fireEvent.click(tendyOf(view));
+  const { forms, down, move } = phoneDrag(view);
+  down(100);
+  move(190);
+  const pulled = sizeOf(view);
+  scroll.wide = 700;
+  scroll.tall = 388;
+  await act(async () => scroll.resize());
+  expect([
+    pulled,
+    forms,
+    view.container.querySelectorAll("[data-grip]").length,
+    sizeOf(view),
+  ]).toEqual([["356px", "522px"], ["shown"], 0, ["668px", "300px"]]);
+});
+
 test("a finger that slips a few points on the full screen's edge leaves it full", () => {
   const { view, scroll } = drawnAt(388, 700, NOTHING_WAITS());
   measuredBubble(scroll);
