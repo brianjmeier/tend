@@ -106,6 +106,7 @@ const BEFORE_HOME_SETTINGS = [
   "shares.begin",
   "shares.append",
   "shares.complete",
+  "shares.stop",
   "shares.media",
   "phone.unpair",
   "stored.read",

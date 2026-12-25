@@ -7,6 +7,7 @@ import {
   SayId,
   TEND_HAND,
   TendyId,
+  UploadId,
   type KeptFile,
   type At,
   type LetterFrom,
@@ -310,14 +311,15 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
 
   const withFile = async (b: Bench): Promise<KeptFile> => {
     const bytes = new TextEncoder().encode("oak, 40 cm");
-    const begun = await b.store.begin(BUILDER, {
+    const upload = UploadId.spelled("upload-1");
+    const begun = await b.store.begin(BUILDER, upload, {
       name: "shelf.txt",
       mimeType: "text/plain",
       sizeBytes: bytes.length,
     });
     if (begun.kind !== "begun") throw new Error(JSON.stringify(begun));
-    await b.store.append(BUILDER, begun.upload, 0, bytes);
-    const made = await b.store.complete(BUILDER, begun.upload);
+    await b.store.append(BUILDER, upload, 0, bytes);
+    const made = await b.store.complete(BUILDER, upload);
     if (made.kind !== "kept") throw new Error(JSON.stringify(made));
     return made.file;
   };

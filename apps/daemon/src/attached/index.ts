@@ -2,9 +2,10 @@ import {
   decodeWith,
   FileId,
   isImage,
+  isOneWord,
+  ONE_WORD,
   struct,
   text,
-  UploadId,
   whole,
   words,
   type Appended,
@@ -14,6 +15,7 @@ import {
   type FileFacts,
   type KeptFile,
   type TendyId,
+  type UploadId,
 } from "../../../../packages/protocol/src/index";
 import type { Attachment } from "../../../../packages/programs/src/index";
 import {
@@ -45,7 +47,7 @@ type Side = {
   readonly mimeType: string;
   readonly sizeBytes: number;
   readonly uploadedAt: number;
-  readonly kept: Kept;
+  readonly kept: "open" | Kept;
 };
 
 const side = struct<Side>({
@@ -53,7 +55,7 @@ const side = struct<Side>({
   mimeType: text,
   sizeBytes: whole,
   uploadedAt: whole,
-  kept: words<Kept>(["unsent", "sent", "back"]),
+  kept: words<Side["kept"]>(["open", "unsent", "sent", "back"]),
 });
 
 export type HeldFile = KeptFile & { readonly path: string };
@@ -67,7 +69,7 @@ export type Prepared =
   | { readonly kind: "refused"; readonly why: string };
 
 export type Attached = {
-  begin(tendy: TendyId, facts: FileFacts): Promise<Begun>;
+  begin(tendy: TendyId, upload: UploadId, facts: FileFacts): Promise<Begun>;
   append(
     tendy: TendyId,
     upload: UploadId,
@@ -75,6 +77,7 @@ export type Attached = {
     bytes: Uint8Array,
   ): Promise<Appended>;
   complete(tendy: TendyId, upload: UploadId): Promise<Completed>;
+  stop(tendy: TendyId, upload: UploadId): Promise<Discarded>;
   discard(tendy: TendyId, file: FileId): Promise<Discarded>;
   held(tendy: TendyId, files: readonly FileId[]): Promise<Held>;
   mark(
@@ -83,9 +86,9 @@ export type Attached = {
     kept: "sent" | "back",
   ): Promise<void>;
   prepare(tendy: TendyId, files: readonly KeptFile[]): Promise<Prepared>;
-  /** Says the person has sent this upload already, though its words come once it is whole, and how often they had pressed Stop by then. */
-  sending(tendy: TendyId, upload: UploadId, stops: number): void;
-  /** How often the person had pressed Stop when they sent the first of these, or null when Tend does not know. */
+  /** Says the person has sent this upload already, though its words come once it is whole, and how often they had pressed Stop by then. Said again, it is still sent when it was first. */
+  sending(tendy: TendyId, upload: UploadId, stops: number): Promise<void>;
+  /** How often the person had pressed Stop when they sent the first of these, or null when Tend does not know, as for an upload begun before Tend last started. */
   stopsWhenSent(files: readonly FileId[]): number | null;
   /** Says the words these files belong to are here. */
   arrived(files: readonly FileId[]): void;
@@ -95,18 +98,11 @@ export type Attached = {
   sweep(): Promise<void>;
 };
 
-type Staged = {
+type Coming = {
   readonly tendy: TendyId;
-  readonly id: FileId;
   readonly facts: FileFacts;
-  received: number;
   touchedAt: number;
 };
-
-const sameFacts = (one: FileFacts, other: FileFacts): boolean =>
-  one.name === other.name &&
-  one.mimeType === other.mimeType &&
-  one.sizeBytes === other.sizeBytes;
 
 const hasLineBreak = (value: string): boolean => /[\0\r\n]/.test(value);
 
@@ -128,6 +124,8 @@ const safeExtension = (name: string): string => {
   return /^\.[a-z0-9]{1,10}$/.test(extension) ? extension : ".bin";
 };
 
+const BAD_UPLOAD = `An upload's id is ${ONE_WORD}.`;
+const OTHER_FILE = "Another file is already being uploaded under this id.";
 const NO_UPLOAD = "This upload is no longer open. Attach the file again.";
 const MISMATCH = "The uploaded file bytes do not match its declared size.";
 const FULL =
@@ -140,6 +138,18 @@ const notKept = (tendy: TendyId, file: string): string =>
 
 const refusedWith = (why: string) =>
   ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) as const;
+
+const NOT_OPEN = {
+  kind: "refused",
+  refusal: { kind: { kind: "gone" }, why: NO_UPLOAD },
+} as const;
+
+const sameFacts = (side: Side, facts: FileFacts): boolean =>
+  side.name === facts.name &&
+  side.mimeType === facts.mimeType &&
+  side.sizeBytes === facts.sizeBytes;
+
+const uploadedAs = (file: string): string => file.split(".", 1)[0]!;
 
 const missing = (error: unknown): boolean =>
   error instanceof FileError && error.kind === "missing";
@@ -159,12 +169,12 @@ const inlinesOf = (
 };
 
 export const attached = (
-  world: Pick<World, "files" | "clock" | "ids">,
+  world: Pick<World, "files" | "clock">,
   under: string,
 ): Attached => {
-  const { files, clock, ids } = world;
-  const staged = new Map<UploadId, Staged>();
-  const coming = new Map<FileId, Staged>();
+  const { files, clock } = world;
+  const coming = new Map<FileId, Coming>();
+  const begunHere = new Set<FileId>();
   const sentWith = new Map<FileId, number>();
   const serial = serially();
 
@@ -173,8 +183,8 @@ export const attached = (
     `${folderOf(tendy)}/${id}`;
   const sideOf = (tendy: TendyId, id: string): string =>
     `${folderOf(tendy)}/.${id}${SIDE}`;
-  const partOf = (upload: Staged): string =>
-    `${folderOf(upload.tendy)}/.${upload.id}${PART}`;
+  const partOf = (tendy: TendyId, id: string): string =>
+    `${folderOf(tendy)}/.${id}${PART}`;
 
   const listed = async (path: string): Promise<readonly string[]> => {
     try {
@@ -206,8 +216,15 @@ export const attached = (
       new TextEncoder().encode(JSON.stringify(kept)),
     );
 
+  const forgotten = (id: FileId): void => {
+    coming.delete(id);
+    begunHere.delete(id);
+    sentWith.delete(id);
+  };
+
   const remove = async (tendy: TendyId, id: string): Promise<void> => {
-    sentWith.delete(FileId.spelled(id));
+    forgotten(FileId.spelled(id));
+    await files.remove(partOf(tendy, id));
     await files.remove(pathOf(tendy, id));
     await files.remove(sideOf(tendy, id));
   };
@@ -223,42 +240,77 @@ export const attached = (
       .filter((name) => name.startsWith(".") && name.endsWith(SIDE))
       .map((name) => name.slice(1, -SIDE.length));
 
-  const storedBytes = async (): Promise<number> => {
-    let total = 0;
+  const receivedOf = async (tendy: TendyId, id: string): Promise<number> =>
+    (await files.size(partOf(tendy, id))) ??
+    (await files.size(pathOf(tendy, id))) ??
+    0;
+
+  const stored = async (): Promise<{
+    readonly taken: number;
+    readonly coming: number;
+  }> => {
+    let taken = 0;
+    let coming = 0;
     for (const tendy of await tendies()) {
-      for (const id of await keptIds(tendy))
-        total += (await files.size(pathOf(tendy, id))) ?? 0;
+      for (const id of await keptIds(tendy)) {
+        const kept = await readSide(tendy, id);
+        const here = await receivedOf(tendy, id);
+        const whole = kept?.kept === "open" ? kept.sizeBytes : here;
+        taken += whole;
+        coming += whole - here;
+      }
     }
-    return total;
+    return { taken, coming };
   };
 
-  const close = async (token: UploadId, upload: Staged): Promise<void> => {
-    staged.delete(token);
-    coming.delete(upload.id);
-    sentWith.delete(upload.id);
-    await files.remove(partOf(upload));
+  /** Room for a file, once uploads nobody has gone on with for a while have made way: whoever sends one still has it. */
+  const roomFor = async (sizeBytes: number): Promise<string | null> => {
+    const wanting = async (): Promise<string | null> => {
+      const { taken, coming } = await stored();
+      if (taken + sizeBytes > STORE_BYTES) return FULL;
+      await files.createDirAll(under);
+      const free = await files.free(under);
+      return free - coming - sizeBytes < FREE_FLOOR_BYTES ? LOW : null;
+    };
+    const why = await wanting();
+    if (why === null) return null;
+    for (const tendy of await tendies())
+      for (const id of await keptIds(tendy)) {
+        const kept = await readSide(tendy, id);
+        if (
+          kept?.kept === "open" &&
+          clock.now() - kept.uploadedAt > IDLE_UPLOAD_MS
+        )
+          await remove(tendy, id);
+      }
+    return wanting();
   };
 
-  const isIdle = (upload: Staged): boolean =>
-    clock.now() - upload.touchedAt > IDLE_UPLOAD_MS;
-
-  const dropIdle = async (): Promise<void> => {
-    for (const [token, upload] of [...staged.entries()]) {
-      if (isIdle(upload)) await close(token, upload);
-    }
-    for (const [id, upload] of coming) if (isIdle(upload)) coming.delete(id);
+  const touched = (id: FileId): void => {
+    const one = coming.get(id);
+    if (one !== undefined) one.touchedAt = clock.now();
   };
 
-  const open = (tendy: TendyId, token: UploadId): Staged | null => {
-    const upload = staged.get(token);
-    return upload === undefined || upload.tendy !== tendy ? null : upload;
+  type Upload = { readonly id: FileId; readonly side: Side };
+
+  const uploadOf = async (
+    tendy: TendyId,
+    upload: UploadId,
+  ): Promise<Upload | null> => {
+    const id = (await keptIds(tendy)).find((one) => uploadedAs(one) === upload);
+    const kept = id === undefined ? null : await readSide(tendy, id);
+    return id === undefined || kept === null
+      ? null
+      : { id: FileId.spelled(id), side: kept };
   };
 
   const strayParts = async (): Promise<void> => {
-    const open = new Set([...staged.values()].map(partOf));
     for (const tendy of await tendies()) {
+      const kept = new Set(
+        (await keptIds(tendy)).map((id) => partOf(tendy, id)),
+      );
       for (const path of await listed(folderOf(tendy))) {
-        if (path.endsWith(PART) && !open.has(path)) await files.remove(path);
+        if (path.endsWith(PART) && !kept.has(path)) await files.remove(path);
       }
     }
   };
@@ -284,99 +336,107 @@ export const attached = (
     return { kind: "held", files: found };
   };
 
+  const discarded = async (
+    tendy: TendyId,
+    id: string,
+    kept: Side,
+  ): Promise<Discarded> => {
+    if (kept.kept === "sent")
+      return refusedWith(
+        `${kept.name} was sent, and it stays while ${tendy} is kept.`,
+      );
+    await remove(tendy, id);
+    return { kind: "discarded" };
+  };
+
   return {
-    begin: (tendy, facts) =>
+    begin: (tendy, token, facts) =>
       serial(async (): Promise<Begun> => {
+        if (!isOneWord(token)) return refusedWith(BAD_UPLOAD);
         const refusal = factsRefusal(facts);
         if (refusal !== null) return refusedWith(refusal);
-        await dropIdle();
-        const uploads = [...staged.values()];
-        const reserved = uploads.reduce(
-          (total, upload) => total + upload.facts.sizeBytes,
-          0,
-        );
-        const outstanding = uploads.reduce(
-          (total, upload) => total + upload.facts.sizeBytes - upload.received,
-          0,
-        );
-        if ((await storedBytes()) + reserved + facts.sizeBytes > STORE_BYTES)
-          return refusedWith(FULL);
-        await files.createDirAll(under);
-        if (
-          (await files.free(under)) - outstanding - facts.sizeBytes <
-          FREE_FLOOR_BYTES
-        )
-          return refusedWith(LOW);
-        const token = UploadId.spelled(ids.mint());
-        const upload: Staged = {
-          tendy,
-          id: FileId.spelled(`${ids.mint()}${safeExtension(facts.name)}`),
-          facts,
-          received: 0,
-          touchedAt: clock.now(),
-        };
-        await files.appendPrivate(partOf(upload), new Uint8Array());
-        staged.set(token, upload);
-        return { kind: "begun", upload: token };
+        const known = await uploadOf(tendy, token);
+        if (known !== null)
+          return sameFacts(known.side, facts)
+            ? { kind: "begun", received: await receivedOf(tendy, known.id) }
+            : refusedWith(OTHER_FILE);
+        const full = await roomFor(facts.sizeBytes);
+        if (full !== null) return refusedWith(full);
+        const id = FileId.spelled(`${token}${safeExtension(facts.name)}`);
+        begunHere.add(id);
+        await writeSide(tendy, id, {
+          ...facts,
+          uploadedAt: clock.now(),
+          kept: "open",
+        });
+        return { kind: "begun", received: 0 };
       }),
     append: (tendy, token, offset, bytes) =>
       serial(async (): Promise<Appended> => {
-        await dropIdle();
-        const upload = open(tendy, token);
-        if (upload === null) return refusedWith(NO_UPLOAD);
-        if (offset !== upload.received) {
-          await close(token, upload);
-          return refusedWith(
-            `This upload expected bytes from offset ${upload.received}, not ${offset}.`,
-          );
-        }
+        const upload = await uploadOf(tendy, token);
+        if (upload === null) return NOT_OPEN;
+        const received = await receivedOf(tendy, upload.id);
+        if (upload.side.kept !== "open" || offset !== received)
+          return { kind: "appended", received };
         if (
           bytes.byteLength === 0 ||
-          upload.received + bytes.byteLength > upload.facts.sizeBytes
-        ) {
-          await close(token, upload);
+          received + bytes.byteLength > upload.side.sizeBytes
+        )
           return refusedWith(MISMATCH);
-        }
-        await files.appendPrivate(partOf(upload), bytes);
-        upload.received += bytes.byteLength;
-        upload.touchedAt = clock.now();
-        return { kind: "appended", received: upload.received };
+        await files.appendPrivate(partOf(tendy, upload.id), bytes);
+        touched(upload.id);
+        await writeSide(tendy, upload.id, {
+          ...upload.side,
+          uploadedAt: clock.now(),
+        });
+        return { kind: "appended", received: received + bytes.byteLength };
       }),
     complete: (tendy, token) =>
       serial(async (): Promise<Completed> => {
-        await dropIdle();
-        const upload = open(tendy, token);
-        if (upload === null) return refusedWith(NO_UPLOAD);
-        if (upload.received !== upload.facts.sizeBytes) {
-          await close(token, upload);
-          return refusedWith(MISMATCH);
+        const upload = await uploadOf(tendy, token);
+        if (upload === null) return NOT_OPEN;
+        const { id, side: kept } = upload;
+        if (kept.kept === "open") {
+          if ((await receivedOf(tendy, id)) !== kept.sizeBytes)
+            return refusedWith(MISMATCH);
+          if ((await files.size(partOf(tendy, id))) !== null)
+            await files.rename(partOf(tendy, id), pathOf(tendy, id));
+          await writeSide(tendy, id, {
+            ...kept,
+            uploadedAt: clock.now(),
+            kept: "unsent",
+          });
+          touched(id);
         }
-        staged.delete(token);
-        upload.touchedAt = clock.now();
-        await files.rename(partOf(upload), pathOf(tendy, upload.id));
-        await writeSide(tendy, upload.id, {
-          ...upload.facts,
-          uploadedAt: clock.now(),
-          kept: "unsent",
-        });
-        return { kind: "kept", file: { id: upload.id, ...upload.facts } };
+        return {
+          kind: "kept",
+          file: {
+            id,
+            name: kept.name,
+            mimeType: kept.mimeType,
+            sizeBytes: kept.sizeBytes,
+          },
+        };
+      }),
+    stop: (tendy, token) =>
+      serial(async (): Promise<Discarded> => {
+        const upload = await uploadOf(tendy, token);
+        return upload === null
+          ? { kind: "discarded" }
+          : discarded(tendy, upload.id, upload.side);
       }),
     discard: (tendy, file) =>
       serial(async (): Promise<Discarded> => {
         const kept = await readSide(tendy, file);
-        if (kept === null) return refusedWith(notKept(tendy, file));
-        if (kept.kept === "sent")
-          return refusedWith(
-            `${kept.name} was sent, and it stays while ${tendy} is kept.`,
-          );
-        await remove(tendy, file);
-        return { kind: "discarded" };
+        return kept === null
+          ? refusedWith(notKept(tendy, file))
+          : discarded(tendy, file, kept);
       }),
     held: (tendy, wanted) => serial(() => held(tendy, wanted)),
     mark: (tendy, marked, kept) =>
       serial(async () => {
         for (const id of marked) {
-          sentWith.delete(id);
+          forgotten(id);
           const was = await readSide(tendy, id);
           if (was !== null && was.kept !== kept)
             await writeSide(tendy, id, { ...was, kept });
@@ -407,16 +467,19 @@ export const attached = (
       }
       return { kind: "ready", attachments };
     },
-    sending: (tendy, token, stops) => {
-      const upload = open(tendy, token);
-      if (upload === null) return;
-      // The phone uploads a file again when its first try broke off.
-      for (const [id, tried] of coming)
-        if (tried.tendy === tendy && sameFacts(tried.facts, upload.facts))
-          coming.delete(id);
-      coming.set(upload.id, upload);
-      sentWith.set(upload.id, stops);
-    },
+    sending: (tendy, token, stops) =>
+      serial(async () => {
+        const upload = await uploadOf(tendy, token);
+        if (upload === null || upload.side.kept === "sent") return;
+        const { id, side: facts } = upload;
+        const { name, mimeType, sizeBytes } = facts;
+        coming.set(id, {
+          tendy,
+          facts: { name, mimeType, sizeBytes },
+          touchedAt: clock.now(),
+        });
+        if (begunHere.has(id) && !sentWith.has(id)) sentWith.set(id, stops);
+      }),
     stopsWhenSent: (sent) => {
       const stops = sent.flatMap((id) => sentWith.get(id) ?? []);
       return stops.length === sent.length ? Math.min(...stops) : null;
@@ -432,14 +495,13 @@ export const attached = (
     inlines: inlinesOf,
     sweep: () =>
       serial(async () => {
-        await dropIdle();
         await strayParts();
         for (const tendy of await tendies()) {
           for (const id of await keptIds(tendy)) {
             const kept = await readSide(tendy, id);
             if (
               kept !== null &&
-              kept.kept === "unsent" &&
+              (kept.kept === "open" || kept.kept === "unsent") &&
               clock.now() - kept.uploadedAt > UNSENT_KEPT_MS
             )
               await remove(tendy, id);
