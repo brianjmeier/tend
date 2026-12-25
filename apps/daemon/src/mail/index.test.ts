@@ -176,7 +176,7 @@ const machineOn = async (
     const turns = conversations(
       world,
       "/tend/turns",
-      attached(world, "/tend/turns").prepare,
+      attached(world, "/tend/turns"),
       async () => null,
       {
         reminded: (tendy, round) =>

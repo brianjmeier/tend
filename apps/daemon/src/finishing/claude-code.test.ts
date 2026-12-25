@@ -248,7 +248,7 @@ const fixerOnClaudeCode = async () => {
   const talks = conversations(
     w.world,
     "/under",
-    attached(w.world, "/under").prepare,
+    attached(w.world, "/under"),
     async () => null,
     {
       reminded: (tendy, round) => finished?.reminded(tendy, round) ?? false,

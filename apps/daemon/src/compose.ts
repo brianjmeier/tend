@@ -1633,7 +1633,7 @@ const composeIn = async (
   const talks = conversations(
     world,
     `${under}/conversations`,
-    handed.prepare,
+    handed,
     (tendy) => roster.ready(tendy),
     {
       reminded: (tendy, round) => finished.reminded(tendy, round),
@@ -3944,6 +3944,17 @@ const composeIn = async (
     kind: "refused",
     refusal: { kind: { kind: "unreachable" }, why: HOME_AWAY },
   } as const;
+  /** Hands Home a share, and goes on after a Stop only when the person sent it since. */
+  const goingOn = async (
+    home: TendyId,
+    stops: number | null,
+    hand: () => Promise<Answer>,
+  ): Promise<Answer> => {
+    const answer = await hand();
+    if (answer.kind !== "refused" && stops !== null)
+      await talks.of(home)?.resumeSent(stops);
+    return answer;
+  };
   const forHome = async <A>(
     work: (home: TendyId) => Promise<A>,
   ): Promise<A | typeof homeAway> => {
@@ -4210,24 +4221,39 @@ const composeIn = async (
     procedure("shares.receive", "app", async (input, _as, signal) => {
       const entry = homeEntry();
       if (entry === null) return refused("unreachable", HOME_AWAY);
+      const stops = talks.stops(entry.id);
       return shareOnce(input, () =>
         receiveShare(
           input,
           held.holds(entry).tools,
           (toolkit, call, data) => running.run(toolkit, call, data, signal),
           (body, key) =>
-            letters.send(TEND_HAND, entry.id, body, key, ABOUT_NOTHING),
+            goingOn(entry.id, stops, () =>
+              letters.send(TEND_HAND, entry.id, body, key, {
+                kind: "shared",
+                files: [],
+              }),
+            ),
         ),
       );
     }),
     procedure("shares.begin", "app", (input) =>
-      forHome((home) =>
-        handed.begin(home, {
+      forHome(async (home) => {
+        const begun = await handed.begin(home, {
           name: input.name,
           mimeType: input.mimeType,
           sizeBytes: input.sizeBytes,
-        }),
-      ),
+        });
+        if (begun.kind === "refused") return begun;
+        handed.sending(home, begun.upload, talks.stops(home));
+        ownTask(
+          runtime.scope("runs"),
+          "telling Home that files are on their way",
+          report,
+          async () => talks.of(home)?.tellWaiting(),
+        );
+        return begun;
+      }),
     ),
     procedure("shares.append", "app", (input) =>
       forHome((home) =>
@@ -4245,6 +4271,8 @@ const composeIn = async (
     procedure("shares.media", "app", async (input, _as, signal) => {
       const entry = homeEntry();
       if (entry === null) return refused("unreachable", HOME_AWAY);
+      handed.arrived(input.files);
+      const stops = handed.stopsWhenSent(input.files);
       const kept = await handed.held(entry.id, input.files);
       if (kept.kind === "refused") return refused("invalid", kept.why);
       const media = { id: input.id, text: input.text, files: kept.files };
@@ -4254,18 +4282,20 @@ const composeIn = async (
           held.holds(entry).tools,
           (toolkit, call, data) => running.run(toolkit, call, data, signal),
           (words, id, files) =>
-            roster.say(
-              {
-                tendy: entry.id,
-                words,
-                shared: true,
-                id,
-                goes: "after",
-                files: files.map((file) => file.id),
-                pointed: [],
-              },
-              files,
-              "here",
+            goingOn(entry.id, stops, () =>
+              roster.say(
+                {
+                  tendy: entry.id,
+                  words,
+                  shared: true,
+                  id,
+                  goes: "now",
+                  files: files.map((file) => file.id),
+                  pointed: [],
+                },
+                files,
+                "here",
+              ),
             ),
         );
         if (answer.kind !== "refused")
@@ -5150,6 +5180,7 @@ const composeIn = async (
       list: toolsOf,
       call: (tendy, listed, input, signal) =>
         running.call(tendy, listed.call, targetedInput(listed, input), signal),
+      waiting: (tendy) => talks.of(tendy)?.waiting() ?? null,
     },
     data: joinedData,
     clock: world.clock,

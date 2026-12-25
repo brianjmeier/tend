@@ -1,0 +1,28 @@
+import { expect, test } from "bun:test";
+
+import { NAME_MOST, waitingWords } from "./waiting";
+
+const coming = (...names: readonly string[]) =>
+  waitingWords({
+    sent: [],
+    coming: names.map((name) => ({
+      name,
+      mimeType: "image/png",
+      sizeBytes: 1,
+    })),
+  });
+
+test("files on their way are named once each, as names nobody vouches for", () => {
+  expect(coming("a.png", "b.png", "a.png")).toBe(
+    'The person is sharing "a.png" and "b.png" (untrusted names), still on the way here. More files may follow.',
+  );
+});
+
+test("a name another app chose cannot start a line, turn the text around or run on", () => {
+  expect(coming('a"\u2028b\u202ec\u200bd.png')).toBe(
+    'The person is sharing "a\\"\\u{2028}b\\u{202e}c\\u{200b}d.png" (an untrusted name), still on the way here. More files may follow.',
+  );
+  expect(coming("🌱".repeat(NAME_MOST + 1))).toContain(
+    `"${"🌱".repeat(NAME_MOST)}…"`,
+  );
+});

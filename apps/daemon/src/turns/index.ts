@@ -26,6 +26,7 @@ import {
   PERSON,
   type Hand,
   type Json,
+  type FileFacts,
   type KeptFile,
   type LetterFrom,
   type LiveChange,
@@ -75,7 +76,7 @@ import {
 } from "../../../../packages/programs/src/index";
 import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports";
 import type { World } from "../../../../packages/world/src/index";
-import type { Prepared } from "../attached/index";
+import type { Attached } from "../attached/index";
 import type { Report } from "../scope/task";
 import { accountOf } from "../models/ledger";
 import { assembler, type CallOf, type Moved } from "./assembler";
@@ -109,6 +110,7 @@ import {
   heldUnscreened,
   isAskedAgain,
   isPerson,
+  isSentByPerson,
   isSight,
   putBackUnscreened,
   shownOf,
@@ -116,6 +118,7 @@ import {
   unscreenedIn,
 } from "./unscreened";
 import { liveHub, type LiveNext } from "./live";
+import { NOTHING_WAITS, waitingWords, type Waiting } from "./waiting";
 import { keptWidget } from "./widgets";
 import { idleCompactionAt } from "./idle-compaction";
 import {
@@ -151,7 +154,7 @@ export type Delivery = {
   readonly reminder?: number | null;
   readonly by: Hand;
   readonly words: string;
-  readonly kind: "words" | "mail" | "wake" | "fyi";
+  readonly kind: "words" | "mail" | "wake" | "fyi" | "waiting";
   readonly id: SayId | null;
   readonly goes: Goes;
   readonly files: readonly KeptFile[];
@@ -161,11 +164,6 @@ export type Delivery = {
   readonly from: SaidFrom;
   readonly seen: Seen | null;
 };
-
-export type Prepare = (
-  tendy: TendyId,
-  files: readonly KeptFile[],
-) => Promise<Prepared>;
 
 export type Ready = (tendy: TendyId) => Promise<string | null>;
 
@@ -235,8 +233,14 @@ export type Conversation = {
   forgetScreen(): Promise<void>;
   fyi(delivery: Delivery): Promise<Delivered>;
   unfyi(id: SayId, by: Hand): Promise<Withdrawn>;
+  /** Tells a turn in progress what the person sent that is not in it yet, where its program takes words in a turn. */
+  tellWaiting(): Promise<void>;
+  /** The same for the answer to a call, so a program that takes no words in a turn hears it too. */
+  waiting(): string | null;
   steer(id: SayId): Promise<Delivered>;
   resume(by: Hand): Promise<void>;
+  /** Goes on after a Stop for what the person sent when they had pressed Stop this often, unless they pressed it since. */
+  resumeSent(stops: number): Promise<void>;
   carryOn(words: string): Promise<Delivered>;
   handOffTurn(words: string): Promise<Written>;
   rest(by: Hand): Promise<readonly Delivery[]>;
@@ -351,6 +355,8 @@ export type Conversations = {
   ): Conversation;
   of(tendy: TendyId): Conversation | null;
   resume(tendy: TendyId, by: Hand): Promise<void>;
+  /** How often the person has pressed Stop on it, to know later whether what they sent came before one. */
+  stops(tendy: TendyId): number;
   answer(tendy: TendyId, id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   pages(tendy: TendyId): Pages;
   edge(tendy: TendyId): Edge | null;
@@ -525,6 +531,11 @@ const wakeOf = (words: string): Delivery => ({
   seen: null,
 });
 
+const tellingOf = (words: string): Delivery => ({
+  ...wakeOf(words),
+  kind: "waiting",
+});
+
 const handedBeforeRestart = (delivery: Delivery): Delivery =>
   delivery.kind === "mail" && !delivery.words.startsWith(HANDED_BEFORE_RESTART)
     ? { ...delivery, words: `${HANDED_BEFORE_RESTART}\n\n${delivery.words}` }
@@ -532,6 +543,16 @@ const handedBeforeRestart = (delivery: Delivery): Delivery =>
 
 const isPersonsWords = (delivery: Delivery): boolean =>
   isPerson(delivery) && !isAnFyi(delivery);
+
+const toldAs = (delivery: Delivery): Delivery | string =>
+  delivery.id ?? delivery;
+
+// A file the phone uploads again has a new id, and is the same file.
+const comingAs = ({ name, mimeType, sizeBytes }: FileFacts): string =>
+  JSON.stringify([name, mimeType, sizeBytes]);
+
+const tellsOfWaiting = (delivery: Delivery): boolean =>
+  delivery.kind === "waiting";
 
 const isFyi =
   (id: SayId) =>
@@ -693,6 +714,8 @@ type Owner = {
   readonly transcript: Transcript;
   readonly says: Map<SayId, Promise<Delivered>>;
   readonly drafts: Serial;
+  /** How often the person pressed Stop, whatever conversation was open. */
+  stops: number;
   facts: readonly Fact[];
   saidOn: Route | null;
   widgets: readonly ProgramWidget[];
@@ -744,7 +767,7 @@ type Parts = {
   readonly on: Route;
   readonly can: Capabilities;
   readonly limits: TurnLimits;
-  readonly prepare: Prepare;
+  readonly attached: Pick<Attached, "prepare" | "onTheirWay">;
   readonly ready: Ready;
   readonly holding: Holding;
   readonly callOf: CallOf;
@@ -861,7 +884,7 @@ const owned = ({
   on,
   can,
   limits,
-  prepare,
+  attached,
   ready,
   holding,
   callOf,
@@ -924,6 +947,8 @@ const owned = ({
   let recheck: unknown = null;
   let opening = false;
   let pacedAt: number | null = null;
+  /** What the turn in progress knows is waiting. */
+  let toldOf: ReadonlySet<Delivery | string> = new Set();
   let cacheUntil: number | null = null;
   let idle: unknown = null;
 
@@ -1009,11 +1034,13 @@ const owned = ({
     return true;
   };
 
-  const toSendAgain = (delivery: Delivery): readonly Delivery[] =>
-    takenBack.has(delivery) ? unscreened(delivery) : [delivery];
+  const toSendAgain = (delivery: Delivery): readonly Delivery[] => {
+    if (tellsOfWaiting(delivery)) return [];
+    return takenBack.has(delivery) ? unscreened(delivery) : [delivery];
+  };
 
   const asked = (delivery: Delivery): void => {
-    if (isAnFyi(delivery)) return;
+    if (isAnFyi(delivery) || tellsOfWaiting(delivery)) return;
     owner.started = joined([
       owner.started,
       ...toSendAgain(delivery).map((one) => one.words),
@@ -1067,9 +1094,47 @@ const owned = ({
     kept = text;
   };
 
+  const waitingNow = (): Waiting => ({
+    sent: queue.filter(isSentByPerson),
+    coming: attached.onTheirWay(tendy),
+  });
+
+  const know = ({ sent, coming }: Waiting): void => {
+    toldOf = new Set([...toldOf, ...sent.map(toldAs), ...coming.map(comingAs)]);
+  };
+
+  const untold = (): Waiting => {
+    if (writing !== null) return NOTHING_WAITS;
+    const { sent, coming } = waitingNow();
+    return {
+      sent: sent.filter((one) => !toldOf.has(toldAs(one))),
+      // One line for a share, though its files set out one after another.
+      coming: coming.some((one) => toldOf.has(comingAs(one))) ? [] : coming,
+    };
+  };
+
+  // Known from here on, so no call answered while a program still takes it tells it too.
+  const takeUntold = (): Delivery | null => {
+    const waits = untold();
+    const words = waitingWords(waits);
+    if (words === null) return null;
+    know(waits);
+    return tellingOf(words);
+  };
+
+  const steerWaitingWords = async (): Promise<void> => {
+    if (!steersNow()) return;
+    const before = toldOf;
+    const telling = takeUntold();
+    if (telling === null) return;
+    const answer = await sendInto(telling, "steer");
+    if (answer.kind !== "taken") toldOf = before;
+  };
+
   const job = <T>(work: () => Promise<T>): Promise<T> =>
     run(async () => {
       const answer = await work();
+      await steerWaitingWords();
       await keep();
       return answer;
     });
@@ -1438,7 +1503,7 @@ const owned = ({
       whileRunning(() => running.deliver(input), { kind: "gone" });
     if (files.length === 0)
       return deliver({ text, mode, attachments: [], pointed });
-    const ready = await prepare(tendy, files);
+    const ready = await attached.prepare(tendy, files);
     if (ready.kind === "refused") return ready;
     const delivery: ProgramDelivery = {
       text,
@@ -1627,9 +1692,12 @@ const owned = ({
             ...(carried.notice.words === null ? [] : [carried.notice.words]),
             ...carried.fyis.map((one) => one.words),
           ];
+    const waits = purpose === "handoff" ? NOTHING_WAITS : waitingNow();
+    const waitsSaid = waitingWords(waits);
     const tendSaid = [
       ...(told.words === null ? [] : [told.words]),
       ...(readied === null ? [] : [readied]),
+      ...(waitsSaid === null ? [] : [waitsSaid]),
     ];
     const saidIn = (one: Unseen | null): readonly string[] =>
       one === null
@@ -1678,6 +1746,8 @@ const owned = ({
     if (answer.kind !== "taken") return refusedBy(answer);
     if (notice === told) notice = NO_NOTICE;
     if (carried !== null) putBack = null;
+    toldOf = new Set();
+    know(waits);
     fyis = fyis.filter((one) => !reading.includes(one));
     took(delivery, "prompt");
     owner.started = joined([...lostSaid, delivery.words]);
@@ -1724,7 +1794,7 @@ const owned = ({
     compactionAsked = false;
     turn = live;
     unidle();
-    if (!isPersonsWords(delivery)) pacedAt = null;
+    if (!isSentByPerson(delivery)) pacedAt = null;
     tell(tendy, { kind: "started", of: live.of, begun: live.begun });
     listen();
     showQueue();
@@ -1825,7 +1895,7 @@ const owned = ({
     if (armed !== null) return compactArmed(armed);
     queue = queue.filter(stillDue);
     const next =
-      queue.length > 0 && heldForPace() ? queue.find(isPersonsWords) : queue[0];
+      queue.length > 0 && heldForPace() ? queue.find(isSentByPerson) : queue[0];
     if (next === undefined) return;
     const at = queue.indexOf(next);
     queue.splice(at, 1);
@@ -1883,9 +1953,9 @@ const owned = ({
       return compacting ? held("compacting") : waiting();
     }
     if (turn === null && !holding.forking(tendy)) {
-      if (isPersonsWords(delivery) && pacedAt !== null)
+      if (isSentByPerson(delivery) && pacedAt !== null)
         return begin(delivery, since, "work");
-      if (!isPersonsWords(delivery) && heldForPace()) {
+      if (!isSentByPerson(delivery) && heldForPace()) {
         queue.push(delivery);
         return held("paced");
       }
@@ -1918,6 +1988,7 @@ const owned = ({
         grace: null,
         given: null,
       };
+      toldOf = new Set();
       unidle();
       compactionAsked = false;
       await write([OPENED]);
@@ -2359,10 +2430,19 @@ const owned = ({
     forgetScreen: () => job(async () => forgetScreen()),
     fyi: (delivery) => job(() => fyiOne(delivery)),
     unfyi: (id, by) => job(async () => unfyiOne(id, by)),
+    tellWaiting: () => job(async () => {}),
+    waiting: () => {
+      if (turn === null || turn.aborted) return null;
+      const telling = takeUntold();
+      if (telling === null) return null;
+      void job(() => write(said(telling))).catch(noted);
+      return telling.words;
+    },
     steer: (id) => job(() => steerOne(id)),
     stop: async (by) => {
       void running.stop().catch(programError);
       stops += 1;
+      if (by.kind === "person") owner.stops += 1;
       stoppedBy = by;
       const answer = await job(async () => {
         const stopping = stopNow(by);
@@ -2373,6 +2453,12 @@ const owned = ({
     },
     resume: () =>
       job(async () => {
+        stopped = false;
+        await dispatch();
+      }),
+    resumeSent: (sentWith) =>
+      job(async () => {
+        if (!stopped || owner.stops !== sentWith) return;
         stopped = false;
         await dispatch();
       }),
@@ -2691,7 +2777,7 @@ const subscribed = (
 export const conversations = (
   world: Pick<World, "files" | "clock" | "ids">,
   under: string,
-  prepare: Prepare,
+  attached: Pick<Attached, "prepare" | "onTheirWay">,
   ready: Ready,
   holding: Holding,
   callOf: CallOf,
@@ -2788,6 +2874,7 @@ export const conversations = (
       ),
       says: new Map(),
       drafts: serially(),
+      stops: 0,
       facts: [],
       saidOn: null,
       widgets: [],
@@ -2957,7 +3044,7 @@ export const conversations = (
         on,
         can,
         limits,
-        prepare,
+        attached,
         ready,
         holding,
         callOf,
@@ -2986,6 +3073,7 @@ export const conversations = (
         held: was.stopped ? { ...was, stopped: false } : was,
         answer: undefined,
       })),
+    stops: (tendy) => ownerOf(tendy).stops,
     pages: (tendy) => {
       const { transcript: kept } = ownerOf(tendy);
       return {

@@ -82,6 +82,7 @@ export const frontDoor = (door: FrontDoor, served: string[]): Serve => {
     holder: () => null,
     procedures: door.procedures,
     mcp: {
+      waiting: () => null,
       list: async () => [],
       call: async () => refused("invalid", "no tools"),
     },

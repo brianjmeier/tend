@@ -69,6 +69,7 @@ const { tools } = await loadAgent();
 const offered =
   mode === "baseline" ? tools.filter((t) => t.call === "board.note") : tools;
 const door: McpDoor = {
+  waiting: () => null,
   list: async () => offered,
   call: async (_id, { call }, input) => {
     if (

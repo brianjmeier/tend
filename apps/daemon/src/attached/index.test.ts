@@ -14,6 +14,7 @@ import {
   attached,
   FREE_FLOOR_BYTES,
   IDLE_UPLOAD_MS,
+  QUIET_SHARE_MS,
   STORE_BYTES,
   UNSENT_KEPT_MS,
   type Attached,
@@ -340,5 +341,75 @@ describe("a file given to a Tendy", () => {
         kept("f", 1),
       ]),
     ).toEqual([false, true, true, true, true, false]);
+  });
+});
+
+describe("files a person has sent whose words are not here yet", () => {
+  const picture = { name: "shot.png", mimeType: "image/png", sizeBytes: 4 };
+  const begins = async (store: Attached) => {
+    const begun = await store.begin(BEE, picture);
+    if (begun.kind !== "begun") throw new Error(begun.refusal.why);
+    return begun.upload;
+  };
+  const names = (store: Attached, tendy: TendyId) =>
+    store.onTheirWay(tendy).map((one) => one.name);
+
+  test("are on their way from when they are said to be sent until their words arrive, for their own Tendy alone; a file only put in the message box is not", async () => {
+    const { store } = made();
+    await begins(store);
+    expect(names(store, BEE)).toEqual([]);
+    const upload = await begins(store);
+    store.sending(BEE, upload, 0);
+    expect([names(store, BEE), names(store, OWL)]).toEqual([["shot.png"], []]);
+    await store.append(BEE, upload, 0, bytes("four"));
+    const whole = await store.complete(BEE, upload);
+    if (whole.kind !== "kept") throw new Error(whole.refusal.why);
+    expect(names(store, BEE)).toEqual(["shot.png"]);
+    store.arrived([whole.file.id]);
+    expect(names(store, BEE)).toEqual([]);
+  });
+
+  test("are no longer on their way once their upload breaks or goes quiet", async () => {
+    const { w, store } = made();
+    const broken = await begins(store);
+    store.sending(BEE, broken, 0);
+    await store.append(BEE, broken, 0, bytes("too many"));
+    expect(names(store, BEE)).toEqual([]);
+    store.sending(BEE, await begins(store), 0);
+    w.clock.advance(QUIET_SHARE_MS + 1);
+    expect(names(store, BEE)).toEqual([]);
+  });
+
+  test("sent again after a try that broke off, are one file, and gone once that one's words arrive", async () => {
+    const { store } = made();
+    store.sending(BEE, await begins(store), 0);
+    const again = await begins(store);
+    store.sending(BEE, again, 0);
+    expect(names(store, BEE)).toEqual(["shot.png"]);
+    await store.append(BEE, again, 0, bytes("four"));
+    const whole = await store.complete(BEE, again);
+    if (whole.kind !== "kept") throw new Error(whole.refusal.why);
+    store.arrived([whole.file.id]);
+    expect(names(store, BEE)).toEqual([]);
+  });
+
+  test("were sent when the first of them set out, until they are handed over; of one Tend did not see set out, that is not known", async () => {
+    const { store } = made();
+    const sends = async (stops: number) => {
+      const upload = await begins(store);
+      store.sending(BEE, upload, stops);
+      await store.append(BEE, upload, 0, bytes("four"));
+      const whole = await store.complete(BEE, upload);
+      if (whole.kind !== "kept") throw new Error(whole.refusal.why);
+      return whole.file.id;
+    };
+    const files = [await sends(1), await sends(2)];
+    const boxed = await uploaded(store, BEE, "b.png", "image/png", ["four"]);
+    expect([
+      store.stopsWhenSent(files),
+      store.stopsWhenSent([...files, boxed.id]),
+    ]).toEqual([1, null]);
+    await store.mark(BEE, files, "sent");
+    expect(store.stopsWhenSent(files)).toBeNull();
   });
 });

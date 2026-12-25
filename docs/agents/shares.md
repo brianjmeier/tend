@@ -33,6 +33,31 @@ covers the text and the ordered names, types, sizes and bytes. A retry after a
 lost reply returns the receipt even if the files have new upload ids. Unsent
 duplicates expire with the daemon’s other unused uploads.
 
+## When Home hears of it
+
+A share goes into Home's turn as early as words typed in its chat would. It
+starts a turn when Home is idle or was stopped. A share sent before
+the person pressed Stop waits behind that Stop, however late it arrives. It goes into the turn in
+progress when Home's program takes words in a turn, as Claude Code and Pi do.
+With OpenCode and Antigravity it waits for the turn to end and starts the
+next one. A share stays untrusted either way, and closes no question Home has
+open.
+
+From the first `shares.begin`, Home is told which files are on their way. The
+words of a share come with its files, never before them. Whatever the person
+sent that still waits is told to the turn in one line, with the names of its
+files:
+
+- at the start of a turn, before the words that start it
+- during a turn, as a message to a program that takes one
+- otherwise at the end of the answer to Home's next call to a tool of Tend's
+
+A turn of OpenCode or Antigravity that calls no tool of Tend's hears of it
+only when the next turn starts. A share's files stop counting as on their way
+when nothing of it has come for a minute. The line names the files that set
+out so far and promises nothing more, since a receiver may take the share. It
+calls the names untrusted, since other apps chose them.
+
 ## Who receives a share
 
 1. Every tool Home holds that is named `receiveShare`, in any toolkit, is a

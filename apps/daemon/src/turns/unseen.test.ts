@@ -100,7 +100,7 @@ const bench = (can: Capabilities = NONE) => {
     const talks = conversations(
       world,
       UNDER,
-      store.prepare,
+      store,
       async () => null,
       {
         reminded: () => true,
