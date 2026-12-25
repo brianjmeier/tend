@@ -236,41 +236,55 @@ impl Stager {
     }
 
     pub fn stage(&self, build: &Build, download: &Download) -> Result<PathBuf, StageFailure> {
-        self.keep_only(build).map_err(StageFailure::Refused)?;
         let tarball = Self::read_staged(download).map_err(|message| {
             if let Err(stays) = remove_tree(&self.directory(build)) {
                 eprintln!("[tend] the discarded download stays: {stays}");
             }
             StageFailure::Discarded(message)
         })?;
-        self.stage_verified(build, &tarball).map_err(StageFailure::Refused)
+        let bundle = self.stage_verified(build, &tarball)?;
+        if let Err(message) = self.keep_only(build) {
+            eprintln!("[tend] an earlier prepared update stays: {message}");
+        }
+        Ok(bundle)
     }
 
-    fn stage_verified(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
-        let bundle = self.unpack(build, tarball)?;
+    pub fn room_to_download(&self) -> Result<(), String> {
+        let state = self.layout.data.join("state");
+        let needed = tree_size(&self.layout.application)?.saturating_mul(3).saturating_add(tree_size(&state)?);
+        let free = (self.io.free_bytes)(&self.layout.data)?;
+        if free < needed {
+            return Err(format!("It needs {} MiB of free disk space and {} MiB are free.", needed.div_ceil(MIB), free / MIB));
+        }
+        Ok(())
+    }
+
+    fn stage_verified(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, StageFailure> {
+        let refused = StageFailure::Refused;
+        let bundle = self.unpack(build, tarball).map_err(refused)?;
         let daemon = self.layout.shape.daemon(&bundle);
-        let identity = (self.io.run)(&daemon, &["--version".into()], BUILD_ID_BOUND)?;
+        let identity = (self.io.run)(&daemon, &["--version".into()], BUILD_ID_BOUND).map_err(refused)?;
         if !identity.success {
-            return Err(said(&identity.stderr, "Its daemon did not say which build it is."));
+            return Err(refused(said(&identity.stderr, "Its daemon did not say which build it is.")));
         }
         let staged = identity.stdout.trim();
         if staged != build.id {
-            return Err(format!("The update channel named {} but its daemon is {staged}.", build.id));
+            return Err(refused(format!("The update channel named {} but its daemon is {staged}.", build.id)));
         }
         let running = if self.is_behind() {
-            self.layout.shape.own_build(&self.layout.application)?
+            self.layout.shape.own_build(&self.layout.application).map_err(refused)?
         } else {
-            (self.io.running_build_id)().map_err(|failure| failure.to_string())?
+            (self.io.running_build_id)().map_err(|failure| refused(failure.to_string()))?
         };
         if !is_newer_build(&running, staged) {
-            return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
+            return Err(refused(format!("Its daemon is {staged}, which is not newer than the running {running}.")));
         }
-        self.prepare(&bundle)?;
+        self.prepare(&bundle).map_err(StageFailure::DryRun)?;
         if self.layout.shape == Shape::LinuxDirectory {
-            if build_document(&self.layout.application)?.build != running {
-                return Err("The installed folder and the running daemon have different builds. Restart Tend first.".into());
+            if build_document(&self.layout.application).map_err(refused)?.build != running {
+                return Err(refused("The installed folder and the running daemon have different builds. Restart Tend first.".into()));
             }
-            swap::check_exchange(&self.layout, &self.io.exchange)?;
+            swap::check_exchange(&self.layout, &self.io.exchange).map_err(refused)?;
         }
         Ok(bundle)
     }
@@ -281,11 +295,23 @@ impl Stager {
             return Ok(());
         }
         let previous = self.layout.previous();
-        remove_tree(&previous)?;
+        let beside = |word: &str| previous.with_file_name(format!(".{word}-{}", previous.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())));
+        let (incoming, outgoing) = (beside("incoming"), beside("outgoing"));
         if let Some(parent) = previous.parent() {
             std::fs::create_dir_all(parent).map_err(|error| format!("{} could not be made: {error}", parent.display()))?;
         }
-        (self.io.clone_bundle)(&self.layout.application, &previous)
+        remove_tree(&incoming)?;
+        remove_tree(&outgoing)?;
+        if let Err(message) = (self.io.clone_bundle)(&self.layout.application, &incoming) {
+            remove_tree(&incoming)?;
+            return Err(message);
+        }
+        let moved = |from: &Path, to: &Path| std::fs::rename(from, to).map_err(|error| format!("{} could not be moved to {}: {error}", from.display(), to.display()));
+        if previous.exists() {
+            moved(&previous, &outgoing)?;
+        }
+        moved(&incoming, &previous)?;
+        remove_tree(&outgoing)
     }
 
     fn unpack(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
@@ -379,6 +405,23 @@ impl Stager {
         }
         Ok(())
     }
+}
+
+fn tree_size(path: &Path) -> Result<u64, String> {
+    let unread = |error: std::io::Error| format!("{} could not be measured: {error}", path.display());
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(unread(error)),
+    };
+    if !meta.is_dir() {
+        return Ok(meta.len());
+    }
+    let mut total = 0u64;
+    for entry in std::fs::read_dir(path).map_err(unread)? {
+        total = total.saturating_add(tree_size(&entry.map_err(unread)?.path())?);
+    }
+    Ok(total)
 }
 
 fn free_bytes(path: &Path) -> Result<u64, String> {
@@ -745,7 +788,7 @@ mod tests {
     use super::*;
     use super::fixture::*;
     use crate::update_choice::{Offers, Standing};
-    use crate::updater::{Asked, Backend, Checked, Hold, Holding, Installing, Phase, Preparing, Progress, Snapshot, Updater, Waited, Work};
+    use crate::updater::{Asked, Backend, Checked, Hold, Holding, Installing, Phase, Port, Preparing, Progress, Snapshot, Updater, Waited, Work};
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -978,14 +1021,70 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_dry_run_is_its_stderr() {
+    fn the_room_to_download_counts_three_copies_of_the_app_and_the_state_before_anything_is_fetched() {
+        let world = World::new();
+        let state = world.layout.data.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(state.join("state.db"), vec![0u8; 4096]).unwrap();
+        let needed = tree_size(&world.layout.application).unwrap() * 3 + 4096;
+        let stager = world.stager();
+        world.free.store(needed, Ordering::SeqCst);
+        assert_eq!(stager.room_to_download(), Ok(()));
+        world.free.store(needed - 1, Ordering::SeqCst);
+        assert!(stager.room_to_download().unwrap_err().starts_with("It needs 1 MiB of free disk space and 0 MiB are free"));
+        assert!(!world.layout.data.join("installs").exists());
+    }
+
+    #[test]
+    fn a_ready_build_stays_on_disk_until_a_newer_one_is_prepared() {
+        let world = World::new();
+        let stager = world.stager();
+        let ready = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        stager.stage(&build(STAGED_ID), &ready).unwrap();
+        let newer = "0.0.1-alpha.91+dddddddddddd";
+        *world.staged_id.lock().unwrap() = newer.into();
+        let download = stager.write_download(&build(newer), "0.0.1-alpha.91", &application_tarball()).unwrap();
+        *world.refuse_prepare.lock().unwrap() = Some("Calendar no longer type-checks".into());
+        assert!(matches!(stager.stage(&build(newer), &download), Err(StageFailure::DryRun(_))));
+        assert!(world.staged(STAGED_ID).join(APP).is_dir(), "the refused newer build leaves the ready one");
+        *world.refuse_prepare.lock().unwrap() = None;
+        stager.stage(&build(newer), &download).unwrap();
+        assert!(!world.staged(STAGED_ID).exists());
+    }
+
+    #[test]
+    fn a_rollback_copy_that_cannot_be_made_at_refresh_leaves_the_one_before() {
+        let world = World::new();
+        let mut stager = world.stager();
+        let previous = world.layout.previous();
+        std::fs::create_dir_all(previous.join("Contents")).unwrap();
+        std::fs::write(previous.join("Contents/Info.plist"), "the build before").unwrap();
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        stager.stage(&build(STAGED_ID), &download).unwrap();
+        stager.io.clone_bundle = Arc::new(|_, to| {
+            std::fs::create_dir_all(to).unwrap();
+            Err("the disk is full".into())
+        });
+        let result = stager.install(&build(STAGED_ID), &download, |_| panic!("no copy, no replacement"));
+        assert!(matches!(result, Err(InstallFailure::Untouched(why)) if why == "the disk is full"));
+        assert_eq!(read(&previous.join("Contents/Info.plist")), "the build before");
+        let siblings: Vec<_> = std::fs::read_dir(previous.parent().unwrap()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(siblings, [std::ffi::OsString::from(APP)]);
+    }
+
+    #[test]
+    fn a_refused_dry_run_is_its_stderr_and_tells_itself_apart_from_other_refusals() {
         let world = World::new();
         let stager = world.stager();
         let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        let dry_run = |staged| match staged {
+            Err(StageFailure::DryRun(message)) => message,
+            other => panic!("the dry run did not refuse: {other:?}"),
+        };
         *world.refuse_prepare.lock().unwrap() = Some("The state document was written by 0.0.1-alpha.95.\n".into());
-        assert_eq!(refused(stager.stage(&build(STAGED_ID), &download)), "The state document was written by 0.0.1-alpha.95.");
+        assert_eq!(dry_run(stager.stage(&build(STAGED_ID), &download)), "The state document was written by 0.0.1-alpha.95.");
         *world.refuse_prepare.lock().unwrap() = Some(String::new());
-        assert_eq!(refused(stager.stage(&build(STAGED_ID), &download)), "Its daemon refused this Mac's kept state.");
+        assert_eq!(dry_run(stager.stage(&build(STAGED_ID), &download)), "Its daemon refused this Mac's kept state.");
     }
 
     #[test]
@@ -1127,7 +1226,7 @@ mod tests {
             let written = self.stager.write_download(&build, "0.0.1-alpha.90", &self.tarball);
             Box::pin(async move { written })
         }
-        fn stage(&self, build: Build, download: Download, _: Asked) -> Preparing {
+        fn stage(&self, build: Build, download: Download, _: Port) -> Preparing {
             if self.corrupt_before_staging.swap(false, Ordering::SeqCst) {
                 std::fs::write(&download.tarball, application_tarball_saying(b"swapped")).unwrap();
             }
@@ -1173,7 +1272,7 @@ mod tests {
         let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }), Arc::new(|| None));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }), Arc::new(|_| None));
         owner.check(Asked::Person).await.unwrap();
         let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
@@ -1206,7 +1305,7 @@ mod tests {
         let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }), Arc::new(|| None));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }), Arc::new(|_| None));
         owner.check(Asked::Person).await.unwrap();
         let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
@@ -1228,7 +1327,7 @@ mod tests {
         let world = World::new();
         let backend = Staging::of(&world);
         backend.corrupt_before_staging.store(true, Ordering::SeqCst);
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|_| None));
         owner.check(Asked::Person).await.unwrap();
         let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(discarded.phase, Phase::Failed, "{discarded:?}");
@@ -1248,7 +1347,7 @@ mod tests {
         let world = World::new();
         let backend = Staging::of(&world);
         backend.corrupt_before_staging.store(true, Ordering::SeqCst);
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| Some("19:40".into())));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|_| Some("19:40".into())));
         owner.check(Asked::Schedule).await.unwrap();
         let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!((discarded.phase, discarded.token, discarded.staged), (Phase::Failed, None, None));

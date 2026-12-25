@@ -13,7 +13,7 @@ pub type Preparing = Pin<Box<dyn Future<Output = Result<PathBuf, StageFailure>> 
 pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
 pub type Holding<T> = Pin<Box<dyn Future<Output = Result<T, HoldFailure>> + Send + 'static>>;
 pub type Waited = Arc<dyn Fn(Waiting) + Send + Sync>;
-pub type NextCheck = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+pub type NextCheck = Arc<dyn Fn(u32) -> Option<String> + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hold {
@@ -38,7 +38,14 @@ pub struct Waiting {
 #[derive(Debug)]
 pub enum StageFailure {
     Refused(String),
+    DryRun(String),
     Discarded(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Port {
+    Never,
+    OnSdkRefusal,
 }
 
 #[derive(Debug)]
@@ -80,7 +87,7 @@ pub trait Backend: Send + Sync + 'static {
     type InstallPermit: Send + 'static;
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
-    fn stage(&self, build: Build, download: Download, asked: Asked) -> Preparing;
+    fn stage(&self, build: Build, download: Download, port: Port) -> Preparing;
     fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<Self::InstallPermit>;
     fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Installing<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
@@ -224,6 +231,7 @@ impl<B: Backend> Updater<B> {
                 asked: Asked::Person,
                 candidate: None,
                 fallback: None,
+                tries: None,
                 closed: false,
                 install_entered: false,
                 installed_permit: None,
@@ -309,7 +317,6 @@ impl<B: Backend> Updater<B> {
                 Arc::downgrade(self),
                 self.backend.clone(),
                 generation,
-                asked,
             )));
             state.view.clone()
         };
@@ -317,14 +324,14 @@ impl<B: Backend> Updater<B> {
         Ok(view)
     }
 
-    async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64, asked: Asked) {
+    async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64) {
         let checked = backend.check().await;
         let running = backend.running();
         if let Some(next) = Self::step(&owner, generation, |state| {
             state.view.running = running;
             state.after_check(checked, generation)
         }) {
-            Self::proceed(owner, backend, generation, asked, next).await;
+            Self::proceed(owner, backend, generation, next).await;
         }
     }
 
@@ -362,10 +369,10 @@ impl<B: Backend> Updater<B> {
         self.check(Asked::Person).await
     }
 
-    async fn proceed(owner: Weak<Self>, backend: Arc<B>, generation: u64, asked: Asked, next: Next<B::Artifact>) {
-        let (build, download) = match next {
+    async fn proceed(owner: Weak<Self>, backend: Arc<B>, generation: u64, next: Next<B::Artifact>) {
+        let (build, download, port) = match next {
             Next::Rest => return,
-            Next::Stage(build, download) => (build, download),
+            Next::Stage(build, download, port) => (build, download, port),
             Next::Download(artifact, build) => {
                 let downloaded = backend
                     .download(artifact, build.clone(), Self::progress(owner.clone(), generation))
@@ -373,10 +380,10 @@ impl<B: Backend> Updater<B> {
                 let Some(Some(download)) = Self::step(&owner, generation, |state| state.after_download(downloaded)) else {
                     return;
                 };
-                (build, download)
+                (build, download, Port::Never)
             }
         };
-        let staged = backend.stage(build, download, asked).await;
+        let staged = backend.stage(build, download, port).await;
         Self::step(&owner, generation, |state| state.after_stage(staged));
     }
 
@@ -578,7 +585,24 @@ impl<B: Backend> Updater<B> {
         let view = {
             let mut state = self.lock()?;
             state.advance()?;
+            if state.view.phase == Phase::Downloading {
+                state.held_back();
+            }
             state.rest();
+            state.view.clone()
+        };
+        (self.emit)(view.clone());
+        Ok(view)
+    }
+
+    pub fn settle_refresh(&self) -> Result<Snapshot, String> {
+        let view = {
+            let mut state = self.lock()?;
+            if state.view.refreshed_from.is_none() {
+                return Ok(state.view.clone());
+            }
+            state.advance()?;
+            state.view.refreshed_from = None;
             state.view.clone()
         };
         (self.emit)(view.clone());
@@ -655,7 +679,9 @@ pub(crate) mod tests {
         progress: Mutex<Option<Progress>>,
         downloads: Mutex<Vec<String>>,
         stages: Mutex<Vec<String>>,
-        stage_asks: Mutex<Vec<Asked>>,
+        stage_ports: Mutex<Vec<Port>>,
+        refuse_dry_run: Mutex<Option<String>>,
+        refreshed: Mutex<Option<String>>,
         refuse_stage: Mutex<Option<String>>,
         installs: Mutex<Vec<(String, PathBuf)>>,
         refuse_preflight: AtomicBool,
@@ -710,17 +736,19 @@ pub(crate) mod tests {
                 }
             })
         }
-        fn stage(&self, build: Build, download: Download, asked: Asked) -> Preparing {
+        fn stage(&self, build: Build, download: Download, port: Port) -> Preparing {
             let tarball = download.tarball;
             self.stages.lock().unwrap().push(build.id.clone());
-            self.stage_asks.lock().unwrap().push(asked);
+            self.stage_ports.lock().unwrap().push(port);
             let refused = self.refuse_stage.lock().unwrap().clone();
+            let dry_run = self.refuse_dry_run.lock().unwrap().clone();
             let gate = self.stage_gate.clone();
             Box::pin(async move {
                 gate.pass().await;
-                match refused {
-                    Some(message) => Err(StageFailure::Refused(message)),
-                    None => Ok(tarball.with_file_name("Tend.app")),
+                match (dry_run, refused) {
+                    (Some(message), _) => Err(StageFailure::DryRun(message)),
+                    (None, Some(message)) => Err(StageFailure::Refused(message)),
+                    (None, None) => Ok(tarball.with_file_name("Tend.app")),
                 }
             })
         }
@@ -781,7 +809,7 @@ pub(crate) mod tests {
             "1.0.0".into()
         }
         fn refreshed_from(&self) -> Option<String> {
-            None
+            self.refreshed.lock().unwrap().clone()
         }
     }
     pub(crate) fn world(fail_install: bool) -> (Arc<Updater<Fake>>, Arc<Fake>, Arc<AtomicUsize>) {
@@ -796,7 +824,9 @@ pub(crate) mod tests {
             progress: Mutex::new(None),
             downloads: Mutex::new(Vec::new()),
             stages: Mutex::new(Vec::new()),
-            stage_asks: Mutex::new(Vec::new()),
+            stage_ports: Mutex::new(Vec::new()),
+            refuse_dry_run: Mutex::new(None),
+            refreshed: Mutex::new(None),
             refuse_stage: Mutex::new(None),
             installs: Mutex::new(Vec::new()),
             refuse_preflight: AtomicBool::new(false),
@@ -822,7 +852,7 @@ pub(crate) mod tests {
                 Arc::new(move || {
                     observed.fetch_add(1, Ordering::SeqCst);
                 }),
-                Arc::new(|| Some("19:40".into())),
+                Arc::new(|checks| Some(if checks == 1 { "19:40".into() } else { format!("19:40 and {} checks more", checks - 1) })),
             ),
             backend,
             restarts,
@@ -943,7 +973,7 @@ pub(crate) mod tests {
         let ready = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((ready.phase, ready.message.as_deref()), (Phase::Staged, None));
         assert_eq!(*backend.downloads.lock().unwrap(), ["2.0.0-alpha.86+aaaaaaaaaaaa"]);
-        assert_eq!(*backend.stage_asks.lock().unwrap(), [Asked::Schedule]);
+        assert_eq!(*backend.stage_ports.lock().unwrap(), [Port::Never]);
         for _ in 0..3 {
             assert_eq!(settled_on(&owner, Asked::Schedule).await.phase, Phase::Staged);
         }
@@ -1092,23 +1122,127 @@ pub(crate) mod tests {
         let refused = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((refused.phase, refused.message.as_deref()), (Phase::Ready, Some(sentence)));
         let still = settled_on(&owner, Asked::Schedule).await;
-        assert_eq!((still.phase, still.message.as_deref()), (Phase::Ready, Some(sentence)));
+        let later = "Could not prepare alpha.86: The running daemon's health read failed: no answer within 3 s. Trying again at 19:40 and 1 checks more.";
+        assert_eq!((still.phase, still.message.as_deref()), (Phase::Ready, Some(later)));
         assert_eq!(backend.stages.lock().unwrap().len(), 2);
         *backend.refuse_stage.lock().unwrap() = None;
         assert!(still.staged.is_none() && backend.installs.lock().unwrap().is_empty() && backend.holds.lock().unwrap().is_empty());
         assert_eq!(restarts.load(Ordering::SeqCst), 0, "the refusing dry run keeps the build that runs");
+        let waited = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((waited.phase, waited.message.as_deref(), backend.stages.lock().unwrap().len()), (Phase::Ready, Some(sentence), 2), "a second refusal waits a check");
         let retried = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((retried.phase, retried.message), (Phase::Staged, None));
         assert_eq!(backend.stages.lock().unwrap().len(), 3);
         assert_eq!(backend.downloads.lock().unwrap().len(), 1);
-        assert_eq!(*backend.stage_asks.lock().unwrap(), [Asked::Schedule; 3]);
+        assert_eq!(*backend.stage_ports.lock().unwrap(), [Port::Never; 3]);
         owner.shutdown().await.unwrap();
+    }
+
+    const SDK_REFUSAL: &str = "the code in /garden has type errors under the new SDK. Ask Home to review these files against the new SDK, then try the update again.";
+
+    #[tokio::test]
+    async fn a_refused_dry_run_waits_for_retry_and_only_a_retry_of_an_sdk_refusal_may_start_the_porting_agent() {
+        let (owner, backend, _) = world(false);
+        *backend.refuse_dry_run.lock().unwrap() = Some(SDK_REFUSAL.into());
+        let refused = settled_on(&owner, Asked::Person).await;
+        assert_eq!(refused.phase, Phase::Ready);
+        assert_eq!(refused.message.as_deref(), Some(format!("Could not prepare alpha.86: {SDK_REFUSAL} Retry starts an agent to port your folder to the new SDK.").as_str()));
+        for _ in 0..5 {
+            assert_eq!(settled_on(&owner, Asked::Schedule).await.phase, Phase::Ready);
+        }
+        assert_eq!(backend.stages.lock().unwrap().len(), 1, "a refusal that would refuse again is not run again by itself");
+        settled_on(&owner, Asked::Person).await;
+        assert_eq!(*backend.stage_ports.lock().unwrap(), [Port::Never, Port::OnSdkRefusal], "a first check never ports; Retry of the refused build may");
+        *backend.refuse_dry_run.lock().unwrap() = Some("The state document is from a newer build.".into());
+        let other = settled_on(&owner, Asked::Person).await;
+        assert!(other.message.as_deref().is_some_and(|said| said.ends_with("Retry tries again.")), "{other:?}");
+        settled_on(&owner, Asked::Person).await;
+        assert_eq!(backend.stage_ports.lock().unwrap()[3], Port::Never);
+        assert_eq!(backend.downloads.lock().unwrap().len(), 1);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_lasting_download_failure_is_tried_ever_more_rarely_and_a_person_can_try_at_once() {
+        let (owner, backend, _) = world(false);
+        *backend.refuse_download.lock().unwrap() = Some("The download passed 512 MiB and was stopped.".into());
+        let mut tried = Vec::new();
+        for check in 1..=16 {
+            let before = backend.downloads.lock().unwrap().len();
+            let state = settled_on(&owner, Asked::Schedule).await;
+            assert_eq!(state.phase, Phase::Failed);
+            if backend.downloads.lock().unwrap().len() > before {
+                tried.push(check);
+            }
+        }
+        assert_eq!(tried, [1, 2, 4, 8, 16]);
+        settled_on(&owner, Asked::Person).await;
+        assert_eq!(backend.downloads.lock().unwrap().len(), 6);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_ready_update_stays_ready_while_a_newer_one_is_refused() {
+        for (refusal, tail) in [(Some(SDK_REFUSAL), ""), (None, " Trying again at 19:40.")] {
+            let (owner, backend, restarts) = world(false);
+            let token = staged(&owner).await;
+            backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
+            match refusal {
+                Some(words) => *backend.refuse_dry_run.lock().unwrap() = Some(words.into()),
+                None => *backend.refuse_stage.lock().unwrap() = Some("The running daemon's health read failed.".into()),
+            }
+            let kept = settled_on(&owner, Asked::Schedule).await;
+            assert_eq!((kept.phase, kept.token.as_deref()), (Phase::Staged, Some(token.as_str())), "{kept:?}");
+            assert_eq!(kept.staged.as_ref().unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
+            let why = refusal.unwrap_or("The running daemon's health read failed.");
+            assert_eq!(kept.message, Some(format!("Could not prepare alpha.87: {why} Kept alpha.86.{tail}")));
+            if refusal.is_some() {
+                settled_on(&owner, Asked::Schedule).await;
+                assert_eq!(backend.downloads.lock().unwrap().len(), 2, "the refused build is not downloaded again by itself");
+            }
+            owner.install(&token).await.unwrap();
+            phase(&owner, Phase::Installing).await;
+            backend.install_gate.release();
+            owner.shutdown().await.unwrap();
+            assert_eq!(backend.installs.lock().unwrap()[0].0, "2.0.0-alpha.86+aaaaaaaaaaaa");
+            assert_eq!(restarts.load(Ordering::SeqCst), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_canceled_download_waits_until_a_person_asks_again() {
+        let (owner, backend, _) = world(false);
+        backend.download_gate.held.store(true, Ordering::SeqCst);
+        owner.check(Asked::Schedule).await.unwrap();
+        phase(&owner, Phase::Downloading).await;
+        assert_eq!(owner.cancel().await.unwrap().phase, Phase::Idle);
+        backend.download_gate.held.store(false, Ordering::SeqCst);
+        for _ in 0..3 {
+            let state = settled_on(&owner, Asked::Schedule).await;
+            assert_eq!((state.phase, state.message), (Phase::Idle, None));
+        }
+        assert_eq!(backend.downloads.lock().unwrap().len(), 1);
+        assert_eq!(settled_on(&owner, Asked::Person).await.phase, Phase::Staged);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_build_a_refresh_replaced_is_named_until_the_new_daemon_answers_with_this_build() {
+        let backend = world(false).1;
+        *backend.refreshed.lock().unwrap() = Some("1.0.0-alpha.9+aaaaaaaaaaaa".into());
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let told = heard.clone();
+        let owner = Updater::new("1.0.0".into(), None, backend, None, Arc::new(move |view: Snapshot| told.lock().unwrap().push(view.refreshed_from)), Arc::new(|| {}), Arc::new(|_| None));
+        assert_eq!(owner.read().unwrap().refreshed_from.as_deref(), Some("1.0.0-alpha.9+aaaaaaaaaaaa"));
+        assert_eq!(owner.settle_refresh().unwrap().refreshed_from, None);
+        owner.settle_refresh().unwrap();
+        assert_eq!(*heard.lock().unwrap(), [None], "said once");
     }
 
     #[tokio::test]
     async fn a_refused_preparation_with_no_check_planned_names_no_time() {
         let backend = world(false).1;
-        let owner = Updater::new("1.0.0".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
+        let owner = Updater::new("1.0.0".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|_| None));
         *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
         assert_eq!(settled(&owner).await.message.as_deref(), Some("Could not prepare alpha.86: The state document is from a newer build."));
         owner.shutdown().await.unwrap();
@@ -1127,9 +1261,11 @@ pub(crate) mod tests {
         assert_eq!((stalled.phase, stalled.message.as_deref(), stalled.token), (Phase::Failed, Some(said), None));
         assert_eq!(stalled.version.as_deref(), Some("2.0.0-alpha.86"));
         let again = settled_on(&owner, Asked::Schedule).await;
-        assert_eq!((again.phase, again.message.as_deref()), (Phase::Failed, Some(said)), "one line, replaced, never a second one");
+        assert_eq!((again.phase, again.message.as_deref()), (Phase::Failed, Some("Could not download alpha.86. The download stalled and was stopped. Trying again at 19:40 and 1 checks more.")), "one line, replaced, never a second one");
         assert_eq!(backend.downloads.lock().unwrap().len(), 2);
         *backend.refuse_download.lock().unwrap() = None;
+        assert_eq!(settled_on(&owner, Asked::Schedule).await.message.as_deref(), Some(said), "the third check waits");
+        assert_eq!(backend.downloads.lock().unwrap().len(), 2);
         let retried = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((retried.phase, retried.message), (Phase::Staged, None));
         assert_eq!(backend.downloads.lock().unwrap().len(), 3);
@@ -1234,7 +1370,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn the_owner_names_the_build_it_kept() {
         let backend = world(false).1;
-        let owner = Updater::new("2.0.0-alpha.86".into(), Some("2.0.0-alpha.85".into()), backend, None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
+        let owner = Updater::new("2.0.0-alpha.86".into(), Some("2.0.0-alpha.85".into()), backend, None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|_| None));
         assert_eq!(owner.read().unwrap().kept.as_deref(), Some("2.0.0-alpha.85"));
         let serialized = serde_json::to_value(owner.read().unwrap()).unwrap();
         assert_eq!(serialized["kept"], "2.0.0-alpha.85");

@@ -155,10 +155,13 @@ to finish, switches versions and reopens Tend; only a person presses it.
 Cancel stops a download or a pending wait. Switching immediately requires
 confirmation because it can interrupt work.
 
-A download or dry run that fails says why once on the Updates row, keeps
-the running build and is tried again at the next check. When the dry run
-finds code that needs the new SDK, **Retry** hands the folder to the
-porting agent; an automatic check never starts one. The app that is
+A download or preparation that fails says why once on the Updates row and
+keeps the running build, and a ready update stays ready. Tend tries it again
+ever more rarely, from the next check up to every twelve hours, and checks
+for free space before it downloads. A dry run that refused is not run again
+by itself: **Retry** runs it again and, when the dry run found code that
+needs the new SDK, hands the folder to the porting agent. An automatic check
+never starts one, and a canceled download waits for the person too. The app that is
 currently running controls the upgrade experience, so older versions
 retain their previous controls until they upgrade.
 

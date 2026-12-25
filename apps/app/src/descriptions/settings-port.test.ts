@@ -238,7 +238,7 @@ test("an update the gate refuses installs, switches and retries nothing, and ans
       },
       {
         title: "Check for a newer Tend?",
-        why: "Tend downloads and prepares a newer build; nothing restarts until someone presses Refresh",
+        why: "Tend downloads and prepares a newer build, and, if your folder needs the new SDK, can start an agent that edits it; nothing restarts until someone presses Refresh",
       },
       {
         title: "Offer candidates on this computer too?",

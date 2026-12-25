@@ -434,7 +434,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     ]);
     expect(said[0]).toContain("is not in a git repository");
     expect(said[1]).toEndWith(
-      "the agent did not start: no agent program is signed in. The update waits until the folder type-checks against the new SDK. Tend tries again at the next check.",
+      "the agent did not start: no agent program is signed in. The update waits until the folder type-checks against the new SDK. Retry tries again.",
     );
   });
 
@@ -475,13 +475,13 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     expect(context).toContain("notes.md");
   });
 
-  test("an agent that ran out its time and cannot be ended is held: nothing is checked, committed or started beside it, and the next check tries again", async () => {
+  test("an agent that ran out its time and cannot be ended is held: nothing is checked, committed or started beside it, and the next Retry tries again", async () => {
     for (const edit of [NEW_LANTERN, `${OLD_LANTERN}// half way\n`]) {
       const bench = await portBench({ git: true });
       bench.endRefused = "SDK port has Tendies under it that have not ended";
       const held = refused(
         "invalid",
-        `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is checked, committed or started beside it: Tend tries again at the next check`,
+        `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is checked, committed or started beside it: Retry tries again`,
       );
       expect(await silentFor20Minutes(bench, writes(LANTERN, edit))).toEqual(
         held,
@@ -586,12 +586,12 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
     ]);
   });
 
-  test("an agent that could not start is tried again at the next check, though nothing in the folder changed", async () => {
+  test("an agent that could not start is tried again at the next Retry, though nothing in the folder changed", async () => {
     const bench = await portBench({ git: true });
     bench.agent = "refused";
     const { second } = await portedTwice(bench, async () => {
       expect(bench.reminders.open()[0]!.context).toEndWith(
-        "Tend tries again at the next check.",
+        "Retry tries again.",
       );
       bench.agent = writes(LANTERN, NEW_LANTERN);
     });
@@ -726,7 +726,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
       expect(lastSubject(bench)).toBe("Start");
       const [call] = bench.reminders.open();
       expect(call!.context).toContain("secret.env changed too");
-      expect(call!.context).toContain("the update goes on at the next check");
+      expect(call!.context).toContain("the update goes on.");
     };
 
     const once = await portBench({ git: true });
@@ -993,7 +993,7 @@ describe("the parts bound together: a staged SDK, tsc, git and a started agent t
         expect(await bench.service().port(OTHER_BUILD)).toEqual(
           refused(
             "invalid",
-            `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is checked, committed or started beside it: Tend tries again at the next check`,
+            `the agent that ports ${bench.folder} to build ${STAGED_BUILD} could not be ended (${bench.endRefused}), so nothing is checked, committed or started beside it: Retry tries again`,
           ),
         );
       expect(bench.started).toHaveLength(1);

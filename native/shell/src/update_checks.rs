@@ -78,7 +78,7 @@ pub fn clock_time(at: SystemTime) -> Option<String> {
 }
 
 pub fn next_planned(planned: Planned) -> NextCheck {
-    Arc::new(move || planned.lock().ok().and_then(|at| *at).and_then(clock_time))
+    Arc::new(move |checks| planned.lock().ok().and_then(|at| *at).map(|at| at + CHECK_EVERY * checks.saturating_sub(1)).and_then(clock_time))
 }
 
 pub async fn on_wake(sleep: Sleep, clock: Clock, reasons: mpsc::Sender<CheckReason>) {
@@ -303,9 +303,12 @@ mod tests {
     fn the_next_planned_check_reads_as_a_local_clock_time_and_none_before_one_is_planned() {
         let planned = Planned::default();
         let next = next_planned(planned.clone());
-        assert_eq!(next(), None);
+        assert_eq!(next(1), None);
         *planned.lock().unwrap() = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000));
-        let shown = next().unwrap();
+        let shown = next(1).unwrap();
+        let later = next(4).unwrap();
+        let minutes = |at: &str| at[..2].parse::<u32>().unwrap() * 60 + at[3..].parse::<u32>().unwrap();
+        assert_eq!((minutes(&later) + 24 * 60 - minutes(&shown)) % (24 * 60), 30, "three checks after the next one");
         assert_eq!((shown.len(), shown.as_bytes()[2]), (5, b':'));
         assert!(shown.ends_with(":00") || shown.ends_with(":30") || shown.ends_with(":45"), "{shown}");
     }

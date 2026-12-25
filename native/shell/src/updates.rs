@@ -1,11 +1,11 @@
 use crate::builds::{Builds, builds_of};
 use crate::door::Door;
 use crate::update_checks::{Planned, Sleep, UPDATE_CHECK_SOCKET, next_planned, real_sleep, start_checks};
-use crate::update_port::{Ported, port, ports};
+use crate::update_port::{Ported, needs_port, port};
 use crate::update_hold::{HOLD_KEEPALIVE, UpdatePermit, hold_when_idle};
 use crate::update_stager::{Behind, HEALTH_BOUND, MIB, StageIo, Stager, build_document, is_build_identity, layout_of, running_build_id, system_stage_io};
 use crate::update_choice::{Choice, Offers, Standing};
-use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, commits_in, is_newer_build};
+use crate::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Port, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, commits_in, is_newer_build};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -278,6 +278,8 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         let stager = self.stager.clone();
         Box::pin(async move {
             let stager = stager?;
+            let measured = stager.clone();
+            blocking("The free space could not be checked", move || measured.room_to_download()).await?;
             let mut update = (*artifact).clone();
             update.timeout = Some(DOWNLOAD_TIMEOUT);
             let downloaded = Arc::new(AtomicU64::new(0));
@@ -323,18 +325,18 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn stage(&self, build: Build, download: Download, asked: Asked) -> Preparing {
+    fn stage(&self, build: Build, download: Download, porting: Port) -> Preparing {
         let stager = self.stager.clone();
         let door = self.door.clone();
         Box::pin(async move {
             let staged = staged_on(stager.clone(), build.clone(), download.clone()).await;
-            let Err(StageFailure::Refused(why)) = &staged else { return staged };
-            if !ports(asked, why) {
+            let Err(StageFailure::DryRun(why)) = &staged else { return staged };
+            if porting == Port::Never || !needs_port(why) {
                 return staged;
             }
             match port(&door, &build.id).await {
                 Ported::Again => staged_on(stager, build, download).await,
-                Ported::Stays(words) => Err(StageFailure::Refused(format!("{words} {why}"))),
+                Ported::Stays(words) => Err(StageFailure::DryRun(format!("{words} {why}"))),
             }
         })
     }
@@ -465,9 +467,13 @@ fn owner(app: &AppHandle) -> Arc<Updater<PluginBackend>> {
 pub async fn native_builds(app: AppHandle) -> Result<Builds, String> {
     let held = app.state::<BuildsState>();
     let (behind, window, socket) = (held.behind.clone(), held.window.clone(), held.socket.clone());
-    tauri::async_runtime::spawn_blocking(move || builds_of(window.as_deref().map_err(String::as_str), behind(), || running_build_id(&socket, HEALTH_BOUND)))
+    let builds = tauri::async_runtime::spawn_blocking(move || builds_of(window.as_deref().map_err(String::as_str), behind(), || running_build_id(&socket, HEALTH_BOUND)))
         .await
-        .map_err(|error| format!("The builds could not be compared: {error}"))
+        .map_err(|error| format!("The builds could not be compared: {error}"))?;
+    if matches!(builds, Builds::Same { .. }) {
+        owner(&app).settle_refresh()?;
+    }
+    Ok(builds)
 }
 
 #[tauri::command]
@@ -661,7 +667,7 @@ mod tests {
             None,
             Arc::new(|_| {}),
             Arc::new(|| {}),
-            Arc::new(|| None),
+            Arc::new(|_| None),
         )
     }
 
@@ -813,7 +819,7 @@ mod tests {
             };
             let emitted = Arc::new(Mutex::new(Vec::new()));
             let heard = emitted.clone();
-            let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(move |snapshot| heard.lock().unwrap().push(snapshot)), Arc::new(|| {}), Arc::new(|| None));
+            let owner = Updater::new(running.split('+').next().unwrap().into(), None, Arc::new(backend), None, Arc::new(move |snapshot| heard.lock().unwrap().push(snapshot)), Arc::new(|| {}), Arc::new(|_| None));
             Self { world, owner, emitted, _app: app }
         }
 
@@ -1116,7 +1122,7 @@ mod tests {
             .expect("the shell starts with the committed updater block");
         let world = World::new();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
-        install_updates_on(app.handle(), Ok(world.stager()), Ok(RUNNING_ID.into()), Choice::in_folder(&world.layout.data), door, Arc::new(|| None));
+        install_updates_on(app.handle(), Ok(world.stager()), Ok(RUNNING_ID.into()), Choice::in_folder(&world.layout.data), door, Arc::new(|_| None));
         let owner = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.clone();
         assert_eq!(owner.read().unwrap().phase, Phase::Idle);
     }
@@ -1131,7 +1137,7 @@ mod tests {
         context.config_mut().plugins.0.insert("updater".into(), serde_json::json!({ "pubkey": "RWT", "endpoints": ["http://127.0.0.1:5197/latest.json"] }));
         let app = tauri::test::mock_builder().plugin(tauri_plugin_updater::Builder::new().build()).build(context).unwrap();
         let door = Door { socket: world.layout.data.join("daemon.sock"), credential: world.layout.data.join("app") };
-        install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), Choice::in_folder(&world.layout.data), door, Arc::new(|| None));
+        install_updates_on(app.handle(), Ok(world.stager()), Err("The window names no build.".into()), Choice::in_folder(&world.layout.data), door, Arc::new(|_| None));
         let state = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.read().unwrap();
         assert_eq!((state.phase, state.message.as_deref()), (Phase::Unavailable, Some("The window names no build.")));
     }

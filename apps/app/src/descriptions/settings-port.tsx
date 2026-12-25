@@ -467,7 +467,7 @@ export const askingUpdates = (
       asked(
         UPDATE_ASKED.retry,
         port.retry,
-        "Tend downloads and prepares a newer build; nothing restarts until someone presses Refresh",
+        "Tend downloads and prepares a newer build, and, if your folder needs the new SDK, can start an agent that edits it; nothing restarts until someone presses Refresh",
       ),
     choose: (offers) =>
       asked(
