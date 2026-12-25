@@ -347,7 +347,6 @@ function Paired(props: PairedProps) {
       <Sharing
         share={share}
         read={piece}
-        call={client.call}
         ack={(id) => onAsk({ kind: "ack", id })}
         later={setLater}
       >

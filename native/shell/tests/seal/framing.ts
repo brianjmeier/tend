@@ -103,6 +103,11 @@ import {
   NO_PRINT_LINE,
   type PrintLine,
 } from "../../../../apps/app/src/composer/print-line";
+import {
+  KEEPS_NO_SENDS,
+  type FilePorts,
+} from "../../../../apps/app/src/composer/attachments";
+import { outboxOf } from "../../../../apps/app/src/conversation/outbox";
 import type { VineLayer } from "../../../../apps/app/src/kit/usage-vine";
 import {
   NOT_POINTING,
@@ -127,6 +132,12 @@ import type { Shown } from "../../../../apps/app/src/descriptions/seats";
 import type { Face } from "../../../../apps/app/src/settings/appearance";
 import { measureLaidOut } from "./laid";
 import { foldedIfBubble } from "../../../../apps/app/test-support/bubbles";
+
+const FILES: FilePorts = {
+  pick: async () => [],
+  read: async (file) => new Uint8Array(await file.arrayBuffer()),
+  kept: KEEPS_NO_SENDS,
+};
 
 const timers = browserClock;
 
@@ -688,15 +699,19 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
     onHeld: () => {},
     onSettings: () => {},
     stashAt: NOWHERE,
-    sendsAt: NOWHERE,
+    outbox: outboxOf({
+      call: client.call,
+      timers: browserClock,
+      stashes: () => NOWHERE,
+      from: "window",
+      files: FILES,
+      shares: null,
+    }),
     readingAt: NOWHERE,
     boxes: { hold: () => () => {} },
     stops: stopsOf(),
     onAct: () => {},
-    files: {
-      pick: async () => [],
-      read: async (file: File) => new Uint8Array(await file.arrayBuffer()),
-    },
+    files: FILES,
   });
   return createElement(
     WordsContext.Provider,

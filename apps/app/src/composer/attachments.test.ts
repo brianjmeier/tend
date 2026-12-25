@@ -2,16 +2,19 @@ import "../../test-support/dom";
 
 import { describe, expect, test } from "bun:test";
 
-import { FileId, type KeptFile } from "../../../../packages/protocol/src/index";
+import {
+  FileId,
+  UploadId,
+  type KeptFile,
+} from "../../../../packages/protocol/src/index";
 import {
   admit,
+  attaching,
   attachmentLabel,
   failureWords,
   pastedFiles,
   pickedOf,
   readyFiles,
-  slotsLanded,
-  slotsRetried,
   withoutFailed,
   type Picked,
   type Slot,
@@ -20,7 +23,7 @@ import {
 const file = (name: string, type: string, bytes: number): File =>
   new File([new Uint8Array(bytes)], name, { type });
 
-const read = async (one: File): Promise<Uint8Array> =>
+const read = async (one: Blob): Promise<Uint8Array> =>
   new Uint8Array(await one.arrayBuffer());
 
 const kept = (id: string, name: string, sizeBytes: number): KeptFile => ({
@@ -34,7 +37,8 @@ const picked = (name: string): Picked => ({
   name,
   mimeType: "text/plain",
   sizeBytes: 3,
-  bytes: async () => new Uint8Array(3),
+  piece: async () => "AAAA",
+  blob: null,
 });
 
 describe("what the box admits", () => {
@@ -71,8 +75,8 @@ describe("what the box admits", () => {
       nameless.picked.name,
       nameless.picked.mimeType,
       nameless.picked.sizeBytes,
-      (await nameless.picked.bytes()).byteLength,
-    ]).toEqual(["file", "application/octet-stream", 3, 3]);
+      await nameless.picked.piece(1, 2),
+    ]).toEqual(["file", "application/octet-stream", 3, "AAA="]);
     expect(
       pickedOf(file("big.txt", "text/plain", 9 * 1024 * 1024), read).kind,
     ).toBe("picked");
@@ -99,47 +103,38 @@ describe("what the box admits", () => {
 });
 
 describe("a send while files still attach", () => {
-  const slots: readonly Slot[] = [
-    { kind: "attached", key: "f-1", file: kept("f-1", "a.txt", 3) },
-    { kind: "attaching", key: "k-2", picked: picked("b.txt") },
-    { kind: "attaching", key: "k-3", picked: picked("c.txt") },
-  ];
+  const first: Slot = {
+    kind: "attached",
+    key: "f-1",
+    file: kept("f-1", "a.txt", 3),
+    picked: null,
+  };
+  const coming = attaching(UploadId.spelled("k-2"), picked("b.txt"));
 
   test("is ready only when every slot has attached", () => {
-    expect(readyFiles(slots)).toBeNull();
-    const landed = slotsLanded(
-      slotsLanded(slots, "k-2", {
-        kind: "kept",
-        file: kept("f-2", "b.txt", 3),
-      }),
-      "k-3",
-      { kind: "kept", file: kept("f-3", "c.txt", 3) },
-    );
-    expect(readyFiles(landed)?.map((one) => String(one.id))).toEqual([
+    expect(readyFiles([first, coming])).toBeNull();
+    const landed: Slot = {
+      kind: "attached",
+      key: coming.key,
+      file: kept("f-2", "b.txt", 3),
+      picked: coming.picked,
+    };
+    expect(readyFiles([first, landed])?.map((one) => String(one.id))).toEqual([
       "f-1",
       "f-2",
-      "f-3",
     ]);
   });
 
-  test("a failed slot says why in the old words, is attaching again on Retry, and is dropped by Send without it", () => {
-    const failing = slotsLanded(slots, "k-2", {
+  test("a failed slot says why in the old words, and is dropped by Send without it", () => {
+    const failed: Slot = {
       kind: "failed",
+      key: coming.key,
+      picked: coming.picked,
       why: "the disk is full",
-    });
-    expect(failureWords(failing)).toBe(
+    };
+    expect(failureWords([first, failed])).toBe(
       "“b.txt” did not attach: the disk is full",
     );
-    expect(
-      slotsRetried(failing, "k-2", "k-9").map((slot) => [slot.kind, slot.key]),
-    ).toEqual([
-      ["attached", "f-1"],
-      ["attaching", "k-9"],
-      ["attaching", "k-3"],
-    ]);
-    expect(withoutFailed(failing).map((slot) => slot.key)).toEqual([
-      "f-1",
-      "k-3",
-    ]);
+    expect(withoutFailed([first, failed])).toEqual([first]);
   });
 });
