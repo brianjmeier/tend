@@ -50,7 +50,7 @@ import { PageFetched, type PageBar, type PageDrawing } from "../../pages/shown";
 import { useDrawingNamer } from "../drawing-name";
 import { usePresses } from "../presses";
 import { ListRow, TONE } from "../../kit/list-row";
-import { COUNT_VOICE } from "./count-voice";
+import { COUNT_VOICE } from "../../kit/count-voice";
 import { DrawnPieces } from "./press";
 import { Holding } from "../parts/holds/holds";
 import { GraphShown } from "../parts/graph/graph";

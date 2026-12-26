@@ -281,6 +281,7 @@ import {
 import {
   FocusedSteps,
   focusPane,
+  GardenPanel,
   GardenShell,
   KEYED_STEPS,
   UNKEYED_STEPS,
@@ -332,6 +333,9 @@ import {
   type Screens,
 } from "./screen/screen";
 import { ScreenContext, useOnPhone } from "./screen/on-screen";
+import { TALK_PAGE, TALKS } from "./shipped/talks";
+import { TalksContext, type TalksHeld, type Unsent } from "./talks/held";
+import { LOOKED_KEY, useTalks } from "./talks/use-talks";
 import { BuildsGate, UpdateSlot } from "./updates/update-settings";
 import { useRefreshing } from "./updates/refreshing";
 import type { UpdatesPort } from "./updates/updates";
@@ -832,6 +836,44 @@ const ShippedSurface = memo(function ShippedSurface({
       text={text}
       ports={settings.kind !== "open" ? base : { ...base, seats }}
     />
+  );
+});
+
+const TalksSurface = memo(function TalksSurface({
+  here,
+  text,
+  drawing,
+  insideFrame,
+  listing,
+  seats,
+  label,
+}: {
+  readonly here: TendyId;
+  readonly text: string;
+  readonly label: string;
+  readonly drawing: Drawing;
+  readonly insideFrame: FrameHeld;
+  readonly listing: Listing;
+  readonly seats: Seats;
+}) {
+  const { data, now } = useLive();
+  const ports = shippedPortsOf(
+    drawing,
+    { data, now, here, inView: GARDEN_IN_VIEW },
+    IN_THE_GARDEN,
+    insideFrame,
+    listing,
+    NO_SETTINGS,
+  );
+  return (
+    <div
+      role="tabpanel"
+      aria-label={label}
+      data-layout="one"
+      className="flex min-h-0 flex-1 flex-col bg-paper text-ink [&_div:has([data-talks],[data-talk-page])]:h-full"
+    >
+      <Surface text={text} ports={{ ...ports, seats }} />
+    </div>
   );
 });
 
@@ -1370,12 +1412,14 @@ function Shell(props: ShellProps) {
     (called: BoardChanged | Refused | Waits): void =>
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)));
 
+  const boardSeen = useRef<(tendy: TendyId) => void>(() => {});
   const openAsk = (act: AskOpen): void => {
     const view = askIn({ data, now }, act.ask);
     if (onPhone && view !== null && answersHere(data, view))
       return questions.show(view);
     questions.close();
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
+    if (onPhone) return boardSeen.current(act.tendy);
     gardenOpened(act.tendy);
   };
   const skipRef = useRef<Skips>(() => {});
@@ -1406,6 +1450,10 @@ function Shell(props: ShellProps) {
         tendy: act.tendy,
         view: { kind: "bring", region: act.region },
       });
+      if (onPhone) {
+        questions.close();
+        return boardSeen.current(act.tendy);
+      }
       return tabs.open(
         act.tendy === home.id
           ? { kind: "home" }
@@ -1941,16 +1989,36 @@ function Shell(props: ShellProps) {
   useShellCommands(platform, command, !practicing);
 
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active;
+  const openSubjectRef = useRef<(subject: Subject) => void>(() => {});
+  openSubjectRef.current = (subject) => void onAct({ kind: "open", subject });
+  const openSubject = useCallback(
+    (subject: Subject) => openSubjectRef.current(subject),
+    [],
+  );
+  const lookedPlace = useMemo(() => stashes(LOOKED_KEY), [stashes]);
+  const { standing: talksAt, held: talksOver } = useTalks({
+    onPhone,
+    data,
+    home: home.id,
+    active: activeSubject,
+    keep: lookedPlace,
+    openSubject,
+  });
   const openBubbleFold =
     foot === null ? null : (chatInView(foot)?.fold ?? null);
+  boardSeen.current = (tendy) => {
+    talksOver.open(tendy, false);
+    talksOver.showBoard(tendy);
+  };
   const layersOpen =
     Number(draftingGarden) +
     Number(frameState.side === "turned") +
     Number(openBubbleFold !== null) +
-    Number(!sameTab(activeSubject, HOME));
+    Number(!sameTab(activeSubject, HOME) || talksAt.kind === "page");
   const sheets = useTouchBack(layout !== "panes", layersOpen, () => {
     if (draftingGarden) return hideDraft();
     if (frameState.side === "turned") return frameState.restSide("press");
+    if (talksAt.kind === "page") return talksOver.leave();
     if (openBubbleFold !== null) return openBubbleFold();
     const back = stepOf(focusedLeaf(tabs.tabs.workspace), -1);
     if (back !== null) return command({ kind: "history", delta: -1 }, null);
@@ -2414,6 +2482,53 @@ function Shell(props: ShellProps) {
     ],
   );
 
+  const unsent = useMemo<TalksHeld["unsent"]>(() => {
+    const shown = new WeakMap<Held, Unsent>();
+    return {
+      watch: holdStore.subscribe,
+      now: (tendy) => {
+        const held = holdStore.get(tendy);
+        const kept = shown.get(held);
+        if (kept !== undefined) return kept;
+        const now = { words: held.draft, files: held.files.length };
+        shown.set(held, now);
+        return now;
+      },
+    };
+  }, [holdStore]);
+  const boardBehind = useCallback(
+    (tendy: TendyId): ReactNode => (
+      <GardenPanel label={nameIn(dataRef.current, tendy)}>
+        <BoardSurface
+          tendy={tendy}
+          tab={tendy === home.id ? HOME : { kind: "tendy", tendy }}
+          listing={frameListing}
+          drawing={drawing}
+          insideFrame={insideFrame}
+          talkingSeats={INERT_SEATS}
+          sections={sections}
+          appearance={appearance}
+          updates={updates}
+          overlay={overlay}
+          canvasOf={canvasOf}
+          onPress={stablePress}
+        />
+      </GardenPanel>
+    ),
+    [
+      home.id,
+      frameListing,
+      drawing,
+      insideFrame,
+      sections,
+      appearance,
+      updates,
+      overlay,
+      canvasOf,
+      stablePress,
+    ],
+  );
+
   const stepOfRef = useRef(stepOf);
   stepOfRef.current = stepOf;
   const stableStepOf = useCallback(
@@ -2562,6 +2677,27 @@ function Shell(props: ShellProps) {
   const draftStateKey = draftingGarden
     ? `${starting?.parent ?? ""}:${draftPendingFlag}:${draftTitle}:${starting?.unstarted?.notice?.words ?? ""}`
     : "";
+  const pressOfRef = useRef(pressOf);
+  pressOfRef.current = pressOf;
+  const noticeSeat = useCallback(
+    () => (
+      <RefusalStrip
+        still={leaves.still()}
+        notice={toast === null ? null : toast.notice}
+        press={
+          toast === null || toast.undo === null
+            ? null
+            : pressOfRef.current(toast.undo)
+        }
+        onGone={() => setNotice(null)}
+      />
+    ),
+    [toast, leaves, setNotice],
+  );
+  const talksHeld = useMemo<TalksHeld>(
+    () => ({ ...talksOver, unsent, board: boardBehind, notice: noticeSeat }),
+    [talksOver, unsent, boardBehind, noticeSeat],
+  );
   const gardensSeat = useCallback(
     (): ReactNode => (
       <ArrivingTendy.Provider value={draftingGarden ? null : arriving}>
@@ -2569,18 +2705,33 @@ function Shell(props: ShellProps) {
           className={draftingGarden ? "hidden" : "contents"}
           hidden={draftingGarden}
         >
-          <GardenShell
-            layout={layout}
-            held={tabs}
-            drawnOf={tabDrawn}
-            presses={presses}
-            onWindow={stableOpenWindow}
-            onNotice={stableSetRefusal}
-            stepOf={stableStepOf}
-            onCommand={runCommand}
-            steps={steps}
-            ended={endedTab}
-          />
+          {talksAt.kind === "elsewhere" ? null : (
+            <TalksContext.Provider value={talksHeld}>
+              <TalksSurface
+                label={tabs.tabs.labelOf(activeSubject)}
+                here={talksAt.kind === "page" ? talksAt.tendy : home.id}
+                text={talksAt.kind === "page" ? TALK_PAGE : TALKS}
+                drawing={drawing}
+                insideFrame={insideFrame}
+                listing={frameListing}
+                seats={talkingSeats}
+              />
+            </TalksContext.Provider>
+          )}
+          {talksAt.kind !== "elsewhere" ? null : (
+            <GardenShell
+              layout={layout}
+              held={tabs}
+              drawnOf={tabDrawn}
+              presses={presses}
+              onWindow={stableOpenWindow}
+              onNotice={stableSetRefusal}
+              stepOf={stableStepOf}
+              onCommand={runCommand}
+              steps={steps}
+              ended={endedTab}
+            />
+          )}
         </div>
         <div
           className={
@@ -2606,6 +2757,13 @@ function Shell(props: ShellProps) {
       runCommand,
       steps,
       endedTab,
+      talksAt,
+      talksHeld,
+      home.id,
+      drawing,
+      insideFrame,
+      frameListing,
+      talkingSeats,
     ],
   );
 
@@ -2625,24 +2783,13 @@ function Shell(props: ShellProps) {
       ),
     [steps, tabs, stableStepOf, runCommand],
   );
-  const pressOfRef = useRef(pressOf);
-  pressOfRef.current = pressOf;
   const openHomeDraftRef = useRef<() => void>(() => {});
   openHomeDraftRef.current = () => openDraft(home.id);
   const openHomeDraft = useCallback(() => openHomeDraftRef.current(), []);
   const toastSeat = useCallback(
     () => (
       <>
-        <RefusalStrip
-          still={leaves.still()}
-          notice={toast === null ? null : toast.notice}
-          press={
-            toast === null || toast.undo === null
-              ? null
-              : pressOfRef.current(toast.undo)
-          }
-          onGone={() => setNotice(null)}
-        />
+        {noticeSeat()}
         {failedStart !== null && !draftingGarden ? (
           <FailedStart
             title={draftTitle}
@@ -2685,7 +2832,7 @@ function Shell(props: ShellProps) {
       </>
     ),
     [
-      toast,
+      noticeSeat,
       failedStart,
       draftTitle,
       draftingGarden,

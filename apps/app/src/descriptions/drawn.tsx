@@ -65,6 +65,8 @@ import { DrawnHome } from "./parts/home/home";
 import { DrawnPath } from "./parts/path/path";
 import { DrawnHead } from "./parts/head/head";
 import { DrawnJump } from "./parts/jump/jump";
+import { DrawnTalks } from "./parts/talks/talks";
+import { DrawnTalkPage } from "./parts/talkpage/talkpage";
 import { DrawnOut } from "./parts/out/out";
 import { DrawnDetails } from "./parts/details/details";
 import { DrawnHolds } from "./parts/holds/holds";
@@ -195,6 +197,8 @@ const DRAWINGS = {
   Path: DrawnPath,
   Head: DrawnHead,
   Jump: DrawnJump,
+  Talks: DrawnTalks,
+  TalkPage: DrawnTalkPage,
   Steps: DrawnSteps,
   Theme: DrawnTheme,
   Open: DrawnOpen,

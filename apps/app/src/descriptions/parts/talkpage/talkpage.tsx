@@ -1,0 +1,337 @@
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+
+import { TalkPage } from "../../../../../../packages/kit/src/parts/talkpage/talkpage";
+import type { TendyId } from "../../../../../../packages/protocol/src/index";
+import { tendyAsks } from "../../../../../../packages/view/src/asks";
+import {
+  shownNameOf,
+  type Tendy,
+} from "../../../../../../packages/view/src/index";
+import { GlyphPress } from "../../../kit/glyph-press";
+import { cx, Icon } from "../../../kit/icons";
+import { ModalLayer, ModalPanel } from "../../../kit/modal-layer";
+import { FOCUS_RING } from "../../../kit/primitives";
+import { useCover } from "../../../kit/use-overlay-focus";
+import { useTalksHeld, useUnsent } from "../../../talks/held";
+import { Pages } from "../../../talks/pages";
+import { TalkCount } from "../../../talks/talk-count";
+import { TalkFace } from "../../../talks/talk-face";
+import { saidNew } from "../../../talks/talks";
+import { ArrivingTendy } from "../../arriving";
+import { stateWordsOf } from "../../../../../../packages/view/src/fill";
+import { NOT_HERE, tendyIn, Unread, useLive, type Live } from "../../live";
+import { useSeats } from "../../seats";
+import { drawn } from "../drawing";
+import { useShellRoom } from "../shell/shell";
+
+const CONVERSATIONS = "Conversations";
+
+const FIELD = "[data-composer] textarea";
+
+const NOTHING_SAID = "Nothing on it yet.";
+
+const standingIn = (live: Live, tendy: Tendy): string =>
+  tendy.standing.kind === "set"
+    ? tendy.standing.line
+    : tendy.line ||
+      stateWordsOf(live.data, tendy, live.now).word ||
+      NOTHING_SAID;
+
+function FacePress({
+  live,
+  tendy,
+  here,
+}: {
+  readonly live: Live;
+  readonly tendy: Tendy;
+  readonly here: boolean;
+}) {
+  const { open, looked } = useTalksHeld();
+  const unsent = useUnsent(tendy.id);
+  const press = useRef<HTMLButtonElement | null>(null);
+  const writing = useRef(false);
+  const fresh = !here && saidNew(looked, tendy);
+  const held = !here && (unsent.words.trim() !== "" || unsent.files > 0);
+  const name = shownNameOf(live.data, tendy);
+  useLayoutEffect(() => {
+    if (here)
+      press.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }, [here]);
+  return (
+    <button
+      ref={press}
+      type="button"
+      data-face={tendy.id}
+      aria-current={here ? "page" : undefined}
+      aria-label={fresh ? `${name}, new` : name}
+      className={cx(
+        "relative flex min-h-11 min-w-14 max-w-24 flex-none cursor-pointer flex-col items-center justify-end gap-0.5 rounded-card border-0 px-1.5 pt-1 pb-1.5 text-ink keyboard:flex-row keyboard:py-1",
+        here ? "bg-selected" : "bg-transparent active:bg-hover",
+        FOCUS_RING,
+      )}
+      onPointerDown={(event) => {
+        writing.current =
+          event.currentTarget.ownerDocument.activeElement?.matches(FIELD) ===
+          true;
+      }}
+      onMouseDown={(event) => {
+        if (writing.current) event.preventDefault();
+      }}
+      onClick={() => open(tendy.id, writing.current)}
+    >
+      <span className="relative keyboard:hidden">
+        <TalkFace live={live} tendy={tendy.id} size="asker" />
+        <TalkCount
+          count={tendyAsks(live.data, tendy.id, live.now).length}
+          least={0}
+          className="absolute -top-1 -right-3"
+        />
+        {fresh ? (
+          <span
+            aria-hidden="true"
+            className="absolute right-[-7px] bottom-0.5 size-2.5 rounded-full bg-accent ring-2 ring-chrome"
+          />
+        ) : null}
+      </span>
+      <span
+        className={cx(
+          "flex w-full min-w-0 items-center justify-center gap-1 text-meta leading-tight",
+          here || fresh ? "font-semibold" : "text-muted",
+        )}
+      >
+        {held ? (
+          <span
+            role="img"
+            aria-label="Unsent message"
+            className="flex-none [&_[data-glyph]]:size-3!"
+          >
+            <Icon name="pencil" size={11} />
+          </span>
+        ) : null}
+        <span data-preview="" className="truncate">
+          {name}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function Faces({
+  live,
+  here,
+}: {
+  readonly live: Live;
+  readonly here: TendyId;
+}) {
+  const { faces, leave } = useTalksHeld();
+  const { talkHead } = useShellRoom();
+  const bar = (
+    <div data-faces="" className="flex min-w-0 flex-1 items-center gap-1">
+      <GlyphPress
+        glyph="chevron_l"
+        words={CONVERSATIONS}
+        keys={null}
+        look="square"
+        current={false}
+        disabled={false}
+        onPress={leave}
+      />
+      <nav
+        aria-label={CONVERSATIONS}
+        className="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none]"
+      >
+        {faces.flatMap((one) => {
+          const tendy = tendyIn(live.data, one);
+          return tendy === null
+            ? []
+            : [
+                <FacePress
+                  key={one}
+                  live={live}
+                  tendy={tendy}
+                  here={one === here}
+                />,
+              ];
+        })}
+      </nav>
+    </div>
+  );
+  return talkHead === null ? (
+    <div className="flex-none border-b border-line px-2">{bar}</div>
+  ) : (
+    createPortal(bar, talkHead)
+  );
+}
+
+function BoardLine({
+  word,
+  live,
+  tendy,
+  onOpen,
+}: {
+  readonly word: string;
+  readonly live: Live;
+  readonly tendy: Tendy;
+  readonly onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-board-line=""
+      aria-label={`${word}: ${standingIn(live, tendy)}`}
+      aria-haspopup="dialog"
+      className={cx(
+        "flex min-h-12 w-full min-w-0 flex-none cursor-pointer items-center gap-2.5 border-0 border-b border-line bg-paper px-4 py-2 text-left text-ui text-muted active:bg-hover keyboard:hidden",
+        FOCUS_RING,
+      )}
+      onClick={onOpen}
+    >
+      <span className="flex-none text-accent-text">
+        <Icon name="grid" size={18} />
+      </span>
+      <span
+        data-preview=""
+        className="line-clamp-2 min-w-0 flex-1 wrap-anywhere"
+      >
+        <span className="mr-2 font-semibold text-ink">{word}</span>
+        {standingIn(live, tendy)}
+      </span>
+      <Icon name="chevron_r" size={16} />
+    </button>
+  );
+}
+
+function BoardSheet({
+  word,
+  live,
+  tendy,
+  onClose,
+  children,
+}: {
+  readonly word: string;
+  readonly live: Live;
+  readonly tendy: Tendy;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}) {
+  const cover = useCover("[data-board-close] button", onClose);
+  const name = shownNameOf(live.data, tendy);
+  return (
+    <ModalLayer
+      over="window"
+      dismiss={onClose}
+      {...cover}
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-end bg-scrim"
+    >
+      <ModalPanel
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${name}’s board`}
+        data-board-sheet=""
+        className="flex h-[94dvh] max-h-full w-full flex-col text-ink floating"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <span
+          data-board-close=""
+          className="absolute top-10 right-2 z-[3] outline-none"
+        >
+          <GlyphPress
+            glyph="x"
+            words={`Close ${word.toLowerCase()}`}
+            keys={null}
+            look="square"
+            current={false}
+            disabled={false}
+            onPress={onClose}
+          />
+        </span>
+        <div
+          data-base-ui-swipe-ignore=""
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[inherit] bg-paper pt-3 [&_[data-garden-strip]]:pr-11 [&_[data-head-identity]]:row-start-1 [&_[data-head-trail]]:hidden!"
+        >
+          {children}
+        </div>
+      </ModalPanel>
+    </ModalLayer>
+  );
+}
+
+export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
+  const live = useLive();
+  const { faces, open, writes, board, boardOf, showBoard, notice } =
+    useTalksHeld();
+  const { beside } = useSeats();
+  const { talk, drawn: drawnBeside } = beside;
+  const here = live.here;
+  const surface = useRef<HTMLDivElement | null>(null);
+  const write = useCallback((): void => {
+    surface.current
+      ?.querySelector<HTMLElement>(`[data-page-of="${here}"] ${FIELD}`)
+      ?.focus({ preventScroll: true });
+  }, [here]);
+  useLayoutEffect(() => {
+    if (writes === here) write();
+  }, [writes, here, write]);
+  useLayoutEffect(
+    () => drawnBeside(here, { open: write, fold: null }, null),
+    [drawnBeside, here, write],
+  );
+  const arriving = useContext(ArrivingTendy);
+  useEffect(() => {
+    if (arriving?.tendy === here) arriving.landed();
+  }, [arriving, here]);
+  const tendy = tendyIn(live.data, here);
+  if (tendy === null) return <Unread missing={NOT_HERE} />;
+  const shut = (): void => showBoard(null);
+  return (
+    <div
+      ref={surface}
+      data-talk-page={here}
+      className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <Faces live={live} here={here} />
+      <Pages
+        faces={faces.includes(here) ? faces : [here]}
+        here={here}
+        onTurn={(to) => open(to, false)}
+        page={(one) => {
+          const of = tendyIn(live.data, one);
+          return of === null ? null : (
+            <>
+              <BoardLine
+                word={props.name}
+                live={live}
+                tendy={of}
+                onOpen={() => showBoard(one)}
+              />
+              {talk === null ? null : (
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden touch:[container-type:size]">
+                  {talk(one, {
+                    asks: "left to the garden",
+                    transcript: "shown",
+                  })}
+                </div>
+              )}
+            </>
+          );
+        }}
+      />
+      {boardOf === here ? (
+        <BoardSheet word={props.name} live={live} tendy={tendy} onClose={shut}>
+          {board(here)}
+          <div className="pointer-events-none absolute inset-x-0 bottom-24 z-[4] px-3">
+            {notice()}
+          </div>
+        </BoardSheet>
+      ) : null}
+    </div>
+  );
+});

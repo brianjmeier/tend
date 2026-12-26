@@ -164,6 +164,8 @@ const growingLine = (id: TendyId): HTMLElement | null => {
         ),
       });
 };
+const talkLine = (id: TendyId): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-talks] [data-talk="${id}"]`);
 const talkedTo = async (name: string) => {
   fireEvent.click(
     await waitFor(() =>
@@ -173,36 +175,29 @@ const talkedTo = async (name: string) => {
     ),
   );
 };
-const askedIn = async (
-  id: TendyId,
-  name: string,
-  ask: string,
-): Promise<HTMLElement> => {
+const askedIn = async (id: TendyId, ask: string): Promise<HTMLElement> => {
+  fireEvent.click(await waitFor(() => talkLine(id)!));
+  await act(async () => frame());
   fireEvent.click(
     await waitFor(() =>
-      document.querySelector<HTMLElement>(
-        `[data-shell-side] [data-garden="${id}"]`,
-      )!,
+      document.querySelector<HTMLElement>("[data-ask-line]")!,
     ),
   );
-  await act(async () => frame());
-  await talkedTo(name);
-  return await waitFor(
-    () =>
-      document.querySelector(
-        `[data-bubble] [data-conversation-asks] [data-ask="${ask}"]`,
-      ) as HTMLElement,
+  return await waitFor(() =>
+    document
+      .querySelector(`[data-question-sheet] [data-answering="${ask}"]`)!
+      .closest<HTMLElement>("[data-question-sheet]")!,
   );
 };
 
 describe("the page on a phone", () => {
-  test("opens on the list of Tendies, Home first, with what needs you, and none of the panes' chrome", async () => {
+  test("opens on the list of conversations, with what needs you, and none of the panes' chrome", async () => {
     mountedAt("phone", "one", HOME_OPENING, fixture());
-    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
+    await waitFor(() => expect(talkLine(MOSS)).not.toBeNull());
 
-    expect(document.querySelector("[data-plots]")!.textContent).toContain(
-      questionsOf(fixture().asks[0]!)[0]!.question,
-    );
+    expect(
+      body().getByRole("region", { name: "Needs you" }).textContent,
+    ).toContain(questionsOf(fixture().asks[0]!)[0]!.question);
     expect(body().queryByRole("tablist")).toBeNull();
     expect(document.querySelector("[data-pane-strip]")).toBeNull();
     for (const chrome of [
@@ -213,17 +208,12 @@ describe("the page on a phone", () => {
       expect(body().queryByRole("button", { name: chrome })).toBeNull();
   });
 
-  test("opening a Tendy shows its whole conversation with the composer, and Out returns to the list", async () => {
+  test("opening a Tendy shows its whole conversation with the composer, and Back returns to the list", async () => {
     mountedAt("phone", "one");
-    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
+    await waitFor(() => expect(talkLine(MOSS)).not.toBeNull());
 
-    fireEvent.click(growingLine(MOSS)!);
+    fireEvent.click(talkLine(MOSS)!);
     await act(async () => frame());
-    fireEvent.click(
-      within(
-        document.querySelector<HTMLElement>("[data-shell-body]")!,
-      ).getByRole("button", { name: "Say something to Moss" }),
-    );
     const talk = await waitFor(() =>
       body().getByRole("region", { name: "Conversation with Moss" }),
     );
@@ -231,42 +221,15 @@ describe("the page on a phone", () => {
     expect(
       within(talk).getByRole("textbox", { name: "Message" }),
     ).toBeDefined();
-    expect(growingLine(MOSS)).toBeNull();
+    expect(talkLine(MOSS)).toBeNull();
 
-    fireEvent.click(body().getByRole("button", { name: /^Out/ }));
-    expect(growingLine(MOSS)).not.toBeNull();
-  });
-
-  test("system back on a phone folds an open bubble first, then returns to Home instead of leaving the page", async () => {
-    mountedAt("phone", "one");
-    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
-
-    fireEvent.click(growingLine(MOSS)!);
-    await act(async () => frame());
-    await talkedTo("Moss");
-    await waitFor(() =>
-      body().getByRole("region", { name: "Conversation with Moss" }),
-    );
-
-    await act(async () => {
-      window.dispatchEvent(new window.Event("popstate"));
-      await frame();
-    });
-    expect([
-      body().queryByRole("region", { name: "Conversation with Moss" }),
-      growingLine(MOSS),
-    ]).toEqual([null, null]);
-
-    await act(async () => {
-      window.dispatchEvent(new window.Event("popstate"));
-      await frame();
-    });
-    expect(growingLine(MOSS)).not.toBeNull();
+    fireEvent.click(body().getByRole("button", { name: "Conversations" }));
+    expect(talkLine(MOSS)).not.toBeNull();
   });
 
   test("a page started where a Tendy was left open starts on the list", async () => {
     mountedAt("phone", "one", leftIn({ kind: "tendy", tendy: MOSS }));
-    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
+    await waitFor(() => expect(talkLine(MOSS)).not.toBeNull());
 
     expect(
       body().queryByRole("region", { name: "Conversation with Moss" }),
@@ -284,7 +247,7 @@ describe("the page on a phone", () => {
     await act(async () => frame());
     held.measured = PHONE;
     await act(async () => held.changed());
-    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
+    await waitFor(() => expect(talkLine(MOSS)).not.toBeNull());
 
     expect(
       body().queryByRole("region", { name: "Conversation with Moss" }),
@@ -297,14 +260,9 @@ describe("the page on a phone", () => {
 
   test("when Tend drops and comes back, the person is still in the Tendy they were reading", async () => {
     const { client, clock } = mountedAt("phone", "one");
-    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
-    fireEvent.click(growingLine(MOSS)!);
+    await waitFor(() => expect(talkLine(MOSS)).not.toBeNull());
+    fireEvent.click(talkLine(MOSS)!);
     await act(async () => frame());
-    fireEvent.click(
-      within(
-        document.querySelector<HTMLElement>("[data-shell-body]")!,
-      ).getByRole("button", { name: "Say something to Moss" }),
-    );
     await waitFor(() =>
       body().getByRole("region", { name: "Conversation with Moss" }),
     );
@@ -321,17 +279,16 @@ describe("the page on a phone", () => {
     expect(
       body().getByRole("region", { name: "Conversation with Moss" }),
     ).toBeDefined();
-    expect(growingLine(MOSS)).toBeNull();
+    expect(talkLine(MOSS)).toBeNull();
   });
 
-  test("an ask is answered from its card in the asking Tendy's conversation", async () => {
+  test("an ask is answered from its line in the asking Tendy's conversation", async () => {
     const ask = fixture().asks[0]!;
     const { client } = mountedAt("phone", "one", HOME_OPENING, fixture());
-    const card = await askedIn(WREN, "Linden", ask.id);
-    await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: "Per plan" }));
-      await frame();
-    });
+    const sheet = within(await askedIn(WREN, ask.id));
+    fireEvent.click(sheet.getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Answer Linden" }));
+    await act(async () => frame());
     expect(
       client.calls
         .filter((call) => call.name === "asks.answer")
@@ -373,7 +330,7 @@ describe("an ask on a phone", () => {
   const shownAsk = async () => {
     const ask = fixture().asks[0]!;
     mountedAt("phone", "one", HOME_OPENING, longChoice(fixture()));
-    return await askedIn(WREN, "Linden", ask.id);
+    return await askedIn(WREN, ask.id);
   };
 
   test("a long choice is shown whole: on touch it wraps, grows as tall as its words, and reads from the left", async () => {
@@ -404,6 +361,9 @@ describe("an ask on a phone", () => {
   test("the field for one's own words is a finger's height on touch", async () => {
     const card = await shownAsk();
 
+    fireEvent.click(
+      within(card).getByRole("button", { name: "My own answer" }),
+    );
     expect(
       within(card).getByRole("textbox").classList.contains("touch:min-h-11"),
     ).toBe(true);
@@ -422,6 +382,30 @@ describe("the page on a tablet on its side", () => {
     );
     expect(growingLine(MOSS)).not.toBeNull();
     expect(body().queryByRole("tablist")).toBeNull();
+  });
+});
+
+describe("the page on a tablet held upright", () => {
+  test("system Back folds an open chat first, then returns to Home instead of leaving the page", async () => {
+    mountedAt("tablet", "one");
+    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
+    fireEvent.click(growingLine(MOSS)!);
+    await act(async () => frame());
+    await talkedTo("Moss");
+    const chat = () =>
+      body().queryByRole("region", { name: "Conversation with Moss" });
+    await waitFor(() => expect(chat()).not.toBeNull());
+    const back = () =>
+      act(async () => {
+        window.dispatchEvent(new window.Event("popstate"));
+        await frame();
+      });
+
+    await back();
+    expect([chat(), growingLine(MOSS)]).toEqual([null, null]);
+
+    await back();
+    expect(growingLine(MOSS)).not.toBeNull();
   });
 });
 
@@ -464,10 +448,10 @@ describe("what decides how the page looks", () => {
 
   test("a question pressed on a phone rises on its own sheet, though the page was never paired", async () => {
     const { view } = mountedAt("phone", "one");
-    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
+    await waitFor(() => expect(talkLine(MOSS)).not.toBeNull());
     const question = questionsOf(fixture().asks[0]!)[0]!.question;
     fireEvent.click(
-      within(document.querySelector<HTMLElement>("[data-plots]")!)
+      within(body().getByRole("region", { name: "Needs you" }))
         .getAllByRole("button")
         .find((one) => one.textContent?.includes(question))!,
     );

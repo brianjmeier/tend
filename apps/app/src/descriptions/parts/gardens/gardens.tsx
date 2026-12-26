@@ -81,7 +81,7 @@ import { useGardenChosen } from "../../garden-chosen";
 import { useFolds } from "../../listing";
 import { useHomeDrop } from "../../home-drop";
 import { callingRows, Reading, type Live } from "../../live";
-import { COUNT_VOICE } from "../../region-kinds/count-voice";
+import { COUNT_VOICE } from "../../../kit/count-voice";
 import { drawn } from "../drawing";
 import { useKeeping } from "../keeping";
 import { NameInPlace, sideSpot } from "../../name-in-place";

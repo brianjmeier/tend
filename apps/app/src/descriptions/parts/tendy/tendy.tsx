@@ -145,9 +145,11 @@ export const useBubble = (
 function BubbleTitle({
   tendy,
   name,
+  at,
 }: {
   readonly tendy: Tendy;
   readonly name: string;
+  readonly at: "the bar" | "the chat";
 }) {
   const live = useLive();
   const [expanded, setExpanded] = useState(false);
@@ -159,7 +161,8 @@ function BubbleTitle({
     stateWordsOf(live.data, tendy, live.now).age.includes(
       ageOf(update.at, live.now),
     );
-  const line = sameAge ? update.line : (details?.standing ?? "");
+  const standing = sameAge ? update.line : (details?.standing ?? "");
+  const line = at === "the bar" ? "" : standing;
   const title = (
     <>
       <span
@@ -480,7 +483,7 @@ export const Corner = memo(function Corner({
             {headInBar ? (
               createPortal(
                 <>
-                  <BubbleTitle tendy={planted} name={named} />
+                  <BubbleTitle tendy={planted} name={named} at="the bar" />
                   <GlyphPress
                     glyph={step.grows ? "grow" : "shrink"}
                     words={step.words}
@@ -520,7 +523,7 @@ export const Corner = memo(function Corner({
                   focusMessage();
                 }}
               >
-                <BubbleTitle tendy={planted} name={named} />
+                <BubbleTitle tendy={planted} name={named} at="the chat" />
                 <TipGroup>
                   <GlyphPress
                     glyph={step.grows ? "grow" : "shrink"}

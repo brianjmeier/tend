@@ -46,7 +46,6 @@ afterEach(cleanup);
 
 const JUNIPER = TendyId.spelled("t-juniper");
 const MOSS = TendyId.spelled("t-moss");
-const DUSK_OTTER = TendyId.spelled("t-dusk-otter");
 const SPROUT = TendyId.spelled("t-sprout");
 
 const REGIONS_ONLY = lines(
@@ -81,15 +80,22 @@ const line = (id: string): HTMLElement =>
     `[data-region-part="gardens"] [data-garden="${id}"]`,
   ) as HTMLElement;
 
-const tendiesShown = () => {
-  const press = within(document.body).queryByRole("radio", {
-    name: /^Tendies/,
+const talkLine = (name: string): HTMLElement | null => {
+  const talks = within(document.body).queryByRole("region", {
+    name: "Conversations",
   });
-  if (press !== null) fireEvent.click(press);
+  return talks === null
+    ? null
+    : ([...talks.querySelectorAll<HTMLElement>("[data-talk]")].find((one) =>
+        one.textContent?.startsWith(name),
+      ) ?? null);
 };
 
 const growingLine = (name: string): HTMLElement | null => {
-  tendiesShown();
+  const tendies = within(document.body).queryByRole("radio", {
+    name: /^Tendies/,
+  });
+  if (tendies !== null) fireEvent.click(tendies);
   const growing = within(document.body).queryByRole("region", {
     name: "Growing here",
   });
@@ -148,10 +154,10 @@ describe("one pane at a time", () => {
   test("opens on the list of Tendies with what needs you, and none of the panes' chrome", async () => {
     const { view } = await shell("one", [], { kind: "home" }, fixture());
 
-    expect(growingLine("Moss")).not.toBeNull();
-    expect(document.querySelector("[data-plots]")!.textContent).toContain(
-      questionsOf(fixture().asks[0]!)[0]!.question,
-    );
+    expect(talkLine("Moss")).not.toBeNull();
+    expect(
+      view.getByRole("region", { name: "Needs you" }).textContent,
+    ).toContain(questionsOf(fixture().asks[0]!)[0]!.question);
     expect(view.queryByRole("tablist")).toBeNull();
     expect(document.querySelector("[data-pane-strip]")).toBeNull();
     expect(
@@ -169,9 +175,9 @@ describe("one pane at a time", () => {
   test("pressing a Tendy shows its conversation alone, the way back being the frame's", async () => {
     const { view } = await shell("one", [], { kind: "home" }, fixture());
 
-    fireEvent.click(growingLine("Moss")!);
-    await talkedTo("Moss");
-    expect(growingLine("Moss")).toBeNull();
+    fireEvent.click(talkLine("Moss")!);
+    await act(async () => frame());
+    expect(talkLine("Moss")).toBeNull();
     expect(within(talkWith("Moss")!).getByRole("log")).toBeDefined();
     expect(view.queryByRole("tablist")).toBeNull();
   });
@@ -182,19 +188,8 @@ describe("one pane at a time", () => {
       tendy: MOSS,
     });
 
-    expect(line(MOSS)).not.toBeNull();
+    expect(talkLine("Moss")).not.toBeNull();
     expect(talkWith("Moss")).toBeNull();
-    expect(line(MOSS).getAttribute("aria-current")).toBe("true");
-  });
-
-  test("a Tendy left open inside a garden is marked on the list at start, its garden open around it", async () => {
-    await shell("one", [{ kind: "tendy", tendy: DUSK_OTTER }], {
-      kind: "tendy",
-      tendy: DUSK_OTTER,
-    });
-
-    expect(line(MOSS).getAttribute("aria-expanded")).toBe("true");
-    expect(line(DUSK_OTTER).getAttribute("aria-current")).toBe("true");
   });
 
   test("the Tendy that was open when the page was left is not drawn, not even for a moment, before the list", async () => {
@@ -217,8 +212,8 @@ describe("one pane at a time", () => {
       { kind: "home" },
       fixture(),
     );
-    fireEvent.click(growingLine("Moss")!);
-    await talkedTo("Moss");
+    fireEvent.click(talkLine("Moss")!);
+    await act(async () => frame());
 
     client.reaches(false);
     await act(async () => client.breaks("the daemon ended the data stream"));
@@ -229,7 +224,7 @@ describe("one pane at a time", () => {
       expect(document.querySelector("[data-board-lost]")).toBeNull(),
     );
     expect(talkWith("Moss")).not.toBeNull();
-    expect(growingLine("Moss")).toBeNull();
+    expect(talkLine("Moss")).toBeNull();
   });
 
   test("the list itself is left where the person scrolls it: nothing bottoms it", async () => {
@@ -239,7 +234,7 @@ describe("one pane at a time", () => {
   });
 
   test("a row's More holds what can be done to that Tendy, none of it a pane or a window; on touch it is centred on the whole row, so it stays inside it, and each of its rows is a finger's height", async () => {
-    const { view } = await shell("one");
+    const { view } = await shell("beside");
     const more = within(line(MOSS)).getByRole("button", { name: /^More: / });
     expect(
       (more.parentElement as HTMLElement).parentElement!.classList.contains(
@@ -265,7 +260,7 @@ describe("one pane at a time", () => {
   });
 
   test("on touch, a garden's row keeps the More's width clear at its end, so neither of its lines runs under it", async () => {
-    await shell("one");
+    await shell("beside");
     const more = within(line(MOSS)).getByRole("button", { name: /^More: / });
     const slot = (more.parentElement as HTMLElement)
       .parentElement as HTMLElement;
@@ -528,96 +523,41 @@ describe("the back and forward arrows when one pane shows at a time", () => {
     expect(growingLine("Moss")).not.toBeNull();
   });
 
-  test("on a phone, both arrows stand in the top bar beside Gardens and Jump, say no key, and walk the trail as the keys do", async () => {
+  test("on a phone Settings, opened from the sheet of gardens, has Back in the top bar, and it goes to the list", async () => {
     await shell("one", [], { kind: "home" }, fixture());
-    expect(shellIn().querySelector("[data-pane-steps]")).toBeNull();
-    expect(
-      within(topBar()).getByRole("button", { name: "Gardens" }),
-    ).not.toBeNull();
-    expect(
-      within(topBar()).getByRole("button", { name: /^Jump/ }),
-    ).not.toBeNull();
-    expect(barArrows()).toEqual([
-      "Nothing to go back to · unable",
-      "Nothing to go forward to · unable",
-    ]);
-
-    fireEvent.click(growingLine("Moss")!);
+    fireEvent.click(
+      within(
+        document.querySelector<HTMLElement>("[data-shell-side]")!,
+      ).getByRole("button", { name: "Settings" }),
+    );
     await act(async () => frame());
-    expect(barArrows()).toEqual([
-      "Back to Home",
-      "Nothing to go forward to · unable",
-    ]);
-
+    const inSettings = [barArrows()[0], talkLine("Moss")];
     fireEvent.click(
       within(topBar()).getByRole("button", { name: "Back to Home" }),
     );
     await act(async () => frame());
-    expect(barArrows()).toEqual([
-      "Nothing to go back to · unable",
-      "Forward to Moss",
+    expect([inSettings, talkLine("Moss") !== null]).toEqual([
+      ["Back to Home", null],
+      true,
     ]);
-    expect(growingLine("Moss")).not.toBeNull();
-
-    fireEvent.click(
-      within(topBar()).getByRole("button", { name: "Forward to Moss" }),
-    );
-    await act(async () => frame());
-    expect(barArrows()).toEqual([
-      "Back to Home",
-      "Nothing to go forward to · unable",
-    ]);
-    expect(shellIn().querySelector("[data-pane-steps]")).toBeNull();
   });
 
-  const shownNow = (): string | null =>
-    shellIn().querySelector('[role="tabpanel"]')?.getAttribute("aria-label") ??
-    null;
-
-  test("on a phone at the trail's start away from Home, Back says it goes Home and goes there, by the bar and by the key alike; at Home it is unable", async () => {
-    await shell(
-      "one",
-      [{ kind: "tendy", tendy: MOSS }],
-      { kind: "tendy", tendy: MOSS },
-      fixture(),
-    );
-    fireEvent.click(
-      within(topBar()).getByRole("button", { name: "Back to Moss" }),
-    );
+  test("on a phone the back key goes from a page to the list, and at the list it goes nowhere", async () => {
+    await shell("one", [], { kind: "home" }, fixture());
+    fireEvent.click(talkLine("Moss")!);
     await act(async () => frame());
-    expect([shownNow(), barArrows()]).toEqual([
-      "Moss",
-      ["Back to Home", "Forward to Home"],
-    ]);
-
-    fireEvent.click(
-      within(topBar()).getByRole("button", { name: "Back to Home" }),
-    );
-    await act(async () => frame());
-    expect([shownNow(), barArrows()]).toEqual([
-      "Home",
-      ["Nothing to go back to · unable", "Forward to Moss"],
-    ]);
-
-    cleanup();
-    await shell(
-      "one",
-      [{ kind: "tendy", tendy: MOSS }],
-      { kind: "tendy", tendy: MOSS },
-      fixture(),
-    );
-    await act(
-      async () =>
-        void fireEvent.keyDown(document.body, { key: "[", metaKey: true }),
-    );
-    await act(
-      async () =>
-        void fireEvent.keyDown(document.body, { key: "[", metaKey: true }),
-    );
-    await act(async () => frame());
-    expect([shownNow(), barArrows()]).toEqual([
-      "Home",
-      ["Nothing to go back to · unable", "Forward to Moss"],
+    const back = async () => {
+      await act(
+        async () =>
+          void fireEvent.keyDown(document.body, { key: "[", metaKey: true }),
+      );
+      await act(async () => frame());
+      return talkLine("Moss") !== null;
+    };
+    expect([talkWith("Moss") !== null, await back(), await back()]).toEqual([
+      true,
+      true,
+      true,
     ]);
   });
 
