@@ -152,6 +152,7 @@ const role = roleWith(
 
 // Reads in the garden and holds no tool of pr.
 const reader = roleWith("reader", ["branch.status"]);
+const agent = roleWith("agent", ["pr.view", "pr.diff"]);
 
 const LOOK = {
   why: "choice",
@@ -206,7 +207,7 @@ const planted = async (
 ) => {
   const g = garden({
     toolkits: [github, EARLIER, branch],
-    roles: [role, reader],
+    roles: [role, reader, agent],
   });
   Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
   onGitHub(g.world, "t0ken");
@@ -1413,6 +1414,46 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     await g.advance(OPEN_PULLS_LOOK_MS);
     await g.acted();
     expect(await armedByABot(all, 1)).toContain(OFF);
+  });
+
+  test.each(["agent", "fixer"] as const)(
+    "the Fixer keeps an agreed hold across listing refreshes when the %s reads first",
+    async (first) => {
+      const all = await planted([], { repository: REMOTE });
+      const { g, me } = all;
+      doneOf(
+        await g.press(g.home).call("pr.plantHold", {
+          set: JSON.stringify([
+            doneBy("tendy:t-gone", PASSES_ON, "tendy:t-gone"),
+          ]),
+        }),
+      );
+      await g.leave(me, { kind: "person" });
+      g.wear(first);
+      listsOpen(g.world.http, [pull(1, 1)]);
+      await tick(g);
+      g.wear(first === "agent" ? "fixer" : "agent");
+      await g.advance(OPEN_PULLS_LOOK_MS);
+      await g.acted();
+      expect(await armedByABot(all, 1)).toContain(OFF);
+      await g.advance(OPEN_PULLS_LOOK_MS);
+      await g.acted();
+      expect(await armedByABot(all, 1)).toContain(OFF);
+    },
+  );
+
+  test("a Fixer taking over a shared listing leaves manual auto-merge alone", async () => {
+    const all = await planted(null, {
+      repository: REMOTE,
+      "pr.nothingWithoutYou": "always",
+    });
+    const { g, me } = all;
+    await g.leave(me, { kind: "person" });
+    g.wear("agent");
+    listsOpen(g.world.http, [pull(1, 1)]);
+    await tick(g);
+    g.wear("fixer");
+    expect(await armedByABot(all, 7)).toEqual([]);
   });
 
   test("pr.agree names each that still stands on its pull request and what ends it, and pr.view lists it as pr.unblock takes it", async () => {
