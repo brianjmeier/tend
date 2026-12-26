@@ -54,18 +54,45 @@ const readPlace = (place: Place): number | null => {
   return typeof kept === "number" && Number.isFinite(kept) ? kept : null;
 };
 
+const MOVED_BY_HAND = ["pointerdown", "touchstart", "wheel", "keydown"];
+
+/** Goes back to the place kept, again and again while the drawings take their room, until it is reached or the person moves. */
 const useKeptPlace = (
   board: { readonly current: HTMLElement | null },
   place: Place,
   scroll: Scroll,
-): void =>
+): (() => void) => {
+  const stay = useRef(() => {});
   useLayoutEffect(() => {
     if (board.current === null) return;
     const page = pageOf(board.current);
-    const kept = readPlace(place);
-    if (kept !== null) scroll.move(page, kept);
-    return () => writeKept(place, scroll.position(page));
+    let at = readPlace(place);
+    let goesTo = at;
+    const back = (): void => {
+      if (goesTo !== null) scroll.move(page, goesTo);
+    };
+    const stays = (): void => void (goesTo = null);
+    const moved = (): void => {
+      const now = scroll.position(page);
+      if (goesTo !== null && now < goesTo - 1) return;
+      stays();
+      at = now;
+    };
+    stay.current = stays;
+    back();
+    const grown = scroll.resized(board.current, back);
+    page.addEventListener("scroll", moved, { passive: true });
+    for (const one of MOVED_BY_HAND)
+      page.addEventListener(one, stays, { passive: true });
+    return () => {
+      grown();
+      page.removeEventListener("scroll", moved);
+      for (const one of MOVED_BY_HAND) page.removeEventListener(one, stays);
+      if (at !== null) writeKept(place, at);
+    };
   }, [place, scroll]);
+  return useCallback(() => stay.current(), []);
+};
 
 type Sought = { readonly element: HTMLElement; readonly region: string | null };
 
@@ -121,7 +148,7 @@ export function PhoneBoard({ tendy, held, panePart }: BoardParts) {
   const board = useRef<HTMLDivElement | null>(null);
   const holds = useHoldsOf(board);
   const place = useMemo(() => stashes(placeKey(tendy)), [stashes, tendy]);
-  useKeptPlace(board, place, scroll);
+  const stay = useKeptPlace(board, place, scroll);
 
   const [focused, setFocused] = useState<string | null>(null);
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy));
@@ -138,6 +165,7 @@ export function PhoneBoard({ tendy, held, panePart }: BoardParts) {
       const sought = soughtOn(cards, wished);
       if (sought === null) return false;
       shows.drop(tendy);
+      stay();
       const { element, region } = sought;
       element.tabIndex = -1;
       element.focus({ preventScroll: true });
@@ -152,7 +180,7 @@ export function PhoneBoard({ tendy, held, panePart }: BoardParts) {
     });
     drawing.observe(cards, { childList: true, subtree: true });
     return () => drawing.disconnect();
-  }, [wished, asked, shows, tendy, scroll]);
+  }, [wished, asked, shows, tendy, scroll, stay]);
 
   const marks = useMarksOn(tendy);
   const { unseen, see } = useSeenMarks(stored, tendy, marks);
@@ -275,19 +303,22 @@ export function PhoneBoard({ tendy, held, panePart }: BoardParts) {
           </HoldsContext.Provider>
         </OnBoard.Provider>
       </div>
-      {commented ? (
-        <div
-          ref={setBar}
-          className="sticky bottom-3 z-[1] mr-4 mb-3 self-end rounded-full border border-line bg-surface px-1 floating-quiet empty:hidden"
-        />
-      ) : null}
       {panel === null
         ? null
         : createPortal(
-            <div
-              ref={setSheet}
-              className="pointer-events-none absolute inset-0 z-[3]"
-            />,
+            <>
+              {commented ? (
+                <div
+                  ref={setBar}
+                  data-board-foot=""
+                  className="flex flex-none justify-end border-t border-line bg-paper px-3 pb-[var(--safe-area-inset-bottom,0px)] [&_[aria-hidden].w-px]:hidden"
+                />
+              ) : null}
+              <div
+                ref={setSheet}
+                className="pointer-events-none absolute inset-0 z-[3]"
+              />
+            </>,
             panel,
           )}
       <CommentsHere.Provider value={commentsHere}>

@@ -20,7 +20,6 @@ import { useOffered } from "../../../kit/offered";
 import { openGarden } from "../../../transcript/tendy-refs";
 import { regionIn, Unread, useLive, type Live } from "../../live";
 import { PressButton } from "../../../kit/press-button";
-import { useOnPhone } from "../../../screen/on-screen";
 import { useCanvasSeat } from "../../selection";
 import { BadgeChip } from "../badge/badge";
 import { CardFace } from "../card/card";
@@ -144,9 +143,6 @@ function FoldPress({
   );
 }
 
-const finished = (items: readonly ListItem[]): boolean =>
-  items.length > 0 && items.every((item) => item.tone === "ok");
-
 function Group({
   group,
   items,
@@ -157,8 +153,6 @@ function Group({
   readonly items: readonly ListItem[];
 } & Opening) {
   const [opened, setOpened] = useState(false);
-  const [unfolded, setUnfolded] = useState(false);
-  const onPhone = useOnPhone();
   const count = items.length;
   if (group.waits && count === 0) return null;
   const shown = opened ? items : items.slice(0, WIDE_FOLD);
@@ -190,11 +184,6 @@ function Group({
       count={count}
       waits={group.waits}
       laid={group.waits ? "spread" : "column"}
-      folds={
-        onPhone && finished(items)
-          ? { open: unfolded, turn: () => setUnfolded(!unfolded) }
-          : null
-      }
       below={
         opened ? null : (
           <>

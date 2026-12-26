@@ -27,7 +27,7 @@ Two movements, each with one meaning. Going deeper comes in from the side. A que
 
 **On a phone a question lives on its own sheet, everywhere.** On an iPad the same sheet stands in the middle, and a computer's window answers as it does today. The conversation shows it as one line above the message field, and that line opens the sheet. The answer is then kept in the conversation. The message field only ever sends messages, so "Answer, or steer…" goes away. After an answer the next question comes up, until none is left or you close it.
 
-**A board is a column.** Its head stays on top with the way out, then how the work stands, in full. Cards take the full width, one under another, in reading order, with no zoom. A question on it is one short line that opens the question. A kanban's columns stack, and one whose every row is finished is folded. A table's row is its first words, with the rest under them. A graph, a diagram or a page of words wider than the screen is shown whole on its card and opens alone, to pinch and move.
+**A board is a column.** Its head stays on top with the way out, then how the work stands, in full. Cards take the full width, one under another, in reading order, with no zoom. A question on it is one short line that opens the question. A kanban's columns stack, and a long one shows its first five rows. A table's row is its first words, with the rest under them. A graph, a diagram or a page of words wider than the screen is shown whole on its card and opens alone, to pinch and move.
 
 **The top bar never grows.** It holds a name and one or two words. The full standing is on the garden's screen, and with the model, context and allowance on the sheet behind the name.
 
@@ -103,10 +103,11 @@ One point is not taken: removing Home's message bar from the list. Tendy stands 
 
 With the keyboard up, the faces become a slim row of names and the board's line steps aside. Before, about four lines of the conversation were left.
 
-**Built so far.** The list, the pages, the faces, the swipe, the board's line, every question on its sheet, on a phone and an iPad, and the board as a column. Three things differ from the prototype for now:
+**Built so far.** The list, the pages, the faces, the swipe, the board's line, every question on its sheet, on a phone and an iPad, and the board as a column. Four things differ from the prototype for now:
 
 - The list keeps the press for the sheet of gardens beside the wordmark. Settings, the archive and the Backyard are in it until Find replaces it.
 - The message field keeps its own presses: a file, the microphone and the program. Tendy stands at the end of the list's message bar, not of a page's.
+- A finished column is not folded. Nothing a toolkit sends says that a group is finished, and a row that is well may still be at work (`PHONE-4`).
 - The list does not fly into the faces yet, and new words get no line of their own in the talk.
 
 **Not settled:**
