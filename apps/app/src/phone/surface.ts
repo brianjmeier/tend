@@ -113,6 +113,8 @@ export type SurfaceAsk =
       readonly kind: "sending";
       readonly what: string;
       readonly percent: number | null;
+      /** Whether the person pressed for it, or it goes on by itself since Tend was opened. */
+      readonly pressed: boolean;
     }
   /** Nothing is any more; failed says why something did not go, if anything. */
   | { readonly kind: "sent"; readonly failed: string | null }
