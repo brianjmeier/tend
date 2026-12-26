@@ -10,7 +10,7 @@ import {
   type Json,
 } from "tend";
 
-import { sameLogin, type Arms, type PrFacts } from "../github/facts";
+import { loggedSince, sameLogin, type PrFacts } from "../github/facts";
 import {
   botLogin,
   gates,
@@ -278,16 +278,6 @@ export const saidNotYet = (
   head: string,
   at: number,
 ): Agreement => ({ ...kept, pressed: null, notYet: { head, at } });
-
-// What GitHub logged of the arming since the press, or null where the log does not reach back to it.
-const loggedSince = (
-  { log, whole }: Arms,
-  after: string | null,
-): Arms["log"] | null => {
-  if (after === null) return whole ? log : null;
-  const at = log.findIndex((one) => one.id === after);
-  return at < 0 ? null : log.slice(at + 1);
-};
 
 /** A press lives until the first thing that ends its arming, wherever that was done. Nothing is taken back by hand, and no later arming is the person's. */
 export const pressStands = (kept: Agreement, facts: PrFacts): boolean => {

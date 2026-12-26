@@ -52,6 +52,7 @@ import {
   type SetBlock,
 } from "./record";
 import { agreementHolds } from "./agreement";
+import { draftKey, draftMark } from "./drafts";
 import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
 import { named } from "./send";
@@ -349,6 +350,7 @@ const owes = async (
     ruled.rulings,
     namesOf(tend),
     agreementHolds(judging),
+    draftMark(await tend.store.get(draftKey(one.pull))),
   );
   const owesSome =
     plan.owed.writes.length > 0 ||

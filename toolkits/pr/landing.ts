@@ -135,6 +135,13 @@ import {
   pressOn,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
+import {
+  draftKey,
+  draftMark,
+  markDraft,
+  tendsDraft,
+  type DraftMark,
+} from "./drafts";
 
 const TENDY = "tendy:";
 
@@ -806,9 +813,10 @@ const notOpenKeep = async (
   );
 };
 
-const shownOf = (facts: PrFacts): Shown => ({
+const shownOf = (facts: PrFacts, made: DraftMark | null): Shown => ({
   head: facts.head,
   draft: facts.draft,
+  tends: tendsDraft(facts.drafts, made),
   queued: facts.queuePosition !== null,
   autoMerge: facts.autoMerge,
   autoMergeMethod: facts.autoMergeMethod,
@@ -827,11 +835,12 @@ export const planned = (
   rulings: Rulings,
   names: Names,
   own: readonly Held[],
+  made: DraftMark | null,
 ): Planned => {
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
   const blocks = draftBlocks(facts, rulings);
-  const owed = owedOf(book, judged, shownOf(facts), {
+  const owed = owedOf(book, judged, shownOf(facts, made), {
     stacked: blocks.some((one) => one.gate === "unstacked"),
     changes: changesStand(facts, rulings),
     own: own.map((one) => one.line),
@@ -888,6 +897,7 @@ const stillOwed = (
     read.rulings,
     namesOf(tend),
     ownAt(tend, local, seen.facts, read.rulings),
+    draftMark(local.kept(draftKey(local.pull))),
   );
   return (
     now.owed.writes.includes(write) &&
@@ -988,6 +998,7 @@ const written = async (
       });
     if (sent !== null && sent.kind === "read") {
       accepted.push(write);
+      if (write === "draft") await markDraft(tend, ref, facts.drafts);
       const pressed =
         write === "autoMergeOn" && stood !== null
           ? await pressedOffSince(tend, github, ref, facts, stood)
@@ -1095,6 +1106,7 @@ const keepOnce = async (
     ready.rulings,
     names,
     agreementHolds(judged),
+    draftMark(await tend.store.get(draftKey(ref))),
   );
   const sent = await written(tend, github, ref, plan, {
     facts,
@@ -1942,7 +1954,10 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     ]);
     const book = local.record.blocked;
     const open = openAt(book, facts.head);
-    const itself = mergesByItself(shownOf(facts));
+    const itself = mergesByItself({
+      autoMerge: facts.autoMerge,
+      queued: facts.queuePosition !== null,
+    });
     const held = keepsDraft(open.map((set) => set.block))
       ? blockedRefusal(ref.number, book, facts.head)
       : itself !== null
