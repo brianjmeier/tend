@@ -534,12 +534,12 @@ export const updateStatusOf = (snapshot: UpdateSnapshot): UpdateStatus => {
     case "idle":
       return { tone: "fine", words: "up to date" };
     case "staged":
-      return { tone: "needs", words: "update ready" };
+      return { tone: "waits", words: "update ready" };
     case "waiting":
-      return { tone: "needs", words: "update waits" };
+      return { tone: "off", words: "update waits" };
     case "ready":
     case "failed":
-      return { tone: "needs", words: "update failed" };
+      return { tone: "warn", words: "update failed" };
     case "checking":
     case "downloading":
     case "staging":

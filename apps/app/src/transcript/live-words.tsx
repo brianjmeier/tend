@@ -23,6 +23,7 @@ import { escapeRegex } from "../../../../packages/protocol/src/model-match";
 import { withTendyChips, type TendyRefs } from "./tendy-refs";
 import { openedWord } from "./opened-words";
 import { WordPanel, type WordAccess } from "./word-card";
+import { CAUTION_MARK, WAITS } from "../kit/waits";
 
 export const GATHER_MS = 16;
 
@@ -177,10 +178,10 @@ export function LiveWordsIn({
 }
 
 const DOT: Readonly<Record<RowTone, string>> = {
-  plain: "bg-faint",
-  ok: "bg-green",
-  warn: "bg-amber",
-  waits: "bg-waits",
+  plain: "rounded-full bg-faint",
+  ok: "rounded-full bg-green",
+  warn: CAUTION_MARK,
+  waits: `rounded-full ${WAITS.dot}`,
 };
 
 function WordChip({
@@ -225,7 +226,7 @@ function WordChip({
           <span
             aria-hidden="true"
             className={cx(
-              "mr-[5px] inline-block size-[7px] rounded-full align-[1px]",
+              "mr-[5px] inline-block size-[7px] align-[1px]",
               DOT[found.chip.tone],
             )}
           />

@@ -249,6 +249,7 @@ import { machineSignInCalls } from "../reach/sign-in";
 import { CallCard } from "../asks/call-card";
 import { SaidSettings } from "../asks/said-settings";
 import { ClearPress, ClearTogether } from "../asks/clear-all";
+import { WAITS } from "../kit/waits";
 
 export type Held = {
   readonly draft: string;
@@ -1813,12 +1814,13 @@ export function Talk({
                         type="button"
                         data-ask-link={ask.key}
                         className={cx(
-                          "flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium text-waits-text hover:bg-hover",
+                          "flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium hover:bg-hover",
+                          WAITS.line,
                           FOCUS_RING,
                         )}
                         onClick={() => goToAsk(ask)}
                       >
-                        <span className="mt-[2px] flex-none">
+                        <span className={cx("mt-[2px] flex-none", WAITS.glyph)}>
                           <Icon name="arrow_ur" size={14} />
                         </span>
                         <span className="min-w-0 [overflow-wrap:anywhere]">

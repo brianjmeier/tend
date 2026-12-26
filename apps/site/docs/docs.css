@@ -36,8 +36,6 @@
   --selected: light-dark(#d6dfcb, #2f3e35);
   --focus: light-dark(#0c6046, #91dcbc);
   --input-line: light-dark(#7d8c7c, #6f8577);
-  --waits-text: light-dark(#9f3514, #ffb69c);
-  --waits-wash: light-dark(#fae4d9, #3d2219);
   --terminal: light-dark(#16221b, #0b120e);
   --terminal-ink: light-dark(#e1e9db, #dbe4d5);
   --card-border: var(--line);
@@ -453,14 +451,9 @@ svg.g {
 .page .card > :last-child {
   margin-bottom: 0;
 }
-.page .not-yet {
-  background: var(--waits-wash);
-  border: 1px solid color-mix(in srgb, var(--waits-text) 25%, var(--line));
-}
 .page .not-yet h2 {
   margin-top: 0;
   font-size: 18px;
-  color: var(--waits-text);
 }
 .page .short {
   color: var(--muted);

@@ -215,14 +215,14 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       },
       {
         words: "Tend did not start on devbox: the far ends socket is taken",
-        status: { tone: "needs", words: "not running" },
+        status: { tone: "warn", words: "not running" },
         presses: ["stop", "restart"],
         ownHandOff: null,
       },
       {
         words:
           "Tend on devbox would not stop: the daemon with pid 4242 still holds its folder",
-        status: { tone: "needs", words: "not running" },
+        status: { tone: "warn", words: "not running" },
         presses: ["forceStop", "start"],
         ownHandOff: null,
       },

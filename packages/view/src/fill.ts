@@ -1002,7 +1002,7 @@ export const stateWordsOf = (
 export const listWaits = (list: ListView): number =>
   list.items.filter((item) => item.tone === "waits").length;
 
-export const holdsWaits = (holds: HoldsView): number =>
+export const failedHeld = (holds: HoldsView): number =>
   holds.tendies
     .flatMap((holding) => holding.listeners)
     .filter((line) => line.trouble).length;

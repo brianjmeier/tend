@@ -98,8 +98,9 @@
         --on-accent: light-dark(#ffffff, #10190f);
         --accent-wash: light-dark(#dceee4, #1e3f31);
         --accent-text: light-dark(#0c6046, #b6eacb);
-        --waits-text: light-dark(#9f3514, #ffb69c);
-        --waits-wash: light-dark(#fae4d9, #3d2219);
+        --bad: light-dark(#a64743, #eaa9a5);
+        --waits: light-dark(#9a6100, #f0b94a);
+        --waits-text: light-dark(#7f5000, #f6cf83);
         --fresh: light-dark(#7a5c92, #c6a9de);
         --fresh-wash: light-dark(#efe8f4, #2d2436);
         --code: light-dark(#eef3ee, #14231c);
@@ -644,7 +645,7 @@
         color: var(--plus);
       }
       pre.hl {
-        outline: 2px solid var(--waits-text);
+        outline: 2px solid var(--bad);
         outline-offset: 1px;
       }
       .finding {
@@ -655,7 +656,7 @@
         font-size: 18px;
       }
       .finding.bad svg {
-        color: var(--waits-text);
+        color: var(--bad);
       }
       .finding.good svg {
         color: var(--accent-text);
@@ -813,8 +814,8 @@
         white-space: nowrap;
       }
       .chip.waits {
-        background: var(--waits-wash);
-        color: var(--waits-text);
+        background: var(--waits);
+        color: var(--paper);
       }
       .chip:empty {
         display: none;

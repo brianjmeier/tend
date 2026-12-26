@@ -182,7 +182,6 @@ type Action = WordDetail["actions"][number];
 
 const stateOf = ({ type, name }: Ticket["state"]): WordDetail["status"] => {
   if (type === "completed") return { words: name, tone: "ok" };
-  if (type === "started") return { words: name, tone: "waits" };
   if (type === "triage") return { words: name, tone: "warn" };
   return { words: name, tone: "plain" };
 };

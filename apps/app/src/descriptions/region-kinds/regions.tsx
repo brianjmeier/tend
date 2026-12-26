@@ -77,6 +77,7 @@ import { lineSpot, NameInPlace } from "../name-in-place";
 import { Card, regionAbout, regionErased } from "../card";
 import { GlyphPress } from "../../kit/glyph-press";
 import { Linked } from "../../transcript/markdown";
+import { WAITS } from "../../kit/waits";
 
 const FACT = "font-mono text-fact text-muted";
 
@@ -474,7 +475,10 @@ function NeedsCount({ count }: { readonly count: number }) {
   return (
     <span
       data-waiting=""
-      className="ml-[6px] flex-none font-semibold tabular-nums text-waits-text"
+      className={cx(
+        "ml-[6px] flex-none font-semibold tabular-nums",
+        WAITS.words,
+      )}
     >
       {count}
     </span>
@@ -536,7 +540,10 @@ function TendyMark({
         {state === "needs" ? (
           <span
             aria-hidden="true"
-            className="absolute right-0 top-0 h-[7px] w-[7px] rounded-full bg-waits"
+            className={cx(
+              "absolute right-0 top-0 h-[7px] w-[7px] rounded-full",
+              WAITS.dot,
+            )}
           />
         ) : null}
       </button>
@@ -708,7 +715,7 @@ const GARDEN_INSET = 8;
 const WORDS_INSET = 42.5;
 
 const WORDS_VOICE: Readonly<Record<FaceState, string>> = {
-  needs: "text-waits-text",
+  needs: WAITS.words,
   working: "text-ink",
   idle: "text-muted",
 };
@@ -767,7 +774,7 @@ function LineEnd({
         className={cx(
           "hidden tabular-nums @[168px]:inline touch:hidden",
           GIVEN_WAY,
-          waits ? "text-waits-text" : "text-muted",
+          waits ? WAITS.words : "text-muted",
         )}
       >
         {row.age}
@@ -846,7 +853,7 @@ function GardenLine(props: LineProps) {
       <div
         className={cx(
           "[overflow-wrap:anywhere]",
-          state === "needs" ? "text-waits-text" : "text-muted",
+          state === "needs" ? WAITS.words : "text-muted",
           words === "" && "hidden touch:block",
         )}
         style={{ marginLeft: WORDS_INSET }}

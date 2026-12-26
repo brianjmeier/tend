@@ -39,7 +39,8 @@ import { Card } from "../../card";
 import { Trouble } from "../../could-not-draw";
 import { useLive } from "../../live";
 import { BadgeChip } from "../badge/badge";
-import { TONE_LOOK } from "../badge/chip";
+import { CHIP, TONE_LOOK } from "../badge/chip";
+import { WAITS } from "../../../kit/waits";
 import { drawn, useFrameLook, type FrameLook } from "../drawing";
 import { useEndedNames, type EndedName } from "../graph/graph";
 import { DrawingRoom, useDrawingRoom } from "../graph/room";
@@ -98,16 +99,15 @@ const sameMeasured = (a: Measured, b: Measured): boolean =>
   sameSizes(a.pinNotes, b.pinNotes);
 
 const CHANGE_BADGE: Readonly<
-  Record<
-    ChangeKind,
-    { readonly words: string; readonly tone: keyof typeof TONE_LOOK } | null
-  >
+  Record<ChangeKind, { readonly words: string; readonly look: string } | null>
 > = {
   same: null,
-  added: { words: "+ added", tone: "good" },
-  removed: { words: "- removed", tone: "warn" },
-  changed: { words: "~ changed", tone: "waits" },
+  added: { words: "+ added", look: TONE_LOOK.good },
+  removed: { words: "- removed", look: TONE_LOOK.warn },
+  changed: { words: "~ changed", look: "bg-changed/10 text-changed" },
 };
+
+const PIN_LOOK: typeof TONE_LOOK = { ...TONE_LOOK, waits: WAITS.count };
 
 const ROOM: FrameLook = {
   framed: "rounded-card border border-line bg-paper/50 p-1",
@@ -116,23 +116,23 @@ const ROOM: FrameLook = {
 
 const CHANGE_SURFACE: Readonly<Record<ChangeKind, string>> = {
   same: "border-line-strong bg-paper",
-  added: "border-line-strong bg-paper ring-1 ring-inset ring-good/30",
+  added: "border-line-strong bg-paper ring-1 ring-inset ring-green/30",
   removed: "border-line bg-paper-deep opacity-75",
-  changed: "border-line-strong bg-paper ring-1 ring-inset ring-waits/35",
+  changed: "border-line-strong bg-paper ring-1 ring-inset ring-changed/35",
 };
 
 const GROUP_SURFACE: Readonly<Record<ChangeKind, string>> = {
   same: "border-line bg-paper-deep/55",
-  added: "border-good/40 bg-paper-deep/65",
+  added: "border-green/40 bg-paper-deep/65",
   removed: "border-line bg-paper-deep/40 opacity-75",
-  changed: "border-waits/45 bg-paper-deep/65",
+  changed: "border-changed/45 bg-paper-deep/65",
 };
 
 const EDGE_TONE: Readonly<Record<ChangeKind, string>> = {
   same: "text-muted",
-  added: "text-good",
-  removed: "text-warn",
-  changed: "text-waits",
+  added: "text-green",
+  removed: "text-amber",
+  changed: "text-changed",
 };
 
 const edgeLit = (focused: string | null, edge: DiagramEdge): boolean =>
@@ -242,7 +242,7 @@ function WorkBox({
           {node.title}
         </h4>
         {change === null ? null : (
-          <BadgeChip words={change.words} tone={change.tone} />
+          <span className={cx(CHIP, change.look)}>{change.words}</span>
         )}
       </div>
       <LookPress title={node.title} look={look} />
@@ -300,7 +300,7 @@ function EntityBox({
             <BadgeChip words={node.state.words} tone={node.state.tone} />
           )}
           {change === null ? null : (
-            <BadgeChip words={change.words} tone={change.tone} />
+            <span className={cx(CHIP, change.look)}>{change.words}</span>
           )}
         </div>
       </div>
@@ -407,7 +407,7 @@ function GroupBox({
             {group.title}
           </span>
           {change === null ? null : (
-            <BadgeChip words={change.words} tone={change.tone} />
+            <span className={cx(CHIP, change.look)}>{change.words}</span>
           )}
         </DiagramCard>
       </div>
@@ -532,7 +532,7 @@ function PinCallout({
         <span
           className={cx(
             "inline-flex shrink-0 items-center justify-center rounded-chip px-1.5 py-px font-mono text-fact font-semibold",
-            TONE_LOOK[pin.tone],
+            PIN_LOOK[pin.tone],
           )}
         >
           {pin.mark}
@@ -808,7 +808,7 @@ function DiagramCanvas({
               onMouseLeave={() => setFocused(null)}
               className={cx(
                 "absolute -translate-x-1/2 -translate-y-1/2 rounded-chip px-1.5 py-px font-mono text-fact font-semibold ring-2 ring-paper",
-                TONE_LOOK[pin.tone],
+                PIN_LOOK[pin.tone],
               )}
               style={{ left: placed.anchor.x, top: placed.anchor.y }}
             >
@@ -832,7 +832,7 @@ function DiagramCanvas({
               <span
                 className={cx(
                   "inline-flex shrink-0 rounded-chip px-1.5 py-px font-mono text-fact font-semibold",
-                  TONE_LOOK[pin.tone],
+                  PIN_LOOK[pin.tone],
                 )}
               >
                 {pin.mark}

@@ -57,22 +57,26 @@ const DETAILS =
 
 const JUNIPER = TendyId.spelled("t-juniper");
 
-test("a garden with a database waiting for room and a listener that failed counts both on its Details press, in the colour that waits on you, with Details closed; with neither the press carries no count", () => {
+test("with Details closed its press counts the database waiting for room in the colour that waits on you, and says in red words that a listener failed; with neither the press carries nothing", () => {
   const waiting = drawnLiveAt(DETAILS, waitsBehindDetailsFixture(), JUNIPER);
-  const count = waiting.view
-    .getByRole("button", { name: "Details, 2 waiting on you" })
-    .querySelector<HTMLElement>("[data-waits]");
+  const press = waiting.view.getByRole("button", {
+    name: "Details, 1 waiting on you, 1 listener failed",
+  });
+  const count = press.querySelector<HTMLElement>("[data-waits]");
+  const failed = press.querySelector<HTMLElement>("[data-failed]");
   expect([
     count?.textContent,
-    count?.className.includes("text-waits-text"),
+    count?.className.includes("bg-waits"),
+    failed?.textContent,
+    failed?.className.includes("text-red"),
     waiting.view.queryByRole("dialog"),
-  ]).toEqual(["2", true, null]);
+  ]).toEqual(["1", true, "1 listener failed", true, null]);
   cleanup();
   const quiet = drawnLiveAt(DETAILS, fixture(), JUNIPER);
   expect(
     quiet.view
       .getByRole("button", { name: "Details" })
-      .querySelector("[data-waits]"),
+      .querySelector("[data-waits], [data-failed]"),
   ).toBeNull();
 });
 
