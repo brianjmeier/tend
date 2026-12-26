@@ -151,6 +151,7 @@ export function Composer({
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
             event.preventDefault();
+            event.stopPropagation();
             close();
           }}
         />
