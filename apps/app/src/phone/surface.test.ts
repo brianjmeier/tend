@@ -61,7 +61,12 @@ const ASKS: {
   },
   stopNearby: { kind: "stopNearby" },
   clear: { kind: "clear" },
-  sending: { kind: "sending", what: "Recording.mp4", percent: 49 },
+  sending: {
+    kind: "sending",
+    what: "Recording.mp4",
+    percent: 49,
+    pressed: true,
+  },
   sent: { kind: "sent", failed: null },
   update: { kind: "update", page: "candidate-ab12cd34" },
 };
@@ -75,7 +80,12 @@ test("everything the page asks of the phone is on the list its shell can read", 
     .catch(() => null);
   await host.surface.nearby();
   for (const ask of Object.values(ASKS)) await host.surface.ask(ask);
-  await host.surface.ask({ kind: "sending", what: "a message", percent: null });
+  await host.surface.ask({
+    kind: "sending",
+    what: "a message",
+    percent: null,
+    pressed: false,
+  });
   await host.surface.ask({ kind: "sent", failed: "The disk is full." });
   expect(host.asked).toEqual(REQUESTS.map((request) => ({ request })));
 });

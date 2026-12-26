@@ -16,15 +16,25 @@ the composer is empty again. It stays on the phone until Home's machine has
 it. A lost connection only holds it up: it goes on by itself, from the last
 piece that arrived.
 
-On Android it goes on while the person uses another app or locks the phone. A
-notification shows how far it is, with **Stop**. Stop removes the pieces from
-the machine and leaves the message in the chat, to retry or take back. When
-a message fails for good while Tend is off the screen, one notification says
-why. On a lock screen that hides sensitive content, no notification names the
-file or the reason. After ten minutes without progress, or when the person swipes Tend away,
-sending pauses and a notification says to open Tend to finish. On iPhone and
-iPad, Tend sends while it is open. Everywhere, what was left goes on when Tend
-is opened again.
+It goes on while the person uses another app or locks the phone. When a
+message fails for good meanwhile, one notification says why. When sending has
+to pause, a notification says to open Tend to finish, and what was left goes on
+when it is opened. Tend asks to show notifications the first time files are sent,
+if it was never asked before. Sending does not depend on the answer.
+
+On Android a notification shows how far it is, with **Stop**. Stop removes the
+pieces from the machine and leaves the message in the chat, to retry or take
+back. Sending pauses after ten minutes without progress, or when the person
+swipes Tend away. On a lock screen that hides sensitive content, no
+notification names the file or the reason.
+
+On iPhone and iPad it goes on for about half a minute, which is what iOS gives
+every app. From iOS 26, Tend also asks iOS for longer when the person presses
+Send or Retry. iOS then shows the progress, without a file name, and a cancel of
+its own, and decides how long it lasts. Its cancel pauses the message, as iOS
+ending it does: Tend cannot tell the two apart. Opening Tend goes on with it.
+Swiping Tend away pauses sending without a word, since iOS lets no app speak
+then.
 
 A later message to Home waits for the one before it and says so. **Send now**
 lets it go first. **Take back** stops a message on its way, removes its pieces

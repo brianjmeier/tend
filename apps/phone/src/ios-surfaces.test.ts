@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { SENDING_TASK } from "./build";
 import { FLAG, surfacesSpec, type Surfaces } from "./ios-surfaces";
 
 const REPO = resolve(import.meta.dir, "../../..");
@@ -120,6 +121,15 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     expect(swift("App/TendSurfaceBoot.m")).toContain(
       "extern void tend_surface_boot(void);",
     );
+  });
+
+  test("the task that keeps Tend sending has one name in the Swift that asks for it and in the list iOS lets it ask from", () => {
+    expect(swift("App/TendSendings.swift")).toContain(
+      `static let task = "${SENDING_TASK}"`,
+    );
+    expect(
+      readFileSync(`${REPO}/native/shell/Info.ios.plist`, "utf8"),
+    ).toContain(`<string>${SENDING_TASK}</string>`);
   });
 
   test("the app group the spec writes into each Info.plist is the key the Swift reads, and each target holds that group", () => {
