@@ -5,7 +5,11 @@ import {
   SHARED_CALLS,
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
-import { tendyAsks } from "../../../../../../packages/view/src/asks";
+import {
+  distinctMaps,
+  mapKeyOf,
+  tendyAsks,
+} from "../../../../../../packages/view/src/asks";
 import { stateWordsOf } from "../../../../../../packages/view/src/fill";
 import {
   homeOf,
@@ -44,7 +48,10 @@ const LIST =
   "m-0 flex list-none flex-col divide-y divide-line overflow-hidden rounded-card border border-line bg-card p-0";
 
 const needsIn = (live: Live): readonly AskView[] =>
-  waitersIn(live).flatMap((one) => tendyAsks(live.data, one, live.now));
+  distinctMaps(
+    waitersIn(live).flatMap((one) => tendyAsks(live.data, one, live.now)),
+    mapKeyOf,
+  );
 
 function Needs({ live }: { readonly live: Live }) {
   const asks = needsIn(live);

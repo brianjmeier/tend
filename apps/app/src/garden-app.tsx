@@ -1990,7 +1990,18 @@ function Shell(props: ShellProps) {
     );
     const after = own[at + 1];
     if (after !== undefined) return openAsk(after.open);
-    const beyond = nextWaiting(nextLive(), NONE_DRAWN);
+    // A map several Tendies share is passed as one, not again at each of them.
+    const map = own[at]?.shared;
+    const besideMap = (tendy: TendyId): AskView | undefined =>
+      tendyAsks(data, tendy, now).find(
+        (one) => map === undefined || one.shared?.key !== map.key,
+      );
+    const onlyOnMap = (map?.sources ?? [])
+      .map((one) => one.open.tendy)
+      .filter((tendy) => besideMap(tendy) === undefined);
+    const beyond = nextWaiting(nextLive(), new Set<string>(onlyOnMap));
+    const next = beyond === null ? undefined : besideMap(beyond.asker.id);
+    if (next !== undefined) return openAsk(next.open);
     if (beyond !== null) return askerOpened(beyond.asker.id);
     return at > 0 ? openAsk(own[0]!.open) : nothingElse();
   };
