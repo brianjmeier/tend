@@ -332,6 +332,12 @@ export const agreedOn = async (
     owes: [...new Set(owes)],
     words: agreementWords(kept, at.head),
     reviewed: kept.review !== null,
+    supersededRound:
+      kept.review?.kind === "changes" &&
+      kept.review.head === at.head &&
+      kept.review.terms !== termsId(kept.terms)
+        ? kept.review.round
+        : null,
     accepted: acceptedNow(kept, at.head),
   });
 };

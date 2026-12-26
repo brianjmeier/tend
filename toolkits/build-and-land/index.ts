@@ -799,6 +799,7 @@ const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
 };
 
 type Agreed = {
+  readonly supersededRound: number | null;
   readonly owes: readonly string[];
   readonly words: string;
   readonly canReview: boolean;
@@ -807,6 +808,7 @@ type Agreed = {
 };
 
 const agreedCodec = shape<Agreed>({
+  supersededRound: nullable(whole),
   owes: list(text),
   words: text,
   canReview: flag,
@@ -1636,7 +1638,7 @@ const landing = async (
 ): Promise<Answer> => {
   if (pull.state === "queued" || was.handedIn?.head !== facts.head)
     return LOOKED;
-  const stands = await approvalStands(tend, key, was, pull, facts);
+  const stands = await reviewStands(tend, key, was, pull, facts);
   if (stands.kind !== "stands") return stands;
   const waited = await ciWaited(tend, key, was, ciWaitOf(facts));
   if (waited.kind !== "done" || facts.ci !== "green") return waited;
@@ -1845,8 +1847,8 @@ const lookAt = async (
   );
 };
 
-// An approval is of the agreement as its Reviewer read it: other terms are read again at the same head, as a new round.
-const approvalStands = async (
+// A verdict belongs to the terms its Reviewer read, even where a change to them needed no push.
+const reviewStands = async (
   tend: Tend,
   key: string,
   loop: Loop,
@@ -1859,7 +1861,11 @@ const approvalStands = async (
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
   if (!agreed.canReview) return manual(tend, key, loop, pull, handed.head);
-  if (agreed.accepted && agreed.owes.length === 0) return { kind: "stands" };
+  if (loop.verdict === "changes") {
+    if (agreed.supersededRound !== loop.round || agreed.owes.length > 0)
+      return LOOKED;
+  } else if (agreed.accepted && agreed.owes.length === 0)
+    return { kind: "stands" };
   if (!alive(tend, loop.tendy)) return LOOKED;
   const round = loop.round + 1;
   return reviewing(
@@ -1928,8 +1934,8 @@ const lookedOpen = async (
   // A review is of the head it was asked for, so it is read wherever the branch stands; nothing else is done at a head nobody handed in.
   if (verdict.kind !== "done" || elsewhere) return verdict;
   const now = await loopAt(tend, key);
-  if (now === null || now.pull === null || now.verdict !== "approve")
-    return LOOKED;
+  if (now === null || now.pull === null || now.verdict === null) return LOOKED;
+  if (now.verdict === "changes" && now.assigned.kind !== "taken") return LOOKED;
   return landing(tend, head, key, now, now.pull, facts);
 };
 

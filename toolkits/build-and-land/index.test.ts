@@ -6861,13 +6861,17 @@ describe("the flow on the head's board", () => {
           title: "Kettle",
           author: { login: TEND },
           headRefName: fixer,
-          headRefOid: head,
+          headRefOid: loop.heads.get(fixer)!,
           isDraft,
           updatedAt: "2026-01-04T00:00:00Z",
         },
       ]);
       showsPull(loop.g.world.http, () =>
-        loop.shownAt(1, head, fixer, { ...LANDABLE, isDraft, more }),
+        loop.shownAt(1, loop.heads.get(fixer)!, fixer, {
+          ...LANDABLE,
+          isDraft,
+          more,
+        }),
       );
     };
     show(false);
@@ -6970,6 +6974,127 @@ describe("the flow on the head's board", () => {
     loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head }));
     await loop.look();
     expect(loop.stepOf(await loop.flow(), "Kettle")).toBe("landed");
+  });
+
+  const takenForReview = async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    await loop.provesAt(fixer, head);
+    show(true);
+    await loop.look();
+    const reviewer = loop.reviewers()[0]!;
+    return { loop, fixer, head, reviewer, show };
+  };
+
+  const takenWithFindings = async () => {
+    const taken = await takenForReview();
+    doneOf(await taken.loop.post(taken.reviewer, taken.fixer, "changes"));
+    await taken.loop.look();
+    return taken;
+  };
+
+  const changeTerms = async (
+    loop: ReturnType<typeof loopGarden>,
+    fixer: TendyId,
+    what: string,
+  ) =>
+    doneOf(
+      await loop.g.tendOf(fixer).call("seam.ask", {
+        call: "pr.agree",
+        input: { proof: [{ kind: "shown", what }], needsYou: [], safe: [] },
+      }),
+    );
+
+  const showTerms = async (
+    loop: ReturnType<typeof loopGarden>,
+    fixer: TendyId,
+    head: string,
+    what: string,
+  ) =>
+    doneOf(
+      await loop.g.tendOf(fixer).call("seam.ask", {
+        call: "pr.proved",
+        input: { head, what, evidence: "The load test passed" },
+      }),
+    );
+
+  test("a taken change gets one new review of changed terms once proved at the same head", async () => {
+    const { loop, fixer, head, reviewer } = await takenWithFindings();
+    const letters = () => mailedTo(loop, reviewer);
+    const before = letters().length;
+    expect((await changeTerms(loop, fixer, PROOF)).reviewedAgain).toBe(false);
+    await loop.look();
+    expect(letters()).toHaveLength(before);
+    const what = "a heavier load on the shelf";
+    expect((await changeTerms(loop, fixer, what)).reviewedAgain).toBe(true);
+    await loop.look();
+    expect(letters()).toHaveLength(before);
+    expect((await showTerms(loop, fixer, head, what)).owes).toEqual([]);
+    await loop.look();
+    expect(letters()).toHaveLength(before + 1);
+    expect(letters().at(-1)).toContain(what);
+    expect(letters().at(-1)).toContain("The load test passed");
+    loop.g.restart();
+    await loop.look();
+    expect(letters()).toHaveLength(before + 1);
+    expect(loop.reviewers()).toEqual([reviewer]);
+    expect(loop.readies()).toBe(0);
+    expect(merges(loop)).toHaveLength(0);
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+  });
+
+  test("an unanswered review keeps its terms; a later approval at that commit cannot clear replacement terms", async () => {
+    const { loop, fixer, head, reviewer } = await takenForReview();
+    const what = "a second shelf";
+    await changeTerms(loop, fixer, what);
+    await showTerms(loop, fixer, head, what);
+    const count = () =>
+      mailedTo(loop, reviewer).filter((one) => one.includes(what)).length;
+    await loop.look();
+    expect(count()).toBe(0);
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    await loop.look();
+    expect([count(), loop.readies(), merges(loop).length]).toEqual([1, 0, 0]);
+  });
+
+  test("a later push owes the replacement proof at the new head; the two triggers give it only one review", async () => {
+    const { loop, fixer, head, reviewer, show } = await takenWithFindings();
+    const what = "the shelf under twice the load";
+    await changeTerms(loop, fixer, what);
+    await showTerms(loop, fixer, head, what);
+    const later = loop.g.commitIn(fixer);
+    loop.heads.set(fixer, later);
+    show(true);
+    const count = () =>
+      mailedTo(loop, reviewer).filter((one) => one.includes(what)).length;
+    await loop.look();
+    expect(count()).toBe(0);
+    await showTerms(loop, fixer, later, what);
+    await loop.look();
+    await loop.look();
+    expect([
+      count(),
+      String(loop.g.standsAt(reviewer)),
+      loop.readies(),
+    ]).toEqual([1, later, 0]);
+  });
+
+  test("changed terms on a manual change do not start a new round", async () => {
+    const { loop, fixer, head, reviewer } = await takenWithFindings();
+    doneOf(await pressed(loop, "pr.draft", ONE));
+    const what = "the load at each end";
+    await changeTerms(loop, fixer, what);
+    await showTerms(loop, fixer, head, what);
+    await loop.look();
+    await loop.look();
+    expect(mailedTo(loop, reviewer).some((one) => one.includes(what))).toBe(
+      false,
+    );
+    expect(loop.readies()).toBe(0);
   });
 
   test("a same-head review from before the requested proof never counts as accepting it", async () => {
