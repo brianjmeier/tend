@@ -1,5 +1,8 @@
 import type { Tend, TendyId } from "tend";
 
+import { NAME } from "../garden/voice";
+import type { Names } from "./blocks";
+
 export const PR_TOOLKIT = "pr";
 
 export const WATCH = "watch";
@@ -16,7 +19,7 @@ export type Acting =
   | { readonly kind: "code"; readonly hand: string }
   | { readonly kind: "undrawn" };
 
-const PERSON: Acting = { kind: "person" };
+const BY_PERSON: Acting = { kind: "person" };
 
 const UNDRAWN: Acting = { kind: "undrawn" };
 
@@ -26,16 +29,16 @@ export const actingOf = (tend: Tend): Acting => {
     return { kind: "tendy", tendy: caller.who.tendy };
   if (caller.kind !== "person") return { kind: "code", hand: caller.who.kind };
   const made = tend.madeBy;
-  if (made.kind === "caller") return PERSON;
+  if (made.kind === "caller") return BY_PERSON;
   if (made.kind === "offered")
     return String(made.toolkit) === PR_TOOLKIT
-      ? PERSON
+      ? BY_PERSON
       : { kind: "tendy", tendy: made.by };
   if (made.kind !== "pressed") return UNDRAWN;
   const drawn = made.pressed.drawnBy;
   if (drawn.kind === "tendy") return { kind: "tendy", tendy: drawn.tendy };
   return drawn.kind === "toolkit" && String(drawn.toolkit) === PR_TOOLKIT
-    ? PERSON
+    ? BY_PERSON
     : UNDRAWN;
 };
 
@@ -47,11 +50,39 @@ export const byBuildAndLand = (tend: Tend): boolean =>
   tend.madeBy.kind === "listener" &&
   String(tend.madeBy.toolkit) === BUILD_AND_LAND;
 
+export const PERSON = "person";
+
+export const TENDY = "tendy:";
+
 export const handOfActing = (acting: Acting): string | null => {
-  if (acting.kind === "person") return "person";
-  if (acting.kind === "tendy") return `tendy:${acting.tendy}`;
+  if (acting.kind === "person") return PERSON;
+  if (acting.kind === "tendy") return `${TENDY}${acting.tendy}`;
   return acting.kind === "code" ? acting.hand : null;
 };
+
+export const thePerson = (tend: Tend): boolean =>
+  actingOf(tend).kind === "person";
+
+export const actingHand = (tend: Tend): string | null =>
+  handOfActing(actingOf(tend));
+
+export const entryOf = (tend: Pick<Tend, "roster">, hand: string) =>
+  hand.startsWith(TENDY)
+    ? (tend
+        .roster()
+        .entries.find((entry) => entry.id === hand.slice(TENDY.length)) ?? null)
+    : null;
+
+export const namesOf =
+  (tend: Pick<Tend, "roster">): Names =>
+  (hand) => {
+    if (hand === PERSON) return "the person";
+    if (!hand.startsWith(TENDY)) return NAME;
+    return (
+      entryOf(tend, hand)?.name ??
+      `a Tendy that has ended (${hand.slice(TENDY.length)})`
+    );
+  };
 
 export const UNDRAWN_WORDS =
   "this press was drawn neither by a Tendy nor by pr's own card, so it acts for nobody: nothing was changed";

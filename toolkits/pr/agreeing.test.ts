@@ -69,7 +69,11 @@ describe("pr.agree names how the change on your worktree's branch is proven", ()
       proof: kept.terms?.proof as unknown,
       sent: g.world.http.sent().length,
     }).toEqual({
-      answered: { agreed: idOf(builder), reviewedAgain: false },
+      answered: {
+        agreed: idOf(builder),
+        reviewedAgain: false,
+        olderHolds: [],
+      },
       proof: [DEMO, TESTS],
       sent: 0,
     });

@@ -50,7 +50,7 @@ export const landingTools = {
       answered(await waitFor(tend, refOf(input), input.on)),
   }),
   unblock: defineTool({
-    says: "Stop a pull request you tend, or one kept in the garden you head, from waiting for one thing, written as pr.view lists it, whoever set it. What the person set, only the person lifts; an arrow of the merge train comes off with pr.trainUnedge. The person lifts any of them, the arrow with it. The person's yes is not a wait: they give it on their card or on the pull request.",
+    says: "Stop a pull request you tend, or one kept in the garden you head, from waiting for one thing, written as pr.view lists it, whoever set it. What the person set, only the person lifts; an arrow of the merge train comes off with pr.trainUnedge. A hold an earlier version kept is lifted by whoever was to clear it, a proof one by whoever set it. The person lifts any of them, the arrow with it. The person's yes is not a wait: they give it on their card or on the pull request.",
     input: { ...PR, by: BY },
     onlyReads: false,
     calledBy: "anyone",

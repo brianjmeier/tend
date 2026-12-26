@@ -13,7 +13,7 @@ import {
   type WorktreeLeaving,
 } from "tend";
 
-import { actingOf, byBuildAndLand, UNDRAWN_WORDS } from "./acting";
+import { actingOf, byBuildAndLand, TENDY, UNDRAWN_WORDS } from "./acting";
 
 import {
   byHeadWords,
@@ -71,15 +71,17 @@ export const tenderOf = (
 export const nameOf = (tend: Tend, tendy: TendyId): string =>
   getTendy(tend.roster(), tendy)?.name ?? tendy;
 
-const TENDY_HAND = "tendy:";
-
-const liveSetter = (tend: Tend, record: PrRecord): TendyId | null => {
-  const setters = (record.blocked?.blocks ?? []).flatMap((set) =>
-    set.reasons.flatMap((one) =>
-      one.by.startsWith(TENDY_HAND) ? [one.by.slice(TENDY_HAND.length)] : [],
-    ),
+// Whoever set what it waits for, or was to clear it.
+const liveHolder = (tend: Tend, record: PrRecord): TendyId | null => {
+  const hands = [
+    ...(record.blocked?.blocks ?? []).flatMap((set) => set.reasons),
+    ...record.carried.flatMap((one) => one.reasons),
+  ].map((one) => one.by);
+  const doers = record.carried.flatMap((one) => one.doer ?? []);
+  const holders = [...hands, ...doers].flatMap((hand) =>
+    hand.startsWith(TENDY) ? [hand.slice(TENDY.length)] : [],
   );
-  return (tend.roster().entries.find((entry) => setters.includes(entry.id))
+  return (tend.roster().entries.find((entry) => holders.includes(entry.id))
     ?.id ?? null) as TendyId | null;
 };
 
@@ -91,7 +93,7 @@ const gardenHead = (tend: Tend, record: PrRecord): TendyId | null => {
 
 export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null =>
   tenderOf(tend, record.tending) ??
-  liveSetter(tend, record) ??
+  liveHolder(tend, record) ??
   gardenHead(tend, record);
 
 export const forTender = (tend: Tend, record: PrRecord): boolean => {
