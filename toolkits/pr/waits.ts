@@ -34,6 +34,7 @@ import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
 import { tenderOf } from "./tender";
 import { agreementHolds, type Hold } from "./agreement";
+import { draftKey, draftMark, tendsDraft } from "./drafts";
 import { judgingNow } from "./yes";
 import type { WaitTone, Who } from "./wait-tones";
 
@@ -49,6 +50,8 @@ export type Looks = {
   readonly bot: BotLook | null;
   readonly asked: Asked;
   readonly own: readonly Hold[];
+  /** Whether a draft shown is the one Tend made. */
+  readonly tendsDraft: boolean;
 };
 
 const wait = (
@@ -274,17 +277,24 @@ export const CHECKING: ReadonlySet<GateName> = new Set([
   "noConflict",
 ]);
 
+export const TENDS_DRAFT =
+  "Tend made it a draft, and marks it ready once nothing holds it. Nothing is asked of anyone until then.";
+
+export const DRAFT_BY_HAND =
+  "It stays one until whoever works on it or the person marks it ready. Nothing is asked of anyone until then.";
+
 const draftWaits = (
   facts: PrFacts,
   rulings: Rulings,
   now: number,
+  tends: boolean,
 ): readonly Wait[] => [
   wait(
     "draft",
     "plain",
     "draft",
     "It is a draft.",
-    "Nothing is asked of anyone until it is marked ready.",
+    tends ? TENDS_DRAFT : DRAFT_BY_HAND,
   ),
   ...gates(facts, rulings, now).gates.flatMap((one) =>
     !one.passes && one.gate !== "ready" && CHECKING.has(one.gate)
@@ -354,7 +364,8 @@ export const waitsOf = (
     ...openAt(record.blocked, facts.head).map((set) => blockWait(set, names)),
     ...looks.own.map(ownWait),
   ];
-  if (facts.draft) return [...blocked, ...draftWaits(facts, rulings, now)];
+  if (facts.draft)
+    return [...blocked, ...draftWaits(facts, rulings, now, looks.tendsDraft)];
   if (facts.queuePosition !== null)
     return [
       ...blocked,
@@ -392,12 +403,20 @@ const looksOf = async (
   record: PrRecord,
   rulings: Rulings,
 ): Promise<Looks> => {
-  const [bot, asked, judging] = await Promise.all([
+  const [bot, asked, judging, made] = await Promise.all([
     botLookOf(tend, ref, facts, record),
     askedFor(tend, ref),
     judgingNow(tend, ref, record, facts, rulings),
+    tend.store.get(draftKey(ref)),
   ]);
-  return { bot, asked, own: "kind" in judging ? [] : agreementHolds(judging) };
+  return {
+    bot,
+    asked,
+    own: "kind" in judging ? [] : agreementHolds(judging),
+    tendsDraft:
+      record.blocked?.drafted === true &&
+      tendsDraft(facts.drafts, draftMark(made)),
+  };
 };
 
 export const waitsShownTo = (

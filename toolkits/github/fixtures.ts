@@ -201,6 +201,10 @@ export const armsOf = (events: readonly string[], more = false): Json => ({
   })),
 });
 
+export const draftsOf = (
+  events: readonly ("ConvertToDraft" | "ReadyForReview")[],
+): Json => armsOf(events);
+
 export type Pull = { [field: string]: Json };
 
 export const pull = (n: number, version: number): Pull => ({
@@ -289,7 +293,14 @@ export const detailIn = (
       repository: {
         ...repository,
         defaultBranchRef: { name: "main" },
-        pullRequest: shown,
+        pullRequest: isRecord(shown)
+          ? {
+              drafts: draftsOf(
+                shown.isDraft === true ? ["ConvertToDraft"] : [],
+              ),
+              ...shown,
+            }
+          : shown,
       },
     },
   });
@@ -446,6 +457,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   autoMerge: false,
   autoMergeMethod: null,
   arms: { log: [], whole: true },
+  drafts: { log: [], whole: true },
   mergeMethods: null,
   ci: "green",
   passedChecks: ["unit"],
