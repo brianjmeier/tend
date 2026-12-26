@@ -9,6 +9,7 @@ import { refusal, type Call } from "../../../../packages/client/src/index";
 import {
   FileId,
   machineFaultWords,
+  startingWords,
   TendyId,
   UploadId,
   type MachineReason,
@@ -206,7 +207,12 @@ describe("a file on its way to its machine", () => {
 
   test("a linked machine that cannot be reached, is signed out or does not answer is waited for at every step, and one that refuses is not", async () => {
     const machineSaid = (reason: MachineReason) => {
-      const fault = { id: "devbox", procedure: "p", reason, waited: 45_000 };
+      const fault = {
+        id: "devbox",
+        procedure: "shares.append",
+        reason,
+        waited: 45_000,
+      };
       return {
         kind: "refused",
         refusal: {
@@ -233,11 +239,24 @@ describe("a file on its way to its machine", () => {
       kept: null,
     });
     expect((await heard({ kind: "deadline" })).kind).toBe("passing");
-    expect(await heard({ kind: "refused", why: "no room" })).toEqual({
+    const starting = await heard({
       kind: "refused",
-      why: "devbox refused it: no room",
+      why: startingWords("shares.append"),
+    });
+    expect(starting).toMatchObject({
+      kind: "passing",
+      holdup: { words: "Waiting for devbox to start" },
+    });
+    expect(
+      await heard({
+        kind: "refused",
+        why: "it was cut off while it ran on devbox",
+      }),
+    ).toEqual({
+      kind: "refused",
+      why: "devbox refused it: it was cut off while it ran on devbox",
       gone: false,
-      sure: true,
+      sure: false,
     });
   });
 
