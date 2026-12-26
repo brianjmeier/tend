@@ -32,6 +32,8 @@ export type Rest =
 
 export type Rests = {
   readonly on: readonly Rest[];
+  /** Its own turn, or background work it runs. Waiting is not work, whoever it waits for. */
+  readonly atWork: boolean;
   readonly sleeps: boolean;
   readonly unkept: readonly Unkept[];
 };
@@ -39,6 +41,7 @@ export type Rests = {
 export type RestPorts = {
   readonly entry: (tendy: TendyId) => RosterEntry | null;
   readonly own: (tendy: TendyId) => WorkState | null;
+  readonly background: (tendy: TendyId) => boolean;
   readonly approving: (tendy: TendyId) => Approving | null;
   readonly started: (tendy: TendyId) => readonly TendyId[];
   readonly holder: PromiseHolder;
@@ -52,7 +55,7 @@ export type Parts = (tendy: TendyId) => Finishing | "none";
 
 export type RestsOf = (tendy: TendyId, parts: Parts) => Rests;
 
-const NOWHERE: Rests = { on: [], sleeps: false, unkept: [] };
+const NOWHERE: Rests = { on: [], atWork: false, sleeps: false, unkept: [] };
 
 const NOWHERE_PROMISED = { waits: [], unkept: [] };
 
@@ -102,7 +105,12 @@ export const restsOn =
           ]
         : []),
     ];
-    return { on, sleeps: sleepsInOwnGarden(entry), unkept };
+    return {
+      on,
+      atWork: own?.kind === "working" || ports.background(tendy),
+      sleeps: sleepsInOwnGarden(entry),
+      unkept,
+    };
   };
 
 const stateOf = (rest: Rest): WorkState => {
@@ -140,6 +148,12 @@ export const restOn = (rests: Rests): RestOn => {
     ? "lease"
     : first.kind;
 };
+
+/** Whether it waits for the person to answer a question of its own. */
+export const asksThePerson = (rests: Rests): boolean =>
+  rests.on.some(
+    (one) => one.kind === "own" && one.state.kind === "waitingOnYou",
+  );
 
 export const excusesResult = (rests: Rests): boolean => rests.on.length > 0;
 

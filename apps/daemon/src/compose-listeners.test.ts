@@ -7033,10 +7033,13 @@ export default defineToolkit({
     const composed = running(
       await compose({
         world,
-        resourcePool: () => () => {
-          looking.resolve();
-          return connection.promise;
-        },
+        resourcePool: (toolkit) =>
+          toolkit === "worker"
+            ? () => {
+                looking.resolve();
+                return connection.promise;
+              }
+            : undefined,
         mcpSecretCarrier: fetchOver(world.http),
         runtime,
         adapters: fakeAdapters(() => program),
