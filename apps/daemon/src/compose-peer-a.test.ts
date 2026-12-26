@@ -59,6 +59,7 @@ import {
   sayOf,
   scratch,
   socketOf,
+  startHeld,
   startOn,
   tendyToken,
   until,
@@ -682,6 +683,55 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       atHome.tendies.filter((one) => String(one.name) === "Homestead").length,
       atHome.asks,
     ]).toEqual([1, 1, 1, []]);
+  });
+
+  test("words said to a Tendy on devbox while the link was down wait, unrefused and under their own ids, through all of devbox's start, then arrive once each and in order", async () => {
+    const pair = await keptPair();
+    const root = await homeOf(pair.home);
+    const tendy = await startOn(pair.home, root, "devbox", "yolo");
+    await cutOff(pair);
+    const said = ["before devbox started", "and after it"];
+    for (const words of said)
+      await rpc(pair.home, "tendies.say", pair.home.app, {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+    const waiting = async () =>
+      (await firstData(pair.home)).data.waiting.map((one) => [
+        one.procedure,
+        one.id,
+        one.refused,
+      ]);
+    const kept = await waiting();
+    await startHeld(async ({ reached, letGo }) => {
+      const starting = pair.restartFar();
+      await reached;
+      pair.mend();
+      const sent = sentOf(pair, "tendies.say");
+      const heldBack = await leapedUntil(
+        pair.clock,
+        waiting,
+        () => sentOf(pair, "tendies.say") >= sent + 3,
+      );
+      letGo();
+      const far = await starting;
+      const emptied = await leapedUntil(
+        pair.clock,
+        waiting,
+        (left) => left.length === 0,
+      );
+      const rows = await until(
+        () => rowsOf(far, tendy),
+        (seen) => personWords(seen).length >= said.length,
+      );
+      await pair.stop();
+      expect([kept.length, heldBack, emptied]).toEqual([2, kept, []]);
+      expect(personWords(rows)).toEqual(said);
+    });
   });
 
   test("settings.list on devbox's socket shows the root's values as Home lists them and this machine's secrets, given here or not, with no secret's value; neither lists machines.linked, which each machine lists as its own", async () => {

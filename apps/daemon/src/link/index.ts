@@ -92,7 +92,10 @@ export type Answer =
   | { readonly kind: "failed"; readonly why: string };
 
 export type Reply =
-  Answer | { readonly kind: "snapshot"; readonly value: Json };
+  | Answer
+  | { readonly kind: "snapshot"; readonly value: Json }
+  /** Refused before any of it ran, so asked again under its id it is judged again. */
+  | { readonly kind: "notRun"; readonly why: string };
 
 export type ListedAt = { readonly instance: string; readonly revision: number };
 
@@ -204,7 +207,7 @@ const encoded = (message: ToFar | FromFar): Uint8Array =>
 
 const answerLine = (id: string, answer: Reply): Uint8Array =>
   encoded(
-    answer.kind === "failed"
+    answer.kind === "failed" || answer.kind === "notRun"
       ? { kind: "failed", id, why: answer.why }
       : { kind: "answer", id, value: answer.value },
   );
@@ -404,6 +407,10 @@ const repliesFor = (calls: Map<string, Kept>) => {
   const done: string[] = [];
   let latest: string | null = null;
   return (id: string, reply: Reply): Uint8Array => {
+    if (reply.kind === "notRun") {
+      calls.delete(id);
+      return answerLine(id, reply);
+    }
     if (reply.kind === "snapshot") {
       // A new snapshot supersedes the whole previous one. Keep the ID so a replay cannot run a different call.
       if (latest !== null) {
@@ -743,10 +750,11 @@ export const linkServing = (
     retryAt = null;
     awayReported = false;
     disarmAway();
-    become({ kind: "connected", since: stampOf(clock.now()) });
     for (const id of unsentCancels.splice(0))
       sendOn(on, encoded({ kind: "cancel", id }));
     for (const call of pending.values()) sendOn(on, call.line);
+    // Told last: a call one of its watchers makes is sent as it is made, and would go twice.
+    become({ kind: "connected", since: stampOf(clock.now()) });
   };
 
   const farCalls = answers();
@@ -1406,10 +1414,11 @@ const answering = (
     disarmGone();
     disarmDial();
     disarmAway();
-    told();
     for (const id of unsentCancels.splice(0))
       sendUp(encoded({ kind: "cancel", id }));
     for (const [id, call] of upward) announce(id, call);
+    // Told last: a call one of its watchers makes is sent as it is made, and would go twice.
+    told();
   };
 
   const homeLost = (near: Outgoing): void => {

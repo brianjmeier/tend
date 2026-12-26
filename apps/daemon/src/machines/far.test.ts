@@ -764,11 +764,11 @@ describe("a daemon still starting", () => {
     expect([early, ranEarly]).toEqual([
       [
         {
-          kind: "failed",
+          kind: "notRun",
           why: "tendies.list did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet",
         },
         {
-          kind: "failed",
+          kind: "notRun",
           why: "tendies.state did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet",
         },
       ],
@@ -988,7 +988,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
       inPersonsHand.kind,
       answered,
       k.delivered,
-    ]).toEqual(["failed", "failed", "failed", mailed("hello 1"), ["hello"]]);
+    ]).toEqual(["failed", "notRun", "failed", mailed("hello 1"), ["hello"]]);
   });
 
   test(`the last ${REMEMBERED} ids from a machine are remembered, and the one before them is dropped`, async () => {

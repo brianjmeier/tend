@@ -78,6 +78,8 @@ export type Keeping =
 export type Tried =
   | { readonly kind: "answered"; readonly read: Read<unknown> }
   | { readonly kind: "silent"; readonly refusal: Refusal }
+  /** Its machine is still starting, so none of it ran and it may be asked again as it is. */
+  | { readonly kind: "starting"; readonly refusal: Refusal }
   | { readonly kind: "notTaken"; readonly refusal: Refusal };
 
 export type UnderWay = {
@@ -291,6 +293,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
   const stillAsked = new Set<string>();
   const notTakenYet = new Set<string>();
   const notTakenSince = new Map<string, number>();
+  const startingSince = new Map<MachineId, number>();
 
   const keptWords = (call: Waiting): string =>
     KEPT_WORDS[call.procedure](aboutWords(call.about, named));
@@ -368,6 +371,17 @@ export const openWaits = (options: WaitsOptions): Waits => {
   const sinceOf = (call: Waiting): number =>
     notTakenSince.get(call.id) ?? clock.now();
 
+  const waitsForStart = (call: Waiting): boolean => {
+    const since = startingSince.get(call.machine) ?? clock.now();
+    startingSince.set(call.machine, since);
+    const waited = clock.now() - Math.max(since, Date.parse(call.at));
+    return waited < GIVEN_UP_AFTER_MS;
+  };
+
+  const keepsItsPlace = (call: Waiting, tried: Tried): boolean =>
+    tried.kind === "silent" ||
+    (tried.kind === "starting" && waitsForStart(call));
+
   const askedLater = async (call: Waiting): Promise<void> => {
     const later: Waiting = { ...call, id: ids.mint() };
     calls = [...calls.filter((one) => one.id !== call.id), later];
@@ -382,17 +396,14 @@ export const openWaits = (options: WaitsOptions): Waits => {
     );
   };
 
-  const settled = async (
-    call: Waiting,
-    tried: Exclude<Tried, { readonly kind: "silent" }>,
-  ): Promise<void> => {
+  const settled = async (call: Waiting, tried: Tried): Promise<void> => {
     if (
       tried.kind === "notTaken" &&
       clock.now() - sinceOf(call) < GIVEN_UP_AFTER_MS
     )
       return askedLater(call);
     const why =
-      tried.kind === "notTaken" ? tried.refusal : refusalOf(tried.read);
+      tried.kind === "answered" ? refusalOf(tried.read) : tried.refusal;
     if (why !== null && call.hand.kind === "person") return marked(call, why);
     if (why !== null) await told(call, why);
     await removed(call);
@@ -404,7 +415,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
     signal: AbortSignal,
   ): Promise<Waiting | null> => {
     if (!calls.some((one) => one.id === call.id)) return firstFor(call.machine);
-    if (tried === null || signal.aborted || tried.kind === "silent")
+    if (tried === null || signal.aborted || keepsItsPlace(call, tried))
       return null;
     await settled(call, tried);
     return firstFor(call.machine);
@@ -441,8 +452,8 @@ export const openWaits = (options: WaitsOptions): Waits => {
     stillAsked.delete(call.id);
     if (
       tried !== null &&
-      tried.kind !== "silent" &&
-      calls.some((one) => one.id === call.id)
+      calls.some((one) => one.id === call.id) &&
+      !keepsItsPlace(call, tried)
     )
       await settled(call, tried);
   };
@@ -485,6 +496,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
     watched.set(machine, reached);
     reached.watch((state) => {
       if (state.kind !== "connected") return;
+      startingSince.delete(machine);
       calls
         .filter((one) => one.machine === machine)
         .forEach((one) => notTakenSince.delete(one.id));
