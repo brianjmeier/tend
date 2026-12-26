@@ -625,20 +625,22 @@ export const useAnswerSheet = (): AnswerSheet => {
   const carried = useRef<Carried | null>(null);
   const putBack = useCallback((): void => {
     const was = carried.current;
-    if (was === null || drafts.get(was.key) !== was.draft) return;
+    if (was === null) return;
     carried.current = null;
-    drafts.set(was.key, { seen: was.draft.seen, chosen: [NOTHING_CHOSEN] });
+    const kept = drafts.get(was.key);
+    if (kept?.chosen === was.draft.chosen)
+      drafts.set(was.key, { ...kept, chosen: [NOTHING_CHOSEN] });
   }, [drafts]);
   const show = useCallback(
     (view: AskView, typed: string): void => {
       putBack();
       const words = typed.trim();
       const key = draftKey(view);
-      const draft =
-        words === "" || draftedIn(drafts.get(key))
-          ? null
-          : answeredWith(view, words);
-      if (draft !== null) {
+      const kept = drafts.get(key);
+      const answer =
+        words === "" || draftedIn(kept) ? null : answeredWith(view, words);
+      if (answer !== null) {
+        const draft = { ...answer, mode: kept?.mode };
         drafts.set(key, draft);
         carried.current = {
           ask: view.ask,
