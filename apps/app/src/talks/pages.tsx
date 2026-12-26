@@ -73,7 +73,7 @@ export function Pages({
     <div
       ref={track}
       data-pages=""
-      className="relative min-h-0 min-w-0 flex-1 touch-pan-y overflow-hidden"
+      className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
       {...handlers}
     >
       {drawn.map((one) => (

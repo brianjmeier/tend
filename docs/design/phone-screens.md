@@ -103,11 +103,10 @@ One point is not taken: removing Home's message bar from the list. Tendy stands 
 
 With the keyboard up, the faces become a slim row of names and the board's line steps aside. Before, about four lines of the conversation were left.
 
-**Built so far.** The list, the pages, the faces, the swipe, the board's line, every question on its sheet, on a phone and an iPad, and the board as a column. Three things differ from the prototype for now:
+**Built.** All of it, on a phone, with every question on its sheet on an iPad too. Two things differ from the prototype:
 
-- The list keeps the press for the sheet of gardens beside the wordmark. Settings, the archive and the Backyard are in it until Find replaces it.
 - The message field keeps its own presses: a file, the microphone and the program. Tendy stands at the end of the list's message bar, not of a page's.
-- The list does not fly into the faces yet, and new words get no line of their own in the talk.
+- An iPhone can keep a pinned Tendy at the edge of the screen. It is off until the person turns it on, and is the only thing that floats over a screen.
 
 **Not settled:**
 
@@ -131,7 +130,7 @@ Slice 4 touches none of the others and can go at any time.
 
 ## Not known yet
 
-- **Swiping back on an iPhone.** Nothing in the native shell turns it on. The page can follow the finger itself, as the prototype does, or the shell can switch on the system's. To be tried on a simulator in slice 6. Android's own gesture already walks the page's history.
+- **Swiping on a real iPhone.** The page follows the finger itself, on both systems, and the browser leaves it a sideways drag because whatever scrolls inside a page is marked as up and down only. Tried with a browser's own touches, in Chromium. Android's own gesture walks the page's history as well.
 - **A page with scripts of its own that is wider than a phone** still scrolls sideways on its card. Shrunk, its presses would be too small, and a finger on it belongs to the page, not to pinching.
 
 ## Looked at elsewhere

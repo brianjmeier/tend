@@ -15,7 +15,7 @@ import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps";
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar";
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark";
 import { cx } from "../../../kit/icons";
-import { useTouched } from "../../../screen/on-screen";
+import { useOnPhone, useTouched } from "../../../screen/on-screen";
 import { focusablesIn, trapTabKey } from "../../../kit/use-overlay-focus";
 import { useTimers } from "../../../kit/timers";
 import { printedFor, TEND_ACTION } from "../../../shell/keys";
@@ -27,6 +27,9 @@ import { drawn, Nothing } from "../drawing";
 import { PressButton, PressShapeContext } from "../../../kit/press-button";
 import { useShellRoom } from "../shell/shell";
 import { PeekingSteps } from "../steps/steps";
+import { draggedTo, useEdgeBack } from "../../../screen/edge-back";
+import { useFindSeat } from "../../../screen/find-seat";
+import { useScroll } from "../../../transcript/scroll";
 import { GlyphPress } from "../../../kit/glyph-press";
 
 const HIDE = "Hide";
@@ -36,6 +39,9 @@ const SHEET =
 
 const UNDER_THE_BARS =
   "relative isolate before:pointer-events-none before:absolute before:-top-[var(--safe-area-inset-top)] before:right-0 before:-bottom-[var(--safe-area-inset-bottom)] before:-left-[var(--safe-area-inset-left)] before:-z-[1] before:bg-inherit";
+
+const FINDS =
+  "phone:w-full! phone:shadow-none motion-safe:[--sheet-from:100%] motion-reduce:transition-none!";
 
 const FLOATS =
   "peeks absolute inset-y-0 left-0 z-[6] rounded-r-pane bg-chrome shadow-pop";
@@ -196,6 +202,8 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame();
   const { unfold, narrow, holdTalkHead } = useShellRoom();
   const mobile = useTouched();
+  const onPhone = useOnPhone();
+  const find = useFindSeat();
   const laid = laidOut(shown, screen, narrow);
   const folded = useRef<HTMLDivElement | null>(null);
   const peeking = usePeek();
@@ -211,7 +219,14 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     view.addEventListener("pointermove", moved, true);
     return () => view.removeEventListener("pointermove", moved, true);
   }, [floating]);
-  const sheet = laid === "sheet" && narrow;
+  const sheet = laid === "sheet" && (narrow || onPhone);
+  const finding = onPhone && sheet;
+  const scroll = useScroll();
+  const { dragged, handlers } = useEdgeBack({
+    screen: nav,
+    width: () => (nav.current === null ? 0 : scroll.size(nav.current).width),
+    onBack: () => restSide("press"),
+  });
   useEffect(() => {
     const element = nav.current;
     if (!sheet || element === null) return;
@@ -234,7 +249,13 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     view.addEventListener("keydown", keys);
     return () => {
       view.removeEventListener("keydown", keys);
-      folded.current?.querySelector("button")?.focus();
+      const now = view.activeElement;
+      if (now === null || now === view.body || element.contains(now))
+        folded.current
+          ?.querySelector<HTMLElement>(
+            onPhone ? "[data-find] button" : "button",
+          )
+          ?.focus();
     };
   }, [sheet]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -277,7 +298,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           FOLDED_AT[shown],
         )}
       >
-        {unfolds}
+        {onPhone ? null : unfolds}
         <div
           ref={holdTalkHead}
           data-talk-head=""
@@ -290,7 +311,9 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         <span data-next="" className="contents">
           <TendPress />
         </span>
-        {held(jump)}
+        <span data-find="" className="contents">
+          {held(jump)}
+        </span>
       </div>
     ) : (
       <div
@@ -329,7 +352,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           <div
             data-side-dim=""
             aria-hidden="true"
-            className="dims-in fixed inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block"
+            className="dims-in fixed inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block phone:hidden!"
             onClick={() => restSide("press")}
           />
         ) : null}
@@ -348,14 +371,19 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
         <nav
           ref={nav}
           aria-label={props.name}
+          data-finding={finding ? "" : undefined}
+          data-goes-back={finding ? "" : undefined}
           data-peek={peek}
           className={cx(
             "flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in text-ink",
             NAV_AT[laid],
             mobile ? "gap-4! bg-surface! tablet:w-[272px]" : "gap-3!",
             mobile && laid === "by width" && UNDER_THE_BARS,
-            mobile && sheet && "phone:rounded-r-[24px]",
+            finding && FINDS,
+            dragged.kind !== "still" && "border-l border-line",
           )}
+          style={draggedTo(dragged)}
+          {...(finding ? handlers : {})}
           onKeyDown={onKeyDown}
           onPointerEnter={peeking.stay}
           onPointerLeave={peeking.leave}
@@ -370,11 +398,14 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
               restSide("press");
           }}
         >
+          {onPhone ? (
+            <div ref={sheet ? find.hold : undefined} className="contents" />
+          ) : null}
           <div
             data-side-head=""
             data-tauri-drag-region={DRAGS}
             className={cx(
-              "flex min-w-0 flex-none items-center justify-between pr-2",
+              "flex min-w-0 flex-none items-center justify-between pr-2 phone:hidden",
               peek === "in" ? "gap-0" : "gap-2",
               HEAD_DOWN[screen],
               ROOM_START_IN_SIDE,
@@ -430,34 +461,41 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
               ) : null}
             </div>
           </div>
-          {home.length === 0 && jump.length === 0 ? null : (
-            <div className="flex min-w-0 flex-none items-center gap-1 pr-2">
-              {home.length === 0 ? null : (
-                <div data-side-home="" className="flex min-w-0 flex-1 flex-col">
-                  {held(home)}
+          {find.typed ? null : (
+            <>
+              {home.length === 0 && jump.length === 0 ? null : (
+                <div className="flex min-w-0 flex-none items-center gap-1 pr-2">
+                  {home.length === 0 ? null : (
+                    <div
+                      data-side-home=""
+                      className="flex min-w-0 flex-1 flex-col"
+                    >
+                      {held(home)}
+                    </div>
+                  )}
+                  {onPhone || jump.length === 0 ? null : (
+                    <div data-side-jump="" className="ml-auto flex flex-none">
+                      {held(jump)}
+                    </div>
+                  )}
                 </div>
               )}
-              {jump.length === 0 ? null : (
-                <div data-side-jump="" className="ml-auto flex flex-none">
-                  {held(jump)}
-                </div>
-              )}
-            </div>
+              <div className="-my-0.5 -ml-0.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-0.5 pr-2 pl-0.5">
+                {held(props.children.filter(inTheColumn)) ?? <Nothing />}
+              </div>
+              <div
+                data-side-foot=""
+                className={cx(
+                  "mr-2 flex min-w-0 flex-col gap-1 border-t pt-2",
+                  "border-line",
+                )}
+              >
+                <PressShapeContext.Provider value={mobile ? "words" : "glyph"}>
+                  {held(props.children.filter(isBar))}
+                </PressShapeContext.Provider>
+              </div>
+            </>
           )}
-          <div className="-my-0.5 -ml-0.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto py-0.5 pr-2 pl-0.5">
-            {held(props.children.filter(inTheColumn)) ?? <Nothing />}
-          </div>
-          <div
-            data-side-foot=""
-            className={cx(
-              "mr-2 flex min-w-0 flex-col gap-1 border-t pt-2",
-              "border-line",
-            )}
-          >
-            <PressShapeContext.Provider value={mobile ? "words" : "glyph"}>
-              {held(props.children.filter(isBar))}
-            </PressShapeContext.Provider>
-          </div>
         </nav>
       </div>
     </HomeDropIn>

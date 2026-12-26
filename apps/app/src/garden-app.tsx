@@ -259,6 +259,7 @@ import { NextDialog, type Here } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
 import { dataOf, useDaemon } from "./use-daemon";
 import { NOW_EVERY_MS, useNow } from "./use-now";
+import { FindSeatContext, type FindSeat } from "./screen/find-seat";
 import { usePaletteHistory } from "./palette/use-palette-history";
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open";
 import {
@@ -325,7 +326,7 @@ import {
 import { terminalPort } from "./terminal/port";
 import type { Leaves } from "./transcript/tail-loader";
 import { instantWords, type ViewerClock } from "./transcript/turn-time";
-import type { Scroll } from "./transcript/scroll";
+import { useScroll, type Scroll } from "./transcript/scroll";
 import type { Visibility } from "./transcript/visibility";
 import {
   DESKTOP,
@@ -335,6 +336,7 @@ import {
 } from "./screen/screen";
 import { ScreenContext, useOnPhone, useTouched } from "./screen/on-screen";
 import { TALK_PAGE, TALKS } from "./shipped/talks";
+import { Flights } from "./talks/flight";
 import { TalksContext, type TalksHeld, type Unsent } from "./talks/held";
 import { LOOKED_KEY, useTalks } from "./talks/use-talks";
 import { BuildsGate, UpdateSlot } from "./updates/update-settings";
@@ -850,6 +852,7 @@ const TalksSurface = memo(function TalksSurface({
   listing,
   seats,
   label,
+  still,
 }: {
   readonly here: TendyId;
   readonly text: string;
@@ -858,8 +861,10 @@ const TalksSurface = memo(function TalksSurface({
   readonly insideFrame: FrameHeld;
   readonly listing: Listing;
   readonly seats: Seats;
+  readonly still: () => boolean;
 }) {
   const { data, now } = useLive();
+  const scroll = useScroll();
   const ports = shippedPortsOf(
     drawing,
     { data, now, here, inView: GARDEN_IN_VIEW },
@@ -875,7 +880,9 @@ const TalksSurface = memo(function TalksSurface({
       data-layout="one"
       className="flex min-h-0 flex-1 flex-col bg-paper text-ink [&_div:has([data-talks],[data-talk-page])]:h-full"
     >
-      <Surface text={text} ports={{ ...ports, seats }} />
+      <Flights at={text} scroll={scroll} still={still}>
+        <Surface text={text} ports={{ ...ports, seats }} />
+      </Flights>
     </div>
   );
 });
@@ -963,6 +970,8 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
     outcome.answer.done["setAside"] === true
   );
 };
+
+const NOTHING_TYPED = { query: "" } as const;
 
 type Walking = { readonly steps: StepsPlace; readonly behind: BehindTheStart };
 
@@ -1111,9 +1120,30 @@ function Shell(props: ShellProps) {
     });
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   const sendingName = useRef(false);
-  const [jumping, setJumping] = useState<{ readonly query: string } | null>(
+  const [jumpAsked, setJumping] = useState<{ readonly query: string } | null>(
     null,
   );
+  const onPhone = useOnPhone();
+  // A phone jumps from its Find screen, so it is open as long as that is.
+  const jumping = !onPhone
+    ? jumpAsked
+    : frameState.side === "turned"
+      ? (jumpAsked ?? NOTHING_TYPED)
+      : null;
+  const [findSlot, holdFindSlot] = useState<HTMLElement | null>(null);
+  const typedInFind = onPhone && jumping !== null && jumping.query !== "";
+  const findSeat = useMemo<FindSeat>(
+    () => ({ hold: holdFindSlot, typed: typedInFind }),
+    [typedInFind],
+  );
+  const { restSide } = frameState;
+  const jumped = (): void => {
+    setJumping(null);
+    if (onPhone) restSide("press");
+  };
+  useEffect(() => {
+    if (onPhone && frameState.side !== "turned") setJumping(null);
+  }, [onPhone, frameState.side]);
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING);
   const [settingsAt, setSettingsAt] = useState<{
     readonly first: OpensAt;
@@ -1129,7 +1159,6 @@ function Shell(props: ShellProps) {
   );
   const phoneApp = reach.settings.kind === "own";
   const questions = useAnswerSheet();
-  const onPhone = useOnPhone();
   const touched = useTouched();
   const findable = useSettingsWhileOpen(
     client,
@@ -1763,7 +1792,9 @@ function Shell(props: ShellProps) {
 
   const toggle = useRef(() => {});
   toggle.current = () =>
-    setJumping((was) => (was === null ? { query: "" } : null));
+    onPhone
+      ? frameState.turnSide("press")
+      : setJumping((was) => (was === null ? NOTHING_TYPED : null));
 
   const live = (tab: Subject): boolean =>
     (tab.kind !== "tendy" && tab.kind !== "terminal") ||
@@ -2046,7 +2077,7 @@ function Shell(props: ShellProps) {
     | { readonly order: ShellCommand };
   const afterDraft = useRef<Jump | null>(null);
   const chooseJump = (choice: Jump): void => {
-    setJumping(null);
+    jumped();
     if ("row" in choice) remembered.record(choice.row.id, jumping?.query ?? "");
     if (
       draftingGarden &&
@@ -2707,10 +2738,45 @@ function Shell(props: ShellProps) {
     ),
     [toast, leaves, setNotice],
   );
-  const talksHeld = useMemo<TalksHeld>(
-    () => ({ ...talksOver, unsent, board: boardBehind, notice: noticeSeat }),
-    [talksOver, unsent, boardBehind, noticeSeat],
-  );
+  const talksHeld = useMemo<TalksHeld>(() => {
+    const held = {
+      ...talksOver,
+      unsent,
+      board: boardBehind,
+      notice: noticeSeat,
+      list: () => null,
+      under: true,
+    };
+    return {
+      ...held,
+      under: false,
+      list: () => (
+        <TalksContext.Provider value={held}>
+          <TalksSurface
+            label={HOME_NAME}
+            here={home.id}
+            text={TALKS}
+            drawing={drawing}
+            insideFrame={insideFrame}
+            listing={frameListing}
+            seats={talkingSeats}
+            still={leaves.still}
+          />
+        </TalksContext.Provider>
+      ),
+    };
+  }, [
+    talksOver,
+    unsent,
+    boardBehind,
+    noticeSeat,
+    home.id,
+    drawing,
+    insideFrame,
+    frameListing,
+    talkingSeats,
+    leaves,
+  ]);
   const gardensSeat = useCallback(
     (): ReactNode => (
       <ArrivingTendy.Provider value={draftingGarden ? null : arriving}>
@@ -2728,6 +2794,7 @@ function Shell(props: ShellProps) {
                 insideFrame={insideFrame}
                 listing={frameListing}
                 seats={talkingSeats}
+                still={leaves.still}
               />
             </TalksContext.Provider>
           )}
@@ -2968,30 +3035,33 @@ function Shell(props: ShellProps) {
                 />
               ) : null}
             </AboveTheFrame>
-            <GardenDraft.Provider value={gardenDraftValue}>
-              <div
-                data-frame-host=""
-                className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
-              >
-                <Surface
-                  text={frame}
-                  ports={portsOf(
-                    drawing,
-                    "tend",
-                    { data, now, here: onScreen, inView },
-                    NOTHING_TOLD,
-                    frameSeats,
-                    IN_THE_WINDOW,
-                    NOTHING_COVERED,
-                    sharedFrame,
-                    frameListing,
-                    NO_SETTINGS,
-                  )}
-                />
-              </div>
-            </GardenDraft.Provider>
-            {jumping === null ? null : (
+            <FindSeatContext.Provider value={findSeat}>
+              <GardenDraft.Provider value={gardenDraftValue}>
+                <div
+                  data-frame-host=""
+                  className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
+                >
+                  <Surface
+                    text={frame}
+                    ports={portsOf(
+                      drawing,
+                      "tend",
+                      { data, now, here: onScreen, inView },
+                      NOTHING_TOLD,
+                      frameSeats,
+                      IN_THE_WINDOW,
+                      NOTHING_COVERED,
+                      sharedFrame,
+                      frameListing,
+                      NO_SETTINGS,
+                    )}
+                  />
+                </div>
+              </GardenDraft.Provider>
+            </FindSeatContext.Provider>
+            {jumping === null || (onPhone && findSlot === null) ? null : (
               <JumpPalette
+                find={onPhone ? findSlot : null}
                 platform={platform}
                 layout={layout}
                 offered={offered}
@@ -3020,7 +3090,7 @@ function Shell(props: ShellProps) {
                 draftingGarden={draftingGarden}
                 onRun={(row, opens) => chooseJump({ row, opens })}
                 onCommand={(order) => chooseJump({ order })}
-                onClose={() => setJumping(null)}
+                onClose={jumped}
               />
             )}
             {nexting.kind === "closed" ? null : (

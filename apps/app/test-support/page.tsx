@@ -13,7 +13,6 @@ import {
   type Script,
 } from "../../../packages/client/src/fake";
 import type { Data } from "../../../packages/view/src/index";
-import { PALETTE_TITLE } from "../../../packages/view/src/palette";
 import { FIXTURE_NOW, fixtureBodies } from "../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../packages/world/src/fake";
 import { NO_ALERTS, type Alerts } from "../src/asks/alerts";
@@ -187,6 +186,8 @@ export const pageAt = (
 
 const page = () => within(document.body);
 
+const JUMPS_OR_FINDS = /^(Jump to|Find) a garden, a Tendy or a setting$/;
+
 export const frameShown = (): Promise<HTMLElement> =>
   waitFor(() => document.querySelector<HTMLElement>("[data-shell]")!);
 
@@ -212,22 +213,20 @@ export const jumpedTo = async (query: string): Promise<void> => {
   await act(
     async () =>
       void fireEvent.click(
-        within(
-          within(shell).getByRole("navigation", { name: "Gardens" }),
-        ).getByRole("button", { name: /^Jump/ }),
+        within(shell).getAllByRole("button", { name: /^(Jump|Find)/ })[0]!,
       ),
   );
   await act(
     async () =>
       void fireEvent.change(
-        page().getByRole("combobox", { name: PALETTE_TITLE }),
+        page().getByRole("combobox", { name: JUMPS_OR_FINDS }),
         { target: { value: query } },
       ),
   );
   await act(
     async () =>
       void fireEvent.keyDown(
-        page().getByRole("combobox", { name: PALETTE_TITLE }),
+        page().getByRole("combobox", { name: JUMPS_OR_FINDS }),
         { key: "Enter" },
       ),
   );

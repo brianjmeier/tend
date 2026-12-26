@@ -176,17 +176,19 @@ function HomeBar({
   readonly live: Live;
   readonly home: Tendy;
 }) {
-  const { open } = useTalksHeld();
+  const { open, under } = useTalksHeld();
   const { beside } = useSeats();
   const { drawn: drawnBeside } = beside;
   useLayoutEffect(
     () =>
-      drawnBeside(
-        home.id,
-        { open: () => open(home.id, true), fold: null },
-        null,
-      ),
-    [drawnBeside, home.id, open],
+      under
+        ? undefined
+        : drawnBeside(
+            home.id,
+            { open: () => open(home.id, true), fold: null },
+            null,
+          ),
+    [drawnBeside, home.id, open, under],
   );
   const who = whoIn(live.data, home.id);
   const words = `Message ${shownNameOf(live.data, home)}`;
@@ -206,7 +208,7 @@ function HomeBar({
           <span className="wrap-anywhere">{words}</span>
         </span>
         <span className="flex size-14 flex-none items-center justify-center">
-          <StandsHere palette={who.palette} here hidden={false}>
+          <StandsHere palette={who.palette} here={!under} hidden={false}>
             <TalkFace live={live} tendy={home.id} size="garden" />
           </StandsHere>
         </span>
