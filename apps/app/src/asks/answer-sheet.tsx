@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -57,6 +56,7 @@ import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
 import { Skipping, SkipPress } from "./skip";
 import { useShowWords } from "./shown-page";
+import { useOnTablet } from "../screen/on-screen";
 
 // It opens on the question itself, never on what answers it.
 export const ANSWER_FOCUS = "[data-answering]";
@@ -582,21 +582,6 @@ function Sheet({
   );
 }
 
-const watchTablet = (changed: () => void): (() => void) => {
-  const seen = new MutationObserver(changed);
-  seen.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-tablet"],
-  });
-  return () => seen.disconnect();
-};
-
-const wideNow = (): boolean =>
-  document.documentElement.hasAttribute("data-tablet");
-
-export const useWide = (): boolean =>
-  useSyncExternalStore(watchTablet, wideNow);
-
 export type AnswerSheet = {
   readonly opened: CallId | null;
   readonly show: (view: AskView) => void;
@@ -631,7 +616,6 @@ export function AnswerSheetHost({
   sheet,
   data,
   now,
-  wide,
   nextWaits,
   act,
   children,
@@ -639,11 +623,11 @@ export function AnswerSheetHost({
   readonly sheet: AnswerSheet;
   readonly data: Data;
   readonly now: number;
-  readonly wide: boolean;
   readonly nextWaits: boolean;
   readonly act: Live["act"];
   readonly children: ReactNode;
 }) {
+  const wide = useOnTablet();
   const [locked, setLocked] = useState(false);
   const [drafts] = useState(draftsOf);
   const { opened, close } = sheet;

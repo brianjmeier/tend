@@ -14,7 +14,7 @@ import { Outlet } from "../../../../../../packages/kit/src/parts/outlet/outlet";
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar";
 import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell";
 import { cx } from "../../../kit/icons";
-import { usePhoneApp } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { useScroll } from "../../../transcript/scroll";
 import { DRAGS, ROOM_DOWN, ROOM_START } from "../../../window-room";
 import { useFrame, type FrameScreen, type Side } from "../../frame-state";
@@ -113,7 +113,7 @@ function Framed({
     }),
     [unfold, narrow, talkHead, barHolds],
   );
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const scroll = useScroll();
   const room = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {

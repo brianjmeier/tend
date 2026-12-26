@@ -132,12 +132,15 @@ const deskScroll = (): FakeScroll => {
   return scroll;
 };
 
+const A_PHONE = heldScreens("phone", "one");
+
 export const pageAs = (
   data: Data,
   script: Script,
   reach: GardenReach,
   updates: UpdatesPort | null,
   alerts: Alerts = NO_ALERTS,
+  screens: Screens = reach.settings.kind === "own" ? A_PHONE : DESK_SCREENS,
 ) =>
   mounted({
     alerts,
@@ -146,7 +149,7 @@ export const pageAs = (
     reach,
     updates,
     opening: HOME_OPENING,
-    screens: DESK_SCREENS,
+    screens,
     scroll: deskScroll(),
     seen: fakeVisibility(),
   });

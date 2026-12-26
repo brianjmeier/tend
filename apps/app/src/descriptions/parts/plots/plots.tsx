@@ -6,7 +6,8 @@ import {
 } from "../../../../../../packages/kit/src/parts/plots/plots";
 import { isListed, NEW_TENDY } from "../../../../../../packages/view/src/index";
 import { cx, type IconName } from "../../../kit/icons";
-import { useOffered, usePhoneApp } from "../../../kit/offered";
+import { useOffered } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { Press } from "../../../kit/primitives";
 import { Segmented } from "../../../kit/segmented";
 import { useLive, type Live } from "../../live";
@@ -48,7 +49,7 @@ function Planted({
   const roster = (
     <Roster name={name} starts={starts} live={live} grown={grown} />
   );
-  if (!usePhoneApp()) return roster;
+  if (!useTouched()) return roster;
   return <QuestionsFirst live={live} grown={grown} roster={roster} />;
 }
 

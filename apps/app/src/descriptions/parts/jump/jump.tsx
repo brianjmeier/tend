@@ -1,12 +1,12 @@
 import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump";
-import { usePhoneApp } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { printedFor } from "../../../shell/keys";
 import { useLive } from "../../live";
 import { drawn } from "../drawing";
 import { GlyphPress } from "../../../kit/glyph-press";
 
 export const DrawnJump = drawn(Jump, ({ props }) => {
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const live = useLive();
   return (
     <GlyphPress

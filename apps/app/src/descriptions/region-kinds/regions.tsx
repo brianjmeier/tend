@@ -41,7 +41,8 @@ import { LastHeard } from "../../kit/heard";
 import { cx, Icon } from "../../kit/icons";
 import { FOCUS_RING, pressClass, StateDot } from "../../kit/primitives";
 import { useSeats } from "../seats";
-import { useOffered, usePhoneApp } from "../../kit/offered";
+import { useOffered } from "../../kit/offered";
+import { useTouched } from "../../screen/on-screen";
 import { boardIn, standingIn, useLive } from "../live";
 import { Tip } from "../../kit/tip";
 import { CommentablePage } from "../../comments/page";
@@ -1325,7 +1326,7 @@ function PhoneBoardStatus() {
 
 function NothingDrawn() {
   const offered = useOffered();
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const board = boardIn(useLive(), offered);
   if (
     offered.arrangeBoards &&

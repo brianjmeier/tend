@@ -3,24 +3,31 @@ import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 
+import { ScreenContext } from "../screen/on-screen";
+import { DESKTOP, type Screen } from "../screen/screen";
 import { NextDialog } from "./next-dialog";
 
 afterEach(cleanup);
 
-test("on a touch screen Tend's dialog shows its presses without their keys", () => {
-  const view = render(
-    <NextDialog
-      waiting={null}
-      here={{ kind: "nothing" }}
-      onGo={() => {}}
-      onStay={() => {}}
-    />,
-  );
-  const keys = [...view.getByRole("dialog").querySelectorAll("kbd")].map(
-    (kbd) => kbd.parentElement!.className.split(" "),
-  );
-  expect(keys.length).toBe(1);
-  expect(keys.every((held) => held.includes("touch:hidden"))).toBe(true);
+test("Tend's dialog shows its presses with their keys in a window, and without them on a phone", () => {
+  const keysOn = (screen: Screen): number => {
+    const view = render(
+      <ScreenContext.Provider value={screen}>
+        <NextDialog
+          waiting={null}
+          here={{ kind: "nothing" }}
+          onGo={() => {}}
+          onStay={() => {}}
+        />
+      </ScreenContext.Provider>,
+    );
+    const keys = view.getByRole("dialog").querySelectorAll("kbd").length;
+    cleanup();
+    return keys;
+  };
+  expect([keysOn(DESKTOP), keysOn({ kind: "phone", layout: "one" })]).toEqual([
+    1, 0,
+  ]);
 });
 
 test("when the Tendy here is the one that waits, the dialog names it instead of saying nothing here needs you", () => {
