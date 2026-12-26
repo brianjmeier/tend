@@ -124,6 +124,8 @@ export type Answering = ReturnType<typeof answerPlanOf> & {
   readonly pressed: string | null;
   readonly held: boolean;
   readonly sent: readonly CallReply[] | null;
+  /** An answer is on its way or has arrived, and nothing has set it aside since. */
+  readonly given: boolean;
   readonly editing: number;
   readonly edit: (at: number, advance?: boolean) => void;
   readonly confirmAnswer: (at: number) => void;
@@ -241,6 +243,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const latch = useRef<string | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly CallReply[] | null>(null);
+  const [given, setGiven] = useState(false);
   const { chosen, setChosen, mode, setMode } = useDraft(ask);
   const revision = revisionOf(ask);
   const [version, setVersion] = useState(revision);
@@ -248,6 +251,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     latch.current = null;
     setPressed(null);
     setSent(null);
+    setGiven(false);
   };
   if (version !== revision) {
     setVersion(revision);
@@ -291,7 +295,10 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     if (latch.current !== null || held) return;
     latch.current = key;
     setPressed(key);
-    const sending = (sent: Act) => Promise.resolve(act(sent)).then(done, free);
+    const sending = (sent: Act) => {
+      setGiven(sent.kind === "answer");
+      return Promise.resolve(act(sent)).then(done, free);
+    };
     if (doing.kind !== "answer" || !saving.saves(doing.replies))
       return void sending(doing);
     saving
@@ -407,6 +414,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     edit,
     confirmAnswer,
     sent,
+    given,
     choose,
     pick,
     pickForAll,
