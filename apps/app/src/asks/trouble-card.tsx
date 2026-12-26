@@ -14,6 +14,7 @@ import { useOffered } from "../kit/offered";
 import { FOCUS_RING, pressClass } from "../kit/primitives";
 import { entersAt } from "./keys";
 import { SkipPress } from "./skip";
+import { WAITS } from "../kit/waits";
 
 const toFirstPress = entersAt((line) =>
   line.querySelector<HTMLElement>("button:not(:disabled)"),
@@ -44,13 +45,15 @@ function TroubleLine({
       )}
       onKeyDown={toFirstPress}
     >
-      <span className="flex w-[30px] flex-none justify-center text-amber">
+      <span
+        className={cx("flex w-[30px] flex-none justify-center", WAITS.glyph)}
+      >
         <Icon name="wrench" size={14} />
       </span>
       <b className="ml-1 max-w-1/3 flex-none font-medium text-ink [overflow-wrap:anywhere] touch:max-w-none touch:min-w-0 touch:flex-1">
         {trouble.who}
       </b>
-      <span className="min-w-0 flex-1 basis-[14rem] [overflow-wrap:anywhere] text-amber touch:basis-full">
+      <span className="min-w-0 flex-1 basis-[14rem] [overflow-wrap:anywhere] text-ink touch:basis-full">
         {trouble.words}
       </span>
       <span className="ml-auto flex flex-none gap-2 empty:hidden touch:ml-0 touch:basis-full touch:flex-wrap">
@@ -132,7 +135,7 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
       <span
         className={cx(
           "flex h-[24px] w-[30px] flex-none items-center justify-center",
-          refused === null ? "text-faint" : "text-amber",
+          refused === null ? "text-faint" : "text-red",
         )}
       >
         <Icon name={refused === null ? "clock" : "x"} size={14} />
@@ -144,7 +147,7 @@ export function WaitingCallLine({ line }: { readonly line: WaitingLine }) {
             Waits for the link to {line.machine}
           </span>
         ) : (
-          <span role="alert" className="min-w-0 text-meta text-amber">
+          <span role="alert" className="min-w-0 text-meta text-red">
             Refused on {line.machine}: {refused}
           </span>
         )}

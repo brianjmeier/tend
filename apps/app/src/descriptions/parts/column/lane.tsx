@@ -54,8 +54,7 @@ export function Lane({
       <h4
         id={id}
         className={cx(
-          "m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold",
-          waits ? "text-waits-text" : "text-ink",
+          "m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold text-ink",
         )}
       >
         {waits ? (

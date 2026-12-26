@@ -63,8 +63,8 @@ test("a Hold waits on the person, so it carries the waits mark once, and a Piece
   expect(
     marks.map((mark) => [
       mark.textContent,
-      mark.className.includes("text-waits-text"),
-      mark.querySelector("[data-alert-mark]") !== null,
+      mark.className.includes("text-ink"),
+      mark.querySelector("[data-alert-mark]")?.className.includes("bg-waits"),
     ]),
   ).toEqual([["Waits for your permission", true, true]]);
 });

@@ -716,7 +716,7 @@ export function McpProxyRows({
               row.signedIn ? (
                 <Status tone="fine" words="signed in" />
               ) : (
-                <Status tone="needs" words="signed out" />
+                <Status tone="waits" words="signed out" />
               )
             }
             ends={

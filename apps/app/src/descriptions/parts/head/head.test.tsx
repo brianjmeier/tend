@@ -503,19 +503,23 @@ test("Details in More opens what the head's Details holds in a sheet named Detai
   expect(view.queryByRole("dialog", { name: "Details" })).toBeNull();
 });
 
-test("what waits on the person behind Details is counted on More while it is closed, and on the Details item", async () => {
+test("what waits on the person behind Details is counted on More while it is closed, and on the Details item, with a listener that failed said apart in both", async () => {
   const { view } = drawnLive(GARDEN_HEAD, waitsBehindDetailsFixture());
   const more = moreIn(view.container);
-  const count = more.querySelector("[data-waits]")?.textContent ?? null;
+  const said = (at: Element) =>
+    ["[data-waits]", "[data-failed]"].map(
+      (one) => at.querySelector(one)?.textContent ?? null,
+    );
+  const closed = said(more);
   await opened(more);
   const item = within(document.body).getByRole("menuitem", {
     name: /^Details/,
   });
-  expect([
-    count,
-    more.getAttribute("aria-label"),
-    item.querySelector("[data-waits]")?.textContent ?? null,
-  ]).toEqual(["2", "More for Home, 2 waiting on you", "2"]);
+  expect([closed, more.getAttribute("aria-label"), said(item)]).toEqual([
+    ["1", "1 listener failed"],
+    "More for Home, 1 waiting on you, 1 listener failed",
+    ["1", "1 listener failed"],
+  ]);
 });
 
 test("a Details whose databases list is not on this board is left out of More, so it never opens an empty sheet, and Answered still opens as a sheet with its heading", async () => {

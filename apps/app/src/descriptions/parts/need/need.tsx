@@ -18,13 +18,17 @@ import { PressButton } from "../../../kit/press-button";
 import { OpensWith } from "../../frame-state";
 import { Linked } from "../../../transcript/markdown";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
+import { WAITS } from "../../../kit/waits";
 
 export function AlertMark({ size }: { readonly size: number }) {
   return (
     <span
       aria-hidden="true"
       data-alert-mark=""
-      className="inline-flex flex-none items-center justify-center rounded-full bg-waits text-paper"
+      className={cx(
+        "inline-flex flex-none items-center justify-center rounded-full",
+        WAITS.count,
+      )}
       style={{ width: size, height: size }}
     >
       <svg
@@ -46,7 +50,7 @@ export function WaitsMark({ words }: { readonly words: string }) {
   return (
     <p
       data-waits-mark=""
-      className="m-0 flex items-center gap-2 text-meta font-semibold text-waits-text"
+      className="m-0 flex items-center gap-2 text-meta font-semibold text-ink"
     >
       <AlertMark size={15} />
       {words}
@@ -94,7 +98,8 @@ export function NeedLine({
         "relative z-[1] flex min-w-0 items-center gap-2 border-0 text-ui touch:mx-0 touch:w-full touch:min-h-11 touch:px-3 touch:py-2",
         onYou
           ? cx(
-              "w-full cursor-pointer rounded-row bg-waits-wash px-2.5 py-1.5 text-left font-medium text-waits-text hover:brightness-[0.97]",
+              "w-full cursor-pointer rounded-row px-2.5 py-1.5 text-left font-medium hover:bg-hover",
+              WAITS.line,
               FOCUS_RING,
             )
           : cx(ROW_PRESS, "bg-transparent text-muted"),
@@ -128,7 +133,7 @@ export function NeedBox({
       tabIndex={0}
       className={cx(
         "relative z-[1] flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-press px-2.5 py-2 text-ui text-ink",
-        onYou ? "bg-waits-wash" : "bg-paper-deep",
+        onYou ? WAITS.line : "bg-paper-deep",
         FOCUS_RING,
       )}
     >

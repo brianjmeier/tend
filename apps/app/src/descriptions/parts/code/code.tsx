@@ -29,9 +29,9 @@ const diffMarkOf = (kind: CodeKind, line: string): DiffMark => {
 
 const ROW_LOOK: Readonly<Record<DiffMark, string>> = {
   plain: "",
-  added: "bg-good/10 text-ink",
-  removed: "bg-warn/10 text-muted line-through",
-  changed: "bg-waits/10 text-ink",
+  added: "bg-green/10 text-ink",
+  removed: "bg-amber/10 text-muted line-through",
+  changed: "bg-changed/10 text-ink",
 };
 
 export const DrawnCode = drawn(Code, ({ props }) => {

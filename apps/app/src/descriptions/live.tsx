@@ -17,7 +17,7 @@ import {
   gardenFactsOf,
   gardenLineOf,
   gardenPathOf,
-  holdsWaits,
+  failedHeld,
   listWaits,
   type GardenLine,
 } from "../../../../packages/view/src/fill";
@@ -462,15 +462,22 @@ const regionWaits = (live: Live, region: string, offered: Offered): number => {
     : listWaits(view.view);
 };
 
-export const waitsBehind = (
+export type Behind = { readonly waits: number; readonly failed: number };
+
+export const NOTHING_BEHIND: Behind = { waits: 0, failed: 0 };
+
+export const behind = (
   live: Live,
   offered: Offered,
   holds: boolean,
   regions: readonly string[],
-): number => {
+): Behind => {
   const held = holds ? holdsIn(live) : null;
-  return (
-    (held === null ? 0 : holdsWaits(held)) +
-    regions.reduce((sum, region) => sum + regionWaits(live, region, offered), 0)
-  );
+  return {
+    waits: regions.reduce(
+      (sum, region) => sum + regionWaits(live, region, offered),
+      0,
+    ),
+    failed: held === null ? 0 : failedHeld(held),
+  };
 };

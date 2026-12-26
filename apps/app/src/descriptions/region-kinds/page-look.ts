@@ -49,7 +49,7 @@ const TONE_TOKENS: Readonly<
     ink: "--color-amber",
   },
   waits: {
-    fill: "--color-waits-wash",
+    fill: "--color-surface",
     edge: "--color-waits",
     ink: "--color-waits-text",
   },
