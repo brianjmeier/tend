@@ -564,6 +564,11 @@ describe("files a person has sent whose words are not here yet", () => {
     await store.stop(BEE, upload);
     await sends(store, 3, upload);
     expect(store.stopsWhenSent([await whole(store, upload)])).toBe(3);
+    w.clock.advance(UNSENT_KEPT_MS + 1);
+    await store.sweep();
+    await store.stop(BEE, upload);
+    await sends(store, 4, upload);
+    expect(store.stopsWhenSent([await whole(store, upload)])).toBe(4);
 
     const before = await sends(store, 0);
     const anew = attached(w.world, UNDER);

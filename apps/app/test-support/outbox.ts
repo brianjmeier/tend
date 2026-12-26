@@ -33,7 +33,7 @@ export const outboxIn = (
     stashes: sendsIn(place),
     from: "window",
     files: pickingNothing,
-    shares: null,
+    phone: null,
   });
 
 export const useOutboxIn = (

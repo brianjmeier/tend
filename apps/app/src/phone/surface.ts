@@ -108,6 +108,14 @@ export type SurfaceAsk =
   | { readonly kind: "errand"; readonly errand: Errand }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
+  /** Something is on its way: Tend is to stay awake for it, also off the screen. Said again, more of it has arrived, or Stop could not reach it. */
+  | {
+      readonly kind: "sending";
+      readonly what: string;
+      readonly percent: number | null;
+    }
+  /** Nothing is any more; failed says why something did not go, if anything. */
+  | { readonly kind: "sent"; readonly failed: string | null }
   | { readonly kind: "update"; readonly page: string };
 
 export type Asked =
@@ -134,7 +142,11 @@ export type Surface = {
   readonly read: () => Promise<SurfaceRead | null>;
   readonly nearby: () => Promise<Nearby | null>;
   readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
+  /** Hears the person's Stop on the notification of what is on its way. */
+  readonly onStop: (stop: () => void) => () => void;
 };
+
+export const STOP_SENDING = "tend-stop-sending";
 
 export const NO_SURFACE: Surface = {
   piece: async () => {
@@ -146,6 +158,7 @@ export const NO_SURFACE: Surface = {
     kind: "refused",
     why: "this phone's app has no native surfaces",
   }),
+  onStop: () => () => {},
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -268,7 +281,14 @@ const asked = (said: unknown): Asked => {
     : { kind: "refused", why: `the phone's app answered ${read.why}` };
 };
 
-export const shellSurface = (shell: Shell): Surface => ({
+export const shellSurface = (
+  shell: Shell,
+  page: Pick<EventTarget, "addEventListener" | "removeEventListener">,
+): Surface => ({
+  onStop: (stop) => {
+    page.addEventListener(STOP_SENDING, stop);
+    return () => page.removeEventListener(STOP_SENDING, stop);
+  },
   piece: async (request) => {
     const said = await shell.invoke(PHONE_SURFACE, {
       request: { kind: "piece", ...request },

@@ -30,9 +30,12 @@ import { sayBeside } from "../composer/talk";
 import {
   added,
   aheadOf,
+  canStop,
   canTakeBack,
   changed,
   dropped,
+  failureOf,
+  goingIn,
   keepSends,
   keptCount,
   keptKeysIn,
@@ -40,9 +43,11 @@ import {
   keptText,
   readyIn,
   slotted,
+  STOPPED_HERE,
   travelling,
   without,
   type Change,
+  type Going,
   type Outgoing,
   type Send,
   type Sends,
@@ -50,12 +55,18 @@ import {
 } from "./outgoing";
 import { carry, heardOf, retryIn, stopped, toHome, toTendy } from "./upload";
 
-/** What the phone holds of a share while it is on its way. */
-export type SharePort = {
+/** What the phone does for messages on their way: it holds a share's files, and keeps Tend awake. */
+export type PhonePort = {
   readonly picked: (id: SayId, index: number, facts: FileFacts) => Picked;
   readonly sending: (id: SayId) => void;
   readonly sent: (id: SayId) => Promise<string | null>;
   readonly back: (id: SayId, words: string, files: readonly number[]) => void;
+  /** Says what is on its way, again whenever more of it has arrived. */
+  readonly going: (going: Going) => void;
+  /** Says nothing is on its way any more, and why something did not go, if anything. */
+  readonly done: (failed: string | null) => void;
+  /** Hears the person's Stop on the phone's notification. */
+  readonly onStop: (stop: () => void) => () => void;
 };
 
 export type OutboxPorts = {
@@ -64,7 +75,7 @@ export type OutboxPorts = {
   readonly stashes: Stashes;
   readonly from: SendsFrom;
   readonly files: Pick<FilePorts, "read" | "kept">;
-  readonly shares: SharePort | null;
+  readonly phone: PhonePort | null;
 };
 
 export type TakenBack = {
@@ -126,7 +137,7 @@ export const outboxOf = ({
   stashes,
   from,
   files,
-  shares,
+  phone,
 }: OutboxPorts): Outbox => {
   const lanes = new Map<TendyId, Lane>();
   const slots = new Map<string, Slot>();
@@ -134,12 +145,39 @@ export const outboxOf = ({
   const stopping = new Map<string, AbortController>();
   const watchers = new Set<() => void>();
   const openAt = stashes(sendsOpenKey(from));
+  /** What the phone was last told is on its way, and which failures it has heard of. */
+  let toldGoing: string | null = null;
+  const toldOf = new Set<SayId>();
+  let halting = false;
   let version = 0;
   let life = new AbortController();
 
   const notify = (): void => {
     version += 1;
     for (const seen of [...watchers]) seen();
+    tellPhone();
+  };
+
+  const tellPhone = (): void => {
+    if (phone === null || halting) return;
+    const sends = [...lanes.values()].map((lane) => lane.sends);
+    const now = goingIn(sends);
+    if (now !== null) {
+      const said = JSON.stringify(now);
+      if (said === toldGoing) return;
+      toldGoing = said;
+      return phone.going(now.going);
+    }
+    if (toldGoing === null || stopping.size > 0) return;
+    toldGoing = null;
+    const failed = sends.flat().flatMap((send) => {
+      const why = failureOf(send);
+      const isNews =
+        why !== null && why !== STOPPED_HERE && !toldOf.has(send.id);
+      return isNews ? [{ id: send.id, why }] : [];
+    });
+    for (const { id } of failed) toldOf.add(id);
+    phone.done(failed[0]?.why ?? null);
   };
 
   const placeOf = (tendy: TendyId) => stashes(sendsKey(tendy, from));
@@ -198,8 +236,8 @@ export const outboxOf = ({
     key: UploadId,
     facts: FileFacts,
   ): Picked => {
-    if (way === "share" && shares !== null)
-      return shares.picked(id, shareIndex(key), facts);
+    if (way === "share" && phone !== null)
+      return phone.picked(id, shareIndex(key), facts);
     const { name, mimeType, sizeBytes } = facts;
     return {
       name,
@@ -251,11 +289,11 @@ export const outboxOf = ({
     return next;
   };
 
-  const drop = (tendy: TendyId, way: Way, key: UploadId): void => {
+  /** Stops a file on its way and removes what arrived of it. */
+  const unsend = (tendy: TendyId, way: Way, key: UploadId): void => {
     moving.get(key)?.abort();
     moving.delete(key);
     slots.delete(key);
-    void files.kept.drop(key);
     const mine = new AbortController();
     stopping.set(key, mine);
     void stopped(
@@ -265,7 +303,35 @@ export const outboxOf = ({
       AbortSignal.any([life.signal, mine.signal]),
     ).then(() => {
       if (stopping.get(key) === mine) stopping.delete(key);
+      tellPhone();
     });
+  };
+
+  const drop = (tendy: TendyId, way: Way, key: UploadId): void => {
+    unsend(tendy, way, key);
+    void files.kept.drop(key);
+  };
+
+  /** The phone hears of it once all of them have stopped, and then also what Stop could not reach. */
+  const halt = (): void => {
+    halting = true;
+    for (const [tendy, lane] of [...lanes]) {
+      for (const send of lane.sends.filter(canStop)) {
+        for (const { key, picked } of send.slots)
+          if (picked !== null) unsend(tendy, send.way, UploadId.spelled(key));
+        change(
+          tendy,
+          changed(send.id, {
+            slots: send.slots.map(slotAgain),
+            travel: { kind: "failed", why: STOPPED_HERE },
+          }),
+        );
+      }
+      pump(tendy);
+    }
+    halting = false;
+    toldGoing = "";
+    tellPhone();
   };
 
   const say = (
@@ -296,8 +362,8 @@ export const outboxOf = ({
     { id, way }: Send,
     signal: AbortSignal,
   ): Promise<void> => {
-    if (way === "talk" || shares === null) return;
-    for (let tries = 0; (await shares.sent(id)) !== null; tries += 1) {
+    if (way === "talk" || phone === null) return;
+    for (let tries = 0; (await phone.sent(id)) !== null; tries += 1) {
       await sleep(timers, retryIn(tries), signal).catch(() => undefined);
       if (signal.aborted) return;
     }
@@ -365,8 +431,10 @@ export const outboxOf = ({
       for (const send of fresh) goOn(tendy, send);
       pump(tendy);
     };
-    for (const send of back) if (send.way === "share") shares?.sending(send.id);
-    returned(back.filter((send) => send.travel.kind === "failed"));
+    for (const send of back) if (send.way === "share") phone?.sending(send.id);
+    const failed = back.filter((send) => send.travel.kind === "failed");
+    for (const { id } of failed) toldOf.add(id);
+    returned(failed);
     const own = back.filter((send) => send.travel.kind === "held");
     if (own.length === 0) return;
     void Promise.all(
@@ -396,7 +464,12 @@ export const outboxOf = ({
       for (const tendy of openTendies()) laneOf(tendy);
       void files.kept.dropAllBut(new Set(everyKeptKey(stashes)));
       const mine = life;
-      return () => mine.abort();
+      const deaf = phone?.onStop(halt);
+      if (toldGoing === null) phone?.done(null);
+      return () => {
+        deaf?.();
+        mine.abort();
+      };
     },
     watch: (seen) => {
       watchers.add(seen);
@@ -410,7 +483,7 @@ export const outboxOf = ({
     unattach: (tendy, slot) => drop(tendy, "talk", UploadId.spelled(slot.key)),
     send: (tendy, send) => {
       const now = send.slots.map((slot) => slots.get(slot.key) ?? slot);
-      if (send.way === "share") shares?.sending(send.id);
+      if (send.way === "share") phone?.sending(send.id);
       void files.kept.claim(send.id);
       change(tendy, added({ ...send, slots: now }));
       for (const { key, picked } of now)
@@ -430,6 +503,7 @@ export const outboxOf = ({
     retry: (tendy, id) => {
       const send = find(tendy, id);
       if (send === null) return;
+      toldOf.delete(id);
       const again = send.slots.map(slotAgain);
       change(tendy, changed(id, { slots: again, travel: { kind: "held" } }));
       goOn(tendy, find(tendy, id)!);
@@ -453,7 +527,7 @@ export const outboxOf = ({
           drop(tendy, way, UploadId.spelled(slot.key));
       pump(tendy);
       if (way === "talk") return { words, slots: withoutFailed(send.slots) };
-      shares?.back(
+      phone?.back(
         id,
         words,
         send.slots.map((slot) => shareIndex(slot.key)),
