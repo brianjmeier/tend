@@ -201,7 +201,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame();
   const { unfold, narrow, holdTalkHead } = useShellRoom();
   const mobile = useTouched();
-  const onPhone = useOnPhone();
+  const foldsToFind = useOnPhone() && narrow;
   const find = useFindSeat();
   const laid = laidOut(shown, screen, narrow);
   const folded = useRef<HTMLDivElement | null>(null);
@@ -218,8 +218,8 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     view.addEventListener("pointermove", moved, true);
     return () => view.removeEventListener("pointermove", moved, true);
   }, [floating]);
-  const sheet = laid === "sheet" && (narrow || onPhone);
-  const finding = onPhone && sheet;
+  const sheet = laid === "sheet" && narrow;
+  const finding = foldsToFind && sheet;
   const { dragged } = useSwipe(
     finding ? nav : null,
     () => restSide("press"),
@@ -251,7 +251,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       if (now === null || now === view.body || element.contains(now))
         folded.current
           ?.querySelector<HTMLElement>(
-            onPhone ? "[data-find] button" : "button",
+            foldsToFind ? "[data-find] button" : "button",
           )
           ?.focus();
     };
@@ -296,7 +296,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           FOLDED_AT[shown],
         )}
       >
-        {onPhone ? null : unfolds}
+        {foldsToFind ? null : unfolds}
         <div
           ref={holdTalkHead}
           data-talk-head=""
@@ -395,14 +395,13 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
               restSide("press");
           }}
         >
-          {onPhone ? (
-            <div ref={sheet ? find.hold : undefined} className="contents" />
-          ) : null}
+          {foldsToFind ? <div ref={find.hold} className="contents" /> : null}
           <div
             data-side-head=""
             data-tauri-drag-region={DRAGS}
             className={cx(
-              "flex min-w-0 flex-none items-center justify-between pr-2 phone:hidden",
+              "flex min-w-0 flex-none items-center justify-between pr-2",
+              foldsToFind && "hidden",
               peek === "in" ? "gap-0" : "gap-2",
               HEAD_DOWN[screen],
               ROOM_START_IN_SIDE,
@@ -470,7 +469,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
                       {held(home)}
                     </div>
                   )}
-                  {onPhone || jump.length === 0 ? null : (
+                  {foldsToFind || jump.length === 0 ? null : (
                     <div data-side-jump="" className="ml-auto flex flex-none">
                       {held(jump)}
                     </div>

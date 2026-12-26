@@ -136,6 +136,16 @@ const hintFits = async () => {
   ctx.font = getComputedStyle(input).font;
   return ctx.measureText(input.placeholder).width <= input.clientWidth;
 };
+const point = (selector: string) => {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    if (element.contains(document.elementFromPoint(x, y))) return { x, y };
+  }
+  return null;
+};
 const state = () => ({
   page:
     document.querySelector<HTMLElement>("[data-talk-page]")?.dataset.talkPage ??
@@ -149,6 +159,7 @@ const state = () => ({
 Object.assign(window, {
   phone: {
     until,
+    point,
     boardPlaces,
     talk,
     picker,

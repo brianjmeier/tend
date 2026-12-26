@@ -51,6 +51,7 @@ let built: ReturnType<typeof bundle> | undefined;
 const phone = async (
   run: (view: Bun.WebView) => Promise<void>,
   width = 390,
+  height = 844,
 ) => {
   const [code, css] = await (built ??= bundle());
   const page = `<!doctype html><html data-appearance="light"><meta name="viewport" content="width=device-width"><style>${css}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
@@ -73,14 +74,14 @@ const phone = async (
   });
   const view = new Bun.WebView({
     width,
-    height: 844,
+    height,
     backend: { type: "chrome", url: false },
   });
   try {
     await view.navigate("data:text/html,<title>Phone</title>");
     await view.cdp("Emulation.setDeviceMetricsOverride", {
       width,
-      height: 844,
+      height,
       deviceScaleFactor: 1,
       mobile: true,
     });
@@ -91,7 +92,7 @@ const phone = async (
     await view.navigate(`http://127.0.0.1:${server.port}/`);
     expect(await view.evaluate("[innerWidth, innerHeight]")).toEqual([
       width,
-      844,
+      height,
     ]);
     await run(view);
   } finally {
@@ -130,7 +131,15 @@ const finger = (view: Bun.WebView) => {
     await touch("touchEnd", 0, 0);
     await painted();
   };
-  return { pull, lift };
+  const tap = async (selector: string) => {
+    const point = (await view.evaluate(
+      `phone.point(${JSON.stringify(selector)})`,
+    )) as { x: number; y: number } | null;
+    if (!point) throw new Error(`No reachable ${selector}`);
+    await touch("touchStart", point.x, point.y);
+    await lift();
+  };
+  return { pull, lift, tap };
 };
 
 for (const [from, by] of [
@@ -309,5 +318,77 @@ browserTest(
         "[data-talk-page]",
         "[data-talks]",
       ]);
+    }),
+);
+
+const landscape = (run: (view: Bun.WebView) => Promise<void>) =>
+  phone(
+    async (view) => {
+      await view.evaluate(`phone.ready('[data-phone] [data-talks]')`);
+      await run(view);
+    },
+    844,
+    390,
+  );
+
+const SEARCH = 'button[aria-label="Find"], button[aria-label="Jump"]';
+const FIELD = '[role="combobox"]';
+
+browserTest(
+  "on a sideways phone a tap finds a garden and opens its conversation",
+  () =>
+    landscape(async (view) => {
+      const { tap } = finger(view);
+      await tap(SEARCH);
+      await view.evaluate(`phone.ready('${FIELD}')`);
+      await tap(FIELD);
+      await view.cdp("Input.insertText", { text: "Moss" });
+      await view.evaluate(`phone.ready('[role=option]')`);
+      await tap("[role=option]");
+      await view.evaluate(`phone.ready('[data-talk-page]')`);
+      expect(await view.evaluate("phone.state().page")).toBe("t-moss");
+    }),
+);
+
+browserTest(
+  "on a sideways phone the keyboard opens a usable search field and Escape closes it",
+  () =>
+    landscape(async (view) => {
+      const key = async (key: string, code: string, modifiers: number) => {
+        for (const type of ["keyDown", "keyUp"])
+          await view.cdp("Input.dispatchKeyEvent", {
+            type,
+            key,
+            code,
+            modifiers,
+          });
+      };
+      await key("k", "KeyK", 4);
+      await view.evaluate(`phone.ready('${FIELD}')`);
+      const width = await view.evaluate(
+        `document.querySelector('${FIELD}').getBoundingClientRect().width`,
+      );
+      await key("Escape", "Escape", 0);
+      await view.evaluate(
+        `phone.until(() => !document.querySelector('${FIELD}'))`,
+      );
+      expect(Number(width)).toBeGreaterThan(180);
+    }),
+);
+
+browserTest(
+  "on a sideways phone the sidebar hides, reopens and takes you to the next waiting question",
+  () =>
+    landscape(async (view) => {
+      const { tap } = finger(view);
+      await tap('button[aria-label="Hide"]');
+      await tap('button[aria-label="Gardens"]');
+      await tap('button[aria-label="Tend: go to what waits on you"]');
+      await view.evaluate(`phone.ready('[data-question-sheet]')`);
+      expect(
+        await view.evaluate(
+          `!!document.querySelector('[data-question-sheet] [data-answering]')`,
+        ),
+      ).toBe(true);
     }),
 );

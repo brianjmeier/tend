@@ -39,6 +39,7 @@ import {
   searchScorer,
   type LabelPart,
 } from "../../../../packages/view/src/search-match";
+import { useOnPhone } from "../screen/on-screen";
 import type { Layout } from "../screen/screen";
 import type { IconName } from "../kit/icons";
 import { canAssist, ReachContext } from "../kit/offered";
@@ -438,7 +439,7 @@ export function JumpPalette({
     ordered.flatMap((section) => section.rows.map((row) => row.label)),
   );
   const commands = shellRows(query, {
-    keys: find === null ? "pressed" : "none",
+    keys: useOnPhone() ? "none" : "pressed",
     layout,
     offered,
     draftingGarden,

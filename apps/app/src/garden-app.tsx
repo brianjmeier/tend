@@ -1131,14 +1131,15 @@ function Shell(props: ShellProps) {
     null,
   );
   const onPhone = useOnPhone();
-  // A phone jumps from its Find screen, so it is open as long as that is.
-  const jumping = !onPhone
-    ? jumpAsked
-    : frameState.side === "turned"
-      ? (jumpAsked ?? NOTHING_TYPED)
-      : null;
   const [findSlot, holdFindSlot] = useState<HTMLElement | null>(null);
-  const typedInFind = onPhone && jumping !== null && jumping.query !== "";
+  const jumping =
+    findSlot === null
+      ? jumpAsked
+      : frameState.side === "turned"
+        ? (jumpAsked ?? NOTHING_TYPED)
+        : null;
+  const typedInFind =
+    findSlot !== null && jumping !== null && jumping.query !== "";
   const findSeat = useMemo<FindSeat>(
     () => ({ hold: holdFindSlot, typed: typedInFind }),
     [typedInFind],
@@ -1146,11 +1147,11 @@ function Shell(props: ShellProps) {
   const { restSide } = frameState;
   const jumped = (): void => {
     setJumping(null);
-    if (onPhone) restSide("press");
+    if (findSlot !== null) restSide("press");
   };
   useEffect(() => {
-    if (onPhone && frameState.side !== "turned") setJumping(null);
-  }, [onPhone, frameState.side]);
+    if (findSlot !== null && frameState.side !== "turned") setJumping(null);
+  }, [findSlot, frameState.side]);
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING);
   const [settingsAt, setSettingsAt] = useState<{
     readonly first: OpensAt;
@@ -1810,7 +1811,7 @@ function Shell(props: ShellProps) {
 
   const toggle = useRef(() => {});
   toggle.current = () =>
-    onPhone
+    findSlot !== null
       ? frameState.turnSide("press")
       : setJumping((was) => (was === null ? NOTHING_TYPED : null));
 
@@ -3092,9 +3093,9 @@ function Shell(props: ShellProps) {
                 </div>
               </GardenDraft.Provider>
             </FindSeatContext.Provider>
-            {jumping === null || (onPhone && findSlot === null) ? null : (
+            {jumping === null ? null : (
               <JumpPalette
-                find={onPhone ? findSlot : null}
+                find={findSlot}
                 platform={platform}
                 layout={layout}
                 offered={offered}
