@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Row } from "../../../../packages/protocol/src/index";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
-import { useOnPhone } from "../screen/on-screen";
+import { usePhoneVisibility, useVisibility } from "./visibility";
 
 export type NewWords = {
   /** The first row said since the person last read to the end, where a line stands. */
@@ -26,7 +26,8 @@ export const useNewWords = ({
   readonly following: boolean;
   readonly readBefore: number | null;
 }): NewWords => {
-  const onPhone = useOnPhone();
+  const seen = usePhoneVisibility(useVisibility());
+  const onPhone = seen !== null;
   const saidRows = useMemo(
     () =>
       onPhone
@@ -45,13 +46,19 @@ export const useNewWords = ({
     const first = !met.current;
     met.current = true;
     setNow((was) => {
-      const read = was.read ?? last;
-      const fresh = saidRows.find((one) => one > read) ?? null;
-      const from = first || !following ? (was.from ?? fresh) : was.from;
+      const read = was.read ?? (seen === "shown" ? last : null);
+      const fresh =
+        read === null ? null : (saidRows.find((one) => one > read) ?? null);
+      const from =
+        seen === "hidden"
+          ? fresh
+          : first || !following
+            ? (was.from ?? fresh)
+            : was.from;
       const next = {
         from,
         below: !following && fresh !== null,
-        read: following ? last : read,
+        read: following && seen === "shown" ? last : read,
       };
       return next.from === was.from &&
         next.below === was.below &&
@@ -59,7 +66,7 @@ export const useNewWords = ({
         ? was
         : next;
     });
-  }, [last, following, saidRows]);
+  }, [last, following, saidRows, seen]);
   return onPhone ? now : NOTHING_NEW;
 };
 

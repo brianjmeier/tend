@@ -2061,7 +2061,7 @@ function Shell(props: ShellProps) {
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active;
   const lookedPlace = useMemo(() => stashes(LOOKED_KEY), [stashes]);
   const { standing: talksAt, held: talksOver } = useTalks({
-    onPhone,
+    visibility,
     data,
     home: home.id,
     active: activeSubject,

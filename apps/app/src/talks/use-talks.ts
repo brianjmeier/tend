@@ -4,6 +4,7 @@ import type { Subject, TendyId } from "../../../../packages/protocol/src/index";
 import type { Data } from "../../../../packages/view/src/index";
 import { readKept, writeKept } from "../composer/stash";
 import type { Place } from "../shell/tabs";
+import { usePhoneVisibility, type Visibility } from "../transcript/visibility";
 import type { TalksHeld } from "./held";
 import {
   conversationsIn,
@@ -32,14 +33,14 @@ const same = (a: readonly TendyId[], b: readonly TendyId[]): boolean =>
 
 /** Where a phone stands: on its list, or on one Tendy's page. Home's own Tendy has a page too, though Home is the list. */
 export const useTalks = ({
-  onPhone,
+  visibility,
   data,
   home,
   active,
   keep,
   openSubject,
 }: {
-  readonly onPhone: boolean;
+  readonly visibility: Visibility;
   readonly data: Data;
   readonly home: TendyId;
   readonly active: Subject;
@@ -52,6 +53,8 @@ export const useTalks = ({
     "faces" | "looked" | "open" | "leave" | "writes" | "boardOf" | "showBoard"
   >;
 } => {
+  const phoneVisibility = usePhoneVisibility(visibility);
+  const onPhone = phoneVisibility !== null;
   const [withHome, setWithHome] = useState(false);
   const [writes, setWrites] = useState<TendyId | null>(null);
   const [boardOf, showBoard] = useState<TendyId | null>(null);
@@ -71,15 +74,18 @@ export const useTalks = ({
     page === null ? NO_FACES : facesWith(faces, conversationsIn(data), page);
   if (!same(over, faces)) setFaces(over);
   useEffect(() => {
-    if (!onPhone) return;
+    if (phoneVisibility === null) return;
     setLooked((was) => {
       const met = metIn(was, data);
       const here = data.tendies.find((one) => one.id === page);
-      const now = here === undefined ? met : lookedAt(met, here);
+      const now =
+        here !== undefined && phoneVisibility === "shown"
+          ? lookedAt(met, here)
+          : met;
       if (now !== was) writeKept(keep, now);
       return now;
     });
-  }, [onPhone, data, page]);
+  }, [phoneVisibility, data, page, keep]);
   const open = useCallback(
     (tendy: TendyId, writing: boolean): void => {
       showBoard(null);
