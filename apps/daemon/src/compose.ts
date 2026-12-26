@@ -1317,6 +1317,7 @@ const composeIn = async (
     stopping: unrouting.signal,
     holdsRoot: (listed) =>
       roster.homeOn() === machine && roster.root() !== listed,
+    answersFor: (garden) => here.kind === "dialing" && roster.known(garden),
   });
   const farEntries = farEntriesOf(farListings);
   const satAt = (tendy: TendyId): boolean =>
@@ -5073,26 +5074,37 @@ const composeIn = async (
         return entry === undefined ? [] : [farLine(one, entry)];
       });
       const values = settings.listing(ids);
+      const readersGardens = new Set(
+        here.kind === "linked"
+          ? lookup
+              .now()
+              .entries.filter((one) => one.machine === from)
+              .map((one) => one.id)
+          : [],
+      );
       const listing = listingFor(
         input,
-        listingOf({
-          live,
-          archived: roster.archived(),
-          settings: values,
-          asks: asks.open(),
-          answered: asks.answered(),
-          drawn: drawing.drawn(),
-          pages: drawing.pages(),
-          threads: commenting.shown(),
-          descriptions: describing.shown(ids),
-          views: viewing.asked(),
-          roles: registry().roles(),
-          offered: offeredIn(registry()),
-          relayed: relayedTo(from),
-          backyard: roster.backyard(),
-          snoozes: snoozesShown(roster.snoozes()),
-          listed,
-        }),
+        listingOf(
+          {
+            live,
+            archived: roster.archived(),
+            settings: values,
+            asks: asks.open(),
+            answered: asks.answered(),
+            drawn: drawing.drawn(),
+            pages: drawing.pages(),
+            threads: commenting.shown(),
+            descriptions: describing.shown(ids),
+            views: viewing.asked(),
+            roles: registry().roles(),
+            offered: offeredIn(registry()),
+            relayed: relayedTo(from),
+            backyard: roster.backyard(),
+            snoozes: snoozesShown(roster.snoozes()),
+            listed,
+          },
+          (garden) => readersGardens.has(garden),
+        ),
       );
       return {
         kind: "snapshot",

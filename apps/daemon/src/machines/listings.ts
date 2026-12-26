@@ -200,6 +200,8 @@ export type ListingsOptions = {
   readonly drawing: () => number;
   readonly stopping: AbortSignal;
   readonly holdsRoot: (listed: TendyId) => boolean;
+  /** Whether the person answers here for this garden, so a card another machine keeps for it is listed here as well. */
+  readonly answersFor: (garden: TendyId) => boolean;
 };
 
 const lineFields = {
@@ -414,7 +416,7 @@ const withoutGardens = (
   const ids = new Set(live.map((one) => one.id));
   const relayed = listing.relayed;
   return {
-    ...listingOf({ ...listing, live }),
+    ...listingOf({ ...listing, live }, () => false),
     relayed: relayed && visible(relayed.line) ? relayed : null,
     settings: listing.settings.filter((one) => ids.has(one.garden)),
     archived: listing.archived.filter(visible),
@@ -535,13 +537,19 @@ export const listingFor = (asked: Json, current: FarListing) => {
   }
 };
 
-export const listingOf = (listing: FarListing): FarListing => {
+/** Keeps what a listing says of the Tendies it lists, and the cards it keeps for a garden the machine reading it answers for. */
+export const listingOf = (
+  listing: FarListing,
+  readerAnswersFor: (garden: TendyId) => boolean,
+): FarListing => {
   const lists = (tendy: TendyId): boolean =>
     listing.live.some((one) => one.id === tendy);
+  const asksFor = (garden: TendyId): boolean =>
+    lists(garden) || readerAnswersFor(garden);
   return {
     ...listing,
-    asks: listing.asks.filter((one) => lists(one.from)),
-    answered: listing.answered.filter((one) => lists(one.ask.from)),
+    asks: listing.asks.filter((one) => asksFor(one.from)),
+    answered: listing.answered.filter((one) => asksFor(one.ask.from)),
     drawn: listing.drawn.filter((one) => lists(one.by)),
     pages: listing.pages.filter((one) => lists(one.tendy)),
     threads: listing.threads.filter((one) => lists(one.tendy)),
@@ -573,19 +581,32 @@ const relayedRoot = (
     ? relaying
     : null;
 
-const listedBy = (machine: MachineId, listing: FarListing): FarListing =>
-  listingOf({
-    ...listing,
-    live: listing.live.filter((one) => one.machine === machine),
-    relayed: relayedRoot(machine, listing.relayed),
-  });
+const listedBy = (
+  machine: MachineId,
+  listing: FarListing,
+  answersFor: (garden: TendyId) => boolean,
+): FarListing =>
+  listingOf(
+    {
+      ...listing,
+      live: listing.live.filter((one) => one.machine === machine),
+      relayed: relayedRoot(machine, listing.relayed),
+    },
+    answersFor,
+  );
 
-const rootless = (listing: FarListing): FarListing =>
-  listingOf({
-    ...listing,
-    live: listing.live.filter((one) => one.parent !== null),
-    relayed: null,
-  });
+const rootless = (
+  listing: FarListing,
+  answersFor: (garden: TendyId) => boolean,
+): FarListing =>
+  listingOf(
+    {
+      ...listing,
+      live: listing.live.filter((one) => one.parent !== null),
+      relayed: null,
+    },
+    answersFor,
+  );
 
 const linesOf = (listing: FarListing): readonly FarTendy[] =>
   listing.relayed === null
@@ -656,8 +677,17 @@ const outOfDown = (link: Link, signal: AbortSignal): Promise<void> =>
   });
 
 export const listings = (options: ListingsOptions): Listings => {
-  const { writer, clock, ids, report, touched, drawing, stopping, holdsRoot } =
-    options;
+  const {
+    writer,
+    clock,
+    ids,
+    report,
+    touched,
+    drawing,
+    stopping,
+    holdsRoot,
+    answersFor,
+  } = options;
   const onDisk = keptListings(writer, farListing, report);
   const held = new Map(onDisk.last());
   const said = new Map<MachineId, ListingHeld>();
@@ -866,7 +896,7 @@ export const listings = (options: ListingsOptions): Listings => {
     }
     refusedWith.delete(machine);
     said.set(machine, read.value.raw);
-    const listed = listedBy(machine, read.value.listing);
+    const listed = listedBy(machine, read.value.listing, answersFor);
     const others = linesOf(listed).filter(
       (one) => one.parent === null && holdsRoot(one.id),
     );
@@ -884,7 +914,7 @@ export const listings = (options: ListingsOptions): Listings => {
     if (firstRead) links.set(machine, { link: over, heard: "read" });
     const landed = await keep(
       machine,
-      rooted ? rootless(listed) : listed,
+      rooted ? rootless(listed, answersFor) : listed,
       firstRead,
     );
     kept.set(machine, mine);
@@ -898,14 +928,17 @@ export const listings = (options: ListingsOptions): Listings => {
     const id = root.line.id;
     await keep(
       machine,
-      listingOf({
-        ...was,
-        live: [...was.live.filter((one) => one.id !== id), root.line],
-        settings: [
-          ...was.settings.filter((one) => one.garden !== id),
-          { garden: id, values: root.settings },
-        ],
-      }),
+      listingOf(
+        {
+          ...was,
+          live: [...was.live.filter((one) => one.id !== id), root.line],
+          settings: [
+            ...was.settings.filter((one) => one.garden !== id),
+            { garden: id, values: root.settings },
+          ],
+        },
+        answersFor,
+      ),
       false,
     );
   };

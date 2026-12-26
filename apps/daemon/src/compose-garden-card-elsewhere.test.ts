@@ -3,9 +3,11 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import type { Json } from "../../../packages/protocol/src/index";
 import {
   ACCEPTANCE,
+  bothRead,
   cleanupScratch,
   DEVBOX,
   FAKE_REPO,
+  firstData,
   homeOf,
   leapedUntil,
   leaping,
@@ -20,6 +22,8 @@ import {
 
 afterEach(cleanupScratch);
 
+const LEFT_FOR_LATER = "The ticket is left for later.";
+
 /** As follow-ups does: once a Tendy ends, its own code asks the person in the garden that Tendy stood in. */
 const LEFT_TOOL = `import { defineToolkit, done, stampOf } from "tend"
 
@@ -32,7 +36,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     peek: { says: "Peeks.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("peeked", true) },
-    later: { says: "Leaves it.", input: {}, onlyReads: false, calledBy: "anyone", call: async () => done("later", true) },
+    later: { says: "Leaves it.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.mail(tend.caller.garden, ${JSON.stringify(LEFT_FOR_LATER)}) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -132,6 +136,79 @@ test.each(["a garden", "Home"] as const)(
       );
       expect(heard).toHaveLength(1);
       expect(heard[0]).toContain("→ Later");
+      expect(pair.reports).toEqual([]);
+    } finally {
+      await pair.stop();
+    }
+  },
+);
+
+test.each(["a garden", "Home"] as const)(
+  "a card that a toolkit raises itself on another machine, over %s on the Mac, opens and is answered on the Mac, and that garden hears its answer once",
+  async (over) => {
+    const pair = await linkedPairOn(
+      await codeWithLeft(),
+      (under) => realBuild(`${under}/builds`, SDK),
+      FAKE_REPO,
+      "yolo",
+      "dialing",
+    );
+    const { home: mac, clock } = pair;
+    const call = async (name: string, input: Json) =>
+      (await leaping(clock, rpc(mac, name as never, mac.app, input as never)))
+        .body;
+    const linkOn = async (): Promise<string | undefined> =>
+      (await firstData(mac)).data.machines[1]?.kind;
+    try {
+      const home = await homeOf(mac);
+      const garden =
+        over === "Home"
+          ? home
+          : await leaping(clock, startOn(mac, home, "local", "yolo"));
+      const inIt = await leaping(clock, startOn(mac, garden, DEVBOX, "yolo"));
+      const shown = async () =>
+        (await firstData(mac)).data.asks.filter(
+          (one) => one.key === `left ${inIt}`,
+        );
+      expect(
+        await call("tendies.end", { tendy: inIt, why: "done" }),
+      ).toMatchObject({ kind: "done" });
+      const [card] = await leapedUntil(clock, shown, (asks) => asks.length > 0);
+      expect(card!.from).toBe(garden);
+      await pair.cut();
+      await leapedUntil(clock, linkOn, (kind) => kind === "notConnected");
+      pair.mend();
+      await leapedUntil(clock, linkOn, (kind) => kind === "connected");
+      await bothRead(pair);
+      const mended = await shown();
+      await pair.restartFar();
+      await leapedUntil(clock, linkOn, (kind) => kind === "connected");
+      await bothRead(pair);
+      expect([mended, await shown()]).toEqual([[card!], [card!]]);
+      expect(
+        await call("asks.answer", {
+          ask: card!.id,
+          version: card!.version,
+          replies: [{ kind: "picked", labels: ["Later"], words: "" }],
+        }),
+      ).toMatchObject({ ask: card!.id });
+      const heardBy = (text: string) =>
+        mac.program
+          .deliveries()
+          .map((one) => one.text)
+          .filter((one) => one.includes(text));
+      const heard = await leapedUntil(
+        clock,
+        async () => [...heardBy(card!.id), ...heardBy(LEFT_FOR_LATER)],
+        (all) => all.length > 1,
+      );
+      await bothRead(pair);
+      expect(heardBy(card!.id)).toHaveLength(1);
+      expect(heardBy(card!.id)[0]).toContain("→ Later");
+      expect(heard.filter((one) => one.includes(LEFT_FOR_LATER))).toHaveLength(
+        1,
+      );
+      expect(await shown()).toEqual([]);
       expect(pair.reports).toEqual([]);
     } finally {
       await pair.stop();

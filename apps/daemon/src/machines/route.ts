@@ -672,6 +672,7 @@ const aboutOf = (
 const peerRefusal = (
   name: ProcedureName,
   input: unknown,
+  as: Caller,
   options: PeerOptions,
 ): string | null => {
   const { machine, keptFor } = options;
@@ -683,7 +684,10 @@ const peerRefusal = (
       ? null
       : `${machine} answers no ${name} about ${address.machine} from a peer: what is about a machine is answered by that machine`;
   const about = aboutOf(address, keptFor);
-  if (about !== null) return aboutRefusal(name, about, options);
+  if (about !== null)
+    return isKeptByTendy(address) && address.what === "ask" && isFromHere(as)
+      ? null
+      : aboutRefusal(name, about, options);
   if (isKeptByTendy(address))
     return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`;
   return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`;
@@ -717,7 +721,7 @@ export const forPeers = (
     opens: handler.opens,
     run: async (input, as, signal) => {
       const why =
-        peerRefusal(handler.name, input, options) ??
+        peerRefusal(handler.name, input, as, options) ??
         helperRefusal(handler.name, input, as, options);
       return why === null
         ? handler.run(input, as, signal)
