@@ -244,7 +244,7 @@ export const onceStarted = (
     if (early !== undefined) return early(by, input, signal, from);
     return started()
       ? served.call(id, by, procedure, input, signal, from, listed)
-      : failed(startingWords(procedure));
+      : Promise.resolve({ kind: "notRun", why: startingWords(procedure) });
   },
   frames: served.frames,
   listedAt: served.listedAt,

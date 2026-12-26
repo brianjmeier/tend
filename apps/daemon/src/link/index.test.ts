@@ -2207,6 +2207,101 @@ describe("who Home hears a far call from", () => {
   });
 });
 
+type Judging = { readonly served: Served; readonly heard: string[] };
+
+const refusingFirst = (refusals: number): Judging => {
+  const heard: string[] = [];
+  return {
+    heard,
+    served: {
+      call: async (id, _by, _procedure, input) => {
+        heard.push(id);
+        return heard.length <= refusals
+          ? { kind: "notRun", why: "it is still starting" }
+          : { kind: "answered", value: input };
+      },
+      frames: async function* () {},
+      listedAt: () => LISTS_NOTHING,
+    },
+  };
+};
+
+type Asker = Pick<Link, "request" | "watch">;
+
+const linkedBy = (
+  asking: "the machine you sit at" | "the far machine",
+  judging: Judging,
+): { readonly asker: Asker; readonly life: AbortController } => {
+  const clock = manualClock(FAKE_START);
+  const fake = fakePipe();
+  const credential = mintLinkCredential({ random: seededRandom(21n) });
+  const life = new AbortController();
+  const down = asking === "the machine you sit at";
+  const quiet = refusingFirst(0).served;
+  const up = farLink(
+    fake.serve(devbox),
+    laptop,
+    credential,
+    down ? judging.served : quiet,
+    { clock },
+    report,
+    life.signal,
+  );
+  const near = linkServing(
+    devbox,
+    fake,
+    credential,
+    down ? quiet : judging.served,
+    { clock },
+    report,
+    life.signal,
+  );
+  return { asker: down ? near : up.link, life };
+};
+
+describe.each(["the machine you sit at", "the far machine"] as const)(
+  "a call from %s that the other end refuses before any of it runs",
+  (asking) => {
+    test("is judged again when it is asked again under its id, and once it has run it is answered from what was kept", async () => {
+      const judging = refusingFirst(1);
+      const { asker, life } = linkedBy(asking, judging);
+      await settle();
+      const early = await asker.request("say-1", person, "echo", 1, null);
+      const later = await asker.request("say-1", person, "echo", 1, null);
+      const again = await asker.request("say-1", person, "echo", 1, null);
+      life.abort();
+      expect([
+        early.kind === "fault" ? early.fault.reason : early.value,
+        later,
+        again,
+        judging.heard,
+      ]).toEqual([
+        "it is still starting",
+        answered(1),
+        answered(1),
+        ["say-1", "say-1"],
+      ]);
+    });
+
+    test("is put on the link once when it is made as the link connects, so it is not also run after it was refused", async () => {
+      const judging = refusingFirst(1);
+      const { asker, life } = linkedBy(asking, judging);
+      const asked: Promise<Forwarded>[] = [];
+      asker.watch((state) => {
+        if (state.kind === "connected")
+          asked.push(asker.request("say-1", person, "echo", 1, null));
+      }, life.signal);
+      await settle();
+      const answers = await Promise.all(asked);
+      life.abort();
+      expect([answers.map((one) => one.kind), judging.heard]).toEqual([
+        ["fault"],
+        ["say-1"],
+      ]);
+    });
+  },
+);
+
 describe("the hand a call up to Home carries", () => {
   test("the id of a call up to Home is its caller's, and a request again under an id Home finished is answered from what Home kept, not run again", async () => {
     const clock = manualClock(FAKE_START);
