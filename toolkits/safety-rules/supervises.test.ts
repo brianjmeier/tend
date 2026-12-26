@@ -466,7 +466,6 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       ["garden.order", { tendy: "t-anyone", after: "first" }],
       ["garden.changeRole", { of: "anyone", role: "builder" }],
       ["garden.archived", {}],
-      ["garden.proposeDeletion", { of: "anyone", why: "tidy" }],
       ["garden.repositories", {}],
       [
         "garden.chooseRepository",

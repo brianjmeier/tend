@@ -64,6 +64,7 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const ROSTER: Roster = {
@@ -217,11 +218,6 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   [
     "an end of one of its own",
     toolCall("garden.end", { of: "below", why: "done" }),
-    "shared-rules",
-  ],
-  [
-    "a proposed deletion of one of its own",
-    toolCall("garden.proposeDeletion", { of: "below", why: "done" }),
     "shared-rules",
   ],
   [

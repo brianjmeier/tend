@@ -67,7 +67,7 @@ import {
   type ListedLine,
 } from "../../region-kinds/lines";
 import { useScroll } from "../../../transcript/scroll";
-import { usePhoneApp } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
 import {
@@ -81,7 +81,7 @@ import { useGardenChosen } from "../../garden-chosen";
 import { useFolds } from "../../listing";
 import { useHomeDrop } from "../../home-drop";
 import { callingRows, Reading, type Live } from "../../live";
-import { COUNT_VOICE } from "../../region-kinds/count-voice";
+import { COUNT_VOICE } from "../../../kit/count-voice";
 import { drawn } from "../drawing";
 import { useKeeping } from "../keeping";
 import { NameInPlace, sideSpot } from "../../name-in-place";
@@ -336,7 +336,7 @@ const Line = memo(function Line({
   const here = row.id === seen.chosen;
   const name = row.name;
   const told = toldOf(look);
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const leaf = (
     <Leaf
       glyph={null}
@@ -464,7 +464,7 @@ const Line = memo(function Line({
           {row.unrevived === null ? null : (
             <span
               data-row-unrevived=""
-              className="text-meta font-normal text-waits-text"
+              className="text-meta font-normal text-red"
             >
               {row.unrevived}
             </span>

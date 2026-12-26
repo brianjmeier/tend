@@ -7,6 +7,7 @@ import {
   refusal,
   seenOnce,
   text,
+  whole,
   type Answer,
   type Fact,
   type ListenerDeclaration,
@@ -16,22 +17,24 @@ import {
   type TendyId,
 } from "tend";
 
-import { client, type Client } from "../github/client";
+import { looker, lookRefusing, mayPass, type Client } from "../github/client";
 import { shape, type PrFacts } from "../github/facts";
-import { lookerOf } from "./tender";
+import { stateOf, type How } from "../github/looks";
+import { entryOf, namesOf } from "./acting";
+import { watcherOf } from "./open-pulls";
 import { commentedSince, verdictSince } from "./blocks";
 import {
   endedBy,
-  entryOf,
   hasTickets,
-  namesOf,
+  mayHoldItself,
   planned,
   tendyHolders,
 } from "./landing";
 import { tellOnceIn } from "./orphans";
 import {
   faultRefusal,
-  fresh,
+  forLook,
+  TELLING,
   isMissing,
   repoPath,
   SETTLED,
@@ -48,13 +51,17 @@ import {
   type PrRecord,
   type SetBlock,
 } from "./record";
+import { agreementHolds } from "./agreement";
+import { draftHistory, rememberReady } from "./drafts";
+import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
-import { together } from "./reviewers";
 import { named } from "./send";
-
-export const AFTERS_LOOK_MS = 5 * 60_000;
+import { AFTERS_LOOK_MS } from "./until";
 
 export const AFTERS_TOLD = "afters:told";
+
+// What it reads keeps what is held from landing, so it may use the calls the other looks leave.
+const KEEPING: How = { ...TELLING, asking: "asked" };
 
 type Looked = {
   readonly pull: PrRef;
@@ -68,7 +75,20 @@ const aftersOf = (book: Blocked): readonly SetBlock[] =>
 const numberOf = (set: SetBlock): number =>
   set.block.kind === "pr" ? set.block.pr : 0;
 
-const kept = (record: PrRecord): boolean => record.blocked !== null;
+// GitHub's own auto-merge waits for nothing Tend holds, and a bot may turn it on again at any time.
+const watched = async (
+  tend: Tend,
+  pull: PrRef,
+  record: PrRecord,
+): Promise<boolean> => {
+  if (record.blocked !== null) return true;
+  if (record.tending === null || !record.tending.watching) return false;
+  const ruled = rulingsOf(tend);
+  return (
+    ruled.kind === "rulings" &&
+    (await mayHoldItself(tend, pull, record, ruled.rulings))
+  );
+};
 
 const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
   const me = callerOf(tend);
@@ -83,8 +103,8 @@ const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
     if (
       pull !== null &&
       read.kind === "kept" &&
-      kept(read.record) &&
-      lookerOf(tend, read.record) === me
+      (await watcherOf(tend, pull, read.record)) === me &&
+      (await watched(tend, pull, read.record))
     )
       looked.push({
         pull,
@@ -118,11 +138,22 @@ const mergedFact = (pull: PrRef, number: number): Fact => ({
 
 // One look at a waited-on pull request is one observation, shared by every wait on it this look.
 const seenOf = async (
+  tend: Tend,
   github: Client,
   waited: PrRef,
   at: number,
 ): Promise<Seen> => {
   const number = waited.number;
+  const pending: Seen = {
+    kind: "pending",
+    at,
+    resume: { kind: "look", every: AFTERS_LOOK_MS },
+  };
+  const listed = await stateOf(tend, waited, number, KEEPING.asking);
+  const known = listed.kind === "read" ? listed.value : null;
+  if (known === "open") return pending;
+  if (known === "merged") return { kind: "met", at };
+  if (known === "closed") return { kind: "impossible", at, why: LEFT.closed };
   const read = await github.rest(
     "GET",
     `${repoPath(waited)}/pulls/${number}`,
@@ -145,7 +176,7 @@ const seenOf = async (
     };
   if (decoded.value.merged) return { kind: "met", at };
   return decoded.value.state === "open"
-    ? { kind: "pending", at, resume: { kind: "look", every: AFTERS_LOOK_MS } }
+    ? pending
     : { kind: "impossible", at, why: LEFT.closed };
 };
 
@@ -164,18 +195,14 @@ const waitedOn = (looked: readonly Looked[]): ReadonlyMap<string, PrRef> =>
     ),
   );
 
-const removersOf = (tend: Tend, set: SetBlock, number: number): string => {
-  const unblock = `pr.unblock #${number}`;
-  if (set.reasons.some((one) => one.by === "person" || one.kind === "train"))
-    return `the person removes it with ${unblock}`;
-  const holders = [...new Set(set.reasons.map((one) => namesOf(tend)(one.by)))];
-  return holders.length === 1
-    ? `the person or ${holders[0]} removes it with ${unblock}`
-    : `the person removes it with ${unblock}, or ${together(holders)} each lift their own`;
+const removersOf = (set: SetBlock, number: number): string => {
+  const theirs = set.reasons.some(
+    (one) => one.by === "person" || one.kind === "train",
+  );
+  return `${theirs ? "the person" : "the person, or whoever tends it,"} removes it with pr.unblock #${number}`;
 };
 
 const leftWords = (
-  tend: Tend,
   pull: PrRef,
   set: SetBlock,
   number: number,
@@ -185,7 +212,7 @@ const leftWords = (
     left === "closed"
       ? `#${number} ${LEFT.closed}, so ${named(pull)} still waits for it`
       : `#${number} ${LEFT.missing}, so ${named(pull)} may wait for it for good`;
-  return `${what}, and Tend leaves it as it is: ${removersOf(tend, set, number)}.`;
+  return `${what}, and Tend leaves it as it is: ${removersOf(set, number)}.`;
 };
 
 type Read = {
@@ -217,7 +244,7 @@ const readAfters = async (
         AFTERS_TOLD,
         me,
         `${keyOf(one.pull)} after #${number}: ${left}`,
-        leftWords(tend, one.pull, set, number, left),
+        leftWords(one.pull, set, number, left),
       );
       if (told !== null) troubles.push(told);
     }
@@ -272,19 +299,47 @@ type Owing = {
   readonly troubles: readonly string[];
 };
 
+const CLOSED_LOOK_MS = 60 * 60_000;
+
+const closedKey = (pull: PrRef): string => `closed:${keyOf(pull)}`;
+
+// The listing every look shares says when a closed one is open again, so it is read whole only now and then.
+const restsClosed = async (tend: Tend, pull: PrRef): Promise<boolean> => {
+  const seen = decodeWith(whole, await tend.store.get(closedKey(pull)));
+  if (
+    seen.kind === "refused" ||
+    tend.world.clock.now() - seen.value >= CLOSED_LOOK_MS
+  )
+    return false;
+  const listed = await stateOf(tend, pull, pull.number, KEEPING.asking);
+  return listed.kind === "read" && listed.value !== "open";
+};
+
+const keepClosed = async (
+  tend: Tend,
+  pull: PrRef,
+  closed: boolean,
+): Promise<void> => {
+  const key = closedKey(pull);
+  if (closed) await tend.store.put(key, tend.world.clock.now());
+  else if ((await tend.store.get(key)) !== null) await tend.store.remove(key);
+};
+
 const owes = async (
   tend: Tend,
   me: TendyId,
-  github: Client,
   one: Looked,
   merged: readonly number[],
 ): Promise<Owing> => {
-  const found = await fresh(tend, one.pull, "all", github);
+  if (await restsClosed(tend, one.pull)) return { kind: "stops", troubles: [] };
+  const found = await forLook(tend, one.pull, KEEPING);
+  if (found.kind === "delayed") return { kind: "stops", troubles: [] };
   if (found.kind === "refused")
     return {
       kind: "stops",
       troubles: [`${named(one.pull)} could not be read: ${found.why}`],
     };
+  await keepClosed(tend, one.pull, found.facts.state === "closed");
   if (found.facts.state === "merged") return { kind: "owes", troubles: [] };
   if (found.facts.state === "closed") {
     const told = await tellOnceIn(
@@ -304,16 +359,33 @@ const owes = async (
         `${named(one.pull)}: the pr rulings could not be read: ${ruled.refusal.why}`,
       ],
     };
+  const judging = await judgingNow(
+    tend,
+    one.pull,
+    one.record,
+    found.facts,
+    ruled.rulings,
+  );
+  if ("kind" in judging)
+    return {
+      kind: "stops",
+      troubles: [`${named(one.pull)}: ${judging.why}`],
+    };
+  const own = agreementHolds(judging);
+  if (!found.facts.draft && own.length === 0)
+    await rememberReady(tend, one.pull, found.facts);
   const plan = planned(
     one.record,
     found.facts,
     merged,
     ruled.rulings,
     namesOf(tend),
+    own,
+    await draftHistory(tend, one.pull, found.facts),
   );
   const owesSome =
     plan.owed.writes.length > 0 ||
-    endedBy(one.book, found.facts).length > 0 ||
+    endedBy(one.book, found.facts, tend.world.clock.now()).length > 0 ||
     hasTickets(one.book) ||
     recordOwed(one.book, plan.owed.next(one.book, NOTHING_DONE)) ||
     merged.length > one.book.merged.length;
@@ -388,7 +460,7 @@ const keptOf = async (
       ...(await givenUp(tend, me, pull, kept)),
       ...(await answeredNoOf(tend, me, pull, kept)),
     ];
-  if (kept.kind === "refused" && kept.refusal.kind.kind === "unreachable")
+  if (kept.kind === "refused" && mayPass(kept))
     return [`${named(pull)}: ${kept.refusal.why}`];
   const why =
     kept.kind === "refused"
@@ -407,12 +479,11 @@ const keptOf = async (
 const lookAt = async (
   tend: Tend,
   me: TendyId,
-  github: Client,
   seen: ReadonlyMap<string, Seen>,
   one: Looked,
 ): Promise<readonly string[]> => {
   const read = await readAfters(tend, me, seen, one);
-  const owed = await owes(tend, me, github, one, read.merged);
+  const owed = await owes(tend, me, one, read.merged);
   const troubles = [...read.troubles, ...owed.troubles];
   if (owed.kind !== "owes") return troubles;
   const kept = await tend.call("pr.keepBlocks", {
@@ -430,7 +501,7 @@ const keepAll = async (
 ): Promise<Outcome> => {
   const me = callerOf(tend);
   if (me === null) return SETTLED;
-  const github = client(tend);
+  const github = looker(tend, KEEPING.asking);
   const now = tend.world.clock.now();
   const waited = waitedOn(looked);
   const seen = await seenOnce(
@@ -438,14 +509,20 @@ const keepAll = async (
     new Map(),
     now,
     AFTERS_LOOK_MS,
-    (fact) => seenOf(github, waited.get(fact.key)!, now),
+    (fact) => seenOf(tend, github, waited.get(fact.key)!, now),
   );
   const troubles: string[] = [];
   for (const one of looked)
-    troubles.push(...(await lookAt(tend, me, github, seen, one)));
+    troubles.push(...(await lookAt(tend, me, seen, one)));
   return troubles.length === 0
     ? SETTLED
-    : { kind: "failed", refusal: refusal("unreachable", troubles.join("; ")) };
+    : {
+        kind: "failed",
+        refusal: refusal(
+          lookRefusing(tend, KEEPING.asking),
+          troubles.join("; "),
+        ),
+      };
 };
 
 export const afters: ListenerDeclaration<readonly Looked[]> = {

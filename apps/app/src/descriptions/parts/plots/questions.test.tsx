@@ -23,11 +23,9 @@ import { homeOf, type Data } from "../../../../../../packages/view/src/index";
 import { phoneWordsFor } from "../../../../../../packages/view/src/phone-line";
 import { manualClock } from "../../../../../../packages/world/src/fake";
 import { relayReach } from "../../../kit/offered";
-import {
-  AnswerSheetHost,
-  useAnswerSheet,
-  useWide,
-} from "../../../asks/answer-sheet";
+import { AnswerSheetHost, useAnswerSheet } from "../../../asks/answer-sheet";
+import { ScreenContext } from "../../../screen/on-screen";
+import type { Screen } from "../../../screen/screen";
 import { Surface, type Ports } from "../../description";
 import { GARDEN_IN_VIEW } from "../../live";
 import { NO_SETTINGS } from "../../settings-port";
@@ -57,10 +55,15 @@ const RELAY = relayReach({
 const ASK_CAP = CallId.spelled("ask-cap");
 const ASK_GATE = CallId.spelled("ask-gate");
 
+const PHONE: Screen = { kind: "phone", layout: "one" };
+
+const TABLET: Screen = { kind: "tablet", layout: "one" };
+
 type OnPhone = {
   readonly view: RenderResult;
   readonly acts: Pressed[];
   readonly moved: (next: Data) => void;
+  readonly turned: (screen: Screen) => void;
 };
 
 function Sheeted({
@@ -75,15 +78,15 @@ function Sheeted({
   readonly children: ReactNode;
 }) {
   const sheet = useAnswerSheet();
-  const wide = useWide();
   return (
     <WindowGiven window={window}>
       <AnswerSheetHost
         sheet={sheet}
         data={data}
         now={FIXTURE_NOW}
-        wide={wide}
         nextWaits={false}
+        questions={[]}
+        onAnswered={() => {}}
         act={act}
       >
         {children}
@@ -92,7 +95,12 @@ function Sheeted({
   );
 }
 
-const onPhone = (data: Data, text = TEXT, scroll = fakeScroll()): OnPhone => {
+const onPhone = (
+  data: Data,
+  text = TEXT,
+  scroll = fakeScroll(),
+  first = PHONE,
+): OnPhone => {
   const recorded = recordedPresses(UNSCRIPTED);
   const window = windowOf({
     ...windowFactsOn(UNSCRIPTED, []),
@@ -116,18 +124,24 @@ const onPhone = (data: Data, text = TEXT, scroll = fakeScroll()): OnPhone => {
     writer: "garden",
     settings: NO_SETTINGS,
   });
-  const drawn = (shown: Data) => (
-    <Sheeted window={window} data={shown} act={recorded.presses.send}>
-      <Surface text={text} ports={portsOf(shown)} />
-    </Sheeted>
+  const drawn = (shown: Data, screen = first) => (
+    <ScreenContext.Provider value={screen}>
+      <Sheeted window={window} data={shown} act={recorded.presses.send}>
+        <Surface text={text} ports={portsOf(shown)} />
+      </Sheeted>
+    </ScreenContext.Provider>
   );
   const view = render(drawn(data));
   return {
     view,
     acts: recorded.seen,
     moved: (next) => view.rerender(drawn(next)),
+    turned: (screen) => view.rerender(drawn(data, screen)),
   };
 };
+
+const onTablet = (data: Data): OnPhone =>
+  onPhone(data, TEXT, fakeScroll(), TABLET);
 
 const page = () => within(document.body);
 
@@ -140,6 +154,163 @@ const openAsk = (name: RegExp) =>
 const sheet = () => within(page().getByRole("dialog"));
 
 describe("questions first on the phone's garden board", () => {
+  test("a new reader on a ruled-out branch needs consent even after leaving and reopening the map", async () => {
+    const data = fixture();
+    const map = {
+      name: "Access review",
+      garden: TendyId.spelled("t-moss"),
+      after: null,
+    };
+    const root = { ...data.asks[0]!, map };
+    const peer = {
+      ...data.asks[1]!,
+      from: TendyId.spelled("t-quiet-heron"),
+      map: {
+        ...map,
+        after: {
+          ask: root.id,
+          version: root.version,
+          question: 1,
+          option: "Per plan",
+        },
+      },
+    };
+    const { acts, moved } = onPhone({ ...data, asks: [root] });
+    openAsk(/Access review/);
+    fireEvent.click(sheet().getByRole("button", { name: "My own answer" }));
+    fireEvent.change(sheet().getByRole("textbox"), {
+      target: { value: "Keep it private" },
+    });
+    moved({ ...data, asks: [peer, root] });
+    expect(sheet().getByText(/Rowan will now/)).toBeTruthy();
+    fireEvent.click(sheet().getByRole("radio", { name: "Expanded" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Close" }));
+    openAsk(/Access review/);
+    expect(
+      sheet()
+        .getByRole("radio", { name: "Expanded" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(sheet().getByDisplayValue("Keep it private")).toBeTruthy();
+    fireEvent.keyDown(sheet().getByRole("textbox"), {
+      key: "Enter",
+      metaKey: true,
+    });
+    expect(answers(acts)).toHaveLength(0);
+    fireEvent.click(sheet().getByRole("button", { name: "Confirm sharing" }));
+    expect(answers(acts)).toHaveLength(0);
+    await act(async () => {
+      fireEvent.click(sheet().getByRole("button", { name: "Answer map" }));
+    });
+    expect(answers(acts)).toMatchObject([
+      {
+        replies: [
+          { kind: "words", words: "Keep it private" },
+          { kind: "skipped", words: "" },
+        ],
+      },
+    ]);
+  });
+
+  test("a shared map has one entry on the phone, and a peer joining keeps a draft tied to its author", async () => {
+    const data = fixture();
+    const map = {
+      name: "Dashboard access",
+      garden: TendyId.spelled("t-moss"),
+      after: null,
+    };
+    const first = { ...data.asks[0]!, map };
+    const peer = {
+      ...data.asks[1]!,
+      from: TendyId.spelled("t-quiet-heron"),
+      map,
+    };
+    const { acts, moved } = onPhone({ ...data, asks: [first] });
+    openAsk(/Dashboard access/);
+    fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Add a note" }));
+    fireEvent.change(sheet().getByRole("textbox"), {
+      target: { value: "For Linden only" },
+    });
+    moved({ ...data, asks: [peer, first] });
+    expect(
+      page().getAllByRole("button", { name: /Dashboard access/ }),
+    ).toHaveLength(1);
+    expect(
+      sheet()
+        .getByRole("button", { name: "Answer · 1 left" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.click(
+      sheet().getByRole("button", { name: /Let Maple run bun install/ }),
+    );
+    fireEvent.click(sheet().getByRole("radio", { name: "Refuse" }));
+    await act(async () => {
+      fireEvent.click(sheet().getByRole("button", { name: "Answer map" }));
+    });
+    const ordered = [first, peer].sort((a, b) =>
+      a.raisedAt.localeCompare(b.raisedAt),
+    );
+    expect(answers(acts)).toMatchObject([
+      {
+        together: ordered.map((one) => ({ ask: one.id, version: one.version })),
+        replies: ordered.map((one) =>
+          one === first
+            ? { labels: ["Per plan"], words: "For Linden only" }
+            : { labels: ["Refuse"], words: "" },
+        ),
+      },
+    ]);
+  });
+
+  test("the phone previews a linked question and only asks it on its branch", async () => {
+    const data = fixture();
+    const { acts } = onPhone({
+      ...data,
+      asks: data.asks.map((ask) => {
+        if (ask.id !== ASK_CAP) return ask;
+        const root = questionsOf(ask)[0]!;
+        return {
+          ...ask,
+          wants: withQuestions(ask.wants, [
+            root,
+            {
+              ...root,
+              question: "Which plan?",
+              when: { question: 1, option: "Per plan" },
+            },
+          ]),
+        };
+      }),
+    });
+    openAsk(/^Linden/);
+    expect(sheet().getByText("Which plan?")).toBeTruthy();
+    const follow = () =>
+      sheet().queryByRole("radiogroup", { name: "Which plan?" });
+    expect(follow()).toBeNull();
+    fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }));
+    expect(follow()).toBeTruthy();
+    fireEvent.click(sheet().getByRole("button", { name: /Cap per endpoint/ }));
+    fireEvent.click(
+      sheet().getAllByRole("radio", { name: "Per endpoint" })[0]!,
+    );
+    expect(follow()).toBeNull();
+    await act(async () => {
+      fireEvent.click(sheet().getByRole("button", { name: "Answer Linden" }));
+    });
+    expect(answers(acts)).toEqual([
+      {
+        kind: "answer",
+        ask: ASK_CAP,
+        version: 2,
+        replies: [
+          { kind: "picked", labels: ["Per endpoint"], words: "" },
+          { kind: "skipped", words: "" },
+        ],
+      },
+    ]);
+  });
+
   test("waiting questions come before the roster, with a live count, owner and whole question, and Tendies switches to the usual plots", () => {
     const { view } = onPhone(fixture());
     const shown = view.getByRole("radiogroup", { name: "Show" });
@@ -325,7 +496,7 @@ describe("questions first on the phone's garden board", () => {
     }
   });
 
-  test("on the canvas, a finger pans past the last question, and the board stays where it is let go", () => {
+  test("on an iPad's canvas, a finger pans past the last question, and the board stays where it is let go", () => {
     const scroll = fakeScroll();
     scroll.wide = 411;
     scroll.tall = 600;
@@ -334,6 +505,7 @@ describe("questions first on the phone's garden board", () => {
       fixture(),
       'root = Stack("stack", [Conversation("Talk", [Plots("Growing here", "cards")])])',
       scroll,
+      TABLET,
     );
     const row = view.getByRole("button", { name: /^Linden/ });
     const finger = { pointerId: 1, pointerType: "touch", button: 0 };
@@ -574,148 +746,138 @@ describe("questions first on the phone's garden board", () => {
   });
 
   test("on a tablet the question opens in a screen-bounded layer outside the board, beside one selectable list, and Escape closes it and gives focus back", async () => {
-    document.documentElement.setAttribute("data-tablet", "");
-    try {
-      const { view } = onPhone(fixture());
-      openAsk(/^Linden/);
-      const layer = page().getByRole("dialog", { name: "Needs you" });
-      const panel = () =>
-        layer.querySelector<HTMLElement>("[data-question-panel]")!;
-      expect([
-        view.container.contains(layer),
-        page().getAllByRole("list", { name: "Needs you" }).length,
-        panel()
-          .querySelector("[data-answering]")
-          ?.getAttribute("data-answering"),
-        within(layer)
-          .getByRole("button", { name: /^Linden/ })
-          .getAttribute("aria-current"),
-      ]).toEqual([false, 1, "ask-cap", "true"]);
-      expect(
-        within(layer).getByRole("list", { name: "Needs you" }).parentElement
-          ?.className,
-      ).toContain("overflow-y-auto");
-      expect(
-        page().queryByText("Pick a choice or write your own answer first."),
-      ).toBeNull();
-      fireEvent.click(within(layer).getByRole("radio", { name: "Per plan" }));
-      fireEvent.click(within(layer).getByRole("button", { name: /^Maple/ }));
-      expect([
-        panel()
-          .querySelector("[data-answering]")
-          ?.getAttribute("data-answering"),
-        within(layer).getByRole("button", { name: /^Linden/ }).textContent,
-      ]).toEqual([
-        "ask-gate",
-        expect.stringContaining("Draft · Cap per endpoint"),
-      ]);
-      fireEvent.keyDown(within(panel()).getByRole("radio", { name: "Allow" }), {
-        key: "Escape",
-      });
-      expect([
-        page().queryByRole("dialog"),
-        page().getAllByRole("list", { name: "Needs you" }).length,
-        document.activeElement === view.getByRole("button", { name: /^Maple/ }),
-      ]).toEqual([null, 1, true]);
-    } finally {
-      await act(async () =>
-        document.documentElement.removeAttribute("data-tablet"),
-      );
-    }
+    const { view } = onTablet(fixture());
+    openAsk(/^Linden/);
+    const layer = page().getByRole("dialog", { name: "Needs you" });
+    const panel = () =>
+      layer.querySelector<HTMLElement>("[data-question-panel]")!;
+    expect([
+      view.container.contains(layer),
+      page().getAllByRole("list", { name: "Needs you" }).length,
+      panel().querySelector("[data-answering]")?.getAttribute("data-answering"),
+      within(layer)
+        .getByRole("button", { name: /^Linden/ })
+        .getAttribute("aria-current"),
+    ]).toEqual([false, 1, "ask-cap", "true"]);
+    expect(
+      within(layer).getByRole("list", { name: "Needs you" }).parentElement
+        ?.className,
+    ).toContain("overflow-y-auto");
+    expect(
+      page().queryByText("Pick a choice or write your own answer first."),
+    ).toBeNull();
+    fireEvent.click(within(layer).getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(within(layer).getByRole("button", { name: /^Maple/ }));
+    expect([
+      panel().querySelector("[data-answering]")?.getAttribute("data-answering"),
+      within(layer).getByRole("button", { name: /^Linden/ }).textContent,
+    ]).toEqual([
+      "ask-gate",
+      expect.stringContaining("Draft · Cap per endpoint"),
+    ]);
+    fireEvent.keyDown(within(panel()).getByRole("radio", { name: "Allow" }), {
+      key: "Escape",
+    });
+    expect([
+      page().queryByRole("dialog"),
+      page().getAllByRole("list", { name: "Needs you" }).length,
+      document.activeElement === view.getByRole("button", { name: /^Maple/ }),
+    ]).toEqual([null, 1, true]);
     await act(async () => frame());
   });
 
+  test("a tablet marks only current map answers as drafts, not a revision's old choice", () => {
+    const data = fixture();
+    const first = {
+      ...data.asks[0]!,
+      map: {
+        name: "Access review",
+        garden: TendyId.spelled("t-moss"),
+        after: null,
+      },
+    };
+    const gate = data.asks[1]!;
+    const { moved } = onTablet({ ...data, asks: [first, gate] });
+    openAsk(/Access review/);
+    const layer = within(page().getByRole("dialog", { name: "Needs you" }));
+    fireEvent.click(layer.getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(layer.getByRole("button", { name: /^Maple/ }));
+    const draft = () =>
+      layer
+        .getByRole("button", { name: /Access review/ })
+        .textContent?.includes("Draft");
+    const before = draft();
+    moved({ ...data, asks: [{ ...first, version: first.version + 1 }, gate] });
+    expect([before, draft()]).toEqual([true, false]);
+  });
+
   test("turning wide while a sheet is open moves the question into the side layer without waiting for new data, keeping the draft", async () => {
-    onPhone(fixture());
+    const { turned } = onPhone(fixture());
     openAsk(/^Linden/);
     fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }));
-    try {
-      await act(async () =>
-        document.documentElement.setAttribute("data-tablet", ""),
-      );
-      const layer = within(page().getByRole("dialog", { name: "Needs you" }));
-      expect([
-        layer
-          .getByRole("radio", { name: "Per plan" })
-          .getAttribute("aria-checked"),
-        page().getAllByRole("list", { name: "Needs you" }).length,
-      ]).toEqual(["true", 1]);
-    } finally {
-      await act(async () =>
-        document.documentElement.removeAttribute("data-tablet"),
-      );
-    }
+    turned(TABLET);
+    const layer = within(page().getByRole("dialog", { name: "Needs you" }));
+    expect([
+      layer
+        .getByRole("radio", { name: "Per plan" })
+        .getAttribute("aria-checked"),
+      page().getAllByRole("list", { name: "Needs you" }).length,
+    ]).toEqual(["true", 1]);
   });
 
   test("on a tablet a row that answers elsewhere closes the layer before routing to its owner", async () => {
-    document.documentElement.setAttribute("data-tablet", "");
-    try {
-      const { acts } = onPhone({
-        ...fixture(),
-        asks: fixture().asks.map((ask) =>
-          ask.id === ASK_GATE
-            ? {
-                ...ask,
-                wants: {
-                  ...answersOf(ask.wants)!,
-                  kind: "secret" as const,
-                  signIn: null,
-                },
-              }
-            : ask,
-        ),
-      });
-      openAsk(/^Linden/);
-      fireEvent.click(
-        within(page().getByRole("dialog")).getByRole("button", {
-          name: /^Maple/,
-        }),
-      );
-      expect([
-        page().queryByRole("dialog"),
-        answers(acts),
-        acts.length > 0,
-      ]).toEqual([null, [], true]);
-    } finally {
-      await act(async () =>
-        document.documentElement.removeAttribute("data-tablet"),
-      );
-    }
+    const { acts } = onTablet({
+      ...fixture(),
+      asks: fixture().asks.map((ask) =>
+        ask.id === ASK_GATE
+          ? {
+              ...ask,
+              wants: {
+                ...answersOf(ask.wants)!,
+                kind: "secret" as const,
+                signIn: null,
+              },
+            }
+          : ask,
+      ),
+    });
+    openAsk(/^Linden/);
+    fireEvent.click(
+      within(page().getByRole("dialog")).getByRole("button", {
+        name: /^Maple/,
+      }),
+    );
+    expect([
+      page().queryByRole("dialog"),
+      answers(acts),
+      acts.length > 0,
+    ]).toEqual([null, [], true]);
     await act(async () => frame());
   });
 
   test("on a tablet opening a look from the layer closes the layer before routing to its Tendy", async () => {
-    document.documentElement.setAttribute("data-tablet", "");
-    try {
-      const data = fixture();
-      const cap = data.asks.find((ask) => ask.id === ASK_CAP)!;
-      const look = {
-        ...cap,
-        id: CallId.spelled("ask-look"),
-        key: "ask-look",
-        wants: {
-          kind: "look" as const,
-          what: "The refunds page with the new copy",
-          at: { kind: "none" as const },
-        },
-      };
-      const { acts } = onPhone({ ...data, asks: [...data.asks, look] });
-      openAsk(/^Linden/);
-      const shown = within(page().getByRole("dialog")).getByRole("article", {
-        name: "Linden shows: The refunds page with the new copy",
-      });
-      fireEvent.click(
-        within(shown).getByRole("button", { name: "Open Linden" }),
-      );
-      expect([page().queryByRole("dialog"), acts.at(-1)]).toEqual([
-        null,
-        { kind: "ask", tendy: cap.from, ask: CallId.spelled("ask-look") },
-      ]);
-    } finally {
-      await act(async () =>
-        document.documentElement.removeAttribute("data-tablet"),
-      );
-    }
+    const data = fixture();
+    const cap = data.asks.find((ask) => ask.id === ASK_CAP)!;
+    const look = {
+      ...cap,
+      id: CallId.spelled("ask-look"),
+      key: "ask-look",
+      wants: {
+        kind: "look" as const,
+        what: "The refunds page with the new copy",
+        at: { kind: "none" as const },
+      },
+    };
+    const { acts } = onTablet({ ...data, asks: [...data.asks, look] });
+    openAsk(/^Linden/);
+    const shown = within(page().getByRole("dialog")).getByRole("article", {
+      name: "Linden shows: The refunds page with the new copy",
+    });
+    fireEvent.click(within(shown).getByRole("button", { name: "Open Linden" }));
+    expect([page().queryByRole("dialog"), acts.at(-1)]).toEqual([
+      null,
+      { kind: "ask", tendy: cap.from, ask: CallId.spelled("ask-look") },
+    ]);
     await act(async () => frame());
   });
 

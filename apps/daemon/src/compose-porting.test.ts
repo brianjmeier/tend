@@ -40,7 +40,7 @@ const STAGED = BuildId.spelled("9.9.9+0123456789ab");
 const NEWER = BuildId.spelled("9.9.10+0123456789ab");
 
 const ERROR =
-  "toolkits/lantern.ts (TS2305 at 1:10: Module '\"tend\"' has no exported member 'done'.)";
+  "toolkits/lantern.ts (at 1:10: it imports done, which the new SDK does not have)";
 
 const tscOver = (folder: string): string => `#!/bin/sh
 case "$3" in *running.tsconfig.json) exit 0 ;; esac

@@ -256,7 +256,7 @@ test("a job no loaded toolkit declares has its garden archived and its waiting p
       {
         error: {
           kind: "gone",
-          why: `${ask!.id} is closed: the toolkit that declares the job Watering is not loaded, so nothing Watering proposed was written: load that toolkit again and its garden comes back`,
+          why: "this question is closed: the toolkit that declares the job Watering is not loaded, so nothing Watering proposed was written: load that toolkit again and its garden comes back",
         },
       },
       garden.id,
@@ -382,7 +382,7 @@ test("a job whose toolkit was removed while Tend was off has its waiting proposa
       {
         error: {
           kind: "gone",
-          why: `${ask.id} is closed: ${jobGoneClosedWords("Watering")}`,
+          why: `this question is closed: ${jobGoneClosedWords("Watering")}`,
         },
       },
       true,

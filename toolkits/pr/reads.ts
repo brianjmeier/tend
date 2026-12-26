@@ -14,14 +14,18 @@ import {
 } from "tend";
 
 import {
+  byClock,
   client,
   delayedRead,
   faultWords,
   isGone,
   isSignInFault,
+  looker,
+  refusingOf,
   type Client,
   type Fault,
   type Read,
+  type Resting,
 } from "../github/client";
 import {
   absentOr,
@@ -37,6 +41,7 @@ import {
   type PullState,
   type Rollup,
 } from "../github/facts";
+import { look, type How } from "../github/looks";
 import { allChecks, pull, type History } from "../github/pulls";
 import { withDismissals } from "./dismissals";
 
@@ -49,7 +54,7 @@ export type PrRef = {
 export type Refused = {
   readonly kind: "refused";
   readonly missingPull: boolean;
-  readonly refusing: "invalid" | "unreachable" | "gone" | "denied";
+  readonly refusing: "invalid" | "unreachable" | "gone" | "denied" | Resting;
   readonly why: string;
 };
 
@@ -69,7 +74,7 @@ export const FIND_LIMIT = 100;
 export const PAGE_BYTES = 40_000;
 export const LOG_LINES = 200;
 export const JOB_LINES = 500;
-const MOST_FILE_PAGES = 30;
+export const MOST_FILE_PAGES = 30;
 const FILES_PER_PAGE = 100;
 
 const encoder = new TextEncoder();
@@ -79,7 +84,7 @@ const bytesOf = (value: string): number => encoder.encode(value).length;
 export const faultRefusal = (fault: Fault): Refused => ({
   kind: "refused",
   missingPull: false,
-  refusing: isSignInFault(fault) ? "invalid" : "unreachable",
+  refusing: refusingOf(fault),
   why: faultWords(fault),
 });
 
@@ -187,13 +192,16 @@ export const fresh = async (
   github: Client = client(tend),
 ): Promise<Found> => foundOf(tend, ref, await readPull(github, ref, history));
 
-// A delayed observation never stands in for facts at a write.
+/** How a look that only tells or shows reads. */
+export const TELLING: How = { history: "all", since: 0, asking: "look" };
+
+// What Tend reads by its own clock: the listing every look shares, and a full read only of what changed. It never stands in for facts at a write.
 export const forLook = async (
   tend: Tend,
   ref: PrRef,
-  history: History,
+  how: How,
 ): Promise<Found | { kind: "delayed" }> => {
-  const read = await readPull(client(tend), ref, history);
+  const read = await look(tend, ref, ref.number, how);
   return read.kind === "fault" && delayedRead(tend, read.fault)
     ? { kind: "delayed" }
     : foundOf(tend, ref, read);
@@ -327,7 +335,8 @@ export const find = async (
       refusing: "invalid",
       why: refusal,
     };
-  const data = await client(tend).within(
+  const github = byClock(tend) ? looker(tend, "look") : client(tend);
+  const data = await github.within(
     tend.madeBy.kind === "listener" ? 12_000 : READ_STALL_MS,
     (bounded) =>
       bounded.graphql(SEARCH, { q: searchOf(filters, ref), first: FIND_LIMIT }),
@@ -359,8 +368,11 @@ export const find = async (
   return { kind: "found", rows, shown: rows.length, total, cut };
 };
 
-type File = {
+export type File = {
   readonly path: string;
+  /** Where it was before this change moved it, or null where it did not. */
+  readonly was: string | null;
+  readonly id: string;
   readonly status: string;
   readonly additions: number;
   readonly deletions: number;
@@ -371,12 +383,16 @@ const file: Decoder<File> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly filename: string;
+      readonly previous_filename: string | null;
+      readonly sha: string | null;
       readonly status: string;
       readonly additions: number;
       readonly deletions: number;
       readonly patch: string | null;
     }>({
       filename: text,
+      previous_filename: absentOr(text, null),
+      sha: absentOr(text, null),
       status: text,
       additions: whole,
       deletions: whole,
@@ -384,6 +400,8 @@ const file: Decoder<File> = {
     }).decode(value, where, refuse);
     return {
       path: raw.filename,
+      was: raw.previous_filename,
+      id: `${raw.sha ?? raw.filename}${raw.status === "removed" ? ":removed" : ""}`,
       status: raw.status,
       additions: raw.additions,
       deletions: raw.deletions,
@@ -426,6 +444,12 @@ const filesRead = async (
   return filesRead(github, ref, page + 1, files, wanted);
 };
 
+export const listFiles = (
+  github: Client,
+  ref: PrRef,
+  wanted: ReadonlySet<string> | "all",
+) => filesRead(github, ref, 1, [], wanted === "all" ? "all" : new Set(wanted));
+
 export const piecesOf = (body: string, limit: number): readonly string[] => {
   if (bytesOf(body) <= limit) return [body];
   const pieces: string[] = [];
@@ -455,15 +479,17 @@ export type Chunk = {
 };
 
 const pagesOf = (files: readonly File[]): readonly (readonly Chunk[])[] => {
-  const chunks = files.flatMap(({ patch, ...one }): Chunk[] => {
-    if (patch === null) return [{ ...one, patch: NO_PATCH, part: null }];
-    const pieces = piecesOf(patch, PAGE_BYTES);
-    return pieces.map((piece, at) => ({
-      ...one,
-      patch: piece,
-      part: pieces.length === 1 ? null : `${at + 1} of ${pieces.length}`,
-    }));
-  });
+  const chunks = files.flatMap(
+    ({ patch, id: _id, was: _was, ...one }): Chunk[] => {
+      if (patch === null) return [{ ...one, patch: NO_PATCH, part: null }];
+      const pieces = piecesOf(patch, PAGE_BYTES);
+      return pieces.map((piece, at) => ({
+        ...one,
+        patch: piece,
+        part: pieces.length === 1 ? null : `${at + 1} of ${pieces.length}`,
+      }));
+    },
+  );
   return chunks.reduce<{ readonly pages: Chunk[][]; size: number }>(
     (packed, chunk) => {
       const bytes = bytesOf(chunk.patch);
@@ -527,7 +553,7 @@ export const diff = async (
     scope.kind === "all"
       ? pagesOf(read.value.files)
       : [
-          read.value.files.map((one) => ({
+          read.value.files.map(({ id: _id, was: _was, ...one }) => ({
             ...one,
             patch: one.patch ?? NO_PATCH,
             part: null,
@@ -786,7 +812,7 @@ type Fetched =
   | { readonly kind: "lines"; readonly lines: readonly string[] }
   | {
       readonly kind: "unread";
-      readonly refusing: "gone" | "unreachable";
+      readonly refusing: Refused["refusing"];
       readonly why: string;
     }
   | Refused;
@@ -812,7 +838,7 @@ const fetchedLog = async (
   if (raw.kind === "fault")
     return {
       kind: "unread",
-      refusing: "unreachable",
+      refusing: refusingOf(raw.fault),
       why: faultWords(raw.fault),
     };
   const lines = linesOf(raw.value);

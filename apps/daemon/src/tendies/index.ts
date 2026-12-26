@@ -22,6 +22,7 @@ import {
   lockedBoard,
   decodeWith,
   deletion as deletionCodec,
+  flag,
   GARDENER,
   moveRefusal,
   replantRefusal,
@@ -69,6 +70,7 @@ import {
   type PressKept,
   type ArchivedLine,
   type CallId,
+  whenWords,
   type At,
   type Decoder,
   type Deletion,
@@ -113,6 +115,11 @@ import {
   type Seen,
   ABOUT_NOTHING,
   spokenWords,
+  decodedOr,
+  isOnTheRemote,
+  STANDING_AT_MOST,
+  refPlaceWords,
+  THIS_MACHINE,
 } from "../../../../packages/protocol/src/index";
 import type { KnownByOf } from "./known-by";
 import {
@@ -159,6 +166,7 @@ import {
   tendiesNamed,
   tendyAbove,
   type ArchivedEntry,
+  type RestOn,
   type MadeBy,
   type Roster,
   type RosterEntry,
@@ -172,6 +180,7 @@ import type {
   BranchFrom,
   Remote,
   Worktree,
+  RepoFault,
 } from "../../../../packages/repo/src/index";
 import type { Data, Tendy } from "../../../../packages/view/src/index";
 import type { Cut, Revived } from "../boot/revive";
@@ -183,6 +192,7 @@ import {
   parseRefName,
   sleep,
   within,
+  stampOf,
   thrownWords,
   TIP,
   type Branch,
@@ -262,6 +272,7 @@ import {
   type GaveUp,
   type GivenUp,
   type Reading as FolderRead,
+  type Wanted,
   type Worktrees,
 } from "../worktrees/index";
 import { nameOf, PLANT_NAMES } from "./names";
@@ -336,7 +347,6 @@ import type { FirstHome } from "../settings/first-home";
 import { inFlight, serially, singleFlight } from "../scope/serial";
 import { readsIn, readsKey, readsPart } from "./reads";
 import {
-  excuses,
   finishedOf,
   finishingIn,
   stallTold,
@@ -344,11 +354,19 @@ import {
   finishingKey,
   finishingPart,
   firstRound,
+  isOver,
   promiseHolder,
-  promisesNow,
   roundAhead,
   type Finishing,
+  type PromiseHolder,
 } from "./finishing";
+import {
+  restOn,
+  restsOn,
+  restState,
+  type Approving,
+  type RestsOf,
+} from "./rests";
 
 import {
   highest,
@@ -431,6 +449,7 @@ export type TendiesOptions = {
     | "usage"
   >;
   readonly forget: (tendy: TendyId) => Promise<void>;
+  readonly childEnded: (starter: TendyId) => void;
   readonly elsewhere: () => readonly RosterEntry[];
   readonly backyardsElsewhere: () => readonly TendyId[];
   readonly endedElsewhere: (tendy: TendyId) => string | null;
@@ -446,6 +465,7 @@ export type TendiesOptions = {
     | "checkout"
     | "giveUp"
     | "layBack"
+    | "layBackCommits"
     | "saved"
     | "read"
     | "unread"
@@ -463,6 +483,7 @@ export type TendiesOptions = {
     readonly program: boolean;
   } | null;
   readonly held: (tendy: TendyId) => Until | null;
+  readonly approving: (tendy: TendyId) => Approving | null;
   readonly turnOwed: (tendy: TendyId) => boolean;
   readonly dismissAsks: (tendy: TendyId) => Promise<void>;
   readonly leaveAsks: (tendy: TendyId, why: string) => boolean;
@@ -486,6 +507,7 @@ export type TendiesOptions = {
   readonly notes: (garden: TendyId) => NoteFacts;
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[];
   readonly names: (garden: TendyId) => RouteNames;
+  readonly zone: () => string;
   readonly fenced: () => string | null;
   readonly proposed: (tendy: TendyId) => void;
   readonly pointedLines: (
@@ -502,6 +524,18 @@ export type NameProposed = {
   readonly tendy: TendyId;
   readonly name: string;
   readonly proposed: string;
+};
+
+/** An ended Tendy the person has not yet deleted or kept, and the garden whose board asks them. */
+export type DeletionWaiting = {
+  readonly tendy: TendyId;
+  readonly name: string;
+  readonly garden: TendyId;
+  readonly why: string;
+  readonly result: TendyResult | null;
+  readonly leaves: Leaves;
+  readonly machine: string;
+  readonly unchecked: boolean;
 };
 
 export type LeavesTo = { readonly garden: TendyId; readonly to: TendyId };
@@ -569,9 +603,15 @@ export type Tendies = {
   forget(tendy: TendyId, by: Hand): Promise<Answer>;
   sweep(): Promise<void>;
   end(tendy: TendyId, by: Hand, why: string): Promise<Answer>;
+  /** As end, for a caller that cannot wait long: a slow end answers that it goes on. once hears how it ended, whenever that is. */
+  endWithin(
+    tendy: TendyId,
+    by: Hand,
+    why: string,
+    once: (answer: Answer) => Promise<Answer>,
+  ): Promise<Answer>;
   rename(renaming: Renaming, by: Hand): Promise<Answer>;
-  proposeDeletion(tendy: TendyId, by: Hand, why: string): Promise<Answer>;
-  dropDeletion(tendy: TendyId, by: Hand): Promise<Answer>;
+  keepEnded(tendy: TendyId, by: Hand): Promise<Answer>;
   proposeName(tendy: TendyId, name: string): Promise<Answer>;
   stand(tendy: TendyId, line: string): Promise<Answer>;
   keepName(tendy: TendyId, by: Hand): Promise<Answer>;
@@ -606,11 +646,14 @@ export type Tendies = {
   resume(tendy: TendyId, by: Hand): Promise<Answer>;
   carryOn(tendy: TendyId, by: Hand): Promise<Answer>;
   state(tendy: TendyId): WorkState;
+  rests: RestsOf;
+  promiseHeld: PromiseHolder;
   executing(tendy: TendyId): boolean;
   roster(): Roster;
   placedOf(tendy: TendyId): Placement;
   lines(): readonly TendyLine[];
   namesProposed(): readonly NameProposed[];
+  deletionsWaiting(): readonly DeletionWaiting[];
   archived(): readonly ArchivedLine[];
   archivedEntries(): readonly ArchivedEntry[];
   endedBy(tendy: TendyId): Hand | null;
@@ -742,6 +785,10 @@ export const AT_WORK: readonly WorkState["kind"][] = [
 
 const IDLE: WorkState = { kind: "idle" };
 
+type Resting = { readonly state: WorkState; readonly restsOn: RestOn };
+
+const UNSTOOD: Resting = { state: IDLE, restsOn: "nothing" };
+
 const PACED: WorkState = { kind: "waits", forStep: A_FREE_TURN };
 
 const OWED: WorkState = { kind: "working", verb: "working", silentFor: null };
@@ -828,6 +875,8 @@ type Ended = {
   readonly proposedName: string | null;
   readonly standing: Standing;
   readonly deletion: Deletion | null;
+  /** Whether Tend could not look for work of it that was never pushed. */
+  readonly unchecked: boolean;
   readonly generation: number;
 };
 
@@ -928,57 +977,62 @@ const kept: Decoder<Kept> = droppedSince(
   ["turn", "interrupted"],
   filledSince(
     { standing: NO_STANDING, generation: 0, reach: "all" },
-    union<Kept>({
-      live: {
-        id: TendyId,
-        name: text,
-        role: RoleId,
-        parent: nullable(TendyId),
-        machine: text,
-        startedAt: atCodec,
-        startedBy: hand,
-        brief: text,
-        conversation: nullable(held),
-        routes: nullable(routes),
-        worktree: nullable(text),
-        helping: nullable(ToolkitId),
-        reach: tendyReach,
-        turns: whole,
-        result: nullable(tendyResult),
-        proposedName: nullable(text),
-        standing,
-        generation: whole,
-      },
-      ended: {
-        id: TendyId,
-        name: text,
-        role: RoleId,
-        parent: nullable(TendyId),
-        startedAt: atCodec,
-        endedAt: atCodec,
-        endedBy: hand,
-        worktree: nullable(givenUp),
-        life: union<Life>({
-          kept: {
-            why: text,
-            machine: text,
-            startedBy: hand,
-            brief: text,
-            conversation: nullable(held),
-            routes: nullable(routes),
-            helping: nullable(ToolkitId),
-          },
-          lost: {},
-        }),
-        reach: tendyReach,
-        turns: whole,
-        result: nullable(tendyResult),
-        proposedName: nullable(text),
-        standing,
-        deletion: nullable(deletionCodec),
-        generation: whole,
-      },
-    }),
+    kindFilledSince(
+      "ended",
+      { unchecked: false },
+      union<Kept>({
+        live: {
+          id: TendyId,
+          name: text,
+          role: RoleId,
+          parent: nullable(TendyId),
+          machine: text,
+          startedAt: atCodec,
+          startedBy: hand,
+          brief: text,
+          conversation: nullable(held),
+          routes: nullable(routes),
+          worktree: nullable(text),
+          helping: nullable(ToolkitId),
+          reach: tendyReach,
+          turns: whole,
+          result: nullable(tendyResult),
+          proposedName: nullable(text),
+          standing,
+          generation: whole,
+        },
+        ended: {
+          id: TendyId,
+          name: text,
+          role: RoleId,
+          parent: nullable(TendyId),
+          startedAt: atCodec,
+          endedAt: atCodec,
+          endedBy: hand,
+          worktree: nullable(givenUp),
+          life: union<Life>({
+            kept: {
+              why: text,
+              machine: text,
+              startedBy: hand,
+              brief: text,
+              conversation: nullable(held),
+              routes: nullable(routes),
+              helping: nullable(ToolkitId),
+            },
+            lost: {},
+          }),
+          reach: tendyReach,
+          turns: whole,
+          result: nullable(tendyResult),
+          proposedName: nullable(text),
+          standing,
+          deletion: nullable(deletionCodec),
+          unchecked: flag,
+          generation: whole,
+        },
+      }),
+    ),
   ),
 );
 
@@ -995,6 +1049,52 @@ const ROSTER = "roster";
 const INDEX = partKey([ROSTER, "index"]);
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy]);
 const UNDER = `${ROSTER}/tendies/`;
+
+export const ENDS_WITHIN_MS = 20_000;
+
+export const MARKED_AGAIN_MS = 10_000;
+
+type Ending = {
+  readonly by: Hand;
+  readonly why: string;
+  readonly at: At;
+  readonly gave: GivenUp | null;
+  readonly failed: string | null;
+};
+
+const endingPart = struct<Ending>({
+  by: hand,
+  why: text,
+  at: atCodec,
+  gave: nullable(givenUp),
+  failed: nullable(text),
+});
+
+const ENDING = "ending";
+const endingKey = (tendy: TendyId): PartKey => partKey([ENDING, tendy]);
+
+const endingIn = (doc: Doc, tendy: TendyId): Ending | null =>
+  decodedOr(nullable(endingPart), doc.part(endingKey(tendy)), null);
+
+const cutStanding = (words: string): string => {
+  const letters = [...words];
+  return letters.length > STANDING_AT_MOST
+    ? `${letters.slice(0, STANDING_AT_MOST - 1).join("")}…`
+    : words;
+};
+
+const recordParts = (
+  record: Kept,
+): readonly (readonly [PartKey, Json | null])[] =>
+  record.kind === "ended"
+    ? [
+        [keyOf(record.id), record],
+        [endingKey(record.id), null],
+      ]
+    : [[keyOf(record.id), record]];
+
+export const stillEndingWords = (name: string): string =>
+  `${name} is still ending. Tend carries it through by itself, also when Tend restarts, and garden.archived lists ${name} once it has ended: do not end it again.`;
 
 const MINTED =
   /^t-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -1172,12 +1272,12 @@ const workOf = (
     return { work: `${name}'s reading copy of the repository is gone.` };
   if (gave.kind === "archived" && gave.changes === null)
     return {
-      work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`,
+      work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
       ref: gave.ref,
     };
   if (gave.kind === "archived")
     return {
-      work: `${name}'s folder is gone, its commits that were on no pushed branch are kept with it in the archive, and its changes that were not committed in this machine's clone: they come back when the person restores ${name}.`,
+      work: `${name}'s folder is gone, its commits that were on no pushed branch and its changes that were not committed are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
       ref: gave.ref,
       changes: gave.changes,
     };
@@ -1197,7 +1297,13 @@ const endedAnswer = (
     ? done("ended", tendy)
     : doneAll({ ended: tendy, ...workOf(name, gave) });
 
-const leavesOf = (given: GivenUp | null): Leaves => {
+const leavesOf = (given: GivenUp | null, folder: string | null): Leaves => {
+  if (folder !== null)
+    return {
+      kind: "checkout",
+      at: folder,
+      why: "it was given this folder to work in, so it stays as it is",
+    };
   if (given !== null && given.kind !== "kept" && given.changes !== null)
     return {
       kind: "changes",
@@ -1206,12 +1312,13 @@ const leavesOf = (given: GivenUp | null): Leaves => {
     };
   if (given?.kind === "archived") return { kind: "commits", ref: given.ref };
   if (given?.kind === "kept")
-    return { kind: "checkout", at: given.at, why: given.why };
+    return {
+      kind: "checkout",
+      at: given.at,
+      why: `Tend could not remove it (${given.why}) and tries once more`,
+    };
   return { kind: "nothing" };
 };
-
-export const DELETION_PROPOSED_BY_A_TENDY =
-  "a deletion is proposed by a Tendy, for one of its own: the person deletes an archived Tendy from the archive";
 
 const OLD_HOME_NAMES: readonly string[] = ["home", "Tendy"];
 
@@ -1697,7 +1804,7 @@ const roster = (
 
   const kept = async (record: Kept): Promise<void> => {
     await writer.commit(
-      () => new Map<PartKey, Json | null>([[keyOf(record.id), record]]),
+      () => new Map<PartKey, Json | null>(recordParts(record)),
     );
     records.set(record.id, record);
     touched();
@@ -1813,27 +1920,14 @@ const roster = (
     return starters.of.get(tendy) ?? [];
   };
 
-  const waitsOnStarted = (tendy: TendyId): WorkState | null => {
-    const kept = finishingIn(writer.doc(), tendy);
-    const started = startedBy(tendy).flatMap((id) => {
-      const one = find(id);
-      return one !== null &&
-        one.kind === "live" &&
-        excuses(finishingIn(writer.doc(), id), state(id), tendy, kept)
-        ? [one.name]
-        : [];
-    });
-    return started.length === 0
-      ? null
-      : { kind: "waits", forStep: andJoined(started) };
-  };
+  const worksInBackground = (tendy: TendyId): boolean =>
+    conversations.of(tendy)?.background() === "running";
 
   const ownWork = (tendy: TendyId): WorkState | null => {
     const now = turnState(tendy);
     if (now.kind !== "idle") return now;
-    const open = conversations.of(tendy);
-    if (open?.pace().kind === "waits") return PACED;
-    return open?.background() === "running"
+    if (conversations.of(tendy)?.pace().kind === "waits") return PACED;
+    return worksInBackground(tendy)
       ? { kind: "waits", forStep: BACKGROUND_WORK }
       : null;
   };
@@ -1863,29 +1957,35 @@ const roster = (
     (entry) => options.holding.holds(entry).toolkits,
   );
 
-  const waitsOnPromised = (tendy: TendyId): WorkState | null => {
-    const doc = writer.doc();
-    const kept = finishingIn(doc, tendy);
-    const record = find(tendy);
-    if (kept === "none" || record === null || record.kind !== "live")
-      return null;
-    const entry = rosterEntryWith(record, doc, IDLE, options.names);
-    const { waits } = promisesNow(
-      kept.promised,
-      (toolkit) => promiseHeld(entry, toolkit),
-      world.clock.now(),
-    );
-    return waits.length === 0
-      ? null
-      : { kind: "waits", forStep: andJoined(waits.map((one) => one.words)) };
+  const rests = restsOn({
+    entry: (tendy) => {
+      const record = find(tendy);
+      return record === null || record.kind !== "live"
+        ? null
+        : rosterEntryWith(record, writer.doc(), UNSTOOD, options.names);
+    },
+    own: ownWork,
+    background: worksInBackground,
+    approving: options.approving,
+    started: startedBy,
+    holder: promiseHeld,
+    when: (until) =>
+      whenWords(until, stampOf(world.clock.now()), options.zone()),
+    now: () => world.clock.now(),
+  });
+
+  const keptPart = (tendy: TendyId): Finishing | "none" =>
+    finishingIn(writer.doc(), tendy);
+
+  const restingOf = (tendy: TendyId): Resting => {
+    const now = rests(tendy, keptPart);
+    return {
+      state: restState(now, missedOf(tendy)) ?? IDLE,
+      restsOn: restOn(now),
+    };
   };
 
-  const state = (tendy: TendyId): WorkState =>
-    ownWork(tendy) ??
-    waitsOnStarted(tendy) ??
-    missedOf(tendy) ??
-    waitsOnPromised(tendy) ??
-    IDLE;
+  const state = (tendy: TendyId): WorkState => restingOf(tendy).state;
 
   const line = (entry: Live): TendyLine => ({
     id: entry.id,
@@ -2605,7 +2705,8 @@ const roster = (
   const goesOnPreparing = (): void =>
     alive().forEach((entry) => {
       const remote = preparingIn(writer.doc(), entry.id);
-      if (remote === null || preparing.has(entry.id)) return;
+      if (remote === null || preparing.has(entry.id) || ending.has(entry.id))
+        return;
       const own = { remote, asked: null, stop: new AbortController() };
       preparing.set(entry.id, own);
       beginsOnceReady(
@@ -2939,12 +3040,27 @@ const roster = (
     helping: ToolkitId | null,
   ): Promise<Answer> => startWith(start, by, helping, null, null, null);
 
+  const finishingWhileEnding = new Map<TendyId, Finishing>();
+
   const keepFinishing = async (
     tendy: TendyId,
     finishing: Finishing,
   ): Promise<void> => {
-    if (!isLive(live(tendy)) || ending.has(tendy)) return;
+    if (ending.has(tendy)) {
+      finishingWhileEnding.set(tendy, finishing);
+      return;
+    }
+    if (!isLive(live(tendy))) return;
     await writer.commit(() => new Map([finishingPart(tendy, finishing)]));
+  };
+
+  const keptAfterEnding = (tendy: TendyId): void => {
+    const held = finishingWhileEnding.get(tendy);
+    finishingWhileEnding.delete(tendy);
+    if (held !== undefined && isLive(live(tendy)))
+      options.background(`keeping how ${tendy} finished`, () =>
+        keepFinishing(tendy, held),
+      );
   };
 
   const keepPressed = async (
@@ -3369,6 +3485,7 @@ const roster = (
       ...life
     } = entry;
     const endedAt = at();
+    const said = why.trim();
     return {
       kind: "ended",
       id,
@@ -3379,13 +3496,17 @@ const roster = (
       endedAt,
       endedBy: by,
       worktree,
-      life: { kind: "kept", why: why.trim(), ...life },
+      life: { kind: "kept", why: said, ...life },
       reach,
       turns,
       result,
       proposedName,
       standing,
-      deletion: null,
+      deletion:
+        by.kind === "tendy" && life.helping === null
+          ? { by: by.tendy, why: said, at: endedAt }
+          : null,
+      unchecked: false,
       generation,
     };
   };
@@ -4028,7 +4149,9 @@ const roster = (
     const said = (answer: Answer): Said => ({ kind: "said", answer });
     const entry = live(saying.tendy);
     if (!isLive(entry)) return said(entry);
-    if (saying.goes === "now") owed.delete(entry.id);
+    const shared = "shared" in saying;
+    const speaksNow = saying.goes === "now" && !shared;
+    if (speaksNow) owed.delete(entry.id);
     const woken = await wake(entry.id);
     if (woken.kind === "asleep") return said(refused("unreachable", woken.why));
     const still = live(saying.tendy);
@@ -4038,11 +4161,10 @@ const roster = (
       return said(
         refused("gone", `${entry.name}'s run ended before it heard you`),
       );
-    if (saying.goes === "now" && from === "here") await dismissAsks(entry.id);
+    if (speaksNow && from === "here") await dismissAsks(entry.id);
     const run = runs.live(entry.id);
     const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;
-    const shared = "shared" in saying;
     const letter =
       shared || spokenAt !== null
         ? {
@@ -4126,6 +4248,11 @@ const roster = (
     by: Hand,
     why: string,
   ): Promise<Answer> => {
+    const going = endings.get(tendy);
+    if (going !== undefined) {
+      const denied = mayEnd(going.entry, by);
+      return denied === null ? going.answer : refused("denied", denied);
+    }
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
     const denied = mayEnd(entry, by);
@@ -4148,6 +4275,98 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: end it once it has started`,
       );
+    return carriedThrough(entry, {
+      by,
+      why: why.trim(),
+      at: at(),
+      gave: endingOf(tendy)?.gave ?? null,
+      failed: null,
+    });
+  };
+
+  const endings = new Map<
+    TendyId,
+    { readonly entry: Live; readonly answer: Promise<Answer> }
+  >();
+
+  // Ends that failed while their record could not be written either.
+  const unmarked = new Map<TendyId, Ending>();
+
+  const endingOf = (tendy: TendyId): Ending | null =>
+    unmarked.get(tendy) ?? endingIn(writer.doc(), tendy);
+
+  const marksFailed = async (
+    { id, name }: Live,
+    failed: Ending,
+  ): Promise<void> => {
+    unmarked.set(id, failed);
+    let said = false;
+    const marked = (): Promise<boolean> =>
+      keepEnding(id, failed).then(
+        () => {
+          if (unmarked.get(id) === failed) unmarked.delete(id);
+          return true;
+        },
+        (error: unknown) => {
+          if (!said) report(`keeping why ${name} was not ended`, error);
+          said = true;
+          return false;
+        },
+      );
+    if (await marked()) return;
+    options.background(`keeping why ${name} was not ended`, async (life) => {
+      do await sleep(world.clock, MARKED_AGAIN_MS, life);
+      while (unmarked.get(id) === failed && !(await marked()));
+    });
+  };
+
+  const keepEnding = (tendy: TendyId, asked: Ending): Promise<unknown> =>
+    writer.commit(() => new Map([[endingKey(tendy), asked]]));
+
+  const carriedThrough = (entry: Live, asked: Ending): Promise<Answer> => {
+    ending.add(entry.id);
+    unmarked.delete(entry.id);
+    const answer = keepEnding(entry.id, asked)
+      .then(
+        () => endingNow(entry, asked),
+        (error: unknown) =>
+          refused(
+            "unreachable",
+            `${entry.name} was not ended, and nothing changed: its end could not be kept (${thrownWords(error)})`,
+          ),
+      )
+      .finally(() => {
+        endings.delete(entry.id);
+        ending.delete(entry.id);
+        keptAfterEnding(entry.id);
+        touched();
+        if (archiveAfterEnd.delete(entry.id))
+          options.background(
+            "archiving the garden of a job no loaded toolkit declares once its helper has ended",
+            plantKept,
+          );
+      });
+    endings.set(entry.id, { entry, answer });
+    return answer;
+  };
+
+  const endingNow = async (entry: Live, asked: Ending): Promise<Answer> => {
+    const { id: tendy } = entry;
+    const { by, why } = asked;
+    const owedFor = finishingIn(writer.doc(), tendy);
+    let mark = asked;
+    const notEnded = async (
+      kind: "invalid" | "unreachable",
+      said: string,
+    ): Promise<Answer> => {
+      if (!runs.accepting())
+        return refused(
+          "unreachable",
+          `${entry.name} is still ending: Tend stopped before that was done, and takes it up again when it starts`,
+        );
+      await marksFailed(entry, { ...mark, at: at(), failed: said });
+      return refused(kind, said);
+    };
     const helpers = alive().filter(
       (one) => one.parent === tendy && one.helping !== null,
     );
@@ -4158,18 +4377,27 @@ const roster = (
         `${entry.name}, which it helped in, ended`,
       );
       if (helperEnded.kind === "refused")
-        return refused(
+        return notEnded(
           "invalid",
           `${entry.name} was not ended: its helper ${helper.name} did not end (${helperEnded.refusal.why})`,
         );
     }
-    ending.add(tendy);
     preparing.delete(tendy);
     let gave: GaveUp | null = null;
     try {
       await relaunched(tendy);
       await runs.end(tendy, by);
-      gave = await givenUp(entry);
+      const found = await givenUp(entry, async (going) => {
+        mark = { ...mark, gave: going };
+        await keepEnding(tendy, mark);
+        return true;
+      });
+      gave =
+        found?.kind === "missing" &&
+        mark.gave !== null &&
+        mark.gave.kind !== "kept"
+          ? mark.gave
+          : found;
       await forget(tendy);
       uncall(forkIn(writer.doc(), tendy), tendy);
       await writer.commit(
@@ -4185,32 +4413,95 @@ const roster = (
         const asleep = snoozed.get(tendy);
         const parent =
           grewInto(tendy) ?? (now?.kind === "live" ? now.parent : entry.parent);
-        const ended = endedRecord(
-          entry,
-          parent,
-          by,
-          why,
-          gave === null ? null : givenOf(gave),
-        );
+        const ended: Ended = {
+          ...endedRecord(
+            entry,
+            parent,
+            by,
+            why,
+            gave === null ? null : givenOf(gave),
+          ),
+          unchecked: gave?.kind === "missing",
+        };
         await (asleep === undefined ? kept(ended) : endedAsleep(ended, asleep));
       });
       // Last, so that one whose end was not kept is still begun or ended again.
       if (preparingIn(writer.doc(), tendy) !== null) await preparedNow(tendy);
     } catch (error) {
-      return refused(
+      return notEnded(
         "unreachable",
         `${entry.name} was not ended: its run is stopped, but its record could not be kept (${thrownWords(error)})`,
       );
-    } finally {
-      ending.delete(tendy);
-      if (archiveAfterEnd.delete(tendy))
-        options.background(
-          "archiving the garden of a job no loaded toolkit declares once its helper has ended",
-          plantKept,
-        );
     }
     clearEnded(tendy);
+    if (
+      owedFor !== "none" &&
+      owedFor.starter !== null &&
+      !isOver(owedFor.round)
+    )
+      options.childEnded(owedFor.starter);
     return endedAnswer(tendy, entry.name, gave);
+  };
+
+  const tellsIfNotEnded = (
+    { id, name }: Live,
+    { by, at: since }: Pick<Ending, "by" | "at">,
+    answer: Promise<Answer>,
+  ): void =>
+    options.background(
+      `telling who ended ${name} if it does not end`,
+      async (life) => {
+        const stopped = Promise.withResolvers<null>();
+        life.addEventListener("abort", () => stopped.resolve(null), {
+          once: true,
+        });
+        const ended = await Promise.race([answer, stopped.promise]);
+        if (ended?.kind !== "refused" || !runs.accepting()) return;
+        report(`ending ${name}`, new Error(ended.refusal.why));
+        if (by.kind === "tendy")
+          await options.mail(
+            by.tendy,
+            `${ended.refusal.why}. End it again.`,
+            `unended/${id}/${since}`,
+          );
+      },
+    );
+
+  const endWithin = async (
+    tendy: TendyId,
+    by: Hand,
+    why: string,
+    once: (answer: Answer) => Promise<Answer>,
+  ): Promise<Answer> => {
+    const answer = end(tendy, by, why).then(once);
+    return within(world.clock, ENDS_WITHIN_MS, answer, () => {
+      const going = endings.get(tendy);
+      if (going === undefined)
+        return refused("gone", `${tendy} was ending just now: look again`);
+      tellsIfNotEnded(going.entry, { by, at: at() }, answer);
+      return doneAll({
+        ending: tendy,
+        work: stillEndingWords(going.entry.name),
+      });
+    });
+  };
+
+  const goesOnEnding = (): void =>
+    alive().forEach((entry) => {
+      const asked = endingIn(writer.doc(), entry.id);
+      if (asked === null || asked.failed !== null || endings.has(entry.id))
+        return;
+      tellsIfNotEnded(entry, asked, carriedThrough(entry, asked));
+    });
+
+  const standingOf = (entry: Live): Standing => {
+    const asked = endingOf(entry.id);
+    if (asked === null) return entry.standing;
+    if (asked.failed === null)
+      return { kind: "set", line: "Ending", at: asked.at };
+    return entry.standing.kind === "set" && entry.standing.at > asked.at
+      ? entry.standing
+      : { kind: "set", line: cutStanding(asked.failed), at: asked.at };
   };
 
   const clearEnded = (tendy: TendyId) => {
@@ -4328,10 +4619,7 @@ const roster = (
           [SNOOZES, snoozesPart(next)],
           ...yardParts,
           ...wokeParts,
-          ...changed.map((record): [PartKey, Json] => [
-            keyOf(record.id),
-            record,
-          ]),
+          ...changed.flatMap(recordParts),
         ]),
     );
     woke = notices;
@@ -4799,7 +5087,7 @@ const roster = (
     );
   };
 
-  const givenUp = (entry: Live): Promise<GaveUp | null> => {
+  const givenUp = (entry: Live, wanted: Wanted): Promise<GaveUp | null> => {
     if (entry.worktree === null || ownFolder(entry))
       return Promise.resolve(null);
     return reads(entry.role)
@@ -4808,7 +5096,7 @@ const roster = (
           heldAt(entry.worktree, entry.id),
           "refuse",
           null,
-          () => true,
+          wanted,
         );
   };
 
@@ -4907,7 +5195,7 @@ const roster = (
     (remote: Remote, why: string): string => {
       const given = record.worktree;
       if (given?.kind === "archived")
-        return `${record.name} was not restored, as its worktree of ${remote} could not be checked out again (its commits are kept at ${given.ref}): ${why}`;
+        return `${record.name} was not restored, as its worktree of ${remote} could not be checked out again (its commits are kept ${refPlaceWords(given.ref, THIS_MACHINE)}): ${why}`;
       if (given?.kind === "kept")
         return `${record.name} was not restored, as its worktree kept at ${given.at} could not be taken back: ${why}`;
       return `${record.name} was not restored, as its worktree of ${remote} could not be checked out: ${why}`;
@@ -4974,6 +5262,15 @@ const roster = (
     }
     if (place.kind !== "worktree" || checkout.at === null)
       return done("restored", record.id);
+    const at = heldAt(checkout.at, record.id);
+    const refusedBy = (error: unknown): RepoFault => ({
+      kind: "refused",
+      why: thrownWords(error),
+    });
+    const commits =
+      given?.kind === "archived"
+        ? await worktrees.layBackCommits(at, given.ref).catch(refusedBy)
+        : null;
     const changes =
       given === null
         ? null
@@ -4982,21 +5279,32 @@ const roster = (
           : goneSince
             ? await newestSave(record.id)
             : null;
-    if (changes === null) return done("restored", record.id);
-    const laid = await worktrees
-      .layBack(heldAt(checkout.at, record.id), changes)
-      .catch(
-        (error: unknown) =>
-          ({ kind: "refused", why: thrownWords(error) }) as const,
-      );
-    return laid.kind === "laid-back"
-      ? done("restored", record.id)
-      : doneAll({
-          restored: record.id,
-          work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
-          changes,
-          why: faultWords(laid),
-        });
+    // Changes go back only on the commit they were made on, so once they are
+    // back the commits under them are too.
+    const laid =
+      changes === null
+        ? commits
+        : await worktrees.layBack(at, changes).catch(refusedBy);
+    if (laid === null || laid.kind === "laid-back")
+      return done("restored", record.id);
+    if (
+      given?.kind === "archived" &&
+      commits !== null &&
+      commits.kind !== "laid-back"
+    )
+      return doneAll({
+        restored: record.id,
+        work: `${record.name}'s branch is as Tend found it: what was kept for it was not laid back.`,
+        ref: given.ref,
+        ...(changes === null ? {} : { changes }),
+        why: faultWords(commits),
+      });
+    return doneAll({
+      restored: record.id,
+      work: `${record.name}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
+      changes,
+      why: faultWords(laid),
+    });
   };
 
   const restore = (tendy: TendyId, by: Hand): Promise<Answer> =>
@@ -5004,9 +5312,9 @@ const roster = (
 
   const leftBehind = async (record: Ended): Promise<void> => {
     const given = record.worktree;
-    if (given?.kind === "archived")
+    if (given?.kind === "archived" && isOnTheRemote(given.ref))
       report(
-        `forgetting ${record.name}: its archived commits stay at ${given.ref}`,
+        `forgetting ${record.name}: its archived commits stay ${refPlaceWords(given.ref, THIS_MACHINE)}`,
         new Error("Tend has no way to remove a ref from a remote yet"),
       );
     if (given?.kind === "kept") await givingUp(record, given.at);
@@ -5075,7 +5383,6 @@ const roster = (
         `${record.name} was not forgotten: its record could not be removed (${thrownWords(error)})`,
       );
     }
-    if (record.deletion !== null) options.proposed(record.deletion.by);
     await conversations
       .forget(tendy)
       .catch((error: unknown) =>
@@ -5139,17 +5446,6 @@ const roster = (
     return renamedTo(entry, name);
   };
 
-  const endedOne = (tendy: TendyId): Ended | Refused => {
-    const record = find(tendy);
-    if (record === null) return unkept(tendy);
-    if (record.kind === "live")
-      return refusedWith(
-        "invalid",
-        `${record.name} has not ended: end it first, then propose deleting it`,
-      );
-    return record;
-  };
-
   const keptEnded = (
     record: Ended,
     change: (was: Ended) => Ended,
@@ -5159,68 +5455,40 @@ const roster = (
       if (now?.kind === "ended") await kept(change(now));
     });
 
-  const helpedIn = (record: Ended): ToolkitId | null =>
-    record.life.kind === "kept" ? record.life.helping : null;
-
-  const mayProposeDeletion = (record: Ended, by: TendyId): string | null => {
-    const helping = helpedIn(record);
-    if (helping !== null)
-      return `${record.name} was a helper of ${helping}, and ${helping} started it: it is not proposed for deletion`;
-    if (record.parent === by) return null;
-    return record.parent === null
-      ? `${record.name} grew in no garden`
-      : `${record.name} may be proposed for deletion by ${parentName(record.parent)}, the Tendy whose garden it grew in`;
-  };
-
-  const proposeDeletion = async (
-    tendy: TendyId,
-    by: Hand,
-    why: string,
-  ): Promise<Answer> => {
-    const record = endedOne(tendy);
-    if (record.kind === "refused") return record;
-    if (by.kind !== "tendy")
-      return refused("denied", DELETION_PROPOSED_BY_A_TENDY);
-    const denied = mayProposeDeletion(record, by.tendy);
-    if (denied !== null) return refused("denied", denied);
-    if (why.trim() === "")
-      return refused(
-        "invalid",
-        `say why ${record.name} should be deleted for good: a proposal keeps its why`,
-      );
-    const proposal: Deletion = { by: by.tendy, why: why.trim(), at: at() };
-    try {
-      await keptEnded(record, (was) => ({ ...was, deletion: proposal }));
-    } catch (error) {
-      return refused(
-        "unreachable",
-        `${record.name}'s deletion was not proposed: its record could not be kept (${thrownWords(error)})`,
-      );
-    }
-    options.proposed(by.tendy);
-    return done("proposed", record.id);
-  };
-
-  const dropDeletion = async (tendy: TendyId, by: Hand): Promise<Answer> => {
+  const keepEnded = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const record = find(tendy);
     if (record === null) return unkept(tendy);
     if (by.kind !== "person")
       return refused(
         "denied",
-        `${record.name}'s proposed deletion is kept or dropped by the person alone`,
+        `${record.name} is deleted or kept by the person alone`,
       );
     if (record.kind === "live" || record.deletion === null)
-      return refused("invalid", `no deletion is proposed for ${record.name}`);
+      return refused(
+        "invalid",
+        `${record.name} does not wait to be deleted or kept`,
+      );
     try {
       await keptEnded(record, (was) => ({ ...was, deletion: null }));
     } catch (error) {
       return refused(
         "unreachable",
-        `${record.name}'s proposed deletion was not dropped: its record could not be kept (${thrownWords(error)})`,
+        `${record.name} still waits to be deleted or kept: its record could not be kept (${thrownWords(error)})`,
       );
     }
-    options.proposed(record.deletion.by);
-    return done("dropped", record.id);
+    return done("kept", record.id);
+  };
+
+  const livingAbove = (record: Ended): TendyId | null => {
+    let above = record.parent;
+    while (above !== null) {
+      const parent = find(above);
+      if (parent === null)
+        return elsewhere().some((one) => one.id === above) ? above : root();
+      if (parent.kind === "live") return above;
+      above = parent.parent;
+    }
+    return root();
   };
 
   const proposeName = async (
@@ -6139,6 +6407,7 @@ const roster = (
       return of === null ? [] : [[of, one.id] as const];
     });
     kept.forEach(([of, fork]) => calledFork(of, fork));
+    goesOnEnding();
     goesOnPreparing();
     inOrder(async () => new Set(kept.map(([of]) => of)).forEach(waitForForks));
     for await (const { tendy, event } of conversations.events.subscribe(
@@ -6187,7 +6456,7 @@ const roster = (
       return (
         stillStarting(entry.id) ||
         relaunching.has(entry.id) ||
-        AT_WORK.includes(state(entry.id).kind)
+        AT_WORK.includes(ownWork(entry.id)?.kind ?? "idle")
       );
     }).length;
 
@@ -6239,7 +6508,7 @@ const roster = (
   const rosterEntryWith = (
     entry: Live,
     doc: Doc,
-    currentState: WorkState,
+    resting: Resting,
     names: (garden: TendyId) => RouteNames,
   ): RosterEntry => ({
     id: entry.id,
@@ -6248,7 +6517,8 @@ const roster = (
     parent: entry.parent,
     machine: entry.machine as MachineId,
     worktree: entry.worktree,
-    state: currentState,
+    state: resting.state,
+    restsOn: resting.restsOn,
     helping: entry.helping,
     reach: entry.reach,
     kept: keptHere(entry.id),
@@ -6262,7 +6532,7 @@ const roster = (
   const rosterEntryOf =
     (names: (garden: TendyId) => RouteNames) =>
     (entry: Live): RosterEntry =>
-      rosterEntryWith(entry, writer.doc(), state(entry.id), names);
+      rosterEntryWith(entry, writer.doc(), restingOf(entry.id), names);
 
   const rosterEntry = rosterEntryOf(options.names);
 
@@ -6297,7 +6567,7 @@ const roster = (
     kept: record.life.kind === "kept",
     machine,
     deletion: record.deletion,
-    leaves: leavesOf(record.worktree),
+    leaves: leavesOf(record.worktree, givenFolderIn(writer.doc(), record.id)),
   });
 
   const shelved = (): readonly Ended[] =>
@@ -6311,6 +6581,43 @@ const roster = (
 
   const archived = (): readonly ArchivedLine[] => shelved().map(archivedLine);
 
+  const deletionsWaiting = (): readonly DeletionWaiting[] =>
+    [...records.values()]
+      .flatMap((record) =>
+        record.kind === "ended" && record.deletion !== null
+          ? [
+              {
+                record,
+                why:
+                  record.life.kind === "kept"
+                    ? record.life.why
+                    : record.deletion.why,
+              },
+            ]
+          : [],
+      )
+      .sort((one, other) =>
+        one.record.endedAt.localeCompare(other.record.endedAt),
+      )
+      .flatMap(({ record, why }) => {
+        const garden = livingAbove(record);
+        const folder = givenFolderIn(writer.doc(), record.id);
+        return garden === null
+          ? []
+          : [
+              {
+                tendy: record.id,
+                name: record.name,
+                garden,
+                why,
+                result: record.result,
+                leaves: leavesOf(record.worktree, folder),
+                machine,
+                unchecked: record.unchecked || folder !== null,
+              },
+            ];
+      });
+
   const archivedEntries = (): readonly ArchivedEntry[] =>
     shelved().map((record) => ({
       id: record.id,
@@ -6321,7 +6628,6 @@ const roster = (
       endedBy: record.endedBy,
       why: record.life.kind === "kept" ? record.life.why : null,
       result: record.result,
-      deletion: record.deletion,
     }));
 
   const endedBy = (tendy: TendyId): Hand | null => {
@@ -6406,7 +6712,8 @@ const roster = (
       catalogue: ReturnType<typeof loadedCatalogue>,
     ) =>
     (entry: Live): Tendy => {
-      const currentState = state(entry.id);
+      const resting = restingOf(entry.id);
+      const currentState = resting.state;
       const shown = {
         id: entry.id,
         name: entry.name,
@@ -6420,11 +6727,11 @@ const roster = (
       return {
         ...shown,
         line: conversations.said(entry.id),
-        standing: entry.standing,
+        standing: standingOf(entry),
         startedAt: entry.startedAt,
         activeAt: activeOf(currentState, entry),
         ...boardShown(entry, code, doc, catalogue),
-        holds: options.holds(rosterEntryWith(entry, doc, currentState, names)),
+        holds: options.holds(rosterEntryWith(entry, doc, resting, names)),
         knownBy: knownBy(entry.id),
         notes: options.notes(entry.id),
       };
@@ -6838,9 +7145,9 @@ const roster = (
     forget: forgetEnded,
     sweep,
     end,
+    endWithin,
     rename,
-    proposeDeletion,
-    dropDeletion,
+    keepEnded,
     proposeName,
     stand,
     keepName,
@@ -6878,6 +7185,8 @@ const roster = (
     resume,
     carryOn,
     state,
+    rests,
+    promiseHeld,
     executing,
     roster: rosterNow,
     placedOf: (tendy) => {
@@ -6887,6 +7196,7 @@ const roster = (
         : { kind: "live", parent: kept.parent };
     },
     lines: () => alive().map(line),
+    deletionsWaiting,
     namesProposed: () =>
       alive().flatMap((entry) =>
         entry.proposedName === null

@@ -22,6 +22,16 @@ export const wasChangeRequest = (facts: PrFacts, review: Review): boolean =>
   (review.state === "DISMISSED" &&
     dismissalOf(facts, review.id)?.was === "CHANGES_REQUESTED");
 
+const wasApproval = (facts: PrFacts, review: Review): boolean => {
+  const dismissal = dismissalOf(facts, review.id);
+  return (
+    review.state === "APPROVED" ||
+    (review.state === "DISMISSED" &&
+      dismissal?.was === "APPROVED" &&
+      dismissal.byPush)
+  );
+};
+
 export const approvedLater = (facts: PrFacts, review: Review): boolean => {
   const by = review.by;
   return (
@@ -30,7 +40,7 @@ export const approvedLater = (facts: PrFacts, review: Review): boolean => {
       .slice(facts.reviews.indexOf(review) + 1)
       .some(
         (later) =>
-          later.state === "APPROVED" &&
+          wasApproval(facts, later) &&
           later.by !== null &&
           sameIdentity(later.by, by),
       )

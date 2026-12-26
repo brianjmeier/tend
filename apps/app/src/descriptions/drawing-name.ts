@@ -2,13 +2,12 @@ import { useContext, useEffect, useMemo, useReducer } from "react";
 
 import {
   roleNameOf,
-  type PageBody,
   type PageId,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { htmlTitleOf } from "./region-kinds/framing";
 import { blocksOf, headOf } from "../comments/blocks";
-import type { PageShown } from "../pages/book";
+import type { PageShown, ShownBody } from "../pages/book";
 import { PagesContext } from "../pages/context";
 
 export type Named =
@@ -21,20 +20,21 @@ export type DrawingNamer = (title: string | null, drawing: Named) => string;
 const headingOf = (markdown: string): string =>
   headOf(blocksOf(markdown))?.words ?? "";
 
-const ownTitleOf = (body: PageBody): string =>
-  body.kind === "markdown"
-    ? headingOf(body.markdown).trim()
-    : htmlTitleOf(body.html);
+const ownTitleOf = (body: ShownBody): string => {
+  if (body.kind === "markdown") return headingOf(body.markdown).trim();
+  const title = htmlTitleOf(body.html);
+  return title === "" && body.kind === "file" ? body.name : title;
+};
 
-const bodyOf = (shown: PageShown): PageBody | null =>
+const bodyOf = (shown: PageShown): ShownBody | null =>
   shown.kind === "shown" ? shown.body : null;
 
 export const useDrawingNamer = (): DrawingNamer => {
   const book = useContext(PagesContext);
   const [heardCount, heard] = useReducer((count: number) => count + 1, 0);
   useEffect(() => (book === null ? undefined : book.subscribe(heard)), [book]);
-  const titles = useMemo(() => new WeakMap<PageBody, string>(), []);
-  const ownTitle = (body: PageBody): string => {
+  const titles = useMemo(() => new WeakMap<ShownBody, string>(), []);
+  const ownTitle = (body: ShownBody): string => {
     const held = titles.get(body) ?? ownTitleOf(body);
     titles.set(body, held);
     return held;

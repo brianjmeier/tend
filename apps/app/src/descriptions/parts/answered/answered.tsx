@@ -13,7 +13,7 @@ import type { Tendy as Planted } from "../../../../../../packages/view/src/index
 import { insideOf } from "../asks/asks";
 import { drawn } from "../drawing";
 import { PressButton } from "../../../kit/press-button";
-import { Linked } from "../../../transcript/markdown";
+import { Drawn, Linked } from "../../../transcript/markdown";
 
 type Reach = "own" | "inside";
 
@@ -133,7 +133,7 @@ function Line({
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex min-w-0 flex-1 basis-[16rem] flex-col gap-0.5">
           <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-            <Linked text={view.title} />
+            <Drawn text={view.title} drawn={view.wordsDrawn} />
           </span>
           {open ? null : (
             <span className="text-ui text-ink [overflow-wrap:anywhere]">
@@ -155,7 +155,7 @@ function Line({
         <div className="flex min-w-0 flex-col gap-3">
           {view.why === null ? null : (
             <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-              <Linked text={view.why} />
+              <Drawn text={view.why} drawn={view.wordsDrawn} />
             </p>
           )}
           {view.questions.map((question) => (

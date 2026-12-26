@@ -62,7 +62,7 @@ test("a Column whose tone is waits wears it as a row does, a needs-you dot and t
     look(waits).filter((name) => name.includes("waits")),
     waits.querySelector('[data-state="needs"]') !== null,
     plain.querySelector("[data-state]"),
-    within(waits).getByRole("heading").className.includes("text-waits-text"),
+    within(waits).getByRole("heading").className.includes("text-ink"),
     count(waits) === count(plain),
   ]).toEqual([true, false, true, [], true, null, true, true]);
 });

@@ -16,8 +16,8 @@ public func tend_surface(_ request: UnsafePointer<CChar>?) -> UnsafeMutablePoint
 }
 
 @_cdecl("tend_surface_boot")
-public func tend_surface_boot() {
-  TendSurface.shared.boot()
+public func tend_surface_boot(_ sendingPaused: @escaping @convention(c) (Bool) -> Void) {
+  TendSurface.shared.boot(sendingPaused)
 }
 
 private enum Registration {
@@ -102,6 +102,13 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     case "clear":
       try clear()
       return [:]
+    case "sending":
+      let percent = request["percent"] is NSNull ? nil : try whole(request, "percent")
+      TendSendings.shared.going(percent, pressed: request["pressed"] as? Bool == true)
+      return [:]
+    case "sent":
+      TendSendings.shared.gone(request["failed"] as? String)
+      return [:]
     default:
       throw TendRefusal(description: "\(kind) is not a kind the surface answers")
     }
@@ -184,6 +191,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   private func clear() throws {
     TendNearby.shared.stop()
+    TendSendings.shared.gone(nil)
     try preferences.update { $0 = .empty }
     if let shares, let group {
       try shares.update { queue in
@@ -287,7 +295,8 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   // MARK: Launch, links and taps
 
-  func boot() {
+  func boot(_ sendingPaused: @escaping (Bool) -> Void) {
+    TendSendings.shared.boot(sendingPaused)
     NotificationCenter.default.addObserver(forName: UIApplication.didFinishLaunchingNotification, object: nil, queue: nil) { note in
       self.launched(note.userInfo)
     }

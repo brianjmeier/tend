@@ -66,6 +66,7 @@ test("the sealed line accepts a bounded share and a token only for its own devic
     ).toBe("refused");
   }
   const start = {
+    upload: "u-1",
     name: "a.jpg",
     mimeType: "image/jpeg",
     sizeBytes: 64 * 1024 * 1024,

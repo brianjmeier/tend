@@ -2,9 +2,11 @@ import {
   decodeWith,
   DIALING_MACHINE,
   isRecord,
+  KEPT_NAMES,
   onlyWhereTheySit,
   placeWordsOf,
   PROCEDURES,
+  startingWords,
   type Decoder,
   type Hand,
   type Json,
@@ -108,8 +110,7 @@ const answering = async (
   };
 };
 
-const isKept = (name: ProcedureName): boolean =>
-  PROCEDURES[name].silent === "kept";
+const keptNames: readonly string[] = KEPT_NAMES;
 
 const readsLocalSnapshot = (
   name: ProcedureName,
@@ -159,9 +160,6 @@ const heldUntilRead = async (
 
 export const unreadWords = (here: MachineId, from: MachineId): string =>
   `${placeWordsOf(here)} had not yet read what ${placeWordsOf(from)} changed before this was sent, so nothing was done: send it again`;
-
-export const startingWords = (procedure: string): string =>
-  `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`;
 
 export const farServed = (
   procedures: Readonly<Record<string, Procedure>>,
@@ -223,7 +221,7 @@ export const farServed = (
       if (doubted !== null) return failed(doubted);
       const { handler } = door;
       const run = () => answering(handler, as, input, signal);
-      if (isKept(handler.name)) return applied.once(from, id, run);
+      if (keptNames.includes(handler.name)) return applied.once(from, id, run);
       const read = readBy(from, sent);
       return settingsRead(procedure)
         ? rowsFor(read, await run())
@@ -244,9 +242,13 @@ export const onceStarted = (
       ? ready[procedure]
       : undefined;
     if (early !== undefined) return early(by, input, signal, from);
-    return started()
-      ? served.call(id, by, procedure, input, signal, from, listed)
-      : failed(startingWords(procedure));
+    if (started())
+      return served.call(id, by, procedure, input, signal, from, listed);
+    const why = startingWords(procedure);
+    // Only what is applied once by its id may be judged again under it: a second copy may still be on its way.
+    return keptNames.includes(procedure)
+      ? Promise.resolve({ kind: "notRun", why })
+      : failed(why);
   },
   frames: served.frames,
   listedAt: served.listedAt,

@@ -26,6 +26,8 @@ const shell = (): HTMLElement =>
 const headed = (): string | null =>
   document.querySelector("h1[aria-label]")?.getAttribute("aria-label") ?? null;
 
+const SECOND_PRESS_MS = 100;
+
 describe("a scene on a phone", () => {
   test("each scene opens on the garden it is about, not on Home, and draws its main part there", async () => {
     const drawn: (readonly [string | null, boolean])[] = [];
@@ -35,9 +37,13 @@ describe("a scene on a phone", () => {
       [DECIDE, "[data-need]"],
       [partsScene(new Set()), "[data-graph]"],
     ] as const) {
-      const { playing } = playedScene(scene, heldScreens("phone", "one"));
+      const { playing, clock } = playedScene(
+        scene,
+        heldScreens("phone", "one"),
+      );
       await waitFor(shell);
       await act(async () => playing.hurried());
+      await act(async () => clock.advance(SECOND_PRESS_MS));
       await waitFor(() => expect(document.querySelector(part)).not.toBeNull());
       drawn.push([headed(), document.querySelector(part) !== null]);
       cleanup();

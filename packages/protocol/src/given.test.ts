@@ -9,6 +9,11 @@ describe("the receipt a give answers", () => {
   test("is read from a tool row's output however the program wrapped it: the answer, its text content, or structured content", () => {
     const answer = { kind: "done", done: RECEIPT };
     expect(receiptIn(JSON.stringify(RECEIPT))).toEqual(RECEIPT);
+    expect(
+      receiptIn(
+        `${JSON.stringify(answer)}\nThe person sent you another message.`,
+      ),
+    ).toEqual(RECEIPT);
     expect(receiptIn(JSON.stringify(answer))).toEqual(RECEIPT);
     expect(
       receiptIn(

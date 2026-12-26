@@ -108,7 +108,7 @@ export const ITEM =
   "flex min-h-7 touch:min-h-11 w-full items-center justify-between gap-4 rounded-row px-[10px] py-1 text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40";
 
 export const POPUP =
-  "pops-in max-h-[var(--available-height)] overflow-y-auto rounded-menu p-1 shadow-pop outline-none";
+  "pops-in max-h-[var(--available-height)] overflow-y-auto rounded-menu p-1 floating outline-none";
 
 function ItemLabel({ label }: { readonly label: string }) {
   return (
@@ -145,7 +145,7 @@ function Submenu({
           <BaseMenu.Popup
             aria-label={label}
             aria-labelledby={undefined}
-            className={cx(POPUP, "bg-card")}
+            className={POPUP}
             style={{ width }}
           >
             {children}
@@ -395,7 +395,7 @@ export function MenuButton({
           <BaseMenu.Popup
             aria-label={label}
             aria-labelledby={undefined}
-            className={cx(POPUP, "bg-surface")}
+            className={POPUP}
             style={{ width }}
           >
             <MenuRows items={items} />
@@ -478,7 +478,7 @@ export function MenuPress({
           <BaseMenu.Popup
             aria-label={menuLabel}
             aria-labelledby={undefined}
-            className={cx(POPUP, "bg-surface")}
+            className={POPUP}
             style={{ width }}
           >
             <MenuRows items={items} />
@@ -511,7 +511,7 @@ export function ContextMenu({
           <BaseContextMenu.Popup
             aria-label={label}
             aria-labelledby={undefined}
-            className={cx(POPUP, "bg-surface")}
+            className={POPUP}
             style={{ width }}
           >
             <MenuRows items={items} />

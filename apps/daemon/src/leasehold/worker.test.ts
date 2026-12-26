@@ -9,12 +9,30 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import type { World } from "../../../../packages/world/src/index";
 import { realWorld } from "../../../../packages/world/src/real";
 import { LEASE_WORKER, sdkFilesIn } from "../../../pack/src/index";
 import { createDaemonRuntime } from "../scope/daemon-runtime";
 import { superviseLeases } from "./worker";
 
 const root = resolve(import.meta.dir, "../../../..");
+
+function withOwn(
+  world: World,
+  under: string,
+  vars: Readonly<Record<string, string>>,
+): World {
+  const config = join(under, "config");
+  mkdirSync(config, { recursive: true });
+  const own: Readonly<Record<string, string>> = {
+    XDG_CONFIG_HOME: config,
+    ...vars,
+  };
+  return {
+    ...world,
+    env: { ...world.env, var: (key) => own[key] ?? world.env.var(key) },
+  };
+}
 
 async function until(done: () => boolean) {
   const end = Date.now() + 5000;
@@ -29,7 +47,7 @@ async function until(done: () => boolean) {
 test("one private MCP worker for all three toolkits, with lazy startup and recovery", async () => {
   const under = mkdtempSync(join(tmpdir(), "lh-packed-"));
   const code = join(under, "code");
-  const world = realWorld();
+  const world = withOwn(realWorld(), under, {});
   const runtime = createDaemonRuntime();
   try {
     const sdk = await sdkFilesIn(world.files, root);
@@ -103,10 +121,10 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
       await server("release", { all: true }, ctx);
     }
     expect(await server("saved", {}, ctx)).toEqual([]);
-    writeFileSync(join(under, "leasehold", "state.json"), "{}");
-    await expect(server("saved", {}, ctx)).rejects.toThrow("cannot be read");
     await runtime.dispose();
     expect(worker.pid()).toBeNull();
+    writeFileSync(join(under, "leasehold", "state.json"), "{}");
+    await expect(server("saved", {}, ctx)).rejects.toThrow("cannot be read");
     await expect(chrome("held", {}, ctx)).rejects.toThrow("stopping");
   } finally {
     await runtime.dispose();
@@ -125,14 +143,7 @@ test("an old Node reports the required version only when a worker is needed", as
       { mode: 0o700 },
     );
     const worker = superviseLeases(
-      {
-        ...world,
-        env: {
-          ...world.env,
-          var: (key) =>
-            key === "PATH" ? under + ":/usr/bin:/bin" : world.env.var(key),
-        },
-      },
+      withOwn(world, under, { PATH: under + ":/usr/bin:/bin" }),
       runtime.scope("serve"),
       root,
       under,

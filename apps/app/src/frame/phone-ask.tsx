@@ -225,7 +225,7 @@ function PhoneAskDialog({
         aria-label={view.label}
         data-phone-ask=""
         tabIndex={-1}
-        className="covers-in flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2.5 rounded-palette border border-line bg-surface px-5.5 pt-5 pb-4.5 text-center text-ink shadow-pop outline-none"
+        className="covers-in flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2.5 rounded-palette border border-line px-5.5 pt-5 pb-4.5 text-center text-ink floating outline-none"
       >
         <h2 className="m-0 font-hand text-[28px] leading-tight font-semibold text-balance text-accent-text">
           <Named words={view.title} />

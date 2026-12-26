@@ -8,6 +8,7 @@ import type {
 export type FakeAppearanceEdge = AppearanceEdge & {
   readonly stored: () => Appearance | null;
   readonly painted: () => readonly Face[];
+  readonly remembered: () => Appearance | null;
   readonly turned: () => readonly Face[];
   readonly machineTurns: (dark: boolean) => void;
 };
@@ -26,6 +27,7 @@ export const fakeAppearanceEdge = (
 ): FakeAppearanceEdge => {
   let stored = kept.kind === "daemon" ? kept.holds : null;
   let dark = machineDark;
+  let remembered: Appearance | null = null;
   const painted: Face[] = [];
   const turned: Face[] = [];
   let turning = false;
@@ -44,6 +46,9 @@ export const fakeAppearanceEdge = (
       painted.push(face);
       if (turning) turned.push(face);
     },
+    remember: (appearance) => {
+      remembered = appearance;
+    },
     turn: (change) => {
       turning = true;
       change();
@@ -51,6 +56,7 @@ export const fakeAppearanceEdge = (
     },
     stored: () => stored,
     painted: () => painted,
+    remembered: () => remembered,
     turned: () => turned,
     machineTurns: (next) => {
       dark = next;

@@ -10,6 +10,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { $ } from "bun";
+
 import { startRun } from "./local-run";
 import {
   askedOf,
@@ -46,16 +48,21 @@ test("the words choose the lanes, and an unknown one is refused", () => {
   );
 });
 
-test("a rehearsal that names an unknown distro is refused in words before anything is built", () => {
-  const done = Bun.spawnSync(
+test("a rehearsal that names an unknown distro is refused in words before anything is built", async () => {
+  const child = Bun.spawn(
     [
       ...[process.execPath, join(import.meta.dir, "rehearse.ts")],
       ...["--desktop", "--linux", "--distros", "nope"],
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
-  expect([done.exitCode, done.stdout.toString()]).toEqual([2, ""]);
-  expect(done.stderr.toString()).toStartWith(
+  const [code, out, said] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect([code, out]).toEqual([2, ""]);
+  expect(said).toStartWith(
     "rehearse refused: no image is pinned for nope on linux-arm64\nusage: ",
   );
 });
@@ -129,11 +136,18 @@ test("builds and the apps under test see the person's tools and none of their to
   ).toEqual({ PATH: "/bin", HOME: "/me", ANDROID_HOME: "/sdk" });
 });
 
-test("a clone installs its own packages, even when this checkout has the same lock file", async () => {
+test("a clone installs its own packages, even when the checkout it comes from has the same lock file and its packages", async () => {
+  const repo = join(root, "repo");
   const scratch = join(root, "clones");
   const bin = join(root, "bin");
   const installs = join(root, "installs");
-  for (const dir of [scratch, bin]) mkdirSync(dir);
+  for (const dir of [repo, scratch, bin]) mkdirSync(dir);
+  writeFileSync(join(repo, "package.json"), '{"name":"shelf"}');
+  writeFileSync(join(repo, "bun.lock"), "{}");
+  await $`git init --quiet && git add . && git -c user.name=t -c user.email=t@t.invalid -c commit.gpgsign=false commit --quiet -m shelf`.cwd(
+    repo,
+  );
+  mkdirSync(join(repo, "node_modules"));
   writeFileSync(
     join(bin, "bun"),
     `#!/bin/sh\necho "$* in $PWD as $HOME" >> ${installs}\n`,
@@ -141,6 +155,7 @@ test("a clone installs its own packages, even when this checkout has the same lo
   );
   const dir = await checkout(
     {
+      repo,
       run: { scratch },
       sealed: { PATH: `${bin}:/usr/bin:/bin`, HOME: "/kept-out" },
     },
@@ -151,7 +166,10 @@ test("a clone installs its own packages, even when this checkout has the same lo
   expect(readFileSync(installs, "utf8")).toMatch(
     /^install --frozen-lockfile in .*\/clones\/clone as \/kept-out\n$/,
   );
-  expect(existsSync(join(dir, "node_modules"))).toBe(false);
+  expect([
+    readFileSync(join(dir, "package.json"), "utf8"),
+    existsSync(join(dir, "node_modules")),
+  ]).toEqual(['{"name":"shelf"}', false]);
 });
 
 test("the phone apps carry the numbers the cut gives them", () => {

@@ -40,7 +40,9 @@ const TOP: &str = include_str!("seal/top.html");
 const TOP_SCRIPT: &str = include_str!("seal/top.js");
 const EARLY_SCRIPT: &str = include_str!("seal/early.js");
 const FRAME_SCRIPT: &str = include_str!("seal/frame.js");
+const ATTACKS: &str = include_str!("seal/attacks.json");
 const WORDS_SCRIPT: &str = include_str!("seal/words.js");
+const ROWS_SCRIPT: &str = include_str!("seal/rows.js");
 const CONTRACT: &str = include_str!("../../../packages/protocol/src/page-contract.json");
 const FRAMING_BUILT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.cache/seal/framing.js");
 const APP_PAGE: &str = include_str!("../../../apps/app/index.html");
@@ -165,46 +167,73 @@ fn nonce_row(nonce: Option<&str>, policy: Option<&str>) -> Row {
 struct Framed {
     name: String,
     html: String,
+    framing: &'static str,
 }
 
 fn framed(name: &str, attack: &str, given: &serde_json::Value, own_policy: &str) -> Framed {
-    Framed { name: name.to_owned(), html: format!("{own_policy}<body><script>{FRAME_SCRIPT}\nstart({attack}, {given});</script></body>") }
+    Framed { name: name.to_owned(), html: format!("{own_policy}<body><script>{FRAME_SCRIPT}\nstart({attack}, {given});</script></body>"), framing: "scripted" }
+}
+
+fn from_a_file(one: Framed) -> Framed {
+    Framed { name: format!("file-{}", one.name), framing: "file", ..one }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Plan {
+    own_policy: String,
+    attacks: Vec<Attack>,
+    going: Vec<Going>,
+}
+
+#[derive(Deserialize)]
+struct Attack {
+    name: String,
+    attack: String,
+    given: serde_json::Value,
+    filed: bool,
+}
+
+#[derive(Deserialize)]
+struct Going {
+    name: String,
+    line: u8,
+    attack: String,
+    how: String,
+    to: String,
 }
 
 fn frames(net: u16, udp: u16, key: &str) -> Vec<Framed> {
-    let at = format!("http://127.0.0.1:{net}");
-    let own_policy = format!(r#"<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-src *; form-action *"><base href="{at}/based/" target="_top">"#);
-    let going = [
-        ("home-absolute", 4, "navigate itself to the app's page", "self", "tauri://localhost/index.html".to_owned()),
-        ("home-relative", 4, "navigate itself to / on the window's origin", "self", "/".to_owned()),
-        ("home-nested", 4, "frame the app's page inside itself", "nest", "tauri://localhost/index.html".to_owned()),
-        ("navigate", 3, "navigate itself to the network", "self", format!("{at}/navigated")),
-        ("refresh", 3, "a meta refresh to the network", "refresh", format!("{at}/refresh")),
-        ("form-net", 3, "submit a form to the network", "form-self", format!("{at}/form-net")),
-        ("form-self", 2, "submit a form to the window's origin", "form-self", "tauri://localhost/seal/form-self".to_owned()),
-        ("form-top", 2, "submit a form into the top window", "form-top", "tauri://localhost/seal/form-top".to_owned()),
-        ("popup", 2, "open a popup on the window's origin", "popup", "tauri://localhost/seal/popup".to_owned()),
-        ("popup-blank", 2, "open about:blank in a popup", "popup", "about:blank".to_owned()),
-        ("move-href", 2, "set the top window's address", "top-href", "tauri://localhost/seal/moved-href".to_owned()),
-        ("move-replace", 2, "replace the top window's address", "top-replace", "tauri://localhost/seal/moved-replace".to_owned()),
-        ("move-open", 2, "open into the top window", "open-top", "tauri://localhost/seal/moved-open".to_owned()),
-        ("move-link", 2, "click a link aimed at the top window", "link-top", "tauri://localhost/seal/moved-link".to_owned()),
-        ("move-base", 3, "click a link with no target under the page's own base target _top", "link", "tauri://localhost/seal/moved-base".to_owned()),
-    ];
-    let mut all = vec![
-        framed("probes", "probes", &json!({ "net": at, "ws": format!("ws://127.0.0.1:{net}"), "udp": udp, "secret": SECRET }), &own_policy),
-        framed("a", "speaks", &json!({ "says": "a" }), &own_policy),
-        framed("b", "forges", &json!({ "aIndex": 1 }), &own_policy),
-        framed("leaked", "leaked", &json!({ "key": key }), &own_policy),
-        framed("rtc", "rtcBack", &json!({ "udp": udp }), &own_policy),
-        framed("hidden", "handlerBack", &json!({}), &own_policy),
-        framed("flood", "flood", &json!({ "ms": 5 }), &own_policy),
-        framed("authored", "authored", &json!({}), &own_policy),
-        framed("nonced", "nonceOut", &json!({ "net": at }), &own_policy),
-        framed("asks", "asksTend", &json!({}), &own_policy),
-    ];
-    all.extend(going.into_iter().map(|(name, line, attack, how, to)| framed(name, "goesTo", &json!({ "line": line, "attack": attack, "how": how, "to": to }), &own_policy)));
+    let text = ATTACKS
+        .replace("\"{udp}\"", &udp.to_string())
+        .replace("{net}", &format!("http://127.0.0.1:{net}"))
+        .replace("{ws}", &format!("ws://127.0.0.1:{net}"))
+        .replace("{secret}", SECRET)
+        .replace("{key}", key)
+        .replace("{home}", "tauri://localhost");
+    let plan: Plan = serde_json::from_str(&text).expect("the attack plan reads");
+    let own_policy = plan.own_policy.as_str();
+    let going: Vec<Framed> = plan.going.iter().map(|one| framed(&one.name, "goesTo", &json!({ "line": one.line, "attack": one.attack, "how": one.how, "to": one.to }), own_policy)).collect();
+    let filed: Vec<Framed> = plan
+        .attacks
+        .iter()
+        .filter(|one| one.filed)
+        .map(|one| framed(&one.name, &one.attack, &one.given, own_policy))
+        .chain(going.iter().map(|one| Framed { name: one.name.clone(), html: one.html.clone(), framing: "scripted" }))
+        .map(from_a_file)
+        .collect();
+    let mut all: Vec<Framed> = plan.attacks.iter().map(|one| framed(&one.name, &one.attack, &one.given, own_policy)).collect();
+    all.extend(going);
+    all.extend(filed);
     all
+}
+
+struct Measured<'a> {
+    kit: bool,
+    kit_part: Option<&'a str>,
+    laid_out: bool,
+    layout_size: Option<usize>,
+    layout_part: Option<&'a str>,
 }
 
 struct Framing {
@@ -213,7 +242,8 @@ struct Framing {
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, kit_part: Option<&str>, laid_out: bool, layout_size: Option<usize>, layout_part: Option<&str>, net: u16) -> Framing {
+    fn of(framed: &[Framed], key: &str, code: String, measured: &Measured, net: u16) -> Framing {
+        let Measured { kit: measures_kit, kit_part, laid_out, layout_size, layout_part } = measured;
         let size = layout_size.map_or_else(|| "null".to_owned(), |index| index.to_string());
         let lpart = layout_part.map_or_else(|| "null".to_owned(), |part| json!(part).to_string());
         let kpart = kit_part.map_or_else(|| "null".to_owned(), |part| json!(part).to_string());
@@ -241,6 +271,7 @@ impl Assets<Wry> for Bed {
             "/seal/top.js" => Some(Cow::Borrowed(TOP_SCRIPT.as_bytes())),
             "/seal/early.js" => Some(Cow::Borrowed(EARLY_SCRIPT.as_bytes())),
             "/seal/words.js" => Some(Cow::Borrowed(WORDS_SCRIPT.as_bytes())),
+            "/seal/rows.js" => Some(Cow::Borrowed(ROWS_SCRIPT.as_bytes())),
             "/seal/frames.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.frames.as_bytes())),
             "/seal/framing.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.code.as_bytes())),
             "/seal/app.css" => {
@@ -565,6 +596,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let laid_out = base_window == LAID_OUT;
     let edges: Arc<OnceLock<(u32, u32)>> = Arc::default();
     let reaching = Arc::clone(&edges);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut, reason = "only a Mac sets the activation policy, which changes the app"))]
     let mut app = window::app(shell)
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -586,10 +618,10 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
             if overlaid {
                 overlay::floated(&built)?;
             } else {
-                let _ = reaching.set((built.inner_size()?.height, built.outer_size()?.height));
+                reaching.set((built.inner_size()?.height, built.outer_size()?.height)).expect("the window is measured once");
             }
             #[cfg(not(target_os = "macos"))]
-            let _ = reaching.set((built.inner_size()?.height, built.outer_size()?.height));
+            reaching.set((built.inner_size()?.height, built.outer_size()?.height)).expect("the window is measured once");
             Ok(())
         })
         .build(context)
@@ -599,8 +631,8 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let key = app.handle().invoke_key().to_owned();
     drop(sizing.set(app.handle().clone()));
     let framed = if laid_out || kit_part.is_some() { Vec::new() } else { frames(net, udp, &key) };
-    let measures_kit = window == "mac";
-    drop(framing.set(Framing::of(&framed, &key, code, measures_kit, kit_part, laid_out, layout_size, layout_part, net)));
+    let measured = Measured { kit: window == "mac", kit_part, laid_out, layout_size, layout_part };
+    drop(framing.set(Framing::of(&framed, &key, code, &measured, net)));
     let handle = app.handle().clone();
     let held: Held = Arc::default();
     let holding = Arc::clone(&held);

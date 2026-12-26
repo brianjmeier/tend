@@ -10,10 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
-import type {
-  PageBody,
-  Press,
-} from "../../../../../packages/protocol/src/index";
+import type { Press } from "../../../../../packages/protocol/src/index";
 import {
   presser,
   type PressedOn,
@@ -22,22 +19,28 @@ import {
 import {
   asksOf,
   atOwnWidth,
+  fileFraming,
+  framesChecked,
   scriptedFraming,
   sizeOf,
   windowNonce,
   wordsFraming,
   type Asked,
+  type FramesHere,
   type PageAnswer,
 } from "./framing";
 import { pageLook } from "./page-look";
 import type { Size } from "../../kit/measure";
+import { useOnPhone } from "../../screen/on-screen";
 import { useScroll } from "../../transcript/scroll";
+import { OpensAlone } from "../alone";
 import { FOCUS_RING, Press as PressButton } from "../../kit/primitives";
 import { useTimers } from "../../kit/timers";
 import type { TellAnswer } from "../acts";
 import { usePresses } from "../presses";
 import { PressCard } from "../../kit/press-card";
 import {
+  fileMarkOf,
   markOf,
   StartNotesContext,
   type PageStart,
@@ -49,8 +52,10 @@ import { useCardSeat, useCardSelected } from "../card";
 import { Marked } from "../../comments/spots";
 import { useWords } from "../../transcript/markdown";
 import { WEB } from "../../transcript/markdown-inline";
+import type { ShownBody, ShownFile } from "../../pages/book";
+import { useDesignScripts } from "../../kit/offered";
 
-export type FramedBody = Exclude<PageBody, { readonly kind: "markdown" }>;
+export type FramedBody = Exclude<ShownBody, { readonly kind: "markdown" }>;
 
 export const STOPPED_LAST_TIME =
   "This page's script stopped the app the last time it ran, so it is not running now.";
@@ -143,6 +148,7 @@ const restShown = (held: Held, rest: Size): Held => {
 };
 
 type Sized = {
+  readonly size: Size;
   readonly box: CSSProperties;
   readonly read: (size: Size) => void;
   readonly rest: (() => void) | null;
@@ -160,8 +166,10 @@ const useFrameSize = (html: string): Sized => {
     held === null || waiting === null
       ? null
       : () => setHeld(restShown(held, waiting));
+  const size = held === null ? UNMEASURED : held.size;
   return {
-    box: boxOf(held === null ? UNMEASURED : held.size),
+    size,
+    box: boxOf(size),
     read,
     rest,
     follow: () => setHeld(followed),
@@ -388,26 +396,15 @@ type Shown = {
   readonly tendyName: string;
 };
 
-function ScriptedFrame({
-  title,
-  name,
-  body,
-  nonce,
-  on,
-  tendyName,
-  start,
-}: Shown & { readonly start: PageStart }) {
-  const { ask } = usePresses();
-  const asking = useRef(ask);
-  useLayoutEffect(() => {
-    asking.current = ask;
-  });
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [noted, setNoted] = useState<
-    | { readonly kind: "unwritten" }
-    | { readonly kind: "written" }
-    | { readonly kind: "unkept"; readonly why: string }
-  >({ kind: "unwritten" });
+type Noted =
+  | { readonly kind: "unwritten" }
+  | { readonly kind: "written" }
+  | { readonly kind: "unkept"; readonly why: string };
+
+const useStarted = (
+  start: PageStart,
+): { readonly noted: Noted; readonly loaded: () => void } => {
+  const [noted, setNoted] = useState<Noted>({ kind: "unwritten" });
   const settling = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const shown = { still: true };
@@ -429,6 +426,25 @@ function ScriptedFrame({
   const loaded = (): void => {
     if (settling.current === null) settling.current = start.settle();
   };
+  return { noted, loaded };
+};
+
+function ScriptedFrame({
+  title,
+  name,
+  body,
+  nonce,
+  on,
+  tendyName,
+  start,
+}: Shown & { readonly start: PageStart }) {
+  const { ask } = usePresses();
+  const asking = useRef(ask);
+  useLayoutEffect(() => {
+    asking.current = ask;
+  });
+  const frame = useRef<HTMLIFrameElement>(null);
+  const { noted, loaded } = useStarted(start);
   const [asked, setAsked] = useState<readonly number[]>([]);
   const [told, setTold] = useState<Told>({ kind: "none" });
   const telling = useRef(false);
@@ -606,7 +622,8 @@ function WordsFrame({
     [html, face, look],
   );
   const scroll = useScroll();
-  const { box, read, rest, follow } = useFrameSize(html);
+  const { size, box, read, rest, follow } = useFrameSize(html);
+  const onPhone = useOnPhone();
   const [loaded, setLoaded] = useState<{
     readonly html: string;
     readonly frame: HTMLIFrameElement;
@@ -641,22 +658,31 @@ function WordsFrame({
         : { html, frame, root: document.documentElement },
     );
   };
+  const page = (
+    <div className="relative flex-none">
+      <Marked>
+        <iframe
+          title={title}
+          sandbox={words.sandbox}
+          srcDoc={words.srcdoc}
+          onLoad={(event) => load(event.currentTarget)}
+          tabIndex={-1}
+          className={WORDS_FRAME}
+          style={box}
+        />
+      </Marked>
+      {root === null ? null : <FoldPresses root={root} follow={follow} />}
+    </div>
+  );
   return (
     <>
-      <div className="relative flex-none">
-        <Marked>
-          <iframe
-            title={title}
-            sandbox={words.sandbox}
-            srcDoc={words.srcdoc}
-            onLoad={(event) => load(event.currentTarget)}
-            tabIndex={-1}
-            className={WORDS_FRAME}
-            style={box}
-          />
-        </Marked>
-        {root === null ? null : <FoldPresses root={root} follow={follow} />}
-      </div>
+      {onPhone ? (
+        <OpensAlone name={name} drawing={size}>
+          {page}
+        </OpensAlone>
+      ) : (
+        page
+      )}
       <Rest name={name} rest={rest} />
       {selected && loaded !== null && root !== null ? (
         <FrameLinks frame={loaded.frame} root={root} />
@@ -668,7 +694,9 @@ function WordsFrame({
 function GuardedFrame(shown: Shown) {
   const notes = useStartNotes();
   const timers = useTimers();
-  const [start] = useState(() => notes.start(timers, shown.on, shown.body));
+  const [start] = useState(() =>
+    notes.start(timers, shown.on, markOf(shown.body)),
+  );
   const [running, setRunning] = useState(() => !start.stoppedLastTime());
   if (running) return <ScriptedFrame {...shown} start={start} />;
   return (
@@ -691,6 +719,185 @@ function GuardedFrame(shown: Shown) {
   );
 }
 
+export const designBy = (tendyName: string): string => `Design by ${tendyName}`;
+
+type FileShown = {
+  readonly title: string;
+  readonly body: ShownFile;
+  readonly tendyName: string;
+};
+
+function FileMat({
+  title,
+  body,
+  tendyName,
+  runs,
+  above,
+  onLoad,
+}: FileShown & {
+  readonly runs: string | null;
+  readonly above: ReactNode;
+  readonly onLoad: () => void;
+}) {
+  const framing = useMemo(
+    () => fileFraming(body.html, runs, new window.DOMParser()),
+    [body.html, runs],
+  );
+  return (
+    <div
+      data-page-file={body.name}
+      className="flex flex-none flex-col overflow-hidden rounded-card border border-line-strong bg-paper-deep"
+    >
+      <p className="m-0 flex flex-wrap items-baseline gap-x-2 bg-ink px-3 py-1.5 text-meta text-surface">
+        <span className="font-semibold">{designBy(tendyName)}</span>
+        <span className="font-mono">{body.name}</span>
+      </p>
+      {above === null ? null : <div className="px-3 pt-2">{above}</div>}
+      <div className="relative flex-none p-3">
+        <Marked>
+          <iframe
+            title={title}
+            sandbox={framing.sandbox}
+            srcDoc={framing.srcdoc}
+            onLoad={onLoad}
+            data-scripted=""
+            className="block flex-none border-0 bg-surface"
+            style={{ width: `${body.width}px`, height: `${body.height}px` }}
+          />
+        </Marked>
+      </div>
+    </div>
+  );
+}
+
+const saidLine = (said: string): ReactNode => (
+  <p className="m-0 text-meta text-amber">{said}</p>
+);
+
+function FileRunning({
+  start,
+  nonce,
+  ...shown
+}: FileShown & { readonly start: PageStart; readonly nonce: string }) {
+  const { noted, loaded } = useStarted(start);
+  if (noted.kind === "unwritten") return null;
+  return (
+    <FileMat
+      {...shown}
+      runs={nonce}
+      above={
+        noted.kind === "unkept" ? (
+          <p role="alert" className="m-0 text-meta text-amber">
+            {unkeptWords(noted.why)}
+          </p>
+        ) : null
+      }
+      onLoad={loaded}
+    />
+  );
+}
+
+const NOT_LOADED = (): void => {};
+
+function GuardedFile({
+  on,
+  nonce,
+  ...shown
+}: FileShown & { readonly on: PressedOn; readonly nonce: string }) {
+  const notes = useStartNotes();
+  const timers = useTimers();
+  const [start] = useState(() =>
+    notes.start(timers, on, fileMarkOf(shown.body.hash)),
+  );
+  const [running, setRunning] = useState(() => !start.stoppedLastTime());
+  if (running) return <FileRunning {...shown} start={start} nonce={nonce} />;
+  return (
+    <FileMat
+      {...shown}
+      runs={null}
+      onLoad={NOT_LOADED}
+      above={
+        <div data-page-stopped="" className="flex flex-wrap items-center gap-2">
+          {saidLine(STOPPED_LAST_TIME)}
+          <PressButton
+            kind="quiet"
+            icon="play"
+            onClick={() => setRunning(true)}
+          >
+            {RUN_ANYWAY}
+          </PressButton>
+        </div>
+      }
+    />
+  );
+}
+
+const useFramesHere = (nonce: string | null): FramesHere | "asking" => {
+  const timers = useTimers();
+  const [here, setHere] = useState<FramesHere | "asking">("asking");
+  useEffect(() => {
+    if (nonce === null) return;
+    let live = true;
+    const asked = (): void => {
+      void framesChecked(window, nonce, new window.DOMParser(), timers).then(
+        (found) => {
+          if (!live) return;
+          setHere(found);
+          if (found === "silent") asked();
+        },
+      );
+    };
+    asked();
+    return () => {
+      live = false;
+    };
+  }, [nonce, timers]);
+  return nonce === null ? "open" : here;
+};
+
+function FileFrame({
+  on,
+  nonce,
+  ...shown
+}: FileShown & { readonly on: PressedOn; readonly nonce: string | null }) {
+  const scripts = useDesignScripts();
+  const frames = useFramesHere(scripts.kind === "checked" ? nonce : null);
+  const runs =
+    scripts.kind === "run" ||
+    (scripts.kind === "checked" && frames === "sealed");
+  if (!runs)
+    return (
+      <FileMat
+        {...shown}
+        runs={null}
+        onLoad={NOT_LOADED}
+        above={
+          scripts.kind === "held" ||
+          (scripts.kind === "checked" && frames === "open")
+            ? saidLine(scripts.said)
+            : null
+        }
+      />
+    );
+  if (nonce === null)
+    return (
+      <FileMat
+        {...shown}
+        runs={null}
+        onLoad={NOT_LOADED}
+        above={saidLine(NO_NONCE)}
+      />
+    );
+  return (
+    <GuardedFile
+      key={fileMarkOf(shown.body.hash)}
+      {...shown}
+      on={on}
+      nonce={nonce}
+    />
+  );
+}
+
 export function PageFrame({
   title,
   name,
@@ -705,6 +912,16 @@ export function PageFrame({
   readonly tendyName: string;
 }) {
   const nonce = windowNonce(document);
+  if (body.kind === "file")
+    return (
+      <FileFrame
+        title={title}
+        body={body}
+        tendyName={tendyName}
+        on={on}
+        nonce={nonce}
+      />
+    );
   if (body.kind === "scripted" && nonce !== null)
     return (
       <GuardedFrame

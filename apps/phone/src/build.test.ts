@@ -50,6 +50,7 @@ targets:
 `;
 
 const GOOD_INFO = {
+  BGTaskSchedulerPermittedIdentifiers: ["dev.tend.window.sending"],
   CFBundleIdentifier: "dev.tend.window",
   CFBundleName: "Tend",
   CFBundleURLTypes: [
@@ -482,6 +483,7 @@ describe("what the built Info.plist must say", () => {
       "its name is not Tend",
       "it does not register the tend link, so a pairing link would not open it",
       "it does not allow local networking, so the simulator could not reach a relay on this Mac",
+      "it does not name dev.tend.window.sending in BGTaskSchedulerPermittedIdentifiers, so iOS would refuse to keep sending for long once Tend is left",
       "it does not say with NSCameraUsageDescription why it asks for the camera, so scanning a pairing code would stop the app",
       "it does not say with NSLocalNetworkUsageDescription why it looks on the local network, so it could not find a computer on the Wi-Fi",
       "it does not name _tend._tcp in NSBonjourServices, so it could not find a computer on the Wi-Fi",
@@ -519,6 +521,14 @@ describe("what the built Info.plist must say", () => {
       infoRefusals({ ...GOOD_INFO, NSCameraUsageDescription: " " }, CONF),
     ).toEqual([
       "it does not say with NSCameraUsageDescription why it asks for the camera, so scanning a pairing code would stop the app",
+    ]);
+    expect(
+      infoRefusals(
+        { ...GOOD_INFO, BGTaskSchedulerPermittedIdentifiers: [] },
+        CONF,
+      ),
+    ).toEqual([
+      "it does not name dev.tend.window.sending in BGTaskSchedulerPermittedIdentifiers, so iOS would refuse to keep sending for long once Tend is left",
     ]);
     expect(infoRefusals({ ...GOOD_INFO, NSBonjourServices: [] }, CONF)).toEqual(
       [

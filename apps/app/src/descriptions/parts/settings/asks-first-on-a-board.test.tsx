@@ -85,6 +85,7 @@ const STAGED: UpdateSnapshot = {
   staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false },
   waiting: null,
   kept: null,
+  refreshedFrom: null,
   build: "",
   running: "released",
   offered: null,
@@ -98,7 +99,6 @@ const updatesPort = (installed: string[]): UpdatesPort => ({
     installed.push(token);
     return STAGED;
   },
-  prepare: async () => STAGED,
   cancel: async () => STAGED,
   switchNow: async () => STAGED,
   retry: async () => STAGED,

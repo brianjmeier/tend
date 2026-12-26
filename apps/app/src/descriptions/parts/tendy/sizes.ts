@@ -70,16 +70,16 @@ export const modeOf = (pane: Size): Mode => {
   return "turns";
 };
 
-export const onPhone = (pane: Size): boolean => modeOf(pane) !== "side";
+export const noRoomBeside = (pane: Size): boolean => modeOf(pane) !== "side";
 
 export const coversPane = (kept: Kept, pane: Size): boolean =>
   kept.open &&
   kept.height >= 1 - EVEN &&
-  (onPhone(pane) || pixelsOf(kept, pane).width >= roomOf(pane).width - 1);
+  (noRoomBeside(pane) || pixelsOf(kept, pane).width >= roomOf(pane).width - 1);
 
-export const shownIn = (kept: Kept, pane: Size): Shown => ({
-  asks: coversPane(kept, pane) ? "shown" : "left to the garden",
-  transcript: kept.height < EVEN ? "hidden" : "shown",
+export const shownIn = (size: Kept, settled: Kept, pane: Size): Shown => ({
+  asks: coversPane(settled, pane) ? "shown" : "left to the garden",
+  transcript: size.height < EVEN ? "hidden" : "shown",
 });
 
 type Share = { readonly width: number; readonly height: number };
@@ -156,7 +156,7 @@ export const smallerOf = (kept: Kept, pane: Size): Kept | null => {
 };
 
 export const besideOf = (kept: Kept, pane: Size): number =>
-  kept.open && !onPhone(pane) && !coversPane(kept, pane)
+  kept.open && !noRoomBeside(pane) && !coversPane(kept, pane)
     ? pixelsOf(kept, pane).width + INSET_PX
     : 0;
 
@@ -178,7 +178,7 @@ export const bubbleStyleOf = (
 
 export const pixelsOf = (kept: Kept, pane: Size): Size => {
   const room = roomOf(pane);
-  const width = onPhone(pane)
+  const width = noRoomBeside(pane)
     ? room.width
     : Math.min(room.width, Math.max(COMPOSER_PX, kept.width * room.width));
   return {
@@ -221,6 +221,18 @@ export const draggedTo = (
   return { open: from.open, width, height: height > least ? height : 0 };
 };
 
+export const settledAt = (size: Kept, pane: Size): Kept => {
+  const short = (1 - size.height) * roomOf(pane).height;
+  return noRoomBeside(pane) && short < LEAST_STEP_PX
+    ? { ...size, height: 1 }
+    : size;
+};
+
+export const pulledHeightOf = (size: Kept, pane: Size): string | undefined =>
+  size.height < EVEN
+    ? undefined
+    : `calc(100% - ${Math.round((1 - size.height) * roomOf(pane).height)}px)`;
+
 const isShare = (value: unknown): value is number =>
   typeof value === "number" && value >= 0 && value <= 1;
 
@@ -234,4 +246,4 @@ export const keptBubbleOf = (value: unknown): Kept | null => {
 };
 
 export const firstBubbleIn = (pane: Size): Kept =>
-  onPhone(pane) ? CLOSED : readingOf(CLOSED);
+  noRoomBeside(pane) ? CLOSED : readingOf(CLOSED);

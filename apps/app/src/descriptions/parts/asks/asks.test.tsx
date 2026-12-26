@@ -98,6 +98,77 @@ const asked = (
 
 const CHOICE: Wanted = { kind: "answer" };
 
+test("two peers contribute one map on their garden and on either Tendy, with private replies addressed by ask", async () => {
+  const map = { name: "Rate limits", garden: MOSS, after: null };
+  const root = {
+    ...asked(
+      "ask-first",
+      "Where should the cap apply?",
+      { ownWords: "each option" },
+      CHOICE,
+      "tendy",
+    ),
+    map,
+  };
+  const second = {
+    ...asked(
+      "ask-extra",
+      "How many calls?",
+      {
+        ownWords: "each option",
+        options: [{ ...CHOICES[0]!, label: "Fifty" }],
+      },
+      CHOICE,
+      "tendy",
+    ),
+    from: TendyId.spelled("t-quiet-heron"),
+    subject: "Request volume",
+    map: {
+      ...map,
+      after: { ask: root.id, version: 1, question: 1, option: "Per plan" },
+    },
+  };
+  const data = { ...fixture(), asks: [second, root] };
+  for (const here of [MOSS, WREN, second.from]) {
+    const { view, seen } = drawnLiveAt(
+      'root = Stack("stack", [Asks("inside")])',
+      data,
+      here,
+    );
+    const tree = within(view.getByRole("group", { name: "Question map" }));
+    expect(view.getAllByRole("heading", { name: "Rate limits" })).toHaveLength(
+      1,
+    );
+    expect(tree.getByText("Linden")).toBeTruthy();
+    expect(tree.getByText("Rowan")).toBeTruthy();
+    const paths = within(tree.getByRole("group", { name: "Decision paths" }));
+    expect(paths.getByText("Request volume")).toBeTruthy();
+    expect(
+      tree.getByText("Rowan also sees your answer. Notes stay with Linden."),
+    ).toBeTruthy();
+    expect(tree.queryByRole("radio", { name: "Fifty" })).toBeNull();
+    fireEvent.click(tree.getByRole("radio", { name: "Per plan" }));
+    expect(seen.acts).toEqual([]);
+    expect(tree.queryByText(/also sees your answer/)).toBeNull();
+    fireEvent.click(tree.getByRole("radio", { name: "Fifty" }));
+    expect(paths.getByText("Fifty")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Answer" }));
+    });
+    expect(seen.acts).toMatchObject([
+      {
+        kind: "answer",
+        together: [
+          { ask: root.id, version: 1 },
+          { ask: second.id, version: 1 },
+        ],
+        replies: [{ labels: ["Per plan"] }, { labels: ["Fifty"] }],
+      },
+    ]);
+    cleanup();
+  }
+});
+
 const EVERY_KIND: readonly Call[] = [
   asked("ask-one", "One cap?", {}, CHOICE, "tendy"),
   asked("ask-several", "Which caps?", { several: true }, CHOICE, "tendy"),
@@ -1242,10 +1313,9 @@ test("the action comes first, with the sidebar's key hint after its name and out
   ] as const;
   for (const [name, key] of actions) {
     const action = view.getByRole("radio", { name });
-    expect(
-      action.querySelector('[aria-hidden="true"].touch\\:hidden kbd')
-        ?.textContent,
-    ).toBe(key);
+    expect(action.querySelector('[aria-hidden="true"] kbd')?.textContent).toBe(
+      key,
+    );
     expect(action.textContent?.indexOf(name)).toBeLessThan(
       action.textContent!.lastIndexOf(key),
     );
@@ -1530,7 +1600,9 @@ test("a stall line is a group a reader names by who stopped and why", () => {
   const { view } = drawnStall([]);
   expect(
     within(
-      view.getByRole("group", { name: /^Linden: Stopped with this owed/ }),
+      view.getByRole("group", {
+        name: /^Linden: Stopped before this was done: the rebase/,
+      }),
     ).getAllByRole("button").length,
   ).toBeGreaterThan(1);
 });

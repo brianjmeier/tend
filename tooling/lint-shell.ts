@@ -8,10 +8,14 @@ const BUN = process.execPath;
 export const SHELL_MANIFEST = ["--manifest-path", "native/shell/Cargo.toml"];
 
 // Its macOS code is compiled only on a Mac, so the Mac's shell run lints it.
-const CARGO_CLIPPY = [
+const clippyOn = (...targets: readonly string[]): readonly string[] => [
   ...["cargo", "clippy", ...SHELL_MANIFEST],
-  ...["--all-targets", "--", "-D", "warnings"],
+  ...[...targets, "--", "-D", "warnings"],
 ];
+
+const LINT_WINDOW = clippyOn("--all-targets");
+// `--all-targets` passes over a `test = false` target, even one named beside it.
+const LINT_SEAL_AND_KEPT = clippyOn("--test", "seal", "--test", "kept");
 
 const CLIPPY_MISSING =
   "clippy is not installed for this Rust. Install the Rust mise.toml names with `mise install`, or add clippy with `rustup component add clippy`.";
@@ -30,7 +34,11 @@ export const builtAndLinted = async (): Promise<number> => {
     console.error(CLIPPY_MISSING);
     return 1;
   }
-  return (await run([BUN, "run", "build:page"])) || (await run(CARGO_CLIPPY));
+  return (
+    (await run([BUN, "run", "build:page"])) ||
+    (await run(LINT_WINDOW)) ||
+    (await run(LINT_SEAL_AND_KEPT))
+  );
 };
 
 if (import.meta.main) process.exitCode = await withCargoCache(builtAndLinted);

@@ -203,7 +203,7 @@ function Gone({
   );
 }
 
-function GardenPanel({
+export function GardenPanel({
   label,
   children,
 }: {
@@ -221,8 +221,9 @@ function GardenPanel({
       className="relative flex min-h-0 flex-1 flex-col outline-none"
     >
       <div
+        data-board-page=""
         className={cx(
-          "flex min-h-0 flex-1 flex-col overflow-y-auto phone:pt-2 phone:has-[[data-phone-talk]]:pt-0",
+          "flex min-h-0 flex-1 flex-col overflow-y-auto phone:pt-2 phone:[overflow-anchor:none] phone:has-[[data-phone-talk]]:pt-0",
           GARDEN_BODY,
         )}
       >
@@ -1023,7 +1024,7 @@ function Wash({ target }: { readonly target: Washed }) {
         height: wash.height,
       }}
     >
-      <span className="rounded-press bg-card px-2 py-[3px] text-meta font-medium text-ink shadow-pop">
+      <span className="rounded-press px-2 py-[3px] text-meta font-medium text-ink floating">
         {dropWords(target)}
       </span>
     </div>
@@ -1130,7 +1131,7 @@ export function GardenShell(props: ShellProps) {
       {drag.ghost === null ? null : (
         <div
           data-drag-ghost=""
-          className="pointer-events-none fixed z-[var(--z-drag)] flex items-center gap-[6px] rounded-press border border-line-strong bg-card px-2 py-1 text-ui text-ink shadow-pop"
+          className="pointer-events-none fixed z-[var(--z-drag)] flex items-center gap-[6px] rounded-press border border-line-strong px-2 py-1 text-ui text-ink floating"
           style={{ left: drag.ghost.at.x + 12, top: drag.ghost.at.y - 40 }}
         >
           <Icon name={TAB_ICON[drag.ghost.kind]} size={13} />

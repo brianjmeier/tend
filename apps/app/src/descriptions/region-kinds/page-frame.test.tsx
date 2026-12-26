@@ -10,6 +10,10 @@ import {
 } from "@testing-library/react";
 import { Profiler } from "react";
 
+import { ScreenContext } from "../../screen/on-screen";
+import { DESKTOP, type Screen } from "../../screen/screen";
+import { SelectionIn } from "../selection";
+
 import {
   PAGE_CONTRACT,
   RegionId,
@@ -26,10 +30,17 @@ import {
 import { drawnWith } from "../../../test-support/boards";
 import { memoryNotes, type MemoryNotes } from "../../../test-support/starts";
 import type { Keep } from "../../../../../packages/client/src/pairing";
-import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing";
+import {
+  FRAMES_ANSWER_MS,
+  HANDLER_MARK,
+  NONCE_NAME,
+  type PageAnswer,
+  type PageAsks,
+} from "./framing";
 import { pageLook } from "./page-look";
 import {
   ASKS_AREA,
+  designBy,
   NO_NONCE,
   NOTHING_ASKED,
   PageFrame,
@@ -43,6 +54,7 @@ import { StartNotesContext } from "../starts";
 import { PressesIn } from "../presses";
 import { recordedPresses } from "../../../test-support/descriptions/seen-live";
 import {
+  fileMarkOf,
   markOf,
   SETTLED_MS,
   startKey,
@@ -62,6 +74,11 @@ import { WordsContext, type Words } from "../../transcript/markdown";
 import { FaceContext } from "../../kit/face";
 import type { Face } from "../../settings/appearance";
 import { NO_TENDY_REFS } from "../../transcript/tendy-refs";
+import {
+  ReachContext,
+  WINDOW_REACH,
+  type DesignScripts,
+} from "../../kit/offered";
 
 const NONCE = "8641975320";
 
@@ -308,6 +325,377 @@ describe("a page in a region", () => {
       frame.getAttribute("srcdoc")!.includes("nonce"),
       container.textContent,
     ]).toEqual(["allow-same-origin", false, NO_NONCE]);
+  });
+});
+
+describe("a page drawn from a file", () => {
+  const HASH = "a".repeat(64);
+  const SIDEBAR: Extract<FramedBody, { readonly kind: "file" }> = {
+    kind: "file",
+    name: "sidebar.html",
+    hash: HASH,
+    html: "<!doctype html><html><head><title>Juniper</title><style>@font-face{font-family:J;src:url(data:font/woff2;base64,AAAA)}nav{background:#1d3b2a}</style></head><body><nav><a href='#orders'>Orders</a></nav><script>document.body.dataset.ran = 'yes'</script></body></html>",
+    width: 1280,
+    height: 800,
+  };
+
+  test("runs its own scripts under the window's nonce and its own policy, which lets data: fonts in, with no object of Tend's, no colour scheme and no look of Tend's, and its own document as its base, so a link to one of its ids moves within it", async () => {
+    windowGives(NONCE);
+    const { frame } = await framed(SIDEBAR, {});
+    const srcdoc = frame.getAttribute("srcdoc")!;
+    const head = new window.DOMParser().parseFromString(
+      srcdoc,
+      "text/html",
+    ).head;
+    expect([
+      frame.getAttribute("sandbox"),
+      head.firstElementChild?.getAttribute("content"),
+      scriptsOf(srcdoc).map((one) => [
+        one.getAttribute("nonce"),
+        one.textContent,
+      ]),
+      srcdoc.includes(PAGE_CONTRACT.object),
+      srcdoc.includes("color-scheme"),
+      srcdoc.includes("--ink"),
+      head.querySelector("base")?.getAttribute("href"),
+      head.querySelector("base")?.hasAttribute("target"),
+    ]).toEqual([
+      "allow-scripts",
+      PAGE_CONTRACT.file.policy,
+      [[NONCE, "document.body.dataset.ran = 'yes'"]],
+      false,
+      false,
+      false,
+      "about:srcdoc",
+      false,
+    ]);
+    expect(PAGE_CONTRACT.file.policy).toContain("font-src data:");
+    expect(PAGE_CONTRACT.file.sandbox).toBe(PAGE_CONTRACT.scripted.sandbox);
+  });
+
+  test("keeps no base of its own, so a base aimed elsewhere or at another window cannot stop a link to one of its ids", async () => {
+    windowGives(NONCE);
+    const { frame } = await framed(
+      {
+        ...SIDEBAR,
+        html: `<!doctype html><html><head><base href="https://juniper.example/" target="_top"></head><body><base target="_blank"><a href="#orders">Orders</a></body></html>`,
+      },
+      {},
+    );
+    const doc = new window.DOMParser().parseFromString(
+      frame.getAttribute("srcdoc")!,
+      "text/html",
+    );
+    expect(
+      [...doc.querySelectorAll("base")].map((base) => [
+        base.getAttribute("href"),
+        base.getAttribute("target"),
+      ]),
+    ).toEqual([["about:srcdoc", null]]);
+  });
+
+  test("runs its inline handlers and javascript: links as written, with this, event and return false, from one script under the window's nonce, leaving no handler attribute behind", async () => {
+    windowGives(NONCE);
+    const { frame } = await framed(
+      {
+        ...SIDEBAR,
+        html: `<!doctype html><html><body onload="document.body.dataset.loaded = 'yes'"><button onclick="this.dataset.pressed = event.type; return false">Switch to Larch</button><a href="javascript:document.body.dataset.went%20=%20'yes'">Help</a><map><area href="javascript:document.body.dataset.area = 'yes'"></map><svg><a xlink:href="javascript:document.body.dataset.drawn = 'yes'"><text>Leaf</text></a></svg></body></html>`,
+      },
+      {},
+    );
+    const srcdoc = frame.getAttribute("srcdoc")!;
+    const doc = new window.DOMParser().parseFromString(srcdoc, "text/html");
+    const scripts = scriptsOf(srcdoc);
+    const moved = scripts.at(-1)!;
+    const host = new window.EventTarget();
+    new Function("document", "window", moved.textContent ?? "")(doc, host);
+    const button = doc.querySelector("button")!;
+    const pressed = new window.MouseEvent("click", { cancelable: true });
+    button.dispatchEvent(pressed);
+    const link = doc.querySelector("a")!;
+    const followed = new window.MouseEvent("click", { cancelable: true });
+    link.dispatchEvent(followed);
+    for (const linked of [
+      doc.querySelector("area")!,
+      doc.querySelector("svg a")!,
+    ])
+      linked.dispatchEvent(
+        new window.MouseEvent("click", { cancelable: true }),
+      );
+    host.dispatchEvent(new window.Event("load"));
+    expect([
+      srcdoc.includes("onclick="),
+      srcdoc.includes("onload="),
+      srcdoc.includes("javascript:"),
+      moved.getAttribute("nonce"),
+      button.hasAttribute(HANDLER_MARK),
+      button.dataset.pressed,
+      pressed.defaultPrevented,
+      followed.defaultPrevented,
+      doc.body.dataset.went,
+      doc.body.dataset.loaded,
+      doc.body.dataset.area,
+      doc.body.dataset.drawn,
+    ]).toEqual([
+      false,
+      false,
+      false,
+      NONCE,
+      true,
+      "click",
+      true,
+      true,
+      "yes",
+      "yes",
+      "yes",
+      "yes",
+    ]);
+  });
+
+  test("is laid out in the window it was drawn for, under a band Tend draws outside the frame that says whose design it is and its file, and asks for no press", async () => {
+    windowGives(NONCE);
+    const { container, frame } = await framed(SIDEBAR, {});
+    const holder = container.querySelector("[data-page-file]") as HTMLElement;
+    const band = within(holder).getByText(designBy("Willow")).parentElement!;
+    expect([
+      frame.style.width,
+      frame.style.height,
+      holder.getAttribute("data-page-file"),
+      band.textContent,
+      band.contains(frame),
+      holder.contains(frame),
+      container.querySelectorAll("button").length,
+    ]).toEqual([
+      "1280px",
+      "800px",
+      "sidebar.html",
+      `${designBy("Willow")}sidebar.html`,
+      false,
+      true,
+      0,
+    ]);
+  });
+
+  test("in a window that gives no nonce runs nothing and says so, still under its band", async () => {
+    const { container, frame } = await framed(SIDEBAR, {});
+    expect([
+      frame.getAttribute("sandbox"),
+      frame.getAttribute("srcdoc")!.includes("<script"),
+      container.textContent?.includes(NO_NONCE),
+      container.textContent?.includes(designBy("Willow")),
+    ]).toEqual(["", false, true, true]);
+  });
+
+  const reached = (scripts: DesignScripts, notes: StartNotes) => (
+    <ReachContext.Provider value={{ ...WINDOW_REACH, designScripts: scripts }}>
+      <PressesIn
+        presses={
+          recordedPresses(
+            fakeClient({ live: [], reachable: true, script: {}, stream: [] })
+              .call,
+          ).presses
+        }
+      >
+        <StartNotesContext.Provider value={notes}>
+          <PageFrame
+            title="Juniper"
+            name="Juniper"
+            body={SIDEBAR}
+            on={ON}
+            tendyName="Willow"
+          />
+        </StartNotesContext.Provider>
+      </PressesIn>
+    </ReachContext.Provider>
+  );
+
+  test("on a phone whose scripts are held runs no script, says why in the phone's words, and keeps no note that it is starting", async () => {
+    windowGives(NONCE);
+    const held = memoryNotes();
+    const said = "Its scripts run on the computer only.";
+    const { view } = drawnWith(reached({ kind: "held", said }, held.notes));
+    await notesAnswered();
+    const frame = view.container.querySelector("iframe")!;
+    expect([
+      frame.getAttribute("sandbox"),
+      frame.getAttribute("srcdoc")!.includes("<script"),
+      view.container.textContent?.includes(said),
+      held.kept(startKey(ON)),
+    ]).toEqual(["", false, true, null]);
+  });
+
+  const designFrame = (container: HTMLElement) =>
+    container.querySelector("[data-page-file] iframe")!;
+
+  const probeFrame = () =>
+    document.body.querySelector<HTMLIFrameElement>("iframe[hidden]");
+
+  const probeSays = async (ipc: string) =>
+    act(async () => {
+      window.dispatchEvent(
+        new window.MessageEvent("message", {
+          source: probeFrame()!.contentWindow,
+          data: {
+            kind: "tend-frames",
+            ipc,
+            rtc: "undefined",
+            transport: "undefined",
+          },
+        }),
+      );
+    });
+
+  test("on a phone that checks its own frames first, draws without scripts or words while it asks, then runs the design's scripts once the check's frame says its bridge and network are gone", async () => {
+    windowGives(NONCE);
+    const notes = memoryNotes();
+    const said = "Its scripts run on the computer only.";
+    const { view } = drawnWith(reached({ kind: "checked", said }, notes.notes));
+    await notesAnswered();
+    const asking = [
+      designFrame(view.container).getAttribute("sandbox"),
+      view.container.textContent?.includes(said),
+      probeFrame()?.getAttribute("sandbox"),
+      probeFrame()?.getAttribute("srcdoc")?.includes("tend-frames"),
+    ];
+    await probeSays("undefined");
+    await notesAnswered();
+    expect([
+      asking,
+      designFrame(view.container).getAttribute("sandbox"),
+      view.container.textContent?.includes(said),
+      probeFrame(),
+    ]).toEqual([
+      ["", false, "allow-scripts", true],
+      "allow-scripts",
+      false,
+      null,
+    ]);
+  });
+
+  test("on a phone whose own frames check finds the bridge still there, holds the design's scripts and says why in the phone's words", async () => {
+    windowGives(NONCE);
+    const said = "Its scripts run on the computer only.";
+    const { view } = drawnWith(
+      reached({ kind: "checked", said }, memoryNotes().notes),
+    );
+    await notesAnswered();
+    await probeSays("object");
+    await notesAnswered();
+    expect([
+      designFrame(view.container).getAttribute("sandbox"),
+      view.container.textContent?.includes(said),
+      probeFrame(),
+    ]).toEqual(["", true, null]);
+  });
+
+  test("on a phone whose own frames check hears nothing in time, draws the design without its scripts and without saying they cannot run, asks again, and runs them once a later check says sealed", async () => {
+    windowGives(NONCE);
+    const said = "Its scripts run on the computer only.";
+    const quiet = drawnWith(
+      reached({ kind: "checked", said }, memoryNotes().notes),
+    );
+    await notesAnswered();
+    await act(async () => {
+      quiet.clock.advance(FRAMES_ANSWER_MS);
+    });
+    await notesAnswered();
+    const silent = [
+      designFrame(quiet.view.container).getAttribute("sandbox"),
+      quiet.view.container.textContent?.includes(said),
+    ];
+    const askedAgain = probeFrame() !== null;
+    await probeSays("undefined");
+    await notesAnswered();
+    expect([
+      silent,
+      askedAgain,
+      designFrame(quiet.view.container).getAttribute("sandbox"),
+      quiet.view.container.textContent?.includes(said),
+    ]).toEqual([["", false], true, "allow-scripts", false]);
+  });
+
+  test("a way of running a design's scripts the page does not know draws the design without them", async () => {
+    windowGives(NONCE);
+    const unknown = {
+      kind: "later",
+      said: "Later.",
+    } as unknown as DesignScripts;
+    const { view } = drawnWith(reached(unknown, memoryNotes().notes));
+    await notesAnswered();
+    expect([
+      designFrame(view.container).getAttribute("sandbox"),
+      designFrame(view.container).getAttribute("srcdoc")!.includes("<script"),
+      probeFrame(),
+    ]).toEqual(["", false, null]);
+  });
+
+  test("two designs on one page share one check of the phone's frames", async () => {
+    windowGives(NONCE);
+    const said = "Its scripts run on the computer only.";
+    const notes = memoryNotes();
+    const { view } = drawnWith(
+      <>
+        {reached({ kind: "checked", said }, notes.notes)}
+        {reached({ kind: "checked", said }, notes.notes)}
+      </>,
+    );
+    await notesAnswered();
+    const probes = document.body.querySelectorAll("iframe[hidden]").length;
+    await probeSays("undefined");
+    await notesAnswered();
+    expect([
+      probes,
+      [...view.container.querySelectorAll("[data-page-file] iframe")].map(
+        (frame) => frame.getAttribute("sandbox"),
+      ),
+    ]).toEqual([1, ["allow-scripts", "allow-scripts"]]);
+  });
+
+  test("starts running its scripts once the phone says they may run, with the page still drawn and no restart", async () => {
+    windowGives(NONCE);
+    const notes = memoryNotes();
+    const { view } = drawnWith(
+      reached({ kind: "held", said: "Held for now." }, notes.notes),
+    );
+    await notesAnswered();
+    const before = view.container
+      .querySelector("iframe")!
+      .getAttribute("sandbox");
+    view.rerender(reached({ kind: "run" }, notes.notes));
+    await notesAnswered();
+    expect([
+      before,
+      view.container.querySelector("iframe")!.getAttribute("sandbox"),
+      view.container.textContent?.includes("Held for now."),
+    ]).toEqual(["", "allow-scripts", false]);
+  });
+
+  test("keeps a note keyed by its file while it starts, so one that stopped the app is shown without its scripts until the person runs it anyway", async () => {
+    windowGives(NONCE);
+    const running = memoryNotes();
+    await framedWith(running.notes, SIDEBAR, ON, {});
+    const kept = running.kept(startKey(ON));
+    cleanup();
+    const stopped = memoryNotes();
+    stopped.keeps(startKey(ON)).write(fileMarkOf(HASH));
+    const { container } = await framedWith(stopped.notes, SIDEBAR, ON, {});
+    const shown = [
+      container.querySelector("iframe")?.getAttribute("sandbox"),
+      container.querySelector("[data-page-stopped]")?.textContent,
+    ];
+    fireEvent.click(container.querySelector("[data-page-stopped] button")!);
+    await notesAnswered();
+    expect([
+      kept,
+      shown,
+      container.querySelector("iframe")?.getAttribute("sandbox"),
+      container.querySelector("[data-page-stopped]"),
+    ]).toEqual([
+      fileMarkOf(HASH),
+      ["", `${STOPPED_LAST_TIME}${RUN_ANYWAY}`],
+      "allow-scripts",
+      null,
+    ]);
   });
 });
 
@@ -817,7 +1205,11 @@ const measuring = (): Measuring => {
   };
 };
 
-const measuredFrame = (measure: Measuring, body: FramedBody) => {
+const measuredFrame = (
+  measure: Measuring,
+  body: FramedBody,
+  screen: Screen = DESKTOP,
+) => {
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -826,21 +1218,25 @@ const measuredFrame = (measure: Measuring, body: FramedBody) => {
   });
   const drawn = { commits: 0 };
   const drawing = (shown: FramedBody) => (
-    <Profiler id="page-frame" onRender={() => (drawn.commits += 1)}>
-      <ScrollContext.Provider value={measure.scroll}>
-        <PressesIn presses={recordedPresses(client.call).presses}>
-          <StartNotesContext.Provider value={memoryNotes().notes}>
-            <PageFrame
-              title="Pick"
-              name="Pick"
-              body={shown}
-              on={ON}
-              tendyName="Willow"
-            />
-          </StartNotesContext.Provider>
-        </PressesIn>
-      </ScrollContext.Provider>
-    </Profiler>
+    <ScreenContext.Provider value={screen}>
+      <SelectionIn platform="mac">
+        <Profiler id="page-frame" onRender={() => (drawn.commits += 1)}>
+          <ScrollContext.Provider value={measure.scroll}>
+            <PressesIn presses={recordedPresses(client.call).presses}>
+              <StartNotesContext.Provider value={memoryNotes().notes}>
+                <PageFrame
+                  title="Pick"
+                  name="Pick"
+                  body={shown}
+                  on={ON}
+                  tendyName="Willow"
+                />
+              </StartNotesContext.Provider>
+            </PressesIn>
+          </ScrollContext.Provider>
+        </Profiler>
+      </SelectionIn>
+    </ScreenContext.Provider>
   );
   const { container, rerender } = drawnWith(drawing(body)).view;
   const frame = (): HTMLIFrameElement => container.querySelector("iframe")!;
@@ -1444,6 +1840,38 @@ describe("a page's frame", () => {
       true,
       false,
     ]);
+  });
+
+  test("on a phone a page of words drawn wider than the screen stands whole on its card, and a press on it opens it alone", async () => {
+    const measure = measuring();
+    const { frame, container } = measuredFrame(
+      {
+        ...measure,
+        scroll: {
+          ...measure.scroll,
+          place: () => ({ width: 360, height: 0 }),
+        },
+      },
+      { kind: "html", html: "<p>Birch waits on Cedar</p>" },
+      { kind: "phone", layout: "one" },
+    );
+    const opens = () =>
+      within(container).queryByRole("button", { name: "Open Pick" });
+    fireEvent.load(frame());
+    measure.reads({ width: 360, height: 251 });
+    const narrow = opens();
+    runsTo(frame(), 900, 360);
+    measure.reads({ width: 900, height: 600 });
+    const room = container.querySelector<HTMLElement>("[data-drawing-room]")!;
+    const scale = room.dataset.scale;
+    fireEvent.click(opens()!);
+    expect([
+      narrow,
+      scale,
+      within(document.body)
+        .getByRole("dialog", { name: "Pick" })
+        .querySelector("iframe") !== null,
+    ]).toEqual([null, "0.4", true]);
   });
 
   test("without scripts keeps its words to the reading width of 720 px when a drawing in it makes the frame wider, and nothing in it scrolls sideways", () => {

@@ -1,3 +1,4 @@
+import { sharedRefusal } from "../open-asks";
 import {
   ALLOWED_APPS,
   allowedApps,
@@ -114,7 +115,7 @@ import {
   type ListItem,
   type Letter,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type PageId,
   type Params,
   type Pressed,
@@ -457,7 +458,7 @@ export type Paged = {
   readonly by: Hand;
   readonly region: RegionId;
   readonly page: PageId;
-  readonly body: PageBody;
+  readonly body: PageGiven;
   readonly made: Maker;
 };
 export type Mailed = {
@@ -645,6 +646,7 @@ export type Garden = RoleBook &
     unload(role: string): void;
     record(): Recorded;
     promised(tendy: TendyId): readonly Promised[];
+    owed(tendy: TendyId): readonly string[];
     keys(toolkit: string): Promise<readonly string[]>;
     trouble(group: ReportedGroup): void;
     proxying(real: Proxied): void;
@@ -981,6 +983,7 @@ export const gardenDescribedBy = (
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     },
   ]);
   const words = fakeWords(roster);
@@ -1565,6 +1568,7 @@ export const gardenDescribedBy = (
       snooze: { kind: "awake" },
       ...owesAt(role, reach, getTendy(roster.roster(), parent)),
       stall: null,
+      restsOn: "nothing",
     });
     since.set(`tendy:${tendy}`, ticks());
     return tendy;
@@ -1723,7 +1727,6 @@ export const gardenDescribedBy = (
         endedBy: by,
         why,
         result: entry.result,
-        deletion: null,
       },
       helping: entry.helping,
     });
@@ -1947,49 +1950,6 @@ export const gardenDescribedBy = (
     return done("after", after);
   };
 
-  const proposeDeletionNow = (
-    tend: Tend,
-    tendy: TendyId,
-    why: string,
-  ): Answer => {
-    const who = tend.caller.who;
-    const found = archive.get(tendy);
-    const live = getTendy(roster.roster(), tendy);
-    if (found === undefined && live !== null)
-      return refused(
-        "invalid",
-        `${live.name} has not ended: a deletion is proposed for an ended Tendy`,
-      );
-    if (found === undefined)
-      return refused(
-        { kind: "unknown", closest: [] },
-        `no ended Tendy ${tendy} is kept`,
-      );
-    if (found.helping !== null)
-      return refused(
-        "denied",
-        `${found.entry.name} was a helper of ${found.helping}, so it is not yours to propose for deletion`,
-      );
-    if (who.kind !== "tendy" || found.entry.parent !== who.tendy)
-      return refused(
-        "denied",
-        `${found.entry.name} may be proposed for deletion by the Tendy whose garden it grew in`,
-      );
-    if (why.trim() === "")
-      return refused(
-        "invalid",
-        `say why ${found.entry.name} should be deleted for good: a proposal keeps its why`,
-      );
-    archive.set(tendy, {
-      ...found,
-      entry: {
-        ...found.entry,
-        deletion: { by: who.tendy, why: why.trim(), at: at() },
-      },
-    });
-    return done("proposed", tendy);
-  };
-
   const standingOf = (id: string): TendyKept => {
     if (roster.roster().entries.some((entry) => entry.id === id)) return "here";
     return [...archive.keys()].some((ended) => ended === id)
@@ -2104,12 +2064,25 @@ export const gardenDescribedBy = (
       : done("result", entry.result);
   };
 
+  const closeDependants = (id: CallId) => {
+    const gone = new Set([id]);
+    for (const parent of gone) {
+      for (const one of kept.asks) {
+        if (one.map?.after?.ask !== parent || !openAsks.delete(one.id))
+          continue;
+        askEnds.set(one.id, "closed");
+        gone.add(one.id);
+      }
+    }
+  };
+
   const withdrawNow = (tend: Tend, ask: CallId): Answer => {
     if (answering.has(ask)) return refused("invalid", ANSWER_UNDER_WAY);
     const raiser = openAsks.get(ask);
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask);
       askEnds.set(ask, "withdrawn");
+      closeDependants(ask);
       return done("withdrawn", ask);
     }
     if (raiser !== undefined)
@@ -2524,6 +2497,14 @@ export const gardenDescribedBy = (
       return refused("invalid", REVISE_THE_ASK(raising.key, same.id));
     const unasked = questionsRefusal(raising.questions);
     if (unasked !== null) return refused("invalid", unasked);
+    if (raising.map !== undefined) {
+      const wrong = sharedRefusal(
+        entryOf(tendy),
+        raising.map,
+        kept.asks.filter((one) => openAsks.has(one.id)),
+      );
+      if (wrong !== null) return refused("invalid", wrong);
+    }
     const unpaged = pageless(tendy, raising.argument);
     if (unpaged !== null) return unpaged;
     const id = `ask-${mint()}` as CallId;
@@ -2871,8 +2852,6 @@ export const gardenDescribedBy = (
         ? chosenFor(garden, repository)
         : refused("invalid", unheld);
     },
-    proposeDeletion: async (tend, tendy, why) =>
-      proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),
     above: async () => ({ kind: "none" }),
     takeRole: async (tend, by, role) => takeRoleNow(tend, by, null, role),
@@ -2917,9 +2896,19 @@ export const gardenDescribedBy = (
         return refused("invalid", NO_ASK_KEYED(revision.key));
       const unasked = questionsRefusal(revision.questions);
       if (unasked !== null) return refused("invalid", unasked);
+      if (revision.map !== undefined) {
+        const wrong = sharedRefusal(
+          entryOf(who.tendy),
+          revision.map,
+          kept.asks.filter((one) => openAsks.has(one.id)),
+          was.id,
+        );
+        if (wrong !== null) return refused("invalid", wrong);
+      }
       const unpaged = pageless(who.tendy, revision.argument);
       if (unpaged !== null) return unpaged;
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at());
+      closeDependants(was.id);
       return queued("the person to answer the changed question", {
         kind: "asks",
         asks: [was.id],
@@ -2956,6 +2945,7 @@ export const gardenDescribedBy = (
       if (!another) return withdrawNow(tend, ask);
       openAsks.delete(ask);
       askEnds.set(ask, "closed");
+      closeDependants(ask);
       kept.closes.push({ ask, why, answeredElsewhere });
       return done("closed", ask);
     },
@@ -4505,6 +4495,10 @@ export const gardenDescribedBy = (
     },
     record: () => structuredClone(kept),
     promised: (tendy) => promises.get(tendy) ?? [],
+    owed: (tendy) =>
+      [...obligations.keys()]
+        .filter((one) => one.startsWith(`${tendy} `))
+        .map((one) => one.slice(tendy.length + 1)),
     trouble: (group) => {
       troubles.push(group);
     },
