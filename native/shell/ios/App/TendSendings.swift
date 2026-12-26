@@ -11,15 +11,19 @@ final class TendSendings {
   private static let notice = "tend.sending"
 
   // Everything below is read and written on the main queue.
+  private var sendingPaused: ((Bool) -> Void)?
+  private var paused = false
   private var isGoing = false
   private var percent = 0
   private var away = false
   private var asked = false
   private var registered = false
-  private var moment = UIBackgroundTaskIdentifier.invalid
+  private final class Moment { var id = UIBackgroundTaskIdentifier.invalid }
+  private var moment: Moment?
   private var longer: Longer?
 
-  func boot() {
+  func boot(_ sendingPaused: @escaping (Bool) -> Void) {
+    self.sendingPaused = sendingPaused
     let center = NotificationCenter.default
     center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in self.left() }
     center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in self.back() }
@@ -28,6 +32,7 @@ final class TendSendings {
   /// Said again with each piece that arrives.
   func going(_ percent: Int?, pressed: Bool) {
     DispatchQueue.main.async {
+      guard !self.paused else { return }
       self.isGoing = true
       self.percent = percent ?? 0
       self.longer?.moved(to: self.percent)
@@ -40,6 +45,7 @@ final class TendSendings {
 
   func gone(_ failed: String?) {
     DispatchQueue.main.async {
+      guard !self.paused else { return }
       self.isGoing = false
       self.asked = false
       self.longer?.end(failed == nil)
@@ -48,37 +54,55 @@ final class TendSendings {
         self.unsay()
         return self.endMoment()
       }
-      self.say("A message did not go", failed) { self.endMoment() }
+      let held = self.moment
+      self.say("A message did not go", failed) {
+        if self.moment === held { self.endMoment() }
+      }
     }
   }
 
   private func left() {
     away = true
-    guard isGoing else { return }
-    moment = UIApplication.shared.beginBackgroundTask(withName: Self.task) {
+    guard isGoing, !paused, moment == nil else { return }
+    let held = Moment()
+    held.id = UIApplication.shared.beginBackgroundTask(withName: Self.task) {
+      guard self.moment === held, self.away else { return }
       if self.longer?.isRunning == true { return self.endMoment() }
       self.longer?.end(false)
       self.longer = nil
-      self.pause { self.endMoment() }
+      self.pause(then: {})
     }
+    if held.id != .invalid { moment = held }
   }
 
   private func back() {
     away = false
     unsay()
     endMoment()
+    guard paused else { return }
+    paused = false
+    sendingPaused?(false)
   }
 
   private func endMoment() {
-    guard moment != .invalid else { return }
-    UIApplication.shared.endBackgroundTask(moment)
-    moment = .invalid
+    guard let moment else { return }
+    self.moment = nil
+    UIApplication.shared.endBackgroundTask(moment.id)
   }
 
   // iOS may suspend Tend as soon as its time is handed back, so that waits until the notice is taken.
   private func pause(then handBack: @escaping () -> Void) {
-    guard away, isGoing else { return handBack() }
-    say("A message has not gone yet", "Open Tend to finish sending.", then: handBack)
+    guard isGoing, !paused else { return handBack() }
+    paused = true
+    isGoing = false
+    asked = false
+    sendingPaused?(true)
+    let held = moment
+    say("A message has not gone yet", "Open Tend to finish sending.") {
+      handBack()
+      if self.moment === held { self.endMoment() }
+      if !self.away, !self.paused { self.unsay() }
+    }
   }
 
   // iOS shows its question once, and only while the person has not answered it.
@@ -109,16 +133,14 @@ final class TendSendings {
 
   @available(iOS 26.0, *)
   private func began(_ continued: Continued) {
-    guard isGoing else { return continued.end(true) }
+    guard isGoing, !paused, longer is Asked else { return continued.end(true) }
     longer = continued
     continued.moved(to: percent)
     // iOS does not say whether it ended this or the person cancelled it, so either one pauses the message.
-    continued.onEarlyEnd = { handBack in
+    continued.onEarlyEnd = { [weak continued] handBack in
+      guard let continued, self.longer === continued else { return handBack() }
       self.longer = nil
-      self.pause {
-        handBack()
-        self.endMoment()
-      }
+      self.pause(then: handBack)
     }
   }
 

@@ -16,8 +16,8 @@ public func tend_surface(_ request: UnsafePointer<CChar>?) -> UnsafeMutablePoint
 }
 
 @_cdecl("tend_surface_boot")
-public func tend_surface_boot() {
-  TendSurface.shared.boot()
+public func tend_surface_boot(_ sendingPaused: @escaping @convention(c) (Bool) -> Void) {
+  TendSurface.shared.boot(sendingPaused)
 }
 
 private enum Registration {
@@ -295,8 +295,8 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   // MARK: Launch, links and taps
 
-  func boot() {
-    TendSendings.shared.boot()
+  func boot(_ sendingPaused: @escaping (Bool) -> Void) {
+    TendSendings.shared.boot(sendingPaused)
     NotificationCenter.default.addObserver(forName: UIApplication.didFinishLaunchingNotification, object: nil, queue: nil) { note in
       self.launched(note.userInfo)
     }

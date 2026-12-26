@@ -237,7 +237,7 @@ type PairedProps = {
   readonly onShown: Links["shown"];
   readonly arrivals: HeldArrivals;
   readonly piece: Surface["piece"];
-  readonly onStop: Surface["onStop"];
+  readonly onSending: Surface["onSending"];
   readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>;
   readonly onForget: () => void;
   readonly onLeave: () => Promise<void>;
@@ -257,7 +257,7 @@ function Paired(props: PairedProps) {
     arrivals,
     onShown,
     piece,
-    onStop,
+    onSending,
     onAsk,
     onForget,
     onLeave,
@@ -353,7 +353,7 @@ function Paired(props: PairedProps) {
         share={share}
         read={piece}
         ask={onAsk}
-        onStop={onStop}
+        onSending={onSending}
         later={setLater}
       >
         {garden(client, reach)}
@@ -1017,7 +1017,7 @@ export function PhoneApp({
         arrivals={arrivals}
         onShown={links.shown}
         piece={surface.piece}
-        onStop={surface.onStop}
+        onSending={surface.onSending}
         onAsk={askNative}
         onForget={forget}
         onLeave={leave}
