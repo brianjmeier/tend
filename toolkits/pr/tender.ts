@@ -71,8 +71,21 @@ export const tenderOf = (
 export const nameOf = (tend: Tend, tendy: TendyId): string =>
   getTendy(tend.roster(), tendy)?.name ?? tendy;
 
-// Whoever set what it waits for, or was to clear it.
-const liveHolder = (tend: Tend, record: PrRecord): TendyId | null => {
+const KEEPS = "pr.keepBlocks";
+
+/** Whether a Tendy's role gives it the call a look makes: without it, its looks hold nothing. */
+export const canKeep = (tend: Tend, tendy: TendyId): boolean => {
+  const role = getTendy(tend.roster(), tendy)?.role;
+  return tend
+    .startable()
+    .some(
+      (one) =>
+        one.role === role && one.picks.some((call) => String(call) === KEEPS),
+    );
+};
+
+// Whoever set what it waits for, or was to clear it, as the roster lists them.
+const holdersOf = (tend: Tend, record: PrRecord): readonly TendyId[] => {
   const hands = [
     ...(record.blocked?.blocks ?? []).flatMap((set) => set.reasons),
     ...record.carried.flatMap((one) => one.reasons),
@@ -81,20 +94,25 @@ const liveHolder = (tend: Tend, record: PrRecord): TendyId | null => {
   const holders = [...hands, ...doers].flatMap((hand) =>
     hand.startsWith(TENDY) ? [hand.slice(TENDY.length)] : [],
   );
-  return (tend.roster().entries.find((entry) => holders.includes(entry.id))
-    ?.id ?? null) as TendyId | null;
+  return tend
+    .roster()
+    .entries.flatMap((entry) => (holders.includes(entry.id) ? [entry.id] : []));
 };
 
-// Once its tender ended, the head of its garden looks, so what holds it is still kept.
-const gardenHead = (tend: Tend, record: PrRecord): TendyId | null => {
-  const garden = record.tending?.garden ?? null;
-  return garden !== null && alive(tend, garden) ? (garden as TendyId) : null;
+/** Who looks after what holds a pull request: its tender, then whoever it names, then the head of its garden, the first of them whose role can. */
+export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null => {
+  const { tending } = record;
+  const candidates = [
+    tenderOf(tend, tending),
+    ...holdersOf(tend, record),
+    tending?.garden ?? null,
+  ];
+  return (
+    candidates.find(
+      (one): one is TendyId => alive(tend, one) && canKeep(tend, one),
+    ) ?? null
+  );
 };
-
-export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null =>
-  tenderOf(tend, record.tending) ??
-  liveHolder(tend, record) ??
-  gardenHead(tend, record);
 
 export const forTender = (tend: Tend, record: PrRecord): boolean => {
   const me = callerOf(tend);
