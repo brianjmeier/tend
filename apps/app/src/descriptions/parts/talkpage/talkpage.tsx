@@ -236,26 +236,35 @@ function BoardSheet({
         aria-modal="true"
         aria-label={`${name}’s board`}
         data-board-sheet=""
-        className="flex h-[94dvh] max-h-full w-full flex-col text-ink floating"
+        className="flex h-[94dvh] max-h-full w-full flex-col pb-0! text-ink floating"
         onClick={(event) => event.stopPropagation()}
       >
-        <span
-          data-board-close=""
-          className="absolute top-10 right-2 z-[3] outline-none"
+        <header
+          data-sheet-head=""
+          className="flex min-w-0 flex-none items-center gap-3 border-b border-line px-4 pb-2"
         >
-          <GlyphPress
-            glyph="x"
-            words={`Close ${word.toLowerCase()}`}
-            keys={null}
-            look="square"
-            current={false}
-            disabled={false}
-            onPress={onClose}
-          />
-        </span>
+          <TalkFace live={live} tendy={tendy.id} size="asker" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <h2 className="m-0 text-pane-title font-semibold leading-tight wrap-anywhere">
+              {name}
+            </h2>
+            <span className="text-meta text-muted">{word}</span>
+          </span>
+          <span data-board-close="" className="flex-none">
+            <GlyphPress
+              glyph="x"
+              words={`Close ${word.toLowerCase()}`}
+              keys={null}
+              look="square"
+              current={false}
+              disabled={false}
+              onPress={onClose}
+            />
+          </span>
+        </header>
         <div
           data-base-ui-swipe-ignore=""
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-[inherit] bg-paper pt-3 [&_[data-garden-strip]]:pr-11 [&_[data-head-identity]]:row-start-1 [&_[data-head-trail]]:hidden!"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-paper [&_[data-automations]]:ml-0! [&_[data-garden-strip]]:mx-4! [&_[data-head-face]]:hidden! [&_[data-head-tendy]]:hidden [&_[data-head-identity]_h1]:hidden [&_[data-head-trail]]:hidden!"
         >
           {children}
         </div>

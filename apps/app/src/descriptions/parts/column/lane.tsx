@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 
-import { cx } from "../../../kit/icons";
-import { StateDot } from "../../../kit/primitives";
+import { cx, Icon } from "../../../kit/icons";
+import { FOCUS_RING, StateDot } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
 import { COUNT_VOICE } from "../../../kit/count-voice";
 import { InColumn, LAID_OUT } from "../drawing";
@@ -25,11 +25,17 @@ export function Lanes({ children }: { readonly children: ReactNode }) {
   );
 }
 
+export type Folds = {
+  readonly open: boolean;
+  readonly turn: () => void;
+};
+
 export function Lane({
   name,
   count,
   waits,
   laid,
+  folds,
   below,
   children,
 }: {
@@ -37,10 +43,20 @@ export function Lane({
   readonly count: number;
   readonly waits: boolean;
   readonly laid: keyof typeof LAID;
+  readonly folds: Folds | null;
   readonly below: ReactNode;
   readonly children: ReactNode;
 }) {
   const id = useId();
+  const named = (
+    <>
+      {waits ? (
+        <StateDot state="needs" size={8} className="self-center" />
+      ) : null}
+      <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+      <span className={COUNT_VOICE.quiet}>{count}</span>
+    </>
+  );
   return (
     <section
       aria-labelledby={id}
@@ -57,16 +73,31 @@ export function Lane({
           "m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold text-ink",
         )}
       >
-        {waits ? (
-          <StateDot state="needs" size={8} className="self-center" />
-        ) : null}
-        <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-        <span className={COUNT_VOICE.quiet}>{count}</span>
+        {folds === null ? (
+          named
+        ) : (
+          <button
+            type="button"
+            aria-expanded={folds.open}
+            className={cx(
+              "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-left text-row-title font-semibold text-ink",
+              FOCUS_RING,
+            )}
+            onClick={folds.turn}
+          >
+            {named}
+            <span className="ml-auto">
+              <Icon name={folds.open ? "chevron_d" : "chevron_r"} size={16} />
+            </span>
+          </button>
+        )}
       </h4>
-      <InColumn>
-        <div className={LAID[laid]}>{children}</div>
-        {below}
-      </InColumn>
+      {folds?.open === false ? null : (
+        <InColumn>
+          <div className={LAID[laid]}>{children}</div>
+          {below}
+        </InColumn>
+      )}
     </section>
   );
 }

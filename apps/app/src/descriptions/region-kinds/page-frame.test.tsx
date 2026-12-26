@@ -10,6 +10,10 @@ import {
 } from "@testing-library/react";
 import { Profiler } from "react";
 
+import { ScreenContext } from "../../screen/on-screen";
+import { DESKTOP, type Screen } from "../../screen/screen";
+import { SelectionIn } from "../selection";
+
 import {
   PAGE_CONTRACT,
   RegionId,
@@ -1201,7 +1205,11 @@ const measuring = (): Measuring => {
   };
 };
 
-const measuredFrame = (measure: Measuring, body: FramedBody) => {
+const measuredFrame = (
+  measure: Measuring,
+  body: FramedBody,
+  screen: Screen = DESKTOP,
+) => {
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -1210,21 +1218,25 @@ const measuredFrame = (measure: Measuring, body: FramedBody) => {
   });
   const drawn = { commits: 0 };
   const drawing = (shown: FramedBody) => (
-    <Profiler id="page-frame" onRender={() => (drawn.commits += 1)}>
-      <ScrollContext.Provider value={measure.scroll}>
-        <PressesIn presses={recordedPresses(client.call).presses}>
-          <StartNotesContext.Provider value={memoryNotes().notes}>
-            <PageFrame
-              title="Pick"
-              name="Pick"
-              body={shown}
-              on={ON}
-              tendyName="Willow"
-            />
-          </StartNotesContext.Provider>
-        </PressesIn>
-      </ScrollContext.Provider>
-    </Profiler>
+    <ScreenContext.Provider value={screen}>
+      <SelectionIn platform="mac">
+        <Profiler id="page-frame" onRender={() => (drawn.commits += 1)}>
+          <ScrollContext.Provider value={measure.scroll}>
+            <PressesIn presses={recordedPresses(client.call).presses}>
+              <StartNotesContext.Provider value={memoryNotes().notes}>
+                <PageFrame
+                  title="Pick"
+                  name="Pick"
+                  body={shown}
+                  on={ON}
+                  tendyName="Willow"
+                />
+              </StartNotesContext.Provider>
+            </PressesIn>
+          </ScrollContext.Provider>
+        </Profiler>
+      </SelectionIn>
+    </ScreenContext.Provider>
   );
   const { container, rerender } = drawnWith(drawing(body)).view;
   const frame = (): HTMLIFrameElement => container.querySelector("iframe")!;
@@ -1828,6 +1840,38 @@ describe("a page's frame", () => {
       true,
       false,
     ]);
+  });
+
+  test("on a phone a page of words drawn wider than the screen stands whole on its card, and a press on it opens it alone", async () => {
+    const measure = measuring();
+    const { frame, container } = measuredFrame(
+      {
+        ...measure,
+        scroll: {
+          ...measure.scroll,
+          place: () => ({ width: 360, height: 0 }),
+        },
+      },
+      { kind: "html", html: "<p>Birch waits on Cedar</p>" },
+      { kind: "phone", layout: "one" },
+    );
+    const opens = () =>
+      within(container).queryByRole("button", { name: "Open Pick" });
+    fireEvent.load(frame());
+    measure.reads({ width: 360, height: 251 });
+    const narrow = opens();
+    runsTo(frame(), 900, 360);
+    measure.reads({ width: 900, height: 600 });
+    const room = container.querySelector<HTMLElement>("[data-drawing-room]")!;
+    const scale = room.dataset.scale;
+    fireEvent.click(opens()!);
+    expect([
+      narrow,
+      scale,
+      within(document.body)
+        .getByRole("dialog", { name: "Pick" })
+        .querySelector("iframe") !== null,
+    ]).toEqual([null, "0.4", true]);
   });
 
   test("without scripts keeps its words to the reading width of 720 px when a drawing in it makes the frame wider, and nothing in it scrolls sideways", () => {
