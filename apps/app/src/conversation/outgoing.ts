@@ -161,7 +161,7 @@ export type Going = {
   readonly percent: number | null;
 };
 
-const isGoing = (sends: Sends, { id, travel, slots }: Send): boolean => {
+export const isGoing = (sends: Sends, { id, travel, slots }: Send): boolean => {
   if (slots.some((slot) => slot.kind === "failed")) return false;
   if (travel.kind === "retrying") return true;
   if (travel.kind === "held") {

@@ -64,6 +64,9 @@ const scene = () => {
     back: [] as { readonly words: string; readonly files: readonly number[] }[],
     /** What the page told the phone of what is on its way, in order. */
     told: [] as unknown[],
+    /** iOS ignores reports after expiration until a foreground press or a return to the app. */
+    listening: true,
+    away: false,
     /** The press on the phone's notification. */
     stop: () => {},
     pause: () => {},
@@ -140,8 +143,13 @@ const scene = () => {
       phone.hidden.delete(id);
       phone.back.push({ words, files });
     },
-    going: (going) => void phone.told.push(going),
-    done: (failed) => void phone.told.push({ failed }),
+    going: (going) => {
+      if (going.pressed && !phone.away) phone.listening = true;
+      if (phone.listening) phone.told.push(going);
+    },
+    done: (failed) => {
+      if (phone.listening) phone.told.push({ failed });
+    },
     onSending: ({ stop, pause, resume }) => {
       phone.stop = stop;
       phone.pause = pause;
@@ -770,6 +778,40 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     expect(at.phone.told.at(-1)).toEqual(going("2 files", 0));
   });
 
+  test("a closed page cannot announce an upload whose file claim was still pending", async () => {
+    const at = scene();
+    at.line.up = false;
+    const first = at.opened();
+    shared(first.outbox, pickedShare);
+    await settle();
+    first.close();
+    at.opened().close();
+    const before = at.phone.told.length;
+    await settle();
+    expect(at.phone.told.slice(before)).toEqual([]);
+    at.line.up = true;
+    at.opened();
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+  });
+
+  test("a closed page cannot finish reporting Stop over a new page's upload", async () => {
+    const at = scene();
+    at.line.up = false;
+    const first = at.opened();
+    shared(first.outbox, pickedShare);
+    await settle();
+    at.phone.stop();
+    first.close();
+    const next = at.opened();
+    next.outbox.send(MOSS, said("two", "another film", [movie()]));
+    await settle();
+    expect(at.phone.told.at(-1)).toMatchObject({
+      what: "Recording.mp4",
+      percent: 0,
+    });
+  });
+
   test("words that go at once tell the phone nothing", async () => {
     const at = scene();
     const { outbox } = at.opened();
@@ -883,6 +925,254 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     expect(at.phone.shares.has(SHARE)).toBe(false);
   });
 
+  const pauseOnIOS = ({ phone }: ReturnType<typeof scene>) => {
+    phone.listening = false;
+    phone.pause();
+    return () => {
+      phone.away = false;
+      phone.listening = true;
+      phone.resume();
+    };
+  };
+
+  for (const [first, to] of [
+    ["words", MOSS],
+    ["file", MOSS],
+    ["words", HOME],
+    ["file", HOME],
+  ] as const) {
+    const where = to === HOME ? "in one conversation" : "across conversations";
+    test(`resuming ${first} first ${where} reports the whole outbox, then the failure once it drains`, async () => {
+      const at = scene();
+      const { outbox, clock } = at.opened();
+      at.line.cut = (name) =>
+        name === "tendies.say" || name === "shares.append" ? "call" : "through";
+      const words = () => outbox.send(to, said("one", "the note"));
+      const file = () => shared(outbox, pickedShare);
+      for (const send of first === "words" ? [words, file] : [file, words]) {
+        send();
+        await settle();
+      }
+      const why = "The shelf has closed.";
+      at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+      at.line.said = {
+        kind: "refused",
+        refusal: { kind: { kind: "invalid" }, why },
+      };
+      outbox.send(TendyId.spelled("t-fern"), said("other", "rejected"));
+      await settle();
+      at.line.said = null;
+      const reopen = pauseOnIOS(at);
+      expect(at.phone.told).not.toContainEqual({ failed: why });
+      at.phone.told.length = 0;
+      reopen();
+      reopen();
+      await settle();
+      expect(at.phone.told).toEqual([going("Recording.mp4", 0, false)]);
+      at.phone.away = true;
+      at.line.cut = () => "through";
+      clock.advance(1_000);
+      await settle();
+      expect(at.phone.told).toEqual([
+        ...[0, 33, 66, 99, 100].map((percent) =>
+          going("Recording.mp4", percent, false),
+        ),
+        { failed: why },
+      ]);
+      expect(at.arrived.map((one) => one.id)).toEqual(
+        to === HOME && first === "file" ? [SHARE, "one"] : ["one", SHARE],
+      );
+    });
+  }
+
+  const pausedUpload = async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+    shared(outbox, pickedShare);
+    await settle();
+    const reopen = pauseOnIOS(at);
+    at.phone.told.length = 0;
+    return { at, outbox, reopen };
+  };
+
+  test("Send now reopens reporting for an uploaded file behind a paused retry", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "tendies.say" ? "call" : "through");
+    outbox.send(MOSS, said("first", "the note"));
+    await settle();
+    outbox.send(MOSS, said("second", "the film", [movie()]));
+    await settle();
+    expect(at.machine.taken()).toBe(MOVIE.byteLength);
+    pauseOnIOS(at);
+    at.phone.told.length = 0;
+    outbox.sendNow(MOSS, SayId.spelled("second"));
+    await settle();
+    expect(at.phone.told).toEqual([going("Recording.mp4", 100)]);
+    expect(outbox.lane(MOSS).map((one) => one.travel.kind)).toEqual([
+      "paused",
+      "retrying",
+    ]);
+  });
+
+  for (const press of ["Send", "Send now", "Resume"] as const) {
+    test(`${press} during a pause reports words only if they need a retry`, async () => {
+      const { at, outbox } = await pausedUpload();
+      const id = SayId.spelled("note");
+      const late = Promise.withResolvers<"answer">();
+      const where = press === "Send now" ? HOME : MOSS;
+      at.line.cut = () => (press === "Send" ? late.promise : "call");
+      outbox.send(where, said(id, "the note"));
+      if (press === "Send now") outbox.sendNow(where, id);
+      await settle();
+      if (press === "Send") {
+        expect(at.phone.told).toEqual([]);
+        late.resolve("answer");
+        await settle();
+      }
+      const words = going("a message", null);
+      expect(at.phone.told).toEqual([words]);
+      if (press === "Resume") {
+        pauseOnIOS(at);
+        outbox.retry(where, id);
+        await settle();
+        expect(at.phone.told).toEqual([words, words]);
+      }
+      expect(outbox.lane(HOME)[0]?.travel.kind).toBe("paused");
+    });
+  }
+
+  test("words queued by a press during a pause can report a retry after Take back", async () => {
+    const { at, outbox, reopen } = await pausedUpload();
+    at.line.up = false;
+    outbox.send(HOME, said("later", "the note"));
+    await settle();
+    expect(at.phone.told).toEqual([]);
+    outbox.takeBack(HOME, SHARE);
+    await settle();
+    expect(outbox.lane(HOME)[0]?.travel.kind).toBe("retrying");
+    expect(at.phone.told).toEqual([going("a message", null)]);
+    reopen();
+    expect(at.phone.told.at(-1)).toEqual(going("a message", null, false));
+  });
+
+  for (const press of ["Take back", "Resume"] as const) {
+    test(`${press} reports an already uploaded file as soon as it starts the handoff`, async () => {
+      const at = scene();
+      const { outbox } = at.opened();
+      at.line.cut = (name) =>
+        name === "shares.append" || name === "tendies.say" ? "call" : "through";
+      const first = SayId.spelled("first");
+      if (press === "Take back") shared(outbox, pickedShare);
+      else outbox.send(HOME, said(first, "the note"));
+      await settle();
+      outbox.send(HOME, said("film", "the film", [movie()]));
+      await settle();
+      expect(at.machine.taken()).toBe(MOVIE.byteLength);
+      pauseOnIOS(at);
+      at.phone.told.length = 0;
+      const late = Promise.withResolvers<"through">();
+      let note = press === "Resume";
+      at.line.cut = (name) => {
+        if (name !== "tendies.say") return "through";
+        if (!note) return late.promise;
+        note = false;
+        return "through";
+      };
+      if (press === "Take back") outbox.takeBack(HOME, SHARE);
+      else outbox.retry(HOME, first);
+      await settle();
+      expect(outbox.lane(HOME).at(-1)?.travel.kind).toBe("sending");
+      expect(at.phone.told).toEqual([going("Recording.mp4", 100)]);
+      late.resolve("through");
+      await settle();
+      expect(at.phone.told).toEqual([going("Recording.mp4", 100), NOTHING]);
+      expect(at.machine.taken()).toBe(MOVIE.byteLength);
+    });
+  }
+
+  test("a manual Resume includes the queued words it releases when they need a retry", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.up = false;
+    outbox.send(MOSS, said("first", "one"));
+    outbox.send(MOSS, said("next", "two"));
+    await settle();
+    pauseOnIOS(at);
+    at.phone.told.length = 0;
+    at.line.up = true;
+    const late = Promise.withResolvers<"answer">();
+    let first = true;
+    at.line.cut = () => {
+      if (!first) return late.promise;
+      first = false;
+      return "through";
+    };
+    outbox.retry(MOSS, SayId.spelled("first"));
+    await settle();
+    expect(at.phone.told).toEqual([]);
+    late.resolve("answer");
+    await settle();
+    expect(outbox.lane(MOSS).map((one) => one.travel.kind)).toEqual([
+      "accepted",
+      "retrying",
+    ]);
+    expect(at.phone.told).toEqual([going("a message", null)]);
+  });
+
+  test("an automatic retry on returning never claims a new press", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.up = false;
+    outbox.send(MOSS, said("note", "the note"));
+    await settle();
+    const reopen = pauseOnIOS(at);
+    at.phone.told.length = 0;
+    reopen();
+    await settle();
+    expect(at.phone.told.at(-1)).toEqual(going("a message", null, false));
+  });
+
+  test("a retry is still reported after an on-screen Resume finishes another message", async () => {
+    const { at, outbox } = await pausedUpload();
+    const late = Promise.withResolvers<"answer">();
+    at.line.cut = (name) => (name === "tendies.say" ? late.promise : "through");
+    outbox.send(MOSS, said("one", "the note"));
+    await settle();
+    outbox.retry(HOME, SHARE);
+    await settle();
+    late.resolve("answer");
+    await settle();
+    expect(at.phone.told).toEqual([
+      ...[0, 33, 66, 99, 100].map((percent) => going("Recording.mp4", percent)),
+      NOTHING,
+      going("a message", null, false),
+    ]);
+  });
+
+  test("foreground replays the same bytes even when iOS missed an on-screen Resume", async () => {
+    const { at, outbox, reopen } = await pausedUpload();
+    at.phone.away = true;
+    outbox.retry(HOME, SHARE);
+    await settle();
+    expect(at.phone.told).toEqual([]);
+    reopen();
+    await settle();
+    expect(at.phone.told).toEqual([going("Recording.mp4", 0, false)]);
+  });
+
+  test("instant words while paused do not turn a foreground restart into a file press", async () => {
+    const { at, outbox, reopen } = await pausedUpload();
+    outbox.send(MOSS, said("one", "the note"));
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual(["one"]);
+    expect(at.phone.told).toEqual([]);
+    reopen();
+    await settle();
+    expect(at.phone.told).toEqual([going("Recording.mp4", 0, false)]);
+  });
+
   test("reopening reports a file whose last handoff is still waiting for its answer", async () => {
     const at = scene();
     const { outbox } = at.opened();
@@ -891,9 +1181,9 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     outbox.send(MOSS, said("one", "the film", [movie()]));
     await settle();
     expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("sending");
-    at.phone.pause();
+    const reopen = pauseOnIOS(at);
     const before = at.phone.told.length;
-    at.phone.resume();
+    reopen();
     late.resolve("answer");
     await settle();
     expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("retrying");
@@ -902,48 +1192,23 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     ]);
   });
 
-  test("a failure notice waits through a pause until the other file finishes", async () => {
-    const at = scene();
-    const { outbox } = at.opened();
-    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
-    shared(outbox, pickedShare);
-    await settle();
-    const why = "The shelf has closed.";
-    at.line.said = {
-      kind: "refused",
-      refusal: { kind: { kind: "invalid" }, why },
-    };
-    outbox.send(MOSS, said("other", "the note"));
-    await settle();
-    expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("failed");
-    at.phone.pause();
-    expect(at.phone.told).not.toContainEqual({ failed: why });
-    at.line.said = null;
-    at.line.cut = () => "through";
-    at.phone.resume();
-    await settle();
-    expect(at.arrived).toEqual([MEDIA]);
-    expect(at.phone.told.at(-1)).toEqual({ failed: why });
-  });
-
   test("the phone sees progress only while pieces are moving behind a paused message", async () => {
     const at = scene();
     const { outbox } = at.opened();
     at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
     shared(outbox, pickedShare);
     await settle();
-    at.phone.pause();
-    const stopped = at.phone.told.at(-1);
+    const reopen = pauseOnIOS(at);
+    at.phone.told.length = 0;
     at.line.cut = () => "through";
     outbox.send(HOME, said("two", "another movie", [movie()]));
     await settle();
-    expect([
-      stopped,
-      at.machine.taken(),
-      at.phone.told.at(-1),
-      at.arrived,
-    ]).toEqual([NOTHING, MOVIE.byteLength, NOTHING, []]);
-    at.phone.resume();
+    expect([at.machine.taken(), at.arrived]).toEqual([MOVIE.byteLength, []]);
+    expect(at.phone.told).toEqual([
+      ...[0, 33, 66, 99, 100].map((percent) => going("Recording.mp4", percent)),
+      NOTHING,
+    ]);
+    reopen();
     await settle();
     expect(at.arrived.map((one) => one.id)).toEqual([SHARE, "two"]);
   });
