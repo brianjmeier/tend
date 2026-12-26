@@ -26,7 +26,8 @@ import {
   type Pressed,
 } from "./agreement";
 import { fresh, invalid, type PrRef, type Refused } from "./reads";
-import { readRecord, type Carried, type PrRecord } from "./record";
+import { olderOf } from "./older";
+import { readRecord, type PrRecord } from "./record";
 import { isAdr } from "./gates";
 import { asksOf, spot, spottedKey } from "./hazards";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
@@ -68,11 +69,6 @@ const EVERY_CHANGE: Asking = {
   look: "the pull request",
 };
 
-const carriedAsk = ({ kind, what }: Carried): readonly Asking[] =>
-  kind === "person"
-    ? [{ covers: `held:${what}`, what, look: "the pull request" }]
-    : [];
-
 // What must land first. While a review is waited for, too, the change stays open for it.
 const turnOf = (record: PrRecord, facts: PrFacts): readonly string[] => {
   const open = openAt(record.blocked, facts.head).map((set) => set.block);
@@ -87,13 +83,14 @@ const turnOf = (record: PrRecord, facts: PrFacts): readonly string[] => {
 
 /** Everything a change is judged on, from what is kept now: the one way any caller gets a Judging. */
 export const judgingOf = (
+  tend: Pick<Tend, "roster" | "world">,
   kept: (key: string) => Json | null,
   ref: PrRef,
   record: PrRecord,
   facts: PrFacts,
   rulings: Rulings,
-  now: number,
 ): Judging | Refused => {
+  const now = tend.world.clock.now();
   const key = agreementKey(changeOf(ref, facts));
   const read = decodeAgreement(key, kept(key));
   if (read.kind === "refused") return read;
@@ -104,6 +101,7 @@ export const judgingOf = (
     rulings,
     agreement,
   );
+  const older = olderOf(tend, record.carried, agreement, facts.head);
   return {
     agreement,
     facts,
@@ -111,17 +109,15 @@ export const judgingOf = (
     now,
     turn: turnOf(record, facts),
     needs: [
-      ...record.carried.flatMap(carriedAsk),
+      ...older.flatMap(({ waits }) =>
+        waits.kind === "yes" ? [waits.ask] : [],
+      ),
       ...(files.kind === "asks" ? files.asks : []),
       ...(isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
       ...(everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
     ],
     cleared: files.kind === "asks" ? files.cleared : [],
-    carried: record.carried.flatMap((one) =>
-      one.kind === "proof" && !one.shownAt.includes(facts.head)
-        ? [one.what]
-        : [],
-    ),
+    older,
     unread: files.kind === "unread" ? files.why : null,
   };
 };
@@ -147,12 +143,12 @@ export const judgingNow = async (
     ),
   );
   const judging = judgingOf(
+    tend,
     (key) => kept.get(key) ?? null,
     ref,
     record,
     facts,
     rulings,
-    tend.world.clock.now(),
   );
   return "kind" in judging || unread === null
     ? judging

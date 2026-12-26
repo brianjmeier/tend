@@ -25,9 +25,18 @@ import {
   type MergeMethod,
   type PrFacts,
 } from "../github/facts";
-import { commented, NAME, ownWords } from "../garden/voice";
+import { commented, ownWords } from "../garden/voice";
 import { withDismissals } from "./dismissals";
-import { actingOf, byWatch, handOfActing, UNDRAWN_WORDS } from "./acting";
+import {
+  actingHand,
+  actingOf,
+  byWatch,
+  entryOf,
+  namesOf,
+  TENDY,
+  thePerson,
+  UNDRAWN_WORDS,
+} from "./acting";
 import {
   blockedRefusal,
   keepsDraft,
@@ -57,6 +66,7 @@ import {
   loopRefusal,
   NO_FAR,
   recordOf,
+  sameRepository,
   unedited,
   type Edited,
   type Far,
@@ -93,9 +103,12 @@ import {
   keyOf,
   NOT_BLOCKED,
   readRecord,
+  RECORD_PREFIX,
+  refOfKey,
   type AnsweredNo,
   type Block,
   type Blocked,
+  type Carried,
   type PrRecord,
   type SetBlock,
 } from "./record";
@@ -122,6 +135,15 @@ import {
   type Wrote,
 } from "./send";
 import { agreementHolds, agreementKey, type Hold as Held } from "./agreement";
+import type { OlderOn, OnPull } from "./agreeing";
+import {
+  carriedBy,
+  carriedNamed,
+  mayLift,
+  notYoursWords,
+  olderOf,
+  sameCarried,
+} from "./older";
 import { promiseWaits } from "./upstream";
 import { actorRefusal, actRefusal, looksAfter, lookerOf } from "./tender";
 import {
@@ -135,8 +157,6 @@ import {
   pressOn,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
-
-const TENDY = "tendy:";
 
 const MUTATION: { readonly [W in Write]: string } = {
   dequeue:
@@ -162,21 +182,8 @@ export const MERGE_WAYS = [...MERGE_HOWS, "queue"] as const;
 
 export type MergeWay = (typeof MERGE_WAYS)[number];
 
-export const thePerson = (tend: Tend): boolean =>
-  actingOf(tend).kind === "person";
-
-export const actingHand = (tend: Tend): string | null =>
-  handOfActing(actingOf(tend));
-
 const ownCode = (tend: Tend): boolean =>
   tend.caller.kind === "toolkit" || tend.caller.kind === "supervisor";
-
-export const entryOf = (tend: Tend, hand: string) =>
-  hand.startsWith(TENDY)
-    ? (tend
-        .roster()
-        .entries.find((entry) => entry.id === hand.slice(TENDY.length)) ?? null)
-    : null;
 
 export const startedBy = (tend: Tend): readonly string[] => {
   const acting = actingOf(tend);
@@ -187,17 +194,6 @@ export const startedBy = (tend: Tend): readonly string[] => {
       tendyAbove(entry) === acting.tendy ? [`${TENDY}${entry.id}`] : [],
     );
 };
-
-export const namesOf =
-  (tend: Tend): Names =>
-  (hand) => {
-    if (hand === "person") return "the person";
-    if (!hand.startsWith(TENDY)) return NAME;
-    return (
-      entryOf(tend, hand)?.name ??
-      `a Tendy that has ended (${hand.slice(TENDY.length)})`
-    );
-  };
 
 type Judging =
   | {
@@ -861,12 +857,12 @@ const ownAt = (
   rulings: Rulings,
 ): readonly Held[] => {
   const judging = judgingOf(
+    tend,
     local.kept,
     local.pull,
     local.record,
     facts,
     rulings,
-    tend.world.clock.now(),
   );
   return "kind" in judging
     ? [{ who: "tend", line: judging.why, holds: "draft" }]
@@ -1027,6 +1023,45 @@ const saysOf = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
 
 type Pass = { readonly answer: KeepAnswer; readonly again: boolean };
 
+const branchOf = async (
+  tend: Pick<Tend, "store">,
+  ref: PrRef,
+  record: PrRecord,
+): Promise<string | null> =>
+  record.tending?.branch ?? (await readStand(tend, ref))?.branch ?? null;
+
+/** What a version before agreements still holds the pull requests of a branch for. */
+export const olderOnBranch: OlderOn = async (
+  tend,
+  { owner, repo, branch },
+  kept,
+  head,
+) => {
+  const keys = (await tend.store.keys()).filter((key) =>
+    key.startsWith(RECORD_PREFIX),
+  );
+  const found = await Promise.all(
+    keys.map(async (key): Promise<readonly OnPull[]> => {
+      const ref = refOfKey(key);
+      if (ref === null || !sameRepository(ref, { ...ref, owner, repo }))
+        return [];
+      const read = await readRecord(tend, ref);
+      if (
+        read.kind === "refused" ||
+        read.record.carried.length === 0 ||
+        read.record.tending?.fork === true ||
+        (await branchOf(tend, ref, read.record)) !== branch
+      )
+        return [];
+      return olderOf(tend, read.record.carried, kept, head).map((older) => ({
+        on: ref,
+        older,
+      }));
+    }),
+  );
+  return found.flat();
+};
+
 /** Whether a change's own agreement may hold it, told from what is kept, so GitHub is read only then. */
 export const mayHoldItself = async (
   tend: Tend,
@@ -1037,8 +1072,7 @@ export const mayHoldItself = async (
   if (everyChangeAsks(rulings, tend.world.clock.now()) || asksNow(tend, ref))
     return true;
   const fork = record.tending?.fork === true;
-  const branch =
-    record.tending?.branch ?? (await readStand(tend, ref))?.branch ?? null;
+  const branch = await branchOf(tend, ref, record);
   if (branch === null && !fork) return false;
   const change = { ...ref, fork, headRef: branch ?? "" };
   return (
@@ -1565,11 +1599,15 @@ const upstreamAfter = async (
 };
 
 const notBlockedWords = (
+  tend: Tend,
   ref: PrRef,
   written: string,
-  book: Blocked | null,
+  { blocked: book, carried }: PrRecord,
 ): string => {
-  const now = (book ?? NOT_BLOCKED).blocks.map((set) => byWords(set.block));
+  const now = [
+    ...(book ?? NOT_BLOCKED).blocks.map((set) => byWords(set.block)),
+    ...carried.map((one) => carriedBy(tend, one)),
+  ];
   return now.length === 0
     ? `nothing blocks #${ref.number}`
     : `#${ref.number} does not wait for ${written.trim()}; it waits for ${now.join(", ")}`;
@@ -1590,6 +1628,24 @@ const namedBlock = (
     : null;
 };
 
+const liftOlder = async (
+  tend: Tend,
+  ref: PrRef,
+  older: Carried,
+): Promise<Wrote> => {
+  if (!mayLift(tend, older)) return denied(notYoursWords(tend, older));
+  const lifted = await change(tend, ref, (now) => ({
+    record: {
+      ...now,
+      carried: now.carried.filter((one) => !sameCarried(one, older)),
+    },
+    value: null,
+  }));
+  return lifted.kind === "refused"
+    ? lifted
+    : blocksAnswer(tend, ref, await keep(tend, ref, READ_GITHUB), []);
+};
+
 export const unblock = async (
   tend: Tend,
   ref: PrRef,
@@ -1597,9 +1653,11 @@ export const unblock = async (
 ): Promise<Wrote> => {
   const kept = await readRecord(tend, ref);
   if (kept.kind === "refused") return kept;
-  const book = kept.record.blocked;
-  const target = namedBlock(ref, book, written);
-  if (target === null) return invalid(notBlockedWords(ref, written, book));
+  const older = carriedNamed(tend, kept.record.carried, written);
+  if (older !== null) return liftOlder(tend, ref, older);
+  const target = namedBlock(ref, kept.record.blocked, written);
+  if (target === null)
+    return invalid(notBlockedWords(tend, ref, written, kept.record));
   const moved = await moveBlocks(tend, ref, { kind: "remove", block: target });
   return upstreamAfter(
     tend,

@@ -13,7 +13,7 @@ import {
 import { mention, sameLogin, type PrFacts } from "../github/facts";
 import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
-import { namesOf } from "./landing";
+import { namesOf } from "./acting";
 import { pickUpAction } from "./left";
 import { openNeeds, type Asking, type Safe } from "./agreement";
 import { judgingNow } from "./yes";

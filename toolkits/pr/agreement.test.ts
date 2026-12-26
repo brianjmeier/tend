@@ -14,12 +14,14 @@ import {
   holdsOf,
   NO_AGREEMENT,
   ourReview,
+  owesProof,
   pressStands,
   saidYes,
   shownAt,
   termsId,
   type Agreement,
   type Judging,
+  type Older,
   type OurReview,
   type Terms,
 } from "./agreement";
@@ -99,10 +101,18 @@ const judging = (
   turn: [],
   needs: [],
   cleared: [],
-  carried: [],
+  older: [],
   unread: null,
   ...over,
 });
+
+const PREVIEW: Older = {
+  by: "a preview round",
+  reasons: [{ kind: "hand", by: "person", at: NOW }],
+  at: NOW,
+  ends: "it is shown at the head",
+  waits: { kind: "lift", hold: owesProof("a preview round") },
+};
 
 const leavesDraft = (one: Judging): boolean =>
   holdsOf(one).every((hold) => hold.holds !== "draft");
@@ -128,15 +138,13 @@ describe("who has a change, and what it waits for", () => {
     ],
     [
       "a proof kept as a block before agreements is still owed",
-      judging(NO_AGREEMENT, GREEN, { carried: ["a preview round"] }),
+      judging(NO_AGREEMENT, GREEN, { older: [PREVIEW] }),
       ["tender", "owes its proof: a preview round"],
     ],
     [
-      "terms of its own replace a proof kept as a block",
-      judging(asked(shown(NAMED, HEAD), HEAD), GREEN, {
-        carried: ["a preview round"],
-      }),
-      ["ourReviewer", "round 1"],
+      "terms of its own, proved and accepted, end no proof kept as a block",
+      judging(PROVED, APPROVED, { older: [PREVIEW] }),
+      ["tender", "owes its proof: a preview round"],
     ],
     [
       "a proof is owed where our Reviewer never took the change, too",
@@ -236,6 +244,18 @@ describe("who has a change, and what it waits for", () => {
   test("proved, accepted, green and approved, nothing holds it", () => {
     expect(holdsOf(judging(PROVED, APPROVED))).toEqual([]);
   });
+});
+
+test("a proof that both the terms and an older hold wait for is owed once", () => {
+  const terms: Terms = {
+    ...TERMS,
+    proof: [{ kind: "shown", what: PREVIEW.by }],
+  };
+  expect(
+    holdsOf(
+      judging(agreed(NO_AGREEMENT, terms), APPROVED, { older: [PREVIEW] }),
+    ).map((one) => one.line),
+  ).toEqual(["owes its proof: a preview round"]);
 });
 
 describe("what holds the draft and what holds the merge", () => {

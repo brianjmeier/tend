@@ -1634,11 +1634,13 @@ const landing = async (
     (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
   )
     return readied;
-  // The approval stands, so a proof still owed is one an earlier version waited for: the change names it and is read again.
+  // The approval stands, so a proof still owed is one an earlier version waited for: the change shows it and is read again.
   const stillOwed = own.value.some(
     (one) => one.who === "tender" && one.holds === "draft",
   );
   if (stillOwed && loop.handedIn !== null) {
+    const agreement = await agreedAt(tend, pull, loop.handedIn);
+    if (agreement.kind !== "agreed") return agreement;
     const round = loop.round + 1;
     return proofOwed(
       tend,
@@ -1646,7 +1648,7 @@ const landing = async (
       { ...loop, round, verdict: null },
       pull,
       { ...loop.handedIn, round },
-      { named: false, owes: [] },
+      agreement.agreed,
     );
   }
   const asked = own.value.some((one) => one.who === "person")

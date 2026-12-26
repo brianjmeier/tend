@@ -23,11 +23,12 @@ import {
   type Agreement,
   type KeptAgreement,
   type Need,
+  type Older,
   type OurReview,
   type Proof,
   type Safe,
 } from "./agreement";
-import { invalid, repositoryIn, type Refused } from "./reads";
+import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
 import { originOf } from "./reviewing";
 import { blank, wrote, type Wrote } from "./send";
 
@@ -89,10 +90,26 @@ const wrongIn = (named: Naming): string | null => {
   return unnamed === null ? null : unnamedWords(unnamed);
 };
 
-type On = {
+export type OnBranch = {
+  readonly owner: string;
+  readonly repo: string;
+  readonly branch: string;
+};
+
+/** An older hold, and the pull request it stands on. */
+export type OnPull = { readonly on: PrRef; readonly older: Older };
+
+/** Reads what still holds a branch at a head, or at any where head is null. */
+export type OlderOn = (
+  tend: Tend,
+  on: OnBranch,
+  kept: Agreement,
+  head: string | null,
+) => Promise<readonly OnPull[]>;
+
+type On = OnBranch & {
   readonly kind: "on";
   readonly by: string;
-  readonly branch: string;
   readonly key: string;
 };
 
@@ -108,6 +125,8 @@ const onBranch = async (tend: Tend): Promise<On | Refused> => {
   return {
     kind: "on",
     by: `tendy:${me}`,
+    owner,
+    repo,
     branch: here.branch,
     key: branchKey(owner, repo, here.branch),
   };
@@ -156,7 +175,11 @@ export const changeAgreement = async (
   return written.kind === "written" ? seen.outcome : unkept(key);
 };
 
-export const agree = async (tend: Tend, named: Naming): Promise<Wrote> => {
+export const agree = async (
+  tend: Tend,
+  named: Naming,
+  olderOn: OlderOn,
+): Promise<Wrote> => {
   const on = await onBranch(tend);
   if (on.kind === "refused") return on;
   const wrong = wrongIn(named);
@@ -172,6 +195,13 @@ export const agree = async (tend: Tend, named: Naming): Promise<Wrote> => {
     reviewedAgain:
       review !== null &&
       termsId(changed.was.terms) !== termsId(changed.now.terms),
+    olderHolds: (await olderOn(tend, on, changed.now, null)).map(
+      ({ on: pull, older }) => ({
+        on: `${pull.owner}/${pull.repo}#${pull.number}`,
+        by: older.by,
+        ends: older.ends,
+      }),
+    ),
   });
 };
 
@@ -270,15 +300,14 @@ const agreementWords = (kept: Agreement, head: string): string => {
   ].join("\n");
 };
 
+const olderProof = ({ by, waits }: Older): readonly string[] =>
+  waits.kind === "lift" && waits.hold.who === "tender" ? [by] : [];
+
 /** What Build and land asks of an agreement before a Reviewer reads the change, and after. */
 export const agreedOn = async (
   tend: Tend,
-  at: {
-    readonly owner: string;
-    readonly repo: string;
-    readonly branch: string;
-    readonly head: string;
-  },
+  at: OnBranch & { readonly head: string },
+  olderOn: OlderOn,
 ): Promise<Wrote> => {
   const read = await readAgreement(
     tend,
@@ -286,9 +315,14 @@ export const agreedOn = async (
   );
   if (read.kind === "refused") return read;
   const kept = read.agreement;
+  const older = await olderOn(tend, at, kept, at.head);
+  const owes = [
+    ...unshown(kept, at.head).map((one) => one.what),
+    ...older.flatMap((one) => olderProof(one.older)),
+  ];
   return wrote({
     named: kept.terms !== null,
-    owes: unshown(kept, at.head).map((one) => one.what),
+    owes: [...new Set(owes)],
     words: agreementWords(kept, at.head),
     reviewed: kept.review !== null,
     accepted: acceptedNow(kept, at.head),

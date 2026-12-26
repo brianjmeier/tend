@@ -20,6 +20,8 @@ import type { Told } from "../../github/looks";
 import { headOf, pullHead } from "../../github/pulls";
 import type { PrFacts } from "../../github/facts";
 import { agreementHolds, holdsOf, type Hold, type Judging } from "../agreement";
+import { namesOf } from "../acting";
+import { olderView } from "../older";
 import { judgingNow } from "../yes";
 import { gates, landingOf, type Landing } from "../gates";
 import { opinions } from "../hands";
@@ -110,6 +112,11 @@ const judged = async (
     judging,
   );
 };
+
+const blockedBy = (tend: Tend, record: PrRecord, judging: Judging) => [
+  ...blockedNow(tend, record, judging.facts.head),
+  ...olderView(judging.older, namesOf(tend)),
+];
 
 const standing = (judging: Judging): Json => {
   const [first] = holdsOf(judging);
@@ -299,12 +306,15 @@ export const readTools = {
           ? doneAll({ facts: found.facts })
           : refusing(found);
       }
-      return judged(tend, input, (found, _rulings, record, waits) =>
-        doneAll({
-          facts: withoutPaths(found.facts),
-          blocked: blockedNow(tend, record, found.facts.head),
-          waits,
-        }),
+      return judged(
+        tend,
+        input,
+        (found, _rulings, record, waits, _own, judging) =>
+          doneAll({
+            facts: withoutPaths(found.facts),
+            blocked: blockedBy(tend, record, judging),
+            waits,
+          }),
       );
     },
   }),
@@ -438,7 +448,7 @@ export const readTools = {
           stand: standing(judging),
           gates: report.gates,
           reviewers: report.reviewers,
-          blocked: blockedNow(tend, record, found.facts.head),
+          blocked: blockedBy(tend, record, judging),
           mergesByItself: mergesByItself({
             autoMerge: found.facts.autoMerge,
             queued: found.facts.queuePosition !== null,

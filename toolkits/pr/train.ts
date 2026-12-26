@@ -44,14 +44,7 @@ import {
 } from "./depends";
 import { keptChecked, stillChecking } from "./far";
 import { tenderOf, linkOf, nameOf } from "./tender";
-import {
-  actingHand,
-  namesOf,
-  settleMoved,
-  startedBy,
-  stillWaitsWords,
-  thePerson,
-} from "./landing";
+import { settleMoved, startedBy, stillWaitsWords } from "./landing";
 import { fresh, type PrRef, type Refused } from "./reads";
 import {
   decodeRecord,
@@ -60,7 +53,7 @@ import {
   NOT_BLOCKED,
   type PrRecord,
 } from "./record";
-import { UNDRAWN_WORDS } from "./acting";
+import { actingHand, namesOf, thePerson, UNDRAWN_WORDS } from "./acting";
 import { denied, named, wrote, type Wrote } from "./send";
 
 export {
