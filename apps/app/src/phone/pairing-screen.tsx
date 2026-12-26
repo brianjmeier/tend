@@ -230,6 +230,15 @@ function Computers({
   );
 }
 
+const unfoundWords = (
+  looked: Exclude<Looked, { readonly kind: "looking" | "found" }>,
+  find: FindWords,
+): readonly [says: string, how: string] => {
+  if (looked.kind === "none") return [find.none, find.joinOrScan];
+  if (looked.kind === "denied") return [find.denied, find.deniedHow];
+  return [find.failed, find.failedHow(looked.why)];
+};
+
 function Find({
   words,
   looked,
@@ -257,24 +266,23 @@ function Find({
         <OtherWays words={words} acts={acts} lead={false} />
       </>
     );
-  if (looked.kind === "none" || looked.kind === "denied")
+  if (looked.kind === "looking")
     return (
       <>
-        <Says>{looked.kind === "none" ? find.none : find.denied}</Says>
+        <Says>{find.looking}</Says>
         {told}
-        <p className={SUB}>
-          {looked.kind === "none" ? find.joinOrScan : find.deniedHow}
-        </p>
-        <OtherWays words={words} acts={acts} lead />
+        <Looking words={find.lookingHere} />
+        <p className={SUB}>{find.sameWifi}</p>
+        <OtherWays words={words} acts={acts} lead={false} />
       </>
     );
+  const [says, how] = unfoundWords(looked, find);
   return (
     <>
-      <Says>{find.looking}</Says>
+      <Says>{says}</Says>
       {told}
-      <Looking words={find.lookingHere} />
-      <p className={SUB}>{find.sameWifi}</p>
-      <OtherWays words={words} acts={acts} lead={false} />
+      <p className={SUB}>{how}</p>
+      <OtherWays words={words} acts={acts} lead />
     </>
   );
 }

@@ -111,6 +111,7 @@ import {
   type Waits,
 } from "./start/opening";
 import { OpeningOver } from "./start/opening-view";
+import { webViewTooOld } from "./start/web-view";
 import { screensOf, type Screens } from "./screen/screen";
 import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen";
 import { movedByIn } from "./screen/moved-by";
@@ -634,13 +635,14 @@ const devServer =
   (import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } })
     .env?.DEV === true;
 
-void startOf(
-  shellIn(window) ?? devPhoneShell(window.location.search, devServer),
-  shownIn(window, PHONE_SHOWN),
-).then((start) =>
-  pageFor(
-    start,
-    { phone: startPhone, window: startWindow, overlay: startOverlay },
-    window.location.search,
-  ),
-);
+if (!webViewTooOld(document))
+  void startOf(
+    shellIn(window) ?? devPhoneShell(window.location.search, devServer),
+    shownIn(window, PHONE_SHOWN),
+  ).then((start) =>
+    pageFor(
+      start,
+      { phone: startPhone, window: startWindow, overlay: startOverlay },
+      window.location.search,
+    ),
+  );
