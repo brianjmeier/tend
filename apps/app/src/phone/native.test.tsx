@@ -1254,6 +1254,12 @@ describe("a share from another app in Home’s conversation", () => {
     ]);
     await act(async () => surface.stop());
     await body().findByText(/You stopped it on this phone/);
+    expect(document.querySelector("[data-slots] [role=progressbar]")).toBe(
+      null,
+    );
+    expect(
+      document.querySelector("[data-slots] [data-file-chip]")?.textContent,
+    ).toBe("Garden.png · 1kb");
     await waitFor(() =>
       expect([machine.held(), surface.awake.at(-1)]).toEqual([
         [],

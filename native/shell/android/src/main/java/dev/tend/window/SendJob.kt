@@ -31,7 +31,8 @@ class SendJob : JobService(), Awake {
     running = job
     if (Sendings.hold(this)) return true
     running = null
-    if (Sendings.lostItsPage()) setNotification(job, Sendings.NOTE, Sendings.unfinished(this), JOB_END_NOTIFICATION_POLICY_DETACH)
+    // Android takes a notification tied to this job away with it, even one it was asked to leave.
+    if (Sendings.lostItsPage()) Sendings.say(this, Sendings.unfinished(this))
     return false
   }
 
