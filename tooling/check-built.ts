@@ -34,6 +34,36 @@ export const telemetryIn = (built: readonly Built[]): readonly string[] =>
     ),
   );
 
+export const NEWER_THAN_THE_LOWEST_WEB_VIEW = [
+  "AbortSignal.any",
+  "Array.fromAsync",
+  "Intl.DurationFormat",
+  "Iterator.from",
+  "Map.groupBy",
+  "Object.groupBy",
+  "Promise.try",
+  "Promise.withResolvers",
+  "RegExp.escape",
+  "URL.canParse",
+  "URL.parse",
+] as const;
+
+export const tooNewIn = (built: readonly Built[]): readonly string[] => {
+  const unfilled = NEWER_THAN_THE_LOWEST_WEB_VIEW.map((name) => ({
+    name,
+    called: new RegExp(`\\b${RegExp.escape(name)}\\(`),
+    filled: new RegExp(`\\b${RegExp.escape(name)}\\s*=(?!=)`),
+  })).filter(({ filled }) => !built.some((one) => filled.test(one.text)));
+  return built.flatMap((one) =>
+    unfilled
+      .filter(({ called }) => called.test(one.text))
+      .map(
+        ({ name }) =>
+          `${one.path}: ${name} needs a newer web view than Tend supports`,
+      ),
+  );
+};
+
 const scripts = async (path: string): Promise<readonly string[]> => {
   if (path.endsWith(".js")) return [path];
   const entries = await readdir(path, { recursive: true, withFileTypes: true });
@@ -56,6 +86,7 @@ if (import.meta.main) {
     ...cdnAddressesIn(built),
     ...devOnlyIn(built),
     ...telemetryIn(built),
+    ...tooNewIn(built),
   ];
   if (paths.length === 0 || found.length > 0) {
     console.error(
@@ -64,7 +95,7 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else {
     console.log(
-      `No CDN address, no telemetry and nothing dev-only in ${paths.length} built files.`,
+      `No CDN address, no telemetry, nothing dev-only and no listed call the lowest web view lacks in ${paths.length} built files.`,
     );
   }
 }

@@ -151,6 +151,8 @@ export type FindWords = {
   readonly joinOrScan: string;
   readonly denied: string;
   readonly deniedHow: string;
+  readonly failed: string;
+  readonly failedHow: (why: string) => string;
   readonly reaching: (computer: string) => Phrase;
   readonly number: string;
   readonly pressPair: (computer: string) => Phrase;
@@ -271,7 +273,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
       : sentence(`The computer refused the pairing: ${why}`);
 
   const endedWords = (ended: PairingEnded, route: Route): string => {
-    const { anew, denied } = TAILS[route];
+    const { again, anew, denied } = TAILS[route];
     if (ended.kind === "spoiled")
       return `The pairing ${it} kept could not be read, so pair ${it} again. ${STAYS_LISTED}`;
     if (ended.kind === "unkept")
@@ -280,6 +282,8 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
       return `That is not a pairing link. ${anew}`;
     if (ended.kind === "too-long")
       return `That link is too long to be a pairing link. ${anew}`;
+    if (ended.kind === "unreadable")
+      return `${sentence(`${It} could not read that link: ${ended.why}`)} Update Tend on ${it}, ${again}`;
     if (ended.kind === "name")
       return sentence(`${It}'s name was refused: ${ended.why}`);
     if (ended.kind === "denied")
@@ -425,6 +429,8 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
       "Join the computer's Wi-Fi, or scan the code: scanning works from any network.",
     denied: "I'm not allowed to look on this Wi-Fi.",
     deniedHow: `Scan the code or type it instead. To let me look, allow Tend on the local network in ${it}'s Settings.`,
+    failed: "I couldn't look for your computer.",
+    failedHow: (why) => `${ownSentence(why)} Scan the code or type it instead.`,
     reaching: (computer) => [said("Asking "), named(computer), said("…")],
     number: "Does your computer show this number?",
     pressPair: (computer) => [

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { cdnAddressesIn, devOnlyIn, telemetryIn } from "./check-built";
+import {
+  cdnAddressesIn,
+  devOnlyIn,
+  telemetryIn,
+  tooNewIn,
+} from "./check-built";
 
 describe("a built bundle holds no CDN address", () => {
   test("a bundle with none passes", () => {
@@ -66,5 +71,34 @@ describe("a built page carries no analytics client", () => {
         },
       ]),
     ).toEqual(["scenes/index.js: cloudfront.net", "scenes/index.js: phc_"]);
+  });
+});
+
+describe("a built page calls nothing the lowest web view lacks", () => {
+  const app = {
+    path: "page/assets/index.js",
+    text: "URL.canParse(a);Promise.withResolvers();Object.groupBy(b,c)",
+  };
+
+  test("a newer call that nothing fills in is named with the file it is in", () => {
+    expect(tooNewIn([app])).toEqual([
+      "page/assets/index.js: Object.groupBy needs a newer web view than Tend supports",
+      "page/assets/index.js: Promise.withResolvers needs a newer web view than Tend supports",
+      "page/assets/index.js: URL.canParse needs a newer web view than Tend supports",
+    ]);
+  });
+
+  test("one that the page's web view script fills in passes", () => {
+    expect(
+      tooNewIn([
+        app,
+        {
+          path: "page/web-view.js",
+          text: "if (!URL.canParse) URL.canParse = function () {}; if (!Promise.withResolvers) Promise.withResolvers = function () {};",
+        },
+      ]),
+    ).toEqual([
+      "page/assets/index.js: Object.groupBy needs a newer web view than Tend supports",
+    ]);
   });
 });

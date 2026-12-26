@@ -311,17 +311,17 @@ export const shellSurface = (
       },
       () => null,
     ),
-  nearby: () =>
-    shell.invoke(PHONE_SURFACE, { request: { kind: "nearby" } }).then(
-      (said): Nearby | null => {
-        const read = decodeWith(nearbySaid, said);
-        if (read.kind !== "decoded") return null;
-        return read.value.kind === "searching"
-          ? { kind: "searching", computers: pairable(read.value.computers) }
-          : read.value;
-      },
-      () => null,
-    ),
+  nearby: async () => {
+    const said = await shell.invoke(PHONE_SURFACE, {
+      request: { kind: "nearby" },
+    });
+    const read = decodeWith(nearbySaid, said);
+    if (read.kind !== "decoded")
+      throw new Error(`the phone's app answered ${read.why}`);
+    return read.value.kind === "searching"
+      ? { kind: "searching", computers: pairable(read.value.computers) }
+      : read.value;
+  },
   ask: (ask) =>
     shell
       .invoke(PHONE_SURFACE, { request: ask })
