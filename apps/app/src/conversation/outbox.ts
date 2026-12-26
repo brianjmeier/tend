@@ -61,7 +61,7 @@ export type PhonePort = {
   readonly sending: (id: SayId) => void;
   readonly sent: (id: SayId) => Promise<string | null>;
   readonly back: (id: SayId, words: string, files: readonly number[]) => void;
-  /** Says what is on its way, as often as that changes. */
+  /** Says what is on its way, again whenever more of it has arrived. */
   readonly going: (going: Going) => void;
   /** Says nothing is on its way any more, and why something did not go, if anything. */
   readonly done: (failed: string | null) => void;
@@ -148,6 +148,7 @@ export const outboxOf = ({
   /** What the phone was last told is on its way, and which failures it has heard of. */
   let toldGoing: string | null = null;
   const toldOf = new Set<SayId>();
+  let halting = false;
   let version = 0;
   let life = new AbortController();
 
@@ -158,14 +159,14 @@ export const outboxOf = ({
   };
 
   const tellPhone = (): void => {
-    if (phone === null) return;
+    if (phone === null || halting) return;
     const sends = [...lanes.values()].map((lane) => lane.sends);
-    const going = goingIn(sends);
-    if (going !== null) {
-      const said = JSON.stringify(going);
+    const now = goingIn(sends);
+    if (now !== null) {
+      const said = JSON.stringify(now);
       if (said === toldGoing) return;
       toldGoing = said;
-      return phone.going(going);
+      return phone.going(now.going);
     }
     if (toldGoing === null || stopping.size > 0) return;
     toldGoing = null;
@@ -311,7 +312,9 @@ export const outboxOf = ({
     void files.kept.drop(key);
   };
 
+  /** The phone hears of it once all of them have stopped, and then also what Stop could not reach. */
   const halt = (): void => {
+    halting = true;
     for (const [tendy, lane] of [...lanes]) {
       for (const send of lane.sends.filter(canStop)) {
         for (const { key, picked } of send.slots)
@@ -326,6 +329,9 @@ export const outboxOf = ({
       }
       pump(tendy);
     }
+    halting = false;
+    toldGoing = "";
+    tellPhone();
   };
 
   const say = (

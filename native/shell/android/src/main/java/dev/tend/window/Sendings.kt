@@ -44,13 +44,17 @@ object Sendings {
   }
 
   fun going(context: Context, what: String, percent: Int?) {
-    val isNew = going == null
-    going = Going(what, percent)
+    val before = going
+    val now = Going(what, percent)
+    going = now
     if (!away) return
-    if (isNew) return keepAwake(context)
-    val holding = awake ?: return
-    holding.show(note(context, what, percent))
-    giveUpAfter(context, STUCK)
+    val holding = awake
+    if (holding == null) {
+      if (before == null) keepAwake(context)
+      return
+    }
+    if (now != before) holding.show(note(context, now))
+    giveUpWhenStuck(context)
   }
 
   fun gone(context: Context, failed: String?) {
@@ -81,7 +85,10 @@ object Sendings {
 
   fun stop(context: Context) {
     BubbleActivity.garden.get()?.evaluateJavascript(STOP, null)
-    giveUpAfter(context, STOPPING)
+    // The page says at once what Stop could not reach. Of the rest it only has the pieces to remove, and goes on with that when it is next opened.
+    going = null
+    awake?.show(progress(context, context.getString(R.string.tend_send_stopping), null).build())
+    after(STOPPING) { rest(context.applicationContext) }
   }
 
   /** Takes the job or service Android started; false when nothing is left for it to do. */
@@ -89,8 +96,8 @@ object Sendings {
     val now = going
     if (!away || now == null) return false
     awake = holding
-    holding.show(note(holding, now.what, now.percent))
-    giveUpAfter(holding, STUCK)
+    holding.show(note(holding, now))
+    giveUpWhenStuck(holding)
     return true
   }
 
@@ -120,13 +127,17 @@ object Sendings {
     if (holding != null) holding.end() else if (Build.VERSION.SDK_INT >= 34) SendJob.cancel(context)
   }
 
-  private fun giveUpAfter(context: Context, wait: Long) {
-    neverGiveUp()
+  private fun giveUpWhenStuck(context: Context) {
     val app = context.applicationContext
-    givesUp = Runnable {
+    after(STUCK) {
       rest(app)
       say(app, unfinished(app))
-    }.also { main.postDelayed(it, wait) }
+    }
+  }
+
+  private fun after(wait: Long, work: () -> Unit) {
+    neverGiveUp()
+    givesUp = Runnable(work).also { main.postDelayed(it, wait) }
   }
 
   private fun neverGiveUp() {
@@ -134,30 +145,40 @@ object Sendings {
     givesUp = null
   }
 
-  private fun note(context: Context, what: String, percent: Int?): Notification {
+  private fun note(context: Context, now: Going): Notification {
     val stop = PendingIntent.getBroadcast(context, 0, Intent(context, StopSending::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    return NotificationCompat.Builder(context, CHANNEL)
+    return progress(context, context.getString(R.string.tend_sending, now.what), now.percent)
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(progress(context, context.getString(R.string.tend_sending_unnamed), now.percent).build())
+      .addAction(0, context.getString(R.string.tend_send_stop), stop)
+      .build()
+  }
+
+  private fun progress(context: Context, title: String, percent: Int?): NotificationCompat.Builder =
+    NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.tend_tendy)
-      .setContentTitle(context.getString(R.string.tend_sending, what))
+      .setContentTitle(title)
       .setContentText(percent?.let { "$it%" })
       .setProgress(100, percent ?: 0, percent == null)
       .setCategory(NotificationCompat.CATEGORY_PROGRESS)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setContentIntent(opening(context))
-      .addAction(0, context.getString(R.string.tend_send_stop), stop)
-      .build()
-  }
 
   private fun ended(context: Context, title: String, text: String): Notification =
+    titled(context, title)
+      .setContentText(text)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(titled(context, title).build())
+      .build()
+
+  private fun titled(context: Context, title: String): NotificationCompat.Builder =
     NotificationCompat.Builder(context, UNSENT)
       .setSmallIcon(R.drawable.tend_tendy)
       .setContentTitle(title)
-      .setContentText(text)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
       .setContentIntent(opening(context))
       .setAutoCancel(true)
-      .build()
 
   private fun opening(context: Context): PendingIntent =
     PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

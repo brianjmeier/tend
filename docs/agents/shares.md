@@ -20,7 +20,8 @@ On Android it goes on while the person uses another app or locks the phone. A
 notification shows how far it is, with **Stop**. Stop removes the pieces from
 the machine and leaves the message in the chat, to retry or take back. When
 a message fails for good while Tend is off the screen, one notification says
-why. After ten minutes without progress, or when the person swipes Tend away,
+why. On a lock screen that hides sensitive content, no notification names the
+file or the reason. After ten minutes without progress, or when the person swipes Tend away,
 sending pauses and a notification says to open Tend to finish. On iPhone and
 iPad, Tend sends while it is open. Everywhere, what was left goes on when Tend
 is opened again.

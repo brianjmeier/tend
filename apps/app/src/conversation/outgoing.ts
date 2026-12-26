@@ -169,14 +169,17 @@ const isGoing = (sends: Sends, { id, travel, slots }: Send): boolean => {
   return travel.kind === "sending" && slots.length > 0;
 };
 
-export const goingIn = (lanes: readonly Sends[]): Going | null => {
+export const goingIn = (
+  lanes: readonly Sends[],
+): { readonly going: Going; readonly arrived: number } | null => {
   const going = lanes.flatMap((sends) =>
     sends.filter((send) => isGoing(sends, send)),
   );
   if (going.length === 0) return null;
   const slots = going.flatMap((send) => send.slots);
   const [first] = slots;
-  if (first === undefined) return { what: "a message", percent: null };
+  if (first === undefined)
+    return { going: { what: "a message", percent: null }, arrived: 0 };
   const sizes = slots.map((slot) =>
     slot.kind === "attached"
       ? { size: slot.file.sizeBytes, sent: slot.file.sizeBytes }
@@ -187,9 +190,13 @@ export const goingIn = (lanes: readonly Sends[]): Going | null => {
   );
   const sum = (of: "size" | "sent"): number =>
     sizes.reduce((total, one) => total + one[of], 0);
+  const arrived = sum("sent");
   return {
-    what: slots.length === 1 ? slotName(first) : `${slots.length} files`,
-    percent: Math.floor((100 * sum("sent")) / Math.max(1, sum("size"))),
+    going: {
+      what: slots.length === 1 ? slotName(first) : `${slots.length} files`,
+      percent: Math.floor((100 * arrived) / Math.max(1, sum("size"))),
+    },
+    arrived,
   };
 };
 

@@ -717,6 +717,24 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     expect(at.phone.told.at(-1)).toEqual(going("2 files", 100));
   });
 
+  test("a file too large for a piece to be a percent is told again with each piece, so the phone sees it move", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    const large = { ...picked(), sizeBytes: 1_500_000_000 };
+    outbox.send(
+      MOSS,
+      said("one", "a long film", [
+        attaching(UploadId.spelled("film-2"), large),
+      ]),
+    );
+    await settle();
+    expect(at.phone.told.slice(1, 4)).toEqual([
+      going(large.name, 0),
+      going(large.name, 0),
+      going(large.name, 0),
+    ]);
+  });
+
   test("words that go at once tell the phone nothing", async () => {
     const at = scene();
     const { outbox } = at.opened();
@@ -777,13 +795,36 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     expect(at.machine.bytesOf(`${SHARE}-0`)).toEqual(MOVIE);
   });
 
+  test("Stop with no connection reaches every message at once, and never says that one of them still goes", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "files.append" ? "call" : "through");
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    outbox.send(
+      MOSS,
+      said("two", "another", [attaching(UploadId.spelled("film-2"), picked())]),
+    );
+    await settle();
+    at.line.up = false;
+    const before = at.phone.told.length;
+    at.phone.stop();
+    await settle();
+    expect(at.phone.told.slice(before)).toEqual([]);
+    expect(outbox.lane(MOSS).map((one) => one.travel.kind)).toEqual([
+      "failed",
+      "failed",
+    ]);
+  });
+
   test("a message its machine may have already is not stopped halfway: it goes on", async () => {
     const at = scene();
     const { outbox, clock } = at.opened();
     at.line.cut = (name) => (name === "tendies.say" ? "answer" : "through");
     outbox.send(MOSS, said("one", "the film", [movie()]));
     await settle();
+    const before = at.phone.told.length;
     at.phone.stop();
+    expect(at.phone.told.slice(before)).toEqual([going("Recording.mp4", 100)]);
     at.line.cut = () => "through";
     clock.advance(1_000);
     await settle();

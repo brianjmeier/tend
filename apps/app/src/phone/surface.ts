@@ -108,7 +108,7 @@ export type SurfaceAsk =
   | { readonly kind: "errand"; readonly errand: Errand }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
-  /** Something is on its way: Tend is to stay awake for it, also off the screen. */
+  /** Something is on its way: Tend is to stay awake for it, also off the screen. Said again, more of it has arrived, or Stop could not reach it. */
   | {
       readonly kind: "sending";
       readonly what: string;

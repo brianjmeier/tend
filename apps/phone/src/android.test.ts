@@ -865,6 +865,21 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     ]);
   });
 
+  test("Stop on the notification reaches the page by the name the page listens for", async () => {
+    const files = realWorld().files;
+    const inRepo = async (path: string) =>
+      decoded(await files.read(join(import.meta.dir, "..", "..", "..", path)));
+    const heard = /STOP_SENDING = "([\w-]+)"/.exec(
+      await inRepo("apps/app/src/phone/surface.ts"),
+    )![1];
+    const said = /new Event\('([\w-]+)'\)/.exec(
+      await inRepo(
+        `${ANDROID_SURFACE}/src/main/java/dev/tend/window/Sendings.kt`,
+      ),
+    )![1];
+    expect(said).toBe(heard);
+  });
+
   test("what keeps Tend awake while it sends is closed to other apps: a job only Android may bind, a service off where Android has the job, and a Stop only Tend's own notification presses", () => {
     const manifest = patchAndroidManifest(GENERATED_MANIFEST, OFF);
     const tagOf = (name: string) =>

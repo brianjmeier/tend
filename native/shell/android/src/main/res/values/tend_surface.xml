@@ -12,7 +12,9 @@
     <string name="tend_sendings">Messages on their way</string>
     <string name="tend_unsent">Messages that did not go</string>
     <string name="tend_sending">Sending %1$s</string>
+    <string name="tend_sending_unnamed">Sending a message</string>
     <string name="tend_send_stop">Stop</string>
+    <string name="tend_send_stopping">Stopping</string>
     <string name="tend_send_failed">A message did not go</string>
     <string name="tend_send_unfinished">A message has not gone yet</string>
     <string name="tend_send_open">Open Tend to finish sending.</string>
