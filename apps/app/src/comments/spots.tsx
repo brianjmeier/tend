@@ -132,6 +132,7 @@ function SpotBox({
           about,
         );
   const roomy = size.height > 0;
+  const inlinePin = seat === null ? opener : null;
   useLayoutEffect(() => {
     if (style === null) seat?.makeRoom(scroll.box(drawing, drawing));
   }, []);
@@ -139,7 +140,7 @@ function SpotBox({
     if (!roomy) return;
     if (seat !== null) seat.makeRoom(size);
     else if (own !== null) scroll.reveal(own, "nearest");
-  }, [roomy]);
+  }, [roomy, inlinePin]);
   useEffect(() => {
     if (own === null) return;
     const tabbed = (event: KeyboardEvent): void => {

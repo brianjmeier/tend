@@ -347,7 +347,9 @@ const wholePreview = (element: HTMLElement): boolean => {
   if (!element.matches("[data-talks] button [data-preview]")) return false;
   const words = document.createRange();
   words.selectNodeContents(element);
-  const second = words.getClientRects()[1];
+  const [first, ...rest] = words.getClientRects();
+  if (!first) return false;
+  const second = rest.find((rect) => rect.top >= first.bottom - 1);
   return (
     second !== undefined &&
     second.bottom <= element.getBoundingClientRect().bottom + 1
@@ -373,6 +375,34 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
     const unseen = element.getBoundingClientRect().width <= 1;
     return !unseen ? [`${where}: ${saidBy(element)} is cut short`] : [];
   });
+
+const previewChecks = (holder: HTMLElement): readonly string[] => {
+  const talks = document.createElement("div");
+  talks.dataset.talks = "";
+  const button = document.createElement("button");
+  const preview = document.createElement("span");
+  preview.dataset.preview = "";
+  preview.className = "line-clamp-2 text-ui";
+  preview.style.width = "180px";
+  button.append(preview);
+  talks.append(button);
+  holder.append(talks);
+  const found: string[] = [];
+  for (const kind of ["Draft", "mixed direction"]) {
+    const draft = document.createElement("span");
+    draft.textContent = "Draft: ";
+    preview.replaceChildren(kind === "Draft" ? draft : "bed שלום pond ", LONG);
+    const cut = () => cutShort(button, kind).length > 0;
+    if (cut()) found.push(`${kind}: two whole preview lines were reported cut`);
+    preview.style.maxHeight = "1lh";
+    if (!cut()) found.push(`${kind}: a preview clipped to one line passed`);
+    preview.style.maxHeight = "";
+    preview.style.whiteSpace = "nowrap";
+    if (!cut()) found.push(`${kind}: horizontal overflow passed`);
+    preview.style.whiteSpace = "";
+  }
+  return found;
+};
 
 const settled = async (left: number, done: () => boolean): Promise<boolean> => {
   if (done()) return true;
@@ -950,6 +980,7 @@ const measureKit = async () => {
     (count, box) => count + box.querySelectorAll(CONTROLS).length,
     0,
   );
+  cut.push(...previewChecks(holder));
   const problems = holder.querySelectorAll("[data-problems]").length;
   holder.remove();
   return {

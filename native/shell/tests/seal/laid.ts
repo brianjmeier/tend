@@ -1713,6 +1713,7 @@ const nearestTo = (
 
 const pressesFound = async (
   holder: HTMLElement,
+  page: HTMLElement,
   card: HTMLElement,
   where: string,
 ): Promise<readonly Finding[]> => {
@@ -1745,6 +1746,31 @@ const pressesFound = async (
         pointerClick(opened, middleOf(opened).x, middleOf(opened).y);
       await settledOn(holder);
     }
+  }
+  const [first, second] = card.querySelectorAll<HTMLElement>("[data-spot-pin]");
+  if (first && second) {
+    const before = page.scrollTop;
+    for (const pin of [first, second]) {
+      page.scrollTop += boxOf(pin).bottom - boxOf(page).bottom + PRESS_PX;
+      await settledOn(holder);
+      const { x, y } = middleOf(pin);
+      const target = document.elementFromPoint(x, y);
+      if (target) pointerClick(target, x, y);
+      await settledOn(holder);
+      const box = card.querySelector("[data-spot-box]");
+      if (
+        pin.getAttribute("aria-expanded") !== "true" ||
+        !box ||
+        !within(boxOf(box), boxOf(page))
+      )
+        found.push({
+          rule: "pins",
+          said: `${where}: tapping pin ${pin.textContent} left its comment ${box ? said(boxOf(box)) : "undrawn"}, board ${said(boxOf(page))}`,
+        });
+    }
+    second.click();
+    page.scrollTop = before;
+    await settledOn(holder);
   }
   return found;
 };
@@ -1840,7 +1866,7 @@ const spotsFound = async (
   if (touch)
     found.push(
       ...pinsFound(card, where),
-      ...(await pressesFound(holder, card, where)),
+      ...(await pressesFound(holder, pane, card, where)),
     );
   const keys = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].map(
     (pin) => pin.dataset.spotPin,
