@@ -33,12 +33,18 @@ const sourceOf = (
       .map((name) => `export const ${name} = held[${JSON.stringify(name)}]`),
   ].join("\n");
 
+// What Bun says of an import that the SDK's module does not export.
+const NO_EXPORT = new RegExp(
+  `^No matching export in "${NAMESPACE}:[^"]+" for import "([^"]+)"$`,
+);
+
 const HASHED = /-[a-z0-9]+\.js$/;
 
 const messageOf = (log: BuildMessage | ResolveMessage): string => {
   const at =
     log.position === null ? "" : `${log.position.file}:${log.position.line}: `;
-  return `${at}${log.message}`;
+  const missing = NO_EXPORT.exec(log.message)?.[1];
+  return `${at}${missing === undefined ? log.message : `it imports ${missing}, which Tend's SDK does not have`}`;
 };
 
 const sweep = async (

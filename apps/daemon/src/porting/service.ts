@@ -20,6 +20,7 @@ import {
   BE_BUN,
   checkedCode,
   clipped,
+  errorWords,
   type Broken,
   type CodeChecked,
   type Compiler,
@@ -110,7 +111,7 @@ const brokenWords = (broken: readonly Broken[]): string => {
       .slice(0, MOST_NAMED)
       .map(
         (one) =>
-          `${one.file} (${one.first.code} at ${one.first.at}: ${clipped(one.first.message, MOST_LEFT)})`,
+          `${one.file} (${errorWords(one.first, (message) => clipped(message, MOST_LEFT))})`,
       ),
     ...(more > 0 ? [`and ${more} more ${more === 1 ? "file" : "files"}`] : []),
   ].join("; ");

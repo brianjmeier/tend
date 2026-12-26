@@ -35,7 +35,7 @@ import {
   type Launch,
   type LaunchedCommand,
 } from "./launched";
-import { MINUTE } from "./lease";
+import { MINUTE } from "./minute";
 
 export function settingOf<T>(tend: Tend, id: string, as: Decoder<T>): T {
   const result = tend.setting(id, as);

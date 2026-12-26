@@ -18,6 +18,7 @@ import {
   checkedCode,
   reachedFrom,
   clipped,
+  errorWords,
   type Against,
   type Broken,
   type CodeChecked,
@@ -128,7 +129,7 @@ const compilerWords = (message: string): string => {
 };
 
 const brokenWords = (broken: Broken): string =>
-  `${clipped(broken.file, MOST_MESSAGE)} (${errorsWords(broken.count)}, first ${broken.first.code} at ${broken.first.at}: ${compilerWords(broken.first.message)})`;
+  `${clipped(broken.file, MOST_MESSAGE)} (${errorsWords(broken.count)}, first ${errorWords(broken.first, compilerWords)})`;
 
 const moreWords = (broken: readonly Broken[]): string =>
   broken.length > MOST_NAMED

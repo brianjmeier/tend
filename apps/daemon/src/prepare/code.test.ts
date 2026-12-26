@@ -646,6 +646,29 @@ describe("with no running SDK named and no copy of the running app to compare wi
     expect(await scratchLeft(bench_.fake.files)).toEqual([]);
   });
 
+  test("an import the SDK does not have is named plainly, in each way the compiler says it, and one from a file of the folder keeps the compiler's words", async () => {
+    const bench_ = await bench();
+    const why = whyOf(
+      await preparedWith(
+        bench_,
+        tsc(
+          bench_.fake,
+          ends(
+            1,
+            lines(
+              "toolkits/a.ts(1,10): error TS2305: Module '\"tend\"' has no exported member 'defineLeasePool'.",
+              "toolkits/b.ts(3,10): error TS2724: '\"tend/testing\"' has no exported member named 'gardn'. Did you mean 'garden'?",
+              "toolkits/c.ts(2,10): error TS2305: Module '\"./a\"' has no exported member 'mine'.",
+            ),
+          ),
+        ).processes,
+      ),
+    );
+    expect(why).toContain(
+      "toolkits/a.ts (1 error, first at 1:10: it imports defineLeasePool, which the new SDK does not have); toolkits/b.ts (1 error, first at 3:10: it imports gardn, which the new SDK does not have); toolkits/c.ts (1 error, first TS2305 at 2:10: Module '\"./a\"' has no exported member 'mine'.).",
+    );
+  });
+
   test("many broken files: the words stay bounded, naming the first five and counting the rest", async () => {
     const bench_ = await bench();
     const said = Array.from(

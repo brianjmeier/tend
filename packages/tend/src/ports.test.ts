@@ -5,7 +5,6 @@ import {
   RoleId,
   ToolkitId,
   type At,
-  type CallId,
   type TendyId,
 } from "../../protocol/src/index";
 import type { MachineId } from "../../world/src/index";
@@ -29,8 +28,6 @@ import {
   peersOf,
   seenFrom,
   personCaller,
-  personsTimeWords,
-  restsNow,
   restsOnPersonsTime,
   seenBy,
   supervisorCaller,
@@ -610,16 +607,6 @@ test("a Tendy rests on the person's time only while its own garden is snoozed an
     },
   });
   const own = snoozedBy(fern.id, later);
-  const waits = {
-    kind: "waits" as const,
-    forStep: personsTimeWords("Mon 9:00"),
-  };
-  const background = { kind: "waits" as const, forStep: "its background work" };
-  const working = {
-    kind: "working" as const,
-    verb: "reading",
-    silentFor: null,
-  };
   expect([
     restsOnPersonsTime(own, now),
     restsOnPersonsTime(snoozedBy("t-home", later), now),
@@ -629,21 +616,4 @@ test("a Tendy rests on the person's time only while its own garden is snoozed an
     ),
     restsOnPersonsTime(fern, now),
   ]).toEqual([true, false, false, false]);
-  const promised = { kind: "waits" as const, forStep: "its jam" };
-  const started = { kind: "waits" as const, forStep: "moss" };
-  const asked = {
-    kind: "waitingOnYou" as const,
-    ask: "c-proposal" as CallId,
-    since: "2026-12-24T11:00:00.000Z" as At,
-  };
-  expect([
-    restsNow(fern),
-    restsNow({ ...own, state: waits, restsOn: "snoozed" }),
-    restsNow({ ...fern, state: promised, restsOn: "promised" }),
-    restsNow({ ...fern, state: asked, restsOn: "approval" }),
-    restsNow({ ...own, state: working, restsOn: "own" }),
-    restsNow({ ...own, state: background, restsOn: "own" }),
-    restsNow({ ...fern, state: started, restsOn: "started" }),
-    restsNow({ ...fern, state: promised, restsOn: "lease" }),
-  ]).toEqual([true, true, true, true, false, false, false, false]);
 });

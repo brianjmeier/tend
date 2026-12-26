@@ -116,7 +116,7 @@ describe("the first update from a shell that names no running SDK compares with 
       exit: 1,
       runs: 2,
       said: [
-        `err: the code in ${MINE} has type errors under the SDK build ${BUILD} carries that it does not have under the running build, so the current build keeps running: toolkits/greet/index.ts (1 error, first TS2305 at 1:10: Module '"tend"' has no exported member 'done'.). Ask Home to review these files against the new SDK, then try the update again.\n`,
+        `err: the code in ${MINE} has type errors under the SDK build ${BUILD} carries that it does not have under the running build, so the current build keeps running: toolkits/greet/index.ts (1 error, first at 1:10: it imports done, which the new SDK does not have). Ask Home to review these files against the new SDK, then try the update again.\n`,
       ],
     });
   });
@@ -173,7 +173,7 @@ describe("a toolkit written before jobs is brought up to the new SDK by the buil
     const result = await ran(bench_);
     expect([result.exit, result.runs]).toEqual([1, 4]);
     expect(result.said.join("")).toContain(
-      "toolkits/greet/index.ts (2 errors, first TS2305 at 1:10: Module '\"tend\"' has no exported member 'done'.). Ask Home to review these files against the new SDK, then try the update again.",
+      "toolkits/greet/index.ts (2 errors, first at 1:10: it imports done, which the new SDK does not have). Ask Home to review these files against the new SDK, then try the update again.",
     );
   });
 

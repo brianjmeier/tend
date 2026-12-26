@@ -1,5 +1,4 @@
 import {
-  atRest,
   canonical,
   isListed,
   type Answer,
@@ -107,12 +106,6 @@ export const restsOnPersonsTime = (
   sleepsInOwnGarden(entry) &&
   entry.snooze.kind === "snoozed" &&
   Date.parse(entry.snooze.until) > now;
-
-const RESTING_ON: readonly RestOn[] = ["promised", "approval", "snoozed"];
-
-export const restsNow = (
-  entry: Pick<RosterEntry, "state" | "restsOn">,
-): boolean => atRest(entry.state) || RESTING_ON.includes(entry.restsOn);
 
 export type Owing = "nothing" | "open" | "reminded" | "missed";
 
