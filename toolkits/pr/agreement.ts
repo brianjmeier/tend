@@ -280,7 +280,7 @@ export const saidNotYet = (
   at: number,
 ): Agreement => ({ ...kept, notYet: { head, at } });
 
-export type Manual = Hold & { readonly kind: "manual" | "unassigned" };
+export type Manual = Hold & { readonly kind: "manual" };
 
 export const MANUAL: Manual = {
   kind: "manual",
@@ -290,7 +290,7 @@ export const MANUAL: Manual = {
 };
 
 export const isManualHold = (one: Hold): one is Manual =>
-  "kind" in one && (one.kind === "manual" || one.kind === "unassigned");
+  "kind" in one && one.kind === "manual";
 
 /** A hold a version before agreements kept, which stands beside whatever the change agrees. */
 export type Older = {
@@ -354,7 +354,12 @@ const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
   if (acceptedNow(kept, facts.head)) return [];
   const review = kept.review;
   if (review === null)
-    return [drafts("ourReviewer", "needs review at this head")];
+    return [
+      drafts(
+        "ourReviewer",
+        "no Reviewer assigned. Use Build and land in the change’s garden or take over in draft",
+      ),
+    ];
   const current =
     review.head === facts.head && review.terms === termsId(kept.terms);
   return [

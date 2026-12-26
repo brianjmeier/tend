@@ -21,12 +21,6 @@ import { readRecord } from "./record";
 import { SETTLED, type PrRef } from "./reads";
 import { linkOf, tenderOf } from "./tender";
 
-const UNASSIGNED: Manual = {
-  ...MANUAL,
-  kind: "unassigned",
-  line: "Manual: no Reviewer assigned. Use Build and land in the change's garden, or mark it ready and merge it yourself.",
-};
-
 export const manualOf = (
   agreement: Agreement,
   takeover: Json | null,
@@ -39,7 +33,7 @@ export const manualOf = (
     byHand
   )
     return MANUAL;
-  return agreement.review === null ? UNASSIGNED : null;
+  return null;
 };
 
 export const manualNow = async (
@@ -134,7 +128,7 @@ export const manualCard = async (
             {
               label: "Ask for proof",
               consequence:
-                "Each change with a Tendy gets a request. Build and land must assign a Reviewer in the change’s garden. Otherwise the change stays manual, as it does if you took over.",
+                "Each change with a Tendy gets a request. Once agreed, it waits for proof and review in Build and land. If you took over, it stays manual until you hand it back.",
               call: {
                 tool: "pr.requestAgreement",
                 input: { ...repo, numbers: manual.map((one) => one.number) },

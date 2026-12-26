@@ -175,8 +175,8 @@ export const tendingTools = {
                   : decodeAgreement(key, await tend.store.get(key));
               const needsReview =
                 read?.kind === "kept" &&
-                (await manualNow(tend, tended, read.agreement))?.kind ===
-                  "unassigned";
+                read.agreement.review === null &&
+                (await manualNow(tend, tended, read.agreement)) === null;
               return {
                 tendy,
                 ...tended,

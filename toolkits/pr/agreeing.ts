@@ -326,7 +326,7 @@ export const agreedOn = async (
   const control = await manualNow(tend, at, kept);
   return wrote({
     manual: control !== null,
-    canReview: control?.kind !== "manual",
+    canReview: control === null,
     terms: termsId(kept.terms),
     named: kept.terms !== null,
     owes: [...new Set(owes)],

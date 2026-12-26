@@ -247,7 +247,11 @@ export const askYes = async (
     !judging.manual &&
     (facts.ci !== "green" ||
       judging.turn.length > 0 ||
-      agreementHolds(judging).some((hold) => hold.who !== "person"))
+      agreementHolds(judging).some(
+        (hold) =>
+          hold.who !== "person" &&
+          !(hold.who === "ourReviewer" && agreement.review === null),
+      ))
   ) {
     await closeCards(tend, ref);
     return done("asked", "later");
@@ -276,7 +280,7 @@ export const askYes = async (
             label: YES,
             consequence: judging.manual
               ? "You clear this hold. The pull request stays manual."
-              : "Tend merges it once GitHub's approvals are in. You are asked again only if a later push changes what you decided on, or adds something new to decide.",
+              : "Tend still waits for review, checks and GitHub's approvals before merging. You are asked again only if a later push changes what you decided on, or adds something new to decide.",
             lean: false,
             whole: null,
             call: {

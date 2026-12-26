@@ -6730,16 +6730,16 @@ describe("the flow on the head's board", () => {
     return worker;
   };
 
-  test("a change whose holder ended before the first review stays visibly manual", async () => {
+  test("a change whose holder ended before the first review still waits for review", async () => {
     const loop = loopGarden();
     const worker = await takenChange(loop, "fixer");
     await loop.g.leave(worker, { kind: "person" });
     for (let n = 0; n < 10; n++) await loop.look();
     const seen = doneOf(await loop.g.press(loop.head).call("pr.gates", ONE));
     expect(seen).toMatchObject({
-      manual: true,
+      manual: false,
       lands: false,
-      holds: [{ line: expect.stringContaining("Reviewer") }],
+      holds: [{ line: expect.stringContaining("Build and land") }],
     });
     expect([loop.readies(), merges(loop).length]).toEqual([0, 0]);
   });
@@ -6769,11 +6769,15 @@ describe("the flow on the head's board", () => {
     await loop.look();
     expect(loop.reviewers()).toHaveLength(0);
     expect(
-      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE)).manual,
-    ).toBe(true);
+      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE)),
+    ).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "ourReviewer" }],
+    });
   });
 
-  test("a refused assignment leaves the change manual until an actual Reviewer takes it", async () => {
+  test("a refused assignment preserves the agreement and retries until a Reviewer takes it", async () => {
     const loop = loopGarden();
     const reviewer = ROLES.find((one) => one.id === "reviewer")!;
     loop.g.swap({
@@ -6783,14 +6787,22 @@ describe("the flow on the head's board", () => {
     await takenChange(loop, "fixer");
     await loop.look();
     const status = async () =>
-      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE)).manual;
-    expect(await status()).toBe(true);
+      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE));
+    expect(await status()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ line: expect.stringContaining("Build and land") }],
+    });
     expect(loop.reviewers()).toHaveLength(0);
     loop.g.swap({ kind: "role", role: reviewer });
     await loop.look();
     await loop.look();
     expect(loop.reviewers()).toHaveLength(1);
-    expect(await status()).toBe(false);
+    expect(await status()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "ourReviewer", line: "round 1" }],
+    });
   });
 
   test("a garden-only carry gives Home, the person there and the worker the same control decision", async () => {
@@ -6819,7 +6831,7 @@ describe("the flow on the head's board", () => {
           .call("seam.ask", { call: "pr.gates", input: ONE }),
       ).manual,
     ];
-    expect(await modes()).toEqual([true, true, true]);
+    expect(await modes()).toEqual([false, false, false]);
     mutated(loop);
     doneOf(await local.call("pr.draft", ONE));
     expect(await modes()).toEqual([true, true, true]);
@@ -6842,7 +6854,7 @@ describe("the flow on the head's board", () => {
     const head = loop.g.commitIn(fixer);
     loop.heads.set(fixer, head);
     loop.titles.set(fixer, "Kettle");
-    const show = (isDraft: boolean) => {
+    const show = (isDraft: boolean, more: Shown["more"] = {}) => {
       listsOpen(loop.g.world.http, [
         {
           ...pull(1, 1),
@@ -6855,7 +6867,7 @@ describe("the flow on the head's board", () => {
         },
       ]);
       showsPull(loop.g.world.http, () =>
-        loop.shownAt(1, head, fixer, { ...LANDABLE, isDraft }),
+        loop.shownAt(1, head, fixer, { ...LANDABLE, isDraft, more }),
       );
     };
     show(false);
@@ -6886,6 +6898,49 @@ describe("the flow on the head's board", () => {
     expect(loop.reviewers()).toEqual([]);
     return { fixer, head, show };
   };
+
+  test("an eligible garden protects an agreed change while waiting for proof, then assigns one Reviewer", async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    const worker = loop.g.tendOf(fixer);
+    doneOf(
+      await worker.call("seam.ask", {
+        call: "pr.agree",
+        input: {
+          proof: [{ kind: "shown", what: PROOF }],
+          needsYou: [],
+          safe: [],
+        },
+      }),
+    );
+    show(false, { autoMergeRequest: { mergeMethod: "SQUASH" } });
+    mutated(loop);
+    mutated(loop);
+    const keep = async () =>
+      doneOf(
+        await pressed(loop, "pr.keepBlocks", {
+          ...ONE,
+          from: { kind: "github" },
+        }),
+      );
+    expect((await keep()).wrote).toEqual(["auto-merge off", "draft"]);
+    show(true, { drafts: draftsOf(["ConvertToDraft"]) });
+    for (let n = 0; n < 5; n++) {
+      await loop.look();
+      expect((await keep()).wrote).toEqual([]);
+    }
+    expect(loop.reviewers()).toHaveLength(0);
+    doneOf(
+      await worker.call("seam.ask", {
+        call: "pr.proved",
+        input: { what: PROOF, head, evidence: "12 pass" },
+      }),
+    );
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect([loop.readies(), merges(loop).length]).toEqual([0, 0]);
+  });
 
   test("a Fixer outside Build and land who proves the requested agreement gets one review in its own garden and lands only after approval", async () => {
     const loop = loopGarden();

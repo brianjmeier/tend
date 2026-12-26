@@ -34,6 +34,7 @@ import {
   status,
 } from "../github/fixtures";
 import {
+  acceptedAt,
   allSent,
   doneOf,
   graphqlOk,
@@ -601,8 +602,108 @@ test("changed terms at a returned head get one fresh draft, not another for the 
   expect(mutations(g)).toEqual([DRAFT, DRAFT]);
 });
 
-test("the proof card keeps a taken change manual when no garden can review it", async () => {
-  const { g, me, agrees, showsProof, gates } = await planted(null, {
+describe("agreed before the first review", () => {
+  test("an upgrade keeps existing terms without a review and returns the open change once", async () => {
+    const { g, me, at, gates } = await planted(null);
+    const earlier = acceptedAt(at.head, g.home, g.clock.now());
+    doneOf(
+      await g.press(g.home).call("pr.plant", {
+        key: branchKey("o", "r", me),
+        value: JSON.stringify({ ...earlier, review: null }),
+      }),
+    );
+    g.restart();
+    takes(g);
+    await tick(g);
+    g.restart();
+    await tick(g);
+    expect(mutations(g)).toEqual([DRAFT]);
+    expect(await gates()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "ourReviewer" }],
+    });
+  });
+
+  for (const [name, now, needsYou, writes] of [
+    ["a bot", { autoMerge: true }, [], [OFF, DRAFT]],
+    ["an open change awaiting a choice", {}, [LOOK], [DRAFT]],
+    [
+      "a queued change awaiting a choice",
+      { queue: "joined" },
+      [LOOK],
+      ["dequeuePullRequest", DRAFT],
+    ],
+  ] as const) {
+    test(`missing proof holds ${name}`, async () => {
+      const { g, fixer, shows, gates, look, cards } = await planted(null);
+      doneOf(
+        await fixer.call("pr.agree", {
+          proof: [{ kind: "shown", what: PROOF }],
+          needsYou,
+          safe: [],
+        }),
+      );
+      shows(now);
+      for (const _ of writes) takes(g);
+      await tick(g);
+      expect(mutations(g)).toEqual([...writes]);
+      await look({ draft: true, drafts: ["ConvertToDraft"] });
+      expect(await gates()).toMatchObject({
+        manual: false,
+        lands: false,
+        holds: expect.arrayContaining([
+          expect.objectContaining({ line: expect.stringContaining(PROOF) }),
+          ...needsYou.map(({ what }) =>
+            expect.objectContaining({ line: expect.stringContaining(what) }),
+          ),
+        ]),
+      });
+      expect(cards()).toHaveLength(0);
+      expect(mutations(g)).toEqual([...writes]);
+    });
+  }
+
+  for (const [reason, now, needsYou, settings] of [
+    [LOOK.what, {}, [LOOK], {}],
+    [MIGRATION, { files: ["src/shelf.ts", MIGRATION] }, [], {}],
+    ["nothing lands without you", {}, [], { "pr.nothingWithoutYou": "always" }],
+    ["ADR", { labels: ["adr"] }, [], {}],
+  ] as const) {
+    test(`the person can decide on ${reason} without replacing the missing review`, async () => {
+      const { g, fixer, showsProof, lists, shows, gates, look, cards, says } =
+        await planted(null, settings);
+      doneOf(
+        await fixer.call("pr.agree", {
+          proof: [{ kind: "shown", what: PROOF }],
+          needsYou,
+          safe: [],
+        }),
+      );
+      await showsProof();
+      if (reason === MIGRATION) lists("a1");
+      shows({ ...now, autoMerge: true });
+      takes(g);
+      takes(g);
+      await tick(g);
+      expect(mutations(g)).toEqual([OFF, DRAFT]);
+      await look({ ...now, draft: true, drafts: ["ConvertToDraft"] });
+      expect(cards()).toHaveLength(1);
+      expect(cards()[0]?.context).toContain(reason);
+      await says(YES);
+      await tick(g);
+      expect(await gates()).toMatchObject({
+        manual: false,
+        lands: false,
+        holds: [{ who: "ourReviewer", holds: "draft" }],
+      });
+      expect(mutations(g)).toEqual([OFF, DRAFT]);
+    });
+  }
+});
+
+test("an agreement requested on the proof card waits visibly for review and lets the person take over in draft", async () => {
+  const { g, me, agrees, showsProof, gates, shows } = await planted(null, {
     repository: REMOTE,
   });
   g.wear("fixer");
@@ -623,23 +724,30 @@ test("the proof card keeps a taken change manual when no garden can review it", 
   doneOf(await g.answer(card!.id, "Ask for proof"));
   await agrees();
   await showsProof();
+  takes(g);
   await tick(g);
+  shows({ draft: true, drafts: ["ConvertToDraft"] });
   expect(await gates()).toMatchObject({
-    manual: true,
+    manual: false,
     lands: false,
     holds: [{ line: expect.stringContaining("Reviewer") }],
   });
-  expect(mutations(g)).toEqual([]);
+  expect(mutations(g)).toEqual([DRAFT]);
   const reader = g.wear("fixer");
   await g.leave(me, { kind: "person" });
   g.restart();
   for (let n = 0; n < 10; n++) await tick(g);
   expect(doneOf(await reader.call("pr.gates", ONE))).toMatchObject({
-    manual: true,
+    manual: false,
     lands: false,
     holds: [{ line: expect.stringContaining("Reviewer") }],
   });
-  expect(mutations(g)).toEqual([]);
+  expect(mutations(g)).toEqual([DRAFT]);
+  const detail = await g.wordDetail(g.home, LINK);
+  expect(detail?.card).toContain("Build and land");
+  doneOf(await g.pressWord(g.home, LINK, "Take over in draft", null));
+  expect(doneOf(await reader.call("pr.gates", ONE)).manual).toBe(true);
+  expect(mutations(g)).toEqual([DRAFT]);
 });
 
 test("when a separate wait disarms a manual change, the person sees why and auto-merge stays off", async () => {
@@ -914,7 +1022,7 @@ describe("who can ready or merge a change", () => {
   });
 
   test("ending the garden that asked for review does not substitute for acceptance", async () => {
-    const { g, gates, at, me, reviewedAs, merge } = await planted([]);
+    const { g, gates, at, me, reviewedAs, merge, shows } = await planted([]);
     const other = g.wear("fixer");
     doneOf(
       await other.call("pr.plantReview", {
@@ -925,10 +1033,21 @@ describe("who can ready or merge a change", () => {
     );
     if (other.caller.who.kind !== "tendy") throw new Error("not a Tendy");
     await g.leave(other.caller.who.tendy, { kind: "person" });
+    shows({ autoMerge: true });
+    takes(g);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toEqual([OFF, DRAFT]);
+    shows({ autoMerge: true, drafts: ["ConvertToDraft", "ReadyForReview"] });
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toEqual([OFF, DRAFT, OFF]);
     expect(await gates()).toMatchObject({
       lands: false,
-      manual: true,
-      holds: [{ who: "person", line: expect.stringContaining("Reviewer") }],
+      manual: false,
+      holds: [
+        { who: "ourReviewer", line: expect.stringContaining("Reviewer") },
+      ],
     });
     await reviewedAs("accepted");
     await merge();

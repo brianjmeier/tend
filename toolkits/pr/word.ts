@@ -266,15 +266,14 @@ const offered = (
   left: boolean,
   worker: Worker | null,
   asks: readonly Asking[],
-  handBack: boolean,
-  older: Judging["older"],
+  { manual, agreement, older }: Judging,
 ): Actions => {
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
   const blocked = blocks.length > 0 || older.length > 0;
-  if (handBack)
+  if (manual !== null && agreement.terms !== null)
     actions.push({
       label: "Hand back to Tend",
       confirm: `Let Tend ready and merge ${at} once the agreed verification is met?`,
@@ -314,10 +313,13 @@ const offered = (
       call: { tool: "pr.ready", input: ref },
     });
   }
-  if (!facts.draft && facts.queuePosition === null) {
+  const unassigned = manual === null && agreement.review === null;
+  if ((!facts.draft || unassigned) && facts.queuePosition === null) {
     actions.push({
-      label: "Convert to draft",
-      confirm: `Take over ${at} and convert it to a draft?`,
+      label: unassigned ? "Take over in draft" : "Convert to draft",
+      confirm: facts.draft
+        ? `Keep ${at} in draft and take over? Only you can mark it ready and merge it until you hand it back.`
+        : `Take over ${at} and convert it to a draft?`,
       prompt: null,
       then: [],
       by: null,
@@ -566,6 +568,7 @@ export const pullDetail = async (
       blocks,
       judging.manual,
       judging.agreement.terms,
+      judging.agreement.review === null,
       judging.older.map((one) => one.by),
       asks,
     ]),
@@ -578,8 +581,7 @@ export const pullDetail = async (
       left !== null,
       worker,
       asks,
-      judging.manual?.kind === "manual" && judging.agreement.terms !== null,
-      judging.older,
+      judging,
     ),
   };
 };

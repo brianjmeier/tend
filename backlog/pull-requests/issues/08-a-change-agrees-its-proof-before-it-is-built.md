@@ -33,9 +33,10 @@ which are drafts.
   agreement returns to draft once per head and terms, including on the first
   look after an update. Rerunning checks alone still hold the merge, not
   the draft, once that head and those terms have passed.
-- Before a garden has assigned a Reviewer, a change stays manual. Only the
-  garden that takes the work records that assignment. A failed assignment
-  gives no authority to land.
+- An agreement applies immediately, even before a Reviewer is assigned.
+  Only Build and land in the garden that takes the work records the
+  assignment. Until then, the change waits for review and the person can
+  take over without leaving draft.
 - Without an agreement, or after the person takes over, the change is
   manual. Only the person can mark it ready or merge it in Tend. Tend does
   not undo a bot's auto-merge on account of manual status. Explicit waits
