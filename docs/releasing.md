@@ -227,6 +227,10 @@ database, restarts the service and checks its build. If the newer daemon
 never migrated the database, the database stays in place. The displaced
 build and any newer database stay on disk.
 
+A build up to 0.0.25 deletes a database that Leasehold stopped, with its data, a day
+after it was last used. Later ones keep it until its Tendy ends. Before it goes back
+to such a build, the command says how many databases are stopped.
+
 ## Apple distribution modes
 
 Two runners build the previous and candidate simulator apps in parallel. The candidate

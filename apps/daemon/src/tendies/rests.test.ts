@@ -70,6 +70,7 @@ const WORKING: WorkState = {
 
 type Shape = {
   readonly own?: ReadonlyMap<Tendy, WorkState>;
+  readonly background?: Tendy;
   readonly approving?: ReadonlyMap<Tendy, Approving>;
   readonly parts?: ReadonlyMap<Tendy, Finishing>;
   readonly unheld?: boolean;
@@ -90,6 +91,7 @@ const portsOf = (shape: Shape): RestPorts => ({
         }
       : entryOf(tendy),
   own: (tendy) => shape.own?.get(tendy) ?? null,
+  background: (tendy) => shape.background === tendy,
   approving: (tendy) => shape.approving?.get(tendy) ?? null,
   started: (tendy) =>
     [...(shape.parts ?? new Map()).entries()]
@@ -290,5 +292,33 @@ describe("what a Tendy rests on is one record: its state names it and finishing 
       OWES,
     );
     expect(restState(rests, null)).toBeNull();
+  });
+
+  test("it is at work in its own turn and while its background work runs, also when it waits on the person meanwhile, and never while it only waits, the Tendy it waits for at work or not", () => {
+    const asks: WorkState = { kind: "waitingOnYou", ...ASKED };
+    const waits: WorkState = { kind: "waits", forStep: "a free turn" };
+    const own = (state: WorkState): Shape => ({
+      own: new Map([[LEAD, state]]),
+    });
+    const atWork = (shape: Shape, lead: Finishing = OWES): boolean =>
+      restsIn(shape, lead).atWork;
+    expect([
+      atWork(own(WORKING)),
+      atWork({ background: LEAD }),
+      atWork({ ...own(asks), background: LEAD }),
+    ]).toEqual([true, true, true]);
+    expect([
+      atWork({}),
+      atWork(own(asks)),
+      atWork(own(waits)),
+      atWork({ approving: new Map([[LEAD, ASKED]]) }),
+      atWork({ snoozed: { until: AT + HOUR, with: LEAD } }),
+      atWork({}, promising("its jam", AT + 1)),
+      atWork({
+        own: new Map([[CHILD, WORKING]]),
+        background: CHILD,
+        parts: new Map([[CHILD, CHILD_OWES]]),
+      }),
+    ]).toEqual([false, false, false, false, false, false, false]);
   });
 });

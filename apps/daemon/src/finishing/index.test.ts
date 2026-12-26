@@ -243,6 +243,7 @@ const bench = (shape: Shape) => {
               ? state
               : null;
         },
+        background: () => false,
         approving: (tendy) =>
           approvals.has(tendy)
             ? {

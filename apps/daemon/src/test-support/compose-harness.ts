@@ -1445,9 +1445,18 @@ export const postedOn = (
   code: string,
   secrets: SecretStore,
 ): Promise<Restarting> =>
-  postedInWorld(under, home, clock, can, code, secrets, (world) => world);
+  postedInWorld(
+    under,
+    home,
+    clock,
+    can,
+    code,
+    secrets,
+    (world) => world,
+    undefined,
+  );
 
-const postedInWorld = async (
+export const postedInWorld = async (
   under: string,
   home: string,
   clock: ManualClock,
@@ -1455,6 +1464,7 @@ const postedInWorld = async (
   code: string,
   secrets: SecretStore,
   shape: (world: World) => World,
+  resourcePool: Parameters<typeof compose>[0]["resourcePool"],
 ): Promise<Restarting> => {
   const reports: string[] = [];
   const world = shape({ ...helperStandIn(realWorld()), clock });
@@ -1473,6 +1483,7 @@ const postedInWorld = async (
   repo.serve(shed);
   const composed = await compose({
     world,
+    ...(resourcePool === undefined ? {} : { resourcePool }),
     mcpSecretCarrier: fetchOver(world.http),
     runtime,
     adapters: fakeAdapters(() => program),
@@ -1510,7 +1521,16 @@ const postedInWorld = async (
     stop,
     restart: async () => {
       await stop();
-      return postedInWorld(under, home, clock, can, code, secrets, shape);
+      return postedInWorld(
+        under,
+        home,
+        clock,
+        can,
+        code,
+        secrets,
+        shape,
+        resourcePool,
+      );
     },
   });
 };
@@ -1536,6 +1556,7 @@ export const buildersInWorld = async (
     code,
     secrets,
     shape,
+    undefined,
   );
   const home = await homeOf(daemon);
   for (const [id, value] of [
