@@ -11,6 +11,7 @@ import {
   saidIn,
   type Driver,
 } from "../../toolkits/computer/driver";
+import { systemOf } from "../../toolkits/computer/system";
 import { misfit, TOOLS } from "../../toolkits/computer/fixtures";
 import { inOurWords } from "../../toolkits/computer/words";
 import { isGitHubsMac } from "./where";
@@ -104,7 +105,12 @@ describe.skipIf(!isGitHubsMac(process.env, process.platform))(
       contents = await mkdtemp(join(tmpdir(), "tend-driver-"));
       program = await fetched(contents);
       for (const tool of await toolsOf(program)) listed.set(tool.name, tool);
-      const opened = await openDriver(realWorld(), program, () => {});
+      const opened = await openDriver(
+        realWorld(),
+        program,
+        systemOf(realWorld(), null).driver,
+        () => {},
+      );
       if (typeof opened === "string") throw new Error(opened);
       driver = opened;
     }, FETCHED_WITHIN_MS);

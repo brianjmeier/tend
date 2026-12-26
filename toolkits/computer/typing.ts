@@ -69,10 +69,12 @@ export type Moved = {
   readonly name: string;
   readonly isPassword: boolean;
 };
+/** What a Mac and a Linux browser call the page itself. */
+const PAGES = ["AXWebArea", "document web"];
 export const movedTo = ({ role, name, isPassword }: Moved): string => {
   if (isPassword)
     return "The cursor is now in a password field. What belongs there is left to the person.";
-  if (role === "AXWebArea")
+  if (PAGES.includes(role))
     return "The cursor is in no field any more. Look before you type the rest.";
   const field =
     name === ""

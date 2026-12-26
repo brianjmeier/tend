@@ -41,6 +41,10 @@ const NO_ROWS =
   "This window gave no rows. Look again if the app has only just opened. Without rows you can click by the points of the picture, but not type: tell the person what has to be typed there.";
 // By the word the driver starts its reason with.
 const WHY_NO_ROWS: { readonly [reason: string]: string } = {
+  untold:
+    "This app tells nothing of this window, or not which of its windows it is, so no rows are shown here. Look again if it has only just opened. Go by the picture: nothing is done in this window from behind, but after computer.takeOver you can click by its points. What has to be typed there is left to the person: tell them.",
+  covered:
+    "Another window of this app stands at about the same place, and nothing tells which rows are of which, so the rows of this one are not shown here. To use it, take over with computer.takeOver and click in it, which brings it to the front, then look again.",
   screen_locked:
     "The Mac's screen is locked or asleep, so no window has rows and nothing can be done there. Ask the person to unlock it, then look again.",
   app_unresponsive:
@@ -140,6 +144,8 @@ const OURS: readonly (readonly [RegExp, string])[] = [
   [/press_key|hotkey/g, "computer.key"],
   [/element_token/g, "element"],
   [/window_id/g, "window"],
+  // Its Linux driver says this as well.
+  [/macOS keeps this menu item/g, "This app keeps that menu item"],
 ];
 // It quotes labels of the app, which can be of any length.
 const LONGEST_ANSWER = 2_000;
@@ -154,8 +160,9 @@ const DRIVERS_WINDOWS =
 // A name in the driver's way of writing, such as set_window_frame.
 const THEIRS = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
 const THEIR_CODE = new RegExp(`\\s*\\((?:${THEIRS.source})\\)`, "g");
-const NO_WORDS =
-  "The Mac driver gave no reason that helps here. Look, and judge by that what came of it.";
+const NO_REASON =
+  "There is no reason given that helps here. Look, and judge by that what came of it.";
+const NOTHING_SAID = "It was sent. Look, and judge by that what came of it.";
 /** Without the sentences that still name something only the driver has. What it quotes of an app may be written so too. */
 const withoutTheirs = (words: string): string =>
   words
@@ -164,13 +171,17 @@ const withoutTheirs = (words: string): string =>
     .filter((one) => !THEIRS.test(one.replace(/"[^"]*"/g, "")))
     .join("")
     .trim();
-/** What the driver says, in the names a Tendy has. */
-export const inOurWords = (text: string): string => {
+const oursIn = (text: string, otherwise: string): string => {
   const words = text
     .replace(/\s*[^\n]*post_action_wait "none"[^\n]*/g, "")
     .replace(DRIVERS_WINDOWS, "");
   const ours = withoutTheirs(
     OURS.reduce((said, [theirs, name]) => said.replace(theirs, name), words),
   );
-  return ours === "" ? NO_WORDS : middleCut(ours);
+  return ours === "" ? otherwise : middleCut(ours);
 };
+/** Why the driver refused, in the names a Tendy has. */
+export const inOurWords = (why: string): string => oursIn(why, NO_REASON);
+/** What it says of something it did. */
+export const doneInOurWords = (said: string): string =>
+  oursIn(said, NOTHING_SAID);

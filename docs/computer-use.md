@@ -262,6 +262,248 @@ posts.
 
 If the bar cannot be shown, nothing is done.
 
+## On Linux
+
+The toolkit also works on a Linux desktop, with the same card, bar, Stop and
+tools. No release holds the Linux helper yet, so for now it runs only where
+somebody builds it.
+
+### Which desktops
+
+It works in an **X11** session of Xfce, Mutter, Openbox or i3. Any other desktop
+is refused before anything is seen or done, and the refusal says why and what the
+person can do:
+
+- **Wayland**, on every desktop. Wayland lets no program check which window takes
+  a key right before the key is sent, so Tend could not keep to the allowed apps.
+  The person can sign out and pick an X11 session, often called Xorg, if the
+  sign-in screen lists one. Most new computers list none, and computer use does
+  not work on those yet.
+- **KWin, Cinnamon's Muffin, MATE's Marco and IceWM**, and any window manager
+  that is not in the list above. Each has to keep every promise in
+  [`promises.ts`](../native/computer-linux/desktop/promises.ts) first. Marco
+  showed the bar only after two seconds, and Muffin lost it on another
+  workspace.
+
+Tend finds the desktop the person is signed in to each time a Tendy needs it, so
+it works after a restart, and after they sign out and in again. An app that a
+Tendy opens gets the scale, language and input method of their session.
+
+### What a yes promises there
+
+Linux programs carry no developer's signature, so the promise is weaker than on
+the Mac, and the card says so:
+
+> "Harbour" is the program an administrator installed on this computer, in the
+> Debian package harbour. Another program running as you could still have put its
+> own code into it. On X11, if the app moves the cursor, a key already sent can
+> land in another field, even a password field.
+
+X11 does not keep programs that run as you apart. Any of them can read
+the screen, send keys and clicks to any window, and so press Allow on that card.
+Turn computer use on there only if you trust all of them.
+
+Tend reads the program file of the process that owns the window, as the X server
+names it, and never what the window says of itself. An app can be allowed only
+when an administrator alone can change that file and every folder above it, and
+the system's own package list names its package. Tend reads the lists of Debian
+and Ubuntu, Arch, and NixOS, where the app must be part of the system and not
+only in the store.
+
+These can never be allowed, and the answer says which it is:
+
+- a program in the person's own folders, or in any place they can write to
+- one that runs whatever it is given, such as Python, Node or a plain Electron
+- one that was updated since it started, until it is opened again
+- a Flatpak or a Snap, for now
+
+### What differs from the Mac
+
+- **Watching is for the Mac only.** Home's overlay, with watching, the words you say
+  over an app and `overlay.look`, does not run on Linux. An app you allow for Home
+  there is seen only when Home's Tendy looks at it with computer use.
+- **Text and keys.** On X11 a key has no address. It goes to whatever has the cursor, and
+  only the app knows what that is. So Tend never lends a window the keyboard, and it makes a
+  key only with a proof of where it goes.
+  - **From behind** no key is made. Text goes to a field by its row, and the app itself puts
+    it there. So does Return in a field whose app offers it. That works in apps built on GTK
+    or Qt. An app that shows web pages, such as Chrome, Firefox or one built on Electron,
+    takes text only from the keyboard, so nothing is typed there from behind. In an app you
+    are using, all of this waits until the Tendy has taken over, as on the Mac. A click or a
+    menu there can open a window that would get your next letters.
+  - **While taking over** keys go to the window in front. The app has to name the one thing
+    that has the cursor, twice with 150 ms between, and it must be no password field. When a
+    field was named, it must be that one. Each letter of a text has such a proof of its own,
+    and is seen in the field before the next one begins. So a form that moves on after a
+    letter is noticed, and a text on a web page takes about a sixth of a second for each
+    letter. When the app does not say, nothing is sent. Nor is anything sent while a menu
+    or a dialog of the app is open that gets the keys of its other windows.
+  - **Keys without a field** go to whatever has the cursor. After a text or a value went into a
+    field they are for that field alone, since the app may have put it there while the cursor
+    stayed elsewhere. When it did, they are refused, and the answer says where the cursor is.
+    A click in the window lets them go to the cursor again. So does a look that shows where
+    the cursor is: in the window in front it marks the row that has it.
+  - **What is left.** When an app moves its cursor by itself in the very moment a key is on
+    its way, that key can still go to the new place.
+  - Nothing is typed into a terminal, since none says when it asks for a password.
+  - Your first key while a Tendy has taken over ends that, as **Take it back** does.
+- **Passwords in apps built on GTK 4.** Such an app tells whoever asks what stands in a
+  password field, and calls a field that only shows dots an ordinary one. So Tend also asks
+  what the field draws. When that is not what it holds, the field counts as a password
+  field: a look leaves out what it holds, a search in the rows finds nothing by it, and
+  nothing goes into it. While an older entry is empty, GTK 4 cannot say whether it
+  hides its text. Tend sends no keys or text into such a field, even to test it. If it
+  is a plain field, start it yourself. A Tendy can continue once it shows your text.
+- **Pages of WebKit in other apps.** A sign-in page inside an app on GTK 3 is drawn by a process of
+  its own. Tend reads that part of the window as well, so a password you type there holds text back
+  in every app, like any other.
+- **Which row.** A field is known by the kind and the name it had in the look, and by its
+  place. When something else is there by now, or two things could be it, nothing is done. The
+  helper says so before each writing, as the Mac's does, and compares once more in the moment it
+  writes, since the app itself puts a text or a value in without the cursor moving there.
+  Before each further piece of a long text both checks go by the field the text began in, wherever
+  its page has moved it, and by its kind.
+- **Who has the keyboard.** The X server names the window that has it. A launcher over your app has it,
+  and so does a program that keeps every key for itself while your app has the focus, as a password
+  prompt does. The server tells of that one only by refusing the keyboard to another program, so Tend
+  asks for it, for a moment, right before a Tendy that has taken over does anything. While something
+  has it, nothing is clicked, scrolled, dragged, typed, set or chosen there. An open menu of the app
+  itself does not count.
+- **A window that opens while you type.** When what a Tendy does from behind opens a window that takes
+  the keyboard, Tend gives the keyboard back to your window at once, and the Tendy hears it. A letter
+  you type in that instant can land in the new window. The new window can stay on top of yours. When
+  you click, tap, use a pen or change windows by a key yourself, the keyboard stays where you put it.
+  A shortcut made of Ctrl and a letter does not count as that, since those belong to typing.
+- **When you go elsewhere.** Once the window of a Tendy that has taken over was in front and you went
+  to another app or to the desktop, only a click, a scroll or a drag brings it back. Text, keys,
+  values and menus are refused until the Tendy has clicked its window.
+- **While you type a password.** While the cursor is in a password field of any app that names its
+  fields, nothing goes into any field. From behind, Tend writes only into the field it named and
+  presses no keys, so it goes on while you type elsewhere, also in a terminal. Once its
+  window is in front after a takeover, it refuses while it can't tell whether you are typing
+  something secret. The Tendy hears what it waits for: your password, an open menu or a prompt, or
+  an app that does not tell where its cursor is.
+- **A double click** goes with the pointer, so it needs a takeover.
+- **Whose rows.** Rows count only when the very process that owns the window tells of
+  itself, and one of its windows has the place and the size of this one. Tend checks that
+  before and after each reading, and before anything is done by a row, a menu or a point from
+  behind. When it is not so, the look has the picture alone and says why, and the Linux
+  driver is not asked at all, since it would take the rows of another program that goes by
+  the same name. Three things lose their rows by this:
+  - an app that tells nothing of itself, such as one that draws everything on its own or was
+    opened while accessibility was off. From behind nothing is done in it. After taking over,
+    a Tendy can still click and scroll by the picture.
+  - a window at the same place as another one of its app and of the same size, as one of two
+    maximized ones is. Only the one in front has its rows there: the window manager has it in
+    front, the app calls it active, and its title agrees. A menu of it is clicked, not chosen by
+    name. When both are on another workspace, neither has any.
+  - a window of an app built on GTK 4 while another one of it has the same size and is in
+    front, wherever they are. GTK 4 does not say where its windows are, so they are known by
+    their size, and by their title only along with it.
+- **Enlarged apps.** On a screen set to 125 or 200 percent an app can draw its window larger than
+  it says. GTK, Qt and Chromium then tell places in pixels of their own, and Chromium those in a
+  page in the screen's. So Tend measures how much larger the window is on the screen than its app
+  says, and counts that in before it goes by the place of a row. When no scale fits, as for a
+  moment while the window is resized, its rows have no place, and nothing is done by one. From
+  behind Tend aims at no point in an enlarged window.
+- **Menus with two scaled windows.** While an app with an enlarged window has a second one open,
+  no menu of it is chosen by name. The driver cannot tell which of the two a menu is in, and
+  could choose in the other. The answer says so. After taking over, a Tendy clicks the menu by
+  its row, looks again and clicks the entry.
+- **A click at a point from behind** goes to the row the look showed there, since by a point the
+  driver would look in all windows of the app. Where the look showed no row, as on a canvas or
+  any other empty spot, the click is refused, and a Tendy has to take over for it.
+- **A scroll at a point from behind** is refused in an app built on GTK, Qt or Chromium, since
+  such an app ignores a wheel that no pointer turned. From behind a scroll there goes by a row.
+- **Stop.** Your press on the bar, by mouse, pen or finger, and your key are heard from the X server itself, so they end
+  a takeover even while an app keeps the mouse and the keyboard, as an open menu does.
+- **Who pressed.** The X server names the device behind each press and key. What a
+  program posts in the usual way comes from a device the server marks for that, so
+  Tend tells it from your hand: only yours presses the bar while a Tendy has the
+  pointer, and a button that your mouse holds stays down when the driver ends.
+  Tend cannot tell a program that makes up a whole mouse or keyboard of its own.
+  Linux lets only an administrator do that, or a program that was given
+  `/dev/uinput`, as some remote control and key mapping tools are.
+- **The picture.** Tend's own helper takes it, from the window alone and never from the
+  screen. The Linux driver copies the screen when an app has a menu or a dialog open
+  over its window, with whatever other app lies on top. So Tend never asks it for a
+  picture, and drops one that comes in any of its answers. A menu or a dialog of the
+  app is a window of its own, which the look names instead of showing. On a desktop
+  without a compositor, the part that another window covers is grey, and the look
+  says so.
+- **A window that nobody can see.** When nothing of a window is on the screen, because
+  others cover it on a desktop without a compositor, or it is minimized, rolled up or on
+  another workspace, a look has no picture and says why. While taking over, the first
+  click, scroll or drag then only brings the window to the front, and the Tendy looks
+  again before it presses anything. An app that shows web pages stops telling what changes
+  in such a window. Its rows are only to read then: no click, value or menu goes by them.
+- **A click in front** uses your pointer from the first press. GTK, Qt and Chromium need it
+  for fields. If the look showed a row at the point the Tendy chose, the helper checks that
+  the same row is still visible at that exact point. It refuses if the row moved or another
+  control covers the point. A picture without rows gives it no such comparison.
+- **The pointer in front.** The helper uses it as well, not the driver. It holds the
+  X server while it checks whose the window is, that it is in front and that nothing
+  lies over the point, and presses in that same moment, so no other window can come
+  between. An open menu or list of the same app may lie there when the click is for the one
+  row in it. A click or a scroll that names a row goes to that row or nowhere: its middle has to be
+  where the look showed it, and nothing else in the window may lie over it, such as a header that
+  stays while the page scrolls. The middle of a link over two lines can lie beside it, and then the
+  click goes to one of its lines. In Chrome and apps built on it, the browser says at once what lies at
+  a place, by a guess or from before, while its page still works. So the helper also asks about a place
+  far outside the page. The page finds only itself there, and once the browser has turned to saying that
+  of every place, whatever it says next is what the page has found. Answers to questions from before
+  could pass for that one, so while any may still come, the page is left to rest first. When it takes
+  more than half a second, nothing is pressed, and the Tendy hears that the place could not be read.
+  The page finds nothing at the words of a tab, an option, a menu item or a switch, so such a row is
+  clicked at its rim, above its words. One that is all words is clicked only when nothing beside it
+  reaches over it and the page finds nothing on it, asked in two ways: whatever covers it, also a
+  sheet that is hidden from screen readers, would show in one of them.
+  All the notches of a scroll go in one such moment. A drag takes half a
+  second: its press is checked and made in one moment, what follows goes to the window
+  that got the press, and the place where it ends is checked once more before the button
+  is let go. When another window lies there by then, it is let go where it began.
+- **A value** is set by the helper as well, by what the app offers for that one thing, and so a
+  field of a page needs no keyboard for it, as it does on the Mac. The
+  driver would go by the number the row had in the look, and so into another field, even
+  one for a password, once the row is gone. When the row is gone, nothing is set and the
+  answer says to look again. The helper does a scroll by a row from behind in the same way,
+  since that can move a slider as well. An app that offers no scroll there needs a takeover
+  for it. Several lines go only into a text area. A closed drop-down list takes a name it
+  has, and a refusal says which it has. One in an app built on Qt or GTK 4 changes only
+  while it is open, so from behind it is refused: a Tendy takes over, clicks the list open
+  and clicks the choice.
+- A shortcut that the desktop or another program takes is refused. So are keys while
+  another program holds the whole keyboard, and a letter the person's keyboard has no key
+  for.
+- An app built on Chromium shows no rows if accessibility was off when it
+  started. Close it and open it again.
+- While an app has a dialog to open or save a file up, nothing is seen or done in
+  any of its windows, as on the Mac. Tend knows GTK 3's by the name it puts on the
+  window, Qt's by the names or the kinds of its parts, and the one of the
+  desktop's portal by the program that draws it. The portal's closes the app it
+  belongs to and any window it lies over. When an app has another dialog open and
+  does not say what that is, nothing is done. A file picker that an app draws in
+  its own page or window has no such mark, so Tend does not know it.
+- **A cursor that moves by itself.** An app needs a moment to say that its cursor is
+  in another field, so when it moves the cursor by a timer just as a Tendy types, one
+  letter can land in that field, even a password field, and the text stops there.
+
+### What Flatpak and Snap need
+
+A second round, with an answer to each of these before either can be allowed:
+
+- **Whose the app is.** Its files belong to an administrator only when it was
+  installed for the whole computer. One installed for the person alone can be
+  changed by any program of theirs, and has to stay refused.
+- **What names it.** The app's id and the remote it came from, read from
+  Flatpak's or Snap's own records and never from the process, since a sandbox can
+  show any path. The card has to name the remote, as anybody can run one.
+- **What runs.** The process has to be traced to that app from outside its
+  sandbox, by its control group or its mount, and an override that adds code to
+  it has to be found.
+- **Its dialogs.** Portals draw them in another program, which is the person's to
+  answer.
+
 ## The tools
 
 `computer.windows` lists the open windows, and an app you have not allowed by
@@ -327,13 +569,19 @@ something else over its middle, such as a header that stays while the rows scrol
 another window of the app.
 
 Chrome and apps built on it can give an old answer about what lies at a point.
-Tend checks another point on the page, then waits for Chrome to report
-what is at the chosen point. This takes about two seconds on a responsive
-page. A busy page has up to five seconds overall, including up to 1.5 seconds
-for the final answer once Chrome has responded to the comparison.
-Before a new check, Tend also allows up to 3.6 seconds for earlier replies
-from that app to clear. If two checks in quick succession get no answer,
-wait ten seconds before trying again. Repeated attempts can prolong the wait.
+Tend compares the target with one edge of the page and checks both again.
+A late reply from a sidebar can make a covered button look clear. If that
+edge is busy, Tend can try a different edge on the next attempt. After
+the comparison arrives, Chrome has up to 1.5 seconds to name the target.
+Tend then checks the same edge again. At the target, Chrome must report
+the comparison and then the same target again. A repeated answer alone
+cannot confirm a click. The check takes about four seconds on a responsive
+page. All these checks share the same five-second limit.
+Tend lets earlier replies from that app clear before a new check. This
+usually takes up to 3.6 seconds. After an unconfirmed comparison, two
+unanswered checks or a check within a nested page, the pause is ten
+seconds. A new request waits only for the time still left. Stop cancels
+the wait. Tend checks the window and target afresh before acting.
 
 Tend checks the target against the latest look even when the window is
 visible, since a banner can cover a button. If the answer is missing or the
@@ -377,7 +625,7 @@ have its cursor in the password field. When the app the Tendy works in was left 
 and its page has the cursor in no field, a click into the next field ends it, and the Tendy
 hears that.
 
-Before Tend sets the value of a field in a web page, it gives that field the keyboard of
+Before Tend sets the value of a field in a web page on a Mac, it gives that field the keyboard of
 its page, and then holds the field against the look once more. In Chrome, and in apps
 built on it, the app stays where it is. Safari and other apps that show pages have to
 come to the front for it, so there the Tendy has to take over first, and setting a value
@@ -689,6 +937,13 @@ A daemon with no helper beside it refuses in words.
 types` only has Swift type-check it, which takes seconds. CI runs that on GitHub's
   Mac for every change, also when a person's Mac ran the checks, since a newer Swift
   there lets through what GitHub's gives up on.
+- [`run.sh`](../native/computer-linux/desktop/run.sh) tries one Linux desktop in
+  Docker, such as `run.sh promises debian openbox`, with the real toolkit, driver
+  and helper.
+  [`combinations.ts`](../native/computer-linux/desktop/combinations.ts) lists
+  them all. GitHub holds each change to a short list of the promises on every one of
+  them, and to the whole list before anything reaches `main` or when somebody starts
+  it by hand.
 - `bun run test driver` holds the stand-in to the driver Tend ships. It runs in
   CI, on GitHub's Macs only, and is refused anywhere else, so no test starts
   the driver on a person's Mac.

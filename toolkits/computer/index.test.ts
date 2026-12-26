@@ -2207,7 +2207,9 @@ describe("the person's Mac", () => {
       ["computer.look", { window: 7 }],
       ["computer.click", click],
     ] as const)
-      expect(why(await tend.call(call, input))).toContain("macOS itself draws");
+      expect(why(await tend.call(call, input))).toContain(
+        "the system itself draws",
+      );
     expect(mac.asked).toHaveLength(before);
     expect(await tend.call("computer.windows", {})).toEqual(
       done("windows", []),
@@ -2917,6 +2919,41 @@ describe("the person's Mac", () => {
     }
     expect(mac.asked).toHaveLength(before);
   });
+
+  test.each([
+    ["Mail, Music", "done"],
+    ["Music, Mail", "done"],
+    ["Mail, Notes", "refused"],
+  ] as const)(
+    "a new click waits for confirmation and respects the new exclusion list %s",
+    async (after, expected) => {
+      const { g, tend, mac } = ready();
+      await look(tend);
+      g.choose("overlay.excluded", "Mail, Music");
+      let release = () => {};
+      mac.helpedBy((asked) => {
+        if (asked.action === "window" && asked.asks === true)
+          release = mac.holdAnswers();
+        return undefined;
+      });
+      const sent = () => mac.asked.filter((one) => one.tool === "click");
+      const pending = tend.call("computer.click", {
+        window: 7,
+        x: 240,
+        y: 120,
+      });
+      await until(() =>
+        mac.questions.some((item) => isRecord(item) && item.asks === true),
+      );
+      g.clock.advance(8_800);
+      g.choose("overlay.excluded", after);
+      g.clock.advance(6_200);
+      expect(sent()).toHaveLength(0);
+      release();
+      expect((await pending).kind).toBe(expected);
+      expect(sent()).toHaveLength(expected === "done" ? 1 : 0);
+    },
+  );
 
   test("an answer that comes too late is not taken for the next question's", async () => {
     const { g, tend, mac } = ready();

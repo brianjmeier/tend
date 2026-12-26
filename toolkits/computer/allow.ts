@@ -26,6 +26,7 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
+import { systemOf, type System } from "./system";
 import {
   AFTER_NOT_NOW,
   plain,
@@ -55,6 +56,8 @@ export type AppHere = {
   readonly tend: boolean;
   readonly left: boolean;
   readonly service: boolean;
+  /** Why it can never be allowed, where the helper says so. */
+  readonly why?: string;
 };
 
 export const appIn = (value: unknown): AppHere | null =>
@@ -70,12 +73,6 @@ export const appIn = (value: unknown): AppHere | null =>
 
 export const listUnread = (list: "allows" | "leaves out"): string =>
   `Tend could not read which apps the person ${list}, so nothing was seen or done. Ask them to look at that list in Settings.`;
-
-const unsignedWords = (name: string): string =>
-  `${name} has no developer's signature that this computer can check, so it cannot be told from a copy, and the person cannot allow it. Nothing was seen or done. Tell them so, and do not look for another way.`;
-
-const replacedWords = (name: string): string =>
-  `${name} changed on disk while it was running, as an app does that updates itself, so Tend cannot tell whose the running program is. Nothing was seen or done. Ask the person to quit it and start it again, and try again when they have. If it says the same after it was started again, install the app again. Do not look for another way.`;
 
 const waitingWords = (name: string): string =>
   `The person has not allowed ${name} yet, so nothing of it was seen or done. A card asks them now, and you get a message when they answer. ${WHILE_IT_WAITS} Do what else you can without it, tell them what waits, and do not try ${name} again before they answer.`;
@@ -184,6 +181,7 @@ const cardOf = ({
   key,
   asker,
   answerBy,
+  system,
 }: {
   readonly app: AppHere;
   readonly garden: RosterEntry;
@@ -191,16 +189,17 @@ const cardOf = ({
   readonly key: string;
   readonly asker: TendyId;
   readonly answerBy: string;
+  readonly system: System;
 }) => {
   const name = quoted(plain(app.name, 40));
-  const developer = plain(app.developer, 60);
+  const { context, from } = system.origin(app, plain(app.developer, 60));
   const isHome = garden.parent === null;
   const named = isHome ? "Home" : plain(garden.name, 40);
   const shown = isHome ? named : quoted(named);
   const where = garden.machine === here ? "" : ` on ${garden.machine}`;
   const one: AllowedApp = {
     app: plain(app.name, 40),
-    developer: app.store ? `App Store, ${developer}` : developer,
+    developer: from,
     in: `${named}${where}`,
     garden: garden.id,
     ...gardenStanding(garden),
@@ -212,16 +211,14 @@ const cardOf = ({
   return {
     key,
     holdsUp: null,
-    context: app.store
-      ? `${name} is from the App Store. Its developer there is ${developer}.`
-      : `${name} is made by ${developer}.`,
+    context: `${name} ${context}`,
     questions: [
       {
         question: `Let ${whose} see and use ${name}?`,
         options: [
           {
             label: "Allow",
-            consequence: `They see its windows${isHome ? ", also while watching is on," : ""} and act in it as you, with everything it is signed in to. It covers ${isHome ? "Home's own Tendy alone" : `${shown} and the gardens inside it`}, until you remove it in Settings.`,
+            consequence: `They see its windows${isHome && system.homeWatches ? ", also while watching is on," : ""} and act in it as you, with everything it is signed in to. It covers ${isHome ? "Home's own Tendy alone" : `${shown} and the gardens inside it`}, until you remove it in Settings.`,
             lean: false,
             whole: null,
             call: { tool: "computer.allow", input },
@@ -253,13 +250,10 @@ export const askFor = async (
   who: { readonly tendy: TendyId },
   app: AppHere,
   mayRaise: boolean,
+  system: System,
 ): Promise<Answer> => {
   const name = quoted(plain(app.name, 40));
-  if (app.team === "")
-    return refused(
-      "denied",
-      app.replaced ? replacedWords(name) : unsignedWords(name),
-    );
+  if (app.team === "") return refused("denied", system.unknown(app, name));
   if (tend.setting(ALLOWED_APPS, allowedApps).kind === "refused")
     return refused("unreachable", listUnread("allows"));
   const said = await saidOf(tend, who.tendy, app);
@@ -299,6 +293,7 @@ export const askFor = async (
     key,
     asker: who.tendy,
     answerBy: stampOf(tend.world.clock.now() + ANSWER_WITHIN_MS),
+    system,
   });
   const isItsOwn = tend.caller.kind === "tendy";
   const hearsItself =
@@ -331,7 +326,14 @@ export const askApp = defineTool({
     const read = appIn(app);
     if (tend.sender !== tend.machine || read === null)
       return refused("denied", "Only this machine asks for its own apps.");
-    return askFor(tend, { tendy: tendy as TendyId }, read, true);
+    // Home's overlay runs only on the Mac, and only the Mac's helper finds an app for it. So this is a Mac, though no bar is open to say so.
+    return askFor(
+      tend,
+      { tendy: tendy as TendyId },
+      read,
+      true,
+      systemOf(tend.world, null),
+    );
   },
 });
 

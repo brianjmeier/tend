@@ -1,4 +1,5 @@
 import { isRecord, thrownWords, type Json, type World } from "tend";
+import type { System } from "./system";
 import { tryAgain, whyRefused } from "./words";
 
 // The driver runs one call at a time and hears nothing meanwhile, so whoever comes next waits this long at most.
@@ -116,35 +117,18 @@ const toldOf = (message: { readonly [key: string]: unknown }): Told => {
 export const LOST =
   "The Mac driver stopped before it answered, so the action may or may not have happened. Look again before you retry.";
 
-// The driver starts with the environment it is given and nothing else.
-const environmentOf = (
-  world: World,
-): readonly (readonly [string, string])[] => [
-  ...["HOME", "TMPDIR"].flatMap((name) => {
-    const value = world.env.var(name);
-    return typeof value === "string" ? [[name, value] as const] : [];
-  }),
-  ["PATH", "/usr/bin:/bin"],
-  ["CUA_DRIVER_EMBEDDED", "1"],
-  ["CUA_DRIVER_RS_TELEMETRY_ENABLED", "false"],
-  ["CUA_TELEMETRY_ENABLED", "false"],
-  ["CUA_DRIVER_RS_UPDATE_CHECK", "false"],
-  ["CUA_DRIVER_DISABLE_SCREENCAPTURE", "1"],
-  // Refuses a click in front that another window would catch.
-  ["CUA_DRIVER_FAST_PATH", "guard"],
-];
-
 export const openDriver = async (
   world: World,
   program: string,
+  { args, env }: System["driver"],
   /** Lets go of the mouse button, when the driver ended while it may have held it. */
   letGo: () => void,
 ): Promise<Driver | string> => {
   const started = await world.processes.pipe({
     program,
-    args: ["mcp", "--direct", "--embedded"],
+    args,
     cwd: "/",
-    env: environmentOf(world),
+    env,
     stdin: new Uint8Array(),
   });
   if (started.kind !== "started")

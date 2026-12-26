@@ -417,3 +417,42 @@ test("every file a script or workflow names is there, since bun test says nothin
         missing.push(`${file} names ${path}`);
   expect(missing).toEqual([]);
 });
+
+describe("the Linux desktops", () => {
+  test("one switch picks the short list for a change and the whole one before main", async () => {
+    const text = await Bun.file(
+      `${ROOT}/.github/workflows/computer-linux.yml`,
+    ).text();
+    const { on, env, jobs } = Bun.YAML.parse(text) as Workflow & {
+      readonly env: Readonly<Record<string, string>>;
+    };
+    // A batch runs once when it targets main, as in the other workflows.
+    expect(on).toEqual({
+      pull_request: {
+        "branches-ignore": ["**/pre-main*"],
+        paths: [
+          "toolkits/computer/**",
+          "native/computer-linux/**",
+          "native/computer/acting/**",
+          "tooling/computer-linux*",
+          ".github/workflows/computer-linux.yml",
+        ],
+      },
+      workflow_dispatch: { inputs: { times: expect.anything() } },
+    });
+    expect(env.LIST).toBe(
+      "${{ (github.event_name == 'workflow_dispatch' || github.base_ref == 'main') && 'whole' || 'short' }}",
+    );
+    expect(text.match(/base_ref|'whole'|'short'/g)).toHaveLength(3);
+    // The jobs are the same for both, and hand the list on.
+    const all = Object.values(jobs);
+    expect(all.some(({ env: own }) => own?.LIST !== undefined)).toBe(false);
+    const handed = all
+      .flatMap(({ steps: each }) => each)
+      .filter(({ run }) => run?.includes("$LIST"));
+    expect(handed.map(({ run }) => /(\w+)\.ts/.exec(run!)?.[1])).toEqual([
+      "tries",
+      "combinations",
+    ]);
+  });
+});
