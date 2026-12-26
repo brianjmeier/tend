@@ -402,37 +402,38 @@ const mossWithAWordsPage = (): Data => {
   };
 };
 
-const bodiesWithAWordsPage = (): readonly FixtureBody[] =>
+const bodiesWithAWordsPage = (html: string): readonly FixtureBody[] =>
   fixtureBodies().map((one) =>
-    one.tendy === MOSS
-      ? { ...one, body: { kind: "html", html: POND_MAP } }
-      : one,
+    one.tendy === MOSS ? { ...one, body: { kind: "html", html } } : one,
   );
 
 const TALL_REPLIES = 14;
 
-const tallThread = (page: Thread["about"]): Thread => ({
+const tallThread = (page: Thread["about"], replies: number): Thread => ({
   ...spotThread("tall", page),
   at: "2026-11-11T11:21:00.000Z",
-  replies: Array.from({ length: TALL_REPLIES }, (_, n) => ({
+  replies: Array.from({ length: replies }, (_, n) => ({
     from: { kind: "person" as const },
     body: `Reply ${n}: the reeds by this stone grow thicker every spring, and the stone has slipped again since the frost.`,
     at: "2026-11-11T11:22:00.000Z",
   })),
 });
 
-const mossWithATallThread = (): Data => {
+const mossWithATallThread = (y: number, replies: number): Data => {
   const given = mossWithAWordsPage();
   const notes = fixtureBodies().find((one) => one.tendy === MOSS)!;
   return {
     ...given,
     threads: [
       ...given.threads,
-      tallThread({
-        kind: "page",
-        page: notes.page,
-        on: { kind: "spot", x: 50, y: 8, words: "", heading: "" },
-      }),
+      tallThread(
+        {
+          kind: "page",
+          page: notes.page,
+          on: { kind: "spot", x: 50, y, words: "", heading: "" },
+        },
+        replies,
+      ),
     ],
   };
 };
@@ -441,7 +442,7 @@ const SPOTS: Scene = {
   name: "Moss's garden, a words page with two comments close together",
   into: { kind: "garden", tendy: MOSS },
   data: mossWithAWordsPage(),
-  bodies: bodiesWithAWordsPage(),
+  bodies: bodiesWithAWordsPage(POND_MAP),
   seen: [MOSS],
   handled: false,
 };
@@ -449,8 +450,8 @@ const SPOTS: Scene = {
 const TALL: Scene = {
   name: "Moss's garden, a words page with a tall thread",
   into: { kind: "garden", tendy: MOSS },
-  data: mossWithATallThread(),
-  bodies: bodiesWithAWordsPage(),
+  data: mossWithATallThread(8, TALL_REPLIES),
+  bodies: bodiesWithAWordsPage(POND_MAP),
   seen: [MOSS],
   handled: false,
 };
@@ -1711,6 +1712,19 @@ const nearestTo = (
       Math.hypot(middleOf(other).x - x, middleOf(other).y - y),
   )[0];
 
+const tapAtFoot = async (
+  holder: HTMLElement,
+  page: HTMLElement,
+  pin: HTMLElement,
+): Promise<void> => {
+  page.scrollTop += boxOf(pin).bottom - boxOf(page).bottom + PRESS_PX;
+  await settledOn(holder);
+  const { x, y } = middleOf(pin);
+  const target = document.elementFromPoint(x, y);
+  if (target) pointerClick(target, x, y);
+  await settledOn(holder);
+};
+
 const pressesFound = async (
   holder: HTMLElement,
   page: HTMLElement,
@@ -1751,12 +1765,7 @@ const pressesFound = async (
   if (first && second) {
     const before = page.scrollTop;
     for (const pin of [first, second]) {
-      page.scrollTop += boxOf(pin).bottom - boxOf(page).bottom + PRESS_PX;
-      await settledOn(holder);
-      const { x, y } = middleOf(pin);
-      const target = document.elementFromPoint(x, y);
-      if (target) pointerClick(target, x, y);
-      await settledOn(holder);
+      await tapAtFoot(holder, page, pin);
       const box = card.querySelector("[data-spot-box]");
       if (
         pin.getAttribute("aria-expanded") !== "true" ||
@@ -3117,6 +3126,80 @@ const tallFound = async (
   };
 };
 
+const switchedOn = async (
+  named: Named,
+  face: Face,
+): Promise<readonly Finding[]> => {
+  const found: Finding[] = [];
+  for (const [y, replies] of [
+    [60, 4],
+    [60, 6],
+    [30, 6],
+  ] as const) {
+    const scene = {
+      ...TALL,
+      data: mossWithATallThread(y, replies),
+      bodies: bodiesWithAWordsPage(
+        "<p>Stone sits by the reeds on the east bank of the pond.</p>".repeat(
+          30,
+        ),
+      ),
+    };
+    const { drawn, board, ready } = await openedOn(
+      scene,
+      named,
+      face,
+      new Map(),
+    );
+    const where = `${named.name}, ${face}, ${replies} replies at ${y}%`;
+    const page = board.querySelector<HTMLElement>("[data-board-page]");
+    const first = board.querySelector<HTMLElement>('[data-comment-pin="one"]');
+    const second = board.querySelector<HTMLElement>(
+      '[data-comment-pin="tall"]',
+    );
+    if (!ready || !page || !first || !second) {
+      found.push({
+        rule: "pins",
+        said: `${where}: the board did not draw both pins`,
+      });
+    } else {
+      const thread = () =>
+        board.querySelector<HTMLElement>(
+          '[data-spot-box]:has([data-thread="tall"])',
+        );
+      await tapAtFoot(board, page, second);
+      const direct = thread()?.getBoundingClientRect();
+      second.click();
+      await settledOn(board);
+      await tapAtFoot(board, page, first);
+      if (!board.querySelector('[data-spot-box] [data-thread="one"]'))
+        found.push({
+          rule: "pins",
+          said: `${where}: the first pin did not open its comment`,
+        });
+      await tapAtFoot(board, page, second);
+      const box = thread();
+      const room = boxOf(page);
+      if (
+        !direct ||
+        !box ||
+        Math.abs(boxOf(box).top - direct.top) > LEEWAY_PX ||
+        Math.abs(boxOf(box).bottom - direct.bottom) > LEEWAY_PX ||
+        (box.clientHeight <= page.clientHeight
+          ? !within(boxOf(box), room)
+          : Math.abs(boxOf(box).top - room.top) > LEEWAY_PX ||
+            box.scrollTop !== 0)
+      )
+        found.push({
+          rule: "pins",
+          said: `${where}: thread ${direct ? said(direct) : "undrawn"} directly, ${box ? said(boxOf(box)) : "undrawn"} after switching pins, board ${said(room)}`,
+        });
+    }
+    drawn.remove();
+  }
+  return found;
+};
+
 const spotsOn = async (named: Named, face: Face): Promise<Handled> => {
   const where = `${SPOTS.name}, ${named.name}, ${face}`;
   const { drawn, ready, board } = await openedOn(SPOTS, named, face, new Map());
@@ -3133,10 +3216,11 @@ const spotsOn = async (named: Named, face: Face): Promise<Handled> => {
       };
   drawn.remove();
   const scrolled = named.touch ? await scrolledOn(named, face) : [];
+  const switched = named.touch ? await switchedOn(named, face) : [];
   const tall = await tallOn(named, face);
   return {
     ...spotted,
-    found: [...spotted.found, ...scrolled, ...tall.found],
+    found: [...spotted.found, ...scrolled, ...switched, ...tall.found],
     spots: spotted.spots + tall.spots,
   };
 };

@@ -132,15 +132,19 @@ function SpotBox({
           about,
         );
   const roomy = size.height > 0;
-  const inlinePin = seat === null ? opener : null;
   useLayoutEffect(() => {
     if (style === null) seat?.makeRoom(scroll.box(drawing, drawing));
   }, []);
   useLayoutEffect(() => {
     if (!roomy) return;
     if (seat !== null) seat.makeRoom(size);
-    else if (own !== null) scroll.reveal(own, "nearest");
-  }, [roomy, inlinePin]);
+    else if (own !== null) {
+      const page = own.closest<HTMLElement>("[data-board-page]");
+      const taller =
+        page !== null && scroll.size(own).height > scroll.size(page).height;
+      scroll.reveal(own, taller ? "jump" : "nearest");
+    }
+  }, [roomy]);
   useEffect(() => {
     if (own === null) return;
     const tabbed = (event: KeyboardEvent): void => {
@@ -368,6 +372,7 @@ function SpotMarks({
       )}
       {open === undefined ? null : (
         <SpotBox
+          key={seat === null ? marks.open : null}
           at={open}
           pin={drawn}
           opener={spotKeyOf(open.on)}
