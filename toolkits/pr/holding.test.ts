@@ -133,7 +133,8 @@ const run = (row: Row) => {
     (write === "autoMergeOff" && row.autoMerge.includes("refuses")) ||
     (write === "dequeue" && row.queue.includes("refuses"));
   const apply = (write: Write): void => {
-    if (write === "draft") made.mark = { after: log.at(-1)?.id ?? null };
+    if (write === "draft")
+      made.mark = { after: log.at(-1)?.id ?? null, by: "tend" };
     if (write === "draft" || write === "ready")
       log.push({ id: `E${log.length + 1}`, ready: write === "ready" });
     if (write === "draft") {

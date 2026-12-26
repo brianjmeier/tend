@@ -18,6 +18,11 @@ marked it ready a minute later and told nobody.
   ends its claim on that draft.
 - GitHub logs each draft and each ready, so Tend knows its own draft by where
   it stands in that log. Where the log cannot tell, the draft is not Tend's.
+- Tend, a Tendy and the person may share one GitHub login, so Tend keeps who
+  called each draft made through it. The person's press makes any draft theirs.
+- Build and land asks the person about a draft made by hand at every approved
+  head, and marks it ready at none. A draft a Tendy made while it worked is
+  marked ready as before.
 
 **How to verify**:
 

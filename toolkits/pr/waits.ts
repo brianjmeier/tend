@@ -34,7 +34,7 @@ import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
 import { tenderOf } from "./tender";
 import { agreementHolds, type Hold } from "./agreement";
-import { draftKey, draftMark, tendsDraft } from "./drafts";
+import { draftByNow, type DraftBy } from "./drafts";
 import { judgingNow } from "./yes";
 import type { WaitTone, Who } from "./wait-tones";
 
@@ -50,8 +50,7 @@ export type Looks = {
   readonly bot: BotLook | null;
   readonly asked: Asked;
   readonly own: readonly Hold[];
-  /** Whether a draft shown is the one Tend made. */
-  readonly tendsDraft: boolean;
+  readonly draftBy: DraftBy;
 };
 
 const wait = (
@@ -287,14 +286,14 @@ const draftWaits = (
   facts: PrFacts,
   rulings: Rulings,
   now: number,
-  tends: boolean,
+  by: DraftBy,
 ): readonly Wait[] => [
   wait(
     "draft",
     "plain",
     "draft",
     "It is a draft.",
-    tends ? TENDS_DRAFT : DRAFT_BY_HAND,
+    by === "tend" ? TENDS_DRAFT : DRAFT_BY_HAND,
   ),
   ...gates(facts, rulings, now).gates.flatMap((one) =>
     !one.passes && one.gate !== "ready" && CHECKING.has(one.gate)
@@ -365,7 +364,7 @@ export const waitsOf = (
     ...looks.own.map(ownWait),
   ];
   if (facts.draft)
-    return [...blocked, ...draftWaits(facts, rulings, now, looks.tendsDraft)];
+    return [...blocked, ...draftWaits(facts, rulings, now, looks.draftBy)];
   if (facts.queuePosition !== null)
     return [
       ...blocked,
@@ -403,19 +402,17 @@ const looksOf = async (
   record: PrRecord,
   rulings: Rulings,
 ): Promise<Looks> => {
-  const [bot, asked, judging, made] = await Promise.all([
+  const [bot, asked, judging, by] = await Promise.all([
     botLookOf(tend, ref, facts, record),
     askedFor(tend, ref),
     judgingNow(tend, ref, record, facts, rulings),
-    tend.store.get(draftKey(ref)),
+    draftByNow(tend, ref, record, facts),
   ]);
   return {
     bot,
     asked,
     own: "kind" in judging ? [] : agreementHolds(judging),
-    tendsDraft:
-      record.blocked?.drafted === true &&
-      tendsDraft(facts.drafts, draftMark(made)),
+    draftBy: by,
   };
 };
 
