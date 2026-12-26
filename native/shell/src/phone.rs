@@ -48,6 +48,8 @@ pub enum SurfaceRequest {
     Nearby,
     StopNearby,
     Clear,
+    Sending { what: String, percent: Option<u8> },
+    Sent { failed: Option<String> },
     Update { page: String },
 }
 

@@ -705,7 +705,7 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
       stashes: () => NOWHERE,
       from: "window",
       files: FILES,
-      shares: null,
+      phone: null,
     }),
     readingAt: NOWHERE,
     boxes: { hold: () => () => {} },

@@ -124,6 +124,9 @@ const RESTING: SurfaceRead = {
 type FakeSurface = Surface & {
   readonly pieces: Piece[];
   readonly asks: SurfaceAsk[];
+  /** What the phone was told is on its way, and that nothing is any more. */
+  readonly awake: SurfaceAsk[];
+  stop(): void;
   open(link: string): void;
   change(read: Partial<SurfaceRead>): void;
   reads(): number;
@@ -133,9 +136,17 @@ const fakeSurface = (first: Partial<SurfaceRead>): FakeSurface => {
   let held: SurfaceRead = { ...RESTING, ...first };
   let read = 0;
   const asks: SurfaceAsk[] = [];
+  const awake: SurfaceAsk[] = [];
+  const stops = new Set<() => void>();
   const pieces: Piece[] = [];
   return {
     pieces,
+    awake,
+    stop: () => stops.forEach((stop) => stop()),
+    onStop: (stop) => {
+      stops.add(stop);
+      return () => stops.delete(stop);
+    },
     piece: async (request) => {
       pieces.push(request);
       return request.length === 3 ? "AAEC" : btoa("a".repeat(request.length));
@@ -156,6 +167,10 @@ const fakeSurface = (first: Partial<SurfaceRead>): FakeSurface => {
       return now;
     },
     ask: async (ask) => {
+      if (ask.kind === "sending" || ask.kind === "sent") {
+        awake.push(ask);
+        return { kind: "done" };
+      }
       asks.push(ask);
       if (ask.kind === "ack")
         held = {
@@ -203,6 +218,8 @@ const KEEPS_NOTHING: Keeping = {
   files: pickingNothing,
 };
 
+const GARDEN_CLOCK = manualClock(FIXTURE_NOW);
+
 const gardenWith =
   (alerts: Alerts, { stashes, files }: Keeping = KEEPS_NOTHING) =>
   (client: Client, reach: GardenReach) => (
@@ -212,7 +229,7 @@ const gardenWith =
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
-      clock={manualClock(FIXTURE_NOW)}
+      clock={GARDEN_CLOCK}
       every={() => () => {}}
       opening={HOME_OPENING}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
@@ -353,7 +370,7 @@ describe("what the phone's shell says about its native surfaces", () => {
       },
       lines: () => ({ id: 0, channel: null }),
     };
-    return { surface: shellSurface(shell), asked };
+    return { surface: shellSurface(shell, new EventTarget()), asked };
   };
 
   test("a read is taken whole only when every field is what the app promised; anything else is no surface at all", async () => {
@@ -1213,6 +1230,43 @@ describe("a share from another app in Home’s conversation", () => {
       incoming().getByRole("button", { name: "Remove Garden.png" }) !== null,
       surface.asks,
     ]).toEqual([true, []]);
+  });
+
+  test("while a share's file is on its way the phone is told how far, and Stop on its notification removes the pieces and leaves the message to send again", async () => {
+    const machine = uploadsKeeper();
+    let down = true;
+    const { surface, daemon } = await mounted(
+      { share: { ...share, files: [photo] } },
+      uploads(machine, {
+        "shares.append": (input) =>
+          down
+            ? failed(503, "unreachable", "the line is down")
+            : machine.script["shares.append"]!(input),
+      }),
+    );
+    await waitFor(() => expect(message().value).toBe(share.text));
+    expect(surface.awake).toEqual([{ kind: "sent", failed: null }]);
+    sending();
+    await closed();
+    await body().findByText("Waiting for the connection");
+    expect(surface.awake.slice(1)).toEqual([
+      { kind: "sending", what: "Garden.png", percent: 0 },
+    ]);
+    await act(async () => surface.stop());
+    await body().findByText(/You stopped it on this phone/);
+    await waitFor(() =>
+      expect([machine.held(), surface.awake.at(-1)]).toEqual([
+        [],
+        { kind: "sent", failed: null },
+      ]),
+    );
+    expect([rpcBodies(daemon, "shares.media"), surface.asks]).toEqual([[], []]);
+    down = false;
+    fireEvent.click(body().getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(surface.asks).toEqual([{ kind: "ack", id: SHARE_ID }]),
+    );
+    expect(rpcBodies(daemon, "shares.media").length).toBe(1);
   });
 
   test("opening from another garden does not overwrite an existing Home draft, and Later restores it", async () => {

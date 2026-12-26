@@ -121,6 +121,7 @@ object Surface {
 
   fun clear(context: Context) {
     push?.stop(context.applicationContext)
+    Sendings.gone(context, null)
     synchronized(lock) {
       require(prefs(context).edit().clear().commit()) { "Tend could not clear the previous pairing." }
       Shares.cleared(context)
@@ -136,6 +137,7 @@ object Surface {
     val tendy = NotificationChannel(TENDY, context.getString(R.string.tend_tendy), NotificationManager.IMPORTANCE_DEFAULT)
     if (Build.VERSION.SDK_INT >= 29) tendy.setAllowBubbles(true)
     manager.createNotificationChannel(tendy)
+    Sendings.start(context)
     Shares.sweep(context)
     refresh(context)
   }
@@ -145,7 +147,7 @@ object Surface {
     drawBubble(context)
   }
 
-  private fun canNotify(context: Context): Boolean {
+  internal fun canNotify(context: Context): Boolean {
     val granted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
   }

@@ -9,6 +9,13 @@
     <string name="tend_widget">Open your Tendy</string>
     <string name="tend_share">Share with Tend</string>
     <string name="tend_share_failed">Could not save this share. Share fewer or smaller files or shorter text, or open Tend to send the shares already waiting.</string>
+    <string name="tend_sendings">Messages on their way</string>
+    <string name="tend_unsent">Messages that did not go</string>
+    <string name="tend_sending">Sending %1$s</string>
+    <string name="tend_send_stop">Stop</string>
+    <string name="tend_send_failed">A message did not go</string>
+    <string name="tend_send_unfinished">A message has not gone yet</string>
+    <string name="tend_send_open">Open Tend to finish sending.</string>
     <string name="tend_assistant">Tend</string>
     <string name="tend_talk">Talk to your Tendy</string>
     <string name="tend_talk_widget">Talk to your Tendy</string>

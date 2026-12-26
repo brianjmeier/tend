@@ -329,7 +329,7 @@ describe("building the Android phone app", () => {
       "it does not mark the camera as optional, so a tablet without one could not install it",
     ]);
     const besides =
-      "and the phone app asks for none besides android.permission.INTERNET, android.permission.POST_NOTIFICATIONS, android.permission.CAMERA, android.permission.RECORD_AUDIO, com.android.alarm.permission.SET_ALARM: remove it";
+      "and the phone app asks for none besides android.permission.INTERNET, android.permission.POST_NOTIFICATIONS, android.permission.CAMERA, android.permission.RECORD_AUDIO, com.android.alarm.permission.SET_ALARM, android.permission.RUN_USER_INITIATED_JOBS, android.permission.ACCESS_NETWORK_STATE, android.permission.FOREGROUND_SERVICE, android.permission.WAKE_LOCK: remove it";
     const asking = (permission: string) =>
       manifestRefusals(
         once.replace(
@@ -800,12 +800,10 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     const ids = [...layouts.join("\n").matchAll(/@\+id\/(\w+)/g)].map(
       (found) => found[1]!,
     );
-    const boolsIn = async (folder: string) =>
+    const boolsIn = async (folder: string, name: string) =>
       [
         ...(
-          await text(
-            join(surface, "src/main/res", folder, "tend_assistant.xml"),
-          )
+          await text(join(surface, "src/main/res", folder, `${name}.xml`))
         ).matchAll(/<bool name="(\w+)">(\w+)</g),
       ].map((found) => [found[1]!, found[2]!] as const);
     const known: Record<string, readonly string[]> = {
@@ -813,7 +811,10 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       drawable: await resources("drawable"),
       layout: await resources("layout"),
       xml: await resources("xml"),
-      bool: (await boolsIn("values")).map(([name]) => name),
+      bool: [
+        ...(await boolsIn("values", "tend_assistant")),
+        ...(await boolsIn("values", "tend_send_service")),
+      ].map(([name]) => name),
       id: ids,
     };
     const unknown = [
@@ -851,9 +852,29 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       false,
       true,
     ]);
-    expect([await boolsIn("values"), await boolsIn("values-v33")]).toEqual([
-      [["tend_assistant", "false"]],
-      [["tend_assistant", "true"]],
+    expect([
+      await boolsIn("values", "tend_assistant"),
+      await boolsIn("values-v33", "tend_assistant"),
+    ]).toEqual([[["tend_assistant", "false"]], [["tend_assistant", "true"]]]);
+    expect([
+      await boolsIn("values", "tend_send_service"),
+      await boolsIn("values-v34", "tend_send_service"),
+    ]).toEqual([
+      [["tend_send_service", "true"]],
+      [["tend_send_service", "false"]],
+    ]);
+  });
+
+  test("what keeps Tend awake while it sends is closed to other apps: a job only Android may bind, a service off where Android has the job, and a Stop only Tend's own notification presses", () => {
+    const manifest = patchAndroidManifest(GENERATED_MANIFEST, OFF);
+    const tagOf = (name: string) =>
+      new RegExp(`<(?:service|receiver)\\s+android:name="\\.${name}"[^>]*>`)
+        .exec(manifest)![0]
+        .replace(/\s+/g, " ");
+    expect(["SendJob", "SendService", "StopSending"].map(tagOf)).toEqual([
+      '<service android:name=".SendJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />',
+      '<service android:name=".SendService" android:enabled="@bool/tend_send_service" android:exported="false" android:foregroundServiceType="dataSync" />',
+      '<receiver android:name=".StopSending" android:exported="false" />',
     ]);
   });
 

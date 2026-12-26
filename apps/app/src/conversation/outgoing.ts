@@ -25,6 +25,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import {
   attaching,
+  failureWords,
   keptSlots,
   readyFiles,
   slotName,
@@ -149,6 +150,59 @@ export const readyIn = (sends: Sends): Send | null =>
 /** Whether a refused message surely did not arrive. A linked machine refuses in its own words, and one that failed instead may have taken it first. */
 export const surelyNotDone = ({ kind }: Refusal): boolean =>
   kind.kind !== "machine";
+
+export const STOPPED_HERE = "You stopped it on this phone.";
+
+/** What is on its way, as the phone's notification says it. */
+export type Going = {
+  readonly what: string;
+  /** How much of its files has arrived, of a hundred, or null for words alone. */
+  readonly percent: number | null;
+};
+
+const isGoing = (sends: Sends, { id, travel, slots }: Send): boolean => {
+  if (slots.some((slot) => slot.kind === "failed")) return false;
+  if (travel.kind === "retrying") return true;
+  if (travel.kind === "held")
+    return slots.length > 0 || aheadOf(sends, id) !== null;
+  // Words that are being handed over are gone before the phone could say so.
+  return travel.kind === "sending" && slots.length > 0;
+};
+
+export const goingIn = (lanes: readonly Sends[]): Going | null => {
+  const going = lanes.flatMap((sends) =>
+    sends.filter((send) => isGoing(sends, send)),
+  );
+  if (going.length === 0) return null;
+  const slots = going.flatMap((send) => send.slots);
+  const [first] = slots;
+  if (first === undefined) return { what: "a message", percent: null };
+  const sizes = slots.map((slot) =>
+    slot.kind === "attached"
+      ? { size: slot.file.sizeBytes, sent: slot.file.sizeBytes }
+      : {
+          size: slot.picked.sizeBytes,
+          sent: slot.kind === "attaching" ? slot.sent : 0,
+        },
+  );
+  const sum = (of: "size" | "sent"): number =>
+    sizes.reduce((total, one) => total + one[of], 0);
+  return {
+    what: slots.length === 1 ? slotName(first) : `${slots.length} files`,
+    percent: Math.floor((100 * sum("sent")) / Math.max(1, sum("size"))),
+  };
+};
+
+/** Why a message will not go by itself, or null while it may. */
+export const failureOf = ({ travel, slots }: Send): string | null => {
+  if (travel.kind === "failed") return travel.why;
+  const words = failureWords(slots);
+  return words === "" ? null : words;
+};
+
+/** Whether Stop reaches it: its files are still coming, and its machine has none of its words. */
+export const canStop = ({ handed, travel, slots }: Send): boolean =>
+  travel.kind === "held" && !handed && slots.length > 0;
 
 const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   const travel = send.travel;

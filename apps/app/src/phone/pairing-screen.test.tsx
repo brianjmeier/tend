@@ -136,6 +136,7 @@ const nearbySurface = (first: Nearby): FakeSurface => {
   const asked: SurfaceAsk["kind"][] = [];
   return {
     piece: async () => "",
+    onStop: () => () => {},
     read: async () => null,
     nearby: async () => {
       reads += 1;

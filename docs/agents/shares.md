@@ -14,8 +14,16 @@ app restart in its original form. Edits to that copy last for this session.
 On Send the message moves into Home's chat with the progress of each file, and
 the composer is empty again. It stays on the phone until Home's machine has
 it. A lost connection only holds it up: it goes on by itself, from the last
-piece that arrived. Tend sends while it is open. Closed or in the background,
-it goes on when it is opened again.
+piece that arrived.
+
+On Android it goes on while the person uses another app or locks the phone. A
+notification shows how far it is, with **Stop**. Stop removes the pieces from
+the machine and leaves the message in the chat, to retry or take back. When
+a message fails for good while Tend is off the screen, one notification says
+why. After ten minutes without progress, or when the person swipes Tend away,
+sending pauses and a notification says to open Tend to finish. On iPhone and
+iPad, Tend sends while it is open. Everywhere, what was left goes on when Tend
+is opened again.
 
 A later message to Home waits for the one before it and says so. **Send now**
 lets it go first. **Take back** stops a message on its way, removes its pieces

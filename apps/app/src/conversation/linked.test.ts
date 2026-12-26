@@ -52,7 +52,7 @@ test("with Home on a linked machine and the link cut, a share and a message with
     stashes: () => NOWHERE,
     from: "window",
     files: pickingNothing,
-    shares: {
+    phone: {
       picked: (_id, _index, facts) => ({
         ...facts,
         piece: async (offset, length) =>
@@ -62,6 +62,9 @@ test("with Home on a linked machine and the link cut, a share and a message with
       sending: () => {},
       sent: async () => null,
       back: () => {},
+      going: () => {},
+      done: () => {},
+      onStop: () => () => {},
     },
   });
   outbox.start();

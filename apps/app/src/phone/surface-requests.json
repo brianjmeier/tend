@@ -50,7 +50,25 @@
     "kind": "clear"
   },
   {
+    "kind": "sending",
+    "what": "Recording.mp4",
+    "percent": 49
+  },
+  {
+    "kind": "sent",
+    "failed": null
+  },
+  {
     "kind": "update",
     "page": "candidate-ab12cd34"
+  },
+  {
+    "kind": "sending",
+    "what": "a message",
+    "percent": null
+  },
+  {
+    "kind": "sent",
+    "failed": "The disk is full."
   }
 ]

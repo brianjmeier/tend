@@ -18,14 +18,8 @@ import {
   type Attaching,
   type Picked,
 } from "../composer/attachments";
-import { shareKey, type SharePort } from "../conversation/outbox";
-import {
-  PIECE_LIMIT,
-  SHARE_MOST,
-  type Asked,
-  type Share,
-  type Surface,
-} from "./surface";
+import { shareKey, type PhonePort } from "../conversation/outbox";
+import { PIECE_LIMIT, SHARE_MOST, type Share, type Surface } from "./surface";
 import { base64Of, bytesOf } from "../terminal/port";
 
 export type SharedFile = {
@@ -62,7 +56,7 @@ export type SharedDraft = Draft & {
 
 export type SharedHere = {
   readonly draft: SharedDraft | null;
-  readonly port: SharePort;
+  readonly port: PhonePort;
 };
 
 export const SharedContext = createContext<SharedHere | null>(null);
@@ -135,20 +129,21 @@ const refusalOf = ({ text, files }: Draft): string | null => {
 type Props = {
   readonly share: Share | null;
   readonly read: Surface["piece"];
-  readonly ack: (id: string) => Promise<Asked>;
+  readonly ask: Surface["ask"];
+  readonly onStop: Surface["onStop"];
   readonly later: (id: string) => void;
   readonly children: ReactNode;
 };
 
-export function Sharing({ share, read, ack, later, children }: Props) {
+export function Sharing({ share, read, ask, onStop, later, children }: Props) {
   const [edits, setEdits] = useState<ReadonlyMap<string, Edited>>(
     () => new Map(),
   );
   const [sending, setSending] = useState<ReadonlySet<string>>(() => new Set());
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reach = useRef({ read, ack });
-  reach.current = { read, ack };
+  const reach = useRef({ read, ask });
+  reach.current = { read, ask };
 
   const edited = useCallback((id: string, edit: Edited): void => {
     setEdits((was) => new Map(was).set(id, edit));
@@ -165,20 +160,23 @@ export function Sharing({ share, read, ack, later, children }: Props) {
     [],
   );
 
-  const port = useMemo<SharePort>(
+  const port = useMemo<PhonePort>(
     () => ({
       picked,
       sending: (id) => setSending((was) => new Set(was).add(id)),
       sent: async (id) => {
-        const acked = await reach.current.ack(id);
+        const acked = await reach.current.ask({ kind: "ack", id });
         return acked.kind === "refused" ? acked.why : null;
       },
       back: (id, text, files) => {
         edited(id, { text, files });
         setSending((was) => new Set([...was].filter((one) => one !== id)));
       },
+      going: (going) => void reach.current.ask({ kind: "sending", ...going }),
+      done: (failed) => void reach.current.ask({ kind: "sent", failed }),
+      onStop,
     }),
-    [picked, edited],
+    [picked, edited, onStop],
   );
 
   const active = useMemo(
@@ -193,7 +191,7 @@ export function Sharing({ share, read, ack, later, children }: Props) {
 
   const discard = async (id: string): Promise<void> => {
     setBusy(true);
-    const result = await ack(id);
+    const result = await ask({ kind: "ack", id });
     setBusy(false);
     if (result.kind === "refused") setFailure(result.why);
   };
