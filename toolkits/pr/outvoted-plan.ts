@@ -305,12 +305,12 @@ const ownWords = (
   rulings: Rulings,
 ): readonly string[] => {
   const judging = judgingOf(
+    tend,
     local.kept,
     local.pull,
     local.record,
     facts,
     rulings,
-    tend.world.clock.now(),
   );
   return "kind" in judging ? [judging.why] : heldBy(judging);
 };

@@ -19,7 +19,7 @@ import {
   type Names,
 } from "./blocks";
 import { botLogin, gates, type GateName } from "./gates";
-import { namesOf } from "./landing";
+import { namesOf } from "./acting";
 import { short } from "./send";
 import {
   afterMsOf,

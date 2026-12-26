@@ -134,7 +134,7 @@ describe("a verdict on a finding, kept on its pull request's record", () => {
     expect(
       read.kind === "kept"
         ? [
-            read.record.carried.map((one) => [one.kind, one.what]),
+            read.record.carried.map((one) => [one.doer, one.what]),
             read.record.verdicts,
             read.record.waits,
           ]

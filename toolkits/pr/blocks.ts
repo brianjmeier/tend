@@ -245,8 +245,10 @@ const REASON_WORDS: { readonly [K in ReasonKind]: string } = {
 export const reasonWords = (reason: Reason, names: Names): string =>
   `${names(reason.by)} ${REASON_WORDS[reason.kind]}`;
 
-export const holdersOf = (set: SetBlock, names: Names): string =>
-  together([...new Set(set.reasons.map((one) => names(one.by)))]);
+export const holdersOf = (
+  set: Pick<SetBlock, "reasons">,
+  names: Names,
+): string => together([...new Set(set.reasons.map((one) => names(one.by)))]);
 
 const PERSON = "person";
 
