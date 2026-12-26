@@ -4180,6 +4180,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const github: GitHubStandIn = {
       shown: shownPull("SUCCESS", [APPROVAL], []),
       asked: [],
+      listed: [],
       opened: [],
       tips: new Map(),
       merged: [],
@@ -4994,6 +4995,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const github: GitHubStandIn = {
       shown: shownPull("SUCCESS", [APPROVAL], []),
       asked: [],
+      listed: [],
       opened: [],
       tips: new Map(),
       merged: [],
@@ -5037,6 +5039,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const github: GitHubStandIn = {
       shown: shownPull("SUCCESS", [], []),
       asked: [],
+      listed: [],
       opened: [],
       tips: new Map(),
       merged: [],
