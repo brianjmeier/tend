@@ -1248,12 +1248,14 @@ describe("a share from another app in Home’s conversation", () => {
     expect(surface.awake).toEqual([{ kind: "sent", failed: null }]);
     sending();
     await closed();
+    const reads = surface.reads();
     await body().findByText("Waiting for the connection");
     expect(surface.awake.slice(1)).toEqual([
       { kind: "sending", what: "Garden.png", percent: 0 },
     ]);
     await act(async () => surface.stop());
     await body().findByText(/You stopped it on this phone/);
+    expect(surface.reads()).toBe(reads);
     expect(document.querySelector("[data-slots] [role=progressbar]")).toBe(
       null,
     );

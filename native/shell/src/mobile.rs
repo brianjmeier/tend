@@ -1,5 +1,6 @@
 use tauri::{
     Manager, RunEvent, WebviewUrl, WebviewWindowBuilder,
+    utils::config::BackgroundThrottlingPolicy,
     webview::{PermissionKind, PermissionResponse},
 };
 
@@ -19,7 +20,8 @@ fn camera_only<R: tauri::Runtime>(_: tauri::Webview<R>, kind: PermissionKind) ->
 fn run() {
     let built = phone(tauri::Builder::default())
         .setup(|app| {
-            WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App(PAGE.into())).on_navigation(own_page).on_permission_request(camera_only).initialization_script_for_all_frames(FRAMES_SCRIPT).build()?;
+            // iOS pauses a hidden page before the app itself, and the page is what sends.
+            WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App(PAGE.into())).background_throttling(BackgroundThrottlingPolicy::Disabled).on_navigation(own_page).on_permission_request(camera_only).initialization_script_for_all_frames(FRAMES_SCRIPT).build()?;
             Ok(())
         })
         .build(tauri::generate_context!());

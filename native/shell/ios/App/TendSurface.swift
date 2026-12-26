@@ -102,7 +102,12 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     case "clear":
       try clear()
       return [:]
-    case "sending", "sent":
+    case "sending":
+      let percent = request["percent"] is NSNull ? nil : try whole(request, "percent")
+      TendSendings.shared.going(try field(request, "what"), percent)
+      return [:]
+    case "sent":
+      TendSendings.shared.gone(request["failed"] as? String)
       return [:]
     default:
       throw TendRefusal(description: "\(kind) is not a kind the surface answers")
@@ -186,6 +191,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   private func clear() throws {
     TendNearby.shared.stop()
+    TendSendings.shared.gone(nil)
     try preferences.update { $0 = .empty }
     if let shares, let group {
       try shares.update { queue in
@@ -290,6 +296,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
   // MARK: Launch, links and taps
 
   func boot() {
+    TendSendings.shared.boot()
     NotificationCenter.default.addObserver(forName: UIApplication.didFinishLaunchingNotification, object: nil, queue: nil) { note in
       self.launched(note.userInfo)
     }

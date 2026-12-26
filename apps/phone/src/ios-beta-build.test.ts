@@ -86,6 +86,7 @@ targets:
 `;
 
 const GOOD_INFO = {
+  BGTaskSchedulerPermittedIdentifiers: ["dev.tend.window.sending"],
   CFBundleIdentifier: "dev.tend.window",
   CFBundleName: "Tend",
   CFBundleShortVersionString: VERSION_PIN,
