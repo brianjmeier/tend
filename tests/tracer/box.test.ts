@@ -33,6 +33,8 @@ import {
 
 const BUSY_PI = resolve(import.meta.dir, "busy-pi.ts");
 const DRAFT = "and then the honey, once the jam is in";
+const ONE_WAITS =
+  "The person sent you another message. It waits for this turn to end, and the person may still change that.";
 
 type Seen = {
   readonly kept: unknown;
@@ -45,6 +47,7 @@ type Seen = {
 
 const wordsOf = (row: TranscriptRow): readonly string[] => {
   if (row.kind === "person") return [row.words];
+  if (row.kind === "mail") return [`${row.from.kind}: ${row.words}`];
   return row.kind === "agent" ? [`agent: ${row.words}`] : [];
 };
 
@@ -119,6 +122,19 @@ const steeredNow = (running: Running, tendy: string): Promise<Answer> => {
     (answer) => answer.kind !== "queued",
   );
 };
+
+const rowsOf = async (
+  running: Running,
+  tendy: string,
+): Promise<readonly TranscriptRow[]> =>
+  (
+    (await running.rpc("tendies.transcript", {
+      tendy,
+      at: null,
+    })) as TranscriptPage
+  ).rows
+    .map((one) => one.row)
+    .filter((row) => row.kind !== "turn");
 
 const compacting =
   (running: Running, tendy: string) => async (): Promise<boolean> => {
@@ -212,17 +228,19 @@ const ran = async (): Promise<Seen> => {
       (seen) => !seen,
     );
     const now = await steeredNow(running, tendy);
+    await running.waits.until(
+      `${tendy}'s answer to the words steered in`,
+      () => rowsOf(running, tendy),
+      (seen) =>
+        seen.some(
+          (row) =>
+            row.kind === "agent" && row.words === "heard: and the jam now",
+        ),
+    );
+    await writeFile(`${gate}/finish`, "");
     const rows = await running.waits.until(
       `${tendy}'s turn said after`,
-      async () =>
-        (
-          (await running.rpc("tendies.transcript", {
-            tendy,
-            at: null,
-          })) as TranscriptPage
-        ).rows
-          .map((one) => one.row)
-          .filter((row) => row.kind !== "turn"),
+      () => rowsOf(running, tendy),
       (seen) =>
         seen.some(
           (row) => row.kind === "person" && row.words === "then the honey",
@@ -254,12 +272,14 @@ describe("the box remembers, through one real daemon stopped and started again",
     ]);
   });
 
-  test("on a program that can be steered, words said now steer into the live run and words said after wait for the turn to end, then start the next one", () => {
+  test("on a program that can be steered, the live run is told that words said after wait, words said now steer into it, and words said after start the next turn once it ends", () => {
     const { later, now, rows } = seen!;
     expect([later.kind, now.kind]).toEqual(["queued", "done"]);
     const said = rows.flatMap(wordsOf);
     expect(said).toEqual([
       "begin",
+      `tend: ${ONE_WAITS}`,
+      `agent: heard: ${ONE_WAITS}`,
       "and the jam now",
       "agent: heard: and the jam now",
       "then the honey",
