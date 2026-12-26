@@ -110,6 +110,10 @@ export const machineFault = struct<MachineFault>({
   waited: whole,
 });
 
+/** What a linked machine refuses a call with while its daemon starts, before any of it has run. */
+export const startingWords = (procedure: string): string =>
+  `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`;
+
 export const machineFaultWords = ({
   id,
   reason,

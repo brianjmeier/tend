@@ -175,7 +175,8 @@ export const attached = (
   const { files, clock } = world;
   const coming = new Map<FileId, Coming>();
   const begunHere = new Set<FileId>();
-  const sentWith = new Map<FileId, number>();
+  /** By file, how often the person had pressed Stop when it was first sent, or null when that is not known. It outlives the pieces, which their sender can send again. */
+  const sentWith = new Map<FileId, number | null>();
   const serial = serially();
 
   const folderOf = (tendy: TendyId): string => `${under}/${tendy}/${FOLDER}`;
@@ -223,7 +224,7 @@ export const attached = (
   };
 
   const remove = async (tendy: TendyId, id: string): Promise<void> => {
-    forgotten(FileId.spelled(id));
+    coming.delete(FileId.spelled(id));
     await files.remove(partOf(tendy, id));
     await files.remove(pathOf(tendy, id));
     await files.remove(sideOf(tendy, id));
@@ -281,7 +282,7 @@ export const attached = (
           kept?.kept === "open" &&
           clock.now() - kept.uploadedAt > IDLE_UPLOAD_MS
         )
-          await remove(tendy, id);
+          await setAside(tendy, id);
       }
     return wanting();
   };
@@ -289,6 +290,13 @@ export const attached = (
   const touched = (id: FileId): void => {
     const one = coming.get(id);
     if (one !== undefined) one.touchedAt = clock.now();
+  };
+
+  /** Drops an upload its sender may still go on with. */
+  const setAside = async (tendy: TendyId, id: string): Promise<void> => {
+    const file = FileId.spelled(id);
+    if (!begunHere.has(file) && !sentWith.has(file)) sentWith.set(file, null);
+    await remove(tendy, id);
   };
 
   type Upload = { readonly id: FileId; readonly side: Side };
@@ -345,6 +353,7 @@ export const attached = (
       return refusedWith(
         `${kept.name} was sent, and it stays while ${tendy} is kept.`,
       );
+    forgotten(FileId.spelled(id));
     await remove(tendy, id);
     return { kind: "discarded" };
   };
@@ -478,7 +487,8 @@ export const attached = (
           facts: { name, mimeType, sizeBytes },
           touchedAt: clock.now(),
         });
-        if (begunHere.has(id) && !sentWith.has(id)) sentWith.set(id, stops);
+        if (!sentWith.has(id))
+          sentWith.set(id, begunHere.has(id) ? stops : null);
       }),
     stopsWhenSent: (sent) => {
       const stops = sent.flatMap((id) => sentWith.get(id) ?? []);
@@ -504,7 +514,7 @@ export const attached = (
               (kept.kept === "open" || kept.kept === "unsent") &&
               clock.now() - kept.uploadedAt > UNSENT_KEPT_MS
             )
-              await remove(tendy, id);
+              await setAside(tendy, id);
           }
         }
       }),

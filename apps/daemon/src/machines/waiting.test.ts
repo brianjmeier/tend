@@ -6,6 +6,7 @@ import {
   PageId,
   RegionId,
   TendyId,
+  startingWords,
   type Hand,
   type Json,
   type MailAbout,
@@ -33,7 +34,7 @@ import {
   type Served,
 } from "../link/index";
 import { reading, type Handler, type Read } from "../serve/index";
-import { startingWords, unreadWords } from "./far";
+import { unreadWords } from "./far";
 import { openWriter, type Writer } from "../state/index";
 import {
   askedAgain,

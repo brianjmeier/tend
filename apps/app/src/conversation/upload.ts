@@ -7,6 +7,7 @@ import {
 } from "../../../../packages/client/src/index";
 import {
   placeWordsOf,
+  startingWords,
   type FileFacts,
   type KeptFile,
   type Refusal,
@@ -21,6 +22,7 @@ import {
   type Picked,
 } from "../composer/attachments";
 import { outcomeOf } from "../outcome";
+import { surelyNotDone } from "./outgoing";
 
 export const SEND_PIECE_BYTES = 256 * 1024;
 
@@ -75,12 +77,15 @@ export type Heard<A> =
 const waitsFor = (machine: string): string =>
   `${WAITS_FOR_CONNECTION} to ${placeWordsOf(machine)}`;
 
-/** What holds a call up when the link to a linked machine is cut under it. */
+/** What holds a call up when a linked machine cannot take it yet: its link is cut, or its daemon is starting. */
 const linkHoldup = ({ kind, why }: Refusal): Holdup | null => {
-  if (kind.kind !== "machine" || kind.fault.reason.kind === "refused")
-    return null;
-  const signedOut = kind.fault.reason.kind === "signedOut";
-  return { why, words: signedOut ? why : waitsFor(kind.fault.id) };
+  if (kind.kind !== "machine") return null;
+  const { id, procedure, reason } = kind.fault;
+  if (reason.kind === "signedOut") return { why, words: why };
+  if (reason.kind !== "refused") return { why, words: waitsFor(id) };
+  return reason.why === startingWords(procedure)
+    ? { why, words: `Waiting for ${placeWordsOf(id)} to start` }
+    : null;
 };
 
 const isRefusing = (answer: { readonly kind: string }): answer is Refusing =>
@@ -115,7 +120,12 @@ export const heardOf = async <A extends { readonly kind: string }>(
   const holdup = linkHoldup(answer.refusal);
   if (holdup !== null) return { kind: "passing", holdup, kept: null };
   const { kind, why } = answer.refusal;
-  return { kind: "refused", why, gone: kind.kind === "gone", sure: true };
+  return {
+    kind: "refused",
+    why,
+    gone: kind.kind === "gone",
+    sure: surelyNotDone(answer.refusal),
+  };
 };
 
 type Said<N extends Parameters<Call>[0]> = Promise<Called<N>>;

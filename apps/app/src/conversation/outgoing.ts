@@ -19,6 +19,7 @@ import {
   type KeptFile,
   type Pointed,
   type QueuedSay,
+  type Refusal,
   type Row,
   type WaitingCall,
 } from "../../../../packages/protocol/src/index";
@@ -145,6 +146,10 @@ export const readyIn = (sends: Sends): Send | null =>
       aheadOf(sends, send.id) === null,
   ) ?? null;
 
+/** Whether a refused message surely did not arrive. A linked machine refuses in its own words, and one that failed instead may have taken it first. */
+export const surelyNotDone = ({ kind }: Refusal): boolean =>
+  kind.kind !== "machine";
+
 const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   const travel = send.travel;
   if (travel.kind !== "waits") return send;
@@ -152,7 +157,7 @@ const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   if (found !== undefined && found.refused !== null)
     return {
       ...send,
-      handed: false,
+      handed: !surelyNotDone(found.refused),
       travel: { kind: "failed", why: found.refused.why },
     };
   if (found !== undefined)

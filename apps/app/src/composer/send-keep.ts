@@ -84,7 +84,10 @@ export const sendKeepIn = (
         .arrayBuffer()
         .catch(() => null);
       if (piece === null || stop.aborted) return;
-      await asked("readwrite", (files) => files.put(piece, [key, at]));
+      const kept = await asked("readwrite", (files) =>
+        files.put(piece, [key, at]),
+      );
+      if (kept === null) return;
     }
   };
 
