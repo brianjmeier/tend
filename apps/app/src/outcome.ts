@@ -47,6 +47,21 @@ export const outcomeOf = <A>(called: A | Refused | Waits): Outcome<A> => {
   return { kind: "answer", answer: called as A };
 };
 
+const NO_REPLY: ReadonlySet<string> = new Set([
+  "unreachable",
+  "undecodable",
+  "machine",
+]);
+
+/** Tend's own no. Any other failure leaves open whether the call was done, since only its reply may be lost. */
+export class RefusedCall extends Error {}
+
+export const failureOf = ({
+  cause,
+  why,
+}: Extract<Outcome<unknown>, { readonly kind: "refused" }>): Error =>
+  NO_REPLY.has(cause) ? new Error(why) : new RefusedCall(why);
+
 export const waitsForOf = (outcome: Outcome<Answer>): string | null => {
   if (outcome.kind === "waits") return outcome.waitsFor;
   return outcome.kind === "answer" && outcome.answer.kind === "queued"

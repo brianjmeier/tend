@@ -64,7 +64,9 @@ import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
 import { Skipping, SkipPress } from "./skip";
 import { useShowWords } from "./shown-page";
+import { FOCUS_RING } from "../kit/primitives";
 import { useTimers } from "../kit/timers";
+import { RefusedCall } from "../outcome";
 import { useOnTablet } from "../screen/on-screen";
 
 // It opens on the question itself, never on what answers it.
@@ -401,13 +403,18 @@ const isLetter = (event: KeyboardEvent<HTMLElement>, letter: string): boolean =>
 // Long enough for a second tap meant for the question before.
 const SETTLES_MS = 500;
 
+type Lost = {
+  readonly kind: "refused" | "no reply";
+  readonly words: string;
+};
+
 /** Why an answer cannot be sent yet: one is on its way already, or the question came up by itself under a finger just now. */
 type NotYet = "on its way" | "just up" | null;
 
 type AnswerProps = {
   readonly view: AskView;
   readonly notYet: NotYet;
-  readonly lost: string | null;
+  readonly lost: Lost | null;
   readonly act: Live["act"];
   readonly onHeld: (held: boolean) => void;
   readonly onGiven: (view: AskView, given: boolean) => void;
@@ -536,8 +543,16 @@ function Answer({
       <footer className="flex min-w-0 flex-col gap-2 border-t border-line px-4 pt-3 pb-[max(var(--safe-area-inset-bottom,0px),12px)]">
         <WaitsForLink view={view} />
         {lost === null ? null : (
-          <p role="alert" className="m-0 text-meta text-red wrap-anywhere">
-            {lost}
+          <p
+            role="alert"
+            tabIndex={0}
+            className={cx(
+              "m-0 max-h-[20dvh] overflow-y-auto overscroll-contain text-meta wrap-anywhere",
+              lost.kind === "refused" ? "text-red" : "text-ink",
+              FOCUS_RING,
+            )}
+          >
+            {lost.words}
           </p>
         )}
         {sent !== null && !held ? (
@@ -652,8 +667,19 @@ const answeredWith = (view: AskView, typed: string): Draft | null => {
     : null;
 };
 
-const lostWords = (who: string, refused: unknown): string =>
-  `Your answer to ${who} did not count: ${refused instanceof Error ? refused.message : String(refused)}`;
+const lostOf = (view: AskView, failed: unknown): Lost => {
+  const question = view.questions.map((one) => one.words).join(" ");
+  const answer = `answer to ${view.who.name} about “${question}”`;
+  return failed instanceof RefusedCall
+    ? {
+        kind: "refused",
+        words: `Your ${answer} did not count: ${failed.message}`,
+      }
+    : {
+        kind: "no reply",
+        words: `No reply came to your ${answer}, so it may have arrived.`,
+      };
+};
 
 const saysIn = (replies: readonly CallReply[], words: string): boolean =>
   replies.some((reply) => reply.words.includes(words));
@@ -747,7 +773,7 @@ export function AnswerSheetHost({
   const timers = useTimers();
   const [onItsWay, setOnItsWay] = useState<ReadonlySet<CallId>>(new Set());
   const [justUp, setJustUp] = useState<CallId | null>(null);
-  const [lost, setLost] = useState<string | null>(null);
+  const [lost, setLost] = useState<Lost | null>(null);
   const latest = useRef({ data, now, opened });
   latest.current = { data, now, opened };
   useEffect(() => {
@@ -783,7 +809,7 @@ export function AnswerSheetHost({
     (doing) => {
       if (doing.kind !== "answer") return act(doing);
       const { ask, replies } = doing;
-      const who = askIn(latest.current, ask)?.who.name ?? "";
+      const view = askIn(latest.current, ask);
       const along =
         carried.current?.ask === ask && saysIn(replies, carried.current.words)
           ? carried.current
@@ -798,12 +824,13 @@ export function AnswerSheetHost({
           arrived();
           if (along !== null) onAnswered(along);
         },
-        (refused: unknown) => {
+        (failed: unknown) => {
           arrived();
           if (along !== null) carried.current ??= along;
           // With no sheet up, the notice every refusal gets is in view.
-          if (latest.current.opened !== null) setLost(lostWords(who, refused));
-          throw refused;
+          if (latest.current.opened !== null && view !== null)
+            setLost(lostOf(view, failed));
+          throw failed;
         },
       );
     },

@@ -371,7 +371,7 @@ describe("the tracer: Claude Code asks the person mid-turn, and the answer goes 
         .why,
     ]).toEqual([
       410,
-      `${seen.third.ask?.id} is closed: Tend started again, and no turn was left waiting on it.`,
+      "this question is closed: Tend started again, and no turn was left waiting on it.",
     ]);
   });
 });

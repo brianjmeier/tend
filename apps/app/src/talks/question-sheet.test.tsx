@@ -11,6 +11,7 @@ import {
 
 import {
   answered,
+  failed,
   waiting,
   type Script,
 } from "../../../../packages/client/src/fake";
@@ -52,6 +53,8 @@ const SCRIPT: Script = {
 };
 
 const [CAP, GATE] = fixture().asks as [Call, Call];
+
+const CAP_ASKS = questionsOf(CAP)[0]!.question;
 
 const DATA: Data = { ...fixture(), waiting: [], asks: [CAP, GATE] };
 
@@ -269,8 +272,8 @@ describe("an answer still on its way", () => {
     await act(async () => replies());
     expect([answering(), said, still, after]).toEqual([
       GATE.id,
-      "Your answer to Linden did not count: The question changed.",
-      "Your answer to Linden did not count: The question changed.",
+      `Your answer to Linden about “${CAP_ASKS}” did not count: The question changed.`,
+      `Your answer to Linden about “${CAP_ASKS}” did not count: The question changed.`,
       undefined,
     ]);
   });
@@ -283,8 +286,31 @@ describe("an answer still on its way", () => {
     await pressed("Answer Linden");
     expect([answering(), alert()]).toEqual([
       CAP.id,
-      "Your answer to Linden did not count: The question changed.",
+      `Your answer to Linden about “${CAP_ASKS}” did not count: The question changed.`,
     ]);
+  });
+
+  test("whose reply is lost is not called refused: it may have arrived, and which question it was for is said", async () => {
+    const lost = async (kind: string) => {
+      const mounted = await shownOn("phone", DATA, {
+        ...SCRIPT,
+        "asks.answer": () => failed(503, kind, "Tend is not answering"),
+      });
+      await gardenOpened(LINDEN);
+      await lineOpened();
+      await pressed("Per plan", "radio");
+      await answeredThen(mounted, "Answer Linden", [GATE]);
+      const said = alert();
+      cleanup();
+      return said;
+    };
+    const MAY = `No reply came to your answer to Linden about “${CAP_ASKS}”, so it may have arrived.`;
+    expect([
+      await lost("unreachable"),
+      await lost("undecodable"),
+      await lost("machine"),
+      (await lost("gone"))?.includes("did not count"),
+    ]).toEqual([MAY, MAY, MAY, true]);
   });
 
   test("cannot be sent again by closing the sheet and opening it", async () => {

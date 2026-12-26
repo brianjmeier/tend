@@ -956,6 +956,31 @@ const settledWords = (part: Part, settled: Settled): string => {
   return `${id} was closed when ${part.asker}, which asked it, ended`;
 };
 
+const CLEARED_FOR_PERSON: Readonly<Record<Cleared, (asker: string) => string>> =
+  {
+    cleared: () => "this question was cleared without an answer",
+    wrote: (asker) =>
+      `this question was cleared when you wrote to ${asker} again`,
+    ran: () => "the call this question was about has already run",
+    left: () => "this question closed, since no answer came in time",
+  };
+
+/** What the person reads when they answer a question that is closed. A Tendy reads `settledWords`, which names the ask it can look up. */
+const settledForPerson = ({ asker }: Part, settled: Settled): string => {
+  if (settled.kind === "answered" || settled.kind === "handed")
+    return "this question was already answered";
+  if (settled.kind === "withdrawn")
+    return `${asker} took this question back: ${settled.why}`;
+  if (settled.kind === "closed")
+    return `${settled.closer} closed this question: ${settled.why}`;
+  if (settled.kind === "dismissed")
+    return "this question was already dismissed";
+  if (settled.kind === "settled")
+    return `this question is closed: ${settled.why}`;
+  if (settled.kind === "cleared") return CLEARED_FOR_PERSON[settled.how](asker);
+  return `${asker}, which asked this question, has ended`;
+};
+
 const programQuestion = (one: Question): AskedQuestion => ({
   words: one.question,
   options: one.options.map((option) => ({
@@ -2337,7 +2362,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       if (!isPart(seen)) return refusedRead(seen);
       if (seen.state.kind !== "open")
         return refusedRead(
-          refusal("gone", settledWords(named(seen), seen.state)),
+          refusal("gone", settledForPerson(named(seen), seen.state)),
         );
       if (isLook(seen.ask))
         return refusedRead(refusal("invalid", LOOK_UNANSWERED));
@@ -2386,7 +2411,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           kind: "refused",
           refusal: refusal(
             "gone",
-            ranThenWords(settledWords(named(now), now.state)),
+            ranThenWords(settledForPerson(named(now), now.state)),
           ),
         };
       return answered(now, given, replies, taken, by);
@@ -2493,7 +2518,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       if (now.state.kind !== "open")
         return {
           kind: "refused",
-          refusal: refusal("gone", settledWords(named(now), now.state)),
+          refusal: refusal("gone", settledForPerson(named(now), now.state)),
         };
       const replies = questionsOf(now.ask).map(() => WITHHELD);
       return answeredHidden(now, answerBody(now.ask, replies, [[told.words]]));
