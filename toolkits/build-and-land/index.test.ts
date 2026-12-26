@@ -2452,6 +2452,17 @@ const merges = (loop: ReturnType<typeof loopGarden>): readonly Json[] =>
     .filter((one) => one.method === "PUT" && one.url === MERGE)
     .map((one) => one.body);
 
+const openLanding = (
+  loop: ReturnType<typeof loopGarden>,
+): readonly (string | null)[] => {
+  const open = loop.lead.openAsks();
+  return open.kind === "asks"
+    ? open.asks
+        .map((one) => one.key)
+        .filter((key) => key?.startsWith("lands-by-you-"))
+    : [];
+};
+
 const landsAsked = (loop: ReturnType<typeof loopGarden>): readonly string[] =>
   loop.g
     .record()
@@ -3097,7 +3108,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       built: TendyId,
     ) => Promise<void>,
 
-    looks: number,
+    looks: { readonly before: number; readonly after: number },
   ) => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
@@ -3112,6 +3123,10 @@ describe("the flow lands what it approved, from the head's look", () => {
     await loop.look();
     const log = ["ReadyForReview", "ConvertToDraft"] as const;
     await drafts(loop, built);
+    for (let look = 0; look < looks.before; look += 1) {
+      shownTo(loop, built, drafted(...log), 2);
+      await loop.look();
+    }
     const pushed = loop.g.commitIn(built);
     loop.heads.set(built, pushed);
     await loop.provesAt(built, pushed);
@@ -3119,7 +3134,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     await loop.look();
     shownTo(loop, built, drafted(...log), 3);
     await loop.post(reviewer!, built, "approve");
-    for (let look = 0; look < looks; look += 1) {
+    for (let look = 0; look < looks.after; look += 1) {
       shownTo(loop, built, drafted(...log), 3);
       mutated(loop);
       await loop.look();
@@ -3129,6 +3144,8 @@ describe("the flow lands what it approved, from the head's look", () => {
       asked: landsAsked(loop).filter((one) => one.includes(BACK_TO_DRAFT))
         .length,
       merges: merges(loop),
+      open: openLanding(loop),
+      pushed,
     };
   };
 
@@ -3145,7 +3162,9 @@ describe("the flow lands what it approved, from the head's look", () => {
   ])(
     "a draft made by hand %s is asked about again at the next approved head, never marked ready",
     async (_name, drafts) => {
-      expect(await pushedAfterDraft(drafts, 2)).toEqual({
+      expect(
+        await pushedAfterDraft(drafts, { before: 0, after: 2 }),
+      ).toMatchObject({
         readies: 1,
         asked: 1,
         merges: [],
@@ -3153,14 +3172,25 @@ describe("the flow lands what it approved, from the head's look", () => {
     },
   );
 
+  test("asked again at a new head, the card about the head before is closed", async () => {
+    const { asked, open, pushed } = await pushedAfterDraft(async () => {}, {
+      before: 1,
+      after: 2,
+    });
+    expect([asked, open]).toEqual([2, [`lands-by-you-1-${pushed}`]]);
+  });
+
   test("a draft a Tendy made while it worked is marked ready once the next head is approved, and nobody is asked", async () => {
-    const seen = await pushedAfterDraft(async (loop, built) => {
-      loop.shows(built, READY);
-      mutated(loop);
-      doneOf(
-        await loop.lead.call("seam.ask", { call: "pr.draft", input: ONE }),
-      );
-    }, 1);
+    const seen = await pushedAfterDraft(
+      async (loop, built) => {
+        loop.shows(built, READY);
+        mutated(loop);
+        doneOf(
+          await loop.lead.call("seam.ask", { call: "pr.draft", input: ONE }),
+        );
+      },
+      { before: 0, after: 1 },
+    );
     expect([seen.readies, seen.asked]).toEqual([2, 0]);
   });
 

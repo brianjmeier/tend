@@ -86,6 +86,7 @@ import {
 import {
   CI_FAILING,
   CI_WAITING,
+  ASKED_AT_THE_NEW_HEAD,
   ASKED_ON_THE_CHANGE,
   BACK_TO_DRAFT,
   CLOSED_LINE,
@@ -1390,9 +1391,18 @@ const asking = async (
     reasons,
     tend.world.clock.now(),
   );
+  const before =
+    loop.asking === trouble.key
+      ? { kind: "loop" as const, loop }
+      : await landingAskClosed(tend, loop, pull, ASKED_AT_THE_NEW_HEAD);
+  if (before.kind !== "loop") return before;
   const up = await raised(tend, trouble);
   if (up.kind === "refused") return up;
-  return written(tend, key, { ...loop, askedAt: at, asking: trouble.key });
+  return written(tend, key, {
+    ...before.loop,
+    askedAt: at,
+    asking: trouble.key,
+  });
 };
 
 const askedOnce = async (

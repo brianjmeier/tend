@@ -163,6 +163,9 @@ export const notMergedLetter = (
 export const githubNoReason = (why: string): string =>
   `GitHub did not merge it: ${why}`;
 
+export const ASKED_AT_THE_NEW_HEAD =
+  "the change has a new head since, and you are asked about that one";
+
 export const ASKED_ON_THE_CHANGE =
   "Tend asks for your yes on the pull request's own card now, only where it needs one, so nothing is asked here";
 

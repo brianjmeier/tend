@@ -23,8 +23,11 @@ change is proven. It never read those holds, so it cannot answer for them.
   head. The one Tendy that asked for it may lift it, or the person.
 - Closing a pull request ends none of them, so a reopened one is held as
   before.
-- Whoever set a hold or was to clear it looks after the change once nobody
-  else does, so a bot's auto-merge is still turned off.
+- A held change is looked after by its Tendy, then by whoever set a hold or
+  was to clear it, then by the head of its garden: the first whose role can.
+  Once all of them ended, whoever reads the repository's open pull requests
+  does, so a bot's auto-merge is still turned off.
+- A closed one is read whole once an hour, and at once when it is open again.
 - `pr.agree` names each older hold that still stands and what ends it, and
   `pr.view` lists it as `pr.unblock` takes it.
 - The holds are stored as they were, so an earlier version still reads them,

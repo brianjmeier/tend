@@ -144,14 +144,9 @@ import {
   olderOf,
   sameCarried,
 } from "./older";
+import { watcherOf } from "./open-pulls";
 import { promiseWaits } from "./upstream";
-import {
-  actorRefusal,
-  actRefusal,
-  forTender,
-  looksAfter,
-  lookerOf,
-} from "./tender";
+import { actorRefusal, actRefusal, forTender, looksAfter } from "./tender";
 import {
   changeOf,
   forgetChange,
@@ -753,22 +748,27 @@ export const LOOKS_AGAIN =
 export const NOBODY_LOOKS =
   "nothing looks at it again by itself: call pr.keepBlocks once the trouble clears";
 
-const againOf = (tend: Tend, record: PrRecord): string =>
-  lookerOf(tend, record) === null ? NOBODY_LOOKS : LOOKS_AGAIN;
-
-const answerOf = (
+const againOf = async (
   tend: Tend,
+  ref: PrRef,
+  record: PrRecord,
+): Promise<string> =>
+  (await watcherOf(tend, ref, record)) === null ? NOBODY_LOOKS : LOOKS_AGAIN;
+
+const answerOf = async (
+  tend: Tend,
+  ref: PrRef,
   record: PrRecord,
   said: Said,
   waits: readonly string[],
   failed: readonly Failure[],
-): KeepAnswer => {
+): Promise<KeepAnswer> => {
   if (failed.length > 0)
     return {
       kind: "failed",
       failed,
       waits,
-      again: againOf(tend, record),
+      again: await againOf(tend, ref, record),
       ...said,
     };
   return waits.length === 0
@@ -788,6 +788,7 @@ const notOpenKeep = async (
   if (facts.state === "closed")
     return answerOf(
       tend,
+      ref,
       record,
       { ...NOTHING_SAID, judgedFrom: from },
       [
@@ -805,6 +806,7 @@ const notOpenKeep = async (
       : [];
   return answerOf(
     tend,
+    ref,
     record,
     {
       ...NOTHING_SAID,
@@ -1210,8 +1212,9 @@ const keepOnce = async (
     blockedBy: unmetOf(plan.judged).map((block) => byWords(block)),
     judgedFrom: seen.from,
   };
-  const kept = answerOf(
+  const kept = await answerOf(
     tend,
+    ref,
     record,
     said,
     [...plan.owed.waits, ...afters.missing, ...answered.map((one) => one.says)],
@@ -1308,7 +1311,7 @@ const blocksAnswer = async (
   const notes = more.map((one) => `${one.what}: ${one.why}`);
   if (kept.kind === "refused")
     return unreachable(
-      `the blocks are written, but nothing was judged: ${[kept.why, ...notes].join("; ")}; ${againOf(tend, now.record)}`,
+      `the blocks are written, but nothing was judged: ${[kept.why, ...notes].join("; ")}; ${await againOf(tend, ref, now.record)}`,
     );
   if (kept.kind === "failed")
     return unreachable(
