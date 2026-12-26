@@ -10,6 +10,7 @@ import {
 } from "../github/fixtures";
 import {
   agreed,
+  agreementHolds,
   decodeAgreement,
   holdsOf,
   NO_AGREEMENT,
@@ -264,6 +265,21 @@ describe("what holds the draft and what holds the merge", () => {
       needs: [MIGRATION],
     });
     expect([leavesDraft(one), merges(one)]).toEqual([true, false]);
+  });
+
+  test("the yes holds a draft only while GitHub's approvals and checks are in: with either missing it leaves draft", () => {
+    const drafted = { ...APPROVED, draft: true };
+    const holds = (facts: Partial<PrFacts>): boolean =>
+      !agreementHolds(
+        judging(PROVED, { ...drafted, ...facts }, { needs: [MIGRATION] }),
+      ).some((one) => one.holds === "draft" && one.who === "person");
+    expect([
+      holds({}),
+      holds({ reviews: [] }),
+      holds({ decision: "REVIEW_REQUIRED" }),
+      holds({ ci: "running" }),
+      holds({ draft: false }),
+    ]).toEqual([false, true, true, true, true]);
   });
 
   test("a missing proof, our Reviewer, red checks and its turn each hold the draft", () => {

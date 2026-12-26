@@ -32,16 +32,18 @@ export const draftMark = (kept: Json | null): DraftMark | null => {
   return read.kind === "decoded" ? read.value : null;
 };
 
+export const markOf = (drafts: Drafts, by: Maker): DraftMark => ({
+  after: drafts.log.at(-1)?.id ?? null,
+  by,
+});
+
 export const markDraft = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
   drafts: Drafts,
   by: Maker,
 ): Promise<void> => {
-  await tend.store.put(draftKey(ref), {
-    after: drafts.log.at(-1)?.id ?? null,
-    by,
-  });
+  await tend.store.put(draftKey(ref), markOf(drafts, by));
 };
 
 export const DRAFT_BY = [

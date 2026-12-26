@@ -168,6 +168,7 @@ import {
   draftKey,
   draftMark,
   markDraft,
+  markOf,
   type DraftMark,
 } from "./drafts";
 
@@ -2014,6 +2015,29 @@ export const close = async (
   return wrote({ closed: true, url, comment: urlOf(said.value), ...troubles });
 };
 
+const readyOnYesWords = (number: number, yes: readonly Held[]): string =>
+  `#${number} has its approvals and checks, so it stays a draft until the person's yes, as GitHub could merge it without one: ${yes.map((one) => one.line).join("; ")}. Tend asks them, and marks it ready once they say it`;
+
+// Whoever called pr.ready is done with the draft, so it is Tend's to end from here.
+const takenOver = (
+  local: Local,
+  facts: PrFacts,
+  why: string,
+): Edited<string | null> => ({
+  ...unedited(why),
+  records: [
+    {
+      pull: local.pull,
+      before: local.record,
+      after: {
+        ...local.record,
+        blocked: { ...(local.record.blocked ?? NOT_BLOCKED), drafted: true },
+      },
+    },
+  ],
+  others: new Map([[draftKey(local.pull), markOf(facts.drafts, "tend")]]),
+});
+
 export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused") return invalid(ruled.refusal.why);
@@ -2033,9 +2057,11 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     const now = rulingsOf(tend);
     if (now.kind === "refused") return invalid(now.refusal.why);
     const own = thePerson(tend) ? [] : ownAt(tend, local, facts, now.rulings);
+    const drafting = own.filter((one) => one.holds === "draft");
+    const yes = drafting.filter((one) => one.who === "person");
     const gated = blocksRefusal(ref, "leave draft, so it stays one", [
       ...draftBlocks(facts, now.rulings).map((one) => one.why),
-      ...own.filter((one) => one.holds === "draft").map((one) => one.line),
+      ...drafting.filter((one) => !yes.includes(one)).map((one) => one.line),
     ]);
     const book = local.record.blocked;
     const open = openAt(book, facts.head);
@@ -2055,9 +2081,14 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
           )
         : null;
     const refusal = gated ?? held;
-    return refusal === null ? unedited(null) : denied(refusal);
+    if (refusal !== null) return denied(refusal);
+    return yes.length === 0
+      ? unedited<string | null>(null)
+      : takenOver(local, facts, readyOnYesWords(ref.number, yes));
   });
   if (cleared.kind === "refused") return cleared;
+  if (cleared.value !== null)
+    return wrote({ ready: ref.number, sent: false, why: cleared.value });
   const sent = await sendWrite(tend, github, facts, "ready", PRESS_METHOD);
   if (sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, "marking it ready");

@@ -416,9 +416,9 @@ describe("a change that needs the person's yes", () => {
     ]);
   });
 
-  test("its card says what to look at and what proves it, and is raised only once it is no draft", async () => {
+  test("its card says what to look at and what proves it, and is raised on a draft only once nothing but the yes is left", async () => {
     const { look, cards } = await planted([LOOK]);
-    await look({ draft: true });
+    await look({ draft: true, approved: false });
     const early = cards().length;
     await look();
     const [card] = cards();
@@ -1162,6 +1162,58 @@ describe("a hazard code spots in the files", () => {
     expect(why(await merging(fixer, HELD))).toBe(
       `#1 does not land yet: ${unreadWords(LISTED_SHORT)}`,
     );
+  });
+});
+
+describe("a change that waits only for the yes stays a draft until it is there, as nothing else stops a merge on GitHub", () => {
+  const DRAFT: Shows = { draft: true };
+
+  const readied = (g: Garden): boolean =>
+    mutations(g).includes("markPullRequestReadyForReview");
+
+  // Each ready Tend sends goes through.
+  const goesThrough = (g: Garden): void =>
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+
+  test("its Tendy's pr.ready sends nothing, the person is asked while it is a draft, and Tend marks it ready on their yes", async () => {
+    const { g, fixer, look, cards, says, shows } = await planted([LOOK]);
+    shows(DRAFT);
+    const pressed = doneOf(await fixer.call("pr.ready", ONE));
+    await look(DRAFT);
+    const waiting = [pressed.sent, readied(g), cards().length];
+    await says(YES);
+    shows(DRAFT);
+    goesThrough(g);
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect([waiting, readied(g)]).toEqual([[false, false, 1], true]);
+  });
+
+  test("while an approval is still missing it leaves draft, so people can review it", async () => {
+    const { g, fixer, shows } = await planted([LOOK]);
+    shows({ ...DRAFT, approved: false });
+    goesThrough(g);
+    const pressed = doneOf(await fixer.call("pr.ready", ONE));
+    expect([pressed.sent, readied(g)]).toEqual([true, true]);
+  });
+
+  test("not yet keeps it a draft at that head", async () => {
+    const { g, fixer, look, says, shows } = await planted([LOOK]);
+    await look(DRAFT);
+    await says(NOT_YET);
+    shows(DRAFT);
+    expect([why(await fixer.call("pr.ready", ONE)), readied(g)]).toEqual([
+      `#1 does not leave draft, so it stays one: you said not yet: ${LOOK.what}`,
+      false,
+    ]);
+  });
+
+  test("a draft the person made asks them for no yes", async () => {
+    const { g, look, cards, shows } = await planted([LOOK]);
+    shows(DRAFT);
+    doneOf(await g.press(g.home).call("pr.draft", ONE));
+    await look(DRAFT);
+    expect(cards()).toEqual([]);
   });
 });
 

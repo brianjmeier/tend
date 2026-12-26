@@ -350,7 +350,7 @@ const firstGraphql = (): ((url: string) => boolean) => {
 
 describe("the keeper plans each write again from the rules and the record at the write", () => {
   for (const relabel of [false, true]) {
-    test(`the ADR label ruling turned on during the keep's read stops its auto-merge on (${relabel ? "race" : "control"})`, async () => {
+    test(`the ADR label ruling turned on during the keep's read stops its ready and its auto-merge on (${relabel ? "race" : "control"})`, async () => {
       const gate = newGate();
       const g = garden({
         toolkits: [
@@ -379,7 +379,7 @@ describe("the keeper plans each write again from the rules and the record at the
       gate.resume.resolve();
       await keeping;
       expect(writes(g).slice(2)).toEqual(
-        relabel ? ["ready"] : ["ready", "autoMergeOn"],
+        relabel ? [] : ["ready", "autoMergeOn"],
       );
     });
   }
