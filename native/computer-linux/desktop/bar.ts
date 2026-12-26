@@ -67,8 +67,10 @@ const barNow = async (): Promise<Bar> => {
     );
     if (kind !== undefined) kinds.set(at!, kind.isBack);
   }
-  // Between the round corner of a button and its words.
-  const column = w - 13 * SCALE;
+  // The bar has an 8 px inset. Read the flat edge inside the button's
+  // 9 px corner radius and 12 px padding. At the curve the same edge
+  // blends differently for Stop and Take it back.
+  const column = w - 18 * SCALE;
   const buttons: Button[] = [];
   for (let top = 0; top < h!; top += 1) {
     const isBack = kinds.get(`${column},${top}`);
@@ -80,6 +82,10 @@ const barNow = async (): Promise<Bar> => {
     let [left, right] = [column, column];
     while (kinds.get(`${left - 1},${row}`) === isBack) left -= 1;
     while (kinds.get(`${right + 1},${row}`) === isBack) right += 1;
+    // Extend past the curves at mid-height, clear of the label on both sides.
+    const middle = Math.floor((top + bottom) / 2);
+    while (kinds.get(`${left - 1},${middle}`) === isBack) left -= 1;
+    while (kinds.get(`${right + 1},${middle}`) === isBack) right += 1;
     if (bottom - top > 12 * SCALE)
       buttons.push({
         ...{ left: left + x!, right: right + x!, isBack },
