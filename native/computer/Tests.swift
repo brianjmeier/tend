@@ -407,6 +407,12 @@ enum Tests {
         for one in [FieldName.Words.role, .subrole, .title] {
             precondition(read([.role: "AXTextField", .subrole: "", .title: "Town"], failing: one) == [nil], "a failed reading is not an empty one")
         }
+        let secure = "AXSecureTextField"
+        for one in [FieldName.Words.title, .description, .label, .placeholder] {
+            precondition(read([.role: "AXTextField", .subrole: secure], failing: one) == [field("", secure: true)], "its name cannot be read, and it takes a password all the same")
+        }
+        precondition(read([.role: secure, .title: "Key"], failing: .subrole) == [field("Key", secure, secure: true)], "its role says so by itself")
+        precondition(read([.subrole: secure, .title: "Key"], failing: .role) == [field("Key", "", secure: true)], "its subrole says so by itself")
         /// A part by macOS's answers for it, where every other attribute is unsupported.
         func answered(_ role: String, _ answers: [FieldName.Words: AXError], like wanted: FieldName) -> [FieldName?] {
             FieldName.of(wanted) { which in
@@ -577,7 +583,8 @@ enum Tests {
         precondition(TextCursor(isIn: false, now: street, isSeen: true) == .moved(street))
         precondition(TextCursor(isIn: false, now: street, isSeen: false) == .unknown && TextCursor(isIn: false, now: nil, isSeen: true) == .unknown, "a page nobody sees says late where its cursor is")
         let password = FieldName(role: "AXTextField", name: "Password", isSecure: true)
-        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password) && TextCursor(isIn: true, now: password, isSeen: false) == .there, "a password field ends the text there as well")
+        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password), "a password field ends the text there as well")
+        precondition([true, false].allSatisfy { (isSeen: Bool) in TextCursor(isIn: true, now: password, isSeen: isSeen) == .moved(password) }, "also one that lies inside the row that is typed into")
         // A letter shows, and its page takes the cursor on, between the first and the second reading.
         var page = (text: "4", cursor: TextCursor.there)
         func reads<Value>(_ value: Value) -> Value { page = ("48", .moved(password)); return value }
