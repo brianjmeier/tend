@@ -29,6 +29,8 @@ import {
   type Safe,
 } from "./agreement";
 import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
+import { olderOf } from "./older";
+import { readRecord } from "./record";
 import { originOf } from "./reviewing";
 import { blank, wrote, type Wrote } from "./send";
 
@@ -99,12 +101,11 @@ export type OnBranch = {
 /** An older hold, and the pull request it stands on. */
 export type OnPull = { readonly on: PrRef; readonly older: Older };
 
-/** Reads what still holds a branch at a head, or at any where head is null. */
+/** Reads what an earlier version still holds the pull requests of a branch for. */
 export type OlderOn = (
   tend: Tend,
   on: OnBranch,
   kept: Agreement,
-  head: string | null,
 ) => Promise<readonly OnPull[]>;
 
 type On = OnBranch & {
@@ -195,7 +196,7 @@ export const agree = async (
     reviewedAgain:
       review !== null &&
       termsId(changed.was.terms) !== termsId(changed.now.terms),
-    olderHolds: (await olderOn(tend, on, changed.now, null)).map(
+    olderHolds: (await olderOn(tend, on, changed.now)).map(
       ({ on: pull, older }) => ({
         on: `${pull.owner}/${pull.repo}#${pull.number}`,
         by: older.by,
@@ -306,8 +307,7 @@ const olderProof = ({ by, waits }: Older): readonly string[] =>
 /** What Build and land asks of an agreement before a Reviewer reads the change, and after. */
 export const agreedOn = async (
   tend: Tend,
-  at: OnBranch & { readonly head: string },
-  olderOn: OlderOn,
+  at: OnBranch & { readonly number: number; readonly head: string },
 ): Promise<Wrote> => {
   const read = await readAgreement(
     tend,
@@ -315,10 +315,12 @@ export const agreedOn = async (
   );
   if (read.kind === "refused") return read;
   const kept = read.agreement;
-  const older = await olderOn(tend, at, kept, at.head);
+  const record = await readRecord(tend, at);
+  if (record.kind === "refused") return record;
+  const older = olderOf(tend, record.record.carried, kept, at.head);
   const owes = [
     ...unshown(kept, at.head).map((one) => one.what),
-    ...older.flatMap((one) => olderProof(one.older)),
+    ...older.flatMap(olderProof),
   ];
   return wrote({
     named: kept.terms !== null,

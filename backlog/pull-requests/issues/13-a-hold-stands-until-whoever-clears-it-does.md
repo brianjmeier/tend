@@ -19,8 +19,12 @@ change is proven. It never read those holds, so it cannot answer for them.
   ended, so nothing waits on nobody.
 - One for a Tendy at work stays a wait. That Tendy lifts it with
   `pr.unblock`, or the person does.
-- A proof stays owed until the change shows it at its head by that name, or
-  whoever set it or the person lifts it.
+- A proof stays owed until the terms name it and the change shows it at its
+  head. The one Tendy that asked for it may lift it, or the person.
+- Closing a pull request ends none of them, so a reopened one is held as
+  before.
+- Whoever set a hold or was to clear it looks after the change once nobody
+  else does, so a bot's auto-merge is still turned off.
 - `pr.agree` names each older hold that still stands and what ends it, and
   `pr.view` lists it as `pr.unblock` takes it.
 - The holds are stored as they were, so an earlier version still reads them,

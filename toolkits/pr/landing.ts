@@ -145,7 +145,13 @@ import {
   sameCarried,
 } from "./older";
 import { promiseWaits } from "./upstream";
-import { actorRefusal, actRefusal, looksAfter, lookerOf } from "./tender";
+import {
+  actorRefusal,
+  actRefusal,
+  forTender,
+  looksAfter,
+  lookerOf,
+} from "./tender";
 import {
   changeOf,
   forgetChange,
@@ -1030,12 +1036,23 @@ const branchOf = async (
 ): Promise<string | null> =>
   record.tending?.branch ?? (await readStand(tend, ref))?.branch ?? null;
 
-/** What a version before agreements still holds the pull requests of a branch for. */
+// A record that does not know its branch yet is told by who tends it.
+const isOnBranch = async (
+  tend: Tend,
+  ref: PrRef,
+  record: PrRecord,
+  branch: string,
+): Promise<boolean> => {
+  if (record.tending?.fork === true) return false;
+  const known = await branchOf(tend, ref, record);
+  return known === null ? forTender(tend, record) : known === branch;
+};
+
+/** What a version before agreements still holds the pull requests of a branch for, at whatever head. */
 export const olderOnBranch: OlderOn = async (
   tend,
   { owner, repo, branch },
   kept,
-  head,
 ) => {
   const keys = (await tend.store.keys()).filter((key) =>
     key.startsWith(RECORD_PREFIX),
@@ -1049,11 +1066,10 @@ export const olderOnBranch: OlderOn = async (
       if (
         read.kind === "refused" ||
         read.record.carried.length === 0 ||
-        read.record.tending?.fork === true ||
-        (await branchOf(tend, ref, read.record)) !== branch
+        !(await isOnBranch(tend, ref, read.record, branch))
       )
         return [];
-      return olderOf(tend, read.record.carried, kept, head).map((older) => ({
+      return olderOf(tend, read.record.carried, kept, null).map((older) => ({
         on: ref,
         older,
       }));
@@ -1941,6 +1957,8 @@ export const close = async (
   const forgot = await change(tend, ref, (now) => ({
     record: {
       ...forgotten(now),
+      // A close is not the end of a change: reopened, it is held for whatever an earlier version held it for.
+      carried: now.carried,
       claim: null,
       tending:
         closer !== null && now.tending?.tendy === closer ? null : now.tending,

@@ -3581,6 +3581,35 @@ describe("one way to land, whoever built it", () => {
     },
   );
 
+  test("a proof an earlier version waited for is asked for once, by name, where the record does not know its branch yet", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const key = branchKey("o", "r", built);
+    await planted(loop, key, { ...(await peeked(loop, key)), review: null });
+    await waitsForPreview(loop);
+    const kept = await peeked(loop, "pr:o/r#1");
+    await planted(loop, "pr:o/r#1", {
+      ...kept,
+      tending: { ...(kept.tending as object), branch: null },
+    });
+    await planted(loop, "stand:pr:o/r#1", null);
+    const told: number[] = [];
+    for (const _ of [1, 2, 3, 4]) {
+      shownTo(loop, built, LANDABLE, 3);
+      await loop.look();
+      told.push(
+        mailedTo(loop, built).filter((one) => one.includes("still needs"))
+          .length,
+      );
+    }
+    expect([
+      told,
+      mailedTo(loop, built).filter((one) => one.includes("a preview round"))
+        .length,
+      merges(loop),
+    ]).toEqual([[1, 1, 1, 1], 1, []] as never);
+  });
+
   test("a restart after a Reviewer was marked asked, and before it was, asks it at the next look", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);

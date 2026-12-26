@@ -19,11 +19,21 @@ export const carriedBy = (tend: Roster, { doer, what }: Carried): string => {
   return `${doer === PERSON ? PERSON : namesOf(tend)(doer)}: ${what}`;
 };
 
+/** Whoever may lift a proof by hand, besides the person: the one Tendy that asked for it, and nobody where others did too. */
+const askedAlone = (one: Carried, hand: string): boolean =>
+  one.reasons.every((reason) => reason.by === hand);
+
+const lifters = (tend: Roster, one: Carried): string => {
+  const [{ by }] = one.reasons;
+  const alone = askedAlone(one, by) && isLive(tend, by);
+  return `${alone ? `${namesOf(tend)(by)} or ` : ""}the person`;
+};
+
 const waitsOf = (tend: Roster, one: Carried): Pick<Older, "ends" | "waits"> => {
   const { doer, what } = one;
   if (doer === null)
     return {
-      ends: `it is shown at the head, named with pr.agree as { kind: "shown", what: "${what}" } and recorded with pr.proved, or whoever set it or the person lifts it with pr.unblock`,
+      ends: `it is shown at the head, named with pr.agree as { kind: "shown", what: "${what}" } and recorded with pr.proved, or ${lifters(tend, one)} lifts it with pr.unblock`,
       waits: { kind: "lift", hold: owesProof(what) },
     };
   if (isLive(tend, doer))
@@ -54,6 +64,12 @@ const waitsOf = (tend: Roster, one: Carried): Pick<Older, "ends" | "waits"> => {
   };
 };
 
+// Its Reviewer reads a proof only while the terms name it, so one shown and then left out counts for nothing.
+const shownInTerms = (kept: Agreement, what: string, head: string | null) =>
+  (kept.terms?.proof ?? []).some(
+    (proof) => proof.kind === "shown" && proof.what === what,
+  ) && kept.shown.some((had) => had.what === what && had.head === head);
+
 /** What a version before agreements held a change for and still does. No agreement ends any of it: only a yes, a lift, or the proof itself. */
 export const olderOf = (
   tend: Roster,
@@ -65,7 +81,7 @@ export const olderOf = (
     .filter((one) =>
       one.doer === null
         ? !one.shownAt.some((at) => at === head) &&
-          !kept.shown.some((had) => had.what === one.what && had.head === head)
+          !shownInTerms(kept, one.what, head)
         : !kept.yes.some((yes) => yes.covers === coversOf(one)),
     )
     .map((one) => ({
@@ -95,12 +111,12 @@ export const olderView = (older: readonly Older[], names: Names) =>
 export const sameCarried = (one: Carried, other: Carried): boolean =>
   one.doer === other.doer && one.what === other.what;
 
-/** Whoever was to clear a hold lifts it, whoever set a proof lifts that, and the person lifts any. */
+/** Whoever was to clear a hold lifts it, whoever alone asked for a proof lifts that, and the person lifts any. */
 export const mayLift = (tend: Tend, one: Carried): boolean => {
   const hand = actingHand(tend);
   if (hand === null) return false;
   if (hand === PERSON || hand === one.doer) return true;
-  return one.doer === null && one.reasons.some((reason) => reason.by === hand);
+  return one.doer === null && askedAlone(one, hand);
 };
 
 export const notYoursWords = (tend: Tend, one: Carried): string =>

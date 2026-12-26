@@ -1310,6 +1310,87 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     );
   });
 
+  test("one outlives a close by the change's own Tendy, so a reopened change is held as before", async () => {
+    const { g, fixer, lands, agrees } = await holding((one) =>
+      doneBy(`tendy:${one}`, PASSES_ON, "person"),
+    );
+    g.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: LINK }));
+    doneOf(await fixer.call("pr.close", { ...ONE, comment: null }));
+    doneOf(await fixer.call("pr.take", ONE));
+    await agrees(PROOF);
+    expect(await lands()).toBe(
+      `#1 does not land yet: after Fern: ${PASSES_ON}`,
+    );
+  });
+
+  test("a proof several asked for is not one of theirs to lift alone, only the person's", async () => {
+    const { g, fixer, lands, lifts } = await holding((_, own) => ({
+      block: { kind: "preview" },
+      reasons: [
+        { kind: "hand", by: `tendy:${own}`, at: 1 },
+        { kind: "hand", by: "person", at: 2 },
+      ],
+    }));
+    const byOne = kindOf(await lifts(fixer, "a preview round"));
+    const still = await lands();
+    const byPerson = kindOf(await lifts(g.press(g.home), "a preview round"));
+    expect([byOne, still, byPerson, await lands()]).toEqual([
+      "denied",
+      "#1 does not land yet: owes its proof: a preview round",
+      "done",
+      "lands",
+    ]);
+  });
+
+  test("a proof shown and then left out of the terms is owed again, as no Reviewer would read it", async () => {
+    const { fixer, at, lands, agrees } = await holding(() => ({
+      block: { kind: "preview" },
+      reasons: [{ kind: "hand", by: "person", at: 1 }],
+    }));
+    await agrees("a preview round");
+    doneOf(
+      await fixer.call("pr.proved", {
+        what: "a preview round",
+        head: at.head,
+        evidence: "seen",
+      }),
+    );
+    await agrees(PROOF);
+    expect(await lands()).toBe(
+      "#1 does not land yet: owes its proof: a preview round",
+    );
+  });
+
+  test.each([
+    [
+      "set it",
+      (fern: TendyId) => doneBy("tendy:t-gone", PASSES_ON, `tendy:${fern}`),
+    ],
+    [
+      "was to clear it",
+      (fern: TendyId) => doneBy(`tendy:${fern}`, PASSES_ON, "person"),
+    ],
+  ])(
+    "with nobody on the change any more, the Tendy that %s still looks, so a bot's auto-merge is turned off",
+    async (_name, setOf) => {
+      const { g, me, shows } = await planted([]);
+      const keeper = g.wear("fixer");
+      if (keeper.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+      await g.press(g.home).call("pr.plantHold", {
+        set: JSON.stringify(setOf(keeper.caller.who.tendy)),
+      });
+      await g.leave(me, { kind: "person" });
+      const before = mutations(g).length;
+      shows({ autoMerge: true });
+      answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+      await g.advance(AFTERS_LOOK_MS);
+      await g.acted();
+      expect(mutations(g).slice(before)).toEqual([
+        "disablePullRequestAutoMerge",
+      ]);
+    },
+  );
+
   test("pr.agree names each that still stands on its pull request and what ends it, and pr.view lists it as pr.unblock takes it", async () => {
     const { fixer, agrees } = await holding(
       (one) => doneBy(`tendy:${one}`, PASSES_ON, "person"),

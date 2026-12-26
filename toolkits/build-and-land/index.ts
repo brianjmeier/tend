@@ -825,7 +825,10 @@ const agreedAt = async (
   pull: Pull,
   hand: Handed,
 ): Promise<{ readonly kind: "agreed"; readonly agreed: Agreed } | Answer> => {
-  const answer = await tend.call("pr.agreed", changeRef(pull, hand));
+  const answer = await tend.call("pr.agreed", {
+    ...changeRef(pull, hand),
+    number: pull.number,
+  });
   if (answer.kind !== "done") return answer;
   const read = decodeWith(agreedCodec, answer.done);
   return read.kind === "decoded"
