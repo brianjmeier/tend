@@ -36,7 +36,7 @@ export type Caption =
       readonly holdup: Holdup;
       readonly onTakeBack: (() => void) | null;
     }
-  | { readonly kind: "waits"; readonly machine: string }
+  | { readonly kind: "waits"; readonly words: string }
   | {
       readonly kind: "failed";
       readonly why: string;
@@ -159,7 +159,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
           data-queued-caption=""
         >
           <Clock label="Waiting" why={null} />
-          Waits for the link to {caption.machine}
+          {caption.words}
         </span>
       );
     case "failed":

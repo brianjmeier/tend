@@ -11,6 +11,7 @@ import {
   yoloAtHome,
 } from "../../../../tests/acceptance/steps";
 import { OnTheMac } from "../../test-support/reach";
+import { LINKS_EVERY_MS } from "../use-machine-links";
 import { uploadsKeeper } from "../../test-support/uploads";
 import { outboxIn, useOutboxIn } from "../../test-support/outbox";
 import { afterEach, describe, expect, test } from "bun:test";
@@ -47,6 +48,7 @@ import {
   RoleId,
   SayId,
   TendyId,
+  type MachineLink,
   type Call,
   type Question,
   type LiveLine,
@@ -1565,7 +1567,7 @@ describe("the conversation region", () => {
         "tendies.say": () => failed(400, "invalid", "words must not be empty"),
       },
       REED,
-      fixture(),
+      { ...fixture(), waiting: [] },
       [],
     );
     fireEvent.keyDown(await typed("hello"), { key: "Enter" });
@@ -2288,6 +2290,50 @@ describe("the conversation region", () => {
       expect(body().queryByText("Waits for the link to devbox")).toBeNull(),
     );
     expect(body().getByText("and also this")).toBeDefined();
+  });
+
+  test("words that wait for a machine whose daemon is starting say so, on their own row and counted after a reload, until it has started; its links are read only while they wait", async () => {
+    const data = fixture();
+    let start: MachineLink["start"] = { kind: "starting" };
+    const devbox = (): MachineLink => ({
+      machine: "devbox",
+      host: "devbox-host",
+      link: { kind: "connected" },
+      seen: null,
+      build: null,
+      start,
+      ownHandOff: { kind: "clear" },
+    });
+    const { client, clock, show } = talking(
+      {
+        "tendies.say": () => waiting("call-1", "devbox"),
+        "machines.links": () => answered([devbox()]),
+      },
+      REED,
+      { ...data, waiting: [] },
+      [],
+    );
+    const asked = (): number =>
+      client.calls.filter((one) => one.name === "machines.links").length;
+    const field = await typed("and also this");
+    const before = asked();
+    fireEvent.keyDown(field, { key: "Enter" });
+    await body().findByText("Waits for the link to devbox");
+    const say = data.waiting[0]!;
+    await act(async () =>
+      show({ ...data, waiting: [say, { ...say, id: "call-8" }] }),
+    );
+    await body().findByText("Waiting for devbox to start");
+    expect(document.querySelector("[data-waiting-says]")!.textContent).toBe(
+      "1 message waits for devbox to start.",
+    );
+    start = { kind: "steady" };
+    await act(async () => clock.advance(LINKS_EVERY_MS));
+    await body().findByText("Waits for the link to devbox");
+    await act(async () => show({ ...data, waiting: [] }));
+    const after = asked();
+    await act(async () => clock.advance(5 * LINKS_EVERY_MS));
+    expect([before, asked() - after]).toEqual([0, 0]);
   });
 
   test("words whose say was refused when it landed stand as Not delivered with the frame's why", async () => {
@@ -3699,7 +3745,12 @@ describe("the conversation region", () => {
   });
 
   test("a line away two minutes says the connection dropped, and Retry dials again at once", async () => {
-    const { client, clock } = talking({}, REED, fixture(), []);
+    const { client, clock } = talking(
+      {},
+      REED,
+      { ...fixture(), waiting: [] },
+      [],
+    );
     await box();
     act(() => client.reaches(false));
     act(() => client.cuts("the daemon went away"));

@@ -707,6 +707,10 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         one.refused,
       ]);
     const kept = await waiting();
+    const starts = async () =>
+      (await rpcAnswer(pair.home, "machines.links", pair.home.app, {})).map(
+        (one) => [one.link.kind, one.start.kind],
+      );
     await startHeld(async ({ reached, letGo }) => {
       const starting = pair.restartFar();
       await reached;
@@ -717,6 +721,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         waiting,
         () => sentOf(pair, "tendies.say") >= sent + 3,
       );
+      const during = await starts();
       letGo();
       const far = await starting;
       const emptied = await leapedUntil(
@@ -728,8 +733,13 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         () => rowsOf(far, tendy),
         (seen) => personWords(seen).length >= said.length,
       );
+      const after = await starts();
       await pair.stop();
       expect([kept.length, heldBack, emptied]).toEqual([2, kept, []]);
+      expect([during, after]).toEqual([
+        [["connected", "starting"]],
+        [["connected", "steady"]],
+      ]);
       expect(personWords(rows)).toEqual(said);
     });
   });

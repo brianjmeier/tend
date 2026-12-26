@@ -247,6 +247,29 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
     ]);
   });
 
+  test("a connected machine whose daemon is still starting can be stopped and restarted, so one that never finishes is not left with no press; one not connected yet offers none", () => {
+    const pressesOf = (entry: MachineEntry, start: MachineStart) => {
+      const { words, presses } = daemonView(
+        "devbox",
+        entry,
+        linkOf(start),
+        null,
+        NOW,
+        TEST_VIEWER,
+      );
+      return [words, presses];
+    };
+    expect([
+      pressesOf(CONNECTED, { kind: "starting" }),
+      pressesOf(DOWN, { kind: "starting" }),
+      pressesOf(CONNECTED, { kind: "asking" }),
+    ]).toEqual([
+      ["Starting", ["stop", "restart"]],
+      ["Starting", []],
+      ["Starting", []],
+    ]);
+  });
+
   test("a linked machine on another build than this computer says so once on its line, and one on the same build carries the build alone", () => {
     const words = (far: string, here: BuildId | null): string | null =>
       daemonView("devbox", CONNECTED, onBuild(far), here, NOW, TEST_VIEWER)

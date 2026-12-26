@@ -713,6 +713,38 @@ describe("the frames a daemon that is not Home serves", () => {
 });
 
 describe("a daemon still starting", () => {
+  test("lets only a call it runs once by its id be judged again under it, so a second copy of any other that comes late is never run", async () => {
+    const early = onceStarted(
+      farServed(
+        procedures,
+        socket,
+        noFrames,
+        nobodyClaims,
+        freshApplied(),
+        CAUGHT_UP,
+      ),
+      () => false,
+      {},
+    );
+    const kinds = await Promise.all(
+      ["tendies.say", "mail.deliver", "tools.run", "tendies.start"].map(
+        async (name) =>
+          (
+            await early.call(
+              `c-${name}`,
+              { kind: "person" },
+              name,
+              {},
+              new AbortController().signal,
+              home,
+              LISTED,
+            )
+          ).kind,
+      ),
+    );
+    expect(kinds).toEqual(["notRun", "notRun", "failed", "failed"]);
+  });
+
   test("refuses every call over its link in words, its own procedures and its socket's, and runs none; once started it answers them", async () => {
     heard.length = 0;
     ran.length = 0;
@@ -764,11 +796,11 @@ describe("a daemon still starting", () => {
     expect([early, ranEarly]).toEqual([
       [
         {
-          kind: "notRun",
+          kind: "failed",
           why: "tendies.list did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet",
         },
         {
-          kind: "notRun",
+          kind: "failed",
           why: "tendies.state did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet",
         },
       ],
