@@ -10,6 +10,7 @@ import {
   type Decoder,
   type PageFraming,
 } from "../../../../../packages/protocol/src/index";
+import type { Timers } from "../../../../../packages/world/src/index";
 import type { Face } from "../../settings/appearance";
 
 export const NONCE_NAME = "tend-page-nonce";
@@ -271,3 +272,71 @@ export const fileFraming = (
 
 export const htmlTitleOf = (html: string): string =>
   new window.DOMParser().parseFromString(html, "text/html").title.trim();
+
+export type FramesHere = "sealed" | "open" | "silent";
+
+export const FRAMES_ANSWER_MS = 10_000;
+
+const FRAMES_PROBE = `<script>parent.postMessage({ kind: "tend-frames", ipc: typeof window.ipc, rtc: typeof RTCPeerConnection, transport: typeof WebTransport }, "*");</script>`;
+
+const framesSealed = (data: unknown): boolean => {
+  const heard = data as Record<string, unknown> | null;
+  return (
+    heard?.["ipc"] === "undefined" &&
+    heard["rtc"] === "undefined" &&
+    heard["transport"] === "undefined"
+  );
+};
+
+const probed = (
+  page: Window,
+  nonce: string,
+  parser: DOMParser,
+  timers: Timers,
+): Promise<FramesHere> => {
+  const framing = fileFraming(FRAMES_PROBE, nonce, parser);
+  const frame = page.document.createElement("iframe");
+  frame.hidden = true;
+  frame.sandbox.value = framing.sandbox;
+  frame.srcdoc = framing.srcdoc;
+  const heard = new Promise<FramesHere>((resolve) => {
+    const ended = (found: FramesHere): void => {
+      page.removeEventListener("message", listened);
+      timers.clearTimeout(late);
+      frame.remove();
+      resolve(found);
+    };
+    const listened = (event: MessageEvent): void => {
+      if (
+        event.source === frame.contentWindow &&
+        (event.data as { kind?: unknown } | null)?.kind === "tend-frames"
+      )
+        ended(framesSealed(event.data) ? "sealed" : "open");
+    };
+    const late = timers.setTimeout(() => ended("silent"), FRAMES_ANSWER_MS);
+    page.addEventListener("message", listened);
+  });
+  page.document.body.append(frame);
+  return heard;
+};
+
+const answered = new WeakMap<Element, Promise<FramesHere>>();
+
+export const framesChecked = (
+  page: Window,
+  nonce: string,
+  parser: DOMParser,
+  timers: Timers,
+): Promise<FramesHere> => {
+  const meta = page.document.querySelector(`meta[name="${NONCE_NAME}"]`);
+  const kept = meta === null ? undefined : answered.get(meta);
+  if (kept !== undefined) return kept;
+  const answer = probed(page, nonce, parser, timers);
+  if (meta !== null) {
+    answered.set(meta, answer);
+    void answer.then((found) => {
+      if (found === "silent") answered.delete(meta);
+    });
+  }
+  return answer;
+};

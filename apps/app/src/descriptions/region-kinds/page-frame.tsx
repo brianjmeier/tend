@@ -20,11 +20,13 @@ import {
   asksOf,
   atOwnWidth,
   fileFraming,
+  framesChecked,
   scriptedFraming,
   sizeOf,
   windowNonce,
   wordsFraming,
   type Asked,
+  type FramesHere,
   type PageAnswer,
 } from "./framing";
 import { pageLook } from "./page-look";
@@ -815,19 +817,51 @@ function GuardedFile({
   );
 }
 
+const useFramesHere = (nonce: string | null): FramesHere | "asking" => {
+  const timers = useTimers();
+  const [here, setHere] = useState<FramesHere | "asking">("asking");
+  useEffect(() => {
+    if (nonce === null) return;
+    let live = true;
+    const asked = (): void => {
+      void framesChecked(window, nonce, new window.DOMParser(), timers).then(
+        (found) => {
+          if (!live) return;
+          setHere(found);
+          if (found === "silent") asked();
+        },
+      );
+    };
+    asked();
+    return () => {
+      live = false;
+    };
+  }, [nonce, timers]);
+  return nonce === null ? "open" : here;
+};
+
 function FileFrame({
   on,
   nonce,
   ...shown
 }: FileShown & { readonly on: PressedOn; readonly nonce: string | null }) {
   const scripts = useDesignScripts();
-  if (scripts.kind === "held")
+  const frames = useFramesHere(scripts.kind === "checked" ? nonce : null);
+  const runs =
+    scripts.kind === "run" ||
+    (scripts.kind === "checked" && frames === "sealed");
+  if (!runs)
     return (
       <FileMat
         {...shown}
         runs={null}
         onLoad={NOT_LOADED}
-        above={saidLine(scripts.said)}
+        above={
+          scripts.kind === "held" ||
+          (scripts.kind === "checked" && frames === "open")
+            ? saidLine(scripts.said)
+            : null
+        }
       />
     );
   if (nonce === null)
