@@ -27,6 +27,7 @@ import { drawnWith } from "../../../test-support/boards";
 import { memoryNotes, type MemoryNotes } from "../../../test-support/starts";
 import type { Keep } from "../../../../../packages/client/src/pairing";
 import {
+  FRAMES_ANSWER_MS,
   HANDLER_MARK,
   NONCE_NAME,
   type PageAnswer,
@@ -517,6 +518,133 @@ describe("a page drawn from a file", () => {
       view.container.textContent?.includes(said),
       held.kept(startKey(ON)),
     ]).toEqual(["", false, true, null]);
+  });
+
+  const designFrame = (container: HTMLElement) =>
+    container.querySelector("[data-page-file] iframe")!;
+
+  const probeFrame = () =>
+    document.body.querySelector<HTMLIFrameElement>("iframe[hidden]");
+
+  const probeSays = async (ipc: string) =>
+    act(async () => {
+      window.dispatchEvent(
+        new window.MessageEvent("message", {
+          source: probeFrame()!.contentWindow,
+          data: {
+            kind: "tend-frames",
+            ipc,
+            rtc: "undefined",
+            transport: "undefined",
+          },
+        }),
+      );
+    });
+
+  test("on a phone that checks its own frames first, draws without scripts or words while it asks, then runs the design's scripts once the check's frame says its bridge and network are gone", async () => {
+    windowGives(NONCE);
+    const notes = memoryNotes();
+    const said = "Its scripts run on the computer only.";
+    const { view } = drawnWith(reached({ kind: "checked", said }, notes.notes));
+    await notesAnswered();
+    const asking = [
+      designFrame(view.container).getAttribute("sandbox"),
+      view.container.textContent?.includes(said),
+      probeFrame()?.getAttribute("sandbox"),
+      probeFrame()?.getAttribute("srcdoc")?.includes("tend-frames"),
+    ];
+    await probeSays("undefined");
+    await notesAnswered();
+    expect([
+      asking,
+      designFrame(view.container).getAttribute("sandbox"),
+      view.container.textContent?.includes(said),
+      probeFrame(),
+    ]).toEqual([
+      ["", false, "allow-scripts", true],
+      "allow-scripts",
+      false,
+      null,
+    ]);
+  });
+
+  test("on a phone whose own frames check finds the bridge still there, holds the design's scripts and says why in the phone's words", async () => {
+    windowGives(NONCE);
+    const said = "Its scripts run on the computer only.";
+    const { view } = drawnWith(
+      reached({ kind: "checked", said }, memoryNotes().notes),
+    );
+    await notesAnswered();
+    await probeSays("object");
+    await notesAnswered();
+    expect([
+      designFrame(view.container).getAttribute("sandbox"),
+      view.container.textContent?.includes(said),
+      probeFrame(),
+    ]).toEqual(["", true, null]);
+  });
+
+  test("on a phone whose own frames check hears nothing in time, draws the design without its scripts and without saying they cannot run, asks again, and runs them once a later check says sealed", async () => {
+    windowGives(NONCE);
+    const said = "Its scripts run on the computer only.";
+    const quiet = drawnWith(
+      reached({ kind: "checked", said }, memoryNotes().notes),
+    );
+    await notesAnswered();
+    await act(async () => {
+      quiet.clock.advance(FRAMES_ANSWER_MS);
+    });
+    await notesAnswered();
+    const silent = [
+      designFrame(quiet.view.container).getAttribute("sandbox"),
+      quiet.view.container.textContent?.includes(said),
+    ];
+    const askedAgain = probeFrame() !== null;
+    await probeSays("undefined");
+    await notesAnswered();
+    expect([
+      silent,
+      askedAgain,
+      designFrame(quiet.view.container).getAttribute("sandbox"),
+      quiet.view.container.textContent?.includes(said),
+    ]).toEqual([["", false], true, "allow-scripts", false]);
+  });
+
+  test("a way of running a design's scripts the page does not know draws the design without them", async () => {
+    windowGives(NONCE);
+    const unknown = {
+      kind: "later",
+      said: "Later.",
+    } as unknown as DesignScripts;
+    const { view } = drawnWith(reached(unknown, memoryNotes().notes));
+    await notesAnswered();
+    expect([
+      designFrame(view.container).getAttribute("sandbox"),
+      designFrame(view.container).getAttribute("srcdoc")!.includes("<script"),
+      probeFrame(),
+    ]).toEqual(["", false, null]);
+  });
+
+  test("two designs on one page share one check of the phone's frames", async () => {
+    windowGives(NONCE);
+    const said = "Its scripts run on the computer only.";
+    const notes = memoryNotes();
+    const { view } = drawnWith(
+      <>
+        {reached({ kind: "checked", said }, notes.notes)}
+        {reached({ kind: "checked", said }, notes.notes)}
+      </>,
+    );
+    await notesAnswered();
+    const probes = document.body.querySelectorAll("iframe[hidden]").length;
+    await probeSays("undefined");
+    await notesAnswered();
+    expect([
+      probes,
+      [...view.container.querySelectorAll("[data-page-file] iframe")].map(
+        (frame) => frame.getAttribute("sandbox"),
+      ),
+    ]).toEqual([1, ["allow-scripts", "allow-scripts"]]);
   });
 
   test("starts running its scripts once the phone says they may run, with the page still drawn and no restart", async () => {

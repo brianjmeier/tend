@@ -257,7 +257,7 @@ describe("board.page", () => {
     expect(g.record().pages).toEqual([]);
   });
 
-  test("tells the agent a finished design is drawn from a file in its own look, sealed, kept as drawn, running on an iPhone and an iPad and held on Android, and never served on a port or a tunnel", () => {
+  test("tells the agent a finished design is drawn from a file in its own look, sealed, kept as drawn, running on phones and iPads, held where an Android web view cannot keep it sealed, and never served on a port or a tunnel", () => {
     const says = board.tools.page.says;
     expect([
       says.includes('{ kind: "file", file, width, height }'),
@@ -271,7 +271,7 @@ describe("board.page", () => {
         "Its inline handlers, as onclick, and its javascript: links run as written",
       ),
       says.includes(
-        "on an iPhone and an iPad its scripts run as they do here, and on an Android phone it shows as it first draws, without its scripts",
+        "on an iPhone, an iPad and an Android phone its scripts run as they do here, except on an Android phone whose web view cannot keep them sealed, where it shows as it first draws, without its scripts",
       ),
       says.includes("Never serve it on a port or open a tunnel for it"),
     ]).toEqual([true, true, true, true, true, true, true, true, true, true]);

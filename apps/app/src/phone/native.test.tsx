@@ -1382,7 +1382,7 @@ describe("a design's scripts on this phone", () => {
     return seen;
   };
 
-  test("on an iPhone they run as soon as the phone's native side has spoken, in the garden already drawn, with no restart; on Android they stay held", async () => {
+  test("on an iPhone they run as soon as the phone's native side has spoken, in the garden already drawn, with no restart; on Android they wait on the phone's own frames check", async () => {
     const iphone = await seenOn({ platform: "ios" });
     await waitFor(() => expect(iphone.at(-1)).toBe("run"));
     cleanup();
@@ -1390,7 +1390,7 @@ describe("a design's scripts on this phone", () => {
     expect([iphone[0], iphone.at(-1), [...new Set(android)]]).toEqual([
       "held",
       "run",
-      ["held"],
+      ["held", "checked"],
     ]);
   });
 });
