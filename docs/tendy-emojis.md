@@ -2,32 +2,19 @@
 
 `apps/site/tendy/morph.js` turns a picture of Tendy on the page into the rocket, the party, the
 avatar, the stars and the heart, in that order and round again. Leaves, eyes,
-scarf and hands move from one drawing to the next. A change takes 760 ms. Tendy
+scarf and hands move from one drawing to the next. A press changes Tendy in 440 ms. Tendy
 changes back by itself after seven seconds.
 
 It needs no styles and no markup. The page tells it which picture to change.
 
-## Load it late
+## Get ready for the first press
 
-The art is about 500 KB, so load it when a visitor reaches for the button, never
-with the page:
-
-```js
-let tendy = null,
-  loading = null;
-const load = () =>
-  (loading ??= import("./tendy/morph.js")
-    .then(({ loadTendy }) => loadTendy())
-    .then((ready) => (tendy = ready))
-    .catch(() => {}));
-```
-
-Art that did not come is not asked for again.
-
-Call `load()` on `pointerover`, `pointerdown` and `focusin` of the button. A
-finger gives no warning, so on touch screens call it once the page has loaded,
-unless `navigator.connection?.saveData` is set. Until `tendy` is there, and if
-it never comes, leave every link alone.
+The landing page preloads the animation module, rig and image while it opens.
+With Data Saver enabled it waits for a visitor to reach for a download with
+`pointerover`, `pointerdown` or `focusin`. The small link handler loads in
+both cases. Pass that same handler to `loadTendy(leaving)` so the first press
+can wait for the art. On return from the back-forward cache the page retries
+an interrupted load.
 
 ## Put it on Tendy
 
@@ -57,26 +44,22 @@ card and back, and `put`, which places it at once.
 
 ## A link that leaves the page
 
-Give the click to `press`. It changes Tendy, holds the link for a moment so that
-the change is seen, and then follows it:
-
-```js
-document.addEventListener("click", (event) => {
-  const link = event.target.closest(DOWNLOADS);
-  if (link !== null) tendy?.press(event, link, view());
-});
-```
+On the landing page, `leaving.press(event, link, changeInSight, seenFor)`
+calls `changeInSight` to change Tendy. It returns `true` when the change
+starts, `false` when the link should go immediately, or `null` while the
+art is loading or Tendy is moving. The page uses `SEEN` for `seenFor`.
 
 Never call `preventDefault` or change the address yourself. `press` keeps these
 rules:
 
-- A plain press by mouse, touch or keyboard waits 0.8 seconds, never
-  longer. The number is `SEEN` in `leaving.js`.
+- A plain press usually shows the change for 800 ms. While waiting for the
+  art or Tendy, the link handler tries every 50 ms for up to 450 ms. It
+  shortens the display time to keep the total planned delay within 950 ms.
 - A second press goes at once.
 - A press on another link or button, or leaving another way, ends the wait, and the
   first link is forgotten. A tap on an empty part of the page changes nothing.
-- Nothing waits when there is nothing to see: no view, reduced motion, a change
-  that fails, or graphics the browser has dropped.
+- The link goes immediately if the page has no visible Tendy at rest, the
+  visitor prefers reduced motion, or the graphics fail.
 - Nothing waits for Command, Control, Shift or Option, for the middle button, or
   for a link that opens another tab or saves a file.
 - A page the browser keeps for the Back button is at rest again.

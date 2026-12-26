@@ -45,6 +45,21 @@
       crossorigin
     />
     <link rel="preload" href="tendy/peek.webp" as="image" />
+    <link rel="modulepreload" href="tendy/leaving.js" />
+    <script>
+      // Tendy's emojis, for a press right after the page opens.
+      if (!navigator.connection?.saveData)
+        for (const [rel, href, as] of [
+          ["modulepreload", "tendy/morph.js", "script"],
+          ["preload", "tendy/morph.json", "fetch"],
+          ["preload", "tendy/morph.webp", "image"],
+        ]) {
+          const link = document.createElement("link");
+          Object.assign(link, { rel, as, href });
+          if (as === "fetch") link.crossOrigin = "anonymous";
+          document.head.append(link);
+        }
+    </script>
     <script src="theme-toggle.js"></script>
     <script>
       document.documentElement.dataset.os = ((agent, platform, touch) =>
@@ -1923,14 +1938,33 @@ listens: [
       // The emojis Tendy changes into on a download: docs/tendy-emojis.md.
       const DOWNLOADS = ".site-nav .get, .get-it a, .ask-end a";
       let emojis = null,
+        leaving = null,
+        seenFor = 0,
         loading = null,
+        artless = false,
         fetching = null,
         tapping = null;
+      // Small and first, so that a press is held while the art is on its way.
+      const leavingReady = import("./tendy/leaving.js").then(
+        ({ createLeaving, SEEN }) => {
+          leaving = createLeaving({
+            page: window,
+            later: (done, ms) => {
+              const id = setTimeout(done, ms);
+              return () => clearTimeout(id);
+            },
+            now: () => performance.now(),
+          });
+          seenFor = SEEN;
+          return leaving;
+        },
+      );
       const loadEmojis = () =>
         (loading ??= import("./tendy/morph.js")
-          .then(({ loadTendy }) => loadTendy())
+          .then(async ({ loadTendy }) => loadTendy(await leavingReady))
           .then((ready) => (emojis = ready))
-          .catch(() => {}));
+          .catch(() => (artless = true)));
+      if (!navigator.connection?.saveData) loadEmojis();
       const rush = () =>
         errand !== null || (waiting && active !== going) ? 2.4 : 1;
       const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -2546,7 +2580,7 @@ listens: [
         tapping = item;
         item.click();
         tapping = null;
-        while (emojis?.holding && (await wait(60, mine)));
+        while (leaving?.holding && (await wait(60, mine)));
         await wait(260, mine);
       }
 
@@ -2780,7 +2814,14 @@ listens: [
         snap();
       });
       addEventListener("pageshow", (event) => {
-        if (event.persisted) snap();
+        if (!event.persisted) return;
+        snap();
+        // Leaving may have cut the art off on its way here.
+        if (artless) {
+          artless = false;
+          loading = null;
+          loadEmojis();
+        }
       });
       rest();
       follow();
@@ -2788,7 +2829,7 @@ listens: [
       // The Tendy in sight, at rest or already changed.
       const inSight = () => {
         const picture =
-          emojis.worn ??
+          emojis?.worn ??
           (moving || easing
             ? null
             : peek.classList.contains("grip")
@@ -2801,22 +2842,24 @@ listens: [
         if (bottom <= siteHead.offsetHeight || top >= innerHeight) return null;
         return { picture, pose: picture === peek ? "peek" : "standing" };
       };
+      // Changes the Tendy in sight. Null while its art or Tendy is on the way.
+      const changeInSight = () => {
+        if (REDUCED || artless) return false;
+        const view = inSight();
+        if (emojis !== null && view !== null) return emojis.next(view);
+        return view !== null || moving || easing ? null : false;
+      };
       for (const reach of ["pointerover", "pointerdown", "focusin"])
         document.addEventListener(reach, (event) => {
           if (event.target.closest?.(DOWNLOADS)) loadEmojis();
         });
-      if (
-        matchMedia("(hover: none)").matches &&
-        !navigator.connection?.saveData
-      )
-        addEventListener("load", loadEmojis);
       document.addEventListener("click", (event) => {
         const link = event.target.closest(DOWNLOADS);
         if (link === null) return;
         if (link !== tapping) fetching = null;
         if (link === tapping)
           emojis?.press(event, link, null, { changed: true });
-        else emojis?.press(event, link, inSight());
+        else leaving?.press(event, link, changeInSight, seenFor);
       });
 
       siteHead.addEventListener(
@@ -2834,7 +2877,7 @@ listens: [
             returning = scrollY > 0;
             return;
           }
-          if (emojis?.holding) return;
+          if (leaving?.holding) return;
           const download = item.matches(DOWNLOADS);
           if (fetching !== null) {
             // A second press goes at once, and another one instead of the first.
