@@ -167,7 +167,7 @@ export const outboxOf = ({
   };
 
   const tellPhone = (): void => {
-    if (phone === null || halting) return;
+    if (phone === null || halting || (pausedByPhone && !pressed)) return;
     const sends = [...lanes.values()].map((lane) => lane.sends);
     const now = goingIn(sends);
     if (now !== null) {
@@ -456,12 +456,14 @@ export const outboxOf = ({
       }
     }
     halting = false;
-    tellPhone();
+    toldGoing = null;
+    phone?.done(null);
   };
 
   const resume = (): void => {
     if (life.signal.aborted || !pausedByPhone) return;
     pausedByPhone = false;
+    toldGoing ??= "";
     for (const [tendy, lane] of lanes) {
       for (const send of lane.sends) {
         if (send.travel.kind !== "paused") continue;
@@ -471,6 +473,7 @@ export const outboxOf = ({
       }
       pump(tendy);
     }
+    tellPhone();
   };
 
   const bringBack = (tendy: TendyId, lane: Lane): void => {

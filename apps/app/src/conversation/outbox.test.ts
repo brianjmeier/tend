@@ -883,6 +883,49 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     expect(at.phone.shares.has(SHARE)).toBe(false);
   });
 
+  test("reopening reports a file whose last handoff is still waiting for its answer", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    const late = Promise.withResolvers<"answer">();
+    at.line.cut = (name) => (name === "tendies.say" ? late.promise : "through");
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("sending");
+    at.phone.pause();
+    const before = at.phone.told.length;
+    at.phone.resume();
+    late.resolve("answer");
+    await settle();
+    expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("retrying");
+    expect(at.phone.told.slice(before)).toEqual([
+      going("Recording.mp4", 100, false),
+    ]);
+  });
+
+  test("a failure notice waits through a pause until the other file finishes", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+    shared(outbox, pickedShare);
+    await settle();
+    const why = "The shelf has closed.";
+    at.line.said = {
+      kind: "refused",
+      refusal: { kind: { kind: "invalid" }, why },
+    };
+    outbox.send(MOSS, said("other", "the note"));
+    await settle();
+    expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("failed");
+    at.phone.pause();
+    expect(at.phone.told).not.toContainEqual({ failed: why });
+    at.line.said = null;
+    at.line.cut = () => "through";
+    at.phone.resume();
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+    expect(at.phone.told.at(-1)).toEqual({ failed: why });
+  });
+
   test("the phone sees progress only while pieces are moving behind a paused message", async () => {
     const at = scene();
     const { outbox } = at.opened();
