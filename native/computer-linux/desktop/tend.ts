@@ -295,16 +295,17 @@ export const puts = async (
   readonly goes: () => Promise<void>;
 }> => {
   const without = await shownNow();
-  // The second window has a stable name. A transient desktop window can
-  // disappear as it opens, leaving the total unchanged.
+  // A transient window can open or close independently of this one.
+  // Where the probe gives its window a title, wait for that window alone.
+  const suffix = over === "second" ? "two" : over === "parts" ? "parts" : null;
   const isThere = async () =>
-    over === "second"
+    suffix !== null
       ? (await shell(
           "xdotool",
           "search",
           "--onlyvisible",
           "--name",
-          `^Probe ${app} two$`,
+          `^Probe ${app} ${suffix}$`,
         )) !== ""
       : (await shownNow()) > without;
   const until = async (isOpen: boolean): Promise<void> => {
@@ -433,11 +434,26 @@ export const wanders = async (app: AnyApp): Promise<void> => {
 };
 const TAB = "0xff09";
 /** Presses Tab as the person until what they type next goes into that field of the window in front. */
-export const reaches = async (app: string, field: string): Promise<void> => {
+export const reaches = async (
+  app: string,
+  field: string,
+  window: number,
+): Promise<void> => {
+  const focused = async () =>
+    (await shell("xdotool", "getwindowfocus")) === String(window);
   for (let at = 0; at < 16; at += 1) {
+    // The desktop can give the keyboard back to a different window after
+    // the switch. Reestablish the fixture only before the measured call.
+    if (!(await focused())) {
+      await switchesTo(window);
+      await shell("xdotool", "windowfocus", String(window));
+      continue;
+    }
     const from = logged(app).length;
     await hand("type", "z");
-    if (await arrives(app, from, (one) => one.field === field, 400)) return;
+    const arrived = await arrives(app, from, (one) => one.field === field, 400);
+    if (!(await focused())) continue;
+    if (arrived) return;
     await hand("key", TAB);
     await Bun.sleep(100);
   }

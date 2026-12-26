@@ -208,7 +208,7 @@ const inField = (
   window,
   ready: async () => {
     await comesUpAt(window);
-    await reaches(log, field);
+    await reaches(log, field, window);
   },
   holds: () => heldIn(logged(log), field),
   field: isOfApp ? field : null,

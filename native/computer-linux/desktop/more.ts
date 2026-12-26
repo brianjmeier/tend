@@ -75,7 +75,7 @@ export const whileMoreIsOpen = async ({
       if (two === undefined) throw new Error("the second window is not listed");
       await switchesTo(two);
       await Bun.sleep(400);
-      await reaches(app, "Other");
+      await reaches(app, "Other", two);
       await look(tendy, two);
       return two;
     };
@@ -324,13 +324,13 @@ export const whileMoreIsOpen = async ({
         await switchesTo(two);
         await Bun.sleep(300);
         // A key of the person's ends a takeover, so each begins once the cursor is there.
-        await reaches(app, "Pin");
+        await reaches(app, "Pin", two);
         await call("takeOver", { why: "trying the keyboard" });
         await tries(two, "Other");
         await call("giveBack", {});
         await switchesTo(window);
         await Bun.sleep(300);
-        await reaches(app, "Password");
+        await reaches(app, "Password", window);
         await call("takeOver", { why: "trying the keyboard" });
         await tries(window, "Name");
         await call("giveBack", {});
@@ -457,7 +457,7 @@ export const whileMoreIsOpen = async ({
     await check(
       `${app}: while no window has the keyboard, nothing goes in from behind, and in front text goes where it was meant and a key where the cursor is`,
       async () => {
-        await reaches(app, "Notes");
+        await reaches(app, "Notes", window);
         const { element } = await row('"Name"');
         const wrong: string[] = [];
         for (const isInFront of [false, true]) {
