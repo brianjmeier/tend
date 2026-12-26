@@ -626,7 +626,8 @@ export function PhoneApp({
   const askNative = useCallback(
     async (ask: SurfaceAsk): Promise<Asked> => {
       const said = await surface.ask(ask);
-      await readNative();
+      const isProgress = ask.kind === "sending" || ask.kind === "sent";
+      if (!isProgress) await readNative();
       return said;
     },
     [surface, readNative],

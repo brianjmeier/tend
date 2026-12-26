@@ -124,6 +124,8 @@ const ASKED_PERMISSIONS: readonly string[] = [CAMERA, LOCAL_NETWORK];
 
 const BONJOUR_SERVICE = "_tend._tcp";
 
+export const SENDING_TASK = "dev.tend.window.sending";
+
 const PROJECT_TEAM = /^\s*DEVELOPMENT_TEAM\s*:\s*["']?([^"'\s]*)["']?\s*$/gm;
 
 const SIGNED_TEAM = /^TeamIdentifier=(.*)$/m;
@@ -185,6 +187,10 @@ export const infoRefusals = (plist: unknown, conf: Conf): readonly string[] => {
     [
       !("UIBackgroundModes" in info),
       "it asks to run in the background with UIBackgroundModes, and the phone app has nothing to do there: remove it",
+    ],
+    [
+      listOf(info.BGTaskSchedulerPermittedIdentifiers).includes(SENDING_TASK),
+      `it does not name ${SENDING_TASK} in BGTaskSchedulerPermittedIdentifiers, so iOS would refuse to keep sending for long once Tend is left`,
     ],
     [
       said(CAMERA),
