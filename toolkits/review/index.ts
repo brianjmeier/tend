@@ -18,6 +18,7 @@ import {
   quoted,
   refused,
   resultRefusal,
+  shownKey,
   struct,
   text,
   TOOL_DEADLINE_MS,
@@ -126,16 +127,18 @@ const changeCodec = struct<Change>({
 });
 
 const roundFields = {
-  revision: nullable(text),
   head: text,
   round: whole,
   review: nullable(reviewCodec),
 };
 
-const roundCodec = filledSince(
-  { revision: null },
-  struct<Round>({ ...roundFields, answered: json }),
-);
+type StoredRound = Omit<Round, "revision">;
+
+type Assignment = Omit<Kept, "rounds"> & {
+  readonly rounds: readonly StoredRound[];
+};
+
+const roundCodec = struct<StoredRound>({ ...roundFields, answered: json });
 
 export type Reviewed = {
   readonly reviewer: string | null;
@@ -150,13 +153,16 @@ export const reviewedCodec = nullable(
     rounds: list(
       filledSince(
         { revision: null },
-        struct<Reviewed["rounds"][number]>(roundFields),
+        struct<Reviewed["rounds"][number]>({
+          ...roundFields,
+          revision: nullable(text),
+        }),
       ),
     ),
   }),
 );
 
-const keptCodec = struct<Kept>({
+const keptCodec = struct<Assignment>({
   key: text,
   role: text,
   change: changeCodec,
@@ -188,13 +194,69 @@ export const thenSince = (raw: Json | null, onNull: Json): unknown => {
   };
 };
 
-const keptIn = (raw: Json | null): Kept | null => {
+const revisionsKey = (key: string): string => `revisions/${key}`;
+
+const revisionsCodec = struct({ stamp: text, values: list(nullable(text)) });
+
+const stampOf = (raw: Json, values: readonly (string | null)[]) =>
+  shownKey(JSON.stringify([raw, values]));
+
+const keptIn = (raw: Json | null, side: Json | null): Kept | null => {
   const read = decodeWith(keptCodec, thenSince(raw, KEEP));
-  return read.kind === "decoded" ? read.value : null;
+  if (read.kind !== "decoded") return null;
+  const record = read.value;
+  const versions = decodeWith(revisionsCodec, side);
+  const values =
+    versions.kind === "decoded" &&
+    versions.value.values.length === record.rounds.length &&
+    versions.value.stamp === stampOf(raw, versions.value.values)
+      ? versions.value.values
+      : [];
+  return {
+    ...record,
+    rounds: record.rounds.map((one, i) => ({
+      ...one,
+      revision: values[i] ?? null,
+    })),
+  };
 };
 
-const keptAt = async (tend: Tend, key: string): Promise<Kept | null> =>
-  keptIn(await tend.store.get(assignedKey(key)));
+const keptAt = async (tend: Tend, key: string): Promise<Kept | null> => {
+  const [raw, side] = await Promise.all([
+    tend.store.get(assignedKey(key)),
+    tend.store.get(revisionsKey(key)),
+  ]);
+  return keptIn(raw, side);
+};
+
+const editAssignment = async (
+  tend: Tend,
+  key: string,
+  change: (now: Kept | null) => Kept | null,
+): Promise<boolean> => {
+  const record = assignedKey(key);
+  const versions = revisionsKey(key);
+  const written = await tend.store.transact((store) => {
+    const raw = store.get(record);
+    const now = raw === null ? null : keptIn(raw, store.get(versions));
+    if (raw !== null && now === null) return new Map();
+    const next = change(now);
+    if (next === null || next === now) return new Map();
+    const rounds = next.rounds.map(
+      ({ revision: _revision, ...round }) => round,
+    );
+    const assignment: Assignment = { ...next, rounds };
+    const values = next.rounds.map((one) => one.revision);
+    const side = values.some((one) => one !== null)
+      ? { stamp: stampOf(assignment, values), values }
+      : null;
+    return new Map<string, Json | null>([
+      [record, assignment],
+      [versions, side],
+    ]);
+  });
+  return written.kind === "written";
+};
 
 const keyOf = async (tend: Tend, tendy: TendyId): Promise<string | null> => {
   const read = decodeWith(text, await tend.store.get(reviewerKey(tendy)));
@@ -438,29 +500,22 @@ const claim = async (tend: Tend, asked: Asked): Promise<Claimed | null> => {
   const by = actsFor(tend.caller);
   const at = tend.world.clock.now();
   const seen: { claimed: Claimed | null } = { claimed: null };
-  const written = await tend.store.update(assignedKey(asked.key), (raw) => {
-    const now = raw === null ? fresh(asked) : keptIn(raw);
-    if (now === null) return raw;
-    const claimed = claimedOf(tend, now, asked, by, at);
+  const written = await editAssignment(tend, asked.key, (now) => {
+    const claimed = claimedOf(tend, now ?? fresh(asked), asked, by, at);
     seen.claimed = claimed;
     return claimed.kind === "again" || claimed.kind === "start"
-      ? (claimed.kept as unknown as Json)
-      : raw;
+      ? claimed.kept
+      : null;
   });
-  return written.kind === "written" ? seen.claimed : null;
+  return written ? seen.claimed : null;
 };
 
-const settled = async (
+const settled = (
   tend: Tend,
   key: string,
   change: (now: Kept) => Kept,
-): Promise<boolean> => {
-  const written = await tend.store.update(assignedKey(key), (raw) => {
-    const now = keptIn(raw);
-    return now === null ? raw : (change(now) as unknown as Json);
-  });
-  return written.kind === "written";
-};
+): Promise<boolean> =>
+  editAssignment(tend, key, (now) => (now === null ? null : change(now)));
 
 const UNKEPT_START =
   "review could not keep the change's key, so nothing started: assign it again";
@@ -729,15 +784,13 @@ const claimReceipt = async (
   const seen: { receipt: Receipt } = {
     receipt: { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) },
   };
-  const written = await tend.store.update(assignedKey(key), (raw) => {
-    const now = keptIn(raw);
-    if (now === null) return raw;
+  const written = await settled(tend, key, (now) => {
     seen.receipt = receiptOf(now, head, round, review, at);
     return seen.receipt.kind === "claimed"
-      ? ({ ...now, receiving: seen.receipt.receiving } as unknown as Json)
-      : raw;
+      ? { ...now, receiving: seen.receipt.receiving }
+      : now;
   });
-  return written.kind === "written"
+  return written
     ? seen.receipt
     : { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) };
 };

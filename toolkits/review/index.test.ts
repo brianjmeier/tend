@@ -1,11 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  decodeWith,
   defineRole,
   defineToolkit,
   done,
   getTendy,
+  isRecord,
+  json,
+  list,
+  nullable,
   refused,
+  struct,
+  text,
+  whole,
   TOOL_DEADLINE_MS,
   type Answer,
   type Json,
@@ -17,6 +25,7 @@ import { garden, type Garden } from "tend/testing";
 import review, {
   behindWords,
   KEEP,
+  reviewCodec,
   type Receiver,
   CHANGES_NEED_FINDINGS,
   EMPTY_SUMMARY,
@@ -59,6 +68,7 @@ const SEAM = defineToolkit({
         role: "string",
         change: { type: "schema", schema: {} },
         round: "number",
+        revision: { type: "string", optional: true },
         against: "string",
         then: { type: "schema", schema: {} },
       },
@@ -169,6 +179,7 @@ const assigned = (
   round: number,
   then: Receiver,
   against = "https://github.com/o/r/pull/1",
+  revision?: string,
 ): Promise<Answer> =>
   lead.call("seam.go", {
     key: "shelf",
@@ -176,6 +187,7 @@ const assigned = (
     change: changeAt(offered),
     round,
     against,
+    ...(revision === undefined ? {} : { revision }),
     then: then as unknown as Json,
   });
 
@@ -203,6 +215,165 @@ const keptOf = async (lead: Tend): Promise<Json> => {
   const read = await lead.call("review.reviewed", { key: "shelf" });
   return read.kind === "done" ? read.done["reviewed"]! : null;
 };
+
+const legacyRounds = list(
+  struct({
+    head: text,
+    round: whole,
+    review: nullable(reviewCodec),
+    answered: json,
+  }),
+);
+
+type LegacyWrite = (
+  record: Readonly<Record<string, Json>>,
+  rounds: readonly Json[],
+) => Json;
+
+const earlierWrite = async (g: Garden, change: LegacyWrite) => {
+  const earlier = {
+    ...review,
+    tools: {
+      ...review.tools,
+      earlier: {
+        says: "Writes an assignment as the previous version did.",
+        input: {},
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend: Tend) => {
+          const raw = await tend.store.get("assigned/shelf");
+          if (!isRecord(raw)) throw new Error("No assignment");
+          const read = decodeWith(legacyRounds, raw.rounds);
+          if (read.kind !== "decoded") throw new Error(read.why);
+          await tend.store.put("assigned/shelf", change(raw, read.value));
+          return done("written", true);
+        },
+      },
+    },
+  } as typeof review;
+  g.swap({ kind: "toolkit", toolkit: earlier });
+  const written = await g.press(g.home).call("review.earlier", {});
+  if (written.kind !== "done") throw new Error(why(written));
+  g.swap({ kind: "toolkit", toolkit: review });
+  g.restart();
+};
+
+describe("rounds across a rollback", () => {
+  for (const revision of [undefined, "terms A"]) {
+    test(`the previous reader can answer and append to ${revision ? "versioned" : "unversioned"} rounds without losing findings`, async () => {
+      const g = planted();
+      const lead = g.wear("lead");
+      const first = g.offer(REMOTE);
+      const next = g.offer(REMOTE);
+      const reviewer = reviewerOf(
+        await assigned(lead, first, 1, KEEP, "first", revision),
+      );
+      expect(
+        (await posted(g.tendOf(reviewer), first.commit, "changes", [FINDING]))
+          .kind,
+      ).toBe("done");
+      await assigned(lead, next, 2, KEEP, "second", revision);
+      const approval = {
+        verdict: "approve",
+        summary: "Read both shelves.",
+        findings: [],
+      };
+      await earlierWrite(g, (record, rounds) => {
+        const last = rounds.at(-1);
+        if (!isRecord(last)) throw new Error("No round to answer");
+        return {
+          ...record,
+          against: "third",
+          rounds: [
+            ...rounds.slice(0, -1),
+            { ...last, review: approval, answered: { reviewed: approval } },
+            { head: next.commit, round: 3, review: null, answered: null },
+          ],
+        };
+      });
+      expect(await keptOf(lead)).toMatchObject({
+        reviewer,
+        rounds: [
+          { head: first.commit, review: { findings: [FINDING] } },
+          { head: next.commit, review: approval },
+          { round: 3, review: null },
+        ],
+      });
+      expect(JSON.stringify(await keptOf(lead))).not.toContain("terms A");
+      expect(
+        (await posted(g.tendOf(reviewer), next.commit, "changes", [FINDING]))
+          .kind,
+      ).toBe("done");
+      expect(
+        reviewerOf(await assigned(lead, next, 4, KEEP, "fourth", "terms D")),
+      ).toBe(reviewer);
+      expect(await keptOf(lead)).toMatchObject({
+        rounds: [
+          { review: { findings: [FINDING] } },
+          { review: approval },
+          { review: { findings: [FINDING] } },
+          { revision: "terms D", round: 4 },
+        ],
+      });
+    });
+  }
+
+  test("an older writer replacing a pending assignment at the same head and round cannot reuse its revision", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const offered = g.offer(REMOTE);
+    const reviewer = reviewerOf(
+      await assigned(lead, offered, 1, KEEP, "first", "terms A"),
+    );
+    await earlierWrite(g, (record) => ({ ...record, against: "replacement" }));
+    expect(
+      (await posted(g.tendOf(reviewer), offered.commit, "approve", [])).kind,
+    ).toBe("done");
+    expect(await keptOf(lead)).toEqual({
+      reviewer,
+      change: changeAt(offered),
+      rounds: [
+        {
+          head: offered.commit,
+          round: 1,
+          review: {
+            verdict: "approve",
+            summary: "Ran the shelf tests.",
+            findings: [],
+          },
+        },
+      ],
+    });
+  });
+
+  test("a refused letter removes its revision before an older writer reuses the slot", async () => {
+    const g = planted();
+    const lead = g.wear("lead");
+    const offered = g.offer(REMOTE);
+    const reviewer = reviewerOf(
+      await assigned(lead, offered, 1, KEEP, "first", "terms A"),
+    );
+    g.breakOnce("mail", 0);
+    expect(
+      kindOf(await assigned(lead, offered, 2, KEEP, "second", "terms B")),
+    ).toBe("unreachable");
+    expect(await keptOf(lead)).toMatchObject({
+      rounds: [{ round: 1, revision: "terms A" }],
+    });
+    await earlierWrite(g, (record, rounds) => ({
+      ...record,
+      against: "second",
+      rounds: [
+        ...rounds,
+        { head: offered.commit, round: 2, review: null, answered: null },
+      ],
+    }));
+    expect(
+      (await posted(g.tendOf(reviewer), offered.commit, "approve", [])).kind,
+    ).toBe("done");
+    expect(JSON.stringify(await keptOf(lead))).not.toContain("terms B");
+  });
+});
 
 describe("review.assign gives a change to one Reviewer under a key", () => {
   test("it starts one Tendy in the named role under the caller, its checkout at the head, telling nobody, briefed with the base, the head and what the change is for, and nothing goes over http", async () => {
