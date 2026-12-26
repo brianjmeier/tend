@@ -127,6 +127,7 @@ type FakeSurface = Surface & {
   /** What the phone was told is on its way, and that nothing is any more. */
   readonly awake: SurfaceAsk[];
   stop(): void;
+  pause(): void;
   open(link: string): void;
   change(read: Partial<SurfaceRead>): void;
   reads(): number;
@@ -137,15 +138,16 @@ const fakeSurface = (first: Partial<SurfaceRead>): FakeSurface => {
   let read = 0;
   const asks: SurfaceAsk[] = [];
   const awake: SurfaceAsk[] = [];
-  const stops = new Set<() => void>();
+  const controls = new Set<Parameters<Surface["onSending"]>[0]>();
   const pieces: Piece[] = [];
   return {
     pieces,
     awake,
-    stop: () => stops.forEach((stop) => stop()),
-    onSending: ({ stop }) => {
-      stops.add(stop);
-      return () => stops.delete(stop);
+    stop: () => controls.forEach((one) => one.stop()),
+    pause: () => controls.forEach((one) => one.pause()),
+    onSending: (one) => {
+      controls.add(one);
+      return () => controls.delete(one);
     },
     piece: async (request) => {
       pieces.push(request);
@@ -1226,6 +1228,40 @@ describe("a share from another app in Home’s conversation", () => {
       incoming().getByRole("button", { name: "Remove Garden.png" }) !== null,
       surface.asks,
     ]).toEqual([true, []]);
+  });
+
+  test("a share paused by iOS can be resumed on screen without leaving Tend", async () => {
+    const machine = uploadsKeeper();
+    let down = true;
+    const { surface, daemon } = await mounted(
+      { platform: "ios", share: { ...share, files: [photo] } },
+      uploads(machine, {
+        "shares.append": (input) =>
+          down
+            ? failed(503, "unreachable", "the line is down")
+            : machine.script["shares.append"]!(input),
+      }),
+    );
+    await waitFor(() => expect(message().value).toBe(share.text));
+    sending();
+    await closed();
+    await body().findByText("Waiting for the connection");
+    await act(async () => surface.pause());
+    expect(body().queryByText("Paused")).not.toBeNull();
+    expect(rpcBodies(daemon, "shares.media")).toEqual([]);
+    down = false;
+    fireEvent.click(body().getByRole("button", { name: "Resume" }));
+    await waitFor(() =>
+      expect(surface.asks).toEqual([{ kind: "ack", id: SHARE_ID }]),
+    );
+    expect(rpcBodies(daemon, "shares.media")).toHaveLength(1);
+    expect(
+      surface.awake.filter(
+        (event) =>
+          event.kind === "sending" && event.pressed && event.percent === 0,
+      ),
+    ).toHaveLength(2);
+    expect(body().queryByText("Paused")).toBeNull();
   });
 
   test("while a share's file is on its way the phone is told how far, and Stop on its notification removes the pieces and leaves the message to send again", async () => {

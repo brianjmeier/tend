@@ -32,7 +32,8 @@ final class TendSendings {
   /// Said again with each piece that arrives.
   func going(_ percent: Int?, pressed: Bool) {
     DispatchQueue.main.async {
-      guard !self.paused else { return }
+      guard !self.paused || (pressed && !self.away) else { return }
+      self.paused = false
       self.isGoing = true
       self.percent = percent ?? 0
       self.longer?.moved(to: self.percent)
@@ -79,7 +80,6 @@ final class TendSendings {
     away = false
     unsay()
     endMoment()
-    guard paused else { return }
     paused = false
     sendingPaused?(false)
   }
@@ -97,6 +97,7 @@ final class TendSendings {
     isGoing = false
     asked = false
     sendingPaused?(true)
+    guard away else { return handBack() }
     let held = moment
     say("A message has not gone yet", "Open Tend to finish sending.") {
       handBack()

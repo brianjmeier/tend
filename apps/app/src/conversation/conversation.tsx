@@ -1177,6 +1177,8 @@ export function Talk({
       onTakeBack === null ? () => outbox.forget(tendy.id, id) : null;
     if (travel.kind === "failed")
       return { kind: "failed", why: travel.why, onRetry, onTakeBack, onDelete };
+    if (travel.kind === "paused")
+      return { kind: "paused", onResume: onRetry, onTakeBack };
     if (travel.kind === "sending") return { kind: "sending" };
     if (travel.kind === "accepted") return { kind: "none" };
     if (travel.kind === "waits")
