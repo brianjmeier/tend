@@ -29,7 +29,7 @@
         ? "background:#101915;color:#edf6ef"
         : "background:#f4f7f4;color:#12271f";
     document.body.style.cssText =
-      "margin:0;background:transparent;color:inherit";
+      "margin:0;overflow:auto;background:transparent;color:inherit";
     root.style.cssText =
       "box-sizing:border-box;max-width:480px;margin:0 auto;padding:96px 24px 24px;font:17px/1.5 system-ui,sans-serif";
     say(

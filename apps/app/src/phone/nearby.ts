@@ -8,6 +8,8 @@ export const NEARBY_EVERY_MS = 500;
 
 export const NONE_FOUND_MS = 4_000;
 
+export const FAILURES_HELD = NONE_FOUND_MS / NEARBY_EVERY_MS;
+
 export type Looked =
   | { readonly kind: "looking" }
   | { readonly kind: "found"; readonly computers: readonly NearbyComputer[] }
@@ -26,6 +28,9 @@ const lookedOf = (nearby: Heard | null, waited: boolean): Looked => {
   return waited ? { kind: "none" } : { kind: "looking" };
 };
 
+const foundIn = (nearby: Heard | null): boolean =>
+  nearby?.kind === "searching" && nearby.computers.length > 0;
+
 const sameNearby = (was: Heard | null, now: Heard): boolean =>
   JSON.stringify(was) === JSON.stringify(now);
 
@@ -40,6 +45,8 @@ export const useNearby = (
   useEffect(() => {
     if (!on) return;
     let current = true;
+    let failures = 0;
+    setNearby(null);
     setWaited(false);
     const read = (): void => {
       void surface
@@ -49,8 +56,12 @@ export const useNearby = (
           why: thrownWords(error),
         }))
         .then((said) => {
-          if (current && said !== null)
-            setNearby((was) => (sameNearby(was, said) ? was : said));
+          if (!current || said === null) return;
+          failures = said.kind === "failed" ? failures + 1 : 0;
+          const passing = failures > 0 && failures <= FAILURES_HELD;
+          setNearby((was) =>
+            (passing && foundIn(was)) || sameNearby(was, said) ? was : said,
+          );
         });
     };
     read();
