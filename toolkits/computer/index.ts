@@ -14,7 +14,7 @@ import {
 import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
 import type { Acting } from "./bar";
 import { changedInTime, changeByThemselves } from "./changed";
-import { readBack, typedSoFar } from "./read-back";
+import { readBack } from "./read-back";
 import type { Told } from "./driver";
 import {
   macOf,
@@ -25,7 +25,6 @@ import {
   type Listed,
   type Click,
   type Who,
-  type Stopped,
 } from "./mac";
 import {
   isPageLate,
@@ -38,7 +37,13 @@ import {
 } from "./seen";
 import { SCREEN } from "./skill";
 import { heardOf } from "./stops";
-import { isCut, keyInside } from "./typing";
+import {
+  isCut,
+  keyInside,
+  typedSoFar,
+  type Stopped,
+  type Went,
+} from "./typing";
 import {
   inOurWords,
   MAY_BE_OLD,
@@ -494,7 +499,12 @@ const acted = async (
     const stopped = told.facts.stopped as Stopped | null | undefined;
     const typed =
       stopped != null && isCut(told.facts)
-        ? typedSoFar(input.text as string, stopped)
+        ? typedSoFar(
+            input.text as string,
+            stopped,
+            told.facts.went as Went,
+            stopped.now.moved,
+          )
         : null;
     const said: Told =
       typed !== null && (typed.isAny || told.kind === "told")

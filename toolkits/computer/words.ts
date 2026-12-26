@@ -11,6 +11,15 @@ export const plain = (words: string, atMost: number): string => {
 export const quoted = (words: string): string =>
   `"${words.replaceAll('"', "'")}"`;
 
+const LONGEST_VALUE = 200;
+/** What a field holds, on one line and with the spaces at its ends, since one of them can be what went wrong. */
+export const shown = (held: string): string => {
+  const line = held.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ");
+  return quoted(
+    line.length > LONGEST_VALUE ? `${line.slice(0, LONGEST_VALUE)}…` : line,
+  );
+};
+
 /** What a Tendy may do while a card waits, and what it leaves after Not now. Its answers and its skill say both. */
 export const WHILE_IT_WAITS =
   "Until they answer you may test in a browser that Tend lends you, as long as you say that you have not seen their window.";

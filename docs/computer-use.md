@@ -374,7 +374,7 @@ spaces into ". ".
 A letter that goes in by keys waits until the one before it shows in the field, or for
 0.7 seconds where it never shows. Before each one, Tend asks whether the field still has
 the cursor. When it has not, nothing more is typed, and the Tendy hears how many
-letters went in and which field has the cursor now. So a code goes on into the next box
+letters the field took and which field has the cursor now. So a code goes on into the next box
 by its row, and what belongs in a password field is left to the person. When another
 window covers the page, it can tell late where its cursor is, so the text goes on there,
 unless the cursor is in a password field.
@@ -382,8 +382,10 @@ unless the cursor is in a password field.
 When the driver stops in the middle of a text, Tend reads the field back for up to two
 seconds. While the field holds all that was sent, the text goes on. Otherwise, once the
 field stands still, the Tendy hears how much of the text the field took and what is still missing, so it types only
-that. When the field cannot be read, or letters may still be on their way, the Tendy
-hears that part of the text may be missing or stand in another field, and to take over or ask you before it types the rest.
+that. The number comes from what is new in the field and never from what was sent. When the field holds something
+else, cannot be read, or may still get letters, the Tendy hears that the number is not known and how much was sent
+at most. Then it is to compare the text with the field, or to take over or ask you before it types the rest. Where
+letters went in by keys, it also hears which field has the cursor now.
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
