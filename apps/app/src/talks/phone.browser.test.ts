@@ -46,30 +46,42 @@ const styled = async () => {
   );
   return build([...new Set(classes)]);
 };
-const phone = async () => {
-  const [code, css] = await Promise.all([bundled(), styled()]);
-  const page = `<!doctype html><html data-phone data-appearance="light"><meta name="viewport" content="width=device-width"><style>${css}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
+const bundle = () => Promise.all([bundled(), styled()]);
+let built: ReturnType<typeof bundle> | undefined;
+const phone = async (
+  run: (view: Bun.WebView) => Promise<void>,
+  width = 390,
+  height = 844,
+) => {
+  const [code, css] = await (built ??= bundle());
+  const page = `<!doctype html><html data-appearance="light"><meta name="viewport" content="width=device-width"><style>${css}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: (request) => {
       const path = new URL(request.url).pathname;
       if (path === "/page.js") return new Response(code);
+      if (path === "/fonts/geist-latin.woff2")
+        return new Response(
+          Bun.file(
+            new URL("../../public/fonts/geist-latin.woff2", import.meta.url),
+          ),
+        );
       if (path === "/")
         return new Response(page, { headers: { "content-type": "text/html" } });
       return new Response(null, { status: 404 });
     },
   });
   const view = new Bun.WebView({
-    width: 390,
-    height: 844,
+    width,
+    height,
     backend: { type: "chrome", url: false },
   });
   try {
     await view.navigate("data:text/html,<title>Phone</title>");
     await view.cdp("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
+      width,
+      height,
       deviceScaleFactor: 1,
       mobile: true,
     });
@@ -79,9 +91,10 @@ const phone = async () => {
     });
     await view.navigate(`http://127.0.0.1:${server.port}/`);
     expect(await view.evaluate("[innerWidth, innerHeight]")).toEqual([
-      390, 844,
+      width,
+      height,
     ]);
-    return await view.evaluate("window.boardPlaces()");
+    await run(view);
   } finally {
     view.close();
     await server.stop(true);
@@ -90,7 +103,292 @@ const phone = async () => {
 
 browserTest(
   "a phone board reopens at the same place as its cards grow, until you scroll elsewhere",
-  async () => {
-    expect(await phone()).toEqual([900, 900, 900, 900, 360]);
-  },
+  () =>
+    phone(async (view) => {
+      expect(await view.evaluate("phone.boardPlaces()")).toEqual([
+        900, 900, 900, 900, 360,
+      ]);
+    }),
+);
+
+const finger = (view: Bun.WebView) => {
+  const touch = (type: string, x: number, y: number) =>
+    view.cdp("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
+    });
+  const painted = () =>
+    view.evaluate(
+      "(async () => { await phone.frame(); await phone.frame() })()",
+    );
+  const pull = async (x: number, y: number, across: number, down = 0) => {
+    await touch("touchStart", x, y);
+    for (let step = 1; step <= 4; step++)
+      await touch("touchMove", x + (across * step) / 4, y + (down * step) / 4);
+    await painted();
+  };
+  const lift = async () => {
+    await touch("touchEnd", 0, 0);
+    await painted();
+  };
+  const tap = async (selector: string) => {
+    const point = (await view.evaluate(
+      `phone.point(${JSON.stringify(selector)})`,
+    )) as { x: number; y: number } | null;
+    if (!point) throw new Error(`No reachable ${selector}`);
+    await touch("touchStart", point.x, point.y);
+    await lift();
+  };
+  return { pull, lift, tap };
+};
+
+for (const [from, by] of [
+  [8, 212],
+  [72, 220],
+] as const) {
+  browserTest(
+    `a ${from === 8 ? "back" : "page-turn"} swipe over the program picker moves neither the picker nor the conversation`,
+    () =>
+      phone(async (view) => {
+        await view.evaluate("phone.picker()");
+        expect(
+          await view.evaluate(
+            `!!document.elementFromPoint(${from}, 650)?.closest('[role=dialog]')`,
+          ),
+        ).toBe(true);
+        const { pull, lift } = finger(view);
+        await pull(from, 650, by);
+        const left = await view.evaluate(
+          `document.querySelector('[data-page-of="t-moss"]').getBoundingClientRect().left`,
+        );
+        await lift();
+        expect([left, await view.evaluate("phone.state()")]).toEqual([
+          0,
+          { page: "t-moss", picker: true, find: false },
+        ]);
+      }),
+  );
+}
+
+browserTest(
+  "a swipe from the edge over Find results goes back to the list",
+  () =>
+    phone(async (view) => {
+      await view.evaluate("phone.finding()");
+      await view.cdp("Input.insertText", { text: "li" });
+      await view.evaluate(`phone.ready('[data-found] [role=option]')`);
+      const { pull, lift } = finger(view);
+      await pull(12, 130, 212);
+      const held = await view.evaluate(
+        `Math.round(document.querySelector('[data-finding]').getBoundingClientRect().left)`,
+      );
+      await lift();
+      expect([held, await view.evaluate("phone.state()")]).toEqual([
+        212,
+        { page: null, picker: false, find: false },
+      ]);
+    }),
+);
+
+browserTest("an edge drag keeps the width of the transcript", () =>
+  phone(async (view) => {
+    await view.evaluate("phone.talk()");
+    const width = () =>
+      view.evaluate(`document.querySelector('[data-transcript]').clientWidth`);
+    await view.evaluate(
+      `document.querySelector('[data-transcript]').scrollTop = 160`,
+    );
+    const before = await width();
+    const { pull, lift } = finger(view);
+    await pull(8, 320, 36);
+    expect(
+      await view.evaluate(
+        `document.querySelector('[data-transcript]').getBoundingClientRect().left`,
+      ),
+    ).toBe(36);
+    const held = await width();
+    await lift();
+    expect([held, await view.evaluate("phone.state().page")]).toEqual([
+      before,
+      "t-moss",
+    ]);
+  }),
+);
+
+browserTest("Find's hint fits a narrow phone", () =>
+  phone(async (view) => {
+    await view.evaluate("phone.finding()");
+    expect(await view.evaluate("phone.hintFits()")).toBe(true);
+  }, 320),
+);
+
+browserTest(
+  "vertical drags scroll the transcript and horizontal drags scroll wide code and tables without changing pages",
+  () =>
+    phone(async (view) => {
+      await view.evaluate("phone.talk()");
+      const { pull, lift } = finger(view);
+      const page = () => view.evaluate("phone.state().page");
+      const moves = [];
+      for (const selector of ["pre", "table"]) {
+        const y = await view.evaluate(`(async () => {
+      const part = document.querySelector('[data-transcript] ${selector}');
+      const box = part.closest('[data-scroll-x]');
+      box.scrollIntoView({block:'center'});
+      await phone.frame();
+      const r = box.getBoundingClientRect();
+      return Math.round(r.top + r.height / 2);
+    })()`);
+        await pull(300, Number(y), -210);
+        await lift();
+        moves.push(
+          await view.evaluate(
+            `document.querySelector('[data-transcript] ${selector}').closest('[data-scroll-x]').scrollLeft > 0`,
+          ),
+          await page(),
+        );
+      }
+      await view.evaluate(
+        `document.querySelector('[data-transcript]').scrollTop = 0`,
+      );
+      await pull(8, 540, 0, -160);
+      await lift();
+      moves.push(
+        await view.evaluate(
+          `document.querySelector('[data-transcript]').scrollTop > 0`,
+        ),
+        await page(),
+      );
+      expect(moves).toEqual([true, "t-moss", true, "t-moss", true, "t-moss"]);
+    }),
+);
+
+browserTest(
+  "a swipe inside a conversation turns to its neighbour and the edge returns to the list",
+  () =>
+    phone(async (view) => {
+      await view.evaluate("phone.talk()");
+      await view.evaluate(
+        `document.querySelector('[data-transcript]').scrollTop = 0`,
+      );
+      const { pull, lift } = finger(view);
+      await pull(80, 320, 215);
+      await lift();
+      const neighbour = await view.evaluate("phone.state().page");
+      await pull(310, 320, -215);
+      await lift();
+      const returned = await view.evaluate("phone.state().page");
+      await pull(8, 320, 212);
+      await lift();
+      expect([
+        neighbour,
+        returned,
+        await view.evaluate("phone.state().page"),
+      ]).toEqual(["t-calm-moth", "t-moss", null]);
+    }),
+);
+
+browserTest(
+  "Back leaves the drawing, then its board, then the conversation",
+  () =>
+    phone(async (view) => {
+      await view.evaluate(`(async () => {
+    await phone.talk();
+    await phone.press('[data-board-line]');
+    await phone.press('[data-drawing-room] button[aria-haspopup=dialog]');
+    await phone.ready('[data-alone]');
+  })()`);
+      const left = [];
+      for (const selector of [
+        "[data-alone]",
+        "[data-board-sheet]",
+        "[data-talk-page]",
+      ]) {
+        await view.evaluate(
+          `(async () => {history.back(); await phone.until(() => !document.querySelector('${selector}'));})()`,
+        );
+        left.push(
+          await view.evaluate(
+            `['[data-board-sheet]', '[data-talk-page]', '[data-talks]'].find(s => document.querySelector(s))`,
+          ),
+        );
+      }
+      expect(left).toEqual([
+        "[data-board-sheet]",
+        "[data-talk-page]",
+        "[data-talks]",
+      ]);
+    }),
+);
+
+const landscape = (run: (view: Bun.WebView) => Promise<void>) =>
+  phone(
+    async (view) => {
+      await view.evaluate(`phone.ready('[data-phone] [data-talks]')`);
+      await run(view);
+    },
+    844,
+    390,
+  );
+
+const SEARCH = 'button[aria-label="Find"], button[aria-label="Jump"]';
+const FIELD = '[role="combobox"]';
+
+browserTest(
+  "on a sideways phone a tap finds a garden and opens its conversation",
+  () =>
+    landscape(async (view) => {
+      const { tap } = finger(view);
+      await tap(SEARCH);
+      await view.evaluate(`phone.ready('${FIELD}')`);
+      await tap(FIELD);
+      await view.cdp("Input.insertText", { text: "Moss" });
+      await view.evaluate(`phone.ready('[role=option]')`);
+      await tap("[role=option]");
+      await view.evaluate(`phone.ready('[data-talk-page]')`);
+      expect(await view.evaluate("phone.state().page")).toBe("t-moss");
+    }),
+);
+
+browserTest(
+  "on a sideways phone the keyboard opens a usable search field and Escape closes it",
+  () =>
+    landscape(async (view) => {
+      const key = async (key: string, code: string, modifiers: number) => {
+        for (const type of ["keyDown", "keyUp"])
+          await view.cdp("Input.dispatchKeyEvent", {
+            type,
+            key,
+            code,
+            modifiers,
+          });
+      };
+      await key("k", "KeyK", 4);
+      await view.evaluate(`phone.ready('${FIELD}')`);
+      const width = await view.evaluate(
+        `document.querySelector('${FIELD}').getBoundingClientRect().width`,
+      );
+      await key("Escape", "Escape", 0);
+      await view.evaluate(
+        `phone.until(() => !document.querySelector('${FIELD}'))`,
+      );
+      expect(Number(width)).toBeGreaterThan(180);
+    }),
+);
+
+browserTest(
+  "on a sideways phone the sidebar hides, reopens and takes you to the next waiting question",
+  () =>
+    landscape(async (view) => {
+      const { tap } = finger(view);
+      await tap('button[aria-label="Hide"]');
+      await tap('button[aria-label="Gardens"]');
+      await tap('button[aria-label="Tend: go to what waits on you"]');
+      await view.evaluate(`phone.ready('[data-question-sheet]')`);
+      expect(
+        await view.evaluate(
+          `!!document.querySelector('[data-question-sheet] [data-answering]')`,
+        ),
+      ).toBe(true);
+    }),
 );

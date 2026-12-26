@@ -1,4 +1,5 @@
 import {
+  createContext,
   memo,
   useCallback,
   useContext,
@@ -27,6 +28,7 @@ import { Loader } from "../kit/loader";
 import { Press } from "../kit/primitives";
 import { ConversationDetail, type Detailed } from "./detail";
 import { DetailContext } from "./detail-context";
+import { NewWordsLine, ToNewWords, useNewWords } from "./new-words";
 import { stretchesOf, type Drawn } from "./calls";
 import {
   DividerPress,
@@ -137,6 +139,8 @@ const keyOf = (drawn: Drawn): string =>
       ? drawn.stretch.key
       : drawn.open.item;
 
+const NewFrom = createContext<number | null>(null);
+
 const Rows = memo(function Rows({
   rows,
   open,
@@ -164,6 +168,7 @@ const Rows = memo(function Rows({
   readonly viewer: ViewerClock;
   readonly back: Back;
 }) {
+  const newFrom = useContext(NewFrom);
   const times = useMemo(() => turnTimesOf(rows), [rows]);
   const aboveOf = useMemo(
     () => new Map(rows.map((one, index) => [one.n, rows[index - 1]])),
@@ -186,6 +191,11 @@ const Rows = memo(function Rows({
         const before = first === undefined ? undefined : aboveOf.get(first.n);
         return (
           <div key={keyOf(one)}>
+            {newFrom !== null &&
+            keys === "entries" &&
+            inside.some((row) => row.n === newFrom) ? (
+              <NewWordsLine />
+            ) : null}
             <div
               data-entry-key={keys === "entries" ? first?.n : undefined}
               data-entry-last={keys === "entries" ? last?.n : undefined}
@@ -600,7 +610,7 @@ export const TranscriptView = memo(function TranscriptView({
 }) {
   const scroll = useScroll();
   const seen = useMemo(() => ({ now, viewer }), [now, viewer]);
-  const { first, note } = useKeptReading(kept);
+  const { first, readBefore, note, noteRead } = useKeptReading(kept);
   const scroller = useRef<HTMLDivElement | null>(null);
   const column = useRef<HTMLDivElement | null>(null);
   const anchor = useRef<ScrollAnchor | null>(null);
@@ -615,6 +625,8 @@ export const TranscriptView = memo(function TranscriptView({
     () => shownOf(rows, reveal, following),
     [rows, reveal, following],
   );
+  const fresh = useNewWords({ rows, following, readBefore });
+  useEffect(() => noteRead(fresh.read), [fresh.read, noteRead]);
   const [detailed, setDetailed] = useState<Detailed | null>(null);
   const pin = paging.pin;
   const sent = useRef<readonly string[]>(sentKeys(mine));
@@ -816,40 +828,42 @@ export const TranscriptView = memo(function TranscriptView({
         >
           <DetailContext.Provider value={setDetailed}>
             <SeenContext.Provider value={seen}>
-              {transcript.kind === "read" ? (
-                <Windowed
-                  rows={transcript.rows}
-                  open={open}
-                  working={working}
-                  window={window}
-                  paging={paging}
-                  above={above}
-                  moves={moves}
-                  nameOf={nameOf}
-                  programOf={programOf}
-                  now={now}
-                  viewer={viewer}
-                  back={back}
-                />
-              ) : (
-                <>
-                  {failedOf(transcript)}
-                  <Rows
-                    rows={NO_ROWS}
+              <NewFrom.Provider value={fresh.from}>
+                {transcript.kind === "read" ? (
+                  <Windowed
+                    rows={transcript.rows}
                     open={open}
                     working={working}
-                    keys="entries"
-                    gaps={NO_GAPS}
-                    loading={false}
-                    onGap={noGap}
+                    window={window}
+                    paging={paging}
+                    above={above}
+                    moves={moves}
                     nameOf={nameOf}
                     programOf={programOf}
                     now={now}
                     viewer={viewer}
                     back={back}
                   />
-                </>
-              )}
+                ) : (
+                  <>
+                    {failedOf(transcript)}
+                    <Rows
+                      rows={NO_ROWS}
+                      open={open}
+                      working={working}
+                      keys="entries"
+                      gaps={NO_GAPS}
+                      loading={false}
+                      onGap={noGap}
+                      nameOf={nameOf}
+                      programOf={programOf}
+                      now={now}
+                      viewer={viewer}
+                      back={back}
+                    />
+                  </>
+                )}
+              </NewFrom.Provider>
             </SeenContext.Provider>
             {detailed === null || scroller.current === null
               ? null
@@ -896,6 +910,7 @@ export const TranscriptView = memo(function TranscriptView({
         </div>
         <Quoting log={scroller} />
       </div>
+      {fresh.below ? <ToNewWords onPress={latest} /> : null}
     </>
   );
 });

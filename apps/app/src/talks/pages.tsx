@@ -2,10 +2,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { TendyId } from "../../../../packages/protocol/src/index";
 import { cx } from "../kit/icons";
-import { useScroll } from "../transcript/scroll";
-import { useSwipe } from "./swipe";
+import type { Turning } from "../screen/swipe";
 
-const besideOf = (
+export const besideOf = (
   faces: readonly TendyId[],
   here: TendyId,
   to: -1 | 1,
@@ -16,26 +15,16 @@ export function Pages({
   faces,
   here,
   page,
-  onTurn,
+  turning,
 }: {
   readonly faces: readonly TendyId[];
   readonly here: TendyId;
   readonly page: (tendy: TendyId) => ReactNode;
-  readonly onTurn: (tendy: TendyId) => void;
+  readonly turning: Turning | null;
 }) {
-  const scroll = useScroll();
   const track = useRef<HTMLDivElement | null>(null);
   const [from, setFrom] = useState(here);
   const [leaving, setLeaving] = useState<TendyId | null>(null);
-  const { turning, handlers } = useSwipe({
-    width: () =>
-      track.current === null ? 0 : scroll.size(track.current).width,
-    can: (to) => besideOf(faces, here, to) !== null,
-    onTurn: (to) => {
-      const next = besideOf(faces, here, to);
-      if (next !== null) onTurn(next);
-    },
-  });
   useLayoutEffect(() => {
     if (from === here) return;
     const element = track.current;
@@ -73,8 +62,7 @@ export function Pages({
     <div
       ref={track}
       data-pages=""
-      className="relative min-h-0 min-w-0 flex-1 touch-pan-y overflow-hidden"
-      {...handlers}
+      className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
     >
       {drawn.map((one) => (
         <div

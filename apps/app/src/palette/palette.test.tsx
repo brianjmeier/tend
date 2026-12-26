@@ -55,6 +55,7 @@ function Harness({
   if (!open) return null;
   return (
     <JumpPalette
+      find={null}
       layout="panes"
       offered={offeredBy(EVERY_CALL)}
       draftingGarden={false}
@@ -279,6 +280,7 @@ describe("the highlight stays on its row and the order holds while open", () => 
     );
   const palette = (view: PaletteView, ran: string[], query = "") => (
     <JumpPalette
+      find={null}
       layout="panes"
       offered={offeredBy(EVERY_CALL)}
       draftingGarden={false}
@@ -337,6 +339,7 @@ describe("the list scrolls only when the selection moves", () => {
   test("an update with the same selection leaves the list where it was, and ArrowDown brings the new row into view", () => {
     const view = render(
       <JumpPalette
+        find={null}
         layout="panes"
         offered={offeredBy(EVERY_CALL)}
         draftingGarden={false}
@@ -352,6 +355,7 @@ describe("the list scrolls only when the selection moves", () => {
     const scrolled = watchScrolls();
     view.rerender(
       <JumpPalette
+        find={null}
         layout="panes"
         offered={offeredBy(EVERY_CALL)}
         draftingGarden={false}
@@ -385,6 +389,7 @@ describe("the list scrolls only when the selection moves", () => {
     });
     const palette = (view: PaletteView) => (
       <JumpPalette
+        find={null}
         layout="panes"
         offered={offeredBy(EVERY_CALL)}
         draftingGarden={false}
@@ -432,6 +437,7 @@ describe("closing returns focus to where it was", () => {
         {opened ? <input aria-label="Opened" /> : null}
         {open ? (
           <JumpPalette
+            find={null}
             layout="panes"
             offered={offeredBy(EVERY_CALL)}
             draftingGarden={false}
@@ -490,6 +496,7 @@ describe("shell commands in the palette on a phone", () => {
     const phone = offeredBy((name) => PHONE_CALLS.has(name));
     const labels = (query: string) =>
       shellRows(query, {
+        keys: "pressed",
         layout: "one",
         offered: phone,
         draftingGarden: false,

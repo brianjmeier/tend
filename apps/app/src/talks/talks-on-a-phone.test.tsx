@@ -78,7 +78,7 @@ const phone = async (data = DATA, layout: "one" | "beside" = "one") => {
   scroll.tall = 760;
   const mounted = pageAt(layout, HOME_OPENING, data, scroll, SCRIPT);
   await settled();
-  return mounted;
+  return { ...mounted, scroll };
 };
 
 const list = (): HTMLElement =>
@@ -309,6 +309,151 @@ describe("a sideways swipe", () => {
     await swiped(-6);
     expect(here()).toEqual([first]);
   });
+});
+
+describe("going in and back", () => {
+  const animate = Element.prototype.animate;
+  afterEach(() => {
+    Element.prototype.animate = animate;
+  });
+
+  type Flight = {
+    readonly face: string;
+    readonly from: string;
+    readonly to: string;
+  };
+
+  const flown = (): Flight[] => {
+    const flights: Flight[] = [];
+    Element.prototype.animate = function (this: Element, frames) {
+      const [from, to] = frames as { readonly transform: string }[];
+      const face = (this as HTMLElement).dataset.flies;
+      if (face !== undefined)
+        flights.push({ face, from: from!.transform, to: to!.transform });
+      return { finished: Promise.resolve(), cancel: () => {} } as never;
+    };
+    return flights;
+  };
+
+  const IN_THE_LIST = { x: 28, y: 300, width: 40, height: 40 };
+
+  const IN_THE_ROW = { x: 80, y: 10, width: 40, height: 40 };
+
+  const placed = async () => {
+    const mounted = await phone();
+    mounted.scroll.boxOf = (element) => {
+      if (element.closest("[data-face]") !== null) return IN_THE_ROW;
+      return element.closest("[data-talk]") !== null
+        ? IN_THE_LIST
+        : { x: 0, y: 0, width: 390, height: 760 };
+    };
+    return mounted;
+  };
+
+  test("each face flies from its line on the list to its place in the row, and Back flies it home", async () => {
+    await placed();
+    const flights = flown();
+    await opened(MOSS);
+    const into = [...flights];
+    flights.length = 0;
+    const row = faces().map((one) => one.dataset.face!);
+    fireEvent.click(body().getByRole("button", { name: "Conversations" }));
+    await settled();
+    const listed = "translate(28px, 300px) scale(1)";
+    const standing = "translate(80px, 10px) scale(1)";
+    expect([
+      into.map((one) => one.face),
+      new Set(into.map((one) => [one.from, one.to].join(" to "))),
+      flights.map((one) => one.face).sort(),
+      new Set(flights.map((one) => [one.from, one.to].join(" to "))),
+      document.querySelector("[data-flies]"),
+    ]).toEqual([
+      row,
+      new Set([`${listed} to ${standing}`]),
+      [...row].sort(),
+      new Set([`${standing} to ${listed}`]),
+      null,
+    ]);
+  });
+
+  const dragged = async (from: number, to: number, lifts = true) => {
+    const page = document.querySelector<HTMLElement>("[data-goes-back]")!;
+    const at = (x: number) => ({
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: x,
+      clientY: 300,
+    });
+    fireEvent.pointerDown(page, at(from));
+    fireEvent.pointerMove(page, at((from + to) / 2));
+    fireEvent.pointerMove(page, at(to));
+    if (lifts) fireEvent.pointerUp(page, at(to));
+    await settled();
+  };
+
+  const listStands = () =>
+    body().queryByRole("region", { name: "Conversations" }) !== null;
+
+  test("a drag from the left edge pulls the page off the list, which lies under it, and letting go far enough goes back", async () => {
+    await phone();
+    await opened(MOSS);
+    await dragged(4, 240, false);
+    const page = document.querySelector<HTMLElement>("[data-goes-back]")!;
+    const under = document.querySelector<HTMLElement>("[data-list-under]");
+    const held = [
+      page.style.transform,
+      under?.querySelector("[data-talks]") !== null,
+      under?.inert,
+    ];
+    fireEvent.pointerUp(page, {
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      clientX: 240,
+      clientY: 300,
+    });
+    await settled();
+    expect([held, listStands(), here0()]).toEqual([
+      ["translateX(236px)", true, true],
+      true,
+      null,
+    ]);
+  });
+
+  test("a short drag from the edge lets the page fall back, and one that starts inside the page turns to the next face instead", async () => {
+    await phone();
+    await opened(MOSS);
+    await dragged(4, 40);
+    const after = [
+      here(),
+      document.querySelector<HTMLElement>("[data-goes-back]")!.style.transform,
+      document.querySelector("[data-list-under]"),
+    ];
+    expect(after).toEqual([[MOSS], "", null]);
+  });
+
+  test("whatever scrolls up and down in a page leaves a sideways drag to the page, so the browser does not take the finger away", async () => {
+    await phone();
+    await opened(MOSS);
+    const sheet = await Bun.file(
+      new URL("../design-system.css", import.meta.url),
+    ).text();
+    const upAndDown =
+      sheet.match(/\n([^{}]+)\{\s*touch-action: pan-y;\s*\}/)?.[1]?.trim() ??
+      "none";
+    const page = document.querySelector<HTMLElement>("[data-goes-back]")!;
+    const scrollers = [
+      ...page.querySelectorAll<HTMLElement>(".overflow-y-auto"),
+    ];
+    expect([
+      page.matches(upAndDown),
+      scrollers.length > 0,
+      scrollers.every((one) => one.matches(upAndDown)),
+    ]).toEqual([true, true, true]);
+  });
+
+  const here0 = () => document.querySelector("[data-talk-page]");
 });
 
 test("the message field names who gets the words, before they are typed and while they are", async () => {
