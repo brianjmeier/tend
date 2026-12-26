@@ -153,7 +153,7 @@ import type { Notice } from "../kit/refusal";
 import { FileChip } from "../kit/file-chip";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING, Press } from "../kit/primitives";
-import { useTimers } from "../kit/timers";
+import { useEvery, useTimers } from "../kit/timers";
 import { fromPress } from "../kit/dropdown";
 import {
   NOT_STARTED,
@@ -227,7 +227,8 @@ import { starterOpener, useAbove } from "./above";
 import { MakeRoom } from "../descriptions/seats";
 import { FinderContext, useFinder } from "../transcript/finding";
 import { useFolded, Widgets } from "./widgets";
-import { discarded } from "./upload";
+import { useStartingOn } from "../use-machine-links";
+import { discarded, waitsToStart } from "./upload";
 import type { Outbox, TakenBack as BroughtBack } from "./outbox";
 import {
   beforeThePoint,
@@ -583,15 +584,21 @@ const inLine = (queued: readonly QueuedSay[]): readonly QueuedSay[] => [
   ...queued.filter((one) => one.waits.kind !== "steering"),
 ];
 
-const messagesWords = (count: number, machine: string): string =>
-  `${count === 1 ? "1 message waits" : `${count} messages wait`} for the link to ${machine}.`;
+const messagesWords = (
+  count: number,
+  machine: string,
+  starting: boolean,
+): string =>
+  `${count === 1 ? "1 message waits" : `${count} messages wait`} for ${starting ? `${machine} to start` : `the link to ${machine}`}.`;
 
 function SaysWaiting({
   count,
   machine,
+  starting,
 }: {
   readonly count: number;
   readonly machine: string;
+  readonly starting: boolean;
 }) {
   return (
     <p
@@ -602,7 +609,7 @@ function SaysWaiting({
       <span className="text-faint">
         <Icon name="clock" size={14} />
       </span>
-      {messagesWords(count, machine)}
+      {messagesWords(count, machine, starting)}
     </p>
   );
 }
@@ -778,6 +785,17 @@ export function Talk({
   const moved = sends !== lane;
   const says = saysWaiting(data.waiting, tendy.id);
   const unheld = says.filter((call) => !heldCall(sends, call));
+  const waitsOn = says[0]?.machine ?? null;
+  const waitsLinked =
+    offers.openFiles &&
+    data.machines.some(
+      (one) => one.kind === "connected" && one.machine === waitsOn,
+    );
+  const starting = useStartingOn(
+    client.call,
+    useEvery(),
+    waitsLinked ? waitsOn : null,
+  );
 
   useEffect(() => {
     if (moved) outbox.settle(tendy.id, standing(rows, queued, data.waiting));
@@ -1162,7 +1180,12 @@ export function Talk({
     if (travel.kind === "sending") return { kind: "sending" };
     if (travel.kind === "accepted") return { kind: "none" };
     if (travel.kind === "waits")
-      return { kind: "waits", machine: travel.machine };
+      return {
+        kind: "waits",
+        words: starting
+          ? waitsToStart(travel.machine)
+          : `Waits for the link to ${travel.machine}`,
+      };
     if (travel.kind === "retrying")
       return { kind: "retrying", holdup: travel.holdup, onTakeBack };
     if (slots.some((slot) => slot.kind === "failed"))
@@ -1258,7 +1281,7 @@ export function Talk({
         caption: { kind: "sending" },
       })),
     ],
-    [queued, sends, waitingGoing, steers, offers.editSent],
+    [queued, sends, waitingGoing, steers, offers.editSent, starting],
   );
 
   const list = modelPicks(client.call, tendy, timers);
@@ -1874,7 +1897,11 @@ export function Talk({
               </Guard>
             ) : null}
             {unheld.length > 0 ? (
-              <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} />
+              <SaysWaiting
+                count={unheld.length}
+                machine={unheld[0]!.machine}
+                starting={starting}
+              />
             ) : null}
             {compacting || (!working && queued.length > 0) ? (
               <div className="pt-2 @container">
