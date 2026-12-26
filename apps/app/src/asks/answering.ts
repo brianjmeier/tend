@@ -115,6 +115,8 @@ export type Answering = {
   readonly held: boolean;
   readonly replies: readonly CallReply[] | null;
   readonly sent: readonly CallReply[] | null;
+  /** An answer is on its way or has arrived, and nothing has set it aside since. */
+  readonly given: boolean;
   readonly choose: (at: number, label: string) => void;
   readonly pick: (at: number, label: string) => void;
   readonly pickForAll: (label: string) => void;
@@ -200,12 +202,14 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const latch = useRef<string | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly CallReply[] | null>(null);
+  const [given, setGiven] = useState(false);
   const [chosen, setChosen] = useDraft(ask);
   const [version, setVersion] = useState(ask.version);
   const free = () => {
     latch.current = null;
     setPressed(null);
     setSent(null);
+    setGiven(false);
   };
   if (version !== ask.version) {
     setVersion(ask.version);
@@ -219,7 +223,10 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     if (latch.current !== null || held) return;
     latch.current = key;
     setPressed(key);
-    const sending = (sent: Act) => Promise.resolve(act(sent)).then(done, free);
+    const sending = (sent: Act) => {
+      setGiven(sent.kind === "answer");
+      return Promise.resolve(act(sent)).then(done, free);
+    };
     if (doing.kind !== "answer" || !saving.saves(doing.replies))
       return void sending(doing);
     saving
@@ -314,6 +321,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     held,
     replies,
     sent,
+    given,
     choose,
     pick,
     pickForAll,

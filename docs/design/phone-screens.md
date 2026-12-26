@@ -103,7 +103,7 @@ One point is not taken: removing Home's message bar from the list. Tendy stands 
 
 With the keyboard up, the faces become a slim row of names and the board's line steps aside. Before, about four lines of the conversation were left.
 
-**Built so far.** The list, the pages, the faces, the swipe and the board's line. Four things differ from the prototype for now:
+**Built so far.** The list, the pages, the faces, the swipe, the board's line, and every question on its sheet, on a phone and an iPad. Four things differ from the prototype for now:
 
 - The list keeps the press for the sheet of gardens beside the wordmark. Settings, the archive and the Backyard are in it until Find replaces it.
 - The message field keeps its own presses: a file, the microphone and the program. Tendy stands at the end of the list's message bar, not of a page's.

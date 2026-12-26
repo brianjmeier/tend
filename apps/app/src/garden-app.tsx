@@ -19,7 +19,7 @@ import {
 } from "react";
 import { namingIn } from "./comments/naming";
 import { TouchSheets, useTouchBack } from "./screen/back";
-import { askIn } from "./descriptions/live";
+import { askIn, waitersIn } from "./descriptions/live";
 import {
   AnswerSheetHost,
   answersHere,
@@ -72,6 +72,7 @@ import {
   DONE_ON_THE_COMPUTER,
 } from "../../../packages/view/src/offered";
 import {
+  type AskView,
   boardOf,
   HOME_NAME,
   NEW_TENDY,
@@ -332,7 +333,7 @@ import {
   type ScreenKind,
   type Screens,
 } from "./screen/screen";
-import { ScreenContext, useOnPhone } from "./screen/on-screen";
+import { ScreenContext, useOnPhone, useTouched } from "./screen/on-screen";
 import { TALK_PAGE, TALKS } from "./shipped/talks";
 import { TalksContext, type TalksHeld, type Unsent } from "./talks/held";
 import { LOOKED_KEY, useTalks } from "./talks/use-talks";
@@ -479,6 +480,8 @@ function HeldTalk({
 const NOTHING_SHOWN = (): (() => void) => () => {};
 
 const NO_TENDIES: Data["tendies"] = [];
+
+const NO_QUESTIONS: readonly AskView[] = [];
 
 const NO_PAGES: Data["pages"] = [];
 
@@ -1127,6 +1130,7 @@ function Shell(props: ShellProps) {
   const phoneApp = reach.settings.kind === "own";
   const questions = useAnswerSheet();
   const onPhone = useOnPhone();
+  const touched = useTouched();
   const findable = useSettingsWhileOpen(
     client,
     home.id,
@@ -1412,11 +1416,12 @@ function Shell(props: ShellProps) {
     (called: BoardChanged | Refused | Waits): void =>
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)));
 
+  const typedTo = useRef<(tendy: TendyId) => string>(() => "");
   const boardSeen = useRef<(tendy: TendyId) => void>(() => {});
   const openAsk = (act: AskOpen): void => {
     const view = askIn({ data, now }, act.ask);
-    if (onPhone && view !== null && answersHere(data, view))
-      return questions.show(view);
+    if (touched && view !== null && answersHere(data, view))
+      return questions.show(view, typedTo.current(act.tendy));
     questions.close();
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
     if (onPhone) return boardSeen.current(act.tendy);
@@ -1911,7 +1916,7 @@ function Shell(props: ShellProps) {
     gardenOpened(tendy);
   };
   const nextThatNeedsYou = (target: EventTarget | null): void => {
-    const step = phoneApp ? "none here" : nextNeedFrom(target);
+    const step = touched ? "none here" : nextNeedFrom(target);
     if (step === "went") return;
     const live = nextLive();
     if (step === "at the last") {
@@ -1922,7 +1927,7 @@ function Shell(props: ShellProps) {
         : setNexting({ kind: "open", waiting: beyond, here: { kind: "last" } });
     }
     const waiting = nextWaiting(live, NONE_DRAWN);
-    if (waiting !== null && (waiting.inside || phoneApp))
+    if (waiting !== null && (waiting.inside || touched))
       return askerOpened(waiting.asker.id);
     const own = waitingHere(live);
     setNexting({
@@ -1952,7 +1957,7 @@ function Shell(props: ShellProps) {
   const skipOn = (passed: HTMLElement | null): void => {
     const beyond = elsewhere();
     if (beyond === null) return roundFrom(passed) ? undefined : staysOn(passed);
-    return beyond.inside || phoneApp
+    return beyond.inside || touched
       ? askerOpened(beyond.asker.id)
       : setNexting({ kind: "open", waiting: beyond, here: { kind: "last" } });
   };
@@ -2006,6 +2011,14 @@ function Shell(props: ShellProps) {
   });
   const openBubbleFold =
     foot === null ? null : (chatInView(foot)?.fold ?? null);
+  // Words go along only from the field they were typed in, while it is in view.
+  typedTo.current = (tendy) => {
+    const inView =
+      talksAt.kind === "page"
+        ? talksAt.tendy === tendy
+        : (chatInView(tendy)?.fold ?? null) !== null;
+    return inView ? holdStore.get(tendy).draft : "";
+  };
   boardSeen.current = (tendy) => {
     talksOver.open(tendy, false);
     talksOver.showBoard(tendy);
@@ -2914,6 +2927,20 @@ function Shell(props: ShellProps) {
           nextWaits={
             questions.opened !== null &&
             nextWaiting(nextLive(), NONE_DRAWN) !== null
+          }
+          questions={
+            questions.opened === null
+              ? NO_QUESTIONS
+              : waitersIn(nextLive())
+                  .flatMap((one) => tendyAsks(data, one, now))
+                  .filter(
+                    (one) => one.waitsFor === null && answersHere(data, one),
+                  )
+          }
+          onAnswered={({ tendy, words }) =>
+            holding(tendy)((was) =>
+              was.draft.trim() === words ? { ...was, draft: "" } : was,
+            )
           }
           act={onAct}
         >

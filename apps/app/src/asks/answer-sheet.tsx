@@ -4,16 +4,23 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 
-import type { CallId } from "../../../../packages/protocol/src/index";
+import type {
+  CallId,
+  CallReply,
+  TendyId,
+} from "../../../../packages/protocol/src/index";
 import {
   NOTHING_CHOSEN,
+  wroteOwn,
   wordsUnder,
   type Chosen,
 } from "../../../../packages/view/src/asks";
@@ -51,6 +58,7 @@ import {
   useAnswering,
   type Answering,
   type Draft,
+  type Drafts,
 } from "./answering";
 import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
@@ -393,17 +401,20 @@ type AnswerProps = {
   readonly view: AskView;
   readonly act: Live["act"];
   readonly onHeld: (held: boolean) => void;
+  readonly onGiven: (view: AskView, given: boolean) => void;
   readonly onClose: () => void;
   readonly onNext: (() => void) | null;
 };
 
-function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
+function Answer({ view, act, onHeld, onGiven, onClose, onNext }: AnswerProps) {
   const heading = useId();
   const answering = useAnswering(view, act);
-  const { chosen, pressed, held, replies, sent, send, clear } = answering;
+  const { chosen, pressed, held, replies, sent, given, send, clear } =
+    answering;
   const clearing = useClearOne(view.clear, clear);
   useEffect(() => onHeld(held || pressed !== null), [held, pressed]);
   useEffect(() => () => onHeld(false), []);
+  useLayoutEffect(() => onGiven(view, given), [given]);
   const skips = useContext(Skipping);
   const section = useRef<HTMLElement | null>(null);
   useEffect(() => focusKept(section.current), []);
@@ -582,17 +593,77 @@ function Sheet({
   );
 }
 
+/** The words of a message that stand in an answer. Until they are changed there they are still the message's, not an answer begun. */
+export type Carried = {
+  readonly ask: CallId;
+  readonly tendy: TendyId;
+  readonly words: string;
+  readonly key: string;
+  readonly draft: Draft;
+};
+
 export type AnswerSheet = {
   readonly opened: CallId | null;
-  readonly show: (view: AskView) => void;
+  readonly drafts: Drafts;
+  readonly carried: RefObject<Carried | null>;
+  readonly show: (view: AskView, typed: string) => void;
   readonly close: () => void;
 };
 
+const answeredWith = (view: AskView, typed: string): Draft | null => {
+  const [question, ...more] = view.questions;
+  if (question === undefined || more.length > 0) return null;
+  if (question.asides !== "none")
+    return { seen: view, chosen: [wroteOwn(NOTHING_CHOSEN, typed)] };
+  return question.ownWords === "shown"
+    ? { seen: view, chosen: [{ ...NOTHING_CHOSEN, words: typed }] }
+    : null;
+};
+
+const saysIn = (replies: readonly CallReply[], words: string): boolean =>
+  replies.some((reply) => reply.words.includes(words));
+
 export const useAnswerSheet = (): AnswerSheet => {
   const [opened, setOpened] = useState<CallId | null>(null);
-  const show = useCallback((view: AskView) => setOpened(view.ask), []);
-  const close = useCallback(() => setOpened(null), []);
-  return useMemo(() => ({ opened, show, close }), [opened, show, close]);
+  const [drafts] = useState(draftsOf);
+  const carried = useRef<Carried | null>(null);
+  const putBack = useCallback((): void => {
+    const was = carried.current;
+    if (was === null || drafts.get(was.key) !== was.draft) return;
+    carried.current = null;
+    drafts.set(was.key, { seen: was.draft.seen, chosen: [NOTHING_CHOSEN] });
+  }, [drafts]);
+  const show = useCallback(
+    (view: AskView, typed: string): void => {
+      putBack();
+      const words = typed.trim();
+      const key = draftKey(view);
+      const draft =
+        words === "" || draftedIn(drafts.get(key))
+          ? null
+          : answeredWith(view, words);
+      if (draft !== null) {
+        drafts.set(key, draft);
+        carried.current = {
+          ask: view.ask,
+          tendy: view.open.tendy,
+          words,
+          key,
+          draft,
+        };
+      }
+      setOpened(view.ask);
+    },
+    [drafts, putBack],
+  );
+  const close = useCallback((): void => {
+    putBack();
+    setOpened(null);
+  }, [putBack]);
+  return useMemo(
+    () => ({ opened, drafts, carried, show, close }),
+    [opened, drafts, carried, show, close],
+  );
 };
 
 type Sheeted = {
@@ -601,6 +672,8 @@ type Sheeted = {
   readonly wide: boolean;
   readonly drafted: (view: AskView) => boolean;
   readonly answer: ReactNode;
+  /** Draws the open question itself, so no sheet rises over it. */
+  readonly drawsIt: () => () => void;
 };
 
 const SheetedContext = createContext<Sheeted | null>(null);
@@ -617,6 +690,8 @@ export function AnswerSheetHost({
   data,
   now,
   nextWaits,
+  questions,
+  onAnswered,
   act,
   children,
 }: {
@@ -624,21 +699,58 @@ export function AnswerSheetHost({
   readonly data: Data;
   readonly now: number;
   readonly nextWaits: boolean;
+  /** Every question the sheet could show, in the order they wait. */
+  readonly questions: readonly AskView[];
+  readonly onAnswered: (carried: Carried) => void;
   readonly act: Live["act"];
   readonly children: ReactNode;
 }) {
   const wide = useOnTablet();
   const [locked, setLocked] = useState(false);
-  const [drafts] = useState(draftsOf);
-  const { opened, close } = sheet;
+  const [drawing, setDrawing] = useState(0);
+  const { opened, drafts, carried, show, close } = sheet;
+  const answered = useRef<AskView | null>(null);
   const shown = useMemo(
     () => (opened === null ? null : askIn({ data, now }, opened)),
     [opened, data, now],
   );
   const gone = opened !== null && shown === null;
   useEffect(() => {
-    if (gone) close();
+    if (!gone) return;
+    const from = answered.current?.ask === opened ? answered.current : null;
+    answered.current = null;
+    const next =
+      from === null
+        ? undefined
+        : (questions.find((one) => one.who.id === from.who.id) ?? questions[0]);
+    if (next === undefined) close();
+    else show(next, "");
   }, [gone]);
+  const given = useCallback((view: AskView, isGiven: boolean): void => {
+    answered.current = isGiven ? view : null;
+  }, []);
+  const answers = useCallback<Live["act"]>(
+    (doing) => {
+      const going = act(doing);
+      if (doing.kind !== "answer") return going;
+      const along = carried.current;
+      if (along?.ask !== doing.ask || !saysIn(doing.replies, along.words))
+        return going;
+      carried.current = null;
+      return Promise.resolve(going).then(
+        () => onAnswered(along),
+        (refused: unknown) => {
+          carried.current ??= along;
+          throw refused;
+        },
+      );
+    },
+    [act, carried, onAnswered],
+  );
+  const drawsIt = useCallback(() => {
+    setDrawing((was) => was + 1);
+    return () => setDrawing((was) => was - 1);
+  }, []);
   const drafted = useCallback(
     (view: AskView) =>
       view.waitsFor === null && draftedIn(drafts.get(draftKey(view))),
@@ -650,8 +762,9 @@ export function AnswerSheetHost({
         <Answer
           key={draftKey(shown)}
           view={shown}
-          act={act}
+          act={answers}
           onHeld={setLocked}
+          onGiven={given}
           onClose={close}
           onNext={
             nextWaits
@@ -660,17 +773,17 @@ export function AnswerSheetHost({
           }
         />
       ),
-    [shown, act, close, nextWaits],
+    [shown, act, answers, close, nextWaits, given],
   );
   const sheeted = useMemo(
-    () => ({ sheet, locked, wide, drafted, answer }),
-    [sheet, locked, wide, drafted, answer],
+    () => ({ sheet, locked, wide, drafted, answer, drawsIt }),
+    [sheet, locked, wide, drafted, answer, drawsIt],
   );
   return (
     <SheetedContext.Provider value={sheeted}>
       <KeptDrafts.Provider value={drafts}>
         {children}
-        {answer !== null && !wide ? (
+        {answer !== null && drawing === 0 ? (
           <Sheet onClose={close}>{answer}</Sheet>
         ) : null}
       </KeptDrafts.Provider>
