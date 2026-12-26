@@ -322,6 +322,24 @@ const carriedOf = (slots: readonly Slot[]): Carried => ({
   slots: slots.map(shownSlot),
 });
 
+/** A message that did not go shows the files it holds, none of them on its way. */
+const carriedBy = ({ slots, travel }: Send): Carried =>
+  travel.kind !== "failed"
+    ? carriedOf(slots)
+    : {
+        kind: "slots",
+        slots: slots.map((slot) =>
+          slot.kind === "attaching"
+            ? {
+                ...shownSlot(slot),
+                label: attachmentLabel(slot.picked),
+                state: "attached",
+                part: null,
+              }
+            : shownSlot(slot),
+        ),
+      };
+
 const sameKeys = (left: readonly Slot[], right: readonly Slot[]): boolean =>
   left.length === right.length &&
   left.every((slot, at) => slot.key === right[at]?.key);
@@ -1140,6 +1158,7 @@ export function Talk({
         onRetry,
         onWithout: () => outbox.sendWithout(tendy.id, id),
         onTakeBack,
+        onDelete,
       };
     const coming = slots.flatMap((slot) =>
       slot.kind === "attaching" ? [slot.stalled] : [],
@@ -1212,7 +1231,7 @@ export function Talk({
         kind: "words",
         key: one.id,
         words: one.words,
-        carried: carriedOf(one.slots),
+        carried: carriedBy(one),
         pointed: [],
         caption: mineRef.current.captionOf(one),
       })),

@@ -16,13 +16,14 @@ import { memorySends, readFile } from "../../test-support/files";
 import { NO_ROOM_ON_MACHINE, uploadsKeeper } from "../../test-support/uploads";
 import { attaching, base64Of, pickedOf } from "../composer/attachments";
 import type { Stashes } from "../composer/stash";
-import { outboxOf, shareKey, type Outbox, type SharePort } from "./outbox";
+import { outboxOf, shareKey, type Outbox, type PhonePort } from "./outbox";
 import {
   aheadOf,
   canTakeBack,
   CLOSED_BEFORE_ANSWER,
   nameOfAhead,
   standing,
+  STOPPED_HERE,
   type Outgoing,
 } from "./outgoing";
 import { SEND_PIECE_BYTES, WAITS_FOR_CONNECTION } from "./upload";
@@ -61,6 +62,10 @@ const scene = () => {
     shares: new Set<string>([SHARE]),
     hidden: new Set<string>(),
     back: [] as { readonly words: string; readonly files: readonly number[] }[],
+    /** What the page told the phone of what is on its way, in order. */
+    told: [] as unknown[],
+    /** The press on the phone's notification. */
+    stop: () => {},
   };
   const line = {
     up: true,
@@ -114,7 +119,7 @@ const scene = () => {
     read: () => kept.get(key) ?? null,
     write: (text) => void kept.set(key, text),
   });
-  const shares: SharePort = {
+  const port: PhonePort = {
     picked: (_id, _index, facts) => ({
       ...facts,
       piece: async (offset, length) =>
@@ -130,6 +135,14 @@ const scene = () => {
       phone.hidden.delete(id);
       phone.back.push({ words, files });
     },
+    going: (going) => void phone.told.push(going),
+    done: (failed) => void phone.told.push({ failed }),
+    onStop: (stop) => {
+      phone.stop = stop;
+      return () => {
+        phone.stop = () => {};
+      };
+    },
   };
   const opened = () => {
     const clock = manualClock(0);
@@ -140,7 +153,7 @@ const scene = () => {
       stashes,
       from: "window",
       files: { read: readFile, kept: page },
-      shares,
+      phone: port,
     });
     const stop = outbox.start();
     return {
@@ -179,7 +192,7 @@ const said = (
   slots,
 });
 
-const shared = (outbox: Outbox, port: SharePort["picked"]): void =>
+const shared = (outbox: Outbox, port: PhonePort["picked"]): void =>
   outbox.send(HOME, {
     ...said(SHARE, "Look at this"),
     way: "share",
@@ -191,7 +204,7 @@ const FILM = UploadId.spelled("film-1");
 
 const movie = () => attaching(FILM, picked());
 
-const pickedShare: SharePort["picked"] = (_id, _index, facts) => ({
+const pickedShare: PhonePort["picked"] = (_id, _index, facts) => ({
   ...facts,
   piece: async (offset, length) =>
     base64Of(MOVIE.subarray(offset, offset + length)),
@@ -663,6 +676,160 @@ describe("words their machine may have already", () => {
       words: "the film",
       slots: [{ kind: "attached" }],
     });
+  });
+});
+
+describe("what the phone is told, to keep Tend awake while something is on its way", () => {
+  const going = (what: string, percent: number | null) => ({ what, percent });
+  /** A page that opens says so, or the phone would keep what a page before it said. */
+  const NOTHING = { failed: null };
+
+  test("a file's name and how much has arrived, once for each percent, and that all of it is done once its message is taken", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    shared(outbox, pickedShare);
+    await settle();
+    expect(at.phone.told).toEqual([
+      NOTHING,
+      going("Recording.mp4", 0),
+      going("Recording.mp4", 33),
+      going("Recording.mp4", 66),
+      going("Recording.mp4", 99),
+      going("Recording.mp4", 100),
+      { failed: null },
+    ]);
+  });
+
+  test("several files are counted together, and words that wait behind them keep it going until they have gone", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "tendies.say" ? "call" : "through");
+    outbox.send(
+      MOSS,
+      said("one", "two films", [
+        movie(),
+        attaching(UploadId.spelled("film-2"), picked()),
+      ]),
+    );
+    outbox.send(MOSS, said("two", "a word"));
+    await settle();
+    expect(at.phone.told[1]).toEqual(going("2 files", 0));
+    expect(at.phone.told.at(-1)).toEqual(going("2 files", 100));
+  });
+
+  test("a file too large for a piece to be a percent is told again with each piece, so the phone sees it move", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    const large = { ...picked(), sizeBytes: 1_500_000_000 };
+    outbox.send(
+      MOSS,
+      said("one", "a long film", [
+        attaching(UploadId.spelled("film-2"), large),
+      ]),
+    );
+    await settle();
+    expect(at.phone.told.slice(1, 4)).toEqual([
+      going(large.name, 0),
+      going(large.name, 0),
+      going(large.name, 0),
+    ]);
+  });
+
+  test("words that go at once tell the phone nothing", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    outbox.send(MOSS, said("one", "hello"));
+    await settle();
+    expect(at.phone.told).toEqual([NOTHING]);
+  });
+
+  test("what failed for good is told once, with why, after all else is done, and not again when Tend is opened", async () => {
+    const at = scene();
+    const { outbox, close } = at.opened();
+    at.machine.refuse.add("Recording.mp4");
+    shared(outbox, pickedShare);
+    await settle();
+    const why = `“Recording.mp4” did not attach: ${NO_ROOM_ON_MACHINE}`;
+    expect(at.phone.told).toEqual([
+      NOTHING,
+      going("Recording.mp4", 0),
+      { failed: why },
+    ]);
+    outbox.retry(HOME, SHARE);
+    await settle();
+    expect(at.phone.told.slice(3)).toEqual([
+      going("Recording.mp4", 0),
+      { failed: why },
+    ]);
+    close();
+    at.machine.refuse.clear();
+  });
+
+  test("Stop on the phone removes the pieces, leaves the message in the chat as stopped, lets what waits behind it go, and says it is done only once the machine has heard", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+    shared(outbox, pickedShare);
+    outbox.send(HOME, said("word", "a word"));
+    await settle();
+    at.line.up = false;
+    at.phone.stop();
+    await settle();
+    expect(at.phone.told.at(-1)).not.toHaveProperty("failed");
+    expect(outbox.lane(HOME)[0]).toMatchObject({
+      travel: { kind: "failed", why: STOPPED_HERE },
+    });
+    at.line.up = true;
+    at.line.cut = () => "through";
+    clock.advance(1_000);
+    await settle();
+    expect([
+      at.machine.held(),
+      at.arrived.map((one) => one.words),
+      at.phone.told.at(-1),
+      at.phone.shares.has(SHARE),
+    ]).toEqual([[], ["a word"], { failed: null }, true]);
+    outbox.retry(HOME, SHARE);
+    await settle();
+    expect(at.arrived.at(-1)).toEqual(MEDIA);
+    expect(at.machine.bytesOf(`${SHARE}-0`)).toEqual(MOVIE);
+  });
+
+  test("Stop with no connection reaches every message at once, and never says that one of them still goes", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "files.append" ? "call" : "through");
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    outbox.send(
+      MOSS,
+      said("two", "another", [attaching(UploadId.spelled("film-2"), picked())]),
+    );
+    await settle();
+    at.line.up = false;
+    const before = at.phone.told.length;
+    at.phone.stop();
+    await settle();
+    expect(at.phone.told.slice(before)).toEqual([]);
+    expect(outbox.lane(MOSS).map((one) => one.travel.kind)).toEqual([
+      "failed",
+      "failed",
+    ]);
+  });
+
+  test("a message its machine may have already is not stopped halfway: it goes on", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    at.line.cut = (name) => (name === "tendies.say" ? "answer" : "through");
+    outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    const before = at.phone.told.length;
+    at.phone.stop();
+    expect(at.phone.told.slice(before)).toEqual([going("Recording.mp4", 100)]);
+    at.line.cut = () => "through";
+    clock.advance(1_000);
+    await settle();
+    expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("accepted");
+    expect(at.arrived.length).toBe(1);
   });
 });
 
