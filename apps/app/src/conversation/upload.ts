@@ -44,12 +44,17 @@ export const WAITS_FOR_CONNECTION = "Waiting for the connection";
 const patient = async <T>(
   timers: Timers,
   calling: Promise<T>,
+  stopped: AbortSignal | null,
 ): Promise<T | Refused> => {
   const patience = new AbortController();
   const late = (): Refused => refusal(PASSING, NO_ANSWER);
   const called = await Promise.race([
     calling,
-    sleep(timers, ANSWER_PATIENCE_MS, patience.signal).then(late, late),
+    sleep(
+      timers,
+      ANSWER_PATIENCE_MS,
+      stopped ? AbortSignal.any([stopped, patience.signal]) : patience.signal,
+    ).then(late, late),
   ]);
   patience.abort();
   return called;
@@ -98,9 +103,10 @@ const isRefusing = (answer: { readonly kind: string }): answer is Refusing =>
 export const heardOf = async <A extends { readonly kind: string }>(
   timers: Timers,
   calling: Promise<A | Refused | Waits>,
+  stopped: AbortSignal | null = null,
 ): Promise<Heard<Exclude<A, Refusing>>> => {
   const outcome = outcomeOf<A>(
-    (await patient(timers, calling)) as A | Refused | Waits,
+    (await patient(timers, calling, stopped)) as A | Refused | Waits,
   );
   if (outcome.kind === "waits") {
     const { why, machine, call } = outcome;

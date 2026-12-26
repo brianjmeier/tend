@@ -45,6 +45,7 @@ export type Caption =
   | {
       readonly kind: "failed";
       readonly why: string;
+      readonly unconfirmed: boolean;
       readonly onRetry: () => void;
       readonly onTakeBack: (() => void) | null;
       /** Offered instead when its machine may have it, so it cannot be taken back. */
@@ -175,7 +176,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
           data-not-delivered=""
         >
           <span role="status" className="text-red">
-            Not delivered
+            {caption.unconfirmed ? "Delivery unconfirmed" : "Not delivered"}
           </span>
           <p className="m-0 whitespace-pre-line text-right">{caption.why}</p>
           <div className="flex items-center gap-1">

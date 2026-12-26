@@ -9,7 +9,11 @@ import {
   within,
 } from "@testing-library/react";
 
-import { answered, type Script } from "../../../../packages/client/src/fake";
+import {
+  answered,
+  failed,
+  type Script,
+} from "../../../../packages/client/src/fake";
 import {
   questionsOf,
   TendyId,
@@ -466,6 +470,32 @@ test("the message field names who gets the words, before they are typed and whil
   fireEvent.change(field(), { target: { value: "Use the tide map" } });
   await settled();
   expect(document.querySelector("[data-to]")?.textContent).toBe("To Moss");
+});
+
+test("Stop on a phone parks a pending retry without offering the uncertain message as safe to take back", async () => {
+  const scroll = fakeScroll();
+  scroll.wide = 390;
+  scroll.tall = 760;
+  const { clock, callsTo } = pageAt("one", HOME_OPENING, DATA, scroll, {
+    ...SCRIPT,
+    "tendies.say": () => failed(503, "unreachable", "reply lost"),
+    "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
+  });
+  await settled();
+  await opened(MOSS);
+  fireEvent.change(field(), { target: { value: "Check once" } });
+  await settled();
+  fireEvent.click(body().getByRole("button", { name: "Send" }));
+  await body().findByText("Waiting for the connection");
+  fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }));
+  await act(async () => clock.advance(60_000));
+  expect(callsTo("tendies.stop")).toHaveLength(1);
+  expect(callsTo("tendies.say")).toHaveLength(1);
+  const line = body()
+    .getByText("Delivery unconfirmed")
+    .closest("[data-not-delivered]") as HTMLElement;
+  expect(within(line).queryByRole("button", { name: "Take back" })).toBeNull();
+  expect(within(line).getByRole("button", { name: "Retry" })).toBeTruthy();
 });
 
 test("the panel is named for what it shows: Home on the list, the Tendy on its page", async () => {

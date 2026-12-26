@@ -50,6 +50,7 @@ export type Travel =
       readonly call: string;
       readonly machine: string;
       readonly seen: boolean;
+      readonly earlier: boolean;
     };
 
 /** Said to a Tendy in its conversation, or shared with Home from another app. */
@@ -148,9 +149,10 @@ export const readyIn = (sends: Sends): Send | null =>
       aheadOf(sends, send.id) === null,
   ) ?? null;
 
-/** Whether a refused message surely did not arrive. A linked machine refuses in its own words, and one that failed instead may have taken it first. */
+// A daemon can lose a program's handoff receipt, and a linked machine can
+// fail after accepting the request. Neither lets us promise safe withdrawal.
 export const surelyNotDone = ({ kind }: Refusal): boolean =>
-  kind.kind !== "machine";
+  kind.kind !== "machine" && kind.kind !== "unreachable";
 
 export const STOPPED_HERE = "You stopped it on this phone.";
 
@@ -225,7 +227,7 @@ const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   if (found !== undefined && found.refused !== null)
     return {
       ...send,
-      handed: !surelyNotDone(found.refused),
+      handed: travel.earlier || !surelyNotDone(found.refused),
       travel: { kind: "failed", why: found.refused.why },
     };
   if (found !== undefined)

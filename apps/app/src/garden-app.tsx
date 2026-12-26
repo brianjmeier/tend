@@ -1244,6 +1244,7 @@ function Shell(props: ShellProps) {
     client,
     foot ?? home.id,
     footLive,
+    outbox.stop,
     (withdrawn) =>
       foot === null
         ? undefined

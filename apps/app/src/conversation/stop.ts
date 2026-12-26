@@ -60,6 +60,7 @@ export const useStop = (
   client: Client,
   tendy: TendyId,
   working: boolean,
+  stopSending: (tendy: TendyId) => void,
   onWithdrawn: (withdrawn: readonly Returned[]) => void,
   onRefused: (why: string) => void,
 ): Stopper => {
@@ -74,6 +75,7 @@ export const useStop = (
   const press = () => {
     if (stops.now(tendy).kind !== "none") return;
     stops.set(tendy, ASKED);
+    stopSending(tendy);
     void client.call("tendies.stop", { tendy }).then((called) => {
       const outcome = outcomeOf(called);
       if (outcome.kind !== "answer") {

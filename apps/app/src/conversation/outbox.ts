@@ -100,6 +100,8 @@ export type Outbox = {
   readonly attach: (tendy: TendyId, slot: Attaching) => Promise<Slot | null>;
   readonly unattach: (tendy: TendyId, slot: Slot) => void;
   readonly send: (tendy: TendyId, send: Outgoing) => void;
+  /** Park pending personal messages on this page when the person stops a turn. */
+  readonly stop: (tendy: TendyId) => void;
   readonly settle: (tendy: TendyId, change: Change) => void;
   readonly sendNow: (tendy: TendyId, id: SayId) => void;
   readonly retry: (tendy: TendyId, id: SayId) => void;
@@ -133,7 +135,12 @@ const everyKeptKey = (stashes: Stashes): readonly string[] =>
     ),
   );
 
-type Lane = { sends: Sends; mine: ReadonlySet<SayId>; kept: string };
+type Lane = {
+  attempts: AbortController;
+  sends: Sends;
+  mine: ReadonlySet<SayId>;
+  kept: string;
+};
 
 export const outboxOf = ({
   call,
@@ -239,7 +246,12 @@ export const outboxOf = ({
   const laneOf = (tendy: TendyId): Lane => {
     const held = lanes.get(tendy);
     if (held !== undefined) return held;
-    const lane: Lane = { sends: NO_SENDS, mine: new Set(), kept: "[]" };
+    const lane: Lane = {
+      attempts: new AbortController(),
+      sends: NO_SENDS,
+      mine: new Set(),
+      kept: "[]",
+    };
     lanes.set(tendy, lane);
     bringBack(tendy, lane);
     return lane;
@@ -403,20 +415,35 @@ export const outboxOf = ({
     byPress: boolean,
   ): Promise<void> => {
     const { signal } = life;
-    const retry = AbortSignal.any([signal, sending.signal]);
+    const before = find(tendy, id);
+    if (before === null) return;
+    const attempts =
+      before.way === "talk" ? laneOf(tendy).attempts.signal : null;
+    const retry = AbortSignal.any(
+      attempts ? [signal, sending.signal, attempts] : [signal, sending.signal],
+    );
+    // A refused attempt cannot settle an earlier call whose reply was lost.
+    // The persisted handed flag covers retries after reopening or resuming.
+    const handed = before.handed;
     change(tendy, changed(id, { travel: { kind: "sending" }, handed: true }));
     for (let tries = 0; ; tries += 1) {
       const send = find(tendy, id);
       if (send === null) return;
+      const earlier = handed || tries > 0;
       handing.set(id, retry);
-      const heard = await heardOf(timers, say(tendy, send));
+      const heard = await heardOf(timers, say(tendy, send), attempts);
       if (handing.get(id) !== retry) return;
       handing.delete(id);
       if (signal.aborted || find(tendy, id) === null) return;
       if (heard.kind === "passing" && heard.kept !== null)
         return change(
           tendy,
-          travelling(id, { kind: "waits", ...heard.kept, seen: false }),
+          travelling(id, {
+            kind: "waits",
+            ...heard.kept,
+            seen: false,
+            earlier,
+          }),
         );
       if (heard.kind === "answer") {
         change(tendy, travelling(id, { kind: "accepted" }));
@@ -428,7 +455,7 @@ export const outboxOf = ({
           tendy,
           changed(id, {
             travel: { kind: "failed", why: heard.why },
-            handed: !heard.sure,
+            handed: earlier || !heard.sure,
           }),
         );
       if (retry.aborted && pausedByPhone)
@@ -511,7 +538,29 @@ export const outboxOf = ({
     report("resume");
   };
 
+  const parked = (send: Send): Send => {
+    if (
+      send.way !== "talk" ||
+      send.travel.kind === "accepted" ||
+      send.travel.kind === "failed" ||
+      send.travel.kind === "waits"
+    )
+      return send;
+    handing.delete(send.id);
+    toldOf.add(send.id);
+    for (const slot of send.slots) {
+      if (slot.kind !== "attaching") continue;
+      moving.get(slot.key)?.abort();
+      moving.delete(slot.key);
+    }
+    const why = send.handed
+      ? "You pressed Stop while this message was on its way. Check the conversation before retrying."
+      : "You pressed Stop before this message was sent.";
+    return { ...send, travel: { kind: "failed", why } };
+  };
+
   const bringBack = (tendy: TendyId, lane: Lane): void => {
+    const attempts = lane.attempts.signal;
     const back = keptSendsIn(placeOf(tendy), pickedAgain);
     const returned = (sends: Sends): void => {
       if (sends.length === 0) return;
@@ -533,7 +582,7 @@ export const outboxOf = ({
         (await files.kept.claim(send.id)) ? [send] : [],
       ),
     ).then((mine) => {
-      returned(mine.flat());
+      returned(attempts.aborted ? mine.flat().map(parked) : mine.flat());
       report("change");
     });
   };
@@ -584,6 +633,15 @@ export const outboxOf = ({
         if (picked !== null && picked.blob !== null)
           void files.kept.keep(UploadId.spelled(key), picked.blob);
       pressedSend(tendy, send.id);
+    },
+    stop: (tendy) => {
+      // A Stop reply contains words and files, never the ID. A page that
+      // missed the queue update must not wake a retry after withdrawal.
+      const lane = laneOf(tendy);
+      lane.attempts.abort();
+      lane.attempts = new AbortController();
+      commit(tendy, lane, lane.sends.map(parked));
+      pump(tendy);
     },
     settle: (tendy, by) => {
       change(tendy, by);

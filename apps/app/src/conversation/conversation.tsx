@@ -1176,7 +1176,14 @@ export function Talk({
     const onDelete =
       onTakeBack === null ? () => outbox.forget(tendy.id, id) : null;
     if (travel.kind === "failed")
-      return { kind: "failed", why: travel.why, onRetry, onTakeBack, onDelete };
+      return {
+        kind: "failed",
+        why: travel.why,
+        unconfirmed: send.handed,
+        onRetry,
+        onTakeBack,
+        onDelete,
+      };
     if (travel.kind === "paused")
       return { kind: "paused", onResume: onRetry, onTakeBack };
     if (travel.kind === "sending") return { kind: "sending" };
@@ -1577,6 +1584,7 @@ export function Talk({
     client,
     tendy.id,
     turnLive,
+    outbox.stop,
     (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))),
     refused,
   );
