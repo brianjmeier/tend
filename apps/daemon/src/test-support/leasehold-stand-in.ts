@@ -1,4 +1,4 @@
-// Stands in for the Leasehold worker and ends leases by its rule: one that nobody said is in use for its idle limit is asked for, and one nobody answers for in ten minutes is stopped with its data kept.
+// Stands in for the Leasehold worker and ends leases by its rule: one that nobody said is in use for its idle limit is asked for, and one nobody answers for in ten minutes is stopped with its data kept, or ends where nothing is kept.
 import type { Json } from "../../../../packages/protocol/src/index";
 import type { ResourceClient } from "../../../../packages/tend/src/tend";
 import type { Clock } from "../../../../packages/world/src/index";
@@ -37,6 +37,7 @@ export type LeaseholdStandIn = {
 
 export const leaseholdStandIn = (
   clock: Pick<Clock, "now">,
+  unused: "stops" | "ends",
 ): LeaseholdStandIn => {
   const kept: Kept[] = [];
   const named = new Map<string, number>();
@@ -55,7 +56,7 @@ export const leaseholdStandIn = (
           asked += 1;
         }
         if (lease.askedAt !== null && now - lease.askedAt >= ANSWER_WITHIN_MS) {
-          lease.state = "stopped";
+          lease.state = unused === "stops" ? "stopped" : "released";
           lease.stoppedAt = lease.askedAt + ANSWER_WITHIN_MS;
         }
       }
@@ -89,7 +90,10 @@ export const leaseholdStandIn = (
     ...(builtFrom.get(lease.id) === project ? {} : { projectChanged: true }),
     outputs:
       lease.state === "ready"
-        ? { DATABASE_URL: `postgres://localhost/${lease.id}` }
+        ? {
+            DATABASE_URL: `postgres://localhost/${lease.id}`,
+            URL: `http://127.0.0.1:35022/${lease.id}`,
+          }
         : null,
   });
 

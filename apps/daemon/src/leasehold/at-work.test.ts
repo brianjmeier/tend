@@ -15,7 +15,7 @@ const DAY_MS = 24 * HOUR_MS;
 
 const talking = async () => {
   const clock = manualClock(FAKE_START);
-  const leasehold = leaseholdStandIn(clock);
+  const leasehold = leaseholdStandIn(clock, "stops");
   const working = new Set<string>([BUSY]);
   const reports: string[] = [];
   const stop = new AbortController();
@@ -33,6 +33,7 @@ const talking = async () => {
       living: (owner) =>
         owner === BUSY || owner === RESTS ? TendyId.spelled(owner) : null,
       atWork: (tendy) => working.has(tendy),
+      asksThePerson: (tendy) => tendy === RESTS,
     },
     (what, error) => reports.push(`${what}: ${String(error)}`),
     stop.signal,
@@ -98,7 +99,7 @@ test("a stopped database is kept for as long as its Tendy lives, which Tend says
 
 test("a database that stops while Tend goes round its leases is not started again", async () => {
   const clock = manualClock(FAKE_START);
-  const leasehold = leaseholdStandIn(clock);
+  const leasehold = leaseholdStandIn(clock, "stops");
   await leasehold.client(
     "lease",
     { variant: "db" },
@@ -115,7 +116,7 @@ test("a database that stops while Tend goes round its leases is not started agai
             if (context.owner === "board") clock.advance(3 * HOUR_MS);
             return answer;
           },
-    { living: () => BUSY, atWork: () => true },
+    { living: () => BUSY, atWork: () => true, asksThePerson: () => false },
     () => {},
     stop.signal,
   );

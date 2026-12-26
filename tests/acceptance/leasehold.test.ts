@@ -707,7 +707,12 @@ for (const [id, toolkit, variant, input] of [
           { lease: changed },
           { lease: changed },
           ...told,
-          { lease: changed },
+          {
+            lease: expect.objectContaining({
+              projectChanged: true,
+              note: note.replace("databases.release", "release"),
+            }),
+          },
         ]);
         expect(stopped).toMatchObject({
           done: { lease: { kind: "stopped", projectChanged: true, note } },

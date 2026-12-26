@@ -149,6 +149,12 @@ export const restOn = (rests: Rests): RestOn => {
     : first.kind;
 };
 
+/** Whether it waits for the person to answer a question of its own. */
+export const asksThePerson = (rests: Rests): boolean =>
+  rests.on.some(
+    (one) => one.kind === "own" && one.state.kind === "waitingOnYou",
+  );
+
 export const excusesResult = (rests: Rests): boolean => rests.on.length > 0;
 
 export const excusesObligation = (rests: Rests, about: Obligated): boolean =>

@@ -97,6 +97,10 @@ its limit or another Tendy. Leasehold asks for its lease after the idle limit an
 takes it back ten minutes later: a browser or server ends, a database stops with
 its data kept and comes back when the Tendy asks again.
 
+One wait counts as use of a browser or server: a question to the person that is still
+open. They may be looking at that page, and once it ends nothing brings it back. It
+runs until the question is closed, however long that takes.
+
 That also holds for a Tendy that waits on one it started. Each Tendy leases its
 own database, so the one that works holds the lease that counts. If it does use
 the other's, Leasehold sees its statements and open transactions there when the

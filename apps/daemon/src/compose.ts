@@ -534,6 +534,7 @@ import {
   type PartKey,
 } from "./state/index";
 import { openTendies, type Tendies } from "./tendies/index";
+import { asksThePerson } from "./tendies/rests";
 import { snoozesShown } from "./tendies/snoozes";
 import { movesKept, movesOn } from "./tendies/moves";
 import { recoverHomeInstall } from "./tendies/home-install";
@@ -4942,6 +4943,8 @@ const composeIn = async (
             living: (owner) =>
               getTendy(roster.roster(), owner as TendyId)?.id ?? null,
             atWork: (tendy) => roster.rests(tendy, roster.finishing).atWork,
+            asksThePerson: (tendy) =>
+              asksThePerson(roster.rests(tendy, roster.finishing)),
           },
           report,
           signal,

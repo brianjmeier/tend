@@ -56,10 +56,13 @@ const written = async (
   if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
 };
 
-const leaseDaemon = async () => {
+const leaseDaemon = async (toolkit: "databases" | "servers" = "databases") => {
   const manual = manualClock(FAKE_START);
   const clock = resting(manual, manual.advance, MINUTE_MS);
-  const leasehold = leaseholdStandIn(clock);
+  const leasehold = leaseholdStandIn(
+    clock,
+    toolkit === "databases" ? "stops" : "ends",
+  );
   const daemon = await postedInWorld(
     await scratch(),
     await scratch(),
@@ -68,14 +71,12 @@ const leaseDaemon = async () => {
     await staticRealRolesCode(),
     fakeSecretStore(),
     (world) => clock.world({ ...world, clock }),
-    (toolkit) => (toolkit === "databases" ? leasehold.client : undefined),
+    (asked) => (asked === toolkit ? leasehold.client : undefined),
   );
   const home = await homeOf(daemon);
   await written(daemon, home, "repository", SHELF);
-  await written(daemon, home, "roles.carry", [
-    { role: "builder", toolkit: "databases" },
-  ]);
-  await written(daemon, home, "databases.idleLimit", 20 * MINUTE_MS);
+  await written(daemon, home, "roles.carry", [{ role: "builder", toolkit }]);
+  await written(daemon, home, `${toolkit}.idleLimit`, 20 * MINUTE_MS);
   await setHomeAutomations(daemon, "on");
   const builder = await startUnder(daemon, "builder", home);
   const says = async (words: string, turn: readonly Step[]) => {
@@ -97,7 +98,10 @@ const leaseDaemon = async () => {
   const calls = (call: string, input: Json): Promise<Answer> =>
     rpcAnswer(daemon, "tools.call", token, { call, input });
   const leased = async (): Promise<Json> => {
-    const answer = await calls("databases.lease", { needs: "db" });
+    const answer = await calls(
+      `${toolkit}.lease`,
+      toolkit === "databases" ? { needs: "db" } : { name: "web" },
+    );
     return answer.kind === "done"
       ? (answer.done.lease as { kind: string; connect: { dbUrl: string } })
       : (answer as unknown as Json);
@@ -142,6 +146,25 @@ describe("a Tendy's database is in use while the Tendy is at work", () => {
       [["l-1", "stopped"]],
       ready("l-1"),
     ]);
+  });
+
+  test("a server the person was asked to look at still runs when they answer hours later, and ends once the question is closed and nobody uses it", async () => {
+    const d = await leaseDaemon("servers");
+    await d.leased();
+    const asked = await raiseAsk(d.daemon, d.token);
+    await d.becomes("waitingOnYou");
+    await d.clock.passes(3 * HOUR_MS);
+    const open = d.stands();
+    await rpc(d.daemon, "asks.answer", d.daemon.app, {
+      ask: asked.id,
+      version: 1,
+      replies: [{ kind: "picked", labels: ["No"], words: "" }],
+    });
+    await d.becomes("idle");
+    await d.clock.passes(HOUR_MS);
+    const closed = d.stands();
+    await d.daemon.stop();
+    expect([open, closed]).toEqual([[["l-1", "ready"]], [["l-1", "released"]]]);
   });
 
   for (const automations of ["on", "off"] as const)

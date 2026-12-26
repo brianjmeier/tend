@@ -9,7 +9,7 @@ import {
   type Clock,
 } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
-import { TOOLKITS } from "./pools";
+import { LEASED } from "./pools";
 
 export const SAID_EVERY_MS = 60_000;
 
@@ -17,11 +17,13 @@ export type Holders = {
   /** The Tendy with this id while it lives, or null for a guest's and for one that ended. */
   readonly living: (owner: string) => TendyId | null;
   readonly atWork: (tendy: TendyId) => boolean;
+  readonly asksThePerson: (tendy: TendyId) => boolean;
 };
 
 const spokenFor = async (
   client: ResourceClient,
-  { living, atWork }: Holders,
+  living: Holders["living"],
+  inUse: (tendy: TendyId) => boolean,
 ): Promise<void> => {
   const rows = await client("held", {}, { owner: "board", summary: true });
   if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
@@ -33,7 +35,7 @@ const spokenFor = async (
     const own = await client("held", {}, { owner, summary: true });
     const lease = Array.isArray(own) ? own[0] : null;
     // "using" starts a stopped lease again, so how it stands is read right before.
-    if (isRecord(lease) && lease.state === "ready" && atWork(owner))
+    if (isRecord(lease) && lease.state === "ready" && inUse(owner))
       await client("using", { lease: String(lease.id) }, { owner });
   }
 };
@@ -51,11 +53,18 @@ export const sayWhoIsAtWork = async (
 ): Promise<void> => {
   const failed = new Map<string, string>();
   while (!signal.aborted) {
-    for (const toolkit of TOOLKITS) {
+    for (const { toolkit, unused } of LEASED) {
       const asked = client(toolkit);
       if (asked === undefined) continue;
       try {
-        await spokenFor(asked, holders);
+        // The person may be looking at the browser or server they are asked about.
+        await spokenFor(
+          asked,
+          holders.living,
+          (tendy) =>
+            holders.atWork(tendy) ||
+            (unused === "ends" && holders.asksThePerson(tendy)),
+        );
         failed.delete(toolkit);
       } catch (error) {
         if (signal.aborted) return;

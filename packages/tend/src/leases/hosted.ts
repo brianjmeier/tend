@@ -197,16 +197,19 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     return rows.length ? view(rows[0]) : null;
   };
   // Every answer about a lease says it, so that nobody works on an old schema unaware.
-  const changedOf = (one: View): Record<string, Json> =>
+  // A guest's bridge has a tool of its own for it.
+  const releaseCall = (temporary: boolean): string =>
+    temporary ? "release" : `${id}.release`;
+  const changedOf = (one: View, temporary: boolean): Record<string, Json> =>
     one.projectChanged === true
       ? {
           projectChanged: true,
-          note: `The project changed since this ${singular} was made, and it is as it was, without the newer migrations, seeds and settings. Apply them to it, or give it back with ${id}.release, which deletes its data, and ask again for a fresh one.`,
+          note: `The project changed since this ${singular} was made, and it is as it was, without the newer migrations, seeds and settings. Apply them to it, or give it back with ${releaseCall(temporary)}, which deletes its data, and ask again for a fresh one.`,
         }
       : {};
-  function project(one: View | null): Json {
+  function project(one: View | null, temporary: boolean): Json {
     if (!one || one.state === "released") return { kind: "none" };
-    return { ...standing(one), ...changedOf(one) };
+    return { ...standing(one), ...changedOf(one, temporary) };
   }
   function standing(one: View): Record<string, Json> {
     const needs = one.variant;
@@ -283,7 +286,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       const temporary = guestWorkspace !== undefined;
       if (!tend.resources)
         return action.kind === "held"
-          ? done("lease", project(null))
+          ? done("lease", project(null, temporary))
           : refused(
               "unreachable",
               "Leasehold MCP is unavailable for this resource.",
@@ -334,7 +337,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         if (other)
           return refused(
             "invalid",
-            `You hold a ${singular} with ${other.variant}, and one with ${action.needs} would take its place and delete its data, so nothing changed. Go on with the one you hold, or give it back first with ${temporary ? "release" : id + ".release"}, which deletes its data, and ask again.`,
+            `You hold a ${singular} with ${other.variant}, and one with ${action.needs} would take its place and delete its data, so nothing changed. Go on with the one you hold, or give it back first with ${releaseCall(temporary)}, which deletes its data, and ask again.`,
           );
         const given = view(
           await tend.resources(
@@ -343,7 +346,10 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             { owner, temporary, launch: may.launch, limit: limit(tend) },
           ),
         );
-        const next = project(against(tend, owner, given, may.leases));
+        const next = project(
+          against(tend, owner, given, may.leases),
+          temporary,
+        );
         if (!temporary && isRecord(next) && next.kind === "building")
           await promised(tend, owner);
         return done("lease", next);
@@ -356,7 +362,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         const one = await held(tend, owner);
         return done(
           "lease",
-          project(one && against(tend, owner, one, may.leases)),
+          project(one && against(tend, owner, one, may.leases), temporary),
         );
       }
       const prior = temporary ? await held(tend, owner) : may.leases[0];
@@ -370,8 +376,12 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         may.leases,
       );
       return action.kind === "keep"
-        ? doneAll({ tendy: owner, kept: next.keep, ...changedOf(next) })
-        : doneAll({ using: owner, ...changedOf(next) });
+        ? doneAll({
+            tendy: owner,
+            kept: next.keep,
+            ...changedOf(next, temporary),
+          })
+        : doneAll({ using: owner, ...changedOf(next, temporary) });
     } catch (error) {
       return refused(
         "unreachable",
