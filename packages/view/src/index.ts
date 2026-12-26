@@ -17,6 +17,8 @@ import {
   type Call,
   type AnsweredCall,
   type CallReply,
+  type AskVersion,
+  type QuestionWhen,
   type ProposedSettings,
   type OwnWords,
   type Asides,
@@ -366,11 +368,17 @@ export type AskOptionView = {
   readonly label: string;
   readonly consequence: string;
   readonly lean: boolean;
+  readonly opens?: string;
 };
 
 export type AskQuestionView = {
   readonly key: string;
+  readonly author?: string;
+  readonly topic?: string;
+  readonly sharing?: string;
+  readonly readers?: readonly { readonly id: string; readonly name: string }[];
   readonly words: string;
+  readonly when?: QuestionWhen;
   readonly options: readonly AskOptionView[];
   readonly several: boolean;
   readonly ownWords: OwnWords;
@@ -380,6 +388,7 @@ export type AskQuestionView = {
 
 export type ShownPage = {
   readonly show: Extract<Act, { readonly kind: "show" }>;
+  readonly preview?: Extract<Drawing, { readonly kind: "page" }>;
   readonly title: string | null;
   readonly page: { readonly tendy: TendyId; readonly page: PageId };
 };
@@ -411,6 +420,12 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly changed: string | null;
   readonly overdue: string | null;
   readonly title: string;
+  readonly titleIsSubject?: true;
+  readonly shared?: {
+    readonly key: string;
+    readonly together: readonly AskVersion[];
+    readonly sources: readonly AskView[];
+  };
   readonly line: string;
   readonly why: string | null;
   readonly wordsDrawn: WordsDrawn;
@@ -773,6 +788,7 @@ export type Act =
   | { readonly kind: "close"; readonly subject: Subject }
   | {
       readonly kind: "answer";
+      readonly together?: readonly AskVersion[];
       readonly ask: CallId;
       readonly version: number;
       readonly replies: readonly CallReply[];

@@ -10,6 +10,7 @@ import {
 import {
   askerWords,
   askViewOf,
+  mapPaused,
   askWhoOf,
 } from "../../../../packages/view/src/asks";
 import {
@@ -192,7 +193,8 @@ export const askIn = (
   id: string,
 ): AskView | null => {
   const ask = data.asks.find(
-    (one): one is KeptCall => isKept(one) && one.id === id,
+    (one): one is KeptCall =>
+      isKept(one) && one.id === id && !mapPaused(data, one),
   );
   const asker = ask === undefined ? null : tendyIn(data, ask.from);
   return ask === undefined || asker === null

@@ -113,6 +113,46 @@ describe("the cards that show over the other windows", () => {
     ]);
   });
 
+  const peer = base.tendies.find(
+    (one) =>
+      one.parent === PERILLA.id &&
+      one.id !== INNER.id &&
+      one.machine === INNER.machine &&
+      one.helping === null,
+  )!;
+  const map = { garden: PERILLA.id, name: "Dashboard access", after: null };
+  const earlier = { ...card("earlier", peer.id, SINCE), map };
+  const later = {
+    ...card("later", INNER.id, "2026-12-23T10:10:00Z"),
+    map: {
+      ...map,
+      after: {
+        ask: earlier.id,
+        version: earlier.version,
+        question: 1,
+        option: "Per plan",
+      },
+    },
+  };
+
+  test("a shared map stays off the overlay while one of its authors is snoozed, then returns as one complete map", () => {
+    const other = card("alone", HOME.id, SINCE);
+    const data = withAsks(earlier, later, other);
+    const snoozes = [{ garden: peer.id, until: "2026-12-24T10:00:00Z" }];
+    expect(shown({ ...data, snoozes })).toEqual(["alone"]);
+    expect(shown(data)).toEqual(["earlier", "alone"]);
+    expect(
+      cardsAfter(data, [], NOW)[0]?.shared?.together.map((one) => one.ask),
+    ).toEqual([earlier.id, later.id]);
+  });
+
+  test("a later branch cannot bring a question from before this overlay conversation back over other windows", () => {
+    const data = withAsks(earlier, later, card("alone", HOME.id, SINCE));
+    expect(shown(data, [earlier.id])).toEqual(["alone"]);
+    expect(shown(data, [later.id])).toEqual(["alone"]);
+    expect(shown(data, [])).toEqual(["earlier", "alone"]);
+  });
+
   test("how many more wait is said in words", () => {
     expect([moreWords(0), moreWords(1), moreWords(3)]).toEqual([
       null,

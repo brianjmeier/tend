@@ -117,6 +117,7 @@ import { restsOf, type ReadOutcome } from "./source-reads";
 import {
   ASKS_OPEN_READ_BY_A_TOOLKIT,
   openAsksOf,
+  sharedAsksOf,
   troublesOpen,
   type OpenAsksRead,
   type TroublesOpenRead,
@@ -505,6 +506,7 @@ export type Tend = {
   calls(tendy: TendyId): CallsRead;
   troubles(): TroublesRead;
   openAsks(): OpenAsksRead;
+  sharedAsks(): ReturnType<typeof sharedAsksOf>;
   asksOpen(): TroublesOpenRead;
 };
 
@@ -1524,6 +1526,8 @@ export const openTend = (opening: Opening): Opened => {
         ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT }
         : { kind: "troubles", groups: host.troubles(tend) },
     openAsks: () => openAsksOf(tend.caller, host.openAsks(tend)),
+    sharedAsks: () =>
+      sharedAsksOf(tend.caller, tend.roster(), host.openAsks(tend)),
     asksOpen: () =>
       toolkit === null
         ? { kind: "refused", why: ASKS_OPEN_READ_BY_A_TOOLKIT }

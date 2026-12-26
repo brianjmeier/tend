@@ -9,6 +9,7 @@ import {
   nullable,
   isRecord,
   refined,
+  sameJson,
   shaped,
   struct,
   text,
@@ -163,29 +164,76 @@ export type SettingEdit = { readonly id: SettingId; readonly value: Json };
 
 const settingEdit = struct<SettingEdit>({ id: SettingId, value: json });
 
+/** The numbered question starts at 1, as in the person's card and the asker's letter. */
+export type QuestionWhen = {
+  readonly question: number;
+  readonly option: string;
+};
+
 export type Question = {
   readonly question: string;
+  readonly when?: QuestionWhen;
   readonly options: readonly CallOption[];
   readonly several: boolean;
   readonly ownWords: OwnWords;
   readonly settings: ProposedSettings | null;
 };
 
-export const question = refined(
-  struct<Question>({
-    question: text,
-    options: list(askOption),
-    several: flag,
-    ownWords: ownWordsCodec,
-    settings: nullable(proposedSettings),
-  }),
-  ({ question, options }) => {
-    const leans = options.filter((option) => option.lean).length;
-    return leans > 1
-      ? `${leans} options lean in ${JSON.stringify(question)}; at most one may`
-      : null;
-  },
+const QUESTION = {
+  question: text,
+  options: list(askOption),
+  several: flag,
+  ownWords: ownWordsCodec,
+  settings: nullable(proposedSettings),
+};
+
+const leanRefusal = ({ question, options }: Question): string | null => {
+  const leans = options.filter((option) => option.lean).length;
+  return leans > 1
+    ? `${leans} options lean in ${JSON.stringify(question)}; at most one may`
+    : null;
+};
+
+const plainQuestion = refined(
+  struct<Omit<Question, "when">>(QUESTION),
+  leanRefusal,
 );
+const when = struct<QuestionWhen>({ question: whole, option: text });
+const linkedQuestion = refined(
+  struct<Required<Question>>({ ...QUESTION, when }),
+  leanRefusal,
+);
+
+export const question = shaped<Question>(
+  { question: plainQuestion.shape, optional: { when: when.shape } },
+  (value, where, refuse) =>
+    (isRecord(value) && Object.hasOwn(value, "when")
+      ? linkedQuestion
+      : plainQuestion
+    ).decode(value, where, refuse),
+);
+
+const linkRefusal = (questions: readonly RaisedQuestion[]): string | null => {
+  for (const [at, one] of questions.entries()) {
+    const link = one.when;
+    if (link === undefined) continue;
+    const parent = questions[link.question - 1];
+    if (
+      !Number.isSafeInteger(link.question) ||
+      link.question < 1 ||
+      parent === undefined ||
+      link.question > at
+    )
+      return `question ${at + 1} needs when.question to name an earlier question, counting from 1`;
+    if (
+      link.option.trim() === "" ||
+      parent.options.filter((option) => option.label === link.option).length !==
+        1
+    )
+      return `question ${at + 1} needs when.option to match exactly one option label on question ${link.question}`;
+  }
+  return null;
+};
 
 export type Wait =
   | { readonly kind: "blocks" }
@@ -332,14 +380,14 @@ const waiting = {
 };
 
 const keptWants = union<KeptWants>({
-  answer: { questions: list(question), wait, ...waiting },
+  answer: { questions: refined(list(question), linkRefusal), wait, ...waiting },
   secret: {
     signIn: nullable(signInLink),
-    questions: list(question),
+    questions: list(plainQuestion),
     wait,
     ...waiting,
   },
-  signIn: { url: text, questions: list(question), wait, ...waiting },
+  signIn: { url: text, questions: list(plainQuestion), wait, ...waiting },
   look: { what: text, at: lookAt },
 });
 
@@ -425,6 +473,25 @@ const askChange = struct<CallChange>({
   options: words<OptionsChanged>(["changed", "kept"]),
 });
 
+export type AskVersion = { readonly ask: CallId; readonly version: number };
+export type SharedMap = {
+  readonly name: string;
+  readonly garden: TendyId;
+  readonly after: (AskVersion & QuestionWhen) | null;
+};
+const ASK_VERSION = { ask: CallId, version: whole };
+const sharedMap = struct<SharedMap>({
+  name: text,
+  garden: TendyId,
+  after: nullable(
+    struct<AskVersion & QuestionWhen>({
+      ...ASK_VERSION,
+      question: whole,
+      option: text,
+    }),
+  ),
+});
+
 export type Call = {
   readonly id: CallId;
   readonly from: TendyId;
@@ -432,6 +499,8 @@ export type Call = {
   readonly key: string | null;
   readonly version: number;
   readonly changes: readonly CallChange[];
+  readonly subject?: string;
+  readonly map?: SharedMap;
   readonly context: string;
   readonly raisedAt: At;
   readonly wants: Wants;
@@ -442,7 +511,7 @@ export type KeptCall = Omit<Call, "wants"> & { readonly wants: KeptWants };
 export const isKept = (call: Call): call is KeptCall =>
   call.wants.kind !== "trouble";
 
-export const ask: Shaped<Call> = struct<Call>({
+const CALL = {
   id: CallId,
   from: TendyId,
   askedBy: askedByCodec,
@@ -452,7 +521,40 @@ export const ask: Shaped<Call> = struct<Call>({
   context: text,
   raisedAt: at,
   wants: keptWants,
+};
+
+const plainCall = struct<Omit<Call, "subject" | "map">>(CALL);
+const titledCall = struct<Required<Omit<Call, "map">>>({
+  ...CALL,
+  subject: text,
 });
+const mappedCall = struct<Required<Omit<Call, "subject">>>({
+  ...CALL,
+  map: sharedMap,
+});
+const titledMap = struct<Required<Call>>({
+  ...CALL,
+  subject: text,
+  map: sharedMap,
+});
+export const ask = shaped<Call>(
+  {
+    ...(plainCall.shape as object),
+    optional: { subject: text.shape, map: sharedMap.shape },
+  },
+  (value, where, refuse) => {
+    const titled = isRecord(value) && Object.hasOwn(value, "subject");
+    const mapped = isRecord(value) && Object.hasOwn(value, "map");
+    const codec = mapped
+      ? titled
+        ? titledMap
+        : mappedCall
+      : titled
+        ? titledCall
+        : plainCall;
+    return codec.decode(value, where, refuse);
+  },
+);
 
 export type StatedQuestion = Omit<Question, "ownWords">;
 
@@ -471,7 +573,7 @@ export const raisedQuestion = (one: RaisedQuestion): Question => ({
   ...(one.options.some(isWhenLeft) ? { ownWords: "none" } : {}),
 });
 
-export type Raising = Pick<Call, "context"> &
+export type Raising = Pick<Call, "context" | "subject" | "map"> &
   Omit<Waiting, "overdue"> & {
     readonly key: string;
     readonly questions: readonly RaisedQuestion[];
@@ -493,13 +595,15 @@ export const questionsRefusal = (
   questions: readonly RaisedQuestion[],
 ): string | null => {
   if (questions.length === 0) return NO_QUESTIONS;
-  return lacksOptions(questions) ? NO_OPTIONS : null;
+  return lacksOptions(questions) ? NO_OPTIONS : linkRefusal(questions);
 };
 
 // In the order the card shows them, so what the question names is known in all that stands under it.
 const readOnCard = (raising: Raising): readonly string[] => {
   const options = raising.questions.flatMap((one) => one.options);
   return [
+    raising.map?.name ?? "",
+    raising.subject ?? "",
     ...raising.questions.map((one) => one.question),
     raising.context,
     raising.holdsUp ?? "",
@@ -562,6 +666,35 @@ export const asidesOf = (askedBy: AskedBy, question: Question): Asides =>
 
 export type KeptReply = CallReply | { readonly kind: "withheld" };
 
+export type QuestionState = "open" | "waiting" | "excluded";
+
+// A child can only follow an actual pick on an open branch. A draft further
+// down a branch that no longer applies cannot open any of its descendants.
+export const questionStates = (
+  questions: readonly Pick<Question, "when">[],
+  replies: readonly (KeptReply | null)[],
+): readonly QuestionState[] => {
+  const states: QuestionState[] = [];
+  for (const { when } of questions) {
+    if (when === undefined) {
+      states.push("open");
+      continue;
+    }
+    const parent = when.question - 1;
+    const reply = replies[parent];
+    if (states[parent] !== "open") states.push(states[parent] ?? "excluded");
+    else if (reply === null || reply === undefined) states.push("waiting");
+    else
+      states.push(
+        (reply.kind === "picked" || reply.kind === "edited") &&
+          reply.labels.includes(when.option)
+          ? "open"
+          : "excluded",
+      );
+  }
+  return states;
+};
+
 export const keptReply = union<KeptReply>({
   picked: { labels: list(text), words: text },
   edited: { labels: list(text), words: text, edits: list(settingEdit) },
@@ -621,12 +754,24 @@ export const answeredAsk: Shaped<AnsweredCall> = struct<AnsweredCall>({
   closed: askClosed,
 });
 
-export type Answering = MessageOf<typeof answering>;
-export const answering = message({
-  ask: CallId,
-  version: whole,
+const REPLY_FIELDS = {
+  ...ASK_VERSION,
   replies: list(askReply),
-});
+};
+const singleAnswer = message(REPLY_FIELDS);
+const together = list(struct<AskVersion>(ASK_VERSION));
+const sharedAnswer = message({ ...REPLY_FIELDS, together });
+export type Answering = MessageOf<typeof singleAnswer> & {
+  readonly together?: readonly AskVersion[];
+};
+export const answering = shaped<Answering>(
+  { ...(singleAnswer.shape as object), optional: { together: together.shape } },
+  (value, where, refuse) =>
+    (isRecord(value) && Object.hasOwn(value, "together")
+      ? sharedAnswer
+      : singleAnswer
+    ).decode(value, where, refuse),
+);
 
 export type Dismissing = { readonly ask: CallId };
 
@@ -638,9 +783,13 @@ export const REVISE_THE_ASK = (key: string, id: CallId): string =>
 export const NO_ASK_KEYED = (key: string): string =>
   `you have no open ask keyed ${JSON.stringify(key)} to change: raise it with messages.ask, or revise one of your own open asks by its key`;
 
-const labelsOf = (questions: readonly Pick<Question, "options">[]): string =>
+const choicesOf = (questions: readonly Question[]): string =>
   JSON.stringify(
-    questions.map((one) => one.options.map((option) => option.label)),
+    questions.map((one) => [
+      one.when?.question,
+      one.when?.option,
+      one.options.map((option) => option.label),
+    ]),
   );
 
 export type Restating = Omit<Revision, "questions"> & {
@@ -672,20 +821,26 @@ const answersRestated = (
     : { ...answers, ...restating };
 };
 
-export const restated = (ask: Call, revision: Restating, at: At): Call => ({
-  ...ask,
-  context: revision.context,
-  wants: answersRestated(ask.wants, revision),
-  version: ask.version + 1,
-  changes: [
-    ...ask.changes,
-    {
-      at,
-      why: revision.change,
-      options:
-        labelsOf(questionsOf(ask)) === labelsOf(revision.questions)
-          ? "kept"
-          : "changed",
-    },
-  ],
-});
+export const restated = (ask: Call, revision: Restating, at: At): Call => {
+  const { map: _prevMap, subject: _prevSubject, ...rest } = ask;
+  return {
+    ...rest,
+    ...(revision.map === undefined ? {} : { map: revision.map }),
+    ...(revision.subject === undefined ? {} : { subject: revision.subject }),
+    context: revision.context,
+    wants: answersRestated(ask.wants, revision),
+    version: ask.version + 1,
+    changes: [
+      ...ask.changes,
+      {
+        at,
+        why: revision.change,
+        options:
+          sameJson(ask.map ?? null, revision.map ?? null) &&
+          choicesOf(questionsOf(ask)) === choicesOf(revision.questions)
+            ? "kept"
+            : "changed",
+      },
+    ],
+  };
+};

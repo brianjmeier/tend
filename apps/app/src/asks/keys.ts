@@ -119,15 +119,47 @@ const leave = (event: KeyboardEvent<HTMLElement>, target: HTMLElement) => {
 
 export const SENDS = "data-sends";
 
+const advance = (
+  card: HTMLElement,
+  row: HTMLElement,
+  stay: HTMLElement,
+  ask: AskView,
+  answering: Answering,
+) => {
+  const rows = [...card.querySelectorAll<HTMLElement>(QUESTION)];
+  const start = rows.indexOf(row);
+  if (start === -1 && rows[0] !== undefined) return focusQuestion(rows[0]);
+  for (let offset = 1; offset < rows.length; offset++) {
+    const next = rows[(start + offset) % rows.length]!;
+    const at = Number(next.dataset.question);
+    if (
+      replyOf(ask.questions[at]!, answering.chosen[at] ?? NOTHING_CHOSEN) ===
+      null
+    )
+      return focusQuestion(next);
+  }
+  const sends = stay.matches(QUESTION)
+    ? card.querySelector<HTMLElement>(`[${SENDS}]:not(:disabled)`)
+    : null;
+  (sends ?? stay).focus();
+};
+
 export const useAskKeys = (ask: AskView, answering: Answering) => {
   const ref = useRef<HTMLElement>(null);
   const editAside = useRef<HTMLElement | null>(null);
+  const afterPick = useRef<{ row: HTMLElement; stay: HTMLElement } | null>(
+    null,
+  );
   useLayoutEffect(() => {
+    const next = afterPick.current;
+    afterPick.current = null;
+    if (next !== null && ref.current !== null)
+      advance(ref.current, next.row, next.stay, ask, answering);
     editAside.current
       ?.querySelector<HTMLElement>("[data-aside-words]")
       ?.focus();
     editAside.current = null;
-  }, [answering.chosen]);
+  }, [answering.chosen, answering.editing]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const { currentTarget, key, shiftKey } = event;
@@ -150,24 +182,13 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     const rows = [...currentTarget.querySelectorAll<HTMLElement>(QUESTION)];
     const row = target.closest<HTMLElement>(QUESTION) ?? rows[0];
     if (row === undefined) return;
-    const at = rows.indexOf(row);
+    const at = Number(row.dataset.question);
     const question = ask.questions[at];
     if (question === undefined) return;
-    const advance = (stay: HTMLElement) => {
-      for (let offset = 1; offset < rows.length; offset++) {
-        const next = (at + offset) % rows.length;
-        if (
-          replyOf(
-            ask.questions[next]!,
-            answering.chosen[next] ?? NOTHING_CHOSEN,
-          ) === null
-        )
-          return focusQuestion(rows[next]!);
-      }
-      const sends = stay.matches(QUESTION)
-        ? currentTarget.querySelector<HTMLElement>(`[${SENDS}]:not(:disabled)`)
-        : null;
-      (sends ?? stay).focus();
+    const picked = (stay: HTMLElement) => {
+      // A pick can change which rows exist. Move once the new branch is drawn.
+      if (answering.branches !== null) afterPick.current = { row, stay };
+      else advance(currentTarget, row, stay, ask, answering);
     };
     if (writing) {
       event.preventDefault();
@@ -177,13 +198,22 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       if (key === "Escape") return back.focus();
       if (label !== undefined && ask.sendsOnPick)
         return answering.pick(at, label);
-      if (sending || rows.length === 1) return answering.send();
-      if (label !== undefined) answering.choose(at, label);
-      else if (
-        replyOf(question, answering.chosen[at] ?? NOTHING_CHOSEN) === null
-      )
+      if (sending || ask.questions.length === 1) return answering.send();
+      if (label !== undefined) {
+        answering.choose(at, label);
+        return picked(back);
+      }
+      if (replyOf(question, answering.chosen[at] ?? NOTHING_CHOSEN) === null)
         return;
-      return advance(back);
+      if (
+        answering.branches !== null &&
+        answering.next > 0 &&
+        answering.next !== at + 1
+      ) {
+        answering.edit(answering.next - 1);
+        return picked(back);
+      }
+      return advance(currentTarget, row, back, ask, answering);
     }
     if (key === "Escape") return leave(event, target);
     if (key === "Tab") {
@@ -200,16 +230,22 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     if (way !== undefined) {
       event.preventDefault();
       if (way.y !== 0 && rows.length > 1)
-        return focusQuestion(rows[(at + way.y + rows.length) % rows.length]!);
+        return focusQuestion(
+          rows[(rows.indexOf(row) + way.y + rows.length) % rows.length]!,
+        );
       return moveChoice(row, target, way.x + way.y);
     }
     if (key === "Enter") {
       event.preventDefault();
       if (event.repeat || shiftKey) return;
       if (target.matches(QUESTION)) return optionOf(target)?.focus();
-      if (answering.replies !== null) return answering.send();
-      if (onCard || target.getAttribute("aria-checked") === "true")
-        return advance(target);
+      const confirms = onCard || target.getAttribute("aria-checked") === "true";
+      if (
+        answering.replies !== null &&
+        (answering.branches === null || confirms)
+      )
+        return answering.send();
+      if (confirms) return advance(currentTarget, row, target, ask, answering);
     }
     if (key.length !== 1 && key !== "Enter") return;
     const button =
@@ -226,17 +262,17 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
     }
     if (aside === "out") {
       answering.chooseAside(at, aside);
-      return advance(button);
+      return picked(button);
     }
     const option = question.options.find(
       (one) => one.key === button.dataset.option,
     );
     if (option === undefined) return;
-    answering.choose(at, option.label);
+    answering.choose(at, option.label, shiftKey);
     const words = wordsFor(row, button);
     if (shiftKey && words) return words.focus();
     if (question.several) return button.focus();
-    advance(button);
+    picked(button);
   };
   return { ref, onKeyDown };
 };

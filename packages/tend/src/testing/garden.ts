@@ -1,3 +1,4 @@
+import { sharedRefusal } from "../open-asks";
 import {
   ALLOWED_APPS,
   allowedApps,
@@ -2063,12 +2064,25 @@ export const gardenDescribedBy = (
       : done("result", entry.result);
   };
 
+  const closeDependants = (id: CallId) => {
+    const gone = new Set([id]);
+    for (const parent of gone) {
+      for (const one of kept.asks) {
+        if (one.map?.after?.ask !== parent || !openAsks.delete(one.id))
+          continue;
+        askEnds.set(one.id, "closed");
+        gone.add(one.id);
+      }
+    }
+  };
+
   const withdrawNow = (tend: Tend, ask: CallId): Answer => {
     if (answering.has(ask)) return refused("invalid", ANSWER_UNDER_WAY);
     const raiser = openAsks.get(ask);
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask);
       askEnds.set(ask, "withdrawn");
+      closeDependants(ask);
       return done("withdrawn", ask);
     }
     if (raiser !== undefined)
@@ -2483,6 +2497,14 @@ export const gardenDescribedBy = (
       return refused("invalid", REVISE_THE_ASK(raising.key, same.id));
     const unasked = questionsRefusal(raising.questions);
     if (unasked !== null) return refused("invalid", unasked);
+    if (raising.map !== undefined) {
+      const wrong = sharedRefusal(
+        entryOf(tendy),
+        raising.map,
+        kept.asks.filter((one) => openAsks.has(one.id)),
+      );
+      if (wrong !== null) return refused("invalid", wrong);
+    }
     const unpaged = pageless(tendy, raising.argument);
     if (unpaged !== null) return unpaged;
     const id = `ask-${mint()}` as CallId;
@@ -2874,9 +2896,19 @@ export const gardenDescribedBy = (
         return refused("invalid", NO_ASK_KEYED(revision.key));
       const unasked = questionsRefusal(revision.questions);
       if (unasked !== null) return refused("invalid", unasked);
+      if (revision.map !== undefined) {
+        const wrong = sharedRefusal(
+          entryOf(who.tendy),
+          revision.map,
+          kept.asks.filter((one) => openAsks.has(one.id)),
+          was.id,
+        );
+        if (wrong !== null) return refused("invalid", wrong);
+      }
       const unpaged = pageless(who.tendy, revision.argument);
       if (unpaged !== null) return unpaged;
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at());
+      closeDependants(was.id);
       return queued("the person to answer the changed question", {
         kind: "asks",
         asks: [was.id],
@@ -2913,6 +2945,7 @@ export const gardenDescribedBy = (
       if (!another) return withdrawNow(tend, ask);
       openAsks.delete(ask);
       askEnds.set(ask, "closed");
+      closeDependants(ask);
       kept.closes.push({ ask, why, answeredElsewhere });
       return done("closed", ask);
     },

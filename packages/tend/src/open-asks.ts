@@ -1,10 +1,83 @@
 import {
   answersOf,
+  questionsOf,
+  mapRefusal,
   type Call,
+  type SharedMap,
   type CallId,
   type TendyId,
 } from "../../protocol/src/index";
-import type { Caller } from "./ports";
+import {
+  getTendy,
+  inReach,
+  standsIn,
+  type Roster,
+  type Caller,
+  type RosterEntry,
+} from "./ports";
+
+export const canShareIn = (who: RosterEntry | null, map: SharedMap): boolean =>
+  who !== null &&
+  standsIn(who) === map.garden &&
+  who.helping === null &&
+  who.reach === "all";
+
+export const sharedRefusal = (
+  who: RosterEntry | null,
+  map: SharedMap,
+  open: readonly Call[],
+  own?: CallId,
+): string | null =>
+  !canShareIn(who, map)
+    ? "Sharing questions needs reach to other Tendies in your garden. Omit map and after to ask privately."
+    : mapRefusal(map, open, own);
+
+/** Only the questions and choices deliberately shared with peers. */
+export const sharedAsksOf = (
+  caller: Caller,
+  roster: Roster,
+  open: readonly Call[],
+) => {
+  if (caller.kind !== "tendy") return [];
+  const reader = getTendy(roster, caller.who.tendy);
+  if (reader === null || reader.helping !== null || reader.reach !== "all")
+    return [];
+  const peers = new Set(
+    inReach(roster, caller.who)
+      .filter(
+        (entry) =>
+          entry.machine === reader.machine &&
+          standsIn(entry) === caller.garden &&
+          entry.reach === "all",
+      )
+      .map((one) => one.id),
+  );
+  return open.flatMap((one) =>
+    one.map?.garden === caller.garden &&
+    one.askedBy === "tendy" &&
+    one.wants.kind === "answer" &&
+    peers.has(one.from)
+      ? [
+          {
+            from: one.from,
+            map: one.map.name,
+            ask: one.id,
+            version: one.version,
+            after: one.map.after,
+            questions: questionsOf(one).map((question, at) => ({
+              number: at + 1,
+              question: question.question,
+              when: question.when ?? null,
+              options: question.options.map(({ label, consequence }) => ({
+                label,
+                consequence,
+              })),
+            })),
+          },
+        ]
+      : [],
+  );
+};
 
 export type OpenAsk = { readonly key: string; readonly ask: CallId };
 

@@ -4567,7 +4567,11 @@ const composeIn = async (
     reading("asks.answer", "app", async (input, as) => {
       const afar = person.answerRefusal(as, input.ask);
       if (afar !== null) return unread(afar);
-      const read = await asks.answer(input, saidFrom(as));
+      const read = await asks.answer(
+        input,
+        saidFrom(as),
+        as.kind === "app" && as.from === "here" ? wrote.note : undefined,
+      );
       return read.kind === "answered"
         ? answered(read.answered)
         : unread(read.refusal);

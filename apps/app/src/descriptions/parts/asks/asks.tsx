@@ -17,6 +17,8 @@ import {
 import {
   askerWords,
   grouped,
+  distinctMaps,
+  mapKeyOf,
   isLook,
   lookCardKey,
   lookCardsOf,
@@ -43,7 +45,7 @@ import {
   tendyIn,
   type Live,
 } from "../../live";
-import { Decided, InContext } from "../decision/decision";
+import { Decided, InContext, AnswerDecision } from "../decision/decision";
 import { DrawnLook, DrawnLooks } from "../decision/look";
 import { useGoesOn } from "../../../asks/goes-on";
 import { SkipPress } from "../../../asks/skip";
@@ -369,12 +371,24 @@ function Shared({
   readonly opens: Opens;
   readonly live: Live;
 }) {
-  const own = asks.flatMap(({ ask, reach }) => (reach === "own" ? [ask] : []));
-  const inside = asks.flatMap(({ ask, reach }) =>
+  const maps = distinctMaps(
+    asks.flatMap(({ ask }) => (ask.shared === undefined ? [] : [ask])),
+    mapKeyOf,
+  );
+  const separate = asks.filter(({ ask }) => ask.shared === undefined);
+  const own = separate.flatMap(({ ask, reach }) =>
+    reach === "own" ? [ask] : [],
+  );
+  const inside = separate.flatMap(({ ask, reach }) =>
     reach === "inside" ? [ask] : [],
   );
   return (
     <>
+      {maps.map((view) => (
+        <CallHolder key={mapKeyOf(view)} ask={view} name={view.title}>
+          <AnswerDecision view={view} live={live} />
+        </CallHolder>
+      ))}
       <OwnAsks asks={own} opens={opens} live={live} />
       {inside.length === 0 ? null : (
         <div className="flex min-w-0 flex-col">

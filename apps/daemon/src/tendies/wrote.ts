@@ -75,8 +75,10 @@ export const writtenTo = (
   if (name === "tendies.say") return (input as { tendy: TendyId }).tendy;
   if (name === "overlay.say") return root();
   if (name !== "asks.answer") return null;
-  const { ask, replies } = input as Answering;
-  return replies.some((one) => "words" in one && one.words !== "")
-    ? (asks().find((one) => one.id === ask)?.from ?? null)
-    : null;
+  const { ask, replies, together } = input as Answering;
+  // The map owner records each direct recipient after validating the whole
+  // submission. Its anchor alone says nothing about who received words.
+  if (together || !replies.some((one) => one.words !== "")) return null;
+  const found = asks().find((one) => one.id === ask);
+  return found?.map === undefined ? (found?.from ?? null) : null;
 };

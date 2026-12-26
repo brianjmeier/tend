@@ -1,6 +1,7 @@
 import type { FocusEvent, ReactNode } from "react";
 
-import type { AskView } from "../../../../../../packages/view/src/index";
+import { AskContent, hasContent } from "../../../asks/ask-content";
+import type { Acts, AskView } from "../../../../../../packages/view/src/index";
 import { callMarks } from "../../../asks/call-parts";
 import type { CallKeys } from "../../../asks/call-row";
 import { Sprite } from "../../../face/sprite";
@@ -58,6 +59,7 @@ export function CallSection({
   name,
   header,
   why,
+  act,
   stop,
   ring,
   keys,
@@ -67,6 +69,7 @@ export function CallSection({
   readonly name: string;
   readonly header: ReactNode;
   readonly why: string | null;
+  readonly act?: Acts;
   readonly stop: boolean;
   readonly ring: string;
   readonly keys: SectionKeys;
@@ -84,13 +87,19 @@ export function CallSection({
       className={cx("flex w-full min-w-0 flex-col gap-3", ring)}
     >
       {header}
-      <h3 className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
-        <DrawnLive text={view.title} drawn={view.wordsDrawn} />
-      </h3>
-      {why === null ? null : (
-        <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
-          <DrawnLive text={why} drawn={view.wordsDrawn} />
-        </p>
+      {act !== undefined && hasContent(view) ? (
+        <AskContent view={view} why={why} act={act} />
+      ) : (
+        <>
+          <h3 className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
+            <DrawnLive text={view.title} drawn={view.wordsDrawn} />
+          </h3>
+          {why === null ? null : (
+            <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
+              <DrawnLive text={why} drawn={view.wordsDrawn} />
+            </p>
+          )}
+        </>
       )}
       {children}
     </section>

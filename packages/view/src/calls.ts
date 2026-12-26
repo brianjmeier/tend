@@ -9,7 +9,7 @@ import {
   type TendyId,
 } from "../../protocol/src/index";
 import { automationsIn } from "./automations";
-import { capitalised } from "./asks";
+import { capitalised, mapPaused } from "./asks";
 import {
   faceOf,
   homeOf,
@@ -91,6 +91,7 @@ const indexOf = (data: Data): CallsIndex => {
   }
   const asksByFrom = new Map<TendyId, Call[]>();
   for (const ask of data.asks) {
+    if (mapPaused(data, ask)) continue;
     let list = asksByFrom.get(ask.from);
     if (list === undefined) {
       list = [];

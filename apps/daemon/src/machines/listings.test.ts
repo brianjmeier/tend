@@ -999,6 +999,53 @@ describe("Home keeps the last listing of each linked machine", () => {
     ]);
   });
 
+  test("a Home without maps still receives ordinary asks and answers, without subjects or conditional and shared questions", () => {
+    const ordinary = askOf("ask-one", "t-a", "today's shipment");
+    const shared = askOf("ask-two", "t-a", "shipment timing");
+    const branch = askOf("ask-three", "t-a", "the destination");
+    const first = questionsOf(branch)[0]!;
+    const calls: readonly Call[] = [
+      { ...ordinary, subject: "Today's shipment" },
+      {
+        ...shared,
+        map: { name: "Shipment", garden: TendyId.spelled("t-a"), after: null },
+      },
+      {
+        ...branch,
+        wants: withQuestions(branch.wants, [
+          first,
+          {
+            ...first,
+            question: "To both stores?",
+            when: { question: 1, option: "Yes" },
+          },
+        ]),
+      },
+    ];
+    const listing: FarListing = {
+      ...liveOnly([tendy("t-a")]),
+      asks: calls,
+      answered: calls.map((ask) => ({
+        ask,
+        at: AT,
+        closed: "answered",
+        replies: questionsOf(ask).map(() => ({
+          kind: "picked",
+          labels: ["Yes"],
+          words: "",
+        })),
+      })),
+    };
+    const { maps, ...earlier } = READS;
+    const served = listingFor(earlier, listing);
+    expect(served.asks).toEqual([ordinary]);
+    expect(served.answered).toEqual([
+      { ...listing.answered[0]!, ask: ordinary },
+    ]);
+    expect(maps).toBe(true);
+    expect(listingFor(READS, listing)).toBe(listing);
+  });
+
   test("a machine leaves out which option leaving a card picks for a daemon that does not say it reads one, so an earlier daemon still reads the whole listing", () => {
     const one = askOf("ask-app", "t-a", "an app");
     const leavable: Call = {

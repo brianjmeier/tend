@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  distinctMaps,
+  mapKeyOf,
+} from "../../../../../../packages/view/src/asks";
 import { createPortal } from "react-dom";
 
 import {
@@ -154,7 +158,7 @@ export function QuestionsFirst({
   readonly grown: readonly Grown[];
   readonly roster: ReactNode;
 }) {
-  const asks = waitingIn(live, grown);
+  const asks = distinctMaps(waitingIn(live, grown), mapKeyOf);
   const [shows, setShows] = useState<Shows>(() =>
     asks.length === 0 ? "tendies" : "questions",
   );

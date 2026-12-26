@@ -111,7 +111,7 @@ import {
 } from "./calls";
 import { callsReach, snoozeOf } from "./snooze";
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press";
-import { askLineOf, askViewOf } from "./asks";
+import { askLineOf, askViewOf, distinctMaps, mapKeyOf } from "./asks";
 import { holdsViewOf } from "./holds";
 import { heardWords, machineWords } from "./machines";
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting";
@@ -1197,7 +1197,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     .filter((call) => call.refused === null && inGarden(call))
     .map(lineOfCall);
   const asksOf = (kinds: readonly WantsKind[]): AsksView => ({
-    calls: calls.filter((call) => kinds.includes(call.wants.kind)),
+    calls: distinctMaps(
+      calls.filter((call) => kinds.includes(call.wants.kind)),
+      (call) => ("ask" in call ? mapKeyOf(call) : call.key),
+    ),
     waiting: kinds.includes("trouble") ? waiting : [],
     none: callPlaceOf(kinds).none,
   });
