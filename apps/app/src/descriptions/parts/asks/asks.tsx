@@ -299,7 +299,11 @@ function Own({
   return (
     <CallHolder ask={ask} name={ask.title}>
       {open ? (
-        <Decided ask={ask.ask} />
+        ask.shared === undefined ? (
+          <Decided ask={ask.ask} />
+        ) : (
+          <AnswerDecision view={ask} live={live} />
+        )
       ) : short ? (
         <ShortLine
           ask={ask}
@@ -451,9 +455,13 @@ function Shared({
   return (
     <>
       {maps.map((view) => (
-        <CallHolder key={mapKeyOf(view)} ask={view} name={view.title}>
-          <AnswerDecision view={view} live={live} />
-        </CallHolder>
+        <Own
+          key={mapKeyOf(view)}
+          ask={view}
+          open={opens.isOpen([view], 0)}
+          live={live}
+          onOpen={opens.opening(view)}
+        />
       ))}
       <OwnAsks asks={own} opens={opens} live={live} />
       {inside.length === 0 ? null : (

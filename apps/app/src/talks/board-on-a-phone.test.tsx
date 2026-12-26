@@ -469,6 +469,28 @@ describe("what needs you, on a phone's board", () => {
     ).not.toBeNull();
   });
 
+  test("a shared map opens from one line rather than putting its editor on the board", async () => {
+    const map = { name: "Access review", garden: MOSS, after: null };
+    await phone({
+      ...ASKED,
+      asks: [
+        { ...CAP, map },
+        { ...GATE, from: TendyId.spelled("t-quiet-heron"), map },
+      ],
+    });
+    const board = await boardOpened(LINDEN);
+    const line = within(board).getByRole("button", { name: "Access review" });
+    expect(
+      within(board).queryByRole("group", { name: "Question map" }),
+    ).toBeNull();
+    fireEvent.click(line);
+    await settled();
+    const sheet = document.querySelector<HTMLElement>("[data-question-sheet]")!;
+    expect(
+      within(sheet).getByRole("group", { name: "Question map" }).textContent,
+    ).toContain("Rowan");
+  });
+
   test("opens in its place when no sheet can answer it, such as a change to settings", async () => {
     const SAVES: Call = {
       ...CAP,
