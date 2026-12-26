@@ -42,7 +42,7 @@
     "d3-shape": "3.2.0",
     "jsqr": "1.4.0",
     "kysely": "^0.29.9",
-    "leasehold": "github:brianjmeier/leasehold#6bcdbdd42bbc71ac53b2d6fc56c20641578305e8",
+    "leasehold": "github:brianjmeier/leasehold#8e56fba508998043718d0241801768ace40aa981",
     "lucide-react": "^1.24.0",
     "mermaid": "12.0.0",
     "react": "^19.2.7",

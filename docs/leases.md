@@ -83,6 +83,39 @@ Tend's state, each by its board's key.
 A Tendy's export of its board lists the leases on the machine that hosts it,
 and names the machines it leaves out.
 
+## When a lease is in use
+
+Every minute [Tend tells Leasehold](../apps/daemon/src/leasehold/at-work.ts)
+which ready leases are in use: those whose Tendy is at work. It goes by
+[the record of what a Tendy rests on](../apps/daemon/src/tendies/rests.ts). A Tendy
+is at work in its own turn and while background work it started, such as a test
+run, goes on. A garden's automations and Safety have no say in this, since of a ready lease
+the word runs nothing.
+
+A Tendy that waits is not at work, whether it waits on an answer, an approval,
+its limit or another Tendy. Leasehold asks for its lease after the idle limit and
+takes it back ten minutes later: a browser or server ends, a database stops with
+its data kept and comes back when the Tendy asks again.
+
+One wait counts as use of a browser or server: a question to the person that is still
+open. They may be looking at that page, and once it ends nothing brings it back. It
+runs until the question is closed, however long that takes.
+
+That also holds for a Tendy that waits on one it started. Each Tendy leases its
+own database, so the one that works holds the lease that counts. If it does use
+the other's, Leasehold sees its statements and open transactions there when the
+limit is reached, and leaves the database running.
+
+A stopped database is kept until its Tendy ends or gives it back. Resources says
+how long ago it stopped and what its data takes, and **Start again** brings it
+back. Leasehold forgets a Tendy, and deletes its stopped databases, once Tend has not
+named it for 30 days of running. Tend names each living Tendy that holds a lease
+every minute.
+
+A database that comes back is as it was. If its project or its recipe changed since,
+the answers that hand it out (`lease`, `held` and `run`) say so. Asking for other needs is refused while one is held, since
+it would delete that one's data.
+
 ## State and upgrades
 
 The worker keeps private state under `leasehold/` in the Tend data folder.
@@ -99,7 +132,7 @@ blocks startup to prevent two owners from managing the same stack.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/6bcdbdd42bbc71ac53b2d6fc56c20641578305e8/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/8e56fba508998043718d0241801768ace40aa981/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
@@ -123,7 +156,7 @@ for the seed in `databases.checkout` once, before the first lease that runs it. 
 refusal starts nothing and leaves a lease already held as it is.
 
 A lease runs again on the command it was started with, whatever its setting says
-by then: a stopped one when it is used, and the Supabase program at each look at
+by then: a stopped one when it is used or asked for again, and the Supabase program at each look at
 a ready database. Before either, Tend reads that command from Leasehold’s record
 and runs it only if Safety allowed it. Otherwise it says which setting it came
 from and to give the lease back. Giving a database back, and Leasehold’s own stop
@@ -165,8 +198,10 @@ a single seed run, SQL, Auth, REST, a real HTTP server and worker exit with Tend
 ## Updating the dependency
 
 Pin the full Leasehold commit in `package.json` and refresh `bun.lock` with
-`bun install`. Keep the runtime file list in
-[the app packer](../apps/pack/src/index.ts) in sync with any new imports.
+`bun install`. The runtime file list in
+[the app packer](../apps/pack/src/index.ts) must name every file the worker
+imports: [its check](../apps/pack/src/lease-worker.test.ts) follows the imports
+and says which one is missing.
 The toolkit SDK excludes the worker.
 Check both the toolkit behavior and the copy installed outside the checkout.
 
