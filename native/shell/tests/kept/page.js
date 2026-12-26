@@ -17,7 +17,9 @@ const opened = () =>
   tendKept.notesAtStartup(window, () => tendKept.openedNotes(indexedDB));
 
 const started = (kept) =>
-  tendKept.durableStartNotes(kept, localStorage).start(window, ON, BODY);
+  tendKept
+    .durableStartNotes(kept, localStorage)
+    .start(window, ON, tendKept.markOf(BODY));
 
 const froze = async () => {
   const written = await started(await opened()).starting();
