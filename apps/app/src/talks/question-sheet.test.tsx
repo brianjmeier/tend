@@ -412,3 +412,113 @@ describe("words already typed when you press Answer", () => {
     ]);
   });
 });
+
+describe("a map of questions several Tendies share, on a phone", () => {
+  const ROWAN = TendyId.spelled("t-quiet-heron");
+  const MAP = {
+    name: "Dashboard access",
+    garden: TendyId.spelled("t-moss"),
+    after: null,
+  };
+  const FIRST: Call = { ...CAP, map: MAP };
+  const PEER: Call = {
+    ...CAP,
+    id: CallId.spelled("ask-peer"),
+    from: ROWAN,
+    map: MAP,
+  };
+  const AFTER_FIRST: Call = {
+    ...PEER,
+    map: {
+      ...MAP,
+      after: {
+        ask: FIRST.id,
+        version: FIRST.version,
+        question: 1,
+        option: "Per plan",
+      },
+    },
+  };
+  const having = (...asks: readonly Call[]): Data => ({ ...DATA, asks });
+  const map = () =>
+    within(sheet()!).queryByRole("group", { name: "Question map" });
+  const own = () =>
+    sheet()?.querySelector<HTMLTextAreaElement>("textarea")?.value ?? null;
+
+  test("stands once among what needs you, not once for each Tendy", async () => {
+    await shownOn("phone", having(FIRST, PEER, GATE));
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-talks] section:first-of-type button",
+      ),
+    ].map((one) => one.textContent ?? "");
+    expect(rows.filter((one) => one.includes("Dashboard access"))).toHaveLength(
+      1,
+    );
+  });
+
+  test("words already typed go along into its one question, and a Tendy that joins later does not get them until you say so", async () => {
+    const mounted = await shownOn("phone", having(FIRST));
+    await gardenOpened(LINDEN);
+    await typed("Ask the harbour master");
+    await lineOpened();
+    const along = own();
+    await now(mounted, [FIRST, AFTER_FIRST]);
+    const answers = within(sheet()!).getByRole<HTMLButtonElement>("button", {
+      name: /^Answer( map| ·)/,
+    });
+    expect([
+      along,
+      own(),
+      within(sheet()!).queryByRole("button", { name: "Confirm sharing" }) !==
+        null,
+      answers.disabled,
+    ]).toEqual([
+      "Ask the harbour master",
+      "Ask the harbour master",
+      true,
+      true,
+    ]);
+  });
+
+  test("a refusal gives the typed words back to the message field", async () => {
+    await shownOn("phone", having(FIRST), REFUSING);
+    await gardenOpened(LINDEN);
+    await typed("Ask the harbour master");
+    await lineOpened();
+    await pressed("Answer map");
+    await pressed("Close");
+    expect(field().value).toBe("Ask the harbour master");
+  });
+
+  test("stays on the sheet with what you picked when the Tendy you opened it from takes its part back", async () => {
+    const mounted = await shownOn("phone", having(FIRST, PEER, GATE));
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    const both = map() !== null;
+    await now(mounted, [PEER, GATE]);
+    expect([both, map() !== null, answering()]).toEqual([true, true, PEER.id]);
+  });
+
+  test("is skipped as a whole: the next question comes up, whichever of its Tendies you opened it from", async () => {
+    const after: (string | null)[] = [];
+    for (const from of [LINDEN, ROWAN]) {
+      await shownOn("phone", having(FIRST, PEER, GATE));
+      await gardenOpened(from);
+      await lineOpened();
+      await pressed("Skip for now");
+      after.push(answering());
+      cleanup();
+    }
+    expect(after).toEqual([GATE.id, GATE.id]);
+  });
+
+  test("once it is answered as a whole, the next question comes up, never the map again", async () => {
+    const mounted = await shownOn("phone", having(FIRST, AFTER_FIRST, GATE));
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per endpoint", "radio");
+    await answeredThen(mounted, "Answer map", [GATE]);
+    expect([answering(), map()]).toEqual([GATE.id, null]);
+  });
+});

@@ -19,6 +19,7 @@ import type {
   TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
+  mapDraft,
   NOTHING_CHOSEN,
   wroteOwn,
   wordsUnder,
@@ -604,10 +605,14 @@ export type AnswerSheet = {
 const answeredWith = (view: AskView, typed: string): Draft | null => {
   const [question, ...more] = view.questions;
   if (question === undefined || more.length > 0) return null;
+  const answer = (one: Chosen): Draft => ({
+    seen: view,
+    chosen: mapDraft(view, [one]),
+  });
   if (question.asides !== "none")
-    return { seen: view, chosen: [wroteOwn(NOTHING_CHOSEN, typed)] };
+    return answer(wroteOwn(NOTHING_CHOSEN, typed));
   return question.ownWords === "shown"
-    ? { seen: view, chosen: [{ ...NOTHING_CHOSEN, words: typed }] }
+    ? answer({ ...NOTHING_CHOSEN, words: typed })
     : null;
 };
 
@@ -705,9 +710,17 @@ export function AnswerSheetHost({
     () => (opened === null ? null : askIn({ data, now }, opened)),
     [opened, data, now],
   );
+  const drawnLast = useRef<AskView | null>(null);
+  if (shown !== null) drawnLast.current = shown;
   const gone = opened !== null && shown === null;
   useEffect(() => {
     if (!gone) return;
+    const map = drawnLast.current?.shared?.key;
+    const rest =
+      map === undefined
+        ? undefined
+        : questions.find((one) => one.shared?.key === map);
+    if (rest !== undefined) return show(rest, "");
     const from = answered.current?.ask === opened ? answered.current : null;
     answered.current = null;
     const next =
