@@ -1,7 +1,8 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { askerWords } from "../../../../packages/view/src/asks";
-import type { AskView } from "../../../../packages/view/src/index";
+import { AskContent, hasContent } from "./ask-content";
+import type { Acts, AskView } from "../../../../packages/view/src/index";
 import { callMarks } from "./call-parts";
 import { Sprite } from "../face/sprite";
 import { cx } from "../kit/icons";
@@ -19,6 +20,7 @@ export type CallKeys = {
 export function CallRow({
   view,
   why,
+  act,
   framed,
   stop,
   keys,
@@ -26,6 +28,7 @@ export function CallRow({
 }: {
   readonly view: AskView;
   readonly why: string | null;
+  readonly act?: Acts;
   readonly framed: boolean;
   readonly stop: boolean;
   readonly keys: CallKeys;
@@ -61,16 +64,22 @@ export function CallRow({
           </span>
           <span className={cx(FACT, "flex-none")}>{view.at}</span>
         </div>
-        <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
-          <DrawnLive text={view.title} drawn={view.wordsDrawn} />
-        </p>
-        {why === null ? null : (
-          <p
-            data-ask-why=""
-            className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
-          >
-            <DrawnLive text={why} drawn={view.wordsDrawn} />
-          </p>
+        {act !== undefined && hasContent(view) ? (
+          <AskContent view={view} why={why} act={act} compact />
+        ) : (
+          <>
+            <p className="m-0 mt-1 text-ui font-semibold text-ink [overflow-wrap:anywhere]">
+              <DrawnLive text={view.title} drawn={view.wordsDrawn} />
+            </p>
+            {why === null ? null : (
+              <p
+                data-ask-why=""
+                className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]"
+              >
+                <DrawnLive text={why} drawn={view.wordsDrawn} />
+              </p>
+            )}
+          </>
         )}
         <div className="mt-2 flex min-w-0 flex-col gap-2 empty:hidden">
           {children}

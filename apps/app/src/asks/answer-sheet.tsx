@@ -19,12 +19,10 @@ import {
   type Chosen,
 } from "../../../../packages/view/src/asks";
 import type {
-  Act,
   AskOptionView,
   AskQuestionView,
   AskView,
   Data,
-  ShownPage,
 } from "../../../../packages/view/src/index";
 import { askIn, stepIn, type Live } from "../descriptions/live";
 import { Sprite } from "../face/sprite";
@@ -55,8 +53,9 @@ import {
 } from "./answering";
 import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
+import { Opens, Questions } from "./question-map";
 import { Skipping, SkipPress } from "./skip";
-import { useShowWords } from "./shown-page";
+import { AskContent, hasContent } from "./ask-content";
 
 // It opens on the question itself, never on what answers it.
 export const ANSWER_FOCUS = "[data-answering]";
@@ -112,7 +111,11 @@ function Option({
       role={question.several ? "checkbox" : "radio"}
       aria-checked={on}
       aria-labelledby={`${id}-name`}
-      aria-describedby={option.consequence === "" ? undefined : `${id}-leads`}
+      aria-describedby={
+        option.consequence === "" && option.opens === undefined
+          ? undefined
+          : `${id}-leads`
+      }
       data-option={option.key}
       className={cx(
         choiceClass(on),
@@ -124,11 +127,15 @@ function Option({
         <span id={`${id}-name`} className="text-ui font-semibold">
           {option.label}
         </span>
-        {option.consequence === "" ? null : (
-          <span id={`${id}-leads`} className="text-meta text-muted">
-            {option.consequence}
-          </span>
-        )}
+        <span
+          id={`${id}-leads`}
+          className="flex flex-col gap-0.5 text-meta text-muted empty:hidden"
+        >
+          {option.consequence}
+          {option.opens === undefined ? null : (
+            <Opens id={`${id}-opens`} words={option.opens} />
+          )}
+        </span>
       </span>
       <Icon name={glyphOf(on, question.several, false)} size={18} />
     </button>
@@ -348,28 +355,6 @@ function Question({
   );
 }
 
-function ShowPress({
-  shown,
-  asker,
-  onAct,
-}: {
-  readonly shown: ShownPage;
-  readonly asker: string;
-  readonly onAct: (act: Act) => void;
-}) {
-  const { word } = useShowWords(shown, asker);
-  return (
-    <button
-      type="button"
-      className={cx(labelledPress("ghost"), "min-h-11")}
-      onClick={() => onAct(shown.show)}
-    >
-      <Icon name="file" size={16} />
-      {word}
-    </button>
-  );
-}
-
 const toFirstOption = entersAt(
   (answer) =>
     answer.querySelector<HTMLElement>(
@@ -479,36 +464,45 @@ function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
         />
       </header>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-4">
-        <h2
-          id={heading}
-          className="m-0 text-page-heading font-semibold text-ink wrap-anywhere"
-        >
-          {view.title}
-        </h2>
-        {view.why === null || view.why === view.title ? null : (
-          <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">
-            {view.why}
-          </p>
+        {hasContent(view) ? (
+          <AskContent view={view} why={view.why} act={act} heading={heading} />
+        ) : (
+          <>
+            <h2
+              id={heading}
+              className="m-0 text-page-heading font-semibold text-ink wrap-anywhere"
+            >
+              {view.title}
+            </h2>
+            {view.why === null || view.why === view.title ? null : (
+              <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">
+                {view.why}
+              </p>
+            )}
+          </>
         )}
-        {view.questions.map((question, at) => (
-          <Question
-            key={question.key}
-            at={at}
-            view={view}
-            question={question}
-            chosen={chosen[at] ?? NOTHING_CHOSEN}
-            held={held || busy}
-            answering={answering}
-          />
-        ))}
+        <Questions view={view} answering={answering}>
+          {(question, at) => (
+            <Question
+              key={question.key}
+              at={at}
+              view={view}
+              question={question}
+              chosen={chosen[at] ?? NOTHING_CHOSEN}
+              held={held || busy}
+              answering={answering}
+            />
+          )}
+        </Questions>
       </div>
       <footer className="flex min-w-0 flex-col gap-2 border-t border-line px-4 pt-3 pb-[max(var(--safe-area-inset-bottom,0px),12px)]">
         <WaitsForLink view={view} />
         {sent !== null && !held ? (
-          <p
-            role="status"
-            className="m-0 text-meta text-green"
-          >{`Answered ${view.who.name}.`}</p>
+          <p role="status" className="m-0 text-meta text-green">
+            {view.shared === undefined
+              ? `Answered ${view.who.name}.`
+              : "Map answered."}
+          </p>
         ) : null}
         <button
           type="button"
@@ -524,7 +518,11 @@ function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
           onClick={send}
         >
           <Icon name="send" size={16} />
-          {`Answer ${view.who.name}`}
+          {answering.branches !== null && answering.left > 0
+            ? `Answer · ${answering.left} left`
+            : view.shared === undefined
+              ? `Answer ${view.who.name}`
+              : "Answer map"}
         </button>
         <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
           <ForAllPresses view={view} answering={answering} />
@@ -539,13 +537,6 @@ function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
             onPress={clearing.press}
           />
         </div>
-        {view.argument === null ? null : (
-          <ShowPress
-            shown={view.argument}
-            asker={view.who.name}
-            onAct={(shown) => void act(shown)}
-          />
-        )}
         {clearing.confirm}
         {answering.asking}
       </footer>

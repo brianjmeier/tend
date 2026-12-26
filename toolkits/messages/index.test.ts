@@ -19,6 +19,7 @@ import { garden, gardenDescribedBy } from "tend/testing";
 import { KIT_DESCRIBER } from "../../packages/kit/src/index";
 
 import board from "../board/index";
+import gardenTools from "../garden/index";
 import messages from "./index";
 
 const role = (id: string, tools: readonly string[]) =>
@@ -212,6 +213,120 @@ describe("messages.mail", () => {
 });
 
 describe("messages.ask", () => {
+  test("peers can discover only questions shared on a named map and attach their own question to an exact choice", async () => {
+    const g = garden({
+      toolkits: [messages, gardenTools],
+      roles: [role("talker", ["messages.ask", "messages.revise"])],
+    });
+    const fern = g.wear("talker");
+    const moss = g.wear("talker");
+    const privateId = await raise(fern);
+    const map = "Refunds";
+    const first = await fern.call("messages.ask", {
+      ...ASKING,
+      map,
+      key: "timing",
+    });
+    if (first.kind !== "queued" || first.condition.on.kind !== "asks")
+      throw new Error(JSON.stringify(first));
+    const ask = first.condition.on.asks[0]!;
+    const peers = JSON.stringify(await moss.call("garden.peers", {}));
+    expect(peers).toContain(ask);
+    expect(peers).toContain("Nightly");
+    expect(peers).not.toContain(ASKING.context);
+    const after = { ask, version: 1, question: 1, option: "Nightly" };
+    for (const invalid of [
+      { ...after, ask: privateId },
+      { ...after, version: 4 },
+      { ...after, option: "Never" },
+    ]) {
+      expect(
+        kindOf(
+          await moss.call("messages.ask", { ...ASKING, map, after: invalid }),
+        ),
+      ).toBe("invalid");
+    }
+    expect(
+      kindOf(await moss.call("messages.ask", { ...ASKING, map, after })),
+    ).toBe("queued");
+    expect(g.record().asks.at(-1)).toMatchObject({
+      from: tendyOf(moss),
+      map: { name: map, garden: moss.caller.garden, after },
+    });
+  });
+
+  test("an ask and a revision can tie a follow-up to one earlier choice", async () => {
+    const g = planted();
+    const talker = g.wear("talker");
+    const linked = (option: string) => ({
+      ...ASKING,
+      subject: "Refund schedule",
+      questions: [
+        QUESTION,
+        {
+          ...QUESTION,
+          question: "When should reports run?",
+          when: { question: 1, option },
+        },
+      ],
+    });
+    expect(kindOf(await talker.call("messages.ask", linked("Nightly")))).toBe(
+      "queued",
+    );
+    const raised = () => g.record().asks[0]!.wants;
+    expect(g.record().asks[0]?.subject).toBe("Refund schedule");
+    expect(raised()).toMatchObject({
+      questions: [QUESTION, { when: { question: 1, option: "Nightly" } }],
+    });
+    await talker.call("messages.revise", {
+      ...linked("Hourly"),
+      subject: "Updated refund schedule",
+      change: "Reports are only needed for hourly runs.",
+    });
+    expect(raised()).toMatchObject({
+      questions: [QUESTION, { when: { question: 1, option: "Hourly" } }],
+    });
+    expect(g.record().asks[0]!.changes[0]?.options).toBe("changed");
+    expect(g.record().asks[0]?.subject).toBe("Updated refund schedule");
+  });
+
+  test("conditions name an earlier question and one unambiguous option", async () => {
+    const g = planted();
+    const talker = g.wear("talker");
+    for (const when of [
+      { question: 0, option: "Nightly" },
+      { question: 1.5, option: "Nightly" },
+      { question: 2, option: "Nightly" },
+      { question: 3, option: "Nightly" },
+      { question: 1, option: "Weekly" },
+    ]) {
+      const answer = await talker.call("messages.ask", {
+        ...ASKING,
+        questions: [QUESTION, { ...QUESTION, when }],
+      });
+      expect(kindOf(answer)).toBe("invalid");
+      expect(answer.kind === "refused" && answer.refusal.why).toContain("when");
+    }
+    const nightly = {
+      label: "Nightly",
+      consequence: "After midnight",
+      lean: false,
+      whole: null,
+    };
+    expect(
+      kindOf(
+        await talker.call("messages.ask", {
+          ...ASKING,
+          questions: [
+            { ...QUESTION, options: [nightly, nightly] },
+            { ...QUESTION, when: { question: 1, option: "Nightly" } },
+          ],
+        }),
+      ),
+    ).toBe("invalid");
+    expect(g.record().asks).toEqual([]);
+  });
+
   test("raises the caller's own ask, which waits on the person", async () => {
     const g = planted();
     const talker = g.wear("talker");

@@ -440,6 +440,246 @@ const overdueOf = (one: Call): boolean | null =>
 
 const BLOCKS: Wait = { kind: "blocks" };
 
+describe("a question map shared by Tendies", () => {
+  const map = { name: "Refunds", garden: HOME_ID, after: null };
+  const together = async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const fern = { ...askOf(FERN, BLOCKS), map };
+    const first = idOf(await b.asks.raise(handOf(FERN), fern));
+    const after = { ask: first, version: 1, question: 1, option: "Nightly" };
+    const moss = { ...askOf(MOSS, BLOCKS), map: { ...map, after } };
+    const second = idOf(await b.asks.raise(handOf(MOSS), moss));
+    const submit = {
+      ask: first,
+      version: 1,
+      together: [
+        { ask: first, version: 1 },
+        { ask: second, version: 1 },
+      ],
+      replies: [
+        pickedReply("Nightly", "for Fern"),
+        pickedReply("Hourly", "for Moss"),
+      ],
+    };
+    return { b, mail, first, second, submit, moss, fern };
+  };
+
+  test("one submission checks every version, closes both waits and keeps notes with the asker", async () => {
+    const { b, mail, first, second, submit } = await together();
+    for (const stale of [
+      { ask: first, version: 1, replies: [submit.replies[0]!] },
+      {
+        ...submit,
+        together: [submit.together[0]!, { ask: second, version: 2 }],
+      },
+      { ...submit, replies: [submit.replies[0]!, pickedReply("Never", "")] },
+    ])
+      expect((await b.asks.answer(stale, "here")).kind).toBe("refused");
+    expect(b.asks.open()).toHaveLength(2);
+    expect(mail.sent).toHaveLength(0);
+    expect((await b.asks.answer(submit, "here")).kind).toBe("answered");
+    await settle();
+    expect([b.asks.waiting(FERN.id), b.asks.waiting(MOSS.id)]).toEqual([
+      null,
+      null,
+    ]);
+    expect(b.asks.open()).toHaveLength(0);
+    expect(b.kept.map(({ tendy, picks }) => [tendy, picks[0]?.line])).toEqual([
+      [FERN.id, "Nightly"],
+      [MOSS.id, "Hourly"],
+    ]);
+    expect(mail.sent).toHaveLength(2);
+    const downstream = mail.sent.find((one) => one.to === MOSS.id)!.body;
+    expect(downstream).toContain(
+      "quiet fern · Ship the refunds page nightly? → Nightly",
+    );
+    expect(downstream).toContain("it runs at midnight");
+    expect(mail.sent.find((one) => one.to === FERN.id)!.body).not.toContain(
+      "Hourly",
+    );
+    for (const [owner, note, other] of [
+      [FERN, "for Fern", "for Moss"],
+      [MOSS, "for Moss", "for Fern"],
+    ] as const) {
+      const body = mail.sent.find((one) => one.to === owner.id)!.body;
+      expect(body).toContain(note);
+      expect(body).not.toContain(other);
+    }
+  });
+
+  test("a choice on the other branch releases the waiting Tendy without answering for it", async () => {
+    const { b, mail, submit } = await together();
+    const root = pickedReply("Hourly", "private");
+    expect(
+      (
+        await b.asks.answer(
+          { ...submit, replies: [root, submit.replies[1]!] },
+          "here",
+        )
+      ).kind,
+    ).toBe("refused");
+    expect(
+      (
+        await b.asks.answer(
+          { ...submit, replies: [root, { kind: "skipped", words: "" }] },
+          "here",
+        )
+      ).kind,
+    ).toBe("answered");
+    await settle();
+    const closed = mail.sent.find((one) => one.to === MOSS.id)!.body;
+    expect(closed).toContain("does not apply");
+    expect(closed).toContain(
+      "quiet fern · Ship the refunds page nightly? → Hourly",
+    );
+    expect(closed).toContain("it runs every hour");
+    expect(closed).not.toContain("private");
+    expect(b.kept.map((one) => one.tendy)).toEqual([FERN.id]);
+    expect(b.asks.open()).toHaveLength(0);
+  });
+
+  test("each author sees the chain of decisions leading to their branch, including local conditions but no siblings", async () => {
+    const ivy = entry("t-ivy", "green ivy");
+    const mail = recording();
+    const b = await opened(
+      fakeWorld(FAKE_START),
+      fakeRoster([FERN, MOSS, ivy]),
+      mail.send,
+    );
+    const root = idOf(
+      await b.asks.raise(handOf(FERN), {
+        ...askOf(FERN, BLOCKS),
+        map,
+        questions: [
+          REFUNDS[0]!,
+          {
+            ...REFUNDS[0]!,
+            question: "When do payouts run?",
+            when: { question: 1, option: "Nightly" },
+          },
+          { ...REFUNDS[0]!, question: "When do unrelated reports run?" },
+        ],
+      }),
+    );
+    const middle = idOf(
+      await b.asks.raise(handOf(MOSS), {
+        ...askOf(MOSS, BLOCKS),
+        questions: [
+          { ...REFUNDS[0]!, question: "How often do we check payouts?" },
+        ],
+        map: {
+          ...map,
+          after: { ask: root, version: 1, question: 2, option: "Hourly" },
+        },
+      }),
+    );
+    const last = idOf(
+      await b.asks.raise(handOf(ivy), {
+        ...askOf(ivy, BLOCKS),
+        questions: [{ ...REFUNDS[0]!, question: "When should I notify you?" }],
+        map: {
+          ...map,
+          after: { ask: middle, version: 1, question: 1, option: "Nightly" },
+        },
+      }),
+    );
+    const result = await b.asks.answer(
+      {
+        ask: last,
+        version: 1,
+        together: [root, middle, last].map((ask) => ({ ask, version: 1 })),
+        replies: [
+          pickedReply("Nightly", "private schedule"),
+          pickedReply("Hourly", "private payout note"),
+          { kind: "words", words: "unrelated reply" },
+          pickedReply("Nightly", "private check note"),
+          pickedReply("Hourly", "my own note"),
+        ],
+      },
+      "here",
+    );
+    expect(result.kind).toBe("answered");
+    await settle();
+    const text = mail.sent.find((one) => one.to === ivy.id)!.body;
+    const chain = [
+      "quiet fern · Ship the refunds page nightly? → Nightly",
+      "quiet fern · When do payouts run? → Hourly",
+      "soft moss · How often do we check payouts? → Nightly",
+    ];
+    for (const decision of chain) expect(text).toContain(decision);
+    expect(text.indexOf(chain[0]!)).toBeLessThan(text.indexOf(chain[1]!));
+    expect(text.indexOf(chain[1]!)).toBeLessThan(text.indexOf(chain[2]!));
+    expect(text).toContain("my own note");
+    expect(text).not.toContain("private");
+    expect(text).not.toContain("unrelated");
+    expect(b.kept.find((one) => one.tendy === ivy.id)?.picks).toHaveLength(1);
+  });
+
+  test("a written answer reaches the branch it rules out, while a skipped question shares no note", async () => {
+    for (const kind of ["words", "skipped"] as const) {
+      const { b, mail, submit } = await together();
+      await b.asks.answer(
+        {
+          ...submit,
+          replies: [
+            { kind, words: "Wait until after the audit" },
+            { kind: "skipped", words: "" },
+          ],
+        },
+        "here",
+      );
+      await settle();
+      const text = mail.sent.find((one) => one.to === MOSS.id)!.body;
+      expect(text).toContain("does not apply");
+      if (kind === "words")
+        expect(text).toContain("Wait until after the audit");
+      else {
+        expect(text).toContain("left unanswered");
+        expect(text).not.toContain("Wait until after the audit");
+      }
+    }
+  });
+
+  test("revisions cannot introduce a cycle, and an earlier draft cannot answer a map a peer just joined", async () => {
+    const { b, mail, first, second, fern, submit } = await together();
+    const cycle = await b.asks.revise(handOf(FERN), {
+      ...fern,
+      change: "Follow the other question.",
+      map: {
+        ...map,
+        after: { ask: second, version: 1, question: 1, option: "Hourly" },
+      },
+    });
+    expect(cycle.kind === "refused" && cycle.refusal.why).toContain("itself");
+    const third = idOf(
+      await b.asks.raise(handOf(MOSS), { ...askOf(MOSS, BLOCKS), map }),
+    );
+    expect((await b.asks.answer(submit, "here")).kind).toBe("refused");
+    expect(mail.sent).toHaveLength(0);
+    await b.asks.revise(handOf(FERN), {
+      ...fern,
+      change: "Replace the schedule.",
+    });
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([first, third]);
+    expect(mail.sent.map((one) => one.to)).toEqual([MOSS.id]);
+  });
+
+  test("a withdrawn parent releases its dependants and keeps an independent contribution open", async () => {
+    const { b, mail, first } = await together();
+    const third = idOf(
+      await b.asks.raise(handOf(MOSS), { ...askOf(MOSS, BLOCKS), map }),
+    );
+    await b.asks.withdraw(handOf(FERN), first, "Gone");
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([third]);
+    expect(mail.sent.find((one) => one.to === MOSS.id)?.body).toContain(
+      "no longer",
+    );
+  });
+});
+
 const idOf = (answer: Answer): CallId => {
   if (answer.kind !== "queued" || answer.condition.on.kind !== "asks")
     throw new Error(`not queued on an ask: ${JSON.stringify(answer)}`);
@@ -874,6 +1114,64 @@ describe("words the person writes under an option of a Tendy's question", () => 
     pickedReply("No", ""),
     pickedReply("Moss", "and copy me\non the review"),
   ];
+
+  test("the daemon refuses picks or notes outside a branch and tells the asker why it did not apply", async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const asked = threeQuestions(FERN);
+    const [one, two, three] = asked.questions;
+    const id = idOf(
+      await b.asks.raise(handOf(FERN), {
+        ...asked,
+        questions: [
+          one!,
+          { ...two!, when: { question: 1, option: "Nightly" } },
+          { ...three!, when: { question: 2, option: "Yes" } },
+        ],
+      }),
+    );
+    const skipped = { kind: "skipped", words: "" } as const;
+    const hourly = pickedReply("Hourly", "");
+    for (const replies of [
+      [hourly, pickedReply("Yes", ""), skipped],
+      [hourly, skipped, pickedReply("Moss", "")],
+      [hourly, { ...skipped, words: "an old note" }, skipped],
+    ]) {
+      const answer = await b.asks.answer(
+        { ask: id, version: 1, replies },
+        "here",
+      );
+      expect(answer.kind === "refused" && answer.refusal.why).toContain(
+        "does not apply",
+      );
+    }
+    expect(mail.sent).toEqual([]);
+    expect(
+      (
+        await b.asks.answer(
+          {
+            ask: id,
+            version: 1,
+            replies: [hourly, skipped, skipped],
+          },
+          "here",
+        )
+      ).kind,
+    ).toBe("answered");
+    await settle();
+    expect(mail.sent[0]!.body).toContain(
+      "2. Anything else for the payouts page? (if 1 → “Nightly”) → does not apply",
+    );
+    expect(mail.sent[0]!.body).toContain(
+      "3. Who reviews it? (if 2 → “Yes”) → does not apply",
+    );
+    expect(mail.sent[0]!.body).not.toContain("the person left it unanswered");
+    expect(mail.sent[0]!.body).toContain(
+      "Shown with this choice: it runs every hour",
+    );
+    expect(mail.sent[0]!.body).not.toContain("it runs at midnight");
+    expect(b.kept[0]!.picks.map((pick) => pick.line)).toEqual(["Hourly"]);
+  });
 
   test("every question of a Tendy's ask takes words under each of its options", async () => {
     const b = await bench(recording().send);

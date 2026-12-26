@@ -140,6 +140,163 @@ const openAsk = (name: RegExp) =>
 const sheet = () => within(page().getByRole("dialog"));
 
 describe("questions first on the phone's garden board", () => {
+  test("a new reader on a ruled-out branch needs consent even after leaving and reopening the map", async () => {
+    const data = fixture();
+    const map = {
+      name: "Access review",
+      garden: TendyId.spelled("t-moss"),
+      after: null,
+    };
+    const root = { ...data.asks[0]!, map };
+    const peer = {
+      ...data.asks[1]!,
+      from: TendyId.spelled("t-quiet-heron"),
+      map: {
+        ...map,
+        after: {
+          ask: root.id,
+          version: root.version,
+          question: 1,
+          option: "Per plan",
+        },
+      },
+    };
+    const { acts, moved } = onPhone({ ...data, asks: [root] });
+    openAsk(/Access review/);
+    fireEvent.click(sheet().getByRole("button", { name: "My own answer" }));
+    fireEvent.change(sheet().getByRole("textbox"), {
+      target: { value: "Keep it private" },
+    });
+    moved({ ...data, asks: [peer, root] });
+    expect(sheet().getByText(/Rowan will now/)).toBeTruthy();
+    fireEvent.click(sheet().getByRole("radio", { name: "Expanded" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Close" }));
+    openAsk(/Access review/);
+    expect(
+      sheet()
+        .getByRole("radio", { name: "Expanded" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(sheet().getByDisplayValue("Keep it private")).toBeTruthy();
+    fireEvent.keyDown(sheet().getByRole("textbox"), {
+      key: "Enter",
+      metaKey: true,
+    });
+    expect(answers(acts)).toHaveLength(0);
+    fireEvent.click(sheet().getByRole("button", { name: "Confirm sharing" }));
+    expect(answers(acts)).toHaveLength(0);
+    await act(async () => {
+      fireEvent.click(sheet().getByRole("button", { name: "Answer map" }));
+    });
+    expect(answers(acts)).toMatchObject([
+      {
+        replies: [
+          { kind: "words", words: "Keep it private" },
+          { kind: "skipped", words: "" },
+        ],
+      },
+    ]);
+  });
+
+  test("a shared map has one entry on the phone, and a peer joining keeps a draft tied to its author", async () => {
+    const data = fixture();
+    const map = {
+      name: "Dashboard access",
+      garden: TendyId.spelled("t-moss"),
+      after: null,
+    };
+    const first = { ...data.asks[0]!, map };
+    const peer = {
+      ...data.asks[1]!,
+      from: TendyId.spelled("t-quiet-heron"),
+      map,
+    };
+    const { acts, moved } = onPhone({ ...data, asks: [first] });
+    openAsk(/Dashboard access/);
+    fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Add a note" }));
+    fireEvent.change(sheet().getByRole("textbox"), {
+      target: { value: "For Linden only" },
+    });
+    moved({ ...data, asks: [peer, first] });
+    expect(
+      page().getAllByRole("button", { name: /Dashboard access/ }),
+    ).toHaveLength(1);
+    expect(
+      sheet()
+        .getByRole("button", { name: "Answer · 1 left" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.click(
+      sheet().getByRole("button", { name: /Let Maple run bun install/ }),
+    );
+    fireEvent.click(sheet().getByRole("radio", { name: "Refuse" }));
+    await act(async () => {
+      fireEvent.click(sheet().getByRole("button", { name: "Answer map" }));
+    });
+    const ordered = [first, peer].sort((a, b) =>
+      a.raisedAt.localeCompare(b.raisedAt),
+    );
+    expect(answers(acts)).toMatchObject([
+      {
+        together: ordered.map((one) => ({ ask: one.id, version: one.version })),
+        replies: ordered.map((one) =>
+          one === first
+            ? { labels: ["Per plan"], words: "For Linden only" }
+            : { labels: ["Refuse"], words: "" },
+        ),
+      },
+    ]);
+  });
+
+  test("the phone previews a linked question and only asks it on its branch", async () => {
+    const data = fixture();
+    const { acts } = onPhone({
+      ...data,
+      asks: data.asks.map((ask) => {
+        if (ask.id !== ASK_CAP) return ask;
+        const root = questionsOf(ask)[0]!;
+        return {
+          ...ask,
+          wants: withQuestions(ask.wants, [
+            root,
+            {
+              ...root,
+              question: "Which plan?",
+              when: { question: 1, option: "Per plan" },
+            },
+          ]),
+        };
+      }),
+    });
+    openAsk(/^Linden/);
+    expect(sheet().getByText("Which plan?")).toBeTruthy();
+    const follow = () =>
+      sheet().queryByRole("radiogroup", { name: "Which plan?" });
+    expect(follow()).toBeNull();
+    fireEvent.click(sheet().getByRole("radio", { name: "Per plan" }));
+    expect(follow()).toBeTruthy();
+    fireEvent.click(sheet().getByRole("button", { name: /Cap per endpoint/ }));
+    fireEvent.click(
+      sheet().getAllByRole("radio", { name: "Per endpoint" })[0]!,
+    );
+    expect(follow()).toBeNull();
+    await act(async () => {
+      fireEvent.click(sheet().getByRole("button", { name: "Answer Linden" }));
+    });
+    expect(answers(acts)).toEqual([
+      {
+        kind: "answer",
+        ask: ASK_CAP,
+        version: 2,
+        replies: [
+          { kind: "picked", labels: ["Per endpoint"], words: "" },
+          { kind: "skipped", words: "" },
+        ],
+      },
+    ]);
+  });
+
   test("waiting questions come before the roster, with a live count, owner and whole question, and Tendies switches to the usual plots", () => {
     const { view } = onPhone(fixture());
     const shown = view.getByRole("radiogroup", { name: "Show" });

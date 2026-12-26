@@ -356,6 +356,154 @@ const BOTH_ANSWERED: Act = {
   ],
 };
 
+test("compact and expanded paths keep the editor and notes, preview blocked choices, and require review on return", async () => {
+  const acts: Act[] = [];
+  const [first, second] = TWO_QUESTIONS.questions;
+  const ask = {
+    ...TWO_QUESTIONS,
+    questions: [
+      first!,
+      { ...second!, when: { question: 1, option: "Per plan" } },
+      {
+        ...second!,
+        key: "follow",
+        words: "Which team?",
+        topic: "Team",
+        when: { question: 2, option: "Moss" },
+        options: [
+          {
+            key: "A",
+            label: "Platform",
+            consequence: "Platform gets the report.",
+            lean: false,
+          },
+        ],
+      },
+    ],
+  };
+  const view = render(
+    <AskCard
+      ask={ask}
+      onAct={(one) => void acts.push(one)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  const paths = view.getByRole("group", { name: "Decision paths" });
+  const nodes = () => paths.querySelectorAll("button[data-map-node]");
+  const radio = (name: string) => view.getByRole("radio", { name });
+  const editRoot = () =>
+    fireEvent.click(
+      within(paths).getByRole("button", { name: /Cap per endpoint/ }),
+    );
+  expect(radio("Compact").getAttribute("aria-checked")).toBe("true");
+  expect(nodes()).toHaveLength(2);
+  expect(paths.className).not.toContain("overflow-auto");
+  expect(paths.className).not.toContain("overscroll-contain");
+  const explore = within(paths).getByRole("button", { name: /Who reviews it/ });
+  explore.focus();
+  fireEvent.click(explore);
+  const preview = view.getByRole("dialog", { name: "Branch preview" });
+  expect(preview.textContent).toContain("Which team?");
+  expect(preview.textContent).toContain("Platform gets the report.");
+  expect(within(preview).queryAllByRole("radio")).toHaveLength(0);
+  fireEvent.keyDown(within(preview).getByRole("button", { name: "Done" }), {
+    key: "Escape",
+  });
+  expect(document.activeElement === explore).toBe(true);
+  fireEvent.click(radio("Expanded"));
+  expect(nodes()).toHaveLength(3);
+  fireEvent.click(radio("Per plan"));
+  fireEvent.click(radio("Moss"));
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Your words on Platform" }),
+    { target: { value: "After lunch" } },
+  );
+  fireEvent.click(radio("Compact"));
+  expect(nodes()).toHaveLength(3);
+  expect(view.getByDisplayValue("After lunch")).toBeTruthy();
+  editRoot();
+  fireEvent.click(radio("Per endpoint"));
+  expect(nodes()).toHaveLength(2);
+  fireEvent.click(radio("Expanded"));
+  expect(nodes()).toHaveLength(3);
+  fireEvent.click(within(paths).getByRole("button", { name: /Which team/ }));
+  const reason = view.getByRole("dialog", { name: "Branch preview" });
+  expect(reason.textContent).toContain("Per endpoint");
+  expect(reason.textContent).not.toContain("After lunch");
+  fireEvent.click(within(reason).getByRole("button", { name: "Done" }));
+  fireEvent.click(radio("Per plan"));
+  expect(view.getByText(/active again/)).toBeTruthy();
+  fireEvent.keyDown(radio("Moss"), { key: "Enter" });
+  expect(acts).toEqual([]);
+  fireEvent.click(view.getByRole("button", { name: "Keep answer" }));
+  expect(view.getByDisplayValue("After lunch")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Keep answer" }));
+  expect(acts).toEqual([]);
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Send answer" }));
+  });
+  expect(acts).toMatchObject([
+    {
+      kind: "answer",
+      replies: [
+        { labels: ["Per plan"] },
+        { labels: ["Moss"] },
+        { labels: ["Platform"], words: "After lunch" },
+      ],
+    },
+  ]);
+});
+
+test("letter keys follow the newly opened branch even with a gap in question numbers", () => {
+  const acts: Act[] = [];
+  const follow = TWO_QUESTIONS.questions[1]!;
+  const ask = {
+    ...TWO_QUESTIONS,
+    questions: [
+      TWO_QUESTIONS.questions[0]!,
+      { ...follow, when: { question: 1, option: "Per plan" } },
+      {
+        ...follow,
+        key: "cap-2",
+        words: "Who checks the endpoint?",
+        when: { question: 1, option: "Per endpoint" },
+      },
+    ],
+  };
+  const view = render(
+    <AskCard
+      ask={ask}
+      onAct={(act) => void acts.push(act)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  expect(
+    view.getByRole("button", { name: "Send answer · 1 left" }),
+  ).toBeTruthy();
+  const first = view.getByRole("radio", { name: "Per endpoint" });
+  first.focus();
+  fireEvent.keyDown(first, { key: "a" });
+  expect(
+    document.activeElement === view.getByRole("radio", { name: "Fern" }),
+  ).toBe(true);
+  fireEvent.keyDown(document.activeElement!, { key: "b" });
+  fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+  expect(acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 3,
+      replies: [
+        { kind: "picked", labels: ["Per endpoint"], words: "" },
+        { kind: "skipped", words: "" },
+        { kind: "picked", labels: ["Moss"], words: "" },
+      ],
+    },
+  ]);
+});
+
 test("on a card of several questions, words written under an option pick it, and a final Enter sends the whole card", () => {
   const acts: Act[] = [];
   const view = render(

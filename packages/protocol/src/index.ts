@@ -3,6 +3,7 @@ export * from "./unseen";
 export * from "./ids";
 export * from "./answer";
 export * from "./ask";
+export * from "./question-map";
 export * from "./references";
 export * from "./state";
 export * from "./work-words";

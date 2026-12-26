@@ -103,7 +103,11 @@ import { AskNotices } from "./asks/notices";
 import { SignInPages } from "./asks/sign-in-pages";
 import { Skipping, type Skips } from "./asks/skip";
 import "./shell/held-key";
-import { tendyAsks, turnOpen } from "../../../packages/view/src/asks";
+import {
+  answeredAsks,
+  tendyAsks,
+  turnOpen,
+} from "../../../packages/view/src/asks";
 import {
   footOf,
   GARDEN_IN_VIEW,
@@ -503,8 +507,10 @@ type Undo =
   | { readonly kind: "bringBack"; readonly tendy: TendyId }
   | {
       readonly kind: "takeBack";
-      readonly asker: TendyId;
-      readonly question: string;
+      readonly targets: readonly {
+        readonly asker: TendyId;
+        readonly question: string;
+      }[];
     };
 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null };
@@ -1470,12 +1476,14 @@ function Shell(props: ShellProps) {
           ask: act.ask,
           version: act.version,
           replies: act.replies,
+          ...(act.together === undefined ? {} : { together: act.together }),
         })
         .then((called) => {
-          answeredWithUndo(act.ask, called);
+          answeredWithUndo(act, called);
           if (outcomeOf(called).kind !== "answer") return;
-          drafting.sendOn({ kind: "ask", ask: act.ask });
-          if (elsewhere)
+          for (const one of answeredAsks(data, act))
+            drafting.sendOn({ kind: "ask", ask: one.id });
+          if (elsewhere && act.together === undefined)
             void client.call("asks.answeredFrom", {
               ask: act.ask,
               garden: onScreen,
@@ -1617,23 +1625,29 @@ function Shell(props: ShellProps) {
   };
 
   const answeredWithUndo = (
-    ask: CallId,
+    answer: Extract<Act, { kind: "answer" }>,
     called: Answered | Refused | Waits,
   ): void => {
     answeredOrRefused(called);
-    const found = data.asks.find((one) => one.id === ask);
+    const all = answeredAsks(data, answer);
+    const [found] = all;
     if (found === undefined || outcomeOf(called).kind !== "answer") return;
     const words: Notice = {
-      words: `You answered ${nameIn(data, found.from)}.`,
+      words:
+        found.map === undefined
+          ? `You answered ${nameIn(data, found.from)}.`
+          : `You answered “${found.map.name}”.`,
       tone: "info",
     };
     if (found.askedBy === "program") return setNotice(words);
     offer(words, {
       kind: "takeBack",
-      asker: found.from,
-      question: questionsOf(found)
-        .map((one) => one.question)
-        .join(" "),
+      targets: all.map((one) => ({
+        asker: one.from,
+        question: questionsOf(one)
+          .map((question) => question.question)
+          .join(" "),
+      })),
     });
   };
 
@@ -1697,7 +1711,10 @@ function Shell(props: ShellProps) {
     return {
       word: "Take back",
       glyph: "undo",
-      onPress: () => takeBack(undo.asker, undo.question),
+      onPress: () =>
+        undo.targets.forEach(({ asker, question }) =>
+          takeBack(asker, question),
+        ),
     };
   };
 

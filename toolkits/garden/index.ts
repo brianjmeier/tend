@@ -403,26 +403,32 @@ export const gardenWith = (limits: SourceLimits) =>
         call: async (tend, input) => tend.resultOf(input.of),
       },
       peers: {
-        says: `You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is its state in words, such as "${workWords(WAITS_EXAMPLE)}", "${workWords(QUIET_EXAMPLE)}" or "${workWords(STALL_EXAMPLE)}". A Tendy in a turn has state.kind working, and silentFor is how long its turn has said nothing, in milliseconds, or null: a quiet turn may be waiting on a helper or a background run, so it is still working. A Tendy at rest has state.kind idle, or missed when it stalled owing work; a missed state also holds owes (what it owes), owedTo (the Tendy told of it, or null), failure (why it stalled) and at (when). result is the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.`,
+        says: `You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state, status and result. status is its state in words, such as "${workWords(WAITS_EXAMPLE)}", "${workWords(QUIET_EXAMPLE)}" or "${workWords(STALL_EXAMPLE)}". A Tendy in a turn has state.kind working, and silentFor is how long its turn has said nothing, in milliseconds, or null: a quiet turn may be waiting on a helper or a background run, so it is still working. A Tendy at rest has state.kind idle, or missed when it stalled owing work; a missed state also holds owes (what it owes), owedTo (the Tendy told of it, or null), failure (why it stalled) and at (when). result is the last result it left (its id, outcome, words and when) or null. maps lists only the questions each peer shared with messages.ask, with the ask id, version, question numbers and options to build on. The person sees this on the board: do not repeat it to them.`,
         input: {},
         onlyReads: true,
         calledBy: "anyone",
-        call: async (tend) =>
-          done(
+        call: async (tend) => {
+          const shared = tend.sharedAsks();
+          return done(
             "peers",
             inReach(tend.roster(), {
               kind: "tendy",
               tendy: actsFor(tend.caller),
-            }).map((entry): Json => ({
-              id: entry.id,
-              name: entry.name,
-              role: entry.role,
-              parent: tendyAbove(entry),
-              state: entry.state as Json,
-              status: workWords(entry.state),
-              result: entry.result,
-            })),
-          ),
+            }).map((entry): Json => {
+              const maps = shared.filter((one) => one.from === entry.id);
+              return {
+                ...(maps.length === 0 ? {} : { maps }),
+                id: entry.id,
+                name: entry.name,
+                role: entry.role,
+                parent: tendyAbove(entry),
+                state: entry.state as Json,
+                status: workWords(entry.state),
+                result: entry.result,
+              };
+            }),
+          );
+        },
       },
       end: {
         says: "Ends a Tendy one level down in your garden, whoever started it there, and keeps why it ended. of is its id or its name. A Tendy deeper down is ended by the Tendy it grows under, and one with Tendies under it ends once they have ended. An ended Tendy is archived, and Tend itself asks the person whether to delete or keep it, so never ask them that. The answer says what became of its work, in words you can repeat to the person: work on no pushed branch is on no branch a pull request can open from.",

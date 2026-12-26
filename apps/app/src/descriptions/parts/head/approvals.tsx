@@ -10,7 +10,7 @@ import { SaidSettings } from "../../../asks/said-settings";
 import { useOffered } from "../../../kit/offered";
 import { tendyIn, type Live } from "../../live";
 import { useSettingsPort } from "../../settings-port";
-import { ProposalDecision } from "../decision/decision";
+import { AnswerDecision } from "../decision/decision";
 import { MoreSheet, WaitsCount } from "../more/more";
 import { PressButton } from "../../../kit/press-button";
 
@@ -93,7 +93,7 @@ export function Approvals({ live }: { readonly live: Live }) {
                       </div>
                     );
                   return (
-                    <ProposalDecision key={call.id} live={live} view={view} />
+                    <AnswerDecision key={call.id} live={live} view={view} />
                   );
                 })}
               </div>

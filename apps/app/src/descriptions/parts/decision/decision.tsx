@@ -1,6 +1,7 @@
 import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { QuestionDetails } from "../../../asks/question-details";
+import { Questions } from "../../../asks/question-map";
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision";
 import {
   askPage,
@@ -222,7 +223,10 @@ const goneOf = (view: AskView, replies: readonly CallReply[]): Answered => {
   const answered = answeredOf(view, replies);
   return {
     ...answered,
-    said: `${answered.said} It has gone to ${view.who.name}.`,
+    said:
+      view.shared === undefined
+        ? `${answered.said} It has gone to ${view.who.name}.`
+        : answered.said,
   };
 };
 
@@ -637,7 +641,7 @@ function SecretsAsk({
   );
 }
 
-export function ProposalDecision({
+export function AnswerDecision({
   view,
   live,
 }: {
@@ -697,7 +701,6 @@ function Deciding({
   const clearing = useClearAll(view.clearAll, "press", telling);
   const clearingOne = useClearOne(view.clear, clear);
   const sending = pressed === "send";
-  const argument = view.argument;
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} />;
   if (asked.secrets)
     return (
@@ -726,6 +729,7 @@ function Deciding({
       <CallSection
         view={view}
         name={linksByName(view.title)}
+        act={live.act}
         header={
           <CallHeader
             view={view}
@@ -743,17 +747,19 @@ function Deciding({
         ring={FOCUS_RING}
         keys={keys}
       >
-        <AskStanding view={view} />
-        {view.questions.map((question, at) => (
-          <Question
-            key={question.key}
-            at={at}
-            view={view}
-            question={question}
-            held={held || sending}
-            answering={answering}
-          />
-        ))}
+        {view.shared === undefined ? <AskStanding view={view} /> : null}
+        <Questions view={view} answering={answering}>
+          {(question, at) => (
+            <Question
+              key={question.key}
+              at={at}
+              view={view}
+              question={question}
+              held={held || sending}
+              answering={answering}
+            />
+          )}
+        </Questions>
         {asked.signIn === null ? null : (
           <p className="m-0 text-ui text-ink">
             {SIGN_IN_AT}{" "}
@@ -766,7 +772,13 @@ function Deciding({
         <CallFoot ref={foot} lined>
           {answerable(view, chosen) ? (
             <AnswerPress
-              word={replies === null ? unreadyOf(view, chosen) : WORDS.send}
+              word={
+                replies !== null
+                  ? WORDS.send
+                  : answering.branches === null
+                    ? unreadyOf(view, chosen)
+                    : `Answer · ${answering.left} left`
+              }
               ready={replies !== null}
               going={sending}
               disabled={sending || held}
@@ -796,14 +808,6 @@ function Deciding({
           {clearing.confirm}
           {clearingOne.confirm}
           {answering.asking}
-          {argument === null ? null : (
-            <ShowPress
-              shown={argument}
-              asker={view.who.name}
-              hint={null}
-              onAct={live.act}
-            />
-          )}
           <InContext ask={view.ask} />
         </CallFoot>
       </CallSection>

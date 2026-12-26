@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   answersOf,
+  answering as answerInput,
   arguedPage,
   ask,
   askerOf,
@@ -145,6 +146,71 @@ describe("the settings a question holds", () => {
 });
 
 describe("an ask", () => {
+  test("a shared ask and its version list cross the wire, and the ordinary answer shape stays unchanged", () => {
+    const peer = { ask: "ask-earlier", version: 3 };
+    const map = {
+      name: "Import",
+      garden: "t-fern",
+      after: { ...peer, question: 2, option: "Keep" },
+    };
+    const shared = {
+      ...(anAsk([option("Linear", true)]) as object),
+      map,
+      subject: "Comments",
+    };
+    expect<unknown>(decodeWith(ask, shared)).toEqual({
+      kind: "decoded",
+      value: shared,
+    });
+    const reply = {
+      ask: "ask-7",
+      version: 1,
+      replies: [{ kind: "skipped", words: "" }],
+    };
+    for (const value of [
+      reply,
+      { ...reply, together: [peer, { ask: "ask-7", version: 1 }] },
+    ])
+      expect<unknown>(decodeWith(answerInput, value)).toEqual({
+        kind: "decoded",
+        value,
+      });
+    expect(
+      decodeWith(answerInput, { ...reply, together: [{ ask: "ask-earlier" }] })
+        .kind,
+    ).toBe("refused");
+  });
+
+  test("follow-ups round trip with their condition and cannot refer back to themselves on the wire", () => {
+    const parent = {
+      question: "Which wins?",
+      options: [option("Linear", true)],
+      several: false,
+      ownWords: "each option",
+      settings: null,
+    };
+    const linked = (number: number) => ({
+      ...(anAsk([]) as object),
+      subject: "Ticket import",
+      wants: answering(
+        [
+          parent,
+          {
+            ...parent,
+            question: "Import comments?",
+            when: { question: number, option: "Linear" },
+          },
+        ],
+        WAITING,
+      ),
+    });
+    expect<unknown>(decodeWith(ask, linked(1))).toEqual({
+      kind: "decoded",
+      value: linked(1),
+    });
+    expect(decodeWith(ask, linked(2)).kind).toBe("refused");
+  });
+
   test("carries when it wants an answer by, and the asker's lean on at most one option", () => {
     const decoded = decodeWith(
       ask,

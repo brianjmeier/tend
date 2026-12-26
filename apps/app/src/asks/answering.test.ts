@@ -3,7 +3,11 @@ import "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, renderHook } from "@testing-library/react";
 
-import { CallId, isKept } from "../../../../packages/protocol/src/index";
+import {
+  CallId,
+  TendyId,
+  isKept,
+} from "../../../../packages/protocol/src/index";
 import { askViewOf } from "../../../../packages/view/src/asks";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Act, AskView } from "../../../../packages/view/src/index";
@@ -137,6 +141,129 @@ test("clearing an ask goes out once", () => {
   act(() => result.current.clear());
   act(() => result.current.clear());
   expect(held.acts).toEqual([{ kind: "dismiss", ask: CAP }]);
+});
+
+test("a new reader cannot inherit a written answer, even on a ruled-out path and after other edits", () => {
+  const data = fixture();
+  const map = {
+    name: "Limits",
+    garden: TendyId.spelled("t-moss"),
+    after: null,
+  };
+  const root = {
+    ...data.asks.filter(isKept).find((one) => one.id === CAP)!,
+    map,
+  };
+  const owner = data.tendies.find((tendy) => tendy.id === root.from)!;
+  const second = { ...root, id: CallId.spelled("ask-second") };
+  const joined = (from: string) => ({
+    ...root,
+    id: CallId.spelled("ask-peer"),
+    from: TendyId.spelled(from),
+    map: {
+      ...map,
+      after: {
+        ask: CAP,
+        version: root.version,
+        question: 1,
+        option: "Per plan",
+      },
+    },
+  });
+  const view = (from?: string) =>
+    askViewOf(
+      {
+        ...data,
+        asks: [root, second, ...(from ? [joined(from)] : [])],
+      },
+      owner,
+      root,
+      FIXTURE_NOW,
+    );
+  const held = acting();
+  const { result, rerender } = answered(view(), held.act);
+  act(() => result.current.writeOwn(0, "Wait for my call"));
+  act(() => result.current.pick(1, "Per endpoint"));
+  expect(result.current.replies).not.toBeNull();
+  rerender({ ask: view("t-quiet-heron") });
+  act(() =>
+    result.current.writeUnder(1, "Per endpoint", "For the other question"),
+  );
+  act(() => result.current.send());
+  expect(held.acts).toEqual([]);
+  expect(result.current.replies).toBeNull();
+  expect(result.current.chosen[0]?.words).toBe("Wait for my call");
+  act(() => result.current.confirmAnswer(0));
+  expect(result.current.replies).not.toBeNull();
+  rerender({ ask: view("t-dusk-otter") });
+  act(() => result.current.send());
+  expect(held.acts).toEqual([]);
+  act(() => result.current.confirmAnswer(0));
+  act(() => result.current.send());
+  expect(held.acts).toHaveLength(1);
+});
+
+test("reopening nested branches keeps notes but requires reviewing each restored answer before send", () => {
+  const view = capView();
+  const first = view.questions[0]!;
+  const ask = {
+    ...view,
+    sendsOnPick: false,
+    questions: [
+      first,
+      { ...first, key: "second", when: { question: 1, option: "Per plan" } },
+      { ...first, key: "third", when: { question: 2, option: "Per endpoint" } },
+    ],
+  };
+  const held = acting();
+  const { result } = answered(ask, held.act);
+  act(() => result.current.pick(0, "Per plan"));
+  act(() => result.current.writeUnder(1, "Per endpoint", "Keep this note"));
+  act(() => result.current.pick(2, "Per plan"));
+  expect(result.current.replies).not.toBeNull();
+  act(() => result.current.pick(0, "Per endpoint"));
+  expect(result.current.replies?.slice(1)).toEqual([
+    { kind: "skipped", words: "" },
+    { kind: "skipped", words: "" },
+  ]);
+  act(() => result.current.pick(0, "Per plan"));
+  act(() => result.current.send());
+  expect(held.acts).toEqual([]);
+  expect(result.current.left).toBe(2);
+  act(() => result.current.confirmAnswer(1));
+  act(() => result.current.send());
+  expect(held.acts).toEqual([]);
+  act(() => result.current.confirmAnswer(2));
+  expect(result.current.replies?.[1]).toEqual({
+    kind: "picked",
+    labels: ["Per endpoint"],
+    words: "Keep this note",
+  });
+});
+
+test("a revision that changes the parent choice cannot carry notes onto a different branch", () => {
+  const held = acting();
+  const view = capView();
+  const root = view.questions[0]!;
+  const linked = (option: string): AskView => ({
+    ...view,
+    sendsOnPick: false,
+    questions: [
+      root,
+      {
+        ...root,
+        key: "cap-1",
+        words: "Which limit?",
+        when: { question: 1, option },
+      },
+    ],
+  });
+  const { result, rerender } = answered(linked("Per plan"), held.act);
+  act(() => result.current.choose(0, "Per plan"));
+  act(() => result.current.writeUnder(1, "Per plan", "Only on the free plan"));
+  rerender({ ask: { ...linked("Per endpoint"), version: view.version + 1 } });
+  act(() => result.current.choose(0, "Per endpoint"));
+  expect(result.current.chosen[1]!.underOptions).toEqual({});
 });
 
 test("words typed on a question that changed are kept only where it takes words the same way, so words typed hidden never show", () => {

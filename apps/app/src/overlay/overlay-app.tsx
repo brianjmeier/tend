@@ -15,7 +15,11 @@ import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
-import { askerWords, boxAnswerOf } from "../../../../packages/view/src/asks";
+import {
+  answeredAsks,
+  askerWords,
+  boxAnswerOf,
+} from "../../../../packages/view/src/asks";
 import { linksByName } from "../../../../packages/protocol/src/index";
 import { waitingPoseOf } from "../../../../packages/view/src/fill";
 import {
@@ -1113,11 +1117,18 @@ export function OverlayApp({
               ask: act.ask,
               version: act.version,
               replies: act.replies,
+              ...(act.together === undefined ? {} : { together: act.together }),
             })
           : await client.call("asks.dismiss", { ask: act.ask });
       const outcome = outcomeOf(called);
       if (outcome.kind === "refused") throw new Error(outcome.why);
       if (act.kind !== "answer" || outcome.kind !== "answer") return;
+      if (act.together !== undefined) {
+        if (data !== null)
+          for (const one of answeredAsks(data, act))
+            drafting.sendOn({ kind: "ask", ask: one.id });
+        return;
+      }
       drafting.sendOn({ kind: "ask", ask: act.ask });
       const from = data?.asks.find((one) => one.id === act.ask)?.from;
       if (home !== null && from !== home.id)

@@ -1,9 +1,12 @@
 import {
+  andJoined,
   SAVE_REVIEW,
   answersOf,
   isKept,
   leftOptionOf,
   questionsOf,
+  questionStates,
+  sharedQuestions,
   waitOf,
   asidesOf,
   gardenProposal,
@@ -24,6 +27,7 @@ import {
   type GardenProposal,
   type LookAt,
   type Question,
+  type QuestionState,
   type SettingEdit,
   type TendyId,
   type Wait,
@@ -80,24 +84,52 @@ export const askWhoOf = (data: Data, tendy: Tendy): AskWho => {
   };
 };
 
-const optionView = (
-  option: Question["options"][number],
-  index: number,
-): AskOptionView => ({
-  key: letterOf(index),
-  label: option.label,
-  consequence: option.consequence,
-  lean: option.lean,
-});
+const questionsView = (
+  ask: Call,
+  questions = questionsOf(ask),
+): readonly AskQuestionView[] => {
+  const follows = new Map<number, Map<string, number[]>>();
+  questions.forEach(({ when }, index) => {
+    if (when === undefined) return;
+    const options = follows.get(when.question) ?? new Map<string, number[]>();
+    const opens = options.get(when.option) ?? [];
+    opens.push(index + 1);
+    options.set(when.option, opens);
+    follows.set(when.question, options);
+  });
+  return questions.map((question, index) =>
+    questionView(ask, question, index, follows.get(index + 1)),
+  );
+};
 
 const questionView = (
   ask: Call,
   question: Question,
   index: number,
+  follows: ReadonlyMap<string, readonly number[]> | undefined,
 ): AskQuestionView => ({
   key: `${ask.id}-${index}`,
   words: question.question,
-  options: ask.wants.kind === "answer" ? question.options.map(optionView) : [],
+  ...(question.when === undefined ? {} : { when: question.when }),
+  options:
+    ask.wants.kind === "answer"
+      ? question.options.map(
+          ({ label, consequence, lean }, at): AskOptionView => {
+            const opens = follows?.get(label);
+            return {
+              key: letterOf(at),
+              label,
+              consequence,
+              lean,
+              ...(opens === undefined
+                ? {}
+                : {
+                    opens: `Opens question${opens.length === 1 ? "" : "s"} ${opens.join(", ")}`,
+                  }),
+            };
+          },
+        )
+      : [],
   several: question.several,
   ownWords: question.ownWords,
   asides: asidesOf(ask.askedBy, question),
@@ -147,6 +179,8 @@ export const askerWords = (name: string, kind: CallWants["kind"]): string =>
 
 const titleOf = (ask: Call): string => {
   if (ask.wants.kind === "look") return firstLine(ask.wants.what);
+  if (ask.subject !== undefined) return ask.subject;
+  if (ask.map !== undefined) return ask.map.name;
   const [first, ...rest] = questionsOf(ask);
   if (first === undefined) return ask.context;
   if (ask.wants.kind === "secret" && ask.context.trim() !== "")
@@ -204,6 +238,8 @@ export const turnOpen = (data: Data, tendy: TendyId): boolean => {
 
 export const askLineOf = (ask: Call): string => {
   if (ask.wants.kind === "look") return firstLine(ask.wants.what);
+  if (ask.subject !== undefined) return ask.subject;
+  if (ask.map !== undefined) return ask.map.name;
   const [first, ...rest] = questionsOf(ask);
   if (first === undefined) return firstLine(ask.context);
   return rest.length === 0
@@ -247,10 +283,18 @@ const shownPageOf = (
   );
   if (shown === undefined || drawn === undefined || drawn.view.kind !== "page")
     return null;
+  const { page, tendy: by } = drawn.view;
+  const held = data.pages.find((one) => one.tendy === by && one.page === page);
+  const on = { board: { kind: "tendy" as const, tendy: tendy.id }, region };
   return {
     show: { kind: "show", tendy: tendy.id, region },
     title: shown.title,
-    page: { tendy: drawn.view.tendy, page: drawn.view.page },
+    page: { tendy: by, page },
+    ...(held === undefined || held.format === "scripted"
+      ? {}
+      : {
+          preview: { ...held, kind: "page" as const, on },
+        }),
   };
 };
 
@@ -401,7 +445,7 @@ const clearOne = (tendy: Tendy, ask: Call): ClearOne => {
 export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] =>
   asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]));
 
-export const askViewOf = (
+const oneAskView = (
   data: Data,
   tendy: Tendy,
   ask: KeptCall,
@@ -421,13 +465,12 @@ export const askViewOf = (
         ? `Past its time by ${ageOf(answers.answerBy, now)}, and still waiting`
         : null,
     title: titleOf(ask),
+    ...(ask.subject === undefined ? {} : { titleIsSubject: true }),
     line: askLineOf(ask),
     why: whyOf(ask),
     wordsDrawn: wordsDrawnOf(ask),
     wants: wantsOf(data, tendy, ask),
-    questions: questionsOf(ask).map((question, index) =>
-      questionView(ask, question, index),
-    ),
+    questions: questionsView(ask),
     forAll: forAllOf(ask),
     sendsOnPick: sendsOnPick(ask),
     raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
@@ -441,6 +484,106 @@ export const askViewOf = (
   };
 };
 
+export const answeredAsks = (
+  data: Data,
+  answer: Extract<Act, { kind: "answer" }>,
+): readonly Call[] => {
+  const ids = answer.together;
+  if (ids === undefined)
+    return data.asks.filter((one) => one.id === answer.ask);
+  const members = data.asks.filter((one) =>
+    ids.some((ref) => ref.ask === one.id && ref.version === one.version),
+  );
+  const map = members[0]?.map;
+  if (map === undefined) return [];
+  const group = sharedQuestions(map, members);
+  if (group === null || !sameJson(group.together, ids)) return [];
+  const states = questionStates(group.questions, answer.replies);
+  return group.members.flatMap(({ call, offset }) =>
+    states[offset] === "open" ? [call] : [],
+  );
+};
+
+export const mapKeyOf = (view: AskView): string => view.shared?.key ?? view.key;
+
+/** Keep each separate ask addressable on its author's board. A list
+ * containing several of those addresses only needs the first card. */
+export const distinctMaps = <T>(
+  all: readonly T[],
+  key: (one: T) => string,
+): readonly T[] => grouped(all, key).map(([first]) => first);
+
+export const askViewOf = (
+  data: Data,
+  tendy: Tendy,
+  ask: KeptCall,
+  now: number,
+): AskView => {
+  const view = oneAskView(data, tendy, ask, now);
+  if (ask.map === undefined || ask.wants.kind !== "answer") return view;
+  const peers = new Map(
+    data.tendies
+      .filter((one) => one.machine === tendy.machine)
+      .map((one) => [one.id, one]),
+  );
+  const group = sharedQuestions(
+    ask.map,
+    data.asks.filter((one) => peers.has(one.from)),
+  );
+  if (group === null || group.members.length === 0) return view;
+  const sources = group.members.flatMap(({ call }) =>
+    isKept(call) ? [oneAskView(data, peers.get(call.from)!, call, now)] : [],
+  );
+  const questions = questionsView(ask, group.questions);
+  const readers = questions.map(() => new Map<string, string>());
+  for (const [index, member] of group.members.entries()) {
+    const { who } = sources[index]!;
+    for (const earlier of member.dependencies)
+      readers[earlier]!.set(who.id, who.name);
+  }
+  const sharing = (at: number, source: AskView) => {
+    const others = readers[at]!;
+    others.delete(source.who.id);
+    if (others.size === 0) return {};
+    return {
+      readers: [...others].map(([id, name]) => ({ id, name })),
+      sharing: `${andJoined([...others.values()])} also ${others.size === 1 ? "sees" : "see"} your answer. Notes stay with ${source.who.name}.`,
+    };
+  };
+  const { name } = ask.map;
+  return {
+    ...view,
+    title: name,
+    titleIsSubject: true,
+    line: name,
+    why: null,
+    shared: {
+      key: JSON.stringify([tendy.machine, ask.map.garden, name]),
+      together: group.together,
+      sources,
+    },
+    sendsOnPick: false,
+    waitsFor: sources.find((one) => one.waitsFor !== null)?.waitsFor ?? null,
+    questions: group.members.flatMap(({ call, offset, count }, source) =>
+      questions.slice(offset, offset + count).map((one, index) => ({
+        ...one,
+        key: `${call.id}:${call.version}:${index}`,
+        author: sources[source]!.who.name,
+        topic: count === 1 && call.subject !== name ? call.subject : undefined,
+        ...sharing(offset + index, sources[source]!),
+      })),
+    ),
+    clear: {
+      ...view.clear,
+      says: `Clear ${view.who.name}'s ask on this map without answering`,
+      asks: {
+        title: `Clear ${view.who.name}'s ask?`,
+        body: "This closes that ask and any branches that depend on it. The other questions stay open.",
+      },
+    },
+  };
+};
+
 export const tendyAsks = (
   data: Data,
   tendy: TendyId,
@@ -448,15 +591,23 @@ export const tendyAsks = (
 ): readonly AskView[] => {
   const found = data.tendies.find((one) => one.id === tendy);
   if (found === undefined) return [];
-  return data.asks
-    .filter(isKept)
-    .filter((ask) => ask.from === tendy)
-    .map((ask) => askViewOf(data, found, ask, now));
+  return distinctMaps(
+    data.asks
+      .filter(isKept)
+      .filter((ask) => ask.from === tendy)
+      .map((ask) => askViewOf(data, found, ask, now)),
+    mapKeyOf,
+  );
 };
 
 export type Aside = "none" | "out" | "own";
 
 export type Chosen = {
+  /** Per answer, since edits elsewhere must never approve a new recipient. */
+  readonly review?: {
+    readonly readers: readonly string[];
+    readonly restored: boolean;
+  };
   readonly picked: readonly string[];
   readonly aside: Aside;
   readonly words: string;
@@ -570,24 +721,138 @@ export const replyOf = (
   return null;
 };
 
-export const leftOf = (view: AskView, chosen: readonly Chosen[]): number =>
-  view.questions.filter(
-    (question, index) =>
-      replyOf(question, chosen[index] ?? NOTHING_CHOSEN) === null,
-  ).length;
+export type QuestionBranch = {
+  readonly question: AskQuestionView;
+  readonly at: number;
+  readonly state: QuestionState;
+  readonly answer: string | null;
+  readonly consequence: string | null;
+  readonly children: readonly QuestionBranch[];
+};
+
+const draftsOf = (view: AskView, chosen: readonly Chosen[]) =>
+  view.questions.map((question, index) =>
+    replyOf(question, chosen[index] ?? NOTHING_CHOSEN),
+  );
+
+// Keep the audience the person saw when they answered. Leaving a branch
+// keeps the draft but clears permission to send it if it reopens.
+export const mapDraft = (
+  view: AskView,
+  chosen: readonly Chosen[],
+): readonly Chosen[] => {
+  if (!view.shared && !view.questions.some((question) => question.when))
+    return chosen;
+  const drafts = draftsOf(view, chosen);
+  const states = questionStates(view.questions, drafts);
+  return chosen.map((one, at) => {
+    if (drafts[at] === null) return one;
+    const restored = states[at] !== "open";
+    if (one.review && (!restored || one.review.restored)) return one;
+    const readers =
+      one.review?.readers ??
+      view.questions[at]!.readers?.map((reader) => reader.id) ??
+      [];
+    return { ...one, review: { readers, restored } };
+  });
+};
+
+const reviewOf = (question: AskQuestionView, chosen: Chosen, at: number) => {
+  const seen = chosen.review;
+  if (!seen) return null;
+  const added =
+    question.readers?.filter((reader) => !seen.readers.includes(reader.id)) ??
+    [];
+  if (!seen.restored && added.length === 0) return null;
+  return {
+    at,
+    restored: seen.restored,
+    added: andJoined(added.map((reader) => reader.name)),
+  };
+};
+
+const nodeAnswer = (question: AskQuestionView, reply: CallReply | null) => {
+  if (reply === null) return { answer: null, consequence: null };
+  if (reply.kind === "skipped")
+    return { answer: "Left out", consequence: null };
+  if (reply.kind === "words") return { answer: reply.words, consequence: null };
+  return {
+    answer: reply.labels.join(", "),
+    consequence:
+      question.options
+        .filter((option) => reply.labels.includes(option.label))
+        .map((option) => option.consequence)
+        .filter(Boolean)
+        .join(" ") || null,
+  };
+};
+
+const questionMapOf = (
+  questions: readonly AskQuestionView[],
+  states: readonly QuestionState[],
+  drafts: readonly (CallReply | null)[],
+): readonly QuestionBranch[] | null => {
+  if (
+    !questions.some((one) => one.when !== undefined || one.author !== undefined)
+  )
+    return null;
+  const roots: QuestionBranch[] = [];
+  const nodes = questions.map((question, at) => ({
+    question,
+    at,
+    state: states[at]!,
+    ...nodeAnswer(question, states[at] === "open" ? drafts[at]! : null),
+    children: [] as QuestionBranch[],
+  }));
+  for (const node of nodes) {
+    const parent = node.question.when;
+    const siblings =
+      parent === undefined ? roots : nodes[parent.question - 1]!.children;
+    siblings.push(node);
+  }
+  return roots;
+};
+
+export const answerPlanOf = (view: AskView, chosen: readonly Chosen[]) => {
+  const drafts = draftsOf(view, chosen);
+  const states = questionStates(view.questions, drafts);
+  const branches = questionMapOf(view.questions, states, drafts);
+  const reviews = view.questions.map((question, at) =>
+    drafts[at] !== null && states[at] === "open"
+      ? reviewOf(question, chosen[at]!, at)
+      : null,
+  );
+  // Keep the original positions for the daemon, without sending a draft from another branch.
+  const replies = drafts.map((reply, at): CallReply | null =>
+    states[at] !== "open"
+      ? { kind: "skipped", words: "" }
+      : reviews[at]
+        ? null
+        : reply,
+  );
+  return {
+    branches,
+    states,
+    reviews,
+    caption:
+      branches === null
+        ? null
+        : view.shared !== undefined
+          ? `${view.questions.length} ${view.questions.length === 1 ? "question" : "questions"} · ${[...new Set(view.shared.sources.map((one) => one.who.name))].join(", ")}`
+          : `${capitalised(countedWord(view.questions.length))} linked questions`,
+    next: replies.findIndex((reply) => reply === null) + 1,
+    left: replies.filter((reply) => reply === null).length,
+    replies:
+      replies.length > 0 && replies.every((reply) => reply !== null)
+        ? replies
+        : null,
+  };
+};
 
 export const repliesOf = (
   view: AskView,
   chosen: readonly Chosen[],
-): readonly CallReply[] | null => {
-  if (view.questions.length === 0) return null;
-  const replies = view.questions.map((question, index) =>
-    replyOf(question, chosen[index] ?? NOTHING_CHOSEN),
-  );
-  return replies.every((reply): reply is CallReply => reply !== null)
-    ? replies
-    : null;
-};
+): readonly CallReply[] | null => answerPlanOf(view, chosen).replies;
 
 export const chose = (
   question: AskQuestionView,
@@ -683,11 +948,14 @@ const CLEARED: Readonly<
   ran: "Cleared: Safety let the same call through",
 };
 
-const saidOf = (answered: AnsweredCall): string => {
+const saidOf = (
+  answered: AnsweredCall,
+  replies: readonly KeptReply[],
+): string => {
   if (answered.closed === "left")
     return `You did not answer in time, which counts as ${leftOptionOf(answered.ask)?.label ?? "no answer"}`;
   return answered.closed === "answered"
-    ? `You answered: ${answered.replies
+    ? `You answered: ${replies
         .map(replyWords)
         .filter((words) => words !== "")
         .join("; ")}`
@@ -719,12 +987,15 @@ export const replyWords = (reply: KeptReply): string => {
 export const answeredWords = (
   view: AskView,
   replies: readonly CallReply[],
-): string =>
-  replies
+): string => {
+  const states = questionStates(view.questions, replies);
+  return replies
     .map((reply, at) =>
       replyWords(keptReplyOf(view.questions[at]!.ownWords, reply)),
     )
+    .filter((_, at) => states[at] === "open")
     .join("; ");
+};
 
 const pickedIn = (reply: KeptReply | undefined, label: string): boolean =>
   (reply?.kind === "picked" || reply?.kind === "edited") &&
@@ -757,18 +1028,30 @@ const answeredViewOf = (
   tendy: Tendy,
   answered: AnsweredCall,
   now: number,
-): AnsweredView => ({
-  key: answered.ask.id,
-  who: askWhoOf(data, tendy),
-  title: titleOf(answered.ask),
-  why: whyOf(answered.ask),
-  wordsDrawn: wordsDrawnOf(answered.ask),
-  said: saidOf(answered),
-  at: atOf(answered, now),
-  questions: questionsOf(answered.ask).map((question, index) =>
-    answeredQuestionOf(answered.ask, question, index, answered.replies[index]),
-  ),
-});
+): AnsweredView => {
+  const questions = questionsOf(answered.ask);
+  const states = questionStates(questions, answered.replies);
+  const included = (_: unknown, at: number) => states[at] !== "excluded";
+  return {
+    key: answered.ask.id,
+    who: askWhoOf(data, tendy),
+    title: titleOf(answered.ask),
+    why: whyOf(answered.ask),
+    wordsDrawn: wordsDrawnOf(answered.ask),
+    said: saidOf(answered, answered.replies.filter(included)),
+    at: atOf(answered, now),
+    questions: questions
+      .map((question, index) =>
+        answeredQuestionOf(
+          answered.ask,
+          question,
+          index,
+          answered.replies[index],
+        ),
+      )
+      .filter(included),
+  };
+};
 
 export const answeredBy = (
   data: Data,

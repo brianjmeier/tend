@@ -3,7 +3,6 @@ import { useId } from "react";
 import { gardenProposal } from "../../../../packages/protocol/src/index";
 import {
   heldWords,
-  leftOf,
   NOTHING_CHOSEN,
   type Chosen,
 } from "../../../../packages/view/src/asks";
@@ -26,12 +25,12 @@ import {
   ForAllPresses,
   OpenPress,
   WaitsForLink,
-  ShowPress,
 } from "./call-parts";
 import { CallRow } from "./call-row";
 import { ClearPress } from "./clear-all";
 import { AsideChoices, OptionWords, QuestionWords } from "./question-words";
 import { QuestionDetails } from "./question-details";
+import { Opens, Questions } from "./question-map";
 import { SkipPress } from "./skip";
 import { AskStanding } from "./standing";
 import { cx, Icon } from "../kit/icons";
@@ -93,6 +92,7 @@ function Choice({
   const told = [
     option.consequence === "" ? null : `${id}-leads`,
     option.lean ? `${id}-lean` : null,
+    option.opens === undefined ? null : `${id}-opens`,
   ].filter((one) => one !== null);
   return (
     <div
@@ -138,9 +138,12 @@ function Choice({
         )}
         {option.lean ? (
           <span id={`${id}-lean`} data-lean="" className="text-meta text-faint">
-            {leanWords(view.who.name)}
+            {leanWords(question.author ?? view.who.name)}
           </span>
         ) : null}
+        {option.opens === undefined ? null : (
+          <Opens id={`${id}-opens`} words={option.opens} />
+        )}
       </button>
       <OptionWords
         at={at}
@@ -286,33 +289,35 @@ export function AskCard({
 }) {
   const answering = useAnswering(ask, onAct);
   const { chosen, pressed, held, replies, send, clear } = answering;
-  const argument = ask.argument;
   const sendable =
     (!ask.sendsOnPick && ask.questions.length > 0) ||
     chosen.some((one) => one.aside !== "none" || one.picked.length > 0);
-  const left = ask.questions.length > 1 ? leftOf(ask, chosen) : 0;
+  const left = ask.questions.length > 1 ? answering.left : 0;
   return (
     <>
       <CallRow
         view={ask}
         why={ask.why}
+        act={onAct}
         framed={false}
         stop={false}
         keys={useAskKeys(ask, answering)}
       >
-        <AskStanding view={ask} />
+        {ask.shared === undefined ? <AskStanding view={ask} /> : null}
         <div className="flex min-w-0 flex-col divide-y divide-line touch:px-0.5">
-          {ask.questions.map((question, at) => (
-            <QuestionBlock
-              key={question.key}
-              view={ask}
-              question={question}
-              at={at}
-              held={held}
-              answering={answering}
-              rows={rows}
-            />
-          ))}
+          <Questions view={ask} answering={answering}>
+            {(question, at) => (
+              <QuestionBlock
+                key={question.key}
+                view={ask}
+                question={question}
+                at={at}
+                held={held}
+                answering={answering}
+                rows={rows}
+              />
+            )}
+          </Questions>
         </div>
         <WaitsForLink view={ask} />
         <CallFoot ref={null} lined>
@@ -332,14 +337,6 @@ export function AskCard({
             run={clear}
             disabled={held || pressed !== null}
           />
-          {argument === null ? null : (
-            <ShowPress
-              shown={argument}
-              asker={ask.who.name}
-              hint={null}
-              onAct={onAct}
-            />
-          )}
           {opens ? <OpenPress view={ask} onAct={onAct} /> : null}
         </CallFoot>
       </CallRow>

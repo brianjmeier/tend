@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { CallId } from "../../../../packages/protocol/src/index";
-import { askViewOf } from "../../../../packages/view/src/asks";
+import {
+  askViewOf,
+  distinctMaps,
+  mapKeyOf,
+} from "../../../../packages/view/src/asks";
 import { asksCalling } from "../../../../packages/view/src/calls";
 import type { AskView, Data } from "../../../../packages/view/src/index";
 import type { Stashes } from "../composer/stash";
@@ -14,14 +18,17 @@ export const cardsAfter = (
   now: number,
 ): readonly AskView[] => {
   if (before === null) return [];
-  return asksCalling(data).flatMap((ask) => {
-    const asker = data.tendies.find((one) => one.id === ask.from);
-    return ask.wants.kind === "trouble" ||
-      asker === undefined ||
-      before.includes(ask.id)
-      ? []
-      : [askViewOf(data, asker, { ...ask, wants: ask.wants }, now)];
-  });
+  return distinctMaps(
+    asksCalling(data).flatMap((ask) => {
+      const asker = data.tendies.find((one) => one.id === ask.from);
+      return ask.wants.kind === "trouble" ||
+        asker === undefined ||
+        before.includes(ask.id)
+        ? []
+        : [askViewOf(data, asker, { ...ask, wants: ask.wants }, now)];
+    }),
+    mapKeyOf,
+  );
 };
 
 export const moreWords = (more: number): string | null =>

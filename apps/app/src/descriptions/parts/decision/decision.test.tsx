@@ -36,6 +36,7 @@ import {
 } from "../../../../test-support/descriptions/ports";
 import { fakeScroll } from "../../../../test-support/scroll";
 import { windowOf } from "../../window";
+import { pageBook } from "../../../pages/book";
 import {
   drawnLiveAt,
   MOSS_GARDEN,
@@ -72,6 +73,97 @@ const reshaped =
 const withOwnWords = reshaped({ ownWords: "shown" });
 const typed = (field: HTMLElement, words: string) =>
   fireEvent.change(field, { target: { value: words } });
+
+test("the map previews both branches, switches which can be answered and leaves old notes out", async () => {
+  const { view, seen } = drawnLive(
+    DECIDES,
+    asking((ask) => {
+      const root = capQuestion(ask);
+      const follow = (question: string, option: string, label: string) => ({
+        ...root,
+        question,
+        when: { question: 1, option },
+        options: [{ ...root.options[0]!, label }],
+      });
+      return {
+        ...ask,
+        subject: "Rate limits",
+        wants: withQuestions(ask.wants, [
+          root,
+          follow("Which endpoint?", "Per endpoint", "Search"),
+          follow("Which plan?", "Per plan", "Free"),
+        ]),
+      };
+    }),
+  );
+  const map = within(view.getByRole("group", { name: "Question map" }));
+  const pick = (name: string) => map.getByRole("radio", { name });
+  expect(view.getByRole("heading", { name: "Rate limits" })).toBeTruthy();
+  expect(view.queryByRole("heading", { name: /questions/i })).toBeNull();
+  expect(map.getByText("Three linked questions")).toBeTruthy();
+  expect(map.getByText("Opens question 3")).toBeTruthy();
+  expect(map.getByText("Which endpoint?")).toBeTruthy();
+  expect(map.getByText("Which plan?")).toBeTruthy();
+  expect(map.queryByRole("radio", { name: "Search" })).toBeNull();
+  expect(map.queryByRole("radio", { name: "Free" })).toBeNull();
+  const diagram = within(map.getByRole("group", { name: "Decision paths" }));
+  const edges = () =>
+    map
+      .getByRole("group", { name: "Decision paths" })
+      .querySelectorAll("svg[data-connections] path");
+  expect(edges()).toHaveLength(2);
+  const editRoot = () =>
+    diagram.getByRole("button", { name: /Cap per endpoint/ });
+  expect(diagram.getByText("If 1 → Per plan")).toBeTruthy();
+  expect(editRoot().getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(pick("Per endpoint"));
+  expect(edges()).toHaveLength(2);
+  expect(edges()[0]?.hasAttribute("stroke-dasharray")).toBe(false);
+  expect(diagram.getByText("Each endpoint gets its own limit.")).toBeTruthy();
+  expect(diagram.getByText("Which plan?")).toBeTruthy();
+  expect(document.activeElement === pick("Search")).toBe(true);
+  expect(map.queryByRole("radio", { name: "Per plan" })).toBeNull();
+  typed(
+    map.getByRole("textbox", { name: "Your words on Search" }),
+    "Five per hour",
+  );
+  expect(view.getByRole("button", { name: "Answer" })).toBeTruthy();
+  fireEvent.click(editRoot());
+  fireEvent.click(pick("Per plan"));
+  expect(map.getByRole("status").textContent).toBe(
+    "Question 3 needs an answer",
+  );
+  expect(
+    view
+      .getByRole("button", { name: "Answer · 1 left" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(map.queryByRole("radio", { name: "Search" })).toBeNull();
+  expect(
+    diagram.getByText("One limit covers every call a plan makes."),
+  ).toBeTruthy();
+  fireEvent.click(map.getByRole("radio", { name: "Expanded" }));
+  expect(diagram.getByText("Which endpoint?")).toBeTruthy();
+  expect(diagram.getByText("Ruled out")).toBeTruthy();
+  expect(diagram.queryByText("Five per hour")).toBeNull();
+  expect(pick("Free").getAttribute("aria-checked")).toBe("false");
+  expect(seen.acts).toEqual([]);
+  fireEvent.click(pick("Free"));
+  fireEvent.click(view.getByRole("button", { name: "Answer" }));
+  expect(seen.acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 2,
+      replies: [
+        { kind: "picked", labels: ["Per plan"], words: "" },
+        { kind: "skipped", words: "" },
+        { kind: "picked", labels: ["Free"], words: "" },
+      ],
+    },
+  ]);
+  expect(await view.findByText("You answered: Per plan; Free.")).toBeTruthy();
+});
 
 test("an MCP proposal shows its title once and gives each value a label", () => {
   const title = "Change MCP servers on local";
@@ -953,6 +1045,66 @@ const showingNotes = (data: Data): Data => ({
   ],
 });
 
+test("the work and its live page precede a single question, with scripted pages opened only on the board", async () => {
+  const notes = {
+    tendy: WREN,
+    page: PageId.spelled("rounding-notes"),
+    revision: 1,
+  };
+  const data = asking(
+    (ask) => ({ ...ask, subject: "Rate limits" }),
+    showingNotes(fixture()),
+  );
+  const reads: string[] = [];
+  const pages = pageBook(UNSCRIPTED, async (_, { page }) => {
+    reads.push(page);
+    return {
+      kind: "crossed",
+      revision: 1,
+      scripts: { kind: "run" },
+      body: {
+        kind: "markdown",
+        markdown: "Free plan · 50 requests per minute",
+      },
+    };
+  });
+  const draw = (format: "markdown" | "scripted") => {
+    const shown = { ...data, pages: [{ ...notes, format }] };
+    const ports = portsFor(
+      { data: shown, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW },
+      pressPort({ sent: () => {}, answers: UNSCRIPTED }),
+      () => {},
+    );
+    return render(
+      <Surface
+        text={DECIDES}
+        ports={{ ...ports, window: { ...ports.window, pages } }}
+      />,
+      { wrapper: Timed },
+    );
+  };
+  const scripted = draw("scripted");
+  expect(
+    scripted.getByRole("button", { name: "Show Rounding notes" }),
+  ).toBeTruthy();
+  expect(reads).toEqual([]);
+  cleanup();
+  const preview = draw("markdown");
+  const subject = preview.getByRole("heading", { name: "Rate limits" });
+  const content = await preview.findByText(
+    "Free plan · 50 requests per minute",
+  );
+  const question = preview.getByText("Cap per endpoint, or per plan?");
+  expect(
+    subject.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    content.compareDocumentPosition(question) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(reads).toEqual(["rounding-notes"]);
+});
+
 test("a Decision naming a page offers Show and the page's name, in its asker's garden and in the garden it helps, its tooltip saying where it brings the card, and the press shows that card", async () => {
   const away = drawnLiveAt(
     DECIDES,
@@ -962,6 +1114,10 @@ test("a Decision naming a page offers Show and the page's name, in its asker's g
   const awayPress = away.view.getByRole("button", {
     name: "Show Rounding notes",
   });
+  const card = awayPress.closest("section")!;
+  expect(card.textContent!.indexOf("Show Rounding notes")).toBeLessThan(
+    card.textContent!.indexOf("Cap per endpoint"),
+  );
   await act(async () => void fireEvent.focus(awayPress));
   const tip = (await away.view.findByRole("tooltip")).textContent;
   fireEvent.click(awayPress);
