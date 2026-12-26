@@ -4281,6 +4281,7 @@ export const shownPull = (
     pageInfo: { hasPreviousPage: false, startCursor: null },
     nodes: reviews,
   },
+  drafts: { pageInfo: { hasPreviousPage: false }, nodes: [] },
   timelineItems: {
     pageInfo: { hasPreviousPage: false, startCursor: null },
     nodes: [],
