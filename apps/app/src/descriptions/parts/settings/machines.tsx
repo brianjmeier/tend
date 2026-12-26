@@ -3,6 +3,7 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import type {
   BuildId,
   ListedSetting,
+  TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../../../packages/view/src/index";
 import {
@@ -38,11 +39,13 @@ import {
 import { useMoveHome, type HomeMoves } from "../../../settings/move-home";
 import { FindingContext, useFindingScope } from "../../../settings/finding";
 import { drawnOnThePage } from "../../../settings/on-the-page";
+import { isSafetys } from "../../../settings/safetys";
 import { shownApart } from "../../../settings/shown-apart";
 import type { MachineRowAt } from "../../../settings/row-at";
 import { ROW } from "../../../settings/row";
 import { reaching, type AsksFirst } from "../../../settings/asked-change";
 import {
+  only,
   useDeclared,
   type DeclaredState,
 } from "../../../settings/use-declared";
@@ -111,6 +114,20 @@ type Owned = {
   readonly asked: AskedOn;
   readonly linking: LinkingPlace;
   readonly away: string | null;
+};
+
+/** What this machine keeps of its own, as Settings draws it: Safety's in the Safety section, the rest under this machine. */
+export const useKeptHere = (sections: SectionCalls): DeclaredState => {
+  const here = sections.settingsHere;
+  const read = useCallback(async () => drawnHere(await here.read()), [here]);
+  return useDeclared(
+    sections.listings,
+    sections.secrets,
+    here.write,
+    THIS_MACHINE,
+    read,
+    useEveryGardenOn("this machine"),
+  );
 };
 
 const useEveryGardenOn = (name: string): AsksFirst =>
@@ -234,16 +251,7 @@ function MachineSettings({
   readonly sections: SectionCalls;
   readonly owned: Owned;
 }) {
-  const here = sections.settingsHere;
-  const read = useCallback(async () => drawnHere(await here.read()), [here]);
-  const declared = useDeclared(
-    sections.listings,
-    sections.secrets,
-    here.write,
-    THIS_MACHINE,
-    read,
-    useEveryGardenOn("this machine"),
-  );
+  const declared = only(useKeptHere(sections), (one) => !isSafetys(one));
   const none =
     declared.listing.kind === "read" && declared.listing.listed.length === 0;
   return (
@@ -363,6 +371,8 @@ export function MachinesSection({
   machines,
   daemons,
   secrets,
+  satAt,
+  gardenNamed,
   now,
   viewer,
   onHealth,
@@ -372,6 +382,8 @@ export function MachinesSection({
   readonly machines: readonly Choice<string>[];
   readonly daemons: ReadonlyMap<string, DaemonFacts>;
   readonly secrets: string;
+  readonly satAt: string;
+  readonly gardenNamed: (at: TendyId) => string;
   readonly now: number;
   readonly viewer: ViewerClock;
   readonly onHealth: (() => void) | null;
@@ -415,13 +427,14 @@ export function MachinesSection({
       here: { kind: "machine" },
       name,
       marks: "machine",
-      nameOf: (at) => at,
+      nameOf: gardenNamed,
       facts: {
         machines,
         roles: [],
         mapRoles: [],
         gardens: [],
         secrets: words,
+        satAt,
         now,
         viewer,
       },

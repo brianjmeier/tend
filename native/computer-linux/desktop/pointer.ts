@@ -1,4 +1,5 @@
 import {
+  switchesTo,
   answerCard,
   arrives,
   g,
@@ -48,7 +49,7 @@ const place = async (app: string): Promise<readonly string[]> =>
 const covers = async (app: string): Promise<void> => {
   const [x, y] = await place(app);
   await shell("wmctrl", "-r", "Probe secret", "-e", `0,${x},${y},-1,-1`);
-  await shell("wmctrl", "-a", "Probe secret");
+  await switchesTo("Probe secret");
   await Bun.sleep(150);
 };
 const strays = (): number =>

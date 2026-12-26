@@ -47,6 +47,7 @@ import {
   OVERLAY_KEYS_SETTING,
   OVERLAY_LISTEN_SETTING,
   OVERLAY_ON_SETTING,
+  OVERLAY_OUT_OF_CAPTURES_SETTING,
   OVERLAY_WAKE_WORDS_SETTING,
   OVERLAY_WATCH_FOR_SETTING,
   OVERLAY_WATCH_SETTING,
@@ -109,8 +110,9 @@ import {
   unlistedRefusal,
 } from "../models/index";
 import type { Registry } from "../registry/index";
+import { foldersRefusal } from "../worktrees/rebuildable";
 import type { Offered } from "./change";
-import type { Scope, Settings } from "./index";
+import type { Scope, Settings, Taken } from "./index";
 
 const SAFETY_WORDS: { readonly [S in Safety]: string } = {
   reviewing: "Reviews each call",
@@ -191,6 +193,7 @@ export const GATE_SAFETY_SETTING: SettingDecl = {
   critical: {
     why: "it is the fence every call of a Tendy passes",
     runs: "never",
+    tightens: (value) => value === "reviewing",
   },
 };
 
@@ -204,37 +207,40 @@ const sameFrom = (a: From, b: From): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
 const movedSettings = (
-  settings: Pick<Settings, "listed" | "declared">,
+  settings: Pick<Settings, "sources">,
   garden: (id: TendyId) => string,
   from: TendyId,
   to: TendyId,
 ): readonly MovedSetting[] => {
-  const after = new Map(
-    settings.listed(to, null).map((one) => [one.setting.id, one.from]),
-  );
-  return settings.listed(from, null).flatMap((one) => {
-    const becomes = after.get(one.setting.id);
-    if (becomes === undefined || sameFrom(one.from, becomes)) return [];
+  const after = new Map(settings.sources(to).map((one) => [one.id, one.from]));
+  return settings.sources(from).flatMap(({ id, label, critical, from }) => {
+    const becomes = after.get(id);
+    if (becomes === undefined || sameFrom(from, becomes)) return [];
     return [
       {
-        id: one.setting.id,
-        label: one.setting.label,
-        critical:
-          (settings.declared(one.setting.id)?.critical ?? null) !== null,
-        was: fromWords(one.from, garden),
+        id,
+        label,
+        critical,
+        was: fromWords(from, garden),
         becomes: fromWords(becomes, garden),
       },
     ];
   });
 };
 
-const safetyMoved = (was: Safety, becomes: Safety): MovedSetting => ({
-  id: GATE_SAFETY,
-  label: GATE_SAFETY_SETTING.label,
-  critical: GATE_SAFETY_SETTING.critical !== null,
-  was: SAFETY_WORDS[was].toLowerCase(),
-  becomes: SAFETY_WORDS[becomes].toLowerCase(),
-});
+export const safetyMoved = (
+  was: Safety,
+  becomes: Safety,
+): MovedSetting | null =>
+  was === becomes
+    ? null
+    : {
+        id: GATE_SAFETY,
+        label: GATE_SAFETY_SETTING.label,
+        critical: GATE_SAFETY_SETTING.critical !== null,
+        was: SAFETY_WORDS[was].toLowerCase(),
+        becomes: SAFETY_WORDS[becomes].toLowerCase(),
+      };
 
 // Where a command kept in a setting comes from. A value that reads the same as the declared default counts as not chosen.
 export const chosenAt =
@@ -275,7 +281,7 @@ export const choseIn =
 
 export const moveChanges =
   (
-    settings: Pick<Settings, "listed" | "declared">,
+    settings: Pick<Settings, "sources">,
     roster: () => Roster,
     safety: (garden: TendyId) => Safety,
   ) =>
@@ -285,13 +291,10 @@ export const moveChanges =
       return entry === null ? "a garden no longer listed" : gardenCalled(entry);
     };
     const moved = movedSettings(settings, garden, from, to);
-    const [was, becomes] = [safety(from), safety(to)];
-    return was === becomes
+    const changed = safetyMoved(safety(from), safety(to));
+    return changed === null
       ? moved
-      : [
-          safetyMoved(was, becomes),
-          ...moved.filter((one) => one.id !== GATE_SAFETY),
-        ];
+      : [changed, ...moved.filter((one) => one.id !== GATE_SAFETY)];
   };
 
 export const FIRST_RUN = SettingId.spelled("first-run");
@@ -333,6 +336,7 @@ export const AUTOMATIONS_SETTING: SettingDecl = {
   critical: {
     why: "it starts work on a clock and hands pull requests on to be fixed",
     runs: "never",
+    tightens: (value) => value === "off",
   },
 };
 
@@ -394,7 +398,11 @@ export const MODELS_BANNED_SETTING: SettingDecl = {
   default: [],
   control: BANNED_LIST,
   refuses: bannedRefusal,
-  critical: { why: "it decides which models may be used", runs: "never" },
+  critical: {
+    why: "it decides which models may be used",
+    runs: "never",
+    tightens: () => true,
+  },
 };
 
 export const bansIn = (value: Json): readonly ModelBan[] =>
@@ -520,7 +528,8 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
     shownOn: "page",
     job: tendJobId("look"),
     id: SettingId.spelled(OVERLAY_WATCH_SETTING),
-    label: "Home's Tendy watches your screen, unless Tend is hidden",
+    label:
+      "Home's Tendy watches the apps you allowed it, unless Tend is hidden",
     default: false,
     control: { kind: "toggle" },
     refuses: switchRefusal,
@@ -591,9 +600,27 @@ export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
   },
 ];
 
-export const OVERLAY_HERE: readonly SettingId[] = OVERLAY_SETTINGS.map(
-  (setting) => setting.id,
+export const OVERLAY_OUT_OF_CAPTURES = SettingId.spelled(
+  OVERLAY_OUT_OF_CAPTURES_SETTING,
 );
+
+/** Keeps Home's Tendy over other apps, and the bar of a Tendy using the computer, out of captures. Declared only where macOS keeps such a window out of captures. */
+export const OVERLAY_OUT_OF_CAPTURES_DECL: SettingDecl = {
+  shownOn: "page",
+  job: tendJobId("look"),
+  id: OVERLAY_OUT_OF_CAPTURES,
+  label:
+    "Keep Tend over your other apps out of screen recordings and screens you share",
+  default: true,
+  control: { kind: "toggle" },
+  refuses: switchRefusal,
+  critical: null,
+};
+
+export const OVERLAY_HERE: readonly SettingId[] = [
+  ...OVERLAY_SETTINGS.map((setting) => setting.id),
+  OVERLAY_OUT_OF_CAPTURES,
+];
 
 export const CODE_OWN_SETTING: SettingDecl = {
   shownOn: "page",
@@ -605,6 +632,58 @@ export const CODE_OWN_SETTING: SettingDecl = {
   refuses: refusesNothing,
   critical: { why: "it decides what code Tend loads and runs", runs: "later" },
 };
+
+export const REBUILDABLE_FOLDERS = SettingId.spelled("rebuildable.folders");
+
+export const REBUILDABLE_FREE_UNDER = SettingId.spelled(
+  "rebuildable.freeUnder",
+);
+
+export const REBUILDABLE_SETTINGS: readonly SettingDecl[] = [
+  {
+    shownOn: "page",
+    job: tendJobId("gardens"),
+    id: REBUILDABLE_FOLDERS,
+    label:
+      "Folders in this garden's worktrees that build again on their own, which Tend may delete from Tendies at rest when the disk runs low",
+    default: [],
+    control: {
+      kind: "list",
+      titledBy: "folder",
+      shows: [],
+      starts: { folder: "" },
+      fields: [
+        {
+          path: ["folder"],
+          label: "Folder, such as .next or apps/*/.next",
+          control: ONE_LINE,
+          when: null,
+        },
+      ],
+    },
+    refuses: foldersRefusal,
+    critical: {
+      why: "it names folders Tend deletes from Tendies' worktrees",
+      runs: "never",
+      tightens: () => false,
+      widensOnlyHere: true,
+    },
+  },
+  {
+    shownOn: "page",
+    job: tendJobId("gardens"),
+    id: REBUILDABLE_FREE_UNDER,
+    label:
+      "Delete those folders when this computer has fewer free GB than this",
+    default: 0,
+    control: { kind: "count", least: 0, most: 100_000 },
+    refuses: refusesNothing,
+    critical: {
+      why: "it decides when Tend deletes folders from Tendies' worktrees",
+      runs: "never",
+    },
+  },
+];
 
 export const ownFoldersOf = (chosen: Json | null): readonly string[] =>
   typeof chosen === "string" && chosen !== "" ? [chosen] : [];
@@ -934,8 +1013,8 @@ export const rolesStartedOf = (
   };
 };
 
-export const safetyOf = (value: SettingValue | null): Safety =>
-  (value?.chosen ?? value?.default) === "yolo" ? "yolo" : "reviewing";
+export const safetyOf = (taken: Taken | null): Safety =>
+  taken?.value === "yolo" ? "yolo" : "reviewing";
 
 type Reviewer =
   | { readonly kind: "set" }
@@ -946,9 +1025,11 @@ const HOME_UNHEARD =
   "Home cannot be heard from this machine, so what a Tendy started here would run on is not known, and nothing was started.";
 
 export type SafetyReads = {
-  readonly safety: (garden: TendyId) => SettingValue | null;
+  readonly safety: (garden: TendyId) => Taken | null;
   readonly ladders: (garden: TendyId) => From | null;
   readonly served: (garden: TendyId) => boolean;
+  /** Whether a garden no Fallbacks give a reviewer may go without one, or is reviewed all the same. */
+  readonly unreviewed: (garden: TendyId) => boolean;
 };
 
 export type Gating = {
@@ -964,7 +1045,7 @@ export const gatingOf = (reads: SafetyReads): Gating => {
   return {
     safety: (garden) =>
       safetyOf(reads.safety(garden)) === "yolo" ||
-      reviewerFor(garden).kind === "unset"
+      (reviewerFor(garden).kind === "unset" && reads.unreviewed(garden))
         ? "yolo"
         : "reviewing",
     started: (garden) =>
@@ -975,8 +1056,8 @@ export const gatingOf = (reads: SafetyReads): Gating => {
 };
 
 // A linked machine must hear the parent garden's choice before starting work.
-export const automationsOf = (row: ListedSetting | null): Automations =>
-  row !== null && row.from.kind !== "unheard" && row.setting.value === "on"
+export const automationsOf = (taken: Taken | null): Automations =>
+  taken !== null && taken.from.kind !== "unheard" && taken.value === "on"
     ? "on"
     : "off";
 

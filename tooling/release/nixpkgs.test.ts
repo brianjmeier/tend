@@ -216,12 +216,16 @@ describe("submitting a release to nixpkgs", () => {
     expect(patch).not.toContain("maintainer-list.nix");
   });
 
-  test("a patch that no longer applies, or a push the fork refuses, asks GitHub for nothing", async () => {
+  test("a patch that no longer applies asks GitHub for nothing", async () => {
     await upstreamHas(packagedAt("0.0.1"));
     await nixpkgs("prepare");
     await upstreamHas(packagedAt("0.0.2"));
     expect((await nixpkgs("submit")).code).not.toBe(0);
     expect(await asked()).toBe("");
+  });
+
+  test("a push the fork refuses asks GitHub for no pull request", async () => {
+    await upstreamHas(packagedAt("0.0.1"));
     await nixpkgs("prepare");
     await Bun.write(
       `${at}/sam/nixpkgs/hooks/pre-receive`,

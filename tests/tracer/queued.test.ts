@@ -27,6 +27,8 @@ import { CODE, DAEMON_ENV, MAIN, programmed, sender, waiting } from "./daemon";
 
 const BUSY_PI = resolve(import.meta.dir, "busy-pi.ts");
 const COMPACTING = "Wait for the program to finish compacting before steering.";
+const ONE_WAITS =
+  "The person sent you another message. It waits for this turn to end, and the person may still change that.";
 
 type Seen = {
   readonly queued: readonly Answer[];
@@ -101,6 +103,7 @@ const ran = async (): Promise<Seen> => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     })) as Answer;
     const tendy = startedBy(started);
     if (tendy === null)
@@ -169,7 +172,10 @@ const ran = async (): Promise<Seen> => {
         ).rows
           .map((one) => one.row)
           .filter((row) => row.kind !== "turn"),
-      (seen) => seen.some((row) => row.kind === "agent"),
+      (seen) =>
+        seen.some(
+          (row) => row.kind === "agent" && row.words === "heard: steer me in",
+        ),
     );
     return { queued, early, taken, twice, steered, rows };
   } finally {
@@ -209,7 +215,7 @@ describe("two messages queued on a busy program, one taken back and one steered,
     });
   });
 
-  test("the one steered goes into the live run, and the transcript ends with exactly it and the program's answer to it", () => {
+  test("the live run is told of the one still queued, then the one steered goes into it, and the transcript ends with exactly it and the program's answer to it", () => {
     const { steered, rows } = seen!;
     expect(steered.kind).toBe("done");
     expect(rows.filter((row) => row.kind === "person")).toEqual([
@@ -219,7 +225,7 @@ describe("two messages queued on a busy program, one taken back and one steered,
         id: SayId.spelled("say-begin"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -227,8 +233,21 @@ describe("two messages queued on a busy program, one taken back and one steered,
         id: SayId.spelled("say-steer"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
+    ]);
+    expect(
+      rows.flatMap((row) =>
+        row.kind === "mail"
+          ? [[row.from.kind, row.words]]
+          : row.kind === "agent"
+            ? [[row.kind, row.words]]
+            : [],
+      ),
+    ).toEqual([
+      ["tend", ONE_WAITS],
+      ["agent", `heard: ${ONE_WAITS}`],
+      ["agent", "heard: steer me in"],
     ]);
     expect(rows.at(-1)).toEqual({
       kind: "agent",

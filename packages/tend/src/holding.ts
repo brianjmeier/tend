@@ -10,6 +10,7 @@ import {
   type ProgramTools,
   type Skill,
   type TendyId,
+  type TendyReach,
 } from "../../protocol/src/index";
 import { refused } from "./answers";
 import type { Listener } from "./declare";
@@ -48,9 +49,10 @@ export type Held = {
 
 export type Holding = {
   holds(entry: RosterEntry): Held;
-  starting(role: RoleId, under: RosterEntry | null): Held;
+  starting(role: RoleId, reach: TendyReach, under: RosterEntry | null): Held;
   everyRoleReads(call: CallName): boolean;
   calledBy(call: CallName): CalledBy | null;
+  heldWhenLimited(call: CallName): boolean;
 };
 
 export type Code = {
@@ -197,6 +199,26 @@ export const roleHeld = (
     : heldOf(code, worn, carriedBy(code, role, kept));
 };
 
+export const reachesNoTendy = (tool: Tool | null): boolean =>
+  tool !== null && (tool.onlyReads || tool.reachesTendies === false);
+
+export const withinReach = (held: Held, reach: TendyReach): Held =>
+  reach === "all"
+    ? held
+    : { ...held, tools: held.tools.filter((one) => reachesNoTendy(one.tool)) };
+
+export const limitedPressWords = (name: string, tool: string): string =>
+  `${name} drew this press and was started with limited reach, so the press calls only tools that read or that say they reach no other Tendy, and ${tool} is not one`;
+
+export const limitedCallWords = (name: string, call: string): string =>
+  `${name} was started with limited reach, so it holds only tools that read or that say they reach no other Tendy, and ${call} is not one`;
+
+export const limitedReachWords = (name: string, what: string): string =>
+  `${name} was started with limited reach: it neither writes to another Tendy nor starts one, so ${what} did not run`;
+
+export const othersAskWords = (name: string, ask: string): string =>
+  `${ask} is someone else's question: ${name} was started with limited reach, so it can withdraw only a question it asked itself`;
+
 export const heldAway = (code: Toolkits, held: Held): Held => {
   const homes = new Set(
     held.toolkits.filter((id) => {
@@ -322,13 +344,19 @@ export const holding = (
   holds: (entry) => {
     const now = code();
     const held = roleHeld(now, entry.role, carried(entry));
-    return entry.parent === null ? held : heldAway(now, held);
+    return withinReach(
+      entry.parent === null ? held : heldAway(now, held),
+      entry.reach,
+    );
   },
-  starting: (role, under) => {
+  starting: (role, reach, under) => {
     const now = code();
-    return under === null
-      ? roleHeld(now, role)
-      : heldAway(now, roleHeld(now, role, carried({ ...under, role })));
+    return withinReach(
+      under === null
+        ? roleHeld(now, role)
+        : heldAway(now, roleHeld(now, role, carried({ ...under, role }))),
+      reach,
+    );
   },
   everyRoleReads: (call) => {
     const now = code();
@@ -338,6 +366,7 @@ export const holding = (
     );
   },
   calledBy: (call) => toolOfCall(code(), call)?.calledBy ?? null,
+  heldWhenLimited: (call) => reachesNoTendy(toolOfCall(code(), call)),
 });
 
 const ownCallWords = (

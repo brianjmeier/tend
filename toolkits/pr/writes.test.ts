@@ -10,21 +10,25 @@ import { RegionId } from "../../packages/protocol/src/index";
 import type { Garden } from "tend/testing";
 
 import { WRITE_STALL_MS } from "../github/client";
+import type { PrFacts } from "../github/facts";
 import {
   answer,
   detail,
   detailOf,
   drive,
+  handFacts,
   head,
   kindOf,
   older,
   ok,
+  person,
   pull,
   startOf,
   status,
   TEND,
   why,
 } from "../github/fixtures";
+import { FIX_THE_KIND } from "../review/index";
 import pr from "./index";
 import {
   allSent,
@@ -35,6 +39,7 @@ import {
   missingPull,
   ONE,
   planted,
+  plantAccepted,
   REST,
   supervisedBy,
   wordsSafety,
@@ -47,6 +52,8 @@ import {
   REPLIES_WITHIN_MS,
 } from "./writes";
 import { ONLY_THE_OPENING } from "./landing";
+import { answerMarker, owes } from "./owes";
+import { DEFAULT_RULINGS } from "./rulings";
 import { CATCHES, commented } from "../garden/voice";
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
@@ -341,6 +348,13 @@ const sentBodies = (g: Garden): readonly string[] =>
   );
 
 describe("pr.reply", () => {
+  test("its words say a finding is one example of a kind of mistake, in the review toolkit's own sentence", () => {
+    expect([
+      FIX_THE_KIND.startsWith("A finding is one example of a kind of mistake"),
+      pr.tools.reply.says.includes(FIX_THE_KIND),
+    ]).toEqual([true, true]);
+  });
+
   test("a reply reaches a thread outside the latest hundred on the same pull request", async () => {
     const g = planted("t0ken");
     const http = g.world.http;
@@ -448,6 +462,104 @@ describe("pr.reply", () => {
         body: { body: "🌱 Tendy here. Thanks, all." },
       },
     ]);
+  });
+
+  test("a finding with no thread is answered in the conversation, marked as answering it; one not on the pull request, or a thread named as one, is refused alone", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }),
+    );
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          {
+            outcome: "left as it is",
+            finding: "comment:C1",
+            body: "The walkthrough asks for nothing.",
+          },
+          { outcome: "asked", finding: "comment-review:R9", body: "Which?" },
+          { outcome: "asked", finding: "thread:T1", body: "Which?" },
+        ],
+      }),
+    );
+    expect(done.results).toEqual([
+      {
+        to: "comment:C1",
+        ok: true,
+        posted: "https://github.com/o/r/pull/1#c5",
+      },
+      {
+        to: "comment-review:R9",
+        ok: false,
+        why: "o/r#1 has no finding comment-review:R9: pr.owes names its findings; nothing was sent for it",
+      },
+      {
+        to: "thread:T1",
+        ok: false,
+        why: "a finding with no thread is named as pr.owes names it, comment-review:, comment: or approval: and its id, not thread:T1; a thread is answered by thread; nothing was sent for it",
+      },
+    ]);
+    expect(sentBodies(g)).toEqual([
+      `${answerMarker("comment:C1")}\n\n🌱 Tendy: leaving this one as it is. The walkthrough asks for nothing.`,
+    ]);
+  });
+
+  test("a reply to a finding whose words open a fence and never close it still answers it, as its marker comes first", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }),
+    );
+    await asFixer(g, "pr.reply", {
+      ...ONE,
+      replies: [
+        {
+          outcome: "left as it is",
+          finding: "comment:C1",
+          body: "It holds:\n\n```ts\nconst lid = closed();",
+        },
+      ],
+    });
+    const asked = handFacts({
+      author: person(TEND),
+      reviews: [],
+      threads: [],
+      comments: [
+        {
+          id: "C1",
+          by: person("kim"),
+          association: "MEMBER",
+          body: "and the docs?",
+          at: "2026-01-04T09:00:00Z",
+          edited: null,
+        },
+      ],
+    });
+    const answered = {
+      ...asked,
+      comments: [
+        ...asked.comments,
+        {
+          id: "C5",
+          by: person(TEND),
+          association: "MEMBER" as const,
+          body: sentBodies(g)[0]!,
+          at: null,
+          edited: null,
+        },
+      ],
+    };
+    const owed = (facts: PrFacts): readonly string[] => {
+      const found = owes(facts, DEFAULT_RULINGS, [], []);
+      return found.kind === "owed" ? found.debts.map((debt) => debt.id) : [];
+    };
+    expect([owed(asked), owed(answered)]).toEqual([["comment:C1"], []]);
   });
 
   test("a missing pull midway through a batch preserves the posted URL and identifies the unsent rest", async () => {
@@ -835,6 +947,12 @@ describe("pr.dismiss", () => {
     message: "The revised change addresses this review.",
   };
 
+  const withReviewedHead = async () => {
+    const g = planted("t0ken");
+    await plantAccepted(g, request.head, "robin/pr-1");
+    return g;
+  };
+
   const reviewed = (
     state: "CHANGES_REQUESTED" | "DISMISSED",
     extra: Record<string, Json> = {},
@@ -878,7 +996,7 @@ describe("pr.dismiss", () => {
     );
 
   test("a change request the person dismissed through Tend stays answered after restart under the shared login", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, reviewed("CHANGES_REQUESTED"));
     answer(
       g.world.http,
@@ -913,11 +1031,14 @@ describe("pr.dismiss", () => {
   };
 
   test("a trusted confirmation on Home answers the same review on a linked devbox, even after a restart", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const far = linkedFixer(g);
     const gates = async () => {
       answer(g.world.http, reviewed("DISMISSED"));
-      return doneOf(await call(far, "pr.gates", ONE)).lands;
+      const report = doneOf(await call(far, "pr.gates", ONE));
+      return (report.gates as { gate: string; passes: boolean }[]).find(
+        (one) => one.gate === "changesAnswered",
+      )?.passes;
     };
     expect(await gates()).toBe(false);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -934,7 +1055,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a linked garden trusts a real direct dismissal, never the Fixer's own request", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const far = linkedFixer(g);
     if (far.caller.who.kind !== "tendy") throw new Error("missing Fixer");
     const person = g.press(far.caller.who.tendy);
@@ -963,7 +1084,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a linked machine that never answers holds up no read of a dismissed review: pr.view, pr.gates and pr.owes answer well inside the tool's deadline, and the gate names the machine that was not read", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     g.link("devbox", { kind: "hangs" });
     const reads: readonly (readonly [string, Json])[] = [
@@ -1002,7 +1123,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a reply or a resolved thread asks no linked machine about a dismissed review, so one that never answers holds up neither", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     g.link("devbox", { kind: "hangs" });
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1040,7 +1161,7 @@ describe("pr.dismiss", () => {
   });
 
   test("an offline peer cannot veto a third party or turn an automated dismissal into a human decision", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     g.link("sleeping", { kind: "silent", reach: { kind: "trying" } });
     const lands = async (message: string) => {
       answer(
@@ -1065,7 +1186,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a dismissal already made in GitHub under the shared login needs one real confirmation, never another GitHub write", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     g.choose("repository", "git@github.com:o/r.git");
     expect((await heldGates(g)).lands).toBe(false);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1100,7 +1221,7 @@ describe("pr.dismiss", () => {
   });
 
   test("the assigned Fixer can ask for a dismissal, but only the person's answer sends it", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
     answer(g.world.http, reviewed("CHANGES_REQUESTED"));
@@ -1126,7 +1247,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a confirmation clears exactly one objection, never a new review, a different PR or a failing check", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const choice = { ...ONE, head: request.head, review: request.review };
     const person = g.press(g.home);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1181,7 +1302,7 @@ describe("pr.dismiss", () => {
 
   test("a declined or outdated request to dismiss cannot authorize a shared-login dismissal", async () => {
     for (const stale of [false, true]) {
-      const g = planted("t0ken");
+      const g = await withReviewedHead();
       const fixer = g.wear("fixer");
       await call(fixer, "pr.take", ONE);
       answer(g.world.http, reviewed("CHANGES_REQUESTED"));
@@ -1208,7 +1329,7 @@ describe("pr.dismiss", () => {
       }),
       status(403, [], "{}"),
     ]) {
-      const g = planted("t0ken");
+      const g = await withReviewedHead();
       answer(g.world.http, reviewed("CHANGES_REQUESTED"));
       answer(g.world.http, reply);
       expect((await call(g.press(g.home), "pr.dismiss", request)).kind).toBe(
@@ -1218,8 +1339,8 @@ describe("pr.dismiss", () => {
     }
   });
 
-  test("a person can dismiss on the PR card and then the tender can merge on that same commit", async () => {
-    const g = planted("t0ken");
+  test("a person can dismiss on the PR card and then merge on that same commit", async () => {
+    const g = await withReviewedHead();
     g.choose("repository", "git@github.com:o/r.git");
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
@@ -1256,12 +1377,10 @@ describe("pr.dismiss", () => {
     );
     expect(
       (
-        await call(fixer, "pr.merge", {
+        await call(g.press(g.home), "pr.merge", {
           ...ONE,
           head: request.head,
           how: "squash",
-          adr: false,
-          expectedTender: null,
         })
       ).kind,
     ).toBe("done");
@@ -1269,7 +1388,7 @@ describe("pr.dismiss", () => {
   });
 
   test("the person may confirm an existing dismissal when asked by its Fixer, with no new GitHub post", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1284,7 +1403,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a button the Tendy drew and an approval claim in the reason grant no authority", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const drawer = g.wear("fixer");
     await call(drawer, "pr.take", ONE);
     const press = {
@@ -1319,7 +1438,7 @@ describe("pr.dismiss", () => {
   });
 
   test("confirming one of two dismissed reviews does not clear the other, even on a green PR", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const person = g.press(g.home);
     const showBoth = () =>
       answer(
@@ -1365,7 +1484,7 @@ describe("pr.dismiss", () => {
     expect(writesSent(g)).toHaveLength(0);
   });
   test("only the person's own press dismisses a review: a Tendy is refused, its tender too, and GitHub is not called", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const holder = g.wear("fixer");
     const other = g.wear("fixer");
     const input = {
@@ -1391,7 +1510,7 @@ describe("pr.dismiss", () => {
   });
 
   test("when GitHub shows another head than the one named, nothing is dismissed", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 2));
     const answered = await call(g.press(g.home), "pr.dismiss", {
       ...ONE,
@@ -1407,7 +1526,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a dismissal message that opens as Tendy already is sent with one opening (AFTER-220 review)", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     answer(
       g.world.http,
@@ -1436,7 +1555,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a dismissal message that is only Tendy's opening is refused like an empty one and sends nothing (AFTER-220 delta read)", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const answered = await call(g.press(g.home), "pr.dismiss", {
       ...ONE,
       head: head(1, 1),
@@ -1451,7 +1570,7 @@ describe("pr.dismiss", () => {
   });
 
   test("the person's own press dismisses the pull request's own approval with its message", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     answer(
       g.world.http,
@@ -1484,7 +1603,7 @@ describe("pr.dismiss", () => {
   });
 
   test("when GitHub answers no, the refusal is denied in GitHub's words; a lost answer says the dismissal may have landed", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     answer(
       g.world.http,
@@ -1523,7 +1642,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a review that is not the pull request's own is refused and nothing is sent (report 43)", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     const answered = await call(g.press(g.home), "pr.dismiss", {
       ...ONE,
@@ -1539,7 +1658,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a commented review is refused: GitHub dismisses only an approval or a change request", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(
       g.world.http,
       detailOf(
@@ -1748,7 +1867,7 @@ describe("pr.requestReview", () => {
       pr.tools as { readonly requestReview: { readonly says: string } }
     ).requestReview.says;
     expect(says).toBe(
-      "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked. A review asked for holds no merge: when the pull request must wait for it, say so with pr.waitFor.",
+      "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked. Where people are asked after the review bot, a request may be held: the answer says what it waits for, and Tend sends it by itself. A review asked for holds no merge: when the pull request must wait for it, say so with pr.waitFor.",
     );
   });
 
@@ -1909,6 +2028,44 @@ const ghRan = (g: Garden) =>
 
 const stdinOf = (g: Garden) => new TextDecoder().decode(ghRan(g)[0]!.stdin);
 
+const DEMO_ID = "3f2b7c1e-8a4d-4e6f-9b0a-1c2d3e4f5a6b";
+const SHOT_ID = "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d";
+const BEFORE_ID = "c0ffee00-1111-4222-8333-444455556666";
+
+const uploaded = (id: string) =>
+  `https://github.com/user-attachments/assets/${id}`;
+
+const signed = (id: string, extension: string) =>
+  `https://private-user-images.githubusercontent.com/1000/2000-${id}.${extension}?jwt=made.up.token`;
+
+const player = (name: string, id: string) =>
+  [
+    '<details open="" class="details-reset border rounded-2">',
+    '  <summary class="tmp-px-3 py-2">',
+    '    <svg aria-hidden="true" height="16" viewBox="0 0 16 16" width="16" class="octicon octicon-device-camera-video"><path d="M0 0"></path>',
+    "</svg>",
+    `    <span class="m-1">${name}</span>`,
+    '    <span class="dropdown-caret"></span>',
+    "  </summary>",
+    "",
+    `  <video src="${signed(id, "mp4")}" data-canonical-src="${signed(id, "mp4")}" controls="controls" muted="muted" class="d-block rounded-bottom-2 border-top width-fit" style="max-height:640px; min-height: 200px">`,
+    "",
+    "  </video>",
+    "</details>",
+  ].join("\n");
+
+const linked = (id: string) =>
+  `<a href="${uploaded(id)}" rel="nofollow">${uploaded(id)}</a>`;
+
+const image = (alt: string, id: string) =>
+  `<a target="_blank" rel="noopener noreferrer" href="${signed(id, "png")}"><img src="${signed(id, "png")}" alt="${alt}" style="max-width: 100%;"></a>`;
+
+const rendered = (body: string, bodyHTML: string) =>
+  graphqlOk({
+    rateLimit: { cost: 1, remaining: 3998, resetAt: "2026-01-05T10:00:00Z" },
+    repository: { pullRequest: { body, bodyHTML } },
+  });
+
 describe("pr.attach", () => {
   test("attach with no body adds a demo mp4 to the end of the description through gh pr edit --attach, with no alt text on the video, and sends nothing else", async () => {
     const g = planted("t0ken");
@@ -1942,7 +2099,11 @@ describe("pr.attach", () => {
       files: ["videos/demo.mp4"],
       to: "body",
       url: PR_URL,
+      videos: [{ file: "videos/demo.mp4", shows: "not known" }],
     });
+    expect(done.how).toContain(
+      "Whether videos/demo.mp4 plays is not known, as the description could not be read back",
+    );
     expect(writesSent(g)).toEqual([]);
     expect(
       g.world.processes.ran().filter((cmd) => cmd.program !== "gh"),
@@ -1980,6 +2141,171 @@ describe("pr.attach", () => {
       body,
       PR_URL,
     ]);
+  });
+
+  test("attach reads the description back and says a video that GitHub shows as a player plays", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4"]);
+    answer(
+      g.world.http,
+      rendered(
+        `## Demo\n\n${uploaded(DEMO_ID)}\n\nThe kettle sings when it boils.`,
+        `<h2 dir="auto">Demo</h2>\n${player("demo.mp4", DEMO_ID)}\n<p dir="auto">The kettle sings when it boils.</p>`,
+      ),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["videos/demo.mp4"],
+        to: {
+          kind: "replace",
+          body: "## Demo\n\n![](videos/demo.mp4)\n\nThe kettle sings when it boils.",
+        },
+        caption: null,
+      }),
+    );
+    expect([done.videos, done.how]).toEqual([
+      [{ file: "videos/demo.mp4", shows: "player" }],
+      "Wrote o/r#1's description with videos/demo.mp4 attached inline. videos/demo.mp4 plays in place.",
+    ]);
+  });
+
+  test("attach says which video GitHub shows as a plain link, and why, and leaves the description as written", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["shots/after.png", "videos/demo.mp4"]);
+    answer(
+      g.world.http,
+      rendered(
+        `![after.png](${uploaded(SHOT_ID)}) Watch it: ${uploaded(DEMO_ID)}`,
+        `<p dir="auto">${image("after.png", SHOT_ID)} Watch it: ${linked(DEMO_ID)}</p>`,
+      ),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["shots/after.png", "videos/demo.mp4"],
+        to: { kind: "append" },
+        caption: null,
+      }),
+    );
+    expect(done.videos).toEqual([{ file: "videos/demo.mp4", shows: "link" }]);
+    expect(done.how).toContain(
+      "videos/demo.mp4 shows as a plain link, not a player",
+    );
+    expect(done.how).toContain("other text on its line or paragraph");
+    expect(ghRan(g)).toHaveLength(1);
+    expect(writesSent(g)).toEqual([]);
+  });
+
+  test("attach says a video is not rendered yet when the description read back does not show the upload", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4"]);
+    answer(
+      g.world.http,
+      rendered(
+        `Before the upload.\n\n${uploaded(DEMO_ID)}`,
+        '<p dir="auto">Before the upload.</p>',
+      ),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["videos/demo.mp4"],
+        to: { kind: "append" },
+        caption: null,
+      }),
+    );
+    expect(done.videos).toEqual([
+      { file: "videos/demo.mp4", shows: "not rendered yet" },
+    ]);
+  });
+
+  test("attach names each of two videos by the file GitHub's player shows, whatever their order", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, [
+      "videos/before.mp4",
+      "videos/after.mp4",
+    ]);
+    answer(
+      g.world.http,
+      rendered(
+        `The kettle.\n\n${uploaded(DEMO_ID)}\n\nThen: ${uploaded(BEFORE_ID)}`,
+        `<p dir="auto">The kettle.</p>\n${player("after.mp4", DEMO_ID)}\n<p dir="auto">Then: ${linked(BEFORE_ID)}</p>`,
+      ),
+    );
+    const done = doneOf(
+      await call(fixer, "pr.attach", {
+        ...ONE,
+        files: ["videos/before.mp4", "videos/after.mp4"],
+        to: { kind: "append" },
+        caption: null,
+      }),
+    );
+    expect(done.videos).toEqual([
+      { file: "videos/before.mp4", shows: "link" },
+      { file: "videos/after.mp4", shows: "player" },
+    ]);
+  });
+
+  test("attach leaves a video reference in a code block, table cell, list item or quote where it is", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4"]);
+    const kept = [
+      "Steps:",
+      "",
+      "- open it ![](videos/demo.mp4) here",
+      "  ![](videos/demo.mp4) and then",
+      "![](videos/demo.mp4) carried on lazily",
+      "",
+      "| Before | After |",
+      "| --- | --- |",
+      "| ![](videos/demo.mp4) | kettle |",
+      "",
+      "```md",
+      "Watch it: ![](videos/demo.mp4) inline",
+      "```",
+      "",
+      "> quoted ![](videos/demo.mp4) here",
+      "",
+      "    ![](videos/demo.mp4) indented",
+      "",
+      "Use `![](videos/demo.mp4)` to embed it.",
+    ].join("\n");
+    await call(fixer, "pr.attach", {
+      ...ONE,
+      files: ["videos/demo.mp4"],
+      to: {
+        kind: "replace",
+        body: `${kept}\n\nPlain: ![](videos/demo.mp4) done.`,
+      },
+      caption: null,
+    });
+    expect(stdinOf(g)).toBe(
+      `${kept}\n\nPlain:\n\n![](videos/demo.mp4)\n\ndone.`,
+    );
+  });
+
+  test("attach puts a video's reference alone on its own paragraph, so GitHub plays it", async () => {
+    const g = planted("t0ken");
+    g.world.processes.script("gh", answers(PR_URL));
+    const fixer = await inCheckout(g, ["videos/demo.mp4", "shots/after.png"]);
+    await call(fixer, "pr.attach", {
+      ...ONE,
+      files: ["videos/demo.mp4", "shots/after.png"],
+      to: {
+        kind: "replace",
+        body: "## Demo\nWatch it: ![](./videos/demo.mp4) then the fix.\n![](shots/after.png) after.",
+      },
+      caption: null,
+    });
+    expect(stdinOf(g)).toBe(
+      "## Demo\nWatch it:\n\n![](./videos/demo.mp4)\n\nthen the fix.\n![](shots/after.png) after.",
+    );
   });
 
   test("attach to a comment posts the body as Tendy through gh pr comment --attach, every file attached and no alt text across several", async () => {

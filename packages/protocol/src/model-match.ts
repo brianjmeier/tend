@@ -54,8 +54,8 @@ const familyOf = (canonical: string): FamilyAlias | null => {
   return null;
 };
 
-const escapeRegex = (value: string): string =>
-  value.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRegex = (value: string): string =>
+  value.replace(/[*.+?^${}()|[\]\\]/g, "\\$&");
 
 const wildcardMatch = (pattern: string, candidate: string): boolean => {
   const regex = new RegExp(

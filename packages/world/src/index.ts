@@ -393,8 +393,17 @@ export type Copied =
 
 export type Placed = { readonly kind: "placed" } | { readonly kind: "taken" };
 
+export type RegularRead =
+  | { readonly kind: "read"; readonly bytes: Uint8Array }
+  | { readonly kind: "missing" }
+  | { readonly kind: "link" }
+  | { readonly kind: "special" }
+  | { readonly kind: "named twice" }
+  | { readonly kind: "over"; readonly size: number };
+
 export type Files = {
   read(path: string): Promise<Uint8Array>;
+  readRegular(path: string, most: number): Promise<RegularRead>;
   readRange(path: string, offset: number, length: number): Promise<Uint8Array>;
   copyPrivate(from: string, to: string, most: number): Promise<Copied>;
   placeNew(from: string, to: string): Promise<Placed>;
@@ -441,8 +450,22 @@ export type HttpAnswer =
   | { readonly kind: "unreachable"; readonly why: string }
   | { readonly kind: "broken"; readonly why: string };
 
+export type HttpStreamed =
+  | {
+      readonly kind: "response";
+      readonly status: number;
+      readonly headers: readonly (readonly [string, string])[];
+      readonly body: ReadableStream<Uint8Array<ArrayBuffer>>;
+    }
+  | { readonly kind: "unreachable"; readonly why: string }
+  | { readonly kind: "broken"; readonly why: string };
+
 export type Http = {
   send(request: HttpRequest, signal: AbortSignal | null): Promise<HttpAnswer>;
+  stream(
+    request: HttpRequest,
+    signal: AbortSignal | null,
+  ): Promise<HttpStreamed>;
 };
 
 export type Arrived = {
@@ -661,7 +684,7 @@ export const FROM_UNKNOWN: BuiltFrom = { kind: "unknown" };
 
 export type Push = {
   readonly to: RefName;
-  readonly lease: CommitId | null;
+  readonly lease: CommitId | "absent" | null;
 };
 
 export type ReadingFrom =

@@ -83,3 +83,18 @@ test("a coarse pointer is off until a test turns it on, whatever the screen's wi
 test("a waitFor's deadline guards against a hang rather than timing the work, so a loaded machine does not fail a test that would pass", () => {
   expect(getConfig().asyncUtilTimeout).toBe(WAIT_FOR_DEADLINE_MS);
 });
+
+test("a page's observer still hears a change after a garbage collection", async () => {
+  const words = document.createElement("p");
+  const heard: (string | null)[] = [];
+  const watching = new MutationObserver(
+    () => void heard.push(words.textContent),
+  );
+  watching.observe(words, { childList: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  Bun.gc(true);
+  words.textContent = "It came.";
+  await Promise.resolve();
+  watching.disconnect();
+  expect(heard).toEqual(["It came."]);
+});

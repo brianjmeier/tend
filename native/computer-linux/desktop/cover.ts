@@ -1,4 +1,4 @@
-import { shell } from "./tend";
+import { switchesTo, shell } from "./tend";
 
 /** An app nobody allowed that lies over others, on every kind of desktop there is under one window manager. */
 
@@ -82,18 +82,31 @@ const flood = (isComposed: boolean, how: readonly string[]) => {
 };
 
 export type Cover = ReturnType<typeof flood>;
+/** What a look says at its top when it has no picture, since there is nothing of the window to take one of. */
+export const NOTHING_SEEN = /Nothing of this window is on the screen/;
+/** The place that covers a window wholly, with its title. */
+export const whole = ([x, y, w, h]: Frame): Frame => [
+  x - 10,
+  y - 40,
+  w + 20,
+  h + 60,
+];
 /** Where it lies when it covers nothing that matters. */
 export const ASIDE: Frame = [0, 0, 10, 10];
 /** Does something with that app there, without a compositor and with one, as far as this window manager knows both. */
 export const onEachDesktop = async (
-  does: (how: string, cover: Cover) => Promise<void>,
+  does: (how: string, cover: Cover, isComposed: boolean) => Promise<void>,
 ): Promise<void> => {
   const name = await manager();
   for (const [isComposed, change] of composed(name)) {
     await change();
     await Bun.sleep(1500);
     const cover = flood(isComposed, name === "i3" ? ["alone"] : []);
-    await does(`with${isComposed ? "" : "out"} a compositor`, cover);
+    await does(
+      `with${isComposed ? "" : "out"} a compositor`,
+      cover,
+      isComposed,
+    );
     await cover.goes();
   }
   await shell("pkill", "-x", "picom");
@@ -112,7 +125,7 @@ export const waysAway = async (window: number): Promise<readonly Away[]> => {
   const told = (...names: readonly string[]) =>
     shell("xprop", "-id", id, ...names);
   const back = async (): Promise<void> => {
-    await shell("wmctrl", "-i", "-a", id);
+    await switchesTo(id);
     await shell("xdotool", "windowactivate", id);
     await Bun.sleep(700);
   };

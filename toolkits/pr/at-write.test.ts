@@ -7,6 +7,7 @@ import {
   answer,
   bot,
   detailOf,
+  draftsOf,
   handFacts,
   head,
   HEAD,
@@ -15,15 +16,26 @@ import {
   person,
   pull,
   reviewed,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
   type Pull,
 } from "../github/fixtures";
-import { allSent, doneOf, graphqlOk, ONE } from "./fixtures";
+import {
+  allSent,
+  doneOf,
+  graphqlOk,
+  keeping as plantable,
+  lostAnswer,
+  planted,
+  ONE,
+  plantAccepted,
+  waits,
+} from "./fixtures";
 import pr from "./index";
 import { outvotedChangeRequests } from "./outvoted";
+import { keyOf } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
 
 const GRAPHQL = "https://api.github.com/graphql";
@@ -150,6 +162,7 @@ const gatedTool = (
       await gate.resume.promise;
     };
     const http: typeof tend.world.http = {
+      ...tend.world.http,
       send: async (request, signal) => {
         const hit = when(request.url, bodyOf(request.body));
         if (hit && pause === "beforeSending") await held();
@@ -161,8 +174,8 @@ const gatedTool = (
     return tool.call({ ...tend, world: { ...tend.world, http } }, input);
   };
   return {
-    ...pr,
-    tools: { ...pr.tools, [name]: { ...tool, call } },
+    ...plantable,
+    tools: { ...plantable.tools, [name]: { ...tool, call } },
   } as typeof pr;
 };
 
@@ -179,7 +192,7 @@ const reached = async (
 };
 
 describe("the hold keeper's writes are judged again at the write", () => {
-  test("the person's Auto merge off committed while the keep reads GitHub is not undone by the keep", async () => {
+  test("the person takes over with Auto merge off while the keep reads GitHub: neither ready nor auto-merge goes out", async () => {
     const gate = newGate();
     const g = garden({
       toolkits: [
@@ -188,12 +201,13 @@ describe("the hold keeper's writes are judged again at the write", () => {
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment"]);
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     const keeping = fixer.call("pr.keepBlocks", {
@@ -204,28 +218,25 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g, DRAFT);
     expect(
       doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false });
+    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 2);
     gate.resume.resolve();
     await keeping;
-    expect(
-      did(g)
-        .slice(4)
-        .filter((one) => one !== "comment"),
-    ).toEqual(["ready"]);
+    expect(writes(g).slice(2)).toEqual([]);
   });
 
   test("a pull request on a merge train that waits for the person does not get auto-merge back from a Tendy's keep", async () => {
-    const g = garden({ toolkits: [github, pr], roles: [role("fixer")] });
-    signedIn(g.world.processes, "t0ken");
+    const g = garden({ toolkits: [github, plantable], roles: [role("fixer")] });
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     doneOf(await fixer.call("pr.take", ONE));
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT);
     doneOf(await fixer.call("pr.trainAdd", ONE));
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
@@ -248,13 +259,14 @@ describe("the hold keeper's writes are judged again at the write", () => {
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     doneOf(await fixer.call("pr.take", ONE));
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     const keeping = fixer.call("pr.keepBlocks", {
       ...ONE,
@@ -289,12 +301,13 @@ describe("the hold keeper's writes are judged again at the write", () => {
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     const keeping = fixer.call("pr.keepBlocks", {
@@ -305,7 +318,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
     shows(g);
     mutates(g, 1);
     comments(g, 2);
-    await g.press(g.home).call("pr.block", { ...ONE, by: "person: legal" });
+    await waits(g.press(g.home), { ...ONE, on: "approvals: 9" });
     comments(g, 2);
     mutates(g, 2);
     shows(g, DRAFT);
@@ -340,7 +353,6 @@ test("a bot under Tend's own login, named as the review bot, grants no outvote",
 const ADR: Pull = {
   labels: { pageInfo: { hasNextPage: false }, nodes: [{ name: "adr" }] },
 };
-const LINK = "https://github.com/o/r/pull/1#issuecomment-9";
 const writes = (g: Garden): readonly string[] =>
   did(g).filter((one) => one !== "comment");
 const firstGraphql = (): ((url: string) => boolean) => {
@@ -350,7 +362,7 @@ const firstGraphql = (): ((url: string) => boolean) => {
 
 describe("the keeper plans each write again from the rules and the record at the write", () => {
   for (const relabel of [false, true]) {
-    test(`the ADR label ruling turned on during the keep's read stops its auto-merge on (${relabel ? "race" : "control"})`, async () => {
+    test(`the ADR label ruling turned on during the keep's read stops both ready and auto-merge (${relabel ? "race" : "control"})`, async () => {
       const gate = newGate();
       const g = garden({
         toolkits: [
@@ -359,13 +371,14 @@ describe("the keeper plans each write again from the rules and the record at the
         ],
         roles: [role("fixer")],
       });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       g.choose("pr.adrLabel", "decision");
       const fixer = g.wear("fixer");
       shows(g, ADR, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
       mutates(g, 2);
@@ -379,55 +392,46 @@ describe("the keeper plans each write again from the rules and the record at the
       gate.resume.resolve();
       await keeping;
       expect(writes(g).slice(2)).toEqual(
-        relabel ? ["ready"] : ["ready", "autoMergeOn"],
+        relabel ? [] : ["ready", "autoMergeOn"],
       );
     });
   }
 
-  for (const order of ["proof first", "proof during the read"] as const) {
-    test(`a proof that ends the hold stops the keep's auto-merge off (${order})`, async () => {
-      const gate = newGate();
-      const g = garden({
-        toolkits: [
-          github,
-          gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
-        ],
-        roles: [role("fixer")],
-      });
-      signedIn(g.world.processes, "t0ken");
-      const fixer = g.wear("fixer");
-      const person = g.press(g.home);
-      const proves = async (): Promise<void> => {
-        shows(g, DRAFT, AUTO);
-        shows(g, DRAFT, AUTO);
-        comments(g, 2);
-        doneOf(
-          await person.call("pr.proved", {
-            ...ONE,
-            block: "preview",
-            link: LINK,
-          }),
-        );
-      };
-      shows(g, DRAFT);
-      comments(g, 2);
-      doneOf(await person.call("pr.block", { ...ONE, by: "preview" }));
-      expect(writes(g)).toEqual([]);
-      if (order === "proof first") await proves();
+  test("lifting the hold during the keep's read stops its auto-merge off", async () => {
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool("keepBlocks", gate, firstGraphql(), "afterAnswer"),
+      ],
+      roles: [role("fixer")],
+    });
+    onGitHub(g.world, "t0ken");
+    const fixer = g.wear("fixer");
+    const person = g.press(g.home);
+    const lifts = async (): Promise<void> => {
+      shows(g, DRAFT, AUTO);
       shows(g, DRAFT, AUTO);
       comments(g, 2);
-      const keeping = fixer.call("pr.keepBlocks", {
-        ...ONE,
-        from: { kind: "github" },
-      });
-      await reached(gate, keeping);
-      if (order === "proof during the read") await proves();
-      mutates(g, 1);
-      gate.resume.resolve();
-      await keeping;
-      expect(writes(g)).toEqual([]);
+      doneOf(await person.call("pr.unblock", { ...ONE, by: "approvals: 9" }));
+    };
+    shows(g, DRAFT);
+    comments(g, 2);
+    doneOf(await waits(person, { ...ONE, on: "approvals: 9" }));
+    expect(writes(g)).toEqual([]);
+    shows(g, DRAFT, AUTO);
+    comments(g, 2);
+    const keeping = fixer.call("pr.keepBlocks", {
+      ...ONE,
+      from: { kind: "github" },
     });
-  }
+    await reached(gate, keeping);
+    await lifts();
+    mutates(g, 1);
+    gate.resume.resolve();
+    await keeping;
+    expect(writes(g)).toEqual([]);
+  });
 
   for (const at of ["ready", "autoMergeOn"] as const) {
     test(`the person's Auto merge off while the keep's ${at} is about to leave: auto-merge ends off`, async () => {
@@ -448,12 +452,13 @@ describe("the keeper plans each write again from the rules and the record at the
         ],
         roles: [role("fixer")],
       });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       const fixer = g.wear("fixer");
       shows(g, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
       if (at === "autoMergeOn") mutates(g, 1);
@@ -472,7 +477,7 @@ describe("the keeper plans each write again from the rules and the record at the
         doneOf(
           await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }),
         ),
-      ).toEqual({ autoMerge: false, sent: false });
+      ).toEqual({ autoMerge: false, sent: false, dequeued: false });
       mutates(g, 2);
       shows(g, approvedAt(head(1, 1), "ana", "kim"));
       gate.resume.resolve();
@@ -499,13 +504,14 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
         toolkits: [github, gatedTool("keepBlocks", gate, nthEnable(2), pause)],
         roles: [role("fixer")],
       });
-      signedIn(g.world.processes, "t0ken");
+      onGitHub(g.world, "t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       const fixer = g.wear("fixer");
       const person = g.press(g.home);
       shows(g, AUTO);
       mutates(g, 2);
       comments(g, 2);
-      await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+      await waits(fixer, { ...ONE, on: "approvals: 2" });
       expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
       shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
       mutates(g, 1);
@@ -559,14 +565,15 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     const person = g.press(g.home);
     const free = approvedAt(head(1, 1), "ana", "kim");
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     expect(writes(g)).toEqual(["autoMergeOff", "draft"]);
     shows(g, DRAFT, free);
     mutates(g, 1);
@@ -577,17 +584,17 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     });
     await reached(gate, keeping);
     shows(g, free);
-    Array.from({ length: 5 }).forEach(() => shows(g, AUTO, free));
+    Array.from({ length: 4 }).forEach(() => shows(g, AUTO, free));
     comments(g, 8);
-    expect(
-      (await person.call("pr.block", { ...ONE, by: "person: legal" })).kind,
-    ).toBe("done");
+    expect((await waits(person, { ...ONE, on: "approvals: 9" })).kind).toBe(
+      "done",
+    );
     gate.resume.resolve();
     await keeping;
     Array.from({ length: 6 }).forEach(() => shows(g, DRAFT, free));
     comments(g, 4);
     expect(
-      (await person.call("pr.unblock", { ...ONE, by: "person: legal" })).kind,
+      (await person.call("pr.unblock", { ...ONE, by: "approvals: 9" })).kind,
     ).toBe("done");
     expect(writes(g)).toEqual([
       "autoMergeOff",
@@ -610,12 +617,13 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       ],
       roles: [role("fixer")],
     });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    await fixer.call("pr.block", { ...ONE, by: "approvals: 2" });
+    await waits(fixer, { ...ONE, on: "approvals: 2" });
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     comments(g, 2);
@@ -627,7 +635,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     shows(g, approvedAt(head(1, 1), "ana", "kim"));
     expect(
       doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false })),
-    ).toEqual({ autoMerge: false, sent: false });
+    ).toEqual({ autoMerge: false, sent: false, dequeued: false });
     mutates(g, 1);
     answer(g.world.http, status(502, [], ""));
     shows(g, AUTO, approvedAt(head(1, 1), "ana", "kim"));
@@ -639,5 +647,255 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
         : kept.kind,
     ).not.toBe("settled");
     expect(JSON.stringify(kept)).toContain("turn it off again");
+  });
+});
+
+describe("the person's press takes over before GitHub answers", () => {
+  const refusal = ok({
+    errors: [{ type: "UNPROCESSABLE", message: "not now" }],
+  });
+  const queued = {
+    isMergeQueueEnabled: true,
+    mergeQueueEntry: { position: 1 },
+  };
+  const merge = { ...ONE, head: head(1, 1) };
+  const manual = async (g: Garden) => {
+    shows(g);
+    return doneOf(await g.wear("fixer").call("pr.gates", ONE)).manual;
+  };
+
+  test.each([
+    ["ready", DRAFT, ONE],
+    ["draft", {}, ONE],
+    ["draft", queued, ONE],
+    ["autoMerge", {}, { ...ONE, on: true }],
+    ["autoMerge", AUTO, { ...ONE, on: false }],
+    ["autoMerge", queued, { ...ONE, on: false }],
+    ["merge", { isMergeQueueEnabled: true }, { ...merge, how: "queue" }],
+    ["merge", {}, { ...merge, how: "squash" }],
+  ] as const)(
+    "%s on %s stays manual across a lost answer and restart",
+    async (tool, facts, input) => {
+      const g = planted("t0ken");
+      await plantAccepted(g, merge.head, "robin/pr-1");
+      expect(await manual(g)).toBe(false);
+      shows(g, facts);
+      if ("how" in input && input.how === "squash")
+        g.world.http.respond("PUT", MERGE, lostAnswer);
+      else answer(g.world.http, lostAnswer);
+      const pressed = await g.press(g.home).call(`pr.${tool}`, input);
+      expect(pressed.kind === "refused" && pressed.refusal.why).toContain(
+        "may have landed",
+      );
+      g.restart();
+      expect(await manual(g)).toBe(true);
+      shows(g);
+      doneOf(await g.press(g.home).call("pr.handBack", ONE));
+      expect(await manual(g)).toBe(false);
+    },
+  );
+
+  test("a successful dequeue keeps control even if GitHub refuses Draft", async () => {
+    const g = planted("t0ken");
+    await plantAccepted(g, merge.head, "robin/pr-1");
+    shows(g, queued);
+    mutates(g, 1);
+    answer(g.world.http, refusal);
+    expect((await g.press(g.home).call("pr.draft", ONE)).kind).toBe("refused");
+    expect(await manual(g)).toBe(true);
+  });
+
+  for (const later of [
+    "handBack",
+    "autoMerge",
+    "second refusal",
+    "nothing",
+  ] as const) {
+    test(`a late refusal releases only its own Ready press (followed by ${later})`, async () => {
+      const gate = newGate();
+      const g = garden({
+        toolkits: [
+          github,
+          gatedTool(
+            "ready",
+            gate,
+            (_, body) => body.includes("markPullRequestReadyForReview"),
+            "afterAnswer",
+          ),
+        ],
+        roles: [role("fixer")],
+      });
+      onGitHub(g.world, "t0ken");
+      await plantAccepted(g, merge.head, "robin/pr-1");
+      const hand = g.press(g.home);
+      if (later === "handBack") {
+        shows(g);
+        doneOf(await hand.call("pr.autoMerge", { ...ONE, on: false }));
+      }
+      shows(g, DRAFT);
+      answer(g.world.http, refusal);
+      const press = hand.call("pr.ready", ONE);
+      await reached(gate, press);
+      const during = await manual(g);
+      if (later === "handBack") {
+        shows(g);
+        doneOf(await hand.call("pr.handBack", ONE));
+      } else if (later === "second refusal") {
+        shows(g);
+        answer(g.world.http, refusal);
+        expect(
+          (await hand.call("pr.autoMerge", { ...ONE, on: true })).kind,
+        ).toBe("refused");
+        expect(await manual(g)).toBe(true);
+      } else if (later === "autoMerge") {
+        shows(g);
+        mutates(g, 1);
+        doneOf(await hand.call("pr.autoMerge", { ...ONE, on: true }));
+      }
+      gate.resume.resolve();
+      expect((await press).kind).toBe("refused");
+      expect(during).toBe(true);
+      expect(await manual(g)).toBe(later === "autoMerge");
+    });
+  }
+});
+
+describe("draft attribution at dispatch", () => {
+  const converted = { ...DRAFT, drafts: draftsOf(["ConvertToDraft"]) };
+  const readyAgain = { drafts: draftsOf(["ConvertToDraft", "ReadyForReview"]) };
+  const gates = async (g: Garden, facts: Pull = converted) => {
+    shows(g, facts);
+    return doneOf(await g.press(g.home).call("pr.gates", ONE));
+  };
+  const drafting = async (
+    tool: "keepBlocks" | "draft",
+    result: "sent" | "lost" | "refused",
+  ) => {
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool(
+          tool,
+          gate,
+          (_, body) => body.includes("convertPullRequestToDraft"),
+          "afterAnswer",
+        ),
+      ],
+      roles: [role("fixer")],
+    });
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    g.choose("pr.nothingWithoutYou", "always");
+    const fixer = g.wear("fixer");
+    if (result === "refused") {
+      shows(g, converted);
+      doneOf(await g.press(g.home).call("pr.handBack", ONE));
+      shows(g, readyAgain);
+    } else shows(g);
+    if (result === "sent") mutates(g, 1);
+    else
+      answer(
+        g.world.http,
+        result === "lost"
+          ? lostAnswer
+          : ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
+      );
+    const pending =
+      tool === "keepBlocks"
+        ? fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
+        : fixer.call("pr.draft", ONE);
+    await reached(gate, pending);
+    return {
+      g,
+      finish: async () => {
+        gate.resume.resolve();
+        return pending;
+      },
+    };
+  };
+
+  for (const tool of ["keepBlocks", "draft"] as const) {
+    const attribution = {
+      manual: false,
+      draftBy: tool === "keepBlocks" ? "tend" : "tendy",
+    };
+    test(`${tool}: a read before GitHub answers does not give the draft to the person`, async () => {
+      const { g, finish } = await drafting(tool, "sent");
+      const during = await gates(g);
+      doneOf(await finish());
+      g.restart();
+      expect(await gates(g)).toMatchObject(attribution);
+      expect(during).toMatchObject(attribution);
+    });
+    test(`${tool}: a draft whose answer was lost stays attributed after restart`, async () => {
+      const { g, finish } = await drafting(tool, "lost");
+      expect((await finish()).kind).toBe("refused");
+      g.restart();
+      expect(await gates(g)).toMatchObject(attribution);
+    });
+    test(`${tool}: a refusal does not claim a subsequent draft made on GitHub`, async () => {
+      const { g, finish } = await drafting(tool, "refused");
+      const during = await gates(g, readyAgain);
+      await finish();
+      expect(during.manual).toBe(false);
+      expect((await gates(g, readyAgain)).manual).toBe(false);
+      const later = {
+        ...DRAFT,
+        drafts: draftsOf([
+          "ConvertToDraft",
+          "ReadyForReview",
+          "ConvertToDraft",
+        ]),
+      };
+      expect(await gates(g, later)).toMatchObject({
+        manual: true,
+        draftBy: "hand",
+      });
+    });
+  }
+
+  for (const handBack of [false, true]) {
+    test(`the person's Draft wins over a late Tendy answer (handed back: ${handBack})`, async () => {
+      const { g, finish } = await drafting("draft", "sent");
+      const person = g.press(g.home);
+      shows(g, converted);
+      doneOf(await person.call("pr.draft", ONE));
+      if (handBack) {
+        shows(g, converted);
+        doneOf(await person.call("pr.handBack", ONE));
+      }
+      doneOf(await finish());
+      expect(await gates(g)).toMatchObject(
+        handBack
+          ? { manual: false, draftBy: "tend" }
+          : { manual: true, draftBy: "hand" },
+      );
+    });
+  }
+
+  test("only the person can stop a queued change whose record cannot be read, leaving that record intact", async () => {
+    const g = planted("t0ken");
+    const person = g.press(g.home);
+    const key = keyOf(ONE);
+    const later = { version: "later" };
+    doneOf(
+      await person.call("pr.plant", { key, value: JSON.stringify(later) }),
+    );
+    const queued = {
+      isMergeQueueEnabled: true,
+      mergeQueueEntry: { position: 1 },
+    };
+    shows(g, queued);
+    expect((await g.wear("fixer").call("pr.draft", ONE)).kind).toBe("refused");
+    expect(writes(g)).toEqual([]);
+    shows(g, queued);
+    mutates(g, 2);
+    expect(doneOf(await person.call("pr.draft", ONE))).toEqual({
+      draft: 1,
+      sent: true,
+      dequeued: true,
+    });
+    expect(doneOf(await person.call("pr.peek", { key })).value).toEqual(later);
   });
 });

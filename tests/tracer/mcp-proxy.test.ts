@@ -172,6 +172,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
       await send("POST", "/v1/rpc/mcpProxy.signIn.begin", app, {
         machine: "local",
         server: "notes",
+        start: "join",
       })
     ).body as { readonly key: string; readonly url: string };
     const signedIn = (
@@ -193,6 +194,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })
     ).body as Answer;
     const prober = startedBy(answer);

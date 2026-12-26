@@ -14,6 +14,7 @@ import {
 import { garden, type Garden } from "tend/testing";
 
 import reviewer from "../../roles/safety-reviewer/index";
+import { WHOLE_ENVIRONMENT } from "./environment";
 import safetyRules from "./index";
 import { CALL_BYTES, POLL_MS, WAIT_MS } from "./review";
 
@@ -252,6 +253,23 @@ describe("what Safety makes of a command kept in a setting", () => {
     expect(answers).toEqual([
       expect.stringContaining("Safety refused the command kept in The script"),
       expect.stringContaining("Safety refused the command kept in The script"),
+    ]);
+    expect(g.record().mails.length).toBe(0);
+  });
+
+  test("one that prints a whole environment is refused, by a Tendy's call and by the person's press, though a rule allows every command", async () => {
+    const { g, tend } = planted([
+      RUNS_KEEPER,
+      { kind: "command", tier: "allow", pattern: "*" },
+    ]);
+    g.choose(SCRIPT, "printenv");
+    const answers = [
+      whyOf(await run(tend)),
+      whyOf(await g.press(g.home).call(RUN, { cwd: "/work" })),
+    ];
+    expect(answers).toEqual([
+      expect.stringContaining(WHOLE_ENVIRONMENT),
+      expect.stringContaining(WHOLE_ENVIRONMENT),
     ]);
     expect(g.record().mails.length).toBe(0);
   });

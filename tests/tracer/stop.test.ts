@@ -120,6 +120,7 @@ const ran = async (root: string): Promise<Seen> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
       const started = isRefused(answer) ? null : startedBy(answer);
       if (started === null)

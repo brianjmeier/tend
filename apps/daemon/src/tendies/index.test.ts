@@ -9,12 +9,14 @@ import {
 } from "./kept";
 import { describe, expect, test } from "bun:test";
 import type { Finishing } from "./finishing";
+import type { Approving } from "./rests";
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import { attached } from "../attached/index";
 import { resolve } from "node:path";
 
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers";
 import {
+  ITS_RESULT,
   tendJobId,
   TEND_JOB_IDS,
   TEND_JOBS,
@@ -29,6 +31,7 @@ import {
   poolsOfMaps,
   GARDENER,
   HOLDS_NOTHING,
+  isRecord,
   ModelId,
   ProgramName,
   RegionId,
@@ -41,6 +44,7 @@ import {
   type Above,
   type AboveAt,
   type Answer,
+  whenWords,
   type At,
   type PressKept,
   type Hand,
@@ -48,6 +52,7 @@ import {
   type LiveLine,
   type Picked,
   type QueuedSay,
+  type TendyReach,
   type Region,
   type SayWaits,
   type StartWorks,
@@ -79,7 +84,12 @@ import {
   foldered,
   type FakeRepo,
 } from "../../../../packages/repo/src/fake";
-import { parseRemote, type Remote } from "../../../../packages/repo/src/index";
+import {
+  commitsGoneWords,
+  detachedWords,
+  parseRemote,
+  type Remote,
+} from "../../../../packages/repo/src/index";
 import {
   fakeWorld,
   FAKE_START,
@@ -89,6 +99,7 @@ import {
   FileError,
   parseBranch,
   parseRefName,
+  stampOf,
   TIP,
   type Branch,
   type CommitId,
@@ -148,12 +159,18 @@ import {
   type KeptCarry,
 } from "../../../../packages/tend/src/holding";
 import {
+  personsTimeWords,
   nameKey,
   tendiesNamed,
   type MadeBy,
   type Roster,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
+import {
+  PREPARED_AGAIN_MS,
+  PREPARING_AFTER_MS,
+  preparingKey,
+} from "./preparing";
 import { BACKYARD_NAME } from "./snoozes";
 import {
   BACK_ASKED,
@@ -161,7 +178,6 @@ import {
   BACKGROUND_WORK,
   RECORD_WAIT_MS,
   UNSTARTED_WRITE,
-  DELETION_PROPOSED_BY_A_TENDY,
   homeRunsThereWords,
   homeRunsWords,
   intoBackyardWords,
@@ -169,6 +185,9 @@ import {
   roleChangedWords,
   type OpenedTendies,
   type Tendies,
+  ENDS_WITHIN_MS,
+  MARKED_AGAIN_MS,
+  stillEndingWords,
 } from "./index";
 import type { Stamp } from "./home-rule";
 import { nameOf, PLANT_NAMES } from "./names";
@@ -192,6 +211,9 @@ import realBuilder from "../../../../roles/builder/index";
 import realGardener from "../../../../roles/gardener/index";
 import realSafetyReviewer from "../../../../roles/safety-reviewer/index";
 import { DERIVED_PROVIDED } from "../settings/test-support/provided";
+
+const ONE_WAITS =
+  "The person sent you another message. It waits for this turn to end, and the person may still change that.";
 
 const sayOf = (words: string): SayId =>
   SayId.spelled(
@@ -301,8 +323,16 @@ type Bench = {
   readonly choices: Models;
   readonly talks: Conversations;
   readonly forgotten: readonly TendyId[];
+  readonly unkept: (
+    which: (record: { readonly [field: string]: Json }) => boolean,
+  ) => void;
+  readonly paused: (
+    which: (record: { readonly [field: string]: Json }) => boolean,
+  ) => { readonly reached: Promise<void>; readonly go: () => void };
+  readonly mailed: readonly (readonly [TendyId, string, string])[];
   readonly proposed: readonly TendyId[];
   readonly repinned: readonly TendyId[];
+  readonly childEnded: readonly TendyId[];
   readonly trees: Worktrees;
   readonly asked: readonly (readonly [TendyId, SettingId])[];
   readonly waits: Map<
@@ -310,6 +340,7 @@ type Bench = {
     { readonly ask: CallId; readonly since: string; readonly program: boolean }
   >;
   readonly holds: Map<TendyId, Until>;
+  readonly approving: Map<TendyId, Approving>;
   readonly dismissed: TendyId[];
   readonly left: readonly (readonly [TendyId, string])[];
   readonly asides: readonly (readonly [TendyId, Stamp, "running" | "ended"])[];
@@ -320,13 +351,15 @@ type Bench = {
   forkRead(): void;
 };
 
+type HeldLaunch = { readonly reached: () => void; readonly go: Promise<void> };
+
 type Setup = {
   readonly machine: MachineId;
   readonly can: Capabilities;
   readonly fence: Fence;
   readonly name: ProgramName;
   readonly names: boolean;
-  readonly launches: "every" | "first" | "none" | "where-held";
+  readonly launches: "every" | "first" | "none" | "where-held" | HeldLaunch;
   readonly registry: Registry;
   readonly elsewhere: readonly RosterEntry[];
   readonly endedElsewhere: ReadonlyMap<TendyId, string>;
@@ -418,6 +451,8 @@ const OPEN: Setup = {
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote;
 const TREES = "/under/worktrees";
+const commitsAt = (tendy: TendyId, commit: CommitId): RefName =>
+  parseRefName(`refs/tend/commits/${tendy}/${commit}`) as RefName;
 
 const inWorktrees = (registry: Registry): Registry =>
   changed(registry, BUILDER, (role) => ({
@@ -491,6 +526,7 @@ const failsToReopen = (
             kind: "not-waiting",
             why: "it never started",
           }),
+          recheckBackground: async () => {},
           compact: async () => ({ kind: "gone" }),
           events: async function* (): AsyncIterable<ProgramEvent> {
             await reopens.exits;
@@ -508,6 +544,15 @@ const launchesOf = (
   program: FakeProgram,
   files: Files,
 ): FakeProgram => {
+  if (typeof launches === "object")
+    return {
+      ...program,
+      launch: async (plan, signal) => {
+        launches.reached();
+        await launches.go;
+        return program.launch(plan, signal);
+      },
+    };
   if (launches === "none") return refusing(program);
   if (launches === "where-held") return inFolders(program, files);
   return launches === "first" ? onceOnly(program) : program;
@@ -586,6 +631,7 @@ const compactingInATurn = (program: FakeProgram): FakeProgram => ({
       kind: "running",
       running: {
         ...inner,
+        recheckBackground: async () => {},
         compact: async () => {
           push(IN_A_TURN);
           return { kind: "taken" };
@@ -635,6 +681,7 @@ const opening = async (
     foldered(setup.repo, fake.world.files),
     folders,
     TREES,
+    { bytes: 100_000_000, entries: 1_000_000 },
   );
   if ("kind" in trees) throw new Error(trees.why);
   const program: Program = failsToReopen(
@@ -642,7 +689,36 @@ const opening = async (
     setup.reopens,
   );
   const runtime = createDaemonRuntime();
-  const own = setup.state(await stateWriter(fake.world));
+  const state = setup.state(await stateWriter(fake.world));
+  type Unkept = (record: { readonly [field: string]: Json }) => boolean;
+  let unkept: Unkept = () => false;
+  type Paused = {
+    readonly which: Unkept;
+    readonly reached: () => void;
+    readonly go: Promise<void>;
+  };
+  let paused: readonly Paused[] = [];
+  const own: typeof state = {
+    ...state,
+    commit: async (change) => {
+      const parts = [...change(state.doc()).values()];
+      const held = paused.find((one) =>
+        parts.some((part) => isRecord(part) && one.which(part as never)),
+      );
+      if (held !== undefined) {
+        paused = paused.filter((one) => one !== held);
+        held.reached();
+        await held.go;
+      }
+      return state.commit((doc) => {
+        const parts = change(doc);
+        for (const part of parts.values())
+          if (isRecord(part) && unkept(part as never))
+            throw new Error("the disk is full");
+        return parts;
+      });
+    },
+  };
   let gate: (
     key: PartKey,
     value: Json | null,
@@ -664,7 +740,7 @@ const opening = async (
   const kept = conversations(
     fake.world,
     "/under/conversations",
-    attached(fake.world, "/under/conversations").prepare,
+    attached(fake.world, "/under/conversations"),
     (tendy) =>
       opened.kind === "opened"
         ? opened.tendies.ready(tendy)
@@ -754,8 +830,10 @@ const opening = async (
     },
   });
   const forgotten: TendyId[] = [];
+  const mailed: (readonly [TendyId, string, string])[] = [];
   const proposed: TendyId[] = [];
   const repinned: TendyId[] = [];
+  const childEnded: TendyId[] = [];
   const asked: (readonly [TendyId, SettingId])[] = [];
   let changedOutside = 0;
   const changeOutside = (): void => {
@@ -766,6 +844,7 @@ const opening = async (
     { readonly ask: CallId; readonly since: string; readonly program: boolean }
   >([], changeOutside);
   const holds = new RevisedMap<TendyId, Until>([], changeOutside);
+  const approving = new Map<TendyId, Approving>();
   const dismissed: TendyId[] = [];
   const left: (readonly [TendyId, string])[] = [];
   const asides: (readonly [TendyId, Stamp, "running" | "ended"])[] = [];
@@ -774,6 +853,7 @@ const opening = async (
     machine: setup.machine,
     repositoriesHeld: async () => ({ kind: "held", held: [String(REMOTE)] }),
     notes: () => NO_NOTE_FACTS,
+    zone: () => "UTC",
     writer,
     own,
     registry: () => setup.registry,
@@ -787,6 +867,9 @@ const opening = async (
     },
     repinned: (tendy) => {
       repinned.push(tendy);
+    },
+    childEnded: (starter) => {
+      childEnded.push(starter);
     },
     elsewhere: () => setup.elsewhere,
     backyardsElsewhere: () => setup.backyardsElsewhere,
@@ -810,6 +893,7 @@ const opening = async (
     touches: () => touches + changedOutside,
     waiting: (tendy) => waits.get(tendy) ?? null,
     held: (tendy) => holds.get(tendy) ?? null,
+    approving: (tendy) => approving.get(tendy) ?? null,
     turnOwed: () => false,
     dismissAsks: async (tendy) => {
       dismissed.push(tendy);
@@ -823,20 +907,24 @@ const opening = async (
       left.splice(0, left.length, ...left.filter(([one]) => one !== tendy));
     },
     background: (_what, work) => {
-      setup.background(() => work(new AbortController().signal));
+      setup.background(() => {
+        const working = work(life.signal);
+        runtime.scope("runs").own(() => working.catch(() => undefined));
+        return working;
+      });
     },
     holds: () => HOLDS_NOTHING,
     holding: holding(
       () => setup.registry,
       (entry) => setup.carried.filter((one) => one.at === entry.id),
     ),
-    owes: (role, under) =>
+    owes: (role, reach, under) =>
       resultsHeld(
         setup.registry,
         holding(
           () => setup.registry,
           (entry) => setup.carried.filter((one) => one.at === entry.id),
-        ).starting(role, under),
+        ).starting(role, reach, under),
       ).length > 0,
     readings: () => [],
     knownBy: () => () => [],
@@ -856,6 +944,10 @@ const opening = async (
     pointedLines: (_to, pointed) =>
       pointed.map((one) => `${one.tendy} ${one.about.kind}`),
     pacedWords: () => "a free turn",
+    mail: async (to, words, key) => {
+      mailed.push([to, words, key]);
+      return done("mailed", to);
+    },
     log: () => undefined,
     report: (what, error) => {
       if (setup.reported === null) throw new Error(`${what}: ${String(error)}`);
@@ -906,12 +998,27 @@ const opening = async (
       choices,
       talks: kept,
       forgotten,
+      childEnded,
+      unkept: (which) => {
+        unkept = which;
+      },
+      paused: (which) => {
+        const reached = Promise.withResolvers<void>();
+        const go = Promise.withResolvers<void>();
+        paused = [
+          ...paused,
+          { which, reached: reached.resolve, go: go.promise },
+        ];
+        return { reached: reached.promise, go: () => go.resolve() };
+      },
+      mailed,
       proposed,
       repinned,
       trees,
       asked,
       waits,
       holds,
+      approving,
       dismissed,
       left,
       asides,
@@ -1004,6 +1111,7 @@ const builderUnder = async (
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       by,
       null,
@@ -1028,6 +1136,7 @@ const unbriefedUnder = async (
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       by,
       null,
@@ -1217,6 +1326,7 @@ describe("Home's step on the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, home);
     await b.roster.homeStep(
@@ -1369,6 +1479,7 @@ describe("the roster", () => {
         worktree: null,
         state: { kind: "idle" },
         helping: null,
+        reach: "all",
         kept: { kind: "none" },
         turns: 0,
         result: null,
@@ -1377,6 +1488,7 @@ describe("the roster", () => {
         owing: "nothing",
         generation: 0,
         stall: null,
+        restsOn: "nothing",
       },
     ];
     const far = await rootless(fakeWorld(FAKE_START), {
@@ -1509,6 +1621,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -1517,6 +1630,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     told.push({
       ...root,
@@ -1553,6 +1667,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -1561,6 +1676,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     told.push(lead);
     const tendy = startedTendy(
@@ -1576,6 +1692,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -1595,6 +1712,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -1603,6 +1721,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     told.push(root);
     const heard = await b.roster.restore(tendy, PERSON);
@@ -1638,6 +1757,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -1656,6 +1776,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -1698,6 +1819,7 @@ describe("the roster", () => {
             once: null,
             reads: { kind: "tip" },
             tells,
+            reach: "all",
           },
           hand,
           null,
@@ -1726,6 +1848,7 @@ describe("the roster", () => {
           sending: [],
           obligations: [],
           settledRounds: [],
+          promised: [],
         },
         "none",
         "none",
@@ -1752,6 +1875,7 @@ describe("the roster", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "starter",
+            reach: "all",
           },
           { kind: "tendy", tendy: lead },
           null,
@@ -1765,6 +1889,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const child = await startOne();
     const kept = b.roster.finishing(child);
@@ -1776,6 +1901,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const afterResult = b.roster.finishing(await startOne());
     await b.roster.keepFinishing(child, {
@@ -1813,6 +1939,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "starter",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -1830,6 +1957,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, child);
     const owing = b.roster.state(lead);
@@ -1870,6 +1998,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const missed = b.roster.state(child);
     const line = b.roster.lines().find((one) => one.id === child)!.state;
@@ -1894,6 +2023,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const calls = b.roster.state(child);
     await b.roster.keepFinishing(child, {
@@ -1904,12 +2034,13 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const reopened = b.roster.state(child);
     await b.stop();
     const stalled = {
       kind: "missed" as const,
-      owes: "garden.leaveResult",
+      owes: ITS_RESULT,
       owedTo: leadName,
       failure,
       at,
@@ -1923,9 +2054,217 @@ describe("the roster", () => {
       entry.stall?.at,
     ]).toEqual([stalled, stalled, stalled, stalled, at, at]);
     expect([calls, starter, reopened]).toEqual([
-      { ...stalled, owes: "build.handIn or build.stop" },
+      stalled,
       { kind: "idle" },
       { kind: "idle" },
+    ]);
+  });
+
+  test("the Tendy of a garden the person snoozed reads waiting for the time the person gave, in the person's words and on its line too, until that time passes; a Tendy inside it reads its own state", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const garden = await unbriefedUnder(b, b.roster.root()!);
+    const until = new Date(FAKE_START + 60 * 60_000).toISOString() as At;
+    await b.roster.snoozeInto({
+      garden,
+      until,
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    const inside = await unbriefedUnder(b, garden, {
+      kind: "tendy",
+      tendy: garden,
+    });
+    const snoozed = b.roster.state(garden);
+    const line = b.roster.lines().find((one) => one.id === garden)!.state;
+    const insideState = b.roster.state(inside);
+    fake.clock.advance(60 * 60_000);
+    const passed = b.roster.state(garden);
+    await b.stop();
+    const waits = {
+      kind: "waits" as const,
+      forStep: personsTimeWords(whenWords(until, stampOf(FAKE_START), "UTC")),
+    };
+    expect([snoozed, line, insideState, passed]).toEqual([
+      waits,
+      waits,
+      { kind: "idle" },
+      { kind: "idle" },
+    ]);
+  });
+
+  test("a Tendy whose end completes has its starter judged again, once it has ended, while it still owed its starter; one nobody started, or one that had finished, tells nobody", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead });
+    const lone = await unbriefedUnder(b, lead);
+    await b.roster.keepFinishing(child, {
+      starter: lead,
+      starterRound: null,
+      round: { n: 1, state: "open", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    });
+    await b.roster.end(child, PERSON, "the shelf is built");
+    const told = [...b.childEnded];
+    const gone = b.roster.finishing(child);
+    await b.roster.end(lone, PERSON, "the lid is fitted");
+    const finished = await unbriefedUnder(b, lead, {
+      kind: "tendy",
+      tendy: lead,
+    });
+    await b.roster.keepFinishing(finished, {
+      starter: lead,
+      starterRound: null,
+      round: { n: 1, state: "closed", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    });
+    await b.roster.end(finished, PERSON, "the hinge is on");
+    await b.stop();
+    expect([told, gone, b.childEnded]).toEqual([[lead], "none", [lead]]);
+  });
+
+  test("a roster entry names the rest its state shows, so a toolkit reads the person's time by its kind and not by its words", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const garden = await unbriefedUnder(b, b.roster.root()!);
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const until = new Date(FAKE_START + 60 * 60_000).toISOString() as At;
+    await b.roster.snoozeInto({
+      garden,
+      until,
+      by: PERSON,
+      why: "",
+      above: [],
+      role: GARDENER,
+    });
+    await b.roster.keepFinishing(lead, {
+      starter: null,
+      starterRound: null,
+      round: { n: 0, state: "closed", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [
+        {
+          toolkit: ToolkitId.spelled("shelf"),
+          key: "jam",
+          words: personsTimeWords("tomorrow"),
+          until,
+        },
+      ],
+    });
+    const restsOf = () =>
+      [garden, lead].map((id) => {
+        const one = b.roster.roster().entries.find((entry) => entry.id === id)!;
+        return [one.id, one.restsOn];
+      });
+    const snoozed = restsOf();
+    fake.clock.advance(60 * 60_000);
+    const passed = restsOf();
+    await b.stop();
+    expect([snoozed, passed]).toEqual([
+      [
+        [garden, "snoozed"],
+        [lead, "promised"],
+      ],
+      [
+        [garden, "nothing"],
+        [lead, "nothing"],
+      ],
+    ]);
+  });
+
+  test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const child = await unbriefedUnder(b, lead, { kind: "tendy", tendy: lead });
+    const open: Finishing = {
+      starter: lead,
+      starterRound: null,
+      round: { n: 1, state: "open", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    };
+    const later = new Date(FAKE_START + 3_600_000).toISOString();
+    const earlier = new Date(FAKE_START - 1).toISOString();
+    const shelf = ToolkitId.spelled("shelf");
+    await b.roster.keepFinishing(child, {
+      ...open,
+      promised: [
+        { toolkit: shelf, key: "jam", words: "its jam", until: later },
+        { toolkit: shelf, key: "lid", words: "its lid", until: later },
+        { toolkit: shelf, key: "old", words: "its old jar", until: earlier },
+        {
+          toolkit: ToolkitId.spelled("databases"),
+          key: "lease",
+          words: "its database",
+          until: later,
+        },
+      ],
+    });
+    const promised = b.roster.state(child);
+    const line = b.roster.lines().find((one) => one.id === child)!.state;
+    const failure = "it went idle again after its reminder";
+    await b.roster.keepFinishing(child, {
+      ...open,
+      round: {
+        n: 1,
+        state: "missed",
+        cause: null,
+        miss: { at: earlier, owes: [], failure, told: true },
+      },
+      promised: [
+        { toolkit: shelf, key: "jam", words: "its jam", until: later },
+      ],
+    });
+    const stalled = b.roster.state(child).kind;
+    await b.roster.keepFinishing(child, open);
+    const kept = b.roster.state(child);
+    await b.stop();
+    const waits = { kind: "waits" as const, forStep: "its jam and its lid" };
+    expect([promised, line, stalled, kept]).toEqual([
+      waits,
+      waits,
+      "missed",
+      { kind: "idle" },
+    ]);
+  });
+
+  test("a resting Tendy whose proposal waits for the person reads as needing them, on its line too, without counting as at work for an update, and idle once it is answered", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const asked: Approving = {
+      ask: CallId.spelled("c-proposal"),
+      since: "2026-12-24T11:00:00.000Z",
+    };
+    const before = b.roster.atWork();
+    b.approving.set(lead, asked);
+    const waiting = b.roster.state(lead);
+    const atWork = b.roster.atWork();
+    const line = b.roster.lines().find((one) => one.id === lead)!.state;
+    b.approving.delete(lead);
+    const answered = b.roster.state(lead);
+    await b.stop();
+    const needs = { kind: "waitingOnYou" as const, ...asked };
+    expect([waiting, line, answered, atWork - before]).toEqual([
+      needs,
+      needs,
+      { kind: "idle" },
+      0,
     ]);
   });
 
@@ -1949,13 +2288,14 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     await b.roster.end(lead, PERSON, "done with it");
     const state = b.roster.state(child);
     await b.stop();
     expect(state).toEqual({
       kind: "missed",
-      owes: "garden.leaveResult",
+      owes: ITS_RESULT,
       owedTo: null,
       failure,
       at,
@@ -1992,6 +2332,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        promised: [],
       });
     await stalledTold(true);
     const told = b.roster.state(child);
@@ -2037,6 +2378,7 @@ describe("the roster", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     await settle();
     const before = {
@@ -2092,6 +2434,7 @@ describe("the roster", () => {
           },
         ],
         settledRounds: [],
+        promised: [],
       });
     await owing(
       "the fixes acme/shop#7 still needs: CI fails. Read what it owes with `pr.owes` and do it.",
@@ -2127,6 +2470,7 @@ describe("the roster", () => {
           pointed: [],
         },
         [],
+        "here",
       );
     b.program.play([
       { kind: "tell", event: { kind: "background", work: "running" } },
@@ -2158,6 +2502,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "starter",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -2175,6 +2520,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, child);
     const startedOne = b.roster.state(lead);
@@ -2551,6 +2897,7 @@ describe("the roster", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -2596,6 +2943,7 @@ describe("the roster", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -2638,6 +2986,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -2654,6 +3003,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -2670,6 +3020,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -2702,6 +3053,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -2719,6 +3071,7 @@ describe("the roster", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -2729,6 +3082,120 @@ describe("the roster", () => {
     ]);
     expect(kindOf(elsewhere)).toBe("invalid");
     await b.stop();
+  });
+
+  test("a Tendy started with limited reach is launched without the tools that reach other Tendies, and keeps its reach under a new parent, after a restart and when restored, while a record kept before reach reads as all", async () => {
+    const bell = defineToolkit({
+      id: "bell",
+      name: "Bell",
+      needs: "Needs nothing beside it.",
+      jobs: [],
+      settings: [],
+      secrets: [],
+      tools: {
+        ring: {
+          says: "Rings another Tendy.",
+          input: {},
+          onlyReads: false,
+          reachesTendies: true,
+          calledBy: "anyone",
+          call: async (): Promise<Answer> => done("rung", true),
+        },
+        hush: {
+          says: "Hushes the bell.",
+          input: {},
+          onlyReads: false,
+          reachesTendies: false,
+          calledBy: "anyone",
+          call: async (): Promise<Answer> => done("hushed", true),
+        },
+      },
+      listens: [],
+      words: {},
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      results: [],
+      ended: async () => {},
+    });
+    const ringing: Setup = {
+      ...OPEN,
+      registry: {
+        ...OPEN.registry,
+        toolkit: (id) => (id === bell.id ? bell : OPEN.registry.toolkit(id)),
+        role: (id) =>
+          id === BUILDER
+            ? { ...REGISTRY.role(id)!, carries: [bell.id] }
+            : REGISTRY.role(id),
+      },
+    };
+    const fake = fakeWorld(FAKE_START);
+    const first = await bench(fake, ringing);
+    const startWith = async (reach: TendyReach): Promise<TendyId> =>
+      startedTendy(
+        await first.roster.start(
+          {
+            name: null,
+            role: BUILDER,
+            parent: first.roster.root()!,
+            brief: "port the folder",
+            machine: "local",
+            route: null,
+            works: { kind: "garden" },
+            once: null,
+            reads: { kind: "tip" },
+            tells: "nobody",
+            reach,
+          },
+          PERSON,
+          null,
+        ),
+      );
+    const limited = await startWith("limited");
+    const ordinary = await startWith("all");
+    const launched = [limited, ordinary].map((tendy) =>
+      first.ran
+        .live(tendy)!
+        .built.tools.filter((call) => call.startsWith("bell.")),
+    );
+    const moved = kindOf(
+      await first.roster.move({ tendy: limited, parent: ordinary }),
+    );
+    const { reach: _reach, ...before } = recordOf(first, ordinary);
+    await first.writer.commit(
+      () => new Map([[partKey(["roster", "tendies", ordinary]), before]]),
+    );
+    await first.stop();
+    const again = await bench(fake, ringing);
+    const reachOf = (tendy: TendyId): TendyReach | undefined =>
+      again.roster.roster().entries.find((one) => one.id === tendy)?.reach;
+    const restarted = [reachOf(limited), reachOf(ordinary)];
+    await again.roster.end(limited, PERSON, "done with it");
+    const restored = kindOf(await again.roster.restore(limited, PERSON));
+    await again.roster.limitReach(ordinary);
+    await again.stop();
+    const third = await bench(fake, ringing);
+    const limitedLater = third.roster
+      .roster()
+      .entries.find((one) => one.id === ordinary)?.reach;
+    await third.stop();
+    expect([
+      launched,
+      moved,
+      restarted,
+      restored,
+      reachOf(limited),
+      limitedLater,
+    ]).toEqual([
+      [["bell.hush"], ["bell.ring", "bell.hush"]],
+      "done",
+      ["limited", "all"],
+      "done",
+      "limited",
+      "limited",
+    ]);
   });
 
   test("a roster entry names the machine its record was started on, not the machine of the daemon that reads it", async () => {
@@ -2748,6 +3215,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -2779,6 +3247,7 @@ describe("the roster", () => {
       worktree: null,
       state: { kind: "idle" },
       helping,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -2787,6 +3256,7 @@ describe("the roster", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     });
     const far = listed("t-far", "Sorrel", null);
     const farHelper = listed("t-far-helper", "Alder", SAFETY);
@@ -2818,6 +3288,7 @@ describe("the roster", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         by,
         helping,
@@ -2938,6 +3409,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     expect(said).toEqual({ kind: "done", done: { said: tendy } as never });
@@ -2953,7 +3425,7 @@ describe("the roster", () => {
           id: sayOf("put jam on the shelf"),
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",
@@ -2995,6 +3467,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const busy = b.roster.state(tendy).kind;
@@ -3034,6 +3507,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     while (activeIn(b) === started) await settle();
@@ -3157,6 +3631,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const busy = b.roster.state(tendy).kind;
@@ -3194,6 +3669,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const asked = {
@@ -3227,6 +3703,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const afterOnly = [...b.dismissed];
@@ -3241,6 +3718,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     await b.stop();
@@ -3262,6 +3740,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const second = await b.roster.say(
@@ -3274,6 +3753,7 @@ describe("the roster", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.fake.processes.scriptArgs("/bun", [], ENDS);
     while (b.roster.state(tendy).kind !== "idle") await settle();
@@ -3295,7 +3775,7 @@ describe("the roster", () => {
         id: sayOf("first"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -3303,7 +3783,7 @@ describe("the roster", () => {
         id: sayOf("and this"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -3325,7 +3805,7 @@ describe("the roster", () => {
         id: sayOf("first"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -3333,7 +3813,7 @@ describe("the roster", () => {
         id: sayOf("and this"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -3527,6 +4007,7 @@ describe("what a Tendy holds is kept with it", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       { kind: "tendy", tendy: lead },
       null,
@@ -3607,6 +4088,7 @@ describe("what a Tendy holds is kept with it", () => {
       sending: [],
       obligations: [],
       settledRounds: [],
+      promised: [],
     });
     const missed = owing(b, builder);
     await b.stop();
@@ -3689,6 +4171,7 @@ describe("what a Tendy holds is kept with it", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     expect(skillNames(again)).toEqual(["building", "lighting"]);
@@ -3748,6 +4231,7 @@ describe("what a Tendy holds is kept with it", () => {
           pointed: [],
         },
         [],
+        "here",
       );
       await idle(b, tendy, 1);
     };
@@ -3810,6 +4294,7 @@ describe("what a Tendy holds is kept with it", () => {
             pointed: [],
           },
           [],
+          "here",
         );
         await working(b.roster, tendy);
         await settle();
@@ -3826,10 +4311,11 @@ describe("what a Tendy holds is kept with it", () => {
             pointed: [],
           },
           [],
+          "here",
         );
         if (order === "before") addLamp();
         b.program.carryOn();
-        for (let n = 0; n < 100 && b.program.deliveries().length < 2; n += 1)
+        for (let n = 0; n < 100 && b.program.deliveries().length < 3; n += 1)
           await settle();
         const tools = b.ran.live(tendy)?.built.tools ?? [];
         await b.stop();
@@ -3838,7 +4324,12 @@ describe("what a Tendy holds is kept with it", () => {
           b.program.launches().length,
           tools.includes("lamp.look"),
           skillNames(b),
-        ]).toEqual([["start", "next"], 2, true, ["building", "lighting"]]);
+        ]).toEqual([
+          ["start", ONE_WAITS, "next"],
+          2,
+          true,
+          ["building", "lighting"],
+        ]);
       },
     );
 
@@ -3977,6 +4468,7 @@ describe("what a Tendy holds is kept with it", () => {
         worktree: null,
         state: { kind: "idle" },
         helping: null,
+        reach: "all",
         kept: { kind: "none" },
         turns: 0,
         result: null,
@@ -3985,6 +4477,7 @@ describe("what a Tendy holds is kept with it", () => {
         owing: "nothing",
         generation: 0,
         stall: null,
+        restsOn: "nothing",
       };
       const carried = [{ role: BUILDER, toolkit: lamp.id, at: id }];
       const b = await bench(fakeWorld(FAKE_START), {
@@ -4330,6 +4823,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       );
     b.program.play([
       { kind: "tell", event: { kind: "background", work: "running" } },
@@ -4358,6 +4852,7 @@ describe("words relaunch a Tendy with no live run", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "starter",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -4375,6 +4870,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, child);
     await b.roster.release(lead);
@@ -4416,6 +4912,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     expect([
@@ -4451,6 +4948,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.ran.live(tendy) !== null) await settle();
     b.program.play([{ kind: "say", text: "back again" }]);
@@ -4464,6 +4962,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const [firstPlan, again] = b.program.launches();
@@ -4508,6 +5007,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       again.roster.say(
         {
@@ -4519,6 +5019,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       again.roster.say(
         {
@@ -4530,6 +5031,7 @@ describe("words relaunch a Tendy with no live run", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
     ]);
     expect([
@@ -4557,6 +5059,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect(again.program.launches().map((plan) => plan.server)).toEqual([
       began,
@@ -4594,6 +5097,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = again.program.launches()[0]!;
     expect([
@@ -4643,6 +5147,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (again.dismissed.length === 0) await settle();
     await settle();
@@ -4694,6 +5199,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const answered = {
       kind: "agent",
@@ -4736,6 +5242,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const revision = other.writer.doc().revision;
     await other.stop();
@@ -4775,6 +5282,7 @@ describe("words relaunch a Tendy with no live run", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = again.program.launches()[0]!;
     expect([plan.resume, plan.guidance.items.at(-1)]).toEqual([
@@ -4920,6 +5428,7 @@ describe("ending a Tendy", () => {
             pointed: [],
           },
           [],
+          "here",
         ),
       ),
       b.roster.lines().map((one) => one.id),
@@ -4939,6 +5448,7 @@ describe("ending a Tendy", () => {
             pointed: [],
           },
           [],
+          "here",
         ),
       ),
     ]).toEqual([1, "gone"]);
@@ -4991,6 +5501,7 @@ describe("ending a Tendy", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -4999,6 +5510,7 @@ describe("ending a Tendy", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fake, { ...OPEN, elsewhere: [far] });
     expect(await b.roster.end(lead, PERSON, "done with it")).toEqual({
@@ -5030,6 +5542,7 @@ describe("a record the state document does not take", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -5071,6 +5584,7 @@ describe("ending a Tendy that is on its way up", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -5105,6 +5619,7 @@ describe("ending a Tendy that is on its way up", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const ended = await again.roster.end(tendy, PERSON, "done with it");
     await saying;
@@ -5187,6 +5702,7 @@ describe("a route is picked from what the programs offer", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -5244,6 +5760,7 @@ describe("a route is picked from what the programs offer", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     } as const;
     const refusal = [
       "denied",
@@ -5326,6 +5843,7 @@ describe("a route is picked from what the programs offer", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -5344,6 +5862,7 @@ describe("a route is picked from what the programs offer", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         by,
         null,
@@ -5437,6 +5956,7 @@ describe("a route is picked from what the programs offer", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       onPick,
@@ -5492,6 +6012,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     b.program.play([{ kind: "say", text: "second answer" }]);
@@ -5505,6 +6026,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const rows = (await b.talks.pages(tendy).page(null)).rows;
@@ -5554,6 +6076,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const rows = await b.rows(tendy);
@@ -5604,6 +6127,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
     ]);
     await rested(b, tendy);
@@ -5652,6 +6176,7 @@ describe("the person takes a Tendy back to an earlier message", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const turning = await b.roster.goBack(tendy, second, PERSON);
@@ -5708,6 +6233,7 @@ describe("a compaction a Tendy asks of itself, with a note of what to keep", () 
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const answer = await b.roster.compactItself(tendy, KEEP);
@@ -5797,6 +6323,7 @@ describe("a compaction the person asks of a Tendy", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const turning = await b.roster.compact(tendy, PERSON);
@@ -5959,6 +6486,7 @@ describe("what hosts a Tendy is read whole", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     await rested(b, home);
@@ -6018,6 +6546,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (
       !(await b.rows(tendy)).some(
@@ -6040,6 +6569,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const stopped = await b.roster.stop(tendy, PERSON);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -6087,6 +6617,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(async () =>
       (await shown(b, tendy)).some((row) => row.kind === "agent"),
@@ -6102,6 +6633,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       await b.roster.say(
         {
@@ -6113,6 +6645,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
     ];
     b.program.refuseStop("it carries on");
@@ -6163,6 +6696,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(async () => (await shown(b, tendy)).at(-1)?.kind === "agent");
     const rows = await shown(b, tendy);
@@ -6214,6 +6748,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const waiting = b.program
       .deliveries()
@@ -6268,6 +6803,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.fake.clock.advance(STOP_GRACE_MS);
     await until(
@@ -6311,6 +6847,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(async () => (await shown(b, tendy)).at(-1)?.kind === "agent");
     const rows = await shown(b, tendy);
@@ -6363,6 +6900,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     const beforeResume = b.program.deliveries().length;
@@ -6408,6 +6946,7 @@ describe("Home's Tendy runs", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       b.roster.say(
         {
@@ -6419,6 +6958,7 @@ describe("Home's Tendy runs", () => {
           pointed: [],
         },
         [],
+        "here",
       ),
       b.roster.wake(b.roster.root()!),
     ]);
@@ -6463,6 +7003,7 @@ describe("Home's Tendy runs", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const token = await named(first, first.roster.root()!);
     await first.stop();
@@ -6489,6 +7030,7 @@ describe("Home's Tendy runs", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = again.program.launches()[0]!;
     expect([again.program.launches().length, plan.skills, plan.resume]).toEqual(
@@ -6514,6 +7056,7 @@ describe("Home's Tendy runs", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       woken,
@@ -6585,6 +7128,7 @@ describe("a start given a repository", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -6643,6 +7187,7 @@ describe("a start given a repository", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "starter",
+          reach: "all",
         },
         { kind: "tendy", tendy: yard },
         null,
@@ -6674,6 +7219,7 @@ describe("a start given a repository", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           PERSON,
           null,
@@ -6695,6 +7241,7 @@ describe("a start given a repository", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         by,
         null,
@@ -6738,6 +7285,7 @@ describe("a start given a repository", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -6763,6 +7311,7 @@ describe("a start given a repository", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -6799,6 +7348,7 @@ describe("a start given the folder it works in", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       by,
       null,
@@ -6921,6 +7471,7 @@ describe("a start given the folder it works in", () => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             },
             PERSON,
             null,
@@ -7000,6 +7551,7 @@ describe("a start given the folder it works in", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -7018,12 +7570,27 @@ describe("a start given the folder it works in", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
       ),
     );
-    expect(kindOf(await b.roster.end(tendy, PERSON, "done"))).toBe("done");
+    expect(
+      kindOf(await b.roster.end(tendy, { kind: "tendy", tendy: lead }, "done")),
+    ).toBe("done");
+    expect(
+      b.roster.deletionsWaiting().map((one) => [one.leaves, one.unchecked]),
+    ).toEqual([
+      [
+        {
+          kind: "checkout",
+          at: NOTES,
+          why: "it was given this folder to work in, so it stays as it is",
+        },
+        true,
+      ],
+    ]);
     expect([
       kindOf(await b.roster.restore(tendy, PERSON)),
       recordOf(b, tendy).worktree,
@@ -7068,6 +7635,7 @@ describe("a role whose Tendies read the code", () => {
     await b.roster.say(
       { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] },
       [],
+      "here",
     );
     await settle();
     await rested(b, tendy);
@@ -7210,6 +7778,7 @@ describe("a role whose Tendies read the code", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const waited = b.program.deliveries().length;
@@ -7378,6 +7947,7 @@ describe("a role whose Tendies read the code", () => {
         once: null,
         reads,
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7587,7 +8157,7 @@ describe("a role whose Tendies read the code", () => {
       recordOf(b, tendy).worktree,
       setup.repo.reading(at),
       (await b.fake.world.files.kind(at)).kind,
-    ]).toEqual(["done", { kind: "removed" }, null, "missing"]);
+    ]).toEqual(["done", { kind: "removed", changes: null }, null, "missing"]);
     await b.stop();
   });
 });
@@ -7663,6 +8233,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7683,6 +8254,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7729,6 +8301,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7765,6 +8338,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7788,6 +8362,408 @@ describe("a role whose Tendies work in a worktree", () => {
     await b.stop();
   });
 
+  describe("whose repository Tend is still preparing", () => {
+    const begun = (
+      b: Bench,
+      by: Hand,
+      over: Partial<Parameters<Tendies["start"]>[0]> = {},
+    ): Promise<Answer> =>
+      b.roster.start(
+        {
+          name: "Shelf work",
+          role: BUILDER,
+          parent: b.roster.root()!,
+          brief: "build the shelf",
+          machine: "local",
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+          ...over,
+        },
+        by,
+        null,
+      );
+
+    const settled = async (): Promise<void> => {
+      for (let turn = 0; turn < 40; turn += 1) await settle();
+    };
+
+    const late = async (b: Bench, start: Promise<Answer>): Promise<Answer> => {
+      await settled();
+      b.fake.clock.advance(PREPARING_AFTER_MS);
+      return start;
+    };
+
+    const stalled = async (
+      launches: Setup["launches"] = "every",
+    ): Promise<{
+      readonly b: Bench;
+      readonly setup: Setup;
+      readonly fake: FakeWorld;
+    }> => {
+      const setup: Setup = {
+        ...worktreeSetup(),
+        can: { ...STEERS, fork: true },
+        launches,
+        reported: [],
+      };
+      const fake = fakeWorld(FAKE_START);
+      const b = await bench(fake, setup);
+      choose(setup, b.roster.root()!, REMOTE);
+      setup.repo.stall(REMOTE);
+      return { b, setup, fake };
+    };
+
+    const saidTo = (b: Bench): readonly string[] =>
+      b.program.deliveries().map((one) => one.text);
+
+    test("a start answers that the repository is being prepared, the Tendy says what it waits for, and it takes up its brief by itself once the repository is ready", async () => {
+      const { b, setup } = await stalled();
+      const answer = await late(b, begun(b, PERSON));
+      const tendy = startedTendy(answer);
+      expect(answer).toEqual(
+        doneAll({
+          started: tendy,
+          preparing:
+            "Shelf work is started and waits for Tend to prepare the repository shelf. It takes up its brief by itself once that is done, so do not start it again.",
+        }),
+      );
+      expect([b.roster.state(tendy), b.program.launches().length]).toEqual([
+        { kind: "waits", forStep: "Tend to prepare the repository shelf" },
+        0,
+      ]);
+      expect(
+        await b.roster.say(
+          {
+            tendy,
+            words: "hurry",
+            id: sayOf("hurry"),
+            goes: "after",
+            files: [],
+            pointed: [],
+          },
+          [],
+          "here",
+        ),
+      ).toMatchObject({
+        refusal: {
+          why: "Shelf work waits for Tend to prepare the repository shelf: speak to it once that is done",
+        },
+      });
+
+      setup.repo.mend(REMOTE);
+      await settled();
+      expect([
+        b.program.launches().map((plan) => plan.cwd),
+        recordOf(b, tendy).worktree,
+        saidTo(b),
+        b.writer.doc().part(preparingKey(tendy)),
+      ]).toEqual([
+        [`${TREES}/${tendy}`],
+        `${TREES}/${tendy}`,
+        ["build the shelf"],
+        null,
+      ]);
+      await b.stop();
+    });
+
+    test("the same start asked again meanwhile answers the same Tendy, and another start of that name is refused", async () => {
+      const { b, setup } = await stalled();
+      const first = await late(b, begun(b, PERSON));
+      const again = await begun(b, PERSON);
+      const other = await begun(b, PERSON, { brief: "paint the shelf" });
+      setup.repo.mend(REMOTE);
+      await settled();
+      expect(again).toEqual(first);
+      expect(other.kind).toBe("refused");
+      expect([b.roster.lines().length, b.program.launches().length]).toEqual([
+        2, 1,
+      ]);
+      await b.stop();
+    });
+
+    test("a daemon started again meanwhile goes on preparing it", async () => {
+      const { b, setup, fake } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      await b.stop();
+      const again = await bench(fake, setup);
+      await settled();
+      expect(again.roster.state(tendy).kind).toBe("waits");
+      setup.repo.mend(REMOTE);
+      await settled();
+      expect([again.program.launches().length, saidTo(again)]).toEqual([
+        1,
+        ["build the shelf"],
+      ]);
+      await again.stop();
+    });
+
+    test("a repository that is ready soon answers a start as before, with the Tendy at work", async () => {
+      const { b, setup } = await stalled();
+      const start = begun(b, PERSON);
+      await settled();
+      setup.repo.mend(REMOTE);
+      const answer = await start;
+      const tendy = startedTendy(answer);
+      expect([answer, saidTo(b)]).toEqual([
+        done("started", tendy),
+        ["build the shelf"],
+      ]);
+      await b.stop();
+    });
+
+    test("it counts as at work, and is not started over before it has started", async () => {
+      const { b } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      const over = await b.roster.startOver(tendy, PERSON);
+      expect(over).toMatchObject({
+        refusal: {
+          why: "Shelf work is still starting: start it over once it has started",
+        },
+      });
+      expect(b.roster.atWork()).toBe(1);
+      await b.stop();
+    });
+
+    test("one ended meanwhile stays ended, and leaves no worktree once the repository is ready", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      expect((await b.roster.end(tendy, PERSON, "not needed")).kind).toBe(
+        "done",
+      );
+      setup.repo.mend(REMOTE);
+      await settled();
+      const held = await b.trees.held();
+      expect([
+        b.program.launches().length,
+        held.kind === "held" && held.held,
+        b.roster.lines().length,
+      ]).toEqual([0, [], 1]);
+      await b.stop();
+    });
+
+    const WHY = `Shelf work was not started, as its worktree of ${REMOTE} could not be checked out: ${REMOTE} cannot be reached`;
+
+    for (const [who, starter, told] of [
+      [
+        "the Tendy that started it is told",
+        "home",
+        `The builder you started could not begin. ${WHY}. Tend ended it, so it holds nothing: start it again from the brief, under a new key if you gave it one.`,
+      ],
+      [
+        "the garden's Tendy is told when the person started it",
+        "person",
+        `The builder the person started in your garden could not begin. ${WHY}. Tend ended it: tell the person, and start it again only if they ask.`,
+      ],
+    ] as const)
+      test(`one whose repository cannot be prepared is ended with why, and ${who}`, async () => {
+        const { b, setup } = await stalled();
+        const by: Hand =
+          starter === "person"
+            ? PERSON
+            : { kind: "tendy", tendy: b.roster.root()! };
+        const tendy = startedTendy(await late(b, begun(b, by)));
+        setup.repo.cut(REMOTE);
+        setup.repo.release(REMOTE);
+        await settled();
+        expect([recordOf(b, tendy).kind, b.mailed]).toEqual([
+          "ended",
+          [[b.roster.root()!, told, `unbegun/${tendy}`]],
+        ]);
+        await b.stop();
+      });
+
+    test("one that cannot begin and holds a Tendy of its own is not left waiting: it is tried again until it begins", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      choose(setup, tendy, REMOTE);
+      const under = await late(
+        b,
+        begun(b, PERSON, { parent: tendy, name: "Paint work" }),
+      );
+      expect(under.kind).toBe("done");
+      setup.repo.cut(REMOTE);
+      setup.repo.release(REMOTE);
+      await settled();
+      expect(b.roster.state(tendy).kind).toBe("waits");
+      setup.repo.mend(REMOTE);
+      b.fake.clock.advance(PREPARED_AGAIN_MS);
+      await settled();
+      expect(saidTo(b)).toEqual(["build the shelf"]);
+      await b.stop();
+    });
+
+    test("one whose brief had arrived when the daemon stopped is not briefed again", async () => {
+      const { b, setup, fake } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      setup.repo.mend(REMOTE);
+      await settled();
+      await b.writer.commit(
+        () => new Map([[preparingKey(tendy), String(REMOTE)]]),
+      );
+      expect(b.roster.state(tendy).kind).not.toBe("waits");
+      await b.stop();
+      const again = await bench(fake, setup);
+      await settled();
+      expect([
+        saidTo(again),
+        recordOf(again, tendy).kind,
+        again.writer.doc().part(preparingKey(tendy)),
+      ]).toEqual([[], "live", null]);
+      await again.stop();
+    });
+
+    test("one whose program is gone before its brief arrives, as the daemon stops, is briefed by the next", async () => {
+      const reached = Promise.withResolvers<void>();
+      const go = Promise.withResolvers<void>();
+      const { b, setup, fake } = await stalled({
+        reached: reached.resolve,
+        go: go.promise,
+      });
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      setup.repo.mend(REMOTE);
+      await reached.promise;
+      const stopped = b.stop();
+      go.resolve();
+      await stopped;
+      const again = await bench(fake, { ...setup, launches: "every" });
+      await settled();
+      expect([saidTo(again), recordOf(again, tendy).kind]).toEqual([
+        ["build the shelf"],
+        "live",
+      ]);
+      await again.stop();
+    });
+
+    test("one ended while its worktree is being kept is ended with no run, and leaves no worktree", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      const keeping = b.paused(
+        (record) => record.id === tendy && record.worktree !== null,
+      );
+      const writing = b.paused(
+        (record) => record.id === tendy && record.kind === "ended",
+      );
+      setup.repo.mend(REMOTE);
+      await keeping.reached;
+      const ended = b.roster.end(tendy, PERSON, "not needed");
+      await settled();
+      keeping.go();
+      await settled();
+      writing.go();
+      expect((await ended).kind).toBe("done");
+      await settled();
+      const held = await b.trees.held();
+      expect([
+        recordOf(b, tendy).kind,
+        held.kind === "held" && held.held,
+        b.program.launches().length,
+      ]).toEqual(["ended", [], 0]);
+      await b.stop();
+    });
+
+    test("one whose end could not be kept is ended a minute later, and its starter is told then", async () => {
+      const { b, setup } = await stalled();
+      const tendy = startedTendy(await late(b, begun(b, PERSON)));
+      setup.repo.cut(REMOTE);
+      b.unkept((record) => record.id === tendy && record.kind === "ended");
+      setup.repo.release(REMOTE);
+      await settled();
+      expect([recordOf(b, tendy).kind, b.mailed.length]).toEqual(["live", 0]);
+      b.unkept(() => false);
+      b.fake.clock.advance(PREPARED_AGAIN_MS);
+      await settled();
+      expect([recordOf(b, tendy).kind, b.mailed.length]).toEqual(["ended", 1]);
+      await b.stop();
+    });
+
+    test("a fork waits for its repository too, and begins as a fork once it is ready", async () => {
+      const { b, setup } = await stalled();
+      const home = b.roster.root()!;
+      await b.roster.say(
+        {
+          tendy: home,
+          words: "plan the shelves",
+          id: sayOf("plan the shelves"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        [],
+        "here",
+      );
+      await named(b, home);
+      b.program.play([{ kind: "say", text: "two shelves" }, { kind: "pause" }]);
+      await b.roster.say(
+        {
+          tendy: home,
+          words: "split the shelves",
+          id: sayOf("split the shelves"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        [],
+        "here",
+      );
+      await working(b.roster, home);
+      const tendy = startedTendy(
+        await late(
+          b,
+          b.roster.startForked(
+            {
+              name: "Shelf work",
+              role: BUILDER,
+              parent: home,
+              brief: "build the shelf",
+              machine: "local",
+              route: null,
+              works: { kind: "garden" },
+              once: null,
+              reads: { kind: "tip" },
+              tells: "nobody",
+              reach: "all",
+            },
+            home,
+          ),
+        ),
+      );
+      for (let turn = 0; turn < 40; turn += 1) {
+        b.program.carryOn();
+        await settle();
+      }
+      await b.roster.say(
+        {
+          tendy: home,
+          words: "plan the paint",
+          id: sayOf("plan the paint"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        [],
+        "here",
+      );
+      await settled();
+      const meanwhile = saidTo(b);
+      const before = b.program.launches().length;
+      setup.repo.mend(REMOTE);
+      await settled();
+      const plan = b.program.launches().at(-1)!;
+      expect([meanwhile, before, plan.resume?.kind, plan.cwd]).toEqual([
+        ["plan the shelves", "split the shelves"],
+        1,
+        "fork",
+        `${TREES}/${tendy}`,
+      ]);
+      expect(saidTo(b).at(-1)).toBe("plan the paint");
+      await b.stop();
+    });
+  });
+
   test("a start under a parent the other machine lists reads its repository up that parent's gardens here, and checks out on a branch named for the Tendy, launched there", async () => {
     const lead: RosterEntry = {
       id: TendyId.spelled("t-on-home"),
@@ -7798,6 +8774,7 @@ describe("a role whose Tendies work in a worktree", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -7806,6 +8783,7 @@ describe("a role whose Tendies work in a worktree", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const setup = {
       ...worktreeSetup(),
@@ -7827,6 +8805,7 @@ describe("a role whose Tendies work in a worktree", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -7844,6 +8823,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7875,6 +8855,7 @@ describe("a role whose Tendies work in a worktree", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -7883,6 +8864,7 @@ describe("a role whose Tendies work in a worktree", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...worktreeSetup(),
@@ -7901,6 +8883,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7932,6 +8915,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7962,6 +8946,7 @@ describe("a role whose Tendies work in a worktree", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -7994,6 +8979,7 @@ describe("a role whose Tendies work in a worktree", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       again.program.launches().map((plan) => plan.cwd),
@@ -8011,24 +8997,24 @@ describe("a role whose Tendies work in a worktree", () => {
       kindOf(await b.roster.end(tendy, PERSON, "done with it")),
       recordOf(b, tendy).worktree,
       await heldOwners(b),
-    ]).toEqual(["done", { kind: "removed" }, []]);
+    ]).toEqual(["done", { kind: "removed", changes: null }, []]);
     await b.stop();
   });
 
-  test("ending it archives unpushed commits, then removes the worktree, and the ended record names the ref", async () => {
+  test("ending it keeps unpushed commits in the clone and sends the remote nothing, then removes the worktree, and the ended record names the ref", async () => {
     const setup = worktreeSetup();
     const b = await bench(fakeWorld(FAKE_START), setup);
     choose(setup, b.roster.root()!, REMOTE);
     const tendy = await builderUnder(b, b.roster.root()!);
     const made = setup.repo.commit(`${TREES}/${tendy}`);
     if (made.kind !== "committed") throw new Error("no commit");
-    const ref = parseRefName(`refs/tend/archive/${tendy}/${tendy}`) as RefName;
+    const ref = commitsAt(tendy, made.commit);
     expect([
       kindOf(await b.roster.end(tendy, PERSON, "done with it")),
       recordOf(b, tendy).worktree,
       setup.repo.tip(REMOTE, ref),
       await heldOwners(b),
-    ]).toEqual(["done", { kind: "archived", ref }, made.commit, []]);
+    ]).toEqual(["done", { kind: "archived", ref, changes: null }, null, []]);
     await b.stop();
   });
 
@@ -8038,7 +9024,8 @@ describe("a role whose Tendies work in a worktree", () => {
     choose(setup, b.roster.root()!, REMOTE);
     const tendy = await builderUnder(b, b.roster.root()!);
     const at = `${TREES}/${tendy}`;
-    setup.repo.touch(at);
+    setup.repo.detach(at);
+    setup.repo.commit(at);
     expect([
       kindOf(await b.roster.end(tendy, PERSON, "done with it")),
       recordOf(b, tendy).worktree,
@@ -8046,7 +9033,11 @@ describe("a role whose Tendies work in a worktree", () => {
       b.roster.lines().length,
     ]).toEqual([
       "done",
-      { kind: "kept", at, why: `${at} has changes that are not committed` },
+      {
+        kind: "kept",
+        at,
+        why: detachedWords(branchOf(tendy)),
+      },
       [tendy],
       1,
     ]);
@@ -8075,6 +9066,7 @@ describe("a supervisor's helpers", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         TEND_HAND,
         SAFETY,
@@ -8116,6 +9108,7 @@ describe("a supervisor's helpers", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           by,
           null,
@@ -8147,6 +9140,7 @@ describe("a supervisor's helpers", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           PERSON,
           null,
@@ -8174,6 +9168,7 @@ describe("a supervisor's helpers", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -8280,6 +9275,7 @@ describe("what a Tendy was told", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await settle();
     const told = await b.roster.told(tendy);
@@ -8585,6 +9581,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await named(b, tendy);
     while (
@@ -8623,7 +9620,7 @@ describe("the person starts a Tendy over", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -8631,7 +9628,7 @@ describe("the person starts a Tendy over", () => {
         id: sayOf("build it"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "on it", ended: { kind: "whole" } },
       { kind: "startedOver" },
@@ -8656,6 +9653,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const fresh = await named(b, tendy);
     while ((await b.rows(tendy)).length < 4) await settle();
@@ -8671,6 +9669,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.ran.live(tendy) !== null) await settle();
     await b.roster.say(
@@ -8683,6 +9682,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plans = b.program.launches();
     expect([
@@ -8732,6 +9732,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const fresh = await named(b, tendy);
     b.program.play([{ kind: "exit", code: 0 }]);
@@ -8745,6 +9746,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.ran.live(tendy) !== null) await settle();
     const back = b.roster.say(
@@ -8757,6 +9759,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     for (let waits = 0; waits < 20; waits += 1) await settle();
     const held = [recordOf(b, tendy).conversation, b.program.launches().length];
@@ -8787,6 +9790,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const over = await b.roster.startOver(tendy, PERSON);
@@ -8826,6 +9830,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([(await over).kind, (await twice).kind, said.kind]).toEqual([
       "done",
@@ -8863,6 +9868,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       over.kind,
@@ -8890,6 +9896,7 @@ describe("the person starts a Tendy over", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const token = await named(b, tendy);
     const over = b.roster.startOver(tendy, PERSON);
@@ -8947,6 +9954,7 @@ describe("the person starts a Tendy over", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tend" },
         SAFETY,
@@ -8964,6 +9972,7 @@ describe("the person starts a Tendy over", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -9058,6 +10067,7 @@ describe("a security blocker's lock on a Tendy's model lasts until the Tendy is 
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     b.program.play([{ kind: "say", text: "second answer" }]);
@@ -9071,6 +10081,7 @@ describe("a security blocker's lock on a Tendy's model lasts until the Tendy is 
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const left = b.choices.decide(
@@ -9152,6 +10163,7 @@ const helperOf = async (b: Bench, parent: TendyId): Promise<TendyId> =>
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       { kind: "tend" },
       SAFETY,
@@ -9229,6 +10241,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     b.program.play([{ kind: "say", text: "still fixing" }]);
@@ -9242,6 +10255,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 2);
     const plans = b.program.launches();
@@ -9286,6 +10300,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await taking;
     await idle(b, tendy, 1);
@@ -9330,6 +10345,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await taking;
     await idle(b, tendy, 1);
@@ -9367,6 +10383,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const taken = await b.roster.takeRole(
@@ -9385,6 +10402,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "fixing" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -9437,6 +10455,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.launches().length < 2) await settle();
     const plans = b.program.launches().map((plan) => plan.programTools);
@@ -9472,6 +10491,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const taken = await b.roster.takeRole(
@@ -9491,6 +10511,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.launches().length < 2) await settle();
     const plans = b.program.launches().map((plan) => plan.programTools);
@@ -9554,6 +10575,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     code.swap(
@@ -9577,6 +10599,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.launches().length < 2) await settle();
     const plans = b.program.launches().map((plan) => plan.programTools);
@@ -9611,6 +10634,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     code.swap(changed(REGISTRY, BUILDER, () => null));
@@ -9651,6 +10675,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     code.swap(REGISTRY);
@@ -9666,6 +10691,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "building" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -9703,6 +10729,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (again.program.deliveries().length === 0) await settle();
     const plans = again.program.launches();
@@ -9739,6 +10766,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -9753,6 +10781,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "reviewing" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -9790,6 +10819,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (again.program.deliveries().length === 0) await settle();
     const plan = again.program.launches()[0]!;
@@ -9851,6 +10881,7 @@ describe("the person changes any Tendy's role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       recordOf(b, tendy).routes,
@@ -9979,6 +11010,7 @@ describe("the person changes any Tendy's role", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -10096,6 +11128,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     const plan = b.program.launches().at(-1)!;
@@ -10150,6 +11183,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     const roles = [deeper, tendy].map(
@@ -10187,6 +11221,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     await b.stop();
@@ -10219,6 +11254,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     while (b.program.deliveries().length === 0) await settle();
     await b.stop();
@@ -10246,6 +11282,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const taken = await b.roster.takeRole(
@@ -10268,6 +11305,7 @@ describe("a Tendy changes its own role", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     b.program.play([{ kind: "say", text: "fixing" }]);
     b.fake.processes.scriptArgs("/bun", [], ENDS);
@@ -10313,6 +11351,7 @@ describe("a Tendy changes its own role", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -10525,6 +11564,7 @@ describe("the person gives a Tendy a new parent", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -10533,6 +11573,7 @@ describe("the person gives a Tendy a new parent", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,
@@ -10561,6 +11602,7 @@ describe("the person gives a Tendy a new parent", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -10685,6 +11727,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -10693,6 +11736,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fake, { ...OPEN, elsewhere: [far] });
     const revision = b.writer.doc().revision;
@@ -10732,6 +11776,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -10773,6 +11818,7 @@ describe("any Tendy places a Tendy among those beside it", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -10840,6 +11886,7 @@ describe("a new Tendy's name", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -10848,6 +11895,7 @@ describe("a new Tendy's name", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const far = await rootless(fakeWorld(FAKE_START), {
       ...OPEN,
@@ -10867,6 +11915,7 @@ describe("a new Tendy's name", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -10901,6 +11950,7 @@ describe("a new Tendy's name", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -10909,6 +11959,7 @@ describe("a new Tendy's name", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     });
     const started = startedTendy(
       await far.roster.start(
@@ -10923,6 +11974,7 @@ describe("a new Tendy's name", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -10957,6 +12009,7 @@ describe("a new Tendy's name", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           PERSON,
           null,
@@ -10979,7 +12032,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
   const whyIn = (b: Bench, tendy: TendyId): Json =>
     (recordOf(b, tendy).life as { readonly why?: Json }).why ?? null;
 
-  test("an ended record holds what the live one held, with when it ended, who ended it and why, in the one commit that ends it", async () => {
+  test("an ended record holds what the live one held, with when it ended, who ended it and why, in one commit after the one that keeps the accepted end", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake);
     const tendy = await builderUnder(b, b.roster.root()!);
@@ -11005,6 +12058,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
       proposedName,
       standing,
       generation,
+      reach,
       ...life
     } = held;
     expect([recordOf(b, tendy), b.writer.doc().revision - before]).toEqual([
@@ -11019,14 +12073,16 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         endedBy: PERSON,
         worktree: null,
         life: { kind: "kept", why: "the shelf is built", ...life },
+        reach,
         turns,
         result,
         proposedName,
         standing,
         deletion: null,
+        unchecked: false,
         generation,
       } as never,
-      1,
+      2,
     ]);
     expect([
       life.brief,
@@ -11072,7 +12128,20 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     });
     const listed = [
       line(lead, b.roster.root()!, 2, PERSON, "Archived from its row's menu."),
-      line(child, lead, 1, { kind: "tendy", tendy: lead }, "the fix landed"),
+      {
+        ...line(
+          child,
+          lead,
+          1,
+          { kind: "tendy", tendy: lead },
+          "the fix landed",
+        ),
+        deletion: {
+          by: lead,
+          why: "the fix landed",
+          at: new Date(FAKE_START + MINUTE).toISOString(),
+        },
+      },
     ];
     expect([
       b.roster.archived(),
@@ -11155,6 +12224,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
             pointed: [],
           },
           [],
+          "here",
         ),
       ),
       kindOf(await again.roster.end(old, PERSON, "again")),
@@ -11241,6 +12311,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
           pointed: [],
         },
         [],
+        "here",
       );
       await idle(b, tendy, 1);
       await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -11255,6 +12326,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
           pointed: [],
         },
         [],
+        "here",
       );
       await idle(b, tendy, 2);
       await b.stop();
@@ -11314,6 +12386,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -11328,6 +12401,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 2);
     const plan = b.program.launches().at(-1)!;
@@ -11409,6 +12483,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     const held = recordOf(b, tendy).conversation;
@@ -11425,6 +12500,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     const text = again.program.deliveries().at(-1)?.text ?? "";
     expect([
@@ -11476,6 +12552,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = b.program.launches().at(-1)!;
     expect([
@@ -11580,6 +12657,7 @@ describe("the person restores an ended Tendy", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const plan = b.program.launches().at(-1)!;
     expect([
@@ -11779,6 +12857,291 @@ describe("the person restores an ended Tendy", () => {
   });
 });
 
+describe("an accepted end is carried through by Tend", () => {
+  const standingOf = (b: Bench, tendy: TendyId): Json =>
+    b.roster.data().tendies.find((one) => one.id === tendy)?.standing ?? null;
+  const until = async (holds: () => boolean): Promise<void> => {
+    for (let tries = 0; tries < 500 && !holds(); tries += 1) await settle();
+  };
+  const heldRemoval = (plain: Setup & { readonly repo: FakeRepo }) => {
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const setup: Setup = {
+      ...plain,
+      repo: {
+        ...plain.repo,
+        removeWorktree: async (...asked) => {
+          reached.resolve();
+          await gate.promise;
+          return plain.repo.removeWorktree(...asked);
+        },
+      },
+    };
+    return { setup, reached: reached.promise, free: () => gate.resolve() };
+  };
+
+  test("Tend stops while the worktree is being removed: it is ended after the next start, by who asked and for the why they gave", async () => {
+    const plain = worktreeSetup();
+    const { setup, reached } = heldRemoval(plain);
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, setup);
+    const home = b.roster.root()!;
+    choose(setup, home, REMOTE);
+    const tendy = await builderUnder(b, home);
+    const by: Hand = { kind: "tendy", tendy: home };
+    void b.roster.end(tendy, by, "its pull request merged");
+    await reached;
+    await b.stop();
+
+    const again = await bench(fake, plain);
+    await until(() => again.roster.archived().length > 0);
+    expect([
+      again.roster.archived().map((one) => [one.id, one.endedBy, one.why]),
+      await heldOwners(again),
+    ]).toEqual([[[tendy, by, "its pull request merged"]], []]);
+    await again.stop();
+  });
+
+  test("a call that cannot wait is told it is still ending, a second one waits for the same end, and the end completes with its commits kept", async () => {
+    const plain = worktreeSetup();
+    const { setup, reached, free } = heldRemoval(plain);
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const name = nameIn(b, tendy);
+    const made = plain.repo.commit(`${TREES}/${tendy}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    const heard: string[] = [];
+    const hears = async (ended: Answer): Promise<Answer> => {
+      heard.push(kindOf(ended));
+      return ended;
+    };
+    const asked = b.roster.endWithin(tendy, PERSON, "done with it", hears);
+    await reached;
+    b.fake.clock.advance(ENDS_WITHIN_MS);
+    const answer = await asked;
+    const during = [standingOf(b, tendy), [...heard]];
+    const joined = b.roster.endWithin(tendy, PERSON, "asked twice", hears);
+    free();
+    expect([answer, during, kindOf(await joined), heard]).toEqual([
+      doneAll({ ending: tendy, work: stillEndingWords(name) }),
+      [
+        { kind: "set", line: "Ending", at: new Date(FAKE_START).toISOString() },
+        [],
+      ],
+      "done",
+      ["done", "done"],
+    ]);
+    expect([
+      b.roster.archived().map((one) => [one.id, one.why]),
+      recordOf(b, tendy).worktree,
+      b.mailed,
+    ]).toEqual([
+      [[tendy, "done with it"]],
+      {
+        kind: "archived",
+        ref: commitsAt(tendy, made.commit),
+        changes: null,
+      },
+      [],
+    ]);
+    await b.stop();
+  });
+
+  test("a step that fails after the caller was told it is still ending: the Tendy says why, who asked is told, and ending it again names what was kept", async () => {
+    const plain = worktreeSetup();
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    let forgetting = (): Promise<void> => {
+      reached.resolve();
+      return gate.promise;
+    };
+    const reported: string[] = [];
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      reported,
+      forgetting: () => forgetting(),
+    });
+    const home = b.roster.root()!;
+    choose(plain, home, REMOTE);
+    const tendy = await builderUnder(b, home);
+    const name = nameIn(b, tendy);
+    const by: Hand = { kind: "tendy", tendy: home };
+    const made = plain.repo.commit(`${TREES}/${tendy}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    const asked = b.roster.endWithin(
+      tendy,
+      by,
+      "done with it",
+      async (ended) => ended,
+    );
+    await reached.promise;
+    fake.clock.advance(ENDS_WITHIN_MS);
+    await asked;
+    gate.reject(new Error("the disk is full"));
+    await until(() => b.mailed.length > 0);
+    const why = `${name} was not ended: its run is stopped, but its record could not be kept (the disk is full)`;
+    expect([b.mailed, reported, recordOf(b, tendy).kind]).toEqual([
+      [[home, `${why}. End it again.`, expect.any(String)]],
+      [`ending ${name}: ${why}`],
+      "live",
+    ] as never);
+    expect(standingOf(b, tendy)).toMatchObject({
+      line: `${why.slice(0, 79)}…`,
+    });
+
+    forgetting = async () => {};
+    expect([
+      kindOf(await b.roster.end(tendy, by, "again")),
+      recordOf(b, tendy).worktree,
+    ]).toEqual([
+      "done",
+      {
+        kind: "archived",
+        ref: commitsAt(tendy, made.commit),
+        changes: null,
+      },
+    ]);
+    await b.stop();
+  });
+
+  test("how a Tendy finished, kept while it was ending, is saved once that end fails", async () => {
+    const plain = worktreeSetup();
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      forgetting: () => {
+        reached.resolve();
+        return gate.promise;
+      },
+    });
+    const home = b.roster.root()!;
+    choose(plain, home, REMOTE);
+    const tendy = await builderUnder(b, home);
+    const round = (state: "open" | "closed"): Finishing => ({
+      starter: home,
+      starterRound: null,
+      round: { n: 1, state, cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [],
+    });
+    await b.roster.keepFinishing(tendy, round("open"));
+    const ended = b.roster.end(tendy, PERSON, "done with it");
+    await reached.promise;
+    await b.roster.keepFinishing(tendy, round("closed"));
+    const whileEnding = b.roster.finishing(tendy);
+    gate.reject(new Error("the disk is full"));
+    const answer = await ended;
+    await until(() => {
+      const now = b.roster.finishing(tendy);
+      return now !== "none" && now.round.state === "closed";
+    });
+    const saved = b.roster.finishing(tendy);
+    await b.stop();
+    expect([
+      kindOf(answer),
+      whileEnding === "none" ? "none" : whileEnding.round.state,
+      saved === "none" ? "none" : saved.round.state,
+    ]).toEqual(["unreachable", "open", "closed"]);
+  });
+
+  test("an end that failed is not taken up again by the next start", async () => {
+    const plain = worktreeSetup();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      forgetting: () => Promise.reject(new Error("the disk is full")),
+    });
+    choose(plain, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const answer = await b.roster.end(tendy, PERSON, "done with it");
+    await b.stop();
+    const again = await bench(fake, plain);
+    for (let turns = 0; turns < 50; turns += 1) await settle();
+    expect([kindOf(answer), recordOf(again, tendy).kind]).toEqual([
+      "unreachable",
+      "live",
+    ]);
+    await again.stop();
+  });
+
+  test("an end whose failure could not be kept either is marked failed once the record can be written, so the next start leaves the Tendy alone; the log says once that it could not", async () => {
+    const plain = { ...worktreeSetup(), reported: [] as string[] };
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, plain);
+    choose(plain, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    b.unkept(
+      (part) => part.kind === "ended" || typeof part.failed === "string",
+    );
+    const answer = await b.roster.end(tendy, PERSON, "done with it");
+    const said = standingOf(b, tendy);
+    for (let tries = 0; tries < 3; tries += 1) {
+      fake.clock.advance(MARKED_AGAIN_MS);
+      for (let turns = 0; turns < 50; turns += 1) await settle();
+    }
+    const logged = plain.reported.length;
+    b.unkept(() => false);
+    fake.clock.advance(MARKED_AGAIN_MS);
+    for (let turns = 0; turns < 50; turns += 1) await settle();
+    await b.stop();
+    const again = await bench(fake, plain);
+    for (let turns = 0; turns < 50; turns += 1) await settle();
+    expect([
+      kindOf(answer),
+      said,
+      logged,
+      recordOf(again, tendy).kind,
+      standingOf(again, tendy),
+    ]).toEqual([
+      "unreachable",
+      expect.objectContaining({
+        line: expect.stringContaining("was not ended"),
+      }),
+      1,
+      "live",
+      said,
+    ] as never);
+    await again.stop();
+  });
+
+  test("Tend stops once the worktree is gone and before the end is written: after the next start its record names the commits and the changes that were kept", async () => {
+    const plain = worktreeSetup();
+    const reached = Promise.withResolvers<void>();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, {
+      ...plain,
+      forgetting: () => {
+        reached.resolve();
+        return new Promise<void>(() => {});
+      },
+    });
+    choose(plain, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const made = plain.repo.commit(`${TREES}/${tendy}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    plain.repo.touch(`${TREES}/${tendy}`);
+    void b.roster.end(tendy, PERSON, "done with it");
+    await reached.promise;
+    await b.stop();
+
+    const again = await bench(fake, plain);
+    await until(() => again.roster.archived().length > 0);
+    expect(recordOf(again, tendy).worktree).toEqual({
+      kind: "archived",
+      ref: commitsAt(tendy, made.commit),
+      changes: parseRefName(`refs/tend/changes/${tendy}/${tendy}/1`),
+    });
+    await again.stop();
+  });
+});
+
 describe("a restore brings its worktree back by what its end left", () => {
   const ended = async (b: Bench, tendy: TendyId): Promise<void> => {
     expect(kindOf(await b.roster.end(tendy, PERSON, "done with it"))).toBe(
@@ -11804,6 +13167,7 @@ describe("a restore brings its worktree back by what its end left", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     expect([
       was,
@@ -11812,7 +13176,7 @@ describe("a restore brings its worktree back by what its end left", () => {
       await heldOwners(b),
       b.program.launches().at(-1)!.cwd,
     ]).toEqual([
-      { kind: "removed" },
+      { kind: "removed", changes: null },
       "done",
       `${TREES}/${tendy}`,
       [tendy],
@@ -11821,7 +13185,7 @@ describe("a restore brings its worktree back by what its end left", () => {
     await b.stop();
   });
 
-  test("archived to a ref: it is checked out again on its branch, and the archived commit is its head again", async () => {
+  test("with its commits kept in the clone: it is checked out again on its branch, and the kept commit is its head again", async () => {
     const setup = worktreeSetup();
     const b = await bench(fakeWorld(FAKE_START), setup);
     choose(setup, b.roster.root()!, REMOTE);
@@ -11843,12 +13207,305 @@ describe("a restore brings its worktree back by what its end left", () => {
     ]).toEqual([
       {
         kind: "archived",
-        ref: parseRefName(`refs/tend/archive/${tendy}/${tendy}`),
+        ref: commitsAt(tendy, made.commit),
+        changes: null,
       },
       "done",
       at,
       1,
-      { kind: "unpushed", commits: [] },
+      { kind: "unpushed", commits: [made.commit] },
+    ]);
+    await b.stop();
+  });
+
+  test("ended on another branch: the commits it made there come back on its own branch", async () => {
+    const setup = worktreeSetup();
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const at = `${TREES}/${tendy}`;
+    const moved = await setup.repo.move(
+      at,
+      parseBranch("shelf") as Branch,
+      "make",
+      "open",
+      null,
+    );
+    const made = setup.repo.commit(at);
+    if (made.kind !== "committed") throw new Error("no commit");
+    await ended(b, tendy);
+    const answer = await b.roster.restore(tendy, PERSON);
+    expect([moved.kind, answer, await setup.repo.unpushed(at, null)]).toEqual([
+      "moved",
+      done("restored", tendy),
+      { kind: "unpushed", commits: [made.commit] },
+    ]);
+    await b.stop();
+  });
+
+  const endedEarlier = async (reported: string[], dirty = false) => {
+    const setup = { ...worktreeSetup(), reported };
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const other = await builderUnder(b, b.roster.root()!);
+    const made = setup.repo.commit(`${TREES}/${other}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    const ref = parseRefName(`refs/tend/archive/${tendy}/${tendy}`) as RefName;
+    await setup.repo.push(`${TREES}/${other}`, { to: ref, lease: null }, null);
+    if (dirty) setup.repo.touch(`${TREES}/${tendy}`);
+    await ended(b, tendy);
+    const changes = dirty
+      ? (parseRefName(`refs/tend/changes/${tendy}/${tendy}/1`) as RefName)
+      : null;
+    await b.writer.commit(
+      () =>
+        new Map([
+          [
+            partKey(["roster", "tendies", tendy]),
+            {
+              ...(recordOf(b, tendy) as unknown as Record<string, Json>),
+              worktree: { kind: "archived", ref, changes },
+            },
+          ],
+        ]),
+    );
+    await b.stop();
+    return {
+      b: await bench(fake, setup),
+      repo: setup.repo,
+      tendy,
+      ref,
+      commit: made.commit,
+    };
+  };
+
+  test("ended by an earlier version, which pushed its commits: they come back from the remote's ref, which stays", async () => {
+    const { b, repo, tendy, ref, commit } = await endedEarlier([]);
+    const answer = await b.roster.restore(tendy, PERSON);
+    const checkout = await repo.checkout(`${TREES}/${tendy}`);
+    expect([
+      answer,
+      checkout.kind === "checkout" ? checkout.checkout.ahead : checkout,
+      repo.tip(REMOTE, ref),
+    ]).toEqual([done("restored", tendy), 1, commit]);
+    await b.stop();
+  });
+
+  test("ended by an earlier version whose ref was since deleted from the remote: its changes are still laid back on its branch", async () => {
+    const { b, repo, tendy, ref } = await endedEarlier([], true);
+    repo.unref(REMOTE, ref);
+    const answer = await b.roster.restore(tendy, PERSON);
+    const checkout = await repo.checkout(`${TREES}/${tendy}`);
+    expect([
+      answer,
+      checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
+    ]).toEqual([done("restored", tendy), true]);
+    await b.stop();
+  });
+
+  test("ended by an earlier version whose ref was since deleted from the remote, with no changes: it is restored, and the answer says its commits could not be checked", async () => {
+    const { b, repo, tendy, ref } = await endedEarlier([]);
+    repo.unref(REMOTE, ref);
+    expect(await b.roster.restore(tendy, PERSON)).toEqual(
+      doneAll({
+        restored: tendy,
+        work: `${nameIn(b, tendy)}'s branch is as Tend found it: what was kept for it was not laid back.`,
+        ref,
+        why: commitsGoneWords(branchOf(tendy), ref),
+      }),
+    );
+    await b.stop();
+  });
+
+  test("ended by an earlier version and deleted for good: the remote's ref stays, and that is reported", async () => {
+    const reported: string[] = [];
+    const { b, repo, tendy, ref, commit } = await endedEarlier(reported);
+    const name = nameIn(b, tendy);
+    const answer = await b.roster.forget(tendy, PERSON);
+    expect([kindOf(answer), repo.tip(REMOTE, ref), reported]).toEqual([
+      "done",
+      commit,
+      [
+        `forgetting ${name}: its archived commits stay at ${ref} on the remote: Tend has no way to remove a ref from a remote yet`,
+      ],
+    ]);
+    await b.stop();
+  });
+
+  test("commits that cannot be laid back still restore it, and the answer says so, why, and at which refs its work is", async () => {
+    const plain = worktreeSetup();
+    const setup: Setup = {
+      ...plain,
+      repo: {
+        ...plain.repo,
+        layBackCommits: async () => ({
+          kind: "refused",
+          why: "the branch moved on",
+        }),
+        layBack: async () => ({ kind: "refused", why: "so did its changes" }),
+      },
+    };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const made = plain.repo.commit(`${TREES}/${tendy}`);
+    if (made.kind !== "committed") throw new Error("no commit");
+    plain.repo.touch(`${TREES}/${tendy}`);
+    await ended(b, tendy);
+    expect(await b.roster.restore(tendy, PERSON)).toEqual(
+      doneAll({
+        restored: tendy,
+        work: `${nameIn(b, tendy)}'s branch is as Tend found it: what was kept for it was not laid back.`,
+        ref: commitsAt(tendy, made.commit),
+        changes: `refs/tend/changes/${tendy}/${tendy}/1`,
+        why: "the branch moved on",
+      }),
+    );
+    await b.stop();
+  });
+
+  test("removed with its changes kept in the clone: it is checked out again with the changes laid back in it, and the clone keeps them no longer", async () => {
+    const setup = worktreeSetup();
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const at = `${TREES}/${tendy}`;
+    setup.repo.touch(at);
+    await ended(b, tendy);
+    const was = recordOf(b, tendy).worktree;
+    const gone = await heldOwners(b);
+    const answer = await b.roster.restore(tendy, PERSON);
+    const checkout = await setup.repo.checkout(at);
+    const changes = parseRefName(
+      `refs/tend/changes/${tendy}/${tendy}/1`,
+    ) as RefName;
+    const clones = await setup.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([
+      was,
+      gone,
+      answer,
+      recordOf(b, tendy).worktree,
+      checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
+      dir === null ? dir : setup.repo.kept(dir, changes),
+    ]).toEqual([
+      { kind: "removed", changes },
+      [],
+      done("restored", tendy),
+      at,
+      true,
+      null,
+    ]);
+    await b.stop();
+  });
+
+  test("changes that cannot be laid back still restore it, and the answer says they stay in the clone and why", async () => {
+    const plain = worktreeSetup();
+    const setup: Setup = {
+      ...plain,
+      repo: {
+        ...plain.repo,
+        layBack: async () => ({ kind: "refused", why: "the branch moved on" }),
+      },
+    };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    plain.repo.touch(`${TREES}/${tendy}`);
+    await ended(b, tendy);
+    const answer = await b.roster.restore(tendy, PERSON);
+    expect([answer, await heldOwners(b)]).toEqual([
+      doneAll({
+        restored: tendy,
+        work: `${nameIn(b, tendy)}'s changes that were not committed were not laid back in its worktree, and stay in this machine's clone.`,
+        changes: `refs/tend/changes/${tendy}/${tendy}/1`,
+        why: "the branch moved on",
+      }),
+      [tendy],
+    ]);
+    await b.stop();
+  });
+
+  test("a second end after a refused lay-back saves anew beside the first, and the next restore lays back the newest, the one its record names", async () => {
+    const plain = worktreeSetup();
+    let refusing = true;
+    const setup: Setup = {
+      ...plain,
+      repo: {
+        ...plain.repo,
+        layBack: async (at, changes) =>
+          refusing
+            ? { kind: "refused", why: "the branch moved on" }
+            : plain.repo.layBack(at, changes),
+      },
+    };
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const at = `${TREES}/${tendy}`;
+    const saveOf = (n: number): RefName =>
+      parseRefName(`refs/tend/changes/${tendy}/${tendy}/${n}`) as RefName;
+    plain.repo.touch(at);
+    await ended(b, tendy);
+    await b.roster.restore(tendy, PERSON);
+    refusing = false;
+    plain.repo.create(at);
+    await ended(b, tendy);
+    const was = recordOf(b, tendy).worktree;
+    const answer = await b.roster.restore(tendy, PERSON);
+    const clones = await plain.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([
+      was,
+      answer,
+      dir === null ? dir : plain.repo.kept(dir, saveOf(1)),
+      dir === null ? dir : plain.repo.kept(dir, saveOf(2)),
+    ]).toEqual([
+      { kind: "removed", changes: saveOf(2) },
+      done("restored", tendy),
+      ["README"],
+      null,
+    ]);
+    await b.stop();
+  });
+
+  test("kept for a repository of its own, then given up by the person, its changes saved: a restore checks it out again and lays the newest save of its branch back in it", async () => {
+    const setup = worktreeSetup();
+    const b = await bench(fakeWorld(FAKE_START), setup);
+    choose(setup, b.roster.root()!, REMOTE);
+    const tendy = await builderUnder(b, b.roster.root()!);
+    const at = `${TREES}/${tendy}`;
+    setup.repo.touch(at);
+    setup.repo.nest(at, "vendor/lib", "worktree");
+    await ended(b, tendy);
+    const was = recordOf(b, tendy).worktree as { readonly kind: string };
+    const gave = await b.trees.giveUp(
+      { at, branch: parseBranch(tendy) as Branch },
+      { delete: [{ path: "vendor/lib", place: "worktree" }], whole: true },
+      null,
+      () => true,
+    );
+    const answer = await b.roster.restore(tendy, PERSON);
+    const checkout = await setup.repo.checkout(at);
+    const save = parseRefName(
+      `refs/tend/changes/${tendy}/${tendy}/1`,
+    ) as RefName;
+    const clones = await setup.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([
+      was?.kind,
+      gave,
+      answer,
+      checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
+      dir === null ? dir : setup.repo.kept(dir, save),
+    ]).toEqual([
+      "kept",
+      { kind: "removed", changes: save },
+      done("restored", tendy),
+      true,
+      null,
     ]);
     await b.stop();
   });
@@ -11860,7 +13517,9 @@ describe("a restore brings its worktree back by what its end left", () => {
     const tendy = await builderUnder(b, b.roster.root()!);
     const at = `${TREES}/${tendy}`;
     setup.repo.touch(at);
+    setup.repo.cut(REMOTE);
     await ended(b, tendy);
+    setup.repo.mend(REMOTE);
     const was = recordOf(b, tendy).worktree;
     const answer = await b.roster.restore(tendy, PERSON);
     const checkout = await setup.repo.checkout(at);
@@ -11870,7 +13529,7 @@ describe("a restore brings its worktree back by what its end left", () => {
       recordOf(b, tendy).worktree,
       checkout.kind === "checkout" ? checkout.checkout.changed : checkout,
     ]).toEqual([
-      { kind: "kept", at, why: `${at} has changes that are not committed` },
+      { kind: "kept", at, why: `${REMOTE} cannot be reached` },
       "done",
       at,
       true,
@@ -11883,7 +13542,8 @@ describe("a restore brings its worktree back by what its end left", () => {
     const b = await bench(fakeWorld(FAKE_START), setup);
     choose(setup, b.roster.root()!, REMOTE);
     const archived = await builderUnder(b, b.roster.root()!);
-    setup.repo.commit(`${TREES}/${archived}`);
+    const made = setup.repo.commit(`${TREES}/${archived}`);
+    if (made.kind !== "committed") throw new Error("no commit");
     const removed = await builderUnder(b, b.roster.root()!);
     await ended(b, archived);
     await ended(b, removed);
@@ -11896,7 +13556,7 @@ describe("a restore brings its worktree back by what its end left", () => {
     expect(answers.map(refusalOf)).toEqual([
       [
         "unreachable",
-        `${nameIn(b, archived)} was not restored, as its worktree of ${REMOTE} could not be checked out again (its commits are kept at refs/tend/archive/${archived}/${archived}): ${REMOTE} cannot be reached`,
+        `${nameIn(b, archived)} was not restored, as its worktree of ${REMOTE} could not be checked out again (its commits are kept at ${commitsAt(archived, made.commit)} in this machine's clone): ${REMOTE} cannot be reached`,
       ],
       [
         "unreachable",
@@ -11933,8 +13593,11 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     const work = answer.kind === "done" ? answer.done.work : null;
     return typeof work === "string" ? work : "";
   };
-  const archiveOf = (tendy: TendyId): RefName =>
-    parseRefName(`refs/tend/archive/${tendy}/${tendy}`) as RefName;
+  const lastIn = (setup: Setup, at: string): CommitId => {
+    const made = setup.repo.commit(at);
+    if (made.kind !== "committed") throw new Error("no commit");
+    return made.commit;
+  };
 
   test("a folder that held nothing off a pushed branch is gone, and the answer says so", async () => {
     const { answer, tendy, name } = await endedIn(() => undefined);
@@ -11946,36 +13609,59 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     );
   });
 
-  test("commits on no pushed branch are archived: the words say they come back on a restore, and the ref is a field of its own", async () => {
+  test("commits on no pushed branch are kept in this machine's clone: the words say so and that they come back on a restore, and the ref is a field of its own", async () => {
+    const made: CommitId[] = [];
     const { answer, tendy, name } = await endedIn((setup, at) => {
-      setup.repo.commit(at);
+      made.push(lastIn(setup, at));
     });
     expect(answer).toEqual(
       doneAll({
         ended: tendy,
-        work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`,
-        ref: `refs/tend/archive/${tendy}/${tendy}`,
+        work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
+        ref: commitsAt(tendy, made[0]!),
       }),
     );
   });
 
-  test("changes that are not committed keep the folder: the words give the reason without the path, and the path is a field of its own", async () => {
-    const { answer, tendy, name, at } = await endedIn((setup, folder) => {
+  test("changes that are not committed are kept in this machine's clone: the words say they come back on a restore, and the ref is a field of its own", async () => {
+    const { answer, tendy, name } = await endedIn((setup, folder) => {
       setup.repo.touch(folder);
     });
     expect(answer).toEqual(
       doneAll({
         ended: tendy,
-        work: `${name}'s folder is kept, since it holds changes that are not committed.`,
-        folder: at,
-        why: `${at} has changes that are not committed`,
+        work: `${name}'s folder is gone, and its changes that were not committed are kept in this machine's clone: they come back when the person restores ${name}.`,
+        changes: `refs/tend/changes/${tendy}/${tendy}/1`,
+      }),
+    );
+  });
+
+  test("commits and changes are both kept: the words name the clone, and each ref is a field of its own", async () => {
+    const made: CommitId[] = [];
+    const { answer, tendy, name } = await endedIn((setup, folder) => {
+      made.push(lastIn(setup, folder));
+      setup.repo.touch(folder);
+    });
+    expect(answer).toEqual(
+      doneAll({
+        ended: tendy,
+        work: `${name}'s folder is gone, its commits that were on no pushed branch and its changes that were not committed are kept in this machine's clone: restoring ${name} brings them back, unless its own branch there has other commits that were never pushed.`,
+        ref: commitsAt(tendy, made[0]!),
+        changes: `refs/tend/changes/${tendy}/${tendy}/1`,
       }),
     );
   });
 
   test("a folder already gone says Tend could not check it, and never that it held nothing unpushed", async () => {
     const { answer, tendy, name } = await endedIn((setup, at) =>
-      setup.repo.removeWorktree(at),
+      setup.repo.removeWorktree(
+        at,
+        parseRefName("refs/tend/changes/gone") as RefName,
+        { bytes: 100_000_000, entries: 1_000_000 },
+        "refuse",
+        null,
+        () => true,
+      ),
     );
     expect(answer).toEqual(
       doneAll({
@@ -12009,47 +13695,15 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     );
   });
 
-  test("commits still unpushed after the archive keep the folder, saying so in fixed words", async () => {
-    const setup = worktreeSetup();
-    const fake = setup.repo;
-    const made: CommitId[] = [];
-    const stays: Setup = {
-      ...setup,
-      repo: {
-        ...fake,
-        unpushed: async (at, signal) =>
-          made.length === 0
-            ? fake.unpushed(at, signal)
-            : { kind: "unpushed", commits: made },
-      },
-    };
-    const { answer, tendy, name, at } = await endedOver(
-      stays,
-      (_setup, folder) => {
-        const committed = fake.commit(folder);
-        if (committed.kind === "committed") made.push(committed.commit);
-      },
-    );
-    expect(answer).toEqual(
-      doneAll({
-        ended: tendy,
-        work: `${name}'s folder is kept, since it holds commits that are not pushed.`,
-        folder: at,
-        why: "1 commit is still not pushed",
-      }),
-    );
-  });
-
-  test("an archive the remote refuses keeps the folder, and the remote's words go in why, never in the sentence", async () => {
+  test("commits the clone cannot keep leave the folder, and the clone's words go in why, never in the sentence", async () => {
     const setup = worktreeSetup();
     const refusing: Setup = {
       ...setup,
       repo: {
         ...setup.repo,
-        push: async (_at, push) => ({
-          kind: "rejected",
-          to: push.to,
-          why: "the remote is read-only",
+        keepCommit: async () => ({
+          kind: "refused",
+          why: "the clone is read-only",
         }),
       },
     };
@@ -12060,9 +13714,9 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     expect(answer).toEqual(
       doneAll({
         ended: tendy,
-        work: `${name}'s folder is kept, since its commits that are not pushed could not be archived.`,
+        work: `${name}'s folder is kept, since Tend could not remove it.`,
         folder: at,
-        why: `its commits could not be archived: the remote refused ${archiveOf(tendy)}: the remote is read-only`,
+        why: "its commits could not be kept: the clone is read-only",
       }),
     );
   });
@@ -12091,17 +13745,19 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
   });
 
   test("no kept sentence names a path or a ref", async () => {
-    const dirty = await endedIn((setup, at) => setup.repo.touch(at));
+    const dirty = await endedIn((setup, at) => {
+      setup.repo.touch(at);
+      setup.repo.cut(REMOTE);
+    });
     const setup = worktreeSetup();
     const refused = await endedOver(
       {
         ...setup,
         repo: {
           ...setup.repo,
-          push: async (_at, push) => ({
-            kind: "rejected",
-            to: push.to,
-            why: "refs/heads/x at /srv/git is read-only",
+          keepCommit: async () => ({
+            kind: "refused",
+            why: "refs/tend/commits/x in /srv/git is read-only",
           }),
         },
       },
@@ -12136,31 +13792,6 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
   });
 });
 
-test("whose proposals changed is said when a deletion is proposed, dropped, and when a Tendy proposed for deletion is forgotten", async () => {
-  const b = await bench(fakeWorld(FAKE_START));
-  const root = b.roster.root()!;
-  const [dropped, forgotten] = [
-    await builderUnder(b, root),
-    await builderUnder(b, root),
-  ];
-  for (const tendy of [dropped, forgotten]) {
-    await b.roster.end(tendy, PERSON, "the shelf is built");
-    await b.roster.proposeDeletion(
-      tendy,
-      { kind: "tendy", tendy: root },
-      "nothing in it is needed again",
-    );
-  }
-  const proposing = [...b.proposed];
-  await b.roster.dropDeletion(dropped, PERSON);
-  await b.roster.forget(forgotten, PERSON);
-  await b.stop();
-  expect([proposing, b.proposed.slice(proposing.length)]).toEqual([
-    [root, root],
-    [root, root],
-  ]);
-});
-
 describe("a restore and a forget of a Tendy that grew under a Tendy on the other machine", () => {
   const ON_HOME = TendyId.spelled("t-on-home");
   const devbox = "devbox" as MachineId;
@@ -12173,6 +13804,7 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,
@@ -12181,6 +13813,7 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
 
   const underHome = async (b: Bench): Promise<TendyId> =>
@@ -12197,6 +13830,7 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -12502,6 +14136,7 @@ describe("the person forgets an ended Tendy", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           PERSON,
           null,
@@ -12518,7 +14153,7 @@ describe("the person forgets an ended Tendy", () => {
     await again.stop();
   });
 
-  test("a worktree kept on disk is removed once nothing in it would be lost; one with work in it stays and is reported; an archived ref stays and is reported; the forget is done each time", async () => {
+  test("a worktree kept on disk is given up by the forget, its uncommitted changes kept on a ref in the clone, so none stays as a stray; commits kept in the clone stay there and nothing is reported; the forget is done each time", async () => {
     const reported: string[] = [];
     const setup = { ...worktreeSetup(), reported };
     const b = await bench(fakeWorld(FAKE_START), setup);
@@ -12526,30 +14161,34 @@ describe("the person forgets an ended Tendy", () => {
     const clean = await builderUnder(b, b.roster.root()!);
     const dirty = await builderUnder(b, b.roster.root()!);
     const archived = await builderUnder(b, b.roster.root()!);
-    setup.repo.touch(`${TREES}/${clean}`);
-    setup.repo.touch(`${TREES}/${dirty}`);
     setup.repo.commit(`${TREES}/${archived}`);
-    for (const one of [clean, dirty, archived]) await endedNow(b, one);
-    setup.repo.commit(`${TREES}/${clean}`);
-    await setup.repo.push(
-      `${TREES}/${clean}`,
-      { to: parseRefName(`refs/heads/${clean}`) as RefName, lease: null },
-      null,
-    );
-    const names = [clean, dirty, archived].map((one) => nameIn(b, one));
+    await endedNow(b, archived);
+    setup.repo.cut(REMOTE);
+    for (const one of [clean, dirty]) await endedNow(b, one);
+    setup.repo.mend(REMOTE);
+    const stayed = await heldOwners(b);
+    setup.repo.touch(`${TREES}/${dirty}`);
     const answers = [
       await b.roster.forget(clean, PERSON),
       await b.roster.forget(dirty, PERSON),
       await b.roster.forget(archived, PERSON),
     ];
-    expect([answers.map(kindOf), await heldOwners(b)]).toEqual([
+    const clones = await setup.repo.clones();
+    const dir = clones.kind === "clones" ? clones.clones[0]!.dir : null;
+    expect([stayed, answers.map(kindOf), await heldOwners(b)]).toEqual([
+      [clean, dirty],
       ["done", "done", "done"],
-      [dirty],
+      [],
     ]);
-    expect(reported).toEqual([
-      `forgetting ${names[1]}: its worktree stays at ${TREES}/${dirty}: ${TREES}/${dirty} has changes that are not committed`,
-      `forgetting ${names[2]}: its archived commits stay at refs/tend/archive/${archived}/${archived}: Tend has no way to remove a ref from a remote yet`,
-    ]);
+    expect(
+      dir === null
+        ? null
+        : setup.repo.kept(
+            dir,
+            parseRefName(`refs/tend/changes/${dirty}/${dirty}/1`) as RefName,
+          ),
+    ).toEqual(["README"]);
+    expect(reported).toEqual([]);
     await b.stop();
   });
 });
@@ -12584,6 +14223,7 @@ describe("a sweep at start", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -12592,6 +14232,7 @@ describe("a sweep at start", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const fake = fakeWorld(FAKE_START);
     let minted = 0;
@@ -12670,6 +14311,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -12699,7 +14341,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "on the shelf now", ended: { kind: "whole" } },
     ]);
@@ -12783,6 +14425,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -12791,6 +14434,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const setup = {
       ...worktreeSetup(),
@@ -12812,6 +14456,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -12850,6 +14495,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -12891,6 +14537,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -12927,6 +14574,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -12966,6 +14614,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tend" },
         SAFETY,
@@ -12984,6 +14633,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await idle(b, helper, 1);
@@ -13010,6 +14660,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -13018,6 +14669,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), {
       ...OPEN,
@@ -13037,6 +14689,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -13054,7 +14707,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
       ],
     ]);
@@ -13075,6 +14728,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       PERSON,
       null,
@@ -13095,6 +14749,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await idle(b, tendy, 1);
     await b.stop();
@@ -13128,6 +14783,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER);
@@ -13141,6 +14797,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     await b.roster.stop(tendy, PERSON);
@@ -13161,6 +14818,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     await b.stop();
@@ -13189,7 +14847,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         id: words === BRIEF ? null : sayOf(words),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       })),
     );
   });
@@ -13214,6 +14872,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(again, tendy);
     await again.stop();
@@ -13262,6 +14921,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     await until(() => edgeOf(b, tendy) === "opened");
@@ -13294,6 +14954,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(b, tendy) === "opened");
     const during = b.talks.edge(tendy);
@@ -13343,6 +15004,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(again.roster, tendy);
     const revived = await again.roster.revive(tendy);
@@ -13392,6 +15054,7 @@ describe("a turn cut off by a restart", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "starter",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -13409,6 +15072,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(first.roster, child);
     await until(() => edgeOf(first, child) === "opened");
@@ -13567,6 +15231,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const revived = await again.roster.revive(tendy);
     await said;
@@ -13682,6 +15347,7 @@ describe("a turn cut off by a restart", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -13701,6 +15367,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -13811,6 +15478,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => first.roster.state(tendy).kind === "idle");
     const record = recordOf(first, tendy);
@@ -13893,6 +15561,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(first, tendy);
     await until(() => edgeOf(first, tendy) === "ended");
@@ -13927,6 +15596,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(first.roster, tendy);
     await until(() => edgeOf(first, tendy) === "opened");
@@ -13983,6 +15653,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -14079,6 +15750,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -14180,6 +15852,7 @@ describe("a turn cut off by a restart", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -14196,6 +15869,7 @@ describe("a turn cut off by a restart", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(() => edgeOf(first, tendy) === "opened");
     await first.stop();
@@ -14231,6 +15905,7 @@ describe("a start with fifty resting Tendies", () => {
           pointed: [],
         },
         [],
+        "here",
       );
       await rested(first, tendy);
       await until(() => first.talks.edge(tendy)?.edge === "ended");
@@ -14343,6 +16018,7 @@ describe("an interrupted turn, offered and carried on", () => {
         pointed: [],
       },
       [],
+      "here",
     );
 
   const stoppedMidTurn = async (
@@ -14428,6 +16104,7 @@ describe("an interrupted turn, offered and carried on", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     b.program.play([{ kind: "say", text: "carrying on" }]);
@@ -14572,6 +16249,7 @@ describe("the person's words to a Tendy the daemon stopped mid-turn", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(first.roster, tendy);
     await until(
@@ -14600,6 +16278,7 @@ describe("the person's words to a Tendy the daemon stopped mid-turn", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await Promise.all([reviving, said]);
     await until(
@@ -14635,6 +16314,7 @@ describe("the person's words to a Tendy the daemon stopped mid-turn", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await until(
       () =>
@@ -14684,6 +16364,7 @@ describe("a Tendy's widgets, served with its hosting", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await rested(b, tendy);
     const hosted = b.roster.hosting(tendy);
@@ -14728,6 +16409,7 @@ describe("the turns a Tendy has ended", () => {
         pointed: [],
       },
       [],
+      "here",
     );
 
   test("none at its start; a turn the person's words start, one a letter starts, one Tend's wake starts and one the program begins by itself each count once, on the roster entry and the line", async () => {
@@ -14748,6 +16430,7 @@ describe("the turns a Tendy has ended", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     const byMail = await counted(b, tendy, 2);
@@ -14761,6 +16444,7 @@ describe("the turns a Tendy has ended", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     const byWake = await counted(b, tendy, 3);
@@ -14891,6 +16575,7 @@ describe("a Tendy under one on another machine", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,
@@ -14899,6 +16584,7 @@ describe("a Tendy under one on another machine", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const FAR_BRIEF = "stock the devbox shelf";
   const ON_HOME: RosterEntry = {
@@ -14910,6 +16596,7 @@ describe("a Tendy under one on another machine", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,
@@ -14918,6 +16605,7 @@ describe("a Tendy under one on another machine", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const onDevbox = (setup: Setup): Setup => ({
     ...setup,
@@ -14937,6 +16625,7 @@ describe("a Tendy under one on another machine", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       by,
       null,
@@ -14978,6 +16667,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -14995,6 +16685,7 @@ describe("a Tendy under one on another machine", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       { kind: "tendy", tendy: lead },
       null,
@@ -15036,6 +16727,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -15054,6 +16746,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tend" },
         SAFETY,
@@ -15072,6 +16765,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -15090,6 +16784,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -15106,6 +16801,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tendy", tendy: inside },
         null,
@@ -15123,6 +16819,7 @@ describe("a Tendy under one on another machine", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       { kind: "tend" },
       SAFETY,
@@ -15164,6 +16861,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -15182,6 +16880,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tendy", tendy: lead },
         null,
@@ -15222,6 +16921,7 @@ describe("a Tendy under one on another machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tend" },
         SAFETY,
@@ -15322,6 +17022,7 @@ describe("a garden that runs through the other machine", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,
@@ -15330,6 +17031,7 @@ describe("a garden that runs through the other machine", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   });
   const startUnder = async (b: Bench, parent: TendyId): Promise<TendyId> =>
     startedTendy(
@@ -15345,6 +17047,7 @@ describe("a garden that runs through the other machine", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -15839,6 +17542,7 @@ describe("the person names a Tendy at its start", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -15857,6 +17561,7 @@ describe("the person names a Tendy at its start", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -15894,6 +17599,7 @@ describe("the person names a Tendy at its start", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -15950,6 +17656,7 @@ describe("the person names a Tendy at its start", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           PERSON,
           null,
@@ -16174,220 +17881,241 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
   });
 });
 
-describe("a deletion a Tendy proposes for one of its own, which the person confirms", () => {
+describe("the question a Tendy's end leaves for the person: delete it for good, or keep it", () => {
   const MINUTE = 60_000;
   const asTendy = (tendy: TendyId): Hand => ({ kind: "tendy", tendy });
   const deletionOf = (b: Bench, tendy: TendyId): Json =>
     b.roster.archived().find((one) => one.id === tendy)?.deletion ?? null;
+  const waitingIn = (b: Bench): readonly (readonly [TendyId, TendyId])[] =>
+    b.roster.deletionsWaiting().map((one) => [one.garden, one.tendy]);
 
-  test("the Tendy one level up proposes it with a why, which deletes nothing; the archive line carries who, why and when; a second proposal replaces the first; the same after a restart", async () => {
+  test("a Tendy ended by a Tendy waits on the person at once, in the garden it grew in, with the end's why, its last result and what a deletion leaves; the same after a restart", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const lead = await builderUnder(b, b.roster.root()!);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    const name = nameIn(b, child);
+    await b.roster.leaveResult(child, "done", "The shelf holds ten jars.");
+    expect(waitingIn(b)).toEqual([]);
+    fake.clock.advance(MINUTE);
+    await b.roster.end(child, asTendy(lead), " the shelf is built ");
+    const waiting = b.roster.deletionsWaiting();
+    expect(waiting).toEqual([
+      {
+        tendy: child,
+        name,
+        garden: lead,
+        why: "the shelf is built",
+        result: {
+          id: expect.any(String),
+          outcome: "done",
+          words: "The shelf holds ten jars.",
+          at: expect.any(String),
+        },
+        leaves: { kind: "nothing" },
+        machine: "local",
+        unchecked: false,
+      },
+    ] as never);
+    expect(deletionOf(b, child)).toEqual({
+      by: lead,
+      why: "the shelf is built",
+      at: new Date(FAKE_START + MINUTE).toISOString(),
+    });
+    await b.stop();
+    const again = await bench(fake);
+    expect(again.roster.deletionsWaiting()).toEqual(waiting);
+    await again.stop();
+  });
+
+  test("one the person archived is kept already, and a toolkit's helper is no one's to delete: neither waits", async () => {
+    const b = await bench(fakeWorld(FAKE_START), {
+      ...OPEN,
+      registry: helpedBySafety(REGISTRY),
+    });
+    const lead = await builderUnder(b, b.roster.root()!);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    const helper = await helperOf(b, lead);
+    await b.roster.end(helper, { kind: "tend" }, "it looked");
+    await b.roster.end(child, PERSON, "Archived from its row's menu.");
+    expect([waitingIn(b), deletionOf(b, child)]).toEqual([[], null]);
+    await b.stop();
+  });
+
+  test("once the garden it grew in has ended too, both wait in the nearest garden above that still lives, the first ended first", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const root = b.roster.root()!;
+    const lead = await builderUnder(b, root);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    await b.roster.end(child, asTendy(lead), "the shelf is built");
+    expect(waitingIn(b)).toEqual([[lead, child]]);
+    fake.clock.advance(MINUTE);
+    await b.roster.end(lead, asTendy(root), "every shelf is built");
+    expect(waitingIn(b)).toEqual([
+      [root, child],
+      [root, lead],
+    ]);
+    await b.stop();
+  });
+
+  test("the person keeps it, and only the person: it stays archived and never waits again, not after a restart either; a second keep, a live Tendy and one never seen are refused", async () => {
     const fake = fakeWorld(FAKE_START);
     const b = await bench(fake);
     const lead = await builderUnder(b, b.roster.root()!);
     const child = await builderUnder(b, lead, asTendy(lead));
     await b.roster.end(child, asTendy(lead), "the shelf is built");
-    const first = await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "  nothing in it is needed again ",
-    );
-    fake.clock.advance(MINUTE);
-    const second = await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "the shelf moved to the pantry",
-    );
-    const at = new Date(FAKE_START + MINUTE).toISOString();
-    expect([
-      first,
-      second,
-      deletionOf(b, child),
-      b.roster.known(child),
-    ]).toEqual([
-      { kind: "done", done: { proposed: child } },
-      { kind: "done", done: { proposed: child } },
-      { by: lead, why: "the shelf moved to the pantry", at },
-      true,
-    ]);
-    expect(
-      b.roster.archivedEntries().find((one) => one.id === child)?.deletion,
-    ).toEqual({ by: lead, why: "the shelf moved to the pantry", at });
-    await b.stop();
-    const again = await bench(fake);
-    expect(deletionOf(again, child)).toEqual({
-      by: lead,
-      why: "the shelf moved to the pantry",
-      at,
-    });
-    await again.stop();
-  });
-
-  test("one two levels up, one beside, the person, Tend's own hand and the Tendy itself are refused in words; a live Tendy, an empty why, a helper and one never seen are refused; nothing is written", async () => {
-    const b = await bench(fakeWorld(FAKE_START), {
-      ...OPEN,
-      registry: helpedBySafety(REGISTRY),
-    });
-    const root = b.roster.root()!;
-    const lead = await builderUnder(b, root);
-    const beside = await builderUnder(b, root);
-    const child = await builderUnder(b, lead, asTendy(lead));
-    const live = await builderUnder(b, lead, asTendy(lead));
-    const helper = await helperOf(b, lead);
-    await b.roster.end(helper, { kind: "tend" }, "it looked");
-    await b.roster.end(child, asTendy(lead), "the shelf is built");
     const name = nameIn(b, child);
-    const revision = b.writer.doc().revision;
-    const answers = [
-      await b.roster.proposeDeletion(child, asTendy(root), "tidy"),
-      await b.roster.proposeDeletion(child, asTendy(beside), "tidy"),
-      await b.roster.proposeDeletion(child, asTendy(child), "tidy"),
-      await b.roster.proposeDeletion(child, PERSON, "tidy"),
-      await b.roster.proposeDeletion(child, { kind: "tend" }, "tidy"),
-      await b.roster.proposeDeletion(live, asTendy(lead), "tidy"),
-      await b.roster.proposeDeletion(child, asTendy(lead), " "),
-      await b.roster.proposeDeletion(helper, asTendy(lead), "tidy"),
-      await b.roster.proposeDeletion(
-        TendyId.spelled("t-nobody"),
-        asTendy(lead),
-        "tidy",
-      ),
-    ];
-    const up = `${name} may be proposed for deletion by ${nameIn(b, lead)}, the Tendy whose garden it grew in`;
-    expect(answers.map(refusalOf)).toEqual([
-      ["denied", up],
-      ["denied", up],
-      ["denied", up],
-      ["denied", DELETION_PROPOSED_BY_A_TENDY],
-      ["denied", DELETION_PROPOSED_BY_A_TENDY],
-      [
-        "invalid",
-        `${nameIn(b, live)} has not ended: end it first, then propose deleting it`,
-      ],
-      [
-        "invalid",
-        `say why ${name} should be deleted for good: a proposal keeps its why`,
-      ],
-      [
-        "denied",
-        `${nameIn(b, helper)} was a helper of safety-review, and safety-review started it: it is not proposed for deletion`,
-      ],
-      ["unknown", "no Tendy t-nobody is kept here"],
-    ]);
-    expect([b.writer.doc().revision, deletionOf(b, child)]).toEqual([
-      revision,
-      null,
-    ]);
-    await b.stop();
-  });
-
-  test("the person drops it, and only the person: the Tendy stays archived with no proposal; a second drop, a live Tendy and one never seen are refused", async () => {
-    const b = await bench(fakeWorld(FAKE_START));
-    const lead = await builderUnder(b, b.roster.root()!);
-    const child = await builderUnder(b, lead, asTendy(lead));
-    await b.roster.end(child, asTendy(lead), "the shelf is built");
-    await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "nothing in it is needed again",
-    );
-    const name = nameIn(b, child);
-    const byLead = await b.roster.dropDeletion(child, asTendy(lead));
-    const dropped = await b.roster.dropDeletion(child, PERSON);
-    const again = await b.roster.dropDeletion(child, PERSON);
-    const live = await b.roster.dropDeletion(lead, PERSON);
-    const nobody = await b.roster.dropDeletion(
+    const byLead = await b.roster.keepEnded(child, asTendy(lead));
+    const stillWaits = waitingIn(b);
+    const kept = await b.roster.keepEnded(child, PERSON);
+    const again = await b.roster.keepEnded(child, PERSON);
+    const live = await b.roster.keepEnded(lead, PERSON);
+    const nobody = await b.roster.keepEnded(
       TendyId.spelled("t-nobody"),
       PERSON,
     );
     expect([
       refusalOf(byLead),
-      dropped,
+      stillWaits,
+      kept,
       refusalOf(again),
       refusalOf(live),
       kindOf(nobody),
     ]).toEqual([
-      [
-        "denied",
-        `${name}'s proposed deletion is kept or dropped by the person alone`,
-      ],
-      { kind: "done", done: { dropped: child } },
-      ["invalid", `no deletion is proposed for ${name}`],
-      ["invalid", `no deletion is proposed for ${nameIn(b, lead)}`],
+      ["denied", `${name} is deleted or kept by the person alone`],
+      [[lead, child]],
+      { kind: "done", done: { kept: child } },
+      ["invalid", `${name} does not wait to be deleted or kept`],
+      ["invalid", `${nameIn(b, lead)} does not wait to be deleted or kept`],
       "unknown",
     ] as never);
-    expect([
-      b.roster.archived().map((one) => [one.id, one.deletion]),
-      b.roster.known(child),
-    ]).toEqual([[[child, null]], true]);
     await b.stop();
+    const after = await bench(fake);
+    expect([waitingIn(after), after.roster.known(child)]).toEqual([[], true]);
+    await after.stop();
   });
 
-  test("restoring the Tendy drops its proposal, and ending it again starts with none", async () => {
-    const b = await bench(fakeWorld(FAKE_START));
-    const lead = await builderUnder(b, b.roster.root()!);
-    const child = await builderUnder(b, lead, asTendy(lead));
-    await b.roster.end(child, asTendy(lead), "the shelf is built");
-    await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "nothing in it is needed again",
-    );
-    const restored = await b.roster.restore(child, PERSON);
-    await b.roster.end(child, asTendy(lead), "built again");
-    expect([restored, deletionOf(b, child)]).toEqual([
-      { kind: "done", done: { restored: child } },
+  test("one whose folder was already gone waits as not checked for unpushed work, the same after a restart; a record kept before that was noted reads as checked", async () => {
+    const setup = worktreeSetup();
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake, setup);
+    const root = b.roster.root()!;
+    choose(setup, root, REMOTE);
+    const [gone, checked] = [
+      await builderUnder(b, root),
+      await builderUnder(b, root),
+    ];
+    await setup.repo.removeWorktree(
+      `${TREES}/${gone}`,
+      parseRefName("refs/tend/changes/gone") as RefName,
+      { bytes: 100_000_000, entries: 1_000_000 },
+      "refuse",
       null,
-    ]);
+      () => true,
+    );
+    await b.roster.end(gone, asTendy(root), "the shelf is built");
+    await b.roster.end(checked, asTendy(root), "the shelf is built");
+    const unchecked = (on: Bench) =>
+      on.roster.deletionsWaiting().map((one) => [one.tendy, one.unchecked]);
+    const before = unchecked(b);
+    const key = partKey(["roster", "tendies", checked!]);
+    const { unchecked: _noted, ...older } = b.writer.doc().part(key) as {
+      readonly [field: string]: Json;
+    };
+    await b.writer.commit(() => new Map([[key, older]]));
     await b.stop();
+    const again = await bench(fake, setup);
+    expect([before, unchecked(again)]).toEqual([
+      [
+        [gone, true],
+        [checked, false],
+      ],
+      [
+        [gone, true],
+        [checked, false],
+      ],
+    ]);
+    await again.stop();
   });
 
-  test("the person's forget deletes it: the archive line and its proposal leave together", async () => {
+  test("restoring the Tendy answers it, and ending it again asks again", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const lead = await builderUnder(b, b.roster.root()!);
     const child = await builderUnder(b, lead, asTendy(lead));
     await b.roster.end(child, asTendy(lead), "the shelf is built");
-    await b.roster.proposeDeletion(
-      child,
-      asTendy(lead),
-      "nothing in it is needed again",
-    );
+    const restored = await b.roster.restore(child, PERSON);
+    const afterRestore = waitingIn(b);
+    await b.roster.end(child, asTendy(lead), "built again");
+    expect([
+      restored,
+      afterRestore,
+      b.roster.deletionsWaiting().map((one) => one.why),
+    ]).toEqual([
+      { kind: "done", done: { restored: child } },
+      [],
+      ["built again"],
+    ] as never);
+    await b.stop();
+  });
+
+  test("the person's forget deletes it, and nothing of it waits any more", async () => {
+    const b = await bench(fakeWorld(FAKE_START));
+    const lead = await builderUnder(b, b.roster.root()!);
+    const child = await builderUnder(b, lead, asTendy(lead));
+    await b.roster.end(child, asTendy(lead), "the shelf is built");
     expect([
       await b.roster.forget(child, PERSON),
       b.roster.archived(),
       b.roster.known(child),
+      waitingIn(b),
     ]).toEqual([
       { kind: "done", done: { forgotten: child } },
       [],
       false,
+      [],
     ] as never);
     await b.stop();
   });
 
-  test("each archive line says what a deletion leaves: nothing for a removed worktree, the commits' ref for archived commits, the checkout and why for a kept one", async () => {
+  test("each archive line says what a deletion leaves: nothing for a removed worktree, the commits' ref for archived commits, the changes' ref in the clone, the checkout and why for a kept one", async () => {
     const setup = worktreeSetup();
     const b = await bench(fakeWorld(FAKE_START), setup);
     choose(setup, b.roster.root()!, REMOTE);
     const removed = await builderUnder(b, b.roster.root()!);
     const archivedOne = await builderUnder(b, b.roster.root()!);
+    const changedOne = await builderUnder(b, b.roster.root()!);
     const keptOne = await builderUnder(b, b.roster.root()!);
     const made = setup.repo.commit(`${TREES}/${archivedOne}`);
     if (made.kind !== "committed") throw new Error("no commit");
-    setup.repo.touch(`${TREES}/${keptOne}`);
+    setup.repo.touch(`${TREES}/${changedOne}`);
     await b.roster.end(removed, PERSON, "done with it");
     await b.roster.end(archivedOne, PERSON, "done with it");
+    await b.roster.end(changedOne, PERSON, "done with it");
+    setup.repo.cut(REMOTE);
     await b.roster.end(keptOne, PERSON, "done with it");
     const leaves = (tendy: TendyId): Json =>
       b.roster.archived().find((one) => one.id === tendy)?.leaves ?? null;
-    expect([leaves(removed), leaves(archivedOne), leaves(keptOne)]).toEqual([
+    expect([
+      leaves(removed),
+      leaves(archivedOne),
+      leaves(changedOne),
+      leaves(keptOne),
+    ]).toEqual([
       { kind: "nothing" },
       {
         kind: "commits",
-        ref: `refs/tend/archive/${archivedOne}/${archivedOne}`,
+        ref: commitsAt(archivedOne, made.commit),
+      },
+      {
+        kind: "changes",
+        ref: `refs/tend/changes/${changedOne}/${changedOne}/1`,
+        commits: null,
       },
       {
         kind: "checkout",
         at: `${TREES}/${keptOne}`,
-        why: `${TREES}/${keptOne} has changes that are not committed`,
+        why: `Tend could not remove it (${REMOTE} cannot be reached) and tries once more`,
       },
     ]);
     await b.stop();
@@ -16423,6 +18151,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       starter,
     );
@@ -16453,6 +18182,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, starter);
     return { starter, held };
@@ -16502,6 +18232,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await named(b, home);
     await working(b.roster, home);
@@ -16533,6 +18264,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await turnEnds(b, starter);
     await until(() => texts(b).length === 2);
@@ -16602,6 +18334,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       },
       starter,
     );
@@ -16650,6 +18383,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await b.roster.say(
       {
@@ -16661,6 +18395,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await turnEnds(b, starter);
     await until(() => texts(b).length === 2);
@@ -16699,6 +18434,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
               once: null,
               reads: { kind: "tip" },
               tells: "nobody",
+              reach: "all",
             },
             starter,
           ),
@@ -16788,6 +18524,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         { kind: "tendy", tendy: starter },
         null,
@@ -16848,6 +18585,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, starter);
     const forked = startedTendy(await forkUnder(b, starter, starter));
@@ -16945,6 +18683,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     await turnEnds(b, starter);
     await until(() => texts(b).length === 3);
@@ -17031,6 +18770,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
         pointed: [],
       },
       [],
+      "here",
     );
   const modes = (b: Bench): readonly (readonly [string, string])[] =>
     b.program.deliveries().map((one) => [one.mode, one.text] as const);
@@ -17124,7 +18864,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     expect(texts(b)).toEqual([
       "plan the shelves",
       forkedWords(b, forked, starter),
-      "first, the top shelf",
+      `${ONE_WAITS}\n\nfirst, the top shelf`,
       "then, the bottom shelf",
     ]);
     await b.stop();
@@ -17493,6 +19233,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         starter,
       ),
@@ -17507,6 +19248,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     await b.roster.say(
       { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] },
       [],
+      "here",
     );
     await rested(b, tendy);
   };
@@ -17522,6 +19264,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     await b.roster.say(
       { tendy, words, id: sayOf(words), goes: "now", files: [], pointed: [] },
       [],
+      "here",
     );
     await working(b.roster, tendy);
     const fork = await forkOf(b, tendy);
@@ -17707,6 +19450,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, fern);
     const unforked = await forkOf(b, fern);
@@ -17718,6 +19462,39 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
       await b.roster.above(fresh, null),
       await b.roster.above(unforked, null),
     ]).toEqual([{ kind: "none" }, { kind: "none" }]);
+    await b.stop();
+  });
+
+  test("words are found in a fork's own messages and in what it was forked from up to the fork, oldest conversation first, and in nothing its starter said after", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS);
+    const fern = await unbriefedUnder(b, b.roster.root()!);
+    await named(b, fern);
+    const moss = await forkingTurn(b, fern, "count the plum shelves");
+    await told(b, 2);
+    await turn(b, fern, "and the plum jars", "the plum jars are counted");
+    await turn(b, moss, "build the plum shelf", "it stands");
+    const { found, near } = await b.roster.lookUp(moss, "plum");
+    const saidAt = async (tendy: TendyId, words: string) =>
+      (await b.talks.pages(tendy).page(null)).rows
+        .filter(
+          (one) =>
+            (one.row.kind === "person" || one.row.kind === "agent") &&
+            one.row.words.includes(words),
+        )
+        .map((one) => one.n);
+    expect(found).toEqual([
+      { tendy: fern, rows: await saidAt(fern, "plum shelves") },
+      { tendy: moss, rows: await saidAt(moss, "plum shelf") },
+    ]);
+    expect(near).toEqual([]);
+    expect(found.every((one) => one.rows.length > 0)).toBe(true);
+    expect(await b.roster.lookUp(moss, "shelves pulm")).toEqual({
+      found: [
+        { tendy: fern, rows: found[0]!.rows },
+        { tendy: moss, rows: [] },
+      ],
+      near: ["plum", "shelves"],
+    });
     await b.stop();
   });
 
@@ -17740,6 +19517,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
         pointed: [],
       },
       [],
+      "here",
     );
     await working(b.roster, fern);
     const moss = await forkOf(b, fern);
@@ -17820,7 +19598,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop();
   });
 
-  test("while G sleeps, M, the Tendy whose garden it grew in, renames it, changes its role, ends it and proposes its deletion, and the Backyard's Tendy is refused each", async () => {
+  test("while G sleeps, M, the Tendy whose garden it grew in, renames it, changes its role, and ends it, so its deletion waits in M, and the Backyard's Tendy is refused each", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const m = await builderUnder(b, b.roster.root()!);
     const g = await builderUnder(b, m);
@@ -17844,22 +19622,14 @@ describe("a garden snoozed in this machine's Backyard", () => {
       await b.roster.takeRole({ tendy: g, role: FIXER }, byM, CALLER),
       await b.roster.end(g, byM, "not needed"),
     ].map(kindOf);
-    const proposals = [
-      kindOf(
-        await b.roster.proposeDeletion(
-          g,
-          yard,
-          "nothing in it is needed again",
-        ),
-      ),
-      kindOf(
-        await b.roster.proposeDeletion(g, byM, "nothing in it is needed again"),
-      ),
-    ];
-    expect([yardTries, mDoes, proposals]).toEqual([
+    expect([
+      yardTries,
+      mDoes,
+      b.roster.deletionsWaiting().map((one) => [one.garden, one.tendy]),
+    ]).toEqual([
       ["denied", "denied", "denied"],
       ["done", "done", "done"],
-      ["denied", "done"],
+      [[m, g]],
     ]);
     await b.stop();
   });
@@ -17892,6 +19662,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         by,
         null,
@@ -17953,7 +19724,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop();
   });
 
-  test("when the garden G grew in has ended, the living garden G would wake into ends G, keeps it among its own ended and proposes its deletion", async () => {
+  test("when the garden G grew in has ended, the living garden G would wake into ends G, keeps it among its own ended, and its deletion waits there", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const home = b.roster.root()!;
     const m = await builderUnder(b, home);
@@ -17971,18 +19742,11 @@ describe("a garden snoozed in this machine's Backyard", () => {
     );
     const byHome: Hand = { kind: "tendy", tendy: home };
     const ended = kindOf(await b.roster.end(g, byHome, "not needed"));
-    const proposed = kindOf(
-      await b.roster.proposeDeletion(
-        g,
-        byHome,
-        "nothing in it is needed again",
-      ),
-    );
     expect([
       ended,
       b.roster.archived().find((one) => one.id === g)?.parent,
-      proposed,
-    ]).toEqual(["done", home, "done"]);
+      b.roster.deletionsWaiting().map((one) => [one.garden, one.tendy]),
+    ]).toEqual(["done", home, [[home, g]]]);
     await b.stop();
   });
 
@@ -18019,6 +19783,139 @@ describe("a garden snoozed in this machine's Backyard", () => {
     await b.stop();
   });
 
+  describe("that grew in a garden of another machine", () => {
+    const SORREL: RosterEntry = {
+      id: TendyId.spelled("t-sorrel"),
+      name: "Sorrel",
+      role: BUILDER,
+      parent: null,
+      machine: "devbox" as MachineId,
+      worktree: null,
+      state: { kind: "idle" },
+      helping: null,
+      reach: "all",
+      kept: { kind: "none" },
+      turns: 0,
+      result: null,
+      runsOn: null,
+      snooze: { kind: "awake" },
+      owing: "nothing",
+      generation: 0,
+      stall: null,
+      restsOn: "nothing",
+    };
+
+    const snoozedIn = async () => {
+      const elsewhere: RosterEntry[] = [];
+      const endedElsewhere = new Map<TendyId, string>();
+      const b = await bench(fakeWorld(FAKE_START), {
+        ...OPEN,
+        elsewhere,
+        endedElsewhere,
+      });
+      const home = b.roster.root()!;
+      elsewhere.push({ ...SORREL, parent: home });
+      const g = await builderUnder(b, SORREL.id);
+      const snooze = () =>
+        b.roster.snoozeInto({
+          garden: g,
+          until: UNTIL,
+          by: PERSON,
+          why: "",
+          above: [home],
+          role: GARDENER,
+        });
+      await snooze();
+      return { b, home, g, elsewhere, endedElsewhere, snooze };
+    };
+
+    test("stands in that garden while its machine does not list it, stays snoozed at its time, and wakes there once it is listed again", async () => {
+      const { b, home, g, elsewhere } = await snoozedIn();
+      const listed = elsewhere.splice(0);
+      const grewIn = b.roster.grewIn(g);
+      const early = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+      const asleep = b.roster.snoozes().has(g);
+      elsewhere.push(...listed);
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+      await b.stop();
+      expect([
+        grewIn,
+        early,
+        asleep,
+        woke.kind === "woken" ? woke.woken.parent : woke.kind,
+      ]).toEqual([SORREL.id, { kind: "unheard", into: home }, true, SORREL.id]);
+    });
+
+    test("goes into the next garden up where the person at this computer wakes it while its machine does not list that garden", async () => {
+      const { b, home, g, elsewhere } = await snoozedIn();
+      elsewhere.splice(0);
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "personHere");
+      const parent = recordOf(b, g).parent;
+      await b.stop();
+      expect([
+        woke.kind === "woken"
+          ? [woke.woken.grewIn, woke.woken.parent]
+          : woke.kind,
+        parent,
+      ]).toEqual([[SORREL.id, home], home]);
+    });
+
+    test("stands in that garden once its machine says that it has ended, until the person at this computer wakes it", async () => {
+      const { b, home, g, elsewhere, endedElsewhere } = await snoozedIn();
+      elsewhere.splice(0);
+      endedElsewhere.set(SORREL.id, SORREL.name);
+      const grewIn = b.roster.grewIn(g);
+      const early = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "personHere");
+      await b.stop();
+      expect([
+        grewIn,
+        early,
+        woke.kind === "woken" ? woke.woken.parent : woke.kind,
+      ]).toEqual([SORREL.id, { kind: "unheard", into: home }, home]);
+    });
+
+    test("ended while its machine does not list that garden, is kept as ended in it", async () => {
+      const { b, g, elsewhere } = await snoozedIn();
+      elsewhere.splice(0);
+      const ended = await b.roster.end(g, PERSON, "not needed");
+      const kept = b.roster.archived().find((one) => one.id === g);
+      await b.stop();
+      expect([ended.kind, kept?.parent]).toEqual(["done", SORREL.id]);
+    });
+  });
+
+  test("when the garden G grew in ended here and was deleted for good, G wakes at its time in the next garden up", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const home = b.roster.root()!;
+    const m = await builderUnder(b, home);
+    const g = await builderUnder(b, m);
+    const beside = await builderUnder(b, home);
+    await b.roster.snoozeInto({
+      garden: g,
+      until: UNTIL,
+      by: PERSON,
+      why: "",
+      above: [home],
+      role: GARDENER,
+    });
+    await b.roster.end(m, PERSON, "its work is done");
+    const deleted = await b.roster.forget(m, PERSON);
+    const before = b.roster.grewIn(g);
+    await b.stop();
+    const again = await bench(fake);
+    const grewIn = again.roster.grewIn(g);
+    const woke = await again.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
+    await again.stop();
+    expect([
+      deleted.kind,
+      before,
+      grewIn,
+      woke.kind === "woken" ? [woke.woken.parent, woke.woken.after] : woke.kind,
+    ]).toEqual(["done", home, home, [home, beside]]);
+  });
+
   test("a garden woken twice before its first notice is raised owes both notices, and telling one leaves the other owed", async () => {
     const b = await bench(fakeWorld(FAKE_START));
     const m = await builderUnder(b, b.roster.root()!);
@@ -18032,7 +19929,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
         above: [],
         role: GARDENER,
       });
-      const woke = await b.roster.wakeOut(g, NOTHING_TOLD);
+      const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
       return woke.kind === "woken" ? woke.woken.id : woke.kind;
     };
     const first = await snoozeAndWake();
@@ -18073,7 +19970,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
       above: [],
       role: GARDENER,
     });
-    await b.roster.wakeOut(g, NOTHING_TOLD);
+    await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
     await b.roster.end(f, PERSON, "not needed");
     const torn = b
       .sightings()
@@ -18112,7 +20009,7 @@ describe("a garden snoozed in this machine's Backyard", () => {
     });
     const ending = b.roster.end(g, PERSON, "not now");
     await reached.promise;
-    const woke = await b.roster.wakeOut(g, NOTHING_TOLD);
+    const woke = await b.roster.wakeOut(g, NOTHING_TOLD, "anyoneElse");
     gate.resolve();
     const ended = await ending;
     const archived = b.roster.archived().find((one) => one.id === g);
@@ -18158,6 +20055,7 @@ const startUnder = (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     },
     by,
     helping,
@@ -18415,6 +20313,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -18423,6 +20322,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [far] });
     const started = await startUnder(b, far.id, BUILDER, PERSON, null);
@@ -18446,6 +20346,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "job", job: tendJobId("safety") },
       turns: 0,
       result: null,
@@ -18454,6 +20355,7 @@ describe("what the role of the gardens Tend keeps for Settings refuses", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, elsewhere: [far] });
     const here = b.roster.keptHere(far.id);
@@ -18637,6 +20539,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     jobs.declared(false);
     await b.roster.plantKept();
@@ -18698,6 +20601,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     for (const work of later) await work();
     await settled();
@@ -18761,6 +20665,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     const held = recordOf(b, pots).worktree;
     jobs.declared(false);
@@ -18839,6 +20744,7 @@ describe("the garden of a job no loaded toolkit declares", () => {
         pointed: [],
       },
       [],
+      "here",
     );
     jobs.declared(false);
     await b.roster.plantKept();

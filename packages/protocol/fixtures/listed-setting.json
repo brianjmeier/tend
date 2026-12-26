@@ -32,7 +32,8 @@
     "critical": null,
     "aboveValue": "light",
     "default": "light",
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -58,7 +59,8 @@
     "critical": null,
     "aboveValue": true,
     "default": false,
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -83,7 +85,8 @@
     "critical": null,
     "aboveValue": null,
     "default": null,
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -107,7 +110,8 @@
     "critical": null,
     "aboveValue": null,
     "default": null,
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -131,7 +135,8 @@
     "critical": null,
     "aboveValue": null,
     "default": null,
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -222,7 +227,8 @@
           "at": "home"
         }
       }
-    ]
+    ],
+    "passes": null
   },
   {
     "setting": {
@@ -247,7 +253,8 @@
     "critical": null,
     "aboveValue": "",
     "default": "",
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -272,7 +279,8 @@
     "critical": null,
     "aboveValue": "",
     "default": "",
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -299,7 +307,8 @@
     "critical": null,
     "aboveValue": 8,
     "default": 8,
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -325,7 +334,8 @@
     "critical": null,
     "aboveValue": 7200000,
     "default": 7200000,
-    "items": null
+    "items": null,
+    "passes": null
   },
   {
     "setting": {
@@ -350,6 +360,7 @@
     "critical": null,
     "aboveValue": "",
     "default": "",
-    "items": null
+    "items": null,
+    "passes": null
   }
 ]

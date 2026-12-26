@@ -24,6 +24,23 @@ func overApp(panels: Set<UInt32>, marks: [String]?, isShown: Bool) -> Over {
     return marks != nil && isShown ? .none : .unsure
 }
 
+/// What lies around a window right before it is acted in. The app may first be asked something that takes it a while, and all else is read after that.
+struct Around {
+    let shown: [Pane]
+    let frame: CGRect?
+    let panel: Over
+
+    init(_ window: UInt32, of pid: pid_t, asks: () -> Void, shown: () throws -> [Pane], frame: () -> CGRect?, every: () -> [Pane], marks: () -> [String]?) rethrows {
+        asks()
+        let now = try shown()
+        let place = frame()
+        let isUnder = place.map { panelStops(now, over: $0, of: pid) } ?? true
+        self.shown = now
+        self.frame = place
+        panel = isUnder ? .up : overApp(panels: filePanels(now.filter { $0.pid == pid }, drawnBy: every()), marks: marks(), isShown: now.contains { $0.number == window })
+    }
+}
+
 func bounds(_ row: [String: Any]) -> CGRect? {
     (row[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
 }

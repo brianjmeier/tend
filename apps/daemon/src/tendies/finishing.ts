@@ -4,6 +4,7 @@ import {
   filledSince,
   flag,
   hand,
+  ITS_RESULT,
   list,
   nullable,
   ResultId,
@@ -19,11 +20,11 @@ import {
   type TendyId,
   type WorkState,
 } from "../../../../packages/protocol/src/index";
-import { resultCallsWords } from "../../../../packages/tend/src/holding";
 import { CallName, ToolkitId } from "../../../../packages/tend/src/ids";
 import type {
   Cause,
   Obligated,
+  Promised,
   RosterEntry,
   Stall,
 } from "../../../../packages/tend/src/ports";
@@ -69,6 +70,7 @@ export type Finishing = {
   readonly sending: readonly Sending[];
   readonly obligations: readonly Obligation[];
   readonly settledRounds: readonly SettledRound[];
+  readonly promised: readonly Promised[];
 };
 
 // The last round of each obligation its toolkit settled: assigned again, it counts on from there, so no reminder or stall reuses a mail key.
@@ -107,6 +109,64 @@ const roundCodec = filledSince(
   }),
 );
 
+const promisedCodec = struct<Promised>({
+  toolkit: ToolkitId,
+  key: text,
+  words: text,
+  until: at,
+});
+
+export type PromiseHeld = "held" | "unheld" | "unloaded";
+
+export type PromiseHolder = (
+  entry: RosterEntry,
+  toolkit: ToolkitId,
+) => PromiseHeld;
+
+export const promiseHolder =
+  (
+    loaded: (toolkit: ToolkitId) => boolean,
+    holds: (entry: RosterEntry) => readonly ToolkitId[],
+  ): PromiseHolder =>
+  (entry, toolkit) =>
+    !loaded(toolkit)
+      ? "unloaded"
+      : holds(entry).includes(toolkit)
+        ? "held"
+        : "unheld";
+
+export type Unkept = Promised & {
+  readonly why: "ranOut" | Exclude<PromiseHeld, "held">;
+};
+
+export type PromisesNow = {
+  readonly waits: readonly Promised[];
+  readonly unkept: readonly Unkept[];
+};
+
+export const promisesNow = (
+  promised: readonly Promised[],
+  held: (toolkit: ToolkitId) => PromiseHeld,
+  now: number,
+): PromisesNow => {
+  const judged = promised.map((one): Promised | Unkept => {
+    const holding = held(one.toolkit);
+    if (holding !== "held") return { ...one, why: holding };
+    return Date.parse(one.until) > now ? one : { ...one, why: "ranOut" };
+  });
+  return {
+    waits: judged.filter((one) => !("why" in one)),
+    unkept: judged.filter((one): one is Unkept => "why" in one),
+  };
+};
+
+export const unkeptWords = (one: Unkept): string =>
+  one.why === "ranOut"
+    ? `${one.words}, which ran out`
+    : one.why === "unheld"
+      ? `${one.words}, as you no longer hold ${one.toolkit}`
+      : `${one.words}, as ${one.toolkit} is not loaded`;
+
 const obligationCodec = struct<Obligation>({
   toolkit: ToolkitId,
   key: text,
@@ -117,7 +177,13 @@ const obligationCodec = struct<Obligation>({
 });
 
 const finishingCodec = filledSince(
-  { starterRound: null, sending: [], obligations: [], settledRounds: [] },
+  {
+    starterRound: null,
+    sending: [],
+    obligations: [],
+    settledRounds: [],
+    promised: [],
+  },
   struct<Finishing>({
     starter: nullable(TendyIdCodec),
     starterRound: nullable(whole),
@@ -126,6 +192,7 @@ const finishingCodec = filledSince(
     sending: list(sendingCodec),
     obligations: list(obligationCodec),
     settledRounds: list(settledRoundCodec),
+    promised: list(promisedCodec),
   }),
 );
 
@@ -166,6 +233,7 @@ export const firstRound = (
   sending: [],
   obligations: [],
   settledRounds: [],
+  promised: [],
 });
 
 const NO_RESULT: Round = { n: 0, state: "closed", cause: null, miss: null };
@@ -181,6 +249,7 @@ export const obligationsOnly = (): Finishing => ({
   sending: [],
   obligations: [],
   settledRounds: [],
+  promised: [],
 });
 
 export const sameObligation = (one: Obligated, other: Obligated): boolean =>
@@ -284,15 +353,13 @@ export const obligationLead = (words: string): string => {
     : `${lead.slice(0, OWED_AT_MOST - 1).trimEnd()}…`;
 };
 
-export const owedWords = (finishing: Finishing, stall: Stall): string => {
-  const { of } = stall;
-  if (of !== null)
-    return obligationLead(
-      finishing.obligations.find((one) => sameObligation(one, of))?.words ??
-        `work ${of.toolkit} gave it`,
-    );
-  return stall.owes.length === 0 ? LEAVE_RESULT : resultCallsWords(stall.owes);
-};
+export const owedWords = (finishing: Finishing, { of }: Stall): string =>
+  of === null
+    ? ITS_RESULT
+    : obligationLead(
+        finishing.obligations.find((one) => sameObligation(one, of))?.words ??
+          `work ${of.toolkit} gave it`,
+      );
 
 export const finishedOf = (
   finishing: Finishing | "none",

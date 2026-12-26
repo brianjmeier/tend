@@ -1,4 +1,5 @@
 import {
+  DIALING_MACHINE,
   placeWordsOf,
   SAT_AT_WORDS,
   buildCalled,
@@ -19,6 +20,10 @@ export const THIS_MACHINE_WORDS = "this machine";
 
 export const hereMachineOf = (data: Pick<Data, "machines">): string | null =>
   data.machines.find((one) => one.kind === "here")?.machine ?? null;
+
+/** What the computer the person sits at is called in this window. */
+export const satAtWordsIn = (data: Pick<Data, "machines">): string =>
+  hereMachineOf(data) === DIALING_MACHINE ? "this computer" : SAT_AT_WORDS;
 
 export const machineWordsAt =
   (here: string | null) =>

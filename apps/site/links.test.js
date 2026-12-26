@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { Window } from "happy-dom";
 
-import { createLeaving, SEEN } from "./tendy/leaving.js";
-import { COSTUMES, createTendy } from "./tendy/morph.js";
+import { createLeaving, LONGEST, SEEN } from "./tendy/leaving.js";
+import { CHANGE, COSTUMES, createTendy } from "./tendy/morph.js";
 
 test("the site serves the front page without preview middleware or a password form", async () => {
   const root = new URL("./", import.meta.url);
@@ -172,9 +172,24 @@ test("the phone page sends Android to the latest public release", async () => {
   expect(phone).not.toMatch(/tend(?:-app|-deprecated)\b/);
 });
 
-test("the front page neither loads nor mentions Tendy's emojis", async () => {
+test("the front page asks for Tendy's emojis as it opens, unless the visitor saves data", async () => {
   const page = await readFile(new URL("index.html", import.meta.url), "utf8");
-  expect(page).not.toMatch(/tendy\/(?:morph|leaving)/);
+  expect(page).toContain('(loading ??= import("./tendy/morph.js")');
+  expect(page).toMatch(
+    /\n {6}if \(!navigator\.connection\?\.saveData\) loadEmojis\(\);/,
+  );
+});
+
+test("the front page's own scripts parse", async () => {
+  const page = await readFile(new URL("index.html", import.meta.url), "utf8");
+  const scripts = [...page.matchAll(/<script>([^]*?)<\/script>/g)];
+  expect(scripts.length).toBeGreaterThan(0);
+  for (const [, script] of scripts)
+    expect(() => new Function(script)).not.toThrow();
+});
+
+test("a download turns Tendy into the rocket first, then the party, then the glowing one", () => {
+  expect(COSTUMES.slice(0, 3)).toEqual(["shipit", "party", "avatar"]);
 });
 
 test("every costume is drawn with the same parts, so each can change into any other", async () => {
@@ -250,7 +265,8 @@ const downloadLink = ({ show, attributes = "" }) => {
   const { document, MouseEvent } = window;
   document.body.innerHTML = `<a id="download" href="${RELEASES}" ${attributes}>Download</a><a id="phone" href="phone/">Phone</a><a id="docs" href="docs/"><b>Docs</b></a><button id="theme"><svg></svg></button><div id="custom" role="button">More</div><details><summary id="summary">More</summary></details><input id="field" /><main id="empty"><p>Tendy</p></main>`;
   const left = [];
-  let timer = null;
+  let timer = null,
+    clock = 0;
   const leaving = createLeaving({
     page: window,
     later: (done, ms) => {
@@ -260,6 +276,7 @@ const downloadLink = ({ show, attributes = "" }) => {
         if (timer === mine) timer = null;
       };
     },
+    now: () => clock,
   });
   document.body.addEventListener("click", (event) => {
     const link = event.target.closest("a");
@@ -281,7 +298,12 @@ const downloadLink = ({ show, attributes = "" }) => {
     left,
     leaving,
     waits: () => timer?.ms ?? null,
-    passWait: () => timer.done(),
+    passWait: (late = 0) => {
+      const { done, ms } = timer;
+      timer = null;
+      clock += ms + late;
+      done();
+    },
     press: pressOn("#download"),
     pressPhone: pressOn("#phone"),
     pressDocs: pressOn("#docs b"),
@@ -317,6 +339,131 @@ test("a download goes at once when there is nothing to see or the change fails",
     expect(page.left).toEqual([RELEASES]);
     expect(page.waits()).toBe(null);
   }
+});
+
+test("a second download during the header swing goes straight through", async () => {
+  const html = await readFile(new URL("index.html", import.meta.url), "utf8");
+  const script = [...html.matchAll(/<script>([^]*?)<\/script>/g)].at(-1)[1];
+  for (const second of [".site-nav .get", ".get-it .lead"]) {
+    const window = new Window({
+      settings: {
+        disableJavaScriptEvaluation: true,
+        disableCSSFileLoading: true,
+        disableJavaScriptFileLoading: true,
+      },
+    });
+    try {
+      const { document, MouseEvent } = window;
+      document.write(html);
+      document.querySelector("#board").getBoundingClientRect = () => ({
+        top: 400,
+        bottom: 800,
+      });
+      document.querySelector(".ask-end .card").getBoundingClientRect = () => ({
+        top: 3000,
+        height: 300,
+      });
+      // Hold the first animation frame so both presses fall in the same swing.
+      const env = {
+        window,
+        document,
+        navigator: { connection: { saveData: true } },
+        innerHeight: 900,
+        innerWidth: 1200,
+        scrollY: 0,
+        matchMedia: window.matchMedia.bind(window),
+        addEventListener: window.addEventListener.bind(window),
+        IntersectionObserver: window.IntersectionObserver,
+        ResizeObserver: window.ResizeObserver,
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {},
+      };
+      await new Function(
+        ...Object.keys(env),
+        script + "\nreturn leavingReady;",
+      )(...Object.values(env));
+      const press = (selector) => {
+        const event = new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+        });
+        const link = document.querySelector(selector);
+        link.href = "#download";
+        link.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(press(".site-nav .get")).toBe(true);
+      expect(press(second)).toBe(false);
+    } finally {
+      await window.happyDOM.close();
+    }
+  }
+});
+
+test("leaving the page while the art loads cancels the download", () => {
+  const page = downloadLink({ show: () => null });
+  page.press();
+  page.window.dispatchEvent(new page.window.Event("pagehide"));
+  expect(page.waits()).toBe(null);
+  expect(page.left).toEqual([]);
+});
+
+test("a download pressed before Tendy can change waits for it, and the change is seen whole", () => {
+  let ready = false,
+    shown = 0;
+  const page = downloadLink({ show: () => (ready ? ++shown > 0 : null) });
+  page.press();
+  expect(page.left).toEqual([]);
+  page.passWait();
+  expect(page.left).toEqual([]);
+  ready = true;
+  page.passWait();
+  expect([shown, page.waits(), page.left]).toEqual([1, SEEN, []]);
+  page.passWait();
+  expect(page.left).toEqual([RELEASES]);
+  expect(page.waits()).toBe(null);
+});
+
+test("the whole wait stays under a second, whenever Tendy gets ready and however slow the page is", () => {
+  for (const readyAfter of [1, 2, 5, 8, Infinity])
+    for (const late of [0, 30]) {
+      let looks = 0;
+      const page = downloadLink({
+        show: () => (looks++ < readyAfter ? null : true),
+      });
+      page.press();
+      expect(page.left).toEqual([]);
+      let waited = 0;
+      while (page.waits() !== null && waited < 5000) {
+        const still = looks <= readyAfter ? late : 0;
+        waited += page.waits() + still;
+        page.passWait(still);
+      }
+      expect(page.left).toEqual([RELEASES]);
+      expect(waited).toBeGreaterThan(400);
+      expect(waited).toBeLessThan(1000);
+    }
+  expect(LONGEST).toBeLessThan(1000);
+});
+
+test("while a download waits for Tendy, a second press goes at once and another link ends the wait", () => {
+  const twice = downloadLink({ show: () => null });
+  twice.press();
+  twice.press();
+  expect([twice.left, twice.waits()]).toEqual([[RELEASES], null]);
+  const other = downloadLink({ show: () => null });
+  other.press();
+  other.pressDocs();
+  expect([other.left, other.waits()]).toEqual([["docs/"], null]);
+});
+
+test("a download goes at once when Tendy turns out to have nothing to show", () => {
+  const answers = [null, false];
+  const page = downloadLink({ show: () => answers.shift() });
+  page.press();
+  page.passWait();
+  expect([page.left, page.waits()]).toEqual([[RELEASES], null]);
 });
 
 test("a change that breaks on the way lets the waiting download go", () => {
@@ -501,8 +648,8 @@ test("home is reached only when the picture is back, also after a press on the w
   expect(arrived).toBe("");
 });
 
-test("a page leaves when the whole change was seen, and within a second of the press", () => {
-  expect(SEEN).toBeGreaterThan(760);
+test("the costume is whole for a good while before the page leaves, within a second of the press", () => {
+  expect(SEEN - CHANGE).toBeGreaterThanOrEqual(250);
   expect(SEEN).toBeLessThan(900);
 });
 

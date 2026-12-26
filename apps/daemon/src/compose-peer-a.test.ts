@@ -59,6 +59,7 @@ import {
   sayOf,
   scratch,
   socketOf,
+  startHeld,
   startOn,
   tendyToken,
   until,
@@ -244,7 +245,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(pair.reports).toEqual([]);
   });
 
-  test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered on devbox, the answer reaches the program at Home and never goes by mail, and a second one dismissed on devbox reaches it as a dismissal", async () => {
+  test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered, dismissed or talked over on devbox it stays open, answered at Home the answer reaches the program and never goes by mail, and a second one dismissed at Home reaches it as a dismissal", async () => {
     const pair = await keptPair();
     const { near } = await atHome(pair);
     const asked = async (words: string): Promise<Data> => {
@@ -262,15 +263,30 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     };
     const first = await asked("ask the person whether to go on");
     const one = first.asks.find((ask) => ask.askedBy === "program")!.id;
-    const answer = await rpc(pair.far(), "asks.answer", pair.far().app, {
+    const yes = {
       ask: one,
       version: 1,
       replies: [{ kind: "picked", labels: ["Yes"], words: "" }],
+    } as const;
+    const tried = [
+      await rpc(pair.far(), "asks.answer", pair.far().app, yes),
+      await rpc(pair.far(), "asks.dismiss", pair.far().app, { ask: one }),
+    ];
+    await rpc(pair.far(), "tendies.say", pair.far().app, {
+      tendy: near,
+      words: "never mind the question",
+      id: sayOf("never mind the question"),
+      goes: "now",
+      files: [],
+      pointed: [],
     });
+    const open = (await firstData(pair.home)).data.asks.map((ask) => ask.id);
+    const unheard = pair.home.program.answers().length;
+    const answer = await rpc(pair.home, "asks.answer", pair.home.app, yes);
     await dataUntil(pair.far(), (data) => data.asks.length === 0);
     const second = await asked("ask the person again");
     const two = second.asks.find((ask) => ask.askedBy === "program")!.id;
-    const dismissed = await rpc(pair.far(), "asks.dismiss", pair.far().app, {
+    const dismissed = await rpc(pair.home, "asks.dismiss", pair.home.app, {
       ask: two,
     });
     const left = await dataUntil(pair.far(), (data) => data.asks.length === 0);
@@ -286,6 +302,14 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       dismissed.status,
       dismissed.body,
     ]).toEqual([[[near, "program"]], 200, 200, { dismissed: two }]);
+    expect(tried.map(({ body }) => JSON.stringify(body))).toEqual(
+      tried.map(() =>
+        expect.stringContaining(
+          "answered in Tend on the computer you sit at, or on a phone paired with it",
+        ),
+      ),
+    );
+    expect([open, unheard]).toEqual([[one], 0]);
     expect(answers).toEqual([
       { kind: "replies", replies: [{ kind: "picked", labels: ["Yes"] }] },
       { kind: "dismissed" },
@@ -523,7 +547,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
   });
 
-  test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered and the pick kept as a line said to the root, and a proposal on Home's board lands on the root's board", async () => {
+  test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered and the pick kept as a line said to the root, and a new name for the root lands at Home; a proposal for Home's board is refused", async () => {
     const pair = await rootPair();
     const root = await homeOf(pair.home);
     const rootToken = await rootSpoken(pair, root);
@@ -540,20 +564,32 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       board: { kind: "home" },
       edit: { kind: "remove", region: "asks" },
     });
+    const renamed = await rpc(pair.far(), "tendies.rename", pair.far().app, {
+      tendy: root,
+      name: "Homestead",
+    });
     const rows = await until(
       () => rowsOf(pair.home, root),
       (seen) => seen.some((row) => row.kind === "mail"),
     );
-    const shown = await dataUntil(
-      pair.far(),
-      (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0,
+    const shown = await dataUntil(pair.far(), (data) =>
+      data.tendies.some(
+        (one) => one.id === root && String(one.name) === "Homestead",
+      ),
     );
     const atHome = (await firstData(pair.home)).data;
     await pair.stop();
     expect([
       answered.status,
-      (proposed.body as { readonly kind: string }).kind,
-    ]).toEqual([200, "proposed"]);
+      kindOfBody(renamed.body),
+      JSON.stringify(proposed.body),
+    ]).toEqual([
+      200,
+      "done",
+      expect.stringContaining(
+        "this is done in Tend on the computer you sit at",
+      ),
+    ]);
     const said = (row: TranscriptRow): readonly string[] => {
       if (row.kind === "answer") return row.picks.map((pick) => pick.line);
       return row.kind === "person" ? [row.words] : [];
@@ -562,11 +598,11 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect([
       boardOn(atHome, root)?.proposals.length,
       boardOn(shown, root),
-    ]).toEqual([1, boardOn(atHome, root)]);
+    ]).toEqual([0, boardOn(atHome, root)]);
     expect(pair.reports).toEqual([]);
   });
 
-  test("with the link down, words to the root, an answer to its ask and a proposal on Home's board, made on devbox's socket, wait and are each applied once when the link is back", async () => {
+  test("with the link down, words to the root, an answer to its ask and a new name for it, made on devbox's socket, wait and are each applied once when the link is back", async () => {
     const pair = await rootPair();
     const root = await homeOf(pair.home);
     const rootToken = await rootSpoken(pair, root);
@@ -593,9 +629,9 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         version: 1,
         replies: [{ kind: "picked", labels: ["No"], words: "" }],
       }),
-      await rpc(pair.far(), "boards.propose", pair.far().app, {
-        board: { kind: "home" },
-        edit: { kind: "remove", region: "asks" },
+      await rpc(pair.far(), "tendies.rename", pair.far().app, {
+        tendy: root,
+        name: "Homestead",
       }),
     ];
     const listed = (await firstData(pair.far())).data.waiting.map((one) => [
@@ -623,14 +659,17 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const atHome = await leapedUntil(
       pair.clock,
       async () => (await firstData(pair.home)).data,
-      (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0,
+      (data) =>
+        data.tendies.some(
+          (one) => one.id === root && String(one.name) === "Homestead",
+        ),
     );
     await pair.stop();
     expect(answers.map((one) => one.status)).toEqual([202, 202, 202]);
     expect(listed).toEqual([
       ["tendies.say", { kind: "tendy", tendy: root }],
       ["asks.answer", { kind: "kept", what: "ask", id: ask }],
-      ["boards.propose", { kind: "tendy", tendy: root }],
+      ["tendies.rename", { kind: "tendy", tendy: root }],
     ]);
     expect(emptied).toEqual([]);
     expect([
@@ -641,9 +680,68 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
             "while the link was down",
       ).length,
       rows.filter((row) => row.kind === "mail").length,
-      boardOn(atHome, root)?.proposals.length,
+      atHome.tendies.filter((one) => String(one.name) === "Homestead").length,
       atHome.asks,
     ]).toEqual([1, 1, 1, []]);
+  });
+
+  test("words said to a Tendy on devbox while the link was down wait, unrefused and under their own ids, through all of devbox's start, then arrive once each and in order", async () => {
+    const pair = await keptPair();
+    const root = await homeOf(pair.home);
+    const tendy = await startOn(pair.home, root, "devbox", "yolo");
+    await cutOff(pair);
+    const said = ["before devbox started", "and after it"];
+    for (const words of said)
+      await rpc(pair.home, "tendies.say", pair.home.app, {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+    const waiting = async () =>
+      (await firstData(pair.home)).data.waiting.map((one) => [
+        one.procedure,
+        one.id,
+        one.refused,
+      ]);
+    const kept = await waiting();
+    const starts = async () =>
+      (await rpcAnswer(pair.home, "machines.links", pair.home.app, {})).map(
+        (one) => [one.link.kind, one.start.kind],
+      );
+    await startHeld(async ({ reached, letGo }) => {
+      const starting = pair.restartFar();
+      await reached;
+      pair.mend();
+      const sent = sentOf(pair, "tendies.say");
+      const heldBack = await leapedUntil(
+        pair.clock,
+        waiting,
+        () => sentOf(pair, "tendies.say") >= sent + 3,
+      );
+      const during = await starts();
+      letGo();
+      const far = await starting;
+      const emptied = await leapedUntil(
+        pair.clock,
+        waiting,
+        (left) => left.length === 0,
+      );
+      const rows = await until(
+        () => rowsOf(far, tendy),
+        (seen) => personWords(seen).length >= said.length,
+      );
+      const after = await starts();
+      await pair.stop();
+      expect([kept.length, heldBack, emptied]).toEqual([2, kept, []]);
+      expect([during, after]).toEqual([
+        [["connected", "starting"]],
+        [["connected", "steady"]],
+      ]);
+      expect(personWords(rows)).toEqual(said);
+    });
   });
 
   test("settings.list on devbox's socket shows the root's values as Home lists them and this machine's secrets, given here or not, with no secret's value; neither lists machines.linked, which each machine lists as its own", async () => {
@@ -1215,25 +1313,24 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const answerOf = (reply: { readonly body: Uint8Array }) =>
       JSON.parse(new TextDecoder().decode(reply.body)) as {
         kind: string;
-        upload: string;
         file: { id: string };
       };
     const upload = async (name: string, bytes: string) => {
-      const begun = answerOf(
-        await phone.request("POST", "/v1/rpc/shares.begin", {
-          name,
-          mimeType: "image/jpeg",
-          sizeBytes: bytes.length,
-        }),
-      );
+      const upload = crypto.randomUUID();
+      await phone.request("POST", "/v1/rpc/shares.begin", {
+        upload,
+        name,
+        mimeType: "image/jpeg",
+        sizeBytes: bytes.length,
+      });
       await phone.request("POST", "/v1/rpc/shares.append", {
-        upload: begun.upload,
+        upload,
         offset: 0,
         data: Buffer.from(bytes).toString("base64"),
       });
       return answerOf(
         await phone.request("POST", "/v1/rpc/shares.complete", {
-          upload: begun.upload,
+          upload,
         }),
       ).file.id;
     };
@@ -1263,6 +1360,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     );
     const outside = await phone.request("POST", "/v1/rpc/files.begin", {
       tendy: root,
+      upload: "one-upload",
       name: "a.jpg",
       mimeType: "image/jpeg",
       sizeBytes: 1,

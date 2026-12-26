@@ -21,9 +21,11 @@ import {
   type Branch,
   type BranchAt,
   type CommitId,
+  type Push,
   type RefName,
 } from "../../../../packages/world/src/index";
 import { worktreeActs, type WorktreeActs } from "./acts";
+import type { BranchUse } from "../../../../packages/tend/src/branch";
 
 const ORIGIN = parseRemote("git@example.com:tend/garden.git") as Remote;
 const OWN = parseBranch("builder-1") as Branch;
@@ -40,6 +42,7 @@ const entry = (worktree: string | null): RosterEntry => ({
   worktree,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -48,6 +51,7 @@ const entry = (worktree: string | null): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 type Bench = {
@@ -117,6 +121,84 @@ describe("a push from a Tendy's worktree", () => {
     expect(answers.map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["unreachable", words],
       ["unreachable", words],
+    ]);
+  });
+
+  test("a fast-forward push of a branch the remote lacks goes leased on its absence and is checked as making it; once the remote has it, a push is checked as a write", async () => {
+    const b = await bench();
+    const uses: BranchUse[] = [];
+    const leases: Push["lease"][] = [];
+    const acts = worktreeActs(
+      { get: (id) => (id === BUILDER ? entry(AT) : null) },
+      {
+        ...b.repo,
+        push: (at, push, signal) => {
+          leases.push(push.lease);
+          return b.repo.push(at, push, signal);
+        },
+      },
+      async (_by, _remote, _branch, use) => {
+        uses.push(use);
+        return null;
+      },
+    );
+    const plain = { to: ref("refs/heads/builder-1"), lease: null };
+    const first = await acts.push(BUILDER, plain, live());
+    b.repo.commit(AT);
+    const again = await acts.push(BUILDER, plain, live());
+    expect([first.kind, again.kind, uses, leases]).toEqual([
+      "done",
+      "done",
+      ["creates", "writes"],
+      ["absent", null],
+    ]);
+  });
+
+  test("a remote whose tip cannot be read is taken as having the branch: the push asks the other machines and goes no further while one does not answer, never leased on absence", async () => {
+    const silent = "mac did not answer within 15 s, so it is not read";
+    const cases: readonly ((repo: FakeRepo) => Repo)[] = [
+      (repo) => {
+        repo.cut(ORIGIN);
+        return repo;
+      },
+      (repo) => ({
+        ...repo,
+        remoteTip: async () => ({
+          kind: "refused",
+          why: "ls-remote timed out",
+        }),
+      }),
+    ];
+    const seen = [];
+    for (const over of cases) {
+      const b = await bench();
+      const uses: BranchUse[] = [];
+      const leases: Push["lease"][] = [];
+      const repo = over(b.repo);
+      const acts = worktreeActs(
+        { get: (id) => (id === BUILDER ? entry(AT) : null) },
+        {
+          ...repo,
+          push: (at, push, signal) => {
+            leases.push(push.lease);
+            return repo.push(at, push, signal);
+          },
+        },
+        async (_by, _remote, _branch, use) => {
+          uses.push(use);
+          return silent;
+        },
+      );
+      const pushed = await acts.push(
+        BUILDER,
+        { to: ref("refs/heads/builder-1"), lease: null },
+        live(),
+      );
+      seen.push([kindOf(pushed), whyOf(pushed), uses, leases]);
+    }
+    expect(seen).toEqual([
+      ["denied", silent, ["writes"], []],
+      ["denied", silent, ["writes"], []],
     ]);
   });
 

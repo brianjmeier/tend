@@ -6,6 +6,7 @@ export const TEND_ACTION = "Tend: go to what waits on you";
 
 export type ShellCommand =
   | { readonly kind: "palette" }
+  | { readonly kind: "find" }
   | { readonly kind: "split"; readonly edge: "right" | "bottom" }
   | { readonly kind: "close-tab" }
   | { readonly kind: "new-tab" }
@@ -199,6 +200,13 @@ const SHELL_KEYS: readonly Shortcut[] = [
     words: "Jump to…",
     reach: "page-or-palette",
     command: () => ({ kind: "palette" }),
+  },
+  {
+    keys: chord("⌘", "⌘F", ["f"]),
+    group: "Shell",
+    words: "Find in the conversation",
+    reach: "page",
+    command: () => ({ kind: "find" }),
   },
   {
     keys: chord("⌘", "⌘B", ["b"]),

@@ -1,4 +1,8 @@
-import { driverFetched, writeFaces } from "../../pack/src/mac-driver-fixture";
+import {
+  driverFetched,
+  helperBuilt,
+  writeFaces,
+} from "../../pack/src/mac-driver-fixture";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -155,15 +159,10 @@ const benched = async (fails: Fails): Promise<Bench> => {
         );
         return said("", 0);
       }
-      if (cmd.program === "/usr/bin/swiftc") {
-        await bench.files.writeProgram(
-          cmd.args.at(-1)!,
-          encoded("computer use"),
-        );
-        return said("", 0);
-      }
-      const driver = await driverFetched(bench.files, cmd, "downloads");
-      if (driver !== null) return driver;
+      const fetchedOrBuilt =
+        (await driverFetched(bench.files, cmd, "downloads")) ??
+        (await helperBuilt(bench.files, cmd, "builds"));
+      if (fetchedOrBuilt !== null) return fetchedOrBuilt;
       if (cmd.program === CODESIGN) return said("", 0);
       return bench.processes.run(cmd, signal);
     },

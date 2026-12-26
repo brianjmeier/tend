@@ -507,6 +507,7 @@ describe("one table, read three times", () => {
       });
     const drawn = render(
       <JumpPalette
+        find={null}
         layout="panes"
         offered={offeredBy(EVERY_CALL)}
         draftingGarden={false}
@@ -582,6 +583,7 @@ describe("one table, read three times", () => {
       });
     const drawn = render(
       <JumpPalette
+        find={null}
         layout="panes"
         offered={offeredBy(EVERY_CALL)}
         draftingGarden={false}
@@ -613,6 +615,7 @@ describe("one table, read three times", () => {
     cleanup();
     const marks = render(
       <JumpPalette
+        find={null}
         layout="panes"
         offered={offeredBy(EVERY_CALL)}
         draftingGarden={false}

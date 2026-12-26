@@ -4,7 +4,15 @@ import { SKILLS } from "./skills";
 
 export default defineRole({
   id: "agent",
-  tools: ["pr.view", "pr.diff", "messages.show", "messages.withdraw"],
+  tools: [
+    "pr.view",
+    "pr.diff",
+    "messages.mail",
+    "messages.fyi",
+    "messages.unfyi",
+    "messages.show",
+    "messages.withdraw",
+  ],
   listens: [],
   skills: SKILLS,
   settings: [],

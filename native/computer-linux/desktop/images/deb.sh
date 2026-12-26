@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs each probe as a Debian package, since Tend knows an app by the package it came in.
 set -eu
-for one in gtk qt electron secret; do
+for one in gtk qt electron secret ${ALSO:-}; do
   tree=$(mktemp -d)
   mkdir -p "$tree/DEBIAN" "$tree/opt/probes" "$tree/usr/share/applications"
   mv "/opt/probes/$one" "$tree/opt/probes/$one"

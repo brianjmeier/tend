@@ -67,6 +67,7 @@ const toggle = (
   from,
   above: from === MOSS ? DEFAULT : from,
   critical: null,
+  passes: null,
   aboveValue: true,
   default: true,
   items: null,

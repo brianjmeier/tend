@@ -166,6 +166,7 @@ const builderOn = async (home: string, machine: string): Promise<string> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }) as Promise<Answer>,
     (seen) => seen.kind === "done",
   )) as Answer;
@@ -360,7 +361,7 @@ describe("the tracer: Home is started on devbox from the machine you sit at, on 
           id: SAID_NEAR,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",
@@ -375,7 +376,7 @@ describe("the tracer: Home is started on devbox from the machine you sit at, on 
           id: SAID_FAR,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         {
           kind: "agent",

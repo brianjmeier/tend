@@ -4,6 +4,7 @@ import {
   isRecord,
   mailing,
   PROCEDURES,
+  startingWords,
   type Address,
   type Addressing,
   type Decoder,
@@ -23,7 +24,7 @@ import {
   type Ids,
   type MachineId,
 } from "../../../../packages/world/src/index";
-import type { Link } from "../link/index";
+import type { Link, LinkState } from "../link/index";
 import type { Report } from "../scope/task";
 import {
   ASKED,
@@ -33,17 +34,19 @@ import {
   type Handler,
   type Read,
 } from "../serve/index";
-import { callerOf, startingWords, unreadWords } from "./far";
+import { callerOf, unreadWords } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
+import { HELPER_UNREACHED, isFromHere } from "./from-here";
 import { peerRows, type JobOf } from "./settings-rows";
 import type { KeptByTendy } from "./listings";
-import type {
-  AskAgain,
-  Asked,
-  Keeping,
-  Tried,
-  UnderWay,
-  Waits,
+import {
+  withoutScreen,
+  type AskAgain,
+  type Asked,
+  type Keeping,
+  type Tried,
+  type UnderWay,
+  type Waits,
 } from "./waiting";
 
 export type Host =
@@ -60,6 +63,7 @@ const TO_THE_ARCHIVE: readonly ProcedureName[] = [
   "tendies.forget",
   "tendies.transcript",
   "tendies.above",
+  "tendies.find",
 ];
 
 export type RouteOptions = {
@@ -73,7 +77,7 @@ export type RouteOptions = {
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly ids: Ids;
   readonly waits: Pick<Waits, "holds" | "keep">;
-  readonly neverWritten: (name: KeptName, input: unknown) => string | null;
+  readonly neverWritten: (name: KeptName, input: unknown) => Unwritten | null;
   readonly readAfter: (
     machine: MachineId,
     signal: AbortSignal,
@@ -252,17 +256,10 @@ const landsOnce = (name: ProcedureName, input: Json): boolean => {
   return read.kind === "decoded" && read.value.key !== null;
 };
 
-const notTaken = (
-  name: ProcedureName,
-  refusing: Refusal,
-  there: MachineId,
-  here: MachineId,
-): boolean =>
+const refusedThereIn = (refusing: Refusal, why: string): boolean =>
   refusing.kind.kind === "machine" &&
   refusing.kind.fault.reason.kind === "refused" &&
-  [unreadWords(there, here), startingWords(name)].includes(
-    refusing.kind.fault.reason.why,
-  );
+  refusing.kind.fault.reason.why === why;
 
 const refusedIn = (read: Read<unknown>): boolean =>
   read.kind === "refused" ||
@@ -284,6 +281,7 @@ const nextCallReads = (
 const LIMITED: Partial<Record<ProcedureName, number>> = {
   "tendies.picks": FAR_READ_MS,
   "tendies.told": FAR_READ_MS,
+  "overlay.forget": FAR_READ_MS,
   "resources.read": FAR_READ_MS,
   "settings.change": FAR_CALL_MS,
   "tools.run": FAR_CALL_MS,
@@ -321,11 +319,14 @@ const tried = async (
     { clock: options.clock, limitMs: LIMITED[handler.name] ?? null },
   );
   if (sent.kind === "answered") return { kind: "answered", read: sent.value };
-  if (
-    landsOnce(handler.name, input as Json) &&
-    notTaken(handler.name, sent.refusal, target.machine, options.machine)
-  )
+  const starting = refusedThereIn(sent.refusal, startingWords(handler.name));
+  const unread = refusedThereIn(
+    sent.refusal,
+    unreadWords(target.machine, options.machine),
+  );
+  if ((starting || unread) && landsOnce(handler.name, input as Json))
     return { kind: "notTaken", refusal: sent.refusal };
+  if (starting) return { kind: "starting", refusal: sent.refusal };
   return reached !== null && unanswered(sent.refusal)
     ? { kind: "silent", refusal: sent.refusal }
     : answeredAs(handler.name, sent.refusal);
@@ -383,13 +384,19 @@ const askedOf = (
   id,
   procedure: name,
   about,
-  input: input as Json,
+  input: withoutScreen(name, input as Json),
   hand: handOf(as),
   machine,
 });
 
-export const notWritten = (machine: MachineId, what: string): string =>
-  `the link to ${machine} gave no answer, and ${what} is never written down to be sent later: send it again once ${machine} is linked`;
+export type Unwritten =
+  | { readonly kind: "hidden"; readonly what: string }
+  | { readonly kind: "unlisted" };
+
+export const notWritten = (machine: MachineId, unwritten: Unwritten): string =>
+  unwritten.kind === "hidden"
+    ? `the link to ${machine} gave no answer, and ${unwritten.what} is never written down to be sent later: send it again once ${machine} is linked`
+    : `the link to ${machine} gave no answer, and the card this answers is no longer listed from ${machine}, so the answer is not written down to be sent later`;
 
 const kept = async (
   name: KeptName,
@@ -398,9 +405,9 @@ const kept = async (
   as: Caller,
   machine: MachineId,
   about: Address,
+  secret: Unwritten | null,
   options: RouteOptions,
 ): Promise<Read<unknown>> => {
-  const secret = options.neverWritten(name, input);
   if (secret !== null)
     return refusedAs(name, refusal("unreachable", notWritten(machine, secret)));
   const keeping = await keptIn(
@@ -427,10 +434,23 @@ const kept = async (
   return { kind: "waits", id, machine };
 };
 
-export const cutOff = (reached: Link | null): boolean => {
-  const state = reached?.state().kind;
-  return state === "down" || state === "signed-out";
-};
+const isCut = (state: LinkState): boolean =>
+  state.kind === "down" || state.kind === "signed-out";
+
+export const cutOff = (reached: Link | null): boolean =>
+  reached !== null && isCut(reached.state());
+
+const cutWhileAsked = (
+  reached: Link | null,
+  signal: AbortSignal,
+): Promise<"late"> =>
+  new Promise((resolve) => {
+    if (reached === null) return;
+    if (isCut(reached.state())) return resolve("late");
+    reached.watch((state) => {
+      if (isCut(state)) resolve("late");
+    }, signal);
+  });
 
 const waitsAlready = (machine: MachineId, options: RouteOptions): boolean => {
   const reached = options.link(machine);
@@ -450,8 +470,18 @@ const keptOrTried = async (
   const name = handler.name as KeptName;
   const target = targetOf(name, input, options);
   const id = options.ids.mint();
+  const secret = options.neverWritten(name, input);
   if (target.kind === "away" && waitsAlready(target.machine, options))
-    return kept(name, id, input, as, target.machine, target.about, options);
+    return kept(
+      name,
+      id,
+      input,
+      as,
+      target.machine,
+      target.about,
+      secret,
+      options,
+    );
   const stop = new AbortController();
   const asked = tried(
     handler,
@@ -462,13 +492,17 @@ const keptOrTried = async (
     AbortSignal.any([signal, stop.signal]),
     options,
   );
-  if (target.kind === "away" && options.neverWritten(name, input) === null) {
+  if (target.kind === "away" && secret === null) {
+    const watching = new AbortController();
     const late = await within<Tried | "late">(
       options.clock,
       FAR_READ_MS,
-      asked,
+      Promise.race([
+        asked,
+        cutWhileAsked(options.link(target.machine), watching.signal),
+      ]),
       () => "late",
-    );
+    ).finally(() => watching.abort());
     if (late === "late") {
       const call = askedOf(name, id, input, as, target.machine, target.about);
       const keeping = await keptIn(call, { answer: asked, stop }, options);
@@ -479,9 +513,10 @@ const keptOrTried = async (
   const answer = await asked;
   await onceListed(name, target, input, answer, as, signal, options);
   if (answer.kind === "answered") return answer.read;
+  if (answer.kind === "starting") return refusedAs(name, answer.refusal);
   const next = answer.kind === "notTaken" ? options.ids.mint() : id;
   return target.kind === "away"
-    ? kept(name, next, input, as, target.machine, target.about, options)
+    ? kept(name, next, input, as, target.machine, target.about, secret, options)
     : refusedAs(name, answer.refusal);
 };
 
@@ -500,11 +535,13 @@ const WRITES_UNKEPT: readonly ProcedureName[] = [
   "files.begin",
   "files.append",
   "files.complete",
+  "files.stop",
   "files.discard",
   "shares.receive",
   "shares.begin",
   "shares.append",
   "shares.complete",
+  "shares.stop",
   "shares.media",
 ];
 
@@ -559,7 +596,7 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
 export const askedAgain =
   (handlers: readonly Handler[], options: RouteOptions): AskAgain =>
   async (call, signal) => {
-    const as = callerOf(call.hand, ASKED, null);
+    const as = callerOf(call.hand, ASKED, null, "here");
     const door = doorOf(handlers, call.procedure, as);
     if (door.kind !== "open")
       return answeredAs(
@@ -604,7 +641,11 @@ type Peers = {
 };
 
 export type PeerOptions = Peers & {
+  /** Whether that garden is still on the machine the person sits at. */
+  readonly satAt: (garden: TendyId) => boolean;
   readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null;
+  /** Whether a toolkit started this Tendy to help it, as Safety does its reviewer. */
+  readonly helper: (tendy: TendyId) => boolean;
 };
 
 const PEER_FORWARDS =
@@ -630,6 +671,7 @@ const aboutOf = (
 const peerRefusal = (
   name: ProcedureName,
   input: unknown,
+  as: Caller,
   options: PeerOptions,
 ): string | null => {
   const { machine, keptFor } = options;
@@ -641,10 +683,38 @@ const peerRefusal = (
       ? null
       : `${machine} answers no ${name} about ${address.machine} from a peer: what is about a machine is answered by that machine`;
   const about = aboutOf(address, keptFor);
-  if (about !== null) return aboutRefusal(name, about, options);
+  if (about !== null) {
+    if (
+      address.kind === "kept" &&
+      address.what === "ask" &&
+      isFromHere(as) &&
+      options.satAt(about)
+    )
+      return null;
+    return aboutRefusal(name, about, options);
+  }
   if (isKeptByTendy(address))
     return `${machine} keeps no ${address.what} ${address.id}, so it answers no ${name} about it from a peer: ${PEER_FORWARDS}`;
   return `${machine} answers no ${name} from a peer: it is about ${address.kind === "kept" ? `a kept ${address.what}` : `the ${address.kind}`}, and ${PEER_FORWARDS}`;
+};
+
+const handsItSomething = (name: ProcedureName): boolean =>
+  name === "asks.answer" ||
+  ["talks", "picksWhatIsOffered", "mailsATendy"].includes(
+    PROCEDURES[name].personAt,
+  );
+
+const helperRefusal = (
+  name: ProcedureName,
+  input: unknown,
+  as: Caller,
+  { root, keptFor, helper }: PeerOptions,
+): string | null => {
+  if (isFromHere(as) || !handsItSomething(name)) return null;
+  const resolved = addressOf(name, input, root);
+  const about =
+    resolved.kind === "unheard" ? null : aboutOf(resolved.address, keptFor);
+  return about !== null && helper(about) ? HELPER_UNREACHED : null;
 };
 
 export const forPeers = (
@@ -655,7 +725,9 @@ export const forPeers = (
     name: handler.name,
     opens: handler.opens,
     run: async (input, as, signal) => {
-      const why = peerRefusal(handler.name, input, options);
+      const why =
+        peerRefusal(handler.name, input, as, options) ??
+        helperRefusal(handler.name, input, as, options);
       return why === null
         ? handler.run(input, as, signal)
         : refusedAs(handler.name, refusal("denied", why));

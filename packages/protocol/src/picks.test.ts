@@ -81,6 +81,7 @@ describe("a start may name its route", () => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   };
 
   test("a start names a picked route or null for the garden's ladder, and one that leaves the route out is refused", () => {

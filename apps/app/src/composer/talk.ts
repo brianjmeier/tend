@@ -1,14 +1,7 @@
 import type { Call } from "../../../../packages/client/src/index";
+import { type Saying } from "../../../../packages/protocol/src/index";
 import {
-  SettingId,
-  type Saying,
-  type Seen,
-} from "../../../../packages/protocol/src/index";
-import {
-  listedWords,
   NOT_LISTENING,
-  OVERLAY_EXCLUDED_SETTING,
-  TEND_BUNDLE,
   type EarSeen,
   type Hearing,
 } from "../../../../packages/protocol/src/overlay";
@@ -173,57 +166,42 @@ export const earPortsOf = (call: Call): EarPorts => ({
   },
 });
 
-const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
-
 export type Beside =
-  | { readonly kind: "seen"; readonly seen: Seen }
+  | { readonly kind: "seen"; readonly n: number }
   | { readonly kind: "hidden" }
   | { readonly kind: "refused"; readonly why: string };
 
 export type Sighting = () => Promise<Beside>;
-
-export const NO_EXCLUDED =
-  "Tend could not read which apps to leave out of what it sees";
 
 export const unseenWords = (why: string): string =>
   `Sent without what your screen shows: ${why}`;
 
 export const sightingOf = (call: Call, allow: Allowing | null): Sighting => {
   let asked = false;
-  const glance = (exclude: readonly string[]) =>
-    call("overlay.glance", { exclude }).then(outcomeOf);
+  const glance = () => call("overlay.glance", {}).then(outcomeOf);
   return async () => {
-    const listed = outcomeOf(await call("settings.listHere", {}));
-    if (listed.kind !== "answer") return { kind: "refused", why: NO_EXCLUDED };
-    const exclude = [
-      ...listedWords(
-        listed.answer.find((one) => one.setting.id === OVERLAY_EXCLUDED)
-          ?.setting.value,
-      ),
-      TEND_BUNDLE,
-    ];
-    let glanced = await glance(exclude);
+    let glanced = await glance();
     if (glanced.kind !== "answer" && allow !== null && !asked) {
       asked = true;
       const why = await allow("seeing");
       if (why !== null) return { kind: "refused", why };
-      glanced = await glance(exclude);
+      glanced = await glance();
     }
     if (glanced.kind !== "answer") return { kind: "refused", why: glanced.why };
     const shown = glanced.answer;
-    if (shown.kind === "hidden" || shown.app.trim() === "")
-      return { kind: "hidden" };
-    const { app, title, text } = shown;
-    return { kind: "seen", seen: { app, title, text } };
+    return shown.kind === "hidden"
+      ? { kind: "hidden" }
+      : { kind: "seen", n: shown.n };
   };
 };
 
-export const sayBeside = (call: Call, saying: Saying, seen: Seen | null) =>
-  seen === null
+/** Says the words beside a reading of the screen, by its number. */
+export const sayBeside = (call: Call, saying: Saying, sight: number | null) =>
+  sight === null
     ? call("tendies.say", saying)
-    : call("overlay.say", {
+    : call("overlay.speak", {
         words: saying.words,
         id: saying.id,
         pointed: saying.pointed,
-        seen,
+        sight,
       });

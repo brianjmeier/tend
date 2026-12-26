@@ -70,12 +70,18 @@ export type SignInPlan = {
   readonly signedIn: () => Promise<void>;
 };
 
+/** Which sign-ins under way to read: those of a program in every slot, or those of one slot alone. */
+export type UnderWayOf =
+  | { readonly kind: "program"; readonly program: string }
+  | { readonly kind: "slot"; readonly slot: string };
+
 export type SignIns = {
   begin(plan: SignInPlan): Promise<Signing<SignInStarted>>;
   complete(key: string, code: string): Promise<Signing<SignInStanding>>;
   status(key: string): Signing<SignInStanding>;
   cancel(key: string): Promise<Signing<SignInStanding>>;
-  underWay(program: string): readonly SignInUnderWay[];
+  underWay(of: UnderWayOf): readonly SignInUnderWay[];
+  settled(key: string): Promise<SignInStatus> | null;
 };
 
 export type SignInsOptions = {
@@ -93,6 +99,7 @@ type Offer = { readonly page: SignInPage; readonly code: SignInCode };
 
 type Run = {
   readonly program: string;
+  readonly slot: string;
   readonly shown: string;
   readonly account: SignInAccount;
   readonly device: boolean;
@@ -335,6 +342,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
     );
     const run: Run = {
       program: plan.program,
+      slot: plan.slot,
       shown: plan.shown,
       account: plan.account,
       device: plan.signIn.device,
@@ -411,7 +419,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
       program: "/bin/sh",
       args: ["-c", MERGED, plan.executable, ...plan.signIn.login],
       cwd: "/",
-      env: plan.env,
+      env: [...new Map([...plan.env, ...plan.signIn.logsOff])],
       stdin: new Uint8Array(),
     });
     if (opened.kind !== "started")
@@ -477,11 +485,12 @@ export const signIns = (options: SignInsOptions): SignIns => {
     return told(key, run);
   };
 
-  const underWay = (program: string): readonly SignInUnderWay[] =>
+  const isOf = (run: Run, of: UnderWayOf): boolean =>
+    of.kind === "program" ? run.program === of.program : run.slot === of.slot;
+
+  const underWay = (of: UnderWayOf): readonly SignInUnderWay[] =>
     [...runs.values()].flatMap((run) =>
-      run.program !== program ||
-      run.started === null ||
-      ended(run.standing.status)
+      !isOf(run, of) || run.started === null || ended(run.standing.status)
         ? []
         : [
             {
@@ -492,5 +501,12 @@ export const signIns = (options: SignInsOptions): SignIns => {
           ],
     );
 
-  return { begin, complete, status, cancel, underWay };
+  return {
+    begin,
+    complete,
+    status,
+    cancel,
+    underWay,
+    settled: (key) => runs.get(key)?.settled ?? null,
+  };
 };

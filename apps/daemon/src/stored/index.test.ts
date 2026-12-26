@@ -149,13 +149,20 @@ describe("who reaches the stored facts", () => {
           return { kind: "read", answer: { value: null } };
         }),
       ),
-      { machine, hosts: () => true, root: () => null, keptFor: () => null },
+      {
+        machine,
+        satAt: () => false,
+        hosts: () => true,
+        root: () => null,
+        keptFor: () => null,
+        helper: () => false,
+      },
     );
     const read = await Promise.all(
       handlers.map((handler) =>
         handler.run(
           { key: "seen", value: true, follower: "window", held: [] },
-          { kind: "app", made: { kind: "asked" }, claim: null },
+          { kind: "app", made: { kind: "asked" }, claim: null, from: "here" },
           new AbortController().signal,
         ),
       ),

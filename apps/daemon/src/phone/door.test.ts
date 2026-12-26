@@ -76,8 +76,10 @@ const BEFORE_HOME_SETTINGS = [
   "tendies.list",
   "tendies.state",
   "boards.phonePage",
+  "boards.pageFile",
   "tendies.transcript",
   "tendies.above",
+  "tendies.find",
   "tendies.whole",
   "tendies.draft",
   "tendies.sent",
@@ -96,11 +98,15 @@ const BEFORE_HOME_SETTINGS = [
   "comments.delete",
   "comments.clear",
   "phone.push",
+  "phone.say",
+  "phone.errands",
+  "phone.errandEnded",
   "person.activity",
   "shares.receive",
   "shares.begin",
   "shares.append",
   "shares.complete",
+  "shares.stop",
   "shares.media",
   "phone.unpair",
   "stored.read",
@@ -120,7 +126,7 @@ const RESOURCES = ["resources.read"];
 
 const HOME_SETTINGS = ["settings.list", "settings.change", "models.startsOn"];
 
-test("a paired phone may read and change Home's settings, ask where its reviewer starts and read what is leased, and nothing else is added: every other call stays refused at the door in words", () => {
+test("a paired phone may read and change Home's settings, ask where its reviewer starts, read what is leased and read a page's file, and nothing else is added: every other call stays refused at the door in words", () => {
   const passing = (Object.keys(PROCEDURES) as ProcedureName[]).filter(
     (name) => phoneWay("POST", `/v1/rpc/${name}`).kind === "app",
   );

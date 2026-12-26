@@ -1,4 +1,5 @@
 import {
+  formatOf,
   type At,
   NO_NOTE_FACTS,
   A_FREE_TURN,
@@ -702,7 +703,7 @@ export const fixture = (): Data => ({
   pages: fixtureBodies().map(({ tendy, page, revision, body }) => ({
     tendy,
     page,
-    format: body.kind,
+    format: formatOf(body),
     revision,
   })),
   threads: [
@@ -1217,6 +1218,7 @@ export const fallbacksFixture = (value: Json): ListedSetting => ({
     why: "it spends your seats and names your accounts",
     runs: "never",
   },
+  passes: null,
   aboveValue: value,
   default: [],
   items: [],
@@ -1243,6 +1245,7 @@ export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
       },
+      passes: null,
       aboveValue: "reviewing",
       default: "reviewing",
       items: null,
@@ -1261,6 +1264,7 @@ export const settingsFixture = (garden: "home" | TendyId): ListedSetting[] => {
       from: chosenAtHome,
       above: home ? { kind: "default" } : chosenAtHome,
       critical: null,
+      passes: null,
       aboveValue: home ? true : false,
       default: true,
       items: null,

@@ -296,6 +296,7 @@ const listedOf = (
     from: kept.has(row.id) ? from : { kind: "default" },
     above: { kind: "default" },
     critical: null,
+    passes: null,
     aboveValue: row.default,
     default: row.default,
     items: row.control.kind === "list" ? [] : null,

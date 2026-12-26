@@ -26,7 +26,8 @@ import {
   TEND,
 } from "../github/fixtures";
 import memory from "../memory/index";
-import pr from "../pr/index";
+import wholePr from "../pr/index";
+import { OPEN_PULLS } from "../pr/open-pulls";
 import review from "../review/index";
 import reader from "../../roles/reader/index";
 import reviewer from "../../roles/reviewer/index";
@@ -238,6 +239,12 @@ export const passing = async (g: Garden, ms: number): Promise<void> => {
     await g.advance(Math.min(BEAT_MS, left));
     await g.acted();
   }
+};
+
+// GitHub's answers here are given in the order the Lookout reads them, so pr's own list of open pull requests reads none.
+export const pr = {
+  ...wholePr,
+  listens: wholePr.listens.filter((one) => String(one.id) !== OPEN_PULLS),
 };
 
 export const lookerOn = (g: Garden) => {

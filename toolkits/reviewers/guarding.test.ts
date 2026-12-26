@@ -181,6 +181,7 @@ const plantedAs = async (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
   )!;
   reviewsIn(g, lookout, "lead");

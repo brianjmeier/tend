@@ -325,6 +325,12 @@ export const windowBuild = (
   stdin: new Uint8Array(),
 });
 
+/** macOS has it since 14.4, so the helper has to start without it. */
+const NEWER_FRAMEWORK = "LightweightCodeRequirements";
+
+const computerAt = (contents: string): string =>
+  `${contents}/MacOS/tend-computer`;
+
 const computerBuild = (
   repo: string,
   contents: string,
@@ -341,13 +347,35 @@ const computerBuild = (
     `${repo}/native/computer/Acting.swift`,
     `${repo}/native/computer/Bar.swift`,
     `${repo}/native/computer/Main.swift`,
+    "-Xlinker",
+    "-weak_framework",
+    "-Xlinker",
+    NEWER_FRAMEWORK,
     "-o",
-    `${contents}/MacOS/tend-computer`,
+    computerAt(contents),
   ],
   cwd: repo,
   env,
   stdin: new Uint8Array(),
 });
+
+/** Why a built helper would not start on the oldest macOS Tend runs on, or null. */
+const helperStopped = (read: Output): string | null => {
+  if (!succeeded(read)) return wordsOf(read);
+  const loads = new TextDecoder().decode(read.stdout).split("Load command ");
+  const oldest = loads
+    .find((one) => one.includes("cmd LC_BUILD_VERSION"))
+    ?.match(/minos (\S+)/)?.[1];
+  if (oldest === undefined) return "it does not say which macOS it needs";
+  if (oldest !== MAC_MINIMUM) return `it was built for macOS ${oldest}`;
+  return loads.some(
+    (one) =>
+      one.includes(`/${NEWER_FRAMEWORK}.framework/`) &&
+      one.includes("cmd LC_LOAD_WEAK_DYLIB"),
+  )
+    ? null
+    : `it cannot start without ${NEWER_FRAMEWORK}`;
+};
 
 const builtWindow = (asked: Packing): string =>
   `${asked.repo}/${CARGO_OUT}/release/${WINDOW}`;
@@ -515,6 +543,20 @@ const macBundle: AppBundle = {
     ]);
     if (!succeeded(computer))
       return `The Mac computer use helper did not build: ${wordsOf(computer)}`;
+    const stopped = helperStopped(
+      await processes.run(
+        {
+          program: "/usr/bin/otool",
+          args: ["-l", computerAt(contents)],
+          cwd: "/",
+          env,
+          stdin: new Uint8Array(),
+        },
+        null,
+      ),
+    );
+    if (stopped !== null)
+      return `The Mac computer use helper would not start on macOS ${MAC_MINIMUM}: ${stopped}`;
     if (driver !== null) return driver;
     const signed = await processes.run(
       signing(asked.codesign, app, SIGN, env),

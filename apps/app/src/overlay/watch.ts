@@ -1,7 +1,6 @@
 import { SettingId, type Json } from "../../../../packages/protocol/src/index";
 import {
   listedWords,
-  OVERLAY_EXCLUDED_SETTING,
   OVERLAY_LISTEN_SETTING,
   OVERLAY_ON_SETTING,
   OVERLAY_WAKE_WORDS_SETTING,
@@ -115,7 +114,7 @@ export const changeReason = (
   const title = stable(sight.title);
   const after = linesOf(sight.text);
   if (!sight.app.trim() || (!title && !after.length)) return null;
-  if (sight.app !== shown.app || sight.bundle !== shown.bundle) return "app";
+  if (sight.app !== shown.app) return "app";
   if (!after.length) return null;
   if (title && title !== stable(shown.title)) return "window";
   const before = linesOf(shown.text);
@@ -158,7 +157,7 @@ export const looked = (watch: Watch, glance: Glance, now: number): Looked => {
   const nextIn = (movedAt: number) =>
     Math.max(0, Math.min(paceOf(now - movedAt), watch.until - now));
   if (
-    glance.kind === "hidden" ||
+    glance.kind !== "seen" ||
     !glance.app.trim() ||
     (!stable(glance.title) && !stable(glance.text))
   ) {
@@ -169,13 +168,7 @@ export const looked = (watch: Watch, glance: Glance, now: number): Looked => {
       nextIn: nextIn(watch.movedAt),
     };
   }
-  const sight: Sight = {
-    fingerprint: glance.fingerprint,
-    app: glance.app,
-    bundle: glance.bundle,
-    title: glance.title,
-    text: glance.text,
-  };
+  const { kind: _kind, ...sight } = glance;
   const movedAt =
     watch.last === null ||
     changedEnough(watch.last, sight) ||
@@ -538,7 +531,6 @@ export const pressHeard = (
 
 export type Watching = Wake & {
   readonly watch: boolean;
-  readonly excluded: readonly string[];
   readonly watchFor: number;
 };
 
@@ -546,7 +538,6 @@ export const NOT_WATCHING: Watching = {
   watch: false,
   listen: false,
   wakeWords: listedWords(WAKE_WORDS_DEFAULT),
-  excluded: [],
   watchFor: WATCH_FOR_DEFAULT_MS,
 };
 
@@ -554,7 +545,6 @@ export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING);
 export const OVERLAY_WATCH = SettingId.spelled(OVERLAY_WATCH_SETTING);
 export const OVERLAY_LISTEN = SettingId.spelled(OVERLAY_LISTEN_SETTING);
 export const OVERLAY_WAKE_WORDS = SettingId.spelled(OVERLAY_WAKE_WORDS_SETTING);
-const OVERLAY_EXCLUDED = SettingId.spelled(OVERLAY_EXCLUDED_SETTING);
 const OVERLAY_WATCH_FOR = SettingId.spelled(OVERLAY_WATCH_FOR_SETTING);
 
 export const watchingIn = (
@@ -567,7 +557,6 @@ export const watchingIn = (
     watch: on && valueOf(OVERLAY_WATCH) === true,
     listen: on && valueOf(OVERLAY_LISTEN) === true,
     wakeWords: wakeWords.length > 0 ? wakeWords : NOT_WATCHING.wakeWords,
-    excluded: listedWords(valueOf(OVERLAY_EXCLUDED)),
     watchFor: typeof watchFor === "number" ? watchFor : WATCH_FOR_DEFAULT_MS,
   };
 };

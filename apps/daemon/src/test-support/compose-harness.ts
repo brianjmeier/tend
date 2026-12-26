@@ -1,4 +1,5 @@
 import { fakeSsh, type FakeSsh } from "../../../../toolkits/tunnels/fixtures";
+import { SW_VERS } from "../overlay/captures";
 import { ISOLATE_FLAG, type IsolateCommand } from "../isolate/index";
 import { rmSync } from "node:fs";
 import {
@@ -10,6 +11,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,6 +28,7 @@ import {
   startedBy,
   TendyId,
   type Answer,
+  type Hand,
   type Json,
   type ListedSetting,
   type TendyLine,
@@ -136,6 +139,15 @@ import { worktrees } from "../worktrees/index";
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY } from "../tendies/home-move";
 
 export const BOARD_KIT = resolve(import.meta.dir, "../../../../toolkits/board");
+// The app carries this package beside the toolkits that import it.
+const carriesLeasehold = async (code: string): Promise<void> => {
+  await mkdir(`${code}/node_modules`, { recursive: true });
+  await symlink(
+    resolve(import.meta.dir, "../../../../node_modules/leasehold"),
+    `${code}/node_modules/leasehold`,
+  );
+};
+
 export const DATABASES_KIT = resolve(
   import.meta.dir,
   "../../../../toolkits/databases",
@@ -166,6 +178,7 @@ export const boardBeside = async (code: string): Promise<void> => {
     recursive: true,
     filter: (from) => !from.endsWith(".test.ts"),
   });
+  await carriesLeasehold(code);
   await cp(DATABASES_KIT, `${code}/toolkits/databases`, {
     recursive: true,
     filter: (from) => !from.endsWith(".test.ts") && !from.endsWith("/check.ts"),
@@ -310,11 +323,17 @@ export const ended = (code: number): Output => ({
   stdout: new Uint8Array(),
   stderr: new Uint8Array(),
 });
+const NO_SW_VERS: Output = {
+  exit: { kind: "not-started", why: `no program at ${SW_VERS}` },
+  stdout: new Uint8Array(),
+  stderr: new Uint8Array(),
+};
 export const helperStandIn = (real: World): World => {
   const run = async (
     cmd: Command,
     signal: AbortSignal | null,
   ): Promise<Output> => {
+    if (cmd.program === SW_VERS) return NO_SW_VERS;
     if (
       cmd.program === "gh" ||
       (cmd.program === "git" && cmd.args[0] === "credential")
@@ -1034,6 +1053,7 @@ export const startBuilder = async (daemon: Daemon): Promise<TendyId> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer.body as Answer);
   if (started === null) throw new Error(JSON.stringify(answer.body));
@@ -1246,6 +1266,7 @@ export const startUnder = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer.body as Answer);
   if (started === null) throw new Error(JSON.stringify(answer.body));
@@ -1378,6 +1399,7 @@ const writeRealRolesCode = async (code: string): Promise<void> => {
     recursive: true,
     filter: kept,
   });
+  await carriesLeasehold(code);
   await cp(resolve(ROOT, "toolkits"), `${code}/toolkits`, {
     recursive: true,
     filter: kept,
@@ -1395,7 +1417,7 @@ export const realRolesCode = async (): Promise<string> => {
   await writeRealRolesCode(code);
   return code;
 };
-const staticRealRolesCode = (): Promise<string> =>
+export const staticRealRolesCode = (): Promise<string> =>
   cachedCode("real-roles", writeRealRolesCode);
 export const SHELF = "file:///shelf.git";
 export const GITHUB_SHED = "https://github.com/o/shed.git";
@@ -1423,9 +1445,18 @@ export const postedOn = (
   code: string,
   secrets: SecretStore,
 ): Promise<Restarting> =>
-  postedInWorld(under, home, clock, can, code, secrets, (world) => world);
+  postedInWorld(
+    under,
+    home,
+    clock,
+    can,
+    code,
+    secrets,
+    (world) => world,
+    undefined,
+  );
 
-const postedInWorld = async (
+export const postedInWorld = async (
   under: string,
   home: string,
   clock: ManualClock,
@@ -1433,6 +1464,7 @@ const postedInWorld = async (
   code: string,
   secrets: SecretStore,
   shape: (world: World) => World,
+  resourcePool: Parameters<typeof compose>[0]["resourcePool"],
 ): Promise<Restarting> => {
   const reports: string[] = [];
   const world = shape({ ...helperStandIn(realWorld()), clock });
@@ -1451,6 +1483,7 @@ const postedInWorld = async (
   repo.serve(shed);
   const composed = await compose({
     world,
+    ...(resourcePool === undefined ? {} : { resourcePool }),
     mcpSecretCarrier: fetchOver(world.http),
     runtime,
     adapters: fakeAdapters(() => program),
@@ -1488,7 +1521,16 @@ const postedInWorld = async (
     stop,
     restart: async () => {
       await stop();
-      return postedInWorld(under, home, clock, can, code, secrets, shape);
+      return postedInWorld(
+        under,
+        home,
+        clock,
+        can,
+        code,
+        secrets,
+        shape,
+        resourcePool,
+      );
     },
   });
 };
@@ -1514,6 +1556,7 @@ export const buildersInWorld = async (
     code,
     secrets,
     shape,
+    undefined,
   );
   const home = await homeOf(daemon);
   for (const [id, value] of [
@@ -1579,8 +1622,8 @@ const actOf = (call: GatedCall): string | null => (call.gated.kind === "tool" &&
 const helpers = (tend: Tend) => tend.roster().entries.filter((entry) => entry.helping !== null)
 
 const acted = async (tend: Tend, act: string): Promise<string> => {
-  if (act === "start") return JSON.stringify(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help keep.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))
-  if (act === "start-other") return JSON.stringify(await tend.start({ role: "noter", parent: actsFor(tend.caller), name: null, brief: "Note.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }))
+  if (act === "start") return JSON.stringify(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help keep.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" }))
+  if (act === "start-other") return JSON.stringify(await tend.start({ role: "noter", parent: actsFor(tend.caller), name: null, brief: "Note.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" }))
   if (act === "end") return JSON.stringify(await Promise.all(helpers(tend).map((entry) => tend.end(entry.id, "kept enough"))))
   return JSON.stringify(helpers(tend).map((entry) => ({ role: entry.role, parent: entry.parent, helping: entry.helping })))
 }
@@ -1785,13 +1828,43 @@ export const tunnelStandIn = (world: World, under: string): World => {
       run: async (cmd, signal) =>
         (await ssh.run(cmd)) ?? world.processes.run(cmd, signal),
     },
-    http: { send },
+    http: { ...world.http, send },
   };
 };
 export const shaping: {
   world: (world: World, machine: ThisMachine) => World;
   secrets: (machine: ThisMachine) => SecretStore;
 } = { world: (world) => world, secrets: () => fakeSecretStore() };
+/** Holds a linked machine's daemon in its start, with its link already served, until it is let go. */
+export const startHeld = async (
+  work: (held: {
+    readonly reached: Promise<void>;
+    letGo(): void;
+  }) => Promise<void>,
+): Promise<void> => {
+  const reached = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  shaping.world = (world, machine) => {
+    if (machine.kind !== "linked") return world;
+    const writePrivate = async (
+      path: string,
+      bytes: Uint8Array,
+    ): Promise<void> => {
+      if (path.endsWith("/credentials/app")) {
+        reached.resolve();
+        await held.promise;
+      }
+      return world.files.writePrivate(path, bytes);
+    };
+    return { ...world, files: { ...world.files, writePrivate } };
+  };
+  try {
+    await work({ reached: reached.promise, letGo: held.resolve });
+  } finally {
+    held.resolve();
+    shaping.world = (world) => world;
+  }
+};
 export const composedWith = async (
   code: string,
   build: (under: string) => Build,
@@ -1927,7 +2000,9 @@ export type Severable = Pair & {
   mend(): void;
   stall(): void;
   dropReplyTo(procedure: string): () => boolean;
-  silenceAfter(heard: string): void;
+  silence(): void;
+  /** Puts a call on the link as the far machine would, and gives what this one answers. */
+  farCalls(by: Hand, procedure: string, input: Json): Promise<string>;
   older(on: boolean): void;
   readsOld(on: boolean): void;
   holdCopiesOut(): void;
@@ -2083,7 +2158,12 @@ export const heldOutIn = (
     outgoing: { send, close: () => channel.outgoing.close() },
   };
 };
-export const OLDER_SERVED = [FAR_HOME, FAR_HOME_COPY, "resources.read"];
+export const OLDER_SERVED = [
+  FAR_HOME,
+  FAR_HOME_COPY,
+  "resources.read",
+  "overlay.forget",
+];
 export const olderIn = (
   channel: Channel,
   older: () => boolean,
@@ -2160,7 +2240,6 @@ export const linkedPairWith = async (
   let severed = false;
   let stalled = false;
   let drop: DroppedReply | null = null;
-  let silencedAfter: string | null = null;
   let silenced = false;
   let older = false;
   let readsOld = false;
@@ -2176,7 +2255,10 @@ export const linkedPairWith = async (
   const clock = restingLeaps();
   const linkSockets = clock.world(realWorld()).sockets;
   const lanes = new Set<Channel>();
-  const heardUnlessStalled = (channel: Channel): Channel => ({
+  let putOnControl: (line: string) => void = () => {
+    throw new Error("the link to devbox is not open");
+  };
+  const heardUnlessStalled = (channel: Channel, lane: string): Channel => ({
     outgoing: {
       send: (bytes) =>
         silenced
@@ -2186,12 +2268,14 @@ export const linkedPairWith = async (
     },
     incoming: channel.incoming.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
+        start: (onward) => {
+          if (lane !== "control") return;
+          putOnControl = (line) =>
+            onward.enqueue(new TextEncoder().encode(`${line}\n`));
+        },
         transform: (bytes, onward) => {
           if (stalled || silenced) return;
           onward.enqueue(bytes);
-          silenced =
-            silencedAfter !== null &&
-            new TextDecoder().decode(bytes).includes(silencedAfter);
         },
       }),
     ),
@@ -2217,7 +2301,7 @@ export const linkedPairWith = async (
             olderIn(
               listingHeldIn(
                 listingHeldIn(
-                  heardUnlessStalled(opened.channel),
+                  heardUnlessStalled(opened.channel, lane),
                   holding,
                   LISTING_ASKED,
                 ),
@@ -2348,7 +2432,6 @@ export const linkedPairWith = async (
       stalled = false;
       drop = null;
       silenced = false;
-      silencedAfter = null;
     },
     stall: () => {
       stalled = true;
@@ -2358,8 +2441,23 @@ export const linkedPairWith = async (
       drop = reply;
       return () => reply.lost;
     },
-    silenceAfter: (heard) => {
-      silencedAfter = heard;
+    silence: () => {
+      silenced = true;
+    },
+    farCalls: async (by, procedure, input) => {
+      const id = `far-${procedure}`;
+      const listed = heard
+        .filter((line) => line.includes('"kind":"call"'))
+        .map((line) => JSON.parse(line).listed)
+        .at(-1);
+      putOnControl(
+        JSON.stringify({ kind: "call", id, procedure, input, by, listed }),
+      );
+      const answers = await until(
+        async () => sent.filter((line) => line.includes(`"id":"${id}"`)),
+        (lines) => lines.length > 0,
+      );
+      return answers[0]!;
     },
     readsOld: (on) => {
       readsOld = on;
@@ -2485,6 +2583,7 @@ export const startOn = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer);
   if (started === null) throw new Error(JSON.stringify(answer));
@@ -2572,6 +2671,41 @@ export const farBuilder = async (
   await listedOn(pair.home, far);
   return { home, far, token: tendyToken(pair.far(), 0) };
 };
+/** A Tendy asks to put jam on the shelf, and Safety refuses it: what the Tendy hears, and the card about it once the daemon given last shows it. */
+export const jamRefused = async (
+  daemon: Daemon,
+  tendy: TendyId,
+  shownAt: Daemon,
+): Promise<{ readonly refused: Json; readonly card: Call }> => {
+  const jam = rpc(daemon, "tools.call", tendyToken(daemon, 0), {
+    call: "shelf.put",
+    input: { item: "jam" },
+  });
+  const mailed = await until(
+    async () =>
+      daemon.program
+        .deliveries()
+        .map((one) => one.text)
+        .filter((text) => RULES_CHECK.test(text)),
+    (seen) => seen.length > 0,
+  );
+  await rpc(daemon, "tools.call", tendyToken(daemon, 1), {
+    call: "safety-rules.verdict",
+    input: {
+      check: RULES_CHECK.exec(mailed[0] ?? "")?.[1] ?? "",
+      verdict: "refuse",
+      reason: "Jam waits for the person.",
+      words: [],
+      presses: [],
+    },
+  });
+  const refused = (await jam).body;
+  const { data } = await until(
+    () => firstData(shownAt),
+    (seen) => seen.data.asks.some((one) => one.from === tendy),
+  );
+  return { refused, card: data.asks.find((one) => one.from === tendy)! };
+};
 export const COMMAND = {
   tool: "Bash",
   input: { command: "bun test" },
@@ -2600,7 +2734,7 @@ export default defineToolkit({
       },
     },
     end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.end(input.tendy as never, "done") },
-    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start({ role: input.role, parent: input.place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody" }) },
+    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, calledBy: "anyone", call: async (tend, input) => tend.start({ role: input.role, parent: input.place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, works: { kind: "garden" }, once: input.key, reads: { kind: "tip" }, tells: "nobody", reach: "all" }) },
     draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }, "own") },
     page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
     propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
@@ -2647,6 +2781,7 @@ export const briefedOn = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const started = startedBy(answer);
   if (started === null) throw new Error(JSON.stringify(answer));
@@ -2996,6 +3131,7 @@ export const keeperDaemonOver = async (
       ),
       world.files,
       root,
+      { bytes: 100_000_000, entries: 1_000_000 },
     );
     if ("kind" in left) throw new Error(left.why);
     const out = await left.checkout(
@@ -3285,6 +3421,13 @@ export const proposalsOf = async (
 ): Promise<Call | null> =>
   (await firstData(daemon)).data.asks.find(
     (one) => one.from === tendy && one.askedBy === "proposal",
+  ) ?? null;
+export const endedCardOf = async (
+  daemon: Daemon,
+  tendy: TendyId,
+): Promise<Call | null> =>
+  (await firstData(daemon)).data.asks.find(
+    (one) => one.from === tendy && one.key === "ended-tendies",
   ) ?? null;
 export const settingsCard = async (
   daemon: Daemon,
@@ -3724,6 +3867,7 @@ export const startKeeper = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
 export const startedOnceRead = (pair: Pair, parent: TendyId): Promise<Answer> =>
   until(
@@ -3900,6 +4044,7 @@ export type Opened = {
 export type GitHubStandIn = {
   shown: Json;
   readonly asked: Json[];
+  readonly listed: Json[];
   readonly opened: Opened[];
   readonly tips: Map<string, string>;
   readonly merged: Json[];
@@ -3987,6 +4132,7 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
         : world.processes.run(cmd, signal),
   },
   http: {
+    ...world.http,
     send: async (request, signal) => {
       if (
         request.url.startsWith(GITHUB_CHECK_RUNS) &&
@@ -4058,8 +4204,8 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           ),
         });
-      github.asked.push(asked.variables);
-      if (asked.query.includes("pullRequests(states: OPEN"))
+      if (asked.query.includes("pullRequests(states: OPEN")) {
+        github.listed.push(asked.variables);
         return githubAnswer({
           data: {
             rateLimit: RATE,
@@ -4071,6 +4217,8 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           },
         });
+      }
+      github.asked.push(asked.variables);
       const data = {
         rateLimit: RATE,
         viewer: { login: "tend-agent" },
@@ -4133,11 +4281,16 @@ export const shownPull = (
     pageInfo: { hasPreviousPage: false, startCursor: null },
     nodes: reviews,
   },
+  drafts: { pageInfo: { hasPreviousPage: false }, nodes: [] },
   timelineItems: {
     pageInfo: { hasPreviousPage: false, startCursor: null },
     nodes: [],
   },
   comments: { nodes: [] },
+  files: {
+    pageInfo: { hasNextPage: false },
+    nodes: [{ path: "src/shelf.ts", changeType: "MODIFIED" }],
+  },
   reviewThreads: { nodes: threads },
 });
 export const LOOKER = `import { defineRole } from "tend"
@@ -4210,21 +4363,23 @@ export const uploadOver = async (
     (total, piece) => total + piece.byteLength,
     0,
   );
+  const upload = crypto.randomUUID();
   const begun = (
     await rpc(daemon, "files.begin", daemon.app, {
       tendy,
+      upload,
       name,
       mimeType,
       sizeBytes,
     })
-  ).body as { kind: string; upload: string };
+  ).body as { kind: string };
   if (begun.kind !== "begun") throw new Error(JSON.stringify(begun));
   let offset = 0;
   for (const piece of pieces) {
     const appended = (
       await rpc(daemon, "files.append", daemon.app, {
         tendy,
-        upload: begun.upload,
+        upload,
         offset,
         data: Buffer.from(piece).toString("base64"),
       })
@@ -4235,7 +4390,7 @@ export const uploadOver = async (
   const done = (
     await rpc(daemon, "files.complete", daemon.app, {
       tendy,
-      upload: begun.upload,
+      upload,
     })
   ).body as {
     kind: string;
@@ -4539,6 +4694,7 @@ export const startedThere = async (
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
 export const treeOn = async (daemon: Daemon): Promise<readonly string[]> =>
   (await firstData(daemon)).data.tendies
@@ -4730,6 +4886,7 @@ export const servedBy = (
   remote: FakeOAuthMcpServer,
   real: World["http"],
 ): World["http"] => ({
+  ...real,
   send: async (request, signal) => {
     if (!request.url.startsWith(NOTES_ORIGIN))
       return real.send(request, signal);
@@ -4868,6 +5025,7 @@ export const signedIn = async (daemon: Proxying): Promise<Json> => {
     await rpc(daemon, "mcpProxy.signIn.begin", daemon.app, {
       machine: "local",
       server: "notes",
+      start: "join",
     })
   ).body as { key: string; url: string };
   return (
@@ -4917,6 +5075,7 @@ export const chatSignIn = async (
     await rpc(daemon, "mcpProxy.signIn.begin", daemon.app, {
       machine,
       server: "chat",
+      start: "join",
     })
   ).body as { key: string; url: string };
   return (
@@ -4986,7 +5145,7 @@ export const SIGN_IN_PAGE =
   "https://sign-in.example.test/oauth/authorize?code=true&state=abc";
 export const signingIn = (then: string): string => `#!/bin/sh
 [ "$1 $2" = "auth login" ] || { echo "unexpected: $*"; exit 64; }
-( printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${SIGN_IN_PAGE}\\n\\nPaste code here if prompted > ' )
+/usr/bin/printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${SIGN_IN_PAGE}\\n\\nPaste code here if prompted > '
 ${then}
 `;
 export const TAKES_GOOD_CODE = signingIn(`IFS= read -r code
@@ -5236,8 +5395,8 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" }) },
-    startOnce: { says: "Starts a Builder once by key through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: "floor", reads: { kind: "tip" }, tells: "nobody" }) },
+    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" }) },
+    startOnce: { says: "Starts a Builder once by key through tend.start.", input: {}, onlyReads: false, calledBy: "anyone", call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: "floor", reads: { kind: "tip" }, tells: "nobody", reach: "all" }) },
   },
   listens: [],
   words: {}, publishes: {},
@@ -5272,6 +5431,7 @@ export const formOf = (input: Json): Json => ({
   ...(input as Record<string, Json>),
   reads: { kind: "tip" },
   tells: "nobody",
+  reach: "all",
 });
 export const mcpCalled = async (
   daemon: Pick<Daemon, "socket">,
@@ -5344,7 +5504,7 @@ export default defineToolkit({
       call: async (tend, input) => {
         const way = (tend as unknown as Readonly<Record<string, unknown>>).procedure
         if (typeof way !== "function") return refused("denied", "no way around garden.start")
-        return done("reached", (await way("tendies.start", { role: "builder", parent: input.parent, name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody" })) as Json)
+        return done("reached", (await way("tendies.start", { role: "builder", parent: input.parent, name: null, brief: "Sweep the floor.", machine: null, route: null, works: { kind: "garden" }, once: null, reads: { kind: "tip" }, tells: "nobody", reach: "all" })) as Json)
       },
     },
   },

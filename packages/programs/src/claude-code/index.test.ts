@@ -335,6 +335,7 @@ describe("Claude Code launched through the world", () => {
       HOME: "/Users/person",
       ANTHROPIC_API_KEY: "sk-ant-daemon",
       NAMED_BY_NO_CODE: "kept",
+      CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
       TEND_TENDY_TOKEN: SECRET,
     });
   });

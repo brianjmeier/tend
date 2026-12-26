@@ -5,7 +5,7 @@ import { fixture } from "../../../../packages/view/src/fake";
 import type { MachineId } from "../../../../packages/world/src/index";
 import type { Placement } from "../tendies/index";
 import type { FarTendy, Listed } from "./listings";
-import { shown } from "./shown";
+import { farEntriesOf, shown } from "./shown";
 
 const HOME = TendyId.spelled("t-home");
 const FERN = TendyId.spelled("t-fern");
@@ -21,6 +21,7 @@ const farTendy = (id: TendyId, parent: TendyId): FarTendy => ({
   machine: "the loft",
   turns: 0,
   result: null,
+  reach: "all",
 });
 
 const far: Listed = {
@@ -113,5 +114,17 @@ describe("the garden a Tendy stands in", () => {
       { kind: "off" },
       { kind: "off" },
     ]);
+  });
+});
+
+describe("a Tendy another machine lists", () => {
+  test("keeps the reach it was started with in the roster this machine reads", () => {
+    const listed = farEntriesOf({
+      tendies: () => [
+        { ...farTendy(MOSS, FERN), reach: "limited" },
+        farTendy(SORREL, MOSS),
+      ],
+    });
+    expect(listed().map((one) => one.reach)).toEqual(["limited", "all"]);
   });
 });

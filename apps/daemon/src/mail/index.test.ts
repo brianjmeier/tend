@@ -86,6 +86,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -94,6 +95,7 @@ const tendy = (id: string, name: string, machine: MachineId): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const by = (entry: RosterEntry): Hand => ({ kind: "tendy", tendy: entry.id });
@@ -174,7 +176,7 @@ const machineOn = async (
     const turns = conversations(
       world,
       "/tend/turns",
-      attached(world, "/tend/turns").prepare,
+      attached(world, "/tend/turns"),
       async () => null,
       {
         reminded: (tendy, round) =>
@@ -595,6 +597,7 @@ describe("delivery is through the receiver's conversation", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();
@@ -1315,6 +1318,7 @@ describe("a letter waiting in a Tendy's queue", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();
@@ -1359,6 +1363,7 @@ describe("a letter waiting in a Tendy's queue", () => {
       pointed: [],
       letter: null,
       pressed: null,
+      from: "here",
       seen: null,
     });
     await settle();

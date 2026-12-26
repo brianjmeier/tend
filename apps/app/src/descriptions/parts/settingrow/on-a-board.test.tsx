@@ -279,7 +279,6 @@ const NEVER = new Promise<never>(() => {});
 
 const STILL: UpdatesPort = {
   state: () => NEVER,
-  prepare: () => NEVER,
   cancel: () => NEVER,
   install: () => NEVER,
   switchNow: () => NEVER,
@@ -542,6 +541,7 @@ const rulesListed = (
     why: "it is the fence every call of a Tendy passes",
     runs: "never",
   },
+  passes: null,
   aboveValue: [],
   default: [],
   items: [...items],

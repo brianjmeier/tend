@@ -16,8 +16,8 @@ public func tend_surface(_ request: UnsafePointer<CChar>?) -> UnsafeMutablePoint
 }
 
 @_cdecl("tend_surface_boot")
-public func tend_surface_boot() {
-  TendSurface.shared.boot()
+public func tend_surface_boot(_ sendingPaused: @escaping @convention(c) (Bool) -> Void) {
+  TendSurface.shared.boot(sendingPaused)
 }
 
 private enum Registration {
@@ -102,6 +102,13 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     case "clear":
       try clear()
       return [:]
+    case "sending":
+      let percent = request["percent"] is NSNull ? nil : try whole(request, "percent")
+      TendSendings.shared.going(percent, pressed: request["pressed"] as? Bool == true)
+      return [:]
+    case "sent":
+      TendSendings.shared.gone(request["failed"] as? String)
+      return [:]
     default:
       throw TendRefusal(description: "\(kind) is not a kind the surface answers")
     }
@@ -154,7 +161,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     let pin: Any = held.pin.map { ["id": $0.id, "name": $0.name] as Any } ?? NSNull()
     let push = pushState(wanted: held.push)
     let opened: Any = take().map { $0 as Any } ?? NSNull()
-    return ["platform": "ios", "push": push, "pin": pin, "bubble": held.bubble, "open": opened, "share": share, "update": false]
+    return ["platform": "ios", "push": push, "pin": pin, "bubble": held.bubble, "open": opened, "share": share, "talk": NSNull(), "assistant": "unavailable", "update": false]
   }
 
   // A text share keeps its first shape exactly; a file share adds what each file is, never where it lies.
@@ -184,6 +191,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   private func clear() throws {
     TendNearby.shared.stop()
+    TendSendings.shared.gone(nil)
     try preferences.update { $0 = .empty }
     if let shares, let group {
       try shares.update { queue in
@@ -287,7 +295,8 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
 
   // MARK: Launch, links and taps
 
-  func boot() {
+  func boot(_ sendingPaused: @escaping (Bool) -> Void) {
+    TendSendings.shared.boot(sendingPaused)
     NotificationCenter.default.addObserver(forName: UIApplication.didFinishLaunchingNotification, object: nil, queue: nil) { note in
       self.launched(note.userInfo)
     }

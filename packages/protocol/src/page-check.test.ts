@@ -9,7 +9,7 @@ import {
   PAGE_TYPE,
   type PageBody,
 } from "./index";
-import { pageBodyRefusal } from "./page-check";
+import { addressScan, outsideAddressesIn, pageBodyRefusal } from "./page-check";
 
 const html = (written: string): PageBody => ({ kind: "html", html: written });
 const markdown = (written: string): PageBody => ({
@@ -403,4 +403,98 @@ test("a page of 131,072 characters whose tags never close, as '<a\"' or \"<a '\"
   pageBodyRefusal("notes", html(`<a"`.repeat(131_072 / 3)));
   pageBodyRefusal("notes", html(`<a '`.repeat(131_072 / 4)));
   expect(performance.now() - started).toBeLessThan(2000);
+});
+
+describe("what a page drawn from a file asks for from outside it", () => {
+  test("names each address outside the file once, in the order it is written, from tags, styles and style attributes", () => {
+    const html = `<!doctype html><html><head>
+<link rel="stylesheet" href="https://fonts.example/juniper.css">
+<script src="/vendor/app.js"></script>
+<style>@import url("theme.css"); nav { background: url('img/leaf.png') } .x { background: url(data:image/png;base64,AAAA) }</style>
+</head><body>
+<img src="logo.png" srcset="logo@2x.png 2x, data:image/png;base64,AA 3x">
+<div style="background-image: url(https://cdn.example/bg.jpg)"></div>
+<a href="https://juniper.example/help">Help</a><a href="#orders">Orders</a>
+<img src="data:image/png;base64,AAAA"><img src="logo.png">
+<iframe src="https://maps.example/embed"></iframe>
+<svg><use href="#leaf"></use><image href="tree.svg"></image></svg>
+</body></html>`;
+    expect(outsideAddressesIn(html)).toEqual([
+      "https://fonts.example/juniper.css",
+      "/vendor/app.js",
+      "theme.css",
+      "img/leaf.png",
+      "logo.png",
+      "logo@2x.png",
+      "https://cdn.example/bg.jpg",
+      "https://maps.example/embed",
+      "tree.svg",
+    ]);
+  });
+
+  test("a file with everything written into it asks for nothing", () => {
+    expect(
+      outsideAddressesIn(
+        `<style>@font-face{src:url(data:font/woff2;base64,AAAA)}</style><img src="data:image/png;base64,AA"><a href="#top">Top</a><a href="https://juniper.example">site</a>`,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("the scan for outside addresses, on files of 8 KiB and 8 MiB", () => {
+  const worst = (most: number): Readonly<Record<string, string>> => {
+    const filled = (head: string, unit: string, tail: string): string =>
+      head +
+      unit.repeat(
+        Math.floor((most - head.length - tail.length) / unit.length),
+      ) +
+      tail;
+    return {
+      "url( and spaces with no end": filled("<style>url(", " ", ""),
+      "url( over and over": filled("<style>", "url(", ""),
+      "url(' over and over": filled("<style>", "url('", ""),
+      "@import over and over": filled("<style>", "@import ", ""),
+      "a tag that never closes": filled("<a", "x", ""),
+      "an attribute quote that never closes": filled('<img src="', "x", ""),
+      "tags that never close, over and over": filled("", "<a", ""),
+      "quoted attributes, over and over": filled("<a ", 'b="c" ', ">"),
+      "a style attribute of url( and spaces": filled(
+        '<div style="url(',
+        " ",
+        '">',
+      ),
+      "comments that never close": filled("<!--", "<a", ""),
+    };
+  };
+
+  const overSix = (most: number): readonly string[] =>
+    Object.entries(worst(most)).flatMap(([name, html]) =>
+      addressScan(html).steps <= 6 * html.length ? [] : [name],
+    );
+
+  test("at 8 KiB each worst case takes at most six steps per character, counting every character a search passes, found or not, so a search that walks back over what it passed fails here at once", () => {
+    expect(overSix(8 * 1024)).toEqual([]);
+  });
+
+  test("at 8 MiB each worst case still takes at most six steps per character", () => {
+    expect(overSix(8 * 1024 * 1024)).toEqual([]);
+  });
+
+  test("a srcset of a million candidates is read without running out of stack", () => {
+    const candidates = Array.from(
+      { length: 1_000_000 },
+      (_, at) => `p${at}.png 1x`,
+    );
+    expect(
+      outsideAddressesIn(`<img srcset="${candidates.join(", ")}">`).length,
+    ).toBe(1_000_000);
+  });
+
+  test("an address after a long stretch of spaces inside url( is still found", () => {
+    expect(
+      outsideAddressesIn(
+        `<style>url(${" ".repeat(20_000)}https://fonts.example/a.css${" ".repeat(20_000)})</style>`,
+      ),
+    ).toEqual(["https://fonts.example/a.css"]);
+  });
 });

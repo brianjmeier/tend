@@ -17,6 +17,7 @@ const HOSTS: &[&str] = &[
     "electron", "bash", "sh", "dash", "zsh", "fish", "ksh", "busybox", "env", "lua", "luajit", "tclsh", "wish", "guile", "php", "Rscript", "R", "qemu", "gapplication", "ld-linux", "nw", "love",
 ];
 
+const MOST_PARENTS: usize = 32;
 const DEBIAN: &str = "/var/lib/dpkg/info";
 const DEBIAN_STAMP: &str = "/var/lib/dpkg/status";
 const ARCH: &str = "/var/lib/pacman/local";
@@ -38,6 +39,16 @@ pub fn program_of(pid: u32) -> Option<PathBuf> {
     fs::read_link(format!("/proc/{pid}/exe")).ok()
 }
 
+/// The process itself and those it was started from.
+pub fn line_of(pid: u32) -> Vec<u32> {
+    std::iter::successors(Some(pid), |one| parent_in(&fs::read_to_string(format!("/proc/{one}/stat")).ok()?)).take_while(|one| *one > 1).take(MOST_PARENTS).collect()
+}
+
+/// The name in the brackets before it can hold spaces and brackets of its own.
+fn parent_in(stat: &str) -> Option<u32> {
+    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+}
+
 /// The program a process runs, when it is still the file at that path. A process in a file system of its own can show any path.
 fn running(pid: u32) -> Result<(PathBuf, Metadata), String> {
     let gone = || "Tend could not read which program that is.".to_owned();
@@ -51,10 +62,19 @@ fn running(pid: u32) -> Result<(PathBuf, Metadata), String> {
     }
     match fs::metadata(&path) {
         Ok(there) if (there.dev(), there.ino()) == (runs.dev(), runs.ino()) => Ok((path, runs)),
-        _ => Err("Its program was updated or replaced since it started. Once the person closes and opens it, it can be asked for.".to_owned()),
+        _ => Err(REPLACED.to_owned()),
     }
 }
 
+/// Whether a process may run a program of that package. One that nobody can tell may.
+pub fn may_run(pid: u32, package: &str, list: &str) -> bool {
+    match of_process(pid) {
+        Ok(one) => one.name == package && one.list == list,
+        Err(why) => why == REPLACED || program_of(pid).is_none(),
+    }
+}
+
+pub const REPLACED: &str = "Its program was updated or replaced since it started. Once the person closes and opens it, it can be asked for.";
 const NOT_YET: &str = "It was installed with {kind}, and Tend cannot check those apps yet. A version from this computer's own packages could be allowed.";
 
 /// Whether only an administrator may change a file and every folder above it.
@@ -213,6 +233,12 @@ pub fn of_process(pid: u32) -> Result<Package, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_was_started_from_the_one_after_its_name() {
+        assert_eq!(parent_in("412 (WebKit (Web) Pro) S 97 97 97 0 -1"), Some(97));
+        assert_eq!(parent_in(""), None);
+    }
 
     #[test]
     fn a_program_that_runs_scripts_is_no_app() {

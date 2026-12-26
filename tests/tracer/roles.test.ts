@@ -307,6 +307,7 @@ const ran = async (root: string): Promise<Seen> => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     };
     const unchosen = await rpc("tendies.start", app, builderStart);
     const remote = await madeRemote(root);
@@ -351,6 +352,7 @@ const ran = async (root: string): Promise<Seen> => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     );
@@ -533,7 +535,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "agent",
@@ -560,6 +562,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.words.body).toMatchObject({
       listens: [
         "watch",
+        "open",
         "orphans",
         "afters",
         "place-train",

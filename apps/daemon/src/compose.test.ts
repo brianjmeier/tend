@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { UNPLANTED_WORDS } from "./tendies/kept";
+import { SW_VERS } from "./overlay/captures";
 import {
   chmod,
   cp,
@@ -177,7 +178,7 @@ import {
   scratch,
   send,
   settingsIn,
-  shaping,
+  startHeld,
   socketOf,
   socketPipe,
   standInSignIn,
@@ -317,7 +318,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("put jam on the shelf"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "tool",
@@ -341,7 +342,8 @@ describe("the composed daemon, over its socket", () => {
       processes: {
         ...real.processes,
         run: async (cmd, signal) => {
-          await free.promise;
+          // Only the reading of macOS at start goes through; the Tendy's own commands wait.
+          if (cmd.program !== SW_VERS) await free.promise;
           return real.processes.run(cmd, signal);
         },
       },
@@ -404,7 +406,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("put jam on the shelf"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -412,7 +414,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("and the honey"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -427,7 +429,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("put jam on the shelf"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -435,7 +437,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("and the honey"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -476,7 +478,7 @@ describe("the composed daemon, over its socket", () => {
         id: sayOf("one send"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
   });
@@ -489,7 +491,8 @@ describe("the composed daemon, over its socket", () => {
       processes: {
         ...real.processes,
         run: async (cmd, signal) => {
-          await free.promise;
+          // Only the reading of macOS at start goes through; the Tendy's own commands wait.
+          if (cmd.program !== SW_VERS) await free.promise;
           return real.processes.run(cmd, signal);
         },
       },
@@ -1182,6 +1185,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const tendy = startedBy(answer.body as Answer)!;
     const rows = await until(
@@ -1196,7 +1200,7 @@ describe("the composed daemon sends a start's brief as the Tendy's first words",
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "the shelf is next", ended: { kind: "whole" } },
     ]);
@@ -2440,7 +2444,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         id: sayOf("and the tests"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "tests pass", ended: { kind: "whole" } },
     ]);
@@ -2634,7 +2638,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
         id: sayOf("and the tests"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "tests pass on first", ended: { kind: "whole" } },
     ]);
@@ -3004,6 +3008,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })
     ).body;
     const toHome = (
@@ -3562,6 +3567,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     await daemon.stop();
     expect([
@@ -4204,7 +4210,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
         id: sayOf("one"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "heard one", ended: { kind: "whole" } },
       { kind: "wentBack", before: second },
@@ -4492,6 +4498,8 @@ describe("the composed daemon reads and serves settings", () => {
       ["gate.safety", "yolo", true],
       ["automations", "on", false],
       ["repository", "", false],
+      ["rebuildable.folders", [], false],
+      ["rebuildable.freeUnder", 0, false],
       ...programmedAs(true),
       ["post.colour", "blue", true],
     ]);
@@ -4539,6 +4547,8 @@ describe("the composed daemon reads and serves settings", () => {
         ["gate.safety", "yolo", false],
         ["automations", "on", false],
         ["repository", "", false],
+        ["rebuildable.folders", [], false],
+        ["rebuildable.freeUnder", 0, false],
         ...programmedAs(false),
         ["post.colour", "blue", true],
       ],
@@ -4546,6 +4556,8 @@ describe("the composed daemon reads and serves settings", () => {
         ["gate.safety", "yolo", true],
         ["automations", "on", false],
         ["repository", "", false],
+        ["rebuildable.folders", [], false],
+        ["rebuildable.freeUnder", 0, false],
         ...programmedAs(true),
         ["post.colour", "grey", false],
       ],
@@ -4632,6 +4644,8 @@ describe("the composed daemon reads and serves settings", () => {
         "gate.safety",
         "automations",
         "repository",
+        "rebuildable.folders",
+        "rebuildable.freeUnder",
         "programs",
         "models.ladders",
         "models.banned",
@@ -4648,6 +4662,8 @@ describe("the composed daemon reads and serves settings", () => {
         "gate.safety",
         "automations",
         "repository",
+        "rebuildable.folders",
+        "rebuildable.freeUnder",
         "programs",
         "models.ladders",
         "models.banned",
@@ -4859,6 +4875,8 @@ describe("the composed daemon reads and serves settings", () => {
         "gate.safety",
         "automations",
         "repository",
+        "rebuildable.folders",
+        "rebuildable.freeUnder",
         "programs",
         "models.ladders",
         "models.banned",
@@ -5123,12 +5141,11 @@ describe("the gate reads Tend's own gate.safety", () => {
 
   test("only yolo turns judging off: the default, nothing at all and any other value read as reviewing", () => {
     expect([
-      safetyOf({ chosen: "yolo", default: "reviewing" }),
-      safetyOf({ chosen: null, default: "reviewing" }),
-      safetyOf({ chosen: "YOLO", default: "reviewing" }),
-      safetyOf({ chosen: 1, default: "yolo" }),
+      safetyOf({ value: "yolo", from: { kind: "default" } }),
+      safetyOf({ value: "YOLO", from: { kind: "default" } }),
+      safetyOf({ value: 1, from: { kind: "default" } }),
       safetyOf(null),
-    ]).toEqual(["yolo", "reviewing", "reviewing", "reviewing", "reviewing"]);
+    ]).toEqual(["yolo", "reviewing", "reviewing", "reviewing"]);
     expect(GATE_SAFETY).toBe("gate.safety" as never);
   });
 });
@@ -5462,6 +5479,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })
     ).body;
     const leadSafety = async (value: Safety) =>
@@ -5804,29 +5822,13 @@ describe("the composed daemon and the machines Home links", () => {
   test("a daemon on a linked machine still starting says over its link which build it runs, and refuses every other call there until it has started", async () => {
     const under = await scratch();
     const credential = mintLinkCredential(realWorld());
-    const reached = Promise.withResolvers<void>();
-    const held = Promise.withResolvers<void>();
-    shaping.world = (world, machine) => {
-      if (machine.kind !== "linked") return world;
-      const writePrivate = async (
-        path: string,
-        bytes: Uint8Array,
-      ): Promise<void> => {
-        if (path.endsWith("/credentials/app")) {
-          reached.resolve();
-          await held.promise;
-        }
-        return world.files.writePrivate(path, bytes);
-      };
-      return { ...world, files: { ...world.files, writePrivate } };
-    };
-    try {
+    await startHeld(async ({ reached, letGo }) => {
       const starting = composedAs(
         linkedAs(credential, () => {}),
         under,
         [],
       );
-      await reached.promise;
+      await reached;
       const life = new AbortController();
       const near = link(
         DEVBOX,
@@ -5851,7 +5853,7 @@ describe("the composed daemon and the machines Home links", () => {
         null,
       );
       life.abort();
-      held.resolve();
+      letGo();
       await (await starting).runtime.dispose();
       expect([
         asked.kind === "fault" ? asked.fault.reason : asked.value,
@@ -5860,10 +5862,7 @@ describe("the composed daemon and the machines Home links", () => {
         BUILD,
         "tendies.list did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet",
       ]);
-    } finally {
-      held.resolve();
-      shaping.world = (world) => world;
-    }
+    });
   });
 
   test("a daemon handed a credential takes its folder over from the daemon holding it, asking that one's process to stop; Home on a held folder is refused, naming the holder", async () => {

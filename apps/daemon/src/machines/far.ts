@@ -2,9 +2,11 @@ import {
   decodeWith,
   DIALING_MACHINE,
   isRecord,
+  KEPT_NAMES,
+  onlyWhereTheySit,
   placeWordsOf,
   PROCEDURES,
-  ROLE_LISTENERS,
+  startingWords,
   type Decoder,
   type Hand,
   type Json,
@@ -22,11 +24,13 @@ import {
   type Served,
 } from "../link/index";
 import { unservedWords } from "./forwarded";
+import { doneHereWords, isFromHere } from "./from-here";
 import type { Report } from "../scope/task";
 import {
   ASKED,
   doorOf,
   type Caller,
+  type CameFrom,
   type Handler,
   type Made,
 } from "../serve/index";
@@ -40,6 +44,7 @@ import {
   settingsRead,
   type RowsRead,
 } from "./settings-rows";
+import { linesFor } from "./said-rows";
 
 export type Procedure = (
   by: Hand,
@@ -57,21 +62,17 @@ export const callerOf = (
   by: Hand,
   made: Made,
   claim: Claim | null,
+  from: CameFrom,
 ): Exclude<Caller, { readonly kind: "tendy" }> =>
   by.kind === "person"
-    ? { kind: "app", made, claim }
-    : { kind: "runtime", hand: by, made, claim };
+    ? { kind: "app", made, claim, from }
+    : { kind: "runtime", hand: by, made, claim, from };
 
-/** A linked machine can state any hand, so what counts only from where the person sits is refused from any other. */
-const unrelayed = (
-  by: Hand,
-  procedure: ProcedureName,
-  from: MachineId,
-): string | null =>
-  by.kind === "person" &&
-  from !== DIALING_MACHINE &&
-  PROCEDURES[procedure].personAt === "theirMachine"
-    ? "this can only be done in Tend on that computer, so nothing was done"
+const unrelayed = (procedure: ProcedureName, as: Caller): string | null =>
+  as.kind === "app" &&
+  !isFromHere(as) &&
+  onlyWhereTheySit(PROCEDURES[procedure].personAt)
+    ? doneHereWords(procedure)
     : null;
 
 export type RunsOn = (tendy: TendyId) => readonly MachineId[];
@@ -109,8 +110,7 @@ const answering = async (
   };
 };
 
-const isKept = (name: ProcedureName): boolean =>
-  PROCEDURES[name].silent === "kept";
+const keptNames: readonly string[] = KEPT_NAMES;
 
 const readsLocalSnapshot = (
   name: ProcedureName,
@@ -161,9 +161,6 @@ const heldUntilRead = async (
 export const unreadWords = (here: MachineId, from: MachineId): string =>
   `${placeWordsOf(here)} had not yet read what ${placeWordsOf(from)} changed before this was sent, so nothing was done: send it again`;
 
-export const startingWords = (procedure: string): string =>
-  `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`;
-
 export const farServed = (
   procedures: Readonly<Record<string, Procedure>>,
   socket: readonly Handler[],
@@ -176,22 +173,14 @@ export const farServed = (
     MachineId,
     { readonly instance: string; readonly rows: RowsRead }
   >();
+  // One that has not said what it reads is sent what Tend 0.0.25 reads.
+  const readBy = (from: MachineId, sent: ListedAt): RowsRead => {
+    const peer = reads.get(from);
+    return peer?.instance === sent.instance ? peer.rows : "runs";
+  };
   return {
     call: async (id, by, procedure, input, signal, from, sent) => {
-      // The window can review and approve local code. A peer can only
-      // supply the draft the window requested, never act as that window.
-      if (
-        procedure === "code.review" ||
-        procedure === "code.decide" ||
-        (procedure === "code.draft" && from !== DIALING_MACHINE) ||
-        (procedure === "settings.add" &&
-          isRecord(input) &&
-          input.id === ROLE_LISTENERS &&
-          from !== DIALING_MACHINE)
-      )
-        return failed(
-          "Only the computer you sit at can review or approve a code save.",
-        );
+      const as = callerOf(by, ASKED, null, { machine: from });
       const own = Object.hasOwn(procedures, procedure)
         ? procedures[procedure]
         : undefined;
@@ -202,17 +191,20 @@ export const farServed = (
             rows: rowsReadOf(input as Json),
           });
         }
-        return own(by, input, signal, from);
+        return linesFor(
+          readBy(from, sent),
+          procedure,
+          await own(by, input, signal, from),
+        );
       }
       const unserved = (): Answered =>
         failed(
           `${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`,
         );
-      const as: Caller = { ...callerOf(by, ASKED, null), from };
       const door = doorOf(socket, procedure, as);
       if (door.kind === "none") return unserved();
       if (door.kind === "closed") return failed(door.why);
-      const relayed = unrelayed(by, door.handler.name, from);
+      const relayed = unrelayed(door.handler.name, as);
       if (relayed !== null) return failed(relayed);
       if (
         !readsLocalSnapshot(
@@ -228,12 +220,12 @@ export const farServed = (
       const doubted = unbelieved(by, from, runsOn);
       if (doubted !== null) return failed(doubted);
       const { handler } = door;
-      const peer = reads.get(from);
-      if (settingsRead(procedure) && peer?.instance === sent.instance)
-        return rowsFor(peer.rows, await answering(handler, as, input, signal));
-      return isKept(handler.name)
-        ? applied.once(from, id, () => answering(handler, as, input, signal))
-        : answering(handler, as, input, signal);
+      const run = () => answering(handler, as, input, signal);
+      if (keptNames.includes(handler.name)) return applied.once(from, id, run);
+      const read = readBy(from, sent);
+      return settingsRead(procedure)
+        ? rowsFor(read, await run())
+        : linesFor(read, procedure, await run());
     },
     frames,
     listedAt: listed.at,
@@ -250,9 +242,13 @@ export const onceStarted = (
       ? ready[procedure]
       : undefined;
     if (early !== undefined) return early(by, input, signal, from);
-    return started()
-      ? served.call(id, by, procedure, input, signal, from, listed)
-      : failed(startingWords(procedure));
+    if (started())
+      return served.call(id, by, procedure, input, signal, from, listed);
+    const why = startingWords(procedure);
+    // Only what is applied once by its id may be judged again under it: a second copy may still be on its way.
+    return keptNames.includes(procedure)
+      ? Promise.resolve({ kind: "notRun", why })
+      : failed(why);
   },
   frames: served.frames,
   listedAt: served.listedAt,

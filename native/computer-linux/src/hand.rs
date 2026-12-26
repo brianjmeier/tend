@@ -8,20 +8,19 @@ use std::collections::HashMap;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::xinput::{ConnectionExt as _, Device, DeviceType, EventMask, XIEventMask};
-use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, EventMask as CoreMask};
+use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, EventMask as CoreMask, KeyButMask};
 use x11rb::rust_connection::RustConnection;
 
-const ESCAPE: u32 = 0xff1b;
 const DRIVER: &[u8] = b"CUA";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Did {
-    /// The person's mouse moved, and the pointer is here.
-    HandMoved(i32, i32),
     /// A program moved the pointer here.
     ProgramMoved(i32, i32),
-    /// The person pressed Escape.
-    Escape,
+    /// The person pressed the button they click with, or put a finger on the screen, here. Every press has a time of its own.
+    Pressed { at: (i32, i32), time: u32 },
+    /// The person pressed a key.
+    Key,
     /// A window opened, moved or was raised.
     Restacked,
 }
@@ -43,7 +42,8 @@ fn is_hand(name: &[u8], is_xtest: bool) -> bool {
     !is_xtest && !name.starts_with(DRIVER)
 }
 
-fn asked(x: &RustConnection, xtest: u32, device: u16) -> Result<bool, Failed> {
+/// Whether a device is one of a hand. `xtest` is the X server's mark on those that programs post through.
+pub fn is_ones(x: &RustConnection, xtest: u32, device: u16) -> Result<bool, Failed> {
     let listed = x.xinput_xi_query_device(device)?.reply()?;
     let Some(info) = listed.infos.first() else { return Ok(false) };
     if matches!(info.type_, DeviceType::MASTER_POINTER | DeviceType::MASTER_KEYBOARD) {
@@ -53,30 +53,12 @@ fn asked(x: &RustConnection, xtest: u32, device: u16) -> Result<bool, Failed> {
     Ok(is_hand(&info.name, mark.type_ != 0))
 }
 
-fn escapes(x: &RustConnection) -> Result<Vec<u32>, Failed> {
-    let (first, last) = (x.setup().min_keycode, x.setup().max_keycode);
-    let map = x.get_keyboard_mapping(first, last - first + 1)?.reply()?;
-    Ok(map
-        .keysyms
-        .chunks(usize::from(map.keysyms_per_keycode))
-        .zip(u32::from(first)..)
-        .filter(|(syms, _)| syms.first() == Some(&ESCAPE))
-        .map(|(_, code)| code)
-        .collect())
-}
-
-/// The keyboards of the person's own.
-pub fn keyboards(x: &RustConnection) -> Result<Vec<u16>, Failed> {
-    let listed = x.xinput_xi_query_device(Device::ALL)?.reply()?;
-    let is_xtest = |name: &[u8]| name.windows(5).any(|one| one == b"XTEST");
-    Ok(listed.infos.iter().filter(|one| one.type_ == DeviceType::SLAVE_KEYBOARD && is_hand(&one.name, is_xtest(&one.name))).map(|one| one.deviceid).collect())
-}
-
 /// Tells what happens until the X server goes.
 pub fn watch(tell: impl Fn(Did)) -> Result<(), Failed> {
     let (x, root) = tells_hands()?;
     let xtest = x.intern_atom(false, b"XTEST Device")?.reply()?.atom;
-    let raw = XIEventMask::RAW_MOTION | XIEventMask::RAW_KEY_PRESS;
+    // The server tells of these whatever program holds the mouse and the keyboard, as an open menu does.
+    let raw = XIEventMask::RAW_MOTION | XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_BUTTON_PRESS | XIEventMask::RAW_TOUCH_BEGIN;
     x.xinput_xi_select_events(
         root,
         &[
@@ -86,22 +68,31 @@ pub fn watch(tell: impl Fn(Did)) -> Result<(), Failed> {
     )?
     .check()?;
     x.change_window_attributes(root, &ChangeWindowAttributesAux::new().event_mask(CoreMask::SUBSTRUCTURE_NOTIFY))?.check()?;
-    let mut escape = escapes(&x)?;
     let mut hands: HashMap<u16, bool> = HashMap::new();
     loop {
         let event = x.wait_for_event()?;
-        let mut by_hand = |device: u16| *hands.entry(device).or_insert_with(|| asked(&x, xtest, device).unwrap_or(false));
+        let mut by_hand = |device: u16| *hands.entry(device).or_insert_with(|| is_ones(&x, xtest, device).unwrap_or(false));
         match event {
-            Event::XinputRawMotion(moved) => {
+            Event::XinputRawMotion(moved) if !by_hand(moved.sourceid) => {
                 // The driver's own pointers are not the one the person sees.
                 let at = x.query_pointer(root)?.reply()?;
-                let (left, top) = (at.root_x.into(), at.root_y.into());
-                tell(if by_hand(moved.sourceid) { Did::HandMoved(left, top) } else { Did::ProgramMoved(left, top) });
+                tell(Did::ProgramMoved(at.root_x.into(), at.root_y.into()));
             }
-            Event::XinputRawKeyPress(key) if escape.contains(&key.detail) && by_hand(key.sourceid) => tell(Did::Escape),
+            Event::XinputRawKeyPress(key) if by_hand(key.sourceid) => tell(Did::Key),
+            Event::XinputRawButtonPress(press) if by_hand(press.sourceid) => {
+                // Which button that is for a person who has them the other way round, only the pointer says.
+                let now = x.query_pointer(root)?.reply()?;
+                if now.mask.contains(KeyButMask::BUTTON1) {
+                    tell(Did::Pressed { at: (now.root_x.into(), now.root_y.into()), time: press.time });
+                }
+            }
+            // The server makes no raw press of a finger. The pointer has gone to it by now.
+            Event::XinputRawTouchBegin(touch) if by_hand(touch.sourceid) => {
+                let now = x.query_pointer(root)?.reply()?;
+                tell(Did::Pressed { at: (now.root_x.into(), now.root_y.into()), time: touch.time });
+            }
             // Device numbers are used again, so what was known about them is dropped.
             Event::XinputHierarchy(_) => hands.clear(),
-            Event::MappingNotify(_) => escape = escapes(&x)?,
             Event::MapNotify(_) | Event::ConfigureNotify(_) | Event::CirculateNotify(_) => tell(Did::Restacked),
             _ => {}
         }

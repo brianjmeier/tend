@@ -753,6 +753,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const mine = own.kind === "done" ? String(own.done["started"]) : "none";
     shownAt(g, 1, "OPEN");

@@ -32,7 +32,7 @@ import { broughtIn, openedFirst, zoomedOutTo, type Scene } from "./timeline";
 
 const RELEASE_GRAPH = [
   'Graph("What blocks the release"',
-  '[["retry", "Retry ladder", "", ["done", "good"], "", ""], ["limit", "Limit each key", "#41", ["in review", "warn"], "", ""], ["copy", "429 page copy", "waits on #41", "", "", ""], ["release", "Release", "", ["blocked", "waits"], "", ""]]',
+  '[["retry", "Retry ladder", "", ["done", "good"], "", ""], ["limit", "Limit each key", "#41", ["in review", "warn"], "", ""], ["copy", "429 page copy", "waits on #41", "", "", ""], ["release", "Release", "", ["blocked", "warn"], "", ""]]',
   '[["retry", "limit", ""], ["limit", "release", ""], ["copy", "release", ""]])',
 ].join(", ");
 

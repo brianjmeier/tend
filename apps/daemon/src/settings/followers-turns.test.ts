@@ -74,6 +74,7 @@ const fedProgram = () => {
     },
     stop: async () => ({ kind: "nothing-running" }),
     answer: async () => ({ kind: "not-waiting", why: "it asks nothing" }),
+    recheckBackground: async () => {},
     compact: async () => ({ kind: "taken" }),
   };
   return {
@@ -96,6 +97,7 @@ const deliveryOf = (by: Hand, words: string, id: string | null): Delivery => ({
   pointed: [],
   letter: by.kind === "tendy" ? { words, about: ABOUT_NOTHING } : null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 
@@ -114,7 +116,7 @@ const bench = async (can: Capabilities) => {
     const talks = conversations(
       world,
       "/tend/turns",
-      attached(world, "/tend/turns").prepare,
+      attached(world, "/tend/turns"),
       async () => null,
       {
         reminded: () => true,

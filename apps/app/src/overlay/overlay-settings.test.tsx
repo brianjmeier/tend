@@ -24,7 +24,7 @@ const switched = async (kept: OverlayChoice, shellSays: string | null) => {
   const written: OverlayChoice[] = [];
   const applied: OverlayChoice[] = [];
   const overlay = await keptOverlay({
-    read: async () => kept,
+    read: async () => ({ ...kept, outOfCaptures: false }),
     write: async (choice) => {
       written.push(choice);
       return null;

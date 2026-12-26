@@ -1,6 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
-  chmodSync,
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+import {
   closeSync,
   copyFileSync,
   existsSync,
@@ -36,7 +42,14 @@ if [[ -n "\${FAILS:-}" && "$name $*" == *"$FAILS"* ]]; then echo "stood in and f
 if [[ -n "\${HANGS:-}" && "$name $*" == *"$HANGS"* ]]; then echo $$ >"$STOOD/hanging"; exec /bin/sleep 30; fi
 last=\${@: -1}
 kept() { { ls -l "$1" | cut -c1-10; cat "$1"; } >"$STOOD/kept-$2"; }
+source "\${0%/*}/acts-$name"
 `;
+
+/** One file for all of them, since macOS inspects every new program when it first runs. */
+const standInHome = mkdtempSync(join(tmpdir(), "tend-stand-in-"));
+const STAND_IN_FILE = join(standInHome, "program");
+writeFileSync(STAND_IN_FILE, STAND_IN, { mode: 0o755 });
+afterAll(() => rmSync(standInHome, { recursive: true, force: true }));
 
 let at = "";
 let env: Record<string, string> = {};
@@ -59,8 +72,9 @@ const base64 = (text: string) => Buffer.from(text).toString("base64");
 const standIn = (names: readonly string[], acts: string, folder = "bin") => {
   mkdirSync(join(at, folder), { recursive: true });
   for (const name of names) {
-    writeFileSync(join(at, folder, name), `${STAND_IN}${acts}\n`);
-    chmodSync(join(at, folder, name), 0o755);
+    rmSync(join(at, folder, name), { force: true });
+    symlinkSync(STAND_IN_FILE, join(at, folder, name));
+    writeFileSync(join(at, folder, `acts-${name}`), `${acts}\n`);
   }
 };
 /** What was started, in order, without the parts that differ on every run. */

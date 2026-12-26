@@ -11,6 +11,15 @@ export const plain = (words: string, atMost: number): string => {
 export const quoted = (words: string): string =>
   `"${words.replaceAll('"', "'")}"`;
 
+const LONGEST_VALUE = 200;
+/** What a field holds, on one line and with the spaces at its ends, since one of them can be what went wrong. */
+export const shown = (held: string): string => {
+  const line = held.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ");
+  return quoted(
+    line.length > LONGEST_VALUE ? `${line.slice(0, LONGEST_VALUE)}…` : line,
+  );
+};
+
 /** What a Tendy may do while a card waits, and what it leaves after Not now. Its answers and its skill say both. */
 export const WHILE_IT_WAITS =
   "Until they answer you may test in a browser that Tend lends you, as long as you say that you have not seen their window.";
@@ -18,7 +27,7 @@ export const AFTER_NOT_NOW =
   "After Not now, do not look for another way to see that app: no other browser, no shell, no screenshot.";
 
 const BY_POINTS =
-  "Text cannot be typed into a page without rows, and a click by a point of the picture may be refused. If it is, take over with computer.takeOver, which brings the window to the front, and click there. What has to be typed there is left to the person: tell them.";
+  "Text cannot be typed into a page without rows, and a click by a point of the picture may be refused. If it is, ask the person to click it. What has to be typed there is left to the person: tell them.";
 /** What a look says when it has no rows of the page in a browser's window. */
 export const NO_PAGE = `The page's own rows are missing, so only the app's around it are listed. ${BY_POINTS}`;
 export const NONE_FOUND = `No row of the page was found. Its rows may be missing, so what you look for can still be on the page. ${BY_POINTS}`;
@@ -32,6 +41,10 @@ const NO_ROWS =
   "This window gave no rows. Look again if the app has only just opened. Without rows you can click by the points of the picture, but not type: tell the person what has to be typed there.";
 // By the word the driver starts its reason with.
 const WHY_NO_ROWS: { readonly [reason: string]: string } = {
+  untold:
+    "This app tells nothing of this window, or not which of its windows it is, so no rows are shown here. Look again if it has only just opened. Go by the picture: nothing is done in this window from behind, but after computer.takeOver you can click by its points. What has to be typed there is left to the person: tell them.",
+  covered:
+    "Another window of this app stands at about the same place, and nothing tells which rows are of which, so the rows of this one are not shown here. To use it, take over with computer.takeOver and click in it, which brings it to the front, then look again.",
   screen_locked:
     "The Mac's screen is locked or asleep, so no window has rows and nothing can be done there. Ask the person to unlock it, then look again.",
   app_unresponsive:
@@ -53,7 +66,7 @@ export const whyNoRows = (facts: {
 };
 
 const NOT_THERE =
-  "Something else is at that point than your look showed, such as another window of the app, so nothing was done. Look again. If it is refused once more, take over with computer.takeOver and click there.";
+  "Something else is at that point than your look showed, such as another window of the app, so nothing was done. Look again. If it is refused once more, leave the click to the person.";
 // By the word the driver gives as its reason, when it compared the window with the look and sent nothing.
 const WHY_REFUSED: { readonly [reason: string]: string } = {
   hit_mismatch: NOT_THERE,
@@ -61,15 +74,43 @@ const WHY_REFUSED: { readonly [reason: string]: string } = {
     "The window moved, changed its size or closed since your look, so nothing was done. Look again, and aim by what it shows now.",
   occluded:
     "Another window covers that point, so nothing was done. Look again, or choose another point.",
+  context_menu_would_raise_window:
+    "That opens a menu, which would bring the window above the person's, so nothing was done. Use computer.menu or a shortcut for the same command, or take over with computer.takeOver.",
+  popup_menu_would_raise_window:
+    "Its menu would bring the window above the person's, so nothing was done. Choose an item with computer.set. If that was refused too, take over with computer.takeOver, or leave it to the person.",
+  windowserver_connection_invalid:
+    "The Mac driver has no working connection to macOS, so nothing was done, and no click from behind will work now. Take over with computer.takeOver, or leave it to the person, and tell them of it.",
   not_visible:
     "That window is minimized or on another space, so nothing was done. Ask the person to bring it back.",
 };
-const TARGET_CHANGED =
+export const CURSOR_IN_PASSWORD =
+  "The cursor is in a password field there, and what belongs in one is left to the person, so nothing was done. To type into another field, click it with computer.click first.";
+export const PASSWORD =
+  "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
+export const FIELD_UNREAD =
+  "Tend could not read what stands at that place, so nothing was done. If the field is out of view, bring it into view with computer.scroll first. Then look again and try once more. If it stays so, leave it to the person.";
+export const WEB_DROPDOWN =
+  "That is a web dropdown, and nothing was done. Take over with computer.takeOver and click it, or leave it to the person. Once you have taken over and its app is in front, computer.set chooses an option by its name.";
+export const ONLY_OVER =
+  "That is done there only once you have taken over, since the person may be using that app, or it has to come to the front for it, so nothing was done. Take over with computer.takeOver and do it then, or leave it to the person.";
+export const OPEN_ALREADY =
+  "The person may be using that app, so it was not opened again. Find its windows with computer.windows and look at them, or take over with computer.takeOver to open it.";
+export const NO_KEYBOARD =
+  "That field did not take the keyboard of its page, so nothing was done. Click it with computer.click, then look again and set it.";
+export const TARGET_CHANGED =
   "What you aimed at moved, changed or went away since your look, so nothing was done. Look again, and aim by what it shows now.";
-/** Why the driver sent nothing after comparing the window with the look, or null when that is not why. */
+/** The driver counts what it reads back from the field, which can be late or not all that was typed. */
+export const PART_MISSING =
+  "Part of the text may be missing or stand in another field. Do not type it again yet: while another window covers this one, a look can be late too. Take over with computer.takeOver and look, or ask the person, before you type the rest.";
+export const isPartTyped = (facts: {
+  readonly [key: string]: unknown;
+}): boolean => facts.code === "type_text_incomplete";
+/** Why the driver did not do it, or not all of it, in Tend's words, or null when its own say enough. */
 export const whyRefused = (facts: {
   readonly [key: string]: unknown;
 }): string | null => {
+  if (facts.code === "select_menu_would_raise_window") return WEB_DROPDOWN;
+  if (isPartTyped(facts)) return PART_MISSING;
   if (typeof facts.reason !== "string") return null;
   return (
     WHY_REFUSED[facts.reason] ??
@@ -80,6 +121,10 @@ export const whyRefused = (facts: {
 /** What a Tendy hears when something of Tend or the Mac did not answer, and trying again may help. */
 export const tryAgain = (cause: string): string =>
   `${cause}, so nothing was done. Try again.`;
+
+export const CURSOR_UNREAD = tryAgain(
+  "Tend could not read which field has the cursor",
+);
 
 const NOTHING_DONE =
   /, so nothing [^.]*\.(?: (?:Try again|Look again, then)[^.]*\.)?/;
@@ -115,8 +160,9 @@ const DRIVERS_WINDOWS =
 // A name in the driver's way of writing, such as set_window_frame.
 const THEIRS = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/;
 const THEIR_CODE = new RegExp(`\\s*\\((?:${THEIRS.source})\\)`, "g");
-const NO_WORDS =
-  "The Mac driver gave no reason that helps here. Look, and judge by that what came of it.";
+const NO_REASON =
+  "There is no reason given that helps here. Look, and judge by that what came of it.";
+const NOTHING_SAID = "It was sent. Look, and judge by that what came of it.";
 /** Without the sentences that still name something only the driver has. What it quotes of an app may be written so too. */
 const withoutTheirs = (words: string): string =>
   words
@@ -125,13 +171,17 @@ const withoutTheirs = (words: string): string =>
     .filter((one) => !THEIRS.test(one.replace(/"[^"]*"/g, "")))
     .join("")
     .trim();
-/** What the driver says, in the names a Tendy has. */
-export const inOurWords = (text: string): string => {
+const oursIn = (text: string, otherwise: string): string => {
   const words = text
     .replace(/\s*[^\n]*post_action_wait "none"[^\n]*/g, "")
     .replace(DRIVERS_WINDOWS, "");
   const ours = withoutTheirs(
     OURS.reduce((said, [theirs, name]) => said.replace(theirs, name), words),
   );
-  return ours === "" ? NO_WORDS : middleCut(ours);
+  return ours === "" ? otherwise : middleCut(ours);
 };
+/** Why the driver refused, in the names a Tendy has. */
+export const inOurWords = (why: string): string => oursIn(why, NO_REASON);
+/** What it says of something it did. */
+export const doneInOurWords = (said: string): string =>
+  oursIn(said, NOTHING_SAID);

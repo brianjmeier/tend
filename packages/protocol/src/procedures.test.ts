@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { decodeWith } from "./decode";
 import { TendyId, ToolkitId } from "./ids";
 import {
+  onlyWhereTheySit,
+  OTHER_HANDS_AS,
   about,
   DRAFT_BYTES,
   DRAFT_TOO_LARGE,
@@ -108,6 +110,7 @@ describe("the procedures the acceptance run drives", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         }),
       ),
     ).toBe(true);
@@ -162,6 +165,7 @@ describe("the procedures the acceptance run drives", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     };
     expect([
       decodeWith(start, { ...given, name: "checkout speed" }),
@@ -188,6 +192,7 @@ describe("the procedures the acceptance run drives", () => {
       works: { kind: "garden" },
       once: null,
       tells: "starter",
+      reach: "all",
     };
     const pinned = {
       kind: "commit",
@@ -225,6 +230,7 @@ describe("the procedures the acceptance run drives", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     };
     expect([
       decodes(decodeWith(start, { ...given, tells: "starter" })),
@@ -1326,6 +1332,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.carry": CALLER,
   "settings.withdraw": CALLER,
   "secrets.ask": tendy("home"),
+  "secrets.signIn": CALLER,
   "settings.add": tendy("home"),
   "settings.listHere": DAEMON,
   "settings.writeHere": DAEMON,
@@ -1365,16 +1372,23 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "mcpProxy.signOut": machine("mac"),
   "mcpProxy.client.keep": machine("mac"),
   "overlay.glance": DAEMON,
+  "overlay.tell": DAEMON,
+  "overlay.speak": DAEMON,
   "overlay.allow": DAEMON,
   "overlay.listen": DAEMON,
   "overlay.heard": DAEMON,
   "overlay.here": DAEMON,
   "overlay.there": DAEMON,
   "overlay.screen": ROOT,
+  "overlay.forget": ROOT,
   "tendies.homeOnHaiku": ROOT,
   "tendies.putHomeOnHaiku": ROOT,
   "overlay.look": { kind: "machine", machine: "local" },
   "overlay.say": ROOT,
+  "phone.say": ROOT,
+  "phone.do": ROOT,
+  "phone.errands": ROOT,
+  "phone.errandEnded": ROOT,
   "code.draft": tendy("t-builder-1"),
   "code.review": DAEMON,
   "code.decide": DAEMON,
@@ -1394,6 +1408,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "shares.begin": ROOT,
   "shares.append": ROOT,
   "shares.complete": ROOT,
+  "shares.stop": ROOT,
   "shares.media": ROOT,
   "phone.unpair": DAEMON,
   "stored.read": DAEMON,
@@ -1411,6 +1426,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "boards.captureAnswer": kept("capture", "cap-1"),
   "boards.page": tendy("t-quiet-heron"),
   "boards.phonePage": tendy("t-quiet-heron"),
+  "boards.pageFile": tendy("t-quiet-heron"),
   "boards.press": ROOT,
   "boards.tell": ROOT,
   "boards.again": ROOT,
@@ -1446,6 +1462,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.keepDraft": tendy("t-builder-1"),
   "tendies.sent": tendy("t-builder-1"),
   "tendies.transcript": tendy("t-builder-1"),
+  "tendies.find": tendy("t-builder-1"),
   "tendies.whole": tendy("t-builder-1"),
   "tendies.above": tendy("t-builder-1"),
   "tendies.takeRole": tendy("t-builder-1"),
@@ -1489,6 +1506,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "files.begin": tendy("t-quiet-heron"),
   "files.append": tendy("t-quiet-heron"),
   "files.complete": tendy("t-quiet-heron"),
+  "files.stop": tendy("t-quiet-heron"),
   "files.discard": tendy("t-quiet-heron"),
   "files.given": machine("devbox"),
   "files.read": machine("devbox"),
@@ -1512,6 +1530,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "resources.read": machine("mac"),
   "resources.press": machine("mac"),
   "worktrees.giveUp": machine("mac"),
+  "worktrees.saved": machine("mac"),
+  "worktrees.drop": machine("mac"),
   "mail.deliver": tendy("t-quiet-heron"),
   "waiting.drop": DAEMON,
   "terminals.open": tendy("t-builder-1"),
@@ -1632,6 +1652,7 @@ describe("what a link that gives no answer means", () => {
   const KEPT: readonly KeptName[] = [
     "settings.write",
     "overlay.say",
+    "phone.say",
     "boards.propose",
     "boards.drop",
     "boards.keep",
@@ -1715,15 +1736,19 @@ describe("what a call changes, by what the next call reads", () => {
         "mcpProxy.signOut",
         "mcpProxy.client.keep",
         "overlay.screen",
+        "overlay.forget",
         "overlay.say",
         "phone.pair",
         "phone.revoke",
         "phone.rekey",
         "phone.approve",
         "phone.decline",
+        "phone.say",
+        "phone.errandEnded",
         "shares.begin",
         "shares.append",
         "shares.complete",
+        "shares.stop",
         "boards.saveFilter",
         "boards.tell",
         "boards.again",
@@ -1757,6 +1782,7 @@ describe("what a call changes, by what the next call reads", () => {
         "files.begin",
         "files.append",
         "files.complete",
+        "files.stop",
         "files.discard",
         "comments.send",
         "comments.reply",
@@ -1903,77 +1929,99 @@ describe("what the window reads of a press's open fields", () => {
   });
 });
 
-describe("what the person alone does, from the machine they sit at", () => {
+describe("where a call in the person's hand counts from", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[];
 
-  test("what is taken in their hand only from there is named here, so nothing joins or leaves it unseen", () => {
-    expect(
-      names.filter((name) => PROCEDURES[name].personAt === "theirMachine"),
-    ).toEqual([
-      "settings.writeOn",
-      "settings.changeOn",
-      "accounts.add",
-      "accounts.remove",
-      "accounts.schedule",
-      "accounts.signIn.begin",
-      "accounts.signIn.complete",
-      "accounts.signIn.cancel",
-      "mcpProxy.signIn.begin",
-      "mcpProxy.signIn.complete",
-      "mcpProxy.signOut",
-      "mcpProxy.client.keep",
-      "overlay.screen",
-      "overlay.say",
-      "phone.state",
-      "phone.pair",
-      "phone.revoke",
-      "phone.rekey",
-      "phone.approve",
-      "phone.decline",
-      "memory.configure",
-      "boards.press",
-      "boards.tell",
-      "boards.again",
-      "words.open",
-      "words.press",
-      "gardens.press",
-      "boards.layout",
-      "tendies.startHome",
-      "tendies.moveHome",
-      "tendies.stopMove",
-      "tendies.claimHome",
-      "tendies.putHomeOnHaiku",
-      "resources.press",
-      "worktrees.giveUp",
-      "terminals.open",
-      "terminals.read",
-      "terminals.write",
-      "terminals.resize",
-      "terminals.close",
-    ]);
+  test("what changes something and is taken from any machine in some hand is named here by what it does, so nothing joins or leaves it unseen; everything else that changes something counts only from the machine they sit at", () => {
+    const taken: Record<string, ProcedureName[]> = {};
+    for (const name of names) {
+      const { changes, personAt } = PROCEDURES[name];
+      if (changes !== "nothing" && personAt !== "theirMachine")
+        (taken[personAt] ??= []).push(name);
+    }
+    expect(taken).toEqual({
+      judgedWhereItLands: [
+        "settings.write",
+        "settings.change",
+        "settings.add",
+        "phone.do",
+        "tendies.end",
+        "tendies.move",
+        "tendies.answerMove",
+        "tendies.withdraw",
+        "asks.answer",
+        "asks.dismiss",
+      ],
+      arranges: [
+        "boards.saveFilter",
+        "boards.look",
+        "boards.view",
+        "boards.place",
+        "tendies.rename",
+        "tendies.order",
+      ],
+      stopsOrResumes: [
+        "tendies.unstall",
+        "tendies.snooze",
+        "tendies.stop",
+        "tendies.compact",
+        "tendies.resume",
+        "tendies.continue",
+      ],
+      talks: [
+        "tendies.say",
+        "tendies.keepDraft",
+        "tendies.steer",
+        "asks.answeredFrom",
+        "asks.undo",
+        "files.write",
+        "files.begin",
+        "files.append",
+        "files.complete",
+        "comments.send",
+        "comments.reply",
+      ],
+      removes: [
+        "boards.drop",
+        "boards.erase",
+        "boards.discard",
+        "files.stop",
+        "files.discard",
+        "comments.resolve",
+        "comments.delete",
+        "comments.clear",
+      ],
+      mailsATendy: ["mail.deliver"],
+      runsAToolkitsTool: ["tools.run"],
+      startsATendyHere: ["tendies.start"],
+      picksWhatIsOffered: ["tendies.pin", "tendies.unpin", "models.askAgain"],
+    });
   });
 
-  test("whatever is addressed to a machine and changes something is among them, but for starting a Tendy there and asking its models again", () => {
-    const named = { kind: "machine", machine: "devbox" };
-    const aMachine = { ...named, on: named, of: named };
-    const isAboutAMachine = (name: ProcedureName): boolean => {
-      const { addresses } = PROCEDURES[name] as {
-        readonly addresses: (input: unknown) => { readonly kind: string };
-      };
-      try {
-        return addresses(aMachine).kind === "machine";
-      } catch {
-        return false;
-      }
-    };
+  test("the person's own hand counts only from the machine they sit at for what another hand still reaches", () => {
+    expect(OTHER_HANDS_AS.map((one) => onlyWhereTheySit(one))).toEqual(
+      OTHER_HANDS_AS.map(() => true),
+    );
+    expect(
+      (["talks", "removes", "anyMachine"] as const).map(onlyWhereTheySit),
+    ).toEqual([false, false, false]);
+  });
+
+  test("what only reads is taken from any machine, but for what is said, shown or typed where they sit", () => {
     expect(
       names.filter(
         (name) =>
-          isAboutAMachine(name) &&
-          PROCEDURES[name].changes !== "nothing" &&
-          PROCEDURES[name].changes !== "asItsTool" &&
-          PROCEDURES[name].personAt === "anyMachine",
+          PROCEDURES[name].changes === "nothing" &&
+          PROCEDURES[name].personAt === "theirMachine",
       ),
-    ).toEqual(["tendies.start", "models.askAgain"]);
+    ).toEqual([
+      "overlay.glance",
+      "overlay.heard",
+      "overlay.there",
+      "phone.state",
+      "phone.errands",
+      "words.open",
+      "terminals.read",
+    ]);
   });
 });

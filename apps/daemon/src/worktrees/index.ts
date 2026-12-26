@@ -1,11 +1,25 @@
 import type { CheckBranch } from "../../../../packages/tend/src/branch";
-import { TendyId } from "../../../../packages/protocol/src/index";
 import {
+  refPlaceWords,
+  TendyId,
+  THIS_MACHINE,
+} from "../../../../packages/protocol/src/index";
+import {
+  nestedWords,
+  oversizedWords,
+  sameHeld,
   signedOutWords,
   type BranchFrom,
+  type Holding,
+  type Limits,
+  type Nested,
+  type Oversized,
   type Remote,
   type Repo,
+  type RepoDir,
   type RepoFault,
+  type Saved,
+  type Stuck,
   type Worktree,
 } from "../../../../packages/repo/src/index";
 import {
@@ -40,25 +54,64 @@ export type CheckedOut =
   | { readonly kind: "branch-held"; readonly by: TendyId }
   | RepoFault;
 
-export type Released =
-  | { readonly kind: "removed" }
-  | { readonly kind: "unpushed"; readonly commits: readonly CommitId[] }
-  | RepoFault;
+type Removed = { readonly kind: "removed"; readonly changes: RefName | null };
+
+type Archived = {
+  readonly kind: "archived";
+  readonly ref: RefName;
+  readonly changes: RefName | null;
+};
 
 export type GivenUp =
-  | { readonly kind: "removed" }
-  | { readonly kind: "archived"; readonly ref: RefName }
+  | Removed
+  | Archived
   | { readonly kind: "kept"; readonly at: string; readonly why: string };
 
+/** Asked last, once what the worktree held is kept, with what giving it up will answer. */
+export type Wanted = (going: Removed | Archived) => boolean | Promise<boolean>;
+
 export type GaveUp =
-  | { readonly kind: "removed" }
+  | Removed
+  | Archived
   | { readonly kind: "missing" }
   | { readonly kind: "unread" }
-  | { readonly kind: "archived"; readonly ref: RefName }
-  | { readonly kind: "dirty"; readonly at: string; readonly why: string }
-  | { readonly kind: "unpushed"; readonly at: string; readonly why: string }
-  | { readonly kind: "unarchived"; readonly at: string; readonly why: string }
-  | { readonly kind: "failed"; readonly at: string; readonly why: string };
+  | { readonly kind: "failed"; readonly at: string; readonly why: string }
+  | {
+      readonly kind: "oversized";
+      readonly at: string;
+      readonly why: string;
+      readonly files: readonly Oversized[];
+    }
+  | {
+      readonly kind: "nested";
+      readonly at: string;
+      readonly why: string;
+      readonly nested: readonly Nested[];
+      readonly whole: boolean;
+    };
+
+export type SavedChanges = {
+  readonly tendy: TendyId;
+  readonly branch: string;
+  readonly save: number;
+  readonly remote: Remote;
+  readonly ref: RefName;
+  readonly commit: CommitId;
+  readonly files: number;
+  readonly bytes: number;
+  readonly when: number;
+};
+
+export type Repositories = {
+  readonly kind: "repositories";
+  readonly nested: readonly Nested[];
+  readonly whole: boolean;
+};
+
+export type Dropped =
+  | { readonly kind: "dropped"; readonly saved: SavedChanges }
+  | { readonly kind: "none" }
+  | RepoFault;
 
 export type Swept = {
   readonly at: string;
@@ -68,12 +121,21 @@ export type Swept = {
 
 export type Fate = "live" | "ended" | "unknown";
 
-export type Stranger = { readonly at: string; readonly owner: TendyId };
+export type Shown = {
+  readonly holds: readonly Nested[];
+  readonly whole: boolean;
+};
+
+export type Stranger = Shown & {
+  readonly at: string;
+  readonly owner: TendyId;
+};
 
 export type Sweep = {
   readonly kind: "swept";
   readonly swept: readonly Swept[];
   readonly strangers: readonly Stranger[];
+  readonly stuck: readonly Stuck[];
 };
 
 export type Reading =
@@ -98,12 +160,34 @@ export type Worktrees = {
     spec: CheckoutSpec,
     signal: AbortSignal | null,
   ): Promise<CheckedOut>;
-  release(worktree: Worktree, signal: AbortSignal | null): Promise<Released>;
-  archive(
+  giveUp(
+    worktree: Worktree,
+    holding: Holding,
+    signal: AbortSignal | null,
+    wanted: Wanted,
+  ): Promise<GaveUp>;
+  repositories(
     worktree: Worktree,
     signal: AbortSignal | null,
-  ): Promise<{ readonly kind: "archived"; readonly ref: RefName } | RepoFault>;
-  giveUp(worktree: Worktree, signal: AbortSignal | null): Promise<GaveUp>;
+  ): Promise<Repositories | RepoFault>;
+  layBack(
+    worktree: Worktree,
+    changes: RefName,
+  ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
+  layBackCommits(
+    worktree: Worktree,
+    commits: RefName,
+  ): Promise<{ readonly kind: "laid-back" } | RepoFault>;
+  saved(): Promise<
+    | { readonly kind: "saved"; readonly saved: readonly SavedChanges[] }
+    | RepoFault
+  >;
+  dropSaved(
+    tendy: TendyId,
+    branch: string,
+    save: number,
+    commit: CommitId,
+  ): Promise<Dropped>;
   held(): Promise<
     { readonly kind: "held"; readonly held: readonly Held[] } | RepoFault
   >;
@@ -136,21 +220,27 @@ export const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 export const WORKTREES_FLAG = "--worktrees";
 
+const CHANGES = "refs/tend/changes/";
+
 export const givenOf = (gave: GaveUp): GivenUp => {
-  if (gave.kind === "archived") return gave;
-  if (
-    gave.kind === "removed" ||
-    gave.kind === "missing" ||
-    gave.kind === "unread"
-  )
-    return { kind: "removed" };
+  if (gave.kind === "archived" || gave.kind === "removed") return gave;
+  if (gave.kind === "missing" || gave.kind === "unread")
+    return { kind: "removed", changes: null };
   return { kind: "kept", at: gave.at, why: gave.why };
 };
 
-const commitsWords = (commits: readonly CommitId[]): string =>
-  commits.length === 1
-    ? "1 commit is still not pushed"
-    : `${commits.length} commits are still not pushed`;
+export const changesWords = (changes: RefName): string =>
+  `its uncommitted changes are kept ${refPlaceWords(changes, THIS_MACHINE)}`;
+
+export const commitsWords = (ref: RefName): string =>
+  `its commits that were on no pushed branch are kept ${refPlaceWords(ref, THIS_MACHINE)}`;
+
+export const keptWords = (
+  given: Exclude<GivenUp, { readonly kind: "kept" }>,
+): readonly string[] => [
+  ...(given.kind === "archived" ? [commitsWords(given.ref)] : []),
+  ...(given.changes === null ? [] : [changesWords(given.changes)]),
+];
 
 export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "missing") return `${fault.path} is missing`;
@@ -163,6 +253,12 @@ export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "no-branch")
     return `the branch ${fault.branch} is no longer in this machine's clone, so nothing was checked out`;
   if (fault.kind === "signed-out") return signedOutWords(fault);
+  if (fault.kind === "nested") return nestedWords(fault.nested, fault.whole);
+  if (fault.kind === "oversized")
+    return oversizedWords(
+      fault.files.map((one) => one.file),
+      fault.most,
+    );
   return fault.why;
 };
 
@@ -186,6 +282,7 @@ export const worktrees = (
   repo: Repo,
   files: Files,
   root: string,
+  limits: Limits,
   check?: CheckBranch,
 ): Worktrees | { readonly kind: "refused"; readonly why: string } => {
   const why = rootRefusal(root);
@@ -228,7 +325,13 @@ export const worktrees = (
     spec: CheckoutSpec,
     signal: AbortSignal | null,
   ): Promise<CheckedOut> => {
-    const conflict = await check?.(owner, spec.remote, spec.branch, signal);
+    const conflict = await check?.(
+      owner,
+      spec.remote,
+      spec.branch,
+      "moves",
+      signal,
+    );
     if (conflict) return { kind: "refused", why: conflict };
     const ensured = await repo.ensure(spec.remote, signal);
     if (ensured.kind !== "ensured") return ensured;
@@ -264,98 +367,199 @@ export const worktrees = (
     return by === null ? added : { kind: "branch-held", by };
   };
 
-  const release = async (
+  const refOf = (
+    kind: "commits" | "changes",
     worktree: Worktree,
-    signal: AbortSignal | null,
-  ): Promise<Released> => {
-    const unpushed = await repo.unpushed(worktree.at, signal);
-    if (unpushed.kind === "unpushed" && unpushed.commits.length > 0)
-      return unpushed;
-    if (unpushed.kind !== "unpushed" && unpushed.kind !== "missing")
-      return unpushed;
-    const removed = await repo.removeWorktree(worktree.at);
-    if (
-      unpushed.kind === "missing" &&
-      (removed.kind === "removed" || removed.kind === "missing")
-    )
-      return unpushed;
-    return removed.kind === "missing" ? { kind: "removed" } : removed;
-  };
-
-  const archive = async (
-    worktree: Worktree,
-    signal: AbortSignal | null,
-  ): Promise<
-    { readonly kind: "archived"; readonly ref: RefName } | RepoFault
-  > => {
+    last: Branch | CommitId,
+  ): RefName | RepoFault => {
     const owner = ownerOf(worktree.at);
     if (owner === null)
       return {
         kind: "refused",
         why: `${worktree.at} is not a worktree under ${root}, so no Tendy owns it`,
       };
-    const ref = parseRefName(`refs/tend/archive/${owner}/${worktree.branch}`);
-    if (typeof ref !== "string")
-      return { kind: "refused", why: `${ref.text} is not a ${ref.name}` };
-    const pushed = await repo.push(
-      worktree.at,
-      { to: ref, lease: null },
-      signal,
-    );
-    return pushed.kind === "pushed" ? { kind: "archived", ref } : pushed;
+    const ref = parseRefName(`refs/tend/${kind}/${owner}/${last}`);
+    return typeof ref === "string"
+      ? ref
+      : { kind: "refused", why: `${ref.text} is not a ${ref.name}` };
   };
 
-  const removedOr = (
+  const keep = async (
     worktree: Worktree,
-    released: Released,
-    done: GaveUp,
-    gone: GaveUp,
-  ): GaveUp => {
-    if (released.kind === "removed") return done;
-    if (released.kind === "missing") return gone;
-    if (released.kind === "unpushed")
-      return {
-        kind: "unpushed",
-        at: worktree.at,
-        why: commitsWords(released.commits),
-      };
-    if (released.kind === "dirty")
-      return { kind: "dirty", at: worktree.at, why: faultWords(released) };
-    return { kind: "failed", at: worktree.at, why: faultWords(released) };
+    commit: CommitId,
+  ): Promise<
+    | {
+        readonly kind: "kept";
+        readonly ref: RefName;
+        readonly commit: CommitId;
+      }
+    | RepoFault
+  > => {
+    const ref = refOf("commits", worktree, commit);
+    if (typeof ref !== "string") return ref;
+    const kept = await repo.keepCommit(worktree.at, ref, commit);
+    return kept.kind === "kept" ? { kind: "kept", ref, commit } : kept;
   };
+
+  const repositories = (
+    worktree: Worktree,
+    signal: AbortSignal | null,
+  ): Promise<Repositories | RepoFault> =>
+    repo.repositoriesIn(worktree.at, limits.entries, signal);
 
   const givingUp = async (
     worktree: Worktree,
+    holding: Holding,
     signal: AbortSignal | null,
+    wanted: Wanted,
   ): Promise<GaveUp> => {
-    const first = await release(worktree, signal);
-    if (first.kind !== "unpushed")
-      return removedOr(
-        worktree,
-        first,
-        { kind: "removed" },
-        { kind: "missing" },
-      );
-    const archived = await archive(worktree, signal);
-    if (archived.kind !== "archived")
-      return {
-        kind: "unarchived",
-        at: worktree.at,
-        why: `its commits could not be archived: ${faultWords(archived)}`,
-      };
-    return removedOr(
-      worktree,
-      await release(worktree, signal),
-      archived,
-      archived,
+    const failed = (why: string): GaveUp => ({
+      kind: "failed",
+      at: worktree.at,
+      why,
+    });
+    const changes = refOf("changes", worktree, worktree.branch);
+    if (typeof changes !== "string") return failed(faultWords(changes));
+    const unpushed = await repo.unpushed(worktree.at, signal);
+    if (unpushed.kind !== "unpushed" && unpushed.kind !== "missing")
+      return failed(faultWords(unpushed));
+    const newest =
+      unpushed.kind === "unpushed" ? unpushed.commits[0] : undefined;
+    const commits = newest === undefined ? null : await keep(worktree, newest);
+    if (commits !== null && commits.kind !== "kept")
+      return failed(`its commits could not be kept: ${faultWords(commits)}`);
+    const goneWith = (saved: RefName | null): Removed | Archived =>
+      commits === null
+        ? { kind: "removed", changes: saved }
+        : { kind: "archived", ref: commits.ref, changes: saved };
+    const removed = await repo.removeWorktree(
+      worktree.at,
+      changes,
+      limits,
+      holding,
+      signal,
+      (saved) => wanted(goneWith(saved)),
     );
+    if (
+      commits !== null &&
+      removed.kind !== "removed" &&
+      removed.kind !== "missing"
+    )
+      await repo.dropCommit(worktree.at, commits.ref, commits.commit);
+    if (removed.kind === "nested") return nestedOf(worktree, removed);
+    if (removed.kind === "oversized")
+      return {
+        kind: "oversized",
+        at: worktree.at,
+        why: faultWords(removed),
+        files: removed.files,
+      };
+    if (removed.kind !== "removed" && removed.kind !== "missing")
+      return failed(faultWords(removed));
+    if (removed.kind === "missing" && commits === null)
+      return { kind: "missing" };
+    return goneWith(removed.kind === "removed" ? removed.changes : null);
   };
+
+  const savedOf = (remote: Remote, saved: Saved): SavedChanges | null => {
+    const rest = saved.ref.slice(CHANGES.length);
+    const cut = rest.indexOf("/");
+    const last = rest.lastIndexOf("/");
+    const tendy = TendyId.parse(rest.slice(0, cut));
+    const save = Number(rest.slice(last + 1));
+    if (
+      !saved.ref.startsWith(CHANGES) ||
+      cut < 1 ||
+      last <= cut + 1 ||
+      tendy.kind !== "id" ||
+      !Number.isSafeInteger(save) ||
+      save < 1
+    )
+      return null;
+    return {
+      tendy: tendy.id,
+      branch: rest.slice(cut + 1, last),
+      save,
+      remote,
+      ref: saved.ref,
+      commit: saved.commit,
+      files: saved.files,
+      bytes: saved.bytes,
+      when: saved.when,
+    };
+  };
+
+  const savedIn = async (): Promise<
+    | {
+        readonly kind: "saved";
+        readonly saved: readonly (SavedChanges & { readonly dir: RepoDir })[];
+      }
+    | RepoFault
+  > => {
+    const clones = await repo.clones();
+    if (clones.kind !== "clones") return clones;
+    const found: (SavedChanges & { readonly dir: RepoDir })[] = [];
+    for (const clone of clones.clones) {
+      const listed = await repo.saved(clone.dir);
+      if (listed.kind !== "saved") return listed;
+      for (const one of listed.saved) {
+        const saved = savedOf(clone.remote, one);
+        if (saved !== null) found.push({ ...saved, dir: clone.dir });
+      }
+    }
+    return { kind: "saved", saved: found };
+  };
+
+  const saved = async (): Promise<
+    | { readonly kind: "saved"; readonly saved: readonly SavedChanges[] }
+    | RepoFault
+  > => {
+    const listed = await savedIn();
+    return listed.kind === "saved"
+      ? {
+          kind: "saved",
+          saved: listed.saved.map(({ dir: _dir, ...one }) => one),
+        }
+      : listed;
+  };
+
+  const dropSaved = async (
+    tendy: TendyId,
+    branch: string,
+    save: number,
+    commit: CommitId,
+  ): Promise<Dropped> => {
+    const listed = await savedIn();
+    if (listed.kind !== "saved") return listed;
+    const found = listed.saved.find(
+      (one) =>
+        one.tendy === tendy && one.branch === branch && one.save === save,
+    );
+    if (found === undefined) return { kind: "none" };
+    const dropped = await repo.dropChanges(found.dir, found.ref, commit);
+    if (dropped.kind !== "dropped") return dropped;
+    const { dir: _dir, ...one } = found;
+    return { kind: "dropped", saved: one };
+  };
+
+  const nestedOf = (
+    worktree: Worktree,
+    held: Extract<RepoFault, { readonly kind: "nested" }>,
+  ): GaveUp => ({
+    kind: "nested",
+    at: worktree.at,
+    why: faultWords(held),
+    nested: held.nested,
+    whole: held.whole,
+  });
 
   const giveUp = (
     worktree: Worktree,
+    holding: Holding,
     signal: AbortSignal | null,
+    wanted: Wanted,
   ): Promise<GaveUp> =>
-    givingUp(worktree, signal).catch((error: unknown) => ({
+    givingUp(worktree, holding, signal, wanted).catch((error: unknown) => ({
       kind: "failed",
       at: worktree.at,
       why: thrownWords(error),
@@ -375,10 +579,22 @@ export const worktrees = (
         swept.push({
           at: each.worktree.at,
           owner: each.owner,
-          given: await giveUp(each.worktree, signal),
+          given: await giveUp(
+            each.worktree,
+            "refuse",
+            signal,
+            () => fate(each.owner) === "ended",
+          ),
         });
-      if (owned === "unknown")
-        strangers.push({ at: each.worktree.at, owner: each.owner });
+      if (owned === "unknown") {
+        const inside = await repositories(each.worktree, signal);
+        strangers.push({
+          at: each.worktree.at,
+          owner: each.owner,
+          holds: inside.kind === "repositories" ? inside.nested : [],
+          whole: inside.kind === "repositories" && inside.whole,
+        });
+      }
     }
     const reading = await readers();
     if (reading.kind !== "readers") return reading;
@@ -391,9 +607,23 @@ export const worktrees = (
           given: await unread(each.owner),
         });
       if (owned === "unknown")
-        strangers.push({ at: each.at, owner: each.owner });
+        strangers.push({
+          at: each.at,
+          owner: each.owner,
+          holds: [],
+          whole: true,
+        });
     }
-    return { kind: "swept", swept, strangers };
+    const cleared = await repo.clearGoing(root, limits.entries, signal);
+    return {
+      kind: "swept",
+      swept,
+      strangers,
+      stuck:
+        cleared.kind === "cleared"
+          ? cleared.stuck
+          : [{ at: root, why: faultWords(cleared) }],
+    };
   };
 
   const folder = async (at: string, read: Reading): Promise<Reading> => {
@@ -507,9 +737,13 @@ export const worktrees = (
 
   return {
     checkout,
-    release,
-    archive,
     giveUp,
+    repositories,
+    layBack: (worktree, changes) => repo.layBack(worktree.at, changes),
+    layBackCommits: (worktree, commits) =>
+      repo.layBackCommits(worktree.at, commits),
+    saved,
+    dropSaved,
     held,
     sweep,
     read,
@@ -527,8 +761,10 @@ export const sweepEvery = async (
   report: Report,
   log: Diagnostics["log"],
   found: Strays["found"],
+  clear: (signal: AbortSignal) => Promise<void>,
   signal: AbortSignal,
 ): Promise<void> => {
+  let reported = new Map<string, string>();
   while (!signal.aborted) {
     const answer = await kept
       .sweep(fate, signal)
@@ -539,118 +775,211 @@ export const sweepEvery = async (
     if (answer.kind !== "swept")
       report("sweeping worktrees", new Error(faultWords(answer)));
     const swept = answer.kind === "swept" ? answer.swept : [];
+    const before = reported;
+    reported = new Map();
     for (const one of swept) {
       const given = givenOf(one.given);
-      if (given.kind === "kept")
+      const seen =
+        one.given.kind === "oversized"
+          ? JSON.stringify(one.given.files)
+          : one.given.kind === "nested"
+            ? JSON.stringify([one.given.nested, one.given.whole])
+            : null;
+      if (seen !== null) reported.set(one.at, seen);
+      if (
+        given.kind === "kept" &&
+        (seen === null || before.get(one.at) !== seen)
+      )
         report(
           `the worktree ${one.at} of ${one.owner} was kept`,
           new Error(given.why),
         );
-      if (given.kind === "removed")
+      else if (given.kind !== "kept")
         log({
           kind: "worktree",
-          reason: "removed",
+          reason: given.kind,
           subject: one.at,
-          words: `${one.at} removed, its Tendy ended`,
-        });
-      if (given.kind === "archived")
-        log({
-          kind: "worktree",
-          reason: "archived",
-          subject: one.at,
-          words: `${one.at} archived to ${given.ref} and removed, its Tendy ended`,
+          words: [
+            `${one.at} removed, its Tendy ended`,
+            ...keptWords(given),
+          ].join(": "),
         });
     }
-    if (answer.kind === "swept") found(answer.strangers);
+    for (const { at, why } of answer.kind === "swept" ? answer.stuck : []) {
+      reported.set(at, why);
+      if (before.get(at) !== why)
+        report(
+          `deleting ${at}, what is left of a removed worktree`,
+          new Error(why),
+        );
+    }
+    if (answer.kind === "swept")
+      found(answer.strangers, keptBack(answer.swept));
+    await clear(signal);
     await sleep(clock, SWEEP_EVERY_MS, signal).catch(() => undefined);
   }
 };
 
-export type Stray = Stranger & { readonly since: number };
-
-export type StrayGiven =
-  | { readonly kind: "removed"; readonly at: string }
-  | { readonly kind: "unpushed"; readonly at: string; readonly commits: number }
-  | { readonly kind: "dirty"; readonly at: string }
-  | { readonly kind: "known"; readonly owner: TendyId }
-  | { readonly kind: "none"; readonly owner: TendyId }
-  | { readonly kind: "failed"; readonly owner: TendyId; readonly why: string };
-
-export type Strays = {
-  found(strangers: readonly Stranger[]): void;
-  shown(): readonly Stray[];
-  release(owner: TendyId, signal: AbortSignal | null): Promise<StrayGiven>;
+export type Stray = Stranger & {
+  readonly whose: "unowned" | "kept";
+  readonly since: number;
 };
 
+export const keptBack = (swept: readonly Swept[]): readonly Stranger[] =>
+  swept.flatMap((one) =>
+    one.given.kind === "nested"
+      ? [
+          {
+            at: one.at,
+            owner: one.owner,
+            holds: one.given.nested,
+            whole: one.given.whole,
+          },
+        ]
+      : [],
+  );
+
+export type StrayGiven =
+  | {
+      readonly kind: "removed";
+      readonly at: string;
+      readonly given: Removed | Archived;
+      readonly deleted: readonly Nested[];
+    }
+  | { readonly kind: "known"; readonly owner: TendyId }
+  | { readonly kind: "none"; readonly owner: TendyId }
+  | ({ readonly kind: "changed"; readonly owner: TendyId } & Shown)
+  | { readonly kind: "failed"; readonly owner: TendyId; readonly why: string };
+
+export type StrayLook =
+  | ({ readonly kind: "found" } & Shown)
+  | Exclude<StrayGiven, { readonly kind: "removed" | "changed" }>;
+
+export type Strays = {
+  found(strangers: readonly Stranger[], kept: readonly Stranger[]): void;
+  shown(): readonly Stray[];
+  look(owner: TendyId, signal: AbortSignal | null): Promise<StrayLook>;
+  release(
+    owner: TendyId,
+    shown: Shown,
+    signal: AbortSignal | null,
+  ): Promise<StrayGiven>;
+};
+
+const heldOf = (shown: Shown) => ({ nested: shown.holds, whole: shown.whole });
+
 export const strays = (
-  kept: Pick<Worktrees, "held" | "readers" | "release" | "unread">,
+  kept: Pick<
+    Worktrees,
+    "held" | "readers" | "giveUp" | "repositories" | "unread"
+  >,
   fate: (owner: TendyId) => Fate,
   clock: Pick<Clock, "now">,
 ): Strays => {
   let seen = new Map<string, Stray>();
 
-  const removed = (at: string): StrayGiven => {
+  const removed = (
+    owner: TendyId,
+    at: string,
+    gave: GaveUp,
+    deleted: readonly Nested[],
+  ): StrayGiven => {
+    const given = givenOf(gave);
+    if (given.kind === "kept") return { kind: "failed", owner, why: given.why };
     seen.delete(at);
-    return { kind: "removed", at };
+    return { kind: "removed", at, given, deleted };
   };
 
-  const released = async (
-    owner: TendyId,
-    worktree: Worktree,
-    signal: AbortSignal | null,
-  ): Promise<StrayGiven> => {
-    const answer = await kept.release(worktree, signal);
-    if (answer.kind === "unpushed")
-      return {
-        kind: "unpushed",
-        at: worktree.at,
-        commits: answer.commits.length,
-      };
-    if (answer.kind === "dirty") return { kind: "dirty", at: worktree.at };
-    if (answer.kind === "removed" || answer.kind === "missing")
-      return removed(worktree.at);
-    return { kind: "failed", owner, why: faultWords(answer) };
-  };
+  type Place =
+    | { readonly kind: "tree"; readonly worktree: Worktree }
+    | { readonly kind: "reader"; readonly at: string }
+    | Exclude<StrayGiven, { readonly kind: "removed" | "changed" }>;
 
-  const unread = async (owner: TendyId, at: string): Promise<StrayGiven> => {
-    const answer = await kept.unread(owner);
-    return answer.kind === "failed"
-      ? { kind: "failed", owner, why: answer.why }
-      : removed(at);
-  };
-
-  const giving = async (
-    owner: TendyId,
-    signal: AbortSignal | null,
-  ): Promise<StrayGiven> => {
-    if (fate(owner) !== "unknown") return { kind: "known", owner };
+  const placed = async (owner: TendyId): Promise<Place> => {
+    if (fate(owner) === "live") return { kind: "known", owner };
     const held = await kept.held();
     if (held.kind !== "held")
       return { kind: "failed", owner, why: faultWords(held) };
     const tree = held.held.find((one) => one.owner === owner);
-    if (tree !== undefined) return released(owner, tree.worktree, signal);
+    if (tree !== undefined) return { kind: "tree", worktree: tree.worktree };
     const reading = await kept.readers();
     if (reading.kind !== "readers")
       return { kind: "failed", owner, why: faultWords(reading) };
     const reader = reading.readers.find((one) => one.owner === owner);
     return reader === undefined
       ? { kind: "none", owner }
-      : unread(owner, reader.at);
+      : { kind: "reader", at: reader.at };
+  };
+
+  const looking = async (
+    owner: TendyId,
+    signal: AbortSignal | null,
+  ): Promise<StrayLook> => {
+    const place = await placed(owner);
+    if (place.kind === "reader")
+      return { kind: "found", holds: [], whole: true };
+    if (place.kind !== "tree") return place;
+    const held = await kept.repositories(place.worktree, signal);
+    return held.kind === "repositories"
+      ? { kind: "found", holds: held.nested, whole: held.whole }
+      : { kind: "failed", owner, why: faultWords(held) };
+  };
+
+  const changedAt = (at: string, owner: TendyId, now: Shown): StrayGiven => {
+    const row = seen.get(at);
+    if (row !== undefined)
+      seen.set(at, { ...row, holds: now.holds, whole: now.whole });
+    return { kind: "changed", owner, holds: now.holds, whole: now.whole };
+  };
+
+  const giving = async (
+    owner: TendyId,
+    shown: Shown,
+    signal: AbortSignal | null,
+  ): Promise<StrayGiven> => {
+    const look = await looking(owner, signal);
+    if (look.kind !== "found") return look;
+    const place = await placed(owner);
+    if (place.kind !== "tree" && place.kind !== "reader") return place;
+    const at = place.kind === "tree" ? place.worktree.at : place.at;
+    if (!sameHeld(heldOf(look), heldOf(shown)))
+      return changedAt(at, owner, look);
+    if (place.kind === "reader")
+      return removed(owner, at, await kept.unread(owner), []);
+    const gave = await kept.giveUp(
+      place.worktree,
+      { delete: shown.holds, whole: shown.whole },
+      signal,
+      () => fate(owner) !== "live",
+    );
+    return gave.kind === "nested"
+      ? changedAt(at, owner, { holds: gave.nested, whole: gave.whole })
+      : removed(owner, at, gave, shown.holds);
   };
 
   return {
-    found: (strangers) => {
+    found: (strangers, kept) => {
       const now = clock.now();
-      seen = new Map(
-        strangers.map((one) => [
+      const row =
+        (whose: Stray["whose"]) =>
+        (one: Stranger): [string, Stray] => [
           one.at,
-          seen.get(one.at) ?? { ...one, since: now },
-        ]),
-      );
+          { ...one, whose, since: seen.get(one.at)?.since ?? now },
+        ];
+      seen = new Map<string, Stray>([
+        ...strangers.map(row("unowned")),
+        ...kept.map(row("kept")),
+      ]);
     },
-    shown: () => [...seen.values()],
-    release: (owner, signal) =>
-      giving(owner, signal).catch((error: unknown) => ({
+    shown: () => [...seen.values()].filter((one) => fate(one.owner) !== "live"),
+    look: (owner, signal) =>
+      looking(owner, signal).catch((error: unknown) => ({
+        kind: "failed",
+        owner,
+        why: thrownWords(error),
+      })),
+    release: (owner, shown, signal) =>
+      giving(owner, shown, signal).catch((error: unknown) => ({
         kind: "failed",
         owner,
         why: thrownWords(error),

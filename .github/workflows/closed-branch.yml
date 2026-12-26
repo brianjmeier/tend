@@ -1,0 +1,48 @@
+name: Delete the branches of closed PRs
+
+# GitHub deletes a merged branch itself. It blocks pull_request_target on public
+# repositories, and starts no pull_request run on a PR with conflicts.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: closed-branches
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    if: github.ref_name == 'main'
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Delete each one closed in the last 6 hours, unless it moved or an open PR uses it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REMOTE: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          git init --quiet .
+          git config credential.helper '!gh auth git-credential'
+          gh pr list --state closed --limit 200 --json headRefName,headRefOid,isCrossRepository,mergedAt,closedAt > closed.json
+          gh pr list --state open --limit 1000 --json headRefName,baseRefName > open.json
+          jq --raw-output --slurpfile open open.json '
+            (["main"] + ($open[0] | map(.headRefName, .baseRefName))) as $used
+            | .[]
+            | select(.mergedAt == null and (.isCrossRepository | not))
+            | select((.closedAt | fromdate) > now - 6 * 3600)
+            | select(.headRefName | IN($used[]) | not)
+            | "\(.headRefName) \(.headRefOid)"
+          ' closed.json > gone.txt
+          while read -r branch head; do
+            tip=$(git ls-remote "$REMOTE" "refs/heads/$branch" | cut -f1)
+            [[ "$tip" == "$head" ]] || continue
+            git push --force-with-lease="refs/heads/$branch:$head" "$REMOTE" ":refs/heads/$branch"
+            echo "Deleted $branch at $head" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < gone.txt

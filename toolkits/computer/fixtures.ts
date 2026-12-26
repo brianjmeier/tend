@@ -5,13 +5,16 @@ import {
   gardenAskedFor,
   gardenStanding,
   isRecord,
+  MCP_PROXY_RESULT,
   type AllowedApp,
   type Json,
   type Tend,
 } from "tend";
-import type { Garden } from "tend/testing";
+import { garden, type Garden } from "tend/testing";
+import { OUT_OF_CAPTURES } from "./bar";
 import { eachLine, saidIn } from "./driver";
 import type { AppHere } from "./allow";
+import computer from "./index";
 
 type FakeProcesses = Garden["world"]["processes"];
 type PipedProgram = Awaited<ReturnType<FakeProcesses["piped"]>>;
@@ -219,7 +222,11 @@ export const calmMac: Answers = ({ tool, input }) => {
           tree_diff: "",
         });
   if (tool === "type_text")
-    return text("✅ Inserted.", { verified: true, effect: "confirmed" });
+    return text("✅ Inserted.", {
+      verified: true,
+      effect: "confirmed",
+      route: "accessibility",
+    });
   return text("Sent. If nothing changed use invoke_menu.");
 };
 
@@ -339,6 +346,9 @@ export const browserMac = (
   };
 };
 
+/** The names and values that the person's session gives the programs in it. */
+type Session = { readonly [name: string]: string };
+
 type Allowed =
   | {
       readonly screen: boolean;
@@ -350,11 +360,28 @@ type Allowed =
 
 /** What the helper says of a window, right before something is done there. */
 type Now = {
-  readonly secure: boolean;
+  /** Whether secure keyboard entry is on, or was only left on by the app of that window. */
+  readonly secure: "off" | "left" | "on";
+  /** Why nothing may be typed then, which only Linux says. */
+  readonly waits: string | null;
+  /** Whether what the person types may go to that app. */
+  readonly persons: boolean;
+  /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
+  readonly keys: "here" | "over" | "away" | "unknown";
+  /** Where the cursor is: in the field a text goes into, in another one, or that this cannot be read or told. */
+  readonly cursor: Json;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
   readonly lands: boolean;
+  /** Whether Home's own window beside Tendy would catch it. */
+  readonly home: boolean;
+  /** Whether the app said in time what lies at a place. */
+  readonly isTold: boolean | null;
+  /** Whether what the look showed at a place can still be there. */
+  readonly isThere: boolean | null;
+  /** Whether a row shows at its middle, and nothing over it. */
+  readonly row: boolean;
 };
 
 /** An app as its signature has it, where a test says nothing else. */
@@ -363,11 +390,20 @@ export const appNamed = (name: string): AppHere => ({
   team: "HARBOUR001",
   developer: "Harbour Ltd",
   store: false,
+  replaced: false,
   name,
   tend: name === "Tend" || name === "tend-computer",
   left: false,
   service: false,
 });
+
+/** How the helper says whether a field has the keyboard of its page, or why it was not given it. */
+export type HelpersKeyboard = "has" | "none" | "front";
+
+/** What the bar's own process answers to a question, or nothing where a test says no more than that all is well. */
+type Helper = (asked: {
+  readonly [key: string]: Json;
+}) => object | string | undefined;
 
 export type PlayedMac = {
   readonly asked: Asked[];
@@ -376,6 +412,8 @@ export type PlayedMac = {
   /** What the driver would not take, in its words. */
   readonly misfits: string[];
   readonly rows: Json[];
+  /** Whether each line of rows or of acting told the bar to keep its windows out of screen recordings. */
+  readonly keptOut: Json[];
   /** Where the bar was told the Tendy acts. */
   readonly acts: Json[];
   /** What the bar was asked about the Mac. */
@@ -390,14 +428,27 @@ export type PlayedMac = {
   app(name: string, reads: Partial<AppHere> | "cannot say"): void;
   /** What the helper says of the window that is acted in. */
   now(is: Partial<Now>): void;
+  /** What the helper says of a field, given its row in the look and whether a text has begun in it. It is as it was unless a test says more. */
+  fieldIs(
+    says: (
+      looked: { readonly [key: string]: Json },
+      isBegun: boolean,
+    ) => "same" | "renamed" | "secure" | "unread" | "changed",
+  ): void;
+  /** What comes of giving a field the keyboard of its page. It has it then unless a test says more. */
+  keyboardIs(says: () => HelpersKeyboard): void;
+  /** The fields that were given the keyboard. */
+  readonly given: readonly Json[];
+  /** What the helper reads in a field now, or null when it cannot. It is what was set there last, with what was typed since, unless a test says more. */
+  fieldHolds(reads: () => string | null): void;
   /** That window is an Open or Save panel. */
   panelIs(window: number): void;
   /** What the helper says an app's menus are called, from the left. */
   menus(titles: readonly string[] | "cannot say"): void;
-  /** Stands on a Linux desktop of that name, whose own process sends keys. */
-  on(desktop: "x11"): void;
+  /** Stands on a Linux desktop of that name, whose own process sends keys. `session` is what the helper finds of the person's session. */
+  on(desktop: "x11", session: Session): void;
   /** Answers what the bar is asked by itself, over windows that hold state. */
-  helpedBy(helper: (asked: { readonly [key: string]: Json }) => object): void;
+  helpedBy(helper: Helper): void;
   /** Typing takes this long for each letter, as in a browser, and every other action touches the app so many times, as far apart. Nothing but the end of the driver stops it. */
   actsSlowly(clock: Garden["clock"], msEach: number, touches: number): void;
   /** What reached an app since actions are slow: each letter, and a dot for any other touch. */
@@ -430,10 +481,44 @@ export const playMac = (
 ): PlayedMac => {
   const helper = `${folder}/tend-computer`;
   const apps = new Map<string, Partial<AppHere> | "cannot say">();
-  let now: Now = { secure: false, panel: "none", front: true, lands: true };
+  let now: Now = {
+    secure: "off",
+    waits: null,
+    persons: false,
+    keys: "here",
+    cursor: { is: "there" },
+    panel: "none",
+    front: true,
+    lands: true,
+    home: false,
+    isTold: true,
+    isThere: true,
+    row: true,
+  };
   const panels = new Set<Json>();
-  let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
-    null;
+  let fieldNow: Parameters<PlayedMac["fieldIs"]>[0] = () => "same";
+  let keyboardIs: Parameters<PlayedMac["keyboardIs"]>[0] = () => "has";
+  const given: Json[] = [];
+  let fieldReads: Parameters<PlayedMac["fieldHolds"]>[0] = () => {
+    const byDriver = asked.map(({ tool, input }) => ({
+      isSet: tool === "set_value",
+      text: tool === "type_text" ? input.text : input.value,
+    }));
+    // On Linux the helper writes, and the driver does not.
+    const byHelper = (
+      questions as readonly { readonly [key: string]: Json }[]
+    ).map(({ action, value, text }) => ({
+      isSet: action === "set",
+      text: value ?? text,
+    }));
+    const wrote = [...byDriver, ...byHelper];
+    const at = wrote.map(({ isSet }) => isSet).lastIndexOf(true);
+    return wrote
+      .slice(Math.max(at, 0))
+      .map(({ text }) => String(text ?? ""))
+      .join("");
+  };
+  let helps: Helper | null = null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
   /** What the helper reads of an app, told with each question which ones the person leaves out. */
   const appOf = (name: string, exclude: unknown): AppHere | null => {
@@ -466,9 +551,18 @@ export const playMac = (
       : null;
   };
   const readsMac = (told: { readonly [key: string]: unknown }): Json => {
+    if (told.action === "arrived") return {};
     if (told.action === "menus") return menus;
-    if (told.action === "keys") return { sent: true, words: "Typed." };
-    if (told.action === "field") return { goes: true };
+    if (told.action === "keeps") return { keeps: false };
+    if (
+      ["write", "submit", "keys", "set", "scroll"].includes(String(told.action))
+    )
+      return {
+        ...{ sent: true, words: "Typed." },
+        route: told.action === "keys" ? "keys" : "accessibility",
+      };
+    if (told.action === "act") return { goes: true };
+    if (told.action === "tells") return { goes: true, guarded: false };
     if (told.action === "places")
       return { goes: true, places: told.points as Json };
     if (told.action === "picture") return PICTURE;
@@ -477,7 +571,12 @@ export const playMac = (
       const app = appOf(name, told.exclude);
       return app === null
         ? "cannot say"
-        : { path: `/Applications/${name}.app`, app };
+        : {
+            path: `/Applications/${name}.app`,
+            app,
+            persons: now.persons,
+            keys: now.keys,
+          };
     }
     if (told.action === "owners") {
       const owners = (told.windows as readonly number[]).map((one) =>
@@ -488,15 +587,54 @@ export const playMac = (
         : { owners: owners.filter((one) => one !== null) };
     }
     const owner = ownerOf(told.window as Json, told.exclude);
+    const looked = told.field as { readonly [key: string]: Json };
+    // It looks for the person right before it gives a field the keyboard, and at the field once more after that.
+    const isAsked = told.gives === "asked" || told.gives === "raised";
+    const mayGive =
+      told.gives !== undefined &&
+      (now.panel === "none" ||
+        (now.panel === "unsure" && told.sure === true)) &&
+      (now.secure === "off" || told.gives === "raised") &&
+      (!now.persons ||
+        (now.keys === "here" && told.gives !== "behind") ||
+        (now.keys === "unknown" && isAsked)) &&
+      fieldNow(looked, false) === "same";
+    const keyboard = mayGive ? keyboardIs() : "none";
+    if (mayGive && keyboard !== "front") given.push(told.field as Json);
     return owner === null || owner.app === null
       ? "cannot say"
       : {
           ...owner,
-          secure: now.secure,
+          ...(told.gives === undefined ? {} : { keyboard }),
+          // Where the page's own password field had it, the other field takes the keyboard from that.
+          secure:
+            told.gives === "raised" && keyboard === "has" ? "off" : now.secure,
+          waits: now.waits,
+          persons: now.persons,
+          keys: now.keys,
           panel: now.panel,
           ...(told.points === undefined
             ? {}
-            : { pointer: { front: now.front, lands: now.lands } }),
+            : {
+                pointer: {
+                  front: now.front,
+                  lands: now.lands,
+                  home: now.home,
+                },
+              }),
+          ...(told.asks === undefined ? {} : { isTold: now.isTold }),
+          ...(told.was === undefined ? {} : { isThere: now.isThere }),
+          ...(told.row === undefined ? {} : { row: now.row }),
+          ...(told.cursor === true ? { cursor: now.cursor } : {}),
+          ...(told.reads === true ? { holds: fieldReads() } : {}),
+          ...(isRecord(told.field)
+            ? {
+                field: fieldNow(
+                  told.field as { readonly [key: string]: Json },
+                  told.begun === true,
+                ),
+              }
+            : {}),
         };
   };
   let grants = allowed;
@@ -531,6 +669,7 @@ export const playMac = (
   const after: Asked[] = [];
   const misfits: string[] = [];
   const rows: Json[] = [];
+  const keptOut: Json[] = [];
   const acts: Json[] = [];
   const questions: Json[] = [];
   let holding: (() => void)[] | null = null;
@@ -539,7 +678,7 @@ export const playMac = (
   const up = new Map<"bar" | "driver", PipedProgram>();
   let next: "shows" | "ends" | "shows and ends" | "hangs" = "shows";
 
-  let desktop: string | null = null;
+  let stands: { readonly [key: string]: Json } | null = null;
   let isMute = false;
   let slow: {
     readonly clock: Garden["clock"];
@@ -564,9 +703,7 @@ export const playMac = (
       isBarNext = false;
       if (next.startsWith("shows"))
         void program.says.write(
-          bytes(
-            `${JSON.stringify({ kind: "ready", ...(desktop === null ? {} : { desktop }) })}\n`,
-          ),
+          bytes(`${JSON.stringify({ kind: "ready", ...stands })}\n`),
         );
       if (next.endsWith("ends")) over("bar", program);
     } else if (typeof told.ask === "number") {
@@ -576,8 +713,8 @@ export const playMac = (
         return [];
       });
       const said =
-        (helps?.(told as { readonly [key: string]: Json }) as Json) ??
-        readsMac(told);
+        (helps?.(told as { readonly [key: string]: Json }) as
+          Json | undefined) ?? readsMac(told);
       questions.push(told as Json);
       const answer = (): void =>
         void program.says.write(
@@ -587,8 +724,11 @@ export const playMac = (
         );
       if (holding === null) answer();
       else holding.push(answer);
-    } else if (told.rows !== undefined) rows.push(told.rows as Json);
-    else acts.push(told.act as Json);
+    } else {
+      keptOut.push((told.outOfCaptures ?? null) as Json);
+      if (told.rows !== undefined) rows.push(told.rows as Json);
+      else acts.push(told.act as Json);
+    }
   };
 
   const driverHears = (program: PipedProgram, line: string): void => {
@@ -612,10 +752,15 @@ export const playMac = (
       input: params!.arguments as Asked["input"],
     };
     (String(call.input.session).endsWith("-after") ? after : asked).push(call);
-    // Only the Linux driver takes a point of the screen.
-    const { coordinate_frame: _frame, ...macs } = call.input;
+    // Only the Linux driver takes a point of the screen, and a command to open an app with.
+    const {
+      coordinate_frame: _frame,
+      launch_path: _path,
+      additional_arguments: _arguments,
+      ...macs
+    } = call.input;
     const wrong = misfit(
-      desktop === null ? call : { tool: call.tool, input: macs },
+      stands === null ? call : { tool: call.tool, input: macs },
     );
     if (wrong !== null) {
       misfits.push(wrong);
@@ -682,6 +827,7 @@ export const playMac = (
     after,
     misfits,
     rows,
+    keptOut,
     acts,
     questions,
     atQuestion: (later, then) => {
@@ -701,11 +847,21 @@ export const playMac = (
     now: (is) => {
       now = { ...now, ...is };
     },
+    fieldIs: (says) => {
+      fieldNow = says;
+    },
+    given,
+    keyboardIs: (says) => {
+      keyboardIs = says;
+    },
+    fieldHolds: (reads) => {
+      fieldReads = reads;
+    },
     panelIs: (window) => {
       panels.add(window);
     },
-    on: (one) => {
-      desktop = one;
+    on: (desktop, session) => {
+      stands = { desktop, session };
     },
     helpedBy: (helper) => {
       helps = helper;
@@ -760,8 +916,11 @@ export const role = (id: string, carries: readonly string[]) =>
     offeredFirst: false,
   });
 
-/** Stands in for Tend's own settings of the apps the person leaves out and allows. */
-export const personsSettings = (leavesOut: string) =>
+/** Stands in for Tend's own settings of the apps the person leaves out and allows, and of keeping Tend out of screen recordings, which Tend lists only where macOS keeps such windows out. */
+export const personsSettings = (
+  leavesOut: string,
+  outOfCaptures: boolean | "not listed",
+) =>
   defineToolkit({
     id: "overlay",
     name: "Overlay",
@@ -808,6 +967,21 @@ export const personsSettings = (leavesOut: string) =>
         },
         refuses: () => null,
       },
+      ...(outOfCaptures === "not listed"
+        ? []
+        : [
+            {
+              id: OUT_OF_CAPTURES,
+              job: "overlay.look",
+              critical: null,
+              shownOn: "page" as const,
+              label:
+                "Keep Tend over your other apps out of screen recordings and screens you share",
+              default: outOfCaptures,
+              control: { kind: "toggle" as const },
+              refuses: () => null,
+            },
+          ]),
     ],
     secrets: [],
     tools: {},
@@ -846,4 +1020,52 @@ export const allows = (
       return one as unknown as Json;
     }),
   ]);
+};
+
+/** A Linux desktop, and a Tendy there who may use Notes. */
+export const onLinux = (answers: Answers, helper: Helper) => {
+  const g = garden({
+    toolkits: [computer, personsSettings("", "not listed")],
+    roles: [role("driver", ["computer"])],
+  });
+  const mac = playMac(
+    g.world.processes,
+    "/opt/tend",
+    { screen: true, accessibility: true },
+    answers,
+  );
+  mac.on("x11", { DISPLAY: ":0" });
+  mac.helpedBy(helper);
+  const tend = g.wear("driver");
+  allows(g, tend, ["Notes"]);
+  const look = async () => {
+    const answer = await tend.call("computer.look", { window: 7 });
+    if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
+    const { content } = answer.done[MCP_PROXY_RESULT] as unknown as {
+      readonly content: readonly {
+        readonly type: string;
+        readonly text?: string;
+        readonly data?: string;
+      }[];
+    };
+    return {
+      text: content.flatMap((one) => one.text ?? []).join("\n"),
+      pictures: content.flatMap((one) => one.data ?? []),
+    };
+  };
+  const { caller } = tend;
+  const own = caller.kind === "tendy" ? caller.who.tendy : null;
+  /** The person writes to the Tendy, which lifts their Stop. */
+  const writes = (line: string): void => {
+    g.clock.advance(1_000);
+    g.words.say(own!, {
+      line,
+      answered: null,
+      at: new Date(g.clock.now()).toISOString(),
+      how: { kind: "typed", from: "here" },
+    } as Parameters<typeof g.words.say>[1]);
+    g.clock.advance(1_000);
+  };
+  const stop = (): Promise<void> => mac.press(own!);
+  return { mac, tend, look, writes, stop, world: g.world };
 };

@@ -131,6 +131,7 @@ const made = () => {
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
     procedures: handlers,
     mcp: {
+      waiting: () => null,
       list: async () => [
         {
           call: CallName.spelled("shelf.put"),
@@ -267,18 +268,21 @@ describe("the table's doors", () => {
         kind: "app",
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       }),
       await ending(handlers, {
         kind: "runtime",
         hand: { kind: "tendy", tendy: BUILDER },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       }),
       await ending(handlers, {
         kind: "runtime",
         hand: { kind: "tend" },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       }),
     ];
     const endedAs = (words: string) => ({
@@ -302,11 +306,13 @@ describe("the table's doors", () => {
         kind: "app",
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       }),
       doorOf(handlers, "asks.list", {
         kind: "app",
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       }),
     ]).toEqual([
       {

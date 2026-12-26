@@ -1,6 +1,7 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { $ } from "bun";
+import { triesEach } from "./combinations";
 
 /**
  * Tries computer use on a whole computer: a virtual machine started from the distribution's own disk image, with its kernel,
@@ -69,6 +70,7 @@ const MACHINES: Readonly<Record<string, Machine>> = {
 };
 
 const [name = "", count = "1", ...only] = process.argv.slice(2);
+const times = triesEach(count);
 const machine = MACHINES[name];
 if (machine === undefined) throw new Error(`No machine is called ${name}.`);
 
@@ -203,7 +205,7 @@ await until("The machine answers.", 240, () =>
 );
 await root("mkdir -p /setup /opt/tend && chmod 777 /setup /opt/tend");
 await $`bun build ${join(HERE, "promises.ts")} ${join(HERE, "pointer.ts")} ${join(HERE, "screens.ts")} --target bun --outdir ${join(work, "bundle")}`.quiet();
-await $`scp -q ${SSH} -P 2222 -r ${["images", "probe", "in.sh", "probes.sh", "machine.sh", "hand.py", "held.py", "hold.py", "press.py", "cover.py", "flood.py", "portal.py", "races.py"].map((file) => join(HERE, file))} ${join(work, "bundle")} ${to}:/setup/`;
+await $`scp -q ${SSH} -P 2222 -r ${["images", "probe", ...readdirSync(HERE).filter((file) => /\.(sh|py)$/.test(file))].map((file) => join(HERE, file))} ${join(work, "bundle")} ${to}:/setup/`;
 await $`scp -q ${SSH} -P 2222 -r ${join(KEPT, "built-amd64", "bin")} ${join(KEPT, "built-amd64", "share")} ${to}:/opt/tend/`;
 await root(
   `timeout 900 bash /setup/machine.sh ${name} </dev/null >/var/log/machine.log 2>&1`,
@@ -247,6 +249,8 @@ let nth = 1;
 const inDesktop = (command: string) =>
   $`ssh ${SSH} -p 2222 ${to} sudo -u person env HOME=/home/person NTH=${nth} HAND_AT=10.0.2.2:5901 ${`"HAND_MOUSE=QEMU QEMU USB Tablet"`} /desk/in.sh ${command.split(" ")}`.nothrow();
 const [ends] = machine.expects;
+/** What a supported one is held to, as combinations.ts names it. */
+const list = process.env.LIST === "short" ? "short" : "whole";
 let missed = 0;
 /** Opens the probe apps anew and runs a script beside them, and keeps what it found in a folder of that name. */
 const runs = async (
@@ -260,7 +264,7 @@ const runs = async (
   await inDesktop(`/desk/probes.sh ${apps}`);
   await Bun.sleep(8000);
   const ran = await inDesktop(
-    `timeout 1500 /opt/tend/bin/tend-daemon /desk/bundle/${script}`,
+    `timeout 7200 /opt/tend/bin/tend-daemon /desk/bundle/${script}`,
   ).quiet();
   const said = `${ran.stdout}${ran.stderr}`;
   say(`${as}: ${said.trimEnd().split("\n").at(-1)}`);
@@ -276,10 +280,14 @@ const runs = async (
 };
 if (only.length > 0)
   await runs("alone", "gtk", `promises.js ${only.join(" ")}`);
-for (; only.length === 0 && nth <= Number(count); nth += 1)
-  await runs(String(nth), "gtk", `promises.js ${machine.expects.join(" ")}`);
+for (; only.length === 0 && nth <= times; nth += 1)
+  await runs(
+    String(nth),
+    "gtk",
+    `promises.js ${ends === "supported" ? list : machine.expects.join(" ")}`,
+  );
 /** Two screens side by side, as a person sets them. X11 can scale one of them only by showing more on it. */
-for (const how of ends === "supported" && only.length === 0
+for (const how of ends === "supported" && list === "whole" && only.length === 0
   ? ["plain", "scaled"]
   : []) {
   await $`python3 ${join(HERE, "hand.py")} screens 1024x768`.env({

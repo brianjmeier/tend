@@ -20,6 +20,7 @@ import {
   type TerminalSize,
   type GroupId,
   type Http,
+  type HttpStreamed,
   type HttpAnswer,
   type HttpRequest,
   type Input,
@@ -230,6 +231,8 @@ export const resting = (
   });
   const filesOf = (files: Files): Files => ({
     read: (path) => count(`files.read ${path}`, () => files.read(path)),
+    readRegular: (path, most) =>
+      count(`files.readRegular ${path}`, () => files.readRegular(path, most)),
     readRange: (path, offset, length) =>
       count(`files.readRange ${path}`, () =>
         files.readRange(path, offset, length),
@@ -423,6 +426,10 @@ export const resting = (
           count(`http.send ${request.method} ${request.url}`, () =>
             world.http.send(request, signal),
           ),
+        stream: (request, signal) =>
+          count(`http.stream ${request.method} ${request.url}`, () =>
+            world.http.stream(request, signal),
+          ),
       },
       sockets: socketsOf(world.sockets),
       lines: {
@@ -558,6 +565,7 @@ export const fakeEnv = (): FakeEnv => {
 
 export type Script =
   | { readonly kind: "ends"; readonly output: Output }
+  | { readonly kind: "answers"; readonly to: (cmd: Command) => Output }
   | { readonly kind: "runs" };
 
 export type PipedProgram = {
@@ -646,11 +654,12 @@ const fakeTerminal = (
   return { shown, terminal };
 };
 
-type Scripted = {
+type Scripted<S = Script> = {
   readonly program: string;
   readonly args: readonly string[];
-  readonly script: Script;
+  readonly script: S;
 };
+type Settled = Exclude<Script, { readonly kind: "answers" }>;
 type GroupState = {
   readonly id: GroupId;
   exit: Exit | null;
@@ -705,7 +714,20 @@ export const fakeProcesses = (): FakeProcesses => {
   let nextGroup = 0;
   let boot = 0;
 
-  const scriptFor = (cmd: Command): Scripted | null => {
+  const scriptFor = (cmd: Command): Scripted<Settled> | null => {
+    const found = foundFor(cmd);
+    if (found === null) return null;
+    const { script } = found;
+    return {
+      ...found,
+      script:
+        script.kind === "answers"
+          ? { kind: "ends", output: script.to(cmd) }
+          : script,
+    };
+  };
+
+  const foundFor = (cmd: Command): Scripted | null => {
     const first = once.findIndex(
       (scripted) =>
         scripted.program === cmd.program && startsWith(cmd.args, scripted.args),
@@ -752,7 +774,7 @@ export const fakeProcesses = (): FakeProcesses => {
     | {
         readonly kind: "started";
         readonly group: Group;
-        readonly script: Script;
+        readonly script: Settled;
       }
     | { readonly kind: "not-found"; readonly program: string } => {
     const scripted = scriptFor(cmd);
@@ -951,6 +973,8 @@ export const memFiles = (): MemFiles => {
   let held = new Map<string, string>();
   const unflushed = new Set<string>();
   const unlisted = new Set<string>();
+  const writes = new WeakMap<Entry, number>();
+  let stamped = 0;
   let spared = MEM_FREE_BYTES;
 
   const isFolder = (parts: readonly string[]): boolean =>
@@ -1054,6 +1078,23 @@ export const memFiles = (): MemFiles => {
     },
     readRange: async (path, offset, length) =>
       (await files.read(path)).slice(offset, offset + length),
+    readRegular: async (path, most) => {
+      const parts = partsOf(path);
+      const linkAlong = parts
+        .slice(0, -1)
+        .some(
+          (_, at) =>
+            entries.get(pathOf(parts.slice(0, at + 1)))?.kind === "link",
+        );
+      if (linkAlong) return { kind: "link" };
+      const entry = entries.get(reach(path, false));
+      if (entry === undefined) return { kind: "missing" };
+      if (entry.kind === "link") return { kind: "link" };
+      if (!hasBytes(entry)) return { kind: "special" };
+      if (entry.bytes.length > most)
+        return { kind: "over", size: entry.bytes.length };
+      return { kind: "read", bytes: entry.bytes.slice() };
+    },
     copyPrivate: async (from, to, most) => {
       const bytes = await files.read(from);
       if (bytes.length > most) return { kind: "over", most };
@@ -1178,9 +1219,10 @@ export const memFiles = (): MemFiles => {
     },
     stamp: async (path) => {
       const entry = entries.get(reach(path, true));
-      return hasBytes(entry)
-        ? `${entry.bytes.length}:${Bun.hash(entry.bytes)}`
-        : null;
+      if (!hasBytes(entry)) return null;
+      const write = writes.get(entry) ?? (stamped += 1);
+      writes.set(entry, write);
+      return `${entry.bytes.length}:${write}`;
     },
     size: async (path) => {
       const entry = entries.get(reach(path, true));
@@ -1219,61 +1261,105 @@ export const memFiles = (): MemFiles => {
 
 type Answer =
   | { readonly kind: "answer"; readonly answer: HttpAnswer }
+  | { readonly kind: "streamed"; readonly answer: HttpStreamed }
   | { readonly kind: "never" };
 
 export type FakeHttp = Http & {
   respond(method: Method, url: string, answer: HttpAnswer): void;
+  respondStreamed(method: Method, url: string, answer: HttpStreamed): void;
   respondNever(method: Method, url: string): void;
+  /** Answers what it knows, each time it is asked, before anything queued; null leaves a request to what was set before it, then to the queue. */
+  respondAlways(answers: (request: HttpRequest) => HttpAnswer | null): void;
   sent(): HttpRequest[];
+};
+
+const streamedOf = (answer: HttpAnswer): HttpStreamed =>
+  answer.kind === "response"
+    ? { ...answer, body: new Blob([answer.body.slice()]).stream() }
+    : answer;
+
+const wholeOf = async (answer: HttpStreamed): Promise<HttpAnswer> => {
+  if (answer.kind !== "response") return answer;
+  try {
+    return { ...answer, body: await new Response(answer.body).bytes() };
+  } catch (error) {
+    return { kind: "broken", why: String(error) };
+  }
 };
 
 export const fakeHttp = (): FakeHttp => {
   const answers = new Map<string, Answer[]>();
   const sent: HttpRequest[] = [];
+  const always: ((request: HttpRequest) => HttpAnswer | null)[] = [];
   const queue = (method: Method, url: string, answer: Answer): void => {
     const key = `${method} ${url}`;
     answers.set(key, [...(answers.get(key) ?? []), answer]);
   };
-  const send = (
+  const answered = (
     request: HttpRequest,
     signal: AbortSignal | null,
-  ): Promise<HttpAnswer> => {
+  ): Promise<Exclude<Answer, { readonly kind: "never" }>> => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason);
     sent.push(request);
+    for (const known of always) {
+      const answer = known(request);
+      if (answer !== null) return Promise.resolve({ kind: "answer", answer });
+    }
     const next = answers.get(`${request.method} ${request.url}`)?.shift();
     if (next === undefined)
       return Promise.resolve({
-        kind: "unreachable",
-        why: `nothing answers ${request.method} ${request.url}`,
+        kind: "answer",
+        answer: {
+          kind: "unreachable",
+          why: `nothing answers ${request.method} ${request.url}`,
+        },
       });
-    if (next.kind === "answer") {
-      const answer = next.answer;
-      const location =
-        answer.kind === "response" && REDIRECTS.has(answer.status)
-          ? answer.headers.find(([name]) => name.toLowerCase() === "location")
-          : undefined;
-      if (request.redirects === "follow" && location !== undefined)
-        return send(
-          { ...request, url: new URL(location[1], request.url).href },
-          signal,
-        );
-      return Promise.resolve(answer);
-    }
-    return new Promise<HttpAnswer>((_, reject) => {
-      signal?.addEventListener("abort", () => reject(signal.reason), {
-        once: true,
+    if (next.kind === "never")
+      return new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
       });
-    });
+    const answer = next.answer;
+    const location =
+      answer.kind === "response" && REDIRECTS.has(answer.status)
+        ? answer.headers.find(([name]) => name.toLowerCase() === "location")
+        : undefined;
+    if (request.redirects === "follow" && location !== undefined)
+      return answered(
+        { ...request, url: new URL(location[1], request.url).href },
+        signal,
+      );
+    return Promise.resolve(next);
   };
   return {
     respond: (method, url, answer) => {
       queue(method, url, { kind: "answer", answer });
     },
+    respondStreamed: (method, url, answer) => {
+      queue(method, url, { kind: "streamed", answer });
+    },
     respondNever: (method, url) => {
       queue(method, url, { kind: "never" });
     },
+    respondAlways: (answers) => {
+      always.unshift(answers);
+    },
     sent: () => [...sent],
-    send,
+    send: async (request, signal) => {
+      const next = await answered(request, signal);
+      return next.kind === "answer" ? next.answer : wholeOf(next.answer);
+    },
+    stream: async (request, signal) => {
+      const next = await answered(request, signal);
+      const answer =
+        next.kind === "streamed" ? next.answer : streamedOf(next.answer);
+      if (answer.kind !== "response" || signal === null) return answer;
+      return {
+        ...answer,
+        body: answer.body.pipeThrough(new TransformStream(), { signal }),
+      };
+    },
   };
 };
 
@@ -1585,6 +1671,10 @@ export const fakeWorld = (startsAt: number): FakeWorld => {
       request.socket === null
         ? scripted.send(request, signal)
         : sockets.send(request, signal),
+    stream: async (request, signal) =>
+      request.socket === null
+        ? scripted.stream(request, signal)
+        : streamedOf(await sockets.send(request, signal)),
   };
   return {
     world: {

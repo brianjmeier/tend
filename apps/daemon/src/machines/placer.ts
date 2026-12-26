@@ -81,7 +81,10 @@ export type ReadShips =
   | { readonly kind: "refused"; readonly why: string };
 
 export type PlacerOptions = {
-  readonly files: Pick<Files, "read" | "kind" | "list" | "writeAtomic">;
+  readonly files: Pick<
+    Files,
+    "read" | "kind" | "list" | "writeAtomic" | "remove"
+  >;
   readonly ships: Ships;
   readonly shell: (alias: string) => Pipe;
   readonly lanes: (far: FarFile) => (alias: string) => Pipe;
@@ -504,6 +507,15 @@ export const placer = ({
   fetchArchive,
 }: PlacerOptions) => {
   const downloads = archiveFlight<ResolvedArchive>();
+
+  // This build never sends what an earlier one downloaded. Its own builds for this platform stay under local.
+  const olderDropped = async (): Promise<void> => {
+    if (cache === null || (await files.kind(cache)).kind !== "folder") return;
+    for (const folder of await files.list(cache))
+      if (![`${cache}/${ships.build}`, `${cache}/local`].includes(folder))
+        await files.remove(folder);
+  };
+
   return (machine: MachineId, alias: string): Reached => {
     const sh = shell(alias);
     let placed: Placed | null = null;
@@ -991,6 +1003,9 @@ export const placer = ({
           signal,
         );
         if (swept.kind === "refused") return swept;
+        await olderDropped().catch((error: unknown) =>
+          report("removing the builds of earlier Tends failed", error),
+        );
         return ranOk(swept.output)
           ? { kind: "done" }
           : refusal(

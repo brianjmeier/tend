@@ -59,9 +59,13 @@ const MAC_SUITES = [
   "test seal",
 ] as const;
 
-/** What only GitHub's own Macs may run, so no result from a person's Mac stands in for it. */
-const GITHUB_MAC_SUITES = ["test driver"] as const;
+/** What only GitHub's own Macs can tell, so no result from a person's Mac stands in for it. */
+const GITHUB_MAC_SUITES = ["test driver", "test computer types"] as const;
 const ALL_SUITES = [...LINUX_SUITES, ...MAC_SUITES, ...GITHUB_MAC_SUITES];
+
+/** Lets a suite run after another one failed, and after nothing else. */
+const AFTER_INSTALL =
+  "${{ !cancelled() && steps.install.outcome == 'success' }}";
 
 const jobs = Object.entries(WORKFLOW.jobs);
 const testing = jobs.filter(([name]) => name !== "local-mac");
@@ -83,9 +87,9 @@ const isSuite = (step: Step): boolean =>
   );
 
 describe("CI runs on the events that need a verdict, and no others", () => {
-  test("GitHub checks the integration PR, not its components, and keeps manual and release calls", () => {
+  test("GitHub checks each integration PR, not its components, for every pre-main batch, and keeps manual and release calls", () => {
     expect(WORKFLOW.on).toEqual({
-      pull_request: { "branches-ignore": ["codex/public/pre-main"] },
+      pull_request: { "branches-ignore": ["**/pre-main*"] },
       workflow_call: null,
       workflow_dispatch: null,
     });
@@ -252,6 +256,17 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
     expect(/^channel = "([^"]+)"/m.exec(toolchain)?.[1]).toBe(named);
   });
 
+  test("the shell's job installs clippy with its Rust, as mise.toml names it", () => {
+    expect(
+      /^rust = \{[^}\n]*components = "[^"]*\bclippy\b/m.test(MISE),
+    ).toBeTrue();
+    const installs = jobRunning("test shell")![1]
+      .steps.map((step) => step.run ?? "")
+      .filter((run) => run.includes("rustup toolchain install"));
+    expect(installs).toHaveLength(1);
+    expect(installs[0]).toMatch(/--component clippy\b/);
+  });
+
   test("the checks and each suite run exactly once, and the suites together cover every folder", () => {
     expect(everyChange.map((step) => step.name)).toEqual([
       "check types",
@@ -303,13 +318,12 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       );
   });
 
-  test("the driver runs on every event, whatever a person's Mac vouched for, and nothing hands it a program to start", () => {
+  test("the driver and the types of the Mac helper are checked on every event, whatever a person's Mac vouched for, and nothing hands the driver a program to start", () => {
     for (const script of GITHUB_MAC_SUITES) {
       const [, job] = jobRunning(script)!;
       expect(job.if).toBeUndefined();
-      expect(job.steps.map((step) => step.if)).toEqual(
-        job.steps.map(() => undefined),
-      );
+      for (const { if: when = AFTER_INSTALL } of job.steps)
+        expect(when).toBe(AFTER_INSTALL);
       expect(job.env).toBeUndefined();
       expect(job.steps.filter((step) => "env" in step)).toEqual([]);
     }
@@ -348,11 +362,7 @@ describe("a failure is never swallowed and no suite is skipped", () => {
     for (const [, job] of testing) {
       const suites = job.steps.filter(isSuite);
       expect(suites.slice(1).map((step) => step.if)).toEqual(
-        suites
-          .slice(1)
-          .map(
-            () => "${{ !cancelled() && steps.install.outcome == 'success' }}",
-          ),
+        suites.slice(1).map(() => AFTER_INSTALL),
       );
       expect(
         job.steps.find((step) => step.run === "bun install --frozen-lockfile"),
@@ -406,4 +416,43 @@ test("every file a script or workflow names is there, since bun test says nothin
       if (!(await Bun.file(`${ROOT}/${path}`).exists()))
         missing.push(`${file} names ${path}`);
   expect(missing).toEqual([]);
+});
+
+describe("the Linux desktops", () => {
+  test("one switch picks the short list for a change and the whole one before main", async () => {
+    const text = await Bun.file(
+      `${ROOT}/.github/workflows/computer-linux.yml`,
+    ).text();
+    const { on, env, jobs } = Bun.YAML.parse(text) as Workflow & {
+      readonly env: Readonly<Record<string, string>>;
+    };
+    // A batch runs once when it targets main, as in the other workflows.
+    expect(on).toEqual({
+      pull_request: {
+        "branches-ignore": ["**/pre-main*"],
+        paths: [
+          "toolkits/computer/**",
+          "native/computer-linux/**",
+          "native/computer/acting/**",
+          "tooling/computer-linux*",
+          ".github/workflows/computer-linux.yml",
+        ],
+      },
+      workflow_dispatch: { inputs: { times: expect.anything() } },
+    });
+    expect(env.LIST).toBe(
+      "${{ (github.event_name == 'workflow_dispatch' || github.base_ref == 'main') && 'whole' || 'short' }}",
+    );
+    expect(text.match(/base_ref|'whole'|'short'/g)).toHaveLength(3);
+    // The jobs are the same for both, and hand the list on.
+    const all = Object.values(jobs);
+    expect(all.some(({ env: own }) => own?.LIST !== undefined)).toBe(false);
+    const handed = all
+      .flatMap(({ steps: each }) => each)
+      .filter(({ run }) => run?.includes("$LIST"));
+    expect(handed.map(({ run }) => /(\w+)\.ts/.exec(run!)?.[1])).toEqual([
+      "tries",
+      "combinations",
+    ]);
+  });
 });

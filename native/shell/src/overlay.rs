@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Monitor, State, WebviewWindow, WebviewWindowBuilder, Window, Wry, ipc::Channel};
 use tauri_nspanel::{
     CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
-    objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSRunningApplication, NSScreen, NSWindowCollectionBehavior, NSWorkspace},
+    objc2_app_kit::{NSApplication, NSRunningApplication, NSScreen, NSWindowAnimationBehavior, NSWindowCollectionBehavior},
     tauri_panel,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
@@ -61,7 +61,7 @@ pub struct Area {
     pub height: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Tray {
     Away,
@@ -82,13 +82,14 @@ pub struct Shown {
     pub toward: Toward,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Keyboard {
-    Stays,
-    To(String),
-    ToTendsMainWindow,
-    ToTheAppBeneath,
-    ToTheAppInFront(i32),
+/// Who has the keyboard of this Mac. The chat takes it while the app beneath stays the one in front.
+pub trait Keyboard {
+    fn is_with_the_chat(&self) -> bool;
+    fn tend_is_in_front(&self) -> bool;
+    /// Gives it to the window of Tend's own that the person used last. False when none can be seen.
+    fn to_tends_window(&self) -> bool;
+    /// Has the chat's window let go of it. macOS then gives it to the app in front, in the window the person used last.
+    fn let_go(&self);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -177,14 +178,31 @@ pub fn retold(shown: Shown, seat: Point, screens: &[Area]) -> Option<Shown> {
     (shown.kind == Tray::Away && toward != shown.toward).then_some(Shown { kind: Tray::Away, toward })
 }
 
-pub fn keyboard_back(tray_has_it: bool, tend_in_front: bool, before: Option<String>, in_front: Option<i32>) -> Keyboard {
-    match (tray_has_it, tend_in_front, before, in_front) {
-        (false, _, _, _) => Keyboard::Stays,
-        (true, true, Some(label), _) => Keyboard::To(label),
-        (true, true, None, _) => Keyboard::ToTendsMainWindow,
-        (true, false, _, Some(app)) => Keyboard::ToTheAppInFront(app),
-        (true, _, _, _) => Keyboard::ToTheAppBeneath,
+pub fn give_back(keyboard: &impl Keyboard) -> Result<(), String> {
+    if !keyboard.is_with_the_chat() || (keyboard.tend_is_in_front() && keyboard.to_tends_window()) {
+        return Ok(());
     }
+    keyboard.let_go();
+    if keyboard.is_with_the_chat() { Err("Home's Tendy could not let the keyboard go".to_owned()) } else { Ok(()) }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeyboardLet {
+    Elsewhere,
+    LetGo,
+    Kept,
+}
+
+/// Lets the keyboard go for a Tendy that takes over. Only the page knows whether the person uses it there, once it knows that they opened the chat.
+pub fn let_go_unless(in_use: bool, sees: Tray, shown: Tray, keyboard: &impl Keyboard) -> Result<KeyboardLet, String> {
+    if !keyboard.is_with_the_chat() {
+        return Ok(KeyboardLet::Elsewhere);
+    }
+    if in_use || (shown == Tray::Open && sees != Tray::Open) {
+        return Ok(KeyboardLet::Kept);
+    }
+    give_back(keyboard).map(|()| KeyboardLet::LetGo)
 }
 
 pub fn pressed(tray: Tray) -> Tray {
@@ -192,6 +210,21 @@ pub fn pressed(tray: Tray) -> Tray {
         Tray::Away | Tray::Told => Tray::Open,
         Tray::Open => Tray::Away,
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    Open { takes_keyboard: bool },
+    PutAway,
+}
+
+pub fn on_keys(shown: Tray, has_keyboard: bool) -> Does {
+    if shown == Tray::Open && has_keyboard { Does::PutAway } else { Does::Open { takes_keyboard: true } }
+}
+
+/// What the page has to hold can change at any moment, as when the daemon comes back, so this takes no keyboard.
+pub fn on_holds(shown: Tray) -> Option<Does> {
+    (shown == Tray::Open).then_some(Does::Open { takes_keyboard: false })
 }
 
 pub fn leaves_first(from: Tray) -> bool {
@@ -238,7 +271,6 @@ struct Held {
     shown: Shown,
     seat: Point,
     carried: bool,
-    before: Option<String>,
     holds: Holds,
     leaving: Option<Shown>,
     watchers: Vec<Channel<Shown>>,
@@ -251,7 +283,7 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn kept_in(data: &Path) -> Overlay {
-        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: AT_FIRST, seat: Point { x: 0.0, y: 0.0 }, carried: false, before: None, holds: Holds::Line, leaving: None, watchers: Vec::new() }) }
+        Overlay { seat_file: data.join(SEAT_FILE), held: Mutex::new(Held { keys: None, shown: AT_FIRST, seat: Point { x: 0.0, y: 0.0 }, carried: false, holds: Holds::Line, leaving: None, watchers: Vec::new() }) }
     }
 
     fn with<T>(&self, change: impl FnOnce(&mut Held) -> T) -> Result<T, String> {
@@ -282,52 +314,55 @@ fn placed(panel: &NSPanel, frame: Area) -> Result<(), String> {
     Ok(())
 }
 
-fn focused_beside(app: &AppHandle) -> Option<String> {
-    app.webview_windows().into_iter().find(|(label, window)| label != OVERLAY && window.is_focused().unwrap_or(false)).map(|(label, _)| label)
+struct OnThisMac<'panel> {
+    panel: &'panel NSPanel,
+    tend: Retained<NSApplication>,
 }
 
-fn given_back(app: &AppHandle, keyboard: Keyboard) -> Result<(), String> {
-    match keyboard {
-        Keyboard::Stays => Ok(()),
-        Keyboard::To(label) => match app.get_webview_window(&label) {
-            Some(window) => window.set_focus().map_err(|error| format!("the keyboard could not be handed back to Tend's window: {error}")),
-            None => given_back(app, Keyboard::ToTendsMainWindow),
-        },
-        Keyboard::ToTendsMainWindow => match NSApplication::sharedApplication(main_thread()?).mainWindow().filter(|window| window.isVisible()) {
-            Some(window) => {
-                window.makeKeyWindow();
-                Ok(())
-            }
-            None => given_back(app, Keyboard::ToTheAppBeneath),
-        },
-        Keyboard::ToTheAppBeneath => {
-            NSApplication::sharedApplication(main_thread()?).deactivate();
-            Ok(())
+impl Keyboard for OnThisMac<'_> {
+    fn is_with_the_chat(&self) -> bool {
+        self.panel.isKeyWindow()
+    }
+
+    fn tend_is_in_front(&self) -> bool {
+        NSRunningApplication::currentApplication().isActive()
+    }
+
+    fn to_tends_window(&self) -> bool {
+        self.tend.mainWindow().filter(|window| window.isVisible()).is_some_and(|window| {
+            window.makeKeyWindow();
+            true
+        })
+    }
+
+    // A window lets the keyboard go when it leaves the screen, and this one is back at once. To activate the app in front would do nothing, since it is active already.
+    fn let_go(&self) {
+        self.panel.orderOut(None);
+        self.panel.orderFrontRegardless();
+        if self.tend_is_in_front() {
+            self.tend.deactivate();
         }
-        Keyboard::ToTheAppInFront(pid) => match NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
-            Some(beneath) if beneath.activateWithOptions(NSApplicationActivationOptions::empty()) => Ok(()),
-            Some(_) => Err("the keyboard could not be handed back to the app in front".to_owned()),
-            None => given_back(app, Keyboard::ToTheAppBeneath),
-        },
     }
 }
 
-fn app_in_front() -> Option<i32> {
-    let ours = NSRunningApplication::currentApplication().processIdentifier();
-    NSWorkspace::sharedWorkspace().frontmostApplication().map(|front| front.processIdentifier()).filter(|front| *front != ours)
+fn on_this_mac(panel: &NSPanel) -> Result<OnThisMac<'_>, String> {
+    Ok(OnThisMac { panel, tend: NSApplication::sharedApplication(main_thread()?) })
+}
+
+fn given_back(panel: &NSPanel) -> Result<(), String> {
+    give_back(&on_this_mac(panel)?)
 }
 
 fn told(overlay: &Overlay, shown: Shown) -> Result<(), String> {
     overlay.with(|held| held.watchers.retain(|watcher| watcher.send(shown).is_ok()))
 }
 
-pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, page: &str) -> Result<WebviewWindowBuilder<'app, Wry, AppHandle>, String> {
+pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, page: &str, out_of_captures: bool) -> Result<WebviewWindowBuilder<'app, Wry, AppHandle>, String> {
     let (primary, screens) = screens_of(app)?;
     let seat = seat_of(read_seat(&overlay.seat_file), primary, &screens);
     overlay.with(|held| {
         held.seat = seat;
         held.carried = false;
-        held.before = None;
         held.shown = away_on(seat, &screens);
     })?;
     Ok(window::window_of(app, shell, OVERLAY, page)
@@ -341,6 +376,7 @@ pub fn window_for<'app>(app: &'app AppHandle, shell: &Shell, overlay: &Overlay, 
         .shadow(false)
         .resizable(false)
         .skip_taskbar(true)
+        .content_protected(out_of_captures)
         .accept_first_mouse(true))
 }
 
@@ -353,15 +389,16 @@ pub fn floated(window: &WebviewWindow) -> Result<(), String> {
     panel.set_becomes_key_only_if_needed(true);
     panel.set_has_shadow(false);
     panel.set_transparent(true);
+    panel.as_panel().setAnimationBehavior(NSWindowAnimationBehavior::None);
     panel.as_panel().setExcludedFromWindowsMenu(true);
     Ok(())
 }
 
-fn make(app: &AppHandle, shell: &Shell, overlay: &Overlay) -> Result<(), String> {
+fn make(app: &AppHandle, shell: &Shell, overlay: &Overlay, out_of_captures: bool) -> Result<(), String> {
     if app.get_webview_window(OVERLAY).is_some() {
         return Ok(());
     }
-    let window = window_for(app, shell, overlay, OVERLAY_PAGE)?.build().map_err(|error| format!("Home's Tendy could not be given its window: {error}"))?;
+    let window = window_for(app, shell, overlay, OVERLAY_PAGE, out_of_captures)?.build().map_err(|error| format!("Home's Tendy could not be given its window: {error}"))?;
     floated(&window).map_err(|why| match gone(app) {
         Ok(()) => why,
         Err(left) => format!("{why}; {left}"),
@@ -381,7 +418,6 @@ pub fn gone(app: &AppHandle) -> Result<(), String> {
     let overlay = app.state::<Overlay>();
     let keys = overlay.with(|held| {
         held.shown.kind = Tray::Away;
-        held.before = None;
         held.watchers.clear();
         held.keys
     })?;
@@ -411,11 +447,42 @@ fn hold_keys(app: &AppHandle, overlay: &Overlay, keys: Shortcut) -> Result<(), S
     }
 }
 
-fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str) -> Result<(), String> {
+fn on(app: &AppHandle, shell: &Shell, overlay: &Overlay, keys: &str, out_of_captures: bool) -> Result<(), String> {
     let keys = keys_of(keys)?;
-    make(app, shell, overlay)?;
+    make(app, shell, overlay, out_of_captures)?;
     app.get_webview_panel(OVERLAY).map(|panel| panel.show()).map_err(|_| "Home's Tendy's window is not there to show".to_owned())?;
     hold_keys(app, overlay, keys)
+}
+
+fn does(app: &AppHandle, what: Does) -> Result<(), String> {
+    match what {
+        Does::Open { takes_keyboard } => opened(app, takes_keyboard),
+        Does::PutAway => turned(app, Tray::Away),
+    }
+}
+
+fn opened(app: &AppHandle, takes_keyboard: bool) -> Result<(), String> {
+    let overlay = app.state::<Overlay>();
+    let Ok(panel) = app.get_webview_panel(OVERLAY) else {
+        return Ok(());
+    };
+    let (seat, holds) = overlay.with(|held| (held.seat, held.holds))?;
+    let (_, screens) = screens_of(app)?;
+    keep_seat(&overlay)?;
+    let opened = shown_of(seat, &screens, size_of(holds));
+    let now = Shown { kind: Tray::Open, toward: opened.toward };
+    overlay.with(|held| {
+        held.shown = now;
+        held.leaving = None;
+    })?;
+    placed(panel.as_panel(), opened.frame)?;
+    if takes_keyboard {
+        panel.make_key_window();
+        if !panel.as_panel().isKeyWindow() {
+            panel.make_key_and_order_front();
+        }
+    }
+    told(&overlay, now)
 }
 
 fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
@@ -423,28 +490,9 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
     let Ok(panel) = app.get_webview_panel(OVERLAY) else {
         return Ok(());
     };
-    let (seat, holds, shown) = overlay.with(|held| (held.seat, held.holds, held.shown))?;
+    let (seat, shown) = overlay.with(|held| (held.seat, held.shown))?;
     match tray {
-        Tray::Open => {
-            let (_, screens) = screens_of(app)?;
-            keep_seat(&overlay)?;
-            let opened = shown_of(seat, &screens, size_of(holds));
-            let now = Shown { kind: Tray::Open, toward: opened.toward };
-            let before = if shown.kind == Tray::Open { None } else { focused_beside(app) };
-            overlay.with(|held| {
-                if shown.kind != Tray::Open {
-                    held.before = before;
-                }
-                held.shown = now;
-                held.leaving = None;
-            })?;
-            placed(panel.as_panel(), opened.frame)?;
-            panel.make_key_window();
-            if !panel.as_panel().isKeyWindow() {
-                panel.make_key_and_order_front();
-            }
-            told(&overlay, now)
-        }
+        Tray::Open => opened(app, true),
         Tray::Told => {
             let (_, screens) = screens_of(app)?;
             keep_seat(&overlay)?;
@@ -467,7 +515,8 @@ fn turned(app: &AppHandle, tray: Tray) -> Result<(), String> {
             if first {
                 let told_now = told(&overlay, now);
                 settle_later(app, now);
-                return told_now;
+                // Before the page has left, since what the person types next is for their app, and a reply that comes up now keeps the window from settling.
+                return given_back(panel.as_panel()).and(told_now);
             }
             told(&overlay, now).and(settle(app, now))
         }
@@ -482,14 +531,14 @@ fn settle(app: &AppHandle, shown: Shown) -> Result<(), String> {
     let settling = overlay.with(|held| {
         (settles(held.leaving, shown) && held.shown == shown).then(|| {
             held.leaving = None;
-            (held.seat, held.before.take())
+            held.seat
         })
     })?;
-    let Some((seat, before)) = settling else {
+    let Some(seat) = settling else {
         return Ok(());
     };
-    placed(panel.as_panel(), rest_of(seat))?;
-    given_back(app, keyboard_back(panel.as_panel().isKeyWindow(), NSRunningApplication::currentApplication().isActive(), before, app_in_front()))
+    // A press on the page as it left may have taken the keyboard again.
+    placed(panel.as_panel(), rest_of(seat)).and(given_back(panel.as_panel()))
 }
 
 fn settle_later(app: &AppHandle, shown: Shown) {
@@ -506,11 +555,17 @@ fn press(app: &AppHandle) -> Result<(), String> {
     turned(app, pressed(shown.kind))
 }
 
+fn called(app: &AppHandle) -> Result<(), String> {
+    let shown = app.state::<Overlay>().with(|held| held.shown.kind)?;
+    let has_keyboard = app.get_webview_panel(OVERLAY).is_ok_and(|panel| panel.as_panel().isKeyWindow());
+    does(app, on_keys(shown, has_keyboard))
+}
+
 pub fn heard_keys(app: &AppHandle, shortcut: &Shortcut, event: &ShortcutEvent) {
     let ours = app.state::<Overlay>().with(|held| held.keys == Some(*shortcut)).unwrap_or(false);
     if ours && event.state == ShortcutState::Pressed {
         let pressing = app.clone();
-        drop(app.run_on_main_thread(move || drop(press(&pressing))));
+        drop(app.run_on_main_thread(move || drop(called(&pressing))));
     }
 }
 
@@ -546,8 +601,8 @@ pub fn moved(window: &Window) {
 }
 
 #[tauri::command]
-pub fn overlay_set(app: AppHandle, shell: State<'_, std::sync::Arc<Shell>>, overlay: State<'_, Overlay>, on: bool, keys: String) -> Result<(), String> {
-    if on { self::on(&app, &shell, &overlay, &keys) } else { gone(&app) }
+pub fn overlay_set(app: AppHandle, shell: State<'_, std::sync::Arc<Shell>>, overlay: State<'_, Overlay>, on: bool, keys: String, out_of_captures: bool) -> Result<(), String> {
+    if on { self::on(&app, &shell, &overlay, &keys, out_of_captures) } else { gone(&app) }
 }
 
 #[tauri::command]
@@ -564,12 +619,9 @@ pub fn overlay_put_away(app: AppHandle) -> Result<(), String> {
 pub fn overlay_holds(app: AppHandle, overlay: State<'_, Overlay>, holds: Holds) -> Result<(), String> {
     let shown = overlay.with(|held| {
         held.holds = holds;
-        held.shown
+        held.shown.kind
     })?;
-    match shown.kind {
-        Tray::Open => turned(&app, Tray::Open),
-        Tray::Away | Tray::Told => Ok(()),
-    }
+    on_holds(shown).map_or(Ok(()), |what| does(&app, what))
 }
 
 #[tauri::command]
@@ -585,8 +637,24 @@ pub fn overlay_settled(app: AppHandle, overlay: State<'_, Overlay>) -> Result<()
 }
 
 #[tauri::command]
+pub fn overlay_let_go(app: AppHandle, overlay: State<'_, Overlay>, in_use: bool, sees: Tray) -> Result<KeyboardLet, String> {
+    let shown = overlay.with(|held| held.shown.kind)?;
+    app.get_webview_panel(OVERLAY).map_or(Ok(KeyboardLet::Elsewhere), |panel| let_go_unless(in_use, sees, shown, &on_this_mac(panel.as_panel())?))
+}
+
+#[tauri::command]
 pub fn overlay_drag(window: WebviewWindow) -> Result<(), String> {
     window.start_dragging().map_err(|error| format!("Home's Tendy could not be moved: {error}"))
+}
+
+#[tauri::command]
+pub fn overlay_out_of_captures(window: WebviewWindow, out: bool) -> Result<(), String> {
+    window.set_content_protected(out).map_err(|error| format!("Tend could not change whether screen recordings show Home's Tendy: {error}"))
+}
+
+#[tauri::command]
+pub fn overlay_seat(overlay: State<'_, Overlay>) -> Result<Point, String> {
+    overlay.with(|held| held.seat)
 }
 
 #[tauri::command]

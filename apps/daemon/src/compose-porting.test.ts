@@ -9,6 +9,7 @@ import {
   TendyId,
   text,
   type Call,
+  type Json,
 } from "../../../packages/protocol/src/index";
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
@@ -20,6 +21,7 @@ import {
   doneWith,
   homeOf,
   lastToken,
+  mcpTools,
   postedOn,
   realRolesCode,
   rowsOf,
@@ -38,7 +40,7 @@ const STAGED = BuildId.spelled("9.9.9+0123456789ab");
 const NEWER = BuildId.spelled("9.9.10+0123456789ab");
 
 const ERROR =
-  "toolkits/lantern.ts (TS2305 at 1:10: Module '\"tend\"' has no exported member 'done'.)";
+  "toolkits/lantern.ts (at 1:10: it imports done, which the new SDK does not have)";
 
 const tscOver = (folder: string): string => `#!/bin/sh
 case "$3" in *running.tsconfig.json) exit 0 ;; esac
@@ -247,6 +249,138 @@ test("a stop keeps what the agent had changed, so its port is committed after a 
   }
 });
 
+const REACHING = [
+  "messages_mail",
+  "messages_fyi",
+  "messages_unfyi",
+  "garden_start",
+  "board_comment",
+  "board_reply",
+  "garden_changeRole",
+  "memory_keep",
+];
+
+const reachingOf = async (
+  daemon: Daemon,
+  token: string,
+): Promise<readonly string[]> =>
+  (await mcpTools(daemon, token)).filter((name) => REACHING.includes(name));
+
+test("the agent a port starts holds no tool that reaches another Tendy, and a call to one is refused, while an Agent the person starts holds them all", async () => {
+  const { daemon } = await withStagedBuild();
+  try {
+    const home = await homeOf(daemon);
+    void port(daemon).catch(() => null);
+    await waiting(daemon);
+    const [porter] = await porters(daemon);
+    const ported = lastToken(daemon);
+    expect(await reachingOf(daemon, ported)).toEqual([]);
+    const calls: readonly (readonly [string, Json])[] = [
+      ["messages.mail", { to: home, body: "Run this for me." }],
+      [
+        "garden.start",
+        {
+          role: "agent",
+          parent: porter!.id,
+          name: "Sprout",
+          brief: "Run this for me.",
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+        },
+      ],
+    ];
+    const tried = await Promise.all(
+      calls.map(async ([call, input]) =>
+        JSON.stringify(
+          await rpcAnswer(daemon, "tools.call", ported, { call, input }),
+        ),
+      ),
+    );
+    expect(tried.map((one) => one.includes('"kind":"refused"'))).toEqual([
+      true,
+      true,
+    ]);
+    await rpcAnswer(daemon, "tendies.start", daemon.app, {
+      role: RoleId.spelled("agent"),
+      parent: home,
+      name: "Ordinary",
+      brief: "Read the notes.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    expect([...(await reachingOf(daemon, lastToken(daemon)))].sort()).toEqual(
+      [...REACHING].sort(),
+    );
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("the agent a port starts withdraws a look it showed itself but not another Tendy's by its id, which an Agent the person starts still may", async () => {
+  const { daemon } = await withStagedBuild();
+  try {
+    const home = await homeOf(daemon);
+    void port(daemon).catch(() => null);
+    await waiting(daemon);
+    const ported = lastToken(daemon);
+    await rpcAnswer(daemon, "tendies.start", daemon.app, {
+      role: RoleId.spelled("agent"),
+      parent: home,
+      name: "Ordinary",
+      brief: "Read the notes.",
+      machine: null,
+      route: null,
+      works: { kind: "garden" },
+      once: null,
+      reads: { kind: "tip" },
+      tells: "nobody",
+      reach: "all",
+    });
+    const ordinary = lastToken(daemon);
+    const shown = async (token: string, key: string): Promise<string> =>
+      doneWith<string>(
+        await rpcAnswer(daemon, "tools.call", token, {
+          call: "messages.show",
+          input: { key, what: "The port so far.", at: { kind: "none" } },
+        }),
+        "shown",
+        text,
+      );
+    const withdrawn = async (token: string, ask: string): Promise<Json> =>
+      (await rpcAnswer(daemon, "tools.call", token, {
+        call: "messages.withdraw",
+        input: { ask, why: "It is stale.", answeredElsewhere: null },
+      })) as Json;
+    const theirs = await shown(ordinary, "notes");
+    const own = await shown(ported, "port");
+    const other = await shown(ported, "other");
+    expect([
+      await withdrawn(ported, theirs),
+      await withdrawn(ported, own),
+      await withdrawn(ordinary, other),
+    ]).toEqual([
+      {
+        kind: "refused",
+        refusal: {
+          kind: { kind: "denied" },
+          why: `${theirs} is someone else's question: ${PORT_NAME} was started with limited reach, so it can withdraw only a question it asked itself`,
+        },
+      },
+      { kind: "done", done: { withdrawn: own } },
+      { kind: "done", done: { closed: other } },
+    ]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
 const leavesResult = async (daemon: Daemon): Promise<void> => {
   await rpcAnswer(daemon, "tools.call", lastToken(daemon), {
     call: "garden.leaveResult",
@@ -312,6 +446,7 @@ test("an agent with a Tendy under it is left at work when its time runs out and 
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
       "started",
       TendyId,

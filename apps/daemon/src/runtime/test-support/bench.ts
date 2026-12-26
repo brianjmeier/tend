@@ -159,6 +159,7 @@ import {
   type RefName,
 } from "../../../../../packages/world/src/index";
 import {
+  approvingOf,
   openAsks,
   SAID_INSTEAD,
   takenOf,
@@ -169,7 +170,7 @@ import { openProposals } from "../../proposals/index";
 import { toolkitOffers } from "../../proposals/toolkits";
 import { secretHandles } from "../../settings/handles";
 import {
-  alwaysAllowing,
+  decidedOf,
   DECISIONS,
   REFUSED,
   refusalAsks,
@@ -567,7 +568,7 @@ const daemon = async (
   const working = fakeRepo();
   let placed: string | null = null;
   let offered = 0;
-  const fetching = fetchedRepo(cloning, world.clock);
+  const fetching = fetchedRepo(cloning, world.clock, () => undefined);
   const worksHere = (): Works => {
     const repository = chosen.get(REPOSITORY);
     return typeof repository === "string" && repository !== ""
@@ -600,7 +601,7 @@ const daemon = async (
     const talks = conversations(
       world,
       `${UNDER}/conversations`,
-      attached(world, `${UNDER}/conversations`).prepare,
+      attached(world, `${UNDER}/conversations`),
       async () => null,
       {
         reminded: () => true,
@@ -667,7 +668,10 @@ const daemon = async (
         program: (_garden, program) => program,
       },
     });
-    const trees = worktrees(working, world.files, `${UNDER}/worktrees`);
+    const trees = worktrees(working, world.files, `${UNDER}/worktrees`, {
+      bytes: 100_000_000,
+      entries: 1_000_000,
+    });
     if ("kind" in trees) throw new Error(trees.why);
     let asking: Asks | null = null;
     let shownReadings: Pick<Listeners, "readings"> | null = null;
@@ -709,6 +713,7 @@ const daemon = async (
     const tending = await openTendies({
       world,
       machine,
+      zone: () => "UTC",
       writer,
       own: writer,
       registry: () => registry,
@@ -716,6 +721,7 @@ const daemon = async (
       runs: ran,
       conversations: talks,
       repinned: () => {},
+      childEnded: () => {},
       forget: async (tendy) => choices.forget(tendy),
       elsewhere: () => [],
       backyardsElsewhere: () => [],
@@ -733,6 +739,7 @@ const daemon = async (
       touches: changes.sequence,
       waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
       held: () => null,
+      approving: (tendy) => approvingOf(asking, tendy),
       turnOwed: () => false,
       dismissAsks: async (tendy) => {
         await asking?.dismissAll(tendy, SAID_INSTEAD);
@@ -748,8 +755,8 @@ const daemon = async (
       },
       holds: () => HOLDS_NOTHING,
       holding: held,
-      owes: (role, under) =>
-        resultsHeld(registry, held.starting(role, under)).length > 0,
+      owes: (role, reach, under) =>
+        resultsHeld(registry, held.starting(role, reach, under)).length > 0,
       readings: () => [],
       notes: (garden) => noting.facts(garden),
       knownBy: () => () => [],
@@ -773,6 +780,8 @@ const daemon = async (
       proposed: () => {},
       pointedLines: (to, pointed) => commenting.pointedLines(to, pointed),
       pacedWords: () => "a free turn",
+      mail: (to, words, key) =>
+        letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
       log: () => undefined,
       report,
     });
@@ -827,6 +836,8 @@ const daemon = async (
       chosenElsewhere: new Map(),
       inUse: () => new Set(registry.toolkits().map((toolkit) => toolkit.id)),
       hosts: () => true,
+      satAt: () => false,
+      sitsHere: true,
       far: () => null,
       safety: (garden) => safety(garden),
       touched: changes.touch,
@@ -885,6 +896,7 @@ const daemon = async (
     });
     const typed = secretHandles(world);
     const asks = await openAsks({
+      machine: "local" as MachineId,
       world,
       writer,
       lookup,
@@ -892,6 +904,11 @@ const daemon = async (
       fyi: (garden, words) => send(TEND_HAND, garden, words, null, ABOUT_FYI),
       hold: (tendy, garden, id, words) =>
         typed.hold({ tendy, garden, id }, words),
+      signIn: async () => ({
+        kind: "refused",
+        why: "this bench signs in no program",
+      }),
+      signInEnded: async () => {},
       picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
       resume: (tendy) => roster.resume(tendy, PERSON),
       holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
@@ -1023,6 +1040,7 @@ const daemon = async (
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           starter,
         ),
@@ -1038,8 +1056,6 @@ const daemon = async (
         }),
       chooseRepository: async (_garden, repository) =>
         refused("invalid", heldRefusal(repository, [], HERE)!),
-      proposeDeletion: (by, tendy, why) =>
-        roster.proposeDeletion(tendy, by, why),
       archived: () => roster.archivedEntries(),
       above: (tendy, at) => roster.above(tendy, at),
       endedBy: (tendy) => roster.endedBy(tendy),
@@ -1109,6 +1125,8 @@ const daemon = async (
       assign: (from, to, body) => send(from, to, body, null, ABOUT_NOTHING),
       settled: async (_from, to, obligation) =>
         done("settled", { to, key: obligation.key }),
+      promised: (to, promise) => done("promised", { to, key: promise.key }),
+      unpromised: () => undefined,
       fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
       unfyi: (by, to, id) => letters.unfyi(by, to, id),
       told: (tendy) => roster.told(tendy),
@@ -1116,6 +1134,7 @@ const daemon = async (
       revise: (by, revision) => asks.revise(by, revision),
       show: (by, look) => asks.show(by, look),
       withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
+      askedBy: (ask) => asks.belongsTo(ask),
       close: (by, ask, why, answeredElsewhere) =>
         asks.close(by, ask, why, answeredElsewhere),
       draw: (tendy, region, view, made) =>
@@ -1141,8 +1160,10 @@ const daemon = async (
           SayId.spelled(`press-${world.ids.mint()}`),
           pressed,
         ),
-      page: (tendy, region, page, body, made) =>
-        drawing.page(tendy, region, page, body, made),
+      page: async (tendy, region, page, body, made) =>
+        body.kind === "file"
+          ? refused("invalid", "this bench keeps no page files")
+          : drawing.page(tendy, region, page, body, made),
       propose: async (tendy, edit) =>
         answerOf(
           await layouts.propose({ kind: "tendy", tendy }, edit, {
@@ -1184,8 +1205,12 @@ const daemon = async (
       offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
       offered: (toolkit, by) => offers.offered(toolkit, by),
       lastWrote: () => "",
-      allowApp: async () => {
-        throw new Error("no app is allowed here");
+      computer: {
+        allowApp: async () => {
+          throw new Error("no app is allowed here");
+        },
+        freeKeyboard: async () => "elsewhere",
+        overlayTendy: async () => null,
       },
       troubles: () => [...troubles],
       openAsks: () => asks.open(),
@@ -1231,11 +1256,12 @@ const daemon = async (
       dismiss: (check, by) => calls.dismiss(check, by),
       answerKept: (value, allows, by) => calls.answerKept(value, allows, by),
       clear: (ask, how) => asks.cleared(ask, how),
-      alwaysAllow: alwaysAllowing(
-        (garden, call, input) => calls.press(garden, call, input, null),
-        (decision) =>
-          settings.add({ kind: "home" }, DECISIONS_SETTING, decision),
+      decided: decidedOf((garden, call, input) =>
+        calls.press(garden, call, input, null),
       ),
+      keptOn: () => "home",
+      keep: (decision) =>
+        settings.add({ kind: "home" }, DECISIONS_SETTING, decision),
       chose: choseIn(settings),
       report,
     });
@@ -1386,6 +1412,7 @@ const daemon = async (
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         },
         PERSON,
         null,
@@ -1479,6 +1506,7 @@ const daemon = async (
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           },
           PERSON,
           null,
@@ -1529,11 +1557,14 @@ const daemon = async (
     },
     answer: async (ask, label) => {
       const open = up.asks.open().find((one) => one.id === ask);
-      const read = await up.asks.answer({
-        ask,
-        version: open?.version ?? 0,
-        replies: [pickedReply(label, "")],
-      });
+      const read = await up.asks.answer(
+        {
+          ask,
+          version: open?.version ?? 0,
+          replies: [pickedReply(label, "")],
+        },
+        "here",
+      );
       return read.kind === "answered"
         ? done("answered", ask)
         : { kind: "refused", refusal: read.refusal };
@@ -1551,7 +1582,7 @@ const daemon = async (
         )?.read ?? null,
     teach: taught.teach,
     asks: () => up.asks.open(),
-    clear: (ask) => up.asks.dismiss(ask),
+    clear: (ask) => up.asks.dismiss(ask, "here"),
     answered: () => up.asks.answered(),
     journal: () => up.calls.journal(),
     delivered: () =>
@@ -1571,6 +1602,7 @@ const daemon = async (
           pointed: [],
         },
         [],
+        "here",
       ),
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) =>
@@ -1670,6 +1702,7 @@ const daemon = async (
           pointed: [],
           letter: null,
           pressed: null,
+          from: "here",
           seen: null,
         });
       for (

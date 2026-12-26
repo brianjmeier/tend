@@ -118,7 +118,7 @@ export const macGarden = async (scenario: Scenario) => {
         messages,
         board,
         computer,
-        personsSettings(scenario.leavesOut ?? ""),
+        personsSettings(scenario.leavesOut ?? "", "not listed"),
       ],
       roles: [
         {
@@ -167,7 +167,7 @@ export const macGarden = async (scenario: Scenario) => {
         line: scenario.prompts[turns]!,
         answered: null,
         at: new Date(g.clock.now()).toISOString(),
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       } as Parameters<typeof g.words.say>[1]);
     }
   };

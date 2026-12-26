@@ -23,6 +23,7 @@ import {
   reading,
   regionTrouble,
   standing,
+  startingWords,
   NO_STANDING,
   tendyHolds,
   decodeWith,
@@ -45,6 +46,7 @@ import {
   text,
   thread,
   ToolkitId,
+  tendyReach,
   tendyResult,
   view,
   whole,
@@ -63,6 +65,7 @@ import {
   type Json,
   type ProposedSettings,
   type Question,
+  type TendyReach,
   type TendyResult,
   type Thread,
 } from "../../../../packages/protocol/src/index";
@@ -110,6 +113,7 @@ export const RESTS_AT_MOST_MS = 2_000;
 export type FarTendy = Tendy & {
   readonly turns: number;
   readonly result: TendyResult | null;
+  readonly reach: TendyReach;
 };
 
 export type FarArchived = ArchivedLine;
@@ -173,7 +177,11 @@ export type Listed = {
   snoozes(): readonly GardenSnooze[];
 };
 
+/** Whether a linked machine's daemon has finished starting, as it last said over the link it is connected by. */
+export type StartOn = "unsaid" | "starting" | "started";
+
 export type Listings = Listed & {
+  startOn(machine: MachineId): StartOn;
   follow(machine: MachineId, link: Link, signal: AbortSignal): void;
   homeAnswered(machine: MachineId): boolean;
   /** Whether a listing over the link the machine is connected by leaves a Tendy out. */
@@ -197,6 +205,8 @@ export type ListingsOptions = {
   readonly drawing: () => number;
   readonly stopping: AbortSignal;
   readonly holdsRoot: (listed: TendyId) => boolean;
+  /** Whether the person answers here for this garden, so a card another machine keeps for it is listed here as well. */
+  readonly answersFor: (garden: TendyId) => boolean;
 };
 
 const lineFields = {
@@ -218,6 +228,7 @@ const lineFields = {
 
 const farTendyLine = struct<FarTendy>({
   ...lineFields,
+  reach: tendyReach,
   board: gardenBoard,
   troubles: list(regionTrouble),
   components: list(listedComponent),
@@ -236,6 +247,7 @@ const LISTED_SINCE = {
   standing: NO_STANDING,
   knownBy: [],
   notes: NO_NOTE_FACTS,
+  reach: "all",
 } as const;
 
 const NOTHING_OFFERED: FarOffered = { roles: [], toolkits: [], boards: [] };
@@ -343,6 +355,7 @@ export const farLine = (one: Tendy, entry: RosterEntry): FarTendy => ({
   ...one,
   turns: entry.turns,
   result: entry.result,
+  reach: entry.reach,
 });
 
 // What a daemon from before a quiet turn read as working asked with, so a machine knows it reads a Tendy stalled on its result. A daemon from before stalls asks with nothing.
@@ -356,6 +369,9 @@ export const READS = {
   runs: true,
   says: true,
   leaves: true,
+  origins: true,
+  reach: true,
+  maps: true,
 } as const;
 
 const linesThen = (
@@ -378,6 +394,20 @@ const linesThen = (
 
 const withoutKept = ({ kept: _kept, ...line }: FarTendy) => line;
 
+// A daemon from before a Tendy's reach was kept refuses it on a line.
+const beforeReach = (listing: FarListing): FarListing => {
+  const lineThen = ({ reach: _reach, ...line }: FarTendy): FarTendy =>
+    line as FarTendy;
+  return {
+    ...listing,
+    live: listing.live.map(lineThen),
+    relayed:
+      listing.relayed === null
+        ? null
+        : { ...listing.relayed, line: lineThen(listing.relayed.line) },
+  };
+};
+
 const withoutGardens = (
   listing: FarListing,
   hidden: (one: FarTendy) => boolean,
@@ -392,7 +422,7 @@ const withoutGardens = (
   const ids = new Set(live.map((one) => one.id));
   const relayed = listing.relayed;
   return {
-    ...listingOf({ ...listing, live }),
+    ...listingOf({ ...listing, live }, () => false),
     relayed: relayed && visible(relayed.line) ? relayed : null,
     settings: listing.settings.filter((one) => ids.has(one.garden)),
     archived: listing.archived.filter(visible),
@@ -487,10 +517,27 @@ const beforeLeaving = (listing: FarListing): FarListing => {
   };
 };
 
+// Never offer a flattened set of conditional choices to an older Home.
+// It cannot tell which picks apply or who will receive an answer.
+const beforeMaps = (listing: FarListing): FarListing => {
+  const plain = (one: Call) =>
+    !one.map && !questionsOf(one).some((question) => question.when);
+  return asksThen(
+    {
+      ...listing,
+      asks: listing.asks.filter(plain),
+      answered: listing.answered.filter((one) => plain(one.ask)),
+    },
+    ({ subject: _subject, ...one }) => one,
+  );
+};
+
 export const listingFor = (asked: Json, current: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
-  const said = reads["says"] === true ? current : asksThen(current, askBefore);
-  const listing = reads["leaves"] === true ? said : beforeLeaving(said);
+  const visible = reads["maps"] === true ? current : beforeMaps(current);
+  const said = reads["says"] === true ? visible : asksThen(visible, askBefore);
+  const left = reads["leaves"] === true ? said : beforeLeaving(said);
+  const listing = reads["reach"] === true ? left : beforeReach(left);
   const shaped =
     reads["quiet"] === "working"
       ? listing
@@ -507,17 +554,24 @@ export const listingFor = (asked: Json, current: FarListing) => {
       return beforeJobRecords(shaped);
     case "records":
     case "runs":
+    case "origins":
       return shaped;
   }
 };
 
-export const listingOf = (listing: FarListing): FarListing => {
+/** Keeps what a listing says of the Tendies it lists, and the cards it keeps for a garden the machine reading it answers for. */
+export const listingOf = (
+  listing: FarListing,
+  readerAnswersFor: (garden: TendyId) => boolean,
+): FarListing => {
   const lists = (tendy: TendyId): boolean =>
     listing.live.some((one) => one.id === tendy);
+  const asksFor = (garden: TendyId): boolean =>
+    lists(garden) || readerAnswersFor(garden);
   return {
     ...listing,
-    asks: listing.asks.filter((one) => lists(one.from)),
-    answered: listing.answered.filter((one) => lists(one.ask.from)),
+    asks: listing.asks.filter((one) => asksFor(one.from)),
+    answered: listing.answered.filter((one) => asksFor(one.ask.from)),
     drawn: listing.drawn.filter((one) => lists(one.by)),
     pages: listing.pages.filter((one) => lists(one.tendy)),
     threads: listing.threads.filter((one) => lists(one.tendy)),
@@ -549,19 +603,32 @@ const relayedRoot = (
     ? relaying
     : null;
 
-const listedBy = (machine: MachineId, listing: FarListing): FarListing =>
-  listingOf({
-    ...listing,
-    live: listing.live.filter((one) => one.machine === machine),
-    relayed: relayedRoot(machine, listing.relayed),
-  });
+const listedBy = (
+  machine: MachineId,
+  listing: FarListing,
+  answersFor: (garden: TendyId) => boolean,
+): FarListing =>
+  listingOf(
+    {
+      ...listing,
+      live: listing.live.filter((one) => one.machine === machine),
+      relayed: relayedRoot(machine, listing.relayed),
+    },
+    answersFor,
+  );
 
-const rootless = (listing: FarListing): FarListing =>
-  listingOf({
-    ...listing,
-    live: listing.live.filter((one) => one.parent !== null),
-    relayed: null,
-  });
+const rootless = (
+  listing: FarListing,
+  answersFor: (garden: TendyId) => boolean,
+): FarListing =>
+  listingOf(
+    {
+      ...listing,
+      live: listing.live.filter((one) => one.parent !== null),
+      relayed: null,
+    },
+    answersFor,
+  );
 
 const linesOf = (listing: FarListing): readonly FarTendy[] =>
   listing.relayed === null
@@ -632,8 +699,17 @@ const outOfDown = (link: Link, signal: AbortSignal): Promise<void> =>
   });
 
 export const listings = (options: ListingsOptions): Listings => {
-  const { writer, clock, ids, report, touched, drawing, stopping, holdsRoot } =
-    options;
+  const {
+    writer,
+    clock,
+    ids,
+    report,
+    touched,
+    drawing,
+    stopping,
+    holdsRoot,
+    answersFor,
+  } = options;
   const onDisk = keptListings(writer, farListing, report);
   const held = new Map(onDisk.last());
   const said = new Map<MachineId, ListingHeld>();
@@ -645,11 +721,27 @@ export const listings = (options: ListingsOptions): Listings => {
   const kept = new Map<MachineId, number>();
   const links = new Map<MachineId, LinkRead>();
   const laneTried = new Set<MachineId>();
+  const starts = new Map<MachineId, StartOn>();
 
   const linkOf = (machine: MachineId): LinkRead =>
     links.get(machine) ?? FIRST_LINK;
 
+  const startOn = (machine: MachineId): StartOn =>
+    starts.get(machine) ?? "unsaid";
+
+  const startSaid = (machine: MachineId, forwarded: Forwarded): void => {
+    if (forwarded.kind === "answered") starts.set(machine, "started");
+    else if (
+      forwarded.fault.reason === startingWords(FAR_LISTED) &&
+      startOn(machine) === "unsaid"
+    ) {
+      starts.set(machine, "starting");
+      touched();
+    }
+  };
+
   const dropped = (machine: MachineId): void => {
+    starts.delete(machine);
     links.set(machine, { link: linkOf(machine).link + 1, heard: "down" });
   };
 
@@ -825,6 +917,8 @@ export const listings = (options: ListingsOptions): Listings => {
     const over = linkOf(machine).link;
     const before = said.get(machine) ?? null;
     const forwarded = await requestListing(machine, link, before, signal);
+    if (forwarded !== null && !signal.aborted && linkOf(machine).link === over)
+      startSaid(machine, forwarded);
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted)
       return signal.aborted ? 0 : null;
     const landingFrom = clock.monotonic();
@@ -842,7 +936,7 @@ export const listings = (options: ListingsOptions): Listings => {
     }
     refusedWith.delete(machine);
     said.set(machine, read.value.raw);
-    const listed = listedBy(machine, read.value.listing);
+    const listed = listedBy(machine, read.value.listing, answersFor);
     const others = linesOf(listed).filter(
       (one) => one.parent === null && holdsRoot(one.id),
     );
@@ -860,7 +954,7 @@ export const listings = (options: ListingsOptions): Listings => {
     if (firstRead) links.set(machine, { link: over, heard: "read" });
     const landed = await keep(
       machine,
-      rooted ? rootless(listed) : listed,
+      rooted ? rootless(listed, answersFor) : listed,
       firstRead,
     );
     kept.set(machine, mine);
@@ -874,14 +968,17 @@ export const listings = (options: ListingsOptions): Listings => {
     const id = root.line.id;
     await keep(
       machine,
-      listingOf({
-        ...was,
-        live: [...was.live.filter((one) => one.id !== id), root.line],
-        settings: [
-          ...was.settings.filter((one) => one.garden !== id),
-          { garden: id, values: root.settings },
-        ],
-      }),
+      listingOf(
+        {
+          ...was,
+          live: [...was.live.filter((one) => one.id !== id), root.line],
+          settings: [
+            ...was.settings.filter((one) => one.garden !== id),
+            { garden: id, values: root.settings },
+          ],
+        },
+        answersFor,
+      ),
       false,
     );
   };
@@ -1067,6 +1164,7 @@ export const listings = (options: ListingsOptions): Listings => {
       ),
     snoozes: () => all().flatMap((listing) => listing.snoozes),
     follow,
+    startOn,
     homeAnswered: (machine) => {
       const { heard } = linkOf(machine);
       return heard === "read" || (heard === "down" && held.has(machine));

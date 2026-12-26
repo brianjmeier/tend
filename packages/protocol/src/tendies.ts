@@ -227,8 +227,22 @@ export type Leaves = MessageOf<typeof leaves>;
 export const leaves = variants({
   nothing: {},
   commits: { ref: text },
+  changes: { ref: text, commits: nullable(text) },
   checkout: { at: text, why: text },
 });
+
+export const THIS_MACHINE = "this machine";
+
+/** Versions before this one pushed the commits an ended Tendy left to refs of this name. */
+const ON_THE_REMOTE = "refs/tend/archive/";
+
+export const isOnTheRemote = (ref: string): boolean =>
+  ref.startsWith(ON_THE_REMOTE);
+
+export const refPlaceWords = (ref: string, machine: string): string =>
+  isOnTheRemote(ref)
+    ? `at ${ref} on the remote`
+    : `at ${ref} in ${machine === THIS_MACHINE ? "this machine's clone" : `the clone on ${machine}`}`;
 
 export type ArchivedLine = MessageOf<typeof archivedLine>;
 export const archivedLine = message({
@@ -256,6 +270,9 @@ export type HeldToolkit = {
   readonly name: string;
   readonly from: readonly HeldFrom[];
 };
+
+/** What a listener did that waits for a rest to end: no failure, though it stands where one would, in words every reader knows. */
+export const PAUSED = "paused";
 
 export type ListenerFailed = {
   readonly at: At;

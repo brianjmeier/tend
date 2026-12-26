@@ -22,7 +22,8 @@ import {
   type LinkState,
 } from "../link/index";
 import { liveHub } from "../turns/live";
-import { FAR_LIVE, farLive, liveFollow } from "./live";
+import { farLive, liveFollow } from "./live";
+import { FAR_LIVE } from "./said-rows";
 
 const devbox = "devbox" as MachineId;
 const home = "local" as MachineId;

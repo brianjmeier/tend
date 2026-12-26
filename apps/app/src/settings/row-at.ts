@@ -13,12 +13,19 @@ import type { ReadStarts } from "./starting";
 import type { ReadHosts } from "./use-hosts";
 import type { Stashes } from "../composer/stash";
 
+/** What Home's rules do on the computer the person sits at, by what that computer says. */
+export type HomeRules = "count" | "only refuse" | "not known";
+
+export type ReadHomeRules = () => Promise<HomeRules>;
+
 export type RowFacts = {
   readonly machines: readonly Choice<string>[];
   readonly roles: readonly Choice<RoleId>[];
   readonly mapRoles: readonly Choice<RoleId>[];
   readonly gardens: readonly Choice<TendyId>[];
   readonly secrets: string;
+  /** What the computer the person sits at is called in this window. */
+  readonly satAt: string;
   readonly now: number;
   readonly viewer: ViewerClock;
 };
@@ -35,6 +42,7 @@ export type GardenCalls = {
   readonly readPicks: ReadMachinePicks;
   readonly readCarried: ReadCarried;
   readonly readStarts: ReadStarts;
+  readonly readHomeRules: ReadHomeRules;
   readonly reviewer: ReviewerPlace;
 };
 

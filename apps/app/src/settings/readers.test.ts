@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
 import {
+  done,
+  doneLeaving,
   TendyId,
   type Json,
   type ListedSetting,
@@ -262,6 +264,40 @@ test("a list built on one that was refused is not sent, and says why the first w
   expect([await second, asked.length, held().edits.size]).toEqual([
     { words: "Home is busy", tone: "error" },
     3,
+    0,
+  ]);
+});
+
+test("two items taken from a list right after each other are both gone, though the first answers late that something is left to do, and that is a note and no error", async () => {
+  const { asked, holding, held, sound, pressed } = await heldNow();
+  const first = pressed(["notes"]);
+  const second = pressed([]);
+  asked[1]!.answer(
+    changeAnswerOf(
+      doneLeaving(
+        { kind: "done", done: done("written", sound.id) },
+        "It still waits for Home.",
+      ),
+    ),
+  );
+  await settled();
+  asked[2]!.answer({ kind: "read", listed: holding(["notes"]) });
+  expect(await first).toEqual({
+    words: "It still waits for Home.",
+    tone: "info",
+  });
+  await settled();
+  expect(asked[3]!.question).toEqual({
+    kind: "changeSettings",
+    garden: HOME.id,
+    changes: [{ id: sound.id, value: [], was: ["notes"] }],
+  });
+  asked[3]!.answer({ kind: "done" });
+  await settled();
+  asked[4]!.answer({ kind: "read", listed: holding([]) });
+  expect([await second, held().edits.size, held().notes.size]).toEqual([
+    null,
+    0,
     0,
   ]);
 });

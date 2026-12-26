@@ -1,4 +1,4 @@
-import { unknownCallWords } from "../settings/old-calls";
+import { oldInputWords, unknownCallWords } from "../settings/old-calls";
 import {
   TEND_HAND,
   CheckId,
@@ -47,7 +47,7 @@ import {
   type MachineEntry,
   type ListItem,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type PageId,
   type Pressed,
   type PressKept,
@@ -55,6 +55,7 @@ import {
   type SettingId,
   type Subject,
   type TendyId,
+  type TendyReach,
   type TendyStart,
   type View,
   type ReportedGroup,
@@ -109,6 +110,7 @@ import {
   type RosterEntry,
   type ArchivedEntry,
   type Obligated,
+  type Promised,
   type TendyLookup,
   type Telling,
   tendyAbove,
@@ -139,6 +141,7 @@ import {
   type CallsRead,
   type CodeHere,
   type Assignment,
+  type ComputerUse,
   type Host,
   type PublishedSource,
   type Opening,
@@ -184,6 +187,9 @@ import {
 } from "../../../../packages/tend/src/work";
 import {
   givenRoleRefusal,
+  limitedPressWords,
+  limitedReachWords,
+  othersAskWords,
   notOnRoster,
   programToolRefusal,
   resultOwedRefusal,
@@ -228,6 +234,7 @@ import type { Trouble, TroubleIn } from "../../../../packages/tend/src/trouble";
 import {
   helperParentRefusal,
   helperTellsRefusal,
+  limitedStartRefusal,
   onceRefusal,
   tendyStartRefusal,
 } from "../../../../packages/tend/src/starting";
@@ -242,7 +249,6 @@ import { partKey, storeOver } from "./stores";
 import type { Fate } from "../worktrees/index";
 import { serially } from "../scope/serial";
 import { openRecentCalls } from "./calls";
-import type { AllowedApp } from "../../../../packages/tend/src/allowed-apps";
 import { SDK_INTERFACE } from "../../../../packages/tend/src/version";
 import {
   LISTENERS_AT_MOST,
@@ -313,11 +319,6 @@ export type RuntimeOptions = {
     garden: TendyId,
     repository: string,
   ) => Promise<Answer>;
-  readonly proposeDeletion: (
-    by: Hand,
-    tendy: TendyId,
-    why: string,
-  ) => Promise<Answer>;
   readonly archived: () => readonly ArchivedEntry[];
   readonly above: (tendy: TendyId, at: AboveAt | null) => Promise<Above>;
   readonly endedBy: (tendy: TendyId) => Hand | null;
@@ -357,6 +358,12 @@ export type RuntimeOptions = {
     to: TendyId,
     obligation: Obligated,
   ) => Promise<Answer>;
+  readonly promised: (to: TendyId, promise: Promised) => Answer;
+  readonly unpromised: (
+    to: TendyId,
+    of: Obligated,
+    how: "mailed" | "dropped",
+  ) => void;
   readonly fyi: (
     from: Hand,
     to: TendyId,
@@ -372,6 +379,7 @@ export type RuntimeOptions = {
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>;
   readonly show: (by: Hand, look: Showing) => Promise<Answer>;
   readonly withdraw: (by: Hand, ask: CallId, why: string) => Promise<Answer>;
+  readonly askedBy: (ask: CallId) => TendyId | null;
   readonly close: (
     by: Hand,
     ask: CallId,
@@ -404,7 +412,7 @@ export type RuntimeOptions = {
     tendy: TendyId,
     region: RegionId,
     page: PageId,
-    body: PageBody,
+    body: PageGiven,
     made: Maker,
   ) => Promise<Answer>;
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>;
@@ -458,7 +466,7 @@ export type RuntimeOptions = {
     choices: readonly Offered[],
   ) => Promise<Answer>;
   readonly offered: (toolkit: ToolkitId, by: TendyId) => readonly Offered[];
-  readonly allowApp: (app: AllowedApp) => Promise<Answer>;
+  readonly computer: ComputerUse;
   readonly lastWrote: (tendy: TendyId) => string;
   readonly troubles: () => readonly ReportedGroup[];
 };
@@ -713,7 +721,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     moveReading,
     readingOf,
     rename,
-    proposeDeletion,
     archived,
     above,
     endedBy,
@@ -767,6 +774,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     openAsks,
     linked,
     settled,
+    promised,
+    unpromised,
     troubleOpen,
     noteFacts,
   } = options;
@@ -984,6 +993,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
           unknownCallWords(call, noToolWords(call)),
         ),
       );
+    const old = oldInputWords(call, input);
+    if (old !== null) return answered(refused("invalid", old));
     const toolkit = toolkitOf(call);
     const ruled = await judging(
       {
@@ -1195,16 +1206,21 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       );
     if (own.supervises?.helpers.includes(input.role) !== true)
       return refused("denied", notAHelperWords(own, input.role));
+    const helper: TendyStart =
+      getTendy(lookup.now(), made.owner)?.reach === "limited"
+        ? { ...input, reach: "limited" }
+        : input;
     return (
-      helperTellsRefusal(input) ??
-      helperParentRefusal(made.toolkit, made.owner, input) ??
-      briefed(input.role, input.brief, made.owner) ??
-      gatedStart(TEND_HAND, input, made.toolkit, null, claim, null)
+      helperTellsRefusal(helper) ??
+      helperParentRefusal(made.toolkit, made.owner, helper) ??
+      briefed(helper.role, helper.reach, helper.brief, made.owner) ??
+      gatedStart(TEND_HAND, helper, made.toolkit, null, claim, null)
     );
   };
 
   const briefed = (
     role: RoleId,
+    reach: TendyReach,
     brief: string,
     under: TendyId,
   ): Answer | null => {
@@ -1213,7 +1229,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return briefRefusal(
       callsPicked(code),
       holding
-        .starting(role, getTendy(lookup.now(), under))
+        .starting(role, reach, getTendy(lookup.now(), under))
         .tools.map((one) => one.call),
       role,
       brief,
@@ -1384,6 +1400,34 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
   };
 
+  const limitedToward = (by: Hand, to: TendyId): RosterEntry | null => {
+    if (by.kind !== "tendy" || by.tendy === to) return null;
+    const own = getTendy(lookup.now(), by.tendy);
+    return own?.reach === "limited" ? own : null;
+  };
+
+  const replyRefusal = (by: Hand): Answer | null => {
+    const own = by.kind === "tendy" ? getTendy(lookup.now(), by.tendy) : null;
+    return own?.reach === "limited"
+      ? refused("denied", limitedReachWords(own.name, "this reply"))
+      : null;
+  };
+
+  const reachRefusal = (by: Hand, to: TendyId, what: string): Answer | null => {
+    const own = limitedToward(by, to);
+    return own === null
+      ? null
+      : refused("denied", limitedReachWords(own.name, what));
+  };
+
+  const closeRefusal = (by: Hand, ask: CallId): Answer | null => {
+    const asker = options.askedBy(ask);
+    const own = asker === null ? null : limitedToward(by, asker);
+    return own === null
+      ? null
+      : refused("denied", othersAskWords(own.name, ask));
+  };
+
   const roleNow = (tendy: TendyId): RoleId =>
     getTendy(lookup.now(), tendy)?.role ?? UNWORN;
 
@@ -1392,9 +1436,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     garden: TendyId,
     role: RoleId,
     place: Place,
-  ): TendyId | Answer =>
-    givenRoleRefusal(registry(), roleNow(by), role) ??
-    (place === "beside" ? garden : by);
+  ): TendyId | Answer => {
+    const own = getTendy(lookup.now(), by);
+    return (
+      (own === null ? null : limitedStartRefusal(own)) ??
+      givenRoleRefusal(registry(), roleNow(by), role) ??
+      (place === "beside" ? garden : by)
+    );
+  };
 
   const startAs = async (
     by: Hand,
@@ -1404,7 +1453,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   ): Promise<Answer> => {
     const drawn =
       made.kind === "pressed"
-        ? briefed(input.role, input.brief, input.parent)
+        ? briefed(input.role, input.reach, input.brief, input.parent)
         : null;
     if (drawn !== null) return drawn;
     if (made.kind === "helping") return helperStart(made, input, claim);
@@ -1474,6 +1523,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     fork: async (tend, by, role, brief, place, name) => {
       const refusing = briefed(
         role,
+        "all",
         brief,
         place === "beside" ? tend.caller.garden : by,
       );
@@ -1499,8 +1549,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ? options.chooseRepository(garden, repository)
         : refused("denied", why);
     },
-    proposeDeletion: (tend, tendy, why) =>
-      proposeDeletion(tend.caller.who, tendy, why),
     archived: (tend) => {
       const own = actsFor(tend.caller);
       return archived().filter((one) => one.parent === own);
@@ -1510,6 +1558,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       givenRoleRefusal(registry(), roleNow(by), role) ??
       takeRole(by, role, tend.caller.who, tend.madeBy),
     changeRole: async (tend, by, tendy, role) =>
+      reachRefusal(tend.caller.who, tendy, "this change of role") ??
       givenRoleRefusal(registry(), roleNow(by), role) ??
       takeRole(tendy, role, tend.caller.who, tend.madeBy),
     leaveResult: async (_tend, within, by, outcome, words) => {
@@ -1537,13 +1586,17 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     offer: (_tend, toolkit, by, choices) => offer(toolkit, by, choices),
     offered: (_tend, toolkit, by) => offered(toolkit, by),
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
-    close: (tend, id, why, answeredElsewhere) =>
+    close: async (tend, id, why, answeredElsewhere) =>
+      closeRefusal(tend.caller.who, id) ??
       close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, toolkit, to, body) =>
       tend.caller.kind === "person" && tend.madeBy.kind === "pressed"
         ? say(to, body, tend.madeBy.pressed)
-        : (unheard(tend.caller, to) ?? mailed(tend, toolkit, to, body)),
+        : (reachRefusal(tend.caller.who, to, "this mail") ??
+          unheard(tend.caller, to) ??
+          mailed(tend, toolkit, to, body)),
     assign: async (tend, toolkit, to, words, about) =>
+      reachRefusal(tend.caller.who, to, "this hand-off") ??
       unheard(tend.caller, to) ??
       assign(
         mailHandOf(tend.caller, tend.madeBy),
@@ -1560,7 +1613,30 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       ),
     settled: (tend, toolkit, to, key) =>
       settled(tend.caller.who, to, { toolkit, key }),
+    promise: async (tend, toolkit, to, key, words, within) =>
+      reachRefusal(tend.caller.who, to, "this promise") ??
+      promised(to, {
+        toolkit,
+        key,
+        words,
+        until: stampOf(world.clock.now() + within),
+      }),
+    unpromise: async (tend, toolkit, to, key, mail) => {
+      const sent =
+        mail === null
+          ? done("unpromised", { to, key })
+          : (reachRefusal(tend.caller.who, to, "this mail") ??
+            unheard(tend.caller, to) ??
+            (await mailed(tend, toolkit, to, mail)));
+      unpromised(
+        to,
+        { toolkit, key },
+        mail === null || sent.kind === "refused" ? "dropped" : "mailed",
+      );
+      return sent;
+    },
     fyi: async (tend, toolkit, to, body) =>
+      reachRefusal(tend.caller.who, to, "this fyi") ??
       unheard(tend.caller, to) ??
       fyi(tend.caller.who, to, body, ownCodeOf(tend, toolkit, to)),
     unfyi: async (tend, to, id) => {
@@ -1598,9 +1674,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     place,
     described,
     noteFacts,
-    comment: (by, letter) =>
+    comment: async (by, letter) =>
+      reachRefusal(by, letter.to, "this comment") ??
       comments.deliver(by, letter, `tool-${world.ids.mint()}`),
-    reply: comments.reply,
+    reply: async (by, thread, body) =>
+      replyRefusal(by) ?? comments.reply(by, thread, body),
     resolve: comments.resolve,
     threads: comments.threads,
     board: (tend, tendy) =>
@@ -1673,13 +1751,13 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
-    run: (tend, by, line) => ownCommand(acts, tend, by, line),
+    run: (tend, by, line, asked) => ownCommand(acts, tend, by, line, asked),
     keptCommand: (tend, toolkit, kept) =>
       keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
-    allowApp: (app) => options.allowApp(app),
+    computer: options.computer,
     lastWrote: (tendy) => options.lastWrote(tendy),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
@@ -1688,7 +1766,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       startable().map((one) => ({
         ...one,
         holds: holding
-          .starting(one.role, getTendy(lookup.now(), actsFor(tend.caller)))
+          .starting(
+            one.role,
+            "all",
+            getTendy(lookup.now(), actsFor(tend.caller)),
+          )
           .tools.map((tool) => tool.call),
       })),
     opensRole: (tend) =>
@@ -1744,6 +1826,16 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     );
   };
 
+  const drawnLimited = (drawnBy: Maker, tool: string): Answer | null => {
+    if (drawnBy.kind !== "tendy") return null;
+    const drawer = getTendy(lookup.now(), drawnBy.tendy);
+    const call = CallName.parse(tool);
+    return drawer?.reach !== "limited" ||
+      (call.kind !== "refused" && holding.heldWhenLimited(call.id))
+      ? null
+      : refused("denied", limitedPressWords(drawer.name, tool));
+  };
+
   const pressedHeld = async (
     tendy: TendyId,
     region: RegionId,
@@ -1752,6 +1844,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   ): Promise<Answer> => {
     if (held.kind === "refused") return held.answer;
     const { label, tool } = held.press;
+    const limited = drawnLimited(held.drawnBy, tool);
+    if (limited !== null) return limited;
     const input = held.input;
     const pressed: Pressed = {
       label,

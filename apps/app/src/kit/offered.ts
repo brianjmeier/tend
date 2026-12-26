@@ -72,6 +72,32 @@ export type NativePhone =
 
 export const NO_NATIVE: NativePhone = { kind: "none" };
 
+export type DesignScripts =
+  | { readonly kind: "run" }
+  | { readonly kind: "checked"; readonly said: string }
+  | { readonly kind: "held"; readonly said: string };
+
+const RUN: DesignScripts = { kind: "run" };
+
+const UNPROVEN: DesignScripts = {
+  kind: "held",
+  said: "Its scripts run only where Tend has proven its frames sealed, so here it shows as it first draws.",
+};
+
+export const designScriptsOn = (
+  native: NativePhone,
+  words: PhoneWords,
+): DesignScripts => {
+  const platform = native.kind === "native" ? native.read.platform : null;
+  if (platform === "ios") return RUN;
+  if (platform === "android")
+    return { kind: "checked", said: words.scriptsHeld };
+  return { kind: "held", said: words.scriptsHeld };
+};
+
+export const canAssist = (native: NativePhone): boolean =>
+  native.kind === "native" && native.read.assistant !== "unavailable";
+
 const windowMachineWords: MachineNaming = (data) =>
   machineWordsAt(hereMachineOf(data));
 
@@ -84,6 +110,7 @@ export type GardenReach = {
   readonly machineWords: MachineNaming;
   readonly arrivals: Arrivals;
   readonly native: NativePhone;
+  readonly designScripts: DesignScripts;
 };
 
 export const WINDOW_REACH: GardenReach = {
@@ -95,6 +122,7 @@ export const WINDOW_REACH: GardenReach = {
   machineWords: windowMachineWords,
   arrivals: NO_ARRIVALS,
   native: NO_NATIVE,
+  designScripts: RUN,
 };
 
 const THROUGH_THE_RELAY: Offered = offeredBy((name) => PHONE_CALLS.has(name));
@@ -115,6 +143,7 @@ export const nativeReach = (
   machineWords: () => phoneMachineWords,
   arrivals,
   native,
+  designScripts: designScriptsOn(native, phone.words),
 });
 
 export const relayReach = (phone: ThisPhone): GardenReach =>
@@ -129,7 +158,7 @@ export const useReach = (): GardenReach => {
   return reach;
 };
 
-export const usePhoneApp = (): boolean =>
+export const usePairedApp = (): boolean =>
   useContext(ReachContext)?.settings.kind === "own";
 
 export const useOffered = (): Offered => useReach().offered;
@@ -139,3 +168,6 @@ export const useMachineWords = (): MachineNaming =>
 
 export const useNative = (): NativePhone =>
   useContext(ReachContext)?.native ?? NO_NATIVE;
+
+export const useDesignScripts = (): DesignScripts =>
+  useContext(ReachContext)?.designScripts ?? UNPROVEN;

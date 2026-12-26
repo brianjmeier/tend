@@ -93,6 +93,7 @@ describe("the settings role", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     await daemon.stop();
     expect([
@@ -284,6 +285,7 @@ describe("what the gardens Tend keeps for Settings refuse", () => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
       await why("tendies.move", {
         tendy: daemon.builder,

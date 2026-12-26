@@ -12,6 +12,7 @@ import {
 } from "../github/fixtures";
 import type { Comment, PrFacts, Thread } from "../github/facts";
 import {
+  answerMarker,
   findings,
   expiredOf,
   owedFindings,
@@ -538,6 +539,20 @@ describe("what a pull request owes", () => {
     ).toBe("nothing");
   });
 
+  test("a review bot's own later approval at the head does not answer the findings it left there", () => {
+    const fromBot = bot("review-bot");
+    const reviews = [
+      {
+        ...reviewed("R2", fromBot, "COMMENTED", HEAD),
+        body: "![P1 Badge] the lock leaks",
+      },
+      reviewed("R3", fromBot, "APPROVED", HEAD),
+    ];
+    expect(ids(owes(handFacts({ reviews }), DEFAULT_RULINGS, [], []))).toEqual([
+      "comment-review:R2",
+    ]);
+  });
+
   test("a resolved thread, or one its author or Tend opened, owes nothing", () => {
     const threads = [
       threadOf("T1", person("kim"), { resolved: true }),
@@ -680,6 +695,39 @@ describe("what a pull request owes when its findings are read first", () => {
         [["fix", "change:R2"]],
       ]),
     );
+  });
+
+  test("a review bot's findings left only in its review body wait to be read, and its own approval at the head seconds later does not answer them", () => {
+    const fromBot = bot("review-bot");
+    const facts = handFacts({
+      reviews: [
+        {
+          ...reviewed("R2", fromBot, "COMMENTED", HEAD),
+          submittedAt: "2026-01-05T09:02:00Z",
+          body: "Outside diff range comments (1)\n\nsrc/retry.ts: the retry never backs off.",
+        },
+        {
+          ...reviewed("R3", fromBot, "APPROVED", HEAD),
+          submittedAt: "2026-01-05T09:02:08Z",
+        },
+      ],
+    });
+    const read = judgedOn(facts);
+    expect([
+      owes(facts, READING, [], []).kind,
+      unreadIds(facts, []),
+      owing(
+        owes(facts, READING, [read("comment-review:R2", "needs-change")], []),
+      ),
+      owing(owes(facts, READING, [read("comment-review:R2", "nothing")], [])),
+      ids(owes(facts, DEFAULT_RULINGS, [], [])),
+    ]).toEqual([
+      "nothing",
+      ["comment-review:R2"],
+      [["fix", "comment-review:R2"]],
+      [],
+      [],
+    ]);
   });
 
   test("a change request with no words of its own is owed and never read", () => {
@@ -944,6 +992,111 @@ describe("what a pull request owes when its findings are read first", () => {
     ]);
   });
 
+  test("an answer counts only on a line of its own, never quoted or inside a fenced block, which only a fence of the same character and at least its length closes", () => {
+    const marker = answerMarker("comment-review:R2");
+    const answeredBy = (body: string): readonly string[] =>
+      ids(
+        owes(
+          handFacts({
+            ...feedback,
+            comments: [
+              {
+                id: "A1",
+                by: person(TEND),
+                association: "MEMBER",
+                body,
+                at: SINCE_HEAD,
+                edited: null,
+              },
+            ],
+          }),
+          DEFAULT_RULINGS,
+          [],
+          [],
+        ),
+      );
+    expect([
+      answeredBy(`🌱 Tendy: it holds.\n\n  ${marker}  `),
+      answeredBy(`🌱 Tendy here. You said:\n\n> It holds.\n>\n> ${marker}`),
+      answeredBy(`🌱 Tendy here.\n\n\`\`\`\n${marker}\n\`\`\``),
+      answeredBy(`🌱 Tendy here. It holds, ${marker}`),
+      answeredBy(`~~~\n\`\`\`\n${marker}\n~~~`),
+      answeredBy(`\`\`\`\`\n\`\`\`\n${marker}\n\`\`\`\``),
+      answeredBy(`\`\`\`ts\nconst lid = 1\n\`\`\`\n${marker}`),
+    ]).toEqual([
+      ["thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["comment-review:R2", "thread:T1"],
+      ["thread:T1"],
+    ]);
+  });
+
+  test("a finding without a thread that its tender answered in the conversation is owed no more and waits for no reading, whatever its read or verdict; a stranger's answer counts for nothing, even when Tend's own login is unknown", () => {
+    const answers = (...found: readonly string[]): readonly Comment[] =>
+      found.map((finding, at) => ({
+        id: `A${at}`,
+        by: person(TEND),
+        association: "MEMBER",
+        body: `🌱 Tendy: leaving this one as it is. It holds.\n\n${answerMarker(finding)}`,
+        at: SINCE_HEAD,
+        edited: null,
+      }));
+    const facts = handFacts({
+      ...feedback,
+      comments: [
+        ...(feedback.comments ?? []),
+        ...answers("comment-review:R2", "comment:C1"),
+      ],
+    });
+    const strangers = handFacts({
+      ...feedback,
+      comments: [
+        ...(feedback.comments ?? []),
+        ...answers("comment-review:R2").map((one) => ({
+          ...one,
+          by: person("moss"),
+        })),
+      ],
+    });
+    const unnamedForged = handFacts({
+      tend: null,
+      reviews: [
+        {
+          ...reviewed("R2", person("kim"), "COMMENTED", HEAD),
+          by: null,
+          body: "Why not reuse the timer?",
+        },
+      ],
+      comments: answers("comment-review:R2").map((one) => ({
+        ...one,
+        by: person("moss"),
+      })),
+    });
+    expect([
+      ids(owes(facts, DEFAULT_RULINGS, [], [])),
+      unreadIds(facts, []),
+      owing(
+        owes(
+          facts,
+          READING,
+          [judged("comment-review:R2", "needs-change")],
+          lapsed("comment:C1"),
+        ),
+      ),
+      ids(owes(strangers, DEFAULT_RULINGS, [], [])),
+      ids(owes(unnamedForged, DEFAULT_RULINGS, [], [])),
+    ]).toEqual([
+      ["thread:T1"],
+      ["thread:T1"],
+      [],
+      ["comment-review:R2", "comment:C1", "comment:A0", "thread:T1"],
+      ["comment-review:R2"],
+    ]);
+  });
+
   test("a verdict kept on a lapsed finding still counts: read as nothing, it is owed nothing", () => {
     const facts = handFacts(feedback);
     expect(
@@ -1128,6 +1281,19 @@ describe("a pull request that waits for work upstream owes its tender nothing un
       owedFindings(handFacts(owing), DEFAULT_RULINGS, record, late).owed.kind,
       expiredOf(record, late),
     ]).toEqual(["nothing", [], "owed", [ticket]]);
+  });
+
+  test("a time it waits until sets them aside up to that time and no longer, however long ago it was set, and never reads expired", () => {
+    const at = byHand.at + 2 * WAIT_LASTS_MS;
+    const record = waitingFor({ kind: "until", at }, byHand);
+    const kindAt = (now: number): string =>
+      owedFindings(handFacts(owing), DEFAULT_RULINGS, record, now).owed.kind;
+    expect([
+      kindAt(0),
+      kindAt(at - 1),
+      kindAt(at),
+      expiredOf(record, at),
+    ]).toEqual(["nothing", "nothing", "owed", []]);
   });
 
   test("with nothing upstream it owes as before", () => {

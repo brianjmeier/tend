@@ -61,6 +61,9 @@ export const WOKEN = partKey(["roster", "woken"]);
 
 export type WakeWhy = "asked" | "clock" | "start";
 
+/** Only the person at this computer puts a garden elsewhere while the one it grew in is not listed. */
+export type WokenBy = "personHere" | "anyoneElse";
+
 export type Awoke = {
   readonly grown: TendyId;
   readonly id: string;
@@ -142,16 +145,17 @@ export type Replanted = {
 };
 
 export type Grounds = {
-  readonly living: (id: TendyId) => boolean;
+  readonly ended: (id: TendyId) => boolean;
   readonly backyard: (id: TendyId) => boolean;
   readonly parentOf: (id: TendyId) => TendyId | null;
   readonly home: TendyId;
 };
 
+/** The garden it grew in, or the next one up past those that ended on this machine. What another machine says of its own gardens moves none of these. */
 export const placeBack = (where: SnoozePlace, grounds: Grounds): Replanted => {
   const parent =
     [where.parent, ...where.above].find(
-      (id) => grounds.living(id) && !grounds.backyard(id),
+      (id) => !grounds.ended(id) && !grounds.backyard(id),
     ) ?? grounds.home;
   if (parent !== where.parent) return { parent, after: "last" };
   return {
@@ -159,4 +163,17 @@ export const placeBack = (where: SnoozePlace, grounds: Grounds): Replanted => {
     after:
       where.earlier.find((id) => grounds.parentOf(id) === parent) ?? "first",
   };
+};
+
+/** A garden deleted for good reads like one that is not listed, so no place is kept in it. */
+export const placeWithout = (
+  where: SnoozePlace,
+  gone: TendyId,
+  home: TendyId,
+  inside: (parent: TendyId) => readonly TendyId[],
+): SnoozePlace => {
+  const above = where.above.filter((id) => id !== gone);
+  if (where.parent !== gone) return { ...where, above };
+  const [parent = home, ...rest] = above;
+  return { parent, earlier: inside(parent), above: rest };
 };

@@ -7,6 +7,7 @@ import {
   type Waits,
 } from "../../../packages/client/src/index";
 import {
+  leftOf,
   REPOSITORY,
   type AgainAnswer,
   type ArchivedLine,
@@ -204,7 +205,9 @@ export const changeAnswerOf = (
 ): ChangeAnswer => {
   if (isWaits(called)) return { kind: "waits", machine: called.machine };
   const why = savedNoticeOf(called);
-  return why === null ? { kind: "done" } : { kind: "refused", why };
+  if (why !== null) return { kind: "refused", why };
+  const left = isRefused(called) ? null : leftOf(called);
+  return left === null ? { kind: "done" } : { kind: "doneLeaving", left };
 };
 
 const unreadSettings = (why: string): SettingsAnswer => ({
@@ -394,8 +397,8 @@ export const answersOn = (call: Call): Answering => ({
       commentAnswerOf,
       (why) => ({ kind: "refused", why: `${FAILED}: ${why}` }),
     ),
-  giveUpWorktree: ({ machine, owner }) =>
-    call("worktrees.giveUp", { machine, owner }).then((called) =>
+  giveUpWorktree: ({ machine, owner, shown }) =>
+    call("worktrees.giveUp", { machine, owner, shown }).then((called) =>
       archivedAnswerOf(called, GIVE_UP_REFUSED),
     ),
   readSettings: ({ garden }) =>

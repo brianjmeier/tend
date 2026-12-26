@@ -1,0 +1,201 @@
+import { createRoot } from "react-dom/client";
+import { KIT_VERSION } from "../../../packages/kit/src/index";
+import { TendyId } from "../../../packages/protocol/src/index";
+import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
+import { manualClock } from "../../../packages/world/src/manual-clock";
+import { sceneClient } from "../scenes/client";
+import { agent, heardFrom } from "../scenes/decide";
+import { HERO } from "../scenes/hero";
+import { SceneApp } from "../scenes/scene-app";
+import { browserScroll, browserVisibility } from "../src/browser-window";
+import { HOME_OPENING } from "../src/garden-app";
+import { NO_ARRIVALS } from "../src/kit/offered";
+import { RESTING_APPEARANCE } from "./appearance";
+import { pickingNothing } from "./files";
+import { screensOf } from "../src/screen/screen";
+import { UNLIT, windowScreenOf } from "../src/screen/window-screen";
+import { memoryNotes } from "./starts";
+
+const moss = TendyId.spelled("t-moss");
+const drawings = [1, 2, 3, 4, 5, 6];
+const route = (lines: number) =>
+  [
+    'root = Stack("stack", [talk])',
+    `talk = Conversation("Talk", [${drawings.map((n) => `note${n}, card${n}`).join(", ")}])`,
+    ...drawings.flatMap((n) => [
+      `note${n} = Card([Title("Walk ${n}"), Text("${"Check the tide before setting out. ".repeat(6 + n + (n === 1 ? lines : 0))}")])`,
+      `card${n} = Card([Title("Steps ${n}"), graph${n}])`,
+      `graph${n} = Graph("Route ${n}", [["a", "Walk the stretch", "", "", "", ""], ["b", "Write the page", "", "", "", ""], ["c", "Draw the map", "", "", "", ""], ["d", "Pick the photos", "", "", "", ""], ["e", "Print the sheet", "", "", "", ""]], [["a", "b", ""], ["a", "c", ""], ["a", "d", ""], ["b", "e", ""], ["c", "e", ""], ["d", "e", ""]])`,
+    ]),
+  ].join("\n");
+const clock = manualClock(FIXTURE_NOW);
+const data = (lines: number) => ({
+  ...fixture(),
+  descriptions: [{ tendy: moss, text: route(lines), kit: KIT_VERSION }],
+});
+const wide = "Constellation".repeat(15);
+const scene = {
+  ...HERO,
+  opening: HOME_OPENING,
+  first: data(0),
+  heard: heardFrom(
+    new Map([
+      [
+        moss,
+        [
+          agent("The tide is turning. ".repeat(130)),
+          agent(
+            [
+              "```ts",
+              wide,
+              wide,
+              wide,
+              "```",
+              "",
+              "| Harbour | Beach | Tide |",
+              "|---|---|---|",
+              `| ${wide} | ${wide} | ${wide} |`,
+            ].join("\n"),
+          ),
+        ],
+      ],
+    ]),
+  ),
+};
+const { client, stage } = sceneClient(scene, clock, document, () => document);
+
+const frame = () => new Promise(requestAnimationFrame);
+const until = async (ready: () => boolean) => {
+  for (let n = 0; n < 60; n++) {
+    if (ready()) return;
+    await frame();
+  }
+  throw new Error(`Phone did not settle: ${ready}`);
+};
+const find = async (selector: string) => {
+  await until(() => document.querySelector(selector) !== null);
+  return document.querySelector<HTMLElement>(selector)!;
+};
+const press = async (selector: string) => (await find(selector)).click();
+const openBoard = async () => {
+  await press("[data-board-line]");
+  const column = await find("[data-board-column]");
+  await find("[data-drawing-scale]");
+  await frame();
+  await frame();
+  return column.closest<HTMLElement>("[data-board-page]")!;
+};
+
+const boardPlaces = async () => {
+  await press('[data-talk="t-moss"]');
+  let board = await openBoard();
+  const places = [];
+  board.scrollTop = 900;
+  for (let n = 1; n <= 5; n++) {
+    if (n === 5) board.scrollTop = 360;
+    await frame();
+    await frame();
+    await press("[data-board-close] button");
+    await until(() => !document.querySelector("[data-board-sheet]"));
+    board = await openBoard();
+    const height = board.scrollHeight;
+    stage.show(data(n * 6));
+    await until(() => board.scrollHeight !== height);
+    await frame();
+    await frame();
+    places.push(board.scrollTop);
+  }
+  return places;
+};
+
+const ready = async (selector: string) => {
+  await find(selector);
+  await frame();
+  await frame();
+};
+const talk = async () => {
+  await press('[data-talk="t-moss"]');
+  await ready('[data-page-of="t-moss"] [data-transcript]');
+};
+const picker = async () => {
+  await talk();
+  await press('button[aria-label^="Choose the program"]');
+  await ready('[role="dialog"][aria-label="What Moss runs on"]');
+};
+const finding = async () => {
+  await press("[data-find] button");
+  await ready("[data-finding] input");
+  (await find("[data-finding] input")).focus();
+};
+const hintFits = async () => {
+  const input = document.querySelector<HTMLInputElement>(
+    "[data-finding] input",
+  )!;
+  const ctx = document.createElement("canvas").getContext("2d")!;
+  await document.fonts.ready;
+  ctx.font = getComputedStyle(input).font;
+  return ctx.measureText(input.placeholder).width <= input.clientWidth;
+};
+const point = (selector: string) => {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    if (element.contains(document.elementFromPoint(x, y))) return { x, y };
+  }
+  return null;
+};
+const state = () => ({
+  page:
+    document.querySelector<HTMLElement>("[data-talk-page]")?.dataset.talkPage ??
+    null,
+  picker:
+    document.querySelector(
+      '[role="dialog"][aria-label="What Moss runs on"]',
+    ) !== null,
+  find: document.querySelector("[data-finding]") !== null,
+});
+Object.assign(window, {
+  phone: {
+    until,
+    point,
+    boardPlaces,
+    talk,
+    picker,
+    finding,
+    hintFits,
+    ready,
+    state,
+    press,
+    frame,
+  },
+});
+
+createRoot(document.getElementById("root")!).render(
+  <SceneApp
+    scene={scene}
+    client={client}
+    arrivals={NO_ARRIVALS}
+    ports={{
+      starts: memoryNotes().notes,
+      clock,
+      every: () => () => {},
+      outside: {
+        open: () => {},
+        copy: async () => {},
+        file: async () => ({ kind: "opened" }),
+      },
+      leaves: { random: () => 0.5, still: () => true },
+      appearance: RESTING_APPEARANCE,
+      scroll: browserScroll,
+      visibility: browserVisibility,
+      files: pickingNothing,
+      screens: screensOf(
+        windowScreenOf(window, UNLIT),
+        document.documentElement,
+      ),
+      platform: "other",
+    }}
+  />,
+);

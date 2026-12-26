@@ -8,14 +8,15 @@ import {
   type Fields,
   type On,
 } from "./decisions";
+import { isReadOnlyGit, namesGitFiles, PLANTED, plantsProgram } from "./git";
 import {
+  glob,
   innerOf,
-  isReadOnlyGit,
-  namesGitFiles,
-  PLANTED,
-  plantsProgram,
-} from "./git";
-import { glob, readings, unquoted, unvouchable } from "./shell";
+  landing,
+  readings,
+  unquoted,
+  unvouchable,
+} from "./shell";
 
 export type Tiers = {
   readonly allow: readonly string[];
@@ -212,12 +213,15 @@ const foundWords = (item: Json): string => {
   return "empty";
 };
 
+const isRow = (item: Fields): boolean =>
+  Object.keys(item).some((key) => ROW_FIELDS.includes(key));
+
 const withItem = (rules: Rules, item: Json, at: number): Rules => {
   if (!isFields(item))
     throw new Malformed(
       `rule ${at} is ${foundWords(item)}, and a rule is an object of kind, tier and pattern`,
     );
-  return Object.keys(item).some((key) => ROW_FIELDS.includes(key))
+  return isRow(item)
     ? withRow(rules, item, at)
     : joined(rules, objectRules(item));
 };
@@ -244,6 +248,7 @@ const rowsOf = (kind: On, tiers: Tiers): readonly Json[] =>
   );
 
 export const olderRows = (kept: Json): readonly Json[] => {
+  if (isFields(kept) && isRow(kept)) return [kept];
   const rules = isFields(kept) ? decodeRules(kept) : "not an object";
   if (typeof rules === "string") return [kept];
   return [
@@ -257,6 +262,10 @@ export const rulesRefusal = (value: Json): string | null => {
   const rules = decodeRules(value);
   return typeof rules === "string" ? rules : null;
 };
+
+/** Each rule but one that clearly allows. Safety refuses every call while one of them cannot be read. */
+export const holdsBack = (rule: Json): boolean =>
+  !isFields(rule) || rule.tier !== "allow" || rulesRefusal([rule]) !== null;
 
 export const narrowing = (file: Json): Rules | null => {
   if (!isFields(file)) return null;
@@ -527,26 +536,6 @@ const commandVerdict = (line: string, on: Omit<Link, "alone">): Classified =>
         ? verdict
         : strictest,
     );
-
-export const landing = (
-  path: string,
-  cwd: string,
-  home: string,
-): string | null => {
-  const named = ((): string | null => {
-    if (path === "~") return home;
-    if (path.startsWith("~/")) return `${home}/${path.slice(2)}`;
-    if (path.startsWith("~")) return null;
-    return path.startsWith("/") ? path : `${cwd}/${path}`;
-  })();
-  if (named === null) return null;
-  const parts = named.split("/").reduce<string[]>((kept, part) => {
-    if (part === "..") return kept.slice(0, -1);
-    if (part === "" || part === ".") return kept;
-    return [...kept, part];
-  }, []);
-  return `/${parts.join("/")}`;
-};
 
 const settled = (verdict: Classified | null): Classified =>
   verdict ?? unmatched;

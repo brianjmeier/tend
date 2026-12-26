@@ -19,6 +19,7 @@ import {
   importedWords,
   namedLandings,
   openBuildWriter,
+  openBuildWriterThrough,
   openLinkedWriter,
   openWriter,
   parsePartKey,
@@ -31,7 +32,7 @@ import {
   type PartKey,
   type Writer,
 } from "./index";
-import { WAL_KEPT_BYTES } from "./store";
+import { WAL_KEPT_BYTES, type Step } from "./store";
 import { oldDocument } from "../test-support/old-state";
 
 const DIR = "/home/someone/tend/state";
@@ -872,6 +873,274 @@ describe("the state version", () => {
       version: 2,
     });
     expect(await fake.files.read(DB)).toEqual(before);
+  });
+});
+
+describe("the state version's steps", () => {
+  const VERSION = { sql: "pragma user_version", parameters: [] };
+  const versionAt = (place: Place, path: string): unknown => {
+    const database = place.databases.open(path);
+    const [row] = database.rows(VERSION);
+    database.close();
+    return row?.["user_version"];
+  };
+  const STEPPED = "select word from stepped";
+  const stepped =
+    (word: string): Step =>
+    (database) => {
+      database.run({
+        sql: "create table if not exists stepped (word text)",
+        parameters: [],
+      });
+      database.run({
+        sql: "insert into stepped (word) values (?)",
+        parameters: [word],
+      });
+    };
+  const wordsIn = (place: Place, path: string): unknown => {
+    const database = place.databases.open(path);
+    const words = database
+      .rows({ sql: STEPPED, parameters: [] })
+      .map((row) => row["word"]);
+    database.close();
+    return words;
+  };
+
+  test("a newer build climbs an older build's database through every step once, and keeps the copy from before the climb for the older build", async () => {
+    const { place } = bench();
+    await writtenBy(place, A, [1]);
+    const climbing = openBuildWriterThrough([
+      stepped("1 to 2"),
+      stepped("2 to 3"),
+    ]);
+
+    const answer = openedOf(await climbing(place, DIR, `build ${B}`, B));
+    expect([answer.kept, partsOf(answer.writer.doc())]).toEqual([
+      { build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 1, "notes/by-1": 1 },
+    ]);
+    await answer.writer.close();
+    const again = openedOf(await climbing(place, DIR, `build ${B}`, B));
+    await again.writer.close();
+
+    expect([
+      versionAt(place, DB),
+      wordsIn(place, DB),
+      versionAt(place, `${beforeSlotOf(DIR, A)}/state.db`),
+    ]).toEqual([3, ["1 to 2", "2 to 3"], 1]);
+  });
+
+  test("a step that fails refuses the start in its words, leaves the database unclimbed and not set aside, and the older build's copy is already kept", async () => {
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1]);
+    const failing = openBuildWriterThrough([
+      () => {
+        throw new Error("the disk is full");
+      },
+    ]);
+
+    await expect(failing(place, DIR, `build ${B}`, B)).rejects.toThrow(
+      "the state database could not be brought from state version 1 to 2: its step from 1 to 2 failed: the disk is full",
+    );
+    expect([
+      versionAt(place, DB),
+      (await fake.files.list(DIR))
+        .map((path) => path.slice(DIR.length + 1))
+        .filter(
+          (name) =>
+            name.startsWith("before-") ||
+            name.startsWith("keeping-") ||
+            name.startsWith("aside-"),
+        ),
+      versionAt(place, `${beforeSlotOf(DIR, A)}/state.db`),
+      partsOf(await reopened(place)),
+    ]).toEqual([1, [`before-${A}`], 1, { "notes/a": 1, "notes/by-1": 1 }]);
+  });
+
+  test("a copy left half-made by a start that was cut off is replaced, and the next start keeps a fresh one", async () => {
+    const { place } = bench();
+    await writtenBy(place, A, [1]);
+    const raw = place.databases.open(DB);
+    raw.copyTo("/home/someone/earlier/state.db");
+    raw.close();
+    await writtenBy(place, A, [2]);
+    const earlier = place.databases.open("/home/someone/earlier/state.db");
+    earlier.copyTo(`${DIR}/keeping-before/state.db`);
+    earlier.close();
+    const climbing = openBuildWriterThrough([stepped("1 to 2")]);
+
+    const answer = openedOf(await climbing(place, DIR, `build ${B}`, B));
+    await answer.writer.close();
+    const kept = openedOf(
+      await openBuildWriter(place, beforeSlotOf(DIR, A), "a reader", A),
+    );
+    expect(partsOf(kept.writer.doc())).toEqual({
+      "notes/a": 2,
+      "notes/by-1": 1,
+      "notes/by-2": 2,
+    });
+    await kept.writer.close();
+  });
+
+  const cutting = (
+    fake: FakeWorld,
+    how: "stops the start" | "seems to finish" | "reports damage",
+  ): Databases => ({
+    open: (path) => {
+      const database = fake.world.databases.open(path);
+      return {
+        ...database,
+        copyTo: (to) => {
+          if (!to.includes("keeping-before")) return database.copyTo(to);
+          if (how === "reports damage")
+            throw new DatabaseError(
+              "unreadable",
+              to,
+              "database disk image is malformed",
+            );
+          const whole = `/scratch/${fake.world.ids.mint()}.db`;
+          database.copyTo(whole);
+          const bytes = fake.files.peek(whole)!;
+          fake.files.place(to, bytes.slice(0, bytes.length / 2));
+          if (how === "stops the start")
+            throw new Error("the machine went off");
+        },
+      };
+    },
+  });
+
+  test("a copy cut off halfway is never kept: the next start copies again, whole", async () => {
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1, 2]);
+    const cut = { ...place, databases: cutting(fake, "stops the start") };
+    await expect(openBuildWriter(cut, DIR, `build ${B}`, B)).rejects.toThrow(
+      "the machine went off",
+    );
+
+    const answer = await asBuild(place, B);
+    await answer.writer.close();
+    const kept = openedOf(
+      await openBuildWriter(place, beforeSlotOf(DIR, A), "a reader", A),
+    );
+    expect([answer.kept, partsOf(kept.writer.doc())]).toEqual([
+      { build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 },
+    ]);
+    await kept.writer.close();
+  });
+
+  test("a copy that does not read back refuses the start before any step, and nothing is kept", async () => {
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1]);
+    const cut = { ...place, databases: cutting(fake, "seems to finish") };
+    const climbing = openBuildWriterThrough([stepped("1 to 2")]);
+
+    await expect(climbing(cut, DIR, `build ${B}`, B)).rejects.toThrow(
+      `the copy of ${DB} kept for build ${A} does not read back as it was written, so this build does not start over it`,
+    );
+    expect([
+      versionAt(place, DB),
+      (await fake.files.list(DIR))
+        .map((path) => path.slice(DIR.length + 1))
+        .filter(
+          (name) => name.startsWith("before-") || name.startsWith("keeping-"),
+        ),
+    ]).toEqual([1, []]);
+  });
+
+  const damaged = async (place: Place): Promise<void> => {
+    await keptAs(place, A, 7);
+    await writtenBy(place, A, [1]);
+    const raw = place.databases.open(DB);
+    raw.run({
+      sql: "insert into part (key, value) values ('notes/torn', 'not json')",
+      parameters: [],
+    });
+    raw.close();
+  };
+
+  test("a database whose copy reports damage goes to the start's recovery, not a refusal", async () => {
+    const { place, fake } = bench();
+    await damaged(place);
+    const torn = { ...place, databases: cutting(fake, "reports damage") };
+
+    const answer = openedOf(await openBuildWriter(torn, DIR, `build ${B}`, B));
+    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([
+      { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 7 },
+    ]);
+    await answer.writer.close();
+  });
+
+  test("a database with a part that does not read never replaces a good copy for the same build", async () => {
+    const { place } = bench();
+    await damaged(place);
+
+    const answer = await asBuild(place, B);
+    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([
+      { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 7 },
+    ]);
+    await answer.writer.close();
+  });
+
+  test("copies left half-made under an earlier name are cleared too", async () => {
+    const { place, fake } = bench();
+    await writtenBy(place, A, [1]);
+    const raw = place.databases.open(DB);
+    raw.copyTo(`${DIR}/keeping-before-${A}/state.db`);
+    raw.close();
+
+    await (await asBuild(place, B)).writer.close();
+    expect(
+      (await fake.files.list(DIR))
+        .map((path) => path.slice(DIR.length + 1))
+        .filter((name) => name.startsWith("keeping-")),
+    ).toEqual([]);
+  });
+
+  test("a copy kept before a start that failed gives way to the older build's later writes", async () => {
+    const { place } = bench();
+    await writtenBy(place, A, [1]);
+    const failing = openBuildWriterThrough([
+      () => {
+        throw new Error("the disk is full");
+      },
+    ]);
+    await expect(failing(place, DIR, `build ${B}`, B)).rejects.toThrow();
+    await writtenBy(place, A, [2]);
+
+    const answer = await asBuild(place, C);
+    await answer.writer.close();
+    const kept = openedOf(
+      await openBuildWriter(place, beforeSlotOf(DIR, A), "a reader", A),
+    );
+    expect([answer.kept, partsOf(kept.writer.doc())]).toEqual([
+      { build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 2, "notes/by-1": 1, "notes/by-2": 2 },
+    ]);
+    await kept.writer.close();
+  });
+
+  test("with the database unreadable, an older build's kept copy is climbed once it is copied in", async () => {
+    const { place, fake } = bench();
+    await keptAs(place, A, 7);
+    await fake.files.writePrivate(
+      DB,
+      bytesOf("these bytes were never a database, and no page of them reads"),
+    );
+    const climbing = openBuildWriterThrough([stepped("1 to 2")]);
+
+    const answer = openedOf(await climbing(place, DIR, `build ${B}`, B));
+    expect([answer.fellBack?.started, partsOf(answer.writer.doc())]).toEqual([
+      { kind: "before", build: A, slot: beforeSlotOf(DIR, A) },
+      { "notes/a": 7 },
+    ]);
+    await answer.writer.close();
+    expect([
+      versionAt(place, DB),
+      versionAt(place, `${beforeSlotOf(DIR, A)}/state.db`),
+    ]).toEqual([2, 1]);
   });
 });
 

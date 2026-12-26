@@ -134,7 +134,10 @@
     "raisedAt": "2026-10-28T10:31:00Z",
     "wants": {
       "kind": "secret",
-      "signIn": "https://accounts.example.com/o/oauth2/auth?client=cli",
+      "signIn": {
+        "url": "https://accounts.example.com/o/oauth2/auth?client=cli",
+        "opens": "atOnce"
+      },
       "questions": [
         {
           "question": "Paste the code from the sign-in page",

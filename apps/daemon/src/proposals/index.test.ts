@@ -58,6 +58,7 @@ const FERN: RosterEntry = {
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -66,6 +67,7 @@ const FERN: RosterEntry = {
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 };
 
 type Held = {
@@ -158,6 +160,7 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     },
   });
   const made = await openAsks({
+    machine: MAC,
     world: fake.world,
     writer: writing.writer,
     lookup: fakeLookup(roster),
@@ -169,6 +172,10 @@ const bench = async (names: readonly string[]): Promise<Bench> => {
     hold: () => {
       throw new Error("no secret is asked on a proposals card");
     },
+    signIn: () => {
+      throw new Error("no sign-in is asked on a proposals card");
+    },
+    signInEnded: async () => {},
     picked: async () => {},
     resume: async (tendy) => done("resumed", tendy),
     holdsPage: () => false,
@@ -217,11 +224,14 @@ const questionTexts = (b: Bench): readonly string[] =>
 
 const answer = (b: Bench, labels: readonly string[]) => {
   const [ask] = shown(b);
-  return b.asks.answer({
-    ask: ask!.id,
-    version: ask!.version,
-    replies: labels.map((label) => pickedReply(label, "")),
-  });
+  return b.asks.answer(
+    {
+      ask: ask!.id,
+      version: ask!.version,
+      replies: labels.map((label) => pickedReply(label, "")),
+    },
+    "here",
+  );
 };
 
 describe("what waits on the person's yes stands as one ask in its proposer's name", () => {
@@ -277,14 +287,17 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const edits: readonly SettingEdit[] = [
       { id: SettingId.spelled("automations"), value: "off" },
     ];
-    const answered = await b.asks.answer({
-      ask: ask!.id,
-      version: ask!.version,
-      replies: [
-        pickedReply("Keep", ""),
-        { kind: "edited", labels: ["Change"], words: "not at night", edits },
-      ],
-    });
+    const answered = await b.asks.answer(
+      {
+        ask: ask!.id,
+        version: ask!.version,
+        replies: [
+          pickedReply("Keep", ""),
+          { kind: "edited", labels: ["Change"], words: "not at night", edits },
+        ],
+      },
+      "here",
+    );
     await settle();
     expect([
       questionsOf(ask!).map((one) => one.settings),
@@ -321,11 +334,14 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
     const b = await bench(["Clover", "Sorrel"]);
     const [ask] = shown(b);
     b.held[0]!.decided = false;
-    const answered = await b.asks.answer({
-      ask: ask!.id,
-      version: ask!.version,
-      replies: [pickedReply("Delete", ""), pickedReply("Delete", "")],
-    });
+    const answered = await b.asks.answer(
+      {
+        ask: ask!.id,
+        version: ask!.version,
+        replies: [pickedReply("Delete", ""), pickedReply("Delete", "")],
+      },
+      "here",
+    );
     await settle();
     expect([
       answered,
@@ -393,7 +409,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
 
   test("the person's clear drops each proposal, tells the Tendy once which, and leaves no card", async () => {
     const b = await bench(["Clover", "Sorrel"]);
-    await b.asks.dismiss(shown(b)[0]!.id);
+    await b.asks.dismiss(shown(b)[0]!.id, "here");
     await settle();
     expect([
       b.held.map((one) => one.decided),
@@ -416,7 +432,7 @@ describe("what waits on the person's yes stands as one ask in its proposer's nam
   test("a clear goes on past a drop that is refused: the Tendy is told what was dropped and what was not, and what was not waits on a card again", async () => {
     const b = await bench(["Clover", "Sorrel", "Yarrow"]);
     b.held[1]!.refusal = "Sorrel moved since";
-    await b.asks.dismiss(shown(b)[0]!.id);
+    await b.asks.dismiss(shown(b)[0]!.id, "here");
     await settle();
     expect([
       b.held.map((one) => one.decided),

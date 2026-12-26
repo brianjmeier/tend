@@ -1,8 +1,9 @@
-//! Types into one window and no other, from behind the person's own.
+//! Presses keys in the window in front, and only with a proof of where they go.
 //!
-//! The X server is held for a few milliseconds, in which no other program can take the keyboard. In that
-//! time the window's owner is read, the window is lent the keyboard, the keys are sent, and the keyboard goes
-//! back. What the person types meanwhile is kept and handed to the window they were in.
+//! X gives a key no address. It goes to whatever has the cursor, and only the app knows what that is. So no key is made
+//! without a `Cursor`, and nothing makes one but `Cursor::proven`, from what was said and never from what was not: the window
+//! manager gave that window the keyboard, and after that its app named the one thing that has the cursor. Tend gives no
+//! window the keyboard itself, and never takes the person's.
 
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -10,15 +11,108 @@ use std::time::{Duration, Instant};
 use gtk::gdk;
 use x11rb::connection::Connection;
 use x11rb::errors::ReplyError;
-use x11rb::protocol::xinput::{ConnectionExt as _, Device, DeviceClassData, DeviceId, DeviceType, GrabMode22, GrabOwner, GrabType, XIEventMask};
-use x11rb::protocol::xproto::{BUTTON_RELEASE_EVENT, ConnectionExt as _, GrabMode, GrabStatus, InputFocus, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, ModMask, Window};
+use x11rb::protocol::ErrorKind;
+use x11rb::protocol::xinput::{ConnectionExt as _, DeviceId, GrabMode22, GrabOwner, GrabType};
+use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, ModMask, Window};
 use x11rb::protocol::xtest::ConnectionExt as _;
-use x11rb::protocol::{ErrorKind, Event};
 
 use crate::windows::{Desk, Failed};
 
-const AT_ONCE: usize = 64;
-const WAITS: Duration = Duration::from_secs(1);
+/// What the X server and its window manager say of a window, each time asked anew.
+pub trait Screen {
+    /// The process that opened it.
+    fn owner(&self, window: Window) -> Option<u32>;
+    /// Whether the window manager has it in front and the keyboard is in it, with no menu and no dialog of its app that gets the keys first.
+    fn has_keyboard(&self, window: Window) -> bool;
+    fn is_in_sight(&self, window: Window) -> bool;
+    /// Lets more time pass than what an app says can be old.
+    fn waits(&self);
+}
+
+/// What an app says of its own window, each time asked anew. None is an app that did not say, in time or at all.
+pub trait Says {
+    type Thing: PartialEq;
+    /// The one thing in it that has the cursor. None as well when it names more than one.
+    fn cursor(&self) -> Option<Self::Thing>;
+    fn kind(&self, thing: &Self::Thing) -> Option<Kind>;
+    /// What the app calls it, for a sentence about it.
+    fn called(&self, thing: &Self::Thing) -> String;
+    /// What a field holds, in a form that differs once a letter came. None for one that does not say.
+    fn holds(&self, thing: &Self::Thing) -> Option<(i32, i32)>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Password,
+    /// What runs in it can ask for a password, and it does not say so.
+    Terminal,
+    Other,
+}
+
+/// Why there is no proof of where a key would go.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unproven {
+    /// The window is another program's now, or nobody's.
+    Changed,
+    NotInFront,
+    OutOfSight,
+    /// The app does not say what has the cursor, or what kind of thing that is.
+    Unsaid,
+    /// It said one thing and then another.
+    Moving,
+    Password,
+    Terminal,
+    /// The cursor is not in the field that was named, but in what the app calls so.
+    Elsewhere(String),
+}
+
+/// The proof that keys go to one thing in one window, and that it is no password field.
+#[derive(Debug, PartialEq)]
+pub struct Cursor<Thing> {
+    window: Window,
+    pid: u32,
+    thing: Thing,
+}
+
+impl<Thing: PartialEq> Cursor<Thing> {
+    pub fn proven(screen: &impl Screen, says: &impl Says<Thing = Thing>, window: Window, pid: u32, named: Option<&Thing>) -> Result<Self, Unproven> {
+        stands(screen, window, pid)?;
+        // What an app says can be a moment old. Said twice with more than that between, it is so.
+        let first = says.cursor().ok_or(Unproven::Unsaid)?;
+        screen.waits();
+        let thing = says.cursor().ok_or(Unproven::Unsaid)?;
+        if thing != first {
+            return Err(Unproven::Moving);
+        }
+        match says.kind(&thing) {
+            None => return Err(Unproven::Unsaid),
+            Some(Kind::Password) => return Err(Unproven::Password),
+            Some(Kind::Terminal) => return Err(Unproven::Terminal),
+            Some(Kind::Other) => {}
+        }
+        if named.is_some_and(|named| *named != thing) {
+            return Err(Unproven::Elsewhere(says.called(&thing)));
+        }
+        // The window may have lost the keyboard while its app answered.
+        stands(screen, window, pid)?;
+        Ok(Self { window, pid, thing })
+    }
+}
+
+fn stands(screen: &impl Screen, window: Window, pid: u32) -> Result<(), Unproven> {
+    if screen.owner(window) != Some(pid) {
+        return Err(Unproven::Changed);
+    }
+    if !screen.has_keyboard(window) {
+        return Err(Unproven::NotInFront);
+    }
+    if screen.is_in_sight(window) { Ok(()) } else { Err(Unproven::OutOfSight) }
+}
+
+/// How long a field may take to say that a letter came.
+const ARRIVES: Duration = Duration::from_millis(500);
+/// The daemon waits ten seconds for an answer, and nothing is typed that nobody hears of.
+const HEARD: Duration = Duration::from_secs(8);
 const LEVEL3: u32 = 0xfe03;
 const SHIFT: u32 = 0xffe1;
 const RETURN: u32 = 0xff0d;
@@ -104,7 +198,7 @@ impl Layout {
 }
 
 /// The keys of a text, or why this keyboard cannot type it.
-fn text(layout: &Layout, words: &str) -> Result<Vec<Press>, String> {
+fn typed(layout: &Layout, words: &str) -> Result<Vec<Press>, String> {
     words
         .chars()
         .map(|letter| {
@@ -145,7 +239,7 @@ fn sym_of(key: &str) -> Option<u32> {
 const DESKTOPS: &str = "Those keys belong to the desktop or to the computer itself, not to a window, so nothing was sent.";
 const NO_COMMAND: &str = "This is a Linux computer, where shortcuts are held with control and the command key belongs to the desktop, so nothing was sent. Try the same with control.";
 
-fn chord(layout: &Layout, keys: &[String]) -> Result<Press, String> {
+fn held_with(layout: &Layout, keys: &[String]) -> Result<Press, String> {
     let unknown = || "Tend does not know those keys, so nothing was sent.".to_owned();
     let (key, held) = keys.split_last().ok_or_else(unknown)?;
     let mut mask = ModMask::from(0u16);
@@ -174,17 +268,11 @@ fn chord(layout: &Layout, keys: &[String]) -> Result<Press, String> {
 
 /// The keyboard every person's own keys arrive through.
 const CORE_KEYBOARD: DeviceId = 3;
-const CORE_POINTER: DeviceId = 2;
 
-/// Whether the desktop or another program takes any of these before the window sees it. The X server refuses the same shortcut to a second program.
+/// Whether the desktop or another program takes that key before the window sees it. The X server refuses the same shortcut to a second program.
 /// It keeps those asked for in the old way and in the new way apart, and a desktop may ask on the window or its frame, so each is tried.
-fn are_taken(desk: &Desk, window: Window, presses: &[Press]) -> Result<bool, Failed> {
-    let mut each: Vec<(Window, u8, u16)> = Vec::new();
-    for on in desk.around(window)? {
-        each.extend(presses.iter().map(|press| (on, press.code, press.mask)));
-    }
-    each.sort_unstable();
-    each.dedup();
+fn is_taken(desk: &Desk, window: Window, press: &Press) -> Result<bool, Failed> {
+    let each: Vec<(Window, u8, u16)> = desk.around(window)?.into_iter().map(|on| (on, press.code, press.mask)).collect();
     let core = each.iter().map(|(on, code, mask)| desk.x.grab_key(false, *on, (*mask).into(), *code, GrabMode::ASYNC, GrabMode::ASYNC)).collect::<Result<Vec<_>, _>>()?;
     let new = each
         .iter()
@@ -211,172 +299,311 @@ fn are_taken(desk: &Desk, window: Window, presses: &[Press]) -> Result<bool, Fai
     Ok(is_any)
 }
 
-pub enum What<'a> {
-    Text(&'a str),
-    Chord(&'a [String]),
+fn layout(desk: &Desk) -> Result<Layout, String> {
+    Layout::read(desk).map_err(|error| format!("Tend could not read the keyboard of this computer, so nothing was sent: {error}"))
 }
 
-/// The keys, as this keyboard has them now.
-pub fn read(desk: &Desk, what: &What) -> Result<Vec<Press>, String> {
-    let layout = Layout::read(desk).map_err(|error| format!("Tend could not read the keyboard of this computer, so nothing was sent: {error}"))?;
-    match what {
-        What::Text(words) => text(&layout, words),
-        What::Chord(keys) => chord(&layout, keys).map(|press| vec![press]),
-    }
+/// The keys of a text on this keyboard as it is now, or why it cannot type that.
+pub fn text(desk: &Desk, words: &str) -> Result<Vec<Press>, String> {
+    typed(&layout(desk)?, words)
 }
 
-/// What stopped a turn at the keyboard before anything was sent in it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+pub fn chord(desk: &Desk, keys: &[String]) -> Result<Press, String> {
+    held_with(&layout(desk)?, keys)
+}
+
+/// Why keys that were proven were not made after all.
+#[derive(Clone, Debug, PartialEq)]
 enum Stopped {
+    Unproven(Unproven),
     /// The person holds a key such as Shift, which would change what is sent.
     Held,
     /// Another program keeps every key for itself, as a password dialog does.
     Kept,
-    /// The window is not the app's any more, or takes no keys now.
-    Gone,
-    /// The desktop or another program takes one of these keys wherever they are typed.
+    /// The desktop or another program takes one of these keys wherever they are pressed.
     Taken,
+    /// The person pressed Stop, or a key of their own.
+    ByPerson,
 }
 
-fn words(why: Stopped, sent: usize) -> String {
-    let what = match why {
-        Stopped::Taken if sent == 0 => return DESKTOPS.to_owned(),
-        Stopped::Taken => "One of those keys belongs to the desktop, not to a window",
-        Stopped::Held => "The person is holding a key such as Shift or Control, which would change what is typed",
-        Stopped::Kept => "Another program keeps the whole keyboard for itself now, as a password dialog or an open menu does",
-        Stopped::Gone => "That window takes no keys now. It may be minimized, on another workspace or closed",
-    };
-    match sent {
-        0 => format!("{what}, so nothing was sent. Look again, then try once more."),
-        _ => format!("{what}, so only the first {sent} keys were sent. Look before you send the rest."),
-    }
-}
-
-/// Sends the keys to that window as long as it is that process's. Says why not, and how much was sent before.
-pub fn send(desk: &Desk, window: Window, pid: u32, presses: &[Press]) -> Result<(), String> {
-    let until = Instant::now() + WAITS;
-    let mut sent = 0;
-    for some in presses.chunks(AT_ONCE) {
-        loop {
-            match turn(desk, window, pid, some) {
-                Ok(Ok(())) => break,
-                Ok(Err(why @ (Stopped::Gone | Stopped::Taken))) => return Err(words(why, sent)),
-                Ok(Err(why)) if Instant::now() > until => return Err(words(why, sent)),
-                Ok(Err(_)) => sleep(Duration::from_millis(10)),
-                Err(error) => return Err(format!("The X server did not answer, so the keys may or may not have been sent. Look before you send them again. It said: {error}")),
-            }
-        }
-        sent += some.len();
-    }
-    Ok(())
-}
-
-/// One turn at the keyboard, in which the X server serves nobody else.
-fn turn(desk: &Desk, window: Window, pid: u32, presses: &[Press]) -> Result<Result<(), Stopped>, Failed> {
-    let hands = crate::hand::keyboards(&desk.x)?;
+/// Makes the keys while the X server serves nobody else, so that what is read of the window here still holds as they are made.
+/// Nothing else makes a key. The person's own keys wait in the server for those milliseconds and then go where they always do.
+fn press<Thing>(desk: &Desk, cursor: &Cursor<Thing>, one: &Press) -> Result<Result<(), Stopped>, Failed> {
     desk.x.grab_server()?;
-    let done = held(desk, window, pid, presses, &hands);
+    let held = || -> Result<Result<(), Stopped>, Failed> {
+        if crate::pointer::is_stopped() {
+            return Ok(Err(Stopped::ByPerson));
+        }
+        if let Err(why) = stands(desk, cursor.window, cursor.pid) {
+            return Ok(Err(Stopped::Unproven(why)));
+        }
+        let state = u16::from(desk.x.query_pointer(desk.root)?.reply()?.mask);
+        if state & u16::from(ModMask::SHIFT | ModMask::CONTROL | ModMask::M1 | ModMask::M4 | ModMask::M5) != 0 {
+            return Ok(Err(Stopped::Held));
+        }
+        if desk.is_keyboard_held()? {
+            return Ok(Err(Stopped::Kept));
+        }
+        if is_taken(desk, cursor.window, one)? {
+            return Ok(Err(Stopped::Taken));
+        }
+        for code in &one.held {
+            key(desk, *code, KEY_PRESS_EVENT)?;
+        }
+        key(desk, one.code, KEY_PRESS_EVENT)?;
+        key(desk, one.code, KEY_RELEASE_EVENT)?;
+        for code in one.held.iter().rev() {
+            key(desk, *code, KEY_RELEASE_EVENT)?;
+        }
+        Ok(Ok(()))
+    };
+    let done = held();
     desk.x.ungrab_server()?;
+    // The server has worked through the keys once it answers this.
     desk.x.get_input_focus()?.reply()?;
     done
 }
 
-fn held(desk: &Desk, window: Window, pid: u32, presses: &[Press], hands: &[DeviceId]) -> Result<Result<(), Stopped>, Failed> {
-    if !desk.is_shown(window) || desk.owner(window).ok() != Some(pid) {
-        return Ok(Err(Stopped::Gone));
-    }
-    let state = u16::from(desk.x.query_pointer(desk.root)?.reply()?.mask);
-    let changing = ModMask::SHIFT | ModMask::CONTROL | ModMask::M1 | ModMask::M4 | ModMask::M5;
-    if state & u16::from(changing) != 0 {
-        return Ok(Err(Stopped::Held));
-    }
-    // From here on a key of the person's would go astray, even while Tend only asks who has the keyboard.
-    let kept: Vec<DeviceId> = hands.iter().copied().filter(|hand| keeps(desk, *hand).unwrap_or(false)).collect();
-    let done = lent(desk, window, presses);
-    gives_back(desk, &kept)?;
-    done
-}
-
-fn lent(desk: &Desk, window: Window, presses: &[Press]) -> Result<Result<(), Stopped>, Failed> {
-    let asked = desk.x.grab_keyboard(false, desk.root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)?.reply()?;
-    if asked.status != GrabStatus::SUCCESS {
-        return Ok(Err(Stopped::Kept));
-    }
-    desk.x.ungrab_keyboard(x11rb::CURRENT_TIME)?;
-    if are_taken(desk, window, presses)? {
-        return Ok(Err(Stopped::Taken));
-    }
-    let was = desk.x.get_input_focus()?.reply()?;
-    let is_lent = desk.x.set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME)?.check().is_ok() && desk.x.get_input_focus()?.reply()?.focus == window;
-    if is_lent {
-        for press in presses {
-            for code in &press.held {
-                key(desk, *code, true)?;
-            }
-            key(desk, press.code, true)?;
-            key(desk, press.code, false)?;
-            for code in press.held.iter().rev() {
-                key(desk, *code, false)?;
-            }
-        }
-        // The server has worked through the keys once it answers this.
-        desk.x.get_input_focus()?.reply()?;
-    }
-    desk.x.set_input_focus(was.revert_to, was.focus, x11rb::CURRENT_TIME)?.ignore_error();
-    Ok(if is_lent { Ok(()) } else { Err(Stopped::Gone) })
-}
-
-fn key(desk: &Desk, code: u8, is_down: bool) -> Result<(), Failed> {
-    let kind = if is_down { KEY_PRESS_EVENT } else { KEY_RELEASE_EVENT };
+fn key(desk: &Desk, code: u8, kind: u8) -> Result<(), Failed> {
     desk.x.xtest_fake_input(kind, code, x11rb::CURRENT_TIME, desk.root, 0, 0, 0)?;
     Ok(())
 }
 
-/// Lets go of each mouse button that a program holds, and says how many those were. The server keeps the buttons of each
-/// device apart, so one that the person's own mouse holds stays down.
-pub fn lets_go(desk: &Desk) -> Result<usize, Failed> {
-    let listed = desk.x.xinput_xi_query_device(CORE_POINTER)?.reply()?;
-    let own = listed.infos.first().map(|one| one.name.clone()).unwrap_or_default();
-    let posted = [own.strip_suffix(b" pointer").unwrap_or(&own), b" XTEST pointer"].concat();
-    let all = desk.x.xinput_xi_query_device(Device::ALL)?.reply()?;
-    let held = all.infos.iter().filter(|one| one.type_ == DeviceType::SLAVE_POINTER && one.name == posted).flat_map(|one| &one.classes).find_map(|class| match &class.data {
-        DeviceClassData::Button(button) => button.state.first().copied(),
-        _ => None,
-    });
-    let down: Vec<u8> = [1u8, 3].into_iter().filter(|button| held.unwrap_or(0) & (1 << button) != 0).collect();
-    for button in &down {
-        desk.x.xtest_fake_input(BUTTON_RELEASE_EVENT, *button, x11rb::CURRENT_TIME, desk.root, 0, 0, 0)?.check()?;
-    }
-    Ok(down.len())
+/// How many letters of a text came, and why it ended there. None of a key that was refused.
+pub struct Ended {
+    pub made: usize,
+    pub why: String,
 }
 
-/// Keeps what the person types on that keyboard, for the few milliseconds the window has the keyboard.
-fn keeps(desk: &Desk, hand: DeviceId) -> Result<bool, Failed> {
-    let mask = [u32::from(XIEventMask::KEY_PRESS)];
-    let asked = desk.x.xinput_xi_grab_device(desk.root, x11rb::CURRENT_TIME, x11rb::NONE, hand, GrabMode::ASYNC, GrabMode::ASYNC, GrabOwner::NO_OWNER, &mask)?;
-    Ok(asked.reply()?.status == GrabStatus::SUCCESS)
+/// Where keys are to go.
+pub struct Aim<'a, Thing> {
+    pub window: Window,
+    pub pid: u32,
+    /// The field they are for. None for whatever has the cursor, as long as that is known.
+    pub named: Option<&'a Thing>,
 }
 
-fn gives_back(desk: &Desk, kept: &[DeviceId]) -> Result<(), Failed> {
-    for hand in kept {
-        desk.x.xinput_xi_ungrab_device(x11rb::CURRENT_TIME, *hand)?;
-    }
-    desk.x.get_input_focus()?.reply()?;
-    while let Some(event) = desk.x.poll_for_event()? {
-        if let Event::XinputKeyPress(pressed) = event
-            && let Ok(code) = u8::try_from(pressed.detail)
-        {
-            key(desk, code, true)?;
-            key(desk, code, false)?;
+/// Presses one key or shortcut.
+pub fn send<Thing: PartialEq>(desk: &Desk, says: &impl Says<Thing = Thing>, aim: &Aim<Thing>, one: &Press) -> Result<(), String> {
+    let done = Cursor::proven(desk, says, aim.window, aim.pid, aim.named).map_err(|why| words(why.into())).and_then(|cursor| pressed(desk, &cursor, one));
+    done.map_err(|why| format!("Nothing was sent. {why}"))
+}
+
+/// Types a text into one field. Each letter is seen in that field before the proof for the next one begins, so a form that
+/// moves on by itself after a letter is caught.
+pub fn types<Thing: PartialEq>(desk: &Desk, says: &impl Says<Thing = Thing>, aim: &Aim<Thing>, presses: &[Press]) -> Result<(), Ended> {
+    let until = Instant::now() + HEARD;
+    for (made, one) in presses.iter().enumerate() {
+        let ends = |made: usize, why: String| Ended { made, why: so_far(made, presses.len(), &why) };
+        if Instant::now() > until {
+            return Err(ends(made, TOO_SLOW.to_owned()));
+        }
+        let cursor = Cursor::proven(desk, says, aim.window, aim.pid, aim.named).map_err(|why| ends(made, words(why.into())))?;
+        let Some(was) = says.holds(&cursor.thing) else { return Err(ends(made, UNSEEN.to_owned())) };
+        pressed(desk, &cursor, one).map_err(|why| ends(made, why))?;
+        let late = Instant::now() + ARRIVES;
+        while says.holds(&cursor.thing).is_none_or(|now| now == was) {
+            if Instant::now() > late {
+                return Err(ends(made + 1, NOT_SEEN.to_owned()));
+            }
+            sleep(Duration::from_millis(1));
         }
     }
-    desk.x.get_input_focus()?.reply()?;
     Ok(())
+}
+
+/// Makes one key at once, since a proof does not keep. Or says why not.
+fn pressed<Thing>(desk: &Desk, cursor: &Cursor<Thing>, one: &Press) -> Result<(), String> {
+    match press(desk, cursor, one) {
+        Ok(done) => done.map_err(words),
+        Err(error) => Err(format!("The X server did not answer, so one more key may have been made. Look before you go on. It said: {error}")),
+    }
+}
+
+impl From<Unproven> for Stopped {
+    fn from(why: Unproven) -> Self {
+        Self::Unproven(why)
+    }
+}
+
+const UNSEEN: &str = "That field does not say what it holds, so nobody could tell whether letters arrive in it. Tell the person what is to be typed there.";
+const TOO_SLOW: &str = "This app takes long to show each letter. Look, then type the rest with another call.";
+const NOT_SEEN: &str = "The field did not show the last of them. Look before you type the rest.";
+
+fn so_far(made: usize, all: usize, why: &str) -> String {
+    if made == 0 { format!("Nothing was sent. {why}") } else { format!("The first {made} of {all} characters were sent. {why}") }
+}
+
+/// Each says what helps instead.
+fn words(why: Stopped) -> String {
+    let words = match why {
+        Stopped::Unproven(Unproven::Elsewhere(called)) => {
+            return format!(
+                "The cursor is in {called}, and these keys are for another field: the one you named, or the one your last text or value went into. If they are for {called}, give computer.key its element. For any other field, click it first with computer.click."
+            );
+        }
+        Stopped::Unproven(Unproven::Changed) => "That window is another program's now. List the windows again with computer.windows.",
+        Stopped::Unproven(Unproven::NotInFront) => "That window is not in front with the keyboard in it, or a menu or a dialog of its app is open and gets the keys first. Look at what is open with computer.windows, then click where the keys are to go with computer.click.",
+        Stopped::Unproven(Unproven::OutOfSight) => "Nothing of that window is on the screen. Click in it with computer.click, which brings it to the front, then look again.",
+        Stopped::Unproven(Unproven::Unsaid) => "This app does not say what has its cursor, so nobody could tell where keys go. Click the field with computer.click, then try again. If it stays so, tell the person what is left to do.",
+        Stopped::Unproven(Unproven::Moving) => "The app was still moving its cursor. Click the field with computer.click, then try again.",
+        Stopped::Unproven(Unproven::Password) => "The cursor is in a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it. For another field, click it first with computer.click.",
+        Stopped::Unproven(Unproven::Terminal) => "The cursor is in a terminal, which does not say when it asks for a password, so Tend types nothing there. Tell the person what is to be typed.",
+        Stopped::Held => "The person is holding a key such as Shift or Control, which would change what is typed. Try once more in a moment.",
+        Stopped::Kept => "Another program keeps the whole keyboard for itself now, as a password dialog or an open menu does. Look again, then try once more.",
+        Stopped::Taken => DESKTOPS,
+        Stopped::ByPerson => "The person pressed Stop or a key of their own, so the computer is theirs again.",
+    };
+    words.to_owned()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::{Cell, RefCell};
+
     use super::*;
+
+    const WINDOW: Window = 7;
+    const PID: u32 = 70;
+
+    /// A thing in the app's window.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Thing {
+        Named,
+        Other,
+        Secret,
+    }
+
+    /// What the app says of its cursor.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Told {
+        Nothing,
+        /// The named field at first, which is old, and then another one.
+        Late,
+        Secret,
+        Other,
+        Named,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct Case {
+        owner: Option<u32>,
+        is_front: bool,
+        is_in_sight: bool,
+        told: Told,
+        is_kind_known: bool,
+    }
+
+    /// Both ports, and in which order they were asked.
+    struct Fake {
+        case: Case,
+        has_waited: Cell<bool>,
+        asked: RefCell<Vec<&'static str>>,
+        /// The window loses the keyboard once the app was asked.
+        loses: bool,
+    }
+
+    fn fake(case: Case) -> Fake {
+        Fake { case, has_waited: Cell::new(false), asked: RefCell::new(Vec::new()), loses: false }
+    }
+
+    impl Screen for Fake {
+        fn owner(&self, window: Window) -> Option<u32> {
+            self.case.owner.filter(|_| window == WINDOW)
+        }
+        fn has_keyboard(&self, _: Window) -> bool {
+            let was_asked = self.asked.borrow().contains(&"app");
+            self.asked.borrow_mut().push("screen");
+            self.case.is_front && !(self.loses && was_asked)
+        }
+        fn is_in_sight(&self, _: Window) -> bool {
+            self.case.is_in_sight
+        }
+        fn waits(&self) {
+            self.asked.borrow_mut().push("waits");
+            self.has_waited.set(true);
+        }
+    }
+
+    impl Says for Fake {
+        type Thing = Thing;
+        fn cursor(&self) -> Option<Thing> {
+            self.asked.borrow_mut().push("app");
+            match self.case.told {
+                Told::Nothing => None,
+                Told::Late if self.has_waited.get() => Some(Thing::Other),
+                Told::Late | Told::Named => Some(Thing::Named),
+                Told::Secret => Some(Thing::Secret),
+                Told::Other => Some(Thing::Other),
+            }
+        }
+        fn kind(&self, thing: &Thing) -> Option<Kind> {
+            self.case.is_kind_known.then_some(if *thing == Thing::Secret { Kind::Password } else { Kind::Other })
+        }
+        fn called(&self, thing: &Thing) -> String {
+            format!("{thing:?}")
+        }
+        fn holds(&self, _: &Thing) -> Option<(i32, i32)> {
+            None
+        }
+    }
+
+    fn every_case() -> Vec<Case> {
+        let mut all = Vec::new();
+        for owner in [None, Some(PID), Some(PID + 1)] {
+            for is_front in [false, true] {
+                for is_in_sight in [false, true] {
+                    for told in [Told::Nothing, Told::Late, Told::Secret, Told::Other, Told::Named] {
+                        for is_kind_known in [false, true] {
+                            all.push(Case { owner, is_front, is_in_sight, told, is_kind_known });
+                        }
+                    }
+                }
+            }
+        }
+        all
+    }
+
+    const PROOF: Case = Case { owner: Some(PID), is_front: true, is_in_sight: true, told: Told::Named, is_kind_known: true };
+
+    fn proven(named: Option<&Thing>) -> Vec<Case> {
+        every_case().into_iter().filter(|case| { let both = fake(*case); Cursor::proven(&both, &both, WINDOW, PID, named).is_ok() }).collect()
+    }
+
+    #[test]
+    fn a_named_field_gets_keys_in_one_case_of_all() {
+        assert_eq!(every_case().len(), 120);
+        assert_eq!(proven(Some(&Thing::Named)), [PROOF]);
+    }
+
+    #[test]
+    fn without_a_name_keys_go_to_whatever_is_known_to_have_the_cursor_and_is_no_password_field() {
+        assert_eq!(proven(None), [Told::Other, Told::Named].map(|told| Case { told, ..PROOF }));
+    }
+
+    #[test]
+    fn the_app_is_asked_twice_with_time_between_and_the_screen_before_and_after() {
+        let both = fake(PROOF);
+        assert!(Cursor::proven(&both, &both, WINDOW, PID, None).is_ok());
+        assert_eq!(*both.asked.borrow(), ["screen", "app", "waits", "app", "screen"]);
+        let both = Fake { loses: true, ..fake(PROOF) };
+        assert_eq!(Cursor::proven(&both, &both, WINDOW, PID, None), Err(Unproven::NotInFront));
+    }
+
+    #[test]
+    fn keys_for_a_field_the_cursor_is_not_in_are_refused_with_where_it_is() {
+        let both = fake(Case { told: Told::Other, ..PROOF });
+        let why = Unproven::Elsewhere("Other".to_owned());
+        assert_eq!(Cursor::proven(&both, &both, WINDOW, PID, Some(&Thing::Named)), Err(why.clone()));
+        let said = words(why.into());
+        assert!(said.starts_with("The cursor is in Other,") && said.contains("computer.click"), "{said}");
+    }
+
+    #[test]
+    fn says_how_much_of_a_text_came() {
+        assert_eq!(so_far(0, 8, "Look."), "Nothing was sent. Look.");
+        assert_eq!(so_far(3, 8, "Look."), "The first 3 of 8 characters were sent. Look.");
+    }
 
     /// A German keyboard: q has @ behind AltGr, and 1 stands on the number pad as well.
     fn german(is_caps: bool) -> Layout {
@@ -419,7 +646,7 @@ mod tests {
 
     #[test]
     fn a_letter_the_keyboard_lacks_stops_the_whole_text() {
-        assert!(text(&german(false), "q水").is_err_and(|why| why.contains("水") && why.contains("nothing was typed")));
+        assert!(typed(&german(false), "q水").is_err_and(|why| why.contains("水") && why.contains("nothing was typed")));
     }
 
     #[test]
@@ -428,11 +655,5 @@ mod tests {
         assert_eq!(sym_of("f4"), Some(0xffc1));
         assert_eq!(sym_of("f13"), None);
         assert_eq!(sym_of("nothing"), None);
-    }
-
-    #[test]
-    fn says_how_much_was_sent() {
-        assert!(words(Stopped::Kept, 0).contains("nothing was sent"));
-        assert!(words(Stopped::Held, 64).contains("only the first 64 keys"));
     }
 }

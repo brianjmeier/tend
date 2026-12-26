@@ -1,37 +1,7 @@
 import AppKit
 
-// The dark theme's paper, ink, accent, accent-foreground and leaf in apps/app/src/design-system.css.
-private let PAPER = NSColor(srgbRed: 16.0 / 255, green: 25.0 / 255, blue: 21.0 / 255, alpha: 0.96)
-private let INK = NSColor(srgbRed: 237.0 / 255, green: 246.0 / 255, blue: 239.0 / 255, alpha: 1)
-private let ACCENT = NSColor(srgbRed: 135.0 / 255, green: 223.0 / 255, blue: 185.0 / 255, alpha: 1)
-private let ON_ACCENT = NSColor(srgbRed: 12.0 / 255, green: 45.0 / 255, blue: 32.0 / 255, alpha: 1)
-private let LEAF = NSColor(srgbRed: 191.0 / 255, green: 212.0 / 255, blue: 116.0 / 255, alpha: 1)
 private let EDGE: CGFloat = 5
 private let STILL_COMING = 0.1
-
-private final class Press: NSButton {
-    let tendy: String
-
-    init(_ row: Row, _ target: AnyObject, _ action: Selector) {
-        tendy = row.tendy
-        super.init(frame: .zero)
-        self.target = target
-        self.action = action
-        isBordered = false
-        wantsLayer = true
-        layer?.cornerRadius = 9
-        layer?.backgroundColor = (row.front ? ACCENT : INK.withAlphaComponent(0.16)).cgColor
-        attributedTitle = NSAttributedString(string: row.front ? "\(row.press)  esc" : row.press, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-            .foregroundColor: row.front ? ON_ACCENT : INK
-        ])
-        setAccessibilityLabel(row.press)
-    }
-
-    required init?(coder: NSCoder) { nil }
-    override var intrinsicContentSize: NSSize { NSSize(width: attributedTitle.size().width + 24, height: 28) }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
 
 private final class Edge: NSView {
     override func draw(_ dirty: NSRect) {
@@ -46,14 +16,22 @@ private final class Edge: NSView {
 @MainActor
 final class Bar: NSObject {
     private var rows: [Row] = []
+    private var uses = WindowUses()
     private var pill: NSPanel?
     private var edges: [NSPanel] = []
     /// The one Tendy, drawn once for each screen, since macOS shows a window on one screen only.
     private var actors: [Actor] = []
     private var face: String?
+    /// Where the overlay shows the Tendy, which came out from there and goes back there before it leaves.
+    private var home: CGPoint?
+    /// When the Tendy stands where it was last sent.
+    private var arrives: CFTimeInterval = 0
+    private var goesHome = false
     private var monitors: [Any] = []
     private var presses = Presses()
     private var buttonMonitors: [Any] = []
+    /// Whether the daemon said to keep the bar's windows out of screen recordings and shares. Until it says so, they show there.
+    private var isKeptOut = false
 
     func run() {
         let app = NSApplication.shared
@@ -68,14 +46,20 @@ final class Bar: NSObject {
                         DispatchQueue.main.asyncAfter(deadline: .now() + STILL_COMING) { MainActor.assumeIsolated { self.release(question.ask) } }
                         continue
                     }
+                    if question.action == .arrived {
+                        Bar.onMain { self.arrived(question.ask) }
+                        continue
+                    }
                     // Through the main thread, so an answer means the rows sent before it are drawn. Then off it, so an app that hangs never holds Stop.
                     Bar.onMain {
-                        DispatchQueue.global(qos: .userInitiated).async { say(Mac.answer(question)) }
+                        let use = self.uses[question.tendy]
+                        DispatchQueue.global(qos: .userInitiated).async { say(Mac.answer(question, use: use)) }
                     }
                     continue
                 }
                 guard let sent = try? JSONDecoder().decode(Sent.self, from: Data(line.utf8)) else { continue }
                 Bar.onMain {
+                    if let out = sent.outOfCaptures { self.keepsOut(out) }
                     if let rows = sent.rows { self.show(rows) }
                     if let act = sent.act { self.act(act) }
                 }
@@ -93,20 +77,22 @@ final class Bar: NSObject {
 
     private func show(_ next: [Row]) {
         guard next != rows else { return }
+        uses.show(next.map(\.tendy))
         rows = next
         redraw()
     }
 
     private func panel(_ frame: NSRect, _ view: NSView) -> NSPanel {
-        let made = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        made.level = .statusBar
-        made.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        made.isOpaque = false
-        made.backgroundColor = .clear
-        made.hidesOnDeactivate = false
-        made.contentView = view
-        made.setFrame(frame, display: true)
-        return made
+        barPanel(frame, view, keptOut: isKeptOut)
+    }
+
+    private func keepsOut(_ out: Bool) {
+        guard out != isKeptOut else { return }
+        isKeptOut = out
+        var windows: [NSWindow] = edges
+        windows += actors.map(\.stage)
+        if let pill { windows.append(pill) }
+        keepOut(windows, out)
     }
 
     @objc private func redraw() {
@@ -116,7 +102,7 @@ final class Bar: NSObject {
         edges = []
         let front = rows.contains(where: \.front)
         watch(front)
-        if !front { vanish() }
+        if !front { goBack() }
         guard !rows.isEmpty, let screen = NSScreen.screens.first else { return }
         if front {
             edges = NSScreen.screens.map { one in
@@ -126,10 +112,9 @@ final class Bar: NSObject {
                 return edge
             }
         }
-        let view = drawn()
-        let size = view.fittingSize
         let area = screen.visibleFrame
-        let shown = panel(NSRect(x: area.midX - size.width / 2, y: area.maxY - size.height - 10, width: size.width, height: size.height), view)
+        let view = barLines(rows, available: area.width, target: self, action: #selector(pressed))
+        let shown = panel(barFrame(view.fittingSize, on: area), view)
         shown.hasShadow = true
         shown.ignoresMouseEvents = front
         shown.orderFrontRegardless()
@@ -141,10 +126,13 @@ final class Bar: NSObject {
         ])
     }
 
+    /// Where the Tendy comes out from: where the overlay shows it, or else under the bar.
     private func appear(under pill: NSRect) {
-        guard let face = rows.first(where: \.front)?.face else { return }
+        guard let row = rows.first(where: \.front) else { return }
+        goesHome = false
         let screens = NSScreen.screens.map(\.frame)
-        if actors.map(\.stage.frame) == screens, self.face == face { return }
+        let from = row.stands.flatMap(onScreen)
+        if actors.map(\.stage.frame) == screens, face == row.face, home == from { return }
         vanish()
         actors = screens.compactMap { screen in
             let view = NSView()
@@ -152,57 +140,56 @@ final class Bar: NSObject {
             let stage = panel(screen, view)
             stage.ignoresMouseEvents = true
             stage.orderFrontRegardless()
-            return Actor(face, on: stage, accent: ACCENT)
+            return Actor(row.face, on: stage, accent: ACCENT)
         }
-        self.face = face
-        actors.forEach { $0.appear(at: CGPoint(x: pill.midX, y: pill.minY)) }
+        face = row.face
+        home = from
+        arrives = CACurrentMediaTime()
+        if let from {
+            actors.forEach { $0.appear(standing: from) }
+        } else {
+            actors.forEach { $0.appear(at: CGPoint(x: pill.midX, y: pill.minY)) }
+        }
+    }
+
+    /// One that came out of the overlay goes back there and waits to leave, so the overlay shows its own first.
+    private func goBack() {
+        guard let home else { return vanish() }
+        guard !goesHome else { return }
+        goesHome = true
+        arrives = CACurrentMediaTime() + (actors.map { $0.back(to: home) }.max() ?? 0)
     }
 
     private func vanish() {
         actors.forEach { $0.leave() }
         actors = []
+        home = nil
+        goesHome = false
+    }
+
+    /// Answers once the Tendy stands where it was last sent.
+    private func arrived(_ ask: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, arrives - CACurrentMediaTime())) {
+            say((try? answerLine(ask, [String: Int]())) ?? noAnswerLine(ask))
+        }
+    }
+
+    /// A point from the top left of the main screen, as AppKit has it.
+    private func onScreen(_ spot: Act.Spot) -> CGPoint? {
+        NSScreen.screens.first.map { CGPoint(x: spot.x, y: $0.frame.maxY - spot.y) }
     }
 
     private func act(_ act: Act) {
-        guard let main = NSScreen.screens.first else { return }
-        let spot = act.at.map { CGPoint(x: $0.x, y: main.frame.maxY - $0.y) }
+        if act.does == .leave { return vanish() }
+        let spot = act.at.flatMap(onScreen)
         for actor in actors {
             switch act.does {
             case .click: actor.click(at: spot)
             case .type: actor.type(at: spot)
             case .go: if let spot { actor.go(to: spot) }
+            case .leave: break
             }
         }
-    }
-
-    private func drawn() -> NSView {
-        let lines = rows.map { row -> NSView in
-            let dot = NSView()
-            dot.wantsLayer = true
-            dot.layer?.cornerRadius = 4
-            dot.layer?.backgroundColor = (row.front ? ACCENT : LEAF).cgColor
-            dot.widthAnchor.constraint(equalToConstant: 8).isActive = true
-            dot.heightAnchor.constraint(equalToConstant: 8).isActive = true
-            let words = NSTextField(labelWithString: row.words)
-            words.font = .systemFont(ofSize: 13, weight: row.front ? .semibold : .regular)
-            words.textColor = INK
-            words.lineBreakMode = .byTruncatingTail
-            words.widthAnchor.constraint(lessThanOrEqualToConstant: 460).isActive = true
-            let line = NSStackView(views: [dot, words, NSView(), Press(row, self, #selector(pressed))])
-            line.spacing = 10
-            return line
-        }
-        let stack = NSStackView(views: lines)
-        stack.orientation = .vertical
-        stack.alignment = .width
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 7)
-        stack.wantsLayer = true
-        stack.layer?.backgroundColor = PAPER.cgColor
-        stack.layer?.cornerRadius = 14
-        stack.layer?.borderWidth = 1
-        stack.layer?.borderColor = INK.withAlphaComponent(0.18).cgColor
-        return stack
     }
 
     /// Lets go of the buttons that no hand holds, where the pointer is. A press of the person's that is heard until now keeps its button. One that comes later is behind the release, so it stays down.
@@ -254,11 +241,12 @@ final class Bar: NSObject {
     @objc private func pressed(_ sender: NSButton) {
         // The button takes the release of a click on it for itself, so no monitor hears that one.
         presses.up(.left, byHand: true)
-        guard let press = sender as? Press else { return }
+        guard let press = sender as? BarPress else { return }
         stop(press.tendy)
     }
 
     private func stop(_ tendy: String) {
+        uses[tendy]?.stop()
         guard let line = try? stopLine(tendy) else { return }
         say(line)
         show(rows.filter { $0.tendy != tendy })

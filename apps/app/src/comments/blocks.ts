@@ -1,5 +1,6 @@
 import {
   parseMarkdownBlocks,
+  unmarked,
   type MarkdownBlock,
 } from "../../../../packages/protocol/src/markdown-blocks";
 import { single } from "./element";
@@ -9,13 +10,6 @@ export type PageBlock = {
   readonly selector: string;
   readonly words: string;
 };
-
-export const unmarked = (text: string): string =>
-  text
-    .replace(/`([^`\n]*)`/g, "$1")
-    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-    .replace(/\*([^*\n]+)\*/g, "$1")
-    .replace(/\[([^\]\n]+)\]\((?:<[^>\n]+>|[^)\s]+)\)/g, "$1");
 
 const tagOf = (block: MarkdownBlock): string => {
   switch (block.kind) {

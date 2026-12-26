@@ -221,6 +221,7 @@ describe("the folders Tend knows on a machine", () => {
     from: { kind: "machine" },
     above: { kind: "default" },
     critical: null,
+    passes: null,
     aboveValue: "",
     default: "",
     items: null,

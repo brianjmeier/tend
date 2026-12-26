@@ -49,7 +49,6 @@ const NEVER = new Promise<never>(() => {});
 
 const STILL: UpdatesPort = {
   state: () => NEVER,
-  prepare: () => NEVER,
   cancel: () => NEVER,
   install: () => NEVER,
   switchNow: () => NEVER,
@@ -281,6 +280,7 @@ const SPENT: ListedSetting = {
   from: { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: [],
   default: [],
   items: [],

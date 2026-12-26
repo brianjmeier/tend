@@ -206,6 +206,7 @@ const builderOn = async (machine: string): Promise<string> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   })) as Answer;
   const id = startedBy(answer);
   if (id === null)
@@ -378,7 +379,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
         id: SayId.spelled("say-171"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "agent",

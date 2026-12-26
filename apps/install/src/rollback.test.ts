@@ -321,6 +321,57 @@ describe("bun run rollback:local (from apps/cli/src/rollback.ts)", () => {
     expect(await tree(held.bench.files, "/")).toEqual(before);
   });
 
+  test("it says that the earlier version deletes the databases that are stopped now, and says nothing when none is or when that version keeps them", async () => {
+    const says = async (states: readonly string[], keeps: boolean) => {
+      const held = await benched();
+      await held.bench.files.writeAtomic(
+        `${DATA}/leasehold/state.json`,
+        encoded(
+          JSON.stringify({
+            leases: Object.fromEntries(
+              states.map((state, at) => [
+                `l-${at}`,
+                { pool: "supabase", state },
+              ]),
+            ),
+          }),
+        ),
+      );
+      if (keeps)
+        await held.bench.files.writeAtomic(
+          `${PREVIOUS}/Contents/Resources/code/node_modules/leasehold/src/contracts/leases.ts`,
+          encoded("export const keeps = true"),
+        );
+      expect(await rolled(held, [])).toBe(1);
+      return held.out.slice(PLAN.length, -1);
+    };
+    const words = (stopped: string) =>
+      `  ${stopped} Tend ${A} deletes a stopped database, with its data, a day after it was last used. Start it again under Resources in Tend and save what you need before you go on.`;
+    expect([
+      await says(["ready", "stopped", "released"], false),
+      await says(["stopped", "stopped"], false),
+      await says(["ready"], false),
+      await says(["stopped"], true),
+    ]).toEqual([
+      [words("1 database is stopped now.")],
+      [words("2 databases are stopped now.")],
+      [],
+      [],
+    ]);
+  });
+
+  test("a record of the leases that cannot be read stops no way back, and the plan says so", async () => {
+    const held = await benched();
+    await held.bench.files.writeAtomic(
+      `${DATA}/leasehold/state.json`,
+      encoded("{"),
+    );
+    expect(await rolled(held, ["--yes"])).toBe(0);
+    expect(held.out[PLAN.length]).toStartWith(
+      `  Which databases are stopped now could not be read. Tend ${A} deletes a stopped database`,
+    );
+  });
+
   const returned = `Returned Tend ${A} to ${APP}; Tend ${B} is at ${ROLLED_BACK}.`;
   const restored = `Restored the state database Tend ${A} kept; the one Tend ${B} wrote is beside it in ${ASIDE}.`;
   const putBack = `Put Tend ${B} back at ${APP}.`;
@@ -696,7 +747,20 @@ describe("the Linux rollback pairs the previous app with the state its own build
         migrated,
       async () => {
         const held = await setup(0, migrated);
+        await held.bench.files.writeAtomic(
+          data + "/leasehold/state.json",
+          encoded(JSON.stringify({ leases: { l: { state: "stopped" } } })),
+        );
         expect(await rolled(held, [], asked)).toBe(1);
+        expect(held.out.at(-2)).toStartWith("  1 database is stopped now.");
+        await held.bench.files.writeAtomic(
+          previous +
+            "/share/tend/code/node_modules/leasehold/src/contracts/leases.ts",
+          encoded("export const keeps = true"),
+        );
+        held.out.length = 0;
+        expect(await rolled(held, [], asked)).toBe(1);
+        expect(held.out.join("\n")).not.toContain("stopped now");
         expect(held.systemd.stops).toBe(0);
         expect(await rolled(held, ["--yes"], asked)).toBe(0);
         expect(

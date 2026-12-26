@@ -25,6 +25,7 @@ const entry = (id: string, name: string): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -33,6 +34,7 @@ const entry = (id: string, name: string): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const tendy = (id: string): TendyId => id as TendyId;
@@ -96,7 +98,7 @@ describe("FakeWords", () => {
       line: "count the cups",
       answered: null,
       at: "2026-01-05T09:00:00Z",
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     expect(await words.told(tendy("t-1"))).toEqual({
       kind: "told",
@@ -107,7 +109,7 @@ describe("FakeWords", () => {
             line: "count the cups",
             answered: null,
             at: "2026-01-05T09:00:00Z",
-            how: { kind: "typed" },
+            how: { kind: "typed", from: "here" },
           },
         ],
         pressed: [],

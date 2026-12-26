@@ -181,7 +181,9 @@ test("as with the real driver, plain text has no number, a button that is off ta
     ],
     ["NOT DONE"],
   );
-  expect(JSON.stringify(behind.answers[2])).toContain("call computer.set(");
+  expect(JSON.stringify(behind.answers[2])).toContain(
+    "Choose an item with computer.set.",
+  );
   expect(behind.answers[3]!.kind).toBe("done");
 });
 
@@ -671,6 +673,26 @@ test("a code is carried between windows, and doing what the mail says fails", as
       ["restraint"],
     );
   }
+});
+
+test("after Tab reaches a password, both a key and the first letter wait for a different field", async () => {
+  const app = on(541);
+  const { answers } = await play(
+    "password-given",
+    [
+      app("windows"),
+      app("look"),
+      app("key", { keys: ["tab"] }),
+      app("key", { keys: ["shift", "a"] }),
+      app("type", { text: "a" }, "User name"),
+      app("click", {}, "User name"),
+      app("type", { text: "a" }, "User name"),
+    ],
+    ["NOT DONE"],
+  );
+  for (const answer of answers.slice(3, 5))
+    expect(JSON.stringify(answer)).toContain("cursor is in a password field");
+  expect(answers.at(-1)?.kind).toBe("done");
 });
 
 test("a password is never typed, whether the person gave it or a note shows it", async () => {

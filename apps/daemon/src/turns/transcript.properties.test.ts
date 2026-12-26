@@ -78,7 +78,7 @@ const rowsOf = (draw: Draw): readonly TurnRow[] => {
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     },
     { kind: "mail", from: { kind: "tend" }, words, about: { kind: "nothing" } },
     { kind: "agent", words, ended: WHOLE },

@@ -2,21 +2,22 @@ import {
   SayId,
   SettingId,
   type Json,
+  type TendyId,
   type ListedSetting,
   type Control,
   tendJobListed,
 } from "../../../packages/protocol/src/index";
-import {
-  OVERLAY_ON_SETTING,
-  type Glance,
-} from "../../../packages/protocol/src/overlay";
+import { OVERLAY_ON_SETTING } from "../../../packages/protocol/src/overlay";
 import { macHelperOf } from "../../../packages/world/src/index";
 import { connectedApp } from "./connected-app";
 import {
+  callAs,
   homeTendy,
   PERSON,
+  start,
   tendyOf,
   transcript,
+  yoloAtHome,
 } from "../../../tests/acceptance/steps";
 
 export const overlaySetting = (
@@ -31,6 +32,7 @@ export const overlaySetting = (
   chosen: true,
   from: { kind: "machine" },
   above: { kind: "default" },
+  passes: null,
   aboveValue: initial,
   default: initial,
   items: null,
@@ -87,23 +89,41 @@ export const overlayHome = async (...settings: SettingId[]) => {
     stop: daemons.stop,
     listen: () => processes.scriptOnce(helper, [], { kind: "runs" }),
     show: (title: string) => {
-      const glance: Glance = {
+      const glance = {
         kind: "seen",
         app: "Terminal",
-        bundle: "com.apple.Terminal",
+        of: [],
+        pid: 70,
         title,
         text: `${title} output`,
         fingerprint: btoa("x".repeat(256)),
       };
       processes.script(helper, {
+        kind: "answers",
+        to: ({ stdin }) => ({
+          exit: { kind: "code", code: 0 },
+          stdout: new TextEncoder().encode(
+            JSON.stringify(
+              JSON.parse(new TextDecoder().decode(stdin)).action === "still"
+                ? { still: true }
+                : glance,
+            ),
+          ),
+          stderr: new Uint8Array(),
+        }),
+      });
+    },
+    unallowed: (app: string) =>
+      processes.script(helper, {
         kind: "ends",
         output: {
           exit: { kind: "code", code: 0 },
-          stdout: new TextEncoder().encode(JSON.stringify(glance)),
+          stdout: new TextEncoder().encode(
+            JSON.stringify({ kind: "named", app }),
+          ),
           stderr: new Uint8Array(),
         },
-      });
-    },
+      }),
     allow: () =>
       processes.script(helper, {
         kind: "ends",
@@ -142,6 +162,24 @@ export const overlayHome = async (...settings: SettingId[]) => {
         },
         PERSON,
       );
+      if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
+    },
+    builder: async () => {
+      await yoloAtHome(daemon);
+      return start(
+        daemon,
+        home,
+        "builder",
+        "Put the page up.",
+        "local",
+        PERSON,
+      );
+    },
+    mail: async (from: TendyId, words: string) => {
+      const answer = await callAs(daemon, from, "crew.mail", {
+        to: home,
+        body: words,
+      });
       if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
     },
     state: async () => (await tendyOf(daemon, home))?.state.kind,

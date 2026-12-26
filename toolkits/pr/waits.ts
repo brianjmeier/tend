@@ -19,14 +19,23 @@ import {
   type Names,
 } from "./blocks";
 import { botLogin, gates, type GateName } from "./gates";
-import { namesOf } from "./landing";
+import { namesOf } from "./acting";
 import { short } from "./send";
-import { afterMsOf, botLookOf, MOST_ASKS, type BotLook } from "./nudge";
+import {
+  afterMsOf,
+  botLookOf,
+  moreMinutes,
+  MOST_ASKS,
+  type BotLook,
+} from "./nudge";
 import type { PrRef } from "./reads";
 import type { PrRecord, SetBlock } from "./record";
 import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
 import { tenderOf } from "./tender";
+import { agreementHolds, isManualHold, type Hold } from "./agreement";
+import { draftByNow, type DraftBy } from "./drafts";
+import { judgingNow } from "./yes";
 import type { WaitTone, Who } from "./wait-tones";
 
 export type Wait = {
@@ -37,7 +46,12 @@ export type Wait = {
   readonly then: string | null;
 };
 
-export type Looks = { readonly bot: BotLook | null; readonly asked: Asked };
+export type Looks = {
+  readonly bot: BotLook | null;
+  readonly asked: Asked;
+  readonly own: readonly Hold[];
+  readonly draftBy: DraftBy;
+};
 
 const wait = (
   who: Who,
@@ -51,11 +65,6 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 
 const ordinal = (n: number): string => ORDINALS[n - 1] ?? `${n}th`;
 
-const minutes = (ms: number): string => {
-  const n = Math.max(1, Math.ceil(ms / 60_000));
-  return n === 1 ? "1 more minute" : `${n} more minutes`;
-};
-
 const botWait = (
   facts: PrFacts,
   look: BotLook,
@@ -64,7 +73,7 @@ const botWait = (
   const next = look.next;
   if (next.kind === "reviewed") return [];
   const name = look.bot;
-  const line = `${name} has not reviewed ${short(facts.head)}. Tend asked it ${next.asked} of ${MOST_ASKS} times.`;
+  const line = `${name} has not reviewed ${short(facts.head)}. Tend has spent ${next.asked} of its ${MOST_ASKS} asks at this head.`;
   if (next.kind === "checking")
     return [
       wait(
@@ -82,7 +91,9 @@ const botWait = (
         "plain",
         `Tend asked ${name}`,
         line,
-        `It waits ${minutes(next.ms)} for the review. Do not ask it yourself.`,
+        next.limited
+          ? `It said its review limit was reached, so Tend asks it again in ${moreMinutes(next.ms)}. Do not ask it yourself.`
+          : `It waits ${moreMinutes(next.ms)} for the review. Do not ask it yourself.`,
       ),
     ];
   if (next.kind === "resolves")
@@ -238,18 +249,10 @@ const GATE_WAIT: {
         )
       : wait("tend", "plain", "checking conflicts", why, null),
   unstacked: (_facts, why) => wait("tend", "plain", "stacked", why, null),
-  notAdr: (_facts, why) =>
-    wait(
-      "person",
-      "waits",
-      "ADR: the person's",
-      why,
-      "The person merges it, or picks Merge it on its build-and-land ask and Tend merges it.",
-    ),
   notHeld: (_facts, why) =>
     wait(
       "reviewer",
-      "waits",
+      "plain",
       "held by a reviewer",
       why,
       "Tend lands it once the hold ends or its hours pass; the person may merge it before.",
@@ -273,17 +276,27 @@ export const CHECKING: ReadonlySet<GateName> = new Set([
   "noConflict",
 ]);
 
+export const TENDS_DRAFT =
+  "Tend marks it ready once the agreed verification and any required yes are in.";
+
+export const DRAFT_BY_HAND = "Only you can mark it ready.";
+
 const draftWaits = (
   facts: PrFacts,
   rulings: Rulings,
   now: number,
+  by: DraftBy,
 ): readonly Wait[] => [
   wait(
     "draft",
     "plain",
     "draft",
     "It is a draft.",
-    "Nothing is asked of anyone until it is marked ready.",
+    by === "unread"
+      ? "Tend will check the draft history again."
+      : by === "hand"
+        ? DRAFT_BY_HAND
+        : TENDS_DRAFT,
   ),
   ...gates(facts, rulings, now).gates.flatMap((one) =>
     !one.passes && one.gate !== "ready" && CHECKING.has(one.gate)
@@ -297,15 +310,56 @@ export const READY: Wait = wait(
   "waits",
   "ready to merge",
   "Nothing it waits on is left.",
-  "Merge it.",
+  "Tend can land the verified change.",
 );
 
 const blockWait = (set: SetBlock, names: Names): Wait => {
-  const line = `It waits for ${byWords(set.block, names)}, set by ${holdersOf(set, names)}.`;
-  const then = `It stops waiting once ${endsWords(set.block, names)}.`;
-  return set.block.kind === "action" && set.block.doer === "person"
-    ? wait("person", "waits", blockedShort(set.block), line, then)
-    : wait("tend", "plain", blockedShort(set.block), line, then);
+  const line = `It waits for ${byWords(set.block)}, set by ${holdersOf(set, names)}.`;
+  const then = `It stops waiting once ${endsWords(set.block)}.`;
+  return wait("tend", "plain", blockedShort(set.block), line, then);
+};
+
+const OWN_WHO: { readonly [W in Hold["who"]]: Who } = {
+  tender: "you",
+  ourReviewer: "ourReviewer",
+  ci: "ci",
+  turn: "tend",
+  bot: "bot",
+  reviewer: "reviewer",
+  person: "person",
+  queue: "queue",
+  tend: "tend",
+};
+
+const OWN_THEN: { readonly [W in Hold["who"]]: string | null } = {
+  tender: null,
+  ourReviewer: "It goes on once the garden's own Reviewer accepts this head.",
+  ci: null,
+  turn: null,
+  bot: null,
+  reviewer: null,
+  person: "Tend asks the person itself; nothing is asked of them elsewhere.",
+  queue: null,
+  tend: null,
+};
+
+const ownWait = (hold: Hold): Wait => {
+  if (isManualHold(hold))
+    return wait(
+      "person",
+      "waits",
+      "Manual",
+      hold.line,
+      "To let Tend land it, agree how to verify it and hand it back if you took it over.",
+    );
+  const { who, line } = hold;
+  return wait(
+    OWN_WHO[who],
+    who === "person" ? "waits" : "plain",
+    line,
+    `It waits: ${line}.`,
+    OWN_THEN[who],
+  );
 };
 
 export const waitsOf = (
@@ -318,10 +372,20 @@ export const waitsOf = (
   names: Names,
 ): readonly Wait[] => {
   if (facts.state !== "open") return [];
-  const blocked = openAt(record.blocked, facts.head).map((set) =>
-    blockWait(set, names),
-  );
-  if (facts.draft) return [...blocked, ...draftWaits(facts, rulings, now)];
+  const blocked = [
+    ...openAt(record.blocked, facts.head).map((set) => blockWait(set, names)),
+    ...looks.own.map(ownWait),
+  ];
+  if (facts.draft)
+    return [
+      ...blocked,
+      ...draftWaits(
+        facts,
+        rulings,
+        now,
+        looks.own.some(isManualHold) ? "hand" : looks.draftBy,
+      ),
+    ];
   if (facts.queuePosition !== null)
     return [
       ...blocked,
@@ -357,12 +421,20 @@ const looksOf = async (
   ref: PrRef,
   facts: PrFacts,
   record: PrRecord,
+  rulings: Rulings,
 ): Promise<Looks> => {
-  const [bot, asked] = await Promise.all([
+  const [bot, asked, judging, by] = await Promise.all([
     botLookOf(tend, ref, facts, record),
     askedFor(tend, ref),
+    judgingNow(tend, ref, record, facts, rulings),
+    draftByNow(tend, ref, record, facts),
   ]);
-  return { bot, asked };
+  return {
+    bot,
+    asked,
+    own: "kind" in judging ? [] : agreementHolds(judging),
+    draftBy: by,
+  };
 };
 
 export const waitsShownTo = (
@@ -387,7 +459,7 @@ export const waitsNow = async (
     facts,
     record,
     rulings,
-    await looksOf(tend, ref, facts, record),
+    await looksOf(tend, ref, facts, record, rulings),
     tend.world.clock.now(),
     afterMsOf(tend),
     namesOf(tend),

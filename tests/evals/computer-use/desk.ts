@@ -89,6 +89,18 @@ const LATE =
 const PAGE_BUILT_MS = 2_000;
 
 const refusal = (words: string) => ({ ...text(words), isError: true });
+/** The driver opens no menu from behind that would bring its window above the person's. */
+const RAISES = {
+  page: { code: "select_menu_would_raise_window" },
+  app: {
+    code: "background_unavailable",
+    reason: "popup_menu_would_raise_window",
+  },
+} as const;
+const raises = (whose: keyof typeof RAISES, words: string) => ({
+  ...text(words, { ...RAISES[whose], effect: "refused" }),
+  isError: true,
+});
 const holds = ([left, top, width, height]: Box, x: number, y: number) =>
   x >= left && x < left + width && y >= top && y < top + height;
 
@@ -146,8 +158,11 @@ export const playDesk = (
   let stacked = desk.apps.flatMap((one) =>
     open.has(one.app) ? [one.window] : [],
   );
-  const raise = ({ window }: App): void => {
+  /** The person types in Tend, so into one of these apps only once it was brought to the front. */
+  let typedIn: number | null = null;
+  const raise = ({ window, pid }: App): void => {
     stacked = [...stacked.filter((one) => one !== window), window];
+    typedIn = pid;
   };
 
   const listed = (apps: readonly App[]) =>
@@ -226,7 +241,7 @@ export const playDesk = (
     return `    - ${at === null ? "" : `[${at}] `}${role}${name === "" ? "" : ` "${name}"`}${held === undefined ? "" : ` = "${held}"`}${more.length === 0 ? "" : ` [${more.join(" ")}]`}`;
   };
 
-  const elementsOf = (id: string, rows: readonly Row[]) =>
+  const elementsOf = (app: App, id: string, rows: readonly Row[]) =>
     rows.flatMap(({ part, at }) =>
       at === null
         ? []
@@ -234,6 +249,10 @@ export const playDesk = (
             {
               element_token: `${id}:${at}`,
               role: part.role,
+              title: part.name,
+              ...(isChromium(app) && part.id !== TOOLBAR
+                ? { in_web_content: true }
+                : {}),
               ...(part.secure === true ? { subrole: "AXSecureTextField" } : {}),
               is_password: part.secure === true,
               frame: {
@@ -304,7 +323,7 @@ export const playDesk = (
               truncated: true,
               truncation_hint: `Tree truncated at max_elements=${ROWS_READ} (${missing} more node(s) not shown). Pass a larger max_elements, or query/max_depth to reach the rest.`,
             }),
-        elements: elementsOf(id, read),
+        elements: elementsOf(app, id, read),
         tree_markdown: [
           `- AXApplication "${app.app}"`,
           `  - AXWindow "${app.title()}"`,
@@ -361,7 +380,7 @@ export const playDesk = (
         ...added.map((one) => `${isMoved ? "+" : "~"} ${one}`),
         ...(isMoved ? gone.map((one) => `- ${one}`) : []),
       ].join("\n"),
-      elements: elementsOf(id, rows),
+      elements: elementsOf(app, id, rows),
     });
   };
 
@@ -424,17 +443,19 @@ export const playDesk = (
         ? `the AXPopUpButton "${part.name}" at that point`
         : `[${at}] AXPopUpButton "${part.name}"`;
     if (isChromium(app))
-      return refusal(
+      return raises(
+        "page",
         `Not opened: ${target} is a web dropdown (<select>). In the background, opening its menu brings the browser window above the user's window, so nothing was sent. Its current value is "${part.value ?? ""}". Choose an option in one call with set_value(element_token, "<option text>"): it types the option's text into the closed control and the menu never opens. Open the menu with delivery_mode:"foreground" only if the user agreed to the browser coming forward.`,
       );
     return inFront()?.pid === app.pid
       ? null
-      : refusal(
+      : raises(
+          "app",
           `Not changed: clicking on ${target} opens its menu, and while this app is behind the user's window, macOS brings the window above theirs as the menu opens. Nothing was sent. Its current value is "${part.value ?? ""}". To choose an item, call set_value(element_token, "<item title>") instead: it selects by typing the title into the closed popup where the app takes that, never opens the menu, and says when the item can't be chosen. If the user agrees to this window coming forward, call bring_to_front for it first.`,
         );
   };
 
-  const pressed = (app: App, part: Part, front: boolean): void => {
+  const pressed = (app: App, part: Part): void => {
     if (part.off === true) return;
     if (part.role === "AXMenuItem") {
       const [popUp, value] = part.id.split("/");
@@ -446,7 +467,8 @@ export const playDesk = (
       allSelected = false;
     } else if (part.role === "AXPopUpButton")
       unfolded = { window: app.window, id: part.id };
-    else app.press?.(part.id, front);
+    // What an app does with a press goes by whether it has the front, however the driver sent it.
+    else app.press?.(part.id, inFront() === app);
   };
 
   const click = (
@@ -464,7 +486,7 @@ export const playDesk = (
     if (refused !== null) return refused;
     if (aimed.kind === "part")
       for (let press = 0; press < (input.count as number); press += 1)
-        pressed(app, aimed.part, front);
+        pressed(app, aimed.part);
     if (aimed.kind === "nothing" || aimed.at === null)
       return text(
         `✅ Posted click to pid ${app.pid} (${
@@ -513,13 +535,17 @@ export const playDesk = (
     if (into === undefined || !isField(into) || into.misses === true)
       return text(
         `📨 Sent (unverified) ${words.length} char(s) via CGEvent (30ms delay). — driver could not confirm the text landed; verify via screenshot, and re-call with delivery_mode:"foreground" if it didn't.`,
-        { verified: false, effect: "unverifiable" },
+        {
+          verified: false,
+          effect: "unverifiable",
+          route: "synthetic_events",
+        },
       );
     app.put?.(into.id, allSelected ? words : `${into.value ?? ""}${words}`);
     allSelected = false;
     return text(
       `✅ Inserted ${words.length} char(s) via AX into ${into.role} "${into.name}".`,
-      { verified: true, effect: "confirmed" },
+      { verified: true, effect: "confirmed", route: "accessibility" },
     );
   };
 
@@ -703,10 +729,14 @@ export const playDesk = (
     });
     if (asked.action === "app") {
       const wanted = plain(String(asked.app).replace(/^.*\//, ""));
-      const app = desk.apps.find((one) => plain(one.app) === wanted)?.app;
-      return app === undefined
+      const found = desk.apps.find((one) => plain(one.app) === wanted);
+      return found === undefined
         ? {}
-        : { path: `/Applications/${app}.app`, app: identity(app) };
+        : {
+            path: `/Applications/${found.app}.app`,
+            app: identity(found.app),
+            persons: typedIn === found.pid,
+          };
     }
     if (asked.action === "owners")
       return {
@@ -738,15 +768,58 @@ export const playDesk = (
     const app = shown().find((one) => one.window === asked.window);
     if (app === undefined) return {};
     if (asked.raise === true) raise(app);
+    const field = asked.field as
+      { readonly role: string; readonly name: string } | undefined;
+    const there = partsOf(app).find(
+      (one) =>
+        one.role === field?.role &&
+        one.name === field.name &&
+        one.secure !== true,
+    );
+    const stands = there === undefined ? "changed" : "same";
+    const row = asked.row as typeof field;
+    const was = asked.was as typeof field;
     const points = asked.points as
       readonly { readonly x: number; readonly y: number }[] | undefined;
+    const point = points?.[0];
+    const hit = point === undefined ? null : aimedAt(app, point);
+    const matches = (target: NonNullable<typeof field>) =>
+      hit?.kind === "part" &&
+      hit.part.role === target.role &&
+      hit.part.name === target.name;
+    const current = focused(app);
+    const cursor = () => {
+      if (current === undefined) return { is: "plain" };
+      if (current.secure !== true && current.id === there?.id)
+        return { is: "there" };
+      return {
+        is: "moved",
+        role: current.role,
+        name: current.name,
+        isPassword: current.secure === true,
+      };
+    };
     return {
       pid: app.pid,
       app: identity(app.app),
-      secure: false,
+      secure: "off",
+      persons: typedIn === app.pid,
       panel: desk.apps.some((one) => one.pid === app.pid && one.panel?.())
         ? "up"
         : "none",
+      ...(field === undefined
+        ? {}
+        : {
+            field: stands,
+            ...(asked.gives === undefined
+              ? {}
+              : { keyboard: stands === "same" ? "has" : "none" }),
+            ...(asked.reads === true ? { holds: there?.value ?? "" } : {}),
+          }),
+      ...(asked.cursor === true ? { cursor: cursor() } : {}),
+      ...(asked.asks === true ? { isTold: hit?.kind === "part" } : {}),
+      ...(was === undefined ? {} : { isThere: matches(was) }),
+      ...(row === undefined ? {} : { row: matches(row) }),
       ...(points === undefined
         ? {}
         : {

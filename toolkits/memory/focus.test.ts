@@ -15,6 +15,7 @@ const entry = (id: string, parent: string | null): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -23,6 +24,7 @@ const entry = (id: string, parent: string | null): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const tree = {

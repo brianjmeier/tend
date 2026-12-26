@@ -144,6 +144,7 @@ const builderUnder = async (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     })
   ).body as Answer;
   const id = startedBy(answer);
@@ -448,6 +449,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
             why: "it is the fence every call of a Tendy passes",
             runs: "never",
           },
+          passes: null,
           aboveValue: "reviewing",
           default: "reviewing",
           items: null,
@@ -475,6 +477,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
             why: "it starts work on a clock and hands pull requests on to be fixed",
             runs: "never",
           },
+          passes: null,
           aboveValue: "on",
           default: "on",
           items: null,
@@ -485,6 +488,8 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
       "gate.safety",
       "automations",
       "repository",
+      "rebuildable.folders",
+      "rebuildable.freeUnder",
       "programs",
       "models.ladders",
       "models.banned",

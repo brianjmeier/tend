@@ -75,6 +75,7 @@ const tendy = (name: string, line: string): FarTendy => ({
   parent: TendyId.spelled("t-garden"),
   machine: devbox,
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   state: { kind: "idle" },
   turns: 0,
@@ -255,6 +256,7 @@ const bench = async (over: {
     drawing: () => 0,
     stopping: life.signal,
     holdsRoot: () => false,
+    answersFor: () => false,
   });
   return {
     clock,

@@ -4,7 +4,7 @@ set -eu
 cd "$1/native/computer-linux"
 export CARGO_TARGET_DIR=/target
 [ -z "${CHECK:-}" ] || cargo clippy --locked --all-targets -- -D warnings
-[ -z "${CHECK:-}" ] || cargo test --locked
+[ -z "${CHECK:-}" ] || xvfb-run --auto-servernum cargo test --locked
 cargo build --release --locked
 mkdir -p /out/bin /out/share/tend/faces
 install -m755 /target/release/tend-computer /out/bin/tend-computer

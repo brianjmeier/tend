@@ -826,6 +826,7 @@ describe("settings in the palette", () => {
     chosen: false,
     from: { kind: "default" },
     above: { kind: "default" },
+    passes: null,
     aboveValue: null,
     default: null,
     items: null,
@@ -922,6 +923,7 @@ describe("a phone's own settings in the palette", () => {
     kind: "own",
     title: "This phone",
     native: true,
+    assistant: true,
   };
   const settingRows = (query: string, device: DeviceSettings) =>
     withDeviceSettings(paletteView(query, phone), query, device)
@@ -961,6 +963,7 @@ describe("a phone's own settings in the palette", () => {
       kind: "own",
       title: "This iPad",
       native: false,
+      assistant: false,
     };
     expect([
       settingRows("alerts", relay),
@@ -975,6 +978,14 @@ describe("a phone's own settings in the palette", () => {
         ],
       ],
     ]);
+  });
+
+  test("the assistant is found where the phone can have one, and nowhere else", () => {
+    const labels = (assistant: boolean) =>
+      settingRows("microphone", { ...native, assistant }).map(
+        ([label]) => label,
+      );
+    expect([labels(true), labels(false)]).toEqual([["Assistant"], []]);
   });
 
   test("nothing typed, '>' or a window's palette adds no device settings", () => {

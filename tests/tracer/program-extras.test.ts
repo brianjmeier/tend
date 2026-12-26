@@ -117,6 +117,7 @@ const ran = async (): Promise<Seen> => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })) as Answer,
       );
       if (id === null) throw new Error(`tendies.start did not start a ${role}`);

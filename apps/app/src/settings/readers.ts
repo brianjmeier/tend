@@ -174,6 +174,8 @@ const toldOf = (
   setting: Setting,
 ): Notice | null => {
   if (answer.kind === "done") return null;
+  if (answer.kind === "doneLeaving")
+    return { words: answer.left, tone: "info" };
   if (answer.kind === "waits")
     return {
       words: `${waitsWords(settingWords(name), answer.machine)}.`,
@@ -254,19 +256,17 @@ export const settingsStore = (): SettingsStore => {
     typed: string | null,
     was: Json,
   ): Promise<Notice | null> => {
-    const told = toldOf(
-      await source.change({
-        id: setting.id,
-        value: valueOf(edit),
-        was,
-        ...(typed === null ? {} : { typed }),
-      }),
-      source.name,
-      setting,
-    );
+    const answer = await source.change({
+      id: setting.id,
+      value: valueOf(edit),
+      was,
+      ...(typed === null ? {} : { typed }),
+    });
+    const told = toldOf(answer, source.name, setting);
     // A saved value shows until the next read that works: from then on, what the daemon lists shows.
     const { landed, refusals } = readerOf(source.key);
-    if (told === null) landed.add(edit);
+    if (answer.kind === "done" || answer.kind === "doneLeaving")
+      landed.add(edit);
     else dropped(source.key, setting.id, edit);
     if (told?.tone === "error") refusals.set(edit, told);
     await read(source);

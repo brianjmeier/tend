@@ -43,6 +43,7 @@ import {
   done,
   doneAll,
   pagedAnswer,
+  pagedFromFile,
   refused,
 } from "../../../packages/tend/src/answers";
 import { landedAnswer } from "../../../packages/tend/src/land";
@@ -177,6 +178,7 @@ import {
   plainRole,
   postCode,
   pressCard,
+  endedCardOf,
   proposalsOf,
   raiseAsk,
   readRoles,
@@ -414,6 +416,7 @@ describe("a garden's repository is proposed by asking its Tendy", () => {
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     );
@@ -585,10 +588,10 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     ]);
   });
 
-  test("three deletions Home's Tendy proposed and its settings change are answered from one card, each by its own pick: one deleted, one kept, one deleted, the set written, and one letter tells the Tendy every pick", async () => {
+  test("two Tendies Home's Tendy ends stand on one card of Tend's own, beside its settings change: one deleted, one kept, the chat holds only the person's own answer, no letter is sent and no turn starts, and the kept one never comes back", async () => {
     const { daemon, call, shed } = await homeTendyIn();
     const ended: TendyId[] = [];
-    for (const name of ["Clover shelf", "Sorrel shelf", "Yarrow shelf"]) {
+    for (const name of ["Clover shelf", "Sorrel shelf"]) {
       const started = startedBy(
         await call("garden.start", {
           role: "gardener",
@@ -602,82 +605,63 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         }),
       )!;
       await call("garden.end", { of: started, why: "the shelf is checked" });
-      await call("garden.proposeDeletion", {
-        of: started,
-        why: "nothing in it is needed again",
-      });
       ended.push(started);
     }
     await call("settings.change", shedSet(shed));
-    const ask = (await proposalsOf(daemon, daemon.home))!;
-    const answered = await answerCard(daemon, daemon.home, [
-      "Delete",
-      "Keep",
-      "Delete",
-      "Save",
-    ]);
+    const ask = (await until(
+      () => endedCardOf(daemon, daemon.home),
+      (card) => card !== null && questionsOf(card).length === 2,
+    ))!;
+    const proposal = (await proposalsOf(daemon, daemon.home))!;
+    const rowsBefore = await rowsOf(daemon, daemon.home);
+    const launchesBefore = daemon.program.launches().length;
+    const byTendy = await call("asks.answer", {});
+    const answered = await rpc(daemon, "asks.answer", daemon.app, {
+      ask: ask.id,
+      version: ask.version,
+      replies: ["Delete", "Keep"].map((label) => ({
+        kind: "picked",
+        labels: [label],
+        words: "",
+      })),
+    });
+    const left = await until(
+      () => endedCardOf(daemon, daemon.home),
+      (card) => card === null,
+    );
     const archived = (
       await rpcAnswer(daemon, "tendies.archived", daemon.app, {})
     )
       .filter((one) => ended.includes(one.id))
       .map((one) => [one.name, one.deletion]);
-    const after = await shedChosen(daemon, shed);
-    await toldOf(
-      daemon,
-      daemon.home,
-      "4. Change 4 settings in Shed reviews → Save",
-    );
-    const letters = (await rowsOf(daemon, daemon.home)).flatMap((row) =>
-      row.kind === "mail" && row.words.startsWith("[tend answer]")
-        ? [row.words]
-        : [],
-    );
-    const left = await proposalsOf(daemon, daemon.home);
+    const rowsAfter = await rowsOf(daemon, daemon.home);
+    const launchesAfter = daemon.program.launches().length;
     await daemon.stop();
     expect(
       questionsOf(ask).map((one) => [
         one.question,
-        one.options.map((option) => option.label),
+        one.options.map((option) => [option.label, option.whole?.label]),
       ]),
-    ).toEqual([
-      [
-        "Delete Clover shelf for good?\nnothing in it is needed again",
-        ["Delete", "Keep"],
-      ],
-      [
-        "Delete Sorrel shelf for good?\nnothing in it is needed again",
-        ["Delete", "Keep"],
-      ],
-      [
-        "Delete Yarrow shelf for good?\nnothing in it is needed again",
-        ["Delete", "Keep"],
-      ],
-      [SHED_CARD.join("\n"), ["Save", "Drop"]],
+    ).toEqual(
+      ["Clover shelf", "Sorrel shelf"].map((name) => [
+        `Delete ${name} for good?\nWhy it ended: the shelf is checked`,
+        [
+          ["Delete", "Delete all 2"],
+          ["Keep", "Keep all 2"],
+        ],
+      ]),
+    );
+    expect(questionsOf(proposal).map((one) => one.question)).toEqual([
+      SHED_CARD.join("\n"),
     ]);
-    expect([answered.kind, archived, left]).toEqual([
-      "done",
-      [["Sorrel shelf", null]],
-      null,
-    ]);
-    expect(after.map(([id, , chosen]) => [id, chosen])).toEqual([
-      ["automations", true],
-      ["roles.carry", true],
-      ["roles.board", true],
-      ["reviewers.autoReview", true],
-    ]);
-    expect(letters).toEqual([
-      [
-        `[tend answer] ${ask.id} — asked ${ask.raisedAt.slice(11, 16)} UTC`,
-        "1. Delete Clover shelf for good? → Delete",
-        "   nothing in it is needed again",
-        "2. Delete Sorrel shelf for good? → Keep",
-        "   nothing in it is needed again",
-        "3. Delete Yarrow shelf for good? → Delete",
-        "   nothing in it is needed again",
-        "4. Change 4 settings in Shed reviews → Save",
-        ...SHED_CARD.slice(1).map((line) => `   ${line}`),
-      ].join("\n"),
-    ]);
+    expect([
+      byTendy.kind,
+      answered.status,
+      archived,
+      left,
+      rowsAfter.slice(rowsBefore.length).map((row) => row.kind),
+      launchesAfter - launchesBefore,
+    ]).toEqual(["refused", 200, [["Sorrel shelf", null]], null, ["answer"], 0]);
   });
 
   test("the person drops the set: nothing is written, the card leaves, the Tendy is told by the answer, and no answer runs again", async () => {
@@ -965,7 +949,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
     expect(card.presses.map((one) => one.label)).toEqual(["Save", "Drop"]);
   });
 
-  test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, the deletion it proposed beside it stays, and a second withdraw finds no set", async () => {
+  test("a Tendy withdraws its own waiting set: nothing is written, an answer to the card as it was shown is refused, and a second withdraw finds no set", async () => {
     const code = await shedCode();
     const { daemon, call } = await homeCallerOn(code, fakeSecretStore());
     await setHomeAutomations(daemon, "off");
@@ -981,44 +965,22 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
         once: null,
       }),
     )!;
-    const clover = startedBy(
-      await call("garden.start", {
-        role: "gardener",
-        parent: daemon.home,
-        name: "Clover shelf",
-        brief: "Check a shelf.",
-        machine: null,
-        route: null,
-        works: { kind: "garden" },
-        once: null,
-      }),
-    )!;
-    await call("garden.end", { of: clover, why: "the shelf is checked" });
-    await call("garden.proposeDeletion", {
-      of: clover,
-      why: "nothing in it is needed again",
-    });
     await call("settings.change", shedSet(shed));
     const shown = (await proposalsOf(daemon, daemon.home))!;
     const withdrawn = await call("settings.withdraw", {});
     const stale = await rpc(daemon, "asks.answer", daemon.app, {
       ask: shown.id,
       version: shown.version,
-      replies: [
-        { kind: "picked", labels: ["Delete"], words: "" },
-        { kind: "picked", labels: ["Save"], words: "" },
-      ],
+      replies: [{ kind: "picked", labels: ["Save"], words: "" }],
     });
-    const left = questionsOf((await proposalsOf(daemon, daemon.home))!).map(
-      (one) => one.question,
-    );
+    const left = await proposalsOf(daemon, daemon.home);
     const after = await shedChosen(daemon, shed);
     const again = await call("settings.withdraw", {});
     await daemon.stop();
     expect([withdrawn, stale.status === 200, left, again]).toEqual([
       done("withdrawn", SETTINGS_WITHDRAWN(SHED)),
       false,
-      ["Delete Clover shelf for good?\nnothing in it is needed again"],
+      null,
       refused("gone", NO_SET_WAITS),
     ]);
     expect(after).toEqual([
@@ -1129,6 +1091,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       env: {
         DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:54322/postgres",
       },
+      otherEnvFiles: {},
       seed: ["bun", "run", "db:seed", "--fixtures", "acceptance"],
       seedNeeds: "db",
       seedRequires: "",
@@ -1181,7 +1144,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one quest
       AUTOMATIONS_SAY,
       {
         label:
-          "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
+          "How a checkout is pointed at its database and seeded: the env files and their lines, and the seed command with what it needs",
         to: null,
         effect: [
           '`envFile`: `""` → `".env"`',
@@ -3462,6 +3425,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const typo = await rpc(daemon, "settings.write", daemon.app, {
       tendy: home,
@@ -3567,7 +3531,7 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     ]);
   });
 
-  test("chosen, a Tendy is launched in a worktree on a branch named for it, pushes its own branch to the remote, and ended with a commit unpushed it is archived and its folder is gone", async () => {
+  test("chosen, a Tendy is launched in a worktree on a branch named for it, pushes its own branch to the remote, and ended with a commit unpushed its folder is gone and the remote holds no more than it pushed", async () => {
     const daemon = await keeperDaemon(null);
     const home = await homeOf(daemon);
     const chosen = await rpc(daemon, "settings.write", daemon.app, {
@@ -3592,7 +3556,6 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
       ["commit", "--quiet", "--allow-empty", "-m", "not pushed yet"],
       cwd,
     );
-    const unpushed = await git(["rev-parse", "HEAD"], cwd);
     const ended = await rpc(daemon, "tendies.end", daemon.app, {
       tendy,
       why: "done",
@@ -3621,16 +3584,11 @@ describe("a role whose Tendies work in a worktree, on real git through the daemo
     expect([
       kindOfBody(ended.body),
       await git(
-        [
-          "--git-dir",
-          daemon.bare,
-          "rev-parse",
-          `refs/tend/archive/${tendy}/${tendy}`,
-        ],
+        ["--git-dir", daemon.bare, "for-each-ref", "refs/tend"],
         daemon.under,
       ),
       gone,
-    ]).toEqual(["done", unpushed, true]);
+    ]).toEqual(["done", "", true]);
   });
 
   test("a worktrees root the module refuses stops the daemon at start in the module's own words", async () => {
@@ -4513,7 +4471,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
   });
 });
 
-describe("from either socket the person starts, restores and forgets a Tendy on either machine, and the machine that runs it judges it", () => {
+describe("the person starts, restores and forgets a Tendy on either machine, and the machine that runs it judges it", () => {
   const archivedOn = async (daemon: Daemon): Promise<readonly ArchivedLine[]> =>
     await rpcAnswer(daemon, "tendies.archived", daemon.app, {});
 
@@ -4522,7 +4480,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       (key) => key.startsWith(partKey(["machines", "placed"])),
     );
 
-  test("from each socket, a Tendy started on the other machine under the root, under a Tendy here and under a Tendy there, and one started on this machine under a Tendy on the other, runs on the machine named; both sockets list each under the same parent", async () => {
+  test("a Tendy started at Home on the other machine under the root, under a Tendy here and under a Tendy there, and one started on this machine under a Tendy on the other, runs on the machine named; devbox starts one on itself under each of them and none on this machine; both sockets list each under the same parent", async () => {
     const pair = await linkedPair("yolo");
     const root = await homeOf(pair.home);
     const homeLead = await startOn(pair.home, root, "local", "yolo");
@@ -4537,9 +4495,6 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       [pair.home, homeLead, "devbox"],
       [pair.home, farLead, "devbox"],
       [pair.home, farLead, "local"],
-      [pair.far(), root, "local"],
-      [pair.far(), farLead, "local"],
-      [pair.far(), homeLead, "local"],
       [pair.far(), root, "devbox"],
       [pair.far(), homeLead, "devbox"],
       [pair.far(), farLead, "devbox"],
@@ -4552,6 +4507,14 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
         machine,
       ]);
     const ids = started.map(([id]) => id);
+    const refused = await Promise.all(
+      [root, farLead, homeLead].map(async (parent) =>
+        startOn(pair.far(), parent, "local", "yolo").then(
+          () => "started",
+          (error: unknown) => String(error),
+        ),
+      ),
+    );
     const view = async (daemon: Daemon): Promise<string> =>
       JSON.stringify(
         (await linesOf(daemon))
@@ -4572,7 +4535,14 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     expect(JSON.parse(atHome!)).toEqual(
       started.map(([id, parent, machine]) => [id, parent, machine]).sort(),
     );
-    expect([onDevbox, launched, placed]).toEqual([atHome, [4, 6], []]);
+    expect([onDevbox, launched, placed]).toEqual([atHome, [1, 6], []]);
+    expect(refused).toEqual(
+      refused.map(() =>
+        expect.stringContaining(
+          "this is done in Tend on the computer you sit at",
+        ),
+      ),
+    );
     expect(pair.reports).toEqual([]);
   });
 
@@ -4594,6 +4564,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       });
     const unchosen = await fromDevbox();
     const bare = await bareRemote(await scratch(), "remote.git");
@@ -4647,6 +4618,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     };
     const unlinked = (
       await rpc(pair.far(), "tendies.start", pair.far().app, start)
@@ -4662,6 +4634,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     const launches = [
@@ -4682,7 +4655,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     ]).toEqual(["machine", [0, 0]]);
   });
 
-  test("a Tendy ended at Home is in devbox's archive with its role and parent; restored from devbox's socket it runs at Home under the parent it had; with that parent ended it is refused in today's words; forgotten from devbox's socket it leaves both archives", async () => {
+  test("a Tendy ended at Home is in devbox's archive with its role and parent; restored at Home it runs there under the parent it had, and devbox lists it again; with that parent ended it is refused in today's words; it is not forgotten from devbox's socket, and forgotten at Home it leaves both archives", async () => {
     const pair = await linkedPair("yolo");
     const root = await homeOf(pair.home);
     const lead = await startOn(pair.home, root, "local", "yolo");
@@ -4703,7 +4676,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       )
     ).map((one) => [one.id, String(one.role), one.parent, one.why]);
     const restored = (
-      await rpc(pair.far(), "tendies.restore", pair.far().app, { tendy: child })
+      await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: child })
     ).body;
     const back = (
       await until(
@@ -4726,10 +4699,13 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
         lines.some((one) => one.id === child),
     );
     const refusedRestore = (
-      await rpc(pair.far(), "tendies.restore", pair.far().app, { tendy: child })
+      await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: child })
+    ).body;
+    const unforgotten = (
+      await rpc(pair.far(), "tendies.forget", pair.far().app, { tendy: child })
     ).body;
     const forgotten = (
-      await rpc(pair.far(), "tendies.forget", pair.far().app, { tendy: child })
+      await rpc(pair.home, "tendies.forget", pair.home.app, { tendy: child })
     ).body;
     const archives = await until(
       async () => [
@@ -4749,6 +4725,9 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
       "refused invalid",
       `${childName} grew in ${leadName}, which has ended: restore ${leadName} first`,
     ]);
+    expect(whyOfBody(unforgotten)).toContain(
+      "this is done in Tend on the computer you sit at",
+    );
     expect([forgotten, archives, placed]).toEqual([
       { kind: "done", done: { forgotten: child } },
       [[lead], [lead]],
@@ -5131,7 +5110,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     expect([listed, answer.status, errorOf(answer.body).why]).toEqual([
       [],
       410,
-      `${raised.id} was closed when ${askerName}, which asked it, ended`,
+      `${askerName}, which asked this question, has ended`,
     ]);
   });
 
@@ -5394,6 +5373,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5489,6 +5469,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5557,6 +5538,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5643,6 +5625,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -5855,6 +5838,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         })
       ).body as Answer,
     )!;
@@ -7728,6 +7712,61 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
       (read.body as { readonly body: { readonly markdown: string } }).body
         .markdown,
     ).toBe(words);
+  });
+
+  test("a Builder draws a page from an html file in its folder: the draw names the outside address it asks for, boards.page answers its name, hash and window, boards.pageFile answers the file, and a file outside the folder is refused", async () => {
+    const under = await scratch();
+    const daemon = await openedAt(await drawingCode(), under);
+    const tendy = await startBuilder(daemon);
+    const token = tendyToken(daemon, 0);
+    const mock =
+      "<!doctype html><title>Juniper</title><link rel='stylesheet' href='https://fonts.example/juniper.css'><style>nav{background:#1d3b2a;font-family:Juniper Sans}</style><nav>Juniper</nav>";
+    await writeFile(join(under, "work", tendy, "sidebar.html"), mock);
+    await writeFile(join(under, "outside.html"), "<p>not yours</p>");
+    const filed = (file: string) =>
+      rpcAnswer(daemon, "tools.call", token, {
+        call: "board.page",
+        input: {
+          region: "canvas",
+          page: "mock",
+          body: { kind: "file", file, width: 1280, height: 800 },
+        },
+      });
+    const answer = await filed("sidebar.html");
+    const read = (await pageOf(daemon, tendy, "mock")).body as {
+      readonly body: Readonly<Record<string, unknown>> & {
+        readonly hash: string;
+      };
+    };
+    const piece = await rpc(daemon, "boards.pageFile", daemon.app, {
+      tendy,
+      page: "mock",
+      hash: read.body.hash,
+      at: 0,
+    });
+    const stale = await rpc(daemon, "boards.pageFile", daemon.app, {
+      tendy,
+      page: "mock",
+      hash: "0".repeat(64),
+      at: 0,
+    });
+    const outside = await filed("../../outside.html");
+    await daemon.stop();
+    expect(answer).toEqual(
+      pagedFromFile("mock", "canvas", ["https://fonts.example/juniper.css"]),
+    );
+    expect(read.body).toEqual({
+      kind: "file",
+      name: "sidebar.html",
+      hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+      bytes: mock.length,
+      width: 1280,
+      height: 800,
+    });
+    const data = (piece.body as { readonly data: string }).data;
+    expect(Buffer.from(data, "base64").toString()).toBe(mock);
+    expect(stale.status).toBe(400);
+    expect(whyOf(outside)).toContain("is not a file inside your folder");
   });
 
   test("boards.page refuses in words a Tendy the daemon does not list, a page its Tendy does not show now, and one it drew over", async () => {

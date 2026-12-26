@@ -8,6 +8,10 @@
     "sandbox": "allow-scripts",
     "policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"
   },
+  "file": {
+    "sandbox": "allow-scripts",
+    "policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:"
+  },
   "object": "tend",
   "told": [
     "A scripted page is one html document whose own scripts run, sealed in a frame: it reaches no network, not the board around it, no other page and no credential.",

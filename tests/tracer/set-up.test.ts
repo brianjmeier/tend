@@ -282,7 +282,7 @@ describe("the tracer: set up from the ssh hosts the Mac knows, on two real daemo
         id: SAID,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "agent",

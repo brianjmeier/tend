@@ -6,20 +6,13 @@
 
 use gtk::gdk_pixbuf::{Colorspace, InterpType, Pixbuf};
 use gtk::glib;
-use serde::Deserialize;
 use x11rb::connection::Connection;
-use x11rb::protocol::composite::ConnectionExt as _;
-use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, MapState, Window, WindowClass};
+use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
 
+use crate::cover::{self, Patch, Shown, Size};
 use crate::windows::{Desk, Failed};
 
 const PLAIN: u8 = 0x80;
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-pub struct Size {
-    pub w: u16,
-    pub h: u16,
-}
 
 pub struct Picture {
     pub kind: &'static str,
@@ -28,34 +21,23 @@ pub struct Picture {
     pub is_partly_plain: bool,
 }
 
-/// A place inside the picture, in its pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Patch {
-    left: usize,
-    top: usize,
-    right: usize,
-    bottom: usize,
+pub enum Taken {
+    /// The window is another's now, changed its size or cannot be read.
+    Not,
+    /// Nothing of it is on the screen, so there is nothing to show.
+    OutOfSight,
+    Picture(Picture),
 }
 
-impl Patch {
-    /// The part of a window of that size that lies under something at x and y, which count from the window's own top left.
-    fn under(x: i32, y: i32, (w, h): (i32, i32), size: Size) -> Option<Self> {
-        let within = |at: i32, most: u16| at.clamp(0, i32::from(most)).unsigned_abs() as usize;
-        let patch = Self { left: within(x, size.w), top: within(y, size.h), right: within(x.saturating_add(w), size.w), bottom: within(y.saturating_add(h), size.h) };
-        (patch.left < patch.right && patch.top < patch.bottom).then_some(patch)
-    }
-}
-
-/// What was read of a window: the pixels of one part of it, and what lies over that.
+/// The pixels of the part of a window that can be read.
 struct Read {
     pixels: Vec<u8>,
-    part: Patch,
-    covered: Vec<Patch>,
+    shown: Shown,
 }
 
 /// The colours of the whole window, plain wherever nothing of its own was read.
 fn colours(read: &Read, size: Size) -> Vec<u8> {
-    let Read { pixels, part, covered } = read;
+    let Read { pixels, shown: Shown { part, covered } } = read;
     let wide = usize::from(size.w) * 3;
     let mut rgb = vec![PLAIN; wide * usize::from(size.h)];
     let lines = pixels.chunks_exact((part.right - part.left) * 4);
@@ -82,61 +64,36 @@ fn packed(rgb: &[u8], size: Size, wanted: Size) -> Option<(&'static str, String)
         .find_map(|(name, kind, how)| made.save_to_bufferv(name, how).ok().map(|data| (kind, glib::base64_encode(&data).to_string())))
 }
 
-/// What lies over a window that has no picture of its own. Each is taken as a full rectangle, whatever its shape.
-fn covering(desk: &Desk, frame: Window, (left, top): (i32, i32), size: Size) -> Result<Vec<Patch>, Failed> {
-    let above = desk.x.query_tree(desk.root)?.reply()?.children.into_iter().skip_while(|one| *one != frame).skip(1);
-    let mut patches = Vec::new();
-    for one in above {
-        // One that went meanwhile covers nothing. No other can go while the server is held.
-        let (Ok(shown), Ok(place)) = (desk.x.get_window_attributes(one)?.reply(), desk.x.get_geometry(one)?.reply()) else { continue };
-        if shown.map_state != MapState::VIEWABLE || shown.class == WindowClass::INPUT_ONLY {
-            continue;
-        }
-        let edge = 2 * i32::from(place.border_width);
-        let big = (i32::from(place.width) + edge, i32::from(place.height) + edge);
-        patches.extend(Patch::under(i32::from(place.x) - left, i32::from(place.y) - top, big, size));
-    }
-    Ok(patches)
-}
-
-/// The window as it is now, when it is still that process's and of that size.
-fn read(desk: &Desk, window: Window, pid: u32, size: Size) -> Result<Option<Read>, Failed> {
-    let now = desk.x.get_geometry(window)?.reply()?;
-    if desk.owner(window)? != pid || !desk.is_shown(window) || (now.width, now.height) != (size.w, size.h) {
-        return Ok(None);
-    }
-    let frame = desk.outermost(window)?;
-    // Only a window that is drawn apart from the screen has a picture of its own to name.
-    let named = desk.x.generate_id()?;
-    let is_apart = desk.x.composite_name_window_pixmap(frame, named)?.check().is_ok();
-    let (part, covered) = if is_apart {
-        desk.x.free_pixmap(named)?.ignore_error();
-        (Patch::under(0, 0, (size.w.into(), size.h.into()), size), Vec::new())
-    } else {
-        let at = desk.x.translate_coordinates(window, desk.root, 0, 0)?.reply()?;
-        let (left, top) = (i32::from(at.dst_x), i32::from(at.dst_y));
-        let screen = desk.x.get_geometry(desk.root)?.reply()?;
-        (Patch::under(-left, -top, (screen.width.into(), screen.height.into()), size), covering(desk, frame, (left, top), size)?)
-    };
-    let Some(part) = part else { return Ok(None) };
+fn read(desk: &Desk, window: Window, shown: Shown) -> Result<Option<Read>, Failed> {
+    let part = shown.part;
     let (x, y) = (i16::try_from(part.left)?, i16::try_from(part.top)?);
     let (w, h) = (u16::try_from(part.right - part.left)?, u16::try_from(part.bottom - part.top)?);
     let image = desk.x.get_image(ImageFormat::Z_PIXMAP, window, x, y, w, h, !0)?.reply()?;
     let is_known = matches!(image.depth, 24 | 32) && desk.x.setup().image_byte_order == ImageOrder::LSB_FIRST;
     let is_whole = image.data.len() == usize::from(w) * usize::from(h) * 4;
-    Ok((is_known && is_whole).then_some(Read { pixels: image.data, part, covered }))
+    Ok((is_known && is_whole).then_some(Read { pixels: image.data, shown }))
 }
 
-/// Takes it while the X server serves nobody else. None when the window is another's now, changed its size or cannot be read.
-pub fn take(desk: &Desk, window: Window, pid: u32, size: Size, wanted: Size) -> Result<Option<Picture>, Failed> {
-    desk.x.composite_query_version(0, 4)?.reply()?;
+/// Takes it while the X server serves nobody else.
+pub fn take(desk: &Desk, window: Window, pid: u32, size: Size, wanted: Size) -> Result<Taken, Failed> {
     desk.x.grab_server()?;
-    let read = read(desk, window, pid, size);
+    let held = || -> Result<Result<Read, Taken>, Failed> {
+        let Some(shown) = cover::shown(desk, window)? else { return Ok(Err(Taken::OutOfSight)) };
+        let now = desk.x.get_geometry(window)?.reply()?;
+        if desk.owner(window)? != pid || (now.width, now.height) != (size.w, size.h) {
+            return Ok(Err(Taken::Not));
+        }
+        Ok(read(desk, window, shown)?.ok_or(Taken::Not))
+    };
+    let read = held();
     desk.x.ungrab_server()?;
     desk.x.flush()?;
-    let Some(read) = read? else { return Ok(None) };
-    let is_whole = read.covered.is_empty() && Some(read.part) == Patch::under(0, 0, (size.w.into(), size.h.into()), size);
-    Ok(packed(&colours(&read, size), size, wanted).map(|(kind, data)| Picture { kind, data, is_partly_plain: !is_whole }))
+    let read = match read? {
+        Ok(read) => read,
+        Err(why) => return Ok(why),
+    };
+    let is_whole = read.shown.covered.is_empty() && Some(read.shown.part) == Patch::under(0, 0, (size.w.into(), size.h.into()), size);
+    Ok(packed(&colours(&read, size), size, wanted).map_or(Taken::Not, |(kind, data)| Taken::Picture(Picture { kind, data, is_partly_plain: !is_whole })))
 }
 
 #[cfg(test)]
@@ -147,7 +104,7 @@ mod tests {
 
     /// A window that is red, as the X server lays a pixel out, of which that part was read.
     fn red(part: Patch, covered: Option<Patch>) -> Read {
-        Read { pixels: [0, 0, 0xff, 0].repeat((part.right - part.left) * (part.bottom - part.top)), part, covered: covered.into_iter().collect() }
+        Read { pixels: [0, 0, 0xff, 0].repeat((part.right - part.left) * (part.bottom - part.top)), shown: Shown { part, covered: covered.into_iter().collect() } }
     }
 
     fn is_red(rgb: &[u8]) -> Vec<bool> {
@@ -168,14 +125,6 @@ mod tests {
         let part = Patch { left: 1, top: 0, right: 4, bottom: 2 };
         let rgb = colours(&red(part, None), SMALL);
         assert_eq!(is_red(&rgb), [false, true, true, true, false, true, true, true, false, false, false, false]);
-    }
-
-    #[test]
-    fn one_that_lies_beside_the_window_covers_nothing() {
-        for (x, y) in [(4, 0), (0, 3), (-10, 0), (0, -10)] {
-            assert_eq!(Patch::under(x, y, (10, 10), SMALL), None, "{x} {y}");
-        }
-        assert_eq!(Patch::under(-3, -3, (10, 10), SMALL), Some(Patch { left: 0, top: 0, right: 4, bottom: 3 }));
     }
 
     #[test]

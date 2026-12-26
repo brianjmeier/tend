@@ -90,6 +90,7 @@ const daemon = (
       from: servers.length > 0 ? { kind: "machine" } : { kind: "default" },
       above: { kind: "default" },
       critical: null,
+      passes: null,
       aboveValue: null,
       default: [],
       items: servers.map((value) => ({ value, from: { kind: "machine" } })),
@@ -243,7 +244,7 @@ describe("MCP servers in this machine's settings", () => {
     ]).toEqual([false, true, false]);
   });
 
-  test("Sign in shows progress immediately, opens the browser once, and leaves a manual retry link", async () => {
+  test("Sign in shows progress immediately, opens the browser once, and draws the sign-in part with the page's link", async () => {
     const handed: string[] = [];
     const words: Outside = {
       open: (href) => void handed.push(href),
@@ -295,9 +296,7 @@ describe("MCP servers in this machine's settings", () => {
       ).disabled,
     ).toBe(true);
     expect(row.getByLabelText(LANDED_LABEL)).toBeDefined();
-    expect(
-      fireEvent.click(row.getByRole("link", { name: /Open the sign-in page/ })),
-    ).toBe(false);
+    expect(fireEvent.click(row.getByRole("link", { name: url }))).toBe(false);
     expect(handed).toEqual([url, url]);
   });
 
@@ -331,9 +330,12 @@ describe("MCP servers in this machine's settings", () => {
       LANDED_LABEL,
     )) as HTMLInputElement;
     expect(landing.type).toBe("password");
+    expect(landing.closest("[data-sign-in-part]")).not.toBeNull();
     expect(
       within(serverRow("notes"))
-        .getByRole("link", { name: /Open the sign-in page/ })
+        .getByRole("link", {
+          name: "https://notes.example.test/authorize?state=s-1",
+        })
         .getAttribute("href"),
     ).toBe("https://notes.example.test/authorize?state=s-1");
     await act(
@@ -348,7 +350,7 @@ describe("MCP servers in this machine's settings", () => {
       shown.called("mcpProxy.signIn.begin"),
       shown.called("mcpProxy.signIn.complete"),
     ]).toEqual([
-      [{ machine: "mac", server: "notes" }],
+      [{ machine: "mac", server: "notes", start: "join" }],
       [{ machine: "mac", key: "k-notes", landing: LANDING }],
     ]);
     expect(
@@ -365,7 +367,7 @@ describe("MCP servers in this machine's settings", () => {
     ]);
   });
 
-  test("an address from another sign-in is refused in the daemon's words, and the field stays open", async () => {
+  test("an address from another sign-in is refused in the daemon's words, the field stays open, and Restart sign-in asks to begin afresh", async () => {
     const shown = daemon([NOTES], "answers");
     await opened(shown.client);
     await waitFor(() => expect(serverRow("notes")).not.toBeNull());
@@ -397,11 +399,34 @@ describe("MCP servers in this machine's settings", () => {
     expect(
       row.queryByRole("link", { name: /Open the sign-in page/ }),
     ).toBeNull();
-    expect(row.getByRole("button", { name: "Restart sign-in" })).toBeDefined();
     expect([
       serverRow("notes").dataset.mcpProxySignedIn,
       within(serverRow("notes")).queryByLabelText(LANDED_LABEL) !== null,
     ]).toEqual(["no", true]);
+    await press(row.getByRole("button", { name: "Restart sign-in" }));
+    expect(shown.called("mcpProxy.signIn.begin")).toEqual([
+      { machine: "mac", server: "notes", start: "join" },
+      { machine: "mac", server: "notes", start: "afresh" },
+    ]);
+  });
+
+  test("Sign in after Cancel begins that server's sign-in afresh, so a broken page does not come back", async () => {
+    const shown = daemon([NOTES], "answers");
+    await opened(shown.client);
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull());
+    const row = within(serverRow("notes"));
+    await press(row.getByRole("button", { name: "Sign in" }));
+    await row.findByLabelText(LANDED_LABEL);
+    await press(row.getByRole("button", { name: "Cancel" }));
+    await press(row.getByRole("button", { name: "Sign in" }));
+    await row.findByLabelText(LANDED_LABEL);
+    await press(row.getByRole("button", { name: "Cancel" }));
+    await press(row.getByRole("button", { name: "Sign in" }));
+    expect(shown.called("mcpProxy.signIn.begin")).toEqual([
+      { machine: "mac", server: "notes", start: "join" },
+      { machine: "mac", server: "notes", start: "afresh" },
+      { machine: "mac", server: "notes", start: "afresh" },
+    ]);
   });
 
   const entry = (): HTMLElement =>
@@ -776,7 +801,7 @@ describe("MCP servers in this machine's settings", () => {
     );
   });
 
-  test("every press in the rows carries a glyph", async () => {
+  test("every press in the rows carries a glyph, the sign-in page's address being words, not a press", async () => {
     const shown = daemon([NOTES], "answers");
     shown.signed.add("notes");
     const view = await opened(shown.client);
@@ -793,6 +818,7 @@ describe("MCP servers in this machine's settings", () => {
     expect(presses.length).toBeGreaterThan(5);
     expect(
       presses
+        .filter((one) => one.closest("[data-sign-in-part] p") === null)
         .filter((one) => one.querySelector("svg") === null)
         .map((one) => one.textContent),
     ).toEqual([]);
@@ -1281,7 +1307,7 @@ test("on a board, a server's Sign in asks first naming the server and the machin
   await press(within(asking).getByRole("button", { name: "Change" }));
   await waitFor(() =>
     expect(shown.called("mcpProxy.signIn.begin")).toEqual([
-      { machine: "mac", server: "notes" },
+      { machine: "mac", server: "notes", start: "join" },
     ]),
   );
   expect([

@@ -1,6 +1,8 @@
 import {
+  createContext,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -12,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 
 import type {
+  Cursor,
   Hand,
   MailAbout,
   OpenItem,
@@ -25,6 +28,7 @@ import { Loader } from "../kit/loader";
 import { Press } from "../kit/primitives";
 import { ConversationDetail, type Detailed } from "./detail";
 import { DetailContext } from "./detail-context";
+import { NewWordsLine, ToNewWords, useNewWords } from "./new-words";
 import { stretchesOf, type Drawn } from "./calls";
 import {
   DividerPress,
@@ -39,6 +43,10 @@ import {
 } from "./rows";
 import { RESTING, WorkStretch, type Working } from "./work-stretch";
 import { Quoting } from "./quote";
+import { nextToBring } from "./bringing";
+import { FindBar } from "./find-bar";
+import { FinderContext, type Hit } from "./finding";
+import { entryOf, rangesIn, useFoundMarks } from "./found-marks";
 import { useScroll, type Anchor, type ScrollAnchor } from "./scroll";
 import { useWhenShownAgain } from "./visibility";
 import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading";
@@ -61,6 +69,8 @@ import {
 } from "./window";
 
 export const STICKS_WITHIN_PX = 48;
+
+export const ABOVE_FOUND_PX = 72;
 
 function SkeletonRows() {
   return (
@@ -85,7 +95,7 @@ function SkeletonRows() {
 export type Paging = {
   readonly history: HistoryView;
   readonly earlier: () => Promise<void>;
-  readonly gap: (after: number) => Promise<void>;
+  readonly read: (at: Cursor) => Promise<void>;
   readonly pin: (seen: readonly number[]) => void;
 };
 
@@ -129,6 +139,8 @@ const keyOf = (drawn: Drawn): string =>
       ? drawn.stretch.key
       : drawn.open.item;
 
+const NewFrom = createContext<number | null>(null);
+
 const Rows = memo(function Rows({
   rows,
   open,
@@ -156,6 +168,7 @@ const Rows = memo(function Rows({
   readonly viewer: ViewerClock;
   readonly back: Back;
 }) {
+  const newFrom = useContext(NewFrom);
   const times = useMemo(() => turnTimesOf(rows), [rows]);
   const aboveOf = useMemo(
     () => new Map(rows.map((one, index) => [one.n, rows[index - 1]])),
@@ -178,6 +191,11 @@ const Rows = memo(function Rows({
         const before = first === undefined ? undefined : aboveOf.get(first.n);
         return (
           <div key={keyOf(one)}>
+            {newFrom !== null &&
+            keys === "entries" &&
+            inside.some((row) => row.n === newFrom) ? (
+              <NewWordsLine />
+            ) : null}
             <div
               data-entry-key={keys === "entries" ? first?.n : undefined}
               data-entry-last={keys === "entries" ? last?.n : undefined}
@@ -303,7 +321,7 @@ const Above = memo(function Above({
             className="mb-3 border-b border-line pb-1"
             data-above={part.starter}
           >
-            <div className="opacity-70" data-above-rows="">
+            <div className="opacity-70 dark:opacity-85" data-above-rows="">
               <Rows
                 rows={part.rows}
                 open={NO_OPEN}
@@ -433,7 +451,7 @@ function Windowed({
   const loadGap = useCallback((after: number) => {
     const { moves, paging } = latest.current;
     moves.hold();
-    void paging.gap(after);
+    void paging.read({ kind: "after", row: after });
   }, []);
   return (
     <>
@@ -592,13 +610,14 @@ export const TranscriptView = memo(function TranscriptView({
 }) {
   const scroll = useScroll();
   const seen = useMemo(() => ({ now, viewer }), [now, viewer]);
-  const { first, note } = useKeptReading(kept);
+  const { first, readBefore, note, noteRead } = useKeptReading(kept);
   const scroller = useRef<HTMLDivElement | null>(null);
   const column = useRef<HTMLDivElement | null>(null);
   const anchor = useRef<ScrollAnchor | null>(null);
   const restoring = useRef<Anchor | null>(
     first.kind === "at" ? first.at : null,
   );
+  const endsNext = useRef(false);
   const [following, setFollowing] = useState(first.kind === "end");
   const [reveal, setReveal] = useState<Reveal>(NOTHING_REVEALED);
   const rows = transcript.kind === "read" ? transcript.rows : NO_ROWS;
@@ -606,6 +625,8 @@ export const TranscriptView = memo(function TranscriptView({
     () => shownOf(rows, reveal, following),
     [rows, reveal, following],
   );
+  const fresh = useNewWords({ rows, following, readBefore });
+  useEffect(() => noteRead(fresh.read), [fresh.read, noteRead]);
   const [detailed, setDetailed] = useState<Detailed | null>(null);
   const pin = paging.pin;
   const sent = useRef<readonly string[]>(sentKeys(mine));
@@ -646,7 +667,10 @@ export const TranscriptView = memo(function TranscriptView({
     if (back !== null) {
       if (transcript.kind !== "read") return;
       const wanted = revealedTo(transcript.rows, back.row);
-      if (wanted === null) return latest();
+      if (wanted === null) {
+        endsNext.current = true;
+        return latest();
+      }
       if (wanted.boundary !== reveal.boundary || wanted.first !== reveal.first)
         return setReveal(wanted);
       restoring.current = null;
@@ -699,6 +723,71 @@ export const TranscriptView = memo(function TranscriptView({
     setFollowing(true);
     if (log !== null) scroll.bottom(log);
   });
+  const settled = (log: HTMLElement, follows: boolean): void => {
+    const viewport = scroll.viewport(log);
+    anchor.current = viewport.anchor;
+    placed.current = placing(log);
+    note(readingAt(viewport.anchor, follows));
+    pin(viewport.seen);
+  };
+  const broughtTo = useRef<number | null>(null);
+  const finding = useContext(FinderContext);
+  const hit = finding?.hit ?? null;
+  const own = finding?.tendy ?? null;
+  const bringing = useRef<{
+    readonly hit: Hit;
+    reads: number;
+    done: boolean;
+  } | null>(null);
+  const [lost, setLost] = useState<Hit | null>(null);
+  // Loading and drawing a message far back takes several commits, one step each.
+  useLayoutEffect(() => {
+    const log = scroller.current;
+    // The place kept for the reader is gone, and the next commit goes to the end.
+    const ends = endsNext.current;
+    endsNext.current = false;
+    if (ends) return;
+    if (hit === null || own === null || finding === null || log === null) {
+      bringing.current = null;
+      return;
+    }
+    if (bringing.current?.hit !== hit)
+      bringing.current = { hit, reads: 0, done: false };
+    const now = bringing.current;
+    if (now.done || transcript.kind !== "read" || restoring.current !== null)
+      return;
+    if (following) {
+      setReveal(revealAt(rows, window.boundary, window.start));
+      return setFollowing(false);
+    }
+    const next = nextToBring(hit, {
+      own,
+      rows,
+      window,
+      history: paging.history,
+      above: above.shown,
+      reads: now.reads,
+    });
+    if (next.kind === "wait") return;
+    if (next.kind === "reveal") return setReveal(next.reveal);
+    if (next.kind === "read") {
+      now.reads += 1;
+      return void paging.read(next.at);
+    }
+    if (next.kind === "readAbove") return void above.earlier();
+    now.done = true;
+    const entry = next.kind === "lost" ? null : entryOf(log, own, hit);
+    setLost(entry === null ? hit : null);
+    if (entry === null) return;
+    scroll.reveal(entry, "jump");
+    const words = rangesIn(entry, finding)[0]?.startContainer;
+    const said = words?.parentElement ?? entry;
+    const down = scroll.box(said, log).y - scroll.box(entry, log).y;
+    scroll.move(log, scroll.position(log) + down - ABOVE_FOUND_PX);
+    broughtTo.current = scroll.position(log);
+    settled(log, false);
+  });
+  useFoundMarks(scroller, finding);
   const moves: Moves = {
     reveal: (next) => {
       setFollowing(false);
@@ -711,103 +800,117 @@ export const TranscriptView = memo(function TranscriptView({
     latest,
   };
   return (
-    <div
-      ref={scroller}
-      role="log"
-      aria-label={label}
-      className="min-h-0 flex-1 overflow-y-auto px-5 pt-[14px] touch:px-4 [overflow-anchor:none]"
-      data-transcript=""
-      tabIndex={-1}
-      onScroll={(event) => {
-        if (restoring.current !== null) return;
-        const log = event.currentTarget;
-        const viewport = scroll.viewport(log);
-        anchor.current = viewport.anchor;
-        const here = placing(log);
-        const follows = judge(log, here.top);
-        note(readingAt(anchor.current, follows));
-        placed.current = here;
-        pin(viewport.seen);
-      }}
-    >
-      <div ref={column} className="mx-auto w-full max-w-[800px]" data-column="">
-        <DetailContext.Provider value={setDetailed}>
-          <SeenContext.Provider value={seen}>
-            {transcript.kind === "read" ? (
-              <Windowed
-                rows={transcript.rows}
-                open={open}
-                working={working}
-                window={window}
-                paging={paging}
-                above={above}
-                moves={moves}
-                nameOf={nameOf}
-                programOf={programOf}
-                now={now}
-                viewer={viewer}
-                back={back}
-              />
-            ) : (
-              <>
-                {failedOf(transcript)}
-                <Rows
-                  rows={NO_ROWS}
-                  open={open}
-                  working={working}
-                  keys="entries"
-                  gaps={NO_GAPS}
-                  loading={false}
-                  onGap={noGap}
-                  nameOf={nameOf}
-                  programOf={programOf}
-                  now={now}
-                  viewer={viewer}
-                  back={back}
+    <>
+      {finding === null ? null : (
+        <FindBar finding={finding} lost={hit !== null && lost === hit} />
+      )}
+      <div
+        ref={scroller}
+        role="log"
+        aria-label={label}
+        className="min-h-0 flex-1 overflow-y-auto px-5 pt-[14px] touch:px-4 [overflow-anchor:none]"
+        data-transcript=""
+        tabIndex={-1}
+        onScroll={(event) => {
+          if (restoring.current !== null) return;
+          const log = event.currentTarget;
+          const top = scroll.position(log);
+          // Going to a found message near the end is not a wish to follow the end.
+          const brought = broughtTo.current === top;
+          if (!brought) broughtTo.current = null;
+          settled(log, brought ? following : judge(log, top));
+        }}
+      >
+        <div
+          ref={column}
+          className="mx-auto w-full max-w-[800px]"
+          data-column=""
+        >
+          <DetailContext.Provider value={setDetailed}>
+            <SeenContext.Provider value={seen}>
+              <NewFrom.Provider value={fresh.from}>
+                {transcript.kind === "read" ? (
+                  <Windowed
+                    rows={transcript.rows}
+                    open={open}
+                    working={working}
+                    window={window}
+                    paging={paging}
+                    above={above}
+                    moves={moves}
+                    nameOf={nameOf}
+                    programOf={programOf}
+                    now={now}
+                    viewer={viewer}
+                    back={back}
+                  />
+                ) : (
+                  <>
+                    {failedOf(transcript)}
+                    <Rows
+                      rows={NO_ROWS}
+                      open={open}
+                      working={working}
+                      keys="entries"
+                      gaps={NO_GAPS}
+                      loading={false}
+                      onGap={noGap}
+                      nameOf={nameOf}
+                      programOf={programOf}
+                      now={now}
+                      viewer={viewer}
+                      back={back}
+                    />
+                  </>
+                )}
+              </NewFrom.Provider>
+            </SeenContext.Provider>
+            {detailed === null || scroller.current === null
+              ? null
+              : createPortal(
+                  <ConversationDetail
+                    detailed={detailed}
+                    onClose={() => setDetailed(null)}
+                  />,
+                  scroller.current.ownerDocument.body,
+                )}
+            {interrupted &&
+            working.kind === "resting" &&
+            transcript.kind === "read" ? (
+              <div
+                role="status"
+                aria-label="Loading reply"
+                className="flex py-1"
+              >
+                <Loader />
+              </div>
+            ) : null}
+            {mine.map((one) =>
+              one.kind === "words" ? (
+                <PersonWords
+                  key={one.key}
+                  words={one.words}
+                  caption={one.caption}
+                  carried={one.carried}
+                  pointed={one.pointed}
+                  edit={null}
                 />
-              </>
+              ) : (
+                <Letter
+                  key={one.key}
+                  from={one.from}
+                  words={one.words}
+                  about={one.about}
+                  waits={one.waits}
+                  nameOf={nameOf}
+                />
+              ),
             )}
-          </SeenContext.Provider>
-          {detailed === null || scroller.current === null
-            ? null
-            : createPortal(
-                <ConversationDetail
-                  detailed={detailed}
-                  onClose={() => setDetailed(null)}
-                />,
-                scroller.current.ownerDocument.body,
-              )}
-          {interrupted &&
-          working.kind === "resting" &&
-          transcript.kind === "read" ? (
-            <div role="status" aria-label="Loading reply" className="flex py-1">
-              <Loader />
-            </div>
-          ) : null}
-          {mine.map((one) =>
-            one.kind === "words" ? (
-              <PersonWords
-                key={one.key}
-                words={one.words}
-                caption={one.caption}
-                carried={one.carried}
-                pointed={one.pointed}
-                edit={null}
-              />
-            ) : (
-              <Letter
-                key={one.key}
-                from={one.from}
-                words={one.words}
-                about={one.about}
-                waits={one.waits}
-                nameOf={nameOf}
-              />
-            ),
-          )}
-        </DetailContext.Provider>
+          </DetailContext.Provider>
+        </div>
+        <Quoting log={scroller} />
       </div>
-      <Quoting log={scroller} />
-    </div>
+      {fresh.below ? <ToNewWords onPress={latest} /> : null}
+    </>
   );
 });

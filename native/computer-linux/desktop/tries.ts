@@ -1,12 +1,12 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { heldTo, nameOf, tries } from "./combinations";
+import { heldTo, MACHINES, nameOf, triesEach, triesOn } from "./combinations";
 
 /**
- * Tries every desktop of a distro on this machine's own architecture, one after the other, and says how each try ended.
+ * Tries what one machine of CI does, one desktop after the other, and says how each try ended.
  *
- *   run.sh helper && tries.ts debian often|all TIMES
+ *   run.sh helper && tries.ts debian openbox short|whole TIMES
  *
  * No try is made again to hide a miss: each counts as it ended.
  */
@@ -31,10 +31,16 @@ const run = async (
   return { said: `${out}${err}`, ended: await ran.exited };
 };
 
-const [distro, which, count] = process.argv.slice(2);
-if (distro === undefined || (which !== "often" && which !== "all"))
-  throw new Error("tries.ts DISTRO often|all TIMES");
-const times = Number(count);
+const [distro, supported, list, count] = process.argv.slice(2);
+if (list !== "short" && list !== "whole")
+  throw new Error("tries.ts DISTRO MANAGER short|whole TIMES");
+const machine = MACHINES.find(
+  (one) =>
+    one.distro === distro && one.supported === supported && one.arch === ARCH,
+);
+if (machine === undefined)
+  throw new Error(`No machine tries ${supported} on ${distro} and ${ARCH}.`);
+const times = triesEach(count);
 const say = (line: string): void => {
   console.log(line);
   const summary = process.env.GITHUB_STEP_SUMMARY;
@@ -44,7 +50,7 @@ const say = (line: string): void => {
 const began = performance.now();
 const seconds = (since: number): string =>
   `${Math.round((performance.now() - since) / 1000)} s`;
-const image = await run(["image", distro], {});
+const image = await run(["image", machine.distro], {});
 if (image.ended !== 0) {
   console.error(image.said);
   throw new Error(`The image of ${distro} could not be built.`);
@@ -54,14 +60,19 @@ say(`The image of ${distro} was ready after ${seconds(began)}.\n`);
 let missed = 0;
 const gone = new Set<string>();
 for (let nth = 1; nth <= times; nth += 1)
-  for (const one of tries(which)) {
+  for (const one of triesOn(machine)) {
     const name = nameOf(one);
-    if (one.distro !== distro || one.arch !== ARCH || gone.has(name)) continue;
-    for (const held of heldTo(one)) {
+    if (gone.has(name)) continue;
+    for (const held of heldTo(list, one)) {
       const since = performance.now();
       const { said, ended } = await run(
-        [held, distro, one.manager, ...(held === "screens" ? ["plain"] : [])],
-        { PREPARED: "1", NTH: String(nth) },
+        [
+          held,
+          one.distro,
+          one.manager,
+          ...(held === "screens" ? ["plain"] : []),
+        ],
+        { PREPARED: "1", NTH: String(nth), LIST: list },
       );
       const folder = join(REPO, ".cache/computer-linux", name, String(nth));
       mkdirSync(folder, { recursive: true });

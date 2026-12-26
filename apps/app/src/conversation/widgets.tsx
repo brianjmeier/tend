@@ -5,10 +5,11 @@ import type {
   WidgetPlacement,
 } from "../../../../packages/protocol/src/index";
 import { cx, Icon } from "../kit/icons";
+import { CAUTION_MARK } from "../kit/waits";
 import { FOCUS_RING, Press } from "../kit/primitives";
 
 export type LineState =
-  "working" | "settled" | "queued" | "returned" | "broken" | "needs";
+  "working" | "settled" | "queued" | "returned" | "broken" | "warns";
 
 export type WidgetLine =
   | {
@@ -47,7 +48,7 @@ const STATE_OF_GLYPH: Readonly<Record<string, LineState>> = {
   "✔": "returned",
   "✗": "broken",
   "✘": "broken",
-  "⚠": "needs",
+  "⚠": "warns",
 };
 
 const HEADING_MAX_LENGTH = 512;
@@ -91,12 +92,12 @@ export const readWidgetHeading = (lines: readonly string[]): WidgetReading => {
 };
 
 const DOT_LOOK: Readonly<Record<LineState, string>> = {
-  working: "border-green bg-green animate-working",
-  settled: "border-green bg-green",
-  queued: "border-green bg-transparent",
-  returned: "border-transparent bg-transparent",
-  broken: "border-red bg-red",
-  needs: "border-amber bg-amber",
+  working: "rounded-full border-[1.5px] border-green bg-green animate-working",
+  settled: "rounded-full border-[1.5px] border-green bg-green",
+  queued: "rounded-full border-[1.5px] border-green bg-transparent",
+  returned: "rounded-full border-[1.5px] border-transparent bg-transparent",
+  broken: "rounded-full border-[1.5px] border-red bg-red",
+  warns: CAUTION_MARK,
 };
 
 function StateWord({
@@ -113,10 +114,7 @@ function StateWord({
     >
       <span
         aria-hidden="true"
-        className={cx(
-          "inline-block size-[7px] flex-none rounded-full border-[1.5px]",
-          DOT_LOOK[state],
-        )}
+        className={cx("inline-block size-[7px] flex-none", DOT_LOOK[state])}
       />
       {state === "returned" ? (
         <span className="text-green">

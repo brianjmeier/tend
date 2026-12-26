@@ -36,7 +36,7 @@ afterEach(() => {
 
 const ready = (answers: Answers = calmMac, onMac: Toolkit = computer) => {
   const planted = garden({
-    toolkits: [onMac, personsSettings("")],
+    toolkits: [onMac, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const settle = (tendy: TendyId, machine: string) =>
@@ -82,7 +82,7 @@ const write = (g: Garden, tendy: TendyId) => {
     line: "the total is wrong",
     answered: null,
     at: new Date(g.clock.now()).toISOString(),
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   } as Parameters<typeof g.words.say>[1]);
   g.clock.advance(1_000);
 };
@@ -199,6 +199,7 @@ describe("the card that asks for an app", () => {
     const raising = async (
       tend: Tend,
       trouble: (card: { readonly answerBy: string }) => Answer,
+      desktop: "x11" | null = null,
     ) =>
       askFor(
         Object.create(tend, {
@@ -208,7 +209,7 @@ describe("the card that asks for an app", () => {
         { tendy: own(tend) },
         appNamed("Notes"),
         true,
-        systemOf(tend.world, null),
+        systemOf(tend.world, { desktop }),
       );
 
     test("a card is to be answered within a day", async () => {
@@ -219,6 +220,27 @@ describe("the card that asks for an app", () => {
         return done("raised", true);
       });
       expect(Date.parse(answerBy) - g.clock.now()).toBe(24 * 60 * 60 * 1000);
+    });
+
+    test("Home's card speaks of watching only where Home can watch", async () => {
+      const { g } = ready();
+      const home = g.tendOf(g.home);
+      const said = async (desktop: "x11" | null): Promise<string> => {
+        let words = "";
+        await raising(
+          home,
+          (card) => {
+            words = JSON.stringify(card);
+            return done("raised", true);
+          },
+          desktop,
+        );
+        return words;
+      };
+      expect(await said(null)).toContain("also while watching is on");
+      const onLinux = await said("x11");
+      expect(onLinux).toContain("They see its windows and act in it as you");
+      expect(onLinux).not.toContain("watching");
     });
 
     test("one that cannot be raised says why, and nobody waits for it", async () => {
@@ -844,6 +866,23 @@ describe("the card that asks for an app", () => {
     expect(cards(g)).toEqual([]);
   });
 
+  test("an allowed app that changed on disk while it ran is to be started again, and nothing is said of its signature", async () => {
+    const { g, mac, tend } = ready();
+    allows(g, tend, ["Notes"]);
+    mac.app("Notes", { team: "", developer: "", bundle: "", replaced: true });
+    const said = why(await look(tend));
+    expect(said).toContain("changed on disk while it was running");
+    expect(said).toContain("quit it and start it again");
+    expect(said).toContain(
+      "If it says the same after it was started again, install the app again.",
+    );
+    expect(said).not.toContain("signature");
+    expect(cards(g)).toEqual([]);
+
+    mac.app("Notes", appNamed("Notes"));
+    expect((await look(tend)).kind).toBe("done");
+  });
+
   const BROKEN: readonly (readonly [string, (one: Json) => Json])[] = [
     ["a field missing", (one) => without(one, "machine")],
     ["a field of another kind", (one) => ({ ...(one as object), team: 7 })],
@@ -936,7 +975,7 @@ describe("the card that asks for an app", () => {
           "Only the person answers",
         );
     expect(g.settingNow("overlay.allowed")).toBeNull();
-    expect(why(await tend.allowApp(app as never))).not.toBeNull();
+    expect(tend.computer).toBeNull();
     expect(why(await look(tend))).toContain("has not allowed");
   });
 

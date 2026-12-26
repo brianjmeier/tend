@@ -12,11 +12,89 @@ edges and changes between builds. Adopt it at your own risk.
 
 ## Install
 
-[Download the latest release](https://github.com/brianjmeier/tend/releases/latest)
-for an Apple silicon Mac or Linux, then follow
-[Install and first run](https://tend.brianmeier.dev/docs/install.html).
+You also need Claude Code, Pi or OpenCode on the same computer.
 
-To run it from source, see [Contributing](#contributing).
+### Mac
+
+For Apple silicon, macOS 14 or later.
+
+1. Download `Tend-<version>-macos-arm64.app.tar.gz` from the
+   [latest release](https://github.com/brianjmeier/tend/releases/latest) and unpack it.
+2. Move **Tend** to Applications and open it.
+
+Tend updates itself.
+
+### NixOS
+
+Use the flake. The Linux download below does not run on a standard NixOS
+system. To try Tend without installing it:
+
+```sh
+nix --extra-experimental-features "nix-command flakes" run github:brianjmeier/tend
+```
+
+To install it, add Tend to your system's `flake.nix`:
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    tend.url = "github:brianjmeier/tend";
+  };
+
+  outputs = { nixpkgs, tend, ... }: {
+    nixosConfigurations.my-computer = nixpkgs.lib.nixosSystem {
+      modules = [
+        ./configuration.nix
+        ({ pkgs, ... }: {
+          environment.systemPackages = [
+            tend.packages.${pkgs.stdenv.hostPlatform.system}.default
+          ];
+        })
+      ];
+    };
+  };
+}
+```
+
+Write your computer's hostname instead of `my-computer`. Rebuild with
+`sudo nixos-rebuild switch --flake /etc/nixos`, then open **Tend** from your
+app menu or run `tend`.
+
+To update, run this, then rebuild and open Tend again:
+
+```sh
+sudo nix --extra-experimental-features "nix-command flakes" flake update tend --flake /etc/nixos
+```
+
+Opening the newer copy restarts its daemon, so let running work finish first.
+
+The flake has no Mac package. On a Mac with Nix, use the Mac download above.
+
+### Other Linux
+
+For x64 and arm64, with systemd.
+
+1. Install WebKitGTK 4.1 and the OpenSSH client:
+
+   | Distribution                              | Command                                               |
+   | ----------------------------------------- | ----------------------------------------------------- |
+   | Ubuntu 22.04 or later, Debian 12 or later | `sudo apt install libwebkit2gtk-4.1-0 openssh-client` |
+   | Fedora 43 or later                        | `sudo dnf install webkit2gtk4.1 openssh-clients`      |
+   | Arch                                      | `sudo pacman -S webkit2gtk-4.1 openssh`               |
+
+2. Download `Tend-<version>-linux-x64.tar.gz` or `linux-arm64` from the
+   [latest release](https://github.com/brianjmeier/tend/releases/latest).
+3. Unpack it straight into your home folder, then run `Tend/bin/tend-window`.
+
+Tend runs from that folder and updates itself there. It cannot update itself
+when the `Tend` folder or the folder holding it belongs to another user or the
+system, such as `/opt`, or when its group or other users can write to either.
+A folder you make yourself is often group-writable, so run `chmod go-w` on it
+before you unpack Tend there.
+
+Next, see [First run](https://tend.brianmeier.dev/docs/install.html#first-run).
+To run Tend from source, see [Contributing](#contributing).
 
 ## Contributing
 

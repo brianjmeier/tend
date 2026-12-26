@@ -20,17 +20,20 @@ export type Use = {
   readonly name: string;
   readonly face: string;
   readonly mode: Mode;
+  /** Where it comes out from to take over, and goes back to: where the overlay shows it. Null under the bar. */
+  readonly stands: Spot | null;
   // The app it last acted in from behind, which a later look does not hide.
   readonly worked: string | null;
 };
 
 export type Said = { readonly [key: string]: unknown };
 
+/** Each line the bar is sent says whether its windows are kept out of screen recordings and shares. One it is not told of shows in them. */
 export type Bar = {
   /** The kind of desktop it stands on. */
   readonly system: System;
-  show(rows: readonly Row[]): Promise<void>;
-  act(act: Act): Promise<void>;
+  show(rows: readonly Row[], outOfCaptures: boolean): Promise<void>;
+  act(act: Act, outOfCaptures: boolean): Promise<void>;
   /** Asks the Mac one thing, read afresh once the rows shown so far are drawn. Null when it did not answer in time, or at all. */
   ask(question: { readonly [key: string]: Json }): Promise<Said | null>;
   readonly ended: () => boolean;
@@ -43,20 +46,27 @@ export type Row = {
   readonly press: string;
   readonly front: boolean;
   readonly face: string;
+  readonly stands: Spot | null;
 };
 
 /** What the Tendy on the desktop is seen doing, and where. With no place it stays where it is. */
-export type Act = {
+export type Acting = {
   readonly does: "click" | "type" | "go";
   readonly at: Spot | null;
 };
+
+/** Once it is back where it came out from, it leaves. */
+export type Act = Acting | { readonly does: "leave"; readonly at: null };
+
+/** Tend's setting that keeps Home's Tendy, and the bar's windows with it, out of screen recordings and shares. Tend lists it only where macOS keeps such a window out. */
+export const OUT_OF_CAPTURES = "overlay.outOfCaptures";
 
 export const NEEDS_MAC =
   "Computer use needs the person's Mac running Tend for macOS.";
 
 export const rowOf = (
   tendy: TendyId,
-  { name, face, mode }: Omit<Use, "worked">,
+  { name, face, mode, stands }: Omit<Use, "worked">,
 ): Row => {
   if (mode.kind === "front")
     return {
@@ -65,6 +75,7 @@ export const rowOf = (
       press: "Take it back",
       front: true,
       face,
+      stands,
     };
   return {
     tendy,
@@ -75,6 +86,7 @@ export const rowOf = (
     press: "Stop",
     front: false,
     face,
+    stands: null,
   };
 };
 
@@ -96,6 +108,7 @@ export const pastRowOf = (
     press: "Stop",
     front: false,
     face,
+    stands: null,
   };
 };
 
@@ -103,6 +116,7 @@ export const openBar = async (
   world: World,
   helper: string,
   stop: (tendy: TendyId) => void,
+  ended: () => void,
 ): Promise<Bar | string> => {
   const started = await world.processes.pipe({
     program: helper,
@@ -118,7 +132,7 @@ export const openBar = async (
   const waiting = new Map<number, (said: Said | null) => void>();
   /** The questions that press a button of the person's mouse. */
   const pressing = new Set<number>();
-  let desktop: unknown = null;
+  let stands: Said | null = null;
   const write = (value: object): Promise<void> =>
     piped.input.write(new TextEncoder().encode(`${JSON.stringify(value)}\n`));
   const close = async (): Promise<void> => {
@@ -129,7 +143,7 @@ export const openBar = async (
     void eachLine(piped.output, (line) => {
       const said = saidIn(line);
       if (said.kind === "ready") {
-        desktop = said.desktop;
+        stands = said;
         resolve(true);
       }
       if (said.kind === "stop" && typeof said.tendy === "string")
@@ -147,6 +161,7 @@ export const openBar = async (
             .wait()
             .then(() => asksOnce(world, helper, "release"));
         for (const settle of waiting.values()) settle(null);
+        ended();
       });
   });
   await write({ action: "bar" }).catch(close);
@@ -161,9 +176,9 @@ export const openBar = async (
       "Tend could not show the person that you are using their computer",
     );
   return {
-    system: systemOf(world, desktop),
-    show: (rows) => write({ rows }),
-    act: (act) => write({ act }),
+    system: systemOf(world, stands),
+    show: (rows, outOfCaptures) => write({ rows, outOfCaptures }),
+    act: (act, outOfCaptures) => write({ act, outOfCaptures }),
     ask: (question) => {
       if (over) return Promise.resolve(null);
       asked += 1;
@@ -175,7 +190,13 @@ export const openBar = async (
           world.clock.clearTimeout(tooLate);
           resolve(said);
         };
-        const tooLate = world.clock.setTimeout(() => settle(null), OPEN_MS);
+        // A Mac point check can wait up to ten seconds for a previous
+        // renderer queue to drain before measuring the target afresh.
+        const within =
+          question.action === "window" && question.asks === true
+            ? OPEN_MS + 10_000
+            : OPEN_MS;
+        const tooLate = world.clock.setTimeout(() => settle(null), within);
         waiting.set(ask, settle);
         if (question.action === "pointer") pressing.add(ask);
         write({ ask, ...question }).catch(() => settle(null));

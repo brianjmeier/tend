@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use crate::identity::{self, Package};
@@ -79,10 +80,21 @@ fn read_at(path: &Path) -> Option<Entry> {
 }
 
 impl Entry {
-    /// The file it really runs, past any "env A=1" before it.
+    /// Which of its words is the program, past any "env A=1" before it.
+    fn at(&self) -> Option<usize> {
+        self.command.iter().position(|word| file_name(word) != "env" && !word.contains('='))
+    }
+
+    /// The program it runs, by the path its entry means.
     fn program(&self) -> Option<PathBuf> {
-        let word = self.command.iter().find(|word| file_name(word) != "env" && !word.contains('='))?;
-        placed(word)
+        found(self.command.get(self.at()?)?)
+    }
+
+    /// The words that open it: the names it sets, that program and what follows it.
+    fn opened(&self, program: &Path) -> Vec<String> {
+        let at = self.at().unwrap_or_default();
+        let sets = self.command.iter().take(at).filter(|word| word.contains('=')).cloned();
+        sets.chain([program.to_string_lossy().into_owned()]).chain(self.command.iter().skip(at + 1).cloned()).collect()
     }
 
     fn is_called(&self, wanted: &str) -> bool {
@@ -90,14 +102,14 @@ impl Entry {
     }
 }
 
-fn placed(program: &str) -> Option<PathBuf> {
-    let path = if program.contains('/') {
-        PathBuf::from(program)
-    } else {
-        let folders = ["/usr/local/bin", "/usr/bin", "/bin", "/usr/games", "/run/current-system/sw/bin"];
-        folders.iter().map(|folder| Path::new(folder).join(program)).find(|path| path.is_file())?
-    };
-    fs::canonicalize(path).ok()
+/// Where a program is that can be run. A bare name is looked for in the system's folders alone, and never in one of the person's.
+fn found(program: &str) -> Option<PathBuf> {
+    let can_run = |path: &PathBuf| fs::metadata(path).is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0);
+    if program.contains('/') {
+        return Some(PathBuf::from(program)).filter(can_run);
+    }
+    let folders = ["/usr/local/bin", "/usr/bin", "/bin", "/usr/games", "/run/current-system/sw/bin"];
+    folders.iter().map(|folder| Path::new(folder).join(program)).find(can_run)
 }
 
 /// Menu entries only an administrator can write. One in the person's own folder can name any program.
@@ -121,6 +133,8 @@ pub struct App {
     pub team: String,
     pub developer: String,
     pub store: bool,
+    /// Whether its program was replaced while it runs, so that nobody can tell whose it is.
+    pub replaced: bool,
     pub name: String,
     pub tend: bool,
     pub left: bool,
@@ -158,6 +172,7 @@ fn app(folder: &Path, excluded: &[String], program: Option<&Path>, package: Resu
         bundle,
         team,
         store: false,
+        replaced: why == identity::REPLACED,
         name,
         tend: program.and_then(Path::parent) == Some(folder),
         left,
@@ -172,19 +187,15 @@ pub fn of_process(folder: &Path, excluded: &[String], pid: u32, class: &str) -> 
     app(folder, excluded, program.as_deref(), identity::of_process(pid), class)
 }
 
-/// An installed app by its name, its id or its program, and the command that opens it.
-pub fn installed(folder: &Path, excluded: &[String], wanted: &str) -> Option<(String, App)> {
+/// An installed app by its name, its id or its program, and the words that open it.
+pub fn installed(folder: &Path, excluded: &[String], wanted: &str) -> Option<(Vec<String>, App)> {
     let entries: Vec<Entry> = menus().iter().filter_map(|path| read_at(path)).filter(|one| one.is_shown).collect();
     let entry = entries.iter().find(|one| plain(&one.name) == plain(wanted)).or_else(|| entries.iter().find(|one| one.is_called(wanted)))?;
     let program = entry.program()?;
-    let app = app(folder, excluded, Some(&program), identity::of_file(&program), &entry.class);
-    let command = entry.command.iter().map(|word| quoted(word)).collect::<Vec<_>>().join(" ");
+    let file = fs::canonicalize(&program).ok()?;
+    let app = app(folder, excluded, Some(&file), identity::of_file(&file), &entry.class);
     let left = app.left || excluded.iter().any(|one| entry.is_called(one));
-    Some((command, App { name: entry.name.clone(), left, ..app }))
-}
-
-fn quoted(word: &str) -> String {
-    format!("'{}'", word.replace('\'', "'\\''"))
+    Some((entry.opened(&program), App { name: entry.name.clone(), left, ..app }))
 }
 
 #[cfg(test)]
@@ -205,6 +216,23 @@ mod tests {
         assert!(!entry.is_called("Harbour") && !entry.is_called("New Window"));
     }
 
+    #[test]
+    fn an_app_is_opened_by_the_words_of_its_entry_and_the_very_file_that_was_judged() {
+        let opened = |line: &str| read("notes", &format!("[Desktop Entry]\nExec={line}\n")).opened(Path::new("/usr/bin/harbour-notes"));
+        assert_eq!(opened("/usr/bin/env A=1 harbour-notes --name=\"a b\" %U"), ["A=1", "/usr/bin/harbour-notes", "--name=a b"]);
+        assert_eq!(opened("env harbour-notes"), ["/usr/bin/harbour-notes"]);
+        assert_eq!(opened("harbour-notes env A=1"), ["/usr/bin/harbour-notes", "env", "A=1"]);
+    }
+
+    #[test]
+    fn a_program_that_is_not_there_or_cannot_be_run_opens_no_app() {
+        assert_eq!(found("/bin/sh"), Some(PathBuf::from("/bin/sh")));
+        assert!(found("sh").is_some_and(|path| path.is_absolute()));
+        for none in ["/etc/passwd", "/etc", "/usr/bin/harbour-nothing", "harbour-nothing", "'/bin/sh'", ""] {
+            assert_eq!(found(none), None, "{none}");
+        }
+    }
+
     fn mail(excluded: &[&str]) -> App {
         let package = Package { list: "Debian", name: "harbour-mail".to_owned(), entries: Vec::new() };
         let excluded: Vec<String> = excluded.iter().map(|one| (*one).to_owned()).collect();
@@ -219,6 +247,13 @@ mod tests {
         }
         let unknown = app(Path::new("/opt/tend/bin"), &["Notes".to_owned()], None, Err("?".to_owned()), "Mail");
         assert!(unknown.left && unknown.team.is_empty());
+    }
+
+    #[test]
+    fn an_app_that_was_updated_while_it_runs_is_told_from_one_nobody_can_check() {
+        let one = |why: &str| app(Path::new("/opt/tend/bin"), &[], Some(Path::new("/usr/bin/hmail")), Err(why.to_owned()), "Mail").replaced;
+        assert!(one(identity::REPLACED));
+        assert!(!one("?") && !mail(&[]).replaced);
     }
 
     #[test]

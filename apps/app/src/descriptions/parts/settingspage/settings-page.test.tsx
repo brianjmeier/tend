@@ -446,6 +446,7 @@ const daemon = (
           : { kind: "default" },
       above: { kind: "default" },
       critical: null,
+      passes: null,
       aboveValue: each.default,
       default: each.default,
       items: listOf(each.control) === null ? null : [],
@@ -504,6 +505,7 @@ const soundIn = (garden: TendyId, own: boolean): readonly ListedSetting[] => {
     from: at,
     above: { kind: "chosen", at: HOME },
     critical: null,
+    passes: null,
     aboveValue: each.default,
     default: each.default,
     items: null,
@@ -709,7 +711,6 @@ const NEVER = new Promise<never>(() => {});
 
 const STILL_PORT: UpdatesPort = {
   state: () => NEVER,
-  prepare: () => NEVER,
   cancel: () => NEVER,
   install: () => NEVER,
   switchNow: () => NEVER,
@@ -1229,6 +1230,7 @@ describe("the one page", () => {
       from: { kind: "chosen", at: INNER },
       above: { kind: "chosen", at: HOME },
       critical: null,
+      passes: null,
       aboveValue: false,
       default: false,
       items: null,
@@ -1702,6 +1704,41 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     ]).toEqual([true, true, false]);
   });
 
+  test("a garden under one on a linked machine says that a call that needs a review is refused, with the same picker", async () => {
+    const { client } = daemon(
+      [SAFETY, LADDERS_DECLARED],
+      ALWAYS,
+      ALWAYS,
+      servedWhen(false),
+      NOT_SERVED,
+    );
+    const under: Client = {
+      ...client,
+      call: async (name, input) => {
+        const read = await client.call(name, input);
+        return name === "tendies.settings" && Array.isArray(read)
+          ? (read.map((one) => ({ ...one, passes: HOME })) as typeof read)
+          : read;
+      },
+    };
+    await openGarden(under, "fixer 2");
+    const said = await waitFor(() => {
+      const shown = gardenShown(INNER)!.querySelector(
+        "[data-reviewer-missing]",
+      );
+      expect(shown).not.toBeNull();
+      return shown as HTMLElement;
+    });
+    expect(said.textContent).toContain(
+      "No reviewer is chosen for fixer 2, so every call that needs a review is refused.",
+    );
+    expect(
+      within(said).getByRole("button", {
+        name: "Choose what the reviewer runs on",
+      }),
+    ).not.toBeNull();
+  });
+
   test("says nothing more where a reviewer can start, or where Safety lets every call through", async () => {
     await openHome(
       daemon(
@@ -2120,6 +2157,7 @@ const listedOn = (
   from: kept !== null || given ? { kind: "machine" } : { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: null,
   default: declared.default,
   items: null,
@@ -2893,6 +2931,7 @@ describe("a garden's settings", () => {
       from: { kind: "unheard", at: INNER },
       above: { kind: "unheard", at: INNER },
       critical: null,
+      passes: null,
       aboveValue: true,
       default: true,
       items: null,
@@ -2921,6 +2960,385 @@ describe("a garden's settings", () => {
       "",
       "",
     ]);
+  });
+
+  test.each([
+    [
+      "its critical settings",
+      ["agents.sound", "agents.bell"],
+      "look",
+      "Home runs on a linked machine, so the critical settings here are not decided there.",
+    ],
+    [
+      "one of them",
+      ["agents.sound"],
+      "look",
+      "Home runs on a linked machine, so Sound here is not decided there.",
+    ],
+    [
+      "what Safety allows",
+      ["agents.sound", "agents.bell"],
+      "safety",
+      "Home runs on a linked machine, so what Safety allows here is not decided there.",
+    ],
+  ] as const)(
+    "a garden under one on a linked machine says once that %s cannot be decided there",
+    async (_which, passing, job, words) => {
+      const listed = (id: string, label: string): ListedSetting => ({
+        setting: {
+          id: SettingId.spelled(id),
+          path: [],
+          label,
+          control: { kind: "toggle" },
+          value: true,
+        },
+        heading: "Agents",
+        job: tendJobListed(job),
+        chosen: false,
+        from: { kind: "default" },
+        above: { kind: "default" },
+        critical: null,
+        passes: (passing as readonly string[]).includes(id) ? HOME : null,
+        aboveValue: true,
+        default: true,
+        items: null,
+      });
+      const client = fakeClient({
+        live: [],
+        reachable: true,
+        stream: [],
+        script: {
+          "settings.list": () => answered([]),
+          "tendies.settings": () =>
+            answered([
+              listed("agents.sound", "Sound"),
+              listed("agents.bell", "Bell"),
+            ]),
+        },
+      });
+      await openGarden(client, "fixer 2");
+      expect(
+        within(gardenShown(INNER)!)
+          .getAllByRole("status")
+          .map((one) => one.textContent),
+      ).toEqual([words]);
+    },
+  );
+});
+
+describe("Safety while Home runs on another machine", () => {
+  const RULES_ID = SettingId.spelled(RULES.id);
+  const [ls, make, rm] = [
+    { kind: "command", tier: "allow", pattern: "ls" },
+    { kind: "command", tier: "allow", pattern: "make bread" },
+    { kind: "command", tier: "deny", pattern: "rm *" },
+  ];
+  const AT_HOME: From = { kind: "chosen", at: HOME };
+  const HERE: From = { kind: "machine" };
+  const rulesRow = (
+    own: readonly Json[],
+    from: From,
+    items: readonly ListItem[],
+    passes: TendyId | null,
+  ): ListedSetting => ({
+    setting: {
+      id: RULES_ID,
+      path: [],
+      label: RULES.label,
+      control: RULES.control,
+      value: [...own],
+    },
+    heading: RULES.heading,
+    job: tendJobListed("safety"),
+    chosen: own.length > 0,
+    from,
+    above: { kind: "default" },
+    critical: null,
+    passes,
+    aboveValue: null,
+    default: [],
+    items,
+  });
+  const itemsOf = (values: readonly Json[], from: From): readonly ListItem[] =>
+    values.map((value) => ({ value, from }));
+
+  const shownWith = async (
+    here: readonly ListedSetting[],
+    atHome: ListedSetting = rulesRow(
+      [ls, rm],
+      AT_HOME,
+      itemsOf([ls, rm], AT_HOME),
+      null,
+    ),
+  ) => {
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([atHome]),
+        "settings.listHere": () => answered(here),
+        "settings.changeHere": ({ id }) =>
+          answered({ kind: "done", done: { changed: [id] } }),
+      },
+    });
+    cleanup();
+    await drawnIn(
+      dataOn("local", LOCAL),
+      client,
+      atJob("safety"),
+      null,
+      () => {},
+    );
+    await waitFor(() => expect(row(RULES_ID)).not.toBeNull());
+    await act(async () => {});
+    return client;
+  };
+  const group = (): HTMLElement | null =>
+    within(document.body).queryByRole("region", { name: "On this computer" });
+
+  test("what is kept on this computer stands in a group of its own, with what of Home's does not count here, and is taken out there", async () => {
+    const client = await shownWith([
+      rulesRow(
+        [make],
+        HERE,
+        [...itemsOf([make], HERE), ...itemsOf([ls], AT_HOME)],
+        HOME,
+      ),
+    ]);
+    const here = within(group()!);
+    expect(
+      [...group()!.querySelectorAll("[data-source-mark]")].map(
+        (one) => one.textContent,
+      ),
+    ).toEqual(["Home's, does not count here"]);
+    expect([
+      here.getByText("make bread").textContent,
+      here.getByText("ls").textContent,
+      here.queryByText("rm *"),
+      here.queryByRole("button", { name: "Remove ls" }),
+    ]).toEqual(["make bread", "ls", null, null]);
+    await press(here.getByRole("button", { name: "Remove make bread" }));
+    await waitFor(() =>
+      expect(
+        client.calls
+          .filter((one) => one.name === "settings.changeHere")
+          .map((one) => one.input),
+      ).toEqual([{ id: RULES_ID, value: null, was: [make] }]),
+    );
+  });
+
+  test("a garden's list marks what is kept on its computer, in this computer's window and in a linked machine's", async () => {
+    const marksFrom = async (window: string) => {
+      const client = fakeClient({
+        live: [],
+        reachable: true,
+        stream: [],
+        script: {
+          "settings.list": () => answered([]),
+          "settings.listHere": () => answered([]),
+          "tendies.settings": () =>
+            answered([rulesRow([make], HERE, itemsOf([make], HERE), HOME)]),
+        },
+      });
+      cleanup();
+      await drawnIn(
+        dataOn(window, LOCAL),
+        client,
+        gardenOpening(gardenId("builder 1"), HOME),
+        null,
+        () => {},
+      );
+      await everyRowOf(gardenId("builder 1"));
+      return [
+        ...gardenShown(gardenId("builder 1"))!.querySelectorAll(
+          "[data-source-mark]",
+        ),
+      ].map((one) => one.textContent);
+    };
+    expect([await marksFrom("local"), await marksFrom("devbox")]).toEqual([
+      ["on this computer"],
+      ["on the machine you sit at"],
+    ]);
+  });
+
+  test("a linked machine's window names Home in what does not count on the computer the person sits at, and marks Safety's lists alone", async () => {
+    const folders = rulesRow([], HERE, itemsOf([ls], AT_HOME), null);
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "settings.listHere": () => answered([]),
+        "accounts.list": () => answered([]),
+        "machines.links": () => answered([]),
+        "settings.listOn": () =>
+          answered([
+            rulesRow([], HERE, itemsOf([ls], AT_HOME), HOME),
+            {
+              ...folders,
+              setting: {
+                ...folders.setting,
+                id: SettingId.spelled("notes.kept"),
+                label: "Notes",
+              },
+              job: tendJobListed("gardens"),
+            },
+          ]),
+      },
+    });
+    cleanup();
+    await drawnIn(
+      dataOn("devbox", [
+        { value: "local", label: "the machine you sit at" },
+        { value: "devbox", label: "devbox" },
+      ]),
+      client,
+      atJob("machines"),
+      null,
+      () => {},
+    );
+    const marksOf = (id: string) =>
+      [
+        ...document.querySelectorAll(
+          `[data-machine-group="local"] [data-setting="${id}"] [data-source-mark]`,
+        ),
+      ].map((one) => one.textContent);
+    await waitFor(() => expect(marksOf(RULES_ID)).toHaveLength(1));
+    expect([marksOf(RULES_ID), marksOf("notes.kept")]).toEqual([
+      ["Home's, does not count here"],
+      [],
+    ]);
+  });
+
+  describe("a rule of Home's that refuses unless a more exact one allows", () => {
+    const REFUSES = "Refuse, unless a more exact rule allows";
+    const tiered = (rules: readonly Json[]): ListedSetting => {
+      const row = rulesRow(rules, AT_HOME, itemsOf(rules, AT_HOME), null);
+      return {
+        ...row,
+        setting: {
+          ...row.setting,
+          control: {
+            kind: "list",
+            titledBy: "pattern",
+            shows: [["tier"]],
+            starts: { kind: "command", tier: "allow", pattern: "" },
+            fields: RULE_FIELDS.map((field) =>
+              field.path[0] === "tier"
+                ? {
+                    ...field,
+                    control: {
+                      kind: "select",
+                      options: [
+                        { value: "allow", words: "Allow" },
+                        { value: "deny", words: REFUSES },
+                      ],
+                    },
+                  }
+                : field,
+            ),
+          },
+        },
+      };
+    };
+    const AWAY = [rulesRow([], HERE, itemsOf([ls], AT_HOME), HOME)];
+    const KEPT_WHILE_HOME_IS_HERE = [
+      rulesRow([make], HERE, itemsOf([make], HERE), null),
+    ];
+    const NOTE =
+      "What Home's rules refuse stays refused here: an allow kept here does not lift it. Allow once on the card lets a single call through.";
+    const noteOf = (): string | null =>
+      group()!.querySelector("[data-heading-note]")?.textContent ?? null;
+    const ruleWords = (): readonly string[] =>
+      within(row(RULES_ID))
+        .queryAllByText(/^(Allow|Refuse)/)
+        .map((one) => one.textContent ?? "");
+
+    test("is said to hold on this computer, where it is listed and beside what is kept here", async () => {
+      await shownWith(AWAY, tiered([ls, rm]));
+      expect([ruleWords(), noteOf()]).toEqual([
+        ["Allow", `${REFUSES}. On this computer only Allow once gets past it`],
+        NOTE,
+      ]);
+    });
+
+    test("is not spoken of where Home has none", async () => {
+      await shownWith(AWAY, tiered([ls]));
+      expect([ruleWords(), noteOf()]).toEqual([["Allow"], null]);
+    });
+
+    test.each([
+      [
+        "where the garden above decides",
+        null,
+        "Refuse, unless a more exact rule of Home's allows",
+      ],
+      [
+        "where it does not decide here",
+        HOME,
+        "Refuse, whatever a rule here allows",
+      ],
+    ] as const)(
+      "says in a garden's own list where a more exact rule counts, %s",
+      async (_where, passes, fromHome) => {
+        const garden = gardenId("builder 1");
+        const at: From = { kind: "chosen", at: garden };
+        const row = tiered([rm]);
+        const client = fakeClient({
+          live: [],
+          reachable: true,
+          stream: [],
+          script: {
+            "settings.list": () => answered([]),
+            "settings.listHere": () => answered([]),
+            "tendies.settings": () =>
+              answered([
+                {
+                  ...row,
+                  chosen: true,
+                  from: at,
+                  passes,
+                  items: [
+                    ...itemsOf([rm], at),
+                    ...itemsOf([rm], HERE),
+                    ...itemsOf([rm], AT_HOME),
+                  ],
+                },
+              ]),
+          },
+        });
+        cleanup();
+        await drawnIn(
+          dataOn("local", LOCAL),
+          client,
+          gardenOpening(garden, HOME),
+          null,
+          () => {},
+        );
+        await everyRowOf(garden);
+        expect(
+          within(rowAt(garden, RULES_ID))
+            .getAllByText(/^Refuse/)
+            .map((one) => one.textContent),
+        ).toEqual([
+          "Refuse, unless a more exact rule here allows",
+          "Refuse, unless a more exact rule on this computer allows",
+          fromHome,
+        ]);
+      },
+    );
+
+    test("reads as it always does with Home on this computer", async () => {
+      await shownWith(KEPT_WHILE_HOME_IS_HERE, tiered([ls, rm]));
+      expect([ruleWords(), noteOf()]).toEqual([["Allow", REFUSES], null]);
+    });
+  });
+
+  test("with nothing listed for this computer, the group is not there", async () => {
+    await shownWith([]);
+    expect(group()).toBeNull();
   });
 });
 
@@ -3295,6 +3713,7 @@ describe("a list", () => {
         from: { kind: "chosen", at },
         above,
         critical: null,
+        passes: null,
         aboveValue: [],
         default: [],
         items: rows.map((value): ListItem => ({
@@ -3375,6 +3794,7 @@ describe("a list", () => {
         from: { kind: "chosen", at },
         above,
         critical: null,
+        passes: null,
         aboveValue: [],
         default: [],
         items: rows.map((one): ListItem => ({
@@ -3566,6 +3986,7 @@ describe("a list", () => {
         from: { kind: "chosen", at: BUILDER },
         above,
         critical: null,
+        passes: null,
         aboveValue: [],
         default: [],
         items: [{ value: broken, from: { kind: "chosen", at: BUILDER } }],
@@ -4713,6 +5134,109 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
       { kind: "read", tier: "allow", pattern: "*" },
       { kind: "read", tier: "denyAbsolute", pattern: "~/.ssh/*" },
     ]);
+  });
+
+  describe("a picked file, by what the computer the person sits at says of Home's rules", () => {
+    const ONLY_REFUSE =
+      "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.";
+    const NOT_KNOWN =
+      "If Home runs on a linked machine, imported rules can refuse calls on your computer but allow none there.";
+    const rulesListed = (passes: TendyId | null): ListedSetting => ({
+      setting: {
+        id: SettingId.spelled(RULES.id),
+        path: [],
+        label: RULES.label,
+        control: RULES.control,
+        value: [],
+      },
+      heading: RULES.heading,
+      job: tendJobListed("safety"),
+      chosen: false,
+      from: { kind: "default" },
+      above: { kind: "default" },
+      critical: null,
+      passes,
+      aboveValue: null,
+      default: [],
+      items: [],
+    });
+    const BOTH = [
+      { value: "local", label: "the machine you sit at" },
+      { value: "devbox", label: "devbox" },
+    ];
+    const NOT_LIFTED =
+      " An allow kept there does not lift one that refuses, and only Allow once gets past it.";
+    const NONE_REFUSES = { bash: { allow: ["ls*"], check: ["hg push*"] } };
+    const saidIn = async (
+      window: string,
+      machines: readonly Machine[],
+      seat: readonly ListedSetting[] | "unread",
+      file: Json = OLD,
+    ) => {
+      const answers = () =>
+        seat === "unread"
+          ? failed(503, "unreachable", "it cannot be read")
+          : answered(seat);
+      const client = fakeClient({
+        live: [],
+        reachable: true,
+        stream: [],
+        script: {
+          "settings.list": () => answered([rulesListed(null)]),
+          "settings.listHere": () =>
+            window === "local" ? answers() : answered([]),
+          "settings.listOn": ({ machine }) =>
+            machine === "local" ? answers() : answered([]),
+        },
+      });
+      cleanup();
+      await drawnIn(
+        dataOn(window, machines),
+        client,
+        atJob("safety"),
+        null,
+        () => {},
+      );
+      await waitFor(() => expect(row(RULES.id)).not.toBeNull());
+      await picked("old-rules.json", JSON.stringify(file));
+      await waitFor(() => expect(writePress()).not.toBeNull());
+      await act(async () => {});
+      return [ONLY_REFUSE, NOT_KNOWN]
+        .flatMap((words) => [words, `${words}${NOT_LIFTED}`])
+        .filter((words) => within(row(RULES.id)).queryByText(words) !== null);
+    };
+
+    test.each([
+      [
+        "only refuse there",
+        [rulesListed(HOME)],
+        [`${ONLY_REFUSE}${NOT_LIFTED}`],
+      ],
+      ["count there as Home has them", [], []],
+      [
+        "are not known, as it cannot be read",
+        "unread",
+        [`${NOT_KNOWN}${NOT_LIFTED}`],
+      ],
+    ] as const)(
+      "says so in its own window and in a linked machine's where they %s",
+      async (_what, seat, said) => {
+        expect([
+          await saidIn("local", BOTH, seat),
+          await saidIn("devbox", BOTH, seat),
+        ]).toEqual([[...said], [...said]]);
+      },
+    );
+
+    test("speaks of lifting a rule only where the file holds one that refuses unless a more exact one allows", async () => {
+      expect(
+        await saidIn("local", BOTH, [rulesListed(HOME)], NONE_REFUSES),
+      ).toEqual([ONLY_REFUSE]);
+    });
+
+    test("says nothing of it where no machine is linked", async () => {
+      expect(await saidIn("local", LOCAL, "unread")).toEqual([]);
+    });
   });
 
   test("a file that is not JSON, or not in the old shape, is refused in words that say what was read, and nothing is written", async () => {

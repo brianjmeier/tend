@@ -14,26 +14,34 @@ import {
 } from "tend";
 
 import {
+  byClock,
   client,
   delayedRead,
   faultWords,
   isGone,
   isSignInFault,
+  looker,
+  refusingOf,
   type Client,
   type Fault,
   type Read,
+  type Resting,
 } from "../github/client";
 import {
   absentOr,
   CHECKS,
   headCommit,
+  redChecksOf,
+  rollup,
   shape,
   suiteJob,
   supersededCancellations,
   type HeadCommit,
   type PrFacts,
   type PullState,
+  type Rollup,
 } from "../github/facts";
+import { look, type How } from "../github/looks";
 import { allChecks, pull, type History } from "../github/pulls";
 import { withDismissals } from "./dismissals";
 
@@ -46,7 +54,7 @@ export type PrRef = {
 export type Refused = {
   readonly kind: "refused";
   readonly missingPull: boolean;
-  readonly refusing: "invalid" | "unreachable" | "gone" | "denied";
+  readonly refusing: "invalid" | "unreachable" | "gone" | "denied" | Resting;
   readonly why: string;
 };
 
@@ -65,7 +73,8 @@ export type Found =
 export const FIND_LIMIT = 100;
 export const PAGE_BYTES = 40_000;
 export const LOG_LINES = 200;
-const MOST_FILE_PAGES = 30;
+export const JOB_LINES = 500;
+export const MOST_FILE_PAGES = 30;
 const FILES_PER_PAGE = 100;
 
 const encoder = new TextEncoder();
@@ -75,7 +84,7 @@ const bytesOf = (value: string): number => encoder.encode(value).length;
 export const faultRefusal = (fault: Fault): Refused => ({
   kind: "refused",
   missingPull: false,
-  refusing: isSignInFault(fault) ? "invalid" : "unreachable",
+  refusing: refusingOf(fault),
   why: faultWords(fault),
 });
 
@@ -183,13 +192,16 @@ export const fresh = async (
   github: Client = client(tend),
 ): Promise<Found> => foundOf(tend, ref, await readPull(github, ref, history));
 
-// A delayed observation never stands in for facts at a write.
+/** How a look that only tells or shows reads. */
+export const TELLING: How = { history: "all", since: 0, asking: "look" };
+
+// What Tend reads by its own clock: the listing every look shares, and a full read only of what changed. It never stands in for facts at a write.
 export const forLook = async (
   tend: Tend,
   ref: PrRef,
-  history: History,
+  how: How,
 ): Promise<Found | { kind: "delayed" }> => {
-  const read = await readPull(client(tend), ref, history);
+  const read = await look(tend, ref, ref.number, how);
   return read.kind === "fault" && delayedRead(tend, read.fault)
     ? { kind: "delayed" }
     : foundOf(tend, ref, read);
@@ -323,7 +335,8 @@ export const find = async (
       refusing: "invalid",
       why: refusal,
     };
-  const data = await client(tend).within(
+  const github = byClock(tend) ? looker(tend, "look") : client(tend);
+  const data = await github.within(
     tend.madeBy.kind === "listener" ? 12_000 : READ_STALL_MS,
     (bounded) =>
       bounded.graphql(SEARCH, { q: searchOf(filters, ref), first: FIND_LIMIT }),
@@ -355,8 +368,11 @@ export const find = async (
   return { kind: "found", rows, shown: rows.length, total, cut };
 };
 
-type File = {
+export type File = {
   readonly path: string;
+  /** Where it was before this change moved it, or null where it did not. */
+  readonly was: string | null;
+  readonly id: string;
   readonly status: string;
   readonly additions: number;
   readonly deletions: number;
@@ -367,12 +383,16 @@ const file: Decoder<File> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly filename: string;
+      readonly previous_filename: string | null;
+      readonly sha: string | null;
       readonly status: string;
       readonly additions: number;
       readonly deletions: number;
       readonly patch: string | null;
     }>({
       filename: text,
+      previous_filename: absentOr(text, null),
+      sha: absentOr(text, null),
       status: text,
       additions: whole,
       deletions: whole,
@@ -380,6 +400,8 @@ const file: Decoder<File> = {
     }).decode(value, where, refuse);
     return {
       path: raw.filename,
+      was: raw.previous_filename,
+      id: `${raw.sha ?? raw.filename}${raw.status === "removed" ? ":removed" : ""}`,
       status: raw.status,
       additions: raw.additions,
       deletions: raw.deletions,
@@ -422,6 +444,12 @@ const filesRead = async (
   return filesRead(github, ref, page + 1, files, wanted);
 };
 
+export const listFiles = (
+  github: Client,
+  ref: PrRef,
+  wanted: ReadonlySet<string> | "all",
+) => filesRead(github, ref, 1, [], wanted === "all" ? "all" : new Set(wanted));
+
 export const piecesOf = (body: string, limit: number): readonly string[] => {
   if (bytesOf(body) <= limit) return [body];
   const pieces: string[] = [];
@@ -451,15 +479,17 @@ export type Chunk = {
 };
 
 const pagesOf = (files: readonly File[]): readonly (readonly Chunk[])[] => {
-  const chunks = files.flatMap(({ patch, ...one }): Chunk[] => {
-    if (patch === null) return [{ ...one, patch: NO_PATCH, part: null }];
-    const pieces = piecesOf(patch, PAGE_BYTES);
-    return pieces.map((piece, at) => ({
-      ...one,
-      patch: piece,
-      part: pieces.length === 1 ? null : `${at + 1} of ${pieces.length}`,
-    }));
-  });
+  const chunks = files.flatMap(
+    ({ patch, id: _id, was: _was, ...one }): Chunk[] => {
+      if (patch === null) return [{ ...one, patch: NO_PATCH, part: null }];
+      const pieces = piecesOf(patch, PAGE_BYTES);
+      return pieces.map((piece, at) => ({
+        ...one,
+        patch: piece,
+        part: pieces.length === 1 ? null : `${at + 1} of ${pieces.length}`,
+      }));
+    },
+  );
   return chunks.reduce<{ readonly pages: Chunk[][]; size: number }>(
     (packed, chunk) => {
       const bytes = bytesOf(chunk.patch);
@@ -523,7 +553,7 @@ export const diff = async (
     scope.kind === "all"
       ? pagesOf(read.value.files)
       : [
-          read.value.files.map((one) => ({
+          read.value.files.map(({ id: _id, was: _was, ...one }) => ({
             ...one,
             patch: one.patch ?? NO_PATCH,
             part: null,
@@ -629,8 +659,12 @@ export type CheckLog = {
 const elsewhere = (run: Run): string =>
   run.url === null ? "" : `: read it at ${run.url}`;
 
-export const tailOf = (raw: string, run: Run): CheckLog => {
-  const all = raw.replace(TERMINAL_ESCAPE, "").replace(/\n+$/, "").split("\n");
+const linesOf = (raw: string): readonly string[] => {
+  const plain = raw.replace(TERMINAL_ESCAPE, "").replace(/\n+$/, "");
+  return plain.trim() === "" ? [] : plain.split("\n");
+};
+
+export const tailOf = (all: readonly string[], run: Run): CheckLog => {
   const lastError = all.reduce(
     (at, line, index) => (ERROR_MARK.test(line) ? index : at),
     -1,
@@ -664,11 +698,29 @@ const noLog = (run: Run, why: string): CheckLog => ({
   cut: why,
 });
 
+export type FailedOn = {
+  readonly branch: string;
+  readonly pull: number | null;
+  readonly commit: string;
+  readonly at: string | null;
+};
+
+export type Elsewhere =
+  | {
+      readonly kind: "failed";
+      readonly looked: string;
+      readonly on: readonly FailedOn[];
+    }
+  | { readonly kind: "none"; readonly looked: string }
+  | { readonly kind: "unread"; readonly why: string };
+
+export type FailingCheck = CheckLog & { readonly failedElsewhere: Elsewhere };
+
 export type LogsAnswer =
   | {
       readonly kind: "found";
       readonly head: string;
-      readonly checks: readonly CheckLog[];
+      readonly checks: readonly FailingCheck[];
       readonly cut: string | null;
     }
   | Refused;
@@ -754,27 +806,211 @@ type Logged = { readonly kind: "log"; readonly log: CheckLog } | Refused;
 
 const logged = (log: CheckLog): Logged => ({ kind: "log", log });
 
+type Repository = { readonly owner: string; readonly repo: string };
+
+type Fetched =
+  | { readonly kind: "lines"; readonly lines: readonly string[] }
+  | {
+      readonly kind: "unread";
+      readonly refusing: Refused["refusing"];
+      readonly why: string;
+    }
+  | Refused;
+
+const fetchedLog = async (
+  github: Client,
+  repository: Repository,
+  id: number,
+  name: string,
+  within: number,
+): Promise<Fetched> => {
+  const raw = await github.within(within, (bounded) =>
+    bounded.restText(`${repoPath(repository)}/actions/jobs/${id}/logs`),
+  );
+  if (raw.kind === "fault" && isSignInFault(raw.fault))
+    return faultRefusal(raw.fault);
+  if (raw.kind === "fault" && isMissing(raw.fault))
+    return {
+      kind: "unread",
+      refusing: "gone",
+      why: `GitHub keeps no log for ${name}: it is not a GitHub Actions job, or its log expired`,
+    };
+  if (raw.kind === "fault")
+    return {
+      kind: "unread",
+      refusing: refusingOf(raw.fault),
+      why: faultWords(raw.fault),
+    };
+  const lines = linesOf(raw.value);
+  return lines.length === 0
+    ? {
+        kind: "unread",
+        refusing: "gone",
+        why: `GitHub answered the log of ${name} empty`,
+      }
+    : { kind: "lines", lines };
+};
+
 const logOf = async (
   github: Client,
   ref: PrRef,
   run: Run,
   within: number,
 ): Promise<Logged> => {
-  const raw = await github.within(within, (bounded) =>
-    bounded.restText(`${repoPath(ref)}/actions/jobs/${run.id}/logs`),
+  const read = await fetchedLog(github, ref, run.id, run.name, within);
+  if (read.kind === "refused") return read;
+  return logged(
+    read.kind === "unread"
+      ? noLog(run, `${read.why}${elsewhere(run)}`)
+      : tailOf(read.lines, run),
   );
-  if (raw.kind === "fault" && isSignInFault(raw.fault))
-    return faultRefusal(raw.fault);
-  if (raw.kind === "fault" && isMissing(raw.fault))
-    return logged(
-      noLog(
-        run,
-        `GitHub keeps no log for ${run.name}: it is not a GitHub Actions job, or its log expired${elsewhere(run)}`,
+};
+
+export const ELSEWHERE_COMMITS = 10;
+export const ELSEWHERE_PULLS = 20;
+
+const LATELY_QUERY = `
+query($owner: String!, $name: String!, $commits: Int!, $pulls: Int!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name target { ... on Commit { history(first: $commits) { nodes { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } } } }
+    pullRequests(states: OPEN, first: $pulls, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes {
+      number headRefName
+      commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
+    } }
+  }
+}`;
+
+type Ran = {
+  readonly oid: string;
+  readonly committedDate: string | null;
+  readonly statusCheckRollup: Rollup | null;
+};
+
+const ran = shape<Ran>({
+  oid: text,
+  committedDate: absentOr(text, null),
+  statusCheckRollup: absentOr(rollup, null),
+});
+
+const lately = shape<{
+  readonly repository: {
+    readonly defaultBranchRef: {
+      readonly name: string;
+      readonly target: {
+        readonly history: { readonly nodes: readonly Ran[] } | null;
+      } | null;
+    } | null;
+    readonly pullRequests: {
+      readonly nodes: readonly {
+        readonly number: number;
+        readonly headRefName: string;
+        readonly commits: HeadCommit;
+      }[];
+    };
+  };
+}>({
+  repository: shape({
+    defaultBranchRef: absentOr(
+      shape({
+        name: text,
+        target: absentOr(
+          shape({
+            history: absentOr(shape({ nodes: list(ran) }), null),
+          }),
+          null,
+        ),
+      }),
+      null,
+    ),
+    pullRequests: shape({
+      nodes: list(
+        shape({ number: whole, headRefName: text, commits: headCommit }),
       ),
-    );
-  if (raw.kind === "fault")
-    return logged(noLog(run, `${faultWords(raw.fault)}${elsewhere(run)}`));
-  return logged(tailOf(raw.value, run));
+    }),
+  }),
+});
+
+type Seen = {
+  readonly on: Omit<FailedOn, "at">;
+  readonly committed: string | null;
+  readonly rollup: Rollup | null;
+};
+
+const failedLately = async (
+  github: Client,
+  ref: PrRef,
+  within: number,
+): Promise<
+  | {
+      readonly kind: "seen";
+      readonly looked: string;
+      readonly seen: readonly Seen[];
+    }
+  | { readonly kind: "unread"; readonly why: string }
+> => {
+  const read = await github.within(within, async (bounded) => {
+    const raw = await bounded.graphql(LATELY_QUERY, {
+      owner: ref.owner,
+      name: ref.repo,
+      commits: ELSEWHERE_COMMITS,
+      pulls: ELSEWHERE_PULLS,
+    });
+    if (raw.kind === "fault") return raw;
+    const answered = decodeWith(lately, raw.value);
+    return answered.kind === "refused"
+      ? { kind: "fault", fault: { kind: "decode", why: answered.why } }
+      : { kind: "read", value: answered.value.repository };
+  });
+  if (read.kind === "fault")
+    return { kind: "unread", why: faultWords(read.fault) };
+  const branch = read.value.defaultBranchRef;
+  const commits =
+    branch === null
+      ? []
+      : (branch.target?.history?.nodes ?? []).map((commit): Seen => ({
+          on: { branch: branch.name, pull: null, commit: commit.oid },
+          committed: commit.committedDate,
+          rollup: commit.statusCheckRollup,
+        }));
+  const pulls = read.value.pullRequests.nodes.flatMap((other): Seen[] =>
+    other.number === ref.number || other.commits.oid === null
+      ? []
+      : [
+          {
+            on: {
+              branch: other.headRefName,
+              pull: other.number,
+              commit: other.commits.oid,
+            },
+            committed: other.commits.at,
+            rollup: other.commits.rollup,
+          },
+        ],
+  );
+  const looked = [
+    ...(branch === null
+      ? []
+      : [`the last ${commits.length} commits of ${branch.name}`]),
+    `the heads of the ${pulls.length} other open pull requests updated last`,
+  ].join(" and ");
+  return { kind: "seen", looked, seen: [...commits, ...pulls] };
+};
+
+const elsewhereOf = (
+  found: Awaited<ReturnType<typeof failedLately>>,
+  check: string,
+): Elsewhere => {
+  if (found.kind === "unread") return found;
+  const on = found.seen.flatMap((one): FailedOn[] => {
+    const red = redChecksOf(one.rollup).find((run) => run.name === check);
+    return red === undefined
+      ? []
+      : [{ ...one.on, at: red.at ?? one.committed }];
+  });
+  return on.length === 0
+    ? { kind: "none", looked: found.looked }
+    : { kind: "failed", looked: found.looked, on };
 };
 
 export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
@@ -813,15 +1049,25 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
       url: run.html_url,
     }))
     .filter(failing);
-  const checks: CheckLog[] = [];
+  const elsewhere =
+    failed.length === 0 ? null : failedLately(github, ref, left());
+  const tails: CheckLog[] = [];
   for (const run of failed) {
     const one =
       clock.now() >= until
         ? logged(unreadInTime(run))
         : await logOf(github, ref, run, left());
     if (one.kind === "refused") return one;
-    checks.push(one.log);
+    tails.push(one.log);
   }
+  const looked = elsewhere === null ? null : await elsewhere;
+  const checks =
+    looked === null
+      ? []
+      : tails.map((one): FailingCheck => ({
+          ...one,
+          failedElsewhere: elsewhereOf(looked, one.check),
+        }));
   const unread = listed.value.total_count - listed.value.check_runs.length;
   return {
     kind: "found",
@@ -832,4 +1078,184 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
         ? `${unread} more checks ran at the head than GitHub listed: the ones past the first 100 are not read`
         : null,
   };
+};
+
+export type LogLines =
+  | { readonly kind: "range"; readonly from: number; readonly to: number }
+  | {
+      readonly kind: "matching";
+      readonly words: readonly string[];
+      readonly around: number;
+    };
+
+type Part = {
+  readonly fromLine: number;
+  readonly toLine: number;
+  readonly log: string;
+};
+
+export type JobLog =
+  | (Part & {
+      readonly kind: "range";
+      readonly job: number;
+      readonly ofLines: number;
+      readonly cut: string | null;
+    })
+  | {
+      readonly kind: "matching";
+      readonly job: number;
+      readonly ofLines: number;
+      readonly matched: number;
+      readonly parts: readonly Part[];
+      readonly cut: string | null;
+    }
+  | Refused;
+
+export const invalid = (why: string): Refused => ({
+  kind: "refused",
+  missingPull: false,
+  refusing: "invalid",
+  why,
+});
+
+const JOB_PATH =
+  /^\/([^/]+)\/([^/]+)\/(?:actions\/runs\/\d+\/job|runs)\/(\d+)\/?$/;
+
+const jobIdIn = (
+  repository: Repository,
+  job: number | string,
+): { readonly kind: "id"; readonly id: number } | Refused => {
+  const named = `${repository.owner}/${repository.repo}`;
+  if (typeof job === "number")
+    return job > 0 ? { kind: "id", id: job } : invalid(`${job} is no job's id`);
+  const link = URL.parse(job);
+  const found =
+    link !== null && link.origin === GITHUB.web
+      ? JOB_PATH.exec(link.pathname)
+      : null;
+  if (found === null)
+    return invalid(
+      `job is a job's id or its link, as ${GITHUB.web}/${named}/actions/runs/<run>/job/<job>; ${job} is neither`,
+    );
+  const [, owner, repo, id] = found;
+  return `${owner}/${repo}`.toLowerCase() === named.toLowerCase()
+    ? { kind: "id", id: Number(id) }
+    : invalid(`${job} is a job of ${owner}/${repo}, not ${named}`);
+};
+
+const askedRefusal = (lines: LogLines): string | null => {
+  if (lines.kind === "range")
+    return lines.from >= 1 && lines.to >= lines.from
+      ? null
+      : "a range runs from line 1 or later to a line no earlier than from";
+  return lines.words.length > 0 &&
+    lines.words.every((word) => word.trim() !== "")
+    ? null
+    : "words holds at least one word, none of them empty";
+};
+
+const partOf = (
+  lines: readonly string[],
+  start: number,
+  end: number,
+): Part => ({
+  fromLine: start + 1,
+  toLine: end + 1,
+  log: lines.slice(start, end + 1).join("\n"),
+});
+
+const rangeIn = (
+  lines: readonly string[],
+  job: number,
+  from: number,
+  to: number,
+): JobLog => {
+  if (from > lines.length)
+    return invalid(
+      `the log of job ${job} has ${lines.length} lines, so line ${from} is past its end`,
+    );
+  const asked = Math.min(to, lines.length);
+  const last = Math.min(asked, from + JOB_LINES - 1);
+  return {
+    kind: "range",
+    job,
+    ofLines: lines.length,
+    ...partOf(lines, from - 1, last - 1),
+    cut:
+      last < asked
+        ? `lines ${last + 1} to ${asked} are not shown: read them with a range from line ${last + 1}`
+        : null,
+  };
+};
+
+const matchingIn = (
+  lines: readonly string[],
+  job: number,
+  words: readonly string[],
+  around: number,
+): JobLog => {
+  const needles = words.map((word) => word.toLowerCase());
+  const hits = lines.flatMap((line, at) => {
+    const lower = line.toLowerCase();
+    return needles.some((needle) => lower.includes(needle)) ? [at] : [];
+  });
+  const windows = hits.reduce<[number, number][]>((merged, at) => {
+    const start = Math.max(0, at - around);
+    const end = Math.min(lines.length - 1, at + around);
+    const last = merged.at(-1);
+    if (last !== undefined && start <= last[1] + 1) last[1] = end;
+    else merged.push([start, end]);
+    return merged;
+  }, []);
+  const parts: Part[] = [];
+  let room = JOB_LINES;
+  for (const [start, end] of windows) {
+    if (room === 0) break;
+    const last = Math.min(end, start + room - 1);
+    parts.push(partOf(lines, start, last));
+    room -= last - start + 1;
+  }
+  const after = parts.at(-1)?.toLine ?? 0;
+  const unshown = hits.filter((at) => at >= after).length;
+  return {
+    kind: "matching",
+    job,
+    ofLines: lines.length,
+    matched: hits.length,
+    parts,
+    cut:
+      unshown > 0
+        ? `${unshown} of the ${hits.length} matching lines, from line ${after + 1} on, are not shown: narrow the words, or read a range from line ${after + 1}`
+        : null,
+  };
+};
+
+export const jobLog = async (
+  tend: Tend,
+  repository: Repository,
+  job: number | string,
+  lines: LogLines,
+): Promise<JobLog> => {
+  const asked = askedRefusal(lines);
+  if (asked !== null) return invalid(asked);
+  const found = jobIdIn(repository, job);
+  if (found.kind === "refused") return found;
+  const read = await fetchedLog(
+    client(tend),
+    repository,
+    found.id,
+    `job ${found.id}`,
+    READ_STALL_MS,
+  );
+  if (read.kind === "refused") return read;
+  if (read.kind === "unread")
+    return {
+      kind: "refused",
+      missingPull: false,
+      refusing: read.refusing,
+      why: read.why,
+    };
+  return lines.kind === "range"
+    ? rangeIn(read.lines, found.id, lines.from, lines.to)
+    : matchingIn(read.lines, found.id, lines.words, lines.around);
 };

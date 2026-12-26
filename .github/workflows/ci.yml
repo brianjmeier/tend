@@ -3,7 +3,7 @@ run-name: ${{ github.event_name == 'pull_request' && format('PR {0} into {1} at 
 
 on:
   pull_request:
-    branches-ignore: [codex/public/pre-main]
+    branches-ignore: ["**/pre-main*"]
   workflow_dispatch:
   workflow_call:
 
@@ -147,7 +147,7 @@ jobs:
           bun-version: 1.5.0
       - name: Rust as mise.toml names it
         run: |
-          rustup toolchain install 1.99.1 --profile minimal
+          rustup toolchain install 1.99.1 --profile minimal --component clippy
           rustup default 1.99.1
           cargo --version
       - name: Cache Cargo registry and compiled dependencies
@@ -177,7 +177,7 @@ jobs:
 
   driver:
     name: The Mac driver Tend ships
-    # A person's Mac never starts the driver for a test, so its result says nothing here.
+    # A person's Mac never starts the driver for a test, and may have a newer Swift, so its result says nothing here.
     needs: gates
     runs-on: macos-26
     timeout-minutes: 15
@@ -191,6 +191,9 @@ jobs:
       - id: install
         run: bun install --frozen-lockfile
       - run: bun run test driver
+      - name: Type-check the Mac helper with GitHub's Swift, which gives up sooner than a newer one
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run test computer types
 
   mac:
     name: Tracer shard ${{ matrix.shard }} on macOS arm64

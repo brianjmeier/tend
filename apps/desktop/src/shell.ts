@@ -2,7 +2,12 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import type { TrayPort, TrayShown } from "../../app/src/overlay/tray";
+import type {
+  KeyboardLet,
+  TrayPort,
+  TrayShown,
+} from "../../app/src/overlay/tray";
+import type { OnScreen } from "../../../packages/protocol/src/overlay";
 import type { Heard, Shell } from "../../app/src/shell-bridge";
 import type { ShellCommands } from "../../app/src/updates/updates";
 import type { FullScreen } from "../../app/src/screen/window-screen";
@@ -51,6 +56,21 @@ export const trayIn = (
           void invoke("overlay_holds", { holds: kind }).catch(said),
         tell: (telling) => void invoke("overlay_tell", { telling }).catch(said),
         settled: () => void invoke("overlay_settled").catch(said),
+        outOfCaptures: (out) =>
+          invoke<void>("overlay_out_of_captures", { out }),
+        letGo: (inUse, sees) =>
+          invoke<KeyboardLet>("overlay_let_go", { inUse, sees }),
+        keyboard: (told) => {
+          const has = (): void => told(true);
+          const lost = (): void => told(false);
+          window.addEventListener("focus", has);
+          window.addEventListener("blur", lost);
+          return () => {
+            window.removeEventListener("focus", has);
+            window.removeEventListener("blur", lost);
+          };
+        },
+        seat: () => invoke<OnScreen>("overlay_seat"),
       }
     : null;
 

@@ -10,10 +10,12 @@ import {
 } from "tend";
 
 import { touchesCredential } from "./credential";
+import { printsEnvironment } from "./environment";
 import { UNMATCHED, type Answered } from "./rules";
 
 export const RULES = [
   "window-credential",
+  "whole-environment",
   "reviewer-runs-nothing",
   "native-asks",
   "reads-in-reach",
@@ -82,6 +84,7 @@ export const ruleFor = (
 ): RuleId => {
   const gated = call.gated;
   if (touchesCredential(gated, home)) return "window-credential";
+  if (printsEnvironment(gated, home)) return "whole-environment";
   if (call.caller.role === REVIEWER) return "reviewer-runs-nothing";
   if (gated.kind === "program" && NATIVE_ASKS.includes(gated.tool))
     return "native-asks";

@@ -14,7 +14,8 @@ case "$manager" in
 esac
 export XDG_SESSION_TYPE=$kind
 if [ $kind = x11 ]; then
-  "$(command -v Xtigervnc || command -v Xvnc)" :1 -geometry "$size" -depth 24 -SecurityTypes None -localhost -rfbport 5901 -ac >/tmp/log/x.log 2>&1 &
+  # Or a whole server, which run.sh starts before, since only root may.
+  [ -n "${STARTED:-}" ] || "$(command -v Xtigervnc || command -v Xvnc)" :1 -geometry "$size" -depth 24 -SecurityTypes None -localhost -rfbport 5901 -ac >/tmp/log/x.log 2>&1 &
   export DISPLAY=:1
   until xprop -root >/dev/null 2>&1; do sleep 0.1; done
 else

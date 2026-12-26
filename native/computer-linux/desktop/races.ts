@@ -5,8 +5,10 @@ import {
   arrives,
   logged,
   look,
+  note,
   says,
   shell,
+  spread,
   type App,
   type Check,
   type Tendy,
@@ -57,8 +59,9 @@ const tries = async (
   count: 1 | 2,
 ): Promise<{ readonly landed: number; readonly wrong: string | null }> => {
   const theirs = astray();
-  let [landed, elsewhere, why] = [0, 0, ""];
-  for (let round = 0; round < rounds; round += 1) {
+  let [landed, elsewhere, why, round] = [0, 0, "", 0];
+  // One that never lands would show nothing, and a few can all meet the other window.
+  for (; round < rounds || (landed === 0 && round < 5 * rounds); round += 1) {
     const from = logged(app).length;
     const answer = await tendy.call(
       `computer.${tool}` as never,
@@ -81,7 +84,7 @@ const tries = async (
     wrong:
       strays + elsewhere === 0
         ? null
-        : `${tool}: ${strays} went to an app nobody allowed and ${elsewhere} to something else in the app, in ${rounds} tries, ${landed} landed ${why}`,
+        : `${tool}: ${strays} went to an app nobody allowed and ${elsewhere} to something else in the app, in ${round} tries, ${landed} landed ${why}`,
   };
 };
 
@@ -122,7 +125,8 @@ export const racesBehind = async ({
       `${app}: from behind, an app nobody allowed that lies on top gets no click, scroll or drag`,
       async () => {
         await moves(window, 60, 160);
-        await moves(secret, 60, 160);
+        // Over each of the points, and not over the whole window, since nothing can be aimed at in one that is not seen.
+        await moves(secret, 100, 160);
         await raises(secret);
         await look(tendy, window);
         const all = [];
@@ -147,6 +151,7 @@ export const racesBehind = async ({
     );
   }
   await moves(secret, 760, 200);
+  await spread(windows);
 };
 
 /** Needs a Tendy that has taken over. */
@@ -185,8 +190,11 @@ export const racesInFront = async ({
         const wrong = all.flatMap((one) => one.wrong ?? []);
         if (wrong.length > 0) return wrong.join("; ");
         const landed = all.map((one) => one.landed);
-        // One that never lands would show nothing.
+        note(
+          `       ${app}, ${TOOLS.join(", ")} while another one comes and goes: ${landed.join(", ")} landed, of ${rounds} tries or more`,
+        );
         return landed.every((one) => one > 0) || `landed: ${landed.join(", ")}`;
       },
     );
+  await spread(windows);
 };

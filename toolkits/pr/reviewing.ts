@@ -31,9 +31,9 @@ import {
 import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
 import { refusingOf, sameRef, tendersOf } from "./tender";
-import { fresh, repositoryIn, type PrRef } from "./reads";
+import { fresh, repositoryIn, type PrRef, invalid } from "./reads";
 import { inputRefusal, review, type LineComment, type Verdict } from "./review";
-import { invalid, named, short, wrote, type Wrote } from "./send";
+import { named, short, wrote, type Wrote } from "./send";
 import { answered, PR, refOf, refusing } from "./tools/answers";
 import { findingLines, thenSince, type Receiver } from "../review/index";
 

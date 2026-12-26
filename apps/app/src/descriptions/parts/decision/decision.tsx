@@ -1,6 +1,7 @@
 import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { QuestionDetails } from "../../../asks/question-details";
+import { Questions } from "../../../asks/question-map";
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision";
 import {
   askPage,
@@ -21,6 +22,7 @@ import type {
   AskOptionView,
   AskQuestionView,
   AskView,
+  WordsDrawn,
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
 import {
@@ -30,6 +32,12 @@ import {
   writesAt,
 } from "../../../asks/keys";
 import { KeyHint } from "../../../shell/key-hint";
+import {
+  MaskedField,
+  SIGN_IN_AT,
+  SignInPart,
+  type FieldStop,
+} from "../../../asks/sign-in-part";
 import { WRITE_KEY } from "../../../shell/keys";
 import {
   QuestionInputs,
@@ -46,6 +54,7 @@ import {
   AnswerPress,
   CallFoot,
   callMarks,
+  ForAllPresses,
   WaitsForLink,
   ShowPress,
 } from "../../../asks/call-parts";
@@ -72,7 +81,7 @@ import {
   useDrawnHere,
   useRevealAsk,
 } from "../../asked-about";
-import { Linked } from "../../../transcript/markdown";
+import { Drawn, Linked } from "../../../transcript/markdown";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 type Asked = {
@@ -85,6 +94,7 @@ type Asked = {
 type Answered = {
   readonly heading: string;
   readonly question: string;
+  readonly wordsDrawn: WordsDrawn;
   readonly said: string;
 };
 
@@ -178,7 +188,6 @@ function Question(props: QuestionProps) {
 const WORDS = {
   decision: "Waits for your decision",
   answer: "Waits for your answer",
-  signIn: "Sign in at",
   unpicked: "Pick one to answer",
   unwritten: "Write your answer to send it",
   send: "Answer",
@@ -206,6 +215,7 @@ const answeredOf = (
 ): Answered => ({
   heading: "Answered",
   question: view.title,
+  wordsDrawn: view.wordsDrawn,
   said: `You answered: ${answeredWords(view, replies)}.`,
 });
 
@@ -213,7 +223,10 @@ const goneOf = (view: AskView, replies: readonly CallReply[]): Answered => {
   const answered = answeredOf(view, replies);
   return {
     ...answered,
-    said: `${answered.said} It has gone to ${view.who.name}.`,
+    said:
+      view.shared === undefined
+        ? `${answered.said} It has gone to ${view.who.name}.`
+        : answered.said,
   };
 };
 
@@ -230,6 +243,7 @@ const settledOf = (live: Live, ask: string): Answered | null => {
     : {
         heading: settled.closed === "answered" ? "Answered" : "Closed",
         question: view.title,
+        wordsDrawn: view.wordsDrawn,
         said: `${view.said}.`,
       };
 };
@@ -348,6 +362,7 @@ function Proposal({
       >
         <CardTitle
           words={view.title}
+          wordsDrawn={view.wordsDrawn}
           byline={bylineOf(view, own, "proposed")}
         />
         <div className="pt-2 empty:hidden">
@@ -465,7 +480,6 @@ function Proposal({
 
 const SECRETS = {
   keep: "Keep",
-  field: "Paste…",
   more: "More for this ask",
 } as const;
 
@@ -473,6 +487,22 @@ const heardWords = (who: string, count: number): string =>
   count === 1
     ? `${who} hears that you typed it, never what it is.`
     : `${who} hears that you typed them, never what they are.`;
+
+const secretStop = (
+  view: AskView,
+  at: number,
+  question: AskQuestionView,
+  held: boolean,
+): FieldStop => ({
+  marks: {
+    ...questionStop(view, held, "Secret", question.words),
+    "data-question": at,
+    "data-stop": "",
+    onKeyDown: writesAt,
+  },
+  hint: <KeyHint keys={WRITE_KEY} />,
+  shortcut: WRITE_KEY,
+});
 
 function SecretLine({
   view,
@@ -482,6 +512,7 @@ function SecretLine({
   held,
   answering,
   onEnter,
+  signIn,
 }: {
   readonly view: AskView;
   readonly at: number;
@@ -490,53 +521,23 @@ function SecretLine({
   readonly held: boolean;
   readonly answering: Pick<Answering, "write">;
   readonly onEnter: () => void;
+  readonly signIn: string | null;
 }) {
-  const id = useId();
+  const field = {
+    label: question.words,
+    value: chosen.words,
+    onChange: (words: string) => answering.write(at, words),
+    onEnter,
+    held,
+    stop: secretStop(view, at, question, held),
+  };
   return (
     <div className="border-t border-line px-3.5 py-2.5 first:border-t-0">
-      <div
-        {...questionStop(view, held, "Secret", question.words)}
-        data-question={at}
-        data-stop=""
-        onKeyDown={writesAt}
-        className={cx(
-          "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5",
-          RING_ROUND,
-        )}
-      >
-        <label
-          htmlFor={id}
-          className="flex min-w-[180px] flex-1 items-start gap-1.5 break-words text-row-title font-semibold text-ink"
-        >
-          <span className="mt-[calc(0.5lh-6.5px)] flex flex-none">
-            <Icon name="key" size={13} />
-          </span>
-          <span className="min-w-0">
-            <Linked text={question.words} />
-          </span>
-        </label>
-        <KeyHint keys={WRITE_KEY} />
-        <input
-          id={id}
-          type="password"
-          aria-keyshortcuts={WRITE_KEY}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={SECRETS.field}
-          disabled={held}
-          className={cx(
-            FIELD,
-            "min-w-[200px] flex-1 font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint",
-          )}
-          value={chosen.words}
-          onChange={(event) => answering.write(at, event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            onEnter();
-          }}
-        />
-      </div>
+      {signIn === null ? (
+        <MaskedField {...field} />
+      ) : (
+        <SignInPart {...field} url={signIn} />
+      )}
     </div>
   );
 }
@@ -571,7 +572,11 @@ function SecretsAsk({
         tabIndex={-1}
         className={cx("flex w-full min-w-0 flex-col", FOCUS_RING)}
       >
-        <CardTitle words={view.title} byline={bylineOf(view, own, "asked")} />
+        <CardTitle
+          words={view.title}
+          wordsDrawn={view.wordsDrawn}
+          byline={bylineOf(view, own, "asked")}
+        />
         <div className="pt-2 empty:hidden">
           <AskStanding view={view} />
         </div>
@@ -586,17 +591,10 @@ function SecretsAsk({
               held={busy}
               answering={answering}
               onEnter={send}
+              signIn={signIn}
             />
           ))}
         </div>
-        {signIn === null ? null : (
-          <p className="m-0 pb-2 text-ui text-ink">
-            {WORDS.signIn}{" "}
-            <span className="font-mono text-fact [overflow-wrap:anywhere]">
-              <Linked text={signIn} />
-            </span>
-          </p>
-        )}
         <div className="pb-2 empty:hidden">
           <WaitsForLink view={view} />
         </div>
@@ -643,7 +641,7 @@ function SecretsAsk({
   );
 }
 
-export function ProposalDecision({
+export function AnswerDecision({
   view,
   live,
 }: {
@@ -703,7 +701,6 @@ function Deciding({
   const clearing = useClearAll(view.clearAll, "press", telling);
   const clearingOne = useClearOne(view.clear, clear);
   const sending = pressed === "send";
-  const argument = view.argument;
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} />;
   if (asked.secrets)
     return (
@@ -732,6 +729,7 @@ function Deciding({
       <CallSection
         view={view}
         name={linksByName(view.title)}
+        act={live.act}
         header={
           <CallHeader
             view={view}
@@ -749,20 +747,22 @@ function Deciding({
         ring={FOCUS_RING}
         keys={keys}
       >
-        <AskStanding view={view} />
-        {view.questions.map((question, at) => (
-          <Question
-            key={question.key}
-            at={at}
-            view={view}
-            question={question}
-            held={held || sending}
-            answering={answering}
-          />
-        ))}
+        {view.shared === undefined ? <AskStanding view={view} /> : null}
+        <Questions view={view} answering={answering}>
+          {(question, at) => (
+            <Question
+              key={question.key}
+              at={at}
+              view={view}
+              question={question}
+              held={held || sending}
+              answering={answering}
+            />
+          )}
+        </Questions>
         {asked.signIn === null ? null : (
           <p className="m-0 text-ui text-ink">
-            {WORDS.signIn}{" "}
+            {SIGN_IN_AT}{" "}
             <span className="font-mono text-fact [overflow-wrap:anywhere]">
               <Linked text={asked.signIn} />
             </span>
@@ -772,13 +772,20 @@ function Deciding({
         <CallFoot ref={foot} lined>
           {answerable(view, chosen) ? (
             <AnswerPress
-              word={replies === null ? unreadyOf(view, chosen) : WORDS.send}
+              word={
+                replies !== null
+                  ? WORDS.send
+                  : answering.branches === null
+                    ? unreadyOf(view, chosen)
+                    : `Answer · ${answering.left} left`
+              }
               ready={replies !== null}
               going={sending}
               disabled={sending || held}
               onPress={send}
             />
           ) : null}
+          <ForAllPresses view={view} answering={answering} />
           <SkipPress call={view.key} />
           <PressButton
             look="ghost"
@@ -801,14 +808,6 @@ function Deciding({
           {clearing.confirm}
           {clearingOne.confirm}
           {answering.asking}
-          {argument === null ? null : (
-            <ShowPress
-              shown={argument}
-              asker={view.who.name}
-              hint={null}
-              onAct={live.act}
-            />
-          )}
           <InContext ask={view.ask} />
         </CallFoot>
       </CallSection>
@@ -832,7 +831,7 @@ function Done({ answered }: { readonly answered: Answered }) {
           id={heading}
           className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]"
         >
-          <Linked text={answered.question} />
+          <Drawn text={answered.question} drawn={answered.wordsDrawn} />
         </h3>
         <p className="m-0 text-ui text-muted">
           <Linked text={answered.said} />

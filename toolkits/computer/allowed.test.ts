@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { Json, Tend } from "tend";
 import { garden } from "tend/testing";
 import {
+  appNamed,
   calmMac,
   personsSettings,
   playMac,
@@ -62,7 +63,7 @@ const DESKTOPS = ["mac", "x11"] as const;
 
 const ready = (front: number | null, desktop: (typeof DESKTOPS)[number]) => {
   const g = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const mac = playMac(
@@ -72,7 +73,7 @@ const ready = (front: number | null, desktop: (typeof DESKTOPS)[number]) => {
     twoApps,
   );
   if (desktop === "mac") played.push(mac);
-  else mac.on(desktop);
+  else mac.on(desktop, { DISPLAY: ":0" });
   mac.now({ front: front === null });
   return { g, mac, tend: g.wear("driver") };
 };
@@ -92,8 +93,10 @@ const AT = { element: "s00000001:1" };
 const TOOLS: readonly (readonly [string, { readonly [key: string]: Json }])[] =
   [
     ["computer.click", AT],
-    ["computer.click", { x: 40, y: 40 }],
+    // Where a row is, since on Linux a click from behind goes to no other point.
+    ["computer.click", { x: 120, y: 60 }],
     ["computer.type", { ...AT, text: "oat milk" }],
+    ["computer.key", { ...AT, keys: ["return"] }],
     ["computer.key", { keys: ["return"] }],
     ["computer.key", { keys: ["command", "s"] }],
     ["computer.set", { ...AT, value: "oat milk" }],
@@ -105,11 +108,14 @@ const POINTERS = ["computer.click", "computer.scroll", "computer.drag"];
 
 type Sent = Pick<Asked, "tool" | "input">;
 
-/** What the helper was asked to send itself, as it does with keys on Linux. */
+/** What the helper was asked to do itself, as it does with text and Return on Linux. */
 const sentByHelper = (mac: PlayedMac): readonly Sent[] =>
   mac.questions.flatMap((one) => {
     const input = one as Asked["input"];
-    return input.action === "keys" ? [{ tool: "keys", input }] : [];
+    const tool = String(input.action);
+    return ["write", "submit", "keys", "set"].includes(tool)
+      ? [{ tool, input }]
+      : [];
   });
 
 /** What reached an app: every call but the lists of what is open, and every key the helper sent. */
@@ -203,9 +209,32 @@ describe.each([...DESKTOPS])(
           ...mac.asked.slice(before.asked),
           ...sentByHelper(mac).slice(before.keys),
         ].filter((one) => one.tool !== "list_windows");
-        expect(sent.map((one) => one.input.pid)).toEqual([NOTES.pid]);
-        expect(sent[0]!.input.delivery_mode ?? "background").toBe("background");
+        expect(new Set(sent.map((one) => one.input.pid))).toEqual(
+          new Set([NOTES.pid]),
+        );
+        expect(sent[0]?.input.delivery_mode ?? "background").toBe("background");
       });
+
+    test("an app removed from the list while checking whether to open it is not started", async () => {
+      const played = ready(null, desktop);
+      await allowed(played, NOTES);
+      const { mac, tend, g } = played;
+      if (desktop === "x11")
+        mac.helpedBy(({ action }) =>
+          action === "app"
+            ? {
+                app: appNamed("Notes"),
+                persons: false,
+                keys: "away",
+                command: ["/usr/bin/notes"],
+              }
+            : undefined,
+        );
+      mac.atQuestion(2, () => g.choose("overlay.allowed", []));
+      const answer = await tend.call("computer.open", { app: "Notes" });
+      expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+      expect(answer.kind).toBe("refused");
+    });
 
     test("Mail is not opened", async () => {
       const played = ready(null, desktop);
@@ -240,7 +269,31 @@ describe.each([...DESKTOPS])(
   },
 );
 
-test("on Linux the keys go with the app they are for, so the helper can hold the window to it", async () => {
+test.each(["keeps", "act"] as const)(
+  "removing an app while Linux checks %s stops the action before it is sent",
+  async (when) => {
+    const played = ready(null, "x11");
+    await allowed(played, NOTES);
+    const { g, tend, mac } = played;
+    const before = soFar(mac);
+    mac.helpedBy(({ action }) => {
+      if (action === when) g.choose("overlay.allowed", []);
+      return undefined;
+    });
+    const answer =
+      when === "keeps"
+        ? await tend.call("computer.key", {
+            ...AT,
+            window: NOTES.window,
+            keys: ["return"],
+          })
+        : await tend.call("computer.click", { ...AT, window: NOTES.window });
+    expect(reached(mac, NOTES, before)).toEqual([]);
+    expect(answer.kind).toBe("refused");
+  },
+);
+
+test("on Linux a text goes with its app and its row, so the helper can hold both to what they were", async () => {
   const played = ready(null, "x11");
   await allowed(played, NOTES);
   const { tend, mac } = played;
@@ -249,15 +302,15 @@ test("on Linux the keys go with the app they are for, so the helper can hold the
     window: NOTES.window,
     text: "oat milk",
   });
-  expect(sentByHelper(mac).map((one) => one.input)).toMatchObject([
-    {
+  const sent = sentByHelper(mac).map((one) => one.input);
+  expect(sent.map(({ text }) => text).join("")).toBe("oat milk");
+  for (const one of sent)
+    expect(one).toMatchObject({
       ...NOTES,
       bundle: "com.example.Notes",
       team: "HARBOUR001",
-      text: "oat milk",
-      at: { x: 120, y: 60 },
-    },
-  ]);
+      row: { role: "AXButton", name: "", x: 120, y: 60 },
+    });
   expect(mac.asked.map((one) => one.tool)).not.toContain("type_text");
 });
 

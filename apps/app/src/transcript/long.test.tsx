@@ -185,7 +185,7 @@ type Pressed = {
 const paging = (history: HistoryView, pressed: Pressed): Paging => ({
   history,
   earlier: async () => void pressed.earlier.push(1),
-  gap: async (after) => void pressed.gaps.push(after),
+  read: async (at) => void pressed.gaps.push(at.row),
   pin: (seen) => void pressed.pins.push(seen),
 });
 
@@ -790,7 +790,7 @@ describe("a long message the person sent as a file", () => {
         },
       ],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     };
   };
 

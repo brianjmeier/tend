@@ -16,6 +16,7 @@ import type {
   SettingChange,
   TypedChange,
   SourceBinding,
+  ShownHolds,
   TendyId,
   ThreadId,
   WordAsked,
@@ -90,6 +91,8 @@ export type SettingsAnswer =
 
 export type ChangeAnswer =
   | { readonly kind: "done" }
+  /** Saved as well, with what it still leaves to do. */
+  | { readonly kind: "doneLeaving"; readonly left: string }
   | { readonly kind: "waits"; readonly machine: string }
   | { readonly kind: "refused"; readonly why: string };
 
@@ -158,6 +161,7 @@ type Asks = {
   readonly giveUpWorktree: {
     readonly machine: string;
     readonly owner: TendyId;
+    readonly shown: ShownHolds;
   };
   readonly readArchive: Record<never, never>;
   readonly restoreTendy: { readonly tendy: TendyId };

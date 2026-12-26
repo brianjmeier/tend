@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.Permission
@@ -14,10 +15,13 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import org.json.JSONException
 
 @Keep
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
 class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
+  private var askedToNotify = false
+
   override fun load(webView: WebView) {
     BubbleActivity.garden = java.lang.ref.WeakReference(webView)
     Surface.start(activity)
@@ -26,7 +30,13 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onNewIntent(intent: Intent) = Surface.opened(activity, intent)
 
+  override fun onPause(activity: AppCompatActivity) = Sendings.left(activity)
+
+  override fun onResume(activity: AppCompatActivity) = Sendings.back(activity)
+
   override fun onStop() = Nearby.stop()
+
+  override fun onDestroy(activity: AppCompatActivity) = Sendings.closed(activity)
 
   @Command
   fun surface(invoke: Invoke) {
@@ -41,17 +51,29 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
         "pin" -> done(invoke) { Surface.pin(activity, asked.text("id"), asked.text("name")) }
         "bubble" -> asked.flag("on").let { on -> Surface.bubble(activity, on); withNotifications(invoke, on) }
         "push" -> asked.flag("on").let { on -> Surface.push(activity, on); withNotifications(invoke, on) }
+        "talked" -> done(invoke) { Talks.sent(activity, asked.text("id")) }
+        "assistant" -> done(invoke) { Assistant.choose(activity) }
+        "errand" -> done(invoke) { Errands.run(activity, asked.getJSONObject("errand")) }
         "nearby" -> invoke.resolve(Nearby.look(activity))
         "stopNearby" -> done(invoke) { Nearby.stop() }
         "clear" -> done(invoke) {
           Nearby.stop()
           Surface.clear(activity)
         }
+        "sending" -> {
+          Sendings.going(activity, asked.text("what"), if (asked.isNull("percent")) null else asked.whole("percent").toInt())
+          val first = !askedToNotify && getPermissionState("notifications") == PermissionState.PROMPT
+          askedToNotify = true
+          if (first) withNotifications(invoke, true) else invoke.resolve(JSObject())
+        }
+        "sent" -> done(invoke) { Sendings.gone(activity, if (asked.isNull("failed")) null else asked.text("failed")) }
         "update" -> done(invoke) { Releases.open(activity, asked.text("page")) }
         else -> invoke.reject("unknown surface request")
       }
     } catch (refused: IllegalArgumentException) {
       invoke.reject(refused.message)
+    } catch (malformed: JSONException) {
+      invoke.reject("the phone could not read the request")
     }
   }
 

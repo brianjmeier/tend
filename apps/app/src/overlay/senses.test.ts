@@ -44,7 +44,7 @@ describe("turning listening or watching on in Settings", () => {
     const run = asking(
       allowing({
         screen: true,
-        accessibility: false,
+        accessibility: true,
         microphone: true,
         speech: true,
       }),
@@ -59,7 +59,7 @@ describe("turning listening or watching on in Settings", () => {
     ]);
   });
 
-  test("what macOS refused keeps the switch off and is named; Accessibility alone never keeps watching off", async () => {
+  test("what macOS refused keeps the switch off and is named, Accessibility too, since without it nobody can tell whether a file panel is up", async () => {
     const run = asking(
       allowing({
         screen: false,
@@ -76,7 +76,7 @@ describe("turning listening or watching on in Settings", () => {
       run.written,
     ]).toEqual([
       notAllowedWords(["Speech Recognition"]),
-      notAllowedWords(["Screen Recording"]),
+      notAllowedWords(["Screen Recording", "Accessibility"]),
       [],
     ]);
   });
@@ -117,7 +117,7 @@ describe("turning listening or watching on in Settings", () => {
 describe("asking macOS at the first use that needs a sense", () => {
   const GRANTED = {
     screen: true,
-    accessibility: false,
+    accessibility: true,
     microphone: true,
     speech: true,
   };

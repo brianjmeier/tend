@@ -9,6 +9,7 @@ import {
   struct,
   text,
   union,
+  words,
   type Json,
 } from "./decode";
 import type { ListControl } from "./settings";
@@ -58,6 +59,13 @@ export type McpProxyServerOn = {
   readonly server: string;
 };
 
+/** Whether Settings' Sign in joins the sign-in already open for a server, or begins afresh, as Restart sign-in does. */
+export type McpProxySignInStart = "join" | "afresh";
+
+export type McpProxySignInBegin = McpProxyServerOn & {
+  readonly start: McpProxySignInStart;
+};
+
 export type McpProxyLanding = {
   readonly machine: string;
   readonly key: string;
@@ -103,7 +111,28 @@ export const mcpProxySignInStarted = struct<McpProxySignInStarted>({
   url: text,
 });
 
+export const MCP_SIGN_IN_QUESTION =
+  "The full address your browser landed on after you approved, even if that page did not load";
+
+const LOOPBACK: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
+
+/** Whether a sign-in address an MCP server gave is one Tend opens for the person. */
+export const opensAsSignIn = (address: string): boolean => {
+  const url = URL.parse(address);
+  if (url === null || url.username !== "" || url.password !== "") return false;
+  return (
+    url.protocol === "https:" ||
+    (url.protocol === "http:" && LOOPBACK.includes(url.hostname))
+  );
+};
+
 export const mcpProxyOn = struct<McpProxyOn>({ machine: text });
+
+export const mcpProxySignInBegin = struct<McpProxySignInBegin>({
+  machine: text,
+  server: text,
+  start: words<McpProxySignInStart>(["join", "afresh"]),
+});
 
 export const mcpProxyServerOn = struct<McpProxyServerOn>({
   machine: text,

@@ -19,20 +19,29 @@ import {
   flush,
   head,
   kindOf,
-  listPage,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
   why,
   type Answered,
+  listsOpen,
+  listed,
 } from "../github/fixtures";
 import { decoded } from "../../packages/protocol/test-support/decoded";
-import { missingPull, missingRepository } from "./fixtures";
+import {
+  keeping,
+  plantAccepted,
+  missingPull,
+  missingRepository,
+} from "./fixtures";
 import pr from "./index";
 import {
+  ELSEWHERE_COMMITS,
+  ELSEWHERE_PULLS,
+  JOB_LINES,
   LOG_LINES,
   LOGS_WITHIN_MS,
   PAGE_BYTES,
@@ -56,7 +65,7 @@ const CALLS = [
 
 const planted = (token: string | null): Garden => {
   const g = garden({
-    toolkits: [github, pr],
+    toolkits: [github, keeping],
     roles: [
       defineRole({
         id: "lander",
@@ -75,11 +84,13 @@ const planted = (token: string | null): Garden => {
       }),
     ],
   });
-  if (token !== null) signedIn(g.world.processes, token);
+  if (token !== null) onGitHub(g.world, token);
   return g;
 };
 
 const ONE = { owner: "o", repo: "r", number: 1 };
+
+const FAILING = { owner: "o", repo: "r", of: { kind: "failing", number: 1 } };
 
 const call = (g: Garden, name: string, input: Json): Promise<Answer> =>
   g.wear("lander").call(name, input);
@@ -183,16 +194,16 @@ describe("the pr toolkit", () => {
       "claim",
       "release",
       "checkBranch",
+      "checkWrite",
       "take",
       "leave",
       "tended",
+      "tendings",
       "tender",
       "leaveFor",
       "offHere",
-      "block",
       "waitFor",
       "unblock",
-      "proved",
       "keepBlocks",
       "merge",
       "ready",
@@ -200,6 +211,15 @@ describe("the pr toolkit", () => {
       "autoMerge",
       "askBot",
       "resolveBot",
+      "agree",
+      "proved",
+      "sayYes",
+      "sayNotYet",
+      "handBack",
+      "requestAgreement",
+      "askYes",
+      "agreed",
+      "ourReview",
       "train",
       "trainAdd",
       "trainEdge",
@@ -458,6 +478,35 @@ describe("pr.view", () => {
     faulted("pr.view", { ...ONE, reading: "whole" }, (g) =>
       answer(g.world.http, broken),
     ));
+
+  test("a rest is refused as one, with when it ends and which allowance ran out, and holds every toolkit's reads until then", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const until = "2026-01-05T09:51:43.000Z";
+    const rested = `GitHub's GraphQL allowance ran out, resting until ${until}`;
+    answer(
+      g.world.http,
+      status(
+        200,
+        [
+          ["X-RateLimit-Remaining", "0"],
+          ["X-RateLimit-Reset", String(Date.parse(until) / 1_000)],
+          ["X-RateLimit-Resource", "graphql"],
+        ],
+        JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      ),
+    );
+
+    const viewed = await tend.call("pr.view", { ...ONE, reading: "whole" });
+    const listed = await tend.call("github.pulls", { owner: "o", repo: "r" });
+
+    const resting: Answer = {
+      kind: "refused",
+      refusal: { kind: { kind: "resting", until }, why: rested },
+    };
+    expect([viewed, listed]).toEqual([resting, resting]);
+    expect(g.world.http.sent().length).toBe(1);
+  });
 
   test("a missing token is refused invalid", () =>
     noToken("pr.view", { ...ONE, reading: "whole" }));
@@ -758,7 +807,11 @@ test("a superseded review job is absent from the head, its CI debt and its logs"
       await call(
         g,
         name,
-        name === "pr.view" ? { ...ONE, reading: "whole" } : ONE,
+        name === "pr.view"
+          ? { ...ONE, reading: "whole" }
+          : name === "pr.logs"
+            ? FAILING
+            : ONE,
       ),
     );
     if (name === "pr.view")
@@ -796,7 +849,7 @@ describe("pr.logs", () => {
       status(200, [], "\u001b[31mlint slow\u001b[0m\n"),
     );
 
-    const done = doneOf(await call(g, "pr.logs", ONE));
+    const done = doneOf(await call(g, "pr.logs", FAILING));
     const [e2e, lint] = done.checks as readonly {
       readonly check: string;
       readonly log: string;
@@ -843,7 +896,7 @@ describe("pr.logs", () => {
       `${REST}/commits/${head(1, 3)}/check-runs?per_page=100`,
       ok({ total_count: 0, check_runs: [] }),
     );
-    const done = doneOf(await call(g, "pr.logs", ONE));
+    const done = doneOf(await call(g, "pr.logs", FAILING));
     const asked = g.world.http
       .sent()
       .filter((request) => request.method === "POST")
@@ -882,7 +935,7 @@ describe("pr.logs", () => {
     for (const job of [21, 22])
       g.world.http.respondNever("GET", `${REST}/actions/jobs/${job}/logs`);
     let finished = false;
-    const reading = call(g, "pr.logs", ONE).then((answer) => {
+    const reading = call(g, "pr.logs", FAILING).then((answer) => {
       finished = true;
       return answer;
     });
@@ -912,7 +965,7 @@ describe("pr.logs", () => {
     );
     g.world.http.respondNever("GET", `${REST}/actions/jobs/21/logs`);
     g.world.http.respondNever("GET", `${REST}/actions/jobs/22/logs`);
-    const reading = call(g, "pr.logs", ONE);
+    const reading = call(g, "pr.logs", FAILING);
     await flush();
     g.clock.advance(READ_STALL_MS);
     await flush();
@@ -954,7 +1007,8 @@ describe("pr.logs", () => {
       status(404, [], '{"message": "Not Found"}'),
     );
 
-    const [deploy] = doneOf(await call(g, "pr.logs", ONE)).checks as readonly {
+    const [deploy] = doneOf(await call(g, "pr.logs", FAILING))
+      .checks as readonly {
       readonly log: string | null;
       readonly cut: string;
     }[];
@@ -973,19 +1027,454 @@ describe("pr.logs", () => {
       RUNS,
       ok({ total_count: 1, check_runs: [checkRun(11, "unit", "success")] }),
     );
-    expect(doneOf(await call(g, "pr.logs", ONE)).checks).toEqual([]);
+    expect(doneOf(await call(g, "pr.logs", FAILING)).checks).toEqual([]);
   });
 
   test("a GitHub fault is refused unreachable", () =>
-    faulted("pr.logs", ONE, (g) => {
+    faulted("pr.logs", FAILING, (g) => {
       answer(g.world.http, detail(1, 1));
       g.world.http.respond("GET", RUNS, broken);
     }));
 
-  test("a missing token is refused invalid", () => noToken("pr.logs", ONE));
+  test("a missing token is refused invalid", () => noToken("pr.logs", FAILING));
 
   test("a pull request that does not exist is refused gone", () =>
-    gone("pr.logs", ONE, (g) => answer(g.world.http, missingPull)));
+    gone("pr.logs", FAILING, (g) => answer(g.world.http, missingPull)));
+
+  test("a failing check whose log GitHub answers empty says so", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "GET",
+      RUNS,
+      ok({ total_count: 1, check_runs: [checkRun(15, "e2e", "failure")] }),
+    );
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/15/logs`,
+      status(200, [], "\u001b[0m\n"),
+    );
+
+    const [e2e] = doneOf(await call(g, "pr.logs", FAILING)).checks as readonly {
+      readonly log: string | null;
+      readonly cut: string;
+    }[];
+
+    expect([e2e?.log, e2e?.cut]).toEqual([
+      null,
+      "GitHub answered the log of e2e empty: read it at https://github.com/o/r/runs/15",
+    ]);
+  });
+
+  const ranAt = (name: string, conclusion: string, at: string): Json => ({
+    __typename: "CheckRun",
+    name,
+    status: "COMPLETED",
+    conclusion,
+    startedAt: at,
+    completedAt: at,
+    checkSuite: null,
+  });
+
+  const rollupOf = (checks: readonly Json[]): Json => ({
+    state: "FAILURE",
+    contexts: {
+      totalCount: checks.length,
+      pageInfo: { hasNextPage: false, endCursor: null },
+      nodes: checks,
+    },
+  });
+
+  const lately = (
+    commits: readonly (readonly [string, readonly Json[]])[],
+    pulls: readonly (readonly [number, readonly Json[]])[],
+  ): Answered =>
+    ok({
+      data: {
+        rateLimit: {
+          cost: 1,
+          remaining: 4000,
+          resetAt: "2026-01-05T10:00:00Z",
+        },
+        repository: {
+          defaultBranchRef: {
+            name: "main",
+            target: {
+              history: {
+                nodes: commits.map(([oid, checks]) => ({
+                  oid,
+                  committedDate: "2026-01-01T00:00:00Z",
+                  statusCheckRollup: rollupOf(checks),
+                })),
+              },
+            },
+          },
+          pullRequests: {
+            nodes: pulls.map(([number, checks]) => ({
+              number,
+              headRefName: `robin/pr-${number}`,
+              commits: {
+                nodes: [
+                  {
+                    commit: {
+                      oid: head(number, 1),
+                      committedDate: "2026-01-01T00:00:00Z",
+                      statusCheckRollup: rollupOf(checks),
+                    },
+                  },
+                ],
+              },
+            })),
+          },
+        },
+      },
+    });
+
+  const failingAtHead = (g: Garden): void => {
+    answer(g.world.http, detail(1, 1));
+    g.world.http.respond(
+      "GET",
+      RUNS,
+      ok({
+        total_count: 2,
+        check_runs: [
+          checkRun(31, "e2e", "failure"),
+          checkRun(32, "lint", "failure"),
+        ],
+      }),
+    );
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/31/logs`,
+      status(200, [], "##[error]e2e broke\n"),
+    );
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/32/logs`,
+      status(200, [], "##[error]lint broke\n"),
+    );
+  };
+
+  const elsewhereOf = (done: { readonly [field: string]: Json }): Json =>
+    (
+      done.checks as readonly {
+        readonly check: string;
+        readonly failedElsewhere: Json;
+      }[]
+    ).map((one) => [one.check, one.failedElsewhere]);
+
+  test("each failing check says where the same check failed lately: on the default branch's recent commits and at other open pull requests' heads, with when", async () => {
+    const g = planted("t0ken");
+    failingAtHead(g);
+    answer(
+      g.world.http,
+      lately(
+        [
+          [head(0, 3), [ranAt("e2e", "FAILURE", "2026-01-03T10:00:00Z")]],
+          [head(0, 2), [ranAt("e2e", "SUCCESS", "2026-01-02T10:00:00Z")]],
+        ],
+        [
+          [1, [ranAt("e2e", "FAILURE", "2026-01-04T08:00:00Z")]],
+          [2, [ranAt("e2e", "FAILURE", "2026-01-04T09:00:00Z")]],
+          [3, [ranAt("lint", "SUCCESS", "2026-01-04T07:00:00Z")]],
+        ],
+      ),
+    );
+
+    const done = doneOf(await call(g, "pr.logs", FAILING));
+
+    const looked =
+      "the last 2 commits of main and the heads of the 2 other open pull requests updated last";
+    expect(elsewhereOf(done)).toEqual([
+      [
+        "e2e",
+        {
+          kind: "failed",
+          looked,
+          on: [
+            {
+              branch: "main",
+              pull: null,
+              commit: head(0, 3),
+              at: "2026-01-03T10:00:00Z",
+            },
+            {
+              branch: "robin/pr-2",
+              pull: 2,
+              commit: head(2, 1),
+              at: "2026-01-04T09:00:00Z",
+            },
+          ],
+        },
+      ],
+      ["lint", { kind: "none", looked }],
+    ]);
+    const [, asked] = g.world.http
+      .sent()
+      .filter((request) => request.method === "POST")
+      .map(
+        (request) =>
+          (
+            JSON.parse(new TextDecoder().decode(request.body)) as {
+              readonly variables: Json;
+            }
+          ).variables,
+      );
+    expect(asked).toEqual({
+      owner: "o",
+      name: "r",
+      commits: ELSEWHERE_COMMITS,
+      pulls: ELSEWHERE_PULLS,
+    });
+  });
+
+  test("a GitHub fault while looking where else a check failed says it could not look, and the logs still answer", async () => {
+    const g = planted("t0ken");
+    failingAtHead(g);
+    answer(g.world.http, broken);
+
+    const done = doneOf(await call(g, "pr.logs", FAILING));
+
+    const unread = { kind: "unread", why: "GitHub answered HTTP 502" };
+    expect([
+      (done.checks as readonly { readonly log: string }[]).map(
+        (one) => one.log,
+      ),
+      elsewhereOf(done),
+    ]).toEqual([
+      ["##[error]e2e broke", "##[error]lint broke"],
+      [
+        ["e2e", unread],
+        ["lint", unread],
+      ],
+    ]);
+  });
+});
+
+describe("pr.logs of one job", () => {
+  const jobOf = (job: Json, lines: Json): Json => ({
+    owner: "o",
+    repo: "r",
+    of: { kind: "job", job, lines },
+  });
+
+  const logged = (body: string): Garden => {
+    const g = planted("t0ken");
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/77/logs`,
+      status(200, [], body),
+    );
+    return g;
+  };
+
+  const coloured = (count: number): string =>
+    `${Array.from({ length: count }, (_, at) => `\u001b[32mstep ${at + 1}\u001b[0m`).join("\n")}\n`;
+
+  test("answers a range of lines by the job's id, without colour codes, and how many lines the log has", async () => {
+    const g = logged(coloured(30));
+    const done = doneOf(
+      await call(g, "pr.logs", jobOf(77, { kind: "range", from: 10, to: 12 })),
+    );
+    expect(done).toEqual({
+      job: 77,
+      ofLines: 30,
+      fromLine: 10,
+      toLine: 12,
+      log: "step 10\nstep 11\nstep 12",
+      cut: null,
+    });
+  });
+
+  test("reads the job a link names, on any commit, and a range past the end stops at the last line", async () => {
+    const g = logged(coloured(30));
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf("https://github.com/o/r/actions/runs/5/job/77?pr=3", {
+          kind: "range",
+          from: 29,
+          to: 90,
+        }),
+      ),
+    );
+    expect([done.fromLine, done.toLine, done.log, done.cut]).toEqual([
+      29,
+      30,
+      "step 29\nstep 30",
+      null,
+    ]);
+  });
+
+  test("a range longer than one answer holds says where to read on", async () => {
+    const g = logged(coloured(JOB_LINES + 100));
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf(77, { kind: "range", from: 1, to: JOB_LINES + 100 }),
+      ),
+    );
+    expect([done.fromLine, done.toLine, done.cut]).toEqual([
+      1,
+      JOB_LINES,
+      `lines ${JOB_LINES + 1} to ${JOB_LINES + 100} are not shown: read them with a range from line ${JOB_LINES + 1}`,
+    ]);
+  });
+
+  test("answers the lines holding any of the words, ignoring case, with lines around each, in parts", async () => {
+    const lines = Array.from({ length: 25 }, (_, at) => `step ${at + 1}`);
+    lines[4] = "\u001b[31mFAIL kettle\u001b[0m";
+    lines[6] = "fail lid";
+    lines[19] = "Timeout in spout";
+    const g = logged(`${lines.join("\n")}\n`);
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf(77, { kind: "matching", words: ["fail", "timeout"], around: 1 }),
+      ),
+    );
+    expect(done).toEqual({
+      job: 77,
+      ofLines: 25,
+      matched: 3,
+      parts: [
+        {
+          fromLine: 4,
+          toLine: 8,
+          log: "step 4\nFAIL kettle\nstep 6\nfail lid\nstep 8",
+        },
+        {
+          fromLine: 19,
+          toLine: 21,
+          log: "step 19\nTimeout in spout\nstep 21",
+        },
+      ],
+      cut: null,
+    });
+  });
+
+  test("words no line holds answer no parts, with how many lines were read", async () => {
+    const g = logged(coloured(12));
+    const done = doneOf(
+      await call(
+        g,
+        "pr.logs",
+        jobOf(77, { kind: "matching", words: ["panic"], around: 2 }),
+      ),
+    );
+    expect([done.ofLines, done.matched, done.parts, done.cut]).toEqual([
+      12,
+      0,
+      [],
+      null,
+    ]);
+  });
+
+  test("an empty log is refused as empty, never answered as no match", async () => {
+    const g = logged("\u001b[0m\n");
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "matching", words: ["error"], around: 2 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "gone",
+      "GitHub answered the log of job 77 empty",
+    ]);
+  });
+
+  test("a log GitHub keeps no more is refused gone", async () => {
+    const g = planted("t0ken");
+    g.world.http.respond(
+      "GET",
+      `${REST}/actions/jobs/77/logs`,
+      status(404, [], '{"message": "Not Found"}'),
+    );
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 1, to: 10 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "gone",
+      "GitHub keeps no log for job 77: it is not a GitHub Actions job, or its log expired",
+    ]);
+  });
+
+  test("a log GitHub fails to give is refused unreachable", async () => {
+    const g = planted("t0ken");
+    g.world.http.respond("GET", `${REST}/actions/jobs/77/logs`, broken);
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 1, to: 10 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "unreachable",
+      "GitHub answered HTTP 502",
+    ]);
+  });
+
+  test("a range starting past the log's end is refused with its length", async () => {
+    const g = logged(coloured(30));
+    const answered = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 31, to: 40 }),
+    );
+    expect([kindOf(answered), why(answered)]).toEqual([
+      "invalid",
+      "the log of job 77 has 30 lines, so line 31 is past its end",
+    ]);
+  });
+
+  test("a link to another repository's job, or to no job, is refused before anything is read", async () => {
+    const g = planted("t0ken");
+    const other = await call(
+      g,
+      "pr.logs",
+      jobOf("https://github.com/x/y/actions/runs/5/job/77", {
+        kind: "range",
+        from: 1,
+        to: 10,
+      }),
+    );
+    const nothing = await call(
+      g,
+      "pr.logs",
+      jobOf("https://github.com/o/r/pull/3", {
+        kind: "range",
+        from: 1,
+        to: 10,
+      }),
+    );
+    expect([why(other), why(nothing), g.world.http.sent()]).toEqual([
+      "https://github.com/x/y/actions/runs/5/job/77 is a job of x/y, not o/r",
+      "job is a job's id or its link, as https://github.com/o/r/actions/runs/<run>/job/<job>; https://github.com/o/r/pull/3 is neither",
+      [],
+    ]);
+  });
+
+  test("a range or words that ask for nothing are refused invalid", async () => {
+    const g = planted("t0ken");
+    const backwards = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "range", from: 9, to: 3 }),
+    );
+    const blank = await call(
+      g,
+      "pr.logs",
+      jobOf(77, { kind: "matching", words: [""], around: 1 }),
+    );
+    expect([why(backwards), why(blank)]).toEqual([
+      "a range runs from line 1 or later to a line no earlier than from",
+      "words holds at least one word, none of them empty",
+    ]);
+  });
 });
 
 const gates = list(
@@ -1011,7 +1500,7 @@ const unapproved = (version: number): Answered =>
 describe("pr.gates", () => {
   test("judges the head GitHub shows at the call, read fresh, never the listing's cache", async () => {
     const g = planted("t0ken");
-    answer(g.world.http, listPage([[1, 1]]));
+    listsOpen(g.world.http, [listed(1, 1)]);
     answer(g.world.http, detail(1, 1));
     await call(g, "github.pulls", { owner: "o", repo: "r" });
     answer(g.world.http, unapproved(2));
@@ -1027,15 +1516,19 @@ describe("pr.gates", () => {
     ).toEqual([["approved", "no one but its author and Tend has approved it"]]);
   });
 
-  test("an approved, green pull request lands", async () => {
+  test("an approved, green pull request without terms is manual", async () => {
     const g = planted("t0ken");
     answer(g.world.http, detail(1, 1));
-    expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true);
+    expect(doneOf(await call(g, "pr.gates", ONE))).toMatchObject({
+      lands: false,
+      manual: true,
+    });
   });
 
   test("reads its rulings from the toolkit's settings: a person who waives the approval lands an unapproved pull request", async () => {
     const g = planted("t0ken");
     g.choose("pr.landNeedsApproval", false);
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     answer(g.world.http, unapproved(1));
     expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true);
   });
@@ -1237,6 +1730,7 @@ describe("pr.owes", () => {
   test("owing nothing, it says whether every gate to land it passes, or the one change request that stands, from the facts it read", async () => {
     const landingOf = async (shown: Json): Promise<Json> => {
       const g = planted("t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       answer(g.world.http, detailOf(shown, { login: TEND }));
       return doneOf(await call(g, "pr.owes", ONE)).landing ?? null;
     };

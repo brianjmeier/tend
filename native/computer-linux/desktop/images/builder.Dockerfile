@@ -2,7 +2,7 @@
 FROM ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive RUSTUP_HOME=/opt/rust CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:/usr/bin:/bin
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl build-essential pkg-config libgtk-3-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl build-essential pkg-config libgtk-3-dev xvfb xauth \
  && rm -rf /var/lib/apt/lists/*
 RUN set -eu; case "$TARGETARCH" in \
     arm64) host=aarch64; sum=62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125 ;; \

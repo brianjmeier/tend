@@ -326,7 +326,113 @@ describe("pr.open", () => {
       (pr.tools as { readonly [name: string]: { readonly says: string } }).open
         ?.says,
     ).toBe(
-      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
+      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. body opens with why the change is made: what was wrong or missing before, and for whom; then what it does. With pr.mostFiles set, a branch that changes more files than that against base, as GitHub counts them, is refused until it is split.",
     );
+  });
+});
+
+const COMPARE = `${REST}/compare/main...robin%2Fkettle`;
+
+const changing = (count: number): Answered =>
+  ok({
+    status: "ahead",
+    ahead_by: 1,
+    behind_by: 0,
+    total_commits: 1,
+    files: Array.from({ length: count }, (_, at) => ({
+      filename: `f${at}.ts`,
+    })),
+  });
+
+const compares = (g: Garden): number =>
+  g.world.http.sent().filter((sent) => sent.url === COMPARE).length;
+
+describe("pr.open and the most files a pull request may change", () => {
+  test("a branch that changes more files than the set limit is refused, saying the count, the limit and to split it, and nothing is sent", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("GET", COMPARE, changing(3));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const answered = await asBuilder(g, ASKED);
+    expect([kindOf(answered), why(answered), posts(g)]).toEqual([
+      "invalid",
+      "robin/kettle changes 3 files against main, more than the 2 a pull request may change: split it into pull requests of at most 2 files each; nothing was sent",
+      [],
+    ]);
+  });
+
+  test("a branch at the limit opens, its files counted by GitHub against the base, with no checkout and no git", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("GET", COMPARE, changing(2));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const done = doneOf(await asBuilder(g, ASKED));
+    expect([
+      done.number,
+      compares(g),
+      g.world.processes.ran().filter((one) => one.program === "git"),
+    ]).toEqual([12, 1, []]);
+  });
+
+  test("GitHub lists at most 300 files of a comparison, so a full list is more than any limit the setting takes", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "299");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("GET", COMPARE, changing(300));
+    const answered = await asBuilder(g, ASKED);
+    expect([kindOf(answered), why(answered), posts(g)]).toEqual([
+      "invalid",
+      "robin/kettle changes 300 or more files against main, more than the 299 a pull request may change: split it into pull requests of at most 299 files each; nothing was sent",
+      [],
+    ]);
+  });
+
+  test("with the limit off, as it starts, a branch of any size opens and GitHub is not asked to compare", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const done = doneOf(await asBuilder(g, ASKED));
+    expect([done.number, compares(g)]).toEqual([12, 0]);
+  });
+
+  test("a limit that cannot be read is refused, saying why, and nothing is sent", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "lots");
+    answer(g.world.http, looked(BOTH, []));
+    const answered = await asBuilder(g, ASKED);
+    expect([kindOf(answered), posts(g), compares(g)]).toEqual([
+      "invalid",
+      [],
+      0,
+    ]);
+  });
+
+  test("with a limit set, a comparison that lists no files is refused, saying the files could not be counted, and nothing is opened", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond(
+      "GET",
+      COMPARE,
+      ok({ status: "ahead", ahead_by: 1, behind_by: 0, total_commits: 1 }),
+    );
+    g.world.http.respond("POST", PULLS, ok(OPENED));
+    const answered = await asBuilder(g, ASKED);
+    expect([answered.kind, why(answered), posts(g)]).toEqual([
+      "refused",
+      "the files robin/kettle changes against main could not be counted: GitHub's comparison of the two listed no files; nothing was sent",
+      [],
+    ]);
+  });
+
+  test("with a limit set, a comparison GitHub refuses is refused, and nothing is sent", async () => {
+    const g = planted("t0ken");
+    g.choose("pr.mostFiles", "2");
+    answer(g.world.http, looked(BOTH, []));
+    g.world.http.respond("GET", COMPARE, status(403, [], "{}"));
+    const answered = await asBuilder(g, ASKED);
+    expect([answered.kind, posts(g)]).toEqual(["refused", []]);
   });
 });

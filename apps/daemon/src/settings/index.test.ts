@@ -66,7 +66,14 @@ import {
   type SettingsOptions,
 } from "./index";
 import { DERIVED_PROVIDED } from "./test-support/provided";
-import { keepDroppedToolkits } from "./kept-toolkits";
+import { restoreDroppedToolkits, tellKeptToolkits } from "./kept-toolkits";
+
+const keepDropped = async (
+  telling: Parameters<typeof tellKeptToolkits>[0],
+): Promise<void> => {
+  await restoreDroppedToolkits(telling.writer);
+  await tellKeptToolkits(telling);
+};
 
 const DIR = "/bench/state";
 const HOME = TendyId.spelled("t-home");
@@ -269,6 +276,8 @@ const opened = async (options: SettingsOptions): Promise<Settings> => {
 type Across = Pick<
   SettingsOptions,
   | "hosts"
+  | "satAt"
+  | "sitsHere"
   | "far"
   | "touched"
   | "chosenElsewhere"
@@ -283,6 +292,8 @@ const NOTHING_ELSEWHERE: ReadonlyMap<SettingId, string> = new Map();
 const ALL_HERE: Across = {
   inUse: () => new Set(),
   hosts: () => true,
+  satAt: () => false,
+  sitsHere: true,
   far: () => null,
   touched: () => {},
   chosenElsewhere: NOTHING_ELSEWHERE,
@@ -467,10 +478,10 @@ describe("toolkits in use", () => {
 
   test("a setup that chose a databases or tunnels setting keeps those toolkits in Home's roles once, with a note to Home, and removing them later sticks", async () => {
     const { kept, settings, carried, told } = await legacyHome();
-    await keepDroppedToolkits(kept);
+    await keepDropped(kept);
     const first = carried();
     await settings.write(HOME_SCOPE, ROLES_CARRY, [], []);
-    await keepDroppedToolkits(kept);
+    await keepDropped(kept);
     expect([first, carried(), told]).toEqual([
       [
         "builder databases",
@@ -487,7 +498,7 @@ describe("toolkits in use", () => {
     const { kept, settings, carried, told, declarations } = await legacyHome();
     const { writer } = kept;
     await expect(
-      keepDroppedToolkits({
+      keepDropped({
         ...kept,
         tell: async () => {
           throw new Error("mail unavailable");
@@ -508,7 +519,7 @@ describe("toolkits in use", () => {
         () => declarations,
         ALL_HERE,
       );
-      await keepDroppedToolkits(kept);
+      await keepDropped(kept);
       expect(carriedIn(reopened.read(HOME, ROLES_CARRY))).toEqual([]);
     }
     expect(told).toHaveLength(1);
@@ -517,7 +528,7 @@ describe("toolkits in use", () => {
   test("a setup that chose nothing of databases or tunnels gets no pairs and no note", async () => {
     const writer = await writerOn(fakeWorld(FAKE_START));
     const told: string[] = [];
-    await keepDroppedToolkits({
+    await keepDropped({
       writer,
       root: () => HOME,
       tell: async (_home, words) => void told.push(words),
@@ -1133,6 +1144,7 @@ describe("this machine's own and garden alone", () => {
         from: { kind: "machine" },
         above: { kind: "default" },
         critical: null,
+        passes: null,
         aboveValue: null,
         default: "blank",
         items: null,
@@ -1586,6 +1598,8 @@ describe("a garden hosted on another machine", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (at) => HOSTED.includes(at),
+      satAt: () => false,
+      sitsHere: true,
       far: (at) => listed.get(at) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {
@@ -1751,6 +1765,8 @@ describe("on a daemon that hosts no root", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (at) => at === MINE,
+      satAt: () => false,
+      sitsHere: true,
       far: (at) => listed.get(at) ?? null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -1971,7 +1987,7 @@ describe("a declaration says what it accepts", () => {
 
     expect(await add(two)).toBe("done");
     expect(await add({ says: 7 })).toBe("refused invalid");
-    expect(held()).toEqual([bad, one, "from the code", two]);
+    expect(held()).toEqual([bad, one, two]);
     for (const value of [[bad, two], [two]]) {
       const chosen = { id: NOTES, value, was: held() };
       expect(
@@ -2434,6 +2450,8 @@ describe("a list grows down the gardens", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (one) => one === HOME || one === LOCAL,
+      satAt: () => false,
+      sitsHere: true,
       far: (one) => listed.get(one) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {},
@@ -3588,6 +3606,8 @@ describe("Safety's rules listed by a Home on main's code", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: (one) => one === MINE,
+      satAt: () => false,
+      sitsHere: false,
       far: (one) => listed.get(one) ?? null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3640,6 +3660,8 @@ describe("Safety's rules listed by a Home on main's code", () => {
         onlyShrink: [],
         safety: () => "reviewing",
         hosts: () => true,
+        satAt: () => false,
+        sitsHere: true,
         far: () => null,
         touched: () => {},
         chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3694,6 +3716,8 @@ describe("Safety's rules listed by a Home on main's code", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: () => true,
+      satAt: () => false,
+      sitsHere: true,
       far: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,
@@ -3740,6 +3764,8 @@ describe("Safety's rules listed by a Home on main's code", () => {
       onlyShrink: [],
       safety: () => "reviewing",
       hosts: () => true,
+      satAt: () => false,
+      sitsHere: true,
       far: () => null,
       touched: () => {},
       chosenElsewhere: NOTHING_ELSEWHERE,

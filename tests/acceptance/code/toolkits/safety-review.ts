@@ -113,6 +113,7 @@ const review = async (
       once: `reviewer.${tend.caller.owner}`,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
     "started",
     text,

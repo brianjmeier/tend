@@ -83,6 +83,7 @@ export const proxiedAnswer = (read: Proxying<Json>, field: string): Answer =>
 
 export type McpProxy = {
   readonly machine: string;
+  names(): readonly string[];
   rows(): Promise<Proxying<readonly McpProxyServerRow[]>>;
   listing(server: string): Promise<Proxying<readonly McpProxyToolListed[]>>;
   beginSignIn(server: string): Promise<Proxying<McpProxySignInStarted>>;
@@ -90,6 +91,10 @@ export type McpProxy = {
     key: string,
     landing: string,
   ): Promise<Proxying<McpProxyServerRow>>;
+  signInWaits(key: string): boolean;
+  /** Calls then with why, if the proxy lets go of the sign-in under this key before it finished: signed out, or begun again. */
+  whenLetGo(key: string, then: (why: string) => void): void;
+  endSignIn(key: string): void;
   signOut(server: string): Promise<Proxying<string>>;
   keepSecret(
     server: string,
@@ -651,15 +656,28 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     };
   };
 
-  const dropFlows = (server: string): void =>
+  const letGo = new Map<string, (why: string) => void>();
+
+  const flowEnded = (key: string): void => {
+    flows.delete(key);
+    letGo.delete(key);
+  };
+
+  const dropFlows = (server: string, why: string): void =>
     [...flows]
       .filter(([, flow]) => flow.server.name === server)
-      .forEach(([key]) => void flows.delete(key));
+      .forEach(([key]) => {
+        letGo.get(key)?.(why);
+        flowEnded(key);
+      });
 
   const beginSignIn = async (name: string): Promise<McpProxySignInStarted> => {
     const server = serverOf(name);
     if ((await secretOfRow(server)).kind === "missing") unkeptSecret(name);
-    dropFlows(name);
+    dropFlows(
+      name,
+      `A newer sign-in to the MCP server "${name}" began, so this one stopped.`,
+    );
     const flow: Flow = {
       key: options.randomKey(),
       server,
@@ -730,14 +748,17 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         ),
       );
     } finally {
-      flows.delete(key);
+      flowEnded(key);
     }
     return rowOf(name);
   };
 
   const signOut = async (server: string): Promise<string> => {
     generations.set(server, generationOf(server) + 1);
-    dropFlows(server);
+    dropFlows(
+      server,
+      `The MCP server "${server}" was signed out, so its sign-in stopped.`,
+    );
     held.set(server, null);
     await options.secrets.remove(secretOf(server));
     return server;
@@ -861,6 +882,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   return {
     machine,
+    names: () => options.servers().map((one) => one.name),
     rows: () =>
       caught(() =>
         Promise.all(
@@ -883,6 +905,11 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     beginSignIn: (server) => caught(() => beginSignIn(server)),
     completeSignIn: (key, landing) =>
       caught(() => completeSignIn(key, landing)),
+    signInWaits: (key) => flows.has(key),
+    whenLetGo: (key, then) => {
+      if (flows.has(key)) letGo.set(key, then);
+    },
+    endSignIn: flowEnded,
     signOut: (server) => caught(() => signOut(server)),
     keepSecret: (server, secret, expected) =>
       caught(() => keepSecret(server, secret, expected)),

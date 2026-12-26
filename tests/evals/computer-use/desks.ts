@@ -256,7 +256,8 @@ const poster = (): Desk => {
       if (id === "publish" && front) status = "Published";
     },
   };
-  return { apps: [...AROUND, app], state: () => ({ status }) };
+  // Behind what the person has open, since it takes a press only in front.
+  return { apps: [app, ...AROUND], state: () => ({ status }) };
 };
 
 const SLIDE = 200;

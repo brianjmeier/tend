@@ -56,7 +56,7 @@ export type Live = {
   readonly heard: (listener: () => void) => () => void;
   readonly redial: () => void;
   readonly earlier: () => Promise<void>;
-  readonly gap: (after: number) => Promise<void>;
+  readonly read: (at: Cursor) => Promise<void>;
   readonly pin: (seen: readonly number[]) => void;
   readonly stop: () => void;
 };
@@ -273,7 +273,7 @@ export const following = (
       const cursor = held.navigation().earlier;
       if (cursor !== null) await ask(cursor);
     },
-    gap: (after) => ask({ kind: "after", row: after }),
+    read: ask,
     pin: (seen) => held.pin(seen),
     stop: () => {
       stopped = true;

@@ -117,10 +117,7 @@ const EVERY_CHANGE: Readonly<Record<string, Command>> = {
 const CHECKS: Readonly<Record<string, Command>> = {
   ...EVERY_CHANGE,
   words: [BUN, "tooling/check-words.ts"],
-  clippy: [
-    ...["bash", "-c"],
-    "bun run build:page && cargo clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings",
-  ],
+  clippy: [BUN, "tooling/lint-shell.ts"],
 };
 
 const checkStep = (name: string): Step => ({

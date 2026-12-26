@@ -36,6 +36,7 @@ export default defineToolkit({
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         });
       },
     },

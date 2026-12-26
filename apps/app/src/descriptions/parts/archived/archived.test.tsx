@@ -395,8 +395,19 @@ describe("the archive page", () => {
     ).toBeDefined();
   });
 
-  test("Delete asks first; Cancel sends nothing, Delete forever sends one tendies.forget", async () => {
-    const { view, calls } = await page(archivedFixture(), {
+  test("Delete asks first and says what becomes of commits never pushed; Cancel sends nothing, Delete forever sends one tendies.forget", async () => {
+    const unpushed = archivedFixture().map((line) =>
+      line.id === CLOVER
+        ? {
+            ...line,
+            leaves: {
+              kind: "commits" as const,
+              ref: "refs/tend/commits/t-clover/4f1",
+            },
+          }
+        : line,
+    );
+    const { view, calls } = await page(unpushed, {
       "tendies.forget": () => done("forgotten"),
     });
     fireEvent.click(
@@ -415,7 +426,7 @@ describe("the archive page", () => {
     );
     const confirm = view.getByRole("alertdialog", { name: "Clover" });
     expect(confirm.textContent).toContain(
-      "This deletes the archived Tendy's record and its conversation for good. Commits it archived stay in the repository. This cannot be undone.",
+      "This deletes the archived Tendy's record and its conversation for good. Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-clover/4f1 in this machine's clone. This cannot be undone.",
     );
     await act(async () =>
       fireEvent.click(
@@ -567,7 +578,7 @@ describe("clearing the whole archive", () => {
       name: "Delete everything in the archive",
     });
     expect(confirm.textContent).toContain(
-      "This deletes the 4 archived Tendies' records and their conversations for good. Commits they archived stay in the repository. This cannot be undone.",
+      "This deletes the 4 archived Tendies' records and their conversations for good. Work that was never pushed can no longer be restored: it stays only in the clone Tend kept it in. Commits an earlier version of Tend pushed stay on the remote. This cannot be undone.",
     );
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(calls("tendies.forget")).toEqual([]);

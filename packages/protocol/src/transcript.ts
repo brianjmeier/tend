@@ -307,8 +307,14 @@ export const pickPage = union<PickPage>({
   unkept: { region: RegionId },
 });
 
+/** Where the person's words came from, as the machine that kept them says: its own window or a phone paired with it, a machine linked to it, or not known for words kept before this was. */
+export type SaidFrom = "here" | "linked" | "unknown";
+
+const saidFrom = words<SaidFrom>(["here", "linked", "unknown"]);
+
 export type PickedHow = {
   readonly kind: "answered";
+  readonly from: SaidFrom;
   readonly ask: CallId;
   readonly context: string;
   readonly question: string;
@@ -319,11 +325,12 @@ export type PickedHow = {
 };
 
 export type HowSaid =
-  | { readonly kind: "typed" }
+  | { readonly kind: "typed"; readonly from: SaidFrom }
   | { readonly kind: "pressed"; readonly pressed: Pressed }
   | PickedHow;
 
 const pickedFields = {
+  from: saidFrom,
   ask: CallId,
   context: text,
   question: text,
@@ -334,25 +341,29 @@ const pickedFields = {
 };
 
 const howSaidKinds = union<HowSaid>({
-  typed: {},
+  typed: { from: saidFrom },
   pressed: { pressed },
   answered: pickedFields,
 });
 
 export const howSaid: Shaped<HowSaid> = kindFilledSince(
-  "answered",
-  { words: "" },
-  howSaidKinds,
+  "typed",
+  { from: "unknown" },
+  kindFilledSince("answered", { words: "", from: "unknown" }, howSaidKinds),
 );
 
 export type AnswerPick = { readonly line: string; readonly how: PickedHow };
 
 const answerPick = struct<AnswerPick>({
   line: text,
-  how: union<PickedHow>({ answered: pickedFields }),
+  how: kindFilledSince(
+    "answered",
+    { from: "unknown" },
+    union<PickedHow>({ answered: pickedFields }),
+  ),
 });
 
-export const TYPED: HowSaid = { kind: "typed" };
+export const TYPED: HowSaid = { kind: "typed", from: "unknown" };
 
 export type TurnEdge = "opened" | "ended" | "stopped";
 
@@ -413,8 +424,11 @@ export type Seen = {
 
 export const seenFields = { app: text, title: text, text };
 
+/** What Home reads of a screen. Of an app the person has not allowed it, that is only the name. */
 export const seenLines = (seen: Seen): string =>
-  `App: ${seen.app}\nWindow: ${seen.title}${seen.text === "" ? "" : `\n\n${seen.text}`}`;
+  seen.title === "" && seen.text === ""
+    ? `App: ${seen.app}\nNothing of its windows comes with this. If what they want needs one, call overlay.look with app "${seen.app}": when they have not allowed it, a card asks them.`
+    : `App: ${seen.app}\nWindow: ${seen.title}${seen.text === "" ? "" : `\n\n${seen.text}`}`;
 
 export const seenWords = (seen: Seen, at: At): string =>
   `What the screen showed at ${at}, sent by Tend's watch loop: nobody spoke, and these are not the person's words. Nobody is waiting for a reply. Say something only when the screen shows what the person would want raised, like an error, a failed build or a question waiting on them; otherwise end your turn with no words at all. Never say that nothing changed, and never report on work or what waits on the person in reply to the screen.\n${seenLines(seen)}`;

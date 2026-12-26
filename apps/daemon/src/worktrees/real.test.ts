@@ -113,6 +113,7 @@ const served = async (): Promise<{
     ),
     world.files,
     root,
+    { bytes: 100_000_000, entries: 1_000_000 },
   );
   if ("kind" in made) throw new Error(made.why);
   return {
@@ -156,11 +157,16 @@ describe("worktrees over real git", () => {
       `refs/remotes/origin-head ${await git(["--git-dir", bare, "rev-parse", "refs/heads/main"], ROOT, "")}`,
     );
     expect(
-      await kept.release({ at, branch: branch("cedar-work") }, null),
-    ).toEqual({ kind: "removed" });
+      await kept.giveUp(
+        { at, branch: branch("cedar-work") },
+        "refuse",
+        null,
+        () => true,
+      ),
+    ).toEqual({ kind: "removed", changes: null });
   });
 
-  test("two Tendies share one clone, see each other's commits with no fetch, hold a branch one at a time, and a release keeps unpushed work until an archive holds it", async () => {
+  test("two Tendies share one clone, see each other's commits with no fetch, hold a branch one at a time, and giving them up keeps unpushed commits and uncommitted changes on refs in the clone, and none on the remote", async () => {
     const { remote, bare, kept, root } = await served();
     const mine = tree(
       await kept.checkout(
@@ -201,24 +207,40 @@ describe("worktrees over real git", () => {
       held.kind === "held" ? held.held.map((each) => each.owner) : held,
     ).toEqual([ash, birch]);
 
-    expect(await kept.release(mine, null)).toEqual({
-      kind: "unpushed",
-      commits: [made],
-    });
-    expect((await world.files.kind(mine.at)).kind).toBe("folder");
-    expect(await kept.archive(mine, null)).toEqual({
+    const commits = parseRefName(`refs/tend/commits/t-ash/${made}`) as RefName;
+    expect(await kept.giveUp(mine, "refuse", null, () => true)).toEqual({
       kind: "archived",
-      ref: parseRefName("refs/tend/archive/t-ash/ash-work") as RefName,
+      ref: commits,
+      changes: null,
     });
-    expect(
+    const [clone = ""] = (await world.files.list(join(ROOT, "tend"))).filter(
+      (path) => path.endsWith(".git"),
+    );
+    expect([
+      await git(["--git-dir", clone, "rev-parse", commits], ROOT, ""),
       await git(
-        ["--git-dir", bare, "rev-parse", "refs/tend/archive/t-ash/ash-work"],
+        ["--git-dir", bare, "for-each-ref", "--format=%(refname)"],
         ROOT,
         "",
       ),
-    ).toBe(made);
-    expect(await kept.release(mine, null)).toEqual({ kind: "removed" });
+    ]).toEqual([made, "refs/heads/main"]);
     expect((await world.files.kind(mine.at)).kind).toBe("missing");
     expect(mine.at).toBe(join(root, "t-ash"));
+
+    await world.files.writeAtomic(
+      join(theirs.at, "notes"),
+      encoder.encode("birch's notes\n"),
+    );
+    const changes = parseRefName(
+      "refs/tend/changes/t-birch/birch-work/1",
+    ) as RefName;
+    expect(await kept.giveUp(theirs, "refuse", null, () => true)).toEqual({
+      kind: "removed",
+      changes,
+    });
+    expect((await world.files.kind(theirs.at)).kind).toBe("missing");
+    expect(
+      await git(["--git-dir", clone, "show", `${changes}:notes`], ROOT, ""),
+    ).toBe("birch's notes");
   });
 });

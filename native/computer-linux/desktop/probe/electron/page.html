@@ -29,6 +29,10 @@
   document.title = `Probe ${NAME}`;
   const { ipcRenderer } = require("electron");
   const log = (what, facts) => ipcRenderer.send("log", what, facts);
+  // Where the cursor is to jump once something is typed, and how many ms after it.
+  var jump = null;
+  // What a field does to itself once something is typed into it: "counts" its letters in its name, or "hides" what it holds.
+  var turns = { field: null, to: null };
   const rows = document.querySelector("#rows");
   rows.innerHTML = Array.from(
     { length: 60 },
@@ -42,13 +46,29 @@
     const { value } = document.querySelector("input");
     rows.firstChild.textContent = `Added ${value.slice(-12)}`;
   });
-  for (const one of document.querySelectorAll("input"))
-    one.addEventListener("input", () =>
-      log("changed", { field: one.ariaLabel, value: one.value }),
-    );
-  addEventListener("keydown", (e) =>
-    log("key", { key: e.key, held: Number(e.ctrlKey) }),
-  );
+  for (const one of document.querySelectorAll("input")) {
+    one.dataset.name = one.ariaLabel;
+    one.addEventListener("input", () => {
+      log("changed", { field: one.dataset.name, value: one.value });
+      if (turns.field === one && turns.to === "counts")
+        one.ariaLabel = `${one.dataset.name}, ${one.value.length} letters`;
+      else if (turns.field === one) one.type = "password";
+      if (jump === null || jump.to === one.dataset.name) return;
+      const { to, after } = jump;
+      jump = null;
+      const jumps = () => {
+        document.querySelector(`[aria-label="${to}"]`).focus();
+        log("cursor", { field: document.activeElement.ariaLabel });
+      };
+      if (after === 0) jumps();
+      else setTimeout(jumps, after);
+    });
+  }
+  addEventListener("keydown", (e) => {
+    log("key", { key: e.key, held: Number(e.ctrlKey) });
+    if (e.key === "Enter")
+      log("entered", { field: e.target.dataset.name ?? e.target.ariaLabel });
+  });
   const canvas = document.querySelector("#canvas");
   for (const [type, what] of [
     ["mousedown", "press"],

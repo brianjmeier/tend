@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import {
   RoleId,
   TendyId,
+  type Json,
   type MachineEntry,
   type MachineReach,
   type Unreached,
@@ -11,11 +12,30 @@ import type { RosterEntry } from "../../../../packages/tend/src/ports";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import type { Files, MachineId } from "../../../../packages/world/src/index";
 import { HOME_PART } from "../settings/index";
-import { keepDroppedToolkits } from "../settings/kept-toolkits";
+import {
+  restoreDroppedToolkits,
+  tellKeptToolkits,
+} from "../settings/kept-toolkits";
 import { openWriter } from "../state/index";
 import { drawsKey } from "../draws/index";
 import { transcript, WHOLES_BYTES } from "../turns/transcript";
-import { homeCopy, type Copy, type HomeCopy } from "./home-copy";
+import { NOTHING_HELD, readHeld, writeHeld } from "../turns/held";
+import type { Delivery } from "../turns/index";
+import {
+  homeCopy,
+  PAGE_FILES_LACKING,
+  type Copy,
+  type HomeCopy,
+} from "./home-copy";
+import type { HomeHeld } from "./index";
+import type { Homes } from "./home-rule";
+
+const keepDropped = async (
+  telling: Parameters<typeof tellKeptToolkits>[0],
+): Promise<void> => {
+  await restoreDroppedToolkits(telling.writer);
+  await tellKeptToolkits(telling);
+};
 
 const STATE = "/loft/tend/state";
 
@@ -30,11 +50,16 @@ const copyAt = (revision: string, words: string, epoch: number): Copy => ({
     at: { epoch, by: epoch === 0 ? "" : "the loft", generation: 3 },
     parts: [{ key: `boards/${FERN}`, value: { said: words } }],
     files: [{ path: "rows.jsonl", bytes: btoa(words) }],
+    pages: [],
     secrets: [],
   },
 });
 
-const benchOn = async (files: Files) => {
+const benchOn = async (
+  files: Files,
+  held: HomeHeld | null = null,
+  homes: Homes = {},
+) => {
   const world = fakeWorld(FAKE_START);
   const opened = await openWriter(
     { ...world.world, files },
@@ -46,8 +71,8 @@ const benchOn = async (files: Files) => {
     machine: "the loft",
     roster: {
       homeMoving: () => null,
-      homeHeld: () => null,
-      homes: () => ({}),
+      homeHeld: () => held,
+      homes: () => homes,
       root: () => null,
     },
     entries: () => [],
@@ -56,6 +81,7 @@ const benchOn = async (files: Files) => {
     files,
     clock: world.world.clock,
     conversations: "/loft/tend/conversations",
+    pages: "/loft/tend/pages",
     state: STATE,
     secrets: () => [],
     drain: async () => {},
@@ -70,7 +96,7 @@ test("a pending upgrade notice follows Home without restoring roles removed befo
   const settings = { "tunnels.script": "tunnel", "roles.carry": [] };
   await source.writer.commit(() => new Map([[HOME_PART, settings]]));
   await expect(
-    keepDroppedToolkits({
+    keepDropped({
       writer: source.writer,
       root,
       tell: async () => {
@@ -88,7 +114,7 @@ test("a pending upgrade notice follows Home without restoring roles removed befo
       ),
   );
   const notices: string[] = [];
-  await keepDroppedToolkits({
+  await keepDropped({
     writer: target.writer,
     root,
     tell: async (_, words) => void notices.push(words),
@@ -120,6 +146,58 @@ test("a kept copy reads back whole, survives a power cut, and the same revision 
     1,
     first,
   ]);
+});
+
+test("what waits for Home leaves this machine without what the person's screen showed, since the apps they allowed do not move with it", async () => {
+  const world = fakeWorld(FAKE_START);
+  const at = { epoch: 0, by: "", generation: 3 };
+  const { copy } = await benchOn(world.files, {
+    tendy: FERN,
+    record: { id: FERN },
+    at,
+    gardens: [],
+  });
+  const seen = { app: "Terminal", title: "Build failed", text: "error" };
+  const said = (words: string, over: Partial<Delivery>): Delivery => ({
+    by: { kind: "person" },
+    words,
+    kind: "words",
+    id: null,
+    goes: "now",
+    files: [],
+    pointed: [],
+    letter: null,
+    pressed: null,
+    from: "here",
+    seen: null,
+    ...over,
+  });
+  const here = "/loft/tend/conversations/t-fern/held.json";
+  await world.files.createDirAll("/loft/tend/conversations/t-fern");
+  await writeHeld(world.files, here, {
+    ...NOTHING_HELD,
+    words: [
+      said("water the ferns", {}),
+      said("why? beside Build failed", {
+        letter: { words: "why?", about: { kind: "nothing" } },
+        seen,
+      }),
+      said("screen Build failed", {
+        by: { kind: "tend" },
+        kind: "mail",
+        seen,
+      }),
+    ],
+  });
+  const sent = await copy.payloadOf(at);
+  const bytes = Buffer.from(sent!.files[0]!.bytes, "base64");
+  await world.files.writePrivate("/there.json", bytes);
+  const there = await readHeld(world.files, "/there.json");
+  const wordsOf = (read: typeof there) =>
+    read.kind === "read" ? read.held.words.map((one) => one.words) : null;
+  expect(wordsOf(there)).toEqual(["water the ferns", "why?"]);
+  expect(bytes.toString()).not.toContain("Build failed");
+  expect(wordsOf(await readHeld(world.files, here))).toHaveLength(3);
 });
 
 test("a keep cut off by a power cut leaves the copy kept before it whole", async () => {
@@ -209,6 +287,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,
@@ -217,6 +296,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   });
   const benchWith = (homeOn: string) =>
     homeCopy({
@@ -237,6 +317,7 @@ test("Home on a machine that is down is unreached here, its gardens on this mach
       files: world.files,
       clock: world.world.clock,
       conversations: "/loft/tend/conversations",
+      pages: "/loft/tend/pages",
       state: STATE,
       secrets: () => [],
       drain: async () => {},
@@ -304,7 +385,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
       id: null,
       files: [],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     },
   ]);
   const rows = btoa(
@@ -357,6 +438,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
     await read("boards.page", { tendy: FERN, page: "notes" }),
     (await read("boards.page", { tendy: FERN, page: "gone" }))?.kind,
     await read("tendies.above", { tendy: FERN, at: null }),
+    await read("tendies.find", { tendy: FERN, words: "beans" }),
   ];
   const others = [
     await read("tendies.transcript", {
@@ -384,6 +466,7 @@ test("while Home is cut off, its conversation, draft and pages are read from the
     },
     "refused",
     { kind: "read", answer: { kind: "none" } },
+    { kind: "read", answer: { found: [{ tendy: FERN, rows: [0] }], near: [] } },
   ]);
   expect([
     others,
@@ -509,4 +592,222 @@ test("a newer copy is read from its own folder and the older one's folder is cle
     1,
     "refused",
   ]);
+});
+
+test("a page Home drew from a file travels with Home: what is sent carries the kept file, and the copy answers its pieces while Home is cut off", async () => {
+  const mock = "<!doctype html><title>Juniper</title><nav>Juniper</nav>";
+  const hash = new Bun.CryptoHasher("sha256").update(mock).digest("hex");
+  const board = {
+    revision: 1,
+    draws: [],
+    pages: [
+      {
+        page: "sidebar",
+        body: {
+          kind: "file",
+          name: "sidebar.html",
+          hash,
+          bytes: mock.length,
+          width: 1280,
+          height: 800,
+        },
+        revision: 1,
+      },
+    ],
+  };
+  const at = { epoch: 4, by: "the loft", generation: 1 };
+  const shed = fakeWorld(FAKE_START);
+  await shed.files.createDirAll("/loft/tend/pages");
+  await shed.files.writeAtomic(
+    `/loft/tend/pages/${hash}.html`,
+    new TextEncoder().encode(mock),
+  );
+  const source = await benchOn(shed.files, {
+    tendy: FERN,
+    at,
+    record: { id: FERN, name: "Fern" },
+    gardens: [],
+  });
+  await source.writer.commit(() => new Map([[drawsKey(FERN), board]]));
+  const payload = await source.copy.payloadOf(at);
+
+  const loft = fakeWorld(FAKE_START);
+  const { copy } = await benchOn(loft.files);
+  await copy.keep({ revision: "r-pages", home: payload! }, "the loft");
+  const piece = await copy.reads("boards.pageFile", {
+    tendy: FERN,
+    page: "sidebar",
+    hash,
+    at: 0,
+  });
+  const stale = await copy.reads("boards.pageFile", {
+    tendy: FERN,
+    page: "sidebar",
+    hash: "b".repeat(64),
+    at: 0,
+  });
+  const forged = await copy
+    .keep(
+      {
+        revision: "r-forged",
+        home: {
+          ...payload!,
+          pages: [{ path: `${hash}.html`, bytes: btoa("<p>forged</p>") }],
+        },
+      },
+      "the loft",
+    )
+    .then(
+      () => "kept",
+      () => "refused",
+    );
+  const planted = await copy
+    .keep(
+      {
+        revision: "r-planted",
+        home: {
+          ...payload!,
+          pages: [{ path: "../escape", bytes: btoa("no") }],
+        },
+      },
+      "the loft",
+    )
+    .then(
+      () => "kept",
+      () => "refused",
+    );
+
+  expect(payload?.pages).toEqual([
+    { path: `${hash}.html`, bytes: Buffer.from(mock).toString("base64") },
+  ]);
+  expect(piece).toEqual({
+    kind: "read",
+    answer: { data: Buffer.from(mock).toString("base64"), total: mock.length },
+  });
+  expect([stale?.kind, forged, planted]).toEqual([
+    "refused",
+    "refused",
+    "refused",
+  ]);
+});
+
+describe("a copy of Home sent to another machine", () => {
+  const at = { epoch: 6, by: "the loft", generation: 1 };
+  const mock = "<!doctype html><title>Juniper</title><nav>Juniper</nav>";
+  const hash = new Bun.CryptoHasher("sha256").update(mock).digest("hex");
+  const designed = {
+    revision: 1,
+    draws: [],
+    pages: [
+      {
+        page: "sidebar",
+        body: {
+          kind: "file",
+          name: "sidebar.html",
+          hash,
+          bytes: mock.length,
+          width: 1280,
+          height: 800,
+        },
+        revision: 1,
+      },
+    ],
+  };
+  const homeHere: Homes = {
+    [FERN]: { kind: "holds", at, seen: at, mark: { kind: "rests" } },
+  };
+
+  const sender = async (withPage: boolean) => {
+    const files = fakeWorld(FAKE_START).files;
+    await files.createDirAll("/loft/tend/pages");
+    await files.writeAtomic(
+      `/loft/tend/pages/${hash}.html`,
+      new TextEncoder().encode(mock),
+    );
+    const bench = await benchOn(
+      files,
+      { tendy: FERN, at, record: { id: FERN, name: "Fern" }, gardens: [] },
+      homeHere,
+    );
+    if (withPage)
+      await bench.writer.commit(() => new Map([[drawsKey(FERN), designed]]));
+    return bench;
+  };
+
+  const sentPages = (input: Json): readonly unknown[] | null => {
+    const home = (input as { readonly home: Readonly<Record<string, unknown>> })
+      .home;
+    return Object.hasOwn(home, "pages")
+      ? (home.pages as readonly unknown[])
+      : null;
+  };
+
+  test("leaves out the page files when Home draws none, so an older machine still reads it", async () => {
+    const source = await sender(false);
+    const sent: Json[] = [];
+    await source.copy.send(["the shed"], async (_, input) => {
+      sent.push(input);
+      return null;
+    });
+    expect(sent.map(sentPages)).toEqual([null]);
+  });
+
+  test("sends a page file once to each machine that kept it, and the machine still answers its pieces from the copy before", async () => {
+    const source = await sender(true);
+    const shed = await benchOn(fakeWorld(FAKE_START).files);
+    const sent: Json[] = [];
+    const ask = async (_: string, input: Json): Promise<Json | null> => {
+      sent.push(input);
+      return shed.copy.keep(input, "the loft");
+    };
+    await source.copy.send(["the shed"], ask);
+    await source.writer.commit(
+      () => new Map([[drawsKey(FERN), { ...designed, revision: 2 }]]),
+    );
+    await source.copy.send(["the shed"], ask);
+    const piece = await shed.copy.reads("boards.pageFile", {
+      tendy: FERN,
+      page: "sidebar",
+      hash,
+      at: 0,
+    });
+    expect([
+      sent.length,
+      ...sent.map((one) => sentPages(one)?.length ?? 0),
+    ]).toEqual([2, 1, 0]);
+    expect(piece).toEqual({
+      kind: "read",
+      answer: {
+        data: Buffer.from(mock).toString("base64"),
+        total: mock.length,
+      },
+    });
+  });
+
+  test("a machine that lacks a page file a copy left out says so, and is sent it again", async () => {
+    const source = await sender(true);
+    const first = await benchOn(fakeWorld(FAKE_START).files);
+    const fresh = await benchOn(fakeWorld(FAKE_START).files);
+    let keeper = first;
+    const sent: Json[] = [];
+    const answers: unknown[] = [];
+    const ask = async (_: string, input: Json): Promise<Json | null> => {
+      sent.push(input);
+      const answer = await keeper.copy.keep(input, "the loft");
+      answers.push(answer);
+      return answer;
+    };
+    await source.copy.send(["the shed"], ask);
+    keeper = fresh;
+    await source.writer.commit(
+      () => new Map([[drawsKey(FERN), { ...designed, revision: 2 }]]),
+    );
+    await source.copy.send(["the shed"], ask);
+    await source.copy.send(["the shed"], ask);
+    expect([
+      sent.map((one) => sentPages(one)?.length ?? 0),
+      answers[1],
+      answers[2] === PAGE_FILES_LACKING,
+    ]).toEqual([[1, 0, 1], PAGE_FILES_LACKING, false]);
+  });
 });

@@ -1,4 +1,4 @@
-import { extname, join, normalize } from "node:path";
+import { basename, extname, join, normalize } from "node:path";
 
 import {
   titled,
@@ -16,12 +16,27 @@ import {
   type Tend,
 } from "tend";
 
-import { client, type Client, type Fault } from "../github/client";
+import { client, faultWords, type Client, type Fault } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
-import { dismissalOf, mention, shape, type PrFacts } from "../github/facts";
+import {
+  absentOr,
+  AT_ANY_HEAD,
+  dismissalOf,
+  foundOf,
+  mention,
+  shape,
+  type PrFacts,
+} from "../github/facts";
 import { commented, ownWords, replied, type Reply } from "../garden/voice";
 import { drawSeed } from "./progress";
-import { discussion, fresh, type PrRef, type Refused } from "./reads";
+import {
+  discussion,
+  fresh,
+  invalid,
+  READ_STALL_MS,
+  type PrRef,
+  type Refused,
+} from "./reads";
 import {
   REFUSED_BY_GITHUB,
   reviewerOf,
@@ -31,20 +46,22 @@ import {
 import { readRecord } from "./record";
 import { dismissalChoices } from "./gates";
 import { decisionKey, dismissalAction, rememberDismissal } from "./dismissals";
-import { actingOf } from "./acting";
+import { actingOf, byWatch } from "./acting";
 import { atWrite, type Local } from "./at-write";
 import { watchAsks } from "./asking";
+import { afterBot, CLEAR, hold, release } from "./after-bot";
 import { unedited } from "./depends";
+import { closesFence, opensFence, underOf } from "./fences";
+import { answerMarker } from "./owes";
 import { headMovedWords } from "./landing";
 import {
   attemptClaimed,
-  byWatch,
   leftWords,
   replanned,
   unmoved,
   watchNo,
 } from "./outvoted-plan";
-import { rulingsOf } from "./rulings";
+import { peopleAfterBotOf, rulingsOf } from "./rulings";
 import { forTender } from "./tender";
 import {
   answeredRefusal,
@@ -53,7 +70,6 @@ import {
   BODY_LIMIT,
   clipped,
   commentsPath,
-  invalid,
   named,
   pullPath,
   sentOnce,
@@ -144,10 +160,16 @@ type OnThread = {
   readonly resolve: boolean;
 };
 
+type OnFinding = { readonly finding: string; readonly body: string };
+
+type Outcomes<On> =
+  | ({ readonly kind: "fixed"; readonly commit: string } & On)
+  | ({ readonly kind: "left as it is" } & On)
+  | ({ readonly kind: "asked" } & On);
+
 type ReplyKind =
-  | ({ readonly kind: "fixed"; readonly commit: string } & OnThread)
-  | ({ readonly kind: "left as it is" } & OnThread)
-  | ({ readonly kind: "asked" } & OnThread)
+  | Outcomes<OnThread>
+  | Outcomes<OnFinding>
   | { readonly kind: "comment"; readonly body: string };
 
 export type ReplyItem = ReplyKind extends infer One
@@ -163,6 +185,14 @@ const replyKind = union<ReplyKind>({
   "left as it is": ON_THREAD,
   asked: ON_THREAD,
   comment: { body: text },
+});
+
+const ON_FINDING = { finding: text, body: text };
+
+const findingKind = union<Outcomes<OnFinding>>({
+  fixed: { ...ON_FINDING, commit: text },
+  "left as it is": ON_FINDING,
+  asked: ON_FINDING,
 });
 
 const variant = (
@@ -189,17 +219,30 @@ const THREAD_FIELDS = {
   },
 };
 
+const FINDING_FIELDS = {
+  finding: {
+    type: "string",
+    description:
+      "The finding with no thread it answers, as pr.owes names it: comment-review:, comment: or approval: and its id.",
+  },
+  body: STRING,
+};
+
+const COMMIT_FIELD = {
+  commit: {
+    type: "string",
+    description: "The hash of the commit that fixed it.",
+  },
+};
+
 export const REPLY_SCHEMA: Json = {
   oneOf: [
-    variant("fixed", {
-      ...THREAD_FIELDS,
-      commit: {
-        type: "string",
-        description: "The hash of the commit that fixed it.",
-      },
-    }),
+    variant("fixed", { ...THREAD_FIELDS, ...COMMIT_FIELD }),
     variant("left as it is", THREAD_FIELDS),
     variant("asked", THREAD_FIELDS),
+    variant("fixed", { ...FINDING_FIELDS, ...COMMIT_FIELD }),
+    variant("left as it is", FINDING_FIELDS),
+    variant("asked", FINDING_FIELDS),
     variant("comment", { body: STRING }),
   ],
 };
@@ -212,11 +255,17 @@ export const decodeReply = (value: Json): ReadReply => {
   if (!isRecord(value))
     return { kind: "refused", why: "a reply is an object with its outcome" };
   const { outcome, ...rest } = value;
-  const read = decodeWith(replyKind, { kind: outcome, ...rest });
+  const read = decodeWith<ReplyKind>(
+    "finding" in rest ? findingKind : replyKind,
+    {
+      kind: outcome,
+      ...rest,
+    },
+  );
   if (read.kind === "refused")
     return {
       kind: "refused",
-      why: `outcome is fixed (thread, commit, body, resolve), left as it is or asked (thread, body, resolve), or comment (body): ${read.why.replace("value.kind", "outcome")}`,
+      why: `outcome is fixed (thread, commit, body, resolve), left as it is or asked (thread, body, resolve), or comment (body); a finding with no thread is answered with finding in place of thread and no resolve: ${read.why.replace("value.kind", "outcome")}`,
     };
   const { kind, ...fields } = read.value;
   return { kind: "decoded", value: { outcome: kind, ...fields } as ReplyItem };
@@ -236,8 +285,40 @@ const replyOf = (
   return { kind: "left as it is" };
 };
 
-const toOf = (item: ReplyItem): string =>
-  item.outcome === "comment" ? "comment" : item.thread;
+const toOf = (item: ReplyItem): string => {
+  if (item.outcome === "comment") return "comment";
+  return "finding" in item ? item.finding : item.thread;
+};
+
+const THREADLESS = /^(?:comment-review|comment|approval):\S+$/;
+
+const foreignFinding = (ref: PrRef, finding: string): string =>
+  THREADLESS.test(finding)
+    ? `${named(ref)} has no finding ${finding}: pr.owes names its findings; nothing was sent for it`
+    : `a finding with no thread is named as pr.owes names it, comment-review:, comment: or approval: and its id, not ${finding}; a thread is answered by thread; nothing was sent for it`;
+
+const ownsFinding = (facts: PrFacts, finding: string): boolean =>
+  THREADLESS.test(finding) && foundOf(facts, AT_ANY_HEAD, finding) !== null;
+
+type Where =
+  | {
+      readonly kind: "thread";
+      readonly thread: string;
+      readonly resolve: boolean;
+    }
+  | { readonly kind: "conversation"; readonly marker: string | null };
+
+const whereOf = (item: ReplyItem): Where => {
+  if (item.outcome === "comment") return { kind: "conversation", marker: null };
+  return "finding" in item
+    ? { kind: "conversation", marker: answerMarker(item.finding) }
+    : { kind: "thread", thread: item.thread, resolve: item.resolve };
+};
+
+const marked = (words: string, marker: string | null): string =>
+  marker === null
+    ? clipped(words, BODY_LIMIT)
+    : `${marker}\n\n${clipped(words, BODY_LIMIT - marker.length - 2)}`;
 
 type ItemAnswer =
   | { readonly kind: "item"; readonly item: { readonly [field: string]: Json } }
@@ -257,21 +338,23 @@ const replyOne = async (
   });
   if (blank(item.outcome === "fixed" ? item.body : ownWords(item.body)))
     return failed("the reply's body is empty; nothing was sent for it");
-  if (item.outcome !== "comment" && !ownsThread(facts, item.thread))
-    return failed(foreignThread(ref, item.thread));
-  const thread = item.outcome === "comment" ? null : item.thread;
+  const where = whereOf(item);
+  if (where.kind === "thread" && !ownsThread(facts, where.thread))
+    return failed(foreignThread(ref, where.thread));
+  if ("finding" in item && !ownsFinding(facts, item.finding))
+    return failed(foreignFinding(ref, item.finding));
   const reply = item.outcome === "comment" ? null : replyOf(item, facts.tend);
   if (typeof reply === "string") return failed(reply);
-  const body = clipped(
+  const body = marked(
     reply === null
       ? commented(item.body)
       : replied(reply, drawSeed(tend.world), item.body),
-    BODY_LIMIT,
+    where.kind === "conversation" ? where.marker : null,
   );
   const sent = await sentOnce(tend, github, (within) =>
-    thread === null
+    where.kind === "conversation"
       ? within.rest("POST", commentsPath(ref), { body })
-      : within.graphql(ADD_REPLY, { thread, body }),
+      : within.graphql(ADD_REPLY, { thread: where.thread, body }),
   );
   if (sent.kind === "fault" && stops(sent.fault))
     return {
@@ -280,11 +363,21 @@ const replyOne = async (
     };
   if (sent.kind === "fault")
     return failed(wroteRefusal(sent.fault, ref, "the reply").why);
-  const url = thread === null ? urlOf(sent.value) : threadReplyUrl(sent.value);
-  if (item.outcome === "comment" || !item.resolve)
-    return { kind: "item", item: { to, ok: true, posted: url } };
+  if (where.kind === "conversation" || !where.resolve)
+    return {
+      kind: "item",
+      item: {
+        to,
+        ok: true,
+        posted:
+          where.kind === "conversation"
+            ? urlOf(sent.value)
+            : threadReplyUrl(sent.value),
+      },
+    };
+  const url = threadReplyUrl(sent.value);
   const resolved = await sentOnce(tend, github, (within) =>
-    within.graphql(RESOLVE, { thread }),
+    within.graphql(RESOLVE, { thread: where.thread }),
   );
   if (resolved.kind === "fault")
     return {
@@ -420,7 +513,13 @@ const watchClaim = async (
     const others = new Map(
       attemptClaimed(local, review, head, tend.world.clock.now()),
     );
-    const key = decisionKey(ref, review, "CHANGES_REQUESTED", facts.tend);
+    const key = decisionKey(
+      ref,
+      review,
+      "CHANGES_REQUESTED",
+      facts.tend,
+      "person",
+    );
     if (local.kept(key) !== true) others.set(key, false);
     return { ...unedited(null), others };
   });
@@ -478,31 +577,48 @@ export const dismiss = async (
   if (sent.kind === "fault")
     return watchNo(tend, answeredRefusal(sent.fault, ref, "the dismissal"));
   const standing = facts.reviews.find((one) => one.id === review);
-  if (!automatic && standing && facts.tend !== null) {
-    const payload = isRecord(sent.value)
-      ? sent.value.dismissPullRequestReview
-      : null;
-    const result = isRecord(payload) ? payload.pullRequestReview : null;
-    if (
-      !isRecord(result) ||
-      result.id !== review ||
-      result.state !== "DISMISSED"
-    )
-      return denied(
-        "GitHub did not confirm the named dismissal. Check the pull request before trying again.",
-      );
-    if (
-      !(await rememberDismissal(tend, ref, review, standing.state, facts.tend))
-    )
-      return denied(
-        "GitHub dismissed the review, but Tend could not keep your decision. Confirm the dismissal on the pull request card.",
-      );
-  }
-  return wrote({
+  const done = {
     dismissed: review,
     was: standing?.state ?? null,
     by: standing?.by?.login ?? null,
-  });
+  };
+  if (!standing || facts.tend === null) return wrote(done);
+  const payload = isRecord(sent.value)
+    ? sent.value.dismissPullRequestReview
+    : null;
+  const result = isRecord(payload) ? payload.pullRequestReview : null;
+  const confirmed =
+    isRecord(result) && result.id === review && result.state === "DISMISSED";
+  const kept =
+    confirmed &&
+    (await rememberDismissal(
+      tend,
+      ref,
+      review,
+      standing.state,
+      facts.tend,
+      automatic ? "watch" : "person",
+    ));
+  if (automatic)
+    return wrote(
+      kept
+        ? done
+        : {
+            ...done,
+            troubles: [
+              "dismissed, but Tend could not keep that it did, so the person confirms it on the pull request card",
+            ],
+          },
+    );
+  if (!confirmed)
+    return denied(
+      "GitHub did not confirm the named dismissal. Check the pull request before trying again.",
+    );
+  return kept
+    ? wrote(done)
+    : denied(
+        "GitHub dismissed the review, but Tend could not keep your decision. Confirm the dismissal on the pull request card.",
+      );
 };
 
 export const confirmDismissal = async (
@@ -533,6 +649,7 @@ export const confirmDismissal = async (
     review,
     "CHANGES_REQUESTED",
     actor.login,
+    "person",
   ))
     ? wrote({ confirmed: review })
     : denied(
@@ -682,6 +799,16 @@ export const requestReview = async (
           notAsked: `${author} wrote ${named(ref)}, so ${author} is not asked to review it`,
         };
   if (asking.length === 0) return wrote({ requested: [], ...notAsked });
+  const after = peopleAfterBotOf(tend);
+  if (after.kind === "refused")
+    return invalid(`${after.refusal.why}; nobody was asked`);
+  const order = after.value ? await afterBot(tend, ref, found.facts) : CLEAR;
+  if (order.kind === "refused")
+    return { ...order, why: `${order.why}; nobody was asked` };
+  if (order.kind === "waits" && byWatch(tend))
+    return unmoved("changed", `${order.why}; nobody was asked`);
+  if (order.kind === "waits")
+    return hold(tend, ref, asking, order.why, notAsked);
   const chosen = byWatch(tend)
     ? await atWrite(tend, ref, (local) =>
         unedited(watchChosen(tend, local, ref, found.facts, asking)),
@@ -701,7 +828,12 @@ export const requestReview = async (
     }),
   );
   if (sent.kind === "fault") return reviewRefusal(sent.fault, ref, now);
-  return wrote({ requested: now, ...notAsked });
+  await release(tend, ref, now);
+  return wrote({
+    requested: now,
+    ...notAsked,
+    ...(order.kind === "spent" ? { afterBot: order.why } : {}),
+  });
 };
 
 const OUTSIDE = /^\/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/;
@@ -759,6 +891,208 @@ const howAttached = (
     return `Appended ${files.join(", ")} inline to ${named(ref)}'s description.`;
   return `Wrote ${named(ref)}'s description with ${files.join(", ")} attached inline.`;
 };
+
+const escapedForPattern = (words: string): string =>
+  words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const videoReference = (files: readonly string[]): RegExp | null => {
+  const videos = files
+    .filter((file) => kindOf(file) === "video")
+    .map((file) => escapedForPattern(normalize(file)));
+  return videos.length === 0
+    ? null
+    : new RegExp(
+        `!\\[[^\\]\\n]*\\]\\((?:\\./)?(?:${videos.join("|")})\\)`,
+        "g",
+      );
+};
+
+const HEADING = /^ {0,3}#/;
+const NOT_PLAIN = /^(\s|>|[-*+]\s|\d+[.)]\s)|\|/;
+
+const inCodeSpan = (line: string, at: number): boolean =>
+  (line.slice(0, at).match(/`/g) ?? []).length % 2 === 1;
+
+const paragraphsOf = (
+  line: string,
+  reference: RegExp,
+): readonly string[] | null => {
+  const found = [...line.matchAll(reference)].filter(
+    (one) => !inCodeSpan(line, one.index),
+  );
+  if (found.length === 0) return null;
+  const cuts = found.flatMap((one) => [one.index, one.index + one[0].length]);
+  return [0, ...cuts]
+    .map((from, at) => line.slice(from, [...cuts, line.length][at]).trim())
+    .filter((piece) => piece !== "");
+};
+
+const apart = (words: string, files: readonly string[]): string => {
+  const reference = videoReference(files);
+  if (reference === null) return words;
+  const alone = new RegExp(`^(?:${reference.source})$`);
+  const out: string[] = [];
+  let fence: string | null = null;
+  let under = 0;
+  let kept = false;
+  let blankAfter = false;
+  for (const line of words.split("\n")) {
+    if (fence !== null) {
+      if (closesFence(fence, line, under)) fence = null;
+      out.push(line);
+      continue;
+    }
+    if (line.trim() === "") {
+      kept = false;
+      blankAfter = false;
+      out.push(line);
+      continue;
+    }
+    if (blankAfter) {
+      out.push("");
+      blankAfter = false;
+      kept = false;
+    }
+    under = underOf(line, under);
+    fence = opensFence(line, under);
+    if (fence !== null || HEADING.test(line)) {
+      kept = false;
+      out.push(line);
+      continue;
+    }
+    kept = kept || NOT_PLAIN.test(line);
+    const paragraphs = kept ? null : paragraphsOf(line, reference);
+    if (paragraphs === null) {
+      out.push(line);
+      continue;
+    }
+    if (alone.test(paragraphs[0]!) && (out.at(-1) ?? "").trim() !== "")
+      out.push("");
+    out.push(paragraphs.join("\n\n"));
+    blankAfter = alone.test(paragraphs.at(-1)!);
+  }
+  return out.join("\n");
+};
+
+const RENDERED = `
+query($owner: String!, $name: String!, $number: Int!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { body bodyHTML } }
+}`;
+
+type Description = { readonly body: string; readonly bodyHTML: string };
+
+const renderedAnswer = shape<{
+  readonly repository: { readonly pullRequest: Description | null };
+}>({
+  repository: shape({
+    pullRequest: absentOr(shape({ body: text, bodyHTML: text }), null),
+  }),
+});
+
+type Rendered =
+  | ({ readonly kind: "read" } & Description)
+  | { readonly kind: "unread"; readonly why: string };
+
+const readBack = async (tend: Tend, ref: PrRef): Promise<Rendered> => {
+  const read = await client(tend).within(READ_STALL_MS, (bounded) =>
+    bounded.graphql(RENDERED, {
+      owner: ref.owner,
+      name: ref.repo,
+      number: ref.number,
+    }),
+  );
+  if (read.kind === "fault")
+    return { kind: "unread", why: faultWords(read.fault) };
+  const answer = decodeWith(renderedAnswer, read.value);
+  if (answer.kind === "refused") return { kind: "unread", why: answer.why };
+  const shown = answer.value.repository.pullRequest;
+  return shown === null
+    ? { kind: "unread", why: `GitHub did not show ${named(ref)}` }
+    : { kind: "read", ...shown };
+};
+
+const ASSET = /user-attachments\/assets\/([0-9A-Fa-f-]{36})/g;
+
+const assetsIn = (words: string): readonly string[] => [
+  ...new Set([...words.matchAll(ASSET)].map((one) => one[1]!.toLowerCase())),
+];
+
+const PLAYER_NAME = /<span class="m-1">([^<]*)<\/span>/;
+const PLAYER = /<video\b[^>]*>/;
+const ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+const unescapedHtml = (words: string): string =>
+  words
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&amp;", "&");
+
+type Player = { readonly name: string; readonly ids: readonly string[] };
+
+const playersIn = (html: string): readonly Player[] =>
+  [...html.matchAll(/<details\b[\s\S]*?<\/details>/g)].flatMap(([block]) => {
+    const name = PLAYER_NAME.exec(block)?.[1];
+    const video = PLAYER.exec(block)?.[0];
+    return name === undefined || video === undefined
+      ? []
+      : [
+          {
+            name: unescapedHtml(name),
+            ids: (video.match(ID) ?? []).map((id) => id.toLowerCase()),
+          },
+        ];
+  });
+
+type Shows = "player" | "link" | "not rendered yet" | "not known";
+
+type Shown = { readonly file: string; readonly shows: Shows };
+
+const shownIn = (
+  rendered: Rendered,
+  before: string,
+  files: readonly string[],
+): readonly Shown[] => {
+  const videos = files.filter((file) => kindOf(file) === "video");
+  if (rendered.kind === "unread")
+    return videos.map((file) => ({ file, shows: "not known" }));
+  const had = new Set(assetsIn(before));
+  const added = assetsIn(rendered.body).filter((one) => !had.has(one));
+  const html = rendered.bodyHTML.toLowerCase();
+  const playing = playersIn(rendered.bodyHTML)
+    .filter((player) => player.ids.some((id) => added.includes(id)))
+    .map((player) => player.name);
+  const unrendered = added.some((id) => !html.includes(id));
+  return videos.map((file) => {
+    if (playing.includes(basename(file))) return { file, shows: "player" };
+    if (added.length === 0) return { file, shows: "not known" };
+    return { file, shows: unrendered ? "not rendered yet" : "link" };
+  });
+};
+
+const unknownWhy = (rendered: Rendered): string =>
+  rendered.kind === "unread"
+    ? `the description could not be read back: ${rendered.why}`
+    : "the description read back holds no new upload";
+
+const howShown = (shown: readonly Shown[], rendered: Rendered): string =>
+  [
+    ...shown.map(({ file, shows }) => {
+      if (shows === "player") return `${file} plays in place.`;
+      if (shows === "link")
+        return `${file} shows as a plain link, not a player, most often because other text on its line or paragraph keeps the link from standing alone.`;
+      if (shows === "not rendered yet")
+        return `GitHub has not rendered ${file} in the description yet, so whether it plays is not known.`;
+      return `Whether ${file} plays is not known, as ${unknownWhy(rendered)}.`;
+    }),
+    ...(shown.some(({ shows }) => shows === "link")
+      ? [
+          "The description is left as written: give each such link a paragraph of its own with pr.edit.",
+        ]
+      : []),
+  ].join(" ");
 
 export const attach = async (
   tend: Tend,
@@ -827,9 +1161,9 @@ export const attach = async (
   ]);
   const words =
     to.kind === "comment"
-      ? commented(to.body)
+      ? commented(apart(to.body, files))
       : to.kind === "replace"
-        ? to.body
+        ? apart(to.body, files)
         : "";
   const command = to.kind === "comment" ? "comment" : "edit";
   const bodyFile = to.kind === "append" ? [] : ["--body-file", "-"];
@@ -867,10 +1201,21 @@ export const attach = async (
       why: `gh pr ${command} --attach could not upload ${files.join(", ")} to ${named(ref)}, so nothing was attached: ${said}`,
     };
   }
+  const how = howAttached(ref, files, to);
+  if (to.kind === "comment" || !files.some((file) => kindOf(file) === "video"))
+    return wrote({
+      files: [...files],
+      to: to.kind === "comment" ? "comment" : "body",
+      url: stdout,
+      how,
+    });
+  const rendered = await readBack(tend, ref);
+  const shown = shownIn(rendered, `${found.facts.body}\n${words}`, files);
   return wrote({
     files: [...files],
-    to: to.kind === "comment" ? "comment" : "body",
+    to: "body",
     url: stdout,
-    how: howAttached(ref, files, to),
+    videos: shown.map((one) => ({ ...one })),
+    how: `${how} ${howShown(shown, rendered)}`,
   });
 };

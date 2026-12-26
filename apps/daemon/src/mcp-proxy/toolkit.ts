@@ -57,7 +57,7 @@ export const mcpProxyToolkit = (
     secrets: [],
     tools: {
       search: {
-        says: `Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all. At most ${MCP_PROXY_SEARCH_AT_MOST} are answered, and more counts the matches left out: add words to narrow them. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why.`,
+        says: `Search the MCP servers Tend signs in to on this machine for their tools, by words in a tool's name or description; every word must match, and an empty query lists them all. At most ${MCP_PROXY_SEARCH_AT_MOST} are answered, and more counts the matches left out: add words to narrow them. Each is named <server>.<tool>: read its input with mcp_proxy.describe, then call it with mcp_proxy.call. A server that cannot answer is listed under unavailable, with why; one signed out is signed in by the person: ask them with secrets.signIn if you hold it, and otherwise ask your Gardener to.`,
         input: { query: "string" },
         onlyReads: true,
         calledBy: "anyone",
@@ -76,6 +76,7 @@ export const mcpProxyToolkit = (
         says: "Call one tool of an MCP server Tend signs in to, by its <server>.<tool> name as target, with its arguments as a JSON object written out as text. The server's answer comes back as it gave it.",
         input: { target: "string", arguments: "string" },
         onlyReads: false,
+        reachesTendies: true,
         calledBy: "anyone",
         call: async (tend, input) => {
           const read = parsedArguments(input.arguments);

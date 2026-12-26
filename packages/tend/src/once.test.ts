@@ -21,6 +21,7 @@ const startIn = (works: StartWorks): TendyStart => ({
   once: "shelf",
   reads: { kind: "tip" },
   tells: "nobody",
+  reach: "all",
 });
 
 describe("a start asked again under its key", () => {

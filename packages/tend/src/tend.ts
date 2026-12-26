@@ -26,7 +26,7 @@ import {
   type Json,
   type Letter,
   type ListItem,
-  type PageBody,
+  type PageGiven,
   type Refusal,
   type Region,
   type Shape,
@@ -117,10 +117,12 @@ import { restsOf, type ReadOutcome } from "./source-reads";
 import {
   ASKS_OPEN_READ_BY_A_TOOLKIT,
   openAsksOf,
+  sharedAsksOf,
   troublesOpen,
   type OpenAsksRead,
   type TroublesOpenRead,
 } from "./open-asks";
+import type { ChatKeyboard, Drawn, OnScreen } from "../../protocol/src/overlay";
 import type { AllowedApp } from "./allowed-apps";
 import { LANDED_BY_ITS_TENDY, PERSON_LANDS_NOTHING } from "./land";
 
@@ -368,6 +370,19 @@ export type ResourceClient = (
   },
 ) => Promise<Json>;
 
+// The names of the environment a command does not inherit.
+export type RunAsked = { readonly unset: readonly string[] };
+
+export const RUN_AS_IS: RunAsked = { unset: [] };
+
+export type ComputerUse = {
+  allowApp(app: AllowedApp): Promise<Answer>;
+  // Has the overlay's chat let the keyboard go for a Tendy that takes over, unless the person uses it there.
+  freeKeyboard(): Promise<ChatKeyboard>;
+  // Has the overlay show or hide its own drawing of that Tendy, while computer use draws it out at work, and answers where it stands: the point under its feet on the screen. Null when the overlay does not show that Tendy, or did not do it within a second.
+  overlayTendy(tendy: TendyId, drawn: Drawn): Promise<OnScreen | null>;
+};
+
 export type Tend = {
   readonly caller: Caller;
   readonly madeBy: MadeBy;
@@ -398,7 +413,6 @@ export type Tend = {
     garden: TendyId | "own",
     repository: string,
   ): Promise<Answer>;
-  proposeDeletion(tendy: TendyId, why: string): Promise<Answer>;
   archived(): readonly ArchivedEntry[];
   forkedFrom(page: string): Promise<Answer>;
   takeRole(role: string): Promise<Answer>;
@@ -424,11 +438,18 @@ export type Tend = {
   mail(to: TendyId, body: string): Promise<Answer>;
   assign(to: TendyId, words: string, about: Assignment | null): Promise<Answer>;
   settled(to: TendyId, key: string): Promise<Answer>;
+  promise(
+    to: TendyId,
+    key: string,
+    words: string,
+    within: number,
+  ): Promise<Answer>;
+  unpromise(to: TendyId, key: string, mail: string | null): Promise<Answer>;
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>;
   fyi(to: TendyId, body: string): Promise<Answer>;
   unfyi(to: TendyId, fyi: string): Promise<Answer>;
-  page(region: string, page: string, body: PageBody): Promise<Answer>;
-  pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>;
+  page(region: string, page: string, body: PageGiven): Promise<Answer>;
+  pageAsCaller(region: string, page: string, body: PageGiven): Promise<Answer>;
   propose(edit: BoardEdit): Promise<Answer>;
   describe(statements: string): Promise<Answer>;
   note(name: string, title: string, statements: string): Promise<Answer>;
@@ -449,7 +470,8 @@ export type Tend = {
   sources(): readonly PublishedSource[];
   code(): Promise<CodeHere>;
   setting<T>(id: string, as: Decoder<T>): SettingRead<T>;
-  allowApp(app: AllowedApp): Promise<Answer>;
+  // What only Tend's own computer use may ask of Tend. Null for every other toolkit.
+  readonly computer: ComputerUse | null;
   // When the person last wrote to a Tendy from this machine, or "". What another machine says they wrote does not count.
   lastWrote(tendy: TendyId): string;
   items(id: string): readonly ListItem[];
@@ -470,7 +492,7 @@ export type Tend = {
   moveReading(tendy: TendyId, at: ReadingAt): Promise<Answer>;
   readingOf(tendy: TendyId): ReadingHere;
   give(path: string, label: string | null): Promise<Answer>;
-  run(line: string): Promise<Answer>;
+  run(line: string, asked?: RunAsked): Promise<Answer>;
   keptCommand(kept: KeptCommand): Promise<Answer>;
   fetch(url: string): Promise<Answer>;
   roster(): Roster;
@@ -484,6 +506,7 @@ export type Tend = {
   calls(tendy: TendyId): CallsRead;
   troubles(): TroublesRead;
   openAsks(): OpenAsksRead;
+  sharedAsks(): ReturnType<typeof sharedAsksOf>;
   asksOpen(): TroublesOpenRead;
 };
 
@@ -525,7 +548,6 @@ export type Host = {
     garden: TendyId,
     repository: string,
   ): Promise<Answer>;
-  proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>;
   archived(tend: Tend): readonly ArchivedEntry[];
   above(tend: Tend, at: AboveAt | null): Promise<Above>;
   takeRole(tend: Tend, by: TendyId, role: RoleId): Promise<Answer>;
@@ -589,6 +611,21 @@ export type Host = {
     to: TendyId,
     key: string,
   ): Promise<Answer>;
+  promise(
+    tend: Tend,
+    toolkit: ToolkitId,
+    to: TendyId,
+    key: string,
+    words: string,
+    within: number,
+  ): Promise<Answer>;
+  unpromise(
+    tend: Tend,
+    toolkit: ToolkitId,
+    to: TendyId,
+    key: string,
+    mail: string | null,
+  ): Promise<Answer>;
   fyi(
     tend: Tend,
     toolkit: ToolkitId | null,
@@ -607,7 +644,7 @@ export type Host = {
     toolkit: ToolkitId | null,
     region: RegionId,
     page: PageId,
-    body: PageBody,
+    body: PageGiven,
   ): Promise<Answer>;
   propose(tend: Tend, by: TendyId, edit: BoardEdit): Promise<Answer>;
   describe(
@@ -666,12 +703,12 @@ export type Host = {
     path: string,
     label: string | null,
   ): Promise<Answer>;
-  run(tend: Tend, by: TendyId, line: string): Promise<Answer>;
+  run(tend: Tend, by: TendyId, line: string, asked: RunAsked): Promise<Answer>;
   keptCommand(tend: Tend, toolkit: ToolkitId, kept: KeptAsked): Promise<Answer>;
   fetch(tend: Tend, by: TendyId, url: string): Promise<Answer>;
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>;
   setting(tend: Tend, id: SettingId): SettingValue | null;
-  allowApp(app: AllowedApp): Promise<Answer>;
+  readonly computer: ComputerUse;
   lastWrote(tendy: TendyId): string;
   items(tend: Tend, id: SettingId): readonly ListItem[];
   roster(tend: Tend): Roster;
@@ -771,6 +808,14 @@ export const GARDEN_TROUBLE_BY_ITS_TOOLKIT =
 
 export const ASSIGNED_BY_A_TOOLKIT =
   "work is assigned by a toolkit's own code, which reopens the round its Tendy owes a result for: a Tendy mails, and the person says it";
+
+export const PROMISED_BY_A_TOOLKIT =
+  "mail is promised by a toolkit's own code, about work it finishes for a Tendy: a Tendy and the person promise none";
+
+const PROMISE_MOST_MS = 24 * 24 * 60 * 60_000;
+
+export const PROMISE_WITHIN =
+  "a promise holds for a whole number of milliseconds above zero and at most 24 days, as long as the work may take: past it, its Tendy is judged as if nothing was promised";
 
 export const RESULT_LEFT_BY_ITS_TENDY =
   "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none";
@@ -1167,8 +1212,6 @@ export const openTend = (opening: Opening): Opened => {
             host.chooseRepository(tend, by, chosen, repository),
           );
     },
-    proposeDeletion: (tendy, why) =>
-      act(() => host.proposeDeletion(tend, tendy, why)),
     archived: () => host.archived(tend),
     forkedFrom: (page) => {
       const paged = pageOf(page);
@@ -1257,6 +1300,18 @@ export const openTend = (opening: Opening): Opened => {
       toolkit === null
         ? Promise.resolve(refused("denied", ASSIGNED_BY_A_TOOLKIT))
         : act(() => host.settled(tend, toolkit, to, key)),
+    promise: (to, key, words, within) =>
+      toolkit === null
+        ? Promise.resolve(refused("denied", PROMISED_BY_A_TOOLKIT))
+        : !Number.isSafeInteger(within) ||
+            within <= 0 ||
+            within > PROMISE_MOST_MS
+          ? Promise.resolve(refused("invalid", PROMISE_WITHIN))
+          : act(() => host.promise(tend, toolkit, to, key, words, within)),
+    unpromise: (to, key, mail) =>
+      toolkit === null
+        ? Promise.resolve(refused("denied", PROMISED_BY_A_TOOLKIT))
+        : act(() => host.unpromise(tend, toolkit, to, key, mail)),
     draw: (region, view, words) => {
       if (words === "own")
         return spelled(RegionId, region, (id) =>
@@ -1376,10 +1431,21 @@ export const openTend = (opening: Opening): Opened => {
       if (value === null) throw new Error(`nothing declares the setting ${id}`);
       return settingRead(setting, value, as);
     },
-    allowApp: (app) =>
-      toolkit === COMPUTER && answeredByThePerson(tend, COMPUTER)
-        ? act(() => host.allowApp(app))
-        : Promise.resolve(refused("denied", APP_ALLOWED_BY_THE_PERSON)),
+    computer:
+      toolkit === COMPUTER
+        ? {
+            allowApp: (app) =>
+              answeredByThePerson(tend, COMPUTER)
+                ? act(() => host.computer.allowApp(app))
+                : Promise.resolve(refused("denied", APP_ALLOWED_BY_THE_PERSON)),
+            freeKeyboard: () =>
+              ending.signal.aborted
+                ? Promise.resolve("used")
+                : host.computer.freeKeyboard(),
+            overlayTendy: (tendy, drawn) =>
+              host.computer.overlayTendy(tendy, drawn),
+          }
+        : null,
     lastWrote: (tendy) => host.lastWrote(tendy),
     items: (id) => host.items(tend, SettingId.spelled(id)),
     listen: (listener) =>
@@ -1425,11 +1491,11 @@ export const openTend = (opening: Opening): Opened => {
       byItsOwn(GIVEN_BY_A_TENDY, (by) =>
         act(() => host.give(tend, by, path, label)),
       ),
-    run: (line) =>
+    run: (line, asked) =>
       byItsOwn(RUN_BY_ITS_TENDY, (by) =>
         line.trim() === ""
           ? Promise.resolve(refused("invalid", BLANK_COMMAND))
-          : act(() => host.run(tend, by, line)),
+          : act(() => host.run(tend, by, line, asked ?? RUN_AS_IS)),
       ),
     keptCommand: (kept) =>
       spelled(SettingId, kept.setting, (setting) =>
@@ -1460,6 +1526,8 @@ export const openTend = (opening: Opening): Opened => {
         ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT }
         : { kind: "troubles", groups: host.troubles(tend) },
     openAsks: () => openAsksOf(tend.caller, host.openAsks(tend)),
+    sharedAsks: () =>
+      sharedAsksOf(tend.caller, tend.roster(), host.openAsks(tend)),
     asksOpen: () =>
       toolkit === null
         ? { kind: "refused", why: ASKS_OPEN_READ_BY_A_TOOLKIT }

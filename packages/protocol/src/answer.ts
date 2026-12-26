@@ -110,6 +110,10 @@ export const machineFault = struct<MachineFault>({
   waited: whole,
 });
 
+/** What a linked machine refuses a call with while its daemon starts, before any of it has run. */
+export const startingWords = (procedure: string): string =>
+  `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`;
+
 export const machineFaultWords = ({
   id,
   reason,
@@ -154,6 +158,19 @@ export type Answer =
   | { readonly kind: "done"; readonly done: Done }
   | { readonly kind: "queued"; readonly condition: Condition }
   | { readonly kind: "refused"; readonly refusal: Refusal };
+
+const LEFT = "left";
+
+/** What was done, with what it still leaves to do, in words for the person. It is done, so nobody takes it for a refusal. */
+export const doneLeaving = (answer: Answer, left: string | null): Answer =>
+  left === null || answer.kind !== "done"
+    ? answer
+    : { kind: "done", done: doneWith(answer.done, LEFT, left) };
+
+export const leftOf = (answer: Answer): string | null => {
+  const left = answer.kind === "done" ? answer.done[LEFT] : undefined;
+  return typeof left === "string" ? left : null;
+};
 
 export const answer = shapeNamed(
   "answer",

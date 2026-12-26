@@ -123,6 +123,7 @@ export const runAgents = async (
           once: null,
           reads: { kind: "tip" },
           tells: "nobody",
+          reach: "all",
         });
         const id = startedBy(answer as Answer);
         if (!id) throw new Error(JSON.stringify(answer));

@@ -187,6 +187,7 @@ const start = (tend: Tend, ticket: string): Promise<Answer> =>
       once: `follow-up ${ticket}`,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     if (started.kind !== "done") return started;
     return (await answered(tend, asked, "started")) ? started : UNKEPT;

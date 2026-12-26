@@ -1,10 +1,12 @@
 import {
+  flag,
   isRecord,
   listedWords,
   type Json,
   macHelperOf,
   nowAt,
   refused,
+  sleep,
   text,
   thrownWords,
   type Answer,
@@ -18,15 +20,17 @@ import {
   askFor,
   CARD_NEEDED,
   listUnread,
+  onlyOurs,
   type AppHere,
 } from "./allow";
 import {
   missingGrants,
   NEEDS_MAC,
   openBar,
+  OUT_OF_CAPTURES,
   pastRowOf,
   rowOf,
-  type Act,
+  type Acting,
   type Bar,
   type Mode,
   type Said,
@@ -37,14 +41,47 @@ import {
   hasPanel,
   numbersIn,
   windowsIn,
+  type Looked,
   type Seen,
   type Spot,
   type Window,
 } from "./seen";
-import { inOurWords, onlyWhy, plain, tryAgain } from "./words";
+import { waitsFor, type First } from "./system";
+import {
+  CURSOR_IN_PASSWORD,
+  CURSOR_UNREAD,
+  FIELD_UNREAD,
+  inOurWords,
+  NO_KEYBOARD,
+  ONLY_OVER,
+  OPEN_ALREADY,
+  onlyWhy,
+  PASSWORD,
+  plain,
+  TARGET_CHANGED,
+  tryAgain,
+  WEB_DROPDOWN,
+} from "./words";
 import { LOST, openDriver, refusedFor, type Driver, type Told } from "./driver";
-import { piecesOf, typesLong, type Sent } from "./typing";
+import {
+  isCut,
+  movedTo,
+  typesAll,
+  type Moved,
+  type Reading,
+  type Sent,
+  type Stopped,
+} from "./typing";
 
+const EVERY_MS = 100;
+// How long a field stands still after it took something new until no more of it is expected.
+const SETTLES_AFTER_MS = 500;
+// How long a page may stand still in the middle of a text.
+const STANDS_STILL_MS = 2_000;
+/** An app can take a moment to show what was written. */
+export const SHOWS_WITHIN_MS = 700;
+// How soon a letter that went as a key is looked for once more.
+const SHOWS_EVERY_MS = 20;
 const LAPSE_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 // A person needs this long to read a row and press Stop on it.
@@ -67,6 +104,8 @@ type OnBar = Use & {
   readonly isHere: boolean;
   // The windows it acts in. Nobody else acts in them while it is here.
   readonly windows: ReadonlySet<number>;
+  /** Its last action, when that was a click in front. */
+  readonly lastClick: Click | null;
   readonly bar: Bar | null;
   readonly since: number;
   readonly lastAct: number;
@@ -98,6 +137,13 @@ class Held extends Error {
 
 const held = (kind: Parameters<typeof refused>[0], why: string): Held =>
   new Held(refused(kind, why));
+
+/** Before a letter of a text is sent: the cursor left its field. */
+class Left extends Held {
+  constructor(readonly moved: Moved) {
+    super(refused("invalid", movedTo(moved)));
+  }
+}
 
 const UNREAD_APPS = tryAgain(
   "The computer could not tell whose window that is",
@@ -136,13 +182,36 @@ export const panelOver = (error: unknown): string | null =>
     : null;
 
 const SECURE =
-  "A password field somewhere on the Mac has secure keyboard entry on, so nothing was typed. Let the person fill it in.";
+  "An app has secure keyboard entry on, as while a password is typed, and nothing goes into any field until it is off, so nothing was done.";
+const SECURE_FOR_OTHERS = `${SECURE} Let the person finish typing, and click nothing until then. If they type no password, ask them to quit the app that keeps it on.`;
+/** For a Tendy that has taken over, whose click takes nobody out of a password. */
+const SECURE_WHEN_OVER = `${SECURE} If the page you work in has its cursor in a password field, click the field you want with computer.click first, then try again. Otherwise leave it to the person.`;
+const SECURE_LEFT = `${SECURE} This app was left with it on, and its page has the cursor in no field. Click the field you want with computer.click before you go on.`;
 
 const NOT_IN_FRONT =
   "That window could not be brought to the front, so nothing was sent. Work in it in the background, or try again.";
 
+const CLICK_FIRST =
+  "The person went to another app or to the desktop, so that window is not in front any more, even if it still lies on top, and nothing was sent. Click its window with computer.click, which brings it to the front, then go on.";
+
+const KEYBOARD_ELSEWHERE =
+  "Something else has the keyboard over that app, such as a search that the person opened, so nothing was sent. Wait until it is closed, then try again, or leave it to the person.";
+
+const WRITING =
+  "The person is writing in Tend's chat, which has the keyboard, so nothing was sent. Give the computer back and go on in the background if you can. If not, wait until they have sent it.";
+const CHAT_KEEPS =
+  "Tend's chat did not let go of the keyboard, so nothing was sent. The person may be using it, or it did not answer in time. Try again in a few seconds. If it stays so, give the computer back and go on in the background if you can.";
+
+const NOT_TOLD =
+  "The page did not say in time what lies at that place, so nothing was done. Wait ten seconds. Look again and try once more. If the page still does not answer, leave it to the person.";
+const ROW_COVERED =
+  "Something else lies over the middle of that row, such as a header or another window of the app, or the row has moved, so nothing was done. Bring the row clear of a header with computer.scroll, or this window before another one with computer.takeOver. Then look again and use the row's new element.";
+
 const COVERED =
   "Another window would catch the pointer there, so nothing was done. Look again, or choose another point.";
+
+const UNDER_HOME =
+  "Home's Tendy stands there over every app, alone or with its line or chat, and would catch the pointer, so nothing was done. Choose another point, or scroll until what you want is clear of it. If neither works, ask the person to put the line or chat away, or to drag Tendy aside. No Tendy can do that.";
 
 /** Why nobody but the person uses an app, or null. */
 const neverUsed = (app: AppHere): Held | null => {
@@ -151,45 +220,120 @@ const neverUsed = (app: AppHere): Held | null => {
   return app.service ? held("denied", PANEL) : null;
 };
 
+/** Whether the person keeps Tend out of screen recordings and shares here: Tend lists that setting only where macOS keeps such a window out, and it is on. */
+const keptOutOn = (tend: Tend): boolean => {
+  try {
+    const read = tend.setting(OUT_OF_CAPTURES, flag);
+    return read.kind === "value" && read.value;
+  } catch {
+    return false;
+  }
+};
+
 /** The apps the person leaves out, which they choose on their Mac. */
 const leftOutOn = (tend: Tend): readonly string[] => {
   const read = tend.setting("overlay.excluded", text);
   if (read.kind === "refused")
     throw held("unreachable", listUnread("leaves out"));
-  return listedWords(read.value);
+  // The set of apps matters when a setting changes during a window read.
+  return [...new Set(listedWords(read.value))].sort();
 };
+
+const KEYS = ["here", "over", "away", "unknown"] as const;
+type Keys = (typeof KEYS)[number];
+const keysIn = (said: unknown): Keys =>
+  KEYS.find((one) => one === said) ?? "unknown";
 
 /** A window as the Mac reads it right before something is done there. */
 type Standing = {
   readonly pid: number;
   readonly app: AppHere;
-  readonly secure: boolean;
+  /** Whether macOS keeps the keys secret, or was only left so by this app, whose page has the cursor in no field any more. */
+  readonly secure: "off" | "left" | "on";
+  /** Why it is on, or null where only that is told. */
+  readonly waits: string | null;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
-  /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
-  readonly pointer: { readonly front: boolean; readonly lands: boolean } | null;
+  /** Whether its app is in front, whether a pointer would reach it, and whether Home's Tendy is what would catch it. Null when no points were asked about. */
+  readonly pointer: {
+    readonly front: boolean;
+    readonly lands: boolean;
+    readonly home: boolean;
+  } | null;
+  /** Whether the app confirmed the place it was asked about. */
+  readonly isTold: boolean;
+  /** Whether the helper confirmed what the look showed there. */
+  readonly isThere: boolean;
+  /** Whether the row that was asked about still shows at its middle, with nothing over it. */
+  readonly row: boolean;
+  /** What became of the field that was asked about since the look. Null when none was. */
+  readonly field: FieldNow | null;
+  /** Whether what the person types may go to that app. It may unless the Mac says that it does not. */
+  readonly persons: boolean;
+  /** Who has the keyboard: that app, something over the app in front, such as Home's chat, another app the person went to, or nobody can tell. */
+  readonly keys: Keys;
+  /** Whether that field has the keyboard of its page, where it was to be given that, or `front` when its window has to come to the front first. */
+  readonly keyboard: "has" | "none" | "front";
+  /** Where a letter would go. A plain field was identified but its position could not be compared. */
+  readonly cursor: Cursor;
+  /** What that field holds. Null when it was not asked or cannot be read. */
+  readonly holds: string | null;
 };
+type Cursor =
+  | { readonly is: "there" | "plain" | "unread" }
+  | ({ readonly is: "moved" } & Moved);
+const cursorIn = (said: unknown): Cursor => {
+  if (!isRecord(said)) return { is: "unread" };
+  const { is, role, name, isPassword } = said;
+  if (is === "there" || is === "plain") return { is };
+  return is === "moved" &&
+    typeof role === "string" &&
+    (isPassword === true || role.trim() !== "") &&
+    typeof name === "string" &&
+    typeof isPassword === "boolean"
+    ? { is, role, name, isPassword }
+    : { is: "unread" };
+};
+/** How a field stands to its row in the look. Renamed is one of the same kind under another name. */
+const FIELD_NOW = ["same", "renamed", "secure", "unread", "changed"] as const;
+type FieldNow = (typeof FIELD_NOW)[number];
+const isFieldNow = (said: unknown): said is FieldNow =>
+  FIELD_NOW.includes(said as FieldNow);
 
 const standingIn = (said: Said | null): Standing | null => {
   const app = appIn(said?.app);
-  const { pid, secure, panel, pointer } = said ?? {};
+  const { pid, secure, panel, pointer, field = null } = said ?? {};
   if (
     app === null ||
     typeof pid !== "number" ||
-    typeof secure !== "boolean" ||
-    (panel !== "none" && panel !== "up" && panel !== "unsure")
+    (secure !== "off" && secure !== "left" && secure !== "on") ||
+    (panel !== "none" && panel !== "up" && panel !== "unsure") ||
+    (field !== null && !isFieldNow(field))
   )
     return null;
-  const { front, lands }: Said = isRecord(pointer) ? pointer : {};
+  const { front, lands, home }: Said = isRecord(pointer) ? pointer : {};
   return {
     pid,
     app,
     secure,
+    waits: typeof said?.waits === "string" ? said.waits : null,
     panel,
     pointer:
       typeof front === "boolean" && typeof lands === "boolean"
-        ? { front, lands }
+        ? { front, lands, home: home === true }
         : null,
+    isTold: said?.isTold === true,
+    isThere: said?.isThere === true,
+    row: said?.row === true,
+    field,
+    persons: said?.persons !== false,
+    keys: keysIn(said?.keys),
+    keyboard:
+      said?.keyboard === "has" || said?.keyboard === "front"
+        ? said.keyboard
+        : "none",
+    cursor: cursorIn(said?.cursor),
+    holds: typeof said?.holds === "string" ? said.holds : null,
   };
 };
 
@@ -210,8 +354,42 @@ export type Listed = Window & {
 
 type Fields = { readonly [key: string]: Json };
 
+/** A place inside a window, as a click is aimed at it. */
+export type Place = Spot & { readonly window: number };
+
+/** A click in front, as it was made. */
+export type Click = {
+  readonly place: Place;
+  readonly button: Json;
+  readonly count: Json;
+  /** The rows that changed after it. None when no change was seen, and null when it changed more than rows. */
+  readonly rows: ReadonlySet<string> | null;
+};
+
+/** Where in a window something goes. */
+export type Aimed = {
+  readonly points: readonly Spot[];
+  /** The row whose middle that is, where the driver is given the place and not the row. It has to show there. */
+  readonly row: Looked | null;
+  /** The smallest thing the look showed at a place the Tendy chose, or null for a bare one. */
+  readonly was: Looked | null;
+};
+
+/** How something is sent while the Tendy has taken over. */
+export type Front = "app" | "pointer";
+
 /** The driver's tools that press keys, beside typing. They always go to one process, never to the front. */
 const TYPES = ["press_key", "hotkey"];
+const WRITES = ["type_text", "set_value", ...TYPES];
+/** A character, paste, or yank can put text wherever the cursor is. */
+const writesAtCursor = (tool: string, { key, keys }: Fields): boolean => {
+  const chord = tool === "hotkey" && Array.isArray(keys) ? keys : [];
+  const pressed = tool === "press_key" ? key : chord.at(-1);
+  if (typeof pressed !== "string") return false;
+  if (chord.includes("cmd")) return pressed === "v";
+  if (chord.includes("ctrl")) return pressed === "y";
+  return pressed.length === 1 || pressed === "space";
+};
 
 export type Mac = {
   /** The window of that number, when a Tendy was shown it. */
@@ -228,22 +406,52 @@ export type Mac = {
     target: Window,
     tool: string,
     input: Fields,
-    /** Set where the person's own pointer is used, with the points inside the window it must reach. */
-    front: { readonly points: readonly Spot[] } | null,
+    aimed: Aimed,
+    front: Front | null,
   ): Promise<Told>;
+  /** What the field a look showed holds once that is as wanted, or a moment later, or null when it cannot be read. */
+  holds(
+    doing: Doing,
+    target: Window,
+    element: string,
+    isWanted: (text: string) => boolean,
+    /** How long it is read at most, and has settled when nothing changed in all that time. */
+    forMs: number,
+    readCursor?: boolean,
+  ): Promise<Reading | null>;
+  /** Brings a window to the front for a Tendy that has taken over, and presses nothing. */
+  raise(doing: Doing, target: Window): Promise<void>;
   /** Reads a window after an action, in a session of its own. */
-  after(doing: Doing, target: Window, input: Fields): Promise<Told>;
+  after(
+    doing: Doing,
+    target: Window,
+    input: Fields,
+    /** Called once the reading waits behind no other call. */
+    begins: () => void,
+  ): Promise<Told>;
   /** Whether reading that window after an action would hold everyone up. */
   isSlow(window: number): boolean;
   /** The windows the app of that one shows that no Tendy was shown before. */
   openedBy(doing: Doing, target: Window): Promise<readonly Window[]>;
   opens(doing: Doing, app: string): Promise<readonly Listed[]>;
+  /** What became of the person's keyboard when what this Tendy did last opened a window that took it, or null. */
+  keyboardAfter(tendy: TendyId): Promise<string | null>;
   /** Comes back once the person can see who is using their computer, and what it does now. That is as it was when null is given. */
   enter(who: Who, mode: Mode | null): Promise<void>;
   giveBack(tendy: TendyId): Promise<void>;
+  /** Why the person's Stop closes this Mac to a Tendy, or null. */
+  stopped(heard: Heard): Promise<Answer | null>;
   isFront(tendy: TendyId): boolean;
+  /** Whether a click in front is checked and made in the helper itself. */
+  pointerInFront(): boolean;
+  lastClick(tendy: TendyId): Click | null;
+  clicked(tendy: TendyId, click: Click | null): void;
+  /** Whether text and keys go to the window in front while a Tendy has taken over. */
+  typesInFront(): boolean;
   /** Whether it is judged here, right before a value is set, that several lines go only into a text area. */
   judgesLines(): boolean;
+  /** Whether a click from behind goes to a row alone. */
+  clicksRows(): boolean;
   /** The titles of an app's menus from the left, the Apple menu first, or null when they cannot be read. */
   menus(window: Window): Promise<readonly string[] | null>;
   /** What each Tendy last saw in each window. */
@@ -256,7 +464,7 @@ export type Mac = {
     now: Pick<Seen, "reading" | "secrets">,
   ): void;
   /** Shows the Tendy that has the computer acting, without waiting for it. */
-  showActing(tendy: TendyId, act: Act): void;
+  showActing(tendy: TendyId, act: Acting): void;
   /** Runs one call of a Tendy, told to end when the person stops it or it gives the computer back. */
   during(
     tendy: TendyId,
@@ -264,7 +472,8 @@ export type Mac = {
   ): Promise<Answer>;
 };
 
-const macOn = ({ world, folder }: Tend): Mac => {
+const macOn = (tend: Tend): Mac => {
+  const { world, folder } = tend;
   const helper = macHelperOf(world.program);
   const onBar = new Map<TendyId, OnBar>();
   const looks = new Map<TendyId, Map<number, Seen>>();
@@ -276,20 +485,55 @@ const macOn = ({ world, folder }: Tend): Mac => {
   const standsIn = new Map<TendyId, Heard>();
   const stopped = stopsIn(world, folder);
   let driver: Driver | null = null;
+  let openedWith = "";
   let bar: Bar | null = null;
   let opening: Promise<unknown> = Promise.resolve();
   let idle: unknown = null;
+  /** The Tendy that came out of the overlay to take over, while it is out. */
+  let lent: TendyId | null = null;
+  let moving: Promise<void> = Promise.resolve();
+
+  /** Moves the overlay's Tendy out or back once it is done moving, so the overlay is told in the order it moves. */
+  const move = (work: () => Promise<void>): Promise<void> => {
+    const moved = moving.then(work);
+    moving = moved.catch(() => {});
+    return moved;
+  };
+
+  const overlayTendy = (
+    tendy: TendyId,
+    drawn: "shown" | "hidden",
+  ): Promise<Spot | null> =>
+    onlyOurs(tend)
+      .overlayTendy(tendy, drawn)
+      .catch(() => null);
 
   const hereNow = (tendy: TendyId): OnBar | null => {
     const one = onBar.get(tendy);
     return one?.isHere === true ? one : null;
   };
 
+  /** The bar's Tendy goes back to where the overlay shows it, the overlay shows its own again, then the bar's leaves. */
+  const sendBack = (): void => {
+    const tendy = lent;
+    if (tendy === null) return;
+    lent = null;
+    const up = bar;
+    void move(async () => {
+      await up?.ask({ action: "arrived" });
+      await overlayTendy(tendy, "shown");
+      await up
+        ?.act({ does: "leave", at: null }, keptOutOn(tend))
+        .catch(() => up.close());
+    });
+  };
+
   const redraw = async (): Promise<void> => {
     const rows = [...onBar].map(([tendy, one]) =>
       one.isHere ? rowOf(tendy, one) : pastRowOf(tendy, one),
     );
-    await bar?.show(rows).catch(() => bar?.close());
+    await bar?.show(rows, keptOutOn(tend)).catch(() => bar?.close());
+    if (lent !== null && hereNow(lent)?.mode.kind !== "front") sendBack();
   };
 
   const stopOf = (tendy: TendyId): AbortController => {
@@ -360,13 +604,20 @@ const macOn = ({ world, folder }: Tend): Mac => {
   const opened = async (): Promise<string | null> => {
     if (helper === null) return NEEDS_MAC;
     const [up, missing] = await Promise.all([
-      bar === null || bar.ended() ? openBar(world, helper, stop) : bar,
+      bar === null || bar.ended()
+        ? openBar(world, helper, stop, () => {
+            if (bar === null || bar.ended()) sendBack();
+          })
+        : bar,
       driver === null || driver.ended() ? missingGrants(world, helper) : null,
     ]);
     if (typeof up !== "string") bar = up;
     // It says what the person can do, and a bar that did not come up often lacks the same.
     if (missing !== null) return missing;
     if (typeof up === "string") return up;
+    // One that was opened for a desktop the person has signed out of since would open apps with what was true there.
+    const opensWith = JSON.stringify(up.system.driver);
+    if (openedWith !== opensWith) await driver?.close();
     if (driver === null || driver.ended()) {
       const made = await openDriver(
         world,
@@ -376,6 +627,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
       );
       if (typeof made === "string") return made;
       driver = made;
+      openedWith = opensWith;
       // It numbers its looks from the start again.
       looks.clear();
     }
@@ -415,11 +667,17 @@ const macOn = ({ world, folder }: Tend): Mac => {
     });
   };
 
+  const whyStopped = async (heard: Heard): Promise<Answer | null> => {
+    const by = await stopped.holds(heard);
+    return by === null
+      ? null
+      : refused("denied", by === "stopped" ? STOPPED : STOPS_UNREAD);
+  };
+
   const notStopped = async (who: Who): Promise<void> => {
     standsIn.set(who.tendy, who.heard);
-    const by = await stopped.holds(who.heard);
-    if (by !== null)
-      throw held("denied", by === "stopped" ? STOPPED : STOPS_UNREAD);
+    const why = await whyStopped(who.heard);
+    if (why !== null) throw new Held(why);
   };
 
   /** Why another Tendy keeps this one from what it is about to do, or null. */
@@ -447,7 +705,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
     return was?.kind === "front" && next.kind !== "front" ? was : next;
   };
 
-  const uses = (who: Who, mode: Mode | null): void => {
+  const uses = (who: Who, mode: Mode | null, place: Spot | null): void => {
     const kept = onBar.get(who.tendy);
     const was = hereNow(who.tendy);
     world.clock.clearTimeout(kept?.timer);
@@ -457,6 +715,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
       face: who.face,
       isHere: true,
       mode: modeAfter(was?.mode, mode),
+      stands: place ?? was?.stands ?? null,
       worked: mode?.kind === "behind" ? mode.in : (was?.worked ?? null),
       windows: new Set([
         ...(was?.windows ?? []),
@@ -464,6 +723,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
           ? [mode.window]
           : []),
       ]),
+      lastClick: was?.lastClick ?? null,
       bar,
       since: kept !== undefined && kept.bar === bar ? kept.since : now,
       lastAct: now,
@@ -473,17 +733,42 @@ const macOn = ({ world, folder }: Tend): Mac => {
 
   const enter = (who: Who, mode: Mode | null): Promise<void> =>
     inTurn(async () => {
+      const stopping = stopOf(who.tendy).signal;
       const taken = takenFrom(who.tendy, mode);
       if (taken !== null) throw held("unreachable", taken);
       await notStopped(who);
       const closed = await opened();
       if (closed !== null) throw held("unreachable", closed);
+      const comesOut =
+        mode?.kind === "front" && hereNow(who.tendy)?.mode.kind !== "front";
+      if (comesOut) await moving;
+      const place = comesOut ? await overlayTendy(who.tendy, "shown") : null;
+      /** Ends the call in the Stop's words once the person pressed it, and sends back what came out meanwhile. */
+      const stillHolds = (): void => {
+        if (!stopping.aborted) return;
+        if (lent === who.tendy) sendBack();
+        throw held("denied", thrownWords(stopping.reason));
+      };
+      // The person may have pressed Stop while the bar opened, the overlay was asked or the Stops were read.
       await notStopped(who);
-      uses(who, mode);
+      stillHolds();
+      uses(who, mode, place);
+      // Out from here on, so a Stop while the bar draws it sends it back.
+      if (place !== null) lent = who.tendy;
       world.clock.clearTimeout(idle);
       idle = world.clock.setTimeout(() => void inTurn(closeAll), IDLE_MS);
       await redraw();
-      if (bar === null || bar.ended()) throw held("unreachable", BAR_GONE);
+      const up = bar;
+      if (up === null || up.ended()) throw held("unreachable", BAR_GONE);
+      stillHolds();
+      if (place === null) return;
+      // The bar draws it where the overlay shows it, and only then does the overlay hide its own.
+      await move(async () => {
+        const drawn = await up.ask({ action: "arrived" });
+        if (drawn !== null && lent === who.tendy)
+          await overlayTendy(who.tendy, "hidden");
+      });
+      stillHolds();
     });
 
   /** Where in the window an action goes, from the Tendy's own look at it: one point, or both ends of a drag. */
@@ -505,6 +790,23 @@ const macOn = ({ world, folder }: Tend): Mac => {
     );
   };
 
+  /** The row a Tendy named, or what its look showed at the point it chose for a click. */
+  const namedIn = (
+    session: string,
+    tool: string,
+    { window_id: window, element_token: element, ...input }: Fields,
+  ): Looked | null => {
+    const seen = looks.get(session as TendyId)?.get(window as number);
+    if (seen === undefined) return null;
+    if (typeof element === "string") return seen.fieldOf(element);
+    if (tool !== "click" || input.delivery_mode !== "foreground") return null;
+    const spot = numbersIn(input, ["x", "y"]);
+    const row = spot === null ? null : seen.rowAt(spot);
+    return row === null ? null : seen.fieldOf(row);
+  };
+
+  /** Whose last act was one after which the person's keyboard is asked about. */
+  const keeping = new Set<TendyId>();
   const call = async (
     { tend, who, signal }: Doing,
     session: string,
@@ -519,16 +821,47 @@ const macOn = ({ world, folder }: Tend): Mac => {
       throw held("unreachable", BAR_GONE);
     if (driver.ended()) throw held("unreachable", DRIVER_ANEW);
     const { system } = bar;
-    const own =
+    const first: First =
       app === null
-        ? null
-        : system.first(tool, input, insideOf(session, input), app);
-    const said = own === null ? null : await bar.ask(own);
-    if (own !== null) {
-      const told = system.heard(said);
-      if (told !== null) return told;
+        ? { kind: "driver" }
+        : system.first(
+            tool,
+            input,
+            insideOf(session, input),
+            namedIn(session, tool, input),
+            app,
+          );
+    if (first.kind === "refused") return refusedFor(first.why);
+    const keeps = system.keeps(tool, input);
+    const excluded = app === null ? "" : leftOutOn(tend).join();
+    // A Stop or a change to the allowed apps can arrive while the helper
+    // checks the keyboard or window, before a write or a driver call.
+    const stillAllowed = async () => {
+      if (
+        app !== null &&
+        (leftOutOn(tend).join() !== excluded ||
+          (await answerFor(tend, who.tendy, app)) !== "allowed")
+      )
+        throw held("denied", `${CHANGED}, so nothing was sent.`);
+    };
+    if (keeps !== null) {
+      const checked = await bar.ask({ ...keeps, by: who.tendy });
+      ending.throwIfAborted();
+      if (typeof checked?.keeps !== "boolean")
+        throw held(
+          "unreachable",
+          tryAgain("Tend could not check who has the keyboard"),
+        );
+      keeping.add(who.tendy);
+      await stillAllowed();
       ending.throwIfAborted();
     }
+    const said = first.kind === "asks" ? await bar.ask(first.question) : null;
+    const helped = first.kind === "asks" ? system.heard(said) : null;
+    if (helped !== null)
+      return system.shown({ tool, input }, app, helped, bar.ask);
+    if (first.kind === "asks") await stillAllowed();
+    ending.throwIfAborted();
     const told = await driver.call(
       tool,
       { ...system.taken(input, said), session },
@@ -536,7 +869,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
       stopOf(who.tendy).signal,
     );
     ending.throwIfAborted();
-    return system.shown({ tool, input }, app, told, bar.ask);
+    return system.shown({ tool, input, before: said }, app, told, bar.ask);
   };
 
   // One at a time, so that two Tendies who need the same app raise one card.
@@ -583,27 +916,60 @@ const macOn = ({ world, folder }: Tend): Mac => {
       throw held("unreachable", PANEL_UNTOLD);
   };
 
-  const stands = async (
+  /** Whose each window was when it was last asked about. */
+  const apps = new Map<number, AppHere>();
+
+  /** A window as the Mac reads it now, in an app the Tendy may use. */
+  const asked = async (
     doing: Doing,
     target: Window,
     more: Fields,
   ): Promise<Standing> => {
+    const last = apps.get(target.window);
+    // This asks for more than a reading, and the person may have closed the app to the Tendy since.
+    if (more.gives !== undefined && last !== undefined)
+      await judged(doing, last);
+    const exclude = leftOutOn(doing.tend);
+    const checkExclusions = () => {
+      if (leftOutOn(doing.tend).join() !== exclude.join())
+        throw held("denied", `${CHANGED}, so nothing was sent.`);
+    };
     const said = await bar?.ask({
       action: "window",
+      tendy: doing.who.tendy,
       window: target.window,
-      exclude: leftOutOn(doing.tend),
+      exclude,
       ...more,
     });
     const now = standingIn(said ?? null);
     if (now === null) throw held("unreachable", UNREAD_APPS);
     if (now.pid !== target.pid) throw held("gone", NO_WINDOW);
+    checkExclusions();
     await judged(doing, now.app);
+    checkExclusions();
     // Its files are no part of the app, whoever's program draws it.
     if (now.panel === "up") throw held("denied", PANEL);
-    if (now.panel === "unsure") await hasNoPanel(doing, target);
+    if (more.asks === true && !now.isTold) throw held("unreachable", NOT_TOLD);
+    if (more.was !== undefined && !now.isThere)
+      throw held("invalid", TARGET_CHANGED);
+    if (more.row !== undefined && !now.row) throw held("invalid", ROW_COVERED);
+    apps.set(target.window, now.app);
     // It may have been stopped, or have given the Mac back, while the Mac answered.
     doing.signal.throwIfAborted();
     return now;
+  };
+
+  /** The same with no panel up, which the driver is asked about when the Mac cannot tell. */
+  const stands = async (
+    doing: Doing,
+    target: Window,
+    more: Fields,
+  ): Promise<Standing> => {
+    const now = await asked(doing, target, more);
+    if (now.panel !== "unsure") return now;
+    await hasNoPanel(doing, target);
+    // That takes the driver a while.
+    return asked(doing, target, { ...more, sure: true });
   };
 
   /** Makes one call to the driver about an app, and says whether the person may have closed that app to the Tendy meanwhile. */
@@ -633,11 +999,24 @@ const macOn = ({ world, folder }: Tend): Mac => {
     isAfter: boolean,
     tool: string,
     input: Fields,
+    begins: () => void,
   ): Promise<Told> =>
     inDriversTurn(doing, async () => {
-      const { app } = await stands(doing, target, {});
+      begins();
       const { tendy } = doing.who;
+      // What is asked about a panel first holds the others up as well.
       const began = world.clock.now();
+      const tookLong = () => world.clock.now() - began >= SLOW_MS;
+      const marks = (isQuick: boolean): void => {
+        if (tool !== "get_window_state") return;
+        if (isQuick) slow.delete(target.window);
+        // The first look at an app is slow by itself, so none sets this.
+        else if (isAfter) slow.add(target.window);
+      };
+      const { app } = await stands(doing, target, {}).catch((error) => {
+        if (tookLong() || doing.signal.aborted) marks(false);
+        throw error;
+      });
       let isQuick = false;
       const { told, closed } = await watched(
         doing,
@@ -647,16 +1026,10 @@ const macOn = ({ world, folder }: Tend): Mac => {
         { pid: target.pid, ...input },
       )
         .then((read) => {
-          isQuick =
-            read.told.kind === "told" && world.clock.now() - began < SLOW_MS;
+          isQuick = read.told.kind === "told" && !tookLong();
           return read;
         })
-        .finally(() => {
-          if (tool !== "get_window_state") return;
-          if (isQuick) slow.delete(target.window);
-          // The first look at an app is slow by itself, so none sets this.
-          else if (isAfter) slow.add(target.window);
-        });
+        .finally(() => marks(isQuick));
       if (closed) throw held("denied", READ_DROPPED);
       if (told.kind === "refused") return told;
       // One may have come up between the check and the reading.
@@ -687,10 +1060,247 @@ const macOn = ({ world, folder }: Tend): Mac => {
   ): Promise<Told> =>
     unlessClosed(await watched(doing, app, doing.who.tendy, tool, input));
 
+  /** Has Home's chat let the keyboard go, which it does unless the person uses it there, and says whether it had it. The chat holds it while the app beneath stays in front, so no way to raise a window takes it back. */
+  const chatLetsGo = async (doing: Doing): Promise<boolean> => {
+    const chat = await onlyOurs(doing.tend).freeKeyboard();
+    doing.signal.throwIfAborted();
+    if (chat === "writing") throw held("unreachable", WRITING);
+    if (chat === "used") throw held("unreachable", CHAT_KEEPS);
+    return chat === "let-go";
+  };
+
+  /** Reads who has the keyboard, and reads anew once the chat was asked to let it go. Anything else that lies over the app in front with the keyboard, such as a search of macOS, keeps it. */
+  const withKeyboard = async <Now extends Pick<Standing, "keys">>(
+    doing: Doing,
+    /** Whether what is to be done could take the keyboard from there. */
+    matters: (now: Now) => boolean,
+    read: (isAsked: boolean) => Promise<Now>,
+  ): Promise<Now> => {
+    const now = await read(false);
+    // While Tend's own window is in front, macOS names Tend as another app the person went to, also when they write in the chat over it.
+    if (now.keys === "here" || !matters(now)) return now;
+    await chatLetsGo(doing);
+    const after = await read(true);
+    if (after.keys === "over" && matters(after))
+      throw held("unreachable", KEYBOARD_ELSEWHERE);
+    return after;
+  };
+
+  const isOver = (tendy: TendyId): boolean =>
+    hereNow(tendy)?.mode.kind === "front";
+
+  /** Tells the helper to try whether something keeps every key for itself, where a system tells that in no other way. Trying it takes the keyboard for a moment, so it is told only for a Tendy that has taken over. */
+  const takesOver = ({ who }: Doing): Fields =>
+    isOver(who.tendy) ? { takesOver: true } : {};
+
+  /** Brings a window to the front, and says whether a pointer reaches these points in it now. */
+  const raised = async (
+    doing: Doing,
+    target: Window,
+    aims: Fields,
+    /** Whether it may bring the window back once the person went to another app or the desktop, as a click does. */
+    bringsBack: boolean,
+  ) => {
+    const { keys, persons } = await withKeyboard(
+      doing,
+      () => true,
+      () => stands(doing, target, takesOver(doing)),
+    );
+    if (!bringsBack && persons && keys === "away")
+      throw held("unreachable", CLICK_FIRST);
+    let now = await stands(doing, target, { raise: true, ...aims });
+    // The person may have gone to the chat since.
+    if (now.pointer?.front === false && (await chatLetsGo(doing)))
+      now = await stands(doing, target, { raise: true, ...aims });
+    if (now.pointer?.front === false) {
+      // The driver knows more ways to raise a window, and takes a second over each.
+      await call(
+        doing,
+        doing.who.tendy,
+        "bring_to_front",
+        { pid: target.pid, window_id: target.window },
+        null,
+      );
+      now = await stands(doing, target, aims);
+    }
+    if (now.pointer === null) throw held("unreachable", UNREAD_APPS);
+    if (!now.pointer.front) throw held("unreachable", NOT_IN_FRONT);
+    return {
+      app: now.app,
+      pointer: now.pointer,
+    };
+  };
+
   /** What was seen is forgotten when the driver starts anew, since it gives the same numbers again. */
   const stillSeen = ({ who }: Doing, { window }: Window): void => {
     if (!looks.get(who.tendy)?.has(window))
       throw held("unreachable", DRIVER_ANEW);
+  };
+
+  /** Lets nothing through but the field of the look. */
+  const isAsLooked = (field: unknown, isBegun: boolean): void => {
+    if (field === "secure") throw held("denied", PASSWORD);
+    if (field === "unread") throw held("unreachable", FIELD_UNREAD);
+    if (field !== "same" && !(isBegun && field === "renamed"))
+      throw held("invalid", TARGET_CHANGED);
+  };
+
+  /** Lets a letter go only where the cursor is known to be in no password field. The driver gives a field the cursor for the first one, so until then any other field may have it. */
+  const letsType = (cursor: Cursor): void => {
+    if (cursor.is === "unread") throw held("unreachable", CURSOR_UNREAD);
+    if (cursor.is !== "moved") return;
+    if (cursor.isPassword) throw held("denied", CURSOR_IN_PASSWORD);
+  };
+
+  /** Keeps a Tendy out of the person's way: out of the app they may be typing in until it has taken over, but for a scroll, and from writing anywhere while a password is typed. */
+  const staysOutOfTheWay = (
+    tool: string,
+    { secure, waits, persons }: Pick<Standing, "secure" | "waits" | "persons">,
+    tendy: TendyId,
+  ): void => {
+    if (secure === "on" && WRITES.includes(tool))
+      throw held(
+        "denied",
+        waitsFor(waits, isOver(tendy)) ??
+          (isOver(tendy) ? SECURE_WHEN_OVER : SECURE_FOR_OTHERS),
+      );
+    if (persons && tool !== "scroll" && !isOver(tendy))
+      throw held("denied", tool === "launch_app" ? OPEN_ALREADY : ONLY_OVER);
+    // Its click is let through now, and that ends it.
+    if (secure === "left" && WRITES.includes(tool))
+      throw held("denied", SECURE_LEFT);
+  };
+
+  /** A window right before something goes to it from behind. */
+  const standsClear = async (
+    doing: Doing,
+    target: Window,
+    more: (isAsked: boolean) => Fields,
+    judges: (now: Standing) => void,
+  ): Promise<Standing> => {
+    const isTheirs = ({ persons }: Standing): boolean =>
+      persons && isOver(doing.who.tendy);
+    const now = await withKeyboard(doing, isTheirs, async (isAsked) => {
+      const now = await stands(doing, target, {
+        ...takesOver(doing),
+        ...more(isAsked),
+      });
+      judges(now);
+      return now;
+    });
+    // Its window lies on top, but the person went to another app, or to the desktop.
+    if (now.keys === "away" && isTheirs(now))
+      throw held("unreachable", CLICK_FIRST);
+    return now;
+  };
+
+  /** The window as it stands right before the driver writes into a field or presses a key there, with that field held against the look. A field of a web page gets the keyboard of its page in the same step, before its value is set. Some apps do that only in front, and only a Tendy that has taken over brings a window there. */
+  const standsAsLooked = async (
+    doing: Doing,
+    target: Window,
+    tool: string,
+    element: string,
+    /** Whether a part of the text is in already. */
+    isBegun: boolean,
+    /** Whether the driver types it by keys, which go wherever the cursor is. */
+    isByKeys: boolean,
+  ): Promise<Standing> => {
+    const seen = looks.get(doing.who.tendy)!.get(target.window)!;
+    const isDropdown = !TYPES.includes(tool) && seen.isWebDropdown(element);
+    const read = (gives: (isAsked: boolean) => string | null) =>
+      standsClear(
+        doing,
+        target,
+        (isAsked) => {
+          const step = gives(isAsked);
+          return {
+            field: seen.fieldOf(element),
+            ...(isBegun ? { begun: true } : {}),
+            ...(isByKeys ? { cursor: true } : {}),
+            ...(tool === "type_text" && (!isBegun || isByKeys)
+              ? { reads: true }
+              : {}),
+            ...(isDropdown ? { points: [] } : {}),
+            ...(step === null ? {} : { gives: step }),
+          };
+        },
+        (now) => {
+          if (isByKeys && isBegun && now.cursor.is === "moved")
+            throw new Left(now.cursor);
+          if (now.field === "secure") throw held("denied", PASSWORD);
+          staysOutOfTheWay(tool, now, doing.who.tendy);
+          isAsLooked(now.field, isBegun);
+          // When keys go only in front, the helper checks the cursor as it sends each key.
+          if (isByKeys && !bar?.system.typesInFront) letsType(now.cursor);
+        },
+      );
+    if (
+      tool === "set_value" &&
+      bar?.system.setsByKeyboard === true &&
+      seen.needsKeyboard(element)
+    ) {
+      const isFront = isOver(doing.who.tendy);
+      let now = await read((isAsked) =>
+        !isFront ? "behind" : isAsked ? "asked" : "over",
+      );
+      if (now.keyboard === "front") {
+        if (!isFront) throw held("denied", ONLY_OVER);
+        await raised(doing, target, { points: [] }, true);
+        now = await read(() => "raised");
+        if (now.keyboard === "front") throw held("unreachable", NOT_IN_FRONT);
+      }
+      if (now.keyboard !== "has") throw held("unreachable", NO_KEYBOARD);
+      return now;
+    }
+    const now = await read(() => null);
+    if (isDropdown && now.pointer?.front !== true)
+      throw held("denied", WEB_DROPDOWN);
+    return now;
+  };
+
+  /** What a field holds once that is as wanted, or a moment later, or null when it cannot be read. The driver is not asked for it, since others may have their turn. What was written was sent, so nothing that ends the reading makes it undone. */
+  const holds: Mac["holds"] = async (
+    doing,
+    target,
+    element,
+    isWanted,
+    forMs,
+    readCursor = false,
+  ) => {
+    const { clock } = world;
+    const ending = AbortSignal.any([doing.tend.signal, doing.signal]);
+    const field =
+      looks.get(doing.who.tendy)?.get(target.window)?.fieldOf(element) ?? null;
+    let last: string | null | undefined;
+    let changedAt: number | null = null;
+    for (const began = clock.now(); ;) {
+      const now = await asked({ ...doing, mayRaise: false }, target, {
+        field,
+        // Its page may have scrolled to it since.
+        begun: true,
+        reads: true,
+        ...(readCursor ? { cursor: true } : {}),
+      }).catch(() => null);
+      const isRead =
+        now?.panel === "none" &&
+        (now.field === "same" || now.field === "renamed");
+      const text = isRead ? now.holds : null;
+      const at = clock.now();
+      if (last !== undefined && text !== last) changedAt = at;
+      last = text;
+      const isOver = at - began >= forMs;
+      const isSettled =
+        (text !== null && isWanted(text)) ||
+        (changedAt === null ? isOver : at - changedAt >= SETTLES_AFTER_MS);
+      if (isSettled || isOver || ending.aborted)
+        return text === null
+          ? null
+          : {
+              ...{ text, isSettled },
+              moved: now?.cursor.is === "moved" ? now.cursor : null,
+            };
+      await sleep(clock, EVERY_MS, ending).catch(() => {});
+    }
   };
 
   /** Types a text piece by piece, each judged anew, so that it ends when the person stops it or closes the app. */
@@ -698,29 +1308,87 @@ const macOn = ({ world, folder }: Tend): Mac => {
     doing: Doing,
     target: Window,
     input: Fields,
+    isFront: boolean,
   ): Promise<Told> => {
-    const once = (piece: string, doing: Doing) =>
+    const element = String(input.element_token);
+    let isBegun = false;
+    /** What the field held before the text, and with all of it that was sent since. Null when it could not be read. */
+    let before: string | null = null;
+    let sofar = "";
+    /** What the field held right before the last letter that went as a key. */
+    let last: string | null = null;
+    /** The field once that letter shows, or a moment later where it never does. The page moves its cursor only then, and the driver takes a letter that comes in late for its own next one. */
+    const onceShown = async (
+      doing: Doing,
+      isByKeys: boolean,
+    ): Promise<Standing> => {
+      const { clock } = world;
+      for (const began = clock.now(); ;) {
+        const now = await standsAsLooked(
+          doing,
+          target,
+          "type_text",
+          element,
+          isBegun,
+          isByKeys,
+        );
+        if (
+          last === null ||
+          now.holds !== last ||
+          clock.now() - began >= SHOWS_WITHIN_MS
+        )
+          return now;
+        await sleep(clock, SHOWS_EVERY_MS, doing.signal);
+      }
+    };
+    const once = (piece: string, doing: Doing, isByKeys: boolean) =>
       inDriversTurn(doing, async () => {
         stillSeen(doing, target);
-        const { secure, app } = await stands(doing, target, {});
-        if (secure) throw held("denied", SECURE);
+        if (isFront) await raised(doing, target, { points: [] }, false);
+        const { app, holds } = await onceShown(doing, isByKeys);
+        if (!isBegun) before = holds;
+        last = isByKeys ? holds : null;
+        sofar += piece;
         return watched(doing, app, doing.who.tendy, "type_text", {
           pid: target.pid,
           window_id: target.window,
           ...input,
           text: piece,
+          ...(isFront ? { delivery_mode: "foreground" } : {}),
         });
       });
-    const pieces = piecesOf(String(input.text));
-    if (pieces.length === 1) return unlessClosed(await once(pieces[0]!, doing));
-    let isBegun = false;
-    const send = async (piece: string): Promise<Sent> => {
+    let stopped: Stopped | null = null;
+    /** Whether the field holds all that was sent, when the driver counted less. Its count can be late. */
+    const isAllThere = async (isByKeys: boolean): Promise<boolean> => {
+      if (before === null) return false;
+      const all = before + sofar;
+      const now = await holds(
+        doing,
+        target,
+        element,
+        (text) => text === all,
+        STANDS_STILL_MS,
+        isByKeys,
+      );
+      stopped = now === null ? null : { before, now };
+      return now?.text === all;
+    };
+    const withStop = (told: Told): Told => ({
+      ...told,
+      facts: { ...told.facts, stopped },
+    });
+    const send = async (piece: string, isByKeys: boolean): Promise<Sent> => {
+      const isFirst = !isBegun;
       try {
-        const { told, closed } = await once(piece, {
-          ...doing,
-          // No card asks for an app the person closed in the middle of a text.
-          mayRaise: doing.mayRaise && !isBegun,
-        });
+        const { told, closed } = await once(
+          piece,
+          {
+            ...doing,
+            // No card asks for an app the person closed in the middle of a text.
+            mayRaise: doing.mayRaise && isFirst,
+          },
+          isByKeys,
+        );
         isBegun = true;
         if (closed)
           return {
@@ -728,10 +1396,32 @@ const macOn = ({ world, folder }: Tend): Mac => {
             why: `${CHANGED}, so you hear nothing more of it.`,
             piece: told.kind === "told" ? "sent" : "not known",
           };
-        return told.kind === "refused" && told.why === LOST
-          ? { kind: "ended", why: LOST, piece: "not known" }
-          : { kind: "sent", told };
+        if (told.kind === "refused" && told.why === LOST)
+          return { kind: "ended", why: LOST, piece: "not known" };
+        // It wrote into the field itself after a letter that went as a key, so it may have taken that one for this.
+        const isUnsure =
+          !isFirst && isByKeys && told.facts.route === "accessibility";
+        const isShort = isUnsure || isCut(told.facts);
+        // Nothing went in when it refused the first piece whole.
+        const isThere =
+          (isShort || (told.kind === "refused" && !isFirst)) &&
+          (await isAllThere(!isFirst && isByKeys));
+        if (isThere && isShort)
+          return {
+            kind: "sent",
+            told: { kind: "told", facts: { verified: true }, pieces: [] },
+          };
+        return {
+          kind: "sent",
+          told: isUnsure
+            ? { ...refusedFor(MAYBE_SENT), facts: { isCut: true } }
+            : told,
+        };
       } catch (error) {
+        if (error instanceof Left && isBegun) {
+          await isAllThere(true);
+          return { kind: "moved", moved: error.moved, stopped };
+        }
         const refusal =
           error instanceof Held && error.answer.kind === "refused"
             ? error.answer.refusal.why
@@ -750,9 +1440,13 @@ const macOn = ({ world, folder }: Tend): Mac => {
         };
       }
     };
-    const typed = await typesLong(pieces, () => world.clock.now(), send);
+    const typed = await typesAll(
+      String(input.text),
+      () => world.clock.now(),
+      send,
+    );
     if (typed.kind === "ended") throw held("denied", typed.why);
-    return typed.told;
+    return withStop(typed.told);
   };
 
   /** Whose each window is, with those nobody but the person uses left out. */
@@ -793,12 +1487,9 @@ const macOn = ({ world, folder }: Tend): Mac => {
 
   const windowsNow = async (
     doing: Doing,
-    tool: string,
-    input: Fields,
+    lists: () => Promise<Told>,
   ): Promise<readonly Listed[]> => {
-    const told = await inDriversTurn(doing, () =>
-      call(doing, doing.who.tendy, tool, input, null),
-    );
+    const told = await inDriversTurn(doing, lists);
     if (told.kind === "refused")
       throw held("unreachable", inOurWords(told.why));
     const all = await known(doing, windowsIn(told.facts));
@@ -820,71 +1511,132 @@ const macOn = ({ world, folder }: Tend): Mac => {
     target: Window,
     tool: string,
     input: Fields,
+    begins: () => void,
   ): Promise<Told> =>
-    reads({ ...doing, mayRaise: false }, target, true, tool, input);
+    reads({ ...doing, mayRaise: false }, target, true, tool, input, begins);
 
   return {
     listed: (window) => listed.get(window) ?? null,
     enter,
-    windows: (doing) => windowsNow(doing, "list_windows", {}),
+    stopped: whyStopped,
+    windows: (doing) =>
+      windowsNow(doing, () =>
+        call(doing, doing.who.tendy, "list_windows", {}, null),
+      ),
     clears: async (doing, target) => {
       await inDriversTurn(doing, () => stands(doing, target, {}));
     },
     look: (doing, target, input) =>
-      reads(doing, target, false, "get_window_state", {
-        window_id: target.window,
-        ...input,
-      }),
-    act: (doing, target, tool, input, front) =>
+      reads(
+        doing,
+        target,
+        false,
+        "get_window_state",
+        { window_id: target.window, ...input },
+        () => {},
+      ),
+    act: (doing, target, tool, input, { points, row, was }, front) =>
       tool === "type_text"
-        ? types(doing, target, input)
+        ? types(doing, target, input, front !== null)
         : inDriversTurn(doing, async () => {
             const at = { pid: target.pid, window_id: target.window };
             stillSeen(doing, target);
+            const { element_token: element } = input;
+            const isAtPlace = typeof element !== "string";
+            const isWritten =
+              WRITES.includes(tool) && typeof element === "string";
+            const aims = (isByPointer: boolean): Fields => ({
+              // No pointer goes to what is written, so it need not reach the field.
+              points: WRITES.includes(tool)
+                ? []
+                : points.map(({ x, y }) => ({ x, y })),
+              // The driver goes by what the app shows there then.
+              ...(tool === "click" &&
+              !bar?.system.pointerInFront &&
+              (isAtPlace || isByPointer)
+                ? { asks: true, ...(was === null ? {} : { was }) }
+                : {}),
+              ...(row === null ? {} : { row }),
+            });
             if (front !== null) {
-              const points = front.points.map(({ x, y }) => ({ x, y }));
-              let now = await stands(doing, target, { raise: true, points });
-              if (now.pointer?.front === false) {
-                // The driver knows more ways to raise a window, and takes a second over each.
-                await call(doing, doing.who.tendy, "bring_to_front", at, null);
-                now = await stands(doing, target, { points });
-              }
-              if (now.pointer === null) throw held("unreachable", UNREAD_APPS);
-              if (!now.pointer.front) throw held("unreachable", NOT_IN_FRONT);
-              if (!now.pointer.lands) throw held("denied", COVERED);
+              const now = await raised(
+                doing,
+                target,
+                aims(front === "pointer"),
+                !WRITES.includes(tool),
+              );
+              if (front === "app")
+                return sent(doing, now.app, tool, { ...at, ...input });
+              if (!now.pointer.lands)
+                throw held("denied", now.pointer.home ? UNDER_HOME : COVERED);
+              if (isWritten)
+                await standsAsLooked(
+                  doing,
+                  target,
+                  tool,
+                  element,
+                  false,
+                  false,
+                );
               return sent(doing, now.app, tool, {
                 ...at,
                 ...input,
                 delivery_mode: "foreground",
               });
             }
-            const now = await stands(doing, target, {});
-            if (now.secure && TYPES.includes(tool))
-              throw held("denied", SECURE);
+            const isLetter =
+              !bar?.system.typesInFront && writesAtCursor(tool, input);
+            const now = await (isWritten
+              ? standsAsLooked(doing, target, tool, element, false, isLetter)
+              : standsClear(
+                  doing,
+                  target,
+                  () => ({
+                    ...(tool === "click" && isAtPlace ? aims(false) : {}),
+                    ...(isLetter ? { cursor: true } : {}),
+                  }),
+                  (now) => {
+                    staysOutOfTheWay(tool, now, doing.who.tendy);
+                    if (isLetter) letsType(now.cursor);
+                  },
+                ));
             return sent(doing, now.app, tool, { ...at, ...input });
           }),
-    after: (doing, target, input) =>
-      after(doing, target, "get_window_state", {
-        window_id: target.window,
-        ...input,
-      }),
+    holds,
+    after: (doing, target, input, begins) =>
+      after(
+        doing,
+        target,
+        "get_window_state",
+        { window_id: target.window, ...input },
+        begins,
+      ),
+    raise: async (doing, target) => {
+      await inDriversTurn(doing, () =>
+        raised(doing, target, { points: [] }, true),
+      );
+    },
     isSlow: (window) => slow.has(window),
     openedBy: async (doing, target) => {
       const opened = openedIn(
-        await after(doing, target, "list_windows", {}),
+        await after(doing, target, "list_windows", {}, () => {}),
       ).filter((one) => one.pid === target.pid && !listed.has(one.window));
       for (const one of opened) listed.set(one.window, one);
       return opened;
     },
     opens: async (doing, wanted) => {
-      const said = await bar?.ask({
-        action: "app",
-        app: wanted,
-        exclude: leftOutOn(doing.tend),
-      });
+      const { tendy } = doing.who;
+      const read = async () =>
+        bar?.ask({
+          action: "app",
+          app: wanted,
+          exclude: leftOutOn(doing.tend),
+          ...takesOver(doing),
+        });
+      const said = await read();
       const app = appIn(said?.app);
-      if (app === null || typeof said?.path !== "string")
-        throw held("invalid", NO_APP);
+      const opening = bar?.system.opens(said ?? null) ?? null;
+      if (app === null || opening === null) throw held("invalid", NO_APP);
       if (app.tend) throw held("denied", TENDS_OWN);
       await judged(doing, app);
       await enter(doing.who, {
@@ -893,14 +1645,53 @@ const macOn = ({ world, folder }: Tend): Mac => {
         window: null,
       });
       doing.signal.throwIfAborted();
-      return windowsNow(doing, "launch_app", bar!.system.opens(said.path));
+      return windowsNow(doing, async () => {
+        await withKeyboard(
+          doing,
+          ({ persons }) => persons,
+          async () => {
+            const said = await read();
+            const current = appIn(said?.app);
+            if (
+              current === null ||
+              current.bundle !== app.bundle ||
+              current.team !== app.team ||
+              JSON.stringify(bar?.system.opens(said ?? null)) !==
+                JSON.stringify(opening)
+            )
+              throw held("invalid", NO_APP);
+            await judged(doing, current);
+            const now = {
+              secure: "off" as const,
+              waits: null,
+              persons: said?.persons !== false,
+              keys: keysIn(said?.keys),
+            };
+            staysOutOfTheWay("launch_app", now, tendy);
+            return now;
+          },
+        );
+        return call(doing, tendy, "launch_app", opening, app);
+      });
     },
+    keyboardAfter: async (tendy) =>
+      keeping.delete(tendy) && bar !== null
+        ? bar.system.kept(await bar.ask({ action: "kept", by: tendy }))
+        : null,
     giveBack: (tendy) => {
       acts(tendy);
       return leave(tendy);
     },
     isFront: (tendy) => hereNow(tendy)?.mode.kind === "front",
+    pointerInFront: () => bar?.system.pointerInFront === true,
+    lastClick: (tendy) => hereNow(tendy)?.lastClick ?? null,
+    clicked: (tendy, click) => {
+      const one = hereNow(tendy);
+      if (one !== null) onBar.set(tendy, { ...one, lastClick: click });
+    },
+    typesInFront: () => bar?.system.typesInFront === true,
     judgesLines: () => bar?.system.judgesLines === true,
+    clicksRows: () => bar?.system.clicksRows === true,
     menus: async ({ pid }) => {
       const said = await bar?.ask({ action: "menus", pid });
       return Array.isArray(said?.titles) && said.titles.length > 0
@@ -920,7 +1711,7 @@ const macOn = ({ world, folder }: Tend): Mac => {
     },
     showActing: (tendy, act) => {
       if (hereNow(tendy)?.mode.kind === "front")
-        bar?.act(act).catch(() => bar?.close());
+        bar?.act(act, keptOutOn(tend)).catch(() => bar?.close());
     },
     during: async (tendy, act) => {
       const { signal } = stopOf(tendy);

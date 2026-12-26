@@ -84,6 +84,7 @@ const keptAs = (id: string, value: unknown) => ({
   from: { kind: "chosen", at: JUNIPER },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: [],
   default: [],
   items: null,

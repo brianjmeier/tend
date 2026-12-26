@@ -150,7 +150,7 @@ const yours = (): Scene => {
           id,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         });
         if (tendy !== PLOTMATE) return tell(tendy, agent("Noted."));
         const redraw = redrawOf(words);

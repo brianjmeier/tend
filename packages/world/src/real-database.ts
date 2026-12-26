@@ -1,5 +1,13 @@
 import { Database as Sqlite } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 
 import { DatabaseError, type Databases } from "./index";
@@ -30,6 +38,12 @@ export const realDatabases: Databases = {
         privateFolderFor(to);
         sqlite.query("vacuum into ?").run(to);
         chmodSync(to, OWNER_ONLY);
+        const written = openSync(to, "r");
+        try {
+          fsyncSync(written);
+        } finally {
+          closeSync(written);
+        }
       },
     });
   },

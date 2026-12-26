@@ -244,7 +244,7 @@ export const partsScene = (features: ReadonlySet<string>): Scene => {
             id: input.id,
             files: [],
             pointed: [],
-            how: { kind: "typed" },
+            how: { kind: "typed", from: "here" },
           });
           tell(
             input.tendy,

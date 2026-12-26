@@ -16,27 +16,42 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use x11rb::connection::Connection;
+use x11rb::protocol::xinput::{ConnectionExt as _, Device, DeviceClassData, DeviceId, DeviceType};
 use x11rb::protocol::xproto::{Allow, BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ConnectionExt as _, EventMask, GrabMode, GrabStatus, KeyButMask, MOTION_NOTIFY_EVENT, Window};
 use x11rb::protocol::xtest::ConnectionExt as _;
 
-use crate::Spot;
 use crate::windows::{Beside, Desk, Failed};
+use crate::{Spot, bar};
 
+const CORE_POINTER: DeviceId = 2;
 const WAITS: Duration = Duration::from_secs(1);
 /// A drag of twenty steps in half a second, which apps take for one made by hand.
 const STEPS: u32 = 20;
 const EACH: Duration = Duration::from_millis(25);
 
-/// How often the person pressed Stop. Another count than before means that what was asked before it ends.
+/// How often the person pressed Stop, and how often they had when the question came that is worked on now.
 static STOPS: AtomicU32 = AtomicU32::new(0);
+static CAME_AT: AtomicU32 = AtomicU32::new(0);
 
 /// The person pressed Stop or Escape, which the thread that draws the bar hears.
 pub fn stopped() {
     STOPS.fetch_add(1, Ordering::SeqCst);
 }
 
-fn stops() -> u32 {
+/// How often they did until now, which is told with each question that comes.
+pub fn stops() -> u32 {
     STOPS.load(Ordering::SeqCst)
+}
+
+/// A question is worked on that came after so many Stops.
+pub fn begins(came_at: u32) {
+    CAME_AT.store(came_at, Ordering::SeqCst);
+}
+
+/// Whether the person pressed Stop since the question came. It may have waited behind another one, and finding out where to act takes a
+/// while, so every action asks this right before it does something.
+pub fn is_stopped() -> bool {
+    stops() != CAME_AT.load(Ordering::SeqCst)
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +97,8 @@ enum Stopped {
     TakenBack,
 }
 
+pub const BY_PERSON: &str = "The person pressed Stop, so nothing was done, or a drag was let go where it began.";
+
 fn words(why: Stopped) -> &'static str {
     match why {
         Stopped::Held => "The person is holding a mouse button or a key such as Shift, so nothing was done. Look again, then try once more.",
@@ -90,21 +107,31 @@ fn words(why: Stopped) -> &'static str {
         Stopped::Gone => "That window is not there any more, or is another program's now, so nothing was done. List the windows again.",
         Stopped::Kept => "Another program keeps the pointer for itself now, as one with an open menu does, so nothing was done. Look again, then try once more.",
         Stopped::Partly => "Something on this desktop held the pointer up, so only a part of that was done. Look before you do the rest.",
-        Stopped::ByPerson => "The person pressed Stop, so nothing was done, or a drag was let go where it began.",
+        Stopped::ByPerson => BY_PERSON,
         Stopped::TakenBack => "Another window came over the place where the drag was to end, so it was let go where it began. Look before you try again.",
     }
 }
 
+/// What a press is for.
+#[derive(Clone, Copy)]
+pub struct To {
+    pub window: Window,
+    pub pid: u32,
+    /// Whether it is for a choice in a menu or a list of the app that is open over the window.
+    pub is_choice: bool,
+}
+
 /// Where a point of the window is on the screen, when a press there would reach that window. Read while the server is held.
 /// A point beyond the window's edge is one of a menu of the app that hangs over it, and must reach a window of the app.
-fn aimed(desk: &Desk, window: Window, pid: u32, point: Spot) -> Result<Result<(i16, i16), Stopped>, Failed> {
+/// One inside it may reach an open menu or list of the app when it is for a choice there.
+fn aimed(desk: &Desk, To { window, pid, is_choice }: To, point: Spot) -> Result<Result<(i16, i16), Stopped>, Failed> {
     if !desk.is_shown(window) || desk.owner(window).ok() != Some(pid) {
         return Ok(Err(Stopped::Gone));
     }
     if !desk.is_front(window) {
         return Ok(Err(Stopped::Behind));
     }
-    let is_reached = if desk.is_inside(window, point)? { desk.lands(window, &[point])? } else { desk.owner_at(window, point)? == Some(pid) };
+    let is_reached = if desk.is_inside(window, point)? { desk.lands(window, &[point])? || is_choice && desk.is_under_popup(window, point) } else { desk.owner_at(window, point)? == Some(pid) };
     if !is_reached {
         return Ok(Err(Stopped::Covered));
     }
@@ -154,7 +181,7 @@ fn presses(desk: &Desk, window: Window, number: u8) -> Result<Result<(), Stopped
 }
 
 /// Does something while the X server serves nobody else.
-fn holding<T>(desk: &Desk, what: impl FnOnce() -> Result<T, Failed>) -> Result<T, Failed> {
+pub fn holding<T>(desk: &Desk, what: impl FnOnce() -> Result<T, Failed>) -> Result<T, Failed> {
     desk.x.grab_server()?;
     let done = what();
     desk.x.ungrab_server()?;
@@ -165,19 +192,19 @@ fn holding<T>(desk: &Desk, what: impl FnOnce() -> Result<T, Failed>) -> Result<T
 }
 
 /// Presses that button so often at a point that is aimed at in the same moment, and lets go of it each time. A drag's stays down.
-fn pressed(desk: &Desk, window: Window, pid: u32, point: Spot, (number, count): (u8, u8), lets_go: bool) -> Result<Result<(i16, i16), Stopped>, Failed> {
+fn pressed(desk: &Desk, aim: To, point: Spot, (number, count): (u8, u8), lets_go: bool) -> Result<Result<(i16, i16), Stopped>, Failed> {
     holding(desk, || {
         if !is_free(desk)? {
             return Ok(Err(Stopped::Held));
         }
-        let at = match aimed(desk, window, pid, point)? {
+        let at = match aimed(desk, aim, point)? {
             Ok(at) => at,
             Err(why) => return Ok(Err(why)),
         };
         for done in 0..count {
             // A press goes where the pointer is, and the person's hand can still nudge that. Nothing but the hand comes between these two.
             moves(desk, at)?;
-            if let Err(why) = presses(desk, window, number)? {
+            if let Err(why) = presses(desk, aim.window, number)? {
                 return Ok(Err(if done == 0 { why } else { Stopped::Partly }));
             }
             if lets_go {
@@ -192,19 +219,19 @@ fn pressed(desk: &Desk, window: Window, pid: u32, point: Spot, (number, count): 
     })
 }
 
-fn dragged(desk: &Desk, window: Window, pid: u32, from: Spot, to: Spot, before: u32) -> Result<Result<(), Stopped>, Failed> {
+fn dragged(desk: &Desk, aim: To, from: Spot, to: Spot) -> Result<Result<(), Stopped>, Failed> {
     // Nothing is begun that could not end where it is meant to.
-    if let Err(why) = holding(desk, || aimed(desk, window, pid, to))? {
+    if let Err(why) = holding(desk, || aimed(desk, aim, to))? {
         return Ok(Err(why));
     }
-    let start = match pressed(desk, window, pid, from, (1, 1), false)? {
+    let start = match pressed(desk, aim, from, (1, 1), false)? {
         Ok(at) => at,
         Err(why) => return Ok(Err(why)),
     };
     let goes = || -> Result<Result<(), Stopped>, Failed> {
-        let end = desk.on_screen(window, to)?;
+        let end = desk.on_screen(aim.window, to)?;
         for step in 1..=STEPS {
-            if stops() != before {
+            if is_stopped() {
                 break;
             }
             let share = f64::from(step) / f64::from(STEPS);
@@ -214,7 +241,7 @@ fn dragged(desk: &Desk, window: Window, pid: u32, from: Spot, to: Spot, before: 
             sleep(EACH);
         }
         holding(desk, || {
-            let ends = if stops() == before { aimed(desk, window, pid, to)? } else { Err(Stopped::ByPerson) };
+            let ends = if is_stopped() { Err(Stopped::ByPerson) } else { aimed(desk, aim, to)? };
             moves(desk, ends.unwrap_or(start))?;
             button(desk, 1, false)?;
             Ok(match ends {
@@ -231,6 +258,24 @@ fn dragged(desk: &Desk, window: Window, pid: u32, from: Spot, to: Spot, before: 
         desk.x.flush()?;
     }
     done
+}
+
+/// Lets go of each mouse button that a program holds, and says how many those were. The server keeps the buttons of each
+/// device apart, so one that the person's own mouse holds stays down.
+pub fn lets_go(desk: &Desk) -> Result<usize, Failed> {
+    let listed = desk.x.xinput_xi_query_device(CORE_POINTER)?.reply()?;
+    let own = listed.infos.first().map(|one| one.name.clone()).unwrap_or_default();
+    let posted = [own.strip_suffix(b" pointer").unwrap_or(&own), b" XTEST pointer"].concat();
+    let all = desk.x.xinput_xi_query_device(Device::ALL)?.reply()?;
+    let held = all.infos.iter().filter(|one| one.type_ == DeviceType::SLAVE_POINTER && one.name == posted).flat_map(|one| &one.classes).find_map(|class| match &class.data {
+        DeviceClassData::Button(button) => button.state.first().copied(),
+        _ => None,
+    });
+    let down: Vec<u8> = [1u8, 3].into_iter().filter(|button| held.unwrap_or(0) & (1 << button) != 0).collect();
+    for button in &down {
+        desk.x.xtest_fake_input(BUTTON_RELEASE_EVENT, *button, x11rb::CURRENT_TIME, desk.root, 0, 0, 0)?.check()?;
+    }
+    Ok(down.len())
 }
 
 fn number(button: Button) -> u8 {
@@ -252,19 +297,18 @@ fn wheel(direction: Direction) -> u8 {
 }
 
 /// Does that at those points of a window, which must be in front. Says why not.
-pub fn act(desk: &Desk, window: Window, pid: u32, points: &[Spot], gesture: &Gesture) -> Result<(), String> {
-    let once = |point: &Spot, presses: (u8, u8)| pressed(desk, window, pid, *point, presses, true).map(|done| done.map(|_| ()));
+pub fn act(desk: &Desk, aim: To, points: &[Spot], gesture: &Gesture) -> Result<(), String> {
+    let once = |point: &Spot, presses: (u8, u8)| bar::aside(desk, || pressed(desk, aim, *point, presses, true)).map(|done| done.map(|_| ()));
     let until = Instant::now() + WAITS;
-    let before = stops();
     loop {
         // The person's hand may have been waited for, and it may have pressed Stop.
-        if stops() != before {
+        if is_stopped() {
             return Err(words(Stopped::ByPerson).to_owned());
         }
         let done = match (gesture, points) {
             (Gesture::Click { button, count }, [at]) => once(at, (number(*button), (*count).clamp(1, 3))),
             (Gesture::Scroll { direction, notches }, [at]) => once(at, (wheel(*direction), *notches)),
-            (Gesture::Drag, [from, to]) => dragged(desk, window, pid, *from, *to, before),
+            (Gesture::Drag, [from, to]) => bar::aside(desk, || dragged(desk, aim, *from, *to)),
             _ => return Err("That place is not in the window, so nothing was done. Look again, and aim by what it shows now.".to_owned()),
         };
         match done {
@@ -273,5 +317,23 @@ pub fn act(desk: &Desk, window: Window, pid: u32, points: &[Spot], gesture: &Ges
             Ok(Err(why)) => return Err(words(why).to_owned()),
             Err(error) => return Err(format!("The X server did not answer, so it may or may not have been done. Look before you do it again. It said: {error}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stop_ends_what_came_before_it_also_while_that_waits_and_nothing_that_comes_after() {
+        let (looks, clicks) = (stops(), stops());
+        begins(looks);
+        assert!(!is_stopped());
+        stopped();
+        assert!(is_stopped(), "it is worked on");
+        begins(clicks);
+        assert!(is_stopped(), "it waited behind the other one");
+        begins(stops());
+        assert!(!is_stopped(), "it came after the Stop");
     }
 }

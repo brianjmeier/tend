@@ -155,6 +155,7 @@ const listedOf = (programs: readonly Json[]): readonly ListedSetting[] => [
     chosen: true,
     from: { kind: "chosen", at: HOME },
     above: { kind: "default" },
+    passes: null,
     aboveValue: [],
     critical: null,
     default: [],

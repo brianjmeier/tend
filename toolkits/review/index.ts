@@ -6,6 +6,7 @@ import {
   decodeWith,
   defineToolkit,
   done,
+  filledSince,
   getTendy,
   isRecord,
   json,
@@ -17,6 +18,7 @@ import {
   quoted,
   refused,
   resultRefusal,
+  shownKey,
   struct,
   text,
   TOOL_DEADLINE_MS,
@@ -31,6 +33,7 @@ import {
   type RefName,
   type Tend,
   type TendyId,
+  type WorkState,
 } from "tend";
 
 export type Finding = {
@@ -72,6 +75,7 @@ export const RECEIVER_SHAPE =
   '{ kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives it as { key, change, round, review }';
 
 type Round = {
+  readonly revision: string | null;
   readonly head: string;
   readonly round: number;
   readonly review: Review | null;
@@ -122,21 +126,24 @@ const changeCodec = struct<Change>({
   from: fromCodec,
 });
 
-const roundCodec = struct<Round>({
+const roundFields = {
   head: text,
   round: whole,
   review: nullable(reviewCodec),
-  answered: json,
-});
+};
+
+type StoredRound = Omit<Round, "revision">;
+
+type Assignment = Omit<Kept, "rounds"> & {
+  readonly rounds: readonly StoredRound[];
+};
+
+const roundCodec = struct<StoredRound>({ ...roundFields, answered: json });
 
 export type Reviewed = {
   readonly reviewer: string | null;
   readonly change: Change;
-  readonly rounds: readonly {
-    readonly head: string;
-    readonly round: number;
-    readonly review: Review | null;
-  }[];
+  readonly rounds: readonly Omit<Round, "answered">[];
 };
 
 export const reviewedCodec = nullable(
@@ -144,16 +151,18 @@ export const reviewedCodec = nullable(
     reviewer: nullable(text),
     change: changeCodec,
     rounds: list(
-      struct<Reviewed["rounds"][number]>({
-        head: text,
-        round: whole,
-        review: nullable(reviewCodec),
-      }),
+      filledSince(
+        { revision: null },
+        struct<Reviewed["rounds"][number]>({
+          ...roundFields,
+          revision: nullable(text),
+        }),
+      ),
     ),
   }),
 );
 
-const keptCodec = struct<Kept>({
+const keptCodec = struct<Assignment>({
   key: text,
   role: text,
   change: changeCodec,
@@ -185,13 +194,69 @@ export const thenSince = (raw: Json | null, onNull: Json): unknown => {
   };
 };
 
-const keptIn = (raw: Json | null): Kept | null => {
+const revisionsKey = (key: string): string => `revisions/${key}`;
+
+const revisionsCodec = struct({ stamp: text, values: list(nullable(text)) });
+
+const stampOf = (raw: Json, values: readonly (string | null)[]) =>
+  shownKey(JSON.stringify([raw, values]));
+
+const keptIn = (raw: Json | null, side: Json | null): Kept | null => {
   const read = decodeWith(keptCodec, thenSince(raw, KEEP));
-  return read.kind === "decoded" ? read.value : null;
+  if (read.kind !== "decoded") return null;
+  const record = read.value;
+  const versions = decodeWith(revisionsCodec, side);
+  const values =
+    versions.kind === "decoded" &&
+    versions.value.values.length === record.rounds.length &&
+    versions.value.stamp === stampOf(raw, versions.value.values)
+      ? versions.value.values
+      : [];
+  return {
+    ...record,
+    rounds: record.rounds.map((one, i) => ({
+      ...one,
+      revision: values[i] ?? null,
+    })),
+  };
 };
 
-const keptAt = async (tend: Tend, key: string): Promise<Kept | null> =>
-  keptIn(await tend.store.get(assignedKey(key)));
+const keptAt = async (tend: Tend, key: string): Promise<Kept | null> => {
+  const [raw, side] = await Promise.all([
+    tend.store.get(assignedKey(key)),
+    tend.store.get(revisionsKey(key)),
+  ]);
+  return keptIn(raw, side);
+};
+
+const editAssignment = async (
+  tend: Tend,
+  key: string,
+  change: (now: Kept | null) => Kept | null,
+): Promise<boolean> => {
+  const record = assignedKey(key);
+  const versions = revisionsKey(key);
+  const written = await tend.store.transact((store) => {
+    const raw = store.get(record);
+    const now = raw === null ? null : keptIn(raw, store.get(versions));
+    if (raw !== null && now === null) return new Map();
+    const next = change(now);
+    if (next === null || next === now) return new Map();
+    const rounds = next.rounds.map(
+      ({ revision: _revision, ...round }) => round,
+    );
+    const assignment: Assignment = { ...next, rounds };
+    const values = next.rounds.map((one) => one.revision);
+    const side = values.some((one) => one !== null)
+      ? { stamp: stampOf(assignment, values), values }
+      : null;
+    return new Map<string, Json | null>([
+      [record, assignment],
+      [versions, side],
+    ]);
+  });
+  return written.kind === "written";
+};
 
 const keyOf = async (tend: Tend, tendy: TendyId): Promise<string | null> => {
   const read = decodeWith(text, await tend.store.get(reviewerKey(tendy)));
@@ -211,6 +276,9 @@ export const EMPTY_SUMMARY =
 
 export const CHANGES_NEED_FINDINGS =
   'a "changes" review needs at least one finding that says what to change';
+
+export const FIX_THE_KIND =
+  "A finding is one example of a kind of mistake: fix the kind, not only the line named, wherever else the change holds it, and say where you looked when you answer it.";
 
 export const FINDING_WORDS =
   "each finding names a file's path, a line from 1 on the new side of the change, and a body that says what goes wrong and when";
@@ -262,16 +330,22 @@ const earlierWords = (findings: readonly Finding[]): readonly string[] =>
   findings.length === 0
     ? []
     : [
-        "Your earlier findings on it, each to check at this head first:",
+        "Your earlier findings on it. Check each at this head first, then look for the same kind of mistake beside its fix and anywhere else in the change:",
         ...findingLines(findings).map(quoted),
       ];
+
+const postWords = (kept: Kept): string => {
+  const newest = kept.rounds.at(-1)!;
+  const round = newest.revision === null ? "" : ` and round ${newest.round}`;
+  return `Leave your review with ${POST}, naming the head ${kept.change.head}${round}.`;
+};
 
 const briefOf = (kept: Kept, earlier: readonly Finding[]): string =>
   [
     `Review ${kept.key}. Your checkout stands at its head, ${kept.change.head}, and holds its base, ${kept.change.base}. Read the change with \`git diff ${kept.change.base}...HEAD\` and \`git log ${kept.change.base}..HEAD\`, read the code around it, and run its tests.`,
     `It is for: ${kept.against}`,
     ...earlierWords(earlier),
-    `Leave your review with ${POST}, naming the head ${kept.change.head}.`,
+    postWords(kept),
   ].join("\n\n");
 
 const checkoutWords = (moves: boolean, head: string): string =>
@@ -289,7 +363,7 @@ const againWords = (
     `Round ${round}: review ${kept.key} at its head ${kept.change.head}, against its base ${kept.change.base}. ${checkoutWords(moves, kept.change.head)}`,
     `It is for: ${kept.against}`,
     ...earlierWords(earlier),
-    `Leave your review with ${POST}, naming the head ${kept.change.head}.`,
+    postWords(kept),
   ].join("\n\n");
 
 const posts = (tend: Tend, role: string): boolean =>
@@ -337,6 +411,7 @@ type Claimed =
   | { readonly kind: "starting" };
 
 type Asked = {
+  readonly revision: string | null;
   readonly key: string;
   readonly role: string;
   readonly change: Change;
@@ -359,6 +434,7 @@ const fresh = (asked: Asked): Kept => ({
 });
 
 const opened = (asked: Asked): Round => ({
+  revision: asked.revision,
   head: asked.change.head,
   round: asked.round,
   review: null,
@@ -404,21 +480,17 @@ const claimedOf = (
       ? now.starting
       : null;
   if (held !== null && held.by !== by) return { kind: "starting" };
-  const rounds = [
-    ...now.rounds.filter(
-      (one) =>
-        one.review !== null || !sameRound(one, asked.change.head, asked.round),
-    ),
-    opened(asked),
-  ];
+  const resuming = reopens && last.revision !== null;
   return {
     kind: "start",
     kept: {
-      ...updated,
+      ...(resuming ? now : updated),
       role: asked.role,
       starts: held === null ? now.starts + 1 : now.starts,
       starting: { by, at: held?.at ?? at },
-      rounds,
+      rounds: resuming
+        ? now.rounds
+        : [...(reopens ? now.rounds.slice(0, -1) : now.rounds), opened(asked)],
     },
     earlier,
   };
@@ -428,27 +500,22 @@ const claim = async (tend: Tend, asked: Asked): Promise<Claimed | null> => {
   const by = actsFor(tend.caller);
   const at = tend.world.clock.now();
   const seen: { claimed: Claimed | null } = { claimed: null };
-  const written = await tend.store.update(assignedKey(asked.key), (raw) => {
-    const claimed = claimedOf(tend, keptIn(raw) ?? fresh(asked), asked, by, at);
+  const written = await editAssignment(tend, asked.key, (now) => {
+    const claimed = claimedOf(tend, now ?? fresh(asked), asked, by, at);
     seen.claimed = claimed;
     return claimed.kind === "again" || claimed.kind === "start"
-      ? (claimed.kept as unknown as Json)
-      : raw;
+      ? claimed.kept
+      : null;
   });
-  return written.kind === "written" ? seen.claimed : null;
+  return written ? seen.claimed : null;
 };
 
-const settled = async (
+const settled = (
   tend: Tend,
   key: string,
   change: (now: Kept) => Kept,
-): Promise<boolean> => {
-  const written = await tend.store.update(assignedKey(key), (raw) => {
-    const now = keptIn(raw);
-    return now === null ? raw : (change(now) as unknown as Json);
-  });
-  return written.kind === "written";
-};
+): Promise<boolean> =>
+  editAssignment(tend, key, (now) => (now === null ? null : change(now)));
 
 const UNKEPT_START =
   "review could not keep the change's key, so nothing started: assign it again";
@@ -470,6 +537,7 @@ const start = async (
     once: `${kept.key}#${n}`,
     reads: readingOf(kept.change),
     tells: "nobody",
+    reach: "all",
   });
   const reviewer = valueOf(started, "started", text);
   if (reviewer.kind !== "value") {
@@ -496,8 +564,11 @@ const again = async (
   earlier: readonly Finding[],
 ): Promise<Answer> => {
   const round = kept.rounds.at(-1)!;
+  const unstood = await tend.unpromise(reviewer, STANDS_BY, null);
+  if (unstood.kind === "refused") return unstood;
   const entry = getTendy(tend.roster(), reviewer);
-  const idle = entry !== null && atRest(entry.state);
+  const idle =
+    entry !== null && (atRest(entry.state) || standsByOnly(entry.state));
   const asking =
     tend.caller.kind === "tendy" && tend.caller.who.tendy === reviewer;
   const before = tend.readingOf(reviewer);
@@ -566,6 +637,7 @@ const assign = async (
   input: {
     readonly key: string;
     readonly role: string;
+    readonly revision?: string;
     readonly change: Json;
     readonly round: number;
     readonly against: string;
@@ -595,6 +667,7 @@ const assign = async (
   if (!posts(tend, input.role))
     return refused("invalid", roleWords(input.role));
   const claimed = await claim(tend, {
+    revision: input.revision ?? null,
     key: input.key,
     role: input.role,
     change: change.value,
@@ -711,15 +784,13 @@ const claimReceipt = async (
   const seen: { receipt: Receipt } = {
     receipt: { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) },
   };
-  const written = await tend.store.update(assignedKey(key), (raw) => {
-    const now = keptIn(raw);
-    if (now === null) return raw;
+  const written = await settled(tend, key, (now) => {
     seen.receipt = receiptOf(now, head, round, review, at);
     return seen.receipt.kind === "claimed"
-      ? ({ ...now, receiving: seen.receipt.receiving } as unknown as Json)
-      : raw;
+      ? { ...now, receiving: seen.receipt.receiving }
+      : now;
   });
-  return written.kind === "written"
+  return written
     ? seen.receipt
     : { kind: "answer", answer: refused("unreachable", KEPT_NOTHING) };
 };
@@ -749,10 +820,39 @@ const leave = async (
   return left.kind === "refused" ? left : answer;
 };
 
+const STANDS_BY = "next-head";
+
+const STANDS_BY_WITHIN = 24 * 24 * 60 * 60_000;
+
+export const STANDS_BY_APPROVED = "approved, waits for the next head";
+
+export const STANDS_BY_CHANGES = "asked for changes, waits for the next head";
+
+const standsByOnly = (state: WorkState): boolean =>
+  state.kind === "waits" &&
+  (state.forStep === STANDS_BY_APPROVED || state.forStep === STANDS_BY_CHANGES);
+
+const standsBy = async (
+  tend: Tend,
+  reviewer: TendyId,
+  verdict: Verdict,
+  answer: Answer,
+): Promise<Answer> => {
+  if (answer.kind !== "done") return answer;
+  const made = await tend.promise(
+    reviewer,
+    STANDS_BY,
+    verdict === "approve" ? STANDS_BY_APPROVED : STANDS_BY_CHANGES,
+    STANDS_BY_WITHIN,
+  );
+  return made.kind === "refused" ? made : answer;
+};
+
 const post = async (
   tend: Tend,
   input: {
     readonly head: string;
+    readonly round?: number;
     readonly verdict: string;
     readonly summary: string;
     readonly findings: Json;
@@ -783,6 +883,16 @@ const post = async (
     stands.commit !== newest.head
   )
     return toNewest(tend, me, kept, input.head);
+  const repeated =
+    newest.revision !== null &&
+    kept.rounds.some(
+      (one) => one.head === newest.head && one.round !== newest.round,
+    );
+  if ((repeated || input.round !== undefined) && input.round !== newest.round)
+    return refused(
+      "invalid",
+      `Nothing was kept: read the assignment for round ${newest.round} at ${newest.head} and post naming that round.`,
+    );
   const claimed = await claimReceipt(
     tend,
     kept.key,
@@ -793,9 +903,14 @@ const post = async (
   );
   if (claimed.kind === "answer") return claimed.answer;
   if (claimed.kind === "kept")
-    return getTendy(tend.roster(), me)?.owing === "nothing"
-      ? claimed.answer
-      : leave(tend, me, kept.key, newest, review, claimed.answer);
+    return standsBy(
+      tend,
+      me,
+      review.verdict,
+      getTendy(tend.roster(), me)?.owing === "nothing"
+        ? claimed.answer
+        : await leave(tend, me, kept.key, newest, review, claimed.answer),
+    );
   const { receiving } = claimed;
   const answer =
     kept.then.kind === "keep"
@@ -834,7 +949,12 @@ const post = async (
     }));
   if (!(await save()) && !(await save()))
     return refused("unreachable", KEPT_NOTHING);
-  return leave(tend, me, kept.key, newest, review, answer);
+  return standsBy(
+    tend,
+    me,
+    review.verdict,
+    await leave(tend, me, kept.key, newest, review, answer),
+  );
 };
 
 const pause = async (tend: Tend, why: string): Promise<Answer> => {
@@ -859,13 +979,14 @@ const pause = async (tend: Tend, why: string): Promise<Answer> => {
 
 const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
   const kept = await keptAt(tend, key);
-  const read: Reviewed | null =
+  const read =
     kept === null
       ? null
       : {
           reviewer: kept.reviewer,
           change: kept.change,
           rounds: kept.rounds.map((one) => ({
+            ...(one.revision === null ? {} : { revision: one.revision }),
             head: one.head,
             round: one.round,
             review: one.review,
@@ -884,7 +1005,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: 'Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change\'s head with its base beside it. The same key, head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden\'s own repository, two commits, and from { kind: "clone" } or { kind: "remote", refs }. against says what the change is for. then is { kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives each review as { key, change, round, review }. Its answer names the Reviewer.',
+      says: 'Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change\'s head with its base beside it. The same key, head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden\'s own repository, two commits, and from { kind: "clone" } or { kind: "remote", refs }. against says what the change is for. revision identifies the exact requirements for this round, when versioned. A retry keeps the original revision. then is { kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives each review as { key, change, round, review }. Its answer names the Reviewer.',
       input: {
         key: "string",
         role: "string",
@@ -895,6 +1016,7 @@ export default defineToolkit({
             '{ repository, base, head, from: { kind: "clone" } or { kind: "remote", refs } }',
         },
         round: "number",
+        revision: { type: "string", optional: true },
         against: "string",
         then: {
           type: "schema",
@@ -907,9 +1029,10 @@ export default defineToolkit({
       call: assign,
     },
     post: {
-      says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',
+      says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, round is the number your assignment names when given, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. A finding is one example of a kind of mistake: ask what made it possible, and name in its body that kind and every place in the change where it holds. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',
       input: {
         head: "string",
+        round: { type: "number", optional: true },
         verdict: { type: "string", enum: VERDICTS },
         summary: "string",
         findings: {
@@ -930,7 +1053,7 @@ export default defineToolkit({
       call: (tend, input) => pause(tend, input.why),
     },
     reviewed: {
-      says: "The reviews kept under a key, in order: { reviewer, change, rounds: [{ head, round, review }] }, review null while it waits, or null for a key never assigned. They are kept after the Reviewer ends.",
+      says: "The reviews kept under a key, in order: { reviewer, change, rounds: [{ head, round, review }] }, each round also gives its revision when assigned one, review null while it waits, or null for a key never assigned. They are kept after the Reviewer ends.",
       input: { key: "string" },
       onlyReads: true,
       calledBy: "anyone",

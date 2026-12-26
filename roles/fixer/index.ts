@@ -183,6 +183,7 @@ type CheckLog = {
   readonly toLine: number;
   readonly ofLines: number;
   readonly cut: string | null;
+  readonly failedElsewhere: Json;
 };
 
 const checkLog = struct<CheckLog>({
@@ -194,6 +195,7 @@ const checkLog = struct<CheckLog>({
   toLine: whole,
   ofLines: whole,
   cut: nullable(text),
+  failedElsewhere: json,
 });
 
 const short = (head: string): string => head.slice(0, 7);
@@ -223,7 +225,7 @@ const checkLines = async (
   const read = await tend.call("pr.logs", {
     owner: pull.owner,
     repo: pull.repo,
-    number: pull.number,
+    of: { kind: "failing", number: pull.number },
   });
   const at = valueOf(read, "head", text);
   if (at.kind !== "value") return [unreadLine(at)];
@@ -616,7 +618,7 @@ const landingWords = (
 ): string => {
   const opening = `Your pull request ${pull.link} at ${short(head)} owes nothing, and`;
   return lands.kind === "lands"
-    ? `${opening} every gate to land it passes. Tend merges nothing by itself.`
+    ? `${opening} every gate to land it passes. Nothing on it is left for you to do.`
     : `${opening} one thing that is not yours to clear stands before it lands: ${lands.why}.`;
 };
 
@@ -746,9 +748,9 @@ export default defineRole({
     "tendy.proposeName",
     "tendy.standing",
     "tendy.compact",
+    "pr.agree",
+    "pr.proved",
     "pr.gates",
-    "pr.ready",
-    "pr.merge",
     "pr.close",
     "pr.requestReview",
     "pr.requestDismissal",

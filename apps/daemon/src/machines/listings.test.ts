@@ -12,6 +12,7 @@ import {
   RegionId,
   ResultId,
   RoleId,
+  startingWords,
   SettingId,
   TendyId,
   ThreadId,
@@ -35,6 +36,7 @@ import {
   workState,
   questionsOf,
   withQuestions,
+  type AnsweredCall,
   type Call,
   type GardenBoard,
   type GardenDescription,
@@ -126,6 +128,7 @@ const tendy = (id: string, machine: string = devbox): FarTendy => ({
   parent: TendyId.spelled("t-garden"),
   machine,
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   state: { kind: "idle" },
   turns: 0,
@@ -284,6 +287,7 @@ const keptOn = (listed: Listings) => ({
 type Far = {
   listed: FarListing | Json;
   serving: boolean;
+  starting: boolean;
   held: Promise<void>;
   readonly asked: Hand[];
   readonly inputs: Json[];
@@ -318,6 +322,7 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
   const far: Far = {
     listed: [],
     serving: true,
+    starting: false,
     held: Promise.resolve(),
     asked: [],
     inputs: [],
@@ -331,6 +336,8 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
       call: async (_id, by, procedure, input) => {
         far.asked.push(by);
         far.inputs.push(input);
+        if (far.starting)
+          return { kind: "failed", why: startingWords(procedure) };
         if (procedure !== FAR_LISTED || !far.serving)
           return { kind: "failed", why: `${procedure} is not served now` };
         const listed = far.listed;
@@ -359,6 +366,7 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
     drawing: () => 0,
     stopping: stopping.signal,
     holdsRoot,
+    answersFor: () => false,
   });
   return {
     clock,
@@ -686,6 +694,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const kept = reopened.tendies()[0]!;
     const decoded = decodeWith(
@@ -779,6 +788,14 @@ describe("Home keeps the last listing of each linked machine", () => {
     ]).toEqual([[null], []]);
   });
 
+  test("a Tendy's reach goes on its line to a daemon that reads it, and is left off for one from before", () => {
+    const { reach: _reach, ...before } = READS;
+    const listing = liveOnly([{ ...tendy("t-port"), reach: "limited" }]);
+    const reachOf = (asked: Json): unknown =>
+      (listingFor(asked, listing).live[0] as Record<string, unknown>)["reach"];
+    expect([reachOf(READS), reachOf(before)]).toEqual(["limited", undefined]);
+  });
+
   test("an earlier daemon accepts the exact fields sent for a Tendy running on a program", () => {
     const priorLine = struct<
       Omit<Tendy, "kept"> & {
@@ -817,6 +834,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       worktree: null,
       state: shown.state,
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 3,
       result: null,
@@ -831,11 +849,12 @@ describe("Home keeps the last listing of each linked machine", () => {
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const line = farLine(shown, entry);
     const asked = { reads: "stalls", quiet: "working" };
     const prior = listingFor(asked, liveOnly([line]));
-    const { kept: _kept, ...expected } = shown;
+    const { kept: _kept, reach: _reach, ...expected } = shown;
     expect(
       decodeWith(priorLine, JSON.parse(JSON.stringify(prior.live[0]))),
     ).toEqual({
@@ -897,6 +916,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([again.tendies(), reported.splice(0)]).toEqual([[tendy("t-a")], []]);
     b.life.abort();
@@ -986,6 +1006,53 @@ describe("Home keeps the last listing of each linked machine", () => {
       then,
       [quiet, { kind: "working", verb: "reading", silentFor: null }, quiet],
     ]);
+  });
+
+  test("a Home without maps still receives ordinary asks and answers, without subjects or conditional and shared questions", () => {
+    const ordinary = askOf("ask-one", "t-a", "today's shipment");
+    const shared = askOf("ask-two", "t-a", "shipment timing");
+    const branch = askOf("ask-three", "t-a", "the destination");
+    const first = questionsOf(branch)[0]!;
+    const calls: readonly Call[] = [
+      { ...ordinary, subject: "Today's shipment" },
+      {
+        ...shared,
+        map: { name: "Shipment", garden: TendyId.spelled("t-a"), after: null },
+      },
+      {
+        ...branch,
+        wants: withQuestions(branch.wants, [
+          first,
+          {
+            ...first,
+            question: "To both stores?",
+            when: { question: 1, option: "Yes" },
+          },
+        ]),
+      },
+    ];
+    const listing: FarListing = {
+      ...liveOnly([tendy("t-a")]),
+      asks: calls,
+      answered: calls.map((ask) => ({
+        ask,
+        at: AT,
+        closed: "answered",
+        replies: questionsOf(ask).map(() => ({
+          kind: "picked",
+          labels: ["Yes"],
+          words: "",
+        })),
+      })),
+    };
+    const { maps, ...earlier } = READS;
+    const served = listingFor(earlier, listing);
+    expect(served.asks).toEqual([ordinary]);
+    expect(served.answered).toEqual([
+      { ...listing.answered[0]!, ask: ordinary },
+    ]);
+    expect(maps).toBe(true);
+    expect(listingFor(READS, listing)).toBe(listing);
   });
 
   test("a machine leaves out which option leaving a card picks for a daemon that does not say it reads one, so an earlier daemon still reads the whole listing", () => {
@@ -1160,6 +1227,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => draws,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const lists = async (revision: number, id: string): Promise<void> => {
       b.far.listed = {
@@ -1344,6 +1412,7 @@ describe("Home keeps the last listing of each linked machine", () => {
         drawing: () => 0,
         stopping: b.stopping.signal,
         holdsRoot: () => true,
+        answersFor: () => false,
       });
     const again = reopen();
     const reopened = [
@@ -1734,6 +1803,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     b.life.abort();
     expect(again.settings(TendyId.spelled("t-a"))).toEqual(safety("reviewing"));
@@ -1773,6 +1843,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([b.listings.settings(root), again.settings(root)]).toEqual([
       decisions,
@@ -1837,6 +1908,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     b.life.abort();
     expect([
@@ -1935,6 +2007,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       ids(again),
@@ -1963,6 +2036,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       ids(again),
@@ -2002,6 +2076,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -2121,6 +2196,55 @@ describe("Home keeps the last listing of each linked machine", () => {
     });
   }
 
+  test("a card and its answer that the machine keeps for a garden the person answers for here are kept, beside a root this daemon drops and after a reopen, and still say which machine keeps the card; one for a garden nobody here or there holds is dropped", async () => {
+    const b = await bench();
+    const opened = (): Listings =>
+      listings({
+        writer: b.writer,
+        clock: b.clock,
+        ids: seqIds(),
+        report,
+        touched: () => {},
+        drawing: () => 0,
+        stopping: b.stopping.signal,
+        holdsRoot: () => true,
+        answersFor: (garden) => garden === "t-here",
+      });
+    b.listings = opened();
+    const card = (garden: string): Call =>
+      askOf(`ask-${garden}`, garden, "the shelf");
+    const answer = (garden: string): AnsweredCall => ({
+      ask: askOf(`answered-${garden}`, garden, "the shelf"),
+      at: AT,
+      replies: [{ kind: "picked", labels: ["Yes"], words: "" }],
+      closed: "answered",
+    });
+    b.far.listed = {
+      ...liveOnly([FAR_ROOT, tendy("t-a")]),
+      asks: [card("t-here"), card("t-gone")],
+      answered: [answer("t-here"), answer("t-gone")],
+    };
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    b.life.abort();
+    await settle();
+    expect(reported.splice(0)).toEqual([
+      "devbox listed t-far-root, which stands under nothing, and the root runs on this machine, so it is not kept: there is one root",
+    ]);
+    const kept = {
+      ...NOTHING_KEPT,
+      asks: [card("t-here")],
+      answered: [answer("t-here")],
+    };
+    const again = opened();
+    expect([keptOn(b.listings), keptOn(again)]).toEqual([kept, kept]);
+    expect([
+      b.listings.keeping("ask", "ask-t-here"),
+      b.listings.keeping("ask", "ask-t-gone"),
+      again.keeping("ask", "ask-t-here"),
+    ]).toEqual([devbox, null, devbox]);
+  });
+
   test("a drawing a toolkit's tool made on the linked machine crosses naming that toolkit, and still does after a reopen", async () => {
     const b = await bench();
     const byKit: Drawn = {
@@ -2141,6 +2265,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([b.listings.drawn(), again.drawn()]).toEqual([[byKit], [byKit]]);
   });
@@ -2173,6 +2298,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       keptOn(again),
@@ -2217,6 +2343,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -2276,6 +2403,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const kept = ids(again);
     await again.keepOnly([devbox]);
@@ -2290,6 +2418,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       kept,
@@ -2367,6 +2496,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       drawing: () => 0,
       stopping: stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     return {
       clock,
@@ -2421,6 +2551,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     expect([
       b.up.link.state().kind === "connected",
@@ -2507,6 +2638,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     b.life.abort();
     expect(again.settings(HOME_ROOT.id)).toEqual(safety("reviewing"));
@@ -2598,6 +2730,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
         drawing: () => 0,
         stopping: b.stopping.signal,
         holdsRoot: () => false,
+        answersFor: () => false,
       }),
     );
     b.far.listed = liveOnly([tendy("t-a")]);
@@ -2653,6 +2786,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -2875,6 +3009,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const atOnce = await again.caughtUp(
       devbox,
@@ -2907,6 +3042,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const fromDisk = await again.caughtUp(
       devbox,
@@ -2945,6 +3081,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -3104,6 +3241,7 @@ describe("a listing that lands costs what changed in it", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => holdsRoot,
+      answersFor: () => false,
     });
 
   const counted = (b: Bench): { bytes: number } => {
@@ -3126,6 +3264,7 @@ describe("a listing that lands costs what changed in it", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     return saved;
   };
@@ -3511,4 +3650,48 @@ test("a peer that predates kept gardens receives the ordinary roster and no keep
     "none",
     "none",
   ]);
+});
+
+describe("whether a linked machine has started", () => {
+  test("is unsaid until it answers for its Tendies, starting while it refuses to as one that is starting, started once it answers, and unsaid again once its link drops", async () => {
+    const b = await bench();
+    b.far.listed = liveLines([tendy("t-ash")]);
+    b.far.starting = true;
+    const before = b.listings.startOn(devbox);
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const early = [b.listings.startOn(devbox), b.touches()];
+    b.far.starting = false;
+    b.clock.advance(READ_AGAIN_MS);
+    await settle();
+    const later = b.listings.startOn(devbox);
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
+    await settle();
+    expect([before, early, later, b.listings.startOn(devbox)]).toEqual([
+      "unsaid",
+      ["starting", 1],
+      "started",
+      "unsaid",
+    ]);
+    b.life.abort();
+  });
+
+  test("is started when it answers what this daemon does not read, and unsaid when it refuses for another reason", async () => {
+    const b = await bench();
+    b.far.serving = false;
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const refused = b.listings.startOn(devbox);
+    b.far.serving = true;
+    b.far.listed = { live: "none" };
+    b.clock.advance(READ_AGAIN_MS);
+    await settle();
+    reported.length = 0;
+    expect([refused, b.listings.startOn(devbox)]).toEqual([
+      "unsaid",
+      "started",
+    ]);
+    b.life.abort();
+  });
 });

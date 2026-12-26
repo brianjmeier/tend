@@ -288,6 +288,7 @@ const up = async (pieces: Pieces): Promise<void> => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
   );
   if (builder === null) return fail("the Builder did not start");

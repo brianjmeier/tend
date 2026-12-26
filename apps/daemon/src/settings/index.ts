@@ -3,6 +3,7 @@ import {
   kindRefusal,
   listOf,
   replacedWords,
+  GATE_SAFETY,
   sameJson,
   SettingId,
   ROLE_LISTENERS,
@@ -37,6 +38,7 @@ import { type ToolkitId } from "../../../../packages/tend/src/ids";
 import type { SettingValue } from "../../../../packages/tend/src/tend";
 import { criticalListed } from "../../../../packages/view/src/setting-words";
 import { thrownWords } from "../../../../packages/world/src/index";
+import type { KeptOn } from "../gate/asked";
 import type { Safety } from "../gate/index";
 import { jobsHeld, type Registry } from "../registry/index";
 import { partKey } from "../runtime/stores";
@@ -120,14 +122,33 @@ export type SettingsOptions = {
   readonly onlyShrink: readonly SettingId[];
   readonly inUse: () => ReadonlySet<ToolkitId>;
   readonly hosts: (garden: TendyId) => boolean;
+  /** Whether a garden runs on the machine the person sits at. */
+  readonly satAt: (garden: TendyId) => boolean;
+  /** Whether this is the machine the person sits at. */
+  readonly sitsHere: boolean;
   readonly far: (garden: TendyId) => readonly GardenValue[] | null;
   readonly safety: (garden: TendyId) => Safety;
   readonly touched: () => void;
   readonly report: (what: string, error: unknown) => void;
 };
 
+export type SourceOf = {
+  readonly id: SettingId;
+  readonly label: string;
+  readonly critical: boolean;
+  readonly from: From;
+};
+
+export type Taken = { readonly value: Json; readonly from: From };
+
 export type Settings = {
+  /** What a Tendy hosted here takes from the garden it stands in. */
   read(garden: TendyId, id: SettingId): SettingValue | null;
+  taken(garden: TendyId, id: SettingId): Taken | null;
+  /** What Settings shows a garden to hold, wherever it runs. */
+  shownAt(garden: TendyId, id: SettingId): Taken | null;
+  /** Where each setting a Tendy hosted here takes from a garden comes from. */
+  sources(garden: TendyId): readonly SourceOf[];
   one(garden: TendyId, id: SettingId): ListedSetting | null;
   items(garden: TendyId, id: SettingId): readonly ListItem[];
   here(id: SettingId): SettingValue | null;
@@ -153,6 +174,8 @@ export type Settings = {
   refusal(at: Scope, chosen: readonly Chosen[], moved: Moved): Answer | null;
   writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>;
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>;
+  /** Where the decision of an Always allow on a card here is kept, and so where it counts. */
+  alwaysAllowKeptOn(): KeptOn;
   keepSecret(id: SettingId, value: string): Promise<Answer>;
   removeSecret(id: SettingId): Promise<Answer>;
   forget(garden: TendyId): Promise<void>;
@@ -297,6 +320,12 @@ type Seen = {
   readonly from: From;
   readonly items: readonly ListItem[] | null;
 };
+
+/** Whether a garden's values are read as Settings shows that garden, or as a Tendy hosted here takes them, up to the first garden that does not decide or past it. */
+type Reading = "shown" | "taken" | "past";
+
+/** Whom a garden's values are read for: the Tendies hosted here, or another machine, which takes what Home allows as Home has it. */
+type ReadFor = "here" | "elsewhere";
 
 type Choices = { readonly [id: string]: Json };
 
@@ -454,6 +483,16 @@ export const settingsOn = async (
     };
   };
 
+  // Nothing is above Home, so each item it lists beside its default is its own.
+  const itemsOfHome = (
+    home: TendyId,
+    items: readonly ListItem[],
+  ): readonly ListItem[] =>
+    items.map(({ value, from }) => ({
+      value,
+      from: from.kind === "default" ? from : { kind: "chosen", at: home },
+    }));
+
   const listedFor = (
     garden: TendyId,
     id: SettingId,
@@ -463,17 +502,22 @@ export const settingsOn = async (
     if (far === null)
       return { ...fallen(declared), from: { kind: "unheard", at: garden } };
     const found = far.find((one) => one.id === id);
-    return found === undefined
-      ? fallen(declared)
-      : {
-          value: found.value,
-          from: found.from,
-          items:
-            found.items ??
-            (listOf(declared.control) !== null
-              ? itemsOf(declared, found.value, found.from)
-              : null),
-        };
+    if (found === undefined) return fallen(declared);
+    // What was not heard there is the declared default here.
+    if (found.from.kind === "unheard")
+      return { ...fallen(declared), from: found.from };
+    const items =
+      listOf(declared.control) === null
+        ? null
+        : (found.items ?? itemsOf(declared, found.value, found.from));
+    return {
+      value: found.value,
+      from: found.from,
+      items:
+        items !== null && garden === root()
+          ? itemsOfHome(garden, items)
+          : items,
+    };
   };
 
   const grown = (own: readonly ListItem[], from: From, further: Seen): Seen => {
@@ -481,25 +525,104 @@ export const settingsOn = async (
     return { value: items.map((item) => item.value), from, items };
   };
 
+  /** Whether a list widens what may happen on the machine the person sits at only by what is kept there, as its declaration says. */
+  const allowsHere = ({ critical, control }: Declared): boolean =>
+    options.sitsHere &&
+    critical?.widensOnlyHere === true &&
+    listOf(control) !== null;
+
+  /** Whether a garden on another machine decides a setting for a Tendy hosted here. The machine the person sits at decides each, Home each but whether calls are reviewed and what is allowed on that machine, and any other garden only what is not critical. */
+  const decides = (
+    at: TendyId,
+    id: SettingId,
+    declared: Declared,
+    readFor: ReadFor,
+  ): boolean =>
+    declared.critical === null ||
+    options.satAt(at) ||
+    (at === root() &&
+      id !== GATE_SAFETY &&
+      !(readFor === "here" && allowsHere(declared)));
+
+  const holdsBack = ({ critical }: Declared, value: Json): boolean =>
+    critical?.tightens?.(value) === true;
+
+  /** The items of a list, one kept in an older form as those it means. */
+  const readAs = (
+    { older }: Declared,
+    items: readonly ListItem[],
+  ): readonly ListItem[] =>
+    older === null
+      ? items
+      : items.flatMap(({ value, from }) => itemsIn(older(value), from));
+
+  const holding = (
+    declared: Declared,
+    items: readonly ListItem[],
+  ): readonly ListItem[] =>
+    readAs(declared, items).filter(({ value }) => holdsBack(declared, value));
+
   const walked = (
     part: (key: PartKey) => Json | null,
     way: readonly TendyId[],
     id: SettingId,
     declared: Declared,
+    reading: Reading,
+    readFor: ReadFor,
   ): Seen => {
     const [at, ...rest] = way;
-    if (at === undefined) return fallen(declared);
-    if (!options.hosts(at)) return listedFor(at, id, declared);
-    const choices = choicesIn(part(partOf(at).key));
-    if (!Object.hasOwn(choices, id)) return walked(part, rest, id, declared);
+    if (at === undefined)
+      return reading !== "shown" && readFor === "here" && allowsHere(declared)
+        ? seenHere(part, id, declared)
+        : fallen(declared);
     const from: From = { kind: "chosen", at };
-    if (listOf(declared.control) === null)
-      return { value: choices[id]!, from, items: null };
+    // Past a garden that does not decide, its machine says what is above it. So only Home decides from there on, and any other garden only holds back.
+    const further = (next: Reading): Seen =>
+      walked(part, rest, id, declared, next, readFor);
+    const heldBack = (chosen: Seen): Seen => {
+      const taken = further("past");
+      if (taken.items === null)
+        return holdsBack(declared, chosen.value) ? chosen : taken;
+      const items = holding(declared, chosen.items ?? []);
+      return items.length === 0 ? taken : grown(items, from, taken);
+    };
+    if (!options.hosts(at)) {
+      const listed = listedFor(at, id, declared);
+      if (reading === "shown" || decides(at, id, declared, readFor))
+        return listed;
+      // It may narrow what is allowed above it, so until it is heard only what holds back comes past it.
+      if (options.far(at) === null) {
+        const items = holding(declared, further("past").items ?? []);
+        return items.length === 0
+          ? listed
+          : {
+              value: items.map((item) => item.value),
+              from: items[0]!.from,
+              items,
+            };
+      }
+      const own = (one: From): boolean =>
+        one.kind === "chosen" && one.at === at;
+      return own(listed.from) || listed.items !== null
+        ? heldBack({
+            ...listed,
+            items: listed.items?.filter((item) => own(item.from)) ?? null,
+          })
+        : further("past");
+    }
+    const choices = choicesIn(part(partOf(at).key));
+    if (!Object.hasOwn(choices, id)) return further(reading);
+    const past = reading === "past" && at !== root();
+    if (listOf(declared.control) === null) {
+      const chosen: Seen = { value: choices[id]!, from, items: null };
+      return past ? heldBack(chosen) : chosen;
+    }
     const kept = keptAs(declared.older, choices[id]!);
     const own = itemsIn(kept.items, from);
+    if (past) return heldBack({ value: choices[id]!, from, items: own });
     return kept.kind === "replaces"
       ? { value: choices[id]!, from, items: own }
-      : grown(own, from, walked(part, rest, id, declared));
+      : grown(own, from, further(reading));
   };
 
   const seenHere = (
@@ -525,11 +648,12 @@ export const settingsOn = async (
     garden: TendyId,
     id: SettingId,
     declared: Declared,
+    reading: Reading,
   ): Seen => {
     const reach = reachOf(id, declared);
     return reach === "thisMachine"
       ? seenHere(part, id, declared)
-      : walked(part, wayUp(garden, reach), id, declared);
+      : walked(part, wayUp(garden, reach), id, declared, reading, "here");
   };
 
   const aboveOf = (
@@ -543,7 +667,21 @@ export const settingsOn = async (
       wayUp(garden, reachOf(id, declared)).filter((one) => one !== garden),
       id,
       declared,
+      options.hosts(garden) ? "taken" : "shown",
+      "here",
     );
+
+  /** The garden above one hosted here that does not decide this setting for it. */
+  const passedOver = (
+    garden: TendyId,
+    id: SettingId,
+    declared: Declared,
+  ): TendyId | null =>
+    options.hosts(garden)
+      ? (wayUp(garden, reachOf(id, declared)).find(
+          (at) => !options.hosts(at) && !decides(at, id, declared, "here"),
+        ) ?? null)
+      : null;
 
   const replacedAbove = (
     doc: Doc,
@@ -601,9 +739,16 @@ export const settingsOn = async (
         default: null,
         items: null,
         critical: null,
+        passes: null,
       };
     }
-    const read = seen(part, garden, id, declared);
+    const read = seen(
+      part,
+      garden,
+      id,
+      declared,
+      options.hosts(garden) ? "taken" : "shown",
+    );
     const above = aboveOf(part, garden, id, declared);
     return {
       setting: { ...setting, value: read.value },
@@ -616,6 +761,7 @@ export const settingsOn = async (
       default: declared.default,
       items: read.items,
       critical: criticalIn(garden, declared.critical),
+      passes: passedOver(garden, id, declared),
     };
   };
 
@@ -636,15 +782,42 @@ export const settingsOn = async (
         garden,
         id,
         declared,
+        "shown",
       ).value;
       return Array.isArray(value) && value.length > 0;
     }
     return reach !== "homeAlone" || garden === root();
   };
 
+  /** Home, where it runs on another machine than the one the person sits at. What it allows does not count there. */
+  const homeAway = (): TendyId | null => {
+    const home = root();
+    return options.sitsHere && home !== null && !options.hosts(home)
+      ? home
+      : null;
+  };
+
+  const homePassed = (declared: Declared): TendyId | null =>
+    allowsHere(declared) ? homeAway() : null;
+
+  /** Whether this machine keeps a setting of its own: what is only its own, and what it allows itself while Home runs on another machine. */
+  const keepsHere = (id: SettingId, declared: Declared): boolean =>
+    reachOf(id, declared) === "thisMachine" ||
+    homePassed(declared) !== null ||
+    (allowsHere(declared) &&
+      Object.hasOwn(choicesIn(writer.doc().part(MACHINE_PART)), id));
+
   const listedHere = (id: SettingId, declared: Declared): ListedSetting => {
     const doc = writer.doc();
     const read = seenHere((key) => doc.part(key), id, declared);
+    const home = homePassed(declared);
+    const uncounted =
+      home === null
+        ? []
+        : readAs(declared, listedFor(home, id, declared).items ?? []).filter(
+            ({ value, from }) =>
+              from.kind === "chosen" && !holdsBack(declared, value),
+          );
     return {
       setting: {
         id,
@@ -660,8 +833,9 @@ export const settingsOn = async (
       above: { kind: "default" },
       aboveValue: null,
       default: declared.default,
-      items: read.items,
+      items: read.items === null ? null : [...read.items, ...uncounted],
       critical: criticalListed(declared.critical),
+      passes: home,
     };
   };
 
@@ -701,10 +875,10 @@ export const settingsOn = async (
     id: SettingId,
     declared: Declared,
   ): Written | Answer => {
-    const here = reachOf(id, declared) === "thisMachine";
-    if (here && at.kind !== "machine")
+    const onlyHere = reachOf(id, declared) === "thisMachine";
+    if (onlyHere && at.kind !== "machine")
       return refused("invalid", thisMachineWords(id));
-    if (here)
+    if (at.kind === "machine" && keepsHere(id, declared))
       return {
         key: MACHINE_PART,
         now: (doc) => seenHere((key) => doc.part(key), id, declared).value,
@@ -725,9 +899,14 @@ export const settingsOn = async (
         "unreachable",
         `${id} is chosen for ${part.at} on the machine that hosts it, and this daemon does not`,
       );
+    // A list grows by what the gardens above hold, so what is written to it is its own alone.
+    const alone = listOf(declared.control) !== null;
     return {
       key: part.key,
-      now: (doc) => seen((key) => doc.part(key), part.at, id, declared).value,
+      now: (doc) =>
+        alone
+          ? (choicesIn(doc.part(part.key))[id] ?? [])
+          : seen((key) => doc.part(key), part.at, id, declared, "shown").value,
     };
   };
 
@@ -966,12 +1145,48 @@ export const settingsOn = async (
     });
 
   const settings: Settings = {
+    shownAt: (garden, id) => {
+      const declared = declarationsNow().get(id);
+      const doc = writer.doc();
+      return declared === undefined
+        ? null
+        : seen(
+            (key) => doc.part(key),
+            garden,
+            id,
+            declared,
+            options.hosts(garden) ? "taken" : "shown",
+          );
+    },
+    sources: (garden) => {
+      const doc = writer.doc();
+      return [...declarationsNow()]
+        .filter(
+          ([id, declared]) =>
+            declared.control.kind !== "secret" &&
+            listedIn(garden, id, declared),
+        )
+        .map(([id, declared]) => ({
+          id,
+          label: declared.label,
+          critical: declared.critical !== null,
+          from: seen((key) => doc.part(key), garden, id, declared, "taken")
+            .from,
+        }));
+    },
+    taken: (garden, id) => {
+      const declared = declarationsNow().get(id);
+      const doc = writer.doc();
+      return declared === undefined
+        ? null
+        : seen((key) => doc.part(key), garden, id, declared, "taken");
+    },
     read: (garden, id) => {
       const declared = declarationsNow().get(id);
       if (declared === undefined || declared.control.kind === "secret")
         return null;
       const doc = writer.doc();
-      const read = seen((key) => doc.part(key), garden, id, declared);
+      const read = seen((key) => doc.part(key), garden, id, declared, "taken");
       return {
         chosen:
           read.from.kind === "default" || read.from.kind === "unheard"
@@ -990,12 +1205,13 @@ export const settingsOn = async (
         throw new Error(`nothing declares the setting ${id}`);
       if (listOf(declared.control) === null) return [];
       const doc = writer.doc();
-      return seen((key) => doc.part(key), garden, id, declared).items ?? [];
+      return (
+        seen((key) => doc.part(key), garden, id, declared, "taken").items ?? []
+      );
     },
     here: (id) => {
       const declared = declarationsNow().get(id);
-      if (declared === undefined || reachOf(id, declared) !== "thisMachine")
-        return null;
+      if (declared === undefined || !keepsHere(id, declared)) return null;
       const doc = writer.doc();
       const read = seenHere((key) => doc.part(key), id, declared);
       return {
@@ -1020,7 +1236,14 @@ export const settingsOn = async (
         garden,
         values: values.map(([id, declared]) => ({
           id,
-          ...seen((key) => doc.part(key), garden, id, declared),
+          ...walked(
+            (key) => doc.part(key),
+            wayUp(garden, reachOf(id, declared)),
+            id,
+            declared,
+            "taken",
+            "elsewhere",
+          ),
         })),
       }));
     },
@@ -1060,8 +1283,7 @@ export const settingsOn = async (
       [...declarationsNow()]
         .filter(
           ([id, declared]) =>
-            reachOf(id, declared) === "thisMachine" &&
-            !options.chosenElsewhere.has(id),
+            keepsHere(id, declared) && !options.chosenElsewhere.has(id),
         )
         .map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,
@@ -1107,6 +1329,7 @@ export const settingsOn = async (
       return failed ?? answer;
     },
     add: addOne,
+    alwaysAllowKeptOn: () => (homeAway() === null ? "home" : "thisComputer"),
     keepSecret: async (id, value) => {
       const declared = declarationsNow().get(id);
       if (declared === undefined || declared.control.kind !== "secret")

@@ -149,7 +149,11 @@ const STRAY = {
   count: 1,
   firstSeen: "2026-11-11T09:20:00.000Z",
   lastSeen: "2026-11-11T09:20:00.000Z",
-  giveUp: { owner: "t-moss" },
+  giveUp: {
+    owner: "t-moss",
+    holds: [{ path: "vendor/lib", place: "worktree" }],
+    whole: true,
+  },
 };
 
 const strayDrawn = (givenUp: () => unknown) => {
@@ -215,7 +219,7 @@ test("a card is named once, leads with its standing in words, and puts what went
   ]).toEqual([
     "This machine",
     "Needs attention: 1 problem",
-    "needs",
+    "warn",
     Node.DOCUMENT_POSITION_FOLLOWING,
     Node.DOCUMENT_POSITION_FOLLOWING,
   ]);
@@ -234,19 +238,33 @@ test("a worktree no Tendy owns has a Give up press with a glyph; given up, the r
     expect(names().filter((name) => name === "daemon.report")).toHaveLength(2),
   );
   expect(calls.find((call) => call.name === "worktrees.giveUp")?.input).toEqual(
-    { machine: "local", owner: "t-moss" },
+    {
+      machine: "local",
+      owner: "t-moss",
+      shown: {
+        holds: [{ path: "vendor/lib", place: "worktree" }],
+        whole: true,
+      },
+    },
   );
 });
 
-test("a give up that is refused says why on its row, and the report is not read again", async () => {
+test("a give up that is refused says why on its row, and the report is read again so the row shows what the worktree holds now", async () => {
   const { view, names } = strayDrawn(() => ({
     kind: "refused",
-    refusal: { kind: { kind: "invalid" }, why: "it has changes not committed" },
+    refusal: {
+      kind: { kind: "invalid" },
+      why: "what it holds changed since it was shown",
+    },
   }));
   const press = await view.findByRole("button", { name: "Give up" });
   await act(async () => void fireEvent.click(press));
-  await view.findByRole("alert");
-  expect(names().filter((name) => name === "daemon.report")).toHaveLength(1);
+  expect((await view.findByRole("alert")).textContent).toContain(
+    "what it holds changed since it was shown",
+  );
+  await waitFor(() =>
+    expect(names().filter((name) => name === "daemon.report")).toHaveLength(2),
+  );
 });
 
 test("machine report cards align with the Health header on the left rather than centring on wide screens", async () => {

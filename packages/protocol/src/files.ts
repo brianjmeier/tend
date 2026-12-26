@@ -58,6 +58,7 @@ export const isImage = (file: { readonly mimeType: string }): boolean =>
 export type UploadStart = MessageOf<typeof uploadStart>;
 export const uploadStart = message({
   tendy: TendyId,
+  upload: UploadId,
   name: text,
   mimeType: text,
   sizeBytes: whole,
@@ -65,7 +66,7 @@ export const uploadStart = message({
 
 export type Begun = MessageOf<typeof begun>;
 export const begun = variants({
-  begun: { upload: UploadId },
+  begun: { received: whole },
   refused: { refusal },
 });
 
@@ -107,7 +108,10 @@ export const SHARED_BYTES = 64 * 1024 * 1024;
 
 export const SHARED_TOO_LARGE = `What the person shares from their phone is at most ${SHARED_BYTES} bytes in all.`;
 
-export const shareStart = struct<FileFacts>({
+export type ShareStart = FileFacts & ShareUpload;
+
+export const shareStart = struct<ShareStart>({
+  upload: UploadId,
   name: text,
   mimeType: text,
   sizeBytes: refined(whole, (size) =>

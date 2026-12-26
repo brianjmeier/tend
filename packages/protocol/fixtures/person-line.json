@@ -4,7 +4,8 @@
     "answered": null,
     "at": "2026-11-14T09:00:00.000Z",
     "how": {
-      "kind": "typed"
+      "kind": "typed",
+      "from": "here"
     }
   },
   {
@@ -12,7 +13,8 @@
     "answered": "I put jam on the shelf.",
     "at": "2026-11-14T09:01:00.000Z",
     "how": {
-      "kind": "typed"
+      "kind": "typed",
+      "from": "here"
     }
   },
   {
@@ -59,7 +61,8 @@
       "words": "only after the backup ends",
       "page": {
         "kind": "none"
-      }
+      },
+      "from": "linked"
     }
   },
   {
@@ -86,7 +89,8 @@
       "page": {
         "kind": "shown",
         "words": "jam, honey"
-      }
+      },
+      "from": "linked"
     }
   },
   {
@@ -113,7 +117,8 @@
       "page": {
         "kind": "unkept",
         "region": "canvas"
-      }
+      },
+      "from": "linked"
     }
   }
 ]

@@ -1,6 +1,12 @@
 import type { Told } from "./driver";
 import { macOf, panelOver, type Doing } from "./mac";
-import { changedRows, mayBeOld, secretsIn, type Window } from "./seen";
+import {
+  changedRows,
+  mayBeOld,
+  rowsTouched,
+  secretsIn,
+  type Window,
+} from "./seen";
 import { NO_ROWS_BEFORE, OLD_AFTER, plain, quoted, whyNoRows } from "./words";
 
 // For the reading after an action and its list of windows together.
@@ -20,26 +26,48 @@ const LONGEST_ROW = 300;
 const TOO_SLOW =
   "This window takes long to read, so what changed in it was not read. Look again, and judge by that, before you go on.";
 
+const NOT_READ =
+  "What changed in this window was not read. Look again, and judge by that, before you go on.";
+
 const UNCHANGED =
   "No row of your latest look has changed after this yet. Look again before you repeat it.";
 
-/** What an action changed in its window, so that a look is often not needed. Null when that cannot be told. */
+/** What an action changed in its window, so that a look is often not needed. */
+export type Changed = {
+  /** Null when there is nothing to tell. */
+  readonly words: string | null;
+  /** Whether a change was seen. That none was is no proof, least of all in a window without rows. */
+  readonly isSeen: boolean;
+  /** The rows that changed, when nothing but rows did. */
+  readonly rows: ReadonlySet<string>;
+};
+const unseen = (words: string | null): Changed => ({
+  words,
+  isSeen: false,
+  rows: new Set(),
+});
+
 const changedBy = async (
   doing: Doing,
   target: Window,
-): Promise<string | null> => {
+  /** Told whether the window is being read now, and does not wait behind another call. */
+  reads: (now: boolean) => void,
+): Promise<Changed> => {
   const { tend, who } = doing;
   const { window, app } = target;
   const mac = macOf(tend);
   const seen = mac.seen(who.tendy, window);
-  if (seen === null || seen.reading === null) return null;
-  if (mac.isSlow(window)) return TOO_SLOW;
+  if (seen === null || seen.reading === null) return unseen(null);
+  if (mac.isSlow(window)) return unseen(TOO_SLOW);
   const read = (since: string): Promise<Told> =>
-    mac.after(doing, target, {
-      include_screenshot: false,
-      tree_format: "both",
-      since,
-    });
+    mac
+      .after(
+        doing,
+        target,
+        { include_screenshot: false, tree_format: "both", since },
+        () => reads(true),
+      )
+      .finally(() => reads(false));
   const { clock } = tend.world;
   const began = clock.now();
   let now = await read(seen.reading);
@@ -58,7 +86,9 @@ const changedBy = async (
     );
   }
   if (now.kind === "refused")
-    return "This window could not be read afterwards, and may have closed. List the windows again.";
+    return unseen(
+      "This window could not be read afterwards, and may have closed. List the windows again.",
+    );
   const { snapshot_id: reading } = now.facts;
   const status = now.facts.since_status;
   const why = whyNoRows(now.facts);
@@ -102,31 +132,69 @@ const changedBy = async (
         ]
       : []),
   ];
-  return words.length === 0 ? null : words.join("\n");
+  return {
+    words: words.length === 0 ? null : words.join("\n"),
+    isSeen: rows.length > 0 || opened.length > 0,
+    rows:
+      rows.length > 0 && opened.length === 0
+        ? rowsTouched(now.facts)
+        : new Set(),
+  };
+};
+
+/** Whether each of these rows changed once more with nothing done since, as those of a clock do. */
+export const changeByThemselves = async (
+  doing: Doing,
+  target: Window,
+  rows: ReadonlySet<string>,
+): Promise<boolean> => {
+  const mac = macOf(doing.tend);
+  const since = mac.seen(doing.who.tendy, target.window)?.reading ?? null;
+  if (rows.size === 0 || since === null || mac.isSlow(target.window))
+    return false;
+  const { clock } = doing.tend.world;
+  const late = new AbortController();
+  const timer = clock.setTimeout(() => late.abort(), READ_MS);
+  const now = await mac
+    .after(
+      { ...doing, signal: AbortSignal.any([doing.signal, late.signal]) },
+      target,
+      { include_screenshot: false, tree_format: "both", since },
+      () => {},
+    )
+    .catch(() => null)
+    .finally(() => clock.clearTimeout(timer));
+  if (now?.kind !== "told") return false;
+  const again = rowsTouched(now.facts);
+  return [...rows].every((one) => again.has(one));
 };
 
 /** The same, or that nothing was read when it takes too long. The action was sent, so nothing that ends the reading makes it undone. */
 export const changedInTime = async (
   doing: Doing,
   target: Window,
-): Promise<string | null> => {
+): Promise<Changed> => {
   const { clock } = doing.tend.world;
   const late = new AbortController();
-  const read = (): Promise<string | null> =>
+  let isReading = false;
+  const read = (): Promise<Changed> =>
     changedBy(
       {
         ...doing,
         signal: AbortSignal.any([doing.signal, late.signal]),
       },
       target,
+      (now) => {
+        isReading = now;
+      },
     );
   return new Promise((resolve) => {
     const timer = clock.setTimeout(() => {
+      resolve(unseen(isReading ? TOO_SLOW : NOT_READ));
       late.abort();
-      resolve(TOO_SLOW);
     }, READ_MS);
     void read()
-      .catch(panelOver)
+      .catch((error: unknown) => unseen(panelOver(error)))
       .then((changed) => {
         clock.clearTimeout(timer);
         resolve(changed);

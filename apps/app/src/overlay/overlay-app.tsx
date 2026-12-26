@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -14,17 +15,31 @@ import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
+import {
+  answeredAsks,
+  askerWords,
+  boxAnswerOf,
+} from "../../../../packages/view/src/asks";
+import { linksByName } from "../../../../packages/protocol/src/index";
 import { waitingPoseOf } from "../../../../packages/view/src/fill";
 import {
   homeOf,
   type Acts,
+  type AskView,
   type DrawnPage,
 } from "../../../../packages/view/src/index";
 import type {
   Thread,
+  CallId,
+  SayId,
   TendyId,
   WaitingCall,
 } from "../../../../packages/protocol/src/index";
+import type {
+  ChatKeyboard,
+  Drawn,
+  OnScreen,
+} from "../../../../packages/protocol/src/overlay";
 import type { Clock, Ids } from "../../../../packages/world/src/index";
 import type { FilePorts } from "../composer/attachments";
 import {
@@ -46,7 +61,8 @@ import { everyOf } from "../kit/timers";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
 import { outcomeOf } from "../outcome";
-import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash";
+import { draftsKey, stashKey, type Stashes } from "../composer/stash";
+import { useOutbox } from "../conversation/use-outbox";
 import type { Outside } from "../transcript/markdown";
 import type { Scroll } from "../transcript/scroll";
 import type { Leaves } from "../transcript/tail-loader";
@@ -55,7 +71,7 @@ import type { Visibility } from "../transcript/visibility";
 import { dataOf, useDaemon } from "../use-daemon";
 import { NOW_EVERY_MS, useNow } from "../use-now";
 import { allowingOf } from "./senses";
-import { AT_REST, type TrayPort, type TrayShown } from "./tray";
+import { AT_REST, DRAWN_AS, type TrayPort, type TrayShown } from "./tray";
 import {
   companionOf,
   companionPortsOf,
@@ -63,19 +79,38 @@ import {
   type Said,
 } from "./companion";
 import { SenseMarks } from "./ear-level";
+import {
+  capturesFollowed,
+  type Captures,
+  type CapturesFollower,
+} from "./captures";
 import { stayHere } from "./here";
+import { inUseOn, useKeyboard } from "./in-use";
 import type { EarState, HeardShown } from "./watch";
 import type { Pose } from "../../../../packages/view/src/index";
 import {
   dismissed,
+  askedHereSince,
+  isWhole,
+  latestNews,
   latestReply,
   readUpTo,
   toldOf,
+  unbroken,
   UNKNOWN,
   type Replies,
   type Reply,
   type ReadUpTo,
 } from "./bubble";
+import {
+  cardsAfter,
+  moreWords,
+  useCards,
+  type WaitingCard as Waiting,
+} from "./cards";
+import { WaitingCard } from "./waiting-card";
+import { useStoodAWhile, type StandTimers } from "./stood";
+import { ASKED_KEY, askedHere } from "./asked-here";
 import { earPortsOf, sightingOf } from "../composer/talk";
 import { holdLive } from "../conversation/use-live";
 import type { Live } from "../conversation/live";
@@ -105,6 +140,7 @@ const NO_PAGES: readonly DrawnPage[] = [];
 
 export type OverlayProps = {
   readonly client: Client;
+  readonly outside: Pick<Outside, "open" | "copy">;
   readonly clock: Clock;
   readonly ids: Ids;
   readonly viewer: ViewerClock;
@@ -168,8 +204,15 @@ const useCompanion = (
   client: Client,
   clock: Timers,
   visibility: Visibility,
+  letsGo: () => Promise<ChatKeyboard>,
+  draws: (drawn: Drawn) => Promise<OnScreen | null>,
+  captures: CapturesFollower,
 ) => {
   useEffect(() => companion.stop, [companion]);
+  useEffect(() => {
+    void captures.read();
+    return captures.stop;
+  }, [captures]);
   useEffect(
     () => visibility.watch((seen) => companion.hidden(seen === "hidden")),
     [visibility, companion],
@@ -177,21 +220,82 @@ const useCompanion = (
   useEffect(() => void companion.reread(), [companion, shown]);
   useEffect(
     () =>
-      stayHere(client.call, clock, visibility, () => void companion.reread()),
-    [client, clock, visibility, companion],
+      stayHere(
+        client.call,
+        clock,
+        visibility,
+        (of) => {
+          void companion.reread();
+          if (of === "captures") void captures.read();
+        },
+        letsGo,
+        draws,
+      ),
+    [client, clock, visibility, companion, letsGo, draws, captures],
   );
   return useSyncExternalStore(companion.watch, companion.shown);
 };
 
-const READING_REPLIES: Replies = { kind: "reading" };
+/** Where the Tendy's feet stand on the screen, from where it rests and where it is drawn inside its button. */
+export const feetOf = (seat: OnScreen, button: HTMLElement): OnScreen => {
+  const rests = button.getBoundingClientRect();
+  const drawn =
+    button.querySelector("[data-sprite]")?.getBoundingClientRect() ?? rests;
+  return {
+    x: seat.x + drawn.left - rests.left + drawn.width / 2,
+    y: seat.y + drawn.bottom - rests.top,
+  };
+};
+
+/** Hides Home's Tendy while the Mac draws it out at work, and shows it again, then says where it stands. */
+const useDrawn = (
+  tray: TrayPort,
+  sprite: { readonly current: HTMLElement | null },
+) => {
+  const [drawn, setDrawn] = useState<{
+    readonly n: number;
+    readonly drawn: Drawn;
+  }>({ n: 0, drawn: "shown" });
+  const painted = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    for (const done of painted.current.splice(0)) done();
+  }, [drawn]);
+  const draws = useCallback(
+    async (now: Drawn): Promise<OnScreen | null> => {
+      await new Promise<void>((done) => {
+        painted.current.push(done);
+        setDrawn((was) => ({ n: was.n + 1, drawn: now }));
+      });
+      const seat = await tray.seat();
+      return sprite.current === null ? null : feetOf(seat, sprite.current);
+    },
+    [tray, sprite],
+  );
+  return { hidden: drawn.drawn === "hidden", draws };
+};
+
+type HomesTalk = {
+  readonly replies: Replies;
+  /** Whether the latest of them grows no more. */
+  readonly isWhole: boolean;
+  /** The first of the person's latest words, if they all went out here. */
+  readonly since: SayId | null;
+};
+
+const READING_TALK: HomesTalk = {
+  replies: { kind: "reading" },
+  isWhole: false,
+  since: null,
+};
 
 const nothingHeard = (): (() => void) => () => {};
 
-const useReplies = (
+const useHomesTalk = (
   client: Client,
   home: TendyId | null,
   timers: Timers,
-): Replies => {
+  isAskedHere: (id: SayId) => boolean,
+): HomesTalk => {
   const [live, setLive] = useState<Live | null>(null);
   useEffect(() => {
     if (home === null) return;
@@ -202,17 +306,20 @@ const useReplies = (
       held.release();
     };
   }, [client, home, timers]);
-  const transcript = useSyncExternalStore(
+  const view = useSyncExternalStore(
     live === null ? nothingHeard : live.heard,
-    () => live?.view().transcript ?? null,
+    () => live?.view() ?? null,
   );
-  return useMemo(
-    () =>
-      transcript === null || transcript.kind !== "read"
-        ? READING_REPLIES
-        : { kind: "read", latest: latestReply(transcript.rows) },
-    [transcript],
-  );
+  return useMemo(() => {
+    if (view === null || view.transcript.kind !== "read") return READING_TALK;
+    const rows = unbroken(view.transcript.rows, view.history.gaps);
+    const latest = latestNews(rows, isAskedHere) ?? latestReply(rows);
+    return {
+      replies: { kind: "read", latest },
+      isWhole: latest !== null && isWhole(rows, latest),
+      since: askedHereSince(rows, isAskedHere),
+    };
+  }, [view, isAskedHere]);
 };
 
 const useBubble = (replies: Replies, open: boolean) => {
@@ -238,9 +345,45 @@ const useNote = (said: Said | null, open: boolean) => {
   };
 };
 
+/** Gives the keyboard back to the app beneath, where the person goes on typing, also each time the overlay goes away. A note stands beside Tendy while the window cannot let it go. */
+const useBackToTheirApp = (tray: TrayPort, shown: TrayShown["kind"]) => {
+  const [stuck, setStuck] = useState<Said | null>(null);
+  const sees = useRef(shown);
+  const gives = useCallback(
+    (): void =>
+      void tray.letGo(false, sees.current).then(
+        () => setStuck(null),
+        () => setStuck((was) => was ?? { words: NOT_GIVEN_BACK, beside: true }),
+      ),
+    [tray],
+  );
+  useEffect(() => {
+    const was = sees.current;
+    sees.current = shown;
+    if (shown === "open") setStuck(null);
+    if (shown === "away" && was !== "away") gives();
+  }, [shown, gives]);
+  useEffect(
+    () =>
+      tray.keyboard((has) => {
+        if (!has) setStuck(null);
+      }),
+    [tray],
+  );
+  return { ...useNote(stuck, shown === "open"), gives };
+};
+
 const DISMISS = "Dismiss Home's reply";
 
 const DISMISS_NOTE = "Dismiss this note";
+
+const DISMISS_CARD = "Hide this: the card still waits";
+
+export const NOT_GIVEN_BACK =
+  "Your app did not get the keyboard back. Click in it before you type.";
+
+const cardWords = ({ who, wants, title }: AskView): string =>
+  `${askerWords(who.name, wants.kind)}: ${linksByName(title)}`;
 
 export type Spoken =
   | {
@@ -253,14 +396,106 @@ export type Spoken =
       readonly reply: Reply;
       readonly note: string | null;
     }
+  | {
+      readonly look: "card";
+      readonly waiting: Waiting;
+      readonly note: string | null;
+    }
   | { readonly look: "note"; readonly note: string };
 
-const wordsOf = (spoken: Spoken): string =>
-  spoken.look === "reply"
-    ? spoken.reply.words
-    : spoken.look === "heard"
-      ? `${spoken.heard.committed} ${spoken.heard.tentative}`
-      : "";
+const wordsOf = (spoken: Spoken): string => {
+  if (spoken.look === "reply") return spoken.reply.words;
+  if (spoken.look === "heard")
+    return `${spoken.heard.committed} ${spoken.heard.tentative}`;
+  return spoken.look === "card"
+    ? `${cardWords(spoken.waiting.card)} ${spoken.waiting.more}`
+    : "";
+};
+
+const replyKey = ({ n }: Reply): string => `reply ${n}`;
+
+type Turns = ReadonlyMap<string, number>;
+
+const turnsOf = (was: Turns, here: readonly string[]): Turns => {
+  let last = Math.max(0, ...was.values());
+  const now = new Map(here.map((one) => [one, was.get(one) ?? (last += 1)]));
+  return now.size === was.size && here.every((one) => was.has(one)) ? was : now;
+};
+
+/** The turn in which each of these came to this page. The machines that stamp cards and replies can have clocks that differ. */
+const useCame = (here: readonly string[] | null) => {
+  const [was, setTurns] = useState<Turns>(new Map());
+  const turns = here === null ? was : turnsOf(was, here);
+  if (turns !== was) setTurns(turns);
+  return (one: string): number => turns.get(one) ?? 0;
+};
+
+type Announced = { readonly key: string; readonly words: string };
+
+/** What a screen reader is told: a card's line, and Home's reply once it is whole. While the person speaks or a reply grows it keeps what it said, so a line that comes back is not read out twice. */
+const useAnnounced = (
+  spoken: Spoken | null,
+  isWhole: boolean,
+): Announced | null => {
+  const last = useRef<Announced | null>(null);
+  if (spoken === null || spoken.look === "note") last.current = null;
+  else if (spoken.look === "card") {
+    const { card } = spoken.waiting;
+    last.current = { key: card.key, words: cardWords(card) };
+  } else if (spoken.look === "reply" && isWhole) {
+    const { reply } = spoken;
+    last.current = { key: replyKey(reply), words: reply.words };
+  }
+  return last.current;
+};
+
+const turnOf = (spoken: Spoken): string => {
+  if (spoken.look === "reply") return String(spoken.reply.n);
+  return spoken.look === "card" ? wordsOf(spoken) : spoken.look;
+};
+
+/** What a press on the bubble opens. A reply stays the same one while it grows. */
+const pressedOf = (spoken: Spoken): string | null => {
+  if (spoken.look === "card") return spoken.waiting.card.key;
+  return spoken.look === "reply" ? spoken.look : null;
+};
+
+const DISMISSES: Readonly<Record<Spoken["look"], string>> = {
+  reply: DISMISS,
+  heard: DISMISS_NOTE,
+  card: DISMISS_CARD,
+  note: DISMISS_NOTE,
+};
+
+function CardLine({
+  waiting: { card, more },
+  onOpen,
+}: {
+  readonly waiting: Waiting;
+  readonly onOpen: () => void;
+}) {
+  const others = moreWords(more);
+  return (
+    <button
+      type="button"
+      aria-label={`Open the card. ${cardWords(card)}${others === null ? "" : ` ${others}`}`}
+      className={cx(
+        "block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink",
+        FOCUS_RING,
+      )}
+      onClick={onOpen}
+    >
+      <span key={card.key} className="fades-in block [overflow-wrap:anywhere]">
+        {cardWords(card)}
+      </span>
+      {others === null ? null : (
+        <span className="block text-meta leading-[1lh] text-muted">
+          {others}
+        </span>
+      )}
+    </button>
+  );
+}
 
 export const PRESENTING_MS = 1_300;
 
@@ -330,17 +565,22 @@ const useEasedWidth = (
 
 function Bubble({
   spoken,
+  clock,
   toward,
   leaving,
   onOpen,
   onDismiss,
+  onStray,
   onLeft,
 }: {
   readonly spoken: Spoken;
+  readonly clock: StandTimers;
   readonly toward: { readonly left: boolean; readonly up: boolean };
   readonly leaving: boolean;
   readonly onOpen: () => void;
   readonly onDismiss: () => void;
+  /** A click came that was meant for the app beneath. */
+  readonly onStray: () => void;
   readonly onLeft: (event: TransitionEvent<HTMLElement>) => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -349,6 +589,13 @@ function Bubble({
   const [fading, setFading] = useState<HeardShown | null>(null);
   const [overflows, setOverflows] = useState(false);
   const words = `${wordsOf(spoken)} ${spoken.note ?? ""}`;
+  const pressed = pressedOf(spoken);
+  const stood = useStoodAWhile(pressed ?? "", clock);
+  /** The window takes a click that was meant for the app beneath, so what has just come takes none. */
+  const meant = (press: () => void) => () => {
+    if (pressed === null || stood) press();
+    else onStray();
+  };
   useLayoutEffect(() => {
     const before = was.current;
     was.current = spoken;
@@ -358,7 +605,7 @@ function Bubble({
   }, [spoken]);
   useEasedWidth(
     card,
-    `${spoken.look === "reply" ? spoken.reply.n : spoken.look} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
+    `${turnOf(spoken)} ${fading === null ? "alone" : "fading"} ${spoken.note ?? ""}`,
   );
   useLayoutEffect(() => {
     const at = body.current;
@@ -425,7 +672,7 @@ function Bubble({
                     "block w-full cursor-pointer rounded-card border-0 bg-transparent px-3.5 text-left text-ui text-ink",
                     FOCUS_RING,
                   )}
-                  onClick={onOpen}
+                  onClick={meant(onOpen)}
                 >
                   <span
                     key={`reply-${spoken.reply.n}`}
@@ -436,6 +683,8 @@ function Bubble({
                 </button>
               ) : spoken.look === "heard" ? (
                 <HeardWords heard={spoken.heard} live />
+              ) : spoken.look === "card" ? (
+                <CardLine waiting={spoken.waiting} onOpen={meant(onOpen)} />
               ) : null}
             </div>
           </div>
@@ -449,21 +698,23 @@ function Bubble({
           )}
         </div>
       </div>
-      {spoken.look === "reply" || spoken.note !== null ? (
+      {spoken.look === "reply" ||
+      spoken.look === "card" ||
+      spoken.note !== null ? (
         <span
           className={cx(
-            "absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
+            "absolute -top-2 rounded-full opacity-0 floating transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
             toward.left ? "-left-2" : "-right-2",
           )}
         >
           <GlyphPress
             glyph="x"
-            words={spoken.look === "reply" ? DISMISS : DISMISS_NOTE}
+            words={DISMISSES[spoken.look]}
             keys={null}
             look="row"
             current={false}
             disabled={false}
-            onPress={onDismiss}
+            onPress={meant(onDismiss)}
           />
         </span>
       ) : null}
@@ -504,9 +755,9 @@ export const poseOf = (
 const sensesOf = (watching: boolean, ear: EarState): string | null => {
   const hearing = EAR_WORDS[ear];
   return watching && hearing !== null
-    ? `watching your screen and ${hearing}`
+    ? `watching the apps you allowed and ${hearing}`
     : watching
-      ? "watching your screen"
+      ? "watching the apps you allowed"
       : hearing;
 };
 
@@ -574,9 +825,9 @@ const useLeaving = (kind: TrayShown["kind"], tray: TrayPort, clock: Timers) => {
   };
 };
 
-const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
-  open: () => notice({ words: FROM_TEND, tone: "info" }),
-  copy: (text) => navigator.clipboard.writeText(text),
+const outsideHere = ({ open, copy }: OverlayProps["outside"]): Outside => ({
+  open,
+  copy,
   file: async () => ({ kind: "refused", why: FROM_TEND }),
 });
 
@@ -600,7 +851,8 @@ function TrayNotice({
 }
 
 export function OverlayApp({
-  client,
+  client: given,
+  outside: opener,
   clock,
   ids,
   viewer,
@@ -615,14 +867,31 @@ export function OverlayApp({
   appearance,
   platform,
 }: OverlayProps) {
+  const cardsHere = useRef<readonly CallId[]>([]);
+  const { client, find: askedFrom } = useMemo(
+    () => askedHere(given, stashes(ASKED_KEY), () => cardsHere.current),
+    [given, stashes],
+  );
+  const isAskedHere = useCallback(
+    (id: SayId) => askedFrom(id) !== null,
+    [askedFrom],
+  );
   const face = useSyncExternalStore(appearance.watch, appearance.face);
   const { daemon } = useDaemon(client, clock);
   const data = dataOf(daemon);
+  if (data !== null) cardsHere.current = data.asks.map(({ id }) => id);
   const shown = useTray(tray);
   const carry = useCarry(tray);
   const every = useMemo(() => everyOf(clock), [clock]);
   const now = useNow(clock, every, NOW_EVERY_MS);
   const [held, setHeld] = useState<Held>(NOTHING_HELD);
+  const outbox = useOutbox({
+    call: client.call,
+    timers: clock,
+    stashes,
+    from: "overlay",
+    files,
+  });
   const [stops] = useState(stopsOf);
   const [shows] = useState(showsOf);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -652,48 +921,126 @@ export function OverlayApp({
     () => sightingOf(client.call, allowingOf(client.call)),
     [client],
   );
-  const senses = useCompanion(companion, shown.kind, client, clock, visibility);
+  const keyboard = useKeyboard(
+    tray,
+    held.draft !== "" || held.files.length > 0,
+    shown.kind === "open",
+    clock.now,
+  );
+  const reads = useRef(keyboard);
+  reads.current = keyboard;
+  const sees = useRef(shown.kind);
+  sees.current = shown.kind;
+  const letsGo = useCallback(async (): Promise<ChatKeyboard> => {
+    const { isWriting, untouchedMs, lost } = reads.current;
+    const inUse = inUseOn(document, isWriting(), untouchedMs());
+    const went = await tray.letGo(inUse !== null, sees.current);
+    if (went === "let-go") lost();
+    return went === "kept" ? (inUse ?? "used") : went;
+  }, [tray]);
+  const drawn = useDrawn(tray, sprite);
+  const [captured, setCaptured] = useState<Captures>({ kind: "reading" });
+  const captures = useMemo(
+    () => capturesFollowed(client.call, tray.outOfCaptures, clock, setCaptured),
+    [client, tray, clock],
+  );
+  const capturesKept = captured.kind === "kept";
+  const senses = useCompanion(
+    companion,
+    shown.kind,
+    client,
+    clock,
+    visibility,
+    letsGo,
+    drawn.draws,
+    captures,
+  );
   const sensing = sensesOf(senses.watching, senses.ear);
   const { leaving, ended } = useLeaving(shown.kind, tray, clock);
   const stage = leaving ?? shown.kind;
   const talkable = data !== null && home !== null ? { data, home } : null;
-  const holds = talkable === null ? "line" : "talk";
-  const talking = stage === "open" ? talkable : null;
-  const lineShown = stage === "open" && talkable === null;
-  const open = shown.kind === "open" && talkable !== null;
-  const replies = useReplies(client, home?.id ?? null, clock);
+  const holds =
+    talkable === null || captured.kind === "failed" ? "line" : "talk";
+  const talking = stage === "open" && capturesKept ? talkable : null;
+  const line =
+    stage !== "open"
+      ? null
+      : talkable === null
+        ? data === null
+          ? NO_DAEMON
+          : NO_HOME
+        : captured.kind === "failed"
+          ? captured.words
+          : null;
+  const lineShown = line !== null;
+  const open = shown.kind === "open" && talking !== null;
+  const { replies, isWhole, since } = useHomesTalk(
+    client,
+    home?.id ?? null,
+    clock,
+    isAskedHere,
+  );
+  const before = since === null ? null : (askedFrom(since)?.before ?? null);
+  const raised = data === null ? [] : cardsAfter(data, before, now);
+  const came = useCame(
+    talkable === null || replies.kind === "reading"
+      ? null
+      : [
+          ...(replies.latest === null ? [] : [replyKey(replies.latest)]),
+          ...raised.map(({ ask }) => ask),
+        ],
+  );
+  const cards = useCards(
+    [...raised].sort((one, other) => came(one.ask) - came(other.ask)),
+    open,
+    stashes,
+  );
   useRepliedTo(replies, companion);
-  const bubble = useBubble(replies, shown.kind === "open");
+  const bubble = useBubble(replies, open);
   const holdScreen = home?.state.kind !== "idle" || bubble.told !== null;
   useLayoutEffect(
     () => companion.holdScreen(holdScreen),
     [companion, holdScreen],
   );
-  const noted = useNote(senses.said, shown.kind === "open");
-  const { note } = noted;
+  const noted = useNote(senses.said, open);
+  const keysBack = useBackToTheirApp(tray, shown.kind);
+  const note = keysBack.note ?? noted.note;
   const telling =
-    bubble.told !== null || senses.heard !== null || note !== null;
+    capturesKept &&
+    (bubble.told !== null ||
+      cards.told !== null ||
+      senses.heard !== null ||
+      note !== null);
+  /** The one that came last shows, and the other once that one is put away. */
+  const isCardNewer =
+    cards.newest !== null &&
+    (bubble.told === null || came(cards.newest) > came(replyKey(bubble.told)));
   const spokenNow: Spoken | null =
-    shown.kind !== "told"
+    shown.kind !== "told" || !capturesKept
       ? null
       : senses.heard !== null
         ? { look: "heard", heard: senses.heard, note }
-        : bubble.told !== null
-          ? { look: "reply", reply: bubble.told, note }
-          : note !== null
-            ? { look: "note", note }
-            : null;
+        : cards.told !== null && isCardNewer
+          ? { look: "card", waiting: cards.told, note }
+          : bubble.told !== null
+            ? { look: "reply", reply: bubble.told, note }
+            : note !== null
+              ? { look: "note", note }
+              : null;
   const keptSpoken = useRef<Spoken | null>(null);
   if (spokenNow !== null) keptSpoken.current = spokenNow;
-  const spoken = spokenNow ?? (stage === "told" ? keptSpoken.current : null);
+  const spoken =
+    spokenNow ?? (stage === "told" && capturesKept ? keptSpoken.current : null);
   const told = spokenNow?.look === "reply" ? spokenNow.reply : null;
+  const toldCard = spokenNow?.look === "card" ? spokenNow.waiting.card : null;
+  const announced = useAnnounced(spokenNow, isWhole);
   const presenting = usePresenting(told, clock);
   const pose = poseOf(
     data === null ? "quiet" : waitingPoseOf(data),
     senses.ear,
     presenting,
   );
-  const outside = useMemo(() => OUTSIDE_FROM_HERE(setNotice), []);
+  const outside = useMemo(() => outsideHere(opener), [opener]);
   const draftsAt = useMemo(() => stashes(draftsKey("overlay")), [stashes]);
   const drafting = useDrafting(client.call, ids, data, draftsAt);
   const pages = usePageBook(
@@ -743,16 +1090,30 @@ export function OverlayApp({
     return () => setNotice((now) => (now === message ? null : now));
   }, [senses.said]);
 
+  const toMessageBox = (): void =>
+    surface.current
+      ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+      ?.focus();
   useEffect(() => {
-    if (open)
-      surface.current
-        ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
-        ?.focus();
+    if (open) toMessageBox();
   }, [open]);
 
   useEffect(() => {
     if (lineShown) sprite.current?.focus();
   }, [lineShown]);
+
+  /** Home's cards that wait their turn above. A question the message box answers is never out of sight. */
+  const notInTheChat = ({ data, home }: NonNullable<typeof talking>) => {
+    const boxed = boxAnswerOf(data, home.id)?.ask;
+    // Shared maps are shown only by the overlay card queue. Home's copy
+    // must not bypass its conversation boundary or duplicate the editor.
+    return [
+      ...data.asks.filter((one) => one.map !== undefined).map((one) => one.id),
+      ...raised
+        .map(({ ask }) => ask)
+        .filter((ask) => ask !== boxed || ask === cards.held?.card.ask),
+    ];
+  };
 
   const onAct: Acts = async (act) => {
     if (act.kind === "answer" || act.kind === "dismiss") {
@@ -762,12 +1123,25 @@ export function OverlayApp({
               ask: act.ask,
               version: act.version,
               replies: act.replies,
+              ...(act.together === undefined ? {} : { together: act.together }),
             })
           : await client.call("asks.dismiss", { ask: act.ask });
       const outcome = outcomeOf(called);
       if (outcome.kind === "refused") throw new Error(outcome.why);
-      if (act.kind === "answer" && outcome.kind === "answer")
-        drafting.sendOn({ kind: "ask", ask: act.ask });
+      if (act.kind !== "answer" || outcome.kind !== "answer") return;
+      if (act.together !== undefined) {
+        if (data !== null)
+          for (const one of answeredAsks(data, act))
+            drafting.sendOn({ kind: "ask", ask: one.id });
+        return;
+      }
+      drafting.sendOn({ kind: "ask", ask: act.ask });
+      const from = data?.asks.find((one) => one.id === act.ask)?.from;
+      if (home !== null && from !== home.id)
+        void client.call("asks.answeredFrom", {
+          ask: act.ask,
+          garden: home.id,
+        });
       return;
     }
     setNotice({ words: FROM_TEND, tone: "info" });
@@ -782,13 +1156,20 @@ export function OverlayApp({
       return;
     event.preventDefault();
     event.stopPropagation();
-    if (told !== null || (shown.kind === "told" && note !== null)) dismiss();
+    if (
+      told !== null ||
+      toldCard !== null ||
+      (shown.kind === "told" && note !== null)
+    )
+      dismiss();
     else tray.putAway();
   };
 
   const dismiss = (): void => {
     if (told !== null) bubble.dismiss(told);
-    noted.dismiss();
+    if (toldCard !== null) cards.dismiss(toldCard);
+    (keysBack.note === null ? noted : keysBack).dismiss();
+    keysBack.gives();
   };
 
   const laid =
@@ -811,8 +1192,15 @@ export function OverlayApp({
           "flex h-dvh w-dvw gap-2 overflow-hidden bg-transparent",
           laid,
         )}
+        {...keyboard.follows}
         onKeyDown={putAway}
       >
+        {/* It stands here before anything comes, or a screen reader would miss the first of it. */}
+        <p role="status" data-overlay-said="" className="sr-only">
+          {announced === null ? null : (
+            <span key={announced.key}>{announced.words}</span>
+          )}
+        </p>
         <button
           ref={sprite}
           type="button"
@@ -822,12 +1210,17 @@ export function OverlayApp({
           data-watching={senses.watching ? "" : undefined}
           data-ear={senses.ear}
           style={{ width: AT_REST.width, height: AT_REST.height }}
-          className="relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]"
+          className={cx(
+            drawn.hidden && "pointer-events-none",
+            "relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]",
+          )}
           onPointerDown={carry.down}
           onPointerMove={carry.move}
           onClick={carry.pressed}
         >
-          <Sprite palette="home" size="big" pose={pose} ahead={0} />
+          <span className={cx("contents", drawn.hidden && "invisible")}>
+            <Sprite palette="home" size={DRAWN_AS} pose={pose} ahead={0} />
+          </span>
           <SenseMarks
             watching={senses.watching}
             ear={senses.ear}
@@ -857,9 +1250,19 @@ export function OverlayApp({
                 act: onAct,
               }}
             >
+              {cards.held === null ? null : (
+                <WaitingCard
+                  waiting={cards.held}
+                  platform={platform}
+                  clock={clock}
+                  onAct={onAct}
+                  onSkip={cards.skip}
+                  onGone={toMessageBox}
+                />
+              )}
               <PointingTalk
                 platform={platform}
-                asked="shown"
+                asked={{ shownBut: notInTheChat(talking) }}
                 transcript="shown"
                 client={client}
                 ids={ids}
@@ -874,13 +1277,14 @@ export function OverlayApp({
                 onHeld={(change) => setHeld(change)}
                 onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
                 stashAt={stashes(stashKey(talking.home.id))}
-                sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
+                outbox={outbox}
                 readingAt={stashes(readingKey(talking.home.id))}
                 boxes={NO_BOXES}
                 stops={stops}
                 onAct={onAct}
                 files={files}
                 sighting={sighting}
+                lostKeyboard={keyboard.isLost}
               />
             </LiveData>
             {notice === null ? null : (
@@ -891,10 +1295,15 @@ export function OverlayApp({
         {spoken === null ? null : (
           <Bubble
             spoken={spoken}
+            clock={clock}
             toward={shown}
             leaving={leaving === "told"}
-            onOpen={tray.press}
+            onOpen={() => {
+              if (toldCard !== null) cards.open(toldCard);
+              tray.press();
+            }}
             onDismiss={dismiss}
+            onStray={keysBack.gives}
             onLeft={ended}
           />
         )}
@@ -905,11 +1314,11 @@ export function OverlayApp({
             onTransitionEnd={ended}
             style={{ transformOrigin: corner }}
             className={cx(
-              "leaves m-0 mx-5 rounded-palette bg-card px-3 py-2 text-ui text-ink shadow-pop",
+              "leaves m-0 mx-5 rounded-palette px-3 py-2 text-ui text-ink floating",
               shown.up ? "mt-5" : "mb-5",
             )}
           >
-            {data === null ? NO_DAEMON : NO_HOME}
+            {line}
           </p>
         ) : null}
       </div>

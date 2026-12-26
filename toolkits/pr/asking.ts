@@ -7,7 +7,9 @@ import {
   type TendyId,
 } from "tend";
 
+import { lookRefusing, mayPass } from "../github/client";
 import { identityKey, type PrFacts } from "../github/facts";
+import { heldDue } from "./after-bot";
 import { among, askedKey, askedOf, dueOf, type Asked } from "./asked";
 import { localNow, type Local } from "./at-write";
 import { forTender, linkOf, type Tended } from "./tender";
@@ -103,7 +105,9 @@ export const watchAsks = (
     ? dueOf(withoutOutvoted(tend, local, facts, rulings), record)
     : [];
   const again = askedAgainOf(facts, rulings, record);
-  return [...due, ...again.filter((login) => !among(due, login))];
+  const asks = [...due, ...again.filter((login) => !among(due, login))];
+  const held = heldDue(facts, local.kept, local.pull);
+  return [...asks, ...held.filter((login) => !among(asks, login))];
 };
 
 const requestedIn = (answer: Answer): readonly string[] | null => {
@@ -187,7 +191,7 @@ const refusedWords = (pull: Tended, login: string): string =>
   `GitHub refused to ask ${login} to review ${linkOf(pull)}, so Tend will not ask ${login} there again, and there is nothing for you to do.`;
 
 const reasonOf = (answer: Answer): string =>
-  answer.kind === "refused" && answer.refusal.kind.kind === "unreachable"
+  mayPass(answer)
     ? "GitHub did not take the request"
     : "the request was not let through";
 
@@ -205,8 +209,7 @@ const notAsked = async (
   due: readonly string[],
   answer: Answer,
 ): Promise<string | null> => {
-  if (answer.kind === "refused" && answer.refusal.kind.kind === "unreachable")
-    return notAskedWords(pull, due, answer);
+  if (mayPass(answer)) return notAskedWords(pull, due, answer);
   return tellOnce(
     tend,
     me,
@@ -277,5 +280,5 @@ export const askAgain = async (
   const trouble = await askOn(tend, me, pull, facts, rulings);
   return trouble === null
     ? SETTLED
-    : { kind: "failed", refusal: refusal("unreachable", trouble) };
+    : { kind: "failed", refusal: refusal(lookRefusing(tend, "look"), trouble) };
 };

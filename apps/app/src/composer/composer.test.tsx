@@ -4,7 +4,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 
-import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index";
+import {
+  FileId,
+  SENT_AS_FILE,
+  UploadId,
+} from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
 import { TimersContext } from "../kit/timers";
 import { ScrollContext } from "../transcript/scroll";
@@ -83,6 +87,7 @@ const composing = (
         shared={null}
         platform="other"
         placeholder="Message…"
+        to={null}
         draft={draft}
         onDraft={setDraft}
         working={working}
@@ -933,6 +938,7 @@ describe("the route line's states", () => {
 });
 
 const kept = (id: string, name: string, sizeBytes: number): Slot => ({
+  picked: null,
   kind: "attached",
   key: id,
   file: { id: FileId.spelled(id), name, mimeType: "text/plain", sizeBytes },
@@ -954,12 +960,15 @@ describe("files in the box", () => {
   test("each attached file is a chip with its name and size and a press that removes it, and one chip says attaching… while any upload runs", () => {
     const attaching: Slot = {
       kind: "attaching",
-      key: "k-3",
+      key: UploadId.spelled("k-3"),
+      sent: 0,
+      stalled: null,
       picked: {
         name: "c.png",
         mimeType: "image/png",
         sizeBytes: 9,
-        bytes: async () => new Uint8Array(9),
+        piece: async () => "",
+        blob: null,
       },
     };
     const { view, removed } = composing(false, NO_ROUTE, NOT_STOPPING, [
@@ -1149,6 +1158,7 @@ const menuing = (working: boolean, first: string, tendies = TENDIES) => {
         shared={null}
         platform="other"
         placeholder="Message…"
+        to={null}
         draft={draft}
         onDraft={setDraft}
         working={working}
@@ -1225,6 +1235,7 @@ describe("the / menu over the box", () => {
       "/modelChoose the model",
       "/effortSet the thinking level",
       "/forkReturn to a previous message to edit it",
+      "/findFind words in this conversation",
       "/reviewReview the branch",
       "/reload",
     ]);
@@ -1441,6 +1452,7 @@ describe("the list of earlier messages /fork opens over the box", () => {
           shared={null}
           platform="other"
           placeholder="Message…"
+          to={null}
           draft=""
           onDraft={() => {}}
           working={false}
@@ -1540,6 +1552,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           shared={null}
           platform="mac"
           placeholder="Message…"
+          to={null}
           draft={draft}
           onDraft={setDraft}
           working={false}
@@ -1601,6 +1614,7 @@ describe("a shared draft in the box", () => {
         shared={shared}
         platform="other"
         placeholder="Message…"
+        to={null}
         draft=""
         onDraft={() => {}}
         working={false}

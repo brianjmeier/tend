@@ -1,6 +1,9 @@
 import { useState } from "react";
 
-import type { TendyId } from "../../../../../../packages/protocol/src/index";
+import type {
+  ShownHolds,
+  TendyId,
+} from "../../../../../../packages/protocol/src/index";
 import { Reports } from "../../../../../../packages/kit/src/parts/reports/reports";
 import {
   hereMachineOf,
@@ -29,19 +32,28 @@ import { useHealth } from "./use-health";
 
 function GiveUp({
   machine,
-  owner,
+  giveUp,
+  refusal,
+  setRefusal,
   again,
 }: {
   readonly machine: string;
-  readonly owner: TendyId;
+  readonly giveUp: { readonly owner: TendyId } & ShownHolds;
+  readonly refusal: string | null;
+  readonly setRefusal: (refusal: string | null) => void;
   readonly again: () => void;
 }) {
   const ask = usePresses().ask;
-  const [refusal, setRefusal] = useState<string | null>(null);
   const press = () =>
-    void ask({ kind: "giveUpWorktree", machine, owner }).then((answer) =>
-      answer.kind === "done" ? again() : setRefusal(answer.why),
-    );
+    void ask({
+      kind: "giveUpWorktree",
+      machine,
+      owner: giveUp.owner,
+      shown: { holds: giveUp.holds, whole: giveUp.whole },
+    }).then((answer) => {
+      setRefusal(answer.kind === "done" ? null : answer.why);
+      again();
+    });
   return (
     <span className="flex flex-wrap items-center gap-2">
       <button type="button" className={pressClass("quiet")} onClick={press}>
@@ -66,6 +78,16 @@ function Body({
   readonly machine: string;
   readonly again: () => void;
 }) {
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
+  const refuse = (key: string) => (refusal: string | null) =>
+    setRefusals((now) => {
+      const next = new Map(now);
+      if (refusal === null) next.delete(key);
+      else next.set(key, refusal);
+      return next;
+    });
   if (body.kind === "reading")
     return <p className="m-0 text-ui text-muted">Reading its report…</p>;
   if (body.kind === "out")
@@ -105,7 +127,13 @@ function Body({
                   {line.about}, {line.times}, {line.when}
                 </span>
                 {line.giveUp === null ? null : (
-                  <GiveUp machine={machine} owner={line.giveUp} again={again} />
+                  <GiveUp
+                    machine={machine}
+                    giveUp={line.giveUp}
+                    refusal={refusals.get(line.key) ?? null}
+                    setRefusal={refuse(line.key)}
+                    again={again}
+                  />
                 )}
               </li>
             ))}

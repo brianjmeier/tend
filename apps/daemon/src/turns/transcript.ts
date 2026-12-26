@@ -1,10 +1,13 @@
 import {
   at,
   decodeWith,
+  saysWords,
   SEGMENT_BYTES,
   struct,
   transcriptRow,
   WHOLE_PARTS,
+  wordsOf,
+  wordsPattern,
   type At,
   type Cursor,
   type Cut,
@@ -25,6 +28,7 @@ import {
   type Files,
 } from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
+import { wordIndex, type Near } from "./word-index";
 
 export type {
   Cursor,
@@ -69,6 +73,8 @@ export type Transcript = {
   page(at: Cursor | null): Promise<TranscriptPage>;
   mark(): Promise<number>;
   upTo(point: number, before: number): Promise<TranscriptPage>;
+  saying(words: string, point: number | null): Promise<readonly number[]>;
+  near(words: string, point: number | null): Promise<Near>;
   personLines(): Promise<readonly PersonLine[]>;
   standing(): Promise<readonly Row[]>;
   at(n: number): Promise<Found>;
@@ -224,6 +230,12 @@ export const transcript = (
   let loaded: Promise<void> | null = null;
   const write = serially();
 
+  const index = wordIndex(
+    clock,
+    () => lines.length,
+    (n) => rowAt(n).row,
+  );
+
   const load = (): Promise<void> => {
     loaded ??= files.read(path).then(
       (bytes) => {
@@ -270,12 +282,21 @@ export const transcript = (
   const stands = (n: number): boolean =>
     !cuts.some((cut) => cut.from <= n && n < cut.to);
 
+  const stoodAt = (point: number): number[] => {
+    const then = cuts.filter((cut) => cut.to < point);
+    return Array.from(
+      { length: Math.min(point, lines.length) },
+      (_, n) => n,
+    ).filter((n) => !then.some((cut) => cut.from <= n && n < cut.to));
+  };
+
   const numbersStanding = (): readonly number[] => {
-    standingNs ??= Array.from({ length: lines.length }, (_, n) => n).filter(
-      stands,
-    );
+    standingNs ??= stoodAt(lines.length);
     return standingNs;
   };
+
+  const stoodThen = (point: number | null): readonly number[] =>
+    point === null ? numbersStanding() : stoodAt(point);
 
   const heldOf = (name: string): readonly Held[] => {
     const [row, part] = nameOf(name).split(".");
@@ -443,11 +464,7 @@ export const transcript = (
     before: number,
   ): Promise<TranscriptPage> => {
     await load();
-    const then = cuts.filter((cut) => cut.to < point);
-    const numbers = Array.from(
-      { length: Math.min(point, before, lines.length) },
-      (_, n) => n,
-    ).filter((n) => !then.some((cut) => cut.from <= n && n < cut.to));
+    const numbers = stoodAt(point).filter((n) => n < before);
     const rows = numbers.slice(-PAGE).map(rowAt);
     const first = rows[0];
     return {
@@ -458,6 +475,22 @@ export const transcript = (
           : null,
       newer: null,
     };
+  };
+
+  const saying = async (
+    words: string,
+    point: number | null,
+  ): Promise<readonly number[]> => {
+    const pattern = wordsPattern(words);
+    if (pattern === null) return [];
+    await load();
+    return stoodThen(point).filter((n) => saysWords(rowAt(n).row, pattern));
+  };
+
+  const near = async (words: string, point: number | null): Promise<Near> => {
+    await load();
+    const wanted = wordsOf(words).map((one) => one.word);
+    return index.near(wanted, () => stoodThen(point));
   };
 
   const standing = async (): Promise<readonly Row[]> => {
@@ -516,6 +549,8 @@ export const transcript = (
     page,
     mark,
     upTo,
+    saying,
+    near,
     personLines,
     standing,
     at,

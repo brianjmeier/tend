@@ -8,14 +8,18 @@ import {
 } from "react";
 
 import {
+  isRecord,
   SettingId,
+  type ItemField,
+  type Json,
+  type ListedSetting,
   type Picked,
   type StartsOn,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { Choice } from "../../../../packages/view/src/index";
 import { Icon } from "../kit/icons";
-import { usePhoneApp } from "../kit/offered";
+import { usePairedApp } from "../kit/offered";
 import { ReviewerPick } from "../kit/reviewer-pick";
 import { READING, type Picks } from "../kit/route-picker";
 import type { GardenRowAt } from "./row-at";
@@ -24,6 +28,36 @@ import { allPicks, useMachineReads } from "./machine-picks";
 import type { DeclaredState } from "./use-declared";
 
 export const SAFETY_RULES = SettingId.spelled("safety-rules.rules");
+
+/** Whether Home runs on another machine than this window's computer, by what that computer lists for itself. */
+export const HomeAwayShown = createContext(false);
+
+const UNLESS_ALLOWED = "deny";
+
+/** Whether a rule refuses unless a more exact one allows. While Home runs on another machine, nothing kept on the computer the person sits at lifts such a rule of Home's. */
+export const refusesUnless = (rule: Json): boolean =>
+  isRecord(rule) && rule.tier === UNLESS_ALLOWED;
+
+/** The fields of a rule, with other words for a rule that refuses unless a more exact one allows. */
+export const withRefusalWords = (
+  fields: readonly ItemField[],
+  wordsOf: (plain: string) => string,
+): readonly ItemField[] =>
+  fields.map((field) =>
+    field.path.join(".") === "tier" && field.control.kind === "select"
+      ? {
+          ...field,
+          control: {
+            ...field.control,
+            options: field.control.options.map((option) =>
+              option.value === UNLESS_ALLOWED
+                ? { ...option, words: wordsOf(option.words) }
+                : option,
+            ),
+          },
+        }
+      : field,
+  );
 
 export const addsToWords = (above: string): string =>
   `These rules add to ${above}'s and cannot loosen them.`;
@@ -107,14 +141,18 @@ const useMachineLines = (
 
 export const CHOSEN_ON_THE_COMPUTER = "Choose the reviewer on the computer.";
 
-const offWords = (name: string): string =>
-  `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
+const noneWords = (name: string, refuses: boolean): string =>
+  refuses
+    ? `No reviewer is chosen for ${name}, so every call that needs a review is refused.`
+    : `Safety is off for ${name} because no reviewer is chosen, so every call runs unchecked.`;
+
+const gateOf = (state: DeclaredState): ListedSetting | undefined =>
+  state.listing.kind === "read"
+    ? state.listing.listed.find((one) => one.setting.control.kind === "gate")
+    : undefined;
 
 const isReviewing = (state: DeclaredState, at: GardenRowAt): boolean => {
-  const gate =
-    state.listing.kind === "read"
-      ? state.listing.listed.find((one) => one.setting.control.kind === "gate")
-      : undefined;
+  const gate = gateOf(state);
   return (
     gate !== undefined &&
     shown(gate, state.edits.get(gate.setting.id), at.here).value === "reviewing"
@@ -133,6 +171,8 @@ const laddersOf = (state: DeclaredState): string =>
 export type ReviewerChosen = {
   readonly reviewing: boolean;
   readonly none: boolean;
+  /** Whether a garden above runs on a linked machine, so none goes without a reviewer. */
+  readonly refuses: boolean;
   readonly after: string;
   readonly keep: (picked: Picked) => Promise<string | null>;
 };
@@ -167,6 +207,7 @@ export const useReviewerChosen = (
       reviewing &&
       served.kind === "read" &&
       served.pickable.ladders.length === 0,
+    refuses: (gateOf(state)?.passes ?? null) !== null,
     after: `${ladders} ${asked}`,
     keep: async (picked) => {
       const why = await kept(picked);
@@ -199,7 +240,7 @@ export function SafetyOff({
     setRefused(null);
     setRefused(await chosen.keep(picked));
   };
-  const picker = usePhoneApp() ? (
+  const picker = usePairedApp() ? (
     <p className="m-0 text-meta">{CHOSEN_ON_THE_COMPUTER}</p>
   ) : (
     <ReviewerPick
@@ -223,13 +264,17 @@ export function SafetyOff({
       <span className="flex-none text-amber">
         <Icon name="shield" size={16} />
       </span>
-      <p className="m-0 min-w-[12rem] flex-1 text-amber">{offWords(at.name)}</p>
+      <p className="m-0 min-w-[12rem] flex-1 text-amber">
+        {noneWords(at.name, chosen.refuses)}
+      </p>
       {picker}
       {why}
     </div>
   ) : (
     <div data-reviewer-missing="" className="flex flex-col gap-2 pb-2">
-      <p className="m-0 text-meta text-amber">{offWords(at.name)}</p>
+      <p className="m-0 text-meta text-amber">
+        {noneWords(at.name, chosen.refuses)}
+      </p>
       {picker}
       {why}
     </div>

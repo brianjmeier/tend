@@ -59,7 +59,7 @@ const NOTHING_KEPT: Wholes = {
 const PAGING: Paging = {
   history: { earlier: false, gaps: [], loading: false, note: null },
   earlier: async () => {},
-  gap: async () => {},
+  read: async () => {},
   pin: () => {},
 };
 
@@ -132,7 +132,7 @@ const asked: TranscriptRow = {
   id: null,
   files: [],
   pointed: [],
-  how: { kind: "typed" },
+  how: { kind: "typed", from: "here" },
 };
 
 const said = (words: string): TranscriptRow => ({

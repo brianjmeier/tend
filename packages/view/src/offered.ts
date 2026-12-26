@@ -47,6 +47,7 @@ export const OFFERS = {
     "files.begin",
     "files.append",
     "files.complete",
+    "files.stop",
     "files.discard",
   ],
   listen: [
@@ -54,7 +55,7 @@ export const OFFERS = {
     "overlay.heard",
     "overlay.allow",
     "overlay.glance",
-    "overlay.say",
+    "overlay.speak",
     "settings.listHere",
   ],
   senses: ["overlay.allow", "settings.writeHere"],

@@ -153,8 +153,10 @@ type Reply = {
 };
 
 export type ComposerProps = {
-  readonly shared: SharedDraft | null;
+  readonly shared: SharedBox | null;
   readonly placeholder: string;
+  /** Said over the words while they are typed, where one swipe away is someone else's field. */
+  readonly to: string | null;
   readonly draft: string | Reply;
   readonly onDraft: (draft: string) => void;
   readonly working: boolean;
@@ -223,6 +225,11 @@ const LOOKS: Readonly<Record<Look, string>> = {
 
 const HEADING = "[-webkit-text-stroke:0.5px_currentColor]";
 
+/** A share in the box, which this one press sends. */
+export type SharedBox = Omit<SharedDraft, "handOver"> & {
+  readonly send: () => void;
+};
+
 const BOX_TEXT =
   "px-1.5 py-[5px] touch:py-[11px] font-sans text-prose leading-[22px] whitespace-pre-wrap [overflow-wrap:break-word] [scrollbar-gutter:stable]";
 
@@ -282,7 +289,7 @@ function BoxMenu({
   return (
     <div
       data-menu=""
-      className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 max-h-[40vh] overflow-y-auto rounded-menu bg-card p-1 shadow-pop"
+      className="absolute inset-x-[6px] bottom-full z-[var(--z-menu)] mb-1 max-h-[40vh] overflow-y-auto rounded-menu p-1 floating"
     >
       <div role="listbox" aria-label={menu.name}>
         {menu.rows.map((row, index) => (
@@ -866,6 +873,7 @@ export function Composer(props: ComposerProps) {
   } = props;
   const {
     placeholder,
+    to,
     draft: writing,
     onDraft: editMessage,
     onSend,
@@ -893,7 +901,7 @@ export function Composer(props: ComposerProps) {
   const draft = message.slice(prefix.length);
   const onDraft = (words: string): void => editMessage(prefix + words);
   const continues = shared === null && continueShows(carryOn, message, files);
-  const locked = shared !== null && (shared.busy || shared.delivered);
+  const locked = shared !== null && shared.busy;
   const field = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<Caret | null>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -1082,8 +1090,8 @@ export function Composer(props: ComposerProps) {
     <ContinuePress carryOn={carryOn} />
   ) : (
     <GlyphPress
-      glyph={shared?.delivered ? "check" : "up"}
-      words={shared?.delivered ? "Clear sent share" : SEND}
+      glyph="up"
+      words={SEND}
       keys={printedForBox("send")}
       look="filled"
       current={false}
@@ -1145,59 +1153,71 @@ export function Composer(props: ComposerProps) {
             </div>
           )}
           <div className="relative min-w-0 flex-1 self-end">
-            <Highlight draft={draft} layer={layer} />
-            <textarea
-              ref={field}
-              aria-label="Message"
-              readOnly={locked}
-              enterKeyHint="send"
-              autoCapitalize="sentences"
-              rows={1}
-              placeholder={reply === null ? placeholder : "Reply…"}
-              value={draft}
-              onChange={(event) => {
-                setAt(event.target.selectionStart);
-                onDraft(event.target.value);
-              }}
-              onSelect={(event) => setAt(event.currentTarget.selectionStart)}
-              onKeyDown={keyed}
-              onPaste={(event) => {
-                const pasted = pastedFiles(event.clipboardData.items);
-                if (shared === null && pasted.length > 0 && onFiles !== null) {
+            {to === null || draft === "" ? null : (
+              <span
+                data-to=""
+                className="block wrap-anywhere pt-1 pl-2 text-fact font-medium text-accent-text"
+              >{`To ${to}`}</span>
+            )}
+            <div className="relative">
+              <Highlight draft={draft} layer={layer} />
+              <textarea
+                ref={field}
+                aria-label="Message"
+                readOnly={locked}
+                enterKeyHint="send"
+                autoCapitalize="sentences"
+                rows={1}
+                placeholder={reply === null ? placeholder : "Reply…"}
+                value={draft}
+                onChange={(event) => {
+                  setAt(event.target.selectionStart);
+                  onDraft(event.target.value);
+                }}
+                onSelect={(event) => setAt(event.currentTarget.selectionStart)}
+                onKeyDown={keyed}
+                onPaste={(event) => {
+                  const pasted = pastedFiles(event.clipboardData.items);
+                  if (
+                    shared === null &&
+                    pasted.length > 0 &&
+                    onFiles !== null
+                  ) {
+                    event.preventDefault();
+                    onFiles(pasted);
+                    return;
+                  }
+                  const box = event.currentTarget;
+                  const range = rangeOf(box);
+                  const link =
+                    range.from === range.to
+                      ? null
+                      : pastedLink(
+                          draft,
+                          range,
+                          event.clipboardData.getData("text/plain"),
+                        );
+                  if (link === null) return;
                   event.preventDefault();
-                  onFiles(pasted);
-                  return;
-                }
-                const box = event.currentTarget;
-                const range = rangeOf(box);
-                const link =
-                  range.from === range.to
-                    ? null
-                    : pastedLink(
-                        draft,
-                        range,
-                        event.clipboardData.getData("text/plain"),
-                      );
-                if (link === null) return;
-                event.preventDefault();
-                edited(box, link);
-              }}
-              onScroll={(event) => {
-                if (layer.current !== null)
-                  layer.current.scrollTop = event.currentTarget.scrollTop;
-              }}
-              className={cx(
-                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
-                // In a short bubble the limits wrap below the route. Keep room
-                // for that row and, when spent, the notice and recovery press.
-                printLine.vines.length < 2
-                  ? "touch:max-h-[40cqh]"
-                  : fallen.stuck === null
-                    ? "touch:max-h-[min(40cqh,100cqh_-_16.5rem)]"
-                    : "touch:max-h-[min(40cqh,100cqh_-_22rem)]",
-                BOX_TEXT,
-              )}
-            />
+                  edited(box, link);
+                }}
+                onScroll={(event) => {
+                  if (layer.current !== null)
+                    layer.current.scrollTop = event.currentTarget.scrollTop;
+                }}
+                className={cx(
+                  "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
+                  // In a short bubble the limits wrap below the route. Keep room
+                  // for that row and, when spent, the notice and recovery press.
+                  printLine.vines.length < 2
+                    ? "touch:max-h-[40cqh]"
+                    : fallen.stuck === null
+                      ? "touch:max-h-[min(40cqh,100cqh_-_16.5rem)]"
+                      : "touch:max-h-[min(40cqh,100cqh_-_22rem)]",
+                  BOX_TEXT,
+                )}
+              />
+            </div>
           </div>
           <div className={cx(SLOT, "gap-1")}>
             {shared === null && talk !== null ? (
@@ -1243,11 +1263,6 @@ export function Composer(props: ComposerProps) {
               disabled={locked}
               onPress={shared.discard}
             />
-            {shared.status === null ? null : (
-              <span className="text-meta text-muted" role="status">
-                {shared.status}
-              </span>
-            )}
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 # Releasing Tend
 
-[CI](../.github/workflows/ci.yml) checks pull requests except components targeting `codex/public/pre-main`.
+[CI](../.github/workflows/ci.yml) checks pull requests except components targeting an `<author>/pre-main` batch.
 On a push to main, [the main workflow](../.github/workflows/main.yml) reuses a successful PR check
 only for the same tree and base commit. Otherwise it runs CI again.
 [The maintainer's Mac](local-cd.md#before-landing-one-command) may stand in for the macOS checks.
@@ -49,7 +49,8 @@ private temporary file. It verifies size and SHA-256 before renaming the file
 into the cache. Concurrent links share preparation. Each SSH process reads
 the verified file from disk, and the peer checks the digest again. A transfer
 ends only when nothing more has arrived for a minute, and Tend then goes on
-from what is there by itself.
+from what is there by itself. Once a machine is linked, the archives that earlier
+versions downloaded are removed.
 The [cross-platform benchmark](backend-cross.md) exercises that path.
 
 The companion supplies the Bun CLI for SDK checks and toolkit tests.
@@ -96,10 +97,11 @@ needs no change.
 The wire format now carries the job with each listed setting. Upgrade the
 phone and linked machines alongside Home before testing remote settings.
 
-## Upgrading from 0.0.19 to Leasehold
+## Upgrading from 0.0.19 or older to Leasehold
 
-Include these steps in the release notes before distributing the first
-[Leasehold](leases.md) update. Check the desktop and each linked machine.
+An update from 0.0.19 or older goes straight to [Leasehold](leases.md), so
+these steps hold for every such machine. Check the desktop and each linked
+machine.
 
 1. Back up any data to keep, including stopped Supabase databases. Release
    browser, database and development server leases in the previous version
@@ -142,19 +144,26 @@ Set this up once:
 ## Using a desktop update
 
 In the desktop app, **Updates** is the fourth button in the sidebar footer.
-A dot appears when an update is available. Open the panel and choose
-**Download** to fetch and verify it. **Install** unpacks the new version,
-checks its identity and prepares it alongside the running app. **Refresh**
-waits for active work to finish, switches versions and reopens Tend.
-Closing the panel leaves the operation running. Cancel stops a download
-or a pending wait. Switching immediately requires confirmation because
-it can interrupt work.
+Tend looks for a newer build on this computer's channel when it opens,
+every ten minutes and after the computer wakes. When it finds one, it
+downloads and verifies it, unpacks it beside the running app and dry runs
+its upgrade steps, all by itself. Nothing the Tendies do is interrupted,
+and a linked machine keeps its build until this computer refreshes.
 
-Scheduled checks and checks from the panel look for an update without
-automatically downloading it. An explicit local channel request can still
-prefetch a development build. The app that is currently running controls
-the upgrade experience, so older versions retain their previous controls
-until they upgrade.
+A dot appears once the update is ready. **Refresh** waits for active work
+to finish, switches versions and reopens Tend; only a person presses it.
+Cancel stops a download or a pending wait. Switching immediately requires
+confirmation because it can interrupt work.
+
+A download or preparation that fails says why once on the Updates row and
+keeps the running build, and a ready update stays ready. Tend tries it again
+ever more rarely, from the next check up to every twelve hours, and checks
+for free space before it downloads. A dry run that refused is not run again
+by itself: **Retry** runs it again and, when the dry run found code that
+needs the new SDK, hands the folder to the porting agent. An automatic check
+never starts one, and a canceled download waits for the person too. The app that is
+currently running controls the upgrade experience, so older versions
+retain their previous controls until they upgrade.
 
 ## What the checks prove
 
@@ -172,7 +181,7 @@ The manifest must name the same version and source commit as its source tag.
 The desktop binaries and signed APK come from that release. Before there is
 a public release, the checks use a [pinned source snapshot](../tooling/release/bootstrap.commit)
 at 0.0.0. This fixture is the reviewed 0.1.77 source with only its three
-version pins changed. It lives on the separate branch `codex/public-zero-base`
+version pins changed. It lives on the separate branch `ci/upgrade-base`
 and must never be tagged or distributed. The first delivery rehearses
 an upgrade from this fixture to the pinned version, then a second desktop
 upgrade from the candidate to a later one of the same number.
@@ -217,6 +226,10 @@ stops its systemd user service, restores the previous app and its matching
 database, restarts the service and checks its build. If the newer daemon
 never migrated the database, the database stays in place. The displaced
 build and any newer database stay on disk.
+
+A build up to 0.0.25 deletes a database that Leasehold stopped, with its data, a day
+after it was last used. Later ones keep it until its Tendy ends. Before it goes back
+to such a build, the command says how many databases are stopped.
 
 ## Apple distribution modes
 
@@ -365,8 +378,9 @@ main, or by hand. It
    the last candidate or release, judged by [what the build takes in](../tooling/release/installed.ts),
 2. waits for main's own check of the same commit, and runs CI only if that did not
    pass,
-3. tests the upgrade from the latest release, and from this candidate to a later
-   one, then signs and notarizes the desktop, and does the same for the phones.
+3. tests the upgrade from the latest release, from the oldest candidate still
+   offered since that release, and from this candidate to a later one, then
+   signs and notarizes the desktop, and does the same for the phones.
    The iPhone and iPad upgrades are skipped if [the maintainer's Mac](local-cd.md#before-landing-one-command)
    already passed them for the same files,
 4. uploads the iPhone build to TestFlight once both sides passed. It does not wait for

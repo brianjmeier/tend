@@ -73,6 +73,8 @@ object Surface {
       .put("bubble", prefs.getBoolean("bubble", false))
       .put("open", open ?: JSONObject.NULL)
       .put("share", Shares.latest(prefs) ?: JSONObject.NULL)
+      .put("talk", Talks.next(prefs) ?: JSONObject.NULL)
+      .put("assistant", Assistant.state(context))
       .put("update", Releases.published(context))
   }
 
@@ -119,6 +121,7 @@ object Surface {
 
   fun clear(context: Context) {
     push?.stop(context.applicationContext)
+    Sendings.gone(context, null)
     synchronized(lock) {
       require(prefs(context).edit().clear().commit()) { "Tend could not clear the previous pairing." }
       Shares.cleared(context)
@@ -134,6 +137,7 @@ object Surface {
     val tendy = NotificationChannel(TENDY, context.getString(R.string.tend_tendy), NotificationManager.IMPORTANCE_DEFAULT)
     if (Build.VERSION.SDK_INT >= 29) tendy.setAllowBubbles(true)
     manager.createNotificationChannel(tendy)
+    Sendings.start(context)
     Shares.sweep(context)
     refresh(context)
   }
@@ -143,7 +147,7 @@ object Surface {
     drawBubble(context)
   }
 
-  private fun canNotify(context: Context): Boolean {
+  internal fun canNotify(context: Context): Boolean {
     val granted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
   }
@@ -162,15 +166,26 @@ object Surface {
 
   fun drawWidgets(context: Context) {
     val manager = AppWidgetManager.getInstance(context)
-    val ids = manager.getAppWidgetIds(ComponentName(context, TendyWidget::class.java))
-    if (ids.isEmpty()) return
     val name = synchronized(lock) { pinOf(prefs(context)) }?.name ?: context.getString(R.string.tend_home)
-    val views = RemoteViews(context.packageName, R.layout.tend_tendy_widget)
-    views.setImageViewBitmap(R.id.tendy_portrait, portrait(context, name))
-    views.setTextViewText(R.id.tend_tendy_name, name)
-    views.setOnClickPendingIntent(R.id.tend_tendy, pinnedIntent(context))
-    manager.updateAppWidget(ids, views)
+    val opening = manager.getAppWidgetIds(ComponentName(context, TendyWidget::class.java))
+    if (opening.isNotEmpty()) {
+      val views = RemoteViews(context.packageName, R.layout.tend_tendy_widget)
+      views.setImageViewBitmap(R.id.tendy_portrait, portrait(context, name))
+      views.setTextViewText(R.id.tend_tendy_name, name)
+      views.setOnClickPendingIntent(R.id.tend_tendy, pinnedIntent(context))
+      manager.updateAppWidget(opening, views)
+    }
+    val talking = manager.getAppWidgetIds(ComponentName(context, TalkWidget::class.java))
+    if (talking.isNotEmpty()) {
+      val views = RemoteViews(context.packageName, R.layout.tend_talk_widget)
+      views.setTextViewText(R.id.tend_talk_name, name)
+      views.setOnClickPendingIntent(R.id.tend_talk_widget, talkIntent(context))
+      manager.updateAppWidget(talking, views)
+    }
   }
+
+  private fun talkIntent(context: Context): PendingIntent =
+    PendingIntent.getActivity(context, 2, TalkActivity.asking(context, Talks.PINNED, null), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
   private fun drawBubble(context: Context) {
     val (on, pin) = synchronized(lock) { prefs(context).let { it.getBoolean("bubble", false) to pinOf(it) } }

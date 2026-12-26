@@ -6,10 +6,15 @@ import {
   nullable,
   struct,
   text,
+  type Answer,
+  type Tend,
 } from "tend";
 
+import { branchKey, decodeAgreement } from "../agreement";
+import { manualNow } from "../manual";
+import { readStand } from "../stand";
 import {
-  branchConflict,
+  branchHeld,
   tendedByCaller,
   tendersOf,
   leave,
@@ -17,7 +22,9 @@ import {
   linkOf,
   offHere,
   take,
+  watchedTendings,
   worktreeOn,
+  type BranchHeld,
 } from "../tender";
 import { LEAVE_SAYS } from "../left";
 import { answered, PR, refOf } from "./answers";
@@ -37,9 +44,52 @@ export const TENDED_SAYS =
 export const TENDER_SAYS =
   "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address.";
 
+export const TENDINGS_SAYS =
+  "Every pull request a live Tendy tends and still watches, open and not left, each with its tender: [{ tendy, owner, repo, number, link, fork, title, needsReview }]; needsReview means an agreed change awaits its first review; fork is true when it comes from a fork, false when not, and null until pr has read it.";
+
+const heldAcross = async (
+  tend: Tend,
+  by: string,
+  repository: string,
+  branch: string,
+  held: BranchHeld,
+  silent: "passes" | "refuses",
+): Promise<Answer> => {
+  if (held.kind === "taken") return refused("denied", held.why);
+  // A peer reports only its own records. No recursive fan-out.
+  const answers = await Promise.all(
+    tend
+      .linked()
+      .flatMap((peer) =>
+        peer.kind === "notConnected"
+          ? []
+          : [
+              askedOn(
+                tend,
+                peer.machine,
+                "pr.checkBranch",
+                { by, repository, branch, linked: false },
+                "branch ownership",
+                struct<{ why: string | null }>({ why: nullable(text) }),
+              ),
+            ],
+      ),
+  );
+  for (const answer of answers) {
+    if (answer.kind === "unread" && silent === "passes") continue;
+    if (answer.kind === "unread")
+      return refused(
+        "unreachable",
+        `${answer.why}. Tend cannot rule out that a Tendy there works on ${branch}, so nothing was changed, and calling again changes nothing until it answers`,
+      );
+    if (answer.there.why) return refused("denied", answer.there.why);
+  }
+  return doneAll({ available: true });
+};
+
 export const tendingTools = {
   checkBranch: defineTool({
-    says: "Check the live pull request assignment before a worktree takes or writes a branch.",
+    says: "Check the live pull request assignment before a worktree moves onto a branch.",
     input: {
       by: "string",
       repository: "string",
@@ -49,37 +99,27 @@ export const tendingTools = {
     calledBy: "toolkits",
     onlyReads: true,
     call: async (tend, { by, repository, branch, linked }) => {
-      const why = await branchConflict(tend, by, repository, branch);
-      if (!linked) return doneAll({ why });
-      if (why) return refused("denied", why);
-      // A peer reports only its own records. No recursive fan-out.
-      const answers = await Promise.all(
-        tend
-          .linked()
-          .flatMap((peer) =>
-            peer.kind === "notConnected"
-              ? []
-              : [
-                  askedOn(
-                    tend,
-                    peer.machine,
-                    "pr.checkBranch",
-                    { by, repository, branch, linked: false },
-                    "branch ownership",
-                    struct<{ why: string | null }>({ why: nullable(text) }),
-                  ),
-                ],
-          ),
+      const held = await branchHeld(tend, by, repository, branch);
+      if (!linked)
+        return doneAll({ why: held.kind === "taken" ? held.why : null });
+      return heldAcross(tend, by, repository, branch, held, "refuses");
+    },
+  }),
+  checkWrite: defineTool({
+    says: "Check the live pull request assignment before a worktree writes the branch it stands on. A Tendy that tends the pull request on that branch writes it while another machine does not answer, since its take already asked them, and is refused when one answers that a Tendy there tends it.",
+    input: { by: "string", repository: "string", branch: "string" },
+    calledBy: "toolkits",
+    onlyReads: true,
+    call: async (tend, { by, repository, branch }) => {
+      const held = await branchHeld(tend, by, repository, branch);
+      return heldAcross(
+        tend,
+        by,
+        repository,
+        branch,
+        held,
+        held.kind === "yours" ? "passes" : "refuses",
       );
-      for (const answer of answers) {
-        if (answer.kind === "unread")
-          return refused(
-            "unreachable",
-            `${answer.why}. Tend cannot rule out that a Tendy there works on ${branch}, so nothing was changed: call this again`,
-          );
-        if (answer.there.why) return refused("denied", answer.there.why);
-      }
-      return doneAll({ available: true });
     },
   }),
   take: defineTool({
@@ -111,6 +151,42 @@ export const tendingTools = {
           link: one.link,
         })),
         worktreeOn: await worktreeOn(tend),
+      }),
+  }),
+  tendings: defineTool({
+    says: TENDINGS_SAYS,
+    input: {},
+    onlyReads: true,
+    calledBy: "any-toolkit",
+    call: async (tend) =>
+      doneAll({
+        tendings: await Promise.all(
+          (await watchedTendings(tend)).map(
+            async ({ tendy, tended, fork, record }) => {
+              const stand = await readStand(tend, tended);
+              const branch = record.tending?.branch ?? stand?.branch;
+              const key =
+                branch === undefined || fork === true
+                  ? null
+                  : branchKey(tended.owner, tended.repo, branch);
+              const read =
+                key === null
+                  ? null
+                  : decodeAgreement(key, await tend.store.get(key));
+              const needsReview =
+                read?.kind === "kept" &&
+                read.agreement.review === null &&
+                (await manualNow(tend, tended, read.agreement)) === null;
+              return {
+                tendy,
+                ...tended,
+                fork,
+                title: stand?.title ?? null,
+                needsReview,
+              };
+            },
+          ),
+        ),
       }),
   }),
   tender: defineTool({

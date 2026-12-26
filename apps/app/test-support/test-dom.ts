@@ -1,4 +1,4 @@
-import { Window } from "happy-dom";
+import { PropertySymbol, Window } from "happy-dom";
 import { configure } from "@testing-library/dom";
 
 const testWindow =
@@ -122,6 +122,22 @@ export const wheelsAsInBrowsers = (target: object): void => {
   Reflect.set(target, "WheelEvent", BrowserWheelEvent);
 };
 wheelsAsInBrowsers(testWindow);
+
+/** happy-dom holds an observer's callback only weakly, so a garbage collection would make it deaf without a word. */
+class HeldMutationObserver extends testWindow.MutationObserver {
+  readonly #held: unknown[] = [];
+  override observe(
+    ...[target, options]: Parameters<
+      InstanceType<typeof testWindow.MutationObserver>["observe"]
+    >
+  ): void {
+    super.observe(target, options);
+    this.#held.push(
+      target[PropertySymbol.mutationListeners].at(-1)?.callback.deref(),
+    );
+  }
+}
+Reflect.set(testWindow, "MutationObserver", HeldMutationObserver);
 
 const INSPECT_LIMIT = 160;
 const cut = (text: string): string =>

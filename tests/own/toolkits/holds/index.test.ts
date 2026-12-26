@@ -71,6 +71,7 @@ const planted = async (): Promise<Planted> => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
   );
   if (started === null) throw new Error("the lead started no fixer");

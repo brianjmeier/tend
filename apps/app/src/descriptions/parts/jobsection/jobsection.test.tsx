@@ -53,6 +53,7 @@ const listed = (id: string, label: string, job: ListedJob): ListedSetting => ({
   from: { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: false,
   default: false,
   items: null,

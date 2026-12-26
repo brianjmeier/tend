@@ -1,5 +1,8 @@
 # How long computer use takes on Linux
 
+The tables were measured before Tend sent keys only on a proof. From behind it sends
+none any more, so their rows for `key`, and for text in Electron, say how it was.
+
 Measured on 23 December 2026 with [`bench.ts`](bench.ts). **Old** is the first
 Linux version, `285dea180`, which sent an action and said no more. **New** is the
 version on the allowed apps, before `e49147a8e`. It checks whose the window is

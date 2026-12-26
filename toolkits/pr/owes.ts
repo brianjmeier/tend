@@ -10,10 +10,17 @@ import {
   type Review,
   type Thread,
 } from "../github/facts";
-import { sameBlock } from "./blocks";
+import {
+  isExcuse,
+  isUpstream,
+  sameBlock,
+  type Excuse,
+  type Upstream,
+} from "./blocks";
+import { clockWords } from "./until";
+import { closesFence, opensFence, underOf } from "./fences";
 import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
 import {
-  type Block,
   type FindingVerdict,
   type Judged,
   type PrRecord,
@@ -59,6 +66,7 @@ const hasLaterVerdictAtHead = (facts: PrFacts, review: Review): boolean => {
       (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") &&
       next.by !== null &&
       review.by !== null &&
+      !review.by.bot &&
       sameLogin(next.by.login, review.by.login) &&
       next.head === review.head,
   );
@@ -70,23 +78,56 @@ const onlyMarkers = (words: string): boolean => ONLY_MARKERS.test(words);
 
 const unquoted = (words: string): string => words.replace(/^> ?/gm, "");
 
-const fromOthers = (facts: PrFacts, review: Review): boolean => {
+const fromOthers = (
+  facts: PrFacts,
+  review: Review,
+  reading: boolean,
+): boolean => {
   const by = review.by;
   return (
     by === null ||
     (!byAuthor(facts, by) &&
       !tends(facts, by) &&
-      (!by.bot || BLOCKING_BADGE.test(review.body)))
+      (!by.bot || reading || BLOCKING_BADGE.test(review.body)))
   );
 };
 
 const hasWords = (body: string): boolean =>
   body.trim() !== "" && !onlyMarkers(body);
 
-const isCommentBy = (facts: PrFacts, review: Review): boolean =>
+export const answerMarker = (finding: string): string =>
+  `<!-- tend answers ${finding} -->`;
+
+const standsAlone = (body: string, line: string): boolean => {
+  let fence: string | null = null;
+  let under = 0;
+  for (const one of body.split(/\r?\n/)) {
+    if (fence !== null) {
+      if (closesFence(fence, one, under)) fence = null;
+    } else {
+      under = underOf(one, under);
+      fence = opensFence(one, under);
+      if (fence === null && one.trim() === line) return true;
+    }
+  }
+  return false;
+};
+
+const answeredInConversation = (facts: PrFacts, finding: string): boolean =>
+  facts.comments.some(
+    (comment) =>
+      (byAuthor(facts, comment.by) || isTend(facts, comment.by)) &&
+      standsAlone(comment.body, answerMarker(finding)),
+  );
+
+const isCommentBy = (
+  facts: PrFacts,
+  review: Review,
+  reading: boolean,
+): boolean =>
   review.state === "COMMENTED" &&
   hasWords(review.body) &&
-  fromOthers(facts, review);
+  fromOthers(facts, review, reading);
 
 const isApprovalWithWords = (facts: PrFacts, review: Review): boolean =>
   review.state === "APPROVED" &&
@@ -197,7 +238,7 @@ const leftOf = (
   bot,
 });
 
-const left = (facts: PrFacts): readonly Left[] => [
+const everyLeft = (facts: PrFacts, reading: boolean): readonly Left[] => [
   ...facts.reviews
     .filter((review) => isApprovalWithWords(facts, review))
     .map((review) =>
@@ -214,7 +255,7 @@ const left = (facts: PrFacts): readonly Left[] => [
       ),
     ),
   ...facts.reviews
-    .filter((review) => isCommentBy(facts, review))
+    .filter((review) => isCommentBy(facts, review, reading))
     .map((review) =>
       leftOf(
         {
@@ -264,11 +305,18 @@ const left = (facts: PrFacts): readonly Left[] => [
     ),
 ];
 
-const feedback = (facts: PrFacts): readonly Debt[] =>
-  left(facts).flatMap((one) => (one.atHead === null ? [] : [one.atHead]));
+const left = (facts: PrFacts, reading: boolean): readonly Left[] =>
+  everyLeft(facts, reading).filter(
+    (one) => !answeredInConversation(facts, one.debt.id),
+  );
+
+const feedback = (facts: PrFacts, reading: boolean): readonly Debt[] =>
+  left(facts, reading).flatMap((one) =>
+    one.atHead === null ? [] : [one.atHead],
+  );
 
 const leftAtAnyHead = (facts: PrFacts): readonly Debt[] =>
-  left(facts).flatMap((one) =>
+  left(facts, false).flatMap((one) =>
     (one.bot ? one.atHead !== null : one.hasSay) ? [one.debt] : [],
   );
 
@@ -434,9 +482,9 @@ const sorted = (
       (debt) =>
         !readChanges.includes(debt) || judgedOf(debt)?.verdict !== "nothing",
     );
-  const asked = facts.draft ? [] : feedback(facts);
   const approved = approvedOnce(facts, rulings);
   const reading = rulings.readFirst && !approved;
+  const asked = facts.draft ? [] : feedback(facts, reading);
   const owedAsked = reading
     ? asked.flatMap((debt) => judgedDebt(debt, judgedOf(debt), lapsed))
     : asked;
@@ -457,7 +505,9 @@ const sorted = (
   const left = approved && !facts.draft ? leftAtAnyHead(facts) : [];
   const followUps = writtenByTend(facts) ? left : [];
   const standing = [
-    ...[...owing, ...owedChanges, ...feedback(facts)].map((debt) => debt.id),
+    ...[...owing, ...owedChanges, ...feedback(facts, reading)].map(
+      (debt) => debt.id,
+    ),
     ...unsettled(facts),
   ].filter((id) => !debts.some((debt) => debt.id === id));
   return {
@@ -473,11 +523,6 @@ const sorted = (
 
 export const findings = sorted;
 
-export type Upstream = Extract<Block, { readonly kind: "pr" | "ticket" }>;
-
-const isUpstream = (block: Block): block is Upstream =>
-  block.kind === "pr" || block.kind === "ticket";
-
 // How long a wait excuses its tender: past it the work is owed again, and the tender says again what it waits for if it still does.
 const WAIT_LASTS_DAYS = 3;
 
@@ -485,53 +530,80 @@ export const WAIT_LASTS_MS = WAIT_LASTS_DAYS * 24 * 60 * 60_000;
 
 export const WAIT_LASTS_WORDS = `${WAIT_LASTS_DAYS} days`;
 
-type Age = "fresh" | "expired";
+type Excusing = { readonly block: Excuse; readonly ends: number };
 
-// Work that must land first: a ticket or pull request set by hand, not an arrow the merge train drew nor a block kept from before reasons were.
-const waitsAged = (
-  record: PrRecord,
-  now: number,
-  age: Age,
-): readonly Upstream[] => {
+// Set by hand, not an arrow the merge train drew nor a block kept from before reasons were. A time ends when it comes; work that lands first excuses for a while after a hand last named it.
+const excusesIn = (record: PrRecord): readonly Excusing[] => {
   const book = record.blocked;
   if (book === null) return [];
-  return book.blocks.flatMap((set) => {
-    const hands = set.reasons.filter((reason) => reason.kind === "hand");
+  return book.blocks.flatMap(({ block, reasons }) => {
+    const hands = reasons.flatMap((one) =>
+      one.kind === "hand" ? [one.at] : [],
+    );
     if (
-      !isUpstream(set.block) ||
+      !isExcuse(block) ||
       hands.length === 0 ||
-      !book.unmet.some((one) => sameBlock(one, set.block))
+      !book.unmet.some((one) => sameBlock(one, block))
     )
       return [];
-    const fresh = hands.some((reason) => now - reason.at < WAIT_LASTS_MS);
-    return fresh === (age === "fresh") ? [set.block] : [];
+    const ends =
+      block.kind === "until" ? block.at : Math.max(...hands) + WAIT_LASTS_MS;
+    return [{ block, ends }];
   });
 };
 
-export const upstreamOf = (
+/** What excuses its tender now, and until when: the last of them to end, as one alone excuses it. */
+export const excusedNow = (
   record: PrRecord,
   now: number,
-): readonly Upstream[] => waitsAged(record, now, "fresh");
+): { readonly by: readonly Excuse[]; readonly until: number } | null => {
+  const standing = excusesIn(record).filter((one) => now < one.ends);
+  return standing.length === 0
+    ? null
+    : {
+        by: standing.map((one) => one.block),
+        until: Math.max(...standing.map((one) => one.ends)),
+      };
+};
 
+/** Work that has not landed for longer than a wait lasts. A time that came is no wait any more. */
 export const expiredOf = (record: PrRecord, now: number): readonly Upstream[] =>
-  waitsAged(record, now, "expired");
+  excusesIn(record).flatMap(({ block, ends }) =>
+    now >= ends && isUpstream(block) ? [block] : [],
+  );
 
 export const upstreamWords = (upstream: readonly Upstream[]): string =>
   upstream
     .map((block) => (block.kind === "ticket" ? block.ticket : `#${block.pr}`))
     .join(" and ");
 
-export const waitingWhy = (upstream: readonly Upstream[]): string =>
-  `it waits for ${upstreamWords(upstream)}, so nothing is owed until that ends or ${WAIT_LASTS_WORDS} pass; what still stands is owed again then`;
+const isTime = (
+  block: Excuse,
+): block is Extract<Excuse, { readonly kind: "until" }> =>
+  block.kind === "until";
 
-const waitingOn = (found: Sorted, upstream: readonly Upstream[]): Sorted => {
+/** What must come first, as what a pull request waits for reads: a time, then work that lands. */
+export const firstWords = (by: readonly Excuse[]): string => {
+  const lands = by.filter(isUpstream);
+  return [
+    ...by.filter(isTime).map((one) => clockWords(one.at)),
+    ...(lands.length === 0 ? [] : [`${upstreamWords(lands)} to land`]),
+  ].join(" and ");
+};
+
+export const waitingWhy = (by: readonly Excuse[]): string => {
+  const lands = by.some(isUpstream) ? ` or ${WAIT_LASTS_WORDS} pass` : "";
+  return `it waits for ${firstWords(by)}, so nothing is owed until that ends${lands}; what still stands is owed again then`;
+};
+
+const waitingOn = (found: Sorted, by: readonly Excuse[]): Sorted => {
   const held = found.owed.kind === "owed" ? found.owed.debts : [];
-  if (upstream.length === 0 || (held.length === 0 && found.unread.length === 0))
+  if (by.length === 0 || (held.length === 0 && found.unread.length === 0))
     return found;
   return {
     owed: {
       kind: "nothing",
-      why: waitingWhy(upstream),
+      why: waitingWhy(by),
       followUps: found.owed.followUps,
     },
     unread: [],
@@ -546,7 +618,7 @@ const waitingOn = (found: Sorted, upstream: readonly Upstream[]): Sorted => {
   };
 };
 
-// What its tender owes now, as every reader of the record judges it: nothing while it waits for work upstream.
+// What its tender owes now, as every reader of the record judges it: nothing while it waits for work that lands first or for a time.
 export const owedFindings = (
   facts: PrFacts,
   rulings: Rulings,
@@ -560,7 +632,7 @@ export const owedFindings = (
       record.verdicts,
       lapsedOf(record.waits, facts.head, now),
     ),
-    facts.state === "open" ? upstreamOf(record, now) : [],
+    facts.state === "open" ? (excusedNow(record, now)?.by ?? []) : [],
   );
 
 export const owes = (

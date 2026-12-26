@@ -761,7 +761,7 @@ export function TerminalPanel({
           data-terminal-find=""
           role="search"
           aria-label="Find in terminal"
-          className="absolute right-4 top-2 z-20 flex items-center gap-1 rounded-card border border-line-strong bg-card px-2 py-1.5 shadow-pop"
+          className="absolute right-4 top-2 z-20 flex items-center gap-1 rounded-card border border-line-strong px-2 py-1.5 floating"
         >
           <span className="shrink-0 text-muted">
             <Icon name="search" size={14} />
@@ -838,7 +838,7 @@ export function TerminalPanel({
       {hoveredLink !== null ? (
         <div
           data-terminal-link-preview=""
-          className="pointer-events-none absolute bottom-3 left-5 z-10 flex max-w-[min(80%,560px)] items-center gap-1.5 rounded-press border border-line bg-card px-2.5 py-1 font-mono text-meta text-ink shadow-pop"
+          className="pointer-events-none absolute bottom-3 left-5 z-10 flex max-w-[min(80%,560px)] items-center gap-1.5 rounded-press border border-line px-2.5 py-1 font-mono text-meta text-ink floating"
         >
           <span className="shrink-0 text-muted">
             <Icon
@@ -872,7 +872,7 @@ export function TerminalPanel({
           role="menu"
           aria-label="Terminal actions"
           style={{ left: contextMenu.x, top: contextMenu.y }}
-          className="absolute z-30 flex w-48 flex-col gap-0.5 rounded-card border border-line-strong bg-card p-1 shadow-pop"
+          className="absolute z-30 flex w-48 flex-col gap-0.5 rounded-card border border-line-strong p-1 floating"
         >
           {contextMenu.link !== null
             ? [

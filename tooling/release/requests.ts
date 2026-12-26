@@ -124,6 +124,7 @@ export const HOME_REQUESTS: HomeRequests = {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
   say: ({ tendy, words, id }) =>
     asked("tendies.say", {

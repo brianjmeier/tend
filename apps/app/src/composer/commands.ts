@@ -17,6 +17,7 @@ export const TEND_COMMANDS: readonly CommandRow[] = [
   { id: "model", description: "Choose the model" },
   { id: "effort", description: "Set the thinking level" },
   { id: "fork", description: "Return to a previous message to edit it" },
+  { id: "find", description: "Find words in this conversation" },
 ];
 
 export const tendCommandsFor = (can: ProgramCan): readonly CommandRow[] =>

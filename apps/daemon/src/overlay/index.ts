@@ -1,19 +1,27 @@
 import {
   decodeWith,
+  filledSince,
+  flag,
   isRecord,
+  json,
+  list,
+  nullable,
+  struct,
+  text,
+  union,
+  whole,
   type Answer,
   type Decoder,
+  type Json,
 } from "../../../../packages/protocol/src/index";
 import {
   allowed as allowedCodec,
-  glance as glanceCodec,
   EAR_UNSEEN,
   HEARD_KEPT,
   LEVEL_EVERY_MS,
   NOT_LISTENING,
   type Allowed,
   type EarSeen,
-  type Glance,
   type HeardLine,
   type Hearing,
   type Sense,
@@ -32,12 +40,74 @@ import { linesOf } from "../isolate/lines";
 import type { Read } from "../serve/index";
 import { waitedFor } from "./wait";
 
+/** An app by its signature, as the helper read it. */
+export type Signed = { readonly bundle: string; readonly team: string };
+const signed = struct<Signed>({ bundle: text, team: text });
+
+/** The apps the person allowed Home, by computer use's own list, and those they leave out. */
+export type HomeSees = {
+  readonly allowed: readonly Signed[];
+  readonly exclude: readonly string[];
+};
+
+export type ScreenRead =
+  | {
+      readonly kind: "seen";
+      readonly fingerprint: string;
+      readonly app: string;
+      readonly title: string;
+      readonly text: string;
+      readonly of: readonly Signed[];
+      readonly pid: number;
+    }
+  | { readonly kind: "named"; readonly app: string }
+  | { readonly kind: "hidden" };
+
+const screenRead = union<ScreenRead>({
+  seen: {
+    fingerprint: text,
+    app: text,
+    title: text,
+    text,
+    of: list(signed),
+    pid: whole,
+  },
+  named: { app: text },
+  hidden: {},
+});
+
+/** A picture of the allowed windows, or none, and the front app when it is one the person has not allowed. */
+export type Shot = {
+  readonly jpeg: string | null;
+  readonly of: readonly Signed[];
+  readonly front: string | null;
+};
+
+const shotRead = filledSince(
+  { jpeg: null, front: null },
+  struct<Shot>({
+    jpeg: nullable(text),
+    of: list(signed),
+    front: nullable(text),
+  }),
+);
+
 export type Overlay = {
-  glance(
+  /** Reads the screen, and nothing but the windows of the apps it is given. */
+  glance(sees: HomeSees, signal: AbortSignal): Promise<Read<ScreenRead>>;
+  /** Whether what was read of that process may still be told. */
+  still(
+    sees: HomeSees,
+    pid: number,
+    signal: AbortSignal,
+  ): Promise<Read<{ readonly still: boolean }>>;
+  shot(sees: HomeSees, signal: AbortSignal): Promise<Read<Shot>>;
+  /** An app of this computer by its name, by its signature. */
+  app(
+    name: string,
     exclude: readonly string[],
     signal: AbortSignal,
-  ): Promise<Read<Glance>>;
-  shot(exclude: readonly string[], signal: AbortSignal): Promise<Read<string>>;
+  ): Promise<Read<Json>>;
   allow(senses: readonly Sense[], signal: AbortSignal): Promise<Read<Allowed>>;
   listen(listening: boolean): Promise<Answer>;
   rehear(): Promise<void>;
@@ -54,7 +124,8 @@ const HEARD_LINE_CHARACTERS = 16 * 1024;
 export const NEEDS_MAC =
   "Glancing at the screen and listening need Tend for macOS with its tend-computer helper.";
 
-const JPEG_START = [0xff, 0xd8, 0xff];
+// What every JPEG starts with.
+const JPEG_START = "/9j/";
 
 export const STOPPED_LISTENING = "This computer stopped listening.";
 
@@ -373,12 +444,28 @@ export const overlayOn = ({
   };
 
   return {
-    glance: (exclude, signal) =>
+    glance: (sees, signal) =>
       asked(
-        { action: "glance", exclude },
-        glanceCodec,
+        { action: "glance", ...sees },
+        screenRead,
         "This computer could not glance at the screen.",
         "glance",
+        signal,
+      ),
+    still: (sees, pid, signal) =>
+      asked(
+        { action: "still", ...sees, pid },
+        struct<{ readonly still: boolean }>({ still: flag }),
+        "This computer could not look at its screen again.",
+        "answer",
+        signal,
+      ),
+    app: (name, exclude, signal) =>
+      asked(
+        { action: "app", app: name, exclude },
+        json,
+        "This computer could not look for that app.",
+        "app",
         signal,
       ),
     allow: (senses, signal) =>
@@ -389,27 +476,18 @@ export const overlayOn = ({
         "answer about its permissions",
         signal,
       ),
-    shot: async (exclude, signal) => {
-      if (helper === null) return refusedRead(NEEDS_MAC);
-      const output = await processes.run(
-        {
-          program: helper,
-          args: [],
-          cwd: "/",
-          env: [],
-          stdin: bytes(JSON.stringify({ action: "shot", exclude })),
-        },
+    shot: async (sees, signal) => {
+      const read = await asked(
+        { action: "shot", ...sees },
+        shotRead,
+        "This computer could not take a screenshot.",
+        "screenshot",
         signal,
       );
-      if (output.exit.kind === "not-started") return refusedRead(NEEDS_MAC);
-      if (!succeeded(output))
-        return refusedRead(
-          words(output.stderr) || "This computer could not take a screenshot.",
-        );
-      const jpeg = output.stdout;
-      if (!JPEG_START.every((byte, at) => jpeg[at] === byte))
-        return refusedRead("This computer returned no readable screenshot.");
-      return { kind: "read", answer: Buffer.from(jpeg).toString("base64") };
+      return read.kind === "read" &&
+        read.answer.jpeg?.startsWith(JPEG_START) === false
+        ? refusedRead("This computer returned no readable screenshot.")
+        : read;
     },
     listen,
     rehear,

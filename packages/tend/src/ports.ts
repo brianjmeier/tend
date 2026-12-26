@@ -4,7 +4,6 @@ import {
   type Answer,
   type At,
   type CheckId,
-  type Deletion,
   type Hand,
   type Json,
   type KeptPlace,
@@ -15,6 +14,7 @@ import {
   type SettingId,
   type Telling,
   type TendyId,
+  type TendyReach,
   type TendyResult,
   type ToolkitId,
   type WorkState,
@@ -64,6 +64,7 @@ export type RosterEntry = {
   readonly worktree: string | null;
   readonly state: WorkState;
   readonly helping: ToolkitId | null;
+  readonly reach: TendyReach;
   readonly kept: KeptPlace;
   readonly turns: number;
   readonly result: TendyResult | null;
@@ -72,7 +73,13 @@ export type RosterEntry = {
   readonly owing: Owing;
   readonly generation: number;
   readonly stall: Stall | null;
+  readonly restsOn: RestOn;
 };
+
+export type RestOn =
+  "nothing" | "own" | "started" | "promised" | "lease" | "approval" | "snoozed";
+
+export const LEASE_PROMISE = "lease";
 
 export type Snooze =
   | { readonly kind: "awake" }
@@ -85,6 +92,21 @@ export type Snooze =
 
 export const AWAKE: Snooze = { kind: "awake" };
 
+export const personsTimeWords = (when: string): string =>
+  `the time the person gave, ${when}`;
+
+export const sleepsInOwnGarden = (
+  entry: Pick<RosterEntry, "id" | "snooze">,
+): boolean => entry.snooze.kind === "snoozed" && entry.snooze.with === entry.id;
+
+export const restsOnPersonsTime = (
+  entry: Pick<RosterEntry, "id" | "snooze">,
+  now: number,
+): boolean =>
+  sleepsInOwnGarden(entry) &&
+  entry.snooze.kind === "snoozed" &&
+  Date.parse(entry.snooze.until) > now;
+
 export type Owing = "nothing" | "open" | "reminded" | "missed";
 
 export type Cause = {
@@ -93,6 +115,11 @@ export type Cause = {
 };
 
 export type Obligated = { readonly toolkit: ToolkitId; readonly key: string };
+
+export type Promised = Obligated & {
+  readonly words: string;
+  readonly until: At;
+};
 
 export type Stall = {
   readonly owes: readonly CallName[];
@@ -113,7 +140,6 @@ export type ArchivedEntry = {
   readonly endedBy: Hand;
   readonly why: string | null;
   readonly result: TendyResult | null;
-  readonly deletion: Deletion | null;
 };
 
 export type TendyRef = string;

@@ -1,7 +1,7 @@
 import {
   dismissalOf,
   isTend,
-  dismissedByPerson,
+  dismissalCounts,
   mention,
   sameLogin,
   type Comment,
@@ -27,7 +27,6 @@ export type GateName =
   | "noConflict"
   | "ready"
   | "unstacked"
-  | "notAdr"
   | "notHeld";
 
 export type Gate = {
@@ -85,16 +84,30 @@ const askedOfPeople = (facts: PrFacts): readonly string[] =>
       (facts.tend === null || !sameLogin(login, facts.tend)),
   );
 
+const seenAt = (atHead: readonly Review[]): string =>
+  atHead.length === 0
+    ? "none there"
+    : `${atHead.length} there, by ${atHead.map((review) => mention(review.by)).join(", ")}`;
+
 const approved = (facts: PrFacts, rulings: Rulings): Gate => {
+  const atHead = approvedByPerson(facts).filter(
+    (review) => review.head === facts.head,
+  );
+  if (
+    facts.decision === "REVIEW_REQUIRED" &&
+    (atHead.length > 0 || !rulings.landNeedsApproval)
+  )
+    return gate(
+      "approved",
+      false,
+      `GitHub still requires more approving reviews at the head before it merges: Tend sees ${seenAt(atHead)}`,
+    );
   if (!rulings.landNeedsApproval)
     return gate(
       "approved",
       true,
       "the rulings land a pull request without an approval",
     );
-  const atHead = approvedByPerson(facts).filter(
-    (review) => review.head === facts.head,
-  );
   if (atHead.length > 0)
     return gate(
       "approved",
@@ -125,7 +138,7 @@ export const standingChangeRequests = (facts: PrFacts): readonly Review[] =>
     (review) =>
       wasChangeRequest(facts, review) &&
       !approvedLater(facts, review) &&
-      !dismissedByPerson(facts, review.id),
+      !dismissalCounts(facts, review.id),
   );
 
 export const dismissalChoices = (facts: PrFacts): readonly Review[] =>
@@ -279,15 +292,6 @@ export const isAdr = (facts: PrFacts, rulings: Rulings): boolean => {
   );
 };
 
-const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
-  if (!isAdr(facts, rulings)) return gate("notAdr", true, "it is not an ADR");
-  return gate(
-    "notAdr",
-    false,
-    `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its build-and-land ask so Tend merges it`,
-  );
-};
-
 const HOUR_MS = 3_600_000;
 
 const escaped = (words: string): string =>
@@ -361,7 +365,6 @@ export const gates = (
     noConflict(facts),
     ready(facts),
     unstacked(facts, rulings),
-    notAdr(facts, rulings),
     notHeld(facts, rulings, now),
   ];
   const changes = standing
@@ -401,7 +404,7 @@ export const draftBlocks = (
 ): readonly Gate[] =>
   [ciGreen(facts), unstacked(facts, rulings)].filter((one) => !one.passes);
 
-const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notAdr", "notHeld"]);
+const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notHeld"]);
 
 export const landBlocks = (
   facts: PrFacts,

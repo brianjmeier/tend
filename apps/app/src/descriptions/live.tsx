@@ -10,6 +10,7 @@ import {
 import {
   askerWords,
   askViewOf,
+  mapPaused,
   askWhoOf,
 } from "../../../../packages/view/src/asks";
 import {
@@ -17,7 +18,7 @@ import {
   gardenFactsOf,
   gardenLineOf,
   gardenPathOf,
-  holdsWaits,
+  failedHeld,
   listWaits,
   type GardenLine,
 } from "../../../../packages/view/src/fill";
@@ -192,7 +193,8 @@ export const askIn = (
   id: string,
 ): AskView | null => {
   const ask = data.asks.find(
-    (one): one is KeptCall => isKept(one) && one.id === id,
+    (one): one is KeptCall =>
+      isKept(one) && one.id === id && !mapPaused(data, one),
   );
   const asker = ask === undefined ? null : tendyIn(data, ask.from);
   return ask === undefined || asker === null
@@ -462,15 +464,22 @@ const regionWaits = (live: Live, region: string, offered: Offered): number => {
     : listWaits(view.view);
 };
 
-export const waitsBehind = (
+export type Behind = { readonly waits: number; readonly failed: number };
+
+export const NOTHING_BEHIND: Behind = { waits: 0, failed: 0 };
+
+export const behind = (
   live: Live,
   offered: Offered,
   holds: boolean,
   regions: readonly string[],
-): number => {
+): Behind => {
   const held = holds ? holdsIn(live) : null;
-  return (
-    (held === null ? 0 : holdsWaits(held)) +
-    regions.reduce((sum, region) => sum + regionWaits(live, region, offered), 0)
-  );
+  return {
+    waits: regions.reduce(
+      (sum, region) => sum + regionWaits(live, region, offered),
+      0,
+    ),
+    failed: held === null ? 0 : failedHeld(held),
+  };
 };

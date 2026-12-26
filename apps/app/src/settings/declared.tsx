@@ -1,10 +1,11 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 
 import {
   replacedWords,
   sameJson,
   type DrawnControl,
   type From,
+  type ItemField,
   type Json,
   type ListControl,
   type ListedSetting,
@@ -46,8 +47,14 @@ import type { DeclaredState, Listing } from "./use-declared";
 import { ROW_LINE, SETTING, WIDE_FIELD } from "./row";
 import { OVERLAY_ALLOWED_SETTING } from "../../../../packages/protocol/src/overlay";
 import { readsAsAllowed } from "../../../../packages/tend/src/allowed-apps";
-import { addsToWords, SAFETY_RULES } from "./safety-row";
+import {
+  addsToWords,
+  HomeAwayShown,
+  SAFETY_RULES,
+  withRefusalWords,
+} from "./safety-row";
 import { ImportRules } from "./import-rules";
+import { isSafetys } from "./safetys";
 import {
   fieldPlaceOf,
   offersOf,
@@ -228,18 +235,28 @@ function End({ children }: { readonly children: ReactNode }) {
 export const asWords = (name: string): string => `as ${name}`;
 
 const sourceOf = (from: From, at: RowAt): Mark | null => {
-  if (
-    at.marks === "machine" ||
-    from.kind === "machine" ||
-    from.kind === "unheard"
-  )
-    return null;
+  if (at.marks === "machine" || from.kind === "unheard") return null;
+  if (from.kind === "machine")
+    return { words: `on ${at.facts.satAt}`, tone: "plain" };
   if (isHere(from, at.here)) return { words: SET_HERE, tone: "accent" };
   return {
     words: asWords(from.kind === "chosen" ? at.nameOf(from.at) : HOME_NAME),
     tone: "plain",
   };
 };
+
+/** What a machine keeps of Safety's lists is listed with what of Home's does not count there. */
+const uncountedOf = (
+  listed: ListedSetting,
+  from: From,
+  at: RowAt,
+): Mark | null =>
+  isSafetys(listed) && from.kind === "chosen"
+    ? {
+        words: `${at.nameOf(from.at)}'s, does not count here`,
+        tone: "plain",
+      }
+    : null;
 
 export const markOf = (from: From, at: RowAt): Mark | null =>
   at.marks === "garden" && at.drawn.kind === "live" ? sourceOf(from, at) : null;
@@ -451,6 +468,28 @@ const removedWords = (above: From, at: RowAt): string => {
   return `Until they are removed, every call here is refused. Once they are removed, ${after}.`;
 };
 
+/** What a rule that refuses unless a more exact one allows says in this list. A more exact rule counts only where the refusing one stands, and one from a machine that does not decide here counts nowhere here. */
+const refusalWords = (
+  listed: ListedSetting,
+  from: From,
+  at: RowAt,
+  homeAway: boolean,
+): ((plain: string) => string) => {
+  if (at.marks === "home")
+    return (plain) =>
+      homeAway
+        ? `${plain}. On this computer only Allow once gets past it`
+        : plain;
+  const allowedBy = (where: string) => () =>
+    `Refuse, unless a more exact rule ${where} allows`;
+  if (isHere(from, at.here)) return allowedBy("here");
+  if (from.kind === "machine") return allowedBy(`on ${at.facts.satAt}`);
+  if (from.kind !== "chosen") return (plain) => plain;
+  return listed.passes === null
+    ? allowedBy(`of ${at.nameOf(from.at)}'s`)
+    : () => "Refuse, whatever a rule here allows";
+};
+
 const unreadable = (listed: ListedSetting): boolean =>
   !Array.isArray(listed.setting.value) &&
   listed.items?.length === 1 &&
@@ -473,6 +512,14 @@ export function ListRow({
   const adds = addsToLine(listed, at, replaced);
   const own = isHere(listed.from, at.here);
   const isAllowedApps = setting.id === OVERLAY_ALLOWED_SETTING;
+  const homeAway = useContext(HomeAwayShown);
+  const fieldsOf = (from: From): readonly ItemField[] =>
+    setting.id === SAFETY_RULES
+      ? withRefusalWords(
+          control.fields,
+          refusalWords(listed, from, at, homeAway),
+        )
+      : control.fields;
   if (unreadable(listed))
     return (
       <div data-setting={setting.id} className={SETTING}>
@@ -510,6 +557,9 @@ export function ListRow({
                   isHere(item.from, at.here),
                 ).length
               }
+              readHomeRules={
+                at.facts.machines.length > 1 ? at.garden.readHomeRules : null
+              }
               onImport={(value) => state.save(setting, value)}
             />
           ) : null
@@ -522,11 +572,16 @@ export function ListRow({
         titledBy={control.titledBy}
         shows={control.shows}
         starts={control.starts}
-        fields={control.fields}
+        fields={fieldsOf(at.here)}
+        fieldsOf={fieldsOf}
         offers={offersOf(at)}
         items={shownItems(listed, state.edits.get(setting.id), at.here)}
         isOwn={(from) => isHere(from, at.here)}
-        words={(from) => markOf(from, at)}
+        words={(from) =>
+          at.marks === "machine"
+            ? uncountedOf(listed, from, at)
+            : markOf(from, at)
+        }
         write={(own) => void state.write(setting, ownEdit(own))}
         save={(own) => state.save(setting, own)}
         kept={keptAt}

@@ -45,6 +45,10 @@ Neither has been seen with a real app.
 - `bun run test computer` covers each point. It starts a real program from
   inside a made-up app, which macOS does not list.
 
+**Since then**: Home's pictures and readings hold only windows of apps the person
+allowed, and an app they exclude stays out also when it is allowed. For the
+check below, allow Home the app you put in front.
+
 **Not checked**: the screen was not captured, so nothing here was seen with a
 real app. To check it by eye, on a signed build with watching allowed:
 

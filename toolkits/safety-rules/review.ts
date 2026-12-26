@@ -431,7 +431,26 @@ const pickParts = (
   ];
 };
 
+type Spoke = Exclude<SaidLine["how"], { readonly kind: "pressed" }>;
+
+/** Why words of the person back no call of this check, or null where an allow may cite them. */
+const uncited = (how: Spoke, needsWords: boolean): string | null => {
+  if (how.from === "linked") return "through a linked machine";
+  return how.from === "unknown" && needsWords
+    ? "before Tend kept where a line comes from"
+    : null;
+};
+
 const saidParts = (line: SaidLine, needsWords: boolean): readonly Sided[] => {
+  const unciting =
+    line.how.kind === "pressed" ? null : uncited(line.how, needsWords);
+  if (unciting !== null)
+    return tendyWrote([
+      cut(
+        `A line said in the person's name ${unciting}, which no allow may cite:`,
+        line.line,
+      ),
+    ]);
   if (line.how.kind === "answered")
     return pickParts(line.line, line.how, needsWords);
   const answered = line.answered ?? "";
@@ -900,6 +919,9 @@ const toldChain = async (tend: Tend, tendy: TendyId): Promise<Chain> =>
     })),
   );
 
+const WITHOUT_REVIEWER =
+  "The reviewer needs a program and an account under Fallbacks in Settings. Or turn Safety off for this garden, in its own settings.";
+
 const settled = (answer: Reviewed): Answer => done("settle", answer as Json);
 
 const unjudged = (reason: string): Answer =>
@@ -943,6 +965,7 @@ const reviewerFor = async (
       once: `${tendy}.${round}`,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
     "started",
     text,
@@ -976,18 +999,41 @@ const reviewerWords = (tend: Tend, reviewer: TendyId): string => {
   return name === undefined ? "Its reviewer" : `Its reviewer ${name}`;
 };
 
+const TYPED_AGAIN =
+  "What the person typed before the update backs no call like this one. Typed again, it does.";
+
+/** The person's words are there and may not be cited, and nothing they said since may be. */
+const onlySaidBefore = (chain: Chain): boolean => {
+  const origins = chain.flatMap(({ telling }) =>
+    telling.kind === "refused"
+      ? []
+      : telling.told.said.flatMap(({ how }) =>
+          how.kind === "pressed" ? [] : [how.from],
+        ),
+  );
+  return origins.includes("unknown") && !origins.includes("here");
+};
+
 const waited = async (
   tend: Tend,
   { check, madeBy }: GatedCall,
   reviewer: TendyId,
   said: string,
   until: number,
+  typedAgain: boolean,
 ): Promise<Answer> => {
   const clock = tend.world.clock;
   while (clock.now() < until) {
     const held = heldOf(await tend.store.get(`${CHECK}${reviewer}`));
     const own = held !== null && held.check === check;
-    if (own && held.verdict !== null) return settled(held.verdict);
+    if (own && held.verdict !== null) {
+      const { verdict } = held;
+      return settled(
+        verdict.kind === "refuse" && typedAgain
+          ? { ...verdict, reason: `${verdict.reason}\n\n${TYPED_AGAIN}` }
+          : verdict,
+      );
+    }
     if (getTendy(tend.roster(), reviewer) === null)
       return unjudged(
         `${said} left before it answered, so the call is refused; the next check starts a new reviewer.`,
@@ -1032,11 +1078,12 @@ export const reviewCall = async (
   const who = call.caller.who;
   if (who.kind !== "tendy")
     return refused("invalid", "a check is of a Tendy's call");
-  const words = checkWords(call, input, await toldChain(tend, who.tendy));
+  const chain = await toldChain(tend, who.tendy);
+  const words = checkWords(call, input, chain);
   const picked = await reviewerFor(tend, who.tendy, input.helper, brief);
   if (picked.kind === "refused")
     return unjudged(
-      `No reviewer could be started, so the call is refused: ${picked.why}`,
+      `No reviewer could be started, so the call is refused: ${picked.why} ${WITHOUT_REVIEWER}`,
     );
   const key = `${CHECK}${picked.reviewer}`;
   const said = reviewerWords(tend, picked.reviewer);
@@ -1057,7 +1104,14 @@ export const reviewCall = async (
       return unjudged(
         `${said} was not reached by the check, so the call is refused: ${mailed.refusal.why}`,
       );
-    return await waited(tend, call, picked.reviewer, said, until);
+    return await waited(
+      tend,
+      call,
+      picked.reviewer,
+      said,
+      until,
+      input.needsWords && onlySaidBefore(chain),
+    );
   } finally {
     await tend.store.update(key, (now) =>
       heldOf(now)?.check === call.check ? null : now,
@@ -1068,8 +1122,9 @@ export const reviewCall = async (
 const spaced = (said: string): string => said.replace(/\s+/g, " ").trim();
 
 const holds = (line: SaidLine, quote: string, needsWords: boolean): boolean => {
+  if (line.how.kind === "pressed" || uncited(line.how, needsWords))
+    return false;
   if (line.how.kind === "typed") return spaced(line.line).includes(quote);
-  if (line.how.kind !== "answered") return false;
   return (
     spaced(line.how.words).includes(quote) ||
     (!needsWords && spaced(line.line) === quote)

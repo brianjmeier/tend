@@ -118,12 +118,14 @@ export const personalRefusals = ({
         return reminderStated(
           key,
           context,
-          {
-            question,
-            options: [{ label: ASK, consequence, lean: false, whole: null }],
-            several: false,
-            settings: null,
-          },
+          [
+            {
+              question,
+              options: [{ label: ASK, consequence, lean: false, whole: null }],
+              several: false,
+              settings: null,
+            },
+          ],
           world.clock.now(),
         );
       }),
@@ -144,7 +146,7 @@ export const personalRefusals = ({
     const open = asks.open().filter(isPersonal);
     for (const ask of open) {
       if (ask.key !== null && !active.includes(ask.key))
-        await asks.stateAs(ask.from, ask.key, null, "reminder", "keep");
+        await asks.stateAs(ask.from, ask.key, () => null, "reminder", "keep");
     }
     if (from !== null)
       for (const one of current) {
@@ -153,7 +155,8 @@ export const personalRefusals = ({
           pending === undefined
             ? !previous.includes(one.key)
             : !statedSame(pending, one);
-        if (changed) await asks.stateAs(from, one.key, one, "reminder", "keep");
+        if (changed)
+          await asks.stateAs(from, one.key, () => one, "reminder", "keep");
       }
     if (
       active.length !== previous.length ||

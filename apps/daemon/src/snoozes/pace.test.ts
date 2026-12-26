@@ -70,6 +70,7 @@ const mail = (words: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 const person = (words: string): Delivery => ({
@@ -82,6 +83,7 @@ const person = (words: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 const wake = (words: string): Delivery => ({
@@ -94,6 +96,7 @@ const wake = (words: string): Delivery => ({
   pointed: [],
   letter: null,
   pressed: null,
+  from: "here",
   seen: null,
 });
 
@@ -170,7 +173,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
   const kept = conversations(
     w.world,
     UNDER,
-    attached(w.world, UNDER).prepare,
+    attached(w.world, UNDER),
     async () => null,
     {
       reminded: () => true,

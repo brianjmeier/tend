@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { Client } from "../../../../packages/client/src/index";
-import type { TendyId } from "../../../../packages/protocol/src/index";
+import type { Cursor, TendyId } from "../../../../packages/protocol/src/index";
 import { useTimers } from "../kit/timers";
 import {
   following,
@@ -68,7 +68,7 @@ const nothingHeard = (): (() => void) => () => {};
 export type Followed = LiveView & {
   readonly redial: () => void;
   readonly earlier: () => Promise<void>;
-  readonly gap: (after: number) => Promise<void>;
+  readonly read: (at: Cursor) => Promise<void>;
   readonly pin: (seen: readonly number[]) => void;
 };
 
@@ -91,7 +91,7 @@ export const useLive = (client: Client, tendy: TendyId): Followed => {
     ...view,
     redial: () => live?.redial(),
     earlier: async () => live?.earlier(),
-    gap: async (after) => live?.gap(after),
+    read: async (at) => live?.read(at),
     pin: (seen) => live?.pin(seen),
   };
 };

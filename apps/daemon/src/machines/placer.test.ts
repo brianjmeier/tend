@@ -478,6 +478,17 @@ describe("placing Tend on a machine before it is started", () => {
     );
     const second = await reached.ready(() => {}, new AbortController().signal);
     expect([second.kind, fetchedUrls.length]).toEqual(["ready", 1]);
+    await files.writePrivate(
+      "/cache/ships/0.0.24+older/linux-x64.tar.gz",
+      LINUX,
+    );
+    await files.writePrivate("/cache/ships/local/macos-arm64.tar.gz", LINUX);
+    expect((await reached.linked(new AbortController().signal)).kind).toBe(
+      "done",
+    );
+    expect((await files.list("/cache/ships")).sort()).toEqual(
+      [`/cache/ships/${BUILD}`, "/cache/ships/local"].sort(),
+    );
   });
 
   test("when a released candidate's page is gone, its files come from the release", async () => {

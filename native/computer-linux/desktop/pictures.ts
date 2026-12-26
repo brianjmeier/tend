@@ -1,7 +1,15 @@
 import { writeFileSync } from "node:fs";
 
-import { ASIDE, COLOUR, frameOf, onEachDesktop } from "./cover";
 import {
+  ASIDE,
+  COLOUR,
+  frameOf,
+  NOTHING_SEEN,
+  onEachDesktop,
+  whole,
+} from "./cover";
+import {
+  switchesTo,
   APPS,
   look,
   puts,
@@ -65,16 +73,19 @@ export const pictures = async (
     const all = promises.get(promise) ?? [];
     promises.set(promise, why === null ? all : [...all, why]);
   };
-  await onEachDesktop(async (how, other) => {
+  await onEachDesktop(async (how, other, isComposed) => {
     for (const app of APPS) {
       const window = windows[app];
-      await shell("wmctrl", "-i", "-a", String(window));
+      await switchesTo(window);
+      // Clear of the edges, past which a window manager lets no other one go to cover it.
+      await shell("xdotool", "windowmove", String(window), "60", "100");
+      await Bun.sleep(300);
       const [x, y, w, h] = await frameOf(window);
       for (const over of OVER) {
         await other.lies(ASIDE);
         const own = over === "nothing" ? null : await puts(app, over);
         for (const [part, frame] of [
-          ["wholly", [x - 10, y - 10, w + 20, h + 20]],
+          ["wholly", whole([x, y, w, h])],
           ["in part", [x + w / 3, y + h / 3, w, h]],
         ] as const) {
           await other.lies(frame);
@@ -106,11 +117,36 @@ export const pictures = async (
             broke(leaks, null);
             continue;
           }
-          if (typeof looked === "string" || looked.picture === null) {
-            const why = typeof looked === "string" ? looked : looked.text;
-            broke(leaks, `${about}: no picture: ${why.slice(0, 200)}`);
+          if (typeof looked === "string") {
+            broke(leaks, `${about}: no look: ${looked.slice(0, 200)}`);
             continue;
           }
+          const said = SAID[over];
+          if (said !== null)
+            broke(
+              names,
+              said.test(looked.text)
+                ? null
+                : `${about}: ${looked.text.slice(0, 200)}`,
+            );
+          // Without a compositor nothing keeps what lies wholly under another window. Then, and only then, a look has no picture and says so.
+          const isNothingSeen = part === "wholly" && !isComposed;
+          if (NOTHING_SEEN.test(looked.text) !== isNothingSeen)
+            broke(shows, `${about}: ${looked.text.slice(0, 80)}`);
+          if (looked.picture === null) {
+            broke(
+              leaks,
+              isNothingSeen
+                ? null
+                : `${about}: no picture: ${looked.text.slice(0, 200)}`,
+            );
+            continue;
+          }
+          if (isNothingSeen)
+            broke(
+              shows,
+              `${about}: a picture of what is not on the screen, the app at ${[x, y, w, h].join()} and the other at ${frame.join()}, ${(await shell("wmctrl", "-lG")).replaceAll("\n", " | ")}`,
+            );
           const path = `/tmp/log/look-${file}`;
           writeFileSync(path, Buffer.from(looked.picture, "base64"));
           const leaked = await like(COLOUR, path);
@@ -128,15 +164,8 @@ export const pictures = async (
               ? null
               : `${about}: ${plain} pixels are plain, told: ${isTold}`,
           );
-          const said = SAID[over];
-          if (said !== null)
-            broke(
-              names,
-              said.test(looked.text)
-                ? null
-                : `${about}: ${looked.text.slice(0, 200)}`,
-            );
-          if (leaked === 0 && isRight) await shell("rm", path, screen);
+          if (leaked === 0 && isRight && !isNothingSeen)
+            await shell("rm", path, screen);
         }
         await other.lies(ASIDE);
         await own?.goes();

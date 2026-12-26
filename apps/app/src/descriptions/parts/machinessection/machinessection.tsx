@@ -1,10 +1,12 @@
 import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection";
-import { homeOf } from "../../../../../../packages/view/src/index";
+import { HOME_NAME, homeOf } from "../../../../../../packages/view/src/index";
 import {
   hereMachineOf,
   namedMachinesOf,
+  satAtWordsIn,
   secretWords,
 } from "../../../../../../packages/view/src/machines";
+import { nameIn } from "../../../../../../packages/view/src/waiting";
 import { daemonFactsOf } from "../../../settings/daemon-row";
 import { useLive } from "../../live";
 import { usePresses } from "../../presses";
@@ -36,6 +38,10 @@ export function MachineLinks({ port }: { readonly port: OpenPort }) {
         )
       }
       secrets={secretWords(data)}
+      satAt={satAtWordsIn(data)}
+      gardenNamed={(at) =>
+        at === homeOf(data)?.id ? HOME_NAME : nameIn(data, at)
+      }
       now={now}
       viewer={viewer}
       onHealth={

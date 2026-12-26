@@ -148,6 +148,8 @@ const OTHER_SUITES: Readonly<
 > = {
   shell: testShell,
   seal: testSeal,
+  "seal-phone": (args) =>
+    run([process.execPath, "tooling/seal-phone.ts", ...args]),
   computer: (args) =>
     run([process.execPath, "native/computer/check.ts", ...args]),
   driver: (args) => run([process.execPath, "tests/driver/main.ts", ...args]),

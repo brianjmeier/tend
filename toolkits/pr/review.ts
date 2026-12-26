@@ -9,11 +9,11 @@ import {
   type Stance,
 } from "../garden/voice";
 import { drawSeed, retire, standingOf } from "./progress";
+import { invalid } from "./reads";
 import {
   blank,
   BODY_LIMIT,
   clipped,
-  invalid,
   pullPath,
   sentOnce,
   wrote,

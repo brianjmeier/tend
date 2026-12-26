@@ -31,6 +31,7 @@ import { useFinding, useFoundHere } from "../settings/finding";
 import { FIELD, ROW } from "../settings/row";
 import { releaseName } from "../updates/updates";
 import {
+  canAssist,
   useNative,
   type NativePhone,
   type ThisPhone,
@@ -86,6 +87,11 @@ const PUSH_SHOWN: Readonly<Record<PushState["kind"], PushShown>> = {
 const BUBBLE_LABEL: Readonly<Record<PlatformKind, string>> = {
   android: "Tendy bubble over other apps",
   ios: "Tendy bubble inside Tend",
+};
+
+const ASSISTANT_WORDS: Readonly<Record<"on" | "off", string>> = {
+  on: "Your phone's assistant gesture talks to Home. The text of the screen you were on goes only when you press Include, each time.",
+  off: "Choose Tend as the phone's assistant to talk to Home from any app. The text of the screen you are on goes only when you press Include.",
 };
 
 function TendyPick({
@@ -246,6 +252,28 @@ function NativeRows({
           onFlip={(on) => ask({ kind: "bubble", on })}
         />
       </div>
+      {read.assistant === "unavailable" ? null : (
+        <div
+          data-setting={DEVICE_SETTING.assistant}
+          hidden={!shown(DEVICE_SETTING.assistant)}
+          className={ROW}
+        >
+          <div className="min-w-0 flex-1">
+            <span className="font-semibold">Assistant</span>
+            <p className="m-0 text-meta text-muted">
+              {ASSISTANT_WORDS[read.assistant]}
+            </p>
+          </div>
+          <button
+            type="button"
+            className={pressClass("quiet")}
+            onClick={() => ask({ kind: "assistant" })}
+          >
+            <Icon name="mic" size={14} />
+            {read.assistant === "on" ? "Change" : "Choose Tend"}
+          </button>
+        </div>
+      )}
       <Refused why={refused} />
     </>
   );
@@ -402,6 +430,7 @@ const useShown = (title: string, native: NativePhone): Shown => {
     kind: "own",
     title,
     native: native.kind === "native",
+    assistant: canAssist(native),
   });
   useFoundHere(found.size);
   return (id) => find === "" || found.has(id);

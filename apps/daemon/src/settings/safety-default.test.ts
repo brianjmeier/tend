@@ -53,6 +53,8 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
       safety: () => "reviewing",
       inUse: () => new Set(),
       hosts: (at) => at === HERE,
+      satAt: () => false,
+      sitsHere: true,
       far: () => null,
       touched: () => {},
       report: () => {},
@@ -60,12 +62,12 @@ describe("Safety and Automations where Home's value cannot be heard", () => {
     });
     if (opening.kind !== "opened") throw new Error(opening.why);
     expect([
-      safetyOf(opening.settings.read(HERE, GATE_SAFETY)),
-      safetyOf(opening.settings.read(FAR_HOME, GATE_SAFETY)),
+      safetyOf(opening.settings.taken(HERE, GATE_SAFETY)),
+      safetyOf(opening.settings.taken(FAR_HOME, GATE_SAFETY)),
     ]).toEqual(["reviewing", "reviewing"]);
     expect([
-      automationsOf(opening.settings.one(HERE, AUTOMATIONS)),
-      automationsOf(opening.settings.one(FAR_HOME, AUTOMATIONS)),
+      automationsOf(opening.settings.taken(HERE, AUTOMATIONS)),
+      automationsOf(opening.settings.taken(FAR_HOME, AUTOMATIONS)),
     ]).toEqual(["off", "off"]);
   });
 });

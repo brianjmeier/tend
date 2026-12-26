@@ -1195,6 +1195,35 @@ describe("reviews and dismissals", () => {
     ]);
     expect(dismissalOf(facts, "R1")?.was).toBe("CHANGES_REQUESTED");
   });
+
+  test("an approval a push dismissed is told from one a person dismissed, and counts as no person's dismissal", async () => {
+    const { facts } = await read(
+      [
+        detailOf(
+          withLists(
+            startOf([
+              review("R1", "lee", "DISMISSED"),
+              review("R2", "lee", "DISMISSED"),
+            ]),
+            startOf([
+              {
+                ...(dismissal("R1", user("kim"), "APPROVED") as object),
+                pullRequestCommit: { id: "PURC_1" },
+              },
+              dismissal("R2", user("kim"), "APPROVED"),
+            ]),
+          ),
+          { login: TEND },
+        ),
+      ],
+      [],
+    );
+    expect(facts.dismissals.map((one) => one.byPush)).toEqual([true, false]);
+    expect(["R1", "R2"].map((id) => dismissedByPerson(facts, id))).toEqual([
+      false,
+      true,
+    ]);
+  });
 });
 
 describe("requested reviewers", () => {
@@ -1832,6 +1861,7 @@ describe("facts kept as github.pulls answers them", () => {
         {
           review: "R2",
           was: "CHANGES_REQUESTED",
+          byPush: false,
           by: person(TEND),
           confirmedByPerson: true,
         },

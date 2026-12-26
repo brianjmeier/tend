@@ -65,6 +65,12 @@ float the conversation when notifications and bubbles are allowed. Choose
 the Tendy in Settings → This phone. The widget and bubble use Home until
 a different Tendy is selected.
 
+On Android a second widget listens for one sentence and sends it to that
+Tendy. From Android 13 Tend can also be the phone's assistant. The assistant
+is off below that, because only from 13 can an app keep its recognition
+service from being picked for other apps. Android needs that service beside
+an assistant, and Tend's recognizes nothing.
+
 For Apple distribution, the main app needs production push and the app
 group `group.dev.tend.window`. The widget and share extension each need
 that same group. The phone beta workflow reads the two extra base64-encoded

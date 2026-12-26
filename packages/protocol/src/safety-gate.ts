@@ -15,3 +15,7 @@ export const typesGateWords = (words: string): boolean =>
 // A value not known to keep the gate reviewing counts as letting calls through, so it is asked about and never passed.
 export const letsThrough = (id: string, value: Json, above: Json): boolean =>
   id === GATE_SAFETY && (value ?? above) !== "reviewing";
+
+/** Whether a decision's words let through more than the one call they spell. */
+export const readsAsPattern = (words: string): boolean =>
+  words.includes("*") || words.includes("{cwd}") || words.startsWith("~/");

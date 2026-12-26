@@ -17,7 +17,8 @@
     ],
     "pointed": [],
     "how": {
-      "kind": "typed"
+      "kind": "typed",
+      "from": "here"
     }
   },
   {
@@ -370,7 +371,8 @@
           "words": "after the backup ends",
           "page": {
             "kind": "none"
-          }
+          },
+          "from": "linked"
         }
       },
       {
@@ -394,7 +396,8 @@
           "words": "",
           "page": {
             "kind": "none"
-          }
+          },
+          "from": "linked"
         }
       }
     ]

@@ -183,6 +183,7 @@ test("picking a project creates an idle Gardener with its own repository without
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   expect(brief).toBe("");
   expect(page.inputs("tendies.say")).toEqual([]);

@@ -17,8 +17,10 @@ import type {
 import {
   isRecord,
   MCP_PROXY_REDIRECT_URL,
+  MCP_SIGN_IN_QUESTION,
   mcpProxyServersIn,
   mcpProxyServersRead,
+  opensAsSignIn,
   sameMcpProxySignIn,
   SettingId,
   valueAt,
@@ -29,6 +31,7 @@ import {
   type McpProxySecret,
   type McpProxyServer,
   type McpProxyServerRow,
+  type McpProxySignInStart,
   type McpProxySignInStarted,
   type McpProxyToolListed,
 } from "../../../../packages/protocol/src/index";
@@ -58,11 +61,11 @@ import { RecordLine, Records, RemovePress } from "../kit/records";
 import { useMcpProxyRows } from "./use-mcp-proxy-rows";
 import { Loader } from "../kit/loader";
 import { useWords } from "../transcript/words-context";
-import { OutsideLink } from "../transcript/outside-link";
+import { SignInPart } from "../asks/sign-in-part";
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers");
 
-export const LANDED_LABEL = "Address the sign-in page landed on";
+export const LANDED_LABEL = MCP_SIGN_IN_QUESTION;
 
 const SECRET_LABEL = "Client secret";
 
@@ -74,7 +77,10 @@ export type McpProxyCalls = {
   readonly machine: string;
   readonly list: () => Called<readonly McpProxyServerRow[]>;
   readonly tools: (server: string) => Called<readonly McpProxyToolListed[]>;
-  readonly begin: (server: string) => Called<McpProxySignInStarted>;
+  readonly begin: (
+    server: string,
+    start: McpProxySignInStart,
+  ) => Called<McpProxySignInStarted>;
   readonly complete: (key: string, landing: string) => Called<Answer>;
   readonly signOut: (server: string) => Called<Answer>;
   readonly keep: (
@@ -92,7 +98,8 @@ export const mcpProxyCalls = (call: Call, machine: string): McpProxyCalls => ({
   machine,
   list: () => call("mcpProxy.list", { machine }),
   tools: (server) => call("mcpProxy.tools", { machine, server }),
-  begin: (server) => call("mcpProxy.signIn.begin", { machine, server }),
+  begin: (server, start) =>
+    call("mcpProxy.signIn.begin", { machine, server, start }),
   complete: (key, landing) =>
     call("mcpProxy.signIn.complete", { machine, key, landing }),
   signOut: (server) => call("mcpProxy.signOut", { machine, server }),
@@ -161,13 +168,11 @@ const onEnter =
 function Landing({
   server,
   started,
-  retry,
   onLanded,
   onCancel,
 }: {
   readonly server: string;
   readonly started: McpProxySignInStarted;
-  readonly retry: boolean;
   readonly onLanded: (landing: string) => void;
   readonly onCancel: () => void;
 }) {
@@ -183,37 +188,16 @@ function Landing({
       className="flex min-w-0 flex-col gap-2 py-2"
       data-mcp-proxy-sign-in={server}
     >
-      <p className="m-0 text-meta text-muted">
-        Approve in your browser, then copy the full address from the address
-        bar. Paste it here even if the page doesn’t load.
-      </p>
-      {!retry && (
-        <div>
-          <OutsideLink
-            href={started.url}
-            className={cx(pressClass("quiet"), "no-underline")}
-          >
-            <Icon name="external" size={14} />
-            Open the sign-in page again
-          </OutsideLink>
-        </div>
-      )}
+      <SignInPart
+        label={LANDED_LABEL}
+        url={started.url}
+        value={draft}
+        onChange={setDraft}
+        onEnter={finish}
+        held={false}
+        stop={null}
+      />
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="password"
-          aria-label={LANDED_LABEL}
-          autoComplete="off"
-          autoFocus
-          onPaste={(event) => event.stopPropagation()}
-          placeholder="Paste the return address"
-          value={draft}
-          className={cx(
-            FIELD,
-            "w-[250px] max-w-full font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint",
-          )}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onKeyDown={onEnter(finish, onCancel)}
-        />
         <button
           type="button"
           className={pressClass("primary")}
@@ -367,23 +351,30 @@ function useMcpSignIn(
   const [flow, setFlow] = useState<SignIn>({ kind: "idle" });
   const { open } = useWords();
   const serial = useRef(0);
+  const cancelled = useRef(new Set<string>());
   const cancel = () => {
     serial.current++;
     setFlow({ kind: "idle" });
   };
+  const cancelledByPerson = () => {
+    if (flow.kind !== "idle") cancelled.current.add(flow.server);
+    cancel();
+  };
   useEffect(
     () => () => {
       serial.current++;
+      cancelled.current.clear();
     },
     [calls.machine],
   );
-  const begin = async (row: McpProxyServerRow) => {
+  const begin = async (row: McpProxyServerRow, start: McpProxySignInStart) => {
     const server = row.name;
     const request = ++serial.current;
+    cancelled.current.delete(server);
     fail(null);
     setFlow({ kind: "opening", server });
     try {
-      const outcome = outcomeOf(await calls.begin(server));
+      const outcome = outcomeOf(await calls.begin(server, start));
       if (request !== serial.current) return;
       if (outcome.kind !== "answer") {
         cancel();
@@ -405,17 +396,7 @@ function useMcpSignIn(
         return fail("The server changed. Check its address and sign in again.");
       }
       const started = outcome.answer;
-      const url = URL.parse(started.url);
-      if (
-        !url ||
-        url.username ||
-        url.password ||
-        (url.protocol !== "https:" &&
-          !(
-            url.protocol === "http:" &&
-            ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-          ))
-      ) {
+      if (!opensAsSignIn(started.url)) {
         cancel();
         return fail("This server returned an unsafe sign-in address.");
       }
@@ -466,6 +447,8 @@ function useMcpSignIn(
     }
     const restart =
       flow.kind === "waiting" && flow.server === name && flow.retry;
+    const start: McpProxySignInStart =
+      restart || cancelled.current.has(name) ? "afresh" : "join";
     const label = signedIn ? "Sign in again" : "Sign in";
     if (busy && flow.server === name)
       return (
@@ -487,7 +470,7 @@ function useMcpSignIn(
         type="button"
         disabled={busy}
         className={pressClass("ghost")}
-        onClick={() => void begin(row)}
+        onClick={() => void begin(row, start)}
       >
         <Icon name="external" size={14} />
         {restart ? "Restart sign-in" : label}
@@ -500,9 +483,8 @@ function useMcpSignIn(
         key={flow.started.key}
         server={name}
         started={flow.started}
-        retry={flow.retry}
         onLanded={(value) => void complete(value)}
-        onCancel={cancel}
+        onCancel={cancelledByPerson}
       />
     ) : null;
   const cancelFor = (server: string) => {
@@ -734,7 +716,7 @@ export function McpProxyRows({
               row.signedIn ? (
                 <Status tone="fine" words="signed in" />
               ) : (
-                <Status tone="needs" words="signed out" />
+                <Status tone="waits" words="signed out" />
               )
             }
             ends={

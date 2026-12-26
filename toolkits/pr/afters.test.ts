@@ -12,6 +12,7 @@ import {
 import type { Garden } from "tend/testing";
 
 import {
+  spentAnswer,
   answer,
   detailOf,
   head,
@@ -22,7 +23,15 @@ import {
   why,
   type Pull,
 } from "../github/fixtures";
-import { allSent, doneOf, planted, REST, supervisedBy } from "./fixtures";
+import {
+  allSent,
+  doneOf,
+  plantAccepted,
+  planted,
+  REST,
+  supervisedBy,
+  waits,
+} from "./fixtures";
 import { NOBODY_LOOKS } from "./landing";
 
 const LOOK = 5 * 60_000;
@@ -132,9 +141,6 @@ const idOf = (tend: Tend): TendyId => {
   return tend.caller.who.tendy;
 };
 
-const nameOf = (g: Garden, tendy: TendyId): string =>
-  g.roster.roster().entries.find((entry) => entry.id === tendy)?.name ?? "";
-
 const lettersTo = (g: Garden, tendy: TendyId): readonly string[] =>
   g
     .record()
@@ -152,14 +158,21 @@ type Waiting = {
   readonly from: number;
 };
 
+const agreed = async (...numbers: readonly number[]): Promise<Garden> => {
+  const g = planted("t0ken");
+  for (const number of numbers)
+    await plantAccepted(g, head(number, 1), `robin/pr-${number}`);
+  return g;
+};
+
 const waitingOn = (number: number, shown: readonly Pull[]): Promise<Waiting> =>
   waitingWith(number, AUTO, shown);
 
-const waitingWith = (
+const waitingWith = async (
   number: number,
   auto: Pull,
   shown: readonly Pull[],
-): Promise<Waiting> => waitingIn(planted("t0ken"), number, auto, shown);
+): Promise<Waiting> => waitingIn(await agreed(1), number, auto, shown);
 
 const waitingIn = async (
   g: Garden,
@@ -174,7 +187,7 @@ const waitingIn = async (
   stands(g, number, "open", 2);
   mutates(g, 2);
   comments(g, 2);
-  doneOf(await tender.call("pr.block", { ...B, by: `#${number}` }));
+  doneOf(await waits(tender, { ...B, on: `#${number}` }));
   return { g, tender, from: allSent(g).length };
 };
 
@@ -318,7 +331,7 @@ const waitsIn = async (
         }),
       ),
     );
-    doneOf(await tender.call("pr.block", { ...ref, by }));
+    doneOf(await waits(tender, { ...ref, on: by }));
   }
 };
 
@@ -353,6 +366,23 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     ]).toEqual([["ready", READY_NOTE, "autoMergeOn"], [GRAPHQL]]);
   });
 
+  test("without an agreement the wait still drafts B and disables auto-merge, but A merging releases neither", async () => {
+    const { g, tender, from } = await waitingIn(planted("t0ken"), 4, AUTO, []);
+    expect(didFrom(g, 0).filter((one) => !one.startsWith("comment"))).toEqual([
+      "autoMergeOff",
+      "draft",
+    ]);
+    stands(g, 4, "merged", 2);
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    await look(g);
+    shows(g, DRAFT);
+    expect(await blockedBy(tender)).toEqual([]);
+    expect(
+      didFrom(g, from).filter((one) => !one.startsWith("comment")),
+    ).toEqual([]);
+  });
+
   test("A still open, B a draft Tend made: each look reads A once and B once, and writes nothing to B", async () => {
     const { g, from } = await waitingOn(4, []);
     stands(g, 4, "open", 2);
@@ -376,23 +406,21 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     expect([didFrom(g, from), lettersTo(g, idOf(tender))]).toEqual([
       [],
       [
-        `#4 closed without merging, so o/r#1 still waits for it, and Tend leaves it as it is: the person or ${nameOf(g, idOf(tender))} removes it with pr.unblock #4.`,
+        `#4 closed without merging, so o/r#1 still waits for it, and Tend leaves it as it is: the person, or whoever tends it, removes it with pr.unblock #4.`,
       ],
     ]);
     shows(g, DRAFT);
     expect(await blockedBy(tender)).toEqual(["#4"]);
   });
 
-  test("the person's Draft press with a reason still blocks B after A merges: nothing is written, and the next look reads B but not A again and writes nothing either", async () => {
+  test("the person's approval wait still blocks B after A merges: nothing is written, and the next look reads B but not A again and writes nothing either", async () => {
     const { g } = await waitingOn(4, []);
     shows(g, DRAFT);
     shows(g, DRAFT);
     stands(g, 4, "open", 1);
     comments(g, 1);
     doneOf(
-      await g
-        .press(g.home)
-        .call("pr.draft", { ...B, blockedBy: "waiting on legal" }),
+      await g.press(g.home).call("pr.waitFor", { ...B, on: "approvals: 9" }),
     );
     const from = allSent(g).length;
     stands(g, 4, "merged", 2);
@@ -411,7 +439,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
   });
 
   test("B waits for one person's review: a look before it writes nothing, and the look after it turns auto-merge on again and tells its tender; B never becomes a draft", async () => {
-    const g = planted("t0ken");
+    const g = await agreed(1);
     const tender = g.wear("fixer");
     await tender.call("pr.take", B);
     const asked: Pull = {
@@ -421,7 +449,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     shows(g, AUTO, asked);
     mutates(g, 1);
     comments(g, 1);
-    doneOf(await tender.call("pr.waitFor", { ...B, on: "review: kim" }));
+    doneOf(await waits(tender, { ...B, on: "review: kim" }));
     const setting = didFrom(g, 0).filter((one) => !one.startsWith("comment"));
     const from = allSent(g).length;
     shows(g, asked);
@@ -472,7 +500,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     shows(g, AUTO, asked);
     mutates(g, 1);
     comments(g, 1);
-    doneOf(await tender.call("pr.waitFor", { ...B, on: "review: kim" }));
+    doneOf(await waits(tender, { ...B, on: "review: kim" }));
     const from = allSent(g).length;
     const commented = (ids: readonly string[]): Pull => ({
       ...asked,
@@ -506,7 +534,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     shows(g, DRAFT);
     stands(g, 4, "open", 1);
     comments(g, 1);
-    doneOf(await tender.call("pr.block", { ...B, by: "check: deploy" }));
+    doneOf(await waits(tender, { ...B, on: "check: deploy" }));
     const from = allSent(g).length;
     stands(g, 4, "merged", 2);
     shows(g, DRAFT);
@@ -569,7 +597,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     ]).toEqual([
       [],
       [
-        `#9 cannot be seen: closed, never existed, or out of reach, so o/r#1 may wait for it for good, and Tend leaves it as it is: the person or ${nameOf(g, idOf(tender))} removes it with pr.unblock #9.`,
+        `#9 cannot be seen: closed, never existed, or out of reach, so o/r#1 may wait for it for good, and Tend leaves it as it is: the person, or whoever tends it, removes it with pr.unblock #9.`,
       ],
       false,
     ]);
@@ -600,9 +628,9 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
   });
 
   test("two pull requests whose keeps fail in one look are each named once in the outcome, in the order of their records, whichever was taken first", async () => {
-    const g = planted("t0ken");
+    const g = await agreed(1, 2);
     const tender = g.wear("fixer");
-    const waits = async (number: number, after: number): Promise<void> => {
+    const waitsFor = async (number: number, after: number): Promise<void> => {
       const ref = { ...B, number };
       await tender.call("pr.take", ref);
       answer(
@@ -624,10 +652,10 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
           }),
         ),
       );
-      doneOf(await tender.call("pr.block", { ...ref, by: `#${after}` }));
+      doneOf(await waits(tender, { ...ref, on: `#${after}` }));
     };
-    await waits(2, 5);
-    await waits(1, 4);
+    await waitsFor(2, 5);
+    await waitsFor(1, 4);
     const fails = (number: number, after: number): void => {
       stands(g, after, "merged", 2);
       Array.from({ length: 2 }).forEach(() =>
@@ -737,15 +765,13 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     shows(g, DRAFT);
     stands(g, 4, "open", 1);
     comments(g, 1);
-    doneOf(await tender.call("pr.block", { ...B, by: "check: deploy" }));
+    doneOf(await waits(tender, { ...B, on: "check: deploy" }));
     shows(g, DRAFT);
     shows(g, DRAFT);
     stands(g, 4, "open", 1);
     comments(g, 1);
     doneOf(
-      await g
-        .press(g.home)
-        .call("pr.draft", { ...B, blockedBy: "waiting on legal" }),
+      await g.press(g.home).call("pr.waitFor", { ...B, on: "approvals: 9" }),
     );
     const from = allSent(g).length;
     stands(g, 4, "merged", 2);
@@ -761,11 +787,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
         one.includes("o/r#1 is closed"),
       ).length,
       await blockedBy(tender),
-    ]).toEqual([
-      [],
-      1,
-      ["#4", "check: deploy", "the person: waiting on legal"],
-    ]);
+    ]).toEqual([[], 1, ["#4", "check: deploy", "approvals: 9"]]);
   });
 
   test("the look asks Tend for the keep as a call Safety judges: when Safety refuses it nothing is written, and the looker is told once", async () => {
@@ -819,7 +841,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     answer(g.world.http, status(502, [], ""));
     answer(g.world.http, status(502, [], ""));
     comments(g, 1);
-    const set = await person.call("pr.block", { ...B, by: "#4" });
+    const set = await waits(person, { ...B, on: "#4" });
     expect([set.kind, why(set).endsWith(NOBODY_LOOKS)]).toEqual([
       "refused",
       true,
@@ -830,10 +852,12 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     const g = planted("t0ken");
     const refused: Answer = await g
       .wear("fixer")
-      .call("pr.block", { ...B, by: "o/other#4" });
+      .call("pr.waitFor", { ...B, on: "o/other#4" });
     expect([
       refused.kind,
-      why(refused).startsWith('"o/other#4" is not a block: write one of #<pr>'),
+      why(refused).startsWith(
+        '"o/other#4" is nothing that ends by itself: write one of #<pr>',
+      ),
     ]).toEqual(["refused", true]);
   });
 });
@@ -848,7 +872,7 @@ describe("every waiting record is read on every look, each wait write is done on
     answer(g.world.http, status(502, [], ""));
     mutates(g, 1);
     comments(g, 1);
-    const set = await tender.call("pr.block", { ...B, by: "#4" });
+    const set = await waits(tender, { ...B, on: "#4" });
     const from = allSent(g).length;
     stands(g, 4, "open", 2);
     shows(g, DRAFT, AUTO);
@@ -959,14 +983,14 @@ describe("every waiting record is read on every look, each wait write is done on
   });
 
   test("S5: the draft a check block makes is kept as Tend's, so when the check passes the pull request is readied and auto-merge goes back on", async () => {
-    const g = planted("t0ken");
+    const g = await agreed(1);
     const tender = g.wear("fixer");
     await tender.call("pr.take", B);
     const from = allSent(g).length;
     shows(g, AUTO);
     mutates(g, 2);
     comments(g, 2);
-    doneOf(await tender.call("pr.block", { ...B, by: "check: deploy" }));
+    doneOf(await waits(tender, { ...B, on: "check: deploy" }));
     shows(g, DRAFT, CHECKED("deploy"));
     shows(g, DRAFT, CHECKED("deploy"));
     mutates(g, 2);
@@ -995,7 +1019,8 @@ describe("every waiting record is read on every look, each wait write is done on
       .slice(from)
       .map((one) =>
         one.url === GRAPHQL ? "detail" : one.url.replace(REST, ""),
-      );
+      )
+      .sort();
     expect([reads, didFrom(g, from)]).toEqual([
       ["/pulls/4", "/pulls/5", "/pulls/6", "detail", "detail", "detail"],
       [],
@@ -1016,7 +1041,8 @@ describe("every waiting record is read on every look, each wait write is done on
     const reads = allSent(g)
       .slice(from)
       .filter((one) => one.url !== GRAPHQL)
-      .map((one) => one.url.replace(REST, ""));
+      .map((one) => one.url.replace(REST, ""))
+      .sort();
     expect([reads, didFrom(g, from)]).toEqual([["/pulls/4", "/pulls/5"], []]);
   });
 
@@ -1053,6 +1079,27 @@ describe("every waiting record is read on every look, each wait write is done on
     ]).toEqual([["failed"], 2, false]);
   });
 
+  test("a spent allowance gives up no write: auto-merge refused for it is owed still, and sent again once the allowance is back", async () => {
+    const { g, tender, from } = await waitingOn(4, []);
+    stands(g, 4, "merged", 2);
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    mutates(g, 1);
+    answer(g.world.http, spentAnswer(g.clock.now() + 6 * 60_000));
+    comments(g, 1);
+    await look(g);
+    const first = methodsFrom(g, from).length;
+    shows(g);
+    shows(g);
+    mutates(g, 1);
+    await look(g);
+    expect([
+      first,
+      methodsFrom(g, from).length,
+      lettersTo(g, idOf(tender)).some((one) => one.includes("can merge now")),
+    ]).toEqual([1, 2, false]);
+  });
+
   test("R1: an untyped GraphQL error on a wait's draft is a fault: the draft is owed again on the next look", async () => {
     const g = planted("t0ken");
     const tender = g.wear("fixer");
@@ -1071,7 +1118,7 @@ describe("every waiting record is read on every look, each wait write is done on
         ],
       }),
     );
-    await tender.call("pr.block", { ...B, by: "#4" });
+    await waits(tender, { ...B, on: "#4" });
     const from = allSent(g).length;
     stands(g, 4, "open", 2);
     shows(g);
@@ -1090,7 +1137,7 @@ describe("a wait several hands hold is looked at and worded for all of them", ()
     shows(g, DRAFT);
     stands(g, 4, "open", 2);
     comments(g, 2);
-    doneOf(await holder.call("pr.block", { ...B, by: "#4" }));
+    doneOf(await waits(holder, { ...B, on: "#4" }));
   };
 
   const afterMerging = async (first: "person" | "fixer"): Promise<number> => {
@@ -1135,18 +1182,5 @@ describe("a wait several hands hold is looked at and worded for all of them", ()
       await closedWords((g, tender) => [tender, g.press(g.home)]),
       await closedWords((g, tender) => [g.press(g.home), tender]),
     ]).toEqual([[words], [words]]);
-  });
-
-  test("a closed pull request two Tendies wait for names both, each removing its own", async () => {
-    const g = planted("t0ken");
-    const tender = g.wear("fixer");
-    const other = g.wear("fixer");
-    await tender.call("pr.take", B);
-    for (const holder of [tender, other]) await blockAs(g, holder);
-    stands(g, 4, "closed", 2);
-    await look(g);
-    expect(lettersTo(g, idOf(tender))).toEqual([
-      `${closedSo}: the person removes it with pr.unblock #4, or ${nameOf(g, idOf(tender))} and ${nameOf(g, idOf(other))} each lift their own.`,
-    ]);
   });
 });

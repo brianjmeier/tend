@@ -97,7 +97,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     expect((await kept.page(null)).rows.map((row) => row.row)).toEqual([
@@ -109,7 +109,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ]);
     const fresh = transcript(
@@ -136,7 +136,7 @@ describe("a transcript", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
         { kind: "note", words: "Stopped.", detail: null },
       ]),
@@ -150,7 +150,7 @@ describe("a transcript", () => {
           id: null,
           files: [],
           pointed: [],
-          how: { kind: "typed" },
+          how: { kind: "typed", from: "here" },
         },
       },
       { n: 3, at: AT, row: { kind: "note", words: "Stopped.", detail: null } },
@@ -226,7 +226,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { kind: "agent", words: "one", ended: WHOLE },
       { kind: "thinking", words: "hm", cut: WHOLE },
@@ -253,7 +253,7 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "person",
@@ -261,14 +261,29 @@ describe("a transcript", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     ];
     await kept.append(rows);
     expect(await kept.personLines()).toEqual([
-      { line: "first", answered: null, at: AT, how: { kind: "typed" } },
-      { line: long, answered: "two", at: AT, how: { kind: "typed" } },
-      { line: "third", answered: null, at: AT, how: { kind: "typed" } },
+      {
+        line: "first",
+        answered: null,
+        at: AT,
+        how: { kind: "typed", from: "here" },
+      },
+      {
+        line: long,
+        answered: "two",
+        at: AT,
+        how: { kind: "typed", from: "here" },
+      },
+      {
+        line: "third",
+        answered: null,
+        at: AT,
+        how: { kind: "typed", from: "here" },
+      },
     ]);
   });
 
@@ -281,6 +296,7 @@ describe("a transcript", () => {
     );
     const how = (question: string, label: string, words: string) => ({
       kind: "answered" as const,
+      from: "here" as const,
       ask: "ask-7" as never,
       context: "choosing",
       question,
@@ -305,6 +321,67 @@ describe("a transcript", () => {
       ],
     ]);
   });
+});
+
+test("words are found in what a message says as the page shows it, never in a tool's work", async () => {
+  const kept = transcript(
+    memFiles(),
+    manualClock(FAKE_START),
+    PATH,
+    WHOLES_BYTES,
+  );
+  await kept.append([
+    { kind: "agent", words: "Put the **plum**\njam away.", ended: WHOLE },
+    { kind: "agent", words: "See [the shelf](/a/b_(c)) now.", ended: WHOLE },
+    { kind: "note", words: "Stopped (by you).", detail: null },
+    { kind: "thinking", words: "the plum jam", cut: WHOLE },
+  ]);
+  expect([
+    await kept.saying("the plum jam", null),
+    await kept.saying("**plum**", null),
+    await kept.saying("the shelf now", null),
+    await kept.saying("(by you).", null),
+  ]).toEqual([[0], [0], [1], [2]]);
+});
+
+test("words near the ones looked for are found in any order, with a typo or without an accent, and never for a short word or another first letter", async () => {
+  const kept = transcript(
+    memFiles(),
+    manualClock(FAKE_START),
+    PATH,
+    WHOLES_BYTES,
+  );
+  await kept.append([
+    { kind: "agent", words: "The **quince** jam is done.", ended: WHOLE },
+    { kind: "agent", words: "Meet at the café for jam.", ended: WHOLE },
+    { kind: "thinking", words: "quince jam", cut: WHOLE },
+  ]);
+  const rowsNear = async (words: string) => (await kept.near(words, null)).rows;
+  expect([
+    await kept.near("jam qunice", null),
+    await rowsNear("cafe"),
+    await rowsNear("qui jam"),
+    await rowsNear("jem"),
+    await rowsNear("since"),
+    await rowsNear("quince cafe"),
+    await rowsNear("?!"),
+    await rowsNear("jam ".repeat(5000)),
+    await rowsNear(Array.from({ length: 21 }, (_, n) => `jam${n}`).join(" ")),
+  ]).toEqual([
+    { rows: [0], words: ["quince", "jam"] },
+    [1],
+    [0],
+    [],
+    [],
+    [],
+    [],
+    [0, 1],
+    [],
+  ]);
+  await kept.append([{ kind: "agent", words: "More quinces.", ended: WHOLE }]);
+  expect(await rowsNear("qunice")).toEqual([0, 3]);
+  await kept.append([{ kind: "wentBack", before: 3 }]);
+  expect(await rowsNear("qunice")).toEqual([0]);
 });
 
 describe("the whole of a text a row cut", () => {
@@ -363,7 +440,7 @@ describe("the whole of a text a row cut", () => {
             id: null,
             files: [],
             pointed: [],
-            how: { kind: "typed" },
+            how: { kind: "typed", from: "here" },
           },
           wholes: [],
         },
@@ -517,7 +594,7 @@ describe("which rows stand after going back to an earlier message", () => {
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   });
   const answered = (words: string): TurnRow => ({
     kind: "agent",
@@ -561,6 +638,17 @@ describe("which rows stand after going back to an earlier message", () => {
       ["one", null],
       ["again", "first"],
     ]);
+  });
+
+  test("a message that says the words is found by its row while it stands, and as it stood at the point a fork was taken", async () => {
+    const { kept } = await wentBackOnce();
+    expect([
+      await kept.saying("AGAIN", null),
+      await kept.saying("second", null),
+      await kept.saying("second", 5),
+      await kept.saying("third", 5),
+      await kept.saying(" ", null),
+    ]).toEqual([[7], [], [3], [], []]);
   });
 
   test("nothing is deleted: the file still holds every row it held, in its place", async () => {
@@ -805,7 +893,7 @@ describe("a conversation's last turn edge, read from its end", () => {
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   };
   const AGENT: TurnRow = {
     kind: "agent",

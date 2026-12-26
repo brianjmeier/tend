@@ -1,16 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { MCP_PROXY_RESULT, type Json } from "tend";
-import { garden } from "tend/testing";
-import {
-  allows,
-  calmMac,
-  personsSettings,
-  PICTURE,
-  playMac,
-  role,
-  type Answers,
-} from "./fixtures";
-import computer from "./index";
+import type { Json } from "tend";
+import { calmMac, onLinux, PICTURE, type Answers } from "./fixtures";
 
 /** What the driver copied off the screen, with whatever lay on top. */
 const SCREEN = "U0NSRUVO";
@@ -30,40 +20,10 @@ const pictures: Answers = (asked) => {
 };
 
 /** A Linux desktop whose helper answers that when it is asked for a picture. */
-const linux = (picture: Json) => {
-  const g = garden({
-    toolkits: [computer, personsSettings("")],
-    roles: [role("driver", ["computer"])],
-  });
-  const mac = playMac(
-    g.world.processes,
-    "/opt/tend",
-    { screen: true, accessibility: true },
-    pictures,
+const linux = (picture: object | string) =>
+  onLinux(pictures, ({ action }) =>
+    action === "picture" ? picture : undefined,
   );
-  mac.on("x11");
-  mac.helpedBy(
-    ({ action }) => (action === "picture" ? picture : undefined) as object,
-  );
-  const tend = g.wear("driver");
-  allows(g, tend, ["Notes"]);
-  const look = async () => {
-    const answer = await tend.call("computer.look", { window: 7 });
-    if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
-    const { content } = answer.done[MCP_PROXY_RESULT] as unknown as {
-      readonly content: readonly {
-        readonly type: string;
-        readonly text?: string;
-        readonly data?: string;
-      }[];
-    };
-    return {
-      text: content.flatMap((one) => one.text ?? []).join("\n"),
-      pictures: content.flatMap((one) => one.data ?? []),
-    };
-  };
-  return { mac, tend, look };
-};
 
 describe("the picture of a look on Linux", () => {
   test("is the one the helper took of the window alone, never one of the driver's", async () => {
@@ -104,15 +64,147 @@ describe("the picture of a look on Linux", () => {
   });
 });
 
+describe("where the cursor is in a look on Linux", () => {
+  const FIELDS = [
+    { role: "text", label: "Notes", y: 100 },
+    { role: "password text", label: "Pin", y: 140 },
+  ].map(({ y, ...one }, at) => ({
+    ...one,
+    element_token: `s00000001:${at}`,
+    frame: { x: 200, y, w: 200, h: 20 },
+  }));
+  const ROWS = [
+    '- frame = "Shopping"',
+    '  - [0] text "Notes" [actions=[activate]]',
+    '  - [1] password text "Pin" [actions=[activate]]',
+  ];
+  const fields: Answers = (asked) => {
+    const answer = calmMac(asked);
+    return asked.tool !== "get_window_state" || answer === "never"
+      ? answer
+      : {
+          ...answer,
+          structuredContent: {
+            ...(answer.structuredContent as { [key: string]: Json }),
+            elements: FIELDS,
+            tree_markdown: ROWS.join("\n"),
+          },
+        };
+  };
+  const rowsWith = async (cursor: Json) => {
+    const { look } = onLinux(fields, ({ action }) =>
+      action === "picture" ? { ...PICTURE, cursor } : undefined,
+    );
+    return (await look()).text.split("\n");
+  };
+  const inNotes = {
+    ...{ called: 'the text "Notes"', role: "text", name: "Notes" },
+    ...{ x: 200, y: 100, w: 200, h: 20 },
+  };
+
+  test("is said in the row that has it, and in no other", async () => {
+    const marked = (await rowsWith(inNotes)).filter((one) =>
+      one.includes("has the cursor"),
+    );
+    expect(marked).toEqual([`${ROWS[1]} (has the cursor)`]);
+  });
+
+  test("is said of a password row as well", async () => {
+    const rows = await rowsWith({
+      ...{ called: 'the password text "Pin"', role: "password text" },
+      ...{ name: "Pin", x: 200, y: 140, w: 200, h: 20 },
+    });
+    expect(rows).toContain(`${ROWS[2]} (has the cursor)`);
+  });
+
+  test("is said above the rows when it is in something that has none", async () => {
+    for (const other of [
+      { called: 'the list item "Fern"', role: "list item", name: "Fern" },
+      { called: 'the text "Moss"', role: "text", name: "Moss" },
+    ]) {
+      const rows = await rowsWith({ ...inNotes, ...other });
+      expect(rows).toContain(
+        `The cursor is in ${other.called}, which has no row here.`,
+      );
+      expect(rows.join()).not.toContain("has the cursor");
+    }
+  });
+
+  test("is not said when the app does not tell or the window is not in front", async () => {
+    expect((await rowsWith(null)).join()).not.toMatch(/cursor/);
+  });
+});
+
+describe("a window on Linux that nobody can see", () => {
+  const hidden = (old: boolean) => ({ hidden: true, old, beside: [] });
+  const element = "s00000001:1";
+  const POINTERS = [
+    ["click", { element }],
+    ["scroll", { element, direction: "down", notches: 3 }],
+    ["drag", { x: 4, y: 4, toX: 9, toY: 9 }],
+  ] as const;
+
+  test("has no picture, and the look says why at its top, once", async () => {
+    for (const old of [false, true]) {
+      const { text, pictures } = await linux(hidden(old)).look();
+      expect(pictures).toEqual([]);
+      expect(text.split("\n")[1]).toContain(
+        "Nothing of this window is on the screen",
+      );
+      expect(text.match(/Nothing of this window/g)).toHaveLength(1);
+      expect(text.includes("may be old")).toBe(old);
+    }
+  });
+
+  test("is raised by the first click, scroll or drag in front, and nothing in it is pressed", async () => {
+    for (const [tool, input] of POINTERS) {
+      const { mac, tend, look } = linux(hidden(false));
+      await look();
+      await tend.call("computer.takeOver", { why: "adding oat milk" });
+      const asked = mac.questions.length;
+      const answer = await tend.call(
+        `computer.${tool}` as never,
+        { window: 7, ...input } as never,
+      );
+      expect(answer).toMatchObject({
+        refusal: { why: expect.stringContaining("Look again") },
+      });
+      const since = mac.questions.slice(asked);
+      expect(since).toContainEqual(expect.objectContaining({ raise: true }));
+      expect(since).not.toContainEqual(
+        expect.objectContaining({ action: "pointer" }),
+      );
+    }
+  });
+
+  test("is not acted in by rows that may be old, and is by those of an app that says what is so", async () => {
+    for (const old of [false, true]) {
+      const { tend, look } = linux(hidden(old));
+      await look();
+      for (const [tool, input] of [
+        ["click", { element }],
+        ["type", { element, text: "oat milk" }],
+        ["set", { element, value: "oat milk" }],
+      ] as const) {
+        const answer = await tend.call(
+          `computer.${tool}` as never,
+          { window: 7, ...input } as never,
+        );
+        expect(answer.kind).toBe(old ? "refused" : "done");
+      }
+    }
+  });
+});
+
 test("no answer of any tool holds a picture of the driver's on Linux", async () => {
   const { tend, look } = linux(PICTURE);
   const element = "s00000001:1";
   const said = [await tend.call("computer.windows", {}), await look()];
   for (const [tool, input] of [
     ["click", { element }],
-    ["click", { x: 4, y: 4 }],
+    ["click", { x: 120, y: 60 }],
     ["type", { element, text: "oat milk" }],
-    ["key", { keys: ["return"] }],
+    ["key", { element, keys: ["return"] }],
     ["set", { element, value: "oat milk" }],
     ["menu", { path: ["File", "Export"] }],
     ["scroll", { element, direction: "down", notches: 3 }],

@@ -19,6 +19,7 @@ import type { Gated, RosterEntry } from "./ports";
 import { defineRole, type Role } from "./role";
 import { defineToolkit, type Toolkit } from "./toolkit";
 import { derivedToolkit } from "./derived";
+import { CallName } from "./ids";
 
 const GARDEN = TendyId.spelled("t-garden");
 
@@ -88,6 +89,7 @@ const wearing = (wears: string): RosterEntry => ({
   worktree: null,
   state: { kind: "idle" },
   helping: null,
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -96,6 +98,7 @@ const wearing = (wears: string): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const keptAt = (
@@ -136,7 +139,8 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
     expect(
       roles.map(
         (wears) =>
-          held.starting(RoleId.spelled(wears), wearing("builder")).toolkits,
+          held.starting(RoleId.spelled(wears), "all", wearing("builder"))
+            .toolkits,
       ),
     ).toEqual(roles.map(page));
   });
@@ -171,7 +175,7 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
     ];
     expect(held.holds(wearing("keeper")).why).toEqual(why);
     expect(
-      held.starting(RoleId.spelled("keeper"), wearing("keeper")).why,
+      held.starting(RoleId.spelled("keeper"), "all", wearing("keeper")).why,
     ).toEqual(why);
     expect(held.holds(wearing("keeper")).toolkits).toEqual(
       why.map((one) => one.toolkit),
@@ -250,7 +254,7 @@ describe("the skills a Tendy holds", () => {
     );
     expect([
       named(held.holds(wearing("keeper"))),
-      named(held.starting(RoleId.spelled("keeper"), wearing("keeper"))),
+      named(held.starting(RoleId.spelled("keeper"), "all", wearing("keeper"))),
     ]).toEqual([
       ["planning", "lighting", "ringing"],
       ["planning", "lighting", "ringing"],
@@ -428,9 +432,9 @@ describe("a derived toolkit only Home's Tendy carries", () => {
     expect(
       [
         held.holds(home),
-        held.starting(gardener, null),
+        held.starting(gardener, "all", null),
         held.holds({ ...inner, parent: GARDEN }),
-        held.starting(gardener, home),
+        held.starting(gardener, "all", home),
       ].map((one) => [calls(one), one.toolkits]),
     ).toEqual([
       [
@@ -489,6 +493,86 @@ describe("who may carry a derived toolkit, as its declaration says", () => {
       null,
       false,
       "Settings is carried only by the head of a garden, as its declaration says, so a garden does not add it to builder",
+    ]);
+  });
+});
+
+describe("a Tendy started with limited reach", () => {
+  const changing = (reachesTendies: boolean | undefined) => ({
+    says: "Changes the bell.",
+    input: {},
+    onlyReads: false,
+    ...(reachesTendies === undefined ? {} : { reachesTendies }),
+    calledBy: "anyone" as const,
+    call: async () => done("changed", 0),
+  });
+  const bell = defineToolkit({
+    id: "bell",
+    name: "bell",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      ring: changing(true),
+      hush: changing(undefined),
+      polish: changing(false),
+      look: {
+        says: "Looks at the bell.",
+        input: {},
+        onlyReads: true,
+        calledBy: "anyone",
+        call: async () => done("looked", 0),
+      },
+    },
+    listens: [],
+    words: {},
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
+  });
+  const code = codeOf(
+    [bell],
+    [role("keeper", ["bell"]), role("ringer", [], ["bell.ring", "bell.look"])],
+  );
+  const held = holding(
+    () => code,
+    () => [],
+  );
+  const calls = (one: Held): readonly string[] =>
+    one.tools.map((tool) => tool.call);
+
+  test("holds only the tools that read and the changing ones that say they reach no other Tendy, whether its role picks or carries them, and one started with all holds them all", () => {
+    expect([
+      calls(held.holds({ ...wearing("keeper"), reach: "limited" })),
+      calls(held.holds({ ...wearing("ringer"), reach: "limited" })),
+      calls(held.starting(RoleId.spelled("keeper"), "limited", null)),
+      calls(held.holds(wearing("keeper"))),
+      calls(held.starting(RoleId.spelled("ringer"), "all", null)),
+    ]).toEqual([
+      ["bell.polish", "bell.look"],
+      ["bell.look"],
+      ["bell.polish", "bell.look"],
+      ["bell.ring", "bell.hush", "bell.polish", "bell.look"],
+      ["bell.ring", "bell.look"],
+    ]);
+  });
+
+  test("a changing tool that says nothing about its reach is withheld only from a Tendy with limited reach, and still loads", () => {
+    expect([
+      ["ring", "hush", "polish", "look"].map((tool) =>
+        held.heldWhenLimited(CallName.spelled(`bell.${tool}`)),
+      ),
+      held.heldWhenLimited(CallName.spelled("bell.gone")),
+      Object.keys(bell.tools),
+    ]).toEqual([
+      [false, false, true, true],
+      false,
+      ["ring", "hush", "polish", "look"],
     ]);
   });
 });

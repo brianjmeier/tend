@@ -31,6 +31,7 @@ import {
   FORKED_BY_ITS_TENDY,
   NAME_PROPOSED_BY_ITS_TENDY,
   noWorktreeWords,
+  PROMISE_WITHIN,
   PERSON_HOLDS_NO_WORKTREE,
   PROPOSED_BY_ITS_TENDY,
   RESULT_LEFT_BY_ITS_TENDY,
@@ -321,6 +322,56 @@ describe("a verb only a Tendy may ask", () => {
         callers.map((caller) => [verb, caller.kind, words(caller.kind)]),
       ),
     );
+  });
+});
+
+describe("a promise's time limit", () => {
+  const TENDY = TendyId.spelled("t-fern");
+  const DAY = 24 * 60 * 60_000;
+  const store: Store = {
+    get: async () => null,
+    put: async () => ({ kind: "written" }),
+    remove: async () => ({ kind: "written" }),
+    keys: async () => [],
+    update: async () => ({ kind: "written" }),
+    transact: async () => ({ kind: "written" }),
+  };
+  const host = new Proxy({} as Host, {
+    get: (_target, verb) =>
+      verb === "promise"
+        ? async () => done("promised", TENDY)
+        : () => {
+            throw new Error(`${String(verb)} reached the host`);
+          },
+  });
+  const tend = openTend({
+    host,
+    caller: toolkitCaller(TENDY),
+    madeBy: { kind: "caller" },
+    machine: localMachine(),
+    build: BuildId.spelled("test.1"),
+    builtFrom: FROM_UNKNOWN,
+    world: fakeWorld(0).world,
+    folders: "/under/toolkits",
+    store,
+    toolkit: ToolkitId.spelled("shelf"),
+  }).tend;
+
+  test("is a whole number of milliseconds above zero and at most 24 days, so no timer overflows; any other is refused in its words before the host hears it", async () => {
+    const asked = await Promise.all(
+      [0, -1, 1.5, 25 * DAY, 24 * DAY, 60_000].map(async (within) => {
+        const answer = await tend.promise(TENDY, "jam", "its jam", within);
+        return answer.kind === "refused" ? answer.refusal.why : answer.kind;
+      }),
+    );
+    expect(asked).toEqual([
+      PROMISE_WITHIN,
+      PROMISE_WITHIN,
+      PROMISE_WITHIN,
+      PROMISE_WITHIN,
+      "done",
+      "done",
+    ]);
   });
 });
 
@@ -903,5 +954,56 @@ describe("the real tools of the MCP server a toolkit redefines", () => {
         ["kettle", "list_tables", {}],
       ],
     ] as never);
+  });
+});
+
+describe("the overlay's own drawing of a Tendy", () => {
+  const TENDY = TendyId.spelled("t-home");
+  const CORNER = { x: 1300, y: 860 };
+  const opened = (toolkit: string, told: string[]) =>
+    openTend({
+      host: new Proxy({} as Host, {
+        get: (_target, verb) =>
+          verb === "computer"
+            ? {
+                overlayTendy: async (tendy: TendyId, drawn: string) => {
+                  told.push(`${tendy} ${drawn}`);
+                  return CORNER;
+                },
+              }
+            : () => {
+                throw new Error(`${String(verb)} reached the host`);
+              },
+      }),
+      caller: toolkitCaller(TENDY),
+      madeBy: { kind: "caller" },
+      machine: localMachine(),
+      build: BuildId.spelled("test.1"),
+      builtFrom: FROM_UNKNOWN,
+      world: fakeWorld(0).world,
+      folders: "/under/toolkits",
+      store: {
+        get: async () => null,
+        put: async () => ({ kind: "written" }),
+        remove: async () => ({ kind: "written" }),
+        keys: async () => [],
+        update: async () => ({ kind: "written" }),
+        transact: async () => ({ kind: "written" }),
+      },
+      toolkit: ToolkitId.spelled(toolkit),
+    });
+
+  test("is hidden and shown for computer use alone, which hears where it stands, also once the call that took over has ended, since it goes back after", async () => {
+    const told: string[] = [];
+    const ours = opened("computer", told);
+    const hidden = await ours.tend.computer?.overlayTendy(TENDY, "hidden");
+    ours.end();
+    const shown = await ours.tend.computer?.overlayTendy(TENDY, "shown");
+    expect([hidden, shown, told, opened("shelf", told).tend.computer]).toEqual([
+      CORNER,
+      CORNER,
+      ["t-home hidden", "t-home shown"],
+      null,
+    ]);
   });
 });

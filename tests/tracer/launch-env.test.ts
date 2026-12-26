@@ -88,6 +88,7 @@ const ran = async (): Promise<readonly TranscriptRow[]> => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       })) as Answer,
     );
     if (builder === null)

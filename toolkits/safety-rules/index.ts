@@ -21,7 +21,9 @@ import {
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always";
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential";
+import { WHOLE_ENVIRONMENT } from "./environment";
 import {
+  decidesAgainst,
   decisionsRefusal,
   inForce,
   ON_OPTIONS,
@@ -52,6 +54,7 @@ import {
 import { MINUTE, refusedList } from "./refused";
 import {
   decodeRules,
+  holdsBack,
   narrowing,
   olderRows,
   ruleOn,
@@ -307,7 +310,7 @@ const answerOf = (verdict: Answered): Answer => {
   });
 };
 
-// The person's own call keeps one fence: what their press runs, a setting's command included, never reads the window's credential.
+// The person's own call keeps two fences: what their press runs, a setting's command included, never reads the window's credential and never prints a whole environment.
 const unpressed = ({ caller, madeBy }: GatedCall): boolean =>
   caller.kind === "person" &&
   madeBy.kind !== "pressed" &&
@@ -316,12 +319,17 @@ const unpressed = ({ caller, madeBy }: GatedCall): boolean =>
 const unhomed = async (tend: Tend, call: GatedCall): Promise<true | null> =>
   unpressed(call) || homeOf(tend) !== null ? null : true;
 
+const FENCES_PRESSES: readonly RuleId[] = [
+  "window-credential",
+  "whole-environment",
+];
+
 const matched =
   (rule: RuleId) =>
   async (tend: Tend, call: GatedCall): Promise<true | null> => {
     if (
       call.caller.kind === "person" &&
-      (rule !== "window-credential" || unpressed(call))
+      (!FENCES_PRESSES.includes(rule) || unpressed(call))
     )
       return null;
     const home = homeOf(tend);
@@ -403,6 +411,8 @@ export default defineToolkit({
       critical: {
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
+        tightens: holdsBack,
+        widensOnlyHere: true,
       },
     },
     {
@@ -416,6 +426,8 @@ export default defineToolkit({
       critical: {
         why: "it is the fence every call of a Tendy passes",
         runs: "never",
+        tightens: decidesAgainst,
+        widensOnlyHere: true,
       },
     },
     {
@@ -512,6 +524,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: (tend, input) => verdictCall(tend, input),
     },
@@ -536,6 +549,12 @@ export default defineToolkit({
         when: matched("window-credential"),
         then: async () =>
           standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }, false),
+      },
+      {
+        id: "whole-environment",
+        when: matched("whole-environment"),
+        then: async () =>
+          standing({ kind: "refuse", reason: WHOLE_ENVIRONMENT }, false),
       },
       {
         id: "reviewer-runs-nothing",

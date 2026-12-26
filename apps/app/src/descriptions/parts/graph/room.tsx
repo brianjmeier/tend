@@ -1,17 +1,30 @@
 import { useState, type ReactNode } from "react";
 
 import { useScroll, useSizeOf } from "../../../transcript/scroll";
+import { useOnPhone } from "../../../screen/on-screen";
+import { OpensAlone } from "../../alone";
 import { useCanvasScale, useCanvasSeat } from "../../selection";
 import { zoomed } from "../conversation/camera";
 import { useSizedBy } from "../drawing";
+import { cx } from "../../../kit/icons";
 import { PressButton } from "../../../kit/press-button";
 import { READABLE_SCALE, type Size } from "./layout";
 
+// A phone's card may be this much taller than it is wide before a drawing on it lies down.
+const PHONE_CARD_TALL = 1.5;
+
 export const useDrawingRoom = () => {
+  const onPhone = useOnPhone();
   const seat = useCanvasSeat();
   const [element, measure] = useState<HTMLDivElement | null>(null);
   const { width } = useSizeOf(element, useScroll().place);
   const natural = useSizedBy() === "what it holds";
+  if (onPhone)
+    return {
+      kind: "alone",
+      size: { width, height: width * PHONE_CARD_TALL },
+      measure,
+    } as const;
   if (seat === null)
     return { kind: "page", size: { width, height: 0 }, measure } as const;
   if (natural) return { kind: "wide", size: seat.room, measure: null } as const;
@@ -34,6 +47,7 @@ type Room = ReturnType<typeof useDrawingRoom>;
 const WIDTH = {
   wide: "w-max",
   compact: "w-full min-w-0 [contain:inline-size]",
+  alone: "w-full min-w-0",
   page: "w-full min-w-0 overflow-x-auto",
 } as const;
 
@@ -74,6 +88,7 @@ function EnlargeDrawingPress({
 }
 
 export function DrawingRoom({
+  name,
   room,
   marks,
   look,
@@ -81,6 +96,7 @@ export function DrawingRoom({
   scale,
   children,
 }: {
+  readonly name: string;
   readonly room: Room;
   readonly marks: Readonly<Record<`data-${string}`, string>>;
   readonly look: string;
@@ -88,6 +104,14 @@ export function DrawingRoom({
   readonly scale: number;
   readonly children: ReactNode;
 }) {
+  if (room.kind === "alone")
+    return (
+      <div ref={room.measure} {...marks} className={cx(WIDTH.alone, look)}>
+        <OpensAlone name={name} drawing={drawing}>
+          {children}
+        </OpensAlone>
+      </div>
+    );
   const shown = scaleOf(room, drawing, scale);
   const content = (
     <div

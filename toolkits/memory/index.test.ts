@@ -94,6 +94,7 @@ const inside = async (g: Garden, parent: Tend, name: string): Promise<Tend> => {
     once: null,
     reads: { kind: "tip" },
     tells: "nobody",
+    reach: "all",
   });
   const id = startedBy(started);
   if (id === null) throw new Error(whyOf(started));

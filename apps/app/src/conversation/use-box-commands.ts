@@ -5,7 +5,8 @@ import type { ComposerCommand } from "../composer/keys";
 import type { PaneId } from "../shell/layout";
 import { PaneIdentity } from "../shell/pane-id";
 
-export type BoxOrder = ComposerCommand | { readonly kind: "move" };
+export type BoxOrder =
+  ComposerCommand | { readonly kind: "move" } | { readonly kind: "find" };
 
 export type Boxes = {
   readonly hold: (

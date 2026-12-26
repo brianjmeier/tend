@@ -4,6 +4,7 @@ import type { Answer, Json } from "tend";
 
 import { PROMISES } from "./combinations";
 import {
+  switchesTo,
   answerCard,
   arrives,
   g,
@@ -88,7 +89,7 @@ const puts = async (title: string, x: number, y: number): Promise<Place> => {
   const at = await placeOf(title);
   if (Math.abs(at.x - x) < 40 || (await screens()).length < 2) return at;
   // Mutter leaves a window on one screen unless the person moves it, by its title bar.
-  await shell("wmctrl", "-a", title);
+  await switchesTo(title);
   const [, w, h] =
     /current (\d+) x (\d+)/.exec(await shell("xrandr", "--query")) ?? [];
   const [from, to] = [at.x + 200, x + 200];
@@ -190,7 +191,8 @@ for (const app of APPS) {
     async () => {
       const at = await puts(title, second.x + 120, second.y + 60);
       if (at.x < second.x) return `it stands at ${JSON.stringify(at)}`;
-      return pressesAt(app, ...CANVAS[app]);
+      const [x, y] = CANVAS[app];
+      return pressesAt(app, x, y);
     },
   );
   await check(`${app}: the Tendy stands on that screen`, async () => {
@@ -245,7 +247,7 @@ await check(
   "an app nobody allowed, on the other screen, got nothing of it",
   async () => {
     await puts("Probe secret", second.x + 200, second.y + 100);
-    await shell("wmctrl", "-a", "Probe secret");
+    await switchesTo("Probe secret");
     await Bun.sleep(200);
     await puts("Probe gtk", second.x + 120, second.y + 60);
     const landed = await pressesAt("gtk", ...CANVAS.gtk);

@@ -206,6 +206,7 @@ const traced = async (root: string): Promise<Seen> => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     const started = isRefused(answer) ? null : startedBy(answer);
     if (started === null)
@@ -344,7 +345,7 @@ describe("the tracer: a daemon, a program and its helper as real processes", () 
         id: SayId.spelled("say-103"),
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "thinking",

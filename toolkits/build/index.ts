@@ -8,6 +8,7 @@ import {
   doneAll,
   filledSince,
   getTendy,
+  isRecord,
   json,
   list,
   nullable,
@@ -28,6 +29,8 @@ import {
   type TendyId,
 } from "tend";
 
+import { FIX_THE_KIND } from "../review/index";
+
 type Finding = {
   readonly path: string;
   readonly line: number;
@@ -36,7 +39,12 @@ type Finding = {
 
 type Work =
   | { readonly kind: "brief"; readonly brief: string }
-  | { readonly kind: "findings"; readonly findings: readonly Finding[] };
+  | {
+      readonly kind: "findings";
+      readonly findings: readonly Finding[];
+      readonly round: number;
+      readonly head: string;
+    };
 
 export type Result =
   | {
@@ -44,6 +52,7 @@ export type Result =
       readonly round: number;
       readonly branch: string;
       readonly head: string;
+      readonly why: string;
       readonly summary: string;
     }
   | { readonly kind: "stopped"; readonly round: number; readonly why: string };
@@ -81,13 +90,32 @@ const finding = struct<Finding>({ path: text, line: whole, body: text });
 
 const workCodec = union<Work>({
   brief: { brief: text },
-  findings: { findings: list(finding) },
+  findings: { findings: list(finding), round: whole, head: text },
 });
 
-export const resultCodec = union<Result>({
-  handedIn: { round: whole, branch: text, head: text, summary: text },
+const resultNow = union<Result>({
+  handedIn: {
+    round: whole,
+    branch: text,
+    head: text,
+    why: text,
+    summary: text,
+  },
   stopped: { round: whole, why: text },
 });
+
+export const resultCodec: Decoder<Result> = {
+  decode: (value, where, refuse) =>
+    resultNow.decode(
+      isRecord(value) &&
+        value["kind"] === "handedIn" &&
+        !Object.hasOwn(value, "why")
+        ? { ...value, why: "" }
+        : value,
+      where,
+      refuse,
+    ),
+};
 
 const claimCodec = struct<Claim>({ result: resultCodec, at: whole });
 
@@ -194,6 +222,9 @@ export const notACommitWords = (head: string): string =>
 export const EMPTY_SUMMARY =
   "the summary cannot be empty: say what the change does";
 
+export const EMPTY_HANDED_IN_WHY =
+  "the why cannot be empty: say what was wrong or missing before, and for whom";
+
 export const EMPTY_WHY =
   "the why cannot be empty: say what keeps the work from going on";
 
@@ -212,9 +243,16 @@ export const noBuilderWords = (key: string): string =>
 export const otherBriefWords = (key: string): string =>
   `${key} is already built from another brief: findings go to its Builder, and new work takes a key of its own`;
 
-const findingsWords = (round: number, findings: readonly Finding[]): string =>
+const findingsWords = (
+  round: number,
+  head: string,
+  replaced: boolean,
+  findings: readonly Finding[],
+): string =>
   [
-    `Round ${round}: findings on your change. Check each against the code, fix what holds, then hand in again with build.handIn, or stop with build.stop.`,
+    replaced
+      ? `Round ${round} review of ${head}, a head you have handed in again since: findings. Check each against your newest head, fix what still holds, then hand in again with build.handIn, or stop with build.stop.`
+      : `Round ${round} review of ${head}: findings on your change. Check each against the code, fix what holds, then hand in again with build.handIn, or stop with build.stop.`,
     ...findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`),
   ].join("\n");
 
@@ -326,6 +364,7 @@ const startBuilder = async (
       once: `${key}#${kept.starts}`,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     }),
     "started",
     text,
@@ -348,22 +387,26 @@ const startBuilder = async (
 const assignFindings = async (
   tend: Tend,
   key: string,
-  findings: readonly Finding[],
+  work: Extract<Work, { readonly kind: "findings" }>,
   then: Then,
 ): Promise<Answer> => {
+  const { findings, head } = work;
   const kept = await keptAt(tend, key);
   if (kept === null || kept.builder === null)
     return refused("invalid", noBuilderWords(key));
   if (!alive(tend, kept.builder)) return refused("gone", endedWords(key));
-  const open =
-    kept.result?.round !== kept.round &&
-    JSON.stringify(kept.sent) === JSON.stringify(findings);
-  if (open)
+  const opens = work.round + 1;
+  if (
+    kept.round >= opens &&
+    JSON.stringify(kept.sent) === JSON.stringify(findings)
+  )
     return done("assigned", { builder: kept.builder, round: kept.round });
-  const round = kept.round + 1;
+  const round = Math.max(kept.round, opens);
+  const replaced =
+    kept.result?.kind === "handedIn" && kept.result.head !== head;
   const mailed = await tend.assign(
     kept.builder,
-    findingsWords(round, findings),
+    findingsWords(work.round, head, replaced, findings),
     null,
   );
   if (mailed.kind === "refused") return mailed;
@@ -391,7 +434,7 @@ const assign = async (
   if (work.kind === "refused")
     return refused(
       "invalid",
-      `work is { kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }: ${work.why}`,
+      `work is { kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }], round, head }: ${work.why}`,
     );
   const then = decodeWith(thenCodec, input.then);
   if (then.kind === "refused")
@@ -403,7 +446,7 @@ const assign = async (
     return refused("invalid", "the key cannot be empty: it names the work");
   return work.value.kind === "brief"
     ? startBuilder(tend, input.key, input.role, work.value.brief, then.value)
-    : assignFindings(tend, input.key, work.value.findings, then.value);
+    : assignFindings(tend, input.key, work.value, then.value);
 };
 
 const ownWork = async (tend: Tend, builder: TendyId): Promise<Kept> => {
@@ -438,6 +481,7 @@ const received = async (
   const handed = await tend.call(DEFAULT_RECEIVER, {
     branch: result.branch,
     head: result.head,
+    why: result.why,
     summary: result.summary,
   });
   return handed.kind === "refused" && handed.refusal.kind.kind === "unknown"
@@ -621,6 +665,7 @@ const handIn = async (
   input: {
     readonly branch: string;
     readonly head: string;
+    readonly why: string;
     readonly summary: string;
   },
 ): Promise<Answer> => {
@@ -632,6 +677,7 @@ const handIn = async (
     return refused("invalid", notYourBranchWords(input.branch, here.branch));
   if (typeof parseCommitId(input.head) !== "string")
     return refused("invalid", notACommitWords(input.head));
+  if (input.why.trim() === "") return refused("invalid", EMPTY_HANDED_IN_WHY);
   if (input.summary.trim() === "") return refused("invalid", EMPTY_SUMMARY);
   const long = resultRefusal(HANDED_IN, input.summary);
   if (long !== null) return refused("invalid", long);
@@ -640,6 +686,7 @@ const handIn = async (
     round,
     branch: input.branch,
     head: input.head,
+    why: input.why,
     summary: input.summary,
   }));
 };
@@ -702,7 +749,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: `Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them and open its next round. then is { kind: "draft" } to open a draft pull request from the Builder's branch, or { kind: "tool", tool } to name the tool that receives each result as { key, round, result }. A result reaches that tool at least once: when build could not keep that then answered, the Builder's next hand-in calls it again with the same key, round and result, so then must answer a repeat as it answered the first and act on it only once.`,
+      says: `Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them, under the round and head of the review they come from, and open its next round. then is { kind: "draft" } to open a draft pull request from the Builder's branch, or { kind: "tool", tool } to name the tool that receives each result as { key, round, result }. A result reaches that tool at least once: when build could not keep that then answered, the Builder's next hand-in calls it again with the same key, round and result, so then must answer a repeat as it answered the first and act on it only once.`,
       input: {
         key: "string",
         role: "string",
@@ -710,7 +757,7 @@ export default defineToolkit({
           type: "schema",
           schema: { type: "object" },
           description:
-            '{ kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }',
+            '{ kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }], round, head }',
         },
         then: {
           type: "schema",
@@ -724,8 +771,13 @@ export default defineToolkit({
       call: assign,
     },
     handIn: {
-      says: "Hands in the commit you checked. Push the branch first for a pull request. A local hand-in uses this clone. The branch is the branch your worktree holds, head its full commit id, summary what the change does, its first line a title. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch.",
-      input: { branch: "string", head: "string", summary: "string" },
+      says: `Hands in the commit you checked. Push the branch first for a pull request. A local hand-in uses this clone. The branch is the branch your worktree holds, head its full commit id, why what was wrong or missing before and for whom, summary what the change does, its first line a title. A pull request opened from it describes the why first, then the summary. This is your result: nothing else leaves it. Its answer says what received it, such as the pull request opened from your branch. ${FIX_THE_KIND}`,
+      input: {
+        branch: "string",
+        head: "string",
+        why: "string",
+        summary: "string",
+      },
       onlyReads: false,
       calledBy: "anyone",
       call: handIn,
@@ -738,7 +790,7 @@ export default defineToolkit({
       call: stop,
     },
     handedIn: {
-      says: "A Builder's last result, by its id: { kind: handedIn, round, branch, head, summary }, { kind: stopped, round, why }, or null before its first. It is kept after the Builder ends. pull is the address of the pull request its last hand-in opened by default, or null.",
+      says: "A Builder's last result, by its id: { kind: handedIn, round, branch, head, why, summary }, { kind: stopped, round, why }, or null before its first. It is kept after the Builder ends. pull is the address of the pull request its last hand-in opened by default, or null.",
       input: { of: "string" },
       onlyReads: true,
       calledBy: "anyone",

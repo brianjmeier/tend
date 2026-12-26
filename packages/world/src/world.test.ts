@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   chmod,
+  link,
   mkdir,
   mkdtemp,
   readlink,
@@ -150,6 +151,14 @@ httpContract("fake", () => {
     body: encoded("hi"),
   });
   http.respondNever("GET", `${base}/stall`);
+  http.respondStreamed("GET", `${base}/trickle`, {
+    kind: "response",
+    status: 200,
+    headers: [],
+    body: new ReadableStream({
+      start: (controller) => controller.enqueue(encoded("part").slice()),
+    }),
+  });
   const moved = {
     kind: "response" as const,
     status: 302,
@@ -205,6 +214,12 @@ const server = Bun.serve({
     if (path === "/ping") return new Response("pong");
     if (path === "/echo") return new Response(await request.arrayBuffer());
     if (path === "/stall") return new Promise<Response>(() => {});
+    if (path === "/trickle")
+      return new Response(
+        new ReadableStream({
+          start: (controller) => controller.enqueue(encoded("part")),
+        }),
+      );
     if (path === "/moved")
       return new Response(null, {
         status: 302,
@@ -287,6 +302,18 @@ filesContract("real", async () => ({
   files: real.files,
   root: await scratch(),
 }));
+test("a FIFO is refused without waiting on it, and a file with a second name is refused", async () => {
+  const root = await real.files.canonicalize(await scratch());
+  const fifo = join(root, "pipe.html");
+  expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+  await writeFile(join(root, "page.html"), "<p>Juniper</p>");
+  await link(join(root, "page.html"), join(root, "also.html"));
+  expect([
+    await real.files.readRegular(fifo, 1024),
+    await real.files.readRegular(join(root, "page.html"), 1024),
+  ]).toEqual([{ kind: "special" }, { kind: "named twice" }]);
+});
+
 databasesContract("real", async () => ({
   databases: real.databases,
   files: real.files,

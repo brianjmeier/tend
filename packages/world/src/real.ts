@@ -1,5 +1,13 @@
 import { dlopen, FFIType } from "bun:ffi";
-import { accessSync, constants as fileConstants, statSync } from "node:fs";
+import {
+  accessSync,
+  close as closeHandle,
+  constants as fileConstants,
+  fstat as fstatHandle,
+  read as readHandle,
+  statSync,
+} from "node:fs";
+import { promisify } from "node:util";
 import {
   chmod,
   link,
@@ -48,11 +56,13 @@ import {
   type FileErrorKind,
   type FileKind,
   type Files,
+  type RegularRead,
   type Placed,
   type Gauges,
   type Group,
   type GroupId,
   type Http,
+  type HttpStreamed,
   type HttpAnswer,
   type HttpRequest,
   type Ids,
@@ -598,6 +608,102 @@ const MODES: Record<Access, number> = {
 
 const COPY_PIECE = 1024 * 1024;
 
+const ALONG = fileConstants.O_RDONLY | fileConstants.O_NOFOLLOW;
+
+const ALONG_FOLDER = ALONG | fileConstants.O_DIRECTORY;
+
+const AT_LAST = ALONG | fileConstants.O_NONBLOCK;
+
+const AT_CWD = process.platform === "darwin" ? -2 : -100;
+
+type OpenAt = (folder: number, name: string, flags: number) => number;
+
+let openAt: OpenAt | null = null;
+
+const openAtOf = (): OpenAt => {
+  if (openAt !== null) return openAt;
+  const library =
+    process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6";
+  const loaded = dlopen(library, {
+    openat: {
+      args: [FFIType.i32, FFIType.ptr, FFIType.i32],
+      returns: FFIType.i32,
+    },
+  });
+  const found: OpenAt = (folder, name, flags) =>
+    loaded.symbols.openat(folder, Buffer.from(`${name}\0`), flags);
+  openAt = found;
+  return found;
+};
+
+const whatStands = async (
+  path: string,
+): Promise<"missing" | "link" | "special"> => {
+  try {
+    return (await lstat(path)).isSymbolicLink() ? "link" : "special";
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return "missing";
+    throw error;
+  }
+};
+
+const closed = (fd: number): Promise<void> =>
+  new Promise((resolve) => closeHandle(fd, () => resolve()));
+
+const openedAlong = async (
+  path: string,
+): Promise<number | "missing" | "link" | "special"> => {
+  if (path.includes("\0") || !path.startsWith("/")) return "missing";
+  const parts = path.split("/").filter((part) => part !== "");
+  const at = openAtOf();
+  let folder = at(AT_CWD, "/", ALONG_FOLDER);
+  let reached = "";
+  for (const [index, part] of parts.entries()) {
+    const last = index === parts.length - 1;
+    const next = at(folder, part, last ? AT_LAST : ALONG_FOLDER);
+    await closed(folder);
+    reached = `${reached}/${part}`;
+    if (next < 0) return whatStands(reached);
+    folder = next;
+  }
+  return folder;
+};
+
+const statOf = promisify(fstatHandle);
+
+const readOf = promisify(readHandle);
+
+const readRegular = async (
+  path: string,
+  most: number,
+): Promise<RegularRead> => {
+  const fd = await openedAlong(path);
+  if (typeof fd !== "number") return { kind: fd };
+  try {
+    const facts = await statOf(fd);
+    if (!facts.isFile()) return { kind: "special" };
+    if (facts.nlink !== 1) return { kind: "named twice" };
+    if (facts.size > most) return { kind: "over", size: facts.size };
+    const buffer = new Uint8Array(most + 1);
+    let at = 0;
+    for (;;) {
+      const { bytesRead } = await readOf(
+        fd,
+        buffer,
+        at,
+        buffer.length - at,
+        at,
+      );
+      if (bytesRead === 0) break;
+      at += bytesRead;
+      if (at > most) return { kind: "over", size: at };
+    }
+    return { kind: "read", bytes: buffer.slice(0, at) };
+  } finally {
+    await closed(fd);
+  }
+};
+
 const LOCK_EX = 2;
 const LOCK_NB = 4;
 
@@ -779,6 +885,7 @@ const realFiles = (): Files => {
 
   return {
     read: (path) => io(path, async () => new Uint8Array(await readFile(path))),
+    readRegular: (path, most) => io(path, () => readRegular(path, most)),
     readRange: (path, offset, length) =>
       io(path, async () => {
         const file = await open(path, "r");
@@ -978,20 +1085,43 @@ const fetched = async (
   return fetched(redirected(request, response), signal, hops + 1);
 };
 
+const failed = (
+  error: unknown,
+  signal: AbortSignal | null,
+): Exclude<HttpAnswer, { readonly kind: "response" }> => {
+  if (signal !== null && signal.aborted) throw signal.reason;
+  const why = String(error);
+  if (UNREACHABLE.has(errorCode(error))) return { kind: "unreachable", why };
+  return { kind: "broken", why };
+};
+
+const streamed = async (
+  request: HttpRequest,
+  signal: AbortSignal | null,
+): Promise<HttpStreamed> => {
+  if (signal !== null && signal.aborted) throw signal.reason;
+  try {
+    const response = await fetched(request, signal, 0);
+    return {
+      kind: "response",
+      status: response.status,
+      headers: [...response.headers.entries()],
+      body: response.body ?? new Blob().stream(),
+    };
+  } catch (error) {
+    return failed(error, signal);
+  }
+};
+
 const realHttp: Http = {
+  stream: streamed,
   send: async (request, signal): Promise<HttpAnswer> => {
-    if (signal !== null && signal.aborted) throw signal.reason;
+    const answer = await streamed(request, signal);
+    if (answer.kind !== "response") return answer;
     try {
-      const response = await fetched(request, signal, 0);
-      const headers = [...response.headers.entries()];
-      const body = new Uint8Array(await response.arrayBuffer());
-      return { kind: "response", status: response.status, headers, body };
+      return { ...answer, body: await new Response(answer.body).bytes() };
     } catch (error) {
-      if (signal !== null && signal.aborted) throw signal.reason;
-      const why = String(error);
-      if (UNREACHABLE.has(errorCode(error)))
-        return { kind: "unreachable", why };
-      return { kind: "broken", why };
+      return failed(error, signal);
     }
   },
 };

@@ -148,7 +148,7 @@ impl Actor {
         let actor = Self { face: face.to_owned(), window, state };
         actor.place();
         actor.window.show();
-        let_through(&actor.window, true);
+        let_through(&actor.window);
         Some(actor)
     }
 

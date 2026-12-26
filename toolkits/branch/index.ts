@@ -76,7 +76,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     push: {
-      says: 'Pushes your worktree\'s head to a branch. lease { kind: "fastForward" } only fast-forwards it; { kind: "lease", commit } replaces it only while the remote still holds that commit.',
+      says: 'Pushes your worktree\'s head to a branch. lease { kind: "fastForward" } only fast-forwards it, or makes it when the remote has no such branch; { kind: "lease", commit } replaces it only while the remote still holds that commit.',
       input: {
         branch: "string",
         lease: {

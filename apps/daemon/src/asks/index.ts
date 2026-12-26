@@ -5,6 +5,7 @@ import {
   mailAbout,
   type MailAbout,
   ask as askCodec,
+  isApproval,
   raisedInName,
   asidesOf,
   sameJson,
@@ -64,6 +65,7 @@ import {
   type Raising,
   type Refusal,
   type RegionId,
+  type SaidFrom,
   type Revision,
   type SettingEdit,
   type Showing,
@@ -74,10 +76,18 @@ import {
   answersOf,
   arguedPage,
   questionsOf,
+  questionStates,
+  sharedQuestions,
+  MAP_CHANGED,
+  mapRefusal,
+  onMap,
+  withQuestions,
+  type SharedMap,
   questionsRefusal,
   waitOf,
   type Wait,
   type Wants,
+  type SignInLink,
 } from "../../../../packages/protocol/src/index";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
@@ -88,6 +98,10 @@ import {
   type KnownAsk,
 } from "../../../../packages/tend/src/drawn-asks";
 import type { DrawnAsk } from "../../../../packages/tend/src/describe";
+import {
+  canShareIn,
+  sharedRefusal,
+} from "../../../../packages/tend/src/open-asks";
 import type { OfferedCall } from "../../../../packages/tend/src/offer";
 import {
   ASK_RAISED_BY_ITS_TENDY,
@@ -125,6 +139,7 @@ import {
   type TendyLookup,
 } from "../../../../packages/tend/src/ports";
 import {
+  type MachineId,
   nowAt,
   stampOf,
   type World,
@@ -156,6 +171,11 @@ export const TAKEN_BACK: Readonly<Record<TakenBack, string>> = {
 
 export const STARTED_AGAIN =
   "Tend started again, and no turn was left waiting on it.";
+
+export const SIGN_IN_STARTED_AGAIN =
+  "Tend started again before the person signed in, and the sign-in stopped with it. Ask again if you still need it.";
+
+const TEND_CLOSER = "Tend";
 
 export const PAST_DEADLINE =
   "Its program's deadline passed with no answer, so it was dismissed.";
@@ -220,13 +240,13 @@ const REMINDER_LASTS_MS = 24 * 60 * 60 * 1000;
 export const reminderStated = (
   key: string,
   context: string,
-  question: StatedQuestion,
+  questions: readonly StatedQuestion[],
   now: number,
 ): Stated => ({
   key,
   holdsUp: null,
   context,
-  questions: [question],
+  questions,
   wait: { kind: "nothing" },
   answerBy: stampOf(now + REMINDER_LASTS_MS),
 });
@@ -249,6 +269,14 @@ export type AsksOptions = {
     id: SettingId,
     words: string,
   ) => string;
+  /** Hands the code the person typed on a sign-in card to the sign-in waiting under its key. */
+  readonly signIn: (
+    key: string,
+    code: string,
+    ask: CallId,
+  ) => Promise<SignInTold>;
+  /** Tells the sign-in under this key that one of its cards ended however it ended, and whether other cards of it are still open. */
+  readonly signInEnded: (key: string, otherCards: boolean) => Promise<void>;
   readonly picked: (
     tendy: TendyId,
     picks: readonly AnswerPick[],
@@ -274,6 +302,8 @@ export type AsksOptions = {
     call: OfferedCall,
     words: string,
   ) => Promise<Answer>;
+  /** The machine these cards are kept on. */
+  readonly machine: MachineId;
   /** Whether a Tendy that is not on the roster has left for good, and is not only out of sight on the machine it ran on. */
   readonly hasLeft: (tendy: TendyId, machine: string) => boolean;
   /** Runs a call in the hand of the toolkit itself. */
@@ -300,6 +330,19 @@ export type Waiting = {
   readonly program: boolean;
 };
 
+export type SignInTold =
+  | { readonly kind: "told"; readonly words: string }
+  | { readonly kind: "refused"; readonly why: string };
+
+export type SignInAsking = {
+  readonly context: string;
+  readonly link: SignInLink;
+  readonly question: string;
+  readonly key: string;
+  readonly answerBy: At;
+  readonly waitsFor: string;
+};
+
 export type SecretsAsking = {
   readonly garden: TendyId;
   readonly context: string;
@@ -307,6 +350,16 @@ export type SecretsAsking = {
     readonly id: SettingId;
     readonly label: string;
   }[];
+};
+
+export const approvingOf = (
+  asks: Pick<Asks, "open"> | null,
+  tendy: TendyId,
+): { readonly ask: CallId; readonly since: At } | null => {
+  const call = asks
+    ?.open()
+    .find((one) => one.from === tendy && isApproval(one));
+  return call === undefined ? null : { ask: call.id, since: call.raisedAt };
 };
 
 export type Asks = {
@@ -319,12 +372,20 @@ export type Asks = {
     named: TroubleIn,
   ): Promise<Answer>;
   raiseSecrets(tendy: TendyId, asking: SecretsAsking): Promise<Answer>;
+  raiseSignIn(tendy: TendyId, asking: SignInAsking): Promise<Answer>;
+  /** Closes every open card of the sign-in under this key but the one being answered, and tells each Tendy these words. */
+  endSignIn(
+    key: string,
+    words: string,
+    answering: CallId | null,
+  ): Promise<void>;
   show(by: Hand, look: Showing): Promise<Answer>;
   showAs(tendy: TendyId, look: Showing, by: RaisedAs): Promise<Answer>;
+  /** `stated` is read at the moment the card is written, after any answer to it under way. */
   stateAs(
     tendy: TendyId,
     key: string,
-    raised: Stated | null,
+    stated: () => Stated | null,
     by: RaisedAs,
     identical: "keep" | "replace",
   ): Promise<void>;
@@ -336,10 +397,16 @@ export type Asks = {
     shown: readonly KnownAsk[],
     title: string,
   ): Promise<Drawn>;
-  answer(answering: Answering): Promise<AnswerRead>;
+  answer(
+    answering: Answering,
+    from: SaidFrom,
+    note?: NoteWritten,
+  ): Promise<AnswerRead>;
   answeredFrom(ask: CallId, garden: TendyId): Promise<Answer>;
   undo(ask: CallId): Promise<Refusal>;
-  dismiss(ask: CallId): Promise<Answer>;
+  dismiss(ask: CallId, from: SaidFrom): Promise<Answer>;
+  /** Whether an answer to it only gives the words back to the Tendy that asked, or closing it only takes a notice away. Where it does not, something is done because of it. */
+  onlyTells(ask: CallId): boolean;
   dismissAll(tendy: TendyId, why: string): Promise<void>;
   leaving(tendy: TendyId, why: string): void;
   stays(tendy: TendyId): void;
@@ -427,13 +494,18 @@ type Settled = Exclude<State, { readonly kind: "open" }>;
 
 type RaisedBy = "itself" | "code";
 
-/** Who picked an option: the person, or the time a card had, once it ran out. */
-type PickedBy = "person" | "time";
+/** Who picked an option: the person, from here or not, or the time a card had, once it ran out. */
+type PickedBy = SaidFrom | "time";
+type NoteWritten = (tendy: TendyId, at: At) => Promise<void>;
 
 type SecretsFor = {
   readonly garden: TendyId;
   readonly ids: readonly SettingId[];
 };
+
+type Typed = Pick<Part, "secrets" | "signIn">;
+
+const UNTYPED: Typed = { secrets: null, signIn: null };
 
 type PicksRun = {
   readonly toolkit: ToolkitId;
@@ -449,7 +521,10 @@ type Gone = {
   readonly call: OfferedCall;
 };
 
-type Opened = Pick<Call, "askedBy" | "key" | "context" | "wants">;
+type Opened = Pick<
+  Call,
+  "askedBy" | "key" | "subject" | "map" | "context" | "wants"
+>;
 
 type Part = {
   readonly n: number;
@@ -458,9 +533,13 @@ type Part = {
   readonly raisedBy: RaisedBy;
   readonly programId: string | null;
   readonly secrets: SecretsFor | null;
+  /** The key of the sign-in its one hidden answer goes to. */
+  readonly signIn: string | null;
   readonly runs: PicksRun | null;
-  /** Whether it is this machine's own, and stays here wherever Home runs. */
+  /** Whether it is this machine's own, and stays here wherever Home runs. Its toolkit tells whoever it was raised for, on whatever machine. */
   readonly stays: boolean;
+  /** Whether one that stays was raised here for a garden on another machine, which hears the answer as it would there. */
+  readonly afar: boolean;
   readonly whenGone: Gone | null;
   readonly state: State;
 };
@@ -512,7 +591,7 @@ const picksRun = struct<PicksRun>({
 });
 
 const partCodec: Decoder<Part> = filledSince(
-  { stays: false, whenGone: null },
+  { stays: false, afar: false, whenGone: null, signIn: null },
   struct<Part>({
     n: whole,
     asker: text,
@@ -520,8 +599,10 @@ const partCodec: Decoder<Part> = filledSince(
     raisedBy: words<RaisedBy>(["itself", "code"]),
     programId: nullable(text),
     secrets: nullable(secretsFor),
+    signIn: nullable(text),
     runs: nullable(picksRun),
     stays: flag,
+    afar: flag,
     whenGone: nullable(
       struct<Gone>({
         tendies: list(
@@ -592,11 +673,13 @@ const orderOf = (part: Part): number =>
   part.state.kind === "open" ? 0 : part.state.order;
 
 // Written only where it is so, so that an older Tend still reads every other card.
-const asJson = ({ stays, whenGone, ...part }: Part): Json =>
+const asJson = ({ stays, afar, whenGone, signIn, ...part }: Part): Json =>
   ({
     ...part,
     ...(stays ? { stays } : {}),
+    ...(afar ? { afar } : {}),
     ...(whenGone === null ? {} : { whenGone }),
+    ...(signIn === null ? {} : { signIn }),
   }) as unknown as Json;
 
 type Unread = {
@@ -672,7 +755,7 @@ export const UNREAD_CLEARED =
 const utc = (stamp: At): string => `${stamp.slice(11, 16)} UTC`;
 
 const header = (tag: string, ask: Call): string =>
-  `[${tag}] ${ask.id} — asked ${utc(ask.raisedAt)}${ask.context === "" ? "" : `, while: ${ask.context}`}`;
+  `[${tag}] ${ask.id} — asked ${utc(ask.raisedAt)}${ask.subject === undefined ? "" : ` about ${ask.subject}`}${ask.context === "" ? "" : `, while: ${ask.context}`}`;
 
 const isLook = (ask: Call): boolean => ask.wants.kind === "look";
 
@@ -719,20 +802,57 @@ const answeredAs = (reply: KeptReply): string => {
   return reply.labels.join(", ");
 };
 
+// A written answer is the decision. Words attached to a pick or a skip
+// belong to the asker alone and never enter another Tendy's context.
+const priorDecision = (
+  author: string,
+  question: Question,
+  reply: CallReply,
+): string => {
+  const asked = `- ${author} · ${question.question} →`;
+  if (reply.kind === "skipped") return `${asked} left unanswered`;
+  if (reply.kind === "words") return `${asked} “${reply.words.trim()}”`;
+  const consequence = question.options.find(
+    (option) => option.label === reply.labels[0],
+  )?.consequence;
+  return [
+    `${asked} ${reply.labels.join(", ")}`,
+    ...(consequence ? [`  ${consequence}`] : []),
+  ].join("\n");
+};
+
 const repliedLines = (
   ask: Call,
   replies: readonly KeptReply[],
   said: readonly (readonly string[])[],
-): readonly string[] =>
-  questionsOf(ask).flatMap((one, index) => {
+): readonly string[] => {
+  const questions = questionsOf(ask);
+  const states = questionStates(questions, replies);
+  const linked =
+    ask.map !== undefined || questions.some((one) => one.when !== undefined);
+  return questions.flatMap((one, index) => {
     const [head, ...under] = one.question.split("\n");
     const reply = replies[index]!;
+    const condition =
+      one.when === undefined
+        ? ""
+        : ` (if ${one.when.question} → “${one.when.option}”)`;
+    const line = `${index + 1}. ${head}${condition} →`;
+    if (states[index] === "excluded")
+      return [`${line} does not apply, so take none of its options`];
+    const consequence =
+      linked && isPicked(reply)
+        ? one.options.find((option) => reply.labels.includes(option.label))
+            ?.consequence
+        : null;
     return [
-      `${index + 1}. ${head} → ${answeredAs(reply)}`,
+      `${line} ${answeredAs(reply)}`,
       ...[...under, ...(said[index] ?? [])].map((line) => `   ${line}`),
+      ...(consequence ? [`   Shown with this choice: ${consequence}`] : []),
       ...(reply.kind === "withheld" ? [] : theirWords(reply.words)),
     ];
   });
+};
 
 const answeredFromBody = (
   ask: Call,
@@ -741,13 +861,14 @@ const answeredFromBody = (
 ): string =>
   [
     `The person answered a question from ${asker} while in your garden. It was not yours, and ${asker} has the answer.`,
+    ...(ask.subject === undefined ? [] : [ask.subject]),
     ...(ask.context === "" ? [] : [`Asked while: ${ask.context}`]),
     ...repliedLines(ask, replies, []),
   ].join("\n");
 
 const answerBody = (
   ask: Call,
-  replies: readonly CallReply[],
+  replies: readonly KeptReply[],
   said: readonly (readonly string[])[],
 ): string =>
   [
@@ -892,6 +1013,31 @@ const settledWords = (part: Part, settled: Settled): string => {
   return `${id} was closed when ${part.asker}, which asked it, ended`;
 };
 
+const CLEARED_FOR_PERSON: Readonly<Record<Cleared, (asker: string) => string>> =
+  {
+    cleared: () => "this question was cleared without an answer",
+    wrote: (asker) =>
+      `this question was cleared when you wrote to ${asker} again`,
+    ran: () => "the call this question was about has already run",
+    left: () => "this question closed, since no answer came in time",
+  };
+
+/** What the person reads when they answer a question that is closed. A Tendy reads `settledWords`, which names the ask it can look up. */
+const settledForPerson = ({ asker }: Part, settled: Settled): string => {
+  if (settled.kind === "answered" || settled.kind === "handed")
+    return "this question was already answered";
+  if (settled.kind === "withdrawn")
+    return `${asker} took this question back: ${settled.why}`;
+  if (settled.kind === "closed")
+    return `${settled.closer} closed this question: ${settled.why}`;
+  if (settled.kind === "dismissed")
+    return "this question was already dismissed";
+  if (settled.kind === "settled")
+    return `this question is closed: ${settled.why}`;
+  if (settled.kind === "cleared") return CLEARED_FOR_PERSON[settled.how](asker);
+  return `${asker}, which asked this question, has ended`;
+};
+
 const programQuestion = (one: Question): AskedQuestion => ({
   words: one.question,
   options: one.options.map((option) => ({
@@ -937,15 +1083,38 @@ const keptOf = (
   replies: readonly CallReply[],
 ): readonly KeptReply[] => replies.map((reply, at) => keptAt(ask, reply, at));
 
-export const hiddenAnswer = (
+export const unwrittenAnswer = (
   asks: readonly Call[],
   answering: Answering,
-): boolean => {
+): "hidden" | "unlisted" | null => {
   const ask = asks.find((one) => one.id === answering.ask);
-  return (
-    ask !== undefined &&
-    answering.replies.some((reply, at) => isHidden(ask, reply, at))
-  );
+  if (ask === undefined) return "unlisted";
+  if (ask.map || answering.together) {
+    if (!ask.map || ask.version !== answering.version || !answering.together)
+      return "unlisted";
+    const ids = new Set(answering.together.map((one) => one.ask));
+    const group = sharedQuestions(
+      ask.map,
+      asks.filter((one) => ids.has(one.id)),
+    );
+    if (
+      !ids.has(ask.id) ||
+      !group ||
+      !sameJson(group.together, answering.together) ||
+      group.questions.length !== answering.replies.length
+    )
+      return "unlisted";
+    return group.members.some(({ call, offset, count }) =>
+      answering.replies
+        .slice(offset, offset + count)
+        .some((reply, at) => isHidden(call, reply, at)),
+    )
+      ? "hidden"
+      : null;
+  }
+  return answering.replies.some((reply, at) => isHidden(ask, reply, at))
+    ? "hidden"
+    : null;
 };
 
 const offeredOf = (one: Question): string =>
@@ -1017,11 +1186,19 @@ const acceptedOf = (
 ): readonly CallReply[] | string => {
   const wrong = countRefusal(ask, replies);
   if (wrong !== null) return wrong;
-  return (
-    questionsOf(ask)
-      .map((one, at) => replyRefusal(ask, one, replies[at]!))
-      .find((why) => why !== null) ?? replies
-  );
+  const questions = questionsOf(ask);
+  const states = questionStates(questions, replies);
+  for (const [at, one] of questions.entries()) {
+    const reply = replies[at]!;
+    if (states[at] === "excluded") {
+      if (reply.kind !== "skipped" || reply.words !== "")
+        return `Question ${at + 1} does not apply to these answers. Leave it out.`;
+      continue;
+    }
+    const why = replyRefusal(ask, one, reply);
+    if (why !== null) return why;
+  }
+  return replies;
 };
 
 const pickedLabels = (reply: KeptReply | undefined): Picked | null =>
@@ -1033,6 +1210,7 @@ const picksOf = (
   ask: Call,
   replies: readonly KeptReply[],
   page: PickPage,
+  from: SaidFrom,
 ): readonly AnswerPick[] =>
   questionsOf(ask).flatMap((one, at): AnswerPick[] => {
     const picked = pickedLabels(replies[at]);
@@ -1052,6 +1230,7 @@ const picksOf = (
         line: picked.labels.join(", "),
         how: {
           kind: "answered",
+          from,
           ask: ask.id,
           context: ask.context,
           question: one.question,
@@ -1084,11 +1263,20 @@ const spokenReply = (reply: CallReply): Reply =>
     ? { kind: "words", words: `${reply.labels.join(", ")}: ${reply.words}` }
     : plainReply(reply);
 
+const statedAs =
+  (by: AskedBy) =>
+  (one: StatedQuestion): Question => ({
+    ...statedQuestion(one),
+    // Nobody is told how a reminder is answered, so no words are asked for under it.
+    ...(by === "reminder" ? { ownWords: "none" } : {}),
+  });
+
 export const statedSame = (ask: Call, raised: Stated): boolean =>
   ask.context === raised.context &&
+  ask.subject === raised.subject &&
   sameJson(
     questionsOf(ask) as unknown as Json,
-    raised.questions.map(statedQuestion) as unknown as Json,
+    raised.questions.map(statedAs(ask.askedBy)) as unknown as Json,
   );
 
 export const openAsks = async (options: AsksOptions): Promise<Asks> => {
@@ -1182,7 +1370,69 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const deadlines = new Map<CallId, unknown>();
   const serial = serially();
 
-  const keep = async (changed: readonly Part[]): Promise<void> => {
+  const closedBranch = (
+    part: Part,
+    why: string,
+    order: number,
+  ): Part & { state: Settled } => ({
+    ...part,
+    state: {
+      kind: "closed",
+      at: nowAt(world.clock),
+      why,
+      order,
+      closer: TEND_CLOSER,
+      letter: {
+        from: TEND_HAND,
+        key: `ask-closed-${part.ask.id}`,
+        ...closedLetter(part.ask, TEND_CLOSER, why, null),
+        handed: false,
+      },
+    },
+  });
+
+  // Settle dangling branches in the same write that removed or replaced
+  // their parent. An unrelated contribution on the same map stays open.
+  const lostBranches = (updates: readonly Part[]): readonly Part[] => {
+    const changed = new Map(updates.map((part) => [part.ask.id, part]));
+    const lost: Part[] = [];
+    let order = Math.max(nextOrder() - 1, ...updates.map(orderOf));
+    for (const parent of changed.values()) {
+      for (const part of openParts) {
+        const after = part.ask.map?.after;
+        if (
+          after?.ask !== parent.ask.id ||
+          changed.has(part.ask.id) ||
+          writer.doc().part(keyOf(part.ask.id)) === null
+        )
+          continue;
+        if (
+          parent.state.kind === "open" &&
+          after.version === parent.ask.version
+        )
+          continue;
+        const closed = closedBranch(
+          part,
+          "The question this branch followed is no longer open in that version. No choice was made for your branch. Check the map before asking again.",
+          ++order,
+        );
+        lost.push(closed);
+        changed.set(part.ask.id, closed);
+      }
+    }
+    return lost;
+  };
+
+  const keep = async (
+    updates: readonly Part[],
+    starting = false,
+  ): Promise<void> => {
+    const lost = updates.some(
+      (part) => part.ask.map || parts.get(part.ask.id)?.ask.map,
+    )
+      ? lostBranches(updates)
+      : [];
+    const changed = [...updates, ...lost];
     const others = [...parts.values()].filter(
       (part) => !changed.some((one) => one.ask.id === part.ask.id),
     );
@@ -1190,7 +1440,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const settled = all
       .filter((part) => part.state.kind !== "open")
       .sort((a, b) => orderOf(b) - orderOf(a));
-    const dropped = settled.slice(ASKS_KEPT);
+    // History is bounded, but undelivered mail must survive a restart.
+    const dropped = settled
+      .slice(ASKS_KEPT)
+      .filter((part) => letterOf(part)?.handed !== false);
     const unseen = [
       ...changed.filter((part) => part.state.kind !== "open"),
       ...dropped,
@@ -1207,6 +1460,11 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
     updateParts(changed, dropped);
     touched();
+    for (const part of lost) {
+      disarm(part.ask.id);
+      asleep.delete(part.ask.id);
+      if (!starting) send(part);
+    }
   };
 
   const nextOrder = (): number =>
@@ -1260,8 +1518,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     replies: readonly KeptReply[],
     at: At,
     page: PickPage,
+    from: SaidFrom,
   ): Promise<void> => {
-    const picks = picksOf(ask, replies, page);
+    const picks = picksOf(ask, replies, page, from);
     if (picks.length > 0)
       await picked(ask.from, picks, at).catch((error: unknown) =>
         report(
@@ -1300,11 +1559,28 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
 
   const isPart = (seen: Part | Refusal): seen is Part => "ask" in seen;
 
+  const signInsEnded = (ended: readonly Part[]): void =>
+    ended.forEach((part) => {
+      if (part.signIn === null) return;
+      const key = part.signIn;
+      void options
+        .signInEnded(
+          key,
+          openParts.some(
+            (one) => one.signIn === key && one.ask.id !== part.ask.id,
+          ),
+        )
+        .catch((error: unknown) =>
+          report(`the sign-in of ${part.ask.id} was not stopped`, error),
+        );
+    });
+
   const settle = async (part: Part, state: Settled): Promise<Part> => {
     const next: Part = { ...part, state };
     disarm(part.ask.id);
     asleep.delete(part.ask.id);
     await keep([next]);
+    signInsEnded([next]);
     return next;
   };
 
@@ -1315,6 +1591,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       why,
       order: nextOrder(),
     });
+
+  const closedByTend = (part: Part, why: string): Promise<Part> =>
+    settle(part, closedBranch(part, why, nextOrder()).state);
 
   const asProgram = (part: Part, answer: AskAnswer): Promise<AskTaken> =>
     program(part.ask.from, askedId(part.programId ?? part.ask.id), answer);
@@ -1335,6 +1614,15 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     else await settledBy(part, why);
     return done("dismissed", part.ask.id);
   };
+
+  const tells = (part: Part): boolean =>
+    isLook(part.ask)
+      ? !isApproval(part.ask)
+      : part.ask.askedBy !== "program" &&
+        part.secrets === null &&
+        part.signIn === null &&
+        part.runs === null &&
+        heldOf(part.ask) === null;
 
   const openOf = (id: CallId): Part | null => {
     const part = parts.get(id);
@@ -1557,8 +1845,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           raisedBy: "code",
           programId: asked.id,
           secrets: null,
+          signIn: null,
           runs: null,
           stays: false,
+          afar: false,
           whenGone: null,
           state: { kind: "open" },
         },
@@ -1603,6 +1893,12 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     readonly questions: readonly Question[];
   };
 
+  // A handoff may update the roster before it transfers the ask records.
+  const localAuthor = (id: TendyId) => {
+    const author = lookup.get(id);
+    return author?.machine === options.machine ? author : null;
+  };
+
   const raisedOf = (raised: Raising): Raised => ({
     ...raised,
     questions: raised.questions.map(raisedQuestion),
@@ -1612,7 +1908,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     tendy: TendyId,
     opened: Opened,
     raisedBy: RaisedBy,
-    secrets: SecretsFor | null,
+    typed: Typed,
     runs: PicksRun | null,
     told: (id: CallId) => Answer,
     stays = false,
@@ -1625,6 +1921,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         `${tendy} is not on the roster, so nothing would hear the answer`,
       );
     const id = CallId.spelled(`ask-${world.ids.mint()}`);
+    const isAfar = !stays && asker.machine !== options.machine;
     const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1;
     const ask: Call = {
       ...opened,
@@ -1640,9 +1937,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       ask,
       raisedBy,
       programId: null,
-      secrets,
+      ...typed,
       runs,
-      stays,
+      stays: stays || isAfar,
+      afar: isAfar,
       whenGone,
       state: { kind: "open" },
     };
@@ -1663,9 +1961,19 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     what: string,
     safeChoice: "offered" | "none",
     awake: string,
+    map?: SharedMap,
   ): string => {
     const wake = options.wakes(tendy);
-    return wake === null ? awake : asleepWaitsFor(wake, what, safeChoice);
+    if (wake !== null) return asleepWaitsFor(wake, what, safeChoice);
+    if (map) {
+      for (const { ask } of openParts) {
+        if (!onMap(ask, map)) continue;
+        const paused = options.wakes(ask.from);
+        if (paused !== null)
+          return asleepWaitsFor(paused, "the shared map", safeChoice);
+      }
+    }
+    return awake;
   };
 
   const raising = async (
@@ -1680,6 +1988,28 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   ): Promise<Answer> => {
     const unasked = questionsRefusal(raised.questions);
     if (unasked !== null) return refused("invalid", unasked);
+    if (raised.map !== undefined) {
+      if (
+        raisedBy !== "itself" ||
+        askedBy !== "tendy" ||
+        runs !== null ||
+        raised.questions.some(
+          (one) =>
+            one.settings !== null ||
+            one.options.some((option) => option.whenLeft),
+        )
+      )
+        return refused(
+          "invalid",
+          "Only a Tendy's own questions can join a shared map.",
+        );
+      const wrong = sharedRefusal(
+        localAuthor(tendy),
+        raised.map,
+        openParts.map((part) => part.ask),
+      );
+      if (wrong !== null) return refused("invalid", wrong);
+    }
     const { key, holdsUp, context, questions, wait, answerBy, argument } =
       raised;
     return opening(
@@ -1687,6 +2017,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       {
         askedBy,
         key,
+        ...(raised.map === undefined ? {} : { map: raised.map }),
+        ...(raised.subject === undefined ? {} : { subject: raised.subject }),
         context,
         wants: {
           kind: "answer",
@@ -1699,7 +2031,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         },
       },
       raisedBy,
-      null,
+      UNTYPED,
       runs,
       waitsOn(waitsFor),
       stays,
@@ -1819,11 +2151,68 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           },
         },
         "code",
-        { garden: asking.garden, ids: asking.secrets.map((one) => one.id) },
+        {
+          secrets: {
+            garden: asking.garden,
+            ids: asking.secrets.map((one) => one.id),
+          },
+          signIn: null,
+        },
         null,
         waitsOn(waitsForOwn(tendy, "them", "none", "the person to type them")),
       ),
     );
+
+  const raiseSignIn = (tendy: TendyId, asking: SignInAsking): Promise<Answer> =>
+    serial(async () => {
+      const waits = waitsOn(waitsForOwn(tendy, "it", "none", asking.waitsFor));
+      const held = openParts.find(
+        (one) => one.signIn === asking.key && one.ask.from === tendy,
+      );
+      if (held !== undefined) return waits(held.ask.id);
+      return opening(
+        tendy,
+        {
+          askedBy: "tendy",
+          key: null,
+          context: asking.context,
+          wants: {
+            kind: "secret",
+            signIn: asking.link,
+            questions: [
+              {
+                question: asking.question,
+                options: [],
+                several: false,
+                ownWords: "masked",
+                settings: null,
+              },
+            ],
+            wait: { kind: "blocks" },
+            holdsUp: null,
+            answerBy: asking.answerBy,
+            overdue: false,
+            argument: { kind: "none" },
+          },
+        },
+        "code",
+        { secrets: null, signIn: asking.key },
+        null,
+        waits,
+      );
+    });
+
+  const endSignIn = (
+    key: string,
+    words: string,
+    answering: CallId | null,
+  ): Promise<void> =>
+    serial(async () => {
+      const ended = openParts.filter(
+        (one) => one.signIn === key && one.ask.id !== answering,
+      );
+      for (const part of ended) send(await closedByTend(part, words));
+    });
 
   const changedTo = async (part: Part, ask: Call): Promise<void> => {
     const next: Part = { ...part, ask };
@@ -1844,7 +2233,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const statedNow = (
     tendy: TendyId,
     key: string,
-    raised: Stated | null,
+    stated: () => Stated | null,
     by: RaisedAs,
     identical: "keep" | "replace",
   ): Promise<Stating> =>
@@ -1855,8 +2244,11 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           one.ask.askedBy === by &&
           one.ask.key === key,
       );
+      const done = part && answering.get(part.ask.id);
+      if (done !== undefined) return { kind: "answering", done };
+      const raised = stated();
       const questions =
-        raised === null ? [] : raised.questions.map(statedQuestion);
+        raised === null ? [] : raised.questions.map(statedAs(by));
       const unasked =
         raised === null ? null : questionsRefusal(raised.questions);
       if (unasked !== null) throw new Error(unasked);
@@ -1872,8 +2264,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           );
         return STATED;
       }
-      const done = answering.get(part.ask.id);
-      if (done !== undefined) return { kind: "answering", done };
       if (raised === null) await settledBy(part, STATED_EMPTY);
       else if (identical !== "keep" || !statedSame(part.ask, raised))
         await changedTo(
@@ -1895,14 +2285,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const stateAs = async (
     tendy: TendyId,
     key: string,
-    raised: Stated | null,
+    stated: () => Stated | null,
     by: RaisedAs,
     identical: "keep" | "replace",
   ): Promise<void> => {
-    let stating = await statedNow(tendy, key, raised, by, identical);
+    let stating = await statedNow(tendy, key, stated, by, identical);
     while (stating.kind === "answering") {
       await stating.done.catch(() => undefined);
-      stating = await statedNow(tendy, key, raised, by, identical);
+      stating = await statedNow(tendy, key, stated, by, identical);
     }
   };
 
@@ -1955,6 +2345,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         "it",
         safeChoiceOf(raised.wait),
         "the person to answer",
+        raised.map,
       ),
     );
   };
@@ -1991,7 +2382,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         tendy,
         { askedBy, key: look.key, context: look.context, wants },
         raisedBy,
-        null,
+        UNTYPED,
         null,
         shown,
       );
@@ -2039,6 +2430,25 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       if (part === null) return noneOpen(by.tendy, revision.key);
       const unasked = questionsRefusal(revision.questions);
       if (unasked !== null) return refused("invalid", unasked);
+      const map = revision.map;
+      if (map !== undefined) {
+        if (
+          revision.questions.some((one) =>
+            one.options.some((option) => option.whenLeft),
+          )
+        )
+          return refused(
+            "invalid",
+            "A shared question needs an explicit answer.",
+          );
+        const wrong = sharedRefusal(
+          localAuthor(by.tendy),
+          map,
+          openParts.map((part) => part.ask),
+          part.ask.id,
+        );
+        if (wrong !== null) return refused("invalid", wrong);
+      }
       const pageless = argumentRefusal(by.tendy, revision.argument);
       if (pageless !== null) return pageless;
       await revisedTo(part, revision);
@@ -2048,6 +2458,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           "the changed question",
           safeChoiceOf(revision.wait),
           "the person to answer the changed question",
+          revision.map,
         ),
         { kind: "asks", asks: [part.ask.id] },
       );
@@ -2137,6 +2548,12 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         readonly kind: "taking";
         readonly part: Part;
         readonly replies: readonly CallReply[];
+      }
+    | {
+        readonly kind: "signingIn";
+        readonly part: Part;
+        readonly key: string;
+        readonly code: string;
       };
 
   const read = (answered: AnswerRead): Begun => ({
@@ -2147,13 +2564,156 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const refusedRead = (why: Refusal): Begun =>
     read({ kind: "refused", refusal: why });
 
-  const begin = (given: Answering): Promise<Begun> =>
+  // A map is one answer by the person and one durable commit, with one
+  // private letter and conversation entry per ask. No option runs a tool.
+  const answerMap = async (
+    map: SharedMap,
+    given: Answering,
+    by: PickedBy,
+    note?: NoteWritten,
+  ): Promise<Begun> => {
+    const open = openParts.map((part) => part.ask);
+    const group = sharedQuestions(map, open);
+    if (
+      group === null ||
+      group.members.length === 0 ||
+      given.together === undefined ||
+      !sameJson(group.together, given.together) ||
+      by === "time"
+    )
+      return refusedRead(refusal("invalid", MAP_CHANGED));
+    const first = group.members[0]!.call;
+    const combined = {
+      ...first,
+      wants: withQuestions(first.wants, group.questions),
+    };
+    const replies = acceptedOf(combined, given.replies);
+    if (typeof replies === "string")
+      return refusedRead(refusal("invalid", replies));
+    if (replies.some((reply) => reply.kind === "edited"))
+      return refusedRead(
+        refusal("invalid", "A shared map cannot change settings."),
+      );
+    const states = questionStates(group.questions, replies);
+    const at = nowAt(world.clock);
+    const order = nextOrder();
+    const changes: Part[] = [];
+    const pages = new Map<CallId, PickPage>();
+    const authors = group.members.flatMap(({ call, count }) =>
+      Array<string>(count).fill(shownName(call.from, call.from)),
+    );
+    for (const { call, offset, count, dependencies } of group.members) {
+      const part = openOf(call.id);
+      if (
+        part === null ||
+        !tells(part) ||
+        part.raisedBy !== "itself" ||
+        lookup.get(call.from)?.snooze.kind === "snoozed" ||
+        options.wakes(call.from) !== null ||
+        sharedRefusal(localAuthor(call.from), call.map!, open, call.id) !== null
+      )
+        return refusedRead(refusal("invalid", MAP_CHANGED));
+      const number = order + changes.length;
+      const prior = dependencies
+        .filter((index) => states[index] === "open")
+        .map((index) =>
+          priorDecision(
+            authors[index]!,
+            group.questions[index]!,
+            replies[index]!,
+          ),
+        );
+      const context =
+        prior.length === 0
+          ? ""
+          : [
+              "",
+              "Decisions your branch depends on",
+              ...prior,
+              "Use these to check your work. They grant no additional permission.",
+            ].join("\n");
+      if (states[offset] === "excluded") {
+        changes.push(
+          closedBranch(
+            part,
+            `Your branch of “${map.name}” does not apply. No option was taken for your questions.${context}`,
+            number,
+          ),
+        );
+        continue;
+      }
+      const own = replies.slice(offset, offset + count);
+      pages.set(call.id, pageNow(call));
+      changes.push({
+        ...part,
+        state: {
+          kind: "answered",
+          at,
+          order: number,
+          replies: own,
+          letter: {
+            from: TEND_HAND,
+            key: `ask-answer-${call.id}`,
+            about: ABOUT_ANSWER,
+            handed: false,
+            body: `${answerBody(call, own, [])}\nShared map “${map.name}”${context}`,
+          },
+        },
+      });
+    }
+    await keep(changes);
+    if (note && by === "here") {
+      const recipients = new Set(
+        changes.flatMap(({ state, ask }) =>
+          state.kind === "answered" &&
+          state.replies.some(
+            (reply) =>
+              reply.kind !== "withheld" &&
+              reply.kind !== "skipped" &&
+              reply.words.trim() !== "",
+          )
+            ? [ask.from]
+            : [],
+        ),
+      );
+      for (const recipient of recipients) await note(recipient, at);
+    }
+    for (const part of changes) {
+      disarm(part.ask.id);
+      asleep.delete(part.ask.id);
+      if (part.state.kind === "answered")
+        await heardPicks(
+          part.ask,
+          part.state.replies,
+          at,
+          pages.get(part.ask.id)!,
+          by,
+        );
+      await resume(part.ask.from).catch((error: unknown) =>
+        report(
+          `${part.ask.from} was not resumed by the answer to ${part.ask.id}`,
+          error,
+        ),
+      );
+      send(part);
+    }
+    return read({
+      kind: "answered",
+      answered: { ask: given.ask, by: "person", at, replies, undoUntil: at },
+    });
+  };
+
+  const begin = (
+    given: Answering,
+    by: PickedBy,
+    note?: NoteWritten,
+  ): Promise<Begun> =>
     serial(async () => {
       const seen = found(given.ask);
       if (!isPart(seen)) return refusedRead(seen);
       if (seen.state.kind !== "open")
         return refusedRead(
-          refusal("gone", settledWords(named(seen), seen.state)),
+          refusal("gone", settledForPerson(named(seen), seen.state)),
         );
       if (isLook(seen.ask))
         return refusedRead(refusal("invalid", LOOK_UNANSWERED));
@@ -2161,21 +2721,34 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         return refusedRead(refusal("invalid", ANSWER_UNDER_WAY));
       if (given.version !== seen.ask.version)
         return refusedRead(refusal("invalid", changedSince(seen)));
+      if (seen.ask.map !== undefined)
+        return answerMap(seen.ask.map, given, by, note);
+      if (given.together !== undefined)
+        return refusedRead(refusal("invalid", MAP_CHANGED));
       const edited = questionsOf(seen.ask)
         .map((one, at) => editsRefusal(one, given.replies[at] ?? null))
         .find((why): why is string => why !== null);
       if (edited !== undefined) return refusedRead(refusal("invalid", edited));
       if (seen.ask.askedBy === "program")
-        return read(await answerProgram(seen, given.replies));
+        return read(await answerProgram(seen, given.replies, by));
       if (seen.secrets !== null)
         return read(await answerSecrets(seen, seen.secrets, given.replies));
+      if (seen.signIn !== null) {
+        const typed = typedOf(seen.ask, given.replies);
+        return typeof typed === "string"
+          ? refusedRead(refusal("invalid", typed))
+          : {
+              kind: "signingIn",
+              part: seen,
+              key: seen.signIn,
+              code: typed[0]!,
+            };
+      }
       const accepted = acceptedOf(seen.ask, given.replies);
       if (typeof accepted === "string")
         return refusedRead(refusal("invalid", accepted));
-      if (heldOf(seen.ask) === null && seen.runs === null)
-        return read(
-          await answered(seen, given, accepted, NOTHING_TAKEN, "person"),
-        );
+      if (tells(seen))
+        return read(await answered(seen, given, accepted, NOTHING_TAKEN, by));
       return { kind: "taking", part: seen, replies: accepted };
     });
 
@@ -2193,21 +2766,27 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           kind: "refused",
           refusal: refusal(
             "gone",
-            ranThenWords(settledWords(named(now), now.state)),
+            ranThenWords(settledForPerson(named(now), now.state)),
           ),
         };
       return answered(now, given, replies, taken, by);
     });
 
-  const answer = (answering: Answering): Promise<AnswerRead> =>
-    answerAs(orAsLeft(answering), "person");
+  const answer = (
+    answering: Answering,
+    from: SaidFrom,
+    note?: NoteWritten,
+  ): Promise<AnswerRead> => answerAs(orAsLeft(answering), from, note);
 
   const answerAs = async (
     given: Answering,
     by: PickedBy,
+    note?: NoteWritten,
   ): Promise<AnswerRead> => {
-    const begun = await begin(given);
+    const begun = await begin(given, by, note);
     if (begun.kind === "read") return begun.read;
+    if (begun.kind === "signingIn")
+      return answerOnce(given.ask, () => answerSignIn(begun));
     const answered = answerOnce(given.ask, async () => {
       const taken = await taking(begun.part, begun.replies);
       if (taken.kind === "refused")
@@ -2227,8 +2806,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   ): Promise<AnswerRead> => {
     const now = nowAt(world.clock);
     const wasLeft = by === "time";
-    // Its toolkit tells whoever it was raised for, on whatever machine.
-    const untold = tellsNobody(seen.ask) || seen.stays;
+    const untold = tellsNobody(seen.ask) || (seen.stays && !seen.afar);
     const letter: Letter | null =
       untold || taken.kind === "spoken"
         ? null
@@ -2252,7 +2830,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         : { kind: "answered", replies, ...closing },
     );
     if (taken.kind !== "spoken" && !wasLeft && !seen.stays)
-      await heardPicks(seen.ask, given.replies, now, page);
+      await heardPicks(seen.ask, given.replies, now, page, by);
     if (!untold)
       await resume(seen.ask.from).catch((error: unknown) =>
         report(
@@ -2284,12 +2862,38 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const handles = typed.map((words, at) =>
       hold(part.ask.from, secrets.garden, secrets.ids[at]!, words),
     );
+    return answeredHidden(part, secretsBody(part.ask, secrets, handles));
+  };
+
+  const answerSignIn = async (
+    begun: Extract<Begun, { readonly kind: "signingIn" }>,
+  ): Promise<AnswerRead> => {
+    const told = await options.signIn(begun.key, begun.code, begun.part.ask.id);
+    if (told.kind === "refused")
+      return { kind: "refused", refusal: refusal("invalid", told.why) };
+    return serial(async () => {
+      const now = found(begun.part.ask.id);
+      if (!isPart(now)) return { kind: "refused", refusal: now };
+      if (now.state.kind !== "open")
+        return {
+          kind: "refused",
+          refusal: refusal("gone", settledForPerson(named(now), now.state)),
+        };
+      const replies = questionsOf(now.ask).map(() => WITHHELD);
+      return answeredHidden(now, answerBody(now.ask, replies, [[told.words]]));
+    });
+  };
+
+  const answeredHidden = async (
+    part: Part,
+    body: string,
+  ): Promise<AnswerRead> => {
     const now = nowAt(world.clock);
-    const replies = given.map(() => WITHHELD);
+    const replies = questionsOf(part.ask).map(() => WITHHELD);
     const letter: Letter = {
       from: TEND_HAND,
       key: `ask-answer-${part.ask.id}`,
-      body: secretsBody(part.ask, secrets, handles),
+      body,
       about: ABOUT_ANSWER,
       handed: false,
     };
@@ -2322,6 +2926,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
   const answerProgram = async (
     part: Part,
     given: readonly CallReply[],
+    by: PickedBy,
   ): Promise<AnswerRead> => {
     const asked = askedOf(part.ask);
     const replies = given.map(spokenReply);
@@ -2346,7 +2951,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       replies: kept,
       order: nextOrder(),
     });
-    await heardPicks(part.ask, given, now, pageNow(part.ask));
+    if (by !== "time")
+      await heardPicks(part.ask, given, now, pageNow(part.ask), by);
     return {
       kind: "answered",
       answered: {
@@ -2372,6 +2978,11 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const part = found(id);
     if (!isPart(part)) return { kind: "refused", refusal: part };
     const { state, ask } = part;
+    if (ask.map)
+      return refused(
+        "denied",
+        "Shared answers and their notes are delivered only through the map.",
+      );
     if (!hearsOf(garden, ask))
       return refused(
         "denied",
@@ -2519,8 +3130,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       return done("closed", id);
     });
 
-  const dismiss = async (id: CallId): Promise<Answer> => {
-    const left = await leave(id, "person");
+  const dismiss = async (id: CallId, from: SaidFrom): Promise<Answer> => {
+    const left = await leave(id, from);
     if (left === null) return withdraw(PERSON, id, "");
     return left.kind === "answered" ? done("cleared", id) : left;
   };
@@ -2582,6 +3193,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         state: stateOf(part, now, first + index),
       })),
     );
+    signInsEnded(settling);
   };
 
   const reasons = new Map<TendyId, string>();
@@ -2594,6 +3206,45 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     reasons.delete(tendy);
   };
 
+  // The roster and the ask records can move in separate commits. Recheck
+  // the durable set at startup and at handoff, including peers imported in
+  // the same transfer whose in-memory records have not been loaded yet.
+  const outOfScope = (part: Part): boolean => {
+    const { map, from } = part.ask;
+    const who = lookup.get(from);
+    return map !== undefined && who !== null && !canShareIn(who, map);
+  };
+  const reconcileMaps = async (starting = false) => {
+    const mapped = openParts.filter((one) => one.ask.map !== undefined);
+    if (!mapped.length) return;
+    const saved = partsOf(writer.doc())
+      .parts.filter((one) => one.state.kind === "open")
+      .map((one) => one.ask);
+    const ids = new Set(saved.map((ask) => ask.id));
+    const stale = mapped.filter((part) => {
+      const { id, map } = part.ask;
+      return (
+        ids.has(id) &&
+        (outOfScope(part) || mapRefusal(map!, saved, id) !== null)
+      );
+    });
+    if (!stale.length) return;
+    const next = nextOrder();
+    const closed = stale.map((part, i) =>
+      closedBranch(
+        part,
+        "This question no longer belongs to the same map after a move or change of access. No answer was given. Check garden.peers before asking again.",
+        next + i,
+      ),
+    );
+    await keep(closed, starting);
+    for (const part of closed) {
+      disarm(part.ask.id);
+      asleep.delete(part.ask.id);
+      if (!starting) send(part);
+    }
+  };
+
   const left = (roster: Roster): void => {
     const gone = openParts.filter(
       (part) =>
@@ -2603,8 +3254,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       [...reasons].filter(([tendy]) => getTendy(roster, tendy) === null),
     );
     why.forEach((_why, tendy) => reasons.delete(tendy));
-    if (gone.length === 0) return;
+    if (!gone.length && !openParts.some(outOfScope)) return;
     void serial(async () => {
+      await reconcileMaps();
       const still = gone.filter(
         (part) => parts.get(part.ask.id)?.state.kind === "open",
       );
@@ -2621,6 +3273,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     );
   };
 
+  await reconcileMaps(true);
   lookup.watch(left, life);
 
   const stale = openParts.filter((part) => part.ask.askedBy === "program");
@@ -2631,6 +3284,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       why: STARTED_AGAIN,
       order,
     }));
+  for (const part of openParts.filter((one) => one.signIn !== null))
+    await closedByTend(part, SIGN_IN_STARTED_AGAIN);
   lookup.watch(followsSleep, life);
   lookup.watch(followsGone, life);
   openParts.forEach(timed);
@@ -2648,6 +3303,8 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     raiseAs,
     raiseFor,
     raiseSecrets,
+    raiseSignIn,
+    endSignIn,
     show,
     showAs,
     stateAs,
@@ -2658,6 +3315,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     answeredFrom,
     undo,
     dismiss,
+    onlyTells: (id) => {
+      const part = openOf(id);
+      return part === null || tells(part);
+    },
     dismissAll,
     leaving,
     stays,
@@ -2674,6 +3335,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       [...parts.values()]
         .flatMap(answeredOf)
         .sort((a, b) => b.order - a.order)
+        .slice(0, ASKS_KEPT)
         .map(({ order: _order, ...one }) => one),
     belongsTo: (id) => parts.get(id)?.ask.from ?? null,
     kept: (id) => {
@@ -2698,8 +3360,9 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         (part) => part.ask.from === tendy,
       );
       updateParts(taken, []);
+      await serial(() => reconcileMaps());
       followsSleep();
-      taken.forEach(timed);
+      taken.filter((part) => openOf(part.ask.id) !== null).forEach(timed);
       touched();
     },
     gave: (tendy) => {
@@ -2708,6 +3371,14 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       );
       given.forEach((part) => disarm(part.ask.id));
       updateParts([], given);
+      if (given.some((part) => part.ask.map)) {
+        void serial(() => reconcileMaps()).catch((error: unknown) =>
+          report(
+            "Shared questions could not be reconciled after a transfer",
+            error,
+          ),
+        );
+      }
       touched();
     },
     resume: async () => {

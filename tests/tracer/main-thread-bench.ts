@@ -150,6 +150,7 @@ const scene = async (
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     })) as Answer;
     const id = startedBy(answer);
     if (id === null)

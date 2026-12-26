@@ -203,7 +203,8 @@ const actions = (probe: string): readonly Action[] => {
     },
     {
       tool: "key",
-      input: () => ({ keys: ["b"] }),
+      // Taken only in front, by the row of a field that has the cursor. From behind this measures the refusal.
+      input: (seen) => ({ element: seen.row('"Name"'), keys: ["b"] }),
       is: () => (e) => e.what === "key",
     },
     {
@@ -334,7 +335,6 @@ if (kind === "task") {
       { window, element: now.row('"Name"'), text: `t${round}.` },
       (e) => String(e.value).includes(`t${round}.`),
     );
-    await step("key", { window, keys: ["b"] }, (e) => e.what === "key");
     await step(
       "set",
       { window, element: now.row('"Notes"'), value: `task ${round}` },

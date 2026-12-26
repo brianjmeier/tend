@@ -203,6 +203,79 @@ describe("the frame round the gardens", () => {
     ).toBeNull();
   });
 
+  test("⌘F opens the garden's folded chat with the find field focused, and again in an open chat goes back to it", async () => {
+    mountedIn(MOSS, { script: NO_TRANSCRIPT });
+    await body().findByRole("button", { name: "Say something to Moss" });
+    const field = () =>
+      body().getByRole("searchbox", { name: "Find in messages" });
+    fireEvent.keyDown(document.body, { key: "f", metaKey: true });
+    await waitFor(() => expect(document.activeElement).toBe(field()));
+    const message = within(
+      body().getByRole("dialog", { name: "Talking to Moss" }),
+    ).getByRole("textbox", { name: "Message" });
+    message.focus();
+    fireEvent.keyDown(message, { key: "f", metaKey: true });
+    expect(document.activeElement).toBe(field());
+  });
+
+  test("⌘F in a chat shrunk to its message box gives it room for the conversation, and folding it afterwards leaves no find bar waiting", async () => {
+    mountedIn(MOSS, { script: NO_TRANSCRIPT });
+    fireEvent.click(
+      await body().findByRole("button", { name: "Say something to Moss" }),
+    );
+    const talk = () =>
+      within(body().getByRole("dialog", { name: "Talking to Moss" }));
+    for (
+      let step = 0;
+      step < 4 && talk().queryByRole("log") !== null;
+      step += 1
+    )
+      fireEvent.click(
+        talk().getByRole("button", { name: /^Make it (smaller|bigger)$/ }),
+      );
+    const shrunk = talk().queryByRole("log");
+    fireEvent.keyDown(document.body, { key: "f", metaKey: true });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(talk().getByRole("searchbox")),
+    );
+    const shown = talk().queryByRole("log") !== null;
+    fireEvent.click(talk().getByRole("button", { name: "Fold Moss's bubble" }));
+    fireEvent.click(
+      body().getByRole("button", { name: "Say something to Moss" }),
+    );
+    expect([shrunk, shown, talk().queryByRole("searchbox")]).toEqual([
+      null,
+      true,
+      null,
+    ]);
+  });
+
+  test("/find in a chat shrunk to its message box gives it room for the conversation", async () => {
+    mountedIn(MOSS, { script: NO_TRANSCRIPT });
+    fireEvent.click(
+      await body().findByRole("button", { name: "Say something to Moss" }),
+    );
+    const talk = () =>
+      within(body().getByRole("dialog", { name: "Talking to Moss" }));
+    for (
+      let step = 0;
+      step < 4 && talk().queryByRole("log") !== null;
+      step += 1
+    )
+      fireEvent.click(
+        talk().getByRole("button", { name: /^Make it (smaller|bigger)$/ }),
+      );
+    const shrunk = talk().queryByRole("log");
+    const message = talk().getByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "/find jam " } });
+    fireEvent.keyDown(message, { key: "Enter" });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(talk().getByRole("searchbox")),
+    );
+    const shown = talk().queryByRole("log") !== null;
+    expect([shrunk, shown]).toEqual([null, true]);
+  });
+
   test("a garden pressed in the tree opens its tab, and the path and the bar follow it", async () => {
     mounted({});
     fireEvent.click(
@@ -550,6 +623,7 @@ describe("the frame round the gardens", () => {
       from: { kind: "default" },
       above: { kind: "default" },
       critical: null,
+      passes: null,
       aboveValue: true,
       default: true,
       items: null,
@@ -623,6 +697,7 @@ describe("the frame round the gardens", () => {
       from: { kind: "default" },
       above: { kind: "default" },
       critical: { why: "it decides when a pull request lands", runs: "never" },
+      passes: null,
       aboveValue: true,
       default: true,
       items: null,
@@ -6262,6 +6337,7 @@ describe("a window whose page is older than its daemon", () => {
     staged: null,
     waiting: null,
     kept: null,
+    refreshedFrom: null,
     build: "",
     running: "released",
     offered: null,
@@ -6272,7 +6348,6 @@ describe("a window whose page is older than its daemon", () => {
     const told = { builds: first };
     const port: UpdatesPort = {
       state: async () => idle,
-      prepare: async () => idle,
       cancel: async () => idle,
       install: async () => idle,
       switchNow: async () => idle,
@@ -6916,7 +6991,7 @@ describe("a row that cannot draw, in the bubble", () => {
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
     },
     { n: 1, at: "2026-11-11T11:31:00.000Z", row: BROKEN },
@@ -7072,6 +7147,7 @@ describe("the top strip of every page the desktop window shows", () => {
     staged: null,
     waiting: null,
     kept: null,
+    refreshedFrom: null,
     build: "",
     running: "released",
     offered: null,
@@ -7080,7 +7156,6 @@ describe("the top strip of every page the desktop window shows", () => {
   };
   const differing: UpdatesPort = {
     state: async () => idle,
-    prepare: async () => idle,
     cancel: async () => idle,
     install: async () => idle,
     switchNow: async () => idle,

@@ -16,7 +16,8 @@
           "files": [],
           "pointed": [],
           "how": {
-            "kind": "typed"
+            "kind": "typed",
+            "from": "here"
           }
         }
       },

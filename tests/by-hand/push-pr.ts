@@ -22,7 +22,7 @@ import {
   faultWords,
   worktrees,
   type CheckedOut,
-  type Released,
+  type GaveUp,
 } from "../../apps/daemon/src/worktrees/index";
 import { BuildId, RoleId, TendyId } from "../../packages/protocol/src/index";
 import {
@@ -118,6 +118,7 @@ const watched = (world: World, sent: Sent[]): World => ({
     },
   },
   http: {
+    ...world.http,
     send: async (request, signal) => {
       const answer = await world.http.send(request, signal);
       const status =
@@ -180,7 +181,11 @@ const hostFor = (
   const settings = new Map<string, SettingValue>(declared);
   return {
     call: absent("call"),
-    allowApp: absent("allowApp"),
+    computer: {
+      allowApp: absent("allowApp"),
+      freeKeyboard: absent("freeKeyboard"),
+      overlayTendy: absent("overlayTendy"),
+    },
     lastWrote: absent("lastWrote"),
     pressable: absent("pressable"),
     supervises: absent("supervises"),
@@ -206,7 +211,6 @@ const hostFor = (
     rename: absent("rename"),
     repositories: absent("repositories"),
     chooseRepository: absent("chooseRepository"),
-    proposeDeletion: absent("proposeDeletion"),
     archived: absent("archived"),
     ask: absent("ask"),
     revise: absent("revise"),
@@ -219,6 +223,8 @@ const hostFor = (
     mail: absent("mail"),
     assign: absent("assign"),
     settled: absent("settled"),
+    promise: absent("promise"),
+    unpromise: absent("unpromise"),
     fyi: absent("fyi"),
     unfyi: absent("unfyi"),
     draw: absent("draw"),
@@ -291,11 +297,10 @@ const checkedOutWords = (checked: CheckedOut): string => {
   return faultWords(checked);
 };
 
-const releasedWords = (released: Released): string => {
-  if (released.kind === "removed") return "removed";
-  if (released.kind === "unpushed")
-    return `unpushed: ${released.commits.join(", ")}`;
-  return faultWords(released);
+const gaveUpWords = (gave: GaveUp): string => {
+  if (gave.kind === "archived") return `its commits kept at ${gave.ref}`;
+  if (gave.kind === "failed") return gave.why;
+  return gave.kind;
 };
 
 const check = async (given: Given): Promise<number> => {
@@ -310,7 +315,10 @@ const check = async (given: Given): Promise<number> => {
     GITHUB,
     "the bench machine",
   );
-  const kept = worktrees(repo, world.files, `${tmp}/worktrees`);
+  const kept = worktrees(repo, world.files, `${tmp}/worktrees`, {
+    bytes: 100_000_000,
+    entries: 1_000_000,
+  });
   if ("kind" in kept) {
     console.log(`the worktrees cannot live under ${tmp}: ${kept.why}`);
     return 1;
@@ -326,6 +334,7 @@ const check = async (given: Given): Promise<number> => {
     worktree: at,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,
@@ -334,6 +343,7 @@ const check = async (given: Given): Promise<number> => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const acts = worktreeActs(
     { get: (id) => (id === owner ? entry : null) },
@@ -768,10 +778,7 @@ const check = async (given: Given): Promise<number> => {
     )
       return;
 
-    const drafted = await prCall("draft", pr.tools.draft, {
-      ...ref(),
-      blockedBy: "",
-    });
+    const drafted = await prCall("draft", pr.tools.draft, ref());
     if (
       !step(
         "11. pr.draft on a draft",
@@ -849,12 +856,12 @@ const check = async (given: Given): Promise<number> => {
     if (worktree !== null) {
       await cleanUp(
         `give up the worktree at ${worktree.at}`,
-        "removed, or kept unpushed for the folder's removal",
+        "removed, its unpushed commits kept in the clone first",
         async () => {
-          const released = await kept.release(worktree, null);
+          const gave = await kept.giveUp(worktree, "refuse", null, () => true);
           return {
-            got: releasedWords(released),
-            worked: released.kind === "removed" || released.kind === "unpushed",
+            got: gaveUpWords(gave),
+            worked: gave.kind !== "failed",
           };
         },
       );

@@ -35,6 +35,7 @@ const dismissed = (review: string, by: Author | null): Dismissal => ({
   review,
   by,
   was: "CHANGES_REQUESTED",
+  byPush: false,
 });
 
 const kim = person("kim");
@@ -53,7 +54,6 @@ describe("whether a pull request may land", () => {
       "noConflict",
       "ready",
       "unstacked",
-      "notAdr",
       "notHeld",
     ]);
     expect(report.gates.every((one) => one.why !== "")).toBe(true);
@@ -112,6 +112,24 @@ describe("whether a pull request may land", () => {
         }),
       ),
     ).toEqual([]);
+  });
+
+  test("an approval after a change request answers it for good, though a push dismissed that approval", () => {
+    const reviews = [
+      reviewed("R1", kim, "CHANGES_REQUESTED", OLD_HEAD),
+      reviewed("R2", kim, "DISMISSED", OLD_HEAD),
+      reviewed("R3", ana, "APPROVED", HEAD),
+    ];
+    const pushed = handFacts({
+      reviews,
+      dismissals: [{ review: "R2", by: ana, was: "APPROVED", byPush: true }],
+    });
+    expect(shut(pushed)).toEqual([]);
+    const withdrawn = handFacts({
+      reviews,
+      dismissals: [{ review: "R2", by: kim, was: "APPROVED", byPush: false }],
+    });
+    expect(shut(withdrawn)).toEqual(["changesAnswered"]);
   });
 
   test("a change request blocks until a person dismisses it", () => {
@@ -259,39 +277,15 @@ describe("whether a pull request may land", () => {
     );
     expect(shut(handFacts({ defaultBranch: null }))).toEqual(["unstacked"]);
   });
-
-  test("the ADR gate holds a pull request with the ADR label until the person consents", () => {
-    const facts = handFacts({ labels: ["adr"] });
-    expect(shut(facts)).toEqual(["notAdr"]);
-    expect(whyOf(facts, "notAdr")).toBe(
-      "it has the adr label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its build-and-land ask so Tend merges it",
-    );
-  });
-
-  test("capitalization cannot bypass consent for the configured ADR label, and an empty setting turns it off", () => {
-    const facts = handFacts({ labels: ["ADR", "Decision"] });
-    const lands = (adrLabel: string) =>
-      gates(facts, { ...DEFAULT_RULINGS, adrLabel }, NOW).lands;
-    expect([
-      lands("adr"),
-      lands("dEcIsIoN"),
-      lands("decide"),
-      lands(""),
-    ]).toEqual([false, false, true, true]);
-  });
 });
 
 describe("pr.merge says which holds no one's word lifts", () => {
-  test("a change request GitHub still shows holds it, a review still asked holds nothing, and the person's consent waives only the ADR gate", () => {
+  test("a change request GitHub still shows holds it, a review still asked holds nothing, and a change that needs the person waits for their yes", () => {
     const says = pr.tools.merge.says;
     expect(says).toContain(
       "a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing",
     );
-    expect(says).toContain(
-      "An ADR lands only with the person's consent, by their own press or by adr true once the person picks Merge it on build-and-land's ask. That consent waives nothing else. Nobody else can set adr true, and nobody's word that the person agreed counts; every other merge passes adr false and expectedTender null.",
-    );
-    expect(says).not.toContain("Merge this ADR");
-    expect(pr.tools.merge.input).toHaveProperty("adr", "boolean");
+    expect(says).toContain("A manual change is the person's alone");
   });
 });
 
@@ -317,6 +311,30 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
       kind: "decision",
       why: whyOf(facts, "changesAnswered"),
     });
+  });
+
+  test("GitHub's review-required decision holds the land past the approvals Tend counts at the head, and the rulings cannot lift it", () => {
+    const one = handFacts({ decision: "REVIEW_REQUIRED" });
+    expect(shut(one)).toEqual(["approved"]);
+    expect(whyOf(one, "approved")).toBe(
+      "GitHub still requires more approving reviews at the head before it merges: Tend sees 1 there, by @ana",
+    );
+    expect(landingOf(one, DEFAULT_RULINGS, NOW)).toBeNull();
+    expect(
+      landBlocks(one, DEFAULT_RULINGS, true, NOW).map((gate) => gate.gate),
+    ).toEqual(["approved"]);
+    const none = handFacts({ decision: "REVIEW_REQUIRED", reviews: [] });
+    expect(shutUnder(none, lenient)).toEqual(["approved"]);
+    expect(
+      gates(none, lenient, NOW).gates.find((gate) => gate.gate === "approved")
+        ?.why,
+    ).toBe(
+      "GitHub still requires more approving reviews at the head before it merges: Tend sees none there",
+    );
+    expect(whyOf(none, "approved")).toBe(
+      "no one but its author and Tend has approved it",
+    );
+    expect(shut(handFacts({ decision: "APPROVED" }))).toEqual([]);
   });
 
   test("a change request Tend can read keeps its own words when GitHub's decision agrees", () => {
@@ -378,23 +396,6 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
           requestedReviewers: ["merge-bot[bot]", TEND.toUpperCase(), "robin"],
         }),
       ),
-    ).toEqual([]);
-  });
-
-  test("the person's press waives only the ADR gate: GitHub's decision still holds", () => {
-    const facts = handFacts({
-      labels: ["adr"],
-      decision: "CHANGES_REQUESTED",
-      requestedReviewers: ["kim"],
-    });
-    expect(
-      landBlocks(facts, DEFAULT_RULINGS, true, NOW).map((one) => one.gate),
-    ).toEqual(["changesAnswered"]);
-    expect(
-      landBlocks(facts, DEFAULT_RULINGS, false, NOW).map((one) => one.gate),
-    ).toEqual(["changesAnswered", "notAdr"]);
-    expect(
-      landBlocks(handFacts({ labels: ["adr"] }), DEFAULT_RULINGS, true, NOW),
     ).toEqual([]);
   });
 

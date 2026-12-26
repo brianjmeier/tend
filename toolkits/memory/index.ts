@@ -806,6 +806,7 @@ export default defineToolkit({
         paths: { type: "array", items: "string" },
       },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) =>
         keep(tend, input.about, input.words, input.paths),
@@ -828,6 +829,7 @@ export default defineToolkit({
       says: "Forgets a memory you kept, by the id memory.keep or memory.recall answered. The person forgets any.",
       input: { id: "string" },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) => forget(tend, input.id),
     },

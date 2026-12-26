@@ -1,6 +1,7 @@
 import "../../test-support/dom";
 
 import { OnTheMac } from "../../test-support/reach";
+import { useOutboxIn } from "../../test-support/outbox";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   act,
@@ -257,6 +258,7 @@ const boxed = (
   const stops = stopsOf();
   const Page = () => {
     const [held, setHeld] = useState<Held>(NOTHING_HELD);
+    const outbox = useOutboxIn(client.call, clock, NOWHERE);
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}>
@@ -264,6 +266,7 @@ const boxed = (
             <OnTheMac>
               <Talk
                 sighting={null}
+                lostKeyboard={false}
                 platform="other"
                 pointing={NOT_POINTING}
                 asked="shown"
@@ -287,7 +290,7 @@ const boxed = (
                 onHeld={(change) => setHeld(change)}
                 onSettings={() => {}}
                 stashAt={placeIn(stashes, tendy)}
-                sendsAt={NOWHERE}
+                outbox={outbox}
                 readingAt={NOWHERE}
                 boxes={given.boxes ?? NO_BOXES}
                 onAct={() => {}}

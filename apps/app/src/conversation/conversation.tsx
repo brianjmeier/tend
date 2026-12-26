@@ -1,3 +1,7 @@
+import { shownNameOf } from "../../../../packages/view/src/index";
+import { answersHere } from "../asks/answer-sheet";
+import { useOnPhone, useTouched } from "../screen/on-screen";
+import { AskLine } from "../talks/ask-line";
 import {
   useCallback,
   useContext,
@@ -26,6 +30,8 @@ import {
   longMessageFile,
   pointedLine,
   SayId,
+  UploadId,
+  type CallId,
   type Pointed,
   type Answer,
   type KeptProgram,
@@ -45,7 +51,6 @@ import {
   type TendyId,
   type Until,
   type WaitingCall,
-  type Seen,
 } from "../../../../packages/protocol/src/index";
 import {
   boxAnswerOf,
@@ -72,7 +77,6 @@ import {
 } from "../../../../packages/view/src/waiting";
 import {
   admit,
-  attachedFiles,
   attachmentLabel,
   DRAFT_CHANGED,
   failureWords,
@@ -84,21 +88,20 @@ import {
   pickedOf,
   slotMime,
   slotName,
-  slotsLanded,
   TOO_MANY_FILES,
   TOO_MANY_IMAGES,
+  attaching,
+  type Attaching,
   type FilePorts,
-  type Picked,
   type Slot,
-  type Uploaded,
 } from "../composer/attachments";
 import {
+  type SavedDraft,
   quotePrefix,
   replyOf,
   restoredDraft,
   savedDraft,
   withQuotes,
-  type SavedDraft,
 } from "../composer/quotes";
 import { isCommandLine, tendCommandsFor } from "../composer/commands";
 import { namingIn } from "../comments/naming";
@@ -150,7 +153,7 @@ import type { Notice } from "../kit/refusal";
 import { FileChip } from "../kit/file-chip";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING, Press } from "../kit/primitives";
-import { useTimers } from "../kit/timers";
+import { useEvery, useTimers } from "../kit/timers";
 import { fromPress } from "../kit/dropdown";
 import {
   NOT_STARTED,
@@ -208,33 +211,25 @@ import {
 } from "../../../../packages/view/src/offered";
 import { DropTarget, useFileDrop } from "./file-drop";
 import {
-  attachingAgain,
-  deleted,
-  deliver,
-  dropped,
-  holdsKey,
-  landedIn,
-  ready,
-  released,
-  retried,
-  sameSends,
-  sent,
-  sentWithout,
+  aheadOf,
+  canTakeBack,
+  nameOfAhead,
   standing,
-  type Carry,
-  type Change,
   type Send,
   type Sends,
 } from "./outgoing";
 import { escStops, useStop, type Stops } from "./stop";
 import { SharedContext } from "../phone/share";
 import { useKeptDraft } from "./use-draft";
-import { useKeptSends } from "./use-kept-sends";
 import { useLive } from "./use-live";
 import { nameIn, useTendyWholes } from "./transcript";
 import { starterOpener, useAbove } from "./above";
+import { MakeRoom } from "../descriptions/seats";
+import { FinderContext, useFinder } from "../transcript/finding";
 import { useFolded, Widgets } from "./widgets";
-import { discarded, uploaded } from "./upload";
+import { useStartingOn } from "../use-machine-links";
+import { discarded, waitsToStart } from "./upload";
+import type { Outbox, TakenBack as BroughtBack } from "./outbox";
 import {
   beforeThePoint,
   EDIT_AFTER_RUN,
@@ -259,13 +254,13 @@ import { machineSignInCalls } from "../reach/sign-in";
 import { CallCard } from "../asks/call-card";
 import { SaidSettings } from "../asks/said-settings";
 import { ClearPress, ClearTogether } from "../asks/clear-all";
+import { WAITS } from "../kit/waits";
 
 export type Held = {
   readonly draft: string;
   readonly quotes: readonly string[];
   readonly files: readonly Slot[];
-  readonly sends: Sends;
-  readonly takenBack: Returned | null;
+  readonly takenBack: BroughtBack | null;
   readonly goingBack: GoingBack | null;
   readonly notes: readonly Note[];
 };
@@ -274,7 +269,6 @@ export const NOTHING_HELD: Held = {
   draft: "",
   quotes: [],
   files: [],
-  sends: [],
   takenBack: null,
   goingBack: null,
   notes: [],
@@ -283,21 +277,29 @@ export const NOTHING_HELD: Held = {
 const joined = (parts: readonly string[]): string =>
   parts.filter((part) => part.trim() !== "").join("\n\n");
 
-export const together = (taken: readonly Returned[]): Returned => ({
+const backTogether = (taken: readonly BroughtBack[]): BroughtBack => ({
   words: joined(taken.map((one) => one.words)),
-  files: taken.flatMap((one) => one.files),
+  slots: taken.flatMap((one) => one.slots),
 });
 
-export const intoBox = (held: Held, taken: Returned): Held => {
+export const together = (taken: readonly Returned[]): BroughtBack =>
+  backTogether(
+    taken.map(({ words, files }) => ({ words, slots: keptSlots(files) })),
+  );
+
+export const intoBox = (held: Held, taken: BroughtBack): Held => {
   if (held.draft.trim() === "")
     return {
       ...held,
       draft: taken.words,
-      files: [...held.files, ...keptSlots(taken.files)],
+      files: [...held.files, ...taken.slots],
     };
   return {
     ...held,
-    takenBack: together([held.takenBack ?? { words: "", files: [] }, taken]),
+    takenBack: backTogether([
+      held.takenBack ?? { words: "", slots: [] },
+      taken,
+    ]),
   };
 };
 
@@ -306,7 +308,7 @@ export const restored = (held: Held): Held => ({
   draft:
     quotePrefix(held.quotes) +
     joined([held.takenBack?.words ?? "", replyOf(held)]),
-  files: [...held.files, ...keptSlots(held.takenBack?.files ?? [])],
+  files: [...held.files, ...(held.takenBack?.slots ?? [])],
   takenBack: null,
 });
 
@@ -315,12 +317,34 @@ const shownSlot = (slot: Slot): SlotShown => ({
   name: slotName(slot),
   label: slot.kind === "attached" ? attachmentLabel(slot.file) : slotName(slot),
   state: slot.kind,
+  part:
+    slot.kind === "attaching"
+      ? Math.floor((100 * slot.sent) / slot.picked.sizeBytes)
+      : null,
 });
 
 const carriedOf = (slots: readonly Slot[]): Carried => ({
   kind: "slots",
   slots: slots.map(shownSlot),
 });
+
+/** A message that did not go shows the files it holds, none of them on its way. */
+const carriedBy = ({ slots, travel }: Send): Carried =>
+  travel.kind !== "failed"
+    ? carriedOf(slots)
+    : {
+        kind: "slots",
+        slots: slots.map((slot) =>
+          slot.kind === "attaching"
+            ? {
+                ...shownSlot(slot),
+                label: attachmentLabel(slot.picked),
+                state: "attached",
+                part: null,
+              }
+            : shownSlot(slot),
+        ),
+      };
 
 const sameKeys = (left: readonly Slot[], right: readonly Slot[]): boolean =>
   left.length === right.length &&
@@ -334,17 +358,6 @@ const staleOf = (
   if (!sameKeys(at.files, box)) return FILES_CHANGED;
   return at.draft.trim() !== words ? DRAFT_CHANGED : null;
 };
-
-const messagePicked = (
-  bytes: Uint8Array,
-  name: string,
-  mimeType: string,
-): Picked => ({
-  name,
-  mimeType,
-  sizeBytes: bytes.byteLength,
-  bytes: async () => bytes,
-});
 
 const runsOnOf = (hosting: Hosting): RunsOn | null =>
   lastRead(hosting)?.runsOn ?? null;
@@ -389,6 +402,8 @@ export const waitingWords = (
 
 const steersOf = (hosting: Hosting): boolean =>
   lastRead(hosting)?.can.steer ?? true;
+
+const FIND_LINE = /^\/find(?:\s+(.+))?$/s;
 
 const NOTHING_KNOWN: ProgramCan = { steer: false, compact: false };
 
@@ -569,15 +584,21 @@ const inLine = (queued: readonly QueuedSay[]): readonly QueuedSay[] => [
   ...queued.filter((one) => one.waits.kind !== "steering"),
 ];
 
-const messagesWords = (count: number, machine: string): string =>
-  `${count === 1 ? "1 message waits" : `${count} messages wait`} for the link to ${machine}.`;
+const messagesWords = (
+  count: number,
+  machine: string,
+  starting: boolean,
+): string =>
+  `${count === 1 ? "1 message waits" : `${count} messages wait`} for ${starting ? `${machine} to start` : `the link to ${machine}`}.`;
 
 function SaysWaiting({
   count,
   machine,
+  starting,
 }: {
   readonly count: number;
   readonly machine: string;
+  readonly starting: boolean;
 }) {
   return (
     <p
@@ -588,7 +609,7 @@ function SaysWaiting({
       <span className="text-faint">
         <Icon name="clock" size={14} />
       </span>
-      {messagesWords(count, machine)}
+      {messagesWords(count, machine, starting)}
     </p>
   );
 }
@@ -597,7 +618,7 @@ function TakenBack({
   taken,
   onRestore,
 }: {
-  readonly taken: Returned;
+  readonly taken: BroughtBack;
   readonly onRestore: () => void;
 }) {
   return (
@@ -612,16 +633,16 @@ function TakenBack({
           Restore
         </Press>
       </div>
-      {taken.files.length === 0 ? null : (
+      {taken.slots.length === 0 ? null : (
         <div className="flex flex-wrap gap-1" data-taken-files="">
-          {taken.files.map((file) => (
+          {taken.slots.map(shownSlot).map((slot) => (
             <FileChip
-              key={file.id}
+              key={slot.key}
               icon="paperclip"
               tone="plain"
-              label={attachmentLabel(file)}
+              label={slot.label}
             >
-              {attachmentLabel(file)}
+              {slot.label}
             </FileChip>
           ))}
         </div>
@@ -635,7 +656,11 @@ export const LOST_WORDS = "The connection dropped — reconnecting";
 export const ANSWER_TAKES_WORDS =
   "This answer accepts text only. Remove the attachments before answering.";
 
-export type Asked = "shown" | "left to the garden";
+export type Asked =
+  | "shown"
+  | "left to the garden"
+  /** Those named stand somewhere else in the same window. */
+  | { readonly shownBut: readonly CallId[] };
 
 export type Transcript = "shown" | "hidden";
 
@@ -655,7 +680,7 @@ export type TalkProps = {
   readonly onHeld: (change: (held: Held) => Held) => void;
   readonly onSettings: (garden: TendyId) => void;
   readonly stashAt: Place;
-  readonly sendsAt: Place;
+  readonly outbox: Outbox;
   readonly readingAt: Place;
   readonly boxes: Boxes;
   readonly stops: Stops;
@@ -664,6 +689,8 @@ export type TalkProps = {
   readonly platform: Platform;
   readonly pointing: Pointing;
   readonly sighting: Sighting | null;
+  /** Whether the chat looks open while what the person types goes to another app. */
+  readonly lostKeyboard: boolean;
 };
 
 export function Talk({
@@ -678,11 +705,11 @@ export function Talk({
   outside,
   leaves,
   notice,
-  held,
+  held: heldHere,
   onHeld: hold,
   onSettings,
   stashAt,
-  sendsAt,
+  outbox,
   readingAt,
   boxes,
   stops,
@@ -691,6 +718,7 @@ export function Talk({
   platform,
   pointing,
   sighting,
+  lostKeyboard,
 }: TalkProps) {
   const onHeld = useCallback<TalkProps["onHeld"]>(
     (change) =>
@@ -712,7 +740,7 @@ export function Talk({
     redial,
     history,
     earlier,
-    gap,
+    read: readPage,
     pin,
     epoch,
   } = useLive(client, tendy.id);
@@ -722,6 +750,12 @@ export function Talk({
     transcript.kind === "read" && !history.earlier,
     starterOpener(data, onAct),
   );
+  const finder = useFinder(client, tendy.id, transcript);
+  const makeRoom = useContext(MakeRoom);
+  const find = (words: string | null): void => {
+    finder.open(words);
+    makeRoom();
+  };
   const wholes = useTendyWholes(client, tendy.id);
   const { offered: offers, tellsTheLine } = useReach();
   const [moving, setMoving] = useState(false);
@@ -729,7 +763,7 @@ export function Talk({
     () => (offers.tendTendies ? movableRow(data, now, tendy.id) : null),
     [offers.tendTendies, tendy.id, data, now],
   );
-  const incoming = useContext(SharedContext);
+  const incoming = useContext(SharedContext)?.draft ?? null;
   const shared = tendy.parent === null ? incoming : null;
   const { hosting, again: hostAgain } = useHosting(
     client,
@@ -739,28 +773,33 @@ export function Talk({
   );
   const timers = useTimers();
   const rows = transcript.kind === "read" ? transcript.rows : [];
-  const sends = standing(held.sends, rows, queued, data.waiting);
-  const moved = !sameSends(sends, held.sends);
+  useEffect(() => outbox.open(tendy.id), [outbox, tendy.id]);
+  const version = useSyncExternalStore(outbox.watch, outbox.version);
+  const held = useMemo<Held>(
+    () => ({ ...heldHere, files: heldHere.files.map(outbox.slotNow) }),
+    [heldHere, outbox, version],
+  );
+  const settling = standing(rows, queued, data.waiting);
+  const lane = outbox.lane(tendy.id);
+  const sends = settling(lane);
+  const moved = sends !== lane;
   const says = saysWaiting(data.waiting, tendy.id);
   const unheld = says.filter((call) => !heldCall(sends, call));
+  const waitsOn = says[0]?.machine ?? null;
+  const waitsLinked =
+    offers.openFiles &&
+    data.machines.some(
+      (one) => one.kind === "connected" && one.machine === waitsOn,
+    );
+  const starting = useStartingOn(
+    client.call,
+    useEvery(),
+    waitsLinked ? waitsOn : null,
+  );
 
   useEffect(() => {
-    if (moved)
-      onHeld((now) => ({
-        ...now,
-        sends: standing(now.sends, rows, queued, data.waiting),
-      }));
-  }, [moved, rows, queued, data.waiting, onHeld]);
-
-  const carry: Carry = {
-    call: client.call,
-    timers,
-    tendy: tendy.id,
-    change: (change: Change) =>
-      onHeld((now) => ({ ...now, sends: change(now.sends) })),
-  };
-
-  useKeptSends(sendsAt, held.sends, carry.change);
+    if (moved) outbox.settle(tendy.id, standing(rows, queued, data.waiting));
+  }, [moved, rows, queued, data.waiting, outbox, tendy.id]);
 
   const refused = (why: string) => notice({ words: why, tone: "error" });
 
@@ -783,8 +822,21 @@ export function Talk({
   };
 
   const asks = tendyAsks(data, tendy.id, now);
-  const clearTogether = clearAllsOf(asks);
-  const boxAnswer = boxAnswerOf(data, tendy.id);
+  const onPhone = useOnPhone();
+  const touched = useTouched();
+  // On a phone every ask is a line over the field. An iPad draws what no sheet can answer as its card.
+  const lined = asks.filter(
+    (ask) =>
+      (onPhone && asked === "left to the garden") ||
+      (touched && answersHere(data, ask)),
+  );
+  const unlined = asks.filter((ask) => !lined.includes(ask));
+  const asksHere =
+    typeof asked === "string"
+      ? unlined
+      : unlined.filter(({ ask }) => !asked.shownBut.includes(ask));
+  const clearTogether = clearAllsOf(asksHere);
+  const boxAnswer = touched ? null : boxAnswerOf(data, tendy.id);
 
   const typedFor = useRef<BoxAnswer | null>(null);
   useEffect(() => {
@@ -817,30 +869,15 @@ export function Talk({
   const latest = useRef(held);
   latest.current = held;
 
-  const change = (change: Change): void => carry.change(change);
-
-  const landed = (key: string, result: Uploaded): void => {
-    const at = latest.current;
-    if (at.files.some((slot) => slot.key === key)) {
-      if (result.kind === "failed") refused(result.why);
-      onHeld((was) => ({
-        ...was,
-        files:
-          result.kind === "kept"
-            ? slotsLanded(was.files, key, result)
-            : was.files.filter((slot) => slot.key !== key),
-      }));
-      return;
-    }
-    if (holdsKey(at.sends, key)) return change(landedIn(key, result));
-    if (result.kind === "kept")
-      void discarded(client.call, tendy.id, result.file);
-  };
-
-  const upload = (key: string, picked: Picked): void => {
-    void uploaded(client.call, tendy.id, picked).then((result) =>
-      landed(key, result),
-    );
+  const attachSlot = async (slot: Attaching): Promise<void> => {
+    const ended = await outbox.attach(tendy.id, slot);
+    const boxed = latest.current.files.some((one) => one.key === slot.key);
+    if (ended?.kind !== "failed" || !boxed) return;
+    refused(ended.why);
+    onHeld((was) => ({
+      ...was,
+      files: was.files.filter((one) => one.key !== slot.key),
+    }));
   };
 
   const attach = (chosen: readonly File[]): void => {
@@ -862,22 +899,22 @@ export function Talk({
         refused(read.why);
         return [];
       }
-      return [
-        { kind: "attaching", key: ids.mint(), picked: read.picked } as const,
-      ];
+      return [attaching(UploadId.spelled(ids.mint()), read.picked)];
     });
     if (started.length === 0) return;
     onHeld((was) => ({ ...was, files: [...was.files, ...started] }));
-    started.forEach((slot) => upload(slot.key, slot.picked));
+    started.forEach((slot) => void attachSlot(slot));
   };
 
   const remove = (key: string): void => {
-    const slot = latest.current.files.find((one) => one.key === key);
+    const boxed = latest.current.files.find((one) => one.key === key);
     onHeld((was) => ({
       ...was,
       files: was.files.filter((one) => one.key !== key),
     }));
-    if (slot === undefined || slot.kind !== "attached") return;
+    if (boxed === undefined) return;
+    const slot = outbox.slotNow(boxed);
+    if (slot.kind !== "attached") return outbox.unattach(tendy.id, slot);
     void discarded(client.call, tendy.id, slot.file).then((why) => {
       if (why !== null) refused(why);
     });
@@ -887,19 +924,18 @@ export function Talk({
     words: string,
     goes: Goes,
     pointed: readonly Pointed[],
-    seen: Seen | null,
+    sight: number | null,
     slots: readonly Slot[],
   ): void => {
-    const id = SayId.spelled(ids.mint());
-    onHeld((was) => ({
-      ...was,
-      sends: sent(id, words, goes, pointed, seen, slots)(was.sends),
-    }));
-    const files = slots.every((slot) => slot.kind === "attached")
-      ? attachedFiles(slots)
-      : null;
-    if (files !== null)
-      void deliver(carry, { id, words, goes, pointed, seen }, files);
+    outbox.send(tendy.id, {
+      id: SayId.spelled(ids.mint()),
+      way: "talk",
+      words,
+      goes,
+      pointed,
+      sight,
+      slots,
+    });
   };
 
   const backing = useRef(false);
@@ -909,7 +945,7 @@ export function Talk({
     goes: Goes,
     slots: readonly Slot[],
     clears: boolean,
-    seen: Seen | null,
+    sight: number | null,
   ): void => {
     browse.current = null;
     setBackRefusal(null);
@@ -921,12 +957,12 @@ export function Talk({
           words,
           goes,
           pointed: cards,
-          seen,
+          sight,
           slots,
         }),
       );
     if (clears) onHeld((was) => ({ ...was, draft: "", files: [] }));
-    dispatch(words, goes, cards, seen, slots);
+    dispatch(words, goes, cards, sight, slots);
   };
 
   const go = (words: string, goes: Goes, slots: readonly Slot[]): void =>
@@ -969,7 +1005,7 @@ export function Talk({
       "now",
       [],
       false,
-      sight?.kind === "seen" ? sight.seen : null,
+      sight?.kind === "seen" ? sight.n : null,
     );
   };
 
@@ -977,22 +1013,28 @@ export function Talk({
     const box = latest.current.files;
     if (box.length >= MAX_ATTACHED_FILES) return refused(NO_ROOM_FOR_MESSAGE);
     const folded = longMessageFile(words, ids.mint());
-    const result = await uploaded(
-      client.call,
-      tendy.id,
-      messagePicked(folded.bytes, folded.name, folded.mimeType),
+    const { bytes, name, mimeType } = folded;
+    const read = pickedOf(
+      new File([bytes.slice()], name, { type: mimeType }),
+      files.read,
     );
-    if (result.kind === "failed") return refused(MESSAGE_NOT_ATTACHED);
+    if (read.kind === "refused") return refused(MESSAGE_NOT_ATTACHED);
+    const slot = await outbox.attach(
+      tendy.id,
+      attaching(UploadId.spelled(ids.mint()), read.picked),
+    );
+    if (slot?.kind !== "attached") return refused(MESSAGE_NOT_ATTACHED);
     const at = latest.current;
     const stale = staleOf(at, box, words);
     if (stale !== null) {
-      void discarded(client.call, tendy.id, result.file);
+      outbox.unattach(tendy.id, slot);
       return refused(stale);
     }
-    go(folded.words, goes, [...at.files, ...keptSlots([result.file])]);
+    go(folded.words, goes, [...at.files, slot]);
   };
 
   const send = (goes: Goes) => {
+    if (foundFromBox()) return;
     const words = held.draft.trim();
     if (words.length === 0 && held.files.length === 0) return;
     if (held.files.length === 0 && ranHere(words)) return;
@@ -1008,43 +1050,21 @@ export function Talk({
     go(words, goes, held.files);
   };
 
-  const releasing = useRef(new Set<SayId>());
-  const waiting = ready(sends).filter(
-    ({ send: one }) => !releasing.current.has(one.id),
-  );
-  useEffect(() => {
-    waiting.forEach(({ send: one, files: kept }) => {
-      releasing.current.add(one.id);
-      change(released(one.id));
-      void deliver(carry, one, kept);
-    });
-  });
-
-  const retry = (send: Send) => {
-    carry.change(retried(send.id));
-    void deliver(carry, send, attachedFiles(send.slots));
-  };
-
-  const retryFiles = (send: Send) => {
-    send.slots.forEach((slot) => {
-      if (slot.kind !== "failed") return;
-      const again = ids.mint();
-      change(attachingAgain(slot.key, again));
-      upload(again, slot.picked);
+  const sendShared = (): void => {
+    const given = shared?.handOver() ?? null;
+    if (given === null) return;
+    outbox.send(tendy.id, {
+      ...given,
+      way: "share",
+      goes: "after",
+      pointed: [],
+      sight: null,
     });
   };
 
-  const deleteUnattached = (send: Send) => {
-    change(dropped(send.id));
-    const kept = attachedFiles(send.slots);
-    const at = latest.current;
-    if (at.draft === "" && at.files.length === 0)
-      return onHeld((was) => ({
-        ...was,
-        draft: send.words,
-        files: keptSlots(kept),
-      }));
-    kept.forEach((file) => void discarded(client.call, tendy.id, file));
+  const bringBack = (send: Send): void => {
+    const taken = outbox.takeBack(tendy.id, send.id);
+    if (taken !== null) onHeld((was) => intoBox(was, taken));
   };
 
   const [backRefusal, setBackRefusal] = useState<string | null>(null);
@@ -1065,7 +1085,7 @@ export function Talk({
     onHeld((was) => wentBack(was, at, words));
     if (at.was.trim() !== "") setStash([...loadStash(stashAt), at.was.trim()]);
     at.waiting.forEach((one) =>
-      dispatch(one.words, one.goes, one.pointed, one.seen, one.slots),
+      dispatch(one.words, one.goes, one.pointed, one.sight, one.slots),
     );
     if (typed !== at.words)
       void client.call("tendies.keepDraft", { tendy: tendy.id, draft: typed });
@@ -1145,35 +1165,53 @@ export function Talk({
     if (outcome.kind !== "answer") return refused(outcome.why);
     if (outcome.answer.kind === "refused")
       return refused(outcome.answer.refusal.why);
-    const taken = { words: outcome.answer.words, files: outcome.answer.files };
+    const taken = together([outcome.answer]);
     onHeld((was) => intoBox(was, taken));
   };
 
   const captionOf = (send: Send): Caption => {
-    const travel = send.travel;
-    if (
-      travel.kind === "attaching" &&
-      send.slots.some((slot) => slot.kind === "failed")
-    )
+    const { id, slots, travel } = send;
+    const onTakeBack = canTakeBack(send) ? () => bringBack(send) : null;
+    const onRetry = () => outbox.retry(tendy.id, id);
+    const onDelete =
+      onTakeBack === null ? () => outbox.forget(tendy.id, id) : null;
+    if (travel.kind === "failed")
+      return { kind: "failed", why: travel.why, onRetry, onTakeBack, onDelete };
+    if (travel.kind === "paused")
+      return { kind: "paused", onResume: onRetry, onTakeBack };
+    if (travel.kind === "sending") return { kind: "sending" };
+    if (travel.kind === "accepted") return { kind: "none" };
+    if (travel.kind === "waits")
+      return {
+        kind: "waits",
+        words: starting
+          ? waitsToStart(travel.machine)
+          : `Waits for the link to ${travel.machine}`,
+      };
+    if (travel.kind === "retrying")
+      return { kind: "retrying", holdup: travel.holdup, onTakeBack };
+    if (slots.some((slot) => slot.kind === "failed"))
       return {
         kind: "unattached",
-        why: failureWords(send.slots),
-        onRetry: () => retryFiles(send),
-        onWithout: () => change(sentWithout(send.id)),
-        onDelete: () => deleteUnattached(send),
+        why: failureWords(slots),
+        onRetry,
+        onWithout: () => outbox.sendWithout(tendy.id, id),
+        onTakeBack,
+        onDelete,
       };
-    if (travel.kind === "attaching") return { kind: "attaching" };
-    if (travel.kind === "sending") return { kind: "sending" };
-    if (travel.kind === "retrying")
-      return { kind: "retrying", why: travel.why };
-    if (travel.kind === "waits")
-      return { kind: "waits", machine: travel.machine };
-    if (travel.kind === "accepted") return { kind: "none" };
+    const coming = slots.flatMap((slot) =>
+      slot.kind === "attaching" ? [slot.stalled] : [],
+    );
+    const holdup = coming.find((one) => one !== null) ?? null;
+    if (holdup !== null) return { kind: "retrying", holdup, onTakeBack };
+    if (coming.length > 0) return { kind: "attaching", onTakeBack };
+    const ahead = aheadOf(sends, id);
+    if (ahead === null) return { kind: "sending" };
     return {
-      kind: "failed",
-      why: travel.why,
-      onRetry: () => retry(send),
-      onDelete: () => carry.change(deleted(send.id)),
+      kind: "behind",
+      waitsFor: nameOfAhead(ahead),
+      onNow: () => outbox.sendNow(tendy.id, id),
+      onTakeBack,
     };
   };
 
@@ -1232,7 +1270,7 @@ export function Talk({
         kind: "words",
         key: one.id,
         words: one.words,
-        carried: carriedOf(one.slots),
+        carried: carriedBy(one),
         pointed: [],
         caption: mineRef.current.captionOf(one),
       })),
@@ -1245,7 +1283,7 @@ export function Talk({
         caption: { kind: "sending" },
       })),
     ],
-    [queued, sends, waitingGoing, steers, offers.editSent],
+    [queued, sends, waitingGoing, steers, offers.editSent, starting],
   );
 
   const list = modelPicks(client.call, tendy, timers);
@@ -1394,6 +1432,16 @@ export function Talk({
     },
     "/effort": () => void openEffort(),
     "/fork": fork,
+  };
+
+  // It is never the Tendy's to read, so what else the box holds stays there for the next message.
+  const foundFromBox = (): boolean => {
+    const finds = FIND_LINE.exec(replyOf(held).trim());
+    if (finds === null) return false;
+    browse.current = null;
+    onHeld((was) => ({ ...was, draft: quotePrefix(was.quotes) }));
+    find(finds[1]?.replace(/\s+/g, " ") ?? null);
+    return true;
   };
 
   const ranHere = (words: string): boolean => {
@@ -1593,7 +1641,7 @@ export function Talk({
         command.kind === "follow-up" ||
         command.kind === "queue"
       )
-        shared.send();
+        sendShared();
       return;
     }
     if (command.kind === "send") return send("now");
@@ -1603,6 +1651,10 @@ export function Talk({
     onBox(command);
   };
   useBoxCommands(boxes, tendy.id, (command) => {
+    if (command.kind === "find") {
+      find(null);
+      return true;
+    }
     if (command.kind === "move") {
       if (movable === null) return false;
       setMoving(true);
@@ -1653,8 +1705,8 @@ export function Talk({
   );
   const nameOf = useMemo(() => nameIn(data), [data]);
   const paging = useMemo(
-    () => ({ history, earlier, gap, pin }),
-    [history, earlier, gap, pin],
+    () => ({ history, earlier, read: readPage, pin }),
+    [history, earlier, readPage, pin],
   );
   const shownTranscript = useMemo(
     () =>
@@ -1749,22 +1801,24 @@ export function Talk({
                     given={transcriptGiven}
                     failing={IN_PLACE}
                   >
-                    <TranscriptView
-                      label={`Transcript with ${tendy.name}`}
-                      transcript={shownTranscript}
-                      open={open}
-                      working={transcriptWorking}
-                      interrupted={interrupted}
-                      mine={mine}
-                      nameOf={nameOf}
-                      programOf={programOf}
-                      now={now}
-                      viewer={viewer}
-                      paging={paging}
-                      above={above}
-                      back={back}
-                      kept={readingAt}
-                    />
+                    <FinderContext.Provider value={finder.finding}>
+                      <TranscriptView
+                        label={`Transcript with ${tendy.name}`}
+                        transcript={shownTranscript}
+                        open={open}
+                        working={transcriptWorking}
+                        interrupted={interrupted}
+                        mine={mine}
+                        nameOf={nameOf}
+                        programOf={programOf}
+                        now={now}
+                        viewer={viewer}
+                        paging={paging}
+                        above={above}
+                        back={back}
+                        kept={readingAt}
+                      />
+                    </FinderContext.Provider>
                   </Guard>
                 )}
               </PlacesContext.Provider>
@@ -1776,10 +1830,10 @@ export function Talk({
           data-composer-column=""
         >
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
-            {asks.length > 0 &&
+            {unlined.length > 0 &&
             asked === "left to the garden" &&
             drawsTranscript !== "hidden" ? (
-              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
+              <Guard name="The asks" given={[unlined]} failing={IN_PLACE}>
                 <div
                   data-conversation-ask-links=""
                   className="flex min-w-0 flex-col gap-1.5 pt-2"
@@ -1789,7 +1843,7 @@ export function Talk({
                     said="press"
                     onAct={onAct}
                   />
-                  {asks.map((ask) => (
+                  {unlined.map((ask) => (
                     <div
                       key={ask.key}
                       className="flex min-w-0 flex-wrap items-start gap-1.5"
@@ -1798,12 +1852,13 @@ export function Talk({
                         type="button"
                         data-ask-link={ask.key}
                         className={cx(
-                          "flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium text-waits-text hover:bg-hover",
+                          "flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium hover:bg-hover",
+                          WAITS.line,
                           FOCUS_RING,
                         )}
                         onClick={() => goToAsk(ask)}
                       >
-                        <span className="mt-[2px] flex-none">
+                        <span className={cx("mt-[2px] flex-none", WAITS.glyph)}>
                           <Icon name="arrow_ur" size={14} />
                         </span>
                         <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -1820,8 +1875,8 @@ export function Talk({
                 </div>
               </Guard>
             ) : null}
-            {asks.length > 0 && asked === "shown" ? (
-              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
+            {asksHere.length > 0 && asked !== "left to the garden" ? (
+              <Guard name="The asks" given={[asksHere]} failing={IN_PLACE}>
                 <div
                   data-conversation-asks=""
                   className="min-h-0 divide-y divide-line overflow-y-auto pt-2"
@@ -1831,7 +1886,7 @@ export function Talk({
                     said="press"
                     onAct={onAct}
                   />
-                  {asks.map((ask) => (
+                  {asksHere.map((ask) => (
                     <CallCard
                       key={ask.key}
                       call={ask}
@@ -1844,7 +1899,11 @@ export function Talk({
               </Guard>
             ) : null}
             {unheld.length > 0 ? (
-              <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} />
+              <SaysWaiting
+                count={unheld.length}
+                machine={unheld[0]!.machine}
+                starting={starting}
+              />
             ) : null}
             {compacting || (!working && queued.length > 0) ? (
               <div className="pt-2 @container">
@@ -1930,13 +1989,29 @@ export function Talk({
             ) : null}
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
+            {lined.length > 0 ? (
+              <Guard name="The asks" given={[lined]} failing={IN_PLACE}>
+                <div className="-mx-4 flex-none">
+                  <AskLine
+                    asks={lined}
+                    answers={(ask) => answersHere(data, ask)}
+                    onOpen={(ask) => void onAct(ask.open)}
+                  />
+                </div>
+              </Guard>
+            ) : null}
             <Composer
-              shared={shared}
+              to={touched ? shownNameOf(data, tendy) : null}
+              shared={shared === null ? null : { ...shared, send: sendShared }}
               platform={platform}
               placeholder={placeholderOf({
+                lostKeyboard,
                 needsYou: tendy.state.kind === "waitingOnYou",
                 boxAnswers:
-                  asked === "shown" ? (boxAnswer?.placeholder ?? null) : null,
+                  asked === "left to the garden"
+                    ? null
+                    : (boxAnswer?.placeholder ?? null),
+                to: touched ? shownNameOf(data, tendy) : null,
               })}
               draft={
                 held.quotes.length === 0

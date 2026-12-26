@@ -553,6 +553,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     );
     if (started === null)
@@ -1353,7 +1354,7 @@ describe("files given to a Tendy through the composed daemon", () => {
         { name: "dot.png", mimeType: "image/png", sizeBytes: 8 },
       ],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
     expect([discardSent.kind, forgotten.kind, left]).toEqual([
       "refused",
@@ -1412,7 +1413,7 @@ describe("files given to a Tendy through the composed daemon", () => {
       id: sayOf("what are these?"),
       files: [],
       pointed: lines,
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
   });
 
@@ -1509,7 +1510,7 @@ describe("files given to a Tendy through the composed daemon", () => {
       id: sayOf("read this"),
       files: [{ name: "far.txt", mimeType: "text/plain", sizeBytes: 9 }],
       pointed: [],
-      how: { kind: "typed" },
+      how: { kind: "typed", from: "here" },
     });
   });
 });
@@ -1575,7 +1576,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
       (await rpc(daemon, "tendies.settings", daemon.app, { tendy })).body,
     ).find(([id]) => id === "gate.safety");
 
-  test("Home started on box2 from the dialing machine's socket: devbox then refuses a second Home on its own socket, naming box2, takes a Builder started there under Home, shows the tree and reads the Builder's settings up to the root; and again after each of the three daemons restarts", async () => {
+  test("Home started on box2 from the dialing machine's socket: devbox then refuses a second Home on its own socket, naming box2, takes a Builder started there under Home, shows the tree and reads the Builder's settings up to the root, and from devbox whether it is reviewed; and again after each of the three daemons restarts", async () => {
     const three = await homeOnBox2();
     const root = await homeOf(three.home());
     const given = await rpc(
@@ -1636,7 +1637,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
         when,
         ROOTED("box2"),
         tree,
-        ["gate.safety", "yolo", false],
+        ["gate.safety", "reviewing", false],
       ]),
     );
     expect(kept.map((text) => text.includes("s3cret"))).toEqual([false, false]);
@@ -2431,11 +2432,13 @@ describe("MCP servers through the composed daemon", () => {
     const asTendy = await rpc(daemon, "mcpProxy.signIn.begin", token, {
       machine: "local",
       server: "notes",
+      start: "join",
     });
     const elsewhere = (
       await rpc(daemon, "mcpProxy.signIn.begin", daemon.app, {
         machine: "nowhere",
         server: "notes",
+        start: "join",
       })
     ).status;
     await signedIn(daemon);
@@ -2810,6 +2813,7 @@ describe("a machine's accounts and its own settings are answered by that machine
       await rpc(pair.home, "mcpProxy.signIn.begin", pair.home.app, {
         machine: "devbox",
         server: "notes",
+        start: "join",
       })
     ).body as { key: string; url: string };
     const done = (
@@ -3829,6 +3833,7 @@ describe("the update hold on the real daemon", () => {
             once: null,
             reads: { kind: "tip" },
             tells: "nobody",
+            reach: "all",
           })
         ).body,
       ),
@@ -5098,6 +5103,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
     await daemon.stop();
     const picked = {
       kind: "answered",
+      from: "here",
       ask,
       context: "shipping the shelf",
       question: FIVE.question,
@@ -5112,14 +5118,14 @@ describe("an option the person picks on a Tendy's question is a line they said t
     expect(rows).toEqual([
       {
         words: "Start nothing else, no Tendy and no work, until I answer",
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       { answer: [{ words: "Yes, start all five", how: picked }] },
     ]);
     expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([
       [
         "Start nothing else, no Tendy and no work, until I answer",
-        { kind: "typed" },
+        { kind: "typed", from: "here" },
       ],
       ["Yes, start all five", picked],
     ]);
@@ -5177,6 +5183,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
             words: "Yes, start all five",
             how: {
               kind: "answered",
+              from: "here",
               ask,
               context: "shipping the shelf",
               question: FIVE.question,
@@ -5193,6 +5200,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
             words: "Tomorrow",
             how: {
               kind: "answered",
+              from: "here",
               ask,
               context: "shipping the shelf",
               question: WHEN.question,
@@ -5289,6 +5297,7 @@ describe("a pick keeps what the person saw when they picked, and the check shows
         "Yes, start all five",
         {
           kind: "answered",
+          from: "here",
           ask,
           context: "starting the project gardens",
           question: FIVE.question,

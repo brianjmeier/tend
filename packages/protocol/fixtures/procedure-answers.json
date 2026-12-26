@@ -22,7 +22,8 @@
       "critical": null,
       "aboveValue": true,
       "default": true,
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "settings.add": {
@@ -57,6 +58,13 @@
     "kind": "done",
     "done": { "asked": "ask-made-up" }
   },
+  "secrets.signIn": {
+    "kind": "queued",
+    "condition": {
+      "waitsFor": "the person to sign in to Google Cloud",
+      "on": { "kind": "asks", "asks": ["ask-made-up"] }
+    }
+  },
   "settings.listHere": [
     {
       "setting": {
@@ -82,7 +90,8 @@
       "critical": null,
       "aboveValue": {},
       "default": {},
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "settings.writeHere": {
@@ -297,6 +306,10 @@
       "kind": "markdown",
       "markdown": "hi"
     }
+  },
+  "boards.pageFile": {
+    "data": "PHA+SnVuaXBlcjwvcD4=",
+    "total": 15
   },
   "boards.phonePage": {
     "kind": "crossed",
@@ -562,7 +575,8 @@
           ],
           "pointed": [],
           "how": {
-            "kind": "typed"
+            "kind": "typed",
+            "from": "here"
           }
         }
       },
@@ -642,6 +656,13 @@
       "kind": "after",
       "row": 74
     }
+  },
+  "tendies.find": {
+    "found": [
+      { "tendy": "t-planner-1", "rows": [12, 39] },
+      { "tendy": "t-builder-1", "rows": [72] }
+    ],
+    "near": []
   },
   "tendies.whole": {
     "text": "the rest of the output",
@@ -809,7 +830,8 @@
           "answered": "Kept.",
           "at": "2026-11-16T09:00:00.000Z",
           "how": {
-            "kind": "typed"
+            "kind": "typed",
+            "from": "here"
           }
         }
       ],
@@ -1114,7 +1136,8 @@
       "critical": null,
       "aboveValue": false,
       "default": true,
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "tendies.carried": {
@@ -1256,7 +1279,7 @@
   },
   "files.begin": {
     "kind": "begun",
-    "upload": "u-7"
+    "received": 0
   },
   "files.append": {
     "kind": "appended",
@@ -1270,6 +1293,9 @@
       "mimeType": "text/markdown",
       "sizeBytes": 2048
     }
+  },
+  "files.stop": {
+    "kind": "discarded"
   },
   "files.discard": {
     "kind": "refused",
@@ -1411,6 +1437,32 @@
     "kind": "done",
     "done": {
       "removed": "/work/tendies/t-moss"
+    }
+  },
+  "worktrees.saved": {
+    "kind": "done",
+    "done": {
+      "saved": [
+        {
+          "tendy": "t-moss",
+          "name": "Moss",
+          "branch": "t-moss",
+          "save": 1,
+          "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+          "repository": "https://github.com/o/shed.git",
+          "files": 2,
+          "bytes": 1024,
+          "when": "2026-12-23T10:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "worktrees.drop": {
+    "kind": "done",
+    "done": {
+      "dropped": "refs/tend/changes/t-moss/t-moss/1",
+      "files": 2,
+      "bytes": 1024
     }
   },
   "mail.deliver": {
@@ -1569,11 +1621,13 @@
   "overlay.glance": {
     "kind": "seen",
     "fingerprint": "AAAAAAAAAAAAAAAAAAAAAA==",
+    "n": 3,
     "app": "Terminal",
-    "bundle": "com.apple.Terminal",
     "title": "tend — bun test",
     "text": "error: expected 2, received 3"
   },
+  "overlay.tell": { "kind": "done", "done": { "said": "t-home" } },
+  "overlay.speak": { "kind": "done", "done": { "said": "t-home" } },
   "overlay.allow": {
     "screen": true,
     "accessibility": false,
@@ -1601,9 +1655,15 @@
     "ready": true,
     "level": 0.4
   },
-  "overlay.here": { "changes": 3 },
+  "overlay.here": {
+    "changes": 3,
+    "captures": 2,
+    "letGo": 4,
+    "tendy": { "n": 5, "drawn": "hidden" }
+  },
   "overlay.there": { "there": true },
   "overlay.screen": { "kind": "done", "done": { "said": "t-home" } },
+  "overlay.forget": { "kind": "done", "done": { "forgotten": "t-home" } },
   "overlay.look": {
     "kind": "done",
     "done": {
@@ -1751,9 +1811,29 @@
     }
   },
   "phone.push": { "kind": "done", "done": { "push": "off" } },
+  "phone.say": { "kind": "done", "done": { "said": "t-home" } },
+  "phone.do": { "kind": "done", "done": { "phone": "alarm" } },
+  "phone.errands": {
+    "errands": [
+      {
+        "id": "errand-1",
+        "errand": { "kind": "link", "url": "https://example.com/report" }
+      },
+      { "id": "errand-2", "errand": { "kind": "app", "name": "Spotify" } },
+      {
+        "id": "errand-3",
+        "errand": { "kind": "message", "to": null, "text": "On my way" }
+      },
+      {
+        "id": "errand-4",
+        "errand": { "kind": "timer", "seconds": 600, "label": "Tea" }
+      }
+    ]
+  },
+  "phone.errandEnded": { "kind": "done", "done": { "errand": "errand-1" } },
   "person.activity": { "active": true },
   "shares.receive": { "kind": "done", "done": { "mailed": "t-home" } },
-  "shares.begin": { "kind": "begun", "upload": "u-8" },
+  "shares.begin": { "kind": "begun", "received": 8 },
   "shares.append": { "kind": "appended", "received": 8 },
   "shares.complete": {
     "kind": "kept",
@@ -1764,6 +1844,7 @@
       "sizeBytes": 8
     }
   },
+  "shares.stop": { "kind": "discarded" },
   "shares.media": { "kind": "done", "done": { "received": "share-2" } },
   "phone.unpair": {
     "kind": "done",
@@ -1821,7 +1902,8 @@
       "critical": null,
       "aboveValue": {},
       "default": {},
-      "items": null
+      "items": null,
+      "passes": null
     }
   ],
   "settings.writeOn": {

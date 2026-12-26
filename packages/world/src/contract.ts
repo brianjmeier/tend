@@ -788,7 +788,7 @@ export const filesContract = (
       ).toEqual(["folder", "file", "missing", "missing"]);
     });
 
-    test("a file's stamp holds while nothing writes it, moves when its content changes, reads through a symlink, and a missing path or a folder has none", async () => {
+    test("a file's stamp holds while nothing writes it, moves on every write, even of the same bytes, reads through a symlink, and a missing path or a folder has none", async () => {
       const { files, root } = await make();
       const note = `${root}/stamped/note.txt`;
       await files.writeAtomic(note, bytes("first"));
@@ -806,6 +806,8 @@ export const filesContract = (
         second === first,
         await files.stamp(`${root}/stamped/link`),
       ]).toEqual([false, false, second]);
+      await files.writeAtomic(note, bytes("second, and longer"));
+      expect((await files.stamp(note)) === second).toBe(false);
       expect([
         await files.stamp(`${root}/stamped/nothing`),
         await files.stamp(`${root}/stamped`),
@@ -920,6 +922,46 @@ export const filesContract = (
       ).not.toBe("answered");
     });
 
+    test("a regular file is read whole through one handle, up to the most asked for", async () => {
+      const { files, root: made } = await make();
+      const root = await files.canonicalize(made);
+      await files.writeAtomic(`${root}/page.html`, bytes("<p>Juniper</p>"));
+      const read = await files.readRegular(`${root}/page.html`, 1024);
+      expect(read.kind).toBe("read");
+      if (read.kind === "read")
+        expect(new TextDecoder().decode(read.bytes)).toBe("<p>Juniper</p>");
+      expect(await files.readRegular(`${root}/page.html`, 5)).toEqual({
+        kind: "over",
+        size: 14,
+      });
+    });
+
+    test("a link, a folder or nothing at the path is refused by name, never followed", async () => {
+      const { files, root: made } = await make();
+      const root = await files.canonicalize(made);
+      await files.writeAtomic(`${root}/kept/page.html`, bytes("<p>kept</p>"));
+      await files.symlink("kept/page.html", `${root}/linked.html`);
+      expect([
+        await files.readRegular(`${root}/linked.html`, 1024),
+        await files.readRegular(`${root}/kept`, 1024),
+        await files.readRegular(`${root}/gone.html`, 1024),
+      ]).toEqual([{ kind: "link" }, { kind: "special" }, { kind: "missing" }]);
+    });
+
+    test("a folder along the path that is a link is refused, never followed, even when what it points to is a plain file", async () => {
+      const { files, root: made } = await make();
+      const root = await files.canonicalize(made);
+      await files.writeAtomic(
+        `${root}/elsewhere/page.html`,
+        bytes("<p>not here</p>"),
+      );
+      await files.createDirAll(`${root}/inside`);
+      await files.symlink(`${root}/elsewhere`, `${root}/inside/designs`);
+      expect(
+        await files.readRegular(`${root}/inside/designs/page.html`, 1024),
+      ).toEqual({ kind: "link" });
+    });
+
     test("a path resolves as the system's does: each symlink followed, a `..` taken from where it points", async () => {
       const { files, root } = await make();
       const resolved = await files.canonicalize(root);
@@ -1016,9 +1058,23 @@ export const httpContract = (
       ]);
     });
 
+    test("a streamed answer carries its status and its body as it arrives", async () => {
+      const { http, base } = make();
+      const pong = await http.stream(get(`${base}/ping`), null);
+      if (pong.kind !== "response")
+        throw new Error(`ping was not answered: ${pong.kind}`);
+      expect([pong.status, await new Response(pong.body).text()]).toEqual([
+        200,
+        "pong",
+      ]);
+    });
+
     test("a host nothing listens on is unreachable", async () => {
       const { http, unreachable } = make();
       expect((await http.send(get(`${unreachable}/ping`), null)).kind).toBe(
+        "unreachable",
+      );
+      expect((await http.stream(get(`${unreachable}/ping`), null)).kind).toBe(
         "unreachable",
       );
     });
@@ -1030,6 +1086,19 @@ export const httpContract = (
       expect(await settled(stalled)).toBe(false);
       deadline.abort("past its deadline");
       await expect(stalled).rejects.toBe("past its deadline");
+    });
+
+    test("a streamed body stopped partway by its caller's signal ends with that reason", async () => {
+      const { http, base } = make();
+      const deadline = new AbortController();
+      const answer = await http.stream(get(`${base}/trickle`), deadline.signal);
+      if (answer.kind !== "response")
+        throw new Error(`trickle was not answered: ${answer.kind}`);
+      const reader = answer.body.getReader();
+      const first = await reader.read();
+      expect(text(first.value ?? new Uint8Array())).toBe("part");
+      deadline.abort("past its deadline");
+      await expect(reader.read()).rejects.toBe("past its deadline");
     });
   });
 };

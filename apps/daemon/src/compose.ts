@@ -1,12 +1,13 @@
-import { refusal as refusalOf } from "../../../packages/tend/src/answers";
 import { ToolkitId } from "../../../packages/tend/src/ids";
+import { toldSince } from "./settings/since";
 import { openAllowedApps } from "./allowed-apps/index";
+import { allowedApps, appsFor } from "../../../packages/tend/src/allowed-apps";
 import { writtenForIn } from "./runtime/written";
 import {
   DIALING_MACHINE,
   movedSinceRead,
   GATE_SAFETY,
-  isApproval,
+  pageFileGone,
   raisedInName,
   SAFETY_REVIEWER,
   SAVE_REVIEW,
@@ -28,12 +29,14 @@ import {
   toldBy,
   placeWordsOf,
   closest,
+  decodeWith,
   SayId,
   MCP_PROXY_SERVERS_LIST,
   mcpProxyServersIn,
   mcpProxyServersRefusal,
   type McpProxyServer,
   done as doneOf,
+  doneLeaving,
   type Automations,
   type Looking,
   type Answering,
@@ -73,6 +76,8 @@ import {
   sameMcpProxySignIn,
   type McpProxySignIn,
   TEND_SERVER,
+  ON_THE_PHONE,
+  type Seen,
 } from "../../../packages/protocol/src/index";
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal";
 import {
@@ -98,7 +103,7 @@ import {
   servedOf,
   servedTitle,
 } from "../../../packages/programs/src/index";
-import type { Repo } from "../../../packages/repo/src/index";
+import type { Limits, Repo } from "../../../packages/repo/src/index";
 import { checkBranch } from "../../../packages/tend/src/branch";
 import type { CallName } from "../../../packages/tend/src/ids";
 import { admission } from "../../../packages/tend/src/admission";
@@ -110,6 +115,7 @@ import {
   done,
   doneAll,
   refusal as refusalWith,
+  pagedFromFile,
   refused,
 } from "../../../packages/tend/src/answers";
 import {
@@ -149,15 +155,16 @@ import {
 } from "../../../packages/world/src/index";
 import {
   HIDDEN_ANSWER,
-  hiddenAnswer,
+  approvingOf,
   openAsks,
+  unwrittenAnswer,
   SAID_INSTEAD,
   takenOf,
   type Asks,
   type InName,
 } from "./asks/index";
 import {
-  alwaysAllowing,
+  decidedOf,
   DECISIONS,
   HOME_STOPPED,
   HOME_UNREACHED,
@@ -176,7 +183,6 @@ import {
   boards,
   boardsShown,
   catalogueOf,
-  forgetSavedTemplates,
   heldShown,
   type Place,
 } from "./boards/index";
@@ -191,6 +197,7 @@ import {
   type Steps,
 } from "./diagnostics/start-phases";
 import { draws, drawnIn, forgotten } from "./draws/index";
+import { pageFiles } from "./draws/files";
 import { KIT_DESCRIBER, refusedIn } from "../../../packages/kit/src/index";
 import { descriptions } from "./descriptions/index";
 import { notes, withNoteSources } from "./notes/index";
@@ -216,6 +223,13 @@ import {
 } from "./machines/far";
 import { endedRefusal } from "./machines/forwarded";
 import {
+  isFromHere,
+  personHere,
+  saidFrom,
+  believed,
+  standsUnderNoneLinked,
+} from "./machines/from-here";
+import {
   FAR_LISTED,
   farLine,
   listingFor,
@@ -233,6 +247,7 @@ import {
   hostingOf,
   route,
   type RouteOptions,
+  type Unwritten,
 } from "./machines/route";
 import { writtenTo, wroteFromHere } from "./tendies/wrote";
 import { heardKept } from "./machines/heard";
@@ -252,7 +267,8 @@ import { ownPacked } from "./machines/own";
 import { machineSignIns } from "./machines/sign-in";
 import { handedAt, handedFolders, handedYours } from "./machines/handed";
 import { FAR_BUILD } from "./machines/linking";
-import { FAR_LIVE, farLive, liveFollow } from "./machines/live";
+import { farLive, liveFollow } from "./machines/live";
+import { FAR_LIVE } from "./machines/said-rows";
 import type { CallOf } from "./turns/assembler";
 import type { LiveNext } from "./turns/live";
 import { sshHostsOf } from "./machines/ssh-hosts";
@@ -260,11 +276,23 @@ import { folderLooked, foldersUnder, knownFoldersOf } from "./folders/index";
 import { openHere } from "./machines/take-over";
 import { openWaits } from "./machines/waiting";
 import { mail } from "./mail/index";
-import { overlayOn } from "./overlay/index";
+import { overlayOn, type HomeSees } from "./overlay/index";
+import {
+  homeSawOn,
+  LATE,
+  UNDROPPED,
+  undroppedWords,
+} from "./overlay/forgotten";
+import { sightsOn } from "./overlay/sights";
 import { homeOnHaiku, type HomeOnHaiku } from "./models/home-haiku";
-import { LOOKING, lookingOn } from "./overlay/look";
+import { LOOKING, lookingOn, NOT_SEEN_NOW } from "./overlay/look";
 import { overlayPageOn } from "./overlay/page";
-import { listedWords } from "../../../packages/protocol/src/overlay";
+import { capturesHideOverlay } from "./overlay/captures";
+import { errandsOn, PHONING } from "./phone/errands";
+import {
+  listedWords,
+  type SpokenSaying,
+} from "../../../packages/protocol/src/overlay";
 import {
   accountOf,
   ANYTHING,
@@ -278,6 +306,13 @@ import {
 } from "./models/index";
 import { accounts } from "./models/accounts";
 import { signIns } from "./models/sign-in";
+import {
+  askedSignIns,
+  programSigner,
+  type Exchanged,
+  PROGRAMS_SIGNED_IN,
+} from "./secrets/sign-in";
+import { mcpServerSigner } from "./mcp-proxy/signer";
 import { recents } from "./models/recents";
 import {
   findWords,
@@ -323,14 +358,12 @@ import {
 } from "../../../packages/tend/src/holding";
 import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
+import { sayWhoIsAtWork } from "./leasehold/at-work";
 import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
-import {
-  renameToolkits,
-  tellRenamedToolkits,
-} from "./settings/renamed-toolkits";
+import { tellRenamedToolkits } from "./settings/renamed-toolkits";
 import { ownTask, type Report } from "./scope/task";
-import { finishing } from "./finishing/index";
+import { finishing, type Finished } from "./finishing/index";
 import {
   PHONE_ON,
   PHONE_RELAY,
@@ -381,11 +414,10 @@ import {
   type Moved,
   type SecretStore,
 } from "./settings/index";
-import { keepAutomations } from "./settings/kept-automations";
 import { dropHeldLeases } from "./stored/held-leases";
-import { turnLeaseLists } from "./boards/lease-lists";
+import { UPGRADES, upgradedAtStart, type Upgrade } from "./upgrades/index";
 import { openResources } from "./resources/index";
-import { keepDroppedToolkits } from "./settings/kept-toolkits";
+import { tellKeptToolkits } from "./settings/kept-toolkits";
 import {
   chosenAt,
   choseIn,
@@ -404,12 +436,17 @@ import {
   OVERLAY_EXCLUDED,
   OVERLAY_HERE,
   OVERLAY_ON,
+  OVERLAY_OUT_OF_CAPTURES,
+  OVERLAY_OUT_OF_CAPTURES_DECL,
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
   automationsOf,
   CODE_OWN,
   CODE_OWN_SETTING,
   FIRST_RUN_SETTING,
+  REBUILDABLE_FOLDERS,
+  REBUILDABLE_FREE_UNDER,
+  REBUILDABLE_SETTINGS,
   bannedIn,
   bansIn,
   gardenRefusal,
@@ -418,6 +455,8 @@ import {
   MODELS_BANNED_SETTING,
   MODELS_SPENT,
   MODELS_SPENT_SETTING,
+  moveChanges,
+  safetyMoved,
   spentSignsIn,
   offeredIn,
   GATE_SAFETY_SETTING,
@@ -439,6 +478,7 @@ import {
   rolesCarriedOf,
   rolesStartedOf,
   gatingOf,
+  type SafetyReads,
   keptStarts,
   valueOf,
   writtenValue,
@@ -479,7 +519,8 @@ import { secretHandles } from "./settings/handles";
 import { openProposals } from "./proposals/index";
 import { toolkitOffers } from "./proposals/toolkits";
 import { regionsProposed, type Garden } from "./proposals/boards";
-import { deletionsProposed, namesProposed } from "./proposals/tendies";
+import { namesProposed } from "./proposals/tendies";
+import { deletionCards } from "./tendies/deletions";
 import { picksRead, roleRuns } from "./settings/roles";
 import { holderLine, holderWords, type Holder } from "./state/holder";
 import {
@@ -494,6 +535,7 @@ import {
   type PartKey,
 } from "./state/index";
 import { openTendies, type Tendies } from "./tendies/index";
+import { asksThePerson } from "./tendies/rests";
 import { snoozesShown } from "./tendies/snoozes";
 import { movesKept, movesOn } from "./tendies/moves";
 import { recoverHomeInstall } from "./tendies/home-install";
@@ -541,7 +583,12 @@ import { pacedWords, pacing, type Pacer } from "./snoozes/pace";
 import { worktreeActs } from "./worktrees/acts";
 import { fetchedRepo } from "./worktrees/fetched";
 import { faultWords, strays, sweepEvery, worktrees } from "./worktrees/index";
-import { givenAnswer, strayGroups } from "./worktrees/give-up";
+import {
+  clearWhenLow,
+  rebuildableOf,
+  type Owned,
+} from "./worktrees/rebuildable";
+import { givenAnswer, strayGroups, UNSHOWN } from "./worktrees/give-up";
 import { askedAgainAnswer } from "./catalogs/again";
 import { terminals } from "./terminals/index";
 import { terminalVerbs } from "./terminals/verbs";
@@ -601,6 +648,10 @@ const DECISIONS_SETTING = SettingId.spelled(DECISIONS);
 
 const CREDENTIAL_BYTES = 32;
 
+// GitHub refuses a file over 100 MB, so no file a Tendy could push is larger;
+// a large monorepo with its packages installed stays well under a million entries.
+const WORKTREE_LIMITS: Limits = { bytes: 100_000_000, entries: 1_000_000 };
+
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers");
 
 const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
@@ -617,10 +668,11 @@ const MCP_PROXY_SERVERS_SETTING: SettingDecl = {
   },
 };
 
-const TEND_SETTINGS: readonly SettingDecl[] = [
+export const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
   AUTOMATIONS_SETTING,
   REPOSITORY_SETTING,
+  ...REBUILDABLE_SETTINGS,
   {
     shownOn: "page",
     job: tendJobId("models"),
@@ -779,9 +831,6 @@ const changedRead = (changed: Changed): Answered<Download> =>
 
 const COMPUTER = ToolkitId.spelled("computer");
 
-const allowedHereWords = (from: MachineId): string =>
-  `An app of this computer is allowed in Tend's window on it, or on a phone paired with it. This answer came from ${from}, so nothing was allowed.`;
-
 const RUN_IN_TENDS_HAND =
   "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand";
 
@@ -801,6 +850,13 @@ const mcpProxyDone = <A>(
   read.kind === "answered"
     ? done(field, value(read.value))
     : refused("invalid", read.why);
+
+const signedInFromSettings = (exchanged: Exchanged): Answer => {
+  if (exchanged.kind === "refused") return refused("invalid", exchanged.why);
+  return exchanged.signedIn
+    ? done("signedIn", exchanged.named)
+    : refused("unreachable", exchanged.words);
+};
 
 const gardenOfBoard = (
   board: Subject,
@@ -835,6 +891,8 @@ export const compose = async (composition: Composition): Promise<Composed> => {
   return composed;
 };
 
+export const SIGN_IN_EXCHANGE_GRACE_MS = 30_000;
+
 const composeIn = async (
   composition: Composition,
   steps: Steps,
@@ -862,7 +920,7 @@ const composeIn = async (
   } = composition;
   const workIn = workFolder(world.files, under);
   const machine = machineOf(here);
-  const { repo, fetches } = fetchedRepo(heldRepo, world.clock);
+  const { repo, fetches } = fetchedRepo(heldRepo, world.clock, diagnostics.log);
   await steps.next("the folder");
   const refusal = await refusedUnder(world, under, home);
   if (refusal !== null) return { kind: "refused", why: refusal };
@@ -871,7 +929,13 @@ const composeIn = async (
     (name) => registry().tool(name) !== null,
     (within, name, input, signal) => running.run(within, name, input, signal),
   );
-  const trees = worktrees(repo, world.files, composition.worktrees, check);
+  const trees = worktrees(
+    repo,
+    world.files,
+    composition.worktrees,
+    WORKTREE_LIMITS,
+    check,
+  );
   if ("kind" in trees) return { kind: "refused", why: trees.why };
   const state = `${under}/state`;
   await steps.next("the state document");
@@ -915,13 +979,10 @@ const composeIn = async (
     was: Json | null,
   ) => string | null = () => null;
   const writer = homeGated(own, (key, value, was) => homeGate(key, value, was));
-  await forgetSavedTemplates(writer, report);
-  await renameToolkits(writer).catch((error: unknown) =>
-    report(
-      "a renamed toolkit's kept state could not be moved to its new name; Tend will retry on restart",
-      error,
-    ),
-  );
+  const upgradedAt = (runs: Upgrade["runs"]) =>
+    upgradedAtStart(writer, UPGRADES, runs, report);
+  const onOpening = await upgradedAt("as the state opens");
+  if (onOpening.kind === "refused") return onOpening;
   if (opened.kept !== null)
     diagnostics.log({
       kind: "start",
@@ -971,6 +1032,7 @@ const composeIn = async (
   let asking: Asks | null = null;
   let routed: Routing | null = null;
   let pacer: Pacer | null = null;
+  let finishedLater: Finished | null = null;
   const atOnceNow = (): AtOnce => {
     const home = roster.root();
     return atOnceOf(home === null ? null : settings.read(home, SNOOZE_AT_ONCE));
@@ -993,11 +1055,15 @@ const composeIn = async (
     await drainTalks?.();
     await writer.close();
   });
+  const hashing = { files: world.files, digest: world.crypto.digest };
+  const keptPages = pageFiles(hashing, `${under}/pages`, report);
   await recoverHomeInstall({
     writer: own,
     files: world.files,
     ids: world.ids,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
+    holdingPages: keptPages.holding,
     report,
   }).catch((error) =>
     report("recovering an interrupted Home installation", error),
@@ -1031,7 +1097,6 @@ const composeIn = async (
       ? handedFolders(await handedAt(world.files, here.own))
       : named()),
   ];
-  const hashing = { files: world.files, digest: world.crypto.digest };
   const pluginPlace = async (): Promise<YourPlace> => {
     if (here.kind === "linked")
       return { kind: "refused", why: PLUGINS_WHERE_YOU_SIT };
@@ -1118,19 +1183,37 @@ const composeIn = async (
     start: (tend, input) => running.startBy(tend, input),
     order: (_tend, input) => roster.order(input),
     snooze: (tend, input) =>
-      asItsTendy(tend, SNOOZING, null, (by) => snoozing.act(input, by)),
+      asItsTendy(tend, SNOOZING, null, (by) =>
+        snoozing.act(input, by, "anyoneElse"),
+      ),
     moves: () => agreed,
     machines: (tend) =>
       machinesListed(AbortSignal.any([unrouting.signal, tend.signal])),
     changing: () => changing,
     strays: () => unowned,
+    saving: () => trees,
+    naming: (tendy) => roster.nameOf(tendy),
     machine,
     again: async (input) =>
       linkWaited(outcomeIn(await asked("models.askAgain", input, PERSON))),
     views: () => viewing,
-    look: (tend) =>
+    signIn: () => askedSigning,
+    look: (tend, input) =>
       asItsTendy(tend, LOOKING, null, async (by) =>
-        linkWaited(outcomeIn(await asked("overlay.look", {}, by))),
+        linkWaited(outcomeIn(await asked("overlay.look", input, by))),
+      ),
+    phone: (tend, errand) =>
+      asItsTendy(tend, PHONING, null, async (by) =>
+        linkWaited(
+          outcomeIn(
+            await askedIn(
+              "phone.do",
+              { errand },
+              by,
+              AbortSignal.any([unrouting.signal, tend.signal]),
+            ),
+          ),
+        ),
       ),
   });
   const [ownFolder] = here.kind === "dialing" ? named() : [];
@@ -1181,12 +1264,15 @@ const composeIn = async (
     ),
     (job) => jobsHeld(registry().toolkits()).skills.get(job) ?? null,
   );
-  const declared = declarationsOf(registry(), TEND_SETTINGS);
+  const tendSettings = (await capturesHideOverlay(world.processes, diagnostics))
+    ? [...TEND_SETTINGS, OVERLAY_OUT_OF_CAPTURES_DECL]
+    : TEND_SETTINGS;
+  const declared = declarationsOf(registry(), tendSettings);
   if (declared.kind === "refused")
     return { kind: "refused", why: declared.why };
   let declarations: Declarations = declared.declarations;
   loaded.code.watch((next) => {
-    const read = declarationsOf(next, TEND_SETTINGS);
+    const read = declarationsOf(next, tendSettings);
     if (read.kind === "refused") {
       report(
         "the reloaded code's settings were refused, so the settings before it are kept",
@@ -1234,8 +1320,14 @@ const composeIn = async (
     stopping: unrouting.signal,
     holdsRoot: (listed) =>
       roster.homeOn() === machine && roster.root() !== listed,
+    answersFor: (garden) => here.kind === "dialing" && roster.known(garden),
   });
   const farEntries = farEntriesOf(farListings);
+  const satAt = (tendy: TendyId): boolean =>
+    here.kind === "linked" &&
+    farListings
+      .tendies()
+      .some((one) => one.id === tendy && one.machine === DIALING_MACHINE);
   const judged = async (
     tendy: TendyId,
     call: ProgramCall,
@@ -1280,18 +1372,34 @@ const composeIn = async (
     newHome: () => roster.newHome(),
     unreached: (others) => copy.unreached(others),
   });
+  const signing = signIns({
+    processes: world.processes,
+    clock: world.clock,
+    scope: runtime.scope("programs"),
+    report,
+    key: () => unguessable(world),
+    home: world.env.var("HOME"),
+  });
   const machineSigning = machineSignIns({
-    signing: signIns({
-      processes: world.processes,
-      clock: world.clock,
-      scope: runtime.scope("programs"),
-      report,
-      key: () => unguessable(world),
-      home: world.env.var("HOME"),
-    }),
+    signing,
     link: machines.link,
     reaches: machines.reaches,
     env: () => onDaemon(world.env.vars()),
+  });
+  const askedSigning = askedSignIns({
+    signers: {
+      program: programSigner({
+        signing,
+        programs: PROGRAMS_SIGNED_IN,
+        env: () => onDaemon(world.env.vars()),
+      }),
+      mcpServer: mcpServerSigner(proxying),
+    },
+    asks: () => asks,
+    clock: world.clock,
+    exchangeGraceMs: SIGN_IN_EXCHANGE_GRACE_MS,
+    scope: runtime.scope("programs"),
+    report,
   });
   const programsIn = (garden: TendyId): readonly ProgramEntry[] =>
     entriesIn(valueOf(settings.read(garden, PROGRAMS)));
@@ -1314,19 +1422,35 @@ const composeIn = async (
     const entry = getTendy(roster.roster(), tendy);
     return entry === null ? tendy : standsIn(entry);
   };
-  const gatingFrom = (accountsOf: (garden: TendyId) => TendyId) =>
+  const underNoneLinked = (garden: TendyId): boolean =>
+    standsUnderNoneLinked(garden, {
+      gardenOf: (one) => showing.gardenOf(one),
+      above: (one) => showing.grownAbove(one),
+      hosts: (one) => roster.known(one),
+      satAt,
+    });
+  const gatingFrom = (
+    accountsOf: (garden: TendyId) => TendyId,
+    reads: Pick<SafetyReads, "safety" | "unreviewed">,
+  ) =>
     gatingOf({
-      safety: (garden) => settings.read(garden, GATE_SAFETY),
+      ...reads,
       ladders: (garden) =>
-        settings.one(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
+        settings.taken(accountsOf(garden), MODELS_LADDERS)?.from ?? null,
       served: (garden) =>
         ["runs", "refused"].includes(
           choices.startsOn(accountsOf(garden), SAFETY_REVIEWER).kind,
         ),
     });
   // A Tendy's calls are reviewed on the accounts of the garden it stands in. What a garden's settings hold runs for the Tendies in it, so that goes by its own.
-  const gating = gatingFrom(standing);
-  const gatingIn = gatingFrom((garden) => garden);
+  const gating = gatingFrom(standing, {
+    safety: (garden) => settings.taken(garden, GATE_SAFETY),
+    unreviewed: underNoneLinked,
+  });
+  const gatingIn = gatingFrom((garden) => garden, {
+    safety: (garden) => settings.shownAt(garden, GATE_SAFETY),
+    unreviewed: (garden) => !roster.known(garden) || underNoneLinked(garden),
+  });
   const machineWords = (one: MachineId): string => placeWordsOf(one);
   const programsHere: ProgramsHere = {
     machine,
@@ -1423,6 +1547,13 @@ const composeIn = async (
   const handed = attached(world, `${under}/conversations`);
   const given = gives({ world, under: `${under}/conversations`, writer });
   const stored = storedOn(writer, world.clock);
+  const personZone = (): string => {
+    const told = stored.read(PERSON_ZONE);
+    return zoneOr(
+      told.kind === "read" ? told.answer.value : null,
+      world.clock.zone(),
+    );
+  };
   const overlay = overlayOn({
     processes: world.processes,
     program: world.program,
@@ -1430,12 +1561,70 @@ const composeIn = async (
     wakeWords: () => listedWords(valueOf(settings.here(OVERLAY_WAKE_WORDS))),
   });
   const overlayPage = overlayPageOn(world.clock, overlay.unheard);
+  /** What Home may see, by the list and the function computer use goes by. Null while either list does not read. */
+  const homeSees = (): HomeSees | null => {
+    const left = valueOf(settings.here(OVERLAY_EXCLUDED));
+    const kept = decodeWith(
+      allowedApps,
+      valueOf(settings.here(OVERLAY_ALLOWED)),
+    );
+    if (typeof left !== "string" || kept.kind === "refused") return null;
+    const home = roster.root();
+    return {
+      allowed:
+        home === null
+          ? []
+          : appsFor(lookup.now(), kept.value, home).map(({ bundle, team }) => ({
+              bundle,
+              team,
+            })),
+      exclude: listedWords(left),
+    };
+  };
+  const homeSaw = homeSawOn({
+    writer,
+    clock: world.clock,
+    // A linked machine shows Home nothing of a screen, so only where Home runs does it hold what waits.
+    isHome: () =>
+      roster.root() !== null &&
+      (here.kind !== "linked" || roster.homeOn() === machine),
+    sees: homeSees,
+    forget: async () => {
+      const read = await asked("overlay.forget", {}, PERSON);
+      if (read.kind === "refused") return read.why;
+      if (read.kind === "waits") return LATE;
+      return read.answer.kind === "refused" ? read.answer.refusal.why : null;
+    },
+    report,
+  });
+  const sights = sightsOn({
+    overlay,
+    clock: world.clock,
+    sees: homeSees,
+    saw: homeSaw,
+  });
   const lookAtScreen = lookingOn({
     root: () => roster.root(),
     on: () => valueOf(settings.here(OVERLAY_ON)),
     shown: overlayPage.shown,
-    excluded: () => valueOf(settings.here(OVERLAY_EXCLUDED)),
+    sees: homeSees,
+    stopped: async (home) => {
+      const answer = await running.run(
+        COMPUTER,
+        "computer.stopped",
+        { tendy: home },
+        null,
+      );
+      return answer.kind === "done" ? null : answer;
+    },
+    ask: (home, app) =>
+      running.run(COMPUTER, "computer.askApp", { tendy: home, app }, null),
     overlay,
+  });
+  const errands = errandsOn({
+    root: () => roster.root(),
+    clock: world.clock,
+    ids: world.ids,
   });
   const zones = zonesTold({
     stored,
@@ -1448,7 +1637,7 @@ const composeIn = async (
   const talks = conversations(
     world,
     `${under}/conversations`,
-    handed.prepare,
+    handed,
     (tendy) => roster.ready(tendy),
     {
       reminded: (tendy, round) => finished.reminded(tendy, round),
@@ -1549,6 +1738,7 @@ const composeIn = async (
   const opening = await openTendies({
     world,
     machine,
+    zone: personZone,
     writer,
     own,
     registry,
@@ -1563,6 +1753,7 @@ const composeIn = async (
       },
     },
     repinned: (tendy) => following.repinned(tendy),
+    childEnded: (starter) => finishedLater?.childEnded(starter),
     forget: async (tendy) => {
       following.forget(tendy);
       releaser.forget(tendy);
@@ -1594,6 +1785,7 @@ const composeIn = async (
     touches: changes.sequence,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: (tendy) => (routed === null ? null : routed.held(tendy)),
+    approving: (tendy) => approvingOf(asking, tendy),
     turnOwed: (tendy) => routed !== null && routed.owes(tendy),
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD);
@@ -1606,9 +1798,11 @@ const composeIn = async (
     stayAsks: (tendy) => asking?.stays(tendy),
     background: (what, work) =>
       ownTask(runtime.scope("runs"), what, report, work),
+    mail: (to, words, key) =>
+      letters.send(TEND_HAND, to, words, key, ABOUT_NOTHING),
     holding: held,
-    owes: (role, under) =>
-      resultsHeld(registry(), held.starting(role, under)).length > 0,
+    owes: (role, reach, under) =>
+      resultsHeld(registry(), held.starting(role, reach, under)).length > 0,
     holds: (entry) =>
       heldShown(
         registry(),
@@ -1644,14 +1838,8 @@ const composeIn = async (
     roster: () => diagnostics.held("the roster", opening.tendies.roster),
   };
   if (roster.homeOn() === machine && roster.root() !== null) {
-    try {
-      await keepAutomations(writer);
-    } catch (error) {
-      return {
-        kind: "refused",
-        why: `Could not preserve Home's Automations setting. ${thrownWords(error)}`,
-      };
-    }
+    const upgraded = await upgradedAt("once the roster opens, where Home is");
+    if (upgraded.kind === "refused") return upgraded;
   }
   await steps.next("the modules");
   ownTask(
@@ -1661,17 +1849,6 @@ const composeIn = async (
     (signal) => sweepFilesEvery(handed, world.clock, report, signal),
   );
   const unowned = strays(trees, roster.fate, world.clock);
-  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) =>
-    sweepEvery(
-      trees,
-      roster.fate,
-      world.clock,
-      report,
-      diagnostics.log,
-      unowned.found,
-      signal,
-    ),
-  );
   const showing = shown({
     machine,
     tendies: roster,
@@ -1693,6 +1870,7 @@ const composeIn = async (
     report,
     shownOn: readingsOn,
   });
+  await keptPages.sweep(drawing.files());
   const joinedData = (): Data => {
     const own = roster.roster();
     return showing.data(
@@ -1711,7 +1889,7 @@ const composeIn = async (
         ],
         moves: movesBook.read().waiting,
         automationsOf: (garden) =>
-          automationsOf(settings.one(garden, AUTOMATIONS)),
+          automationsOf(settings.shownAt(garden, AUTOMATIONS)),
         repositoryOf: (garden) =>
           repositoryOf(garden, settings.one(garden, REPOSITORY)),
       },
@@ -1750,6 +1928,8 @@ const composeIn = async (
     inUse: () =>
       new Set(toolkitsInUse(registry(), held, roster.roster().entries)),
     hosts: (garden) => roster.known(garden),
+    satAt,
+    sitsHere: here.kind === "dialing",
     far: (garden) => farListings.settings(garden),
     safety: (garden) => gatingIn.safety(garden),
     touched: () => {
@@ -1765,7 +1945,7 @@ const composeIn = async (
   const lookingFor = (tendy: TendyId): Looking => {
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return { kind: "stopped", garden: tendy };
-    return automationsOf(settings.one(standing.garden, AUTOMATIONS)) === "on"
+    return automationsOf(settings.taken(standing.garden, AUTOMATIONS)) === "on"
       ? { kind: "looks" }
       : { kind: "stopped", garden: standing.garden };
   };
@@ -1776,14 +1956,13 @@ const composeIn = async (
       here.kind === "linked" ? (DIALING_MACHINE as MachineId) : null;
     const standing = showing.gardenOf(tendy);
     if (standing.kind === "off") return above;
-    const { garden } = standing;
-    const from = settings.one(garden, AUTOMATIONS)?.from;
-    if (from?.kind === "chosen" && roster.known(from.at)) return null;
-    const far = [garden, ...showing.grownAbove(garden)].find(
-      (one) => !roster.known(one),
-    );
-    if (far === undefined) return null;
-    const host = showing.host(far);
+    const from = settings.taken(standing.garden, AUTOMATIONS)?.from;
+    const at =
+      from?.kind === "chosen" || from?.kind === "unheard"
+        ? from.at
+        : roster.root();
+    if (at === null || roster.known(at)) return null;
+    const host = showing.host(at);
     return above ?? (host.kind === "away" ? host.machine : null);
   };
   const paced = pacing({
@@ -1958,18 +2137,47 @@ const composeIn = async (
     farListings.ended(tendy)?.name ??
     roster.archived().find((one) => one.id === tendy)?.name ??
     "a Tendy no longer listed";
+  const ownedTree = (owner: TendyId): Owned | null => {
+    if (roster.fate(owner) !== "live") return null;
+    const garden = standing(owner);
+    return {
+      name: tendyNamed(owner),
+      head: garden,
+      working: roster.executing(owner),
+      rebuildable: rebuildableOf(
+        valueOf(settings.read(garden, REBUILDABLE_FOLDERS)),
+        valueOf(settings.read(garden, REBUILDABLE_FREE_UNDER)),
+      ),
+    };
+  };
+  ownTask(runtime.scope("runs"), "sweeping worktrees", report, (signal) =>
+    sweepEvery(
+      trees,
+      roster.fate,
+      world.clock,
+      report,
+      diagnostics.log,
+      unowned.found,
+      (clearing) =>
+        clearWhenLow(
+          {
+            kept: trees,
+            repo,
+            files: world.files,
+            owned: ownedTree,
+            inform,
+            report,
+          },
+          clearing,
+        ),
+      signal,
+    ),
+  );
   const gardensHere = (): readonly Garden[] =>
     heldIds().flatMap((id) => {
       const placed = placeOf(id);
       return placed.kind === "here" ? [{ id, name: placed.name }] : [];
     });
-  const personZone = (): string => {
-    const told = stored.read(PERSON_ZONE);
-    return zoneOr(
-      told.kind === "read" ? told.answer.value : null,
-      world.clock.zone(),
-    );
-  };
   const snoozing = snoozesOn({
     clock: world.clock,
     ids: world.ids,
@@ -1977,6 +2185,12 @@ const composeIn = async (
     roster,
     joined: showing.roster,
     named: tendyNamed,
+    hasEnded: (tendy) =>
+      roster.endedBy(tendy) !== null || farListings.ended(tendy) !== null,
+    safetyMoves: (from, to) =>
+      from === to || roster.endedBy(from) !== null
+        ? null
+        : safetyMoved(gating.safety(from), gating.safety(to)),
     asks: () => asking?.open() ?? [],
     show: (tendy, look) =>
       asking === null
@@ -1994,6 +2208,7 @@ const composeIn = async (
     mail: toldByTend,
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
     proposed: (tendy) => proposals.later(tendy),
+    woke: (tendy) => finishedLater?.woke(tendy),
     report,
   });
   const offers = toolkitOffers({
@@ -2032,7 +2247,6 @@ const composeIn = async (
   }, life.signal);
   const proposals = openProposals({
     sources: [
-      deletionsProposed(roster),
       namesProposed(roster),
       snoozing.proposals,
       (tendy) => changing.choices(tendy),
@@ -2045,11 +2259,18 @@ const composeIn = async (
     clock: world.clock,
     report,
   });
+  const deletions = deletionCards({
+    roster,
+    asks: () => asking,
+    clock: world.clock,
+    report,
+  });
   const waits = openWaits({
     writer,
     clock: world.clock,
     ids: world.ids,
     link: machines.link,
+    started: (on) => farListings.startOn(on) === "started",
     named: tendyNamed,
     tell,
     touched: changes.touch,
@@ -2084,6 +2305,7 @@ const composeIn = async (
     start: (start) => roster.start(start, PERSON, null),
     resultOf: (tendy) => roster.resultOf(tendy),
     hasEnded: (tendy) => roster.endedBy(tendy) !== null,
+    limit: (tendy) => roster.limitReach(tendy),
     end: (tendy, home, why) =>
       roster.end(tendy, { kind: "tendy", tendy: home }, why),
     asks: () => asking,
@@ -2091,6 +2313,7 @@ const composeIn = async (
       roster.say(
         { tendy, words, id, goes: "after", files: [], pointed: [] },
         [],
+        "here",
       ),
     report,
   });
@@ -2103,11 +2326,12 @@ const composeIn = async (
         ? roster.root()
         : null,
     folder: () => (here.kind === "dialing" ? (named()[0] ?? null) : null),
-    say: (input) => roster.say(input, []),
+    say: (input) => roster.say(input, [], "here"),
   });
   const typedSecrets = secretHandles(world);
   runtime.scope("serve").own(() => typedSecrets.stop());
   const asks = await openAsks({
+    machine,
     world,
     writer,
     lookup,
@@ -2116,6 +2340,13 @@ const composeIn = async (
     fyi: (garden, words) => letters.fyi(TEND_HAND, garden, words, null),
     hold: (tendy, garden, id, words) =>
       typedSecrets.hold({ tendy, garden, id }, words),
+    signIn: async (key, code, ask) => {
+      const exchanged = await askedSigning.typed(key, code, ask);
+      return exchanged.kind === "refused"
+        ? exchanged
+        : { kind: "told", words: exchanged.words };
+    },
+    signInEnded: (key, otherCards) => askedSigning.ended(key, otherCards),
     picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
     resume: (tendy) => roster.resume(tendy, PERSON),
     holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
@@ -2136,7 +2367,7 @@ const composeIn = async (
       proposal: proposals,
       safety: refusedHeld,
       reminder: nativeMcps.reminders(
-        personal.reminders(porter.reminders(refusedHeld)),
+        personal.reminders(porter.reminders(deletions.reminders(refusedHeld))),
       ),
     },
     overdue: (ask) => {
@@ -2182,6 +2413,7 @@ const composeIn = async (
     files: world.files,
     clock: world.clock,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
     state,
     drain: async (id) => {
       await talks.draft(id);
@@ -2198,6 +2430,8 @@ const composeIn = async (
     listed: farListings.readAfter,
     files: world.files,
     conversations: `${under}/conversations`,
+    pages: `${under}/pages`,
+    holdingPages: keptPages.holding,
     link: machines.link,
     linked: machines.reaches,
     secrets: () => settings.secretsGiven(),
@@ -2222,9 +2456,7 @@ const composeIn = async (
   const finished = finishing({
     turns: talks.events,
     roster: () => ({ entries: [...roster.roster().entries, ...farEntries()] }),
-    runs: (tendy) => roster.executing(tendy),
-    awaitingApproval: (tendy) =>
-      asks.open().some((ask) => ask.from === tendy && isApproval(ask)),
+    rests: roster.rests,
     kept: (tendy) => roster.finishing(tendy),
     keep: (tendy, kept) => roster.keepFinishing(tendy, kept),
     send: (to, words, key) =>
@@ -2232,9 +2464,10 @@ const composeIn = async (
     show: (tendy, look) => asks.showAs(tendy, look, "reminder"),
     owes: (entry) => resultsHeld(registry(), held.holds(entry)),
     own: (what, work) => ownTask(runtime.scope("runs"), what, report, work),
-    now: () => world.clock.now(),
+    clock: world.clock,
     report,
   });
+  finishedLater = finished;
   const releaser = releasing({
     world,
     turns: talks.events,
@@ -2308,7 +2541,7 @@ const composeIn = async (
           await askedAs(
             "tendies.start",
             input,
-            callerOf(by, made, null),
+            callerOf(by, made, null, "here"),
             signal,
           ),
         ),
@@ -2327,6 +2560,7 @@ const composeIn = async (
           once: null,
           reads: { kind: "tip" },
           tells: "starter",
+          reach: "all",
         },
         starter,
       ),
@@ -2354,7 +2588,6 @@ const composeIn = async (
       withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) =>
       chooseRepositoryFor(garden, repository),
-    proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
     above: (tendy, at) => roster.above(tendy, at),
     endedBy: (tendy) => roster.endedBy(tendy),
@@ -2418,10 +2651,29 @@ const composeIn = async (
       finished.settled(to, obligation);
       return done("settled", { to, key: obligation.key });
     },
+    promised: (to, promise) => {
+      const entry = getTendy(roster.roster(), to);
+      if (entry === null)
+        return refused("invalid", `no Tendy ${to} is on the roster`);
+      if (roster.promiseHeld(entry, promise.toolkit) !== "held")
+        return refused(
+          "denied",
+          `${entry.name} does not hold ${promise.toolkit}, so ${promise.toolkit} promises it nothing`,
+        );
+      finished.promised(to, promise);
+      return done("promised", { to, key: promise.key });
+    },
+    unpromised: (to, of, how) => finished.unpromised(to, of, how),
     fyi: (from, to, body, code) => letters.fyi(from, to, body, code),
     unfyi: (by, to, id) => letters.unfyi(by, to, id),
-    told: async (tendy) =>
-      toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND))),
+    told: async (tendy) => {
+      const telling = toldIn(
+        outcomeIn(await asked("tendies.told", { tendy }, TEND_HAND)),
+      );
+      return roster.known(tendy)
+        ? telling
+        : believed(standsOn(tendy) as MachineId, telling);
+    },
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),
     show: async (by, look) => {
@@ -2432,6 +2684,7 @@ const composeIn = async (
       return asks.show(by, look);
     },
     withdraw: (by, ask, why) => asks.withdraw(by, ask, why),
+    askedBy: (ask) => asks.belongsTo(ask),
     close: (by, ask, why, answeredElsewhere) =>
       asks.close(by, ask, why, answeredElsewhere),
     draw: (tendy, region, view, made) =>
@@ -2457,8 +2710,20 @@ const composeIn = async (
             pressed,
           )
         : refused("unreachable", pressElsewhereWords(to)),
-    page: (tendy, region, page, body, made) =>
-      drawing.page(tendy, region, page, body, made),
+    page: async (tendy, region, page, body, made) => {
+      if (body.kind !== "file")
+        return drawing.page(tendy, region, page, body, made);
+      const drawn = await keptPages.drawFrom(
+        await workIn(tendy, getTendy(roster.roster(), tendy)?.worktree ?? null),
+        body,
+        (kept) => drawing.page(tendy, region, page, kept, made),
+        drawing.files,
+      );
+      if (drawn.kind === "refused") return refused("invalid", drawn.why);
+      return drawn.answer.kind === "done"
+        ? pagedFromFile(page, region, drawn.outside)
+        : drawn.answer;
+    },
     propose: async (tendy, edit) =>
       answerOf(
         await layouts.propose({ kind: "tendy", tendy }, edit, {
@@ -2473,6 +2738,7 @@ const composeIn = async (
         exportsFolder,
         joinedData(),
         drawing.pageIn,
+        keptPages.html,
         () => resources.kinds(by),
         by,
         format,
@@ -2565,7 +2831,12 @@ const composeIn = async (
       asks.raiseFor(toolkit, owner, trouble, named),
     offer: (toolkit, by, choices) => offers.offer(toolkit, by, choices),
     offered: (toolkit, by) => offers.offered(toolkit, by),
-    allowApp: apps.allow,
+    computer: {
+      allowApp: apps.allow,
+      freeKeyboard: overlayPage.letGo,
+      overlayTendy: async (tendy, drawn) =>
+        tendy === roster.root() ? overlayPage.draws(drawn) : null,
+    },
     lastWrote: (tendy) => wrote.at(tendy),
     troubles: () => troubleGroups(),
     openAsks: () => asks.open(),
@@ -2583,7 +2854,7 @@ const composeIn = async (
   ];
   const troubleGroups = () => [
     ...reportedGroupsOf(healthGroups()),
-    ...strayGroups(unowned.shown()),
+    ...strayGroups(unowned.shown(), (tendy) => roster.nameOf(tendy)),
   ];
   calls = running;
   const wordsFor = (garden: TendyId): Words => ({
@@ -2926,10 +3197,14 @@ const composeIn = async (
     dismiss: (check, by) => running.dismiss(check, by),
     answerKept: (value, allows, by) => running.answerKept(value, allows, by),
     clear: (ask, how) => asks.cleared(ask, how),
-    alwaysAllow: alwaysAllowing(
-      (garden, call, input) => running.press(garden, call, input, null),
-      (decision) => atHome((home) => decidedAtHome(home, decision)),
+    decided: decidedOf((garden, call, input) =>
+      running.press(garden, call, input, null),
     ),
+    keptOn: settings.alwaysAllowKeptOn,
+    keep: (decision) =>
+      settings.alwaysAllowKeptOn() === "home"
+        ? atHome((home) => decidedAtHome(home, decision))
+        : settings.add({ kind: "machine" }, DECISIONS_SETTING, decision),
     chose: choseIn(settings),
     report,
   });
@@ -3011,20 +3286,32 @@ const composeIn = async (
     for (const server of moved) await proxying.signOut(server.name);
   };
 
+  /** What follows a setting that is saved already. What could not be done is said and never refused, or the person's next change would be refused with it. */
   const hereFollowed = async (
+    written: Answer,
     ids: readonly SettingId[],
     before: readonly McpProxyServer[],
-  ): Promise<Answer | null> => {
+  ): Promise<Answer> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
-    if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
+    if (ids.some((id) => OVERLAY_HERE.includes(id)))
+      overlayPage.changed(
+        ids.includes(OVERLAY_OUT_OF_CAPTURES) ? "captures" : "others",
+      );
     if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
       await overlay.listen(false);
     if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
-    if (!ids.includes(MACHINES_LINKED)) return null;
-    const followed = await machines.follow(
-      valueOf(settings.here(MACHINES_LINKED)),
-    );
-    return followed.kind === "refused" ? followed : null;
+    const followed = ids.includes(MACHINES_LINKED)
+      ? await machines.follow(valueOf(settings.here(MACHINES_LINKED)))
+      : null;
+    const undropped =
+      ids.includes(OVERLAY_ALLOWED) || ids.includes(OVERLAY_EXCLUDED)
+        ? await homeSaw.soon()
+        : null;
+    const left = [
+      ...(followed?.kind === "refused" ? [followed.refusal.why] : []),
+      ...(undropped === null ? [] : [undroppedWords(undropped)]),
+    ];
+    return doneLeaving(written, left.length === 0 ? null : left.join(" "));
   };
 
   const writeHere = async (
@@ -3053,8 +3340,9 @@ const composeIn = async (
       clears ? path : [],
       clears ? value : whole,
     );
-    if (written.kind !== "done") return written;
-    return (await hereFollowed([id], before)) ?? written;
+    return written.kind === "done"
+      ? hereFollowed(written, [id], before)
+      : written;
   };
 
   // Written only over what the page read, so a change made elsewhere since is not undone.
@@ -3078,8 +3366,9 @@ const composeIn = async (
       [{ id, value: whole, was }],
       movedSinceRead,
     );
-    if (written.kind !== "done") return written;
-    return (await hereFollowed([id], before)) ?? written;
+    return written.kind === "done"
+      ? hereFollowed(written, [id], before)
+      : written;
   };
 
   const writeAllHere = async (
@@ -3088,17 +3377,13 @@ const composeIn = async (
   ): Promise<Answer> => {
     const before = mcpProxyServersHere();
     const written = await settings.writeAll({ kind: "machine" }, chosen, moved);
-    if (written.kind !== "done") return written;
-    const followed = await hereFollowed(
-      chosen.map((one) => one.id),
-      before,
-    );
-    if (followed !== null && followed.kind === "refused")
-      report(
-        "a set of this machine's settings was written, and what follows it was not",
-        new Error(followed.refusal.why),
-      );
-    return written;
+    return written.kind === "done"
+      ? hereFollowed(
+          written,
+          chosen.map((one) => one.id),
+          before,
+        )
+      : written;
   };
 
   const accountsOf = (program: ProgramName): readonly PickAccount[] =>
@@ -3224,8 +3509,34 @@ const composeIn = async (
           why: `no Tendy ${tendy} is kept here`,
         };
 
+  // A snoozed garden takes the settings of the garden it goes back into, so it takes others from the moment that one ends.
+  const endedBy = async (
+    tendy: TendyId,
+    as: Caller,
+    why: string,
+  ): Promise<Answer> => {
+    const moved = roster.leavesTo(tendy).flatMap(({ garden, to }) => {
+      const changes = changesOfMove(tendy, to).filter((one) => one.critical);
+      return changes.length === 0 ? [] : [{ garden, changes }];
+    });
+    const refusing = person.moveRefusal(
+      as,
+      moved.flatMap((one) => one.changes),
+    );
+    if (refusing !== null) return refusing;
+    const name = tendyNamed(tendy);
+    return roster.endWithin(tendy, handOf(as), why, (answer) =>
+      toldSince(
+        answer,
+        { tendy, name },
+        moved.map((one) => ({ ...one, called: tendyNamed(one.garden) })),
+        (garden, look) => asks.showAs(garden, look, "reminder"),
+      ),
+    );
+  };
+
   const tendyVerbs: readonly Handler[] = [
-    procedure("tendies.say", "app", async (input) => {
+    procedure("tendies.say", "app", async (input, as) => {
       const held = await handed.held(input.tendy, input.files);
       if (held.kind === "refused") return refused("invalid", held.why);
       const answer = await roster.say(
@@ -3236,6 +3547,7 @@ const composeIn = async (
           mimeType: file.mimeType,
           sizeBytes: file.sizeBytes,
         })),
+        saidFrom(as),
       );
       if (answer.kind !== "refused")
         await handed.mark(input.tendy, input.files, "sent");
@@ -3243,7 +3555,7 @@ const composeIn = async (
     }),
     procedure("files.begin", "app", (input) =>
       keptFor(input.tendy, () =>
-        handed.begin(input.tendy, {
+        handed.begin(input.tendy, input.upload, {
           name: input.name,
           mimeType: input.mimeType,
           sizeBytes: input.sizeBytes,
@@ -3263,6 +3575,9 @@ const composeIn = async (
     procedure("files.complete", "app", (input) =>
       keptFor(input.tendy, () => handed.complete(input.tendy, input.upload)),
     ),
+    procedure("files.stop", "app", (input) =>
+      keptFor(input.tendy, () => handed.stop(input.tendy, input.upload)),
+    ),
     procedure("files.discard", "app", (input) =>
       keptFor(input.tendy, () => handed.discard(input.tendy, input.file)),
     ),
@@ -3274,6 +3589,11 @@ const composeIn = async (
     reading("tendies.above", "app", (input) =>
       readKept(input.tendy, async () =>
         answered(await roster.above(input.tendy, input.at)),
+      ),
+    ),
+    reading("tendies.find", "app", (input) =>
+      readKept(input.tendy, async () =>
+        answered(await roster.lookUp(input.tendy, input.words)),
       ),
     ),
     reading("tendies.whole", "app", (input) =>
@@ -3305,11 +3625,10 @@ const composeIn = async (
     procedure("tendies.state", "app", async (input) =>
       roster.state(input.tendy),
     ),
-    procedure("tendies.end", "app", (input, as) =>
-      roster.end(input.tendy, handOf(as), input.why),
-    ),
-    procedure("tendies.end", "runtime", (input, as) =>
-      roster.end(input.tendy, handOf(as), input.why),
+    ...(["app", "runtime"] as const).map((opens) =>
+      procedure("tendies.end", opens, (input, as) =>
+        endedBy(input.tendy, as, input.why),
+      ),
     ),
     procedure("tendies.told", "runtime", async (input, as) =>
       as.kind === "runtime" && as.hand.kind === "tend"
@@ -3328,8 +3647,8 @@ const composeIn = async (
         );
       return stopped;
     }),
-    procedure("tendies.withdraw", "app", async (input) => {
-      const taken = await roster.withdraw(input);
+    procedure("tendies.withdraw", "app", async (input, as) => {
+      const taken = await roster.withdraw(input, saidFrom(as));
       if (taken.kind === "taken")
         await handed.mark(
           input.tendy,
@@ -3375,15 +3694,33 @@ const composeIn = async (
     procedure("tendies.takeRole", "app", (input, as) =>
       roster.takeRole(input, handOf(as), { kind: "caller" }),
     ),
-    procedure("tendies.move", "app", (input, as) =>
-      agreed.ask(handOf(as), input),
-    ),
-    procedure("tendies.answerMove", "app", (input, as) =>
-      agreed.answer(handOf(as), input),
-    ),
+    procedure("tendies.move", "app", async (input, as) => {
+      const from = getTendy(showing.roster(), input.tendy)?.parent ?? null;
+      return (
+        person.moveRefusal(
+          as,
+          from === null ? [] : changesOfMove(from, input.parent),
+        ) ?? agreed.ask(handOf(as), input)
+      );
+    }),
+    procedure("tendies.answerMove", "app", async (input, as) => {
+      const move = movesBook
+        .read()
+        .waiting.find((one) => one.tendy === input.tendy);
+      return (
+        person.moveRefusal(
+          as,
+          input.answer === "agree" ? (move?.changes ?? []) : [],
+        ) ?? agreed.answer(handOf(as), input)
+      );
+    }),
     procedure("tendies.order", "app", (input) => roster.order(input)),
     procedure("tendies.snooze", "app", (input, as) =>
-      snoozing.act(input, handOf(as)),
+      snoozing.act(
+        input,
+        handOf(as),
+        isFromHere(as) ? "personHere" : "anyoneElse",
+      ),
     ),
     reading("tendies.hosting", "app", async (input) => {
       const read = roster.hosting(input.tendy);
@@ -3453,8 +3790,13 @@ const composeIn = async (
           )
         : unread(ended);
     }),
-    reading("settings.write", "app", async (input) => {
-      const refusal = unrostered(input.tendy);
+    reading("settings.write", "app", async (input, as) => {
+      const refusal =
+        person.writeRefusal(as, {
+          kind: "value",
+          garden: input.tendy,
+          id: input.id,
+        }) ?? unrostered(input.tendy);
       return answered(
         refusal === null
           ? await writeSetting(input.tendy, input.id, input.path, input.value)
@@ -3464,8 +3806,12 @@ const composeIn = async (
     procedure("settings.read", "app", async (input) =>
       changing.read({ kind: "page" }, input),
     ),
-    procedure("settings.change", "app", (input) =>
-      changing.change({ kind: "page" }, input),
+    procedure(
+      "settings.change",
+      "app",
+      async (input, as) =>
+        person.writeRefusal(as, { kind: "set", input }) ??
+        changing.change({ kind: "page" }, input),
     ),
     procedure("settings.add", "runtime", async (input, as) => {
       if (
@@ -3477,9 +3823,15 @@ const composeIn = async (
           "denied",
           "Only a reviewed listener can be locked at Home.",
         );
-      return settings.add({ kind: "home" }, ROLE_LISTENERS, input.item);
+      return (
+        person.writeRefusal(as, {
+          kind: "value",
+          garden: input.tendy,
+          id: input.id,
+        }) ?? settings.add({ kind: "home" }, ROLE_LISTENERS, input.item)
+      );
     }),
-    reading("settings.add", "app", async (input) => {
+    reading("settings.add", "app", async (input, as) => {
       if (input.id !== DECISIONS_SETTING)
         return answered(
           refused(
@@ -3487,7 +3839,13 @@ const composeIn = async (
             `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`,
           ),
         );
-      const refusal = unrostered(input.tendy);
+      const refusal =
+        person.writeRefusal(as, {
+          kind: "decision",
+          garden: input.tendy,
+          id: input.id,
+          item: input.item,
+        }) ?? unrostered(input.tendy);
       if (refusal !== null) return answered(refusal);
       return answered(
         await settings.add(
@@ -3548,6 +3906,24 @@ const composeIn = async (
     const home = roster.root();
     return home === null ? null : getTendy(roster.roster(), home);
   };
+  const saidToHome = async (
+    spoken: Pick<SpokenSaying, "id" | "words" | "pointed">,
+    seen: Seen | null,
+  ): Promise<Answer> => {
+    const entry = homeEntry();
+    if (entry === null) return refused("unreachable", HOME_NOT_HERE);
+    const saying = {
+      ...spoken,
+      tendy: entry.id,
+      goes: "now" as const,
+      files: [],
+    };
+    return roster.say(
+      seen === null ? saying : { ...saying, spokenAt: seen },
+      [],
+      "here",
+    );
+  };
   const haikuFor = (by: Hand): HomeOnHaiku =>
     homeOnHaiku({
       home: () => homeEntry()?.id ?? null,
@@ -3579,6 +3955,17 @@ const composeIn = async (
     kind: "refused",
     refusal: { kind: { kind: "unreachable" }, why: HOME_AWAY },
   } as const;
+  /** Hands Home a share, and goes on after a Stop only when the person sent it since. */
+  const goingOn = async (
+    home: TendyId,
+    stops: number | null,
+    hand: () => Promise<Answer>,
+  ): Promise<Answer> => {
+    const answer = await hand();
+    if (answer.kind !== "refused" && stops !== null)
+      await talks.of(home)?.resumeSent(stops);
+    return answer;
+  };
   const forHome = async <A>(
     work: (home: TendyId) => Promise<A>,
   ): Promise<A | typeof homeAway> => {
@@ -3644,13 +4031,13 @@ const composeIn = async (
       await tell(input.tendy, words, null);
     },
   });
-  /** Why a card that allows an app is not answered or closed by a request from another machine. */
-  const answeredAfar = (ask: CallId, as: Caller): Refusal | null =>
-    as.kind === "app" &&
-    as.from !== undefined &&
-    asks.troubleOpen(COMPUTER).some((one) => one.id === ask)
-      ? refusalOf("denied", allowedHereWords(as.from))
-      : null;
+  const person = personHere({
+    asks,
+    afar: farListings.asks,
+    settings,
+    root: roster.root,
+  });
+  const changesOfMove = moveChanges(settings, showing.roster, gating.safety);
 
   const table: readonly Handler[] = [
     procedure("roles.list", "app", async () => registry().roles()),
@@ -3665,7 +4052,7 @@ const composeIn = async (
             .map((one) => one.id)
             .join(", ")}`,
         };
-      const worn = held.starting(role.id, null);
+      const worn = held.starting(role.id, "all", null);
       return answered({
         tools: worn.tools.map((one) => one.call),
         listens: [
@@ -3707,7 +4094,17 @@ const composeIn = async (
         ? answered(doneOf("recorded", input.row))
         : { kind: "refused", error: "invalid", why: recorded.why };
     }),
-    procedure("machines.links", "app", async () => machines.links()),
+    // Said only here: an update waits for the starts this daemon makes, and not for a machine that starts by itself.
+    procedure("machines.links", "app", async () =>
+      machines
+        .links()
+        .map((one) =>
+          one.start.kind === "steady" &&
+          farListings.startOn(one.machine as MachineId) === "starting"
+            ? { ...one, start: { kind: "starting" as const } }
+            : one,
+        ),
+    ),
     procedure("machines.held", "app", (_input, _as, signal) =>
       machinesListed(signal),
     ),
@@ -3722,7 +4119,9 @@ const composeIn = async (
       resources.press(input, signal),
     ),
     procedure("worktrees.giveUp", "app", async (input) =>
-      givenAnswer(await unowned.release(input.owner, null)),
+      input.shown === null
+        ? refused("invalid", UNSHOWN)
+        : givenAnswer(await unowned.release(input.owner, input.shown, null)),
     ),
     procedure("machines.press", "app", (input) => machines.press(input)),
     reading("machines.signIn.begin", "app", async (input) =>
@@ -3759,7 +4158,12 @@ const composeIn = async (
     procedure("settings.changeOn", "app", (input) =>
       changeHere(input.id, input.value, input.was),
     ),
-    procedure("accounts.list", "app", async () => accountsHere.list()),
+    procedure("accounts.list", "app", async (_input, as) => {
+      const listed = await accountsHere.list();
+      return isFromHere(as)
+        ? listed
+        : listed.map((one) => ({ ...one, underWay: [] }));
+    }),
     procedure("accounts.add", "app", (input) =>
       accountsHere.add(input.program, input.name),
     ),
@@ -3788,13 +4192,13 @@ const composeIn = async (
       answeredRead(await proxying.listing(input.server)),
     ),
     reading("mcpProxy.signIn.begin", "app", async (input) =>
-      answeredRead(await proxying.beginSignIn(input.server)),
+      answeredRead(
+        await askedSigning.open("mcpServer", input.server, input.start),
+      ),
     ),
     procedure("mcpProxy.signIn.complete", "app", async (input) =>
-      mcpProxyDone(
-        await proxying.completeSignIn(input.key, input.landing),
-        "signedIn",
-        (row) => row.name,
+      signedInFromSettings(
+        await askedSigning.typed(input.key, input.landing, null),
       ),
     ),
     procedure("mcpProxy.signOut", "app", async (input) =>
@@ -3838,24 +4242,40 @@ const composeIn = async (
     procedure("shares.receive", "app", async (input, _as, signal) => {
       const entry = homeEntry();
       if (entry === null) return refused("unreachable", HOME_AWAY);
+      const stops = talks.stops(entry.id);
       return shareOnce(input, () =>
         receiveShare(
           input,
           held.holds(entry).tools,
           (toolkit, call, data) => running.run(toolkit, call, data, signal),
           (body, key) =>
-            letters.send(TEND_HAND, entry.id, body, key, ABOUT_NOTHING),
+            goingOn(entry.id, stops, () =>
+              letters.send(TEND_HAND, entry.id, body, key, {
+                kind: "shared",
+                files: [],
+              }),
+            ),
         ),
       );
     }),
     procedure("shares.begin", "app", (input) =>
-      forHome((home) =>
-        handed.begin(home, {
+      forHome(async (home) => {
+        const stops = talks.stops(home);
+        const begun = await handed.begin(home, input.upload, {
           name: input.name,
           mimeType: input.mimeType,
           sizeBytes: input.sizeBytes,
-        }),
-      ),
+        });
+        if (begun.kind === "refused") return begun;
+        await handed.sending(home, input.upload, stops);
+        ownTask(
+          runtime.scope("runs"),
+          "telling Home that files are on their way",
+          report,
+          async () => talks.of(home)?.tellWaiting(),
+        );
+        return begun;
+      }),
     ),
     procedure("shares.append", "app", (input) =>
       forHome((home) =>
@@ -3870,9 +4290,14 @@ const composeIn = async (
     procedure("shares.complete", "app", (input) =>
       forHome((home) => handed.complete(home, input.upload)),
     ),
+    procedure("shares.stop", "app", (input) =>
+      forHome((home) => handed.stop(home, input.upload)),
+    ),
     procedure("shares.media", "app", async (input, _as, signal) => {
       const entry = homeEntry();
       if (entry === null) return refused("unreachable", HOME_AWAY);
+      handed.arrived(input.files);
+      const stops = handed.stopsWhenSent(input.files);
       const kept = await handed.held(entry.id, input.files);
       if (kept.kind === "refused") return refused("invalid", kept.why);
       const media = { id: input.id, text: input.text, files: kept.files };
@@ -3882,17 +4307,20 @@ const composeIn = async (
           held.holds(entry).tools,
           (toolkit, call, data) => running.run(toolkit, call, data, signal),
           (words, id, files) =>
-            roster.say(
-              {
-                tendy: entry.id,
-                words,
-                shared: true,
-                id,
-                goes: "after",
-                files: files.map((file) => file.id),
-                pointed: [],
-              },
-              files,
+            goingOn(entry.id, stops, () =>
+              roster.say(
+                {
+                  tendy: entry.id,
+                  words,
+                  shared: true,
+                  id,
+                  goes: "now",
+                  files: files.map((file) => file.id),
+                  pointed: [],
+                },
+                files,
+                "here",
+              ),
             ),
         );
         if (answer.kind !== "refused")
@@ -3910,8 +4338,34 @@ const composeIn = async (
     reading("stored.next", "app", (input, _as, signal) =>
       stored.next(input.follower, input.held, signal),
     ),
-    reading("overlay.glance", "app", (input, _as, signal) =>
-      overlay.glance(input.exclude, signal),
+    reading("overlay.glance", "app", (_input, _as, signal) =>
+      sights.glance(signal),
+    ),
+    reading("overlay.tell", "app", ({ id, sight }, _as, signal) =>
+      sights.sending(sight, signal, async (seen, undropped) =>
+        seen === null || (seen.title === "" && seen.text === "")
+          ? answered(
+              refused(
+                "denied",
+                undropped === null ? NOT_SEEN_NOW : undroppedWords(undropped),
+              ),
+            )
+          : asked("overlay.screen", { ...seen, id, files: [] }, PERSON),
+      ),
+    ),
+    reading("overlay.speak", "app", ({ sight, ...spoken }, _as, signal) =>
+      sights.sending(sight, signal, async (seen) => {
+        const tendy = roster.root();
+        if (seen !== null)
+          return asked("overlay.say", { ...spoken, seen }, PERSON);
+        return tendy === null
+          ? answered(refused("unreachable", HOME_NOT_HERE))
+          : asked(
+              "tendies.say",
+              { ...spoken, tendy, goes: "now", files: [] },
+              PERSON,
+            );
+      }),
     ),
     reading("overlay.allow", "app", (input, _as, signal) =>
       overlay.allow(input.senses, signal),
@@ -3949,31 +4403,43 @@ const composeIn = async (
           mimeType: file.mimeType,
           sizeBytes: file.sizeBytes,
         })),
+        "here",
       );
       if (answer.kind !== "refused") await handed.mark(entry.id, files, "sent");
       return answer;
     }),
-    procedure("overlay.look", "runtime", (_input, as, signal) =>
-      lookAtScreen(handOf(as), signal),
-    ),
-    procedure("overlay.say", "app", async ({ seen, ...spoken }) => {
+    procedure("overlay.forget", "app", async () => {
       const entry = homeEntry();
       return entry === null
         ? refused("unreachable", HOME_NOT_HERE)
-        : roster.say(
-            {
-              ...spoken,
-              tendy: entry.id,
-              goes: "now",
-              files: [],
-              spokenAt: seen,
-            },
-            [],
-          );
+        : roster.forgetScreen(entry.id);
     }),
+    procedure("overlay.look", "runtime", (input, as, signal) =>
+      lookAtScreen(input, handOf(as), signal),
+    ),
+    procedure("overlay.say", "app", ({ seen, ...spoken }) =>
+      saidToHome(spoken, seen),
+    ),
+    procedure("phone.say", "app", ({ id, words, seen }) =>
+      saidToHome(
+        { id, words, pointed: [] },
+        seen === null
+          ? null
+          : { app: seen.app, title: ON_THE_PHONE, text: seen.text },
+      ),
+    ),
+    procedure("phone.do", "runtime", ({ errand }, as, signal) =>
+      errands.ask(handOf(as), errand, signal),
+    ),
+    reading("phone.errands", "app", async (input, _as, signal) =>
+      answered(await errands.next(input, signal)),
+    ),
+    procedure("phone.errandEnded", "app", async (input) =>
+      errands.ended(input),
+    ),
     procedure("code.yours", "app", yoursHere),
     procedure("code.draft", "runtime", async (input, as) =>
-      inTendsHand(as)
+      inTendsHand(as) && isFromHere(as)
         ? readDraft(drafts, asks.open(), input, (listener) => {
             if (getTendy(roster.roster(), input.tendy)?.role !== listener.role)
               return null;
@@ -4083,6 +4549,17 @@ const composeIn = async (
       const held = drawing.read(input.tendy, input.page);
       return held.kind === "held" ? answered(held.read) : unread(held.refusal);
     }),
+    reading("boards.pageFile", "app", async (input) => {
+      const held = drawing.read(input.tendy, input.page);
+      if (held.kind === "refused") return unread(held.refusal);
+      const body = held.read.body;
+      if (body.kind !== "file" || body.hash !== input.hash)
+        return unread(refusalWith("invalid", pageFileGone(input.page)));
+      const piece = await keptPages.piece(input.hash, input.at);
+      return piece.kind === "piece"
+        ? answered(piece.piece)
+        : unread(refusalWith("unreachable", piece.why));
+    }),
     reading("boards.phonePage", "app", async (input) => {
       const held = drawing.read(input.tendy, input.page);
       return held.kind === "held"
@@ -4106,9 +4583,13 @@ const composeIn = async (
     ),
     procedure("asks.list", "app", async () => asks.open()),
     reading("asks.answer", "app", async (input, as) => {
-      const afar = answeredAfar(input.ask, as);
+      const afar = person.answerRefusal(as, input.ask);
       if (afar !== null) return unread(afar);
-      const read = await asks.answer(input);
+      const read = await asks.answer(
+        input,
+        saidFrom(as),
+        as.kind === "app" && as.from === "here" ? wrote.note : undefined,
+      );
       return read.kind === "answered"
         ? answered(read.answered)
         : unread(read.refusal);
@@ -4120,9 +4601,9 @@ const composeIn = async (
       unread(await asks.undo(input.ask)),
     ),
     reading("asks.dismiss", "app", async (input, as) => {
-      const afar = answeredAfar(input.ask, as);
+      const afar = person.answerRefusal(as, input.ask);
       return afar === null
-        ? doneRead(await asks.dismiss(input.ask))
+        ? doneRead(await asks.dismiss(input.ask, saidFrom(as)))
         : unread(afar);
     }),
     reading("comments.send", "app", async (input) =>
@@ -4259,7 +4740,13 @@ const composeIn = async (
     ),
     procedure("tools.run", "runtime", async (input, as, signal) =>
       as.kind === "runtime" && as.hand.kind === "tend"
-        ? running.run(input.within, input.call, input.input, signal, as.from)
+        ? running.run(
+            input.within,
+            input.call,
+            input.input,
+            signal,
+            as.from === "here" ? undefined : as.from.machine,
+          )
         : refused("denied", RUN_IN_TENDS_HAND),
     ),
     procedure("mail.deliver", "runtime", (input, as) => {
@@ -4293,18 +4780,19 @@ const composeIn = async (
       shelf === null ? noShelf() : changedRead(await shelf.again(input.id)),
     ),
   ];
-  const neverWritten = (name: KeptName, input: unknown): string | null =>
-    name === "asks.answer" &&
-    hiddenAnswer(farListings.asks(), input as Answering)
-      ? HIDDEN_ANSWER
-      : null;
+  const neverWritten = (name: KeptName, input: unknown): Unwritten | null => {
+    if (name !== "asks.answer") return null;
+    const verdict = unwrittenAnswer(farListings.asks(), input as Answering);
+    if (verdict === "hidden") return { kind: "hidden", what: HIDDEN_ANSWER };
+    return verdict === "unlisted" ? { kind: "unlisted" } : null;
+  };
   const tableRoute: RouteOptions = {
     jobOf: (id) => settings.declared(id)?.job ?? null,
     machine,
     host: showing.host,
     keeps,
     root: roster.root,
-    link: machines.link,
+    link: (to) => person.relaying(to, machines.link(to)),
     linked: machines.reaches,
     clock: world.clock,
     ids: world.ids,
@@ -4384,7 +4872,7 @@ const composeIn = async (
     ...handler,
     run: async (input, as, signal) => {
       const to =
-        as.kind === "app" && as.from === undefined
+        as.kind === "app" && as.from === "here"
           ? writtenTo(handler.name, input, {
               asks: () => [...asks.open(), ...farListings.asks()],
               root: roster.root,
@@ -4406,7 +4894,7 @@ const composeIn = async (
     by: Hand,
     signal: AbortSignal,
   ): Promise<Answered<AnswerOf<N>>> =>
-    askedAs(name, input, callerOf(by, ASKED, null), signal);
+    askedAs(name, input, callerOf(by, ASKED, null, "here"), signal);
 
   const askedAs = async <N extends ProcedureName>(
     name: N,
@@ -4438,27 +4926,50 @@ const composeIn = async (
   ): Promise<Answered<AnswerOf<N>>> =>
     askedIn(name, input, by, unrouting.signal);
 
-  try {
-    await turnLeaseLists(writer);
-  } catch (error) {
-    report(
-      "turning a board's lists of leases into Resources could not finish; Tend will retry on restart",
-      error,
-    );
-  }
+  const gated = await upgradedAt("once Home's writes are gated");
+  if (gated.kind === "refused") return gated;
 
   if (roster.homeOn() === machine) {
+    // Before Home runs again. A linked machine cannot know which apps were taken back while it was cut off, so nothing of the screen waits over its start.
+    await (here.kind === "linked" ? homeSaw.went(null) : homeSaw.followed());
+    if (roster.root() !== null) {
+      const home = await upgradedAt(
+        "once Home's writes are gated, where Home is",
+      );
+      if (home.kind === "refused") return home;
+    }
     try {
-      await keepDroppedToolkits({ writer, root: roster.root, tell: inform });
+      await tellKeptToolkits({ writer, root: roster.root, tell: inform });
       await tellRenamedToolkits({ writer, root: roster.root, tell: inform });
     } catch (error) {
       report(
-        "Home's toolkit upgrade or its notice could not finish; Tend will retry on restart",
+        "Home's notices of its toolkit upgrades could not be given; Tend will retry on restart",
         error,
       );
     }
   }
 
+  const { resourcePool } = composition;
+  if (resourcePool !== undefined)
+    ownTask(
+      runtime.scope("serve"),
+      "telling Leasehold who is at work",
+      report,
+      (signal) =>
+        sayWhoIsAtWork(
+          world,
+          resourcePool,
+          {
+            living: (owner) =>
+              getTendy(roster.roster(), owner as TendyId)?.id ?? null,
+            atWork: (tendy) => roster.rests(tendy, roster.finishing).atWork,
+            asksThePerson: (tendy) =>
+              asksThePerson(roster.rests(tendy, roster.finishing)),
+          },
+          report,
+          signal,
+        ),
+    );
   ownTask(
     runtime.scope("serve"),
     "notifying Home about older leases",
@@ -4607,24 +5118,27 @@ const composeIn = async (
       const values = settings.listing(ids);
       const listing = listingFor(
         input,
-        listingOf({
-          live,
-          archived: roster.archived(),
-          settings: values,
-          asks: asks.open(),
-          answered: asks.answered(),
-          drawn: drawing.drawn(),
-          pages: drawing.pages(),
-          threads: commenting.shown(),
-          descriptions: describing.shown(ids),
-          views: viewing.asked(),
-          roles: registry().roles(),
-          offered: offeredIn(registry()),
-          relayed: relayedTo(from),
-          backyard: roster.backyard(),
-          snoozes: snoozesShown(roster.snoozes()),
-          listed,
-        }),
+        listingOf(
+          {
+            live,
+            archived: roster.archived(),
+            settings: values,
+            asks: asks.open(),
+            answered: asks.answered(),
+            drawn: drawing.drawn(),
+            pages: drawing.pages(),
+            threads: commenting.shown(),
+            descriptions: describing.shown(ids),
+            views: viewing.asked(),
+            roles: registry().roles(),
+            offered: offeredIn(registry()),
+            relayed: relayedTo(from),
+            backyard: roster.backyard(),
+            snoozes: snoozesShown(roster.snoozes()),
+            listed,
+          },
+          (garden) => from === DIALING_MACHINE && satAt(garden),
+        ),
       );
       return {
         kind: "snapshot",
@@ -4649,7 +5163,13 @@ const composeIn = async (
   const peersServed = onceStarted(
     farServed(
       servedBoth,
-      forPeers(handlers, { ...peers, keptFor: keptHere }),
+      forPeers(handlers, {
+        ...peers,
+        satAt,
+        keptFor: keptHere,
+        helper: (tendy) =>
+          (getTendy(roster.roster(), tendy)?.helping ?? null) !== null,
+      }),
       ticksOf(changes),
       showing.runsOn,
       applied,
@@ -4714,6 +5234,7 @@ const composeIn = async (
       list: toolsOf,
       call: (tendy, listed, input, signal) =>
         running.call(tendy, listed.call, targetedInput(listed, input), signal),
+      waiting: (tendy) => talks.of(tendy)?.waiting() ?? null,
     },
     data: joinedData,
     clock: world.clock,
@@ -4794,6 +5315,7 @@ const composeIn = async (
   );
   await asks.resume();
   await proposals.resume();
+  lookup.watch(deletions.changed, life.signal);
   ownTask(
     runtime.scope("serve"),
     "checking for duplicate MCP connections",
@@ -4938,6 +5460,9 @@ const composeIn = async (
     "moving Home on once the machine it moves to answers",
     report,
     (signal) => moves.follow(machines.connected, signal),
+  );
+  ownTask(runtime.scope("serve"), UNDROPPED, report, (signal) =>
+    homeSaw.follow(machines.connected, signal),
   );
   const zoneTold = (): void =>
     ownTask(

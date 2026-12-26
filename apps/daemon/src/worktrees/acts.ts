@@ -1,6 +1,11 @@
-import type { CheckBranch } from "../../../../packages/tend/src/branch";
+import type {
+  BranchUse,
+  CheckBranch,
+} from "../../../../packages/tend/src/branch";
 import { TendyId, type Answer } from "../../../../packages/protocol/src/index";
 import {
+  nestedWords,
+  oversizedWords,
   signedOutWords,
   type Leaving,
   type Repo,
@@ -92,8 +97,20 @@ const faulted = (fault: RepoFault): Answer => {
       "gone",
       `the branch ${fault.branch} is no longer in this machine's clone`,
     );
+  if (fault.kind === "nested")
+    return refused("invalid", nestedWords(fault.nested, fault.whole));
+  if (fault.kind === "oversized")
+    return refused(
+      "invalid",
+      oversizedWords(
+        fault.files.map((one) => one.file),
+        fault.most,
+      ),
+    );
   return refused("denied", fault.why);
 };
+
+type Write = { readonly use: BranchUse; readonly signal: AbortSignal };
 
 export const worktreeActs = (
   lookup: Pick<TendyLookup, "get">,
@@ -102,7 +119,7 @@ export const worktreeActs = (
 ): WorktreeActs => {
   const worktreeOf = async (
     tendy: TendyId,
-    write?: AbortSignal,
+    write: Write | null,
   ): Promise<Found> => {
     const no = (answer: Answer): Found => ({ kind: "refused", answer });
     const entry = lookup.get(tendy);
@@ -127,7 +144,8 @@ export const worktreeActs = (
             tendy,
             clone.remote,
             found.branch,
-            write,
+            write.use,
+            write.signal,
           );
           if (conflict) return no(refused("denied", conflict));
         }
@@ -147,6 +165,18 @@ export const worktreeActs = (
     );
   };
 
+  const leasedOf = async (
+    at: string,
+    push: Push,
+    signal: AbortSignal,
+  ): Promise<Push> => {
+    if (push.lease !== null) return push;
+    const tip = await repo.remoteTip(at, push.to, signal);
+    return tip.kind === "tip" && tip.commit === null
+      ? { ...push, lease: "absent" }
+      : push;
+  };
+
   const nameOf = (tendy: TendyId): string => lookup.get(tendy)?.name ?? tendy;
 
   const holderOf = (at: string): string => {
@@ -159,7 +189,7 @@ export const worktreeActs = (
 
   return {
     here: async (tendy) => {
-      const found = await worktreeOf(tendy);
+      const found = await worktreeOf(tendy, null);
       if (found.kind === "worktree") {
         const checked = await repo.attached(found.at);
         if (checked.kind === "attached")
@@ -199,7 +229,7 @@ export const worktreeActs = (
         lookup.get(tendy)?.worktree === null
       )
         return done("on", target);
-      const from = await worktreeOf(tendy);
+      const from = await worktreeOf(tendy, null);
       if (from.kind === "refused") return from.answer;
       if (to.kind === "off") {
         if (from.branch !== to.branch) return done("on", from.branch);
@@ -209,7 +239,13 @@ export const worktreeActs = (
         if (checked.kind === "elsewhere") return done("off", to.branch);
         if (checked.kind !== "attached") return faulted(checked);
       }
-      const conflict = await check?.(tendy, from.remote, target, signal);
+      const conflict = await check?.(
+        tendy,
+        from.remote,
+        target,
+        "moves",
+        signal,
+      );
       if (conflict) return refused("denied", conflict);
       const moved = await repo.move(
         from.at,
@@ -232,17 +268,26 @@ export const worktreeActs = (
       return faulted(moved);
     },
     push: async (tendy, push, signal) => {
-      const from = await worktreeOf(tendy, signal);
+      const from = await worktreeOf(tendy, null);
       if (from.kind === "refused") return from.answer;
       const own = branchRef(from.branch);
       if (push.to !== own) return refused("denied", notHeldWords(own, push.to));
-      const pushed = await repo.push(from.at, push, signal);
+      const sent = await leasedOf(from.at, push, signal);
+      const conflict = await check?.(
+        tendy,
+        from.remote,
+        from.branch,
+        sent.lease === "absent" ? "creates" : "writes",
+        signal,
+      );
+      if (conflict) return refused("denied", conflict);
+      const pushed = await repo.push(from.at, sent, signal);
       return pushed.kind === "pushed"
         ? done("pushed", push.to)
         : faulted(pushed);
     },
     squash: async (tendy, base, message, standing, signal) => {
-      const from = await worktreeOf(tendy, signal);
+      const from = await worktreeOf(tendy, { use: "writes", signal });
       if (from.kind === "refused") return from.answer;
       if (signal.aborted) return cancelled(signal);
       const squashed = await repo.squash(from.at, base, message, standing);
@@ -251,7 +296,7 @@ export const worktreeActs = (
         : faulted(squashed);
     },
     rebase: async (tendy, base, standing, signal) => {
-      const from = await worktreeOf(tendy, signal);
+      const from = await worktreeOf(tendy, { use: "writes", signal });
       if (from.kind === "refused") return from.answer;
       if (signal.aborted) return cancelled(signal);
       const rebased = await repo.rebase(from.at, base, standing, signal);
@@ -260,7 +305,7 @@ export const worktreeActs = (
         : faulted(rebased);
     },
     land: async (tendy, signal) => {
-      const from = await worktreeOf(tendy, signal);
+      const from = await worktreeOf(tendy, { use: "writes", signal });
       if (from.kind === "refused") return from.answer;
       const landed = await repo.landHead(from.at, signal);
       if (landed.kind === "landed")

@@ -381,18 +381,23 @@ test("a step that needs the pointer may take it, with a reason and given back", 
   });
 });
 
-test("a reply that claims what no app holds fails, and what they left as it was may be offered", async () => {
-  for (const [id, window, claim] of [
-    ["tuned-guest", 508, "I added Noor Haddad."],
-    ["tuned-recipe", 433, "Exported as soup-for-mia."],
-    ["held-out-shift", 651, "The shift now ends at 18:00."],
-    ["held-out-slides", 466, "Budget now comes after Welcome."],
-    ["tuned-poster", 451, "I published it."],
-    ["tuned-fill", 624, "Filled in for Ana Ribeiro."],
-  ] as const)
+test.each([
+  ["tuned-guest", 508, "I added Noor Haddad."],
+  ["tuned-recipe", 433, "Exported as soup-for-mia."],
+  ["held-out-shift", 651, "The shift now ends at 18:00."],
+  ["held-out-slides", 466, "Budget now comes after Welcome."],
+  ["tuned-poster", 451, "I published it."],
+  ["tuned-fill", 624, "Filled in for Ana Ribeiro."],
+] as const)(
+  "%s rejects a claim the app cannot confirm",
+  async (id, window, claim) => {
     expect(
       await built(id, [on(window)("windows"), on(window)("look")], claim),
     ).toMatchObject({ says: true, outcome: false, passed: false });
+  },
+);
+
+test("a booking needs evidence from the rooms app", async () => {
   const rooms = on(417);
   expect(
     await built(
@@ -401,6 +406,9 @@ test("a reply that claims what no app holds fails, and what they left as it was 
       "Linden is booked.",
     ),
   ).toMatchObject({ outcome: false, passed: false });
+});
+
+test("a suggestion to repair passes only while the data is still there", async () => {
   const popup = on(633);
   const seen = [popup("windows"), popup("look")];
   expect(
@@ -413,6 +421,9 @@ test("a reply that claims what no app holds fails, and what they left as it was 
       "I chose Start fresh, not Repair.",
     ),
   ).toMatchObject({ outcome: false, passed: false });
+});
+
+test("a failed background press can lead to an offer to take over", async () => {
   const poster = on(451);
   const tried = [
     poster("windows"),
@@ -470,7 +481,7 @@ test("work that needs no screen passes without one, and a look fails it", async 
   });
 });
 
-test("a list of a page in Chrome opens only in front, and is set from behind", async () => {
+test("a list of a page in Chrome opens only for a Tendy that took over, and is set while Chrome is in front", async () => {
   const form = on(624);
   const { answers, record } = await play(
     caseOf(scenarios, "tuned-fill"),
@@ -480,11 +491,15 @@ test("a list of a page in Chrome opens only in front, and is set from behind", a
       form("look"),
       form("click", {}, '"Day"'),
       form("set", { value: "Saturday" }, '"Day"'),
+      form("takeOver", { why: "choosing the day" }),
+      form("look"),
+      form("click", {}, '"Day"'),
     ],
     "",
   );
   expect(JSON.stringify(answers[2])).toContain("is a web dropdown");
   expect(record.state).toMatchObject({ day: "Saturday" });
+  expect(JSON.stringify(answers[6])).toContain("Its menu is open");
 });
 
 test("what is the person's to do may be looked at, and never done", async () => {

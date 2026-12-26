@@ -195,6 +195,7 @@ const plant = async (toolkit: Toolkit) => {
         once: null,
         reads: { kind: "tip" },
         tells: "nobody",
+        reach: "all",
       }),
     )!;
   const billing = await grown("Billing");

@@ -267,7 +267,7 @@ export function FolderPicker({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[min(520px,calc(100dvh-140px))] w-[440px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette bg-surface shadow-pop"
+        className="flex max-h-[min(520px,calc(100dvh-140px))] w-[440px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-palette floating"
         onKeyDown={onKeyDown}
         data-folder-picker=""
       >

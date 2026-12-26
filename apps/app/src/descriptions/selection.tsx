@@ -19,7 +19,7 @@ import {
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { Size } from "../kit/measure";
-import type { Box } from "../transcript/scroll";
+import type { Box, Point } from "../transcript/scroll";
 import { isEditable, ownerOf, type Platform } from "../shell/keys";
 
 export const SELECTED_RING =
@@ -107,6 +107,13 @@ const talking = (target: EventTarget | null): boolean =>
   (target.closest("[data-tendy-corner]")?.querySelector("[data-bubble]") ??
     null) !== null;
 
+/** A phone's board lies in a sheet, and the cards on it are still a page's cards. */
+const onABoard = (target: EventTarget | null): boolean =>
+  ownerOf(target) === "page" ||
+  (target instanceof Element &&
+    target.closest('[aria-modal="true"]')?.hasAttribute("data-board-sheet") ===
+      true);
+
 const outerOf = (picked: readonly Selected[]): readonly Selected[] => {
   const only = picked.length === 1 ? picked[0]! : null;
   return only === null || only.inner === null ? [] : [{ ...only, inner: null }];
@@ -145,7 +152,7 @@ export function SelectionIn({
         isEditable(event.target) ||
         threadOpen(event.target) ||
         talking(event.target) ||
-        ownerOf(event.target) !== "page"
+        !onABoard(event.target)
       )
         return;
       if (!now.commenting && aiming(event.target)) return;
@@ -257,6 +264,29 @@ export type CanvasSeat = {
   readonly land: () => void;
   readonly stay: () => void;
 };
+
+export type Stands = {
+  readonly placed: ReadonlyMap<
+    HTMLElement,
+    { readonly wanted: Point; readonly at: Point }
+  >;
+  readonly lowered: ReadonlyMap<HTMLElement, number>;
+};
+
+export const STANDING_AS_WANTED: Stands = {
+  placed: new Map(),
+  lowered: new Map(),
+};
+
+export type Standing = {
+  readonly stands: Stands;
+  readonly moved: () => void;
+};
+
+export const StandingContext = createContext<Standing>({
+  stands: STANDING_AS_WANTED,
+  moved: () => {},
+});
 
 export const CanvasSeatContext = createContext<CanvasSeat | null>(null);
 

@@ -10,6 +10,7 @@ import { Icon } from "../kit/icons";
 import { Press, pressClass } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
 import { Note } from "./note";
+import type { HomeRules, ReadHomeRules } from "./row-at";
 
 type Row = {
   readonly kind: string;
@@ -133,6 +134,18 @@ const writeWords = (own: number, rows: number): string =>
     ? `Import these ${counted(rows, "rule", "rules")}`
     : `Replace Home's ${counted(own, "rule", "rules")} with these ${rows}`;
 
+/** Said of a file with a rule that refuses unless a more exact one allows. */
+const NOT_LIFTED =
+  "An allow kept there does not lift one that refuses, and only Allow once gets past it.";
+
+const HOME_RULES_WORDS: Readonly<Record<HomeRules, string | null>> = {
+  count: null,
+  "only refuse":
+    "Home runs on a linked machine, so imported rules can refuse calls on your computer but allow none there.",
+  "not known":
+    "If Home runs on a linked machine, imported rules can refuse calls on your computer but allow none there.",
+};
+
 function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
   const [open, setOpen] = useState(false);
   if (rows.length === 0) return null;
@@ -182,18 +195,26 @@ function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
 
 export function ImportRules({
   own,
+  readHomeRules,
   onImport,
 }: {
   readonly own: number;
+  /** Null where no machine is linked, so Home runs on the computer the person sits at. */
+  readonly readHomeRules: ReadHomeRules | null;
   readonly onImport: (value: Json) => Promise<Notice | null>;
 }) {
   const [picked, setPicked] = useState<Picked>(NONE);
+  const [homeRules, setHomeRules] = useState<HomeRules>("count");
   const [refusal, setRefusal] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const read = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
     setRefusal(null);
-    setPicked(readOf(file.name, await file.text()));
+    const asked = readHomeRules?.() ?? null;
+    const text = await file.text();
+    setHomeRules(asked === null ? "count" : "not known");
+    setPicked(readOf(file.name, text));
+    if (asked !== null) setHomeRules(await asked);
   };
   const write = async (value: Json): Promise<void> => {
     setRefusal(null);
@@ -201,6 +222,7 @@ export function ImportRules({
     if (told === null) return setPicked(NONE);
     setRefusal(told);
   };
+  const words = HOME_RULES_WORDS[homeRules];
   return (
     <>
       <input
@@ -240,6 +262,13 @@ export function ImportRules({
             key={picked.name}
             rows={picked.rows.filter(allowsEvery)}
           />
+          {words === null ? null : (
+            <p className="m-0 text-meta text-muted">
+              {tiered(picked.rows, ["deny"]) === 0
+                ? words
+                : `${words} ${NOT_LIFTED}`}
+            </p>
+          )}
           <Note notice={refusal} />
           <div className="flex flex-wrap gap-2">
             <Press

@@ -1,0 +1,53 @@
+import { isRecord, type Json } from "../../../../packages/protocol/src/index";
+import type { Reply } from "../link/index";
+import type { RowsRead } from "./settings-rows";
+
+export const FAR_LIVE = "tendies.live";
+
+const SAID_IN: readonly string[] = [
+  "tendies.transcript",
+  "tendies.above",
+  "tendies.told",
+  FAR_LIVE,
+];
+
+// The fields that lead from an answer to how each line was said.
+const LEADS: readonly string[] = [
+  "answer",
+  "change",
+  "how",
+  "page",
+  "picks",
+  "row",
+  "rows",
+  "said",
+  "told",
+];
+
+const withoutOrigins = (value: Json): Json => {
+  if (Array.isArray(value)) return value.map(withoutOrigins);
+  if (!isRecord(value)) return value;
+  const fields = value as { readonly [key: string]: Json };
+  if (fields.kind === "typed" || fields.kind === "answered") {
+    const { from: _from, ...how } = fields;
+    return how;
+  }
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, one]) => [
+      key,
+      LEADS.includes(key) ? withoutOrigins(one) : one,
+    ]),
+  );
+};
+
+/** Tend 0.0.25 refuses a line that says where it came from. */
+export const linesFor = (
+  read: RowsRead,
+  procedure: string,
+  answer: Reply,
+): Reply =>
+  read === "origins" ||
+  answer.kind !== "answered" ||
+  !SAID_IN.includes(procedure)
+    ? answer
+    : { ...answer, value: withoutOrigins(answer.value) };

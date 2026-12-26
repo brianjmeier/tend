@@ -1,3 +1,4 @@
+import { sharedRefusal } from "../open-asks";
 import {
   ALLOWED_APPS,
   allowedApps,
@@ -19,6 +20,7 @@ import {
   AUTOMATIONS_DEFAULT,
   AUTOMATIONS_OPTIONS,
   sameJson,
+  type TendyReach,
   type TendyStart,
   type Tells,
   pageToldRefusal,
@@ -113,7 +115,7 @@ import {
   type ListItem,
   type Letter,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type PageId,
   type Params,
   type Pressed,
@@ -304,6 +306,7 @@ import {
   type GatedCall,
   type MadeBy,
   type Over,
+  type Promised,
   type RoleBook,
   type Roster,
   type RosterEntry,
@@ -411,7 +414,12 @@ import {
   type Describing,
   type TendyKept,
 } from "../describe";
+import type { ChatKeyboard } from "../../../protocol/src/overlay";
 import { pageBodyRefusal } from "../../../protocol/src/page-check";
+import type {
+  Drawn as OverlayDrawn,
+  OnScreen,
+} from "../../../protocol/src/overlay";
 import { drawnStaysWords, eraser, nothingDrawnWords } from "../erase";
 import { placer } from "../place";
 import {
@@ -450,7 +458,7 @@ export type Paged = {
   readonly by: Hand;
   readonly region: RegionId;
   readonly page: PageId;
-  readonly body: PageBody;
+  readonly body: PageGiven;
   readonly made: Maker;
 };
 export type Mailed = {
@@ -586,6 +594,8 @@ export type Garden = RoleBook &
     erase(tendy: TendyId, card: Erased): Promise<Answer>;
     place(tendy: TendyId, place: CardPlace): Promise<Answer>;
     folder(yours: YourFolder): void;
+    /** What the overlay's chat does when a Tendy that takes over needs the keyboard. It does not have it before this is called. */
+    chat(asked: () => ChatKeyboard | Promise<ChatKeyboard>): void;
     lock(tendy: TendyId): Answer;
     drop(tendy: TendyId, proposal: string): Answer;
     proposedName(tendy: TendyId): string | null;
@@ -635,9 +645,22 @@ export type Garden = RoleBook &
     ): void;
     unload(role: string): void;
     record(): Recorded;
+    promised(tendy: TendyId): readonly Promised[];
+    owed(tendy: TendyId): readonly string[];
     keys(toolkit: string): Promise<readonly string[]>;
     trouble(group: ReportedGroup): void;
     proxying(real: Proxied): void;
+    /** The overlay shows that Tendy, standing there, or shows none. */
+    overlayShows(
+      shows: { readonly tendy: TendyId; readonly stands: OnScreen } | null,
+    ): void;
+    /** Keeps what the overlay answers back until the returned call gives it. */
+    overlayWaits(): () => void;
+    /** How the overlay was told to draw its Tendy, in order. */
+    overlayTold(): readonly {
+      readonly tendy: TendyId;
+      readonly drawn: OverlayDrawn;
+    }[];
   };
 
 export type Proxied = (
@@ -951,6 +974,7 @@ export const gardenDescribedBy = (
       worktree: null,
       state: { kind: "idle" },
       helping: null,
+      reach: "all",
       kept: { kind: "none" },
       turns: 0,
       result: null,
@@ -959,6 +983,7 @@ export const gardenDescribedBy = (
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     },
   ]);
   const words = fakeWords(roster);
@@ -974,6 +999,13 @@ export const gardenDescribedBy = (
     return left === 0;
   };
   const chosen = new Map<SettingId, Json>();
+  let overlay: { readonly tendy: TendyId; readonly stands: OnScreen } | null =
+    null;
+  let overlayHeld: (() => void)[] | null = null;
+  const overlayTold: {
+    readonly tendy: TendyId;
+    readonly drawn: OverlayDrawn;
+  }[] = [];
   const automated = new Map<TendyId, Automations>();
   const automationsIn = (garden: TendyId): Json | null =>
     automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? AUTOMATIONS_DEFAULT;
@@ -1436,11 +1468,16 @@ export const gardenDescribedBy = (
     started.set(garden, [...(started.get(garden) ?? []), pair]);
     return done("written", "roles.board");
   };
-  const briefFor = (to: RoleId, brief: string, under: TendyId): Answer | null =>
+  const briefFor = (
+    to: RoleId,
+    reach: TendyReach,
+    brief: string,
+    under: TendyId,
+  ): Answer | null =>
     briefRefusal(
       [...toolkits.values()].flatMap(callsOf),
       held
-        .starting(to, getTendy(roster.roster(), under))
+        .starting(to, reach, getTendy(roster.roster(), under))
         .tools.map((one) => one.call),
       to,
       brief,
@@ -1488,15 +1525,16 @@ export const gardenDescribedBy = (
     startable().map((one) => ({
       ...one,
       holds: held
-        .starting(one.role, getTendy(roster.roster(), garden))
+        .starting(one.role, "all", getTendy(roster.roster(), garden))
         .tools.map((tool) => tool.call),
     }));
 
   const owesAt = (
     role: RoleId,
+    reach: TendyReach,
     under: RosterEntry | null,
   ): Pick<RosterEntry, "owing" | "generation"> =>
-    resultsHeld(code, held.starting(role, under)).length > 0
+    resultsHeld(code, held.starting(role, reach, under)).length > 0
       ? { owing: "open", generation: 1 }
       : { owing: "nothing", generation: 0 };
 
@@ -1504,6 +1542,7 @@ export const gardenDescribedBy = (
     role: RoleId,
     parent: TendyId,
     helping: ToolkitId | null,
+    reach: TendyReach,
     name: string | null,
     machine: string | null,
   ): TendyId => {
@@ -1521,13 +1560,15 @@ export const gardenDescribedBy = (
           : null,
       state: { kind: "idle" },
       helping,
+      reach,
       kept: { kind: "none" },
       turns: 0,
       result: null,
       runsOn: null,
       snooze: { kind: "awake" },
-      ...owesAt(role, getTendy(roster.roster(), parent)),
+      ...owesAt(role, reach, getTendy(roster.roster(), parent)),
       stall: null,
+      restsOn: "nothing",
     });
     since.set(`tendy:${tendy}`, ticks());
     return tendy;
@@ -1575,10 +1616,11 @@ export const gardenDescribedBy = (
     const by = tend.caller.who;
     const briefed = (
       role: RoleId,
+      reach: TendyReach,
       brief: string,
       parent: TendyId,
     ): Answer | null =>
-      roles.has(role) ? briefFor(role, brief, parent) : null;
+      roles.has(role) ? briefFor(role, reach, brief, parent) : null;
     const wrong =
       tend.caller.kind === "supervisor"
         ? helperParentRefusal(tend.caller.toolkit, tend.caller.owner, input)
@@ -1587,7 +1629,8 @@ export const gardenDescribedBy = (
     const place =
       by.kind === "tendy"
         ? tendyStartRefusal(roster.roster(), code, by.tendy, input, briefed)
-        : (briefed(input.role, input.brief, input.parent) ?? "inside");
+        : (briefed(input.role, input.reach, input.brief, input.parent) ??
+          "inside");
     return typeof place === "string" ? startedWith(tend, input, place) : place;
   };
 
@@ -1621,7 +1664,14 @@ export const gardenDescribedBy = (
     if (unpinned !== null) return unpinned;
     const helping =
       tend.caller.kind === "supervisor" ? tend.caller.toolkit : null;
-    const tendy = plant(role, parent, helping, tidied, input.machine);
+    const tendy = plant(
+      role,
+      parent,
+      helping,
+      input.reach,
+      tidied,
+      input.machine,
+    );
     if (input.reads.kind === "commit") pins.set(tendy, input.reads);
     const started: Started = {
       by,
@@ -1677,7 +1727,6 @@ export const gardenDescribedBy = (
         endedBy: by,
         why,
         result: entry.result,
-        deletion: null,
       },
       helping: entry.helping,
     });
@@ -1901,49 +1950,6 @@ export const gardenDescribedBy = (
     return done("after", after);
   };
 
-  const proposeDeletionNow = (
-    tend: Tend,
-    tendy: TendyId,
-    why: string,
-  ): Answer => {
-    const who = tend.caller.who;
-    const found = archive.get(tendy);
-    const live = getTendy(roster.roster(), tendy);
-    if (found === undefined && live !== null)
-      return refused(
-        "invalid",
-        `${live.name} has not ended: a deletion is proposed for an ended Tendy`,
-      );
-    if (found === undefined)
-      return refused(
-        { kind: "unknown", closest: [] },
-        `no ended Tendy ${tendy} is kept`,
-      );
-    if (found.helping !== null)
-      return refused(
-        "denied",
-        `${found.entry.name} was a helper of ${found.helping}, so it is not yours to propose for deletion`,
-      );
-    if (who.kind !== "tendy" || found.entry.parent !== who.tendy)
-      return refused(
-        "denied",
-        `${found.entry.name} may be proposed for deletion by the Tendy whose garden it grew in`,
-      );
-    if (why.trim() === "")
-      return refused(
-        "invalid",
-        `say why ${found.entry.name} should be deleted for good: a proposal keeps its why`,
-      );
-    archive.set(tendy, {
-      ...found,
-      entry: {
-        ...found.entry,
-        deletion: { by: who.tendy, why: why.trim(), at: at() },
-      },
-    });
-    return done("proposed", tendy);
-  };
-
   const standingOf = (id: string): TendyKept => {
     if (roster.roster().entries.some((entry) => entry.id === id)) return "here";
     return [...archive.keys()].some((ended) => ended === id)
@@ -2058,12 +2064,25 @@ export const gardenDescribedBy = (
       : done("result", entry.result);
   };
 
+  const closeDependants = (id: CallId) => {
+    const gone = new Set([id]);
+    for (const parent of gone) {
+      for (const one of kept.asks) {
+        if (one.map?.after?.ask !== parent || !openAsks.delete(one.id))
+          continue;
+        askEnds.set(one.id, "closed");
+        gone.add(one.id);
+      }
+    }
+  };
+
   const withdrawNow = (tend: Tend, ask: CallId): Answer => {
     if (answering.has(ask)) return refused("invalid", ANSWER_UNDER_WAY);
     const raiser = openAsks.get(ask);
     if (raiser !== undefined && sameHand(raiser, tend.caller.who)) {
       openAsks.delete(ask);
       askEnds.set(ask, "withdrawn");
+      closeDependants(ask);
       return done("withdrawn", ask);
     }
     if (raiser !== undefined)
@@ -2457,6 +2476,7 @@ export const gardenDescribedBy = (
   };
   const worktreeName = (tendy: TendyId): string =>
     getTendy(roster.roster(), tendy)?.name ?? tendy;
+  let chatAsked: Parameters<Garden["chat"]>[0] = () => "elsewhere";
   const codeHere: { now: CodeHere } = {
     now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } },
   };
@@ -2477,6 +2497,14 @@ export const gardenDescribedBy = (
       return refused("invalid", REVISE_THE_ASK(raising.key, same.id));
     const unasked = questionsRefusal(raising.questions);
     if (unasked !== null) return refused("invalid", unasked);
+    if (raising.map !== undefined) {
+      const wrong = sharedRefusal(
+        entryOf(tendy),
+        raising.map,
+        kept.asks.filter((one) => openAsks.has(one.id)),
+      );
+      if (wrong !== null) return refused("invalid", wrong);
+    }
     const unpaged = pageless(tendy, raising.argument);
     if (unpaged !== null) return unpaged;
     const id = `ask-${mint()}` as CallId;
@@ -2660,6 +2688,15 @@ export const gardenDescribedBy = (
 
   let proxied = NOTHING_PROXIED;
   const obligations = new Map<string, string>();
+  const promises = new Map<TendyId, readonly Promised[]>();
+  const unpromised = (to: TendyId, toolkit: ToolkitId, key: string): void => {
+    promises.set(
+      to,
+      (promises.get(to) ?? []).filter(
+        (one) => one.toolkit !== toolkit || one.key !== key,
+      ),
+    );
+  };
   const host: Host = {
     call: async (tend, within, call, input) => {
       const admission = admit(
@@ -2755,6 +2792,7 @@ export const gardenDescribedBy = (
         once: null,
         reads: { kind: "tip" },
         tells: "starter",
+        reach: "all",
       });
       if (started.kind === "done")
         kept.forks.push(started.done.started as TendyId);
@@ -2814,8 +2852,6 @@ export const gardenDescribedBy = (
         ? chosenFor(garden, repository)
         : refused("invalid", unheld);
     },
-    proposeDeletion: async (tend, tendy, why) =>
-      proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),
     above: async () => ({ kind: "none" }),
     takeRole: async (tend, by, role) => takeRoleNow(tend, by, null, role),
@@ -2860,9 +2896,19 @@ export const gardenDescribedBy = (
         return refused("invalid", NO_ASK_KEYED(revision.key));
       const unasked = questionsRefusal(revision.questions);
       if (unasked !== null) return refused("invalid", unasked);
+      if (revision.map !== undefined) {
+        const wrong = sharedRefusal(
+          entryOf(who.tendy),
+          revision.map,
+          kept.asks.filter((one) => openAsks.has(one.id)),
+          was.id,
+        );
+        if (wrong !== null) return refused("invalid", wrong);
+      }
       const unpaged = pageless(who.tendy, revision.argument);
       if (unpaged !== null) return unpaged;
       kept.asks[kept.asks.indexOf(was)] = revised(was, revision, at());
+      closeDependants(was.id);
       return queued("the person to answer the changed question", {
         kind: "asks",
         asks: [was.id],
@@ -2899,6 +2945,7 @@ export const gardenDescribedBy = (
       if (!another) return withdrawNow(tend, ask);
       openAsks.delete(ask);
       askEnds.set(ask, "closed");
+      closeDependants(ask);
       kept.closes.push({ ask, why, answeredElsewhere });
       return done("closed", ask);
     },
@@ -2960,6 +3007,35 @@ export const gardenDescribedBy = (
     settled: async (_tend, toolkit, to, key) => {
       obligations.delete(`${to} ${toolkit} ${key}`);
       return done("settled", { to, key });
+    },
+    promise: async (_tend, toolkit, to, key, words, within) => {
+      const promisedTo = getTendy(roster.roster(), to);
+      if (promisedTo === null)
+        return refused("invalid", `no Tendy ${to} is on the roster`);
+      if (!held.holds(promisedTo).toolkits.includes(toolkit))
+        return refused(
+          "denied",
+          `${promisedTo.name} does not hold ${toolkit}, so ${toolkit} promises it nothing`,
+        );
+      unpromised(to, toolkit, key);
+      promises.set(to, [
+        ...(promises.get(to) ?? []),
+        {
+          toolkit,
+          key,
+          words,
+          until: new Date(fake.world.clock.now() + within).toISOString(),
+        },
+      ]);
+      return done("promised", { to, key });
+    },
+    unpromise: async (tend, toolkit, to, key, mail) => {
+      const sent =
+        mail === null
+          ? done("unpromised", { to, key })
+          : await host.mail(tend, toolkit, to, mail);
+      unpromised(to, toolkit, key);
+      return sent;
     },
     fyi: async (tend, _toolkit, to, body) => {
       if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING);
@@ -3167,10 +3243,19 @@ export const gardenDescribedBy = (
       const branch = branchRef(own.branch);
       if (push.to !== branch)
         return refused("denied", notHeldWords(branch, push.to));
+      const held = pushedOn(own.remote).has(own.branch);
+      if (push.lease === "absent" && held)
+        return refused(
+          "invalid",
+          `${push.to} was rejected: the remote has it, so a push leased on its absence does not go`,
+        );
+      const sent: Push =
+        push.lease === null && !held ? { ...push, lease: "absent" } : push;
       const conflict = await checkFor(by)(
         by,
         own.remote,
         own.branch,
+        sent.lease === "absent" ? "creates" : "writes",
         tend.signal,
       );
       if (conflict) return refused("denied", conflict);
@@ -3283,6 +3368,7 @@ export const gardenDescribedBy = (
         tendy,
         own.remote,
         target,
+        "moves",
         tend.signal,
       );
       if (conflict) return refused("denied", conflict);
@@ -3356,27 +3442,38 @@ export const gardenDescribedBy = (
         bytes,
       });
     },
-    run: (tend, by, line) => ownCommand(ownActs, tend, by, line),
+    run: (tend, by, line, asked) => ownCommand(ownActs, tend, by, line, asked),
     keptCommand: (tend, toolkit, kept) =>
       keptCommand(keptActs, tend, toolkit, kept),
     fetch: (tend, by, url) => ownFetch(ownActs, tend, by, url),
     step: (_tend, _name, work) => work(),
     lastWrote: (tendy) => words.lastWrote(tendy),
-    allowApp: async (app) => {
-      if (!isStanding(roster.roster(), app))
-        return refused("gone", `${app.in} has ended or moved`);
-      const id = ALLOWED_APPS as SettingId;
-      const kept = chosen.get(id);
-      const had = decodeWith(allowedApps, kept ?? []);
-      if (
-        had.kind === "decoded" &&
-        !had.value.some((one) => isSameYes(one, app))
-      )
-        choose(ALLOWED_APPS, [
-          ...(Array.isArray(kept) ? kept : []),
-          app as unknown as Json,
-        ]);
-      return done("written", ALLOWED_APPS);
+    computer: {
+      allowApp: async (app) => {
+        if (!isStanding(roster.roster(), app))
+          return refused("gone", `${app.in} has ended or moved`);
+        const id = ALLOWED_APPS as SettingId;
+        const kept = chosen.get(id);
+        const had = decodeWith(allowedApps, kept ?? []);
+        if (
+          had.kind === "decoded" &&
+          !had.value.some((one) => isSameYes(one, app))
+        )
+          choose(ALLOWED_APPS, [
+            ...(Array.isArray(kept) ? kept : []),
+            app as unknown as Json,
+          ]);
+        return done("written", ALLOWED_APPS);
+      },
+      freeKeyboard: async () => chatAsked(),
+      overlayTendy: async (tendy, drawn) => {
+        overlayTold.push({ tendy, drawn });
+        const stands = overlay?.tendy === tendy ? overlay.stands : null;
+        const held = overlayHeld;
+        return held === null
+          ? stands
+          : new Promise((answer) => held.push(() => answer(stands)));
+      },
     },
     setting: (tend, setting) => {
       const declared = settings.get(setting);
@@ -4092,6 +4189,7 @@ export const gardenDescribedBy = (
         at: at(),
         how: {
           kind: "answered",
+          from: "here",
           ask,
           context: raised.context,
           question: questionsOf(raised)[0]!.question,
@@ -4150,7 +4248,7 @@ export const gardenDescribedBy = (
         throw new Error(
           "exactly one Tendy is the Gardener, and the garden planted it",
         );
-      return tendOf(plant(worn.id, HOME, null, null, null));
+      return tendOf(plant(worn.id, HOME, null, "all", null, null));
     },
     worktree: (tendy, remote, checkedOut = tendy) => {
       worktrees.set(tendy, {
@@ -4218,6 +4316,9 @@ export const gardenDescribedBy = (
     place: placedOn,
     folder: (yours) => {
       codeHere.now = { ...codeHere.now, yours };
+    },
+    chat: (asked) => {
+      chatAsked = asked;
     },
     lock: (tendy) => {
       const changed = locked(boardOf(tendy), {
@@ -4393,6 +4494,11 @@ export const gardenDescribedBy = (
       settings = declaredSettings();
     },
     record: () => structuredClone(kept),
+    promised: (tendy) => promises.get(tendy) ?? [],
+    owed: (tendy) =>
+      [...obligations.keys()]
+        .filter((one) => one.startsWith(`${tendy} `))
+        .map((one) => one.slice(tendy.length + 1)),
     trouble: (group) => {
       troubles.push(group);
     },
@@ -4416,9 +4522,21 @@ export const gardenDescribedBy = (
     starting: held.starting,
     everyRoleReads: held.everyRoleReads,
     calledBy: held.calledBy,
+    heldWhenLimited: held.heldWhenLimited,
     proxying: (real) => {
       proxied = real;
     },
+    overlayShows: (shows) => {
+      overlay = shows;
+    },
+    overlayWaits: () => {
+      overlayHeld = [];
+      return () => {
+        for (const answer of overlayHeld?.splice(0) ?? []) answer();
+        overlayHeld = null;
+      };
+    },
+    overlayTold: () => [...overlayTold],
     carry: carryNow,
     startFrom: startFromNow,
   };

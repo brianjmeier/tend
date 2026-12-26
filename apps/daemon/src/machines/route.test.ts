@@ -27,13 +27,16 @@ import {
 import type { MachineId } from "../../../../packages/world/src/index";
 import {
   LISTS_NOTHING,
+  farLink,
   link,
+  linkServing,
   mintLinkCredential,
   serveLink,
   type Link,
   type Served,
 } from "../link/index";
 import {
+  ASKED,
   handOf,
   reading,
   type Caller,
@@ -43,9 +46,16 @@ import {
 } from "../serve/index";
 import { appliedOn } from "./applied";
 import { farServed } from "./far";
+import { HELPER_UNREACHED } from "./from-here";
 import { unservedWords } from "./forwarded";
 import { openWriter } from "../state/index";
-import { forPeers, route, type Host, type RouteOptions } from "./route";
+import {
+  forPeers,
+  route,
+  type Host,
+  type RouteOptions,
+  type Unwritten,
+} from "./route";
 import { FAR_LISTED, listings, LISTED_WAIT_MS } from "./listings";
 import { openWaits } from "./waiting";
 
@@ -55,7 +65,12 @@ const NEAR = TendyId.spelled("t-near");
 const FAR = TendyId.spelled("t-far");
 const GONE = TendyId.spelled("t-gone");
 const ASKER = TendyId.spelled("t-asker");
-const APP: Caller = { kind: "app", made: { kind: "asked" }, claim: null };
+const APP: Caller = {
+  kind: "app",
+  made: { kind: "asked" },
+  claim: null,
+  from: "here",
+};
 const reported: string[] = [];
 const report = (what: string): void => {
   reported.push(what);
@@ -199,7 +214,11 @@ const HERE_ANSWERS: Readonly<Record<string, unknown>> = {
   "settings.write": done("written", "here"),
 };
 
-const bench = async (options: { readonly reachable: boolean }) => {
+const bench = async (options: {
+  readonly reachable: boolean;
+  readonly root?: TendyId;
+  readonly moving?: string;
+}) => {
   const clock = manualClock(FAKE_START);
   const credential = mintLinkCredential({ random: seededRandom(9n) });
   const pipe = fakePipe();
@@ -208,6 +227,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
   const here: HeardHere[] = [];
   const sentUnder: string[] = [];
   const kept: { readonly id: string; readonly procedure: string }[] = [];
+  const written: unknown[] = [];
   const caught: MachineId[] = [];
   let catching = async (): Promise<boolean> => true;
   const farSignals: AbortSignal[] = [];
@@ -278,6 +298,9 @@ const bench = async (options: { readonly reachable: boolean }) => {
     "tendies.forget",
     "accounts.list",
     "tendies.picks",
+    "overlay.say",
+    "overlay.forget",
+    "phone.say",
     OLDER_THERE,
   ];
   const routing: RouteOptions = {
@@ -290,7 +313,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return at;
     },
     keeps: (what, id) => KEPT[`${what}:${id}`] ?? null,
-    root: () => HOME_ROOT,
+    root: () => options.root ?? HOME_ROOT,
     link: (machine) => (options.reachable && machine === devbox ? near : null),
     linked: () => [devbox],
     clock,
@@ -299,6 +322,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       holds: () => false,
       keep: async (call) => {
         kept.push({ id: call.id, procedure: call.procedure });
+        written.push(call.input);
         return { kind: "kept" };
       },
     },
@@ -311,7 +335,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     keepStarted: async () => {},
     report,
     keptFor: () => null,
-    moving: () => null,
+    moving: () => options.moving ?? null,
     copied: async () => null,
     life: life.signal,
   };
@@ -356,6 +380,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
     handlers,
     sentUnder,
     kept,
+    written,
     caught,
     catchUp,
     clock,
@@ -767,6 +792,7 @@ describe("the runtime's door", () => {
         hand: { kind: "tendy", tendy: ASKER },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
     );
     await b.run(
@@ -777,6 +803,7 @@ describe("the runtime's door", () => {
         hand: { kind: "tend" },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
     );
     await b.run(
@@ -787,6 +814,7 @@ describe("the runtime's door", () => {
         hand: { kind: "tend" },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
     );
     b.life.abort();
@@ -803,6 +831,7 @@ describe("the runtime's door", () => {
             hand: { kind: "tend" },
             made: { kind: "asked" },
             claim: null,
+            from: "here",
           },
         },
       ],
@@ -887,6 +916,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
       hand: { kind: "tend" },
       made: { kind: "asked" },
       claim: null,
+      from: "here",
     } as const;
     const run = {
       machine: devbox,
@@ -977,6 +1007,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
         hand: { kind: "tend" },
         made: { kind: "asked" },
         claim: null,
+        from: "here",
       },
       life.signal,
     );
@@ -1017,6 +1048,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     });
     b.life.abort();
     expect(unlinked).toEqual({
@@ -1173,6 +1205,9 @@ describe("what is never sent", () => {
         "tendies.forget",
         "accounts.list",
         "tendies.picks",
+        "overlay.say",
+        "overlay.forget",
+        "phone.say",
         OLDER_THERE,
       ]
         .map((name) => `${name} opens to the app`)
@@ -1453,14 +1488,22 @@ describe("what a daemon answers a peer", () => {
     "ask:ask-near": NEAR,
     "thread:th-near": NEAR,
     "ask:ask-far": FAR,
+    "ask:ask-gone": GONE,
     "thread:th-far": FAR,
     "ask:ask-root": ROOT,
     "thread:th-root": ROOT,
   };
 
-  const peerBench = (machine: MachineId) => {
+  const peerBench = (machine: MachineId, helping = false) => {
     const ran: ProcedureName[] = [];
     const names: readonly ProcedureName[] = [
+      "tendies.say",
+      "tendies.steer",
+      "tendies.pin",
+      "tendies.unpin",
+      "mail.deliver",
+      "comments.send",
+      "tendies.stop",
       "tendies.state",
       "settings.write",
       "boards.page",
@@ -1468,6 +1511,7 @@ describe("what a daemon answers a peer", () => {
       "machines.press",
       "tools.call",
       "asks.answer",
+      "asks.dismiss",
       "comments.reply",
       "boards.lock",
       "tendies.start",
@@ -1484,14 +1528,16 @@ describe("what a daemon answers a peer", () => {
       ),
       {
         machine,
+        satAt: (garden) => machine === devbox && garden === FAR,
         hosts: (tendy) => tendy === NEAR || tendy === ROOT,
         root: () => ROOT,
         keptFor: (what, id) => PEER_KEPT[`${what}:${id}`] ?? null,
+        helper: (tendy) => tendy === NEAR && helping,
       },
     );
     const byName = new Map(handlers.map((one) => [one.name, one]));
-    const run = (name: ProcedureName, input: unknown) =>
-      byName.get(name)!.run(input, APP, new AbortController().signal);
+    const run = (name: ProcedureName, input: unknown, as: Caller = APP) =>
+      byName.get(name)!.run(input, as, new AbortController().signal);
     return { ran, run, handlers };
   };
 
@@ -1506,6 +1552,51 @@ describe("what a daemon answers a peer", () => {
       ? (answer.refusal?.why ?? "")
       : answer.kind;
   };
+
+  test("a toolkit's helper here hears only from this machine and from the one the person sits at; any other Tendy hears from each", async () => {
+    const tendy = { tendy: NEAR };
+    const asked: readonly (readonly [ProcedureName, unknown])[] = [
+      ["tendies.say", tendy],
+      ["tendies.steer", tendy],
+      ["tendies.pin", tendy],
+      ["tendies.unpin", tendy],
+      ["mail.deliver", { to: NEAR }],
+      ["comments.send", { letter: { to: NEAR, tendy: NEAR } }],
+      ["comments.reply", { thread: "th-near" }],
+      ["asks.answer", { ask: "ask-near" }],
+    ];
+    const from = (machine: MachineId | null, kind: "app" | "runtime") =>
+      ({
+        ...(kind === "app"
+          ? { kind }
+          : { kind, hand: { kind: "tend" } as const }),
+        made: ASKED,
+        claim: null,
+        from: machine === null ? "here" : { machine },
+      }) as Caller;
+    const outcomes = async (helping: boolean, as: Caller) => {
+      const b = peerBench(home, helping);
+      const reads = await Promise.all(
+        asked.map(([name, input]) => b.run(name, input, as)),
+      );
+      return reads.map(whyOf);
+    };
+    const linked = [from(devbox, "app"), from(devbox, "runtime")];
+    const near = [from(null, "app"), from(home, "app"), from(home, "runtime")];
+    for (const as of linked)
+      expect(await outcomes(true, as)).toEqual(
+        asked.map(() => HELPER_UNREACHED),
+      );
+    const taken = await outcomes(false, linked[0]!);
+    expect(taken).not.toContain(HELPER_UNREACHED);
+    for (const as of near) expect(await outcomes(true, as)).toEqual(taken);
+    const stopped = await peerBench(home, true).run(
+      "tendies.stop",
+      tendy,
+      linked[0]!,
+    );
+    expect(whyOf(stopped)).not.toBe(HELPER_UNREACHED);
+  });
 
   for (const machine of [home, devbox]) {
     test(`on ${machine}: about a Tendy it hosts, the handler runs; about one it does not host, the daemon, the caller or a kept thing, it is refused in words`, async () => {
@@ -1534,6 +1625,61 @@ describe("what a daemon answers a peer", () => {
       ]);
     });
   }
+
+  test("a delayed answer or dismissal from the person's machine does not reach a kept card after its garden left that machine", async () => {
+    const linked = peerBench(devbox);
+    const fromHome: Caller = { ...APP, from: { machine: home } };
+    const card = { ask: "ask-gone" };
+    const answer = await linked.run(
+      "asks.answer",
+      {
+        ...card,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+      },
+      fromHome,
+    );
+    const clear = await linked.run("asks.dismiss", card, fromHome);
+    expect(linked.ran).toEqual([]);
+    expect(whyOf(answer)).toContain(GONE);
+    expect(whyOf(clear)).toContain(GONE);
+  });
+
+  test("a linked machine takes an answer or a clear from the machine the person sits at for a card it keeps for a garden it does not host, and the Mac takes neither from a linked machine; a thread kept for such a garden is refused both ways", async () => {
+    const from = (machine: MachineId): Caller => ({
+      ...APP,
+      from: { machine },
+    });
+    const answer = {
+      ask: "ask-far",
+      replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+    };
+    const clear = { ask: "ask-far" };
+    const thread = { thread: "th-far", body: "The 20th." };
+    const linked = peerBench(devbox);
+    const seated = [
+      await linked.run("asks.answer", answer, from(home)),
+      await linked.run("asks.dismiss", clear, from(home)),
+    ].map((one) => one.kind);
+    const mac = peerBench(home);
+    const refusals = [
+      await mac.run("asks.answer", answer, from(devbox)),
+      await mac.run("asks.dismiss", clear, from(devbox)),
+      await mac.run("comments.reply", thread, from(devbox)),
+      await linked.run("comments.reply", thread, from(home)),
+    ].map(whyOf);
+    expect([seated, linked.ran, mac.ran]).toEqual([
+      ["read", "read"],
+      ["asks.answer", "asks.dismiss"],
+      [],
+    ]);
+    expect(refusals).toEqual([
+      `local hosts no Tendy ${FAR}, so it answers no asks.answer about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      `local hosts no Tendy ${FAR}, so it answers no asks.dismiss about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      `local hosts no Tendy ${FAR}, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      `devbox hosts no Tendy ${FAR}, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+    ]);
+  });
 
   for (const machine of [home, devbox]) {
     test(`on ${machine}: about the root it hosts, a peer is answered as about any Tendy it hosts, its page, Home's board and a write of its settings included`, async () => {
@@ -1576,9 +1722,11 @@ describe("what a daemon answers a peer", () => {
         ],
         {
           machine,
+          satAt: () => false,
           hosts: (tendy) => tendy === NEAR || tendy === ROOT,
           root: () => ROOT,
           keptFor: () => null,
+          helper: () => false,
         },
       );
       const [state, end] = handlers;
@@ -1590,6 +1738,7 @@ describe("what a daemon answers a peer", () => {
           hand: { kind: "tendy", tendy: ROOTS_CHILD },
           made: { kind: "asked" },
           claim: null,
+          from: "here",
         },
         signal,
       );
@@ -1600,6 +1749,7 @@ describe("what a daemon answers a peer", () => {
           hand: { kind: "tend" },
           made: { kind: "asked" },
           claim: null,
+          from: "here",
         },
         signal,
       );
@@ -1661,33 +1811,62 @@ describe("what a daemon answers a peer", () => {
   }
 
   for (const machine of [home, devbox]) {
-    test(`on ${machine}: a kept ask or thread is answered to a peer only when the Tendy it belongs to is one it hosts, its root's included`, async () => {
+    test(`on ${machine}: a kept ask or thread is answered to a linked machine only when the Tendy it belongs to is one it hosts, its root's included`, async () => {
       const b = peerBench(machine);
-      const answered = await b.run("asks.answer", {
-        ask: "ask-near",
-        replies: [{ kind: "picked", labels: ["yes"], words: "" }],
-      });
-      const replied = await b.run("comments.reply", {
-        thread: "th-near",
-        body: "The 20th.",
-      });
-      const ofRoot = [
-        await b.run("asks.answer", {
-          ask: "ask-root",
+      const linked: Caller = { ...APP, from: { machine: "box2" as MachineId } };
+      const answered = await b.run(
+        "asks.answer",
+        {
+          ask: "ask-near",
           replies: [{ kind: "picked", labels: ["yes"], words: "" }],
-        }),
-        await b.run("comments.reply", { thread: "th-root", body: "The 20th." }),
+        },
+        linked,
+      );
+      const replied = await b.run(
+        "comments.reply",
+        {
+          thread: "th-near",
+          body: "The 20th.",
+        },
+        linked,
+      );
+      const ofRoot = [
+        await b.run(
+          "asks.answer",
+          {
+            ask: "ask-root",
+            replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+          },
+          linked,
+        ),
+        await b.run(
+          "comments.reply",
+          { thread: "th-root", body: "The 20th." },
+          linked,
+        ),
       ].map((one) => one.kind);
       const refusals = [
-        await b.run("asks.answer", {
-          ask: "ask-far",
-          replies: [{ kind: "picked", labels: ["yes"], words: "" }],
-        }),
-        await b.run("comments.reply", { thread: "th-far", body: "The 20th." }),
-        await b.run("comments.reply", {
-          thread: "th-nowhere",
-          body: "The 20th.",
-        }),
+        await b.run(
+          "asks.answer",
+          {
+            ask: "ask-far",
+            replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+          },
+          linked,
+        ),
+        await b.run(
+          "comments.reply",
+          { thread: "th-far", body: "The 20th." },
+          linked,
+        ),
+        await b.run(
+          "comments.reply",
+          {
+            thread: "th-nowhere",
+            body: "The 20th.",
+          },
+          linked,
+        ),
       ].map(whyOf);
       expect([answered.kind, replied.kind, ofRoot, b.ran]).toEqual([
         "read",
@@ -1740,6 +1919,13 @@ describe("what a daemon answers a peer", () => {
       ),
     ).toEqual(
       [
+        "tendies.say",
+        "tendies.steer",
+        "tendies.pin",
+        "tendies.unpin",
+        "mail.deliver",
+        "comments.send",
+        "tendies.stop",
         "tendies.state",
         "settings.write",
         "boards.page",
@@ -1747,6 +1933,7 @@ describe("what a daemon answers a peer", () => {
         "machines.press",
         "tools.call",
         "asks.answer",
+        "asks.dismiss",
         "comments.reply",
         "boards.lock",
         "tendies.start",
@@ -1762,8 +1949,13 @@ describe("a machine that is linked and does not answer", () => {
         setImmediate(resolve);
       });
   };
-  const hung = async (name: ProcedureName, input: unknown, as: Caller) => {
-    const b = await bench({ reachable: true });
+  const hung = async (
+    name: ProcedureName,
+    input: unknown,
+    as: Caller,
+    root: TendyId = HOME_ROOT,
+  ) => {
+    const b = await bench({ reachable: true, root });
     b.holdFar(new Promise(() => {}));
     const seen: Read<unknown>[] = [];
     void b.run(name, input, as).then((read) => seen.push(read));
@@ -1798,6 +1990,7 @@ describe("a machine that is linked and does not answer", () => {
     hand: { kind: "tend" },
     made: { kind: "asked" },
     claim: null,
+    from: "here",
   };
 
   test("a call Tend keeps is kept under the id it was sent by once the machine has not answered in time, and the call sent goes on", async () => {
@@ -1810,6 +2003,78 @@ describe("a machine that is linked and does not answer", () => {
       [{ kind: "waits", id: b.sentUnder[0]!, machine: devbox }],
       [{ id: b.sentUnder[0]!, procedure: "tendies.say" }],
       false,
+    ]);
+    b.life.abort();
+  });
+
+  test("dropping what waits of the screen is refused in the time a read has, and not kept, since Tend asks it again itself", async () => {
+    const b = await hung("overlay.forget", {}, APP, FAR);
+    await b.wait(FAR_READ_MS);
+    expect([b.seen, b.kept]).toEqual([
+      [
+        {
+          kind: "read",
+          answer: expect.objectContaining({ kind: "refused" }),
+        },
+      ],
+      [],
+    ]);
+    b.life.abort();
+  });
+
+  test("what waits of the screen may be dropped while Home is on the move, though nothing else may be written to it", async () => {
+    const b = await bench({
+      reachable: true,
+      root: NEAR,
+      moving: "Home is moving to devbox.",
+    });
+    const refusing = async (name: ProcedureName, input: unknown) =>
+      JSON.stringify(await b.run(name, input, APP)).includes("Home is moving");
+    expect([
+      await refusing("overlay.forget", {}),
+      await refusing("tendies.say", { ...SAY_FAR, tendy: NEAR }),
+    ]).toEqual([false, true]);
+    b.life.abort();
+  });
+
+  test("words said about an app are kept to be sent later without what was on the screen", async () => {
+    const b = await hung(
+      "overlay.say",
+      {
+        words: "What is this?",
+        id: "say-1",
+        pointed: [],
+        seen: { app: "Notes", title: "Ferns", text: "Water on Monday" },
+      },
+      APP,
+      FAR,
+    );
+    await b.wait(FAR_READ_MS);
+    expect(b.written).toEqual([
+      {
+        words: "What is this?",
+        id: "say-1",
+        pointed: [],
+        seen: { app: "Notes", title: "", text: "" },
+      },
+    ]);
+    b.life.abort();
+  });
+
+  test("words said from the phone are kept to be sent later without what was on its screen", async () => {
+    const b = await hung(
+      "phone.say",
+      {
+        id: "say-1",
+        words: "What is this?",
+        seen: { app: "Notes", text: "Water on Monday" },
+      },
+      APP,
+      FAR,
+    );
+    await b.wait(FAR_READ_MS);
+    expect(b.written).toEqual([
+      { id: "say-1", words: "What is this?", seen: { app: "Notes", text: "" } },
     ]);
     b.life.abort();
   });
@@ -1860,6 +2125,203 @@ describe("a machine that is linked and does not answer", () => {
     await b.wait(FAR_CALL_MS * 2);
     expect(b.seen).toEqual([]);
     b.life.abort();
+  });
+
+  test("on a daemon Home dialed, a call Tend keeps is kept under the id it was sent by once Home's link ends, without waiting out the time a read has, and the call sent goes on", async () => {
+    const AT_HOME = TendyId.spelled("t-at-home");
+    const clock = manualClock(FAKE_START);
+    const pipe = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(11n) });
+    const life = new AbortController();
+    const homeLife = new AbortController();
+    const sentUnder: string[] = [];
+    const kept: { readonly id: string; readonly goesOn: boolean }[] = [];
+    const toHome = farLink(
+      pipe.serve(devbox),
+      home,
+      credential,
+      {
+        call: async () => ({ kind: "failed", why: "Home asks devbox nothing" }),
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    ).link;
+    linkServing(
+      devbox,
+      pipe,
+      credential,
+      {
+        call: (id) => {
+          sentUnder.push(id);
+          return new Promise(() => {});
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      homeLife.signal,
+    );
+    const [say] = route(
+      [
+        reading("tendies.say", "app", async () => ({
+          kind: "read",
+          answer: done("here", "tendies.say"),
+        })),
+      ],
+      {
+        jobOf: () => null,
+        machine: devbox,
+        host: () => ({ kind: "away", machine: home }),
+        keeps: () => null,
+        root: () => AT_HOME,
+        link: (machine) => (machine === home ? toHome : null),
+        linked: () => [home],
+        clock,
+        ids: seqIds(),
+        waits: {
+          holds: () => false,
+          keep: async (call, underWay) => {
+            kept.push({ id: call.id, goesOn: underWay !== null });
+            return { kind: "kept" };
+          },
+        },
+        neverWritten: () => null,
+        readAfter: async () => true,
+        toolChangesNoneOfIt: () => false,
+        keepStarted: async () => {},
+        report,
+        keptFor: () => null,
+        moving: () => null,
+        copied: async () => null,
+        life: life.signal,
+      },
+    );
+    await connected(toHome);
+    const seen: Read<unknown>[] = [];
+    void say!
+      .run(
+        {
+          tendy: AT_HOME,
+          words: "still there?",
+          id: "say-1",
+          goes: "now",
+          files: [],
+          pointed: [],
+        },
+        APP,
+        new AbortController().signal,
+      )
+      .then((read) => seen.push(read));
+    await until(() => sentUnder.length > 0);
+    homeLife.abort();
+    await until(() => seen.length > 0);
+    life.abort();
+    expect([seen, kept]).toEqual([
+      [{ kind: "waits", id: sentUnder[0]!, machine: home }],
+      [{ id: sentUnder[0]!, goesOn: true }],
+    ]);
+  });
+
+  test("an answer that may not be written down when it is sent still may not when its link ends unanswered later: it is refused and not kept", async () => {
+    const clock = manualClock(FAKE_START);
+    const pipe = fakePipe();
+    const credential = mintLinkCredential({ random: seededRandom(13n) });
+    const life = new AbortController();
+    const homeLife = new AbortController();
+    const sentUnder: string[] = [];
+    const written: unknown[] = [];
+    let listed: Unwritten | null = { kind: "hidden", what: "a hidden answer" };
+    const toHome = farLink(
+      pipe.serve(devbox),
+      home,
+      credential,
+      {
+        call: async () => ({ kind: "failed", why: "Home asks devbox nothing" }),
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      life.signal,
+    ).link;
+    linkServing(
+      devbox,
+      pipe,
+      credential,
+      {
+        call: (id) => {
+          sentUnder.push(id);
+          return new Promise(() => {});
+        },
+        frames: async function* () {},
+        listedAt: () => LISTS_NOTHING,
+      },
+      { clock },
+      report,
+      homeLife.signal,
+    );
+    const [answer] = route(
+      [
+        reading("asks.answer", "app", async () => ({
+          kind: "read",
+          answer: HERE_ANSWERS["asks.answer"] as never,
+        })),
+      ],
+      {
+        jobOf: () => null,
+        machine: devbox,
+        host: () => ({ kind: "away", machine: home }),
+        keeps: (what, id) =>
+          what === "ask" && id === "ask-at-home" ? home : null,
+        root: () => HOME_ROOT,
+        link: (machine) => (machine === home ? toHome : null),
+        linked: () => [home],
+        clock,
+        ids: seqIds(),
+        waits: {
+          holds: () => false,
+          keep: async (call) => {
+            written.push(call.input);
+            return { kind: "kept" };
+          },
+        },
+        neverWritten: () => listed,
+        readAfter: async () => true,
+        toolChangesNoneOfIt: () => false,
+        keepStarted: async () => {},
+        report,
+        keptFor: () => null,
+        moving: () => null,
+        copied: async () => null,
+        life: life.signal,
+      },
+    );
+    await connected(toHome);
+    const seen: Read<unknown>[] = [];
+    void answer!
+      .run(
+        {
+          ask: "ask-at-home",
+          version: 1,
+          replies: [{ kind: "words", words: "typed-0451" }],
+        },
+        APP,
+        new AbortController().signal,
+      )
+      .then((read) => seen.push(read));
+    await until(() => sentUnder.length > 0);
+    listed = null;
+    homeLife.abort();
+    for (let left = FAR_CALL_MS; left > 0 && seen.length === 0; left -= 5_000) {
+      clock.advance(5_000);
+      await until(() => seen.length > 0);
+    }
+    life.abort();
+    expect([seen.map((read) => read.kind), written]).toEqual([["refused"], []]);
   });
 });
 
@@ -1916,6 +2378,7 @@ describe("with the link down, what each entry of the table says", () => {
       clock: w.clock,
       ids: seqIds(),
       link: () => down,
+      started: () => false,
       named: () => "Fern",
       tell: async () => {},
       touched: () => {},
@@ -2543,6 +3006,7 @@ describe("with the link to Home's machine down, what the copy of Home kept here 
       clock: w.clock,
       ids: seqIds(),
       link: () => down,
+      started: () => false,
       named: () => "Fern",
       tell: async () => {},
       touched: () => {},
@@ -2743,6 +3207,7 @@ describe("what changes something on a linked machine answers once this machine h
       drawing: () => 0,
       stopping: life.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const options: RouteOptions = {
       jobOf: () => null,

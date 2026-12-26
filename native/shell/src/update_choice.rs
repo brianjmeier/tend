@@ -1,10 +1,13 @@
 use crate::updater::build_order;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 const CHOICE_FILE: &str = "update-choice";
 const RELEASED_FILE: &str = "released-builds";
 const CHECKED_FILE: &str = "update-checked-by";
+const REFRESHED_FILE: &str = "refreshed-from";
+const REFRESH_MARK: Duration = Duration::from_secs(10 * 60);
 const REMEMBERED: usize = 8;
 
 /// Which versions this computer is offered. Anything but a clear choice of candidates means released versions.
@@ -78,6 +81,25 @@ impl Choice {
         if let Err(message) = written(&self.folder.join(RELEASED_FILE), &format!("{}\n", known[from..].join("\n"))) {
             eprintln!("[tend] {message}");
         }
+    }
+
+    pub fn refreshing(&self, from: &str, at: SystemTime) {
+        let seconds = at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        if let Err(message) = written(&self.folder.join(REFRESHED_FILE), &format!("{from} {seconds}")) {
+            eprintln!("[tend] {message}");
+        }
+    }
+
+    pub fn refreshed(&self, running: &str, now: SystemTime) -> Option<String> {
+        let path = self.folder.join(REFRESHED_FILE);
+        let text = std::fs::read_to_string(&path).ok()?;
+        if let Err(error) = std::fs::remove_file(&path) {
+            eprintln!("[tend] {} could not be removed: {error}", path.display());
+        }
+        let (from, seconds) = text.trim().split_once(' ')?;
+        let at = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds.parse().ok()?);
+        let recent = now.duration_since(at).is_ok_and(|since| since <= REFRESH_MARK);
+        (recent && from != running && crate::update_stager::is_build_identity(from)).then(|| from.to_owned())
     }
 
     pub fn standing(&self, build: &str) -> Standing {
@@ -165,6 +187,24 @@ mod tests {
         assert_eq!(choice.standing(RUNNING), Standing::Unknown);
         choice.heard_released("0.0.25+31efaa674eee", RUNNING);
         assert_eq!(choice.standing("0.0.27+901.cccccccc.0123456789ab"), Standing::Unknown);
+    }
+
+    #[test]
+    fn a_window_opened_by_a_refresh_names_the_build_it_replaced_once_and_only_soon_after() {
+        let (folder, choice) = choice();
+        let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let (old, new) = ("0.0.26+872.ab12cd34.0123456789ab", "0.0.26+880.bbbbbbbb.0123456789ab");
+        assert_eq!(choice.refreshed(new, at), None);
+        choice.refreshing(old, at);
+        assert_eq!(choice.refreshed(new, at + Duration::from_secs(20)), Some(old.to_owned()));
+        assert_eq!(choice.refreshed(new, at + Duration::from_secs(21)), None, "a second opening is an ordinary one");
+        choice.refreshing(old, at);
+        assert_eq!(choice.refreshed(new, at + REFRESH_MARK + Duration::from_secs(1)), None, "a refresh that never reopened is forgotten");
+        choice.refreshing(new, at);
+        assert_eq!(choice.refreshed(new, at), None, "a refresh that reopened the same build moved nowhere");
+        std::fs::write(folder.path().join(REFRESHED_FILE), "broken").unwrap();
+        assert_eq!(choice.refreshed(new, at), None);
+        assert!(!folder.path().join(REFRESHED_FILE).exists());
     }
 
     #[test]

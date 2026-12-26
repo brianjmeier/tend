@@ -7,6 +7,7 @@ const pool = resourcePools.clientPool({
   variants: ["dev"],
   limit: 4,
   slots: 32,
+  buildsWithin: 15 * 60_000,
   idleMs: 1800000,
   requiresWorkspace: true,
   id: "servers",

@@ -1,4 +1,11 @@
-import { doneAll, refused, type Answer, type Gated, type Json } from "tend";
+import {
+  doneAll,
+  readsAsPattern,
+  refused,
+  type Answer,
+  type Gated,
+  type Json,
+} from "tend";
 
 import type { Decision } from "./decisions";
 import { subjectOf, type Answered } from "./rules";
@@ -8,11 +15,6 @@ export const PERSON_ONLY =
 
 export const READS_AS_PATTERN =
   "This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the decision you mean in Settings › Safety rules.";
-
-const readsAsPattern = (subject: string): boolean =>
-  subject.includes("*") ||
-  subject.includes("{cwd}") ||
-  subject.startsWith("~/");
 
 export const noDecisionWords = (reason: string): string =>
   `A decision cannot let this exact call through (${reason}), so nothing was kept. Allow it once instead.`;

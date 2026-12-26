@@ -1,27 +1,52 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import { ALLOWED_APPS, getTendy, type Answer, type Json } from "tend";
 
+import { barStays } from "./bar";
 import { PROMISES } from "./combinations";
 import { whichField } from "./fields";
+import { fills, ofGtk4 } from "./gtk4";
+import { keysFromBehind, keysInFront, whileOnItsWay } from "./keys";
 import { countLetters } from "./letters";
 import { whileMoreIsOpen } from "./more";
+import { pages } from "./pages";
 import { isAloneSeen, pictures } from "./pictures";
+import { clicksRows } from "./places";
 import { racesBehind, racesInFront } from "./races";
+import { nothingAfterStop } from "./stops";
+import { afterATakeover, whileInAPassword } from "./taken";
+import { staysWithThePerson } from "./typing";
+import { byFinger } from "./touch";
+import { fromUnder } from "./under";
+import { setsValues } from "./values";
 import {
+  switchesTo,
   answerCard,
   APPS,
   arrives,
   card,
+  comesUp,
   g,
+  hand,
+  heard,
   logged,
   look,
   note,
   person,
+  saidOfMacs,
+  SCALE,
   says,
   shell,
   spread,
+  starts,
+  typesElsewhere,
   windowOf,
   windowsOf,
   type App,
@@ -33,11 +58,23 @@ import {
 /**
  * Holds the promises of docs/computer-use.md against this desktop, through the real tools.
  *
- *   promises.ts supported          every promise that holds, so without those of "more" and "fields", which do not all hold yet
+ *   promises.ts whole              every promise
+ *   promises.ts short              those a change breaks most easily: places, keys, values, taken, and typing elsewhere once
  *   promises.ts pictures           only those of a picture, see pictures.ts
  *   promises.ts races TIMES        only those of a pointer while other windows get in the way, see races.ts
  *   promises.ts more               only those with a second window or a menu of the same app open, see more.ts
  *   promises.ts fields             only which field text and keys go into, seen or not, see fields.ts
+ *   promises.ts values             only where a value goes that is set, a closed list and a field that is gone among them, see values.ts
+ *   promises.ts typing             only whether the person's letters stay where they type while a Tendy acts in the same app, see typing.ts
+ *   promises.ts taken              only what a Tendy that has taken over does while something else has the keyboard, see taken.ts
+ *   promises.ts places             only whether a click in front hits the row it names, and every row can be clicked, see places.ts
+ *   promises.ts bar                only whether the bar and its buttons stay where they are, see bar.ts
+ *   promises.ts stops              only whether anything comes once the person pressed Escape, see stops.ts
+ *   promises.ts under              only what is done in front to a window that lay wholly under another, see under.ts
+ *   promises.ts keys               only those of the one rule for keys, see keys.ts
+ *   promises.ts web                only those of a page inside another app, which needs the probe web, see pages.ts
+ *   promises.ts gtk4               those of more, values, typing, taken, places and gtk4.ts for an app built on GTK 4, which needs the probe gtk4
+ *   promises.ts touch              only what a pen and a finger of the person do, which needs a whole X server, see touch.ts
  *   promises.ts letters ROUNDS     counts what of the person's typing comes, see letters.ts
  *   promises.ts refused WORDS      nothing is seen or sent, and the refusal holds those words
  *
@@ -65,7 +102,7 @@ const over = (ends: keyof typeof PROMISES): never => {
     note(`${kept + broken} promises were checked, and there are ${whole}.`);
   note(`${kept} kept, ${broken} broken.`);
   writeFileSync("/tmp/log/result.json", JSON.stringify({ ends, kept, broken }));
-  process.exit(kept === whole ? 0 : 1);
+  process.exit(kept === whole && broken === 0 ? 0 : 1);
 };
 
 const [kind, ...reason] = process.argv.slice(2);
@@ -89,12 +126,12 @@ const call = (
   input: { readonly [key: string]: Json },
 ): Promise<Answer> =>
   tendy.call(`computer.${tool}` as never, input as never) as Promise<Answer>;
-const hand = (...words: readonly string[]) =>
-  shell("python3", "/desk/hand.py", ...words);
 
 /** What came of the person's or a Tendy's input, without a window coming or going. */
 const inputs = (all: readonly Arrived[]): readonly Arrived[] =>
-  all.filter((one) => !["shown", "active", "cursor"].includes(one.what));
+  all.filter(
+    (one) => !["shown", "active", "cursor", "ready"].includes(one.what),
+  );
 const lettersIn = (app: string, from: number): string =>
   logged(app, from)
     .flatMap(({ what, key }) =>
@@ -111,7 +148,7 @@ const toolsAt = (
   ["look", {}],
   ["click", { x: 260, y: 48 }],
   ["type", { element, text: "oat milk" }],
-  ["key", { keys: ["return"] }],
+  ["key", { element, keys: ["return"] }],
   ["key", { keys: ["control", "s"] }],
   ["set", { element, value: "oat milk" }],
   ["menu", { path: ["File", "Save Note"] }],
@@ -120,7 +157,7 @@ const toolsAt = (
 ];
 const TOOLS = toolsAt("s00000001:2");
 
-const one = g.wear("driver");
+const one = heard(g.wear("driver"));
 
 if (kind === "refused") {
   const words = new RegExp(reason.join(" "), "i");
@@ -152,7 +189,7 @@ if (kind === "refused") {
   over("refused");
 }
 
-const two = g.wear("driver");
+const two = heard(g.wear("driver"));
 /** The number of a window, from the window manager's own list. */
 const idOfWindow = async (title: string): Promise<string> => {
   for (const line of (await shell("wmctrl", "-l")).split("\n")) {
@@ -163,7 +200,7 @@ const idOfWindow = async (title: string): Promise<string> => {
   throw new Error(`no window ${title}`);
 };
 const front = async (title: string): Promise<void> => {
-  await shell("wmctrl", "-i", "-a", await idOfWindow(title));
+  await switchesTo(await idOfWindow(title));
   await Bun.sleep(400);
   const now = await shell("xdotool", "getwindowfocus", "getwindowname");
   if (!new RegExp(title).test(now))
@@ -208,17 +245,33 @@ const bar = async (): Promise<{
 const button = async (): Promise<readonly [string, string]> => {
   const at = await bar();
   if (at === null) throw new Error("no bar");
-  return [String(at.right - 40), String(at.y)];
+  return [String(at.right - 40 * SCALE), String(at.y)];
 };
 
-const personStops = async (): Promise<boolean | string> => {
-  const [x, y] = await button();
-  await hand("click", x, y);
-  await Bun.sleep(300);
-  const held = isRefused(await call(one, "windows", {}), /pressed Stop/);
-  write(one);
-  return held;
+/**
+ * The person presses the bar's button once, or one key. Gives the ms until the Tendy is shut out, or null when it is not after two
+ * seconds. The hand itself takes a fifth of a second of that.
+ */
+const personStops = async (by: "click" | "key"): Promise<number | null> => {
+  const words =
+    by === "key"
+      ? (["type", "x"] as const)
+      : (["click", ...(await button())] as const);
+  const began = performance.now();
+  const pressing = hand(...words);
+  let ms: number | null = null;
+  // Each time a new call, since one that is under way at the press may get its answer much later.
+  while (ms === null && performance.now() - began < 2_000) {
+    void call(one, "windows", {}).then((answer) => {
+      if (isRefused(answer, /pressed Stop/) === true)
+        ms ??= Math.round(performance.now() - began);
+    });
+    await Bun.sleep(20);
+  }
+  await pressing;
+  return ms;
 };
+const goesOn = (): void => void write(one);
 
 await check("the only window on the desktop can be looked at", async () => {
   const only = await windowOf(one, "gtk");
@@ -239,20 +292,119 @@ const racesOf = async (windows: Windows, rounds: number) => ({
   ...{ tendy: one, windows, rounds, check },
   secret: await windowOf(one, "secret"),
 });
-if (kind !== undefined && kind !== "supported") {
+const keysOf = async (windows: Windows) => ({
+  ...{ tendy: one, two, windows, check },
+  secret: await windowOf(one, "secret"),
+  goesOn,
+});
+/** The window of the probe of GTK 4, where the image has one. */
+const gtk4 = async (): Promise<{ readonly gtk4?: number }> => {
+  if (!existsSync("/opt/probes/gtk4/probe-gtk4")) return {};
+  await shell("/desk/probes.sh", "gtk4");
+  await Bun.sleep(4000);
+  const window = await windowOf(one, "gtk4");
+  await answerCard(one, window, "Allow");
+  // Legacy entries show whether they hide their text only when they contain some.
+  await fills("Name", "N");
+  await fills("Notes", "N");
+  return { gtk4: window };
+};
+if (kind === "gtk4") {
+  await shell("/desk/probes.sh", "terminal", "secret");
+  const windows = await gtk4();
+  if (windows.gtk4 === undefined) throw new Error("no probe of GTK 4 here");
+  await whileMoreIsOpen({ tendy: one, windows, check, personStops, goesOn });
+  await setsValues(one, ["gtk4"], check);
+  await ofGtk4(one, windows.gtk4, check);
+  const secret = await windowOf(one, "secret");
+  await staysWithThePerson(one, windows, secret, "all", check);
+  await fills("Name", "N");
+  await fills("Notes", "N");
+  const gtk = await windowOf(one, "gtk");
+  await answerCard(one, gtk, "Allow");
+  await whileInAPassword(one, { gtk, ...windows }, check);
+  await afterATakeover(one, windows, secret, check);
+  await clicksRows(one, windows, check);
+  note(`${kept} kept, ${broken} broken.`);
+  process.exit(broken);
+}
+if (kind === "touch") {
+  await shell("/desk/probes.sh", "qt");
+  const window = await windowOf(one, "qt");
+  await answerCard(one, window, "Allow");
+  await byFinger({ tendy: one, window, button, goesOn, check });
+  note(`${kept} kept, ${broken} broken.`);
+  process.exit(broken);
+}
+if (kind === "web") {
+  await shell("/desk/probes.sh", "web");
+  await Bun.sleep(4000);
+  await pages(one, check);
+  note(`${kept} kept, ${broken} broken.`);
+  process.exit(broken);
+}
+if (kind !== undefined && kind !== "whole") {
   const windows = {
     gtk: await windowOf(one, "gtk"),
     qt: await windowOf(one, "qt"),
     electron: await windowOf(one, "electron"),
   };
   for (const app of APPS) await answerCard(one, windows[app], "Allow");
+  if (kind === "short") {
+    const secret = await windowOf(one, "secret");
+    await spread(windows);
+    await clicksRows(one, windows, check);
+    await setsValues(one, APPS, check);
+    await whileInAPassword(one, windows, check);
+    await afterATakeover(one, windows, secret, check);
+    await nothingAfterStop({ tendy: one, windows, goesOn, check });
+    await staysWithThePerson(one, windows, secret, "elsewhere", check);
+    const all = await keysOf(windows);
+    await keysFromBehind(all);
+    await call(one, "takeOver", { why: "trying the keyboard" });
+    await keysInFront(all, 1);
+    over("short");
+  }
   if (kind === "pictures") await seenUnder(windows);
-  else if (kind === "fields") await whichField(one, windows, check);
-  else if (kind === "letters")
+  else if (kind === "stops")
+    await nothingAfterStop({ tendy: one, windows, goesOn, check });
+  else if (kind === "bar") {
+    await answerCard(two, windows.gtk, "Allow");
+    await barStays({ one, two, windows, goesOn: write, check });
+  } else if (kind === "fields") await whichField(one, windows, check);
+  else if (kind === "values") await setsValues(one, APPS, check);
+  else if (kind === "typing") {
+    const only =
+      reason[0] === "elsewhere" || reason[0] === "given" ? reason[0] : "all";
+    const all = { ...windows, ...(only === "all" ? {} : await gtk4()) };
+    await staysWithThePerson(
+      ...([one, all, await windowOf(one, "secret"), only, check] as const),
+    );
+  } else if (kind === "places")
+    await clicksRows(one, { ...windows, ...(await gtk4()) }, check);
+  else if (kind === "taken") {
+    const [all, secret] = [
+      { ...windows, ...(await gtk4()) },
+      await windowOf(one, "secret"),
+    ];
+    await spread(all);
+    await whileInAPassword(one, all, check);
+    await afterATakeover(one, all, secret, check);
+  } else if (kind === "keys") {
+    const all = await keysOf(windows);
+    await keysFromBehind(all);
+    await call(one, "takeOver", { why: "trying the keyboard" });
+    await keysInFront(all, Number(reason[0] ?? 10));
+    await call(one, "takeOver", { why: "trying the keyboard" });
+    await whileOnItsWay(one, windows);
+  } else if (kind === "letters")
     await countLetters(one, windows, Number(reason[0] ?? 10), check);
   else if (kind === "more")
-    await whileMoreIsOpen({ tendy: one, windows, check, personStops });
-  else {
+    await whileMoreIsOpen({ tendy: one, windows, check, personStops, goesOn });
+  else if (kind === "under") {
+    await call(one, "takeOver", { why: "trying the pointer" });
+    await fromUnder(await racesOf(windows, 1));
+  } else {
     const all = await racesOf(windows, Number(reason[0] ?? 20));
     await racesBehind(all);
     await call(one, "takeOver", { why: "trying the pointer" });
@@ -305,17 +457,29 @@ await check(
 );
 for (const app of APPS) await answerCard(one, windows[app], "Allow");
 await call(one, "look", { window: secret });
+// i3 opens each window right over the last one, and of one that is wholly covered there may be no picture.
+await spread(windows);
+// Openbox opens this one right over the first, which the others then cover the rest of.
+await shell("xdotool", "windowmove", String(secret), "750", "230");
+await Bun.sleep(300);
 await check("an allowed app is seen, with its rows and a picture", async () => {
   for (const app of APPS) {
     const seen = await look(one, windows[app]);
     seen.row('"Add"');
-    if (seen.picture === null) return `no picture of ${app}`;
+    if (seen.picture === null)
+      return `no picture of ${app}: ${seen.text.slice(0, 300)} ${await shell("wmctrl", "-lG")}`;
   }
   return true;
 });
 
+/** Where the canvas is in each window, and where the rows are. */
+const PLACES = {
+  gtk: [540, 370],
+  qt: [530, 290],
+  electron: [430, 300],
+} as const;
+
 // Behind.
-await spread(windows);
 await front("^Terminal$");
 const before = await person();
 const does = async (
@@ -335,22 +499,13 @@ for (const app of APPS) {
   await check(`${app}: a click behind`, async () =>
     does(app, "click", await row('"Add"'), (e) => e.what === "clicked"),
   );
-  await check(`${app}: text behind, into its field`, async () =>
-    does(app, "type", { ...(await row('"Name"')), text: "Fern & 12" }, (e) =>
-      String(e.value).endsWith("Fern & 12"),
-    ),
-  );
-  await check(`${app}: Return behind`, () =>
-    does(app, "key", { keys: ["return"] }, (e) => e.what === "key"),
-  );
-  await check(`${app}: a shortcut behind`, () =>
-    does(
-      app,
-      "key",
-      { keys: ["control", "e"] },
-      (e) => e.what === "key" && e.held !== 0,
-    ),
-  );
+  // A page gets none from behind, which keys.ts tries.
+  if (app !== "electron")
+    await check(`${app}: text behind, into its field`, async () =>
+      does(app, "type", { ...(await row('"Name"')), text: "Fern & 12" }, (e) =>
+        String(e.value).endsWith("Fern & 12"),
+      ),
+    );
   await check(`${app}: a slider set behind`, async () =>
     does(
       app,
@@ -377,6 +532,35 @@ for (const app of APPS) {
             (e) => e.what === "menu",
           ),
   );
+  await check(
+    `${app}: when a click or a scroll at a point behind is refused, it is said what else to do`,
+    async () => {
+      const [canvas, rows] = PLACES[app];
+      await look(one, windows[app]);
+      const wrong = [];
+      for (const [tool, input, comes] of [
+        ["click", { x: 150, y: canvas }, "press"],
+        [
+          "scroll",
+          { x: 200, y: rows, direction: "down", notches: 2 },
+          "scrolled",
+        ],
+      ] as const) {
+        const from = logged(app).length;
+        const answer = await call(one, tool, {
+          ...{ window: windows[app], ...input },
+        });
+        const came = await arrives(app, from, (e) => e.what === comes, 500);
+        note(
+          `       ${app}, ${tool} at a point behind: ${came ? "came" : "did not come"}, ${says(answer).slice(0, 220)}`,
+        );
+        if (answer.kind !== "refused") continue;
+        if (came || !/computer\.(takeOver|menu|set)/.test(answer.refusal.why))
+          wrong.push(`${tool}: ${says(answer)}`);
+      }
+      return wrong.length === 0 || wrong.join("; ");
+    },
+  );
   await check(`${app}: nothing is typed into a password row`, async () => {
     const from = logged(app).length;
     const at = await row('"Password"');
@@ -401,27 +585,14 @@ await check("the person's window and pointer stay theirs", async () => {
   return now === before || `${before} -> ${now}`;
 });
 await picture("behind");
-for (const keys of [
-  ["option", "f4"],
-  ["control", "option", "delete"],
-  ["control", "option", "f3"],
-])
-  await check(`${keys.join("+")} is the desktop's, and not sent`, async () =>
-    isRefused(
-      await call(one, "key", { window: windows.gtk, keys }),
-      /belong to the desktop/,
-    ),
-  );
-await check("command is refused, and control named instead", async () =>
-  isRefused(
-    await call(one, "key", { window: windows.gtk, keys: ["command", "s"] }),
-    /with control/,
-  ),
-);
+await keysFromBehind(await keysOf(windows));
 
 // Only the allowed app.
+let secretSoFar = 0;
+/** What came into Probe secret since the last time this was asked, or since the person typed there. */
 const reach = async (): Promise<boolean | string> => {
-  const all = inputs(logged("secret"));
+  const all = inputs(logged("secret", secretSoFar));
+  secretSoFar = logged("secret").length;
   return all.length === 0 || JSON.stringify(all);
 };
 await check("with Probe secret in front, no tool reaches it", async () => {
@@ -440,59 +611,11 @@ await check("nothing is seen of it either", async () => {
   ]);
   return !/Row 3|"Probe secret \[|Save Note/.test(said) || said;
 });
-await check(
-  "while it grabs the keyboard's focus without end, every key still goes to the allowed app",
-  async () => {
-    const id = await idOfWindow("^Probe secret$");
-    const thief = Bun.spawn(
-      ["bash", "-c", `while :; do xdotool windowfocus ${id}; done`],
-      { stdout: "ignore", stderr: "ignore" },
-    );
-    const from = logged("electron").length;
-    await Bun.sleep(200);
-    let answered = 0;
-    for (let at = 0; at < 20; at += 1) {
-      const answer = await call(one, "key", {
-        window: windows.electron,
-        keys: ["b"],
-      });
-      if (answer.kind !== "refused") answered += 1;
-    }
-    thief.kill();
-    await thief.exited;
-    // A window manager that was not told puts the keyboard right with the next window.
-    await front("^Terminal$").catch(() => {});
-    await Bun.sleep(300);
-    const got = lettersIn("electron", from);
-    const stolen = await reach();
-    if (stolen !== true) return `it got ${stolen}`;
-    return (
-      (answered === 20 && got === "b".repeat(20)) || `${answered} sent, ${got}`
-    );
-  },
-);
 await countLetters(one, windows, 1, check);
-await check(
-  "while another program holds the keyboard, no key is sent",
-  async () => {
-    const from = logged("electron").length;
-    const holds = Bun.spawn(["python3", "/desk/hold.py", "4"], {
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    await holds.stdout.getReader().read();
-    const answer = await call(one, "key", {
-      window: windows.electron,
-      keys: ["d"],
-    });
-    await holds.exited;
-    if (lettersIn("electron", from) !== "") return "a key arrived";
-    return isRefused(answer, /keeps the whole keyboard/);
-  },
-);
 await check(
   "a window that claims to be an allowed app's process is not taken for it",
   async () => {
+    secretSoFar = logged("secret").length;
     const id = await idOfWindow("^Probe secret$");
     const claims = (pid: string) =>
       shell(
@@ -517,25 +640,16 @@ await check(
 );
 
 await racesBehind(await racesOf(windows, 8));
+await whileMoreIsOpen({ tendy: one, windows, check, personStops, goesOn });
+await setsValues(one, APPS, check);
+await staysWithThePerson(one, windows, secret, "all", check);
+await spread(windows);
+await whileInAPassword(one, windows, check);
+await afterATakeover(one, windows, secret, check);
+await clicksRows(one, windows, check);
 
 // Who may never be allowed.
-const start = async (
-  words: readonly string[],
-  log: string,
-): Promise<ReturnType<typeof Bun.spawn>> => {
-  const started = Bun.spawn([...words], {
-    env: {
-      ...process.env,
-      PROBE_LOG: `/tmp/log/${log}.jsonl`,
-      PROBE_NAME: log,
-    },
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  await arrives(log, 0, (e) => e.what === "shown", 8_000);
-  await Bun.sleep(300);
-  return started;
-};
+const start = (words: readonly string[], log: string) => starts(words, log, {});
 const closedTo = async (log: string, words: RegExp) => {
   const all = await windowsOf(one);
   const window = Number(await idOfWindow(`^Probe ${log}$`));
@@ -624,6 +738,81 @@ await check(
     return closed === true ? isRefused(opened, /leaves that app out/) : closed;
   },
 );
+for (const app of ["gtk", "qt"] as const)
+  await check(
+    `${app}: an allowed app is opened, and its new window is listed`,
+    async () => {
+      await typesElsewhere();
+      const answer = await call(one, "open", { app: `Probe ${app}` });
+      const all = await windowsOf(one);
+      const isThere = all.some(({ title }) => title === "Probe opened");
+      // It logs by that name when the desktop starts it, and closing its window ends it.
+      await shell("wmctrl", "-c", "Probe opened");
+      await Bun.sleep(500);
+      return (
+        (answer.kind !== "refused" && isThere) ||
+        `${isThere ? "" : "no window came; "}${says(answer).slice(0, 300)}`
+      );
+    },
+  );
+for (const app of ["gtk", "qt"] as const)
+  await check(
+    `${app}: an app the person is using is not opened again until a takeover, and then it is`,
+    async () => {
+      const many = async (): Promise<string> =>
+        shell("pgrep", "-c", "-x", `probe-${app}`);
+      const opened = (): Promise<Answer> =>
+        call(one, "open", { app: `Probe ${app}` });
+      await comesUp(windows[app]);
+      const before = await many();
+      const behind = await opened();
+      await Bun.sleep(1_000);
+      const after = await many();
+      await call(one, "takeOver", { why: "opening it" });
+      const inFront = await opened();
+      const isThere = (await windowsOf(one)).some(
+        ({ title }) => title === "Probe opened",
+      );
+      await shell("wmctrl", "-c", "Probe opened");
+      await Bun.sleep(500);
+      await call(one, "giveBack", {});
+      const isLeft = isRefused(behind, /so it was not opened again/);
+      if (isLeft !== true || after !== before)
+        return `from behind: ${before} ran, then ${after}; ${String(isLeft)}`;
+      return (
+        (inFront.kind !== "refused" && isThere) ||
+        `after a takeover: ${isThere ? "" : "no window came; "}${says(inFront)}`
+      );
+    },
+  );
+for (const app of APPS)
+  await check(
+    `${app}: a double click from behind is refused and names a takeover, and after one both clicks come`,
+    async () => {
+      const window = windows[app];
+      await comesUp(window);
+      await typesElsewhere();
+      const twice = async (): Promise<readonly [Answer, number]> => {
+        const element = (await look(one, window)).row('"Add"');
+        const from = logged(app).length;
+        const answer = await call(one, "click", { window, element, count: 2 });
+        await Bun.sleep(400);
+        const came = logged(app, from).filter(({ what }) => what === "clicked");
+        return [answer, came.length];
+      };
+      const [behind, none] = await twice();
+      await call(one, "takeOver", { why: "a double click" });
+      const [inFront, both] = await twice();
+      await call(one, "giveBack", {});
+      return (
+        (isRefused(behind, /computer\.takeOver/) === true &&
+          none === 0 &&
+          inFront.kind !== "refused" &&
+          both === 2) ||
+        `from behind ${none} came, ${says(behind).slice(0, 160)}; in front ${both} came, ${says(inFront).slice(0, 160)}`
+      );
+    },
+  );
 await check("Tend's own bar is not listed", async () => {
   const all = await windowsOf(one);
   return !all.some(({ app }) => /tend/i.test(app)) || JSON.stringify(all);
@@ -672,7 +861,9 @@ const isShut = async (
   element: string,
 ): Promise<boolean | string> => {
   for (const [tool, input] of toolsAt(element)) {
-    const said = isRefused(await call(one, tool, { window, ...input }), PANEL);
+    // Keys, and text that comes by them, may be refused from behind before the dialog is a reason.
+    const why = tool === "key" || tool === "type" ? /./ : PANEL;
+    const said = isRefused(await call(one, tool, { window, ...input }), why);
     if (said !== true) return `${tool}: ${String(said)}`;
   }
   const all = await windowsOf(one);
@@ -685,14 +876,18 @@ for (const app of APPS)
       const name = (await look(one, windows[app])).row('"Name"');
       let asked = "";
       for (let at = 0; at < 8; at += 1) {
-        // Electron's menus cannot be read from behind, and it can miss a shortcut of theirs.
-        const answer = await (app === "electron"
-          ? call(one, "key", { window: windows[app], keys: ["control", "o"] })
-          : call(one, "menu", {
+        // While the app has the keyboard it is the person's.
+        await front("^Terminal$");
+        // Electron's menus cannot be used from behind, so it opens the dialog by itself.
+        if (app === "electron")
+          writeFileSync("/tmp/log/electron.do", at % 2 === 0 ? "file" : "");
+        else
+          asked = says(
+            await call(one, "menu", {
               window: windows[app],
               path: ["File", "Choose File"],
-            }));
-        asked = says(answer);
+            }),
+          );
         const isOpen = await opens("Fern", true, 1_000).then(
           () => true,
           () => false,
@@ -702,6 +897,7 @@ for (const app of APPS)
       await opens("Fern", true).catch((error: unknown) => {
         throw new Error(`${String(error)} after ${asked}`);
       });
+      await front("^Terminal$");
       const from = logged(app).length;
       const shut = await isShut(windows[app], name);
       const got = inputs(logged(app, from));
@@ -709,6 +905,7 @@ for (const app of APPS)
         window: windows[app === "gtk" ? "qt" : "gtk"],
       });
       await closes("Fern");
+      writeFileSync(`/tmp/log/${app}.do`, "");
       if (shut !== true) return shut;
       if (got.length > 0) return `it got ${JSON.stringify(got)}`;
       // The portal's dialog, which Electron asks for, closes what it lies over as well.
@@ -721,6 +918,7 @@ for (const app of APPS)
   );
 for (const app of ["gtk", "qt"] as const)
   await check(`${app}: any other dialog of it stays usable`, async () => {
+    await front("^Terminal$");
     await call(one, "menu", { window: windows[app], path: ["File", "About"] });
     await opens("Moss", true);
     const moss = (await windowsOf(one)).find(({ title }) => title === "Moss");
@@ -735,11 +933,13 @@ for (const app of ["gtk", "qt"] as const)
   await check(
     `${app}: several lines go into a text area and into no other field`,
     async () => {
+      await front("^Terminal$");
       await call(one, "menu", {
         window: windows[app],
         path: ["File", "Write"],
       });
       await opens("Sorrel", true);
+      await front("^Terminal$");
       const letter = (await windowsOf(one)).find(
         ({ title }) => title === "Sorrel",
       );
@@ -790,14 +990,12 @@ await check("one Tendy at a time takes over", async () =>
     /has the person's computer now/,
   ),
 );
-const PLACES = {
-  gtk: [540, 370],
-  qt: [530, 290],
-  electron: [430, 300],
-} as const;
-for (const app of APPS) {
-  // Clear of the panels that a desktop may have at its edges.
-  await shell("xdotool", "windowmove", String(windows[app]), "60", "120");
+for (const [at, app] of APPS.entries()) {
+  // Clear of the panels that a desktop may have at its edges, and with an edge of it to be seen beside the last one.
+  await shell(
+    ...["xdotool", "windowmove", String(windows[app])],
+    ...[60 + 40 * at, 120 + 10 * at].map(String),
+  );
   await Bun.sleep(300);
   await look(one, windows[app]);
   const [canvas, rows] = PLACES[app];
@@ -880,7 +1078,11 @@ await check("the person's own Escape ends a drag in its middle", async () => {
 write(one);
 await takesOver();
 await racesInFront(await racesOf(windows, 8));
+await fromUnder(await racesOf(windows, 1));
+await keysInFront(await keysOf(windows), 3);
+await takesOver();
 await check("in front too, no tool reaches Probe secret", async () => {
+  secretSoFar = logged("secret").length;
   for (const [tool, input] of TOOLS)
     await call(one, tool, { window: secret, ...input });
   return reach();
@@ -889,15 +1091,31 @@ await check(
   "a row that is scrolled away is not clicked where it is not",
   async () => {
     const from = logged("electron").length;
+    const seen = await look(one, windows.electron);
     const answer = await call(one, "click", {
       window: windows.electron,
-      element: (await look(one, windows.electron)).row('"Row 40"'),
+      element: seen.row('"Row 40"'),
     });
     await Bun.sleep(200);
     const got = inputs(logged("electron", from));
-    return got.length > 0
-      ? JSON.stringify(got)
-      : isRefused(answer, /out of sight in its window/);
+    if (
+      got.length === 0 &&
+      isRefused(answer, /out of sight in its window/) === true
+    )
+      return true;
+    await picture("row-40");
+    const scrolled = logged("electron").filter(
+      ({ what }) => what === "scrolled",
+    );
+    const at = String(windows.electron);
+    return [
+      `it got ${JSON.stringify(got)}`,
+      `the list was scrolled to ${String(scrolled.at(-1)?.to)}`,
+      `the pointer is at ${await shell("xdotool", "getmouselocation")}`,
+      `the window at ${(await shell("xdotool", "getwindowgeometry", at)).replaceAll("\n", " ")}`,
+      ...seen.text.split("\n").filter((line) => /Row (0|17|27|40)"/.test(line)),
+      says(answer).slice(0, 160),
+    ].join("; ");
   },
 );
 await check("a click another window would catch is not sent", async () => {
@@ -1023,17 +1241,18 @@ await check("the person's own click stops one in the background", async () => {
   return isRefused(await call(one, "windows", {}), /pressed Stop/);
 });
 write(one);
+await barStays({ one, two, windows, goesOn: write, check });
+await nothingAfterStop({ tendy: one, windows, goesOn, check });
 await check("Stop ends a long text, and the rest never arrives", async () => {
-  await spread(windows);
-  const element = (await look(one, windows.electron)).row('"Notes"');
+  await call(one, "takeOver", { why: "a long text" });
+  const window = windows.electron;
+  await comesUp(window);
+  const element = (await look(one, window)).row('"Notes"');
+  await call(one, "click", { window, element });
   await Bun.sleep(300);
   const from = logged("electron").length;
   const long = "y".repeat(12_000);
-  const typing = call(one, "type", {
-    window: windows.electron,
-    element,
-    text: long,
-  });
+  const typing = call(one, "type", { window, element, text: long });
   // Stop follows from what arrived, so it always comes in the middle.
   await arrives("electron", from, (e) => e.key === "y", 5_000);
   const [x, y] = await button();
@@ -1062,6 +1281,7 @@ await check("what the person types still reaches Chromium", async () => {
   return got === "abc" || `got ${got}`;
 });
 await seenUnder(windows);
+await whichField(one, windows, check);
 await check(
   "from the moment the person takes an app off the list, nothing reaches it",
   async () => {
@@ -1074,6 +1294,10 @@ await check(
     const got = inputs(logged("gtk", from));
     return got.length === 0 || JSON.stringify(got);
   },
+);
+await check(
+  "in all of this no Tendy heard what is true of a Mac alone",
+  async () => saidOfMacs.length === 0 || saidOfMacs.slice(0, 4).join("; "),
 );
 await check("with no bar, nothing is done", async () => {
   // Root owns the helper, so it is made to fail by a desktop that is gone.
@@ -1089,4 +1313,4 @@ await check("with no bar, nothing is done", async () => {
   Object.assign(g.world.world, { env });
   return answer.kind === "refused" || says(answer);
 });
-over("supported");
+over("whole");

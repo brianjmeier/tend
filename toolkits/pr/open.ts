@@ -2,6 +2,8 @@ import { callerOf, decodeWith, flag, list, text, whole, type Tend } from "tend";
 
 import { client, faultWords, type Client, type Fault } from "../github/client";
 import { absentOr, shape } from "../github/facts";
+import { comparePath } from "../github/pulls";
+import { COMPARE_LISTS_MOST, mostFilesOf } from "./rulings";
 import { startTending } from "./tender";
 import {
   faultRefusal,
@@ -9,12 +11,12 @@ import {
   repoPath,
   unseenRepository,
   type Refused,
+  invalid,
 } from "./reads";
 import {
   blank,
   BODY_LIMIT,
   clipped,
-  invalid,
   lost,
   sentOnce,
   TITLE_LIMIT,
@@ -143,6 +145,43 @@ const look = async (
   return null;
 };
 
+const comparedShape = shape<{ readonly files: readonly unknown[] | null }>({
+  files: absentOr(list(shape({ filename: text })), null),
+});
+
+const overMostFiles = async (
+  tend: Tend,
+  github: Client,
+  asked: Opening,
+): Promise<Refused | null> => {
+  const most = mostFilesOf(tend);
+  if (most.kind === "refused") return invalid(most.refusal.why);
+  if (most.value === null) return null;
+  const read = await github.rest(
+    "GET",
+    comparePath(asked, asked.base, asked.head),
+    null,
+  );
+  if (read.kind === "fault") return faultRefusal(read.fault);
+  const compared = decodeWith(comparedShape, read.value);
+  const uncounted = (why: string): Refused => ({
+    kind: "refused",
+    missingPull: false,
+    refusing: "unreachable",
+    why: `the files ${asked.head} changes against ${asked.base} could not be counted: ${why}; ${SENT_NONE}`,
+  });
+  if (compared.kind === "refused") return uncounted(compared.why);
+  if (compared.value.files === null)
+    return uncounted("GitHub's comparison of the two listed no files");
+  const listed = compared.value.files.length;
+  if (listed <= most.value) return null;
+  const counted =
+    listed >= COMPARE_LISTS_MOST ? `${listed} or more` : String(listed);
+  return invalid(
+    `${asked.head} changes ${counted} files against ${asked.base}, more than the ${most.value} a pull request may change: split it into pull requests of at most ${most.value} files each; ${SENT_NONE}`,
+  );
+};
+
 const mayHaveLanded = (fault: Fault, asked: Opening): Refused => ({
   kind: "refused",
   missingPull: false,
@@ -174,6 +213,8 @@ export const open = async (tend: Tend, asked: Opening): Promise<Wrote> => {
   const github = client(tend);
   const standing = await look(github, asked);
   if (standing !== null) return standing;
+  const over = await overMostFiles(tend, github, asked);
+  if (over !== null) return over;
   const request = {
     title: clipped(asked.title, TITLE_LIMIT),
     head: asked.head,

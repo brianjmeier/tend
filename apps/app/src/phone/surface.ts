@@ -11,6 +11,7 @@ import {
   struct,
   text,
   union,
+  whole,
   words,
   type Decoder,
 } from "../../../../packages/protocol/src/decode";
@@ -29,7 +30,14 @@ import {
   deviceNameRefusal,
   isPairingPlace,
 } from "../../../../packages/protocol/src/phone";
+import {
+  phoneSight,
+  spokenOnPhone,
+  type Errand,
+  type PhoneSight,
+} from "../../../../packages/protocol/src/phone-agent";
 import { thrownWords } from "../../../../packages/world/src/index";
+import type { PhonePort } from "../conversation/outbox";
 import type { Shell } from "../shell-bridge";
 
 export const PHONE_SURFACE = "phone_surface";
@@ -64,6 +72,21 @@ export type Piece = {
 
 export const PIECE_LIMIT = 256 * 1024;
 
+export type TalkTo = "home" | "pinned";
+
+export type Talk = {
+  readonly id: string;
+  readonly words: string;
+  readonly at: number;
+  readonly to: TalkTo;
+  /** The text of the app the person called the assistant over, as the phone read it. */
+  readonly offered: PhoneSight | null;
+  /** Whether the person pressed Include for it on the card, for this one message. */
+  readonly included: boolean;
+};
+
+export type AssistantState = "unavailable" | "off" | "on";
+
 export type SurfaceRead = {
   readonly platform: PlatformKind;
   readonly push: PushState;
@@ -71,6 +94,8 @@ export type SurfaceRead = {
   readonly bubble: boolean;
   readonly open: string | null;
   readonly share: Share | null;
+  readonly talk: Talk | null;
+  readonly assistant: AssistantState;
   readonly update: boolean;
 };
 
@@ -79,8 +104,21 @@ export type SurfaceAsk =
   | { readonly kind: "pin"; readonly id: TendyId; readonly name: string }
   | { readonly kind: "bubble"; readonly on: boolean }
   | { readonly kind: "push"; readonly on: boolean }
+  | { readonly kind: "talked"; readonly id: string }
+  | { readonly kind: "assistant" }
+  | { readonly kind: "errand"; readonly errand: Errand }
   | { readonly kind: "stopNearby" }
   | { readonly kind: "clear" }
+  /** Something is on its way: Tend is to stay awake for it, also off the screen. Said again, more of it has arrived, or Stop could not reach it. */
+  | {
+      readonly kind: "sending";
+      readonly what: string;
+      readonly percent: number | null;
+      /** Whether the person pressed for it, or it goes on by itself since Tend was opened. */
+      readonly pressed: boolean;
+    }
+  /** Nothing is any more; failed says why something did not go, if anything. */
+  | { readonly kind: "sent"; readonly failed: string | null }
   | { readonly kind: "update"; readonly page: string };
 
 export type Asked =
@@ -107,7 +145,10 @@ export type Surface = {
   readonly read: () => Promise<SurfaceRead | null>;
   readonly nearby: () => Promise<Nearby | null>;
   readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
+  readonly onSending: PhonePort["onSending"];
 };
+
+export const STOP_SENDING = "tend-stop-sending";
 
 export const NO_SURFACE: Surface = {
   piece: async () => {
@@ -119,6 +160,7 @@ export const NO_SURFACE: Surface = {
     kind: "refused",
     why: "this phone's app has no native surfaces",
   }),
+  onSending: () => () => {},
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -184,6 +226,17 @@ const surfaceRead: Decoder<SurfaceRead> = struct<SurfaceRead>({
   bubble: flag,
   open: nullable(text),
   share: nullable(share),
+  talk: nullable(
+    struct<Talk>({
+      id: shareId,
+      words: spokenOnPhone,
+      at: whole,
+      to: words<TalkTo>(["home", "pinned"]),
+      offered: nullable(phoneSight),
+      included: flag,
+    }),
+  ),
+  assistant: words<AssistantState>(["unavailable", "off", "on"]),
   update: flag,
 });
 
@@ -230,7 +283,20 @@ const asked = (said: unknown): Asked => {
     : { kind: "refused", why: `the phone's app answered ${read.why}` };
 };
 
-export const shellSurface = (shell: Shell): Surface => ({
+export const shellSurface = (
+  shell: Shell,
+  page: Pick<EventTarget, "addEventListener" | "removeEventListener">,
+): Surface => ({
+  onSending: ({ stop, pause, resume }) => {
+    page.addEventListener(STOP_SENDING, stop);
+    page.addEventListener("tend-pause-sending", pause);
+    page.addEventListener("tend-resume-sending", resume);
+    return () => {
+      page.removeEventListener(STOP_SENDING, stop);
+      page.removeEventListener("tend-pause-sending", pause);
+      page.removeEventListener("tend-resume-sending", resume);
+    };
+  },
   piece: async (request) => {
     const said = await shell.invoke(PHONE_SURFACE, {
       request: { kind: "piece", ...request },
@@ -251,17 +317,17 @@ export const shellSurface = (shell: Shell): Surface => ({
       },
       () => null,
     ),
-  nearby: () =>
-    shell.invoke(PHONE_SURFACE, { request: { kind: "nearby" } }).then(
-      (said): Nearby | null => {
-        const read = decodeWith(nearbySaid, said);
-        if (read.kind !== "decoded") return null;
-        return read.value.kind === "searching"
-          ? { kind: "searching", computers: pairable(read.value.computers) }
-          : read.value;
-      },
-      () => null,
-    ),
+  nearby: async () => {
+    const said = await shell.invoke(PHONE_SURFACE, {
+      request: { kind: "nearby" },
+    });
+    const read = decodeWith(nearbySaid, said);
+    if (read.kind !== "decoded")
+      throw new Error(`the phone's app answered ${read.why}`);
+    return read.value.kind === "searching"
+      ? { kind: "searching", computers: pairable(read.value.computers) }
+      : read.value;
+  },
   ask: (ask) =>
     shell
       .invoke(PHONE_SURFACE, { request: ask })

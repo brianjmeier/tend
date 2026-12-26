@@ -49,6 +49,9 @@ import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake";
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
 import { chooseForAccount, chooseIn } from "../../test-support/menus";
 import { HOME_RUNS } from "../../test-support/home-runs";
+import { NO_ALERTS } from "../asks/alerts";
+import type { Screens } from "../screen/screen";
+import { heldScreens } from "../../test-support/screens";
 import {
   bubbleOpened,
   frameShown,
@@ -104,6 +107,7 @@ const declared = (
   from: { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: value,
   default: value,
   items: null,
@@ -181,7 +185,6 @@ const NEVER = new Promise<never>(() => {});
 
 const STILL: UpdatesPort = {
   state: () => NEVER,
-  prepare: () => NEVER,
   cancel: () => NEVER,
   install: () => NEVER,
   switchNow: () => NEVER,
@@ -252,6 +255,7 @@ const WATERING: ListedSetting = {
   from: { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: false,
   default: false,
   items: null,
@@ -668,6 +672,7 @@ describe("Settings opened from the frame", () => {
       from: { kind: "chosen", at: MOSS },
       above: { kind: "chosen", at: JUNIPER },
       critical: null,
+      passes: null,
       aboveValue: "git@github.com:you/shelf.git",
       default: "",
       items: null,
@@ -914,6 +919,8 @@ const NATIVE_IPHONE = nativeReach(
       bubble: false,
       open: null,
       share: null,
+      talk: null,
+      assistant: "unavailable",
       update: false,
     },
     ask: async () => ({ kind: "done" }),
@@ -1383,12 +1390,14 @@ describe("Settings on the phone through the relay", () => {
   });
 
   test("on the phone the Tendy in Settings' corner opens its bubble as a garden's does: beside the rows where the pane has room at its side, and over the whole pane at a phone's width", async () => {
-    const opened = async (wide: number): Promise<boolean> => {
+    const opened = async (wide: number, screens: Screens): Promise<boolean> => {
       const { scroll } = pageAs(
         keptGardensIn(fixture()),
         AT_THE_DOOR,
         IPHONE,
         null,
+        NO_ALERTS,
+        screens,
       );
       scroll.wide = wide;
       await settingsFromTheFoot();
@@ -1398,7 +1407,10 @@ describe("Settings on the phone through the relay", () => {
       cleanup();
       return whole;
     };
-    expect([await opened(1024), await opened(390)]).toEqual([false, true]);
+    expect([
+      await opened(1024, heldScreens("tablet", "one")),
+      await opened(390, heldScreens("phone", "one")),
+    ]).toEqual([false, true]);
   });
 
   test("reading a Safety reply on the phone only uses calls available through the relay", async () => {
@@ -2530,6 +2542,7 @@ const NO_SERVERS: ListedSetting = {
   from: { kind: "default" },
   above: { kind: "default" },
   critical: null,
+  passes: null,
   aboveValue: null,
   default: [],
   items: [],

@@ -55,6 +55,8 @@ header link, and a still "Want to tend with me?" card after the last
 section. Its QR code is drawn at build time and opens `phone/`. On phones and
 tablets the matching download leads. The iPhone and iPad link opens the App
 Store. Android visitors to `phone/` get the APK from the latest GitHub release.
+A press on a download turns Tendy into one of its emojis before the link goes;
+`docs/tendy-emojis.md` at the repository root says how.
 
 The board is drawn by the page, not by the app's own components, so it can
 drift from the app. When the app's look or words change, change the page too.

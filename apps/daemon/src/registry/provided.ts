@@ -1,6 +1,9 @@
+import type { LookAsked } from "../../../../packages/protocol/src/overlay";
 import type {
   Answer,
+  Errand,
   ModelsAskedAgain,
+  TendyId,
   TendyStart,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -17,11 +20,13 @@ import type { McpProxy } from "../mcp-proxy/index";
 import type { Route } from "../mcp-proxy/redefined";
 import { mcpProxyToolkit } from "../mcp-proxy/toolkit";
 import { lookToolkit } from "../overlay/look";
+import { phoneToolkit } from "../phone/errands";
 import type { Plugins } from "../plugins/index";
 import { pluginsToolkit } from "../plugins/toolkit";
+import { signInToolkit, type AskedSignIns } from "../secrets/sign-in";
 import { settingsToolkits, type Changing } from "../settings/change";
-import { worktreesToolkit } from "../worktrees/give-up";
-import type { Strays } from "../worktrees/index";
+import { worktreesToolkits } from "../worktrees/give-up";
+import type { Strays, Worktrees } from "../worktrees/index";
 
 type Ports = {
   readonly proxying: Pick<McpProxy, "search" | "describe" | "call">;
@@ -34,10 +39,14 @@ type Ports = {
   readonly machines: ProcedurePort<"machines.held">;
   readonly changing: () => Changing;
   readonly strays: () => Strays;
+  readonly saving: () => Pick<Worktrees, "saved" | "dropSaved">;
+  readonly naming: (tendy: TendyId) => string | null;
   readonly machine: string;
   readonly again: (input: ModelsAskedAgain) => Promise<Answer>;
   readonly views: () => Views;
-  readonly look: (tend: Tend) => Promise<Answer>;
+  readonly signIn: () => AskedSignIns;
+  readonly look: (tend: Tend, asked: LookAsked) => Promise<Answer>;
+  readonly phone: (tend: Tend, errand: Errand) => Promise<Answer>;
 };
 
 export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
@@ -49,10 +58,12 @@ export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   ...moveToolkits(ports.moves),
   derivedToolkit("machines.held", "Garden", "anyRole", ports.machines),
   ...settingsToolkits(ports.changing),
-  worktreesToolkit(ports.strays, ports.machine),
+  signInToolkit(ports.signIn),
+  ...worktreesToolkits(ports.strays, ports.saving, ports.naming, ports.machine),
   modelsToolkit(ports.again),
   viewsToolkit(ports.views),
   lookToolkit(ports.look),
+  phoneToolkit(ports.phone),
 ];
 
 const cannotCall = (): never => {
@@ -71,8 +82,12 @@ export const forInspection = (): readonly Toolkit[] =>
     machines: cannotCall,
     changing: cannotCall,
     strays: cannotCall,
+    saving: cannotCall,
+    naming: cannotCall,
     machine: "inspection",
     again: cannotCall,
     views: cannotCall,
+    signIn: cannotCall,
     look: cannotCall,
+    phone: cannotCall,
   });

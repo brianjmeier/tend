@@ -74,7 +74,7 @@ const pass = async (g: Garden, ms: number) => {
 
 const plays = async (isFront: boolean, answers: Answers = calmMac) => {
   const g = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const mac = playMac(
@@ -136,18 +136,62 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
     },
   );
 
+  const ROW = { window: 7, element: "s00000001:1" };
   test.each([
-    ["Stop ends the driver in front", true, "Stop", 1],
-    ["the driver ends by itself in front", true, "itself", 1],
-    ["Stop ends the driver behind the person's windows", false, "Stop", 0],
-    ["the driver ends by itself between two calls", true, "idle", 0],
+    ["a click on a row", "click", ROW],
+    ["a click at a place", "click", { window: 7, x: 240, y: 120 }],
+    ["a double click on a row", "click", { ...ROW, count: 2 }],
+    ["a key", "key", { window: 7, keys: ["return"] }],
+    ["a key on a row", "key", { ...ROW, keys: ["a"] }],
+    ["a value", "set", { ...ROW, value: "Porto" }],
+    ["a text", "type", { ...ROW, text: "Porto" }],
   ] as const)(
-    "the bar is asked to let go of a button only when a call in front was cut off: %s",
-    async (_when, isFront, how, asked) => {
+    "%s: nothing goes out once Stop came, whatever the Mac is just asked for it",
+    async (_what, name, input) => {
+      const acts = (mac: Awaited<ReturnType<typeof plays>>["mac"]) =>
+        mac.asked.filter(
+          ({ tool }) => !["get_window_state", "list_windows"].includes(tool),
+        ).length;
+      for (const isFront of [false, true]) {
+        let before = 0;
+        // The Mac is asked a few times for one action. The Stop lands right before each of its answers in turn.
+        for (let nth = 1; before === 0; nth += 1) {
+          const { g, mac, tend } = await plays(isFront);
+          const { caller } = tend;
+          if (caller.kind !== "tendy") throw new Error("no Tendy");
+          let atStop: number | null = null;
+          mac.atQuestion(nth, () => {
+            atStop = acts(mac);
+            void mac.press(String(caller.who.tendy));
+          });
+          const answer = await tend.call(`computer.${name}`, input);
+          await pass(g, 6_000);
+          expect(atStop).not.toBeNull();
+          before = atStop!;
+          expect(acts(mac)).toBe(before);
+          if (before === 0) expect(JSON.stringify(answer)).toContain("Stop");
+          expect(nth).toBeLessThan(20);
+        }
+        // Once it was sent, there is nothing left to hold back.
+        expect(before).toBeGreaterThan(0);
+      }
+    },
+  );
+
+  const CLICK = ["click", { window: 7, x: 10, y: 20 }] as const;
+  const DRAG = ["drag", { ...CLICK[1], toX: 30, toY: 40 }] as const;
+  test.each([
+    ["Stop ends the driver in a drag", true, DRAG, "Stop", 1],
+    ["the driver ends by itself in a drag", true, DRAG, "itself", 1],
+    ["Stop ends the driver in a click in front", true, CLICK, "Stop", 0],
+    ["Stop ends it behind the person's windows", false, CLICK, "Stop", 0],
+    ["the driver ends by itself between two calls", true, null, "itself", 0],
+  ] as const)(
+    "the bar is asked to let go of a button only when the driver may hold the person's own: %s",
+    async (_when, isFront, action, how, asked) => {
       const { g, mac, tend } = await playsSlowly(isFront);
       if (tend.caller.kind !== "tendy") throw new Error("no Tendy");
-      if (how !== "idle")
-        void tend.call("computer.click", { window: 7, x: 10, y: 20 });
+      if (action !== null) void tend.call(`computer.${action[0]}`, action[1]);
       await pass(g, 100);
       const releases = () =>
         mac.questions.filter(
@@ -251,6 +295,37 @@ describe("no answer names a tool or an argument of the driver, which a Tendy doe
       expect(why).toContain("nothing was done");
       expect(why).toContain("computer.takeOver");
       expect(why).not.toMatch(/Electron|wheel/);
+    },
+  );
+
+  test.each([
+    ["context_menu_would_raise_window", "computer.menu"],
+    ["popup_menu_would_raise_window", "computer.set"],
+    ["windowserver_connection_invalid", "connection to macOS"],
+    ["one_it_may_get_one_day", "The page is still loading"],
+  ])(
+    "a more exact reason than that the app is behind is kept: %s",
+    async (reason, says) => {
+      const { tend } = await plays(false, (asked) =>
+        asked.tool === "click"
+          ? {
+              ...text("The page is still loading, so nothing was sent.", {
+                code: "background_unavailable",
+                effect: "refused",
+                reason,
+              }),
+              isError: true,
+            }
+          : calmMac(asked),
+      );
+      const answer = await tend.call("computer.click", {
+        window: 7,
+        element: "s00000001:1",
+      });
+      const why = answer.kind === "refused" ? answer.refusal.why : "";
+      expect(why).toContain(says);
+      expect(why).toMatch(/nothing was (?:done|sent)/);
+      expect(why).not.toContain("takes no click from behind");
     },
   );
 });

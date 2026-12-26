@@ -13,6 +13,7 @@ import { open } from "../open";
 import type { ProgressState } from "../../garden/voice";
 import { progress } from "../progress";
 import { VERDICTS } from "../review";
+import { FIX_THE_KIND } from "../../review/index";
 import { reviewOnGitHub } from "../reviewing";
 import { close } from "../landing";
 import {
@@ -71,7 +72,7 @@ const repliesOf = (
 
 export const writeTools = {
   open: defineTool({
-    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
+    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch. body opens with why the change is made: what was wrong or missing before, and for whom; then what it does. With pr.mostFiles set, a branch that changes more files than that against base, as GitHub counts them, is refused until it is split.",
     input: {
       owner: "string",
       repo: "string",
@@ -95,8 +96,13 @@ export const writeTools = {
       ),
   }),
   handedIn: defineTool({
-    says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, which the Builder holds. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
-    input: { branch: "string", head: "string", summary: "string" },
+    says: "Receives a Builder's hand-in, inside its call to build.handIn: checks head is the branch's tip on GitHub, and answers the open pull request from the branch, or opens a draft into the default branch, titled by the summary's first line, its description the why and then the summary, which the Builder holds. It opens as pr.open does, so pr.mostFiles holds it too. A worktree whose remote is not on GitHub opens none, and its number and url are null.",
+    input: {
+      branch: "string",
+      head: "string",
+      why: "string",
+      summary: "string",
+    },
     onlyReads: false,
     calledBy: "toolkit:build",
     call: async (tend, input) =>
@@ -104,12 +110,13 @@ export const writeTools = {
         await handedIn(tend, {
           branch: input.branch,
           head: input.head,
+          why: input.why,
           summary: input.summary,
         }),
       ),
   }),
   edit: defineTool({
-    says: 'Replace a pull request\'s title, its whole description, or both, as change says: { kind: "title", title }, { kind: "body", body } or { kind: "both", title, body }. The description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body.',
+    says: 'Replace a pull request\'s title, its whole description, or both, as change says: { kind: "title", title }, { kind: "body", body } or { kind: "both", title, body }. The description is written whole, so pass all of it: pr.view answers the one it replaces as facts.body. Keep the why it opens with: what was wrong or missing before, and for whom.',
     input: {
       ...PR,
       change: {
@@ -132,7 +139,7 @@ export const writeTools = {
     },
   }),
   reply: defineTool({
-    says: "Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and resolve says whether to resolve it; comment is a comment of your own on no thread, with only its body. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. A reply shaped wrong for its outcome refuses the whole call, before anything is sent. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again.",
+    says: `Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and resolve says whether to resolve it, or, with finding in place of thread and no resolve, answers in the conversation a finding with no thread, named as pr.owes names it, which it then owes no more; comment is a comment of your own on no thread, with only its body. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. A reply shaped wrong for its outcome refuses the whole call, before anything is sent. One result per reply, and a thread not on this pull request is refused alone. Replies GitHub is slow to take stop being sent after a while, each answered not sent: send only those again. ${FIX_THE_KIND}`,
     input: {
       ...PR,
       replies: {
@@ -141,7 +148,7 @@ export const writeTools = {
           type: "schema",
           schema: REPLY_SCHEMA,
           description:
-            '{ outcome: "fixed", thread, commit, body, resolve }, { outcome: "left as it is" | "asked", thread, body, resolve }, or { outcome: "comment", body }',
+            '{ outcome: "fixed", thread, commit, body, resolve }, { outcome: "left as it is" | "asked", thread, body, resolve }, the same with finding in place of thread and no resolve, or { outcome: "comment", body }',
         },
       },
     },
@@ -209,7 +216,7 @@ export const writeTools = {
     },
   }),
   requestReview: defineTool({
-    says: "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked. A review asked for holds no merge: when the pull request must wait for it, say so with pr.waitFor.",
+    says: "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked. Where people are asked after the review bot, a request may be held: the answer says what it waits for, and Tend sends it by itself. A review asked for holds no merge: when the pull request must wait for it, say so with pr.waitFor.",
     input: { ...PR, reviewers: { type: "array", items: "string" } },
     onlyReads: false,
     calledBy: "anyone",
@@ -257,7 +264,7 @@ export const writeTools = {
       ),
   }),
   attach: defineTool({
-    says: 'Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm; up to 50) from your checkout onto a pull request through gh\'s own --attach, so both show inline on GitHub and a video plays in place; it writes no branch. files are paths relative to your checkout. Use to { kind: "append" } to add the files to the existing description, { kind: "replace", body } for a whole new description with ![](path) alone on its own paragraph where each file goes, or { kind: "comment", body } to post those words as Tendy with the files. caption is the alt text of a single image, or null; a video takes none. A file name with # is refused, and so is a path outside your checkout and a failed upload, in gh\'s own words.',
+    says: 'Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm; up to 50) from your checkout onto a pull request through gh\'s own --attach, so both show inline on GitHub and a video plays in place; it writes no branch, and after a video goes into the description it reads the description back and says whether GitHub shows each video as a player. files are paths relative to your checkout. Use to { kind: "append" } to add the files to the existing description, { kind: "replace", body } for a whole new description with ![](path) where each file goes, each video in a plain paragraph moved onto a paragraph of its own, or { kind: "comment", body } to post those words as Tendy with the files. caption is the alt text of a single image, or null; a video takes none. A file name with # is refused, and so is a path outside your checkout and a failed upload, in gh\'s own words.',
     input: {
       ...PR,
       files: { type: "array", items: "string" },

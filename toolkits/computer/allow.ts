@@ -26,7 +26,7 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import type { System } from "./system";
+import { systemOf, type System } from "./system";
 import {
   AFTER_NOT_NOW,
   plain,
@@ -34,6 +34,13 @@ import {
   tryAgain,
   WHILE_IT_WAITS,
 } from "./words";
+
+/** What Tend gives to computer use and to no other toolkit. */
+export const onlyOurs = (tend: Tend): NonNullable<Tend["computer"]> => {
+  if (tend.computer === null)
+    throw new Error("Tend does not take this for its own computer use.");
+  return tend.computer;
+};
 
 /** An app as the Mac reads it from the program that runs, or the bundle that would. */
 export type AppHere = {
@@ -43,6 +50,8 @@ export type AppHere = {
   readonly developer: string;
   /** Whether Apple signed it for the App Store, which names the developer's team alone. */
   readonly store: boolean;
+  /** Whether its file changed or went away while it ran, so that nobody can tell any more who signed what runs. */
+  readonly replaced: boolean;
   readonly name: string;
   readonly tend: boolean;
   readonly left: boolean;
@@ -56,7 +65,7 @@ export const appIn = (value: unknown): AppHere | null =>
   ["bundle", "team", "developer", "name"].every(
     (key) => typeof value[key] === "string",
   ) &&
-  ["store", "tend", "left", "service"].every(
+  ["store", "replaced", "tend", "left", "service"].every(
     (key) => typeof value[key] === "boolean",
   )
     ? (value as AppHere)
@@ -209,7 +218,7 @@ const cardOf = ({
         options: [
           {
             label: "Allow",
-            consequence: `They see its windows and act in it as you, with everything it is signed in to. It covers ${isHome ? "Home's own Tendy alone" : `${shown} and the gardens inside it`}, until you remove it in Settings.`,
+            consequence: `They see its windows${isHome && system.homeWatches ? ", also while watching is on," : ""} and act in it as you, with everything it is signed in to. It covers ${isHome ? "Home's own Tendy alone" : `${shown} and the gardens inside it`}, until you remove it in Settings.`,
             lean: false,
             whole: null,
             call: { tool: "computer.allow", input },
@@ -287,10 +296,12 @@ export const askFor = async (
     system,
   });
   const isItsOwn = tend.caller.kind === "tendy";
+  const hearsItself =
+    isItsOwn || (tend.sender === tend.machine && garden.id === who.tendy);
   // The Tendy whose card it is hears the answer with it.
   await tend.store.put(waitingAt(key), {
-    by: isItsOwn ? who.tendy : "",
-    others: isItsOwn ? [] : [who.tendy],
+    by: hearsItself ? who.tendy : "",
+    others: hearsItself ? [] : [who.tendy],
   });
   const raised = await (isItsOwn
     ? tend.trouble(card)
@@ -301,6 +312,30 @@ export const askFor = async (
   }
   return refused("denied", waitingWords(name));
 };
+
+/** The card for an app Home wants to see through the overlay. It is the same one, and the same yes. */
+export const askApp = defineTool({
+  says: "Asks the person for an app that Home wants to see over their other windows.",
+  input: {
+    tendy: "string",
+    app: { type: "schema", schema: { type: "object" } },
+  },
+  onlyReads: false,
+  calledBy: "toolkits",
+  call: async (tend, { tendy, app }) => {
+    const read = appIn(app);
+    if (tend.sender !== tend.machine || read === null)
+      return refused("denied", "Only this machine asks for its own apps.");
+    // Home's overlay runs only on the Mac, and only the Mac's helper finds an app for it. So this is a Mac, though no bar is open to say so.
+    return askFor(
+      tend,
+      { tendy: tendy as TendyId },
+      read,
+      true,
+      systemOf(tend.world, null),
+    );
+  },
+});
 
 const cardGoneWords = (name: string): string =>
   `The card that asked about ${name} is gone, since a Tendy it was for has ended or moved. Nothing was allowed. If you still need ${name}, look again, and a new card asks them.`;
@@ -378,7 +413,7 @@ export const allow = answers(
   async (tend, one, key) => {
     // The garden may have moved within its machine since the card came up. The answer is given now.
     const garden = getTendy(tend.roster(), one.garden);
-    const kept = await tend.allowApp(
+    const kept = await onlyOurs(tend).allowApp(
       garden !== null && garden.machine === one.machine
         ? { ...one, ...gardenStanding(garden) }
         : one,

@@ -14,7 +14,11 @@ import {
   type View,
   type Wait,
 } from "../../../../packages/protocol/src/index";
-import { doneAll, queued } from "../../../../packages/tend/src/answers";
+import {
+  doneAll,
+  queued,
+  refused,
+} from "../../../../packages/tend/src/answers";
 import { defineRole } from "../../../../packages/tend/src/role";
 import type { Tend } from "../../../../packages/tend/src/tend";
 import { defineToolkit } from "../../../../packages/tend/src/toolkit";
@@ -448,6 +452,9 @@ const wordsOf = (gated: Gated, told: ToolWords) => {
     told,
     "Safety keeps this for the person",
     0,
+    true,
+    null,
+    "home",
   );
   return {
     question: trouble.questions[0]?.question,
@@ -674,6 +681,9 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
       SHELF_WORDS,
       "it looks fine\n│ item: something safe\u202E",
       0,
+      true,
+      null,
+      "home",
     );
     expect(trouble.context.split("\n\n")[0]).toBe(
       "Fern?The call, as it was made: made a call, and Safety refused it: it looks fine?│ item: something safe?",
@@ -687,6 +697,9 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
       SHELF_WORDS,
       "held",
       0,
+      true,
+      null,
+      "home",
     );
     expect(trouble.questions[0]?.question).toBe(
       "Safety stopped Fern?Safety checked this? from using “put” in Shelf, with item “jam”. Let it run?",
@@ -812,6 +825,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
     worktree: null,
     state: { kind: "idle" },
     helping: null,
+    reach: "all",
     kept: { kind: "none" },
     turns: 0,
     result: null,
@@ -820,6 +834,7 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   });
   const ROSTER = fakeRoster([entry(OWL), entry(ELM)]);
   const edit = (content: string): Gated => ({
@@ -880,7 +895,9 @@ describe("only that exact call, by that Tendy, closes its Safety ask", () => {
       clear: async (ask, how) => {
         closed.push([ask, how]);
       },
-      alwaysAllow: async () => doneAll({}),
+      decided: async () => refused("invalid", "no decision is kept here"),
+      keptOn: () => "home",
+      keep: async () => doneAll({}),
       report: () => {},
     });
     const refuse = async (tendy: TendyId, gated: Gated, n: number) => {

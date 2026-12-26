@@ -178,11 +178,20 @@ const waitOf = (written: Json): Raising["wait"] | null => {
 
 type QuestionInput = {
   readonly question: string;
+  readonly when?: NonNullable<RaisedQuestion["when"]>;
   readonly options: readonly OptionInput[];
 };
 
 type AskInput = {
   readonly argument: Json;
+  readonly map?: string;
+  readonly after?: {
+    readonly ask: string;
+    readonly version: number;
+    readonly question: number;
+    readonly option: string;
+  };
+  readonly subject?: string;
   readonly key: string;
   readonly holdsUp: string;
   readonly answerWithinMinutes: number;
@@ -242,6 +251,16 @@ const NO_CHANGE =
 
 const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   if (input.key.trim() === "") return NO_KEY;
+  const subject = input.subject?.trim();
+  const name = input.map?.trim();
+  if (input.after !== undefined && name === undefined)
+    return "Give after the same map as the question you are building on, as garden.peers lists it.";
+  const after =
+    input.after === undefined
+      ? null
+      : { ...input.after, ask: input.after.ask as AskId };
+  if (subject === "" || subject?.includes("\n"))
+    return "Give subject the name of the work on one line, or leave it out.";
   if (input.holdsUp.trim() === "") return NO_HOLDS_UP;
   if (
     !Number.isInteger(input.answerWithinMinutes) ||
@@ -259,6 +278,7 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
     if (options.kind === "refused") return NO_WHOLE;
     questions.push({
       question: one.question,
+      ...(one.when === undefined ? {} : { when: one.when }),
       options: options.options,
       several: false,
     });
@@ -266,6 +286,10 @@ const raisingOf = (tend: Tend, input: AskInput): Raising | string => {
   return {
     argument,
     key: input.key,
+    ...(name === undefined
+      ? {}
+      : { map: { name, garden: tend.caller.garden, after } }),
+    ...(subject === undefined ? {} : { subject }),
     holdsUp: input.holdsUp,
     context: input.context,
     questions,
@@ -420,6 +444,30 @@ const asking = {
   key: "string",
   holdsUp: "string",
   answerWithinMinutes: "number",
+  map: {
+    type: "string",
+    optional: true,
+    description:
+      "Shared name of the work. All open asks with this map in your garden on this machine go on one card. Omit to keep your questions separate.",
+  },
+  after: {
+    type: "object",
+    optional: true,
+    properties: {
+      ask: "string",
+      version: "number",
+      question: "number",
+      option: "string",
+    },
+    description:
+      "Open your branch only for this pick. Use an ask id and version on this map, the question number and the exact option label from garden.peers.",
+  },
+  subject: {
+    type: "string",
+    optional: true,
+    description:
+      "Name the work, page or change to inspect. For one question on a shared map, name what that decision changes, such as Audience. This labels its node.",
+  },
   context: "string",
   questions: {
     type: "array",
@@ -427,6 +475,13 @@ const asking = {
       type: "object",
       properties: {
         question: "string",
+        when: {
+          type: "object",
+          optional: true,
+          properties: { question: "number", option: "string" },
+          description:
+            "Ask this only for this exact option label on an earlier question, numbered from 1. Leave out for an independent question.",
+        },
         options: { type: "array", items: option },
       },
     },
@@ -451,6 +506,7 @@ export default defineToolkit({
       says: 'Wakes another Tendy with your words, shown to it as "Mail from" and your name. When the words are the person\'s, begin with them in quotation marks, before anything of yours. to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name. Write to the Tendy that needs the words, never through its Gardener. Nothing comes back unless it mails you.',
       input: { to: "string", body: "string" },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
@@ -458,6 +514,7 @@ export default defineToolkit({
       says: "Tells another Tendy something to know and consider, without waking it: your words wait until it next wakes for any other reason and are read at the head of that turn, once, in the order they were told; a Tendy whose turn runs reads them in that turn. Nothing comes back, and a Tendy that never wakes never reads them. to is its name or id, as for messages.mail. Answers the fyi's id, by which messages.unfyi takes it back before it is read. Use messages.mail when the Tendy must act now.",
       input: { to: "string", body: "string" },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) => fyi(tend, input.to, input.body),
     },
@@ -465,6 +522,7 @@ export default defineToolkit({
       says: "Sends the same words to every Tendy one level down in your garden, never deeper, each as messages.mail or messages.fyi would: as mail wakes each one, as fyi waits until each next wakes. Answers who got it by name, and as fyi each one's fyi id, by which messages.unfyi takes back that one. A Tendy it could not reach is named in unreached with why.",
       input: { body: "string", as: { type: "string", enum: ["mail", "fyi"] } },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) => broadcast(tend, input.body, input.as),
     },
@@ -472,14 +530,16 @@ export default defineToolkit({
       says: "Takes back an fyi you told a Tendy, by the id messages.fyi answered, before that Tendy reads it. One already read, or told by another, is refused.",
       input: { to: "string", fyi: "string" },
       onlyReads: false,
+      reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) =>
         addressed(tend, input.to, (tendy) => tend.unfyi(tendy, input.fyi)),
     },
     ask: {
-      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. The person knows a pull request or a ticket by its title, never its number: name it “its title” (#41), title first, or the ask is refused. A question about parts of your board is drawn beside them as an Ask in board.note instead, the same ask. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. The person may write words under the option they pick, which reach you with it. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
+      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. The person knows a pull request or a ticket by its title, never its number: name it “its title” (#41), title first, or the ask is refused. A question about parts of your board is drawn beside them as an Ask in board.note instead, the same ask. Lead with the work. Give subject its short title, context what the person needs to see, and put related questions below it in one ask. When a choice changes what to ask next, map each follow-up with when, e.g. { question: 1, option: “Publish” } for the first question’s Publish option. Only that pick opens it. Other branches do not apply and grant no permission. Keep unrelated asks separate. For work shared with other Tendies, check garden.peers for maps. Give map the same name to add your questions or a new name to start one. Peers see the questions and options on a shared map. Use after to depend on a peer’s pick, with its ask, version, question number and option. You receive your answers and the earlier decisions your branch depends on, even if they rule it out. Check what those choices change in your work. Notes under a choice go only to its asker. Give the ask a key, say what waiting holds up and whether it blocks you or you work on an assumption. The person may write words under the option they pick, which reach you with it. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. Use this to show the work itself. A Markdown or HTML page appears above the questions. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => ask(tend, input),
     },
@@ -487,6 +547,7 @@ export default defineToolkit({
       says: "Changes your open ask with this key in place: the person's card shows the new question, what it holds up now, and your change line saying what changed and why. An answer to the old version is refused.",
       input: { ...asking, change: "string" },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => revise(tend, input),
     },
@@ -498,6 +559,7 @@ export default defineToolkit({
         at: { type: "schema", schema: AT_SCHEMA },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => show(tend, input),
     },
@@ -514,6 +576,7 @@ export default defineToolkit({
         },
       },
       onlyReads: false,
+      reachesTendies: false,
       calledBy: "anyone",
       call: async (tend, input) => {
         const read = decodeWith(

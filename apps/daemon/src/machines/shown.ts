@@ -96,6 +96,7 @@ const believedEntry = (one: FarTendy): RosterEntry => ({
   worktree: null,
   state: one.state,
   helping: one.helping,
+  reach: one.reach,
   kept: one.kept,
   turns: one.turns,
   result: one.result,
@@ -104,6 +105,7 @@ const believedEntry = (one: FarTendy): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const believedLine = (one: FarTendy): TendyLine => ({
@@ -122,6 +124,7 @@ const believedLine = (one: FarTendy): TendyLine => ({
 const believedTendy = ({
   result: _result,
   turns: _turns,
+  reach: _reach,
   ...tendy
 }: FarTendy): Tendy => tendy;
 

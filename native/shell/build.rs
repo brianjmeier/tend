@@ -14,7 +14,6 @@ const DESKTOP: &[&str] = &[
     "native_update_state",
     "native_update_check",
     "native_update_choose",
-    "native_update_prepare",
     "native_update_install",
     "native_update_cancel",
     "native_update_switch_now",
@@ -24,6 +23,10 @@ const DESKTOP: &[&str] = &[
     "overlay_drag",
     "overlay_holds",
     "overlay_tell",
+    "overlay_settled",
+    "overlay_let_go",
+    "overlay_seat",
+    "overlay_out_of_captures",
     "overlay_watch",
 ];
 

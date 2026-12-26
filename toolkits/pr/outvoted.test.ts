@@ -21,7 +21,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   SQUASH_ONLY,
   startOf,
   status,
@@ -31,6 +31,8 @@ import {
   type Pull,
 } from "../github/fixtures";
 import {
+  plantAccepted,
+  keeping,
   graphqlOk,
   lostAnswer,
   ONE,
@@ -133,15 +135,18 @@ const shown = (
   more: Pull,
 ): Answered => shownAt(1, approvals, dismissed, more);
 
-const held = async (): Promise<{
+const held = async (
+  manual = false,
+): Promise<{
   readonly g: Garden;
   readonly me: TendyId;
 }> => {
-  const g = garden({ toolkits: [github, pr], roles: [role] });
-  signedIn(g.world.processes, "t0ken");
+  const g = garden({ toolkits: [github, keeping], roles: [role] });
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);
+  if (!manual) await plantAccepted(g, AT, "robin/pr-1");
   return {
     g,
     me: (tend.caller.who.kind === "tendy"
@@ -192,6 +197,13 @@ const lettersTo = (g: Garden, tendy: TendyId): readonly string[] =>
     .mails.filter((mail) => mail.to === tendy)
     .map((mail) => mail.body);
 
+test("no agreement: two approvals give the watch no authority to dismiss or merge", async () => {
+  const { g } = await held(true);
+  const before = shown(APPROVALS, false, QUEUED);
+  await look(g, [before, before, before, DISMISS_OK]);
+  expect(writesSent(g)).toEqual([]);
+});
+
 describe("the watch look dismisses a change request later approvals outvote, then lands the pull request", () => {
   test("one dismissal for the stale change request, then the queue at the head; a second look sends nothing more", async () => {
     const { g } = await held();
@@ -219,16 +231,67 @@ describe("the watch look dismisses a change request later approvals outvote, the
       ]),
     ).toBe("settled");
     expect(writesSent(g).length).toBe(sent);
-    // The policy may land the PR, but cannot create evidence that a person pressed Dismiss.
+  });
+
+  test("the dismissal the watch made is Tend's own: pr.gates, pr.owes and the person's pr.merge count it without a confirmation", async () => {
+    const { g, me } = await held();
+    const before = shown(APPROVALS, false, {});
+    const after = shown(APPROVALS, true, {});
+    g.world.http.respond(
+      "PUT",
+      MERGE,
+      status(405, [], JSON.stringify({ message: "Not now." })),
+    );
+    await look(g, [before, before, before, DISMISS_OK, after, after, after]);
     answer(g.world.http, after);
-    const checked = await g.press(g.home).call("pr.gates", ONE);
-    expect(checked).toMatchObject({
+    expect(await g.press(g.home).call("pr.gates", ONE)).toMatchObject({
+      kind: "done",
+      done: { lands: true, reviewers: { changes: [] } },
+    });
+    answer(g.world.http, after);
+    expect(await g.tendOf(me).call("pr.owes", ONE)).toMatchObject({
+      kind: "done",
+      done: {
+        owed: { kind: "nothing" },
+        standing: [],
+        landing: { kind: "lands" },
+      },
+    });
+    answer(g.world.http, after);
+    g.world.http.respond("PUT", MERGE, ok({ merged: true }));
+    const merged = await g.press(g.home).call("pr.merge", {
+      ...ONE,
+      how: "squash",
+      head: AT,
+    });
+    expect([
+      merged.kind,
+      writesSent(g).filter((one) => one.url === MERGE).length,
+    ]).toEqual(["done", 2]);
+  });
+
+  test("a dismissal under Tend's login, in Tend's words, that Tend has no record of making is still the person's to confirm", async () => {
+    const { g } = await held();
+    answer(
+      g.world.http,
+      shown(APPROVALS, true, {
+        timelineItems: startOf([
+          {
+            actor: { __typename: "User", login: TEND },
+            dismissalMessage: MESSAGE,
+            previousReviewState: "CHANGES_REQUESTED",
+            review: { id: "R0" },
+          },
+        ]),
+      }),
+    );
+    expect(await g.press(g.home).call("pr.gates", ONE)).toMatchObject({
       kind: "done",
       done: { lands: false, reviewers: { changes: ["wren"] } },
     });
   });
 
-  test("a linked machine with a different sign-in never treats the watch's dismissal as human", async () => {
+  test("a linked machine with a different sign-in counts the watch's dismissal as Tend's own", async () => {
     const { g } = await held();
     const before = shown(APPROVALS, false, QUEUED);
     const after = shown(APPROVALS, true, QUEUED);
@@ -252,7 +315,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
     answer(g.world.http, shownAt(1, APPROVALS, true, QUEUED, "different"));
     expect(await there.call("pr.gates", ONE)).toMatchObject({
       kind: "done",
-      done: { lands: false, reviewers: { changes: ["wren"] } },
+      done: { reviewers: { changes: [] } },
     });
   });
 
@@ -594,9 +657,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
       g.world.http,
       graphqlOk({ convertPullRequestToDraft: { pullRequest: { number: 1 } } }),
     );
-    await g
-      .press(g.home)
-      .call("pr.block", { ...ONE, by: "person: sign the release" });
+    await g.press(g.home).call("pr.waitFor", { ...ONE, on: "approvals: 9" });
     const from = writesSent(g).length;
     await look(
       g,
@@ -627,9 +688,7 @@ describe("the watch look dismisses a change request later approvals outvote, the
       g.world.http,
       graphqlOk({ convertPullRequestToDraft: { pullRequest: { number: 1 } } }),
     );
-    await g
-      .press(g.home)
-      .call("pr.draft", { ...ONE, blockedBy: "waiting on legal" });
+    await g.press(g.home).call("pr.waitFor", { ...ONE, on: "approvals: 9" });
     const from = writesSent(g).length;
     await look(
       g,
@@ -752,10 +811,11 @@ describe("watch authority and reconciliation", () => {
       palette: "role-1",
       offeredFirst: false,
     });
-    const g = garden({ toolkits: [github, pr], roles: [limited] });
-    signedIn(g.world.processes, "t0ken");
+    const g = garden({ toolkits: [github, keeping], roles: [limited] });
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     const wearer = g.wear("fixer");
+    await plantAccepted(g, AT, "robin/pr-1");
     expect((await wearer.call("pr.take", ONE)).kind).toBe("done");
     expect(
       (
@@ -846,7 +906,7 @@ const judgedBy = async (
   const g = garden({
     toolkits: [
       github,
-      pr,
+      keeping,
       judging(async (call) => {
         heard.push(call);
         return rule(call, box.g!, box.me!);
@@ -854,13 +914,14 @@ const judgedBy = async (
     ],
     roles: [role],
   });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   const tend = g.wear("fixer");
   await tend.call("pr.take", ONE);
   const me = (
     tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home
   ) as TendyId;
+  await plantAccepted(g, AT, "robin/pr-1");
   box.g = g;
   box.me = me;
   return { g, me, heard };
@@ -964,6 +1025,9 @@ describe("the watch decides from one plan, and each write judges it again at its
     );
     await look(g, [pending, pending]);
     await look(g, [
+      pending,
+      pending,
+      pending,
       pending,
       pending,
       pending,
@@ -1096,9 +1160,11 @@ describe("the watch decides from one plan, and each write judges it again at its
     ]);
     await g.advance(60_000);
     const pipeline = g.published("pr.pipeline") as {
-      items: readonly { readonly group: string }[];
+      items: readonly { readonly group: string; readonly tags: Json }[];
     };
-    expect(pipeline.items.map((one) => one.group)).toEqual(["Queue"]);
+    expect(pipeline.items.map((one) => [one.group, one.tags])).toEqual([
+      ["People can look", ["merge queue"]],
+    ]);
   });
 
   test("while a train holds it, the outvoted reviewer of a pull request Tend wrote is asked again as usual", async () => {
@@ -1195,8 +1261,6 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     const refused = [
       tender.kind,
@@ -1208,19 +1272,9 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ...ONE,
       how: "squash",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([refused, person.kind, writesSent(g).map((one) => one.url)]).toEqual(
-      [
-        [
-          "refused",
-          "#1 rides a merge train, and the person decides when it merges on the train: ask the person; nothing was merged",
-          0,
-        ],
-        "done",
-        [MERGE],
-      ],
+      [["refused", "fixer does not pick pr.merge", 0], "done", [MERGE]],
     );
   });
 
@@ -1319,14 +1373,14 @@ describe("what the person decides and what GitHub refused hold until the evidenc
       ],
     });
     const g = garden({ toolkits: [github, pr], roles: [mimic] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     g.wear("mimic");
     await look(g, [pending, pending, pending, DISMISS_OK]);
     expect([heard, writesSent(g)]).toEqual([[ONLY_THE_PERSON_DISMISSES], []]);
   });
 
-  test("in a merge queue the watch asks pr.merge to queue it, and a Tendy asking to queue where no merge queue is is refused, nothing sent", async () => {
+  test("in a merge queue the watch asks pr.merge to queue it, and the person asking to queue where no merge queue is is refused, nothing sent", async () => {
     const hows: string[] = [];
     const { g } = await judgedBy(
       async (call) => {
@@ -1353,12 +1407,10 @@ describe("what the person decides and what GitHub refused hold until the evidenc
         timelineItems: startOf([]),
       }),
     );
-    const queued = await plain.g.tendOf(plain.me).call("pr.merge", {
+    const queued = await plain.g.press(plain.g.home).call("pr.merge", {
       ...ONE,
       how: "queue",
       head: AT,
-      adr: false,
-      expectedTender: null,
     });
     expect([
       hows,
@@ -1419,6 +1471,49 @@ describe("GitHub asking to try again is not GitHub answering no", () => {
     ]);
   });
 
+  test("a merge GitHub refuses while the dismissal's re-run required check is queued lands once the check passes, at the same head, with no letter", async () => {
+    const { g, me } = await held();
+    const queued = shown(APPROVALS, true, {
+      commits: {
+        nodes: [
+          {
+            commit: {
+              oid: AT,
+              statusCheckRollup: {
+                state: "PENDING",
+                contexts: {
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  totalCount: 0,
+                  nodes: [],
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    g.world.http.respond(
+      "PUT",
+      MERGE,
+      refusedWith(405, 'Required status check "build" is queued.'),
+    );
+    g.world.http.respond("PUT", MERGE, ok({ merged: true }));
+    await look(g, [
+      before,
+      before,
+      before,
+      DISMISS_OK,
+      after,
+      after,
+      queued,
+      queued,
+    ]);
+    await look(g, [queued]);
+    expect(merges(g)).toBe(1);
+    await look(g, AFTER);
+    expect([merges(g), lettersTo(g, me)]).toEqual([2, []]);
+  });
+
   test("a refusal that stays true at the head is kept, and its letter ends with one period", async () => {
     const { g, me } = await held();
     g.world.http.respond(
@@ -1475,6 +1570,9 @@ describe("the outvoted reviewer is left out only while an automatic step is comi
     const g = await watchedUnder([REFUSE, ALLOW]);
     await look(g, [before, before, before]);
     await look(g, [
+      before,
+      before,
+      before,
       before,
       before,
       before,

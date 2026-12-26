@@ -20,11 +20,15 @@ export class Failed extends Error {}
 /** One command did not succeed. While waiting, that only means "not yet". */
 export class CommandFailed extends Error {}
 
-export const needed = (name: string): string => {
-  const value = process.env[name];
+export type Env = Readonly<Record<string, string | undefined>>;
+
+export const neededIn = (env: Env, name: string): string => {
+  const value = env[name];
   if (!value) throw new Refused(`${name} is required`);
   return value;
 };
+
+export const needed = (name: string): string => neededIn(process.env, name);
 
 export const isFull = (path: string): boolean => {
   const seen = lstatSync(path, { throwIfNoEntry: false });
@@ -150,7 +154,7 @@ const endAll = async (): Promise<void> => {
 export const logged = (
   command: readonly string[],
   log: string,
-  env: Readonly<Record<string, string | undefined>> = process.env,
+  env: Env = process.env,
 ) => {
   const file = openSync(log, "w", 0o600);
   try {

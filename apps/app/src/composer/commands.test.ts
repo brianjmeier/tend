@@ -35,6 +35,7 @@ describe("the / rows", () => {
       "model",
       "effort",
       "fork",
+      "find",
       "review",
       "reload",
     ]);
@@ -61,7 +62,7 @@ describe("the / rows", () => {
   test("/compact is not offered where the program cannot compact", () => {
     expect(
       tendCommandsFor({ steer: true, compact: false }).map((row) => row.id),
-    ).toEqual(["model", "effort", "fork"]);
+    ).toEqual(["model", "effort", "fork", "find"]);
     expect(tendCommandsFor({ steer: false, compact: true })).toEqual(
       TEND_COMMANDS,
     );

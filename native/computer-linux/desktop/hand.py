@@ -1,4 +1,4 @@
-"""The person's own hand: hand.py move X Y | click X Y | hold X Y SECONDS | drag X Y TO_X TO_Y | key KEYSYM | type TEXT | roll TEXT | shifts TEXT | wait SECONDS | screens WxH WxH ...
+"""The person's own hand: hand.py move X Y | click X Y | hold X Y SECONDS | back X Y | drag X Y TO_X TO_Y | key KEYSYM | with KEYSYM KEYSYM | type TEXT | roll TEXT | shifts TEXT | wait SECONDS | screens WxH WxH ...
 
 It speaks VNC to Xvnc, whose mouse and keyboard are devices of the X server and not XTEST. HAND_AT names another
 place, such as a virtual machine's own screen, whose mouse and keyboard are its hardware. HAND_WHOLE is the size of the whole
@@ -36,8 +36,8 @@ class Vnc:
             held += self.line.recv(count - len(held))
         return held
 
-    def pointer(self, x, y, pressed):
-        self.line.sendall(struct.pack(">BBHH", 5, int(pressed), round(x * self.share[0]), round(y * self.share[1])))
+    def pointer(self, x, y, pressed, button=1):
+        self.line.sendall(struct.pack(">BBHH", 5, button if pressed else 0, round(x * self.share[0]), round(y * self.share[1])))
         time.sleep(0.03)
 
     def key(self, sym):
@@ -95,6 +95,12 @@ while words:
             time.sleep(0.15)
             hand.pointer(x, y, True)
             hand.pointer(x, y, False)
+    elif word == "back":
+        # The button for going back. It tells that a hand was there, and nothing on these desktops does anything by it.
+        x, y = int(words.pop(0)), int(words.pop(0))
+        hand.pointer(x, y, False, 128)
+        hand.pointer(x, y, True, 128)
+        hand.pointer(x, y, False, 128)
     elif word == "hold":
         x, y = int(words.pop(0)), int(words.pop(0))
         hand.pointer(x, y, True)
@@ -110,6 +116,13 @@ while words:
         hand.pointer(to_x, to_y, False)
     elif word == "key":
         hand.key(int(words.pop(0), 0))
+    elif word == "with":
+        held, sym = int(words.pop(0), 0), int(words.pop(0), 0)
+        hand.line.sendall(struct.pack(">BBHI", 4, 1, 0, held))
+        time.sleep(0.05)
+        hand.key(sym)
+        hand.line.sendall(struct.pack(">BBHI", 4, 0, 0, held))
+        time.sleep(0.03)
     elif word == "roll":
         hand.rolls(words.pop(0))
     elif word == "shifts":

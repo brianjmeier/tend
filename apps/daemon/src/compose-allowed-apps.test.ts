@@ -193,12 +193,12 @@ test("two linked machines: only the person at the Mac allows an app, each machin
     // The person's hand from another machine is not a press in the window on the Mac.
     const afar = await answers(devbox, card!, "Allow");
     expect(JSON.stringify(afar.body)).toContain(
-      "allowed in Tend's window on it, or on a phone paired with it",
+      "answered in Tend on the computer you sit at, or on a phone paired with it",
     );
     const closed = await rpc(devbox, "asks.dismiss", devbox.app, {
       ask: card!.id,
     });
-    expect(JSON.stringify(closed.body)).toContain("so nothing was allowed");
+    expect(JSON.stringify(closed.body)).toContain("so nothing was done");
     expect(await cards()).toHaveLength(1);
     expect(await kept()).toEqual([]);
 

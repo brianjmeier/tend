@@ -1,4 +1,5 @@
 import {
+  leftOf,
   appliesTo,
   closest,
   GATE_SAFETY,
@@ -1134,7 +1135,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         : { runs: [], machines: [] };
     const here =
       headsHere(changer, garden) && changer.kind === "tendy"
-        ? settings.listedHere().filter(unsecret)
+        ? settings
+            .listedHere()
+            .filter(
+              (one) =>
+                unsecret(one) &&
+                settings.declared(one.setting.id)?.here === true,
+            )
         : [];
     const runParts = (runs.runs as unknown as readonly RunRead[])
       .filter((run) => runHeld(reach, run.role))
@@ -1279,19 +1286,18 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       : foundAnswer(garden, input.find, found);
   };
 
+  const valueIn = (garden: TendyId, id: SettingId): Json =>
+    settings.one(garden, id)?.setting.value ?? null;
+
   const nowOf = (
     garden: TendyId,
     shown: SettingShown,
     names: Names,
   ): string => {
-    const read = settings.read(garden, shown.id);
     return (
       valueWords(
         shown.control,
-        settings.written(
-          shown.id,
-          read === null ? null : (read.chosen ?? read.default),
-        ),
+        settings.written(shown.id, valueIn(garden, shown.id)),
         names,
       ) ?? UNSAID
     );
@@ -1304,13 +1310,10 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     next: Json,
     names: Names,
   ): readonly string[] => {
-    const read = settings.read(garden, shown.id);
     const before =
       listOf(shown.control) !== null && !shown.here
         ? ownOf(garden, shown.id)
-        : read === null
-          ? null
-          : (read.chosen ?? read.default);
+        : valueIn(garden, shown.id);
     return (
       changeLines(
         shown.control,
@@ -1375,10 +1378,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (shown.control.kind === "fallbacks")
       return mapsLine(input.garden, shown, change.value);
     if (shown.here && change.id === "mcpProxy.servers") {
-      const read = settings.read(input.garden, shown.id);
       const before = settings.written(
         shown.id,
-        read === null ? null : (read.chosen ?? read.default),
+        valueIn(input.garden, shown.id),
       );
       const preview = mcpProposal(
         before,
@@ -1956,6 +1958,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const valueEdits = edits.filter((edit) =>
       values.some((change) => change.id === edit.id),
     );
+    let left: string | null = null;
     if (values.length > 0) {
       const by: Changer = { kind: "proposed", by: tendy };
       const mixed = mixedRefusal(by, editedSet(input, valueEdits));
@@ -1965,6 +1968,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         typedSet(editedSet({ ...input, changes: values }, valueEdits), words),
       );
       if (written.kind === "refused") return decidedBy(written);
+      left = leftOf(written);
     }
     const leftOut = secrets.filter((change) =>
       edits.some((edit) => edit.id === change.id),
@@ -2003,6 +2007,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       said: [
         ...(await changedLines(input.garden, values, valueEdits)),
         ...secretLines(secrets, leftOut, unkept),
+        ...(left === null ? [] : [left]),
       ],
     };
   };

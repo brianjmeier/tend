@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
+  appendFile,
   cp,
   chmod,
   mkdir,
@@ -38,6 +39,8 @@ import {
   type Repo,
   type RepoDir,
   type Underway,
+  strangeWords,
+  NOT_LEFT,
 } from "./index";
 import { ISOLATED } from "./isolation";
 import { gitRepo } from "./real";
@@ -111,6 +114,24 @@ const sh = async (
 const benchGit = (args: readonly string[], cwd: string): Promise<string> =>
   sh(args, cwd, "");
 
+const madeIn = async (
+  at: string,
+  dir: string,
+  name: string,
+): Promise<string> => {
+  await mkdir(join(at, dir), { recursive: true });
+  return join(at, dir, name);
+};
+
+const excluded = async (at: string, line: string): Promise<void> => {
+  const exclude = await benchGit(
+    ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+    at,
+  );
+  await mkdir(dirname(exclude), { recursive: true });
+  await appendFile(exclude, `${line}\n`);
+};
+
 const committed = (said: string): CommitId => {
   const id = /^\[[^\]]* ([0-9a-f]{40,64})\]/.exec(said)?.[1];
   if (id === undefined) throw new Error(`git commit said no commit: ${said}`);
@@ -157,6 +178,12 @@ const UNDERWAY: Readonly<Record<Underway, (at: string) => Promise<void>>> = {
 
 const branch = (text: string): Branch => parseBranch(text) as Branch;
 const ref = (text: string): RefName => parseRefName(text) as RefName;
+const CHANGES = ref("refs/tend/changes/t-bench/topic");
+const SAVED = ref(`${CHANGES}/1`);
+const LIMITS = { bytes: 100_000_000, entries: 1_000_000 } as const;
+
+const keptIn = (dir: RepoDir, object: string): Promise<string> =>
+  benchGit(["--git-dir", dir.path, "show", object], ROOT);
 
 type Served = {
   readonly folder: string;
@@ -202,14 +229,305 @@ const serve = async (): Promise<Served> => {
     counter += 1;
     return counter;
   };
+  const addSubmodule = (at: string, name: string): Promise<string> =>
+    benchGit(
+      [
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "--quiet",
+        `file://${bare}`,
+        name,
+      ],
+      at,
+    );
   const bench: Bench = {
     remote: parseRemote(`file://${bare}`) as Remote,
     base: join(folder, "work"),
     touch: async (at) => {
       await writeFile(join(at, "README"), `touched ${next()}\n`);
+      return "README";
     },
     create: async (at) => {
-      await writeFile(join(at, `new-${next()}`), "new\n");
+      const file = `new-${next()}`;
+      await writeFile(join(at, file), "new\n");
+      return file;
+    },
+    large: async (at, bytes) => {
+      const file = `large-${next()}`;
+      await writeFile(join(at, file), "x".repeat(bytes));
+      return file;
+    },
+    nestedClone: async (at) => {
+      const name = `vendor/lib-${next()}`;
+      await mkdir(join(at, name), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      await writeFile(join(at, name, "work"), "mine\n");
+      return name;
+    },
+    submodule: async (at) => {
+      const name = `sub-${next()}`;
+      await benchGit(
+        [
+          "-c",
+          "protocol.file.allow=always",
+          "submodule",
+          "add",
+          "--quiet",
+          `file://${bare}`,
+          name,
+        ],
+        at,
+      );
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await writeFile(join(at, name, "README"), "edited in the submodule\n");
+      return name;
+    },
+    submoduleCommitted: async (at) => {
+      const name = `sub-${next()}`;
+      await benchGit(
+        [
+          "-c",
+          "protocol.file.allow=always",
+          "submodule",
+          "add",
+          "--quiet",
+          `file://${bare}`,
+          name,
+        ],
+        at,
+      );
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await writeFile(join(at, name, "README"), "committed in the submodule\n");
+      await benchGit(["commit", "--quiet", "-am", "inner"], join(at, name));
+      await benchGit(["add", "--", name], at);
+      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      return name;
+    },
+    nestedSubmoduleTagged: async (at) => {
+      const [outer, inner] = [`outer-${next()}`, `inner-${next()}`];
+      await addSubmodule(at, outer);
+      await benchGit(["commit", "--quiet", "-m", `add ${outer}`], at);
+      await addSubmodule(join(at, outer), inner);
+      await benchGit(
+        ["commit", "--quiet", "-m", `add ${inner}`],
+        join(at, outer),
+      );
+      await benchGit(
+        ["push", "--quiet", "origin", `HEAD:refs/heads/${outer}`],
+        join(at, outer),
+      );
+      await benchGit(["add", "--", outer], at);
+      await benchGit(["commit", "--quiet", "-m", `point ${outer}`], at);
+      const deep = join(at, outer, inner);
+      await writeFile(join(deep, "README"), "only a tag holds this\n");
+      await benchGit(["commit", "--quiet", "-am", "tagged"], deep);
+      await benchGit(["tag", "kept"], deep);
+      await benchGit(["reset", "--quiet", "--hard", "HEAD~1"], deep);
+      return `${outer}/${inner}`;
+    },
+    submoduleGitRm: async (at) => {
+      const name = `sub-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await benchGit(["rm", "--quiet", name], at);
+      await benchGit(["commit", "--quiet", "-m", `remove ${name}`], at);
+      return name;
+    },
+    ownGitSubmodule: async (at) => {
+      const name = `own-${next()}`;
+      await benchGit(
+        ["clone", "--quiet", `file://${bare}`, join(at, name)],
+        at,
+      );
+      await addSubmodule(join(at, name), "inner");
+      await benchGit(["commit", "--quiet", "-m", "add inner"], join(at, name));
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      return name;
+    },
+    filesInUninitialisedSubmodule: async (at) => {
+      const name = `blank-${next()}`;
+      const tip = await benchGit(
+        ["--git-dir", bare, "rev-parse", "refs/heads/main"],
+        folder,
+      );
+      await benchGit(
+        ["update-index", "--add", "--cacheinfo", `160000,${tip},${name}`],
+        at,
+      );
+      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      await mkdir(join(at, name));
+      await writeFile(join(at, name, "work"), "written by hand\n");
+      return name;
+    },
+    gitBelowTrackedInSubmodule: async (at) => {
+      const name = `deep-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await mkdir(join(at, name, "lib"));
+      await writeFile(join(at, name, "lib", "kept"), "tracked\n");
+      await benchGit(["add", "lib"], join(at, name));
+      await benchGit(["commit", "--quiet", "-m", "lib"], join(at, name));
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name, "lib"),
+      );
+      await benchGit(["add", "--", name], at);
+      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      return name;
+    },
+    bareRepository: async (at) => {
+      const name = `vendor/store-${next()}.git`;
+      await mkdir(join(at, name), { recursive: true });
+      await benchGit(["init", "--quiet", "--bare"], join(at, name));
+      return name;
+    },
+    otherCaseGitFolder: async (at) => {
+      const name = `cased-${next()}`;
+      await mkdir(join(at, name));
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      await rename(join(at, name, ".git"), join(at, name, ".git-moving"));
+      await rename(join(at, name, ".git-moving"), join(at, name, ".Git"));
+      return name;
+    },
+    ignoredClone: async (at) => {
+      await writeFile(join(at, ".gitignore"), "vendor/\n");
+      await bench.commit(at);
+      const name = `vendor/lib-${next()}`;
+      await mkdir(join(at, name), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      await writeFile(join(at, name, "work"), "mine\n");
+      return name;
+    },
+    bracketedClone: async (at) => {
+      await mkdir(join(at, "app", "[id]"), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, "app", "[id]"),
+      );
+      await writeFile(join(at, "app", "i"), "beside the brackets\n");
+      await writeFile(join(at, "app", "d"), "beside the brackets too\n");
+      return ["app/i", "app/d"];
+    },
+    submoduleRemoved: async (at) => {
+      const name = `sub-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await writeFile(join(at, name, "README"), "committed, then removed\n");
+      await benchGit(["commit", "--quiet", "-am", "inner"], join(at, name));
+      await benchGit(["add", "--", name], at);
+      await benchGit(["commit", "--quiet", "-m", `point ${name}`], at);
+      await benchGit(["submodule", "deinit", "--quiet", "--force", name], at);
+      await benchGit(["rm", "--quiet", name], at);
+      await benchGit(["commit", "--quiet", "-m", `remove ${name}`], at);
+      return name;
+    },
+    submoduleElsewhere: async (at, elsewhere) => {
+      const name = `sub-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      await benchGit(
+        ["worktree", "add", "--quiet", "--detach", elsewhere],
+        join(at, name),
+      );
+      await writeFile(join(elsewhere, "README"), "only another worktree\n");
+      await benchGit(["commit", "--quiet", "-am", "elsewhere"], elsewhere);
+      return name;
+    },
+    cloneInSubmodule: async (at) => {
+      const name = `sub-${next()}`;
+      await addSubmodule(at, name);
+      await benchGit(["commit", "--quiet", "-m", `add ${name}`], at);
+      const exclude = await benchGit(
+        ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
+        join(at, name),
+      );
+      await mkdir(dirname(exclude), { recursive: true });
+      await writeFile(exclude, "vendor/\n");
+      await mkdir(join(at, name, "vendor", "lib"), { recursive: true });
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name, "vendor", "lib"),
+      );
+      await writeFile(join(at, name, "vendor", "lib", "work"), "mine\n");
+      return `${name}/vendor/lib`;
+    },
+    trackedClone: async (at) => {
+      const name = `src-${next()}`;
+      await mkdir(join(at, name));
+      await writeFile(join(at, name, "kept"), "tracked\n");
+      await benchGit(["add", "--", name], at);
+      await benchGit(["commit", "--quiet", "-m", `track ${name}`], at);
+      await benchGit(
+        ["init", "--quiet", "--initial-branch=main"],
+        join(at, name),
+      );
+      return name;
+    },
+    ignoreNew: async (at) => {
+      await writeFile(join(at, ".gitignore"), "*.ignored\n");
+      const file = `kept-${next()}.ignored`;
+      await writeFile(join(at, file), "ignored\n");
+      return file;
+    },
+    kept: async (dir, changes) => {
+      const there = await sh(
+        ["--git-dir", dir.path, "rev-parse", "--verify", "--quiet", changes],
+        folder,
+        "",
+      ).catch(() => "");
+      if (there === "") return null;
+      const named = await benchGit(
+        ["--git-dir", dir.path, "diff", "--name-only", `${changes}^`, changes],
+        folder,
+      );
+      return named
+        .split("\n")
+        .filter((one) => one !== "")
+        .sort();
+    },
+    ignore: async (at, folder) => {
+      await writeFile(await madeIn(at, folder, "built"), "built\n");
+      await excluded(at, `/${folder}/`);
+    },
+    ignoreFile: async (at, name) => {
+      await writeFile(await madeIn(at, ".", name), "secret\n");
+      await excluded(at, `/${name}`);
+    },
+    nest: async (at, folder) => {
+      const inner = dirname(await madeIn(at, `${folder}/inner`, "work"));
+      await benchGit(["init", "--quiet"], inner);
+      await writeFile(join(inner, "work"), "not committed\n");
+      await excluded(at, `/${folder}/`);
+    },
+    track: async (at, folder) => {
+      await writeFile(await madeIn(at, folder, "keep"), "kept\n");
+      await writeFile(await madeIn(at, folder, "built"), "built\n");
+      await excluded(at, `/${folder}/`);
+      await benchGit(["add", "--force", `${folder}/keep`], at);
+      await benchGit(["commit", "--quiet", "-m", `track ${folder}`], at);
+    },
+    link: async (at, name) => {
+      const outside = await mkdtemp(join(folder, "outside-"));
+      await mkdir(join(outside, ".git"));
+      await mkdir(dirname(join(at, name)), { recursive: true });
+      await symlink(outside, join(at, name));
+      await excluded(at, `/${name}`);
+    },
+    fill: async (path) => {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "half\n");
     },
     commit: async (at) => {
       await benchGit(["add", "-A"], at);
@@ -448,6 +766,55 @@ repoContract("real git older than 2.41", async () => {
 });
 
 describe("the git repo", () => {
+  test("of the folders git ignores, walks for a repository of its own only in those named, and stops walking when its signal ends", async () => {
+    const served = await serve();
+    const listed: string[] = [];
+    const stop = new AbortController();
+    const repo = gitRepo(
+      {
+        processes: world.processes,
+        files: {
+          ...world.files,
+          list: (path) => {
+            listed.push(path);
+            if (path.endsWith("/stop")) stop.abort("no longer wanted");
+            return world.files.list(path);
+          },
+        },
+      },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const at = join(served.bench.base, "walked");
+    const dir = await ensured(repo, served.remote);
+    answered(
+      await repo.addWorktree(dir, branch("walked"), at, "kept-or-default"),
+      "added",
+    );
+    await served.bench.ignore(at, ".next");
+    await served.bench.ignore(at, "node_modules");
+    await served.bench.ignore(at, "stop");
+    await served.bench.ignore(at, "stop/deeper");
+    const nextOnly = answered(
+      await repo.ignored(at, (path) => path === ".next", null),
+      "ignored",
+    );
+    const walked = listed.filter((path) => path.startsWith(at));
+    const stopped = await repo
+      .ignored(at, (path) => path === "stop", stop.signal)
+      .then(
+        () => "answered",
+        (error: unknown) => error,
+      );
+    expect([nextOnly.folders, walked, stopped]).toEqual([
+      [".next"],
+      [join(at, ".next")],
+      "no longer wanted",
+    ]);
+  });
+
   test("retiring a worktree preserves untracked files hidden by local status settings", async () => {
     const { repo, bench, remote } = await ready();
     const at = join(bench.base, "untracked");
@@ -462,8 +829,20 @@ describe("the git repo", () => {
       at,
     );
     await writeFile(join(at, "notes"), "unpublished");
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
-    expect(await readFile(join(at, "notes"), "utf8")).toBe("unpublished");
+    expect(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+    ).toEqual({
+      kind: "removed",
+      changes: SAVED,
+    });
+    expect(await keptIn(dir, `${SAVED}:notes`)).toBe("unpublished");
   });
 
   const treesOn = async (...names: readonly string[]) => {
@@ -506,7 +885,14 @@ describe("the git repo", () => {
     answered(await add("topic", topic), "added");
     for (const name of ["disk", "other"])
       await rename(at(name), at(`${name}.off`));
-    const given = await repo.removeWorktree(topic);
+    const given = await repo.removeWorktree(
+      topic,
+      CHANGES,
+      LIMITS,
+      "refuse",
+      null,
+      () => true,
+    );
     const asked = [
       await move("here", "topic"),
       await add("topic", at("again")),
@@ -682,7 +1068,18 @@ describe("the git repo", () => {
     answered(await add("away", at("disk/away")), "added");
     await rename(at("disk"), at("disk.off"));
     answered(await add("more", at("more")), "added");
-    expect((await repo.removeWorktree(at("old/same"))).kind).toBe("missing");
+    expect(
+      (
+        await repo.removeWorktree(
+          at("old/same"),
+          CHANGES,
+          LIMITS,
+          "refuse",
+          null,
+          () => true,
+        )
+      ).kind,
+    ).toBe("missing");
     expect([
       freed.kind,
       (await repo.attached(at("new/same"))).kind,
@@ -727,7 +1124,17 @@ describe("the git repo", () => {
     await rm(deleted, { recursive: true });
     await rm(locked, { recursive: true });
     answered(await add("other", other), "added");
-    answered(await repo.removeWorktree(other), "removed");
+    answered(
+      await repo.removeWorktree(
+        other,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+      "removed",
+    );
     answered(await add("other", other), "added");
     const asked = [
       await add("topic", join(bench.base, "new")),
@@ -778,7 +1185,21 @@ describe("the git repo", () => {
     await writeFile(join(at, "README"), "my staged edit");
     await benchGit(["add", "README"], at);
     await benchGit(["restore", "--source=HEAD", "--worktree", "README"], at);
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    expect(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+    ).toEqual({
+      kind: "removed",
+      changes: SAVED,
+    });
+    answered(await repo.addWorktree(dir, branch("topic"), at, "kept"), "added");
+    answered(await repo.layBack(at, SAVED), "laid-back");
     expect(await benchGit(["show", ":README"], at)).toBe("my staged edit");
   });
 
@@ -895,13 +1316,20 @@ describe("the git repo", () => {
       name.startsWith("new-"),
     );
     expect([created.startsWith("new-"), more]).toEqual([true, []]);
-    expect(await repo.removeWorktree(keep)).toEqual({
-      kind: "dirty",
-      path: keep,
+    expect(
+      await repo.removeWorktree(
+        keep,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+    ).toEqual({
+      kind: "removed",
+      changes: SAVED,
     });
-    expect(await readdir(keep)).toContain(created);
-    await rm(join(keep, created));
-    expect(await repo.removeWorktree(keep)).toEqual({ kind: "removed" });
+    expect(await keptIn(dir, `${SAVED}:${created}`)).toBe("new");
     expect(await exists(keep)).toBe(false);
     expect(
       await benchGit(
@@ -931,6 +1359,452 @@ describe("the git repo", () => {
         ahead: 1,
       },
     });
+  });
+
+  const leaving = async () => {
+    const served = await serve();
+    let denied: string | null = null;
+    let prunes = true;
+    let renames = true;
+    let meets: { readonly at: string; run(): Promise<void> } | null = null;
+    const repo = gitRepo(
+      {
+        processes: {
+          ...world.processes,
+          run: async (cmd, signal) =>
+            !prunes && cmd.args.includes("prune")
+              ? {
+                  exit: { kind: "code", code: 1 },
+                  stdout: new Uint8Array(),
+                  stderr: new TextEncoder().encode("prune is refused"),
+                }
+              : world.processes.run(cmd, signal),
+        },
+        files: {
+          ...world.files,
+          remove: async (path) => {
+            if (denied !== null && `${path}/`.startsWith(`${denied}/`))
+              throw new Error("permission denied");
+            return world.files.remove(path);
+          },
+          rename: async (from, to) => {
+            if (!renames) throw new Error("the disk is full");
+            return world.files.rename(from, to);
+          },
+          list: async (path) => {
+            const listed = await world.files.list(path);
+            if (meets?.at === path) {
+              const { run } = meets;
+              meets = null;
+              await run();
+            }
+            return listed;
+          },
+        },
+      },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const base = served.bench.base;
+    const add = async (name: string): Promise<string> => {
+      const at = join(base, name);
+      answered(
+        await repo.addWorktree(dir, branch(name), at, "kept-or-default"),
+        "added",
+      );
+      return at;
+    };
+    const remove = async (at: string) =>
+      repo.removeWorktree(at, CHANGES, LIMITS, "refuse", null, () => true);
+    const clear = async () =>
+      answered(await repo.clearGoing(base, LIMITS.entries, null), "cleared")
+        .stuck;
+    const recordAt = async (): Promise<string> =>
+      (await world.files.list(served.under)).find((path) =>
+        path.endsWith(".json"),
+      )!;
+    const edit = async (
+      change: (record: { going: unknown[] }) => unknown,
+    ): Promise<void> => {
+      const file = await recordAt();
+      const record = JSON.parse(
+        new TextDecoder().decode(await world.files.read(file)),
+      );
+      await world.files.writeAtomic(
+        file,
+        new TextEncoder().encode(JSON.stringify(change(record))),
+      );
+    };
+    const write = async (path: string): Promise<void> => {
+      await world.files.createDirAll(path.slice(0, path.lastIndexOf("/")));
+      await world.files.writeAtomic(path, new TextEncoder().encode("mine\n"));
+    };
+    const stands = async (path: string): Promise<boolean> =>
+      (await world.files.kind(path)).kind !== "missing";
+    return {
+      served,
+      repo,
+      dir,
+      base,
+      add,
+      remove,
+      clear,
+      stands,
+      deny: (path: string | null) => {
+        denied = path;
+      },
+      edit,
+      write,
+      meet: (at: string, run: () => Promise<void>) => {
+        meets = { at, run };
+      },
+      letRename: (may: boolean) => {
+        renames = may;
+      },
+      letPrune: (may: boolean) => {
+        prunes = may;
+      },
+    };
+  };
+
+  test("a folder Tend did not make is never deleted for its name: not by a sweep, and not by the removal of the worktree beside it", async () => {
+    const { base, add, remove, clear, stands } = await leaving();
+    const at = await add("env");
+    const made = [
+      join(base, "my notes.going"),
+      join(base, "backup.going"),
+      `${at}.going`,
+    ];
+    for (const folder of made) {
+      await world.files.createDirAll(join(folder, ".git"));
+      await world.files.writeAtomic(
+        join(folder, "work"),
+        new TextEncoder().encode("mine\n"),
+      );
+    }
+    const before = await clear();
+    const removed = await remove(at);
+    const after = await clear();
+    expect([before, removed.kind, after, await stands(at)]).toEqual([
+      [],
+      "removed",
+      [],
+      false,
+    ]);
+    expect(
+      await Promise.all(made.map((folder) => stands(join(folder, "work")))),
+    ).toEqual([true, true, true]);
+    expect(await stands(`${at}.going-2`)).toBe(false);
+  });
+
+  test("a removed worktree's folder that cannot be deleted is named with why while others go, and goes once it can", async () => {
+    const { add, remove, clear, stands, deny } = await leaving();
+    const [one, two] = [await add("one"), await add("two")];
+    deny(`${one}.going`);
+    const removed = [await remove(one), await remove(two)].map(
+      (answer) => answer.kind,
+    );
+    const stuck = await clear();
+    const left = [await stands(`${one}.going`), await stands(`${two}.going`)];
+    deny(null);
+    const later = await clear();
+    expect([removed, stuck, left, later]).toEqual([
+      ["removed", "removed"],
+      [{ at: `${one}.going`, why: "permission denied" }],
+      [true, false],
+      [],
+    ]);
+    expect(await stands(`${one}.going`)).toBe(false);
+  });
+
+  test("a leftover that gained a repository since stays, and says so", async () => {
+    const { add, remove, clear, stands, deny } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.createDirAll(join(`${at}.going`, "mine", ".git"));
+    expect(await clear()).toEqual([
+      { at: `${at}.going`, why: strangeWords(["mine"]) },
+    ]);
+    expect(await stands(join(`${at}.going`, "mine"))).toBe(true);
+  });
+
+  test("a removal whose rename fails leaves nothing to delete later: what is made at that name since stays", async () => {
+    const { add, remove, clear, stands, letRename, write } = await leaving();
+    const at = await add("env");
+    letRename(false);
+    await expect(remove(at)).rejects.toThrow("the disk is full");
+    letRename(true);
+    await write(`${at}.going/notes.txt`);
+    expect([await clear(), await stands(`${at}.going/notes.txt`)]).toEqual([
+      [],
+      true,
+    ]);
+  });
+
+  test("a folder made at a leftover's name after it went is not the one Tend left: it stays, is said once and is forgotten", async () => {
+    const { add, remove, clear, stands, deny, write } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.remove(`${at}.going`);
+    await write(`${at}.going/notes.txt`);
+    expect([
+      await clear(),
+      await clear(),
+      await stands(`${at}.going/notes.txt`),
+    ]).toEqual([[{ at: `${at}.going`, why: NOT_LEFT }], [], true]);
+  });
+
+  test("a leftover the record stops naming while a sweep looks through it is not deleted", async () => {
+    const { add, remove, clear, stands, deny, edit, meet } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    meet(`${at}.going`, () => edit((record) => ({ ...record, going: [] })));
+    expect([await clear(), await stands(`${at}.going/README`)]).toEqual([
+      [],
+      true,
+    ]);
+  });
+
+  test("a leftover whose top became another worktree's stays, though its .git is a file as its own was", async () => {
+    const { add, remove, clear, stands, deny } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.writeAtomic(
+      `${at}.going/.git`,
+      new TextEncoder().encode("gitdir: /elsewhere/.git/worktrees/mine\n"),
+    );
+    expect([await clear(), await stands(`${at}.going/README`)]).toEqual([
+      [{ at: `${at}.going`, why: NOT_LEFT }],
+      true,
+    ]);
+  });
+
+  test("a repository that comes into the folder as it leaves is found before the delete that follows at once", async () => {
+    const { add, remove, clear, stands, meet, write } = await leaving();
+    const at = await add("env");
+    await write(`${at}/deep/file`);
+    await world.files.writeAtomic(
+      `${at}/.gitignore`,
+      new TextEncoder().encode("deep\n"),
+    );
+    meet(`${at}/deep`, () => write(`${at}/deep/mine/.git`));
+    const removed = await remove(at);
+    expect([
+      removed.kind,
+      await stands(`${at}.going/deep/mine/.git`),
+      await clear(),
+    ]).toEqual([
+      "removed",
+      true,
+      [{ at: `${at}.going`, why: strangeWords(["deep/mine"]) }],
+    ]);
+  });
+
+  test("a record naming anything but a leftover right under the root deletes nothing, says so and forgets it", async () => {
+    const { add, clear, stands, edit, base, write } = await leaving();
+    await add("env");
+    const wrong = [
+      join(base, "work"),
+      join(base, "deep", "env.going"),
+      `${base}/../env.going`,
+      join(base, "env.going-x"),
+    ];
+    for (const path of wrong) await write(join(path, "notes.txt"));
+    await edit((record) => ({
+      ...record,
+      going: [
+        ...wrong.map((at) => ({
+          at,
+          under: base,
+          marker: null,
+          holds: [],
+          whole: true,
+        })),
+        7,
+      ],
+    }));
+    const said = await clear();
+    expect([
+      said.map((one) => one.at),
+      new Set(said.map((one) => one.why)),
+      await clear(),
+      await Promise.all(wrong.map((path) => stands(join(path, "notes.txt")))),
+    ]).toEqual([
+      [...wrong, "7"],
+      new Set([NOT_LEFT]),
+      [],
+      wrong.map(() => true),
+    ]);
+  });
+
+  test("a leftover under a root that became a link to elsewhere is left alone", async () => {
+    const { add, remove, clear, stands, deny, base } = await leaving();
+    const at = await add("env");
+    deny(`${at}.going`);
+    await remove(at);
+    deny(null);
+    await world.files.rename(base, `${base}-moved`);
+    await world.files.symlink(`${base}-moved`, base);
+    expect([await clear(), await stands(`${at}.going/README`)]).toEqual([
+      [{ at: `${at}.going`, why: NOT_LEFT }],
+      true,
+    ]);
+  });
+
+  test("a worktree whose folder has gone is removed even when git cannot prune its record, and its place can be used again", async () => {
+    const { add, remove, stands, letPrune, repo, dir } = await leaving();
+    const at = await add("env");
+    letPrune(false);
+    const removed = await remove(at);
+    letPrune(true);
+    expect([removed, await stands(at)]).toEqual([
+      { kind: "removed", changes: null },
+      false,
+    ]);
+    answered(await repo.addWorktree(dir, branch("env"), at, "kept"), "added");
+  });
+
+  test("the walk for repositories runs outside the git queue, so other git work goes on while it reads a worktree", async () => {
+    const served = await serve();
+    const entered = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const files: Files = {
+      ...world.files,
+      list: async (path) => {
+        if (path.endsWith("/slow/deep")) {
+          entered.resolve();
+          await gate.promise;
+        }
+        return world.files.list(path);
+      },
+    };
+    const repo = gitRepo(
+      { processes: world.processes, files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const [slow, third] = [
+      join(served.bench.base, "slow"),
+      join(served.bench.base, "third"),
+    ];
+    answered(
+      await repo.addWorktree(dir, branch("slow"), slow, "kept-or-default"),
+      "added",
+    );
+    await mkdir(join(slow, "deep"));
+    const removing = repo.removeWorktree(
+      slow,
+      CHANGES,
+      LIMITS,
+      "refuse",
+      null,
+      () => true,
+    );
+    await entered.promise;
+    const added = await repo.addWorktree(
+      dir,
+      branch("third"),
+      third,
+      "kept-or-default",
+    );
+    gate.resolve();
+
+    expect([added.kind, (await removing).kind]).toEqual(["added", "removed"]);
+  });
+
+  test("runs nothing a submodule's own config or hooks name while it reads the submodule's git folder for work no remote holds", async () => {
+    const { repo, remote, bench, folder } = await ready();
+    const dir = await ensured(repo, remote);
+    const at = join(bench.base, "planted-sub");
+    answered(
+      await repo.addWorktree(dir, branch("planted-sub"), at, "kept-or-default"),
+      "added",
+    );
+    const name = await bench.submoduleCommitted(at);
+    await writeFile(join(at, name, "README"), "stashed\n");
+    await benchGit(["stash", "--quiet"], join(at, name));
+    const stashed = await benchGit(
+      ["cat-file", "commit", "refs/stash"],
+      join(at, name),
+    );
+    const signed = stashed.replace(
+      /^(committer .*)$/m,
+      "$1\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n planted\n -----END PGP SIGNATURE-----",
+    );
+    const forged = await sh(
+      ["hash-object", "-t", "commit", "-w", "--stdin"],
+      join(at, name),
+      `${signed}\n`,
+    );
+    await benchGit(
+      ["update-ref", "-m", "signed", "refs/stash", forged],
+      join(at, name),
+    );
+    const gitdir = await benchGit(
+      ["rev-parse", "--absolute-git-dir"],
+      join(at, name),
+    );
+    const program = join(folder, "planted-sub");
+    await world.files.writeProgram(
+      program,
+      encoder.encode(
+        `#!/bin/sh\ntouch ${join(folder, "marker-planted-sub")}\ncat >/dev/null 2>&1\nexit 0\n`,
+      ),
+    );
+    for (const hook of ["reference-transaction", "post-checkout"])
+      await world.files.writeProgram(
+        join(gitdir, "hooks", hook),
+        encoder.encode(
+          `#!/bin/sh\ntouch ${join(folder, `marker-hook-${hook}`)}\nexit 0\n`,
+        ),
+      );
+    const config = join(gitdir, "config");
+    await writeFile(
+      config,
+      `${await readFile(config, "utf8")}${[
+        "[core]",
+        `\tfsmonitor = ${program}`,
+        `\tpager = ${program}`,
+        `\tsshCommand = ${program}`,
+        "[log]",
+        "\tshowSignature = true",
+        "[gpg]",
+        `\tprogram = ${program}`,
+        "[diff]",
+        `\texternal = ${program}`,
+        "[alias]",
+        `\tstash = !${program}`,
+        "",
+      ].join("\n")}`,
+    );
+
+    const refused = await repo.removeWorktree(
+      at,
+      CHANGES,
+      LIMITS,
+      "refuse",
+      null,
+      () => true,
+    );
+
+    expect(refused.kind).toBe("nested");
+    expect(
+      (await readdir(folder)).filter((one) => one.startsWith("marker-")),
+    ).toEqual([]);
   });
 
   test("runs nothing a repository's or a worktree's own config names", async () => {
@@ -1050,11 +1924,29 @@ describe("the git repo", () => {
       "squashed",
     );
     await plant();
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
-    await rm(join(at, "README"));
-    await writeFile(join(at, "README"), "hours\n");
+    expect(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+    ).toEqual({
+      kind: "removed",
+      changes: SAVED,
+    });
+    answered(
+      await repo.addWorktree(dir, branch("planted"), at, "kept"),
+      "added",
+    );
     await plant();
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "removed" });
+    answered(await repo.layBack(at, SAVED), "laid-back");
+    await plant();
+    expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
+      true,
+    );
 
     expect(await markers()).toEqual([]);
   });
@@ -1310,7 +2202,7 @@ describe("the git repo", () => {
     ]).toEqual(["no longer wanted", [], false]);
   });
 
-  test("hands git only its own environment, never the person's global or system config, and writes only under its folder", async () => {
+  test("hands git only its own environment, never the person's global or system config, and writes only under its folder, at the worktree and at the one name that worktree leaves under", async () => {
     const served = await serve();
     const commands: Command[] = [];
     const written: string[] = [];
@@ -1346,6 +2238,11 @@ describe("the git repo", () => {
         writes(path);
         return world.files.remove(path);
       },
+      rename: (from, to) => {
+        writes(from);
+        writes(to);
+        return world.files.rename(from, to);
+      },
     };
     const repo = gitRepo(
       { processes: watched, files },
@@ -1371,7 +2268,17 @@ describe("the git repo", () => {
       ),
       "pushed",
     );
-    answered(await repo.removeWorktree(at), "removed");
+    answered(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+      "removed",
+    );
 
     const allowed = new Set([
       "PATH",
@@ -1383,6 +2290,7 @@ describe("the git repo", () => {
       "GIT_ALLOW_PROTOCOL",
       "GIT_NO_REPLACE_OBJECTS",
       "GIT_OPTIONAL_LOCKS",
+      "GIT_NO_LAZY_FETCH",
       "GIT_DIR",
       "GIT_COMMON_DIR",
       "GIT_WORK_TREE",
@@ -1395,14 +2303,16 @@ describe("the git repo", () => {
       expect([
         env.get("GIT_CONFIG_GLOBAL"),
         env.get("GIT_CONFIG_NOSYSTEM"),
-      ]).toEqual(["/dev/null", "1"]);
+        env.get("GIT_NO_LAZY_FETCH"),
+      ]).toEqual(["/dev/null", "1", "1"]);
     }
     expect(
       written.filter(
         (path) =>
           !path.startsWith(`${served.under}/`) &&
           path !== served.under &&
-          path !== at,
+          path !== at &&
+          !`${path}/`.startsWith(`${at}.going/`),
       ),
     ).toEqual([]);
   });
@@ -1430,7 +2340,17 @@ describe("the git repo", () => {
     );
     await served.bench.commit(at);
     answered(await repo.unpushed(at, null), "unpushed");
-    answered(await repo.removeWorktree(at), "removed");
+    answered(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+      "removed",
+    );
 
     expect(await readFile(attributes, "utf8")).toBe(
       `*.bin filter=evil\n${ISOLATED}\n`,
@@ -1546,7 +2466,17 @@ describe("the git repo", () => {
       }),
       "squashed",
     );
-    answered(await repo.removeWorktree(at), "removed");
+    answered(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+      "removed",
+    );
     const again = join(served.bench.base, "planted-again");
     answered(
       await repo.addWorktree(dir, branch("planted"), again, "kept-or-default"),
@@ -1801,7 +2731,19 @@ describe("the git repo", () => {
     expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
       true,
     );
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    expect(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+    ).toEqual({
+      kind: "removed",
+      changes: SAVED,
+    });
     const other = join(served.bench.base, "raced-too");
     answered(
       await repo
@@ -1863,7 +2805,19 @@ describe("the git repo", () => {
     expect(answered(await repo.checkout(at), "checkout").checkout.changed).toBe(
       true,
     );
-    expect(await repo.removeWorktree(at)).toEqual({ kind: "dirty", path: at });
+    expect(
+      await repo.removeWorktree(
+        at,
+        CHANGES,
+        LIMITS,
+        "refuse",
+        null,
+        () => true,
+      ),
+    ).toEqual({
+      kind: "removed",
+      changes: SAVED,
+    });
     answered(
       await repo.addWorktree(
         dir,

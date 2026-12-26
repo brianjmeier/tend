@@ -15,7 +15,13 @@ import {
   type RepoSubject,
 } from "./contract";
 import { fakeRepo, type FakeRepo } from "./fake";
-import { parseRemote, type Remote, type Repo, type RepoFault } from "./index";
+import {
+  parseRemote,
+  type Nested,
+  type Remote,
+  type Repo,
+  type RepoFault,
+} from "./index";
 
 const remote = parseRemote("ssh://git.example/hours.git") as Remote;
 const branch = (text: string): Branch => parseBranch(text) as Branch;
@@ -30,15 +36,66 @@ const answered = <A extends { readonly kind: string }, K extends A["kind"]>(
   return answer as Extract<A, { readonly kind: K }>;
 };
 
+const BOTH = ["worktree", "modules"] as const;
+
+const placed = (
+  repo: FakeRepo,
+  at: string,
+  path: string,
+  places: readonly Nested["place"][],
+): string => {
+  for (const place of places) answered(repo.nest(at, path, place), "put");
+  return path;
+};
+
 const benchOf = (repo: FakeRepo): Bench => ({
   remote,
   base: "/work",
-  touch: async (at) => {
-    answered(repo.touch(at), "touched");
+  touch: async (at) => answered(repo.touch(at), "touched").file,
+  create: async (at) => answered(repo.create(at), "created").file,
+  ignore: async (at, folder) => {
+    answered(repo.ignore(at, folder, "folder"), "ignoring");
   },
-  create: async (at) => {
-    answered(repo.create(at), "created");
+  ignoreFile: async (at, name) => {
+    answered(repo.ignore(at, name, "file"), "ignoring");
   },
+  nest: async (at, folder) => {
+    answered(repo.ignore(at, folder, "repository"), "ignoring");
+  },
+  track: async (at, folder) => {
+    answered(repo.ignore(at, folder, "tracked"), "ignoring");
+  },
+  link: async (at, name) => {
+    answered(repo.ignore(at, name, "link"), "ignoring");
+  },
+  fill: async () => {},
+  ignoreNew: async (at) => answered(repo.ignoreNew(at), "ignored").file,
+  large: async (at, bytes) => answered(repo.large(at, bytes), "created").file,
+  nestedClone: async (at) => placed(repo, at, "vendor/lib", ["worktree"]),
+  trackedClone: async (at) => placed(repo, at, "src", ["worktree"]),
+  submodule: async (at) => placed(repo, at, "sub", BOTH),
+  submoduleCommitted: async (at) => placed(repo, at, "sub", BOTH),
+  nestedSubmoduleTagged: async (at) =>
+    `${placed(repo, at, "outer", BOTH)}/inner`,
+  submoduleRemoved: async (at) => placed(repo, at, "sub", ["modules"]),
+  submoduleGitRm: async (at) => placed(repo, at, "sub", ["modules"]),
+  submoduleElsewhere: async (at) => placed(repo, at, "sub", BOTH),
+  cloneInSubmodule: async (at) => `${placed(repo, at, "sub", BOTH)}/vendor/lib`,
+  ownGitSubmodule: async (at) => placed(repo, at, "own", ["worktree"]),
+  filesInUninitialisedSubmodule: async (at) =>
+    placed(repo, at, "blank", ["worktree"]),
+  gitBelowTrackedInSubmodule: async (at) => placed(repo, at, "deep", BOTH),
+  bareRepository: async (at) =>
+    placed(repo, at, "vendor/store.git", ["worktree"]),
+  otherCaseGitFolder: async (at) => placed(repo, at, "cased", ["worktree"]),
+  ignoredClone: async (at) => placed(repo, at, "vendor/lib", ["worktree"]),
+  bracketedClone: async (at) => {
+    placed(repo, at, "app/[id]", ["worktree"]);
+    return ["app/i", "app/d"].map(
+      (file) => answered(repo.write(at, file), "written").file,
+    );
+  },
+  kept: async (dir, changes) => repo.kept(dir, changes),
   commit: async (at) => {
     const made = repo.commit(at);
     if (made.kind !== "committed")
@@ -113,7 +170,9 @@ type Bend =
   | "squashes-onto-main"
   | "checks-out-online"
   | "counts-unpushed-from-the-default"
-  | "misses-new-files";
+  | "misses-new-files"
+  | "keeps-any-size"
+  | "deletes-repositories";
 
 const bent = (bend: Bend): RepoSubject => {
   const fake = served();
@@ -177,9 +236,31 @@ const bent = (bend: Bend): RepoSubject => {
         };
       return answer;
     },
-    removeWorktree: async (at) => {
+    removeWorktree: async (at, changes, limits, holding, signal, wanted) => {
       if (bend === "forces-removals") fake.commit(at);
-      return fake.removeWorktree(at);
+      if (bend === "keeps-any-size")
+        return fake.removeWorktree(
+          at,
+          changes,
+          { ...limits, bytes: Number.MAX_SAFE_INTEGER },
+          holding,
+          signal,
+          wanted,
+        );
+      if (bend === "deletes-repositories") {
+        const held = await fake.repositoriesIn(at, limits.entries, signal);
+        return held.kind === "repositories"
+          ? fake.removeWorktree(
+              at,
+              changes,
+              limits,
+              { delete: held.nested, whole: held.whole },
+              signal,
+              wanted,
+            )
+          : held;
+      }
+      return fake.removeWorktree(at, changes, limits, holding, signal, wanted);
     },
     unpushed: async (at, signal) => {
       const answer = await fake.unpushed(at, signal);
@@ -195,7 +276,7 @@ const bent = (bend: Bend): RepoSubject => {
       if (
         bend === "refuses-a-repeated-lease" &&
         sent.lease !== null &&
-        held !== sent.lease
+        held !== (sent.lease === "absent" ? null : sent.lease)
       ) {
         return {
           kind: "rejected",
@@ -236,7 +317,7 @@ const bent = (bend: Bend): RepoSubject => {
       ...bench,
       create: async (at) => {
         created.add(at);
-        await bench.create(at);
+        return bench.create(at);
       },
     },
   };
@@ -290,7 +371,7 @@ describe("the repo contract fails a repo that", () => {
     [
       "forces-removals",
       "a worktree with uncommitted changes",
-      "a worktree with uncommitted changes was not refused dirty",
+      "a worktree with uncommitted changes was not removed with them kept",
     ],
     [
       "canonicalises-holders",
@@ -317,6 +398,16 @@ describe("the repo contract fails a repo that", () => {
       "counts-unpushed-from-the-default",
       "a checkout reads",
       "commits an archive ref holds still read as unpushed",
+    ],
+    [
+      "deletes-repositories",
+      "a worktree holding a clone of its own",
+      "a worktree holding a repository of its own was not kept naming it",
+    ],
+    [
+      "keeps-any-size",
+      "an untracked file over the most",
+      "a worktree holding an untracked file over the most was not refused naming it",
     ],
     [
       "misses-new-files",

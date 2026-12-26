@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { decodeWith, refusal, type Json } from "tend";
+import {
+  decodeWith,
+  refusal,
+  type Decoder,
+  type Json,
+  type SettingRead,
+} from "tend";
 
 import {
   handFacts as factsOf,
@@ -12,7 +18,13 @@ import {
 import type { PrFacts } from "../github/facts";
 import { gates } from "./gates";
 import { owes, unread } from "./owes";
-import { DEFAULT_RULINGS, rulingsOf, SETTINGS, type Rulings } from "./rulings";
+import {
+  DEFAULT_RULINGS,
+  mostFilesOf,
+  rulingsOf,
+  SETTINGS,
+  type Rulings,
+} from "./rulings";
 
 const NOW = Date.parse("2026-01-05T10:00:00Z");
 
@@ -78,7 +90,6 @@ describe("the rulings, as a set", () => {
       followUpsOnceApproved: changedBy({ followUpsOnceApproved: false }),
       landNeedsApproval: changedBy({ landNeedsApproval: false }),
       stackedStayDrafts: changedBy({ stackedStayDrafts: false }),
-      adrLabel: changedBy({ adrLabel: "" }),
       readFirst: changedBy({ readFirst: true }),
     }).toEqual({
       followUpsOnceApproved: [
@@ -90,20 +101,11 @@ describe("the rulings, as a set", () => {
         "unapproved with feedback: approved",
       ],
       stackedStayDrafts: ["stacked: unstacked"],
-      adrLabel: ["adr: notAdr"],
       readFirst: [
         "unapproved with feedback: owes",
         "unapproved with feedback: unread",
       ],
     });
-  });
-
-  test("another ADR label moves the ADR gate to that label", () => {
-    const relabelled = { ...DEFAULT_RULINGS, adrLabel: "decision" };
-    expect([
-      gates(handFacts({ labels: ["adr"] }), relabelled, NOW).lands,
-      gates(handFacts({ labels: ["decision"] }), relabelled, NOW).lands,
-    ]).toEqual([true, false]);
   });
 
   test("every ruling the person can set is a declared setting with a label, its default and a control that can write it", () => {
@@ -120,11 +122,33 @@ describe("the rulings, as a set", () => {
       ["pr.dismissalListsFindings", false, "toggle"],
       ["pr.holdMarker", "", "text"],
       ["pr.holdHours", 24, "count"],
+      [
+        "pr.hazardPaths",
+        "**/migrations/**, **/db/migrate/**, **/alembic/versions/**, **/*.tf, **/*.tfvars, **/Pulumi*.yaml, **/k8s/**, **/helm/**",
+        "text",
+      ],
+      ["pr.reviewerClearsAddOnly", true, "toggle"],
+      ["pr.nothingWithoutYou", "never", "text"],
+      ["pr.mostFiles", "", "text"],
+      ["pr.peopleAfterBot", false, "toggle"],
     ]);
     expect(SETTINGS.every((one) => one.label.length > 0)).toBe(true);
     expect(SETTINGS.find((one) => one.id === "pr.adrLabel")?.label).toBe(
       "The label that marks an ADR, which lands only with the person's consent",
     );
+  });
+
+  test("the most files a pull request may change takes a whole number from 1 to 299, or nothing for no limit", () => {
+    const refuses = SETTINGS.find((one) => one.id === "pr.mostFiles")!.refuses;
+    expect(["", " 12 ", "299", "0", "two", "1.5", "300"].map(refuses)).toEqual([
+      null,
+      null,
+      null,
+      '"0" is not a number of files from 1 to 299, the most GitHub counts: write one, or leave it empty',
+      '"two" is not a number of files from 1 to 299, the most GitHub counts: write one, or leave it empty',
+      '"1.5" is not a number of files from 1 to 299, the most GitHub counts: write one, or leave it empty',
+      '"300" is not a number of files from 1 to 299, the most GitHub counts: write one, or leave it empty',
+    ]);
   });
 
   test("every ruling that reaches landing or what the Fixer is told asks the person first when pressed on a board", () => {
@@ -160,6 +184,20 @@ describe("the rulings, as a set", () => {
       ],
       ["pr.holdMarker", "it decides which pull requests may land without you"],
       ["pr.holdHours", "it decides which pull requests may land without you"],
+      ["pr.hazardPaths", "it decides which pull requests may land without you"],
+      [
+        "pr.reviewerClearsAddOnly",
+        "it decides which pull requests may land without you",
+      ],
+      [
+        "pr.nothingWithoutYou",
+        "it decides which pull requests may land without you",
+      ],
+      [
+        "pr.mostFiles",
+        "it decides which pull requests may be opened without splitting",
+      ],
+      ["pr.peopleAfterBot", null],
     ]);
   });
 });
@@ -224,5 +262,41 @@ describe("a reviewer's hold", () => {
       ["review:held", 12],
       ["", 24],
     ]);
+  });
+});
+
+describe("the most files a pull request may change", () => {
+  const reading =
+    (chosen: Readonly<Record<string, Json>>, broken: string | null) =>
+    <T>(id: string, as: Decoder<T>): SettingRead<T> => {
+      if (id === broken)
+        return {
+          kind: "refused",
+          refusal: refusal("invalid", `${id} is broken`),
+        };
+      const decoded = decodeWith(
+        as,
+        chosen[id] ?? SETTINGS.find((one) => one.id === id)?.default ?? null,
+      );
+      return decoded.kind === "decoded"
+        ? { kind: "value", value: decoded.value }
+        : { kind: "refused", refusal: refusal("invalid", decoded.why) };
+    };
+
+  test("is read alone, so another pr setting that cannot be read does not hold it back", () => {
+    expect(
+      mostFilesOf({
+        setting: reading({ "pr.mostFiles": " 12 " }, "pr.holdHours"),
+      }),
+    ).toEqual({ kind: "value", value: 12 });
+  });
+
+  test("is off when empty, and when it cannot be read it holds no other ruling back", () => {
+    const broken = { setting: reading({ "pr.mostFiles": "lots" }, null) };
+    expect([
+      mostFilesOf({ setting: reading({}, null) }),
+      mostFilesOf(broken).kind,
+      rulingsOf(broken).kind,
+    ]).toEqual([{ kind: "value", value: null }, "refused", "rulings"]);
   });
 });

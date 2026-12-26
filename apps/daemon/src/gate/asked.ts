@@ -1,6 +1,7 @@
 import {
   questionsOf,
   isRecord,
+  readsAsPattern,
   type Answer,
   type Call,
   type CallId,
@@ -86,6 +87,15 @@ export const toolWordsIn = (
       };
 };
 
+/** Where Always allow keeps its decision: in Home's settings, or on the computer the person sits at while Home runs on another machine. */
+export type KeptOn = "home" | "thisComputer";
+
+const KEPT_WORDS: Readonly<Record<KeptOn, string>> = {
+  home: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
+  thisComputer:
+    "Safety allows this exact call from now on in the gardens on this computer, as your decision in Settings › Safety › On this computer, where you can remove it; it may run once now.",
+};
+
 export type RefusalAsksOptions = {
   readonly world: Pick<World, "clock">;
   readonly told: (call: CallName) => ToolWords;
@@ -96,7 +106,10 @@ export type RefusalAsksOptions = {
   readonly dismiss: (check: CheckId, by: Hand) => Answer;
   readonly answerKept: (value: string, allows: boolean, by: Hand) => Answer;
   readonly clear: (ask: CallId, how: ClearedByCode) => Promise<void>;
-  readonly alwaysAllow: (call: GatedCall) => Promise<Answer>;
+  /** The decision Always allow keeps of a call, or why it keeps none. */
+  readonly decided: (call: GatedCall) => Promise<Answer>;
+  readonly keep: (decision: Json) => Promise<Answer>;
+  readonly keptOn: () => KeptOn;
   readonly chose: (garden: TendyId, setting: SettingId) => Json | undefined;
   readonly report: Report;
 };
@@ -254,6 +267,31 @@ const madeOf = (gated: Gated, folder: string | null = null): string => {
     : lines.map((line) => `${MARK}${line}`).join("\n");
 };
 
+/** The call a decision lets through, in its own words, or null where it is not one plain call. */
+export const callKeptBy = (decision: Json): string | null => {
+  if (!isRecord(decision) || !isRecord(decision.grants)) return null;
+  const { kind, pattern } = decision.grants;
+  return kind === "allow" &&
+    typeof pattern === "string" &&
+    seen(pattern) === pattern &&
+    !readsAsPattern(pattern)
+    ? pattern
+    : null;
+};
+
+const KEEPS = "\n\nThe call Always allow lets through from now on:\n";
+
+/** Tend 0.0.25 ends its cards without that call. */
+export const showsCallKept = (context: string): boolean =>
+  context.includes(KEEPS);
+
+/** How a card ends that can let one call through from now on: with that call, in the words the decision keeps. */
+export const keepsWords = (call: string): string =>
+  `${KEEPS}${call
+    .split("\n")
+    .map((line) => `${MARK}${line}`)
+    .join("\n")}`;
+
 const SAFETY_KEY = "refused-";
 
 const keyOf = (gated: Gated): string =>
@@ -349,11 +387,13 @@ export const refusedTrouble = (
   told: ToolWords,
   reason: string,
   now: number,
-  remember = true,
+  remember: boolean,
+  keeps: string | null,
+  keptOn: KeptOn,
 ): CodeRaising => ({
   key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,
-  context: `${oneLine(name)} made a call, and Safety refused it: ${oneLine(reason)}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}`,
+  context: `${oneLine(name)} made a call, and Safety refused it: ${oneLine(reason)}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}${keeps === null ? "" : keepsWords(keeps)}`,
   questions: [
     {
       question: `Safety stopped ${oneLine(name)} from ${wantedOf(call.gated, told)}. Let it run?`,
@@ -368,8 +408,7 @@ export const refusedTrouble = (
           ? [
               {
                 label: ALWAYS_ALLOW,
-                consequence:
-                  "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.",
+                consequence: KEPT_WORDS[keptOn],
                 lean: false,
                 whole: null,
               },
@@ -421,7 +460,9 @@ export const refusalAsks = ({
   dismiss,
   answerKept,
   clear,
-  alwaysAllow,
+  decided,
+  keep,
+  keptOn,
   chose,
   report,
 }: RefusalAsksOptions): RefusalAsks => {
@@ -466,6 +507,8 @@ export const refusalAsks = ({
       return;
     raising.add(pending);
     try {
+      const remember = refused.remember !== false;
+      const decision = remember ? await decided(refused.call) : null;
       const answer = await raise(
         refused.tendy,
         refusedTrouble(
@@ -476,7 +519,11 @@ export const refusalAsks = ({
             : { kind: "untold" },
           refused.reason,
           world.clock.now(),
-          refused.remember !== false,
+          remember,
+          decision?.kind === "done"
+            ? callKeptBy(decision.done.decision ?? null)
+            : null,
+          keptOn(),
         ),
       );
       const ask = raisedAsk(answer);
@@ -542,8 +589,12 @@ export const refusalAsks = ({
     value: string,
   ): Promise<Refusal | null> => {
     if (value === ALLOW_ONCE) return refusalOf(allowOnce(one.check, PERSON));
-    const kept = refusalOf(await alwaysAllow(one.call));
-    return kept === null ? refusalOf(allowOnce(one.check, PERSON)) : kept;
+    const decision = await decided(one.call);
+    const kept =
+      decision.kind === "done"
+        ? await keep(decision.done.decision ?? null)
+        : decision;
+    return refusalOf(kept) ?? refusalOf(allowOnce(one.check, PERSON));
   };
 
   const clearing = (
@@ -666,15 +717,7 @@ export const HOME_STOPPED =
 
 export const REFUSED = "safety-rules.refused";
 
-export const alwaysAllowing =
-  (
-    press: (garden: TendyId, call: string, input: Json) => Promise<Answer>,
-    add: (decision: Json) => Promise<Answer>,
-  ) =>
-  async (call: GatedCall): Promise<Answer> => {
-    const decided = await press(call.caller.garden, ALWAYS_TOOL, {
-      call: JSON.stringify(call),
-    });
-    if (decided.kind !== "done") return decided;
-    return add(decided.done.decision ?? null);
-  };
+export const decidedOf =
+  (press: (garden: TendyId, call: string, input: Json) => Promise<Answer>) =>
+  (call: GatedCall): Promise<Answer> =>
+    press(call.caller.garden, ALWAYS_TOOL, { call: JSON.stringify(call) });

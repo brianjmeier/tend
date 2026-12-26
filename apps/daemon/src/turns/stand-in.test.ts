@@ -85,7 +85,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const kept = conversations(
       world,
       `${folder}/turns`,
-      attached(world, `${folder}/turns`).prepare,
+      attached(world, `${folder}/turns`),
       async () => null,
       {
         reminded: () => true,
@@ -129,6 +129,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
         pointed: [],
         letter: null,
         pressed: null,
+        from: "here",
         seen: null,
       }),
     ).toEqual({ kind: "started" });
@@ -141,7 +142,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
         id: null,
         files: [],
         pointed: [],
-        how: { kind: "typed" },
+        how: { kind: "typed", from: "here" },
       },
       {
         kind: "thinking",
@@ -171,7 +172,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const reader = conversations(
       world,
       `${folder}/turns`,
-      attached(world, `${folder}/turns`).prepare,
+      attached(world, `${folder}/turns`),
       async () => null,
       {
         reminded: () => true,

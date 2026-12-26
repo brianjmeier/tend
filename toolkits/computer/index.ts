@@ -1,6 +1,7 @@
 import {
   defineToolkit,
   done,
+  doneAll,
   getTendy,
   isRecord,
   MCP_PROXY_RESULT,
@@ -11,16 +12,19 @@ import {
   type Tend,
   type TendyId,
 } from "tend";
-import { allow, CARD_NEEDED, cardGone, notNow } from "./allow";
-import type { Act } from "./bar";
-import { changedInTime } from "./changed";
+import { allow, askApp, CARD_NEEDED, cardGone, notNow } from "./allow";
+import type { Acting } from "./bar";
+import { changedInTime, changeByThemselves } from "./changed";
+import { readBack } from "./read-back";
 import type { Told } from "./driver";
 import {
   macOf,
   NO_WINDOW,
   SENT,
   type Doing,
+  type Front,
   type Listed,
+  type Click,
   type Who,
 } from "./mac";
 import {
@@ -28,19 +32,27 @@ import {
   isPageMissing,
   mayBeOld,
   seenIn,
+  withCursor,
   withoutSecrets,
   type Aim,
-  type Spot,
   type Window,
 } from "./seen";
 import { SCREEN } from "./skill";
 import { heardOf } from "./stops";
-import { keyInside } from "./typing";
 import {
+  isCut,
+  keyInside,
+  typedSoFar,
+  type Stopped,
+  type Went,
+} from "./typing";
+import {
+  doneInOurWords,
   inOurWords,
   MAY_BE_OLD,
   NO_PAGE,
   NONE_FOUND,
+  PASSWORD,
   plain,
   quoted,
   tryAgain,
@@ -91,23 +103,46 @@ type InWindow = Exclude<OnMac, "windows" | "look" | "open">;
 
 // The driver would have keys sent to the front, which Tend never does.
 const TO_THE_FRONT = /foreground|delivery_mode(?!=background)/i;
+/** The same, and Tend's own advice to take over, for a Tendy that has. */
+const ANY_FRONT = /foreground|delivery_mode(?!=background)|computer\.takeOver/i;
 const NOT_FROM_BEHIND =
   "This app does not take that from Tend, so nothing was sent. For a field, try computer.set with its element. Otherwise tell the person what is left to do.";
 const MAY_NOT_ARRIVE =
   "Keys may not have arrived. Look before you send them again, and never repeat them unseen. For a field that has a row, try computer.set with its element.";
 
-const ofWriting = (told: Told): Told => {
+/** What the driver says without its advice to go to the front, and what Tend says in its place. */
+const withoutFront = (
+  told: Told,
+  front: RegExp,
+  refusal: readonly string[],
+  sent: readonly string[],
+): Told => {
   const words = told.kind === "refused" ? told.why : textOf(told);
   const sentences = words.split(/(?<=[.!?])\s+/);
-  const kept = sentences.filter((one) => !TO_THE_FRONT.test(one));
+  const kept = sentences.filter((one) => !front.test(one));
   if (kept.length === sentences.length) return told;
   return told.kind === "refused"
-    ? { ...told, why: [...kept, NOT_FROM_BEHIND].join(" ") }
+    ? { ...told, why: [...kept, ...refusal].join(" ") }
     : {
         ...told,
-        pieces: [{ type: "text", text: [...kept, MAY_NOT_ARRIVE].join(" ") }],
+        pieces: [{ type: "text", text: [...kept, ...sent].join(" ") }],
       };
 };
+const ofWriting = (told: Told): Told =>
+  withoutFront(told, TO_THE_FRONT, [NOT_FROM_BEHIND], [MAY_NOT_ARRIVE]);
+
+const ONLY_REAL_POINTER =
+  "Some apps take only the real pointer. If a look shows that nothing changed, click the same place again: that click goes with it.";
+// A Tendy that reads a point off a new picture is a little off the last one.
+const SAME_PLACE = 5;
+const isSameClick = (one: Click | null, other: Click | null): boolean =>
+  one !== null &&
+  other !== null &&
+  one.button === other.button &&
+  one.count === other.count &&
+  one.place.window === other.place.window &&
+  Math.hypot(one.place.x - other.place.x, one.place.y - other.place.y) <=
+    SAME_PLACE;
 
 const BY_TAKING_OVER =
   "Take over with computer.takeOver and do it again, or leave it to the person.";
@@ -118,8 +153,11 @@ const ONLY_IN_FRONT: { readonly [name in InWindow]?: string } = {
 /** Why the driver used no pointer in an app that is behind, in Tend's words. */
 const ofPointing = (name: InWindow, told: Told): Told => {
   const why = ONLY_IN_FRONT[name];
+  const { code, reason } = told.facts;
   return told.kind === "refused" &&
-    told.facts.code === "background_unavailable" &&
+    code === "background_unavailable" &&
+    // It names no reason for a scroll, and this one for a click. Any other says more.
+    (typeof reason !== "string" || reason === "pointer_reading_toolkit") &&
     why !== undefined
     ? { ...told, why }
     : told;
@@ -158,12 +196,15 @@ const withoutNotes = (told: Extract<Told, { readonly kind: "told" }>) => {
 const answerOf = (told: Told): Answer =>
   told.kind === "refused"
     ? refused("invalid", inOurWords(told.why))
-    : done("said", inOurWords(textOf(told)));
+    : done("said", doneInOurWords(textOf(told)));
 
-const windowsAnswer = (windows: readonly Listed[]): Answer =>
-  done(
-    "windows",
-    windows.map(({ window, app, title, allowed }) =>
+const windowsAnswer = (
+  windows: readonly Listed[],
+  /** What else there is to say. */
+  said: string | null,
+): Answer =>
+  doneAll({
+    windows: windows.map(({ window, app, title, allowed }) =>
       allowed
         ? { window, app, title }
         : {
@@ -172,7 +213,8 @@ const windowsAnswer = (windows: readonly Listed[]): Answer =>
             title: "Not allowed yet: looking asks the person",
           },
     ),
-  );
+    ...(said === null ? {} : { said }),
+  });
 
 // The driver asks an app for its page again after this long, and asking sooner puts the page off.
 const PAGE_COMES_MS = 3_000;
@@ -256,10 +298,10 @@ const looked = async (
             ? ["Some rows are missing: name what you want in find."]
             : []),
           // The rows are the app's own words. Only the driver's hint about menus is ours to change.
-          withoutSecrets(rows, told.facts.elements).replaceAll(
-            "invoke_menu",
-            "computer.menu",
-          ),
+          withCursor(
+            withoutSecrets(rows, told.facts.elements),
+            told.facts.cursor_row,
+          ).replaceAll("invoke_menu", "computer.menu"),
         ].join("\n"),
       },
       ...(image === undefined ? [] : [{ ...image }]),
@@ -273,7 +315,7 @@ const aimOf = ({ element, x, y }: Fields): Aim | null => {
   return typeof x === "number" && typeof y === "number" ? { x, y } : null;
 };
 
-const SEEN_DOING: { readonly [name in InWindow]: Act["does"] } = {
+const SEEN_DOING: { readonly [name in InWindow]: Acting["does"] } = {
   click: "click",
   set: "click",
   menu: "click",
@@ -320,14 +362,23 @@ const chordOf = (keys: readonly string[]): Chord | null => {
 const NOT_KEYS =
   'Give any of command, shift, option and control, then one key, such as ["return"] or ["command", "s"].';
 
-const PASSWORD =
-  "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
-
 const LOOK_AGAIN =
   "That is not in your latest look at this window. Look again with computer.look, and use an element or a point from it.";
 
+/** Nobody saw what a pointer would press there. */
+const RAISED =
+  "Your latest look showed no picture of this window, so nothing was pressed. The window is in front now. Look again, and go by what you see.";
+const OLD_LOOK =
+  "Nothing of this window was on the screen when you looked, so what that look says of it may be old, and nothing was done. Look again once a part of it is in sight. To bring it there yourself, take over with computer.takeOver and click: that raises the window and presses nothing.";
+
 const OUT_OF_SIGHT =
-  "That row is out of sight in its window, so nothing was done. Bring it into view with computer.scroll, then look again and use its new element.";
+  "That row is out of sight in its window, so nothing was done. Bring it into view with computer.scroll, or open what it is in, then look again and use its new element.";
+
+const NOT_IN_PICTURE =
+  "A double click goes to a row's place in your latest picture, and this row has none, so nothing was done. Bring it into view with computer.scroll, then look again and use its new element.";
+const TWICE_ONLY_IN_FRONT = `From behind a row is pressed once, so a double click needs the pointer, and nothing was done. ${BY_TAKING_OVER}`;
+const NO_ROW_THERE =
+  "From behind a click goes to a row, and your look shows none at that point, so nothing was clicked. Give the element of a row, use computer.menu, or take over with computer.takeOver and click the point there.";
 
 const APPLE =
   "That is the Apple menu, which can lock, log out, restart or shut down the person's Mac and change its settings. Only the person uses it, so nothing was chosen. Do not look for another way.";
@@ -381,6 +432,16 @@ const acted = async (
   if (aim === null && ["click", "scroll", "set"].includes(name))
     return refused("invalid", NOWHERE);
   if (
+    seen?.isUnseen === true &&
+    mac.isFront(tendy) &&
+    ["click", "scroll", "drag"].includes(name)
+  ) {
+    await mac.raise(doing, target);
+    return refused("invalid", RAISED);
+  }
+  if (seen?.isOld === true && aims.length > 0)
+    return refused("invalid", OLD_LOOK);
+  if (
     seen === null ||
     !aims.every((one) => seen.shows(one) || seen.isOutOfSight(one))
   )
@@ -398,14 +459,69 @@ const acted = async (
         )
       : null;
   if (key !== null) return refused("invalid", key);
-  const at = typeof aim === "string" ? { element_token: aim } : aim;
-  const inFront = mac.isFront(tendy)
-    ? { points: aims.flatMap(seen.pointsAt) }
-    : null;
+  if (
+    name === "click" &&
+    input.count === 2 &&
+    !mac.isFront(tendy) &&
+    mac.clicksRows()
+  )
+    return refused("invalid", TWICE_ONLY_IN_FRONT);
+  const row =
+    aim !== null &&
+    typeof aim !== "string" &&
+    name === "click" &&
+    !mac.isFront(tendy) &&
+    mac.clicksRows()
+      ? seen.rowAt(aim)
+      : aim;
+  if (aim !== null && row === null) return refused("invalid", NO_ROW_THERE);
+  // The Mac's driver presses an element once, however many clicks it is asked for.
+  const isRowTwice =
+    name === "click" &&
+    input.count === 2 &&
+    typeof row === "string" &&
+    !mac.clicksRows();
+  const to = isRowTwice ? seen.inPicture(row) : row;
+  if (isRowTwice && to === null) return refused("invalid", NOT_IN_PICTURE);
+  const at = typeof to === "string" ? { element_token: to } : to;
+  const points = aims.flatMap(seen.pointsAt);
+  const click: Click | null =
+    name === "click" && mac.isFront(tendy) && points[0] !== undefined
+      ? {
+          place: { ...points[0], window: target.window },
+          button: input.button ?? "left",
+          count: input.count ?? 1,
+          rows: null,
+        }
+      : null;
+  const last = mac.lastClick(tendy);
+  /** Whether the same click was made just before and did nothing that Tend saw. What changes by itself does not count. */
+  const isSecond =
+    isSameClick(last, click) &&
+    last?.rows != null &&
+    (last.rows.size === 0 ||
+      (await changeByThemselves(doing, target, last.rows)));
+  // Decide how to send it once, before asking the driver. A refusal never
+  // becomes permission to bypass its check with the person's pointer.
+  mac.clicked(tendy, null);
+  const inFront: Front | null = !mac.isFront(tendy)
+    ? null
+    : name !== "click" ||
+        mac.pointerInFront() ||
+        isSecond ||
+        (aim !== null && seen.isWebDropdown(aim))
+      ? "pointer"
+      : "app";
+  const checkRow =
+    typeof aim === "string" &&
+    (isRowTwice ||
+      (name === "click" && inFront === "pointer" && !mac.pointerInFront()));
+  if (checkRow && seen.inPicture(aim) === null)
+    return refused("invalid", OUT_OF_SIGHT);
   const send = async (
     tool: string,
     fields: Fields,
-    front: { readonly points: readonly Spot[] } | null,
+    front: Front | null,
   ): Promise<Answer> => {
     mac.showActing(tendy, {
       does: SEEN_DOING[name],
@@ -413,23 +529,66 @@ const acted = async (
     });
     const told = ofPointing(
       name,
-      await mac.act(doing, target, tool, fields, front),
+      await mac.act(
+        doing,
+        target,
+        tool,
+        fields,
+        {
+          points,
+          row: checkRow ? seen.fieldOf(aim) : null,
+          was: name === "click" && aim !== null ? seen.thingAt(aim) : null,
+        },
+        front,
+      ),
     );
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);
-    const said =
-      name === "type"
-        ? ofTyping(ofWriting(told))
-        : front === null
-          ? ofWriting(told)
-          : told;
+    const stopped = told.facts.stopped as Stopped | null | undefined;
+    const typed =
+      stopped != null && isCut(told.facts)
+        ? typedSoFar(
+            input.text as string,
+            stopped,
+            told.facts.went as Went,
+            stopped.now.moved,
+          )
+        : null;
+    const said: Told =
+      typed !== null && (typed.isAny || told.kind === "told")
+        ? {
+            kind: "told",
+            facts: {},
+            pieces: [{ type: "text", text: typed.words }],
+          }
+        : name === "type"
+          ? ofTyping(ofWriting(told))
+          : front === null
+            ? ofWriting(told)
+            : withoutFront(told, ANY_FRONT, [], []);
     if (said.kind === "refused") return answerOf(said);
-    const changed = await changedInTime(doing, target);
+    const { words, isSeen, rows } = await changedInTime(doing, target);
+    // An app can open its window a while after it was asked to, so this comes last.
+    const keyboard = await mac.keyboardAfter(tendy);
+    mac.clicked(
+      tendy,
+      click === null
+        ? null
+        : { ...click, rows: isSeen && rows.size === 0 ? null : rows },
+    );
     return done(
       "said",
-      [inOurWords(textOf(said)), ...(changed === null ? [] : [changed])].join(
-        "\n\n",
-      ),
+      [
+        doneInOurWords(textOf(said)),
+        ...(keyboard === null ? [] : [keyboard]),
+        ...(name === "set" && typeof aim === "string"
+          ? [await readBack(doing, target, aim, input.value as string)]
+          : []),
+        ...(words === null ? [] : [words]),
+        ...(click !== null && !isSeen && front === "app"
+          ? [ONLY_REAL_POINTER]
+          : []),
+      ].join("\n\n"),
     );
   };
   // The driver would watch for new windows after each of these, longer than most of them take.
@@ -437,6 +596,12 @@ const acted = async (
     send(tool, { ...at, ...fields, post_action_wait: "none" }, inFront);
   const write = (tool: string, fields: Fields) =>
     send(tool, { ...at, ...fields, post_action_wait: "none" }, null);
+  const press = (tool: string, fields: Fields) =>
+    send(
+      tool,
+      { ...at, ...fields, post_action_wait: "none" },
+      mac.typesInFront() ? inFront : null,
+    );
   switch (name) {
     case "click":
       return point("click", {
@@ -449,13 +614,13 @@ const acted = async (
         amount: input.notches!,
       });
     case "type":
-      return write("type_text", { text: input.text!, literal: true });
+      return press("type_text", { text: input.text!, literal: true });
     case "key": {
       const chord = chordOf(input.keys as readonly string[]);
       if (chord === null) return refused("invalid", NOT_KEYS);
       return chord.held.length === 0
-        ? write("press_key", { key: chord.key })
-        : write("hotkey", { keys: [...chord.held, chord.key] });
+        ? press("press_key", { key: chord.key })
+        : press("hotkey", { keys: [...chord.held, chord.key] });
     }
     case "set":
       return write("set_value", { value: input.value! });
@@ -503,9 +668,12 @@ const ofWindow = async (
       ? { kind: "looking", at: "your windows" }
       : null,
   );
-  if (name === "windows") return windowsAnswer(await mac.windows(doing));
-  if (name === "open")
-    return windowsAnswer(await mac.opens(doing, input.app as string));
+  if (name === "windows") return windowsAnswer(await mac.windows(doing), null);
+  if (name === "open") {
+    mac.clicked(who.tendy, null);
+    const windows = await mac.opens(doing, input.app as string);
+    return windowsAnswer(windows, await mac.keyboardAfter(who.tendy));
+  }
   if (mac.listed(window) === null) await mac.windows(doing);
   const target = mac.listed(window);
   if (target === null) return refused("gone", NO_WINDOW);
@@ -685,7 +853,7 @@ export default defineToolkit({
       call: onMac("type"),
     },
     key: {
-      says: 'Press one key or a shortcut in a window, such as ["return"] or ["command", "s"]. Keys go to that one app alone, so a shortcut for the whole Mac, such as locking it, does nothing there: never report it as done.',
+      says: 'Press one key or a shortcut in a window, such as ["return"] or ["command", "s"]. Keys go to that one app alone, so a shortcut for the whole Mac, such as locking it, does nothing there: never report it as done. On a Linux computer it needs computer.takeOver first, but for return with the element of a field.',
       input: {
         window,
         element: orElement,
@@ -701,7 +869,7 @@ export default defineToolkit({
       call: onMac("key"),
     },
     set: {
-      says: "Set what a field, a slider or a pop-up menu holds. Only a text area takes several lines. A search field may search as soon as it is set. Never a password.",
+      says: "Set what a field, a slider or a pop-up menu holds. Only a text area takes several lines. A field of one line may be confirmed as soon as it is set, as if Return was pressed there: a search then runs, and a message may be sent. Never a password.",
       input: { window, element, value: "string" },
       onlyReads: false,
       calledBy: "anyone",
@@ -742,7 +910,7 @@ export default defineToolkit({
       call: onMac("drag"),
     },
     takeOver: {
-      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, or a click you looked for and did not see. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
+      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. On a Mac, text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, an app the person is using, or a click you looked for and did not see. On a Mac such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
       input: {
         why: {
           type: "string",
@@ -764,6 +932,18 @@ export default defineToolkit({
     allow,
     notNow,
     cardGone,
+    askApp,
+    stopped: {
+      says: "Whether the person's Stop holds a Tendy, for what Tend itself shows that Tendy of this computer.",
+      input: { tendy: "string" },
+      onlyReads: true,
+      calledBy: "toolkits",
+      call: async (tend, { tendy }) =>
+        tend.sender === tend.machine
+          ? ((await macOf(tend).stopped(heardOf(tend, tendy as TendyId))) ??
+            done("open", tendy))
+          : refused("denied", "Only this machine asks for its own Stop."),
+    },
     read: {
       says: "Read a window for a Tendy on another machine.",
       input: { ...wired, name: { type: "string", enum: READS } },

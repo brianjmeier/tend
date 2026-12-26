@@ -48,7 +48,7 @@ const FERNS: readonly TranscriptRow[] = [
     id: null,
     files: [],
     pointed: [],
-    how: { kind: "typed" },
+    how: { kind: "typed", from: "here" },
   },
   {
     kind: "agent",
@@ -110,6 +110,7 @@ describe("an ended fork's conversation", () => {
                 viewer={{ timeZone: "UTC", locale: "en-US" }}
                 onRestore={() => {}}
                 onAct={(act) => void acts.push(act)}
+                boxes={{ hold: () => () => {} }}
               />
             </OnTheMac>
           </VisibilityContext.Provider>

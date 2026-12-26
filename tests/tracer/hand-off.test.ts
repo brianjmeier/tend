@@ -110,6 +110,7 @@ const ran = async (): Promise<Seen> => {
       once: null,
       reads: { kind: "tip" },
       tells: "nobody",
+      reach: "all",
     })) as Answer;
     const builder = startedBy(answer);
     if (builder === null)

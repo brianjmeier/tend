@@ -1,27 +1,19 @@
 name: Computer use on Linux
-run-name: ${{ github.event_name == 'schedule' && 'Every Linux desktop' || 'One X11 and one Wayland desktop of each distro' }}
 
 on:
   pull_request:
-    branches-ignore: [codex/public/pre-main]
-    paths: &paths
+    branches-ignore: ["**/pre-main*"]
+    # The same for both lists. The pictures of a Tendy at work ship with this helper too.
+    paths:
       - toolkits/computer/**
       - native/computer-linux/**
       - native/computer/acting/**
-      - packages/tend/**
-      - packages/world/**
-      - flake.nix
-      - flake.lock
+      - tooling/computer-linux*
       - .github/workflows/computer-linux.yml
-  push:
-    branches: [main]
-    paths: *paths
-  schedule:
-    - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
       times:
-        description: How often each desktop is tried
+        description: How often each desktop is tried (1 to 5)
         default: "1"
 
 permissions:
@@ -36,9 +28,9 @@ defaults:
     shell: bash
 
 env:
-  # A change tries what people use most. Every night, and by hand, all of them.
-  WHICH: all
-  TIMES: "1"
+  # A change is held to the short list on every desktop. What is about to reach main is held to the whole one, and so is a run by hand.
+  LIST: ${{ (github.event_name == 'workflow_dispatch' || github.base_ref == 'main') && 'whole' || 'short' }}
+  TIMES: ${{ inputs.times || '1' }}
 
 jobs:
   list:
@@ -55,7 +47,7 @@ jobs:
         with:
           bun-version: 1.5.0
       - id: list
-        run: echo "machines=$(bun native/computer-linux/desktop/combinations.ts "$WHICH")" >> "$GITHUB_OUTPUT"
+        run: echo "machines=$(bun native/computer-linux/desktop/combinations.ts machines)" >> "$GITHUB_OUTPUT"
 
   helper:
     name: The helper on ${{ matrix.arch }}
@@ -80,17 +72,18 @@ jobs:
           retention-days: 7
 
   try:
-    name: ${{ matrix.machine.distro }} · ${{ matrix.machine.arch }}
+    name: ${{ matrix.machine.distro }} · ${{ matrix.machine.supported }} · ${{ matrix.machine.arch }}
     needs: [list, helper]
     strategy:
       fail-fast: false
       matrix:
         machine: ${{ fromJSON(needs.list.outputs.machines) }}
     runs-on: ${{ matrix.machine.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    # Room for five tries of every window manager.
-    timeout-minutes: 90
+    # Room for five tries of its one supported window manager, which take the better part of an hour each.
+    timeout-minutes: 350
     env:
       DISTRO: ${{ matrix.machine.distro }}
+      MANAGER: ${{ matrix.machine.supported }}
       ARCH: ${{ matrix.machine.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,22 +98,23 @@ jobs:
         with:
           name: helper-${{ matrix.machine.arch }}
           path: .cache/computer-linux/built-${{ matrix.machine.arch }}
-      - name: Hold every promise on each of its desktops
-        run: bun native/computer-linux/desktop/tries.ts "$DISTRO" "$WHICH" "$TIMES"
+      - name: Hold the promises of that list on each of its desktops
+        run: bun native/computer-linux/desktop/tries.ts "$DISTRO" "$MANAGER" "$LIST" "$TIMES"
       - name: Keep what was found, with pictures of the screen
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tried-${{ matrix.machine.distro }}-${{ matrix.machine.arch }}
+          name: tried-${{ matrix.machine.distro }}-${{ matrix.machine.supported }}-${{ matrix.machine.arch }}
           path: .cache/computer-linux/${{ matrix.machine.distro }}-*
           include-hidden-files: true
           retention-days: 14
 
-  open:
-    name: What does not hold yet
+  # What Debian's image alone has.
+  web:
+    name: A page inside another app, GTK 4 and a finger
     needs: helper
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,14 +129,18 @@ jobs:
           name: helper-amd64
           path: .cache/computer-linux/built-amd64
       - run: bash native/computer-linux/desktop/run.sh image debian
-      - if: ${{ !cancelled() }}
-        run: NTH=1 PREPARED=1 bash native/computer-linux/desktop/run.sh fields debian openbox
-      - if: ${{ !cancelled() }}
-        run: NTH=2 PREPARED=1 bash native/computer-linux/desktop/run.sh more debian openbox
+      - name: Hold the promises for a page of WebKit in a window of GTK
+        run: PREPARED=1 bash native/computer-linux/desktop/run.sh web debian openbox
+      - name: Hold those for an app built on GTK 4
+        if: ${{ !cancelled() }}
+        run: PREPARED=1 bash native/computer-linux/desktop/run.sh gtk4 debian openbox
+      - name: Hold those for a pen and a finger, on a whole X server
+        if: ${{ !cancelled() }}
+        run: PREPARED=1 bash native/computer-linux/desktop/run.sh touch debian openbox
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: open
+          name: web
           path: .cache/computer-linux/debian-*
           include-hidden-files: true
           retention-days: 7
@@ -160,7 +158,7 @@ jobs:
             only: letters 10
     # GitHub's arm64 machines run no virtual ones.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       MACHINE: ${{ matrix.machine }}
       ONLY: ${{ matrix.only }}
@@ -180,11 +178,11 @@ jobs:
       - name: Let this job run virtual machines
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick
-          sudo chmod a+rw /dev/kvm
-      - name: Sign in to it and hold every promise there
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils genisoimage socat imagemagick acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Sign in to it and hold the promises of that list there
         # Shorter than the job, so that what was found is still kept.
-        timeout-minutes: 35
+        timeout-minutes: 105
         run: |
           # shellcheck disable=SC2086
           bun native/computer-linux/desktop/machine.ts "$MACHINE" "$TIMES" $ONLY
@@ -198,8 +196,8 @@ jobs:
           retention-days: 14
 
   every:
-    name: Every desktop was tried whole
-    needs: [list, helper, try, machine]
+    name: Every desktop was tried
+    needs: [list, helper, try, web, machine]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -220,4 +218,4 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
       - if: ${{ !cancelled() }}
-        run: bun native/computer-linux/desktop/combinations.ts "$WHICH" "$TIMES" tried | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bun native/computer-linux/desktop/combinations.ts "$LIST" "$TIMES" tried | tee -a "$GITHUB_STEP_SUMMARY"

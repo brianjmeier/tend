@@ -5,11 +5,17 @@ mod acting;
 mod answers;
 mod apps;
 mod bar;
+mod cover;
 mod desktop;
 mod focus;
+mod frames;
 mod hand;
 mod identity;
+mod keyboard;
 mod keys;
+mod kinds;
+mod letters;
+mod pages;
 mod picture;
 mod pointer;
 mod windows;
@@ -52,12 +58,14 @@ fn answered() -> Result<(), String> {
         .zip(parent)
         .ok_or_else(|| "Tend could not tell which program asks for computer use.".to_owned())
         .and_then(|(helper, parent)| from_daemon(&helper, &parent))?;
+    desktop::finds();
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line).map_err(|error| error.to_string())?;
-    match serde_json::from_str(&line).map_err(|error| format!("Computer use was asked for something it does not do: {error}"))? {
+    // Home's overlay asks this program for more than a Linux desktop has.
+    match serde_json::from_str(&line).map_err(|_| "This needs Tend for macOS.".to_owned())? {
         Request::Bar => bar::run(&folder),
         Request::Grants => desktop::refusal().map_or(Ok(()), Err),
-        Request::Release => windows::Desk::open().and_then(|desk| keys::lets_go(&desk)).map(|_| ()).map_err(|error| error.to_string()),
+        Request::Release => windows::Desk::open().and_then(|desk| pointer::lets_go(&desk)).map(|_| ()).map_err(|error| error.to_string()),
     }
 }
 

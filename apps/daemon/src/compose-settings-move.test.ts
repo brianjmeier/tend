@@ -684,6 +684,77 @@ test("a root-only payload from an older peer gets new Settings gardens under its
   }
 }, 30000);
 
+test("a machine that holds Home keeps it, with its settings and gardens, when a linked one sends another", async () => {
+  const { pair, root } = await start();
+  const life = new AbortController();
+  try {
+    await cycled(pair);
+    const saved = await until(
+      () => keptCopyOn(pair.far()),
+      (one) => one?.home.gardens.length === KEPT,
+    );
+    const home = saved!.home;
+    await pair.home.stop();
+    const far = pair.far();
+    const near = listingNear(
+      socketPipe(installUnder(far.under).linkSocket, realWorld().sockets),
+      pair.credential(),
+      life.signal,
+    );
+    const sends = (id: string, sent: typeof home) =>
+      near.request(
+        id,
+        { kind: "tend" },
+        FAR_HOME,
+        sent as unknown as Json,
+        null,
+      );
+    const at = { ...home.at, generation: home.at.generation + 1 };
+    expect(await sends("held", { ...home, at })).toMatchObject({
+      kind: "answered",
+      value: { kind: "taken" },
+    });
+    const settings = "settings/home";
+    const prior = await stateValuesOf(far);
+    expect(home.parts.map((part) => part.key)).toContain(settings);
+    const parts = home.parts.map((part) =>
+      part.key === settings ? { ...part, value: {} } : part,
+    );
+    const later = { ...at, generation: at.generation + 1 };
+    const claimed = { ...at, epoch: at.epoch + 1, by: home.from };
+    const minted = (id: string) =>
+      id.replace(/^t-./, (start) => (start === "t-0" ? "t-1" : "t-0"));
+    const another: typeof home = JSON.parse(
+      [root, ...home.gardens.map((one) => String(one.id))].reduce(
+        (text, id) => text.replaceAll(id, minted(id)),
+        JSON.stringify({ ...home, at: later, parts }),
+      ),
+    );
+    const answers = [
+      await sends("later", { ...home, at: later, parts }),
+      await sends("claimed", { ...home, at: claimed, parts }),
+      await sends("another", another),
+    ];
+    const after = await stateValuesOf(far);
+    expect(answers).toMatchObject(
+      ["another", "behind", "another"].map((why) => ({
+        kind: "answered",
+        value: { kind: "refused", why },
+      })),
+    );
+    for (const key of [
+      settings,
+      "roster/index",
+      "roster/settings",
+      `roster/tendies/${root}`,
+    ])
+      expect(after.get(key)).toEqual(prior.get(key));
+  } finally {
+    life.abort();
+    await pair.stop();
+  }
+}, 30000);
+
 for (const side of ["source", "destination"]) {
   test(`lost move acknowledgement and a ${side} restart leave one copy of Safety`, async () => {
     const { pair, root, before, safety } = await start();

@@ -1,6 +1,8 @@
 import { message, type MessageOf } from "./message";
 import {
   at,
+  filledSince,
+  flag,
   list,
   nullable,
   struct,
@@ -117,6 +119,26 @@ export const health = struct<Health>({
 
 export type PhaseLength = { readonly name: string; readonly ms: number };
 
+export type HeldRepository = {
+  readonly path: string;
+  readonly place: "worktree" | "modules";
+};
+
+export type ShownHolds = {
+  readonly holds: readonly HeldRepository[];
+  readonly whole: boolean;
+};
+
+const heldRepository = struct<HeldRepository>({
+  path: text,
+  place: words(["worktree", "modules"]),
+});
+
+const shownHolds = struct<ShownHolds>({
+  holds: list(heldRepository),
+  whole: flag,
+});
+
 export type ReportedGroup = {
   readonly kind: string;
   readonly reason: string;
@@ -125,7 +147,7 @@ export type ReportedGroup = {
   readonly count: number;
   readonly firstSeen: At;
   readonly lastSeen: At;
-  readonly giveUp: { readonly owner: TendyId } | null;
+  readonly giveUp: ({ readonly owner: TendyId } & ShownHolds) | null;
 };
 
 export type DaemonReport = MessageOf<typeof daemonReport>;
@@ -142,7 +164,16 @@ export const daemonReport = message({
       count: whole,
       firstSeen: at,
       lastSeen: at,
-      giveUp: nullable(struct<{ readonly owner: TendyId }>({ owner: TendyId })),
+      giveUp: nullable(
+        filledSince(
+          { holds: [], whole: false },
+          struct<{ readonly owner: TendyId } & ShownHolds>({
+            owner: TendyId,
+            holds: list(heldRepository),
+            whole: flag,
+          }),
+        ),
+      ),
     }),
   ),
 });
@@ -155,7 +186,62 @@ export type WorktreeGiveUp = MessageOf<typeof worktreeGiveUp>;
 export const worktreeGiveUp = message({
   machine: text,
   owner: TendyId,
+  shown: {
+    ...nullable(shownHolds),
+    schema: {
+      anyOf: [
+        { type: "null" },
+        {
+          type: "object",
+          properties: {
+            holds: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  path: { type: "string" },
+                  place: { enum: ["worktree", "modules"] },
+                },
+                required: ["path", "place"],
+                additionalProperties: false,
+              },
+            },
+            whole: { type: "boolean" },
+          },
+          required: ["holds", "whole"],
+          additionalProperties: false,
+        },
+      ],
+      description:
+        "Null when you ask: Tend looks inside the worktree and draws the card. A press the card or a row drew carries what it showed, the repositories the worktree holds and whether Tend finished looking, and is refused if that has changed.",
+    },
+  },
 });
 
 export const GIVE_UP_SAYS =
-  "Gives up a worktree no Tendy owns, named by the machine it is on and the owner its trouble's giveUp names: removes it. Refused when it holds commits no remote branch has, changes not committed, or a Tendy the roster knows. Called by a Tendy, it removes nothing: it goes up as a card on your board, and only the person's press removes it.";
+  "Gives up a worktree whose Tendy is no longer live, named by the machine it is on and the owner its trouble's giveUp names. Tend gives a worktree up by itself only when it provably holds no repository of its own, a clone or a submodule; any other worktree it keeps and reports, and this is how it goes: its commits no remote branch has are kept on a ref in this machine's clone, its changes not committed are saved there too, as worktrees.saved lists them, and the worktree is removed with the repositories it holds, which the card names. Refused when a file no commit holds is too large to save, or when its Tendy is still live. Called by a Tendy, it removes nothing: it goes up as a card on your board, and only the person's press removes it.";
+
+export type WorktreesSavedAsked = MessageOf<typeof worktreesSavedAsked>;
+export const worktreesSavedAsked = message({ machine: text });
+
+export const SAVED_SAYS =
+  "Lists the changes not committed that Tend saved on a machine when it gave up a worktree: whose they were, the branch and which save of it, numbered from 1 with the newest highest and never used again, the save's commit, the repository, how many files and bytes, and when. A save never replaces another. They stay in that machine's clone of the repository, never pushed, until their Tendy is restored or the person drops them with worktrees.drop.";
+
+export type WorktreeDrop = MessageOf<typeof worktreeDrop>;
+export const worktreeDrop = message({
+  machine: text,
+  tendy: TendyId,
+  branch: text,
+  commit: text,
+  save: {
+    ...whole,
+    schema: {
+      type: "integer",
+      minimum: 1,
+      description: "Which save of the branch, as worktrees.saved lists it.",
+    },
+  },
+});
+
+export const DROP_SAYS =
+  "Drops changes Tend saved on a machine, named by the machine, the Tendy whose they were, the branch, the save and its commit, as worktrees.saved lists them: they are gone for good. Refused when that save no longer holds that commit. Called by a Tendy, it drops nothing: it goes up as a card on your board, and only the person's press drops them.";

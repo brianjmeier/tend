@@ -55,6 +55,8 @@ import {
 } from "../../../../packages/view/src/phone-line";
 import type { Clock, Cryptography } from "../../../../packages/world/src/index";
 import type { Every } from "../conversation/transcript";
+import { WAITS_THERE } from "../start/opening";
+import { WindowShows, WindowWaits } from "../start/opening-view";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { pressClass, type PressKind } from "../kit/primitives";
 import {
@@ -65,7 +67,10 @@ import {
   type NativePhone,
 } from "../kit/offered";
 import { heldArrivals, type HeldArrivals } from "./arrivals";
+import type { Visibility } from "../transcript/visibility";
+import { Errands } from "./errand";
 import { Sharing } from "./share";
+import { Talking } from "./talk";
 import {
   BottomSheet,
   SheetPresses,
@@ -109,6 +114,7 @@ export type PhoneAppProps = {
   readonly links: Links;
   readonly clock: Clock;
   readonly every: Every;
+  readonly visibility: Visibility;
   readonly garden: (client: Client, reach: GardenReach) => ReactNode;
 };
 
@@ -225,11 +231,13 @@ type PairedProps = {
   readonly crypto: Cryptography;
   readonly clock: Clock;
   readonly every: Every;
+  readonly visibility: Visibility;
   readonly garden: PhoneAppProps["garden"];
   readonly native: NativePhone;
   readonly onShown: Links["shown"];
   readonly arrivals: HeldArrivals;
   readonly piece: Surface["piece"];
+  readonly onSending: Surface["onSending"];
   readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>;
   readonly onForget: () => void;
   readonly onLeave: () => Promise<void>;
@@ -242,16 +250,24 @@ function Paired(props: PairedProps) {
     client,
     pairing,
     crypto,
+    clock,
+    visibility,
     garden,
     native,
     arrivals,
     onShown,
     piece,
+    onSending,
     onAsk,
     onForget,
     onLeave,
   } = props;
   const state = useSyncExternalStore(client.watch, client.state);
+  const [inFront, setInFront] = useState(true);
+  useEffect(
+    () => visibility.watch((seen) => setInFront(seen === "shown")),
+    [visibility],
+  );
   const [seen, setSeen] = useState(false);
   if (state.kind === "up" && !seen) setSeen(true);
   const met =
@@ -315,8 +331,9 @@ function Paired(props: PairedProps) {
       <main
         data-app=""
         data-phone-line=""
-        className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}
+        className={cx(SAFE_PAGE, "fades-in flex flex-col justify-center gap-3")}
       >
+        <WindowShows kind="notice" />
         <LineWords
           shown={shown}
           heading="h1"
@@ -335,12 +352,28 @@ function Paired(props: PairedProps) {
       <Sharing
         share={share}
         read={piece}
-        call={client.call}
-        ack={(id) => onAsk({ kind: "ack", id })}
+        ask={onAsk}
+        onSending={onSending}
         later={setLater}
       >
         {garden(client, reach)}
       </Sharing>
+      <Talking
+        talk={read === null ? null : read.talk}
+        pin={pin}
+        up={state.kind === "up"}
+        call={client.call}
+        clock={clock}
+        ask={onAsk}
+        sent={arrivals.hand}
+      />
+      <Errands
+        on={state.kind === "up" && read !== null && read.platform === "android"}
+        shown={inFront}
+        call={client.call}
+        clock={clock}
+        ask={onAsk}
+      />
       {bubbled && share === null ? (
         <TendyBubble
           name={pin === null ? HOME_NAME : pin.name}
@@ -351,7 +384,7 @@ function Paired(props: PairedProps) {
         <section
           data-phone-line=""
           aria-label={shown.title}
-          className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
+          className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong floating-quiet bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
         >
           <LineWords
             shown={shown}
@@ -500,6 +533,7 @@ export function PhoneApp({
   links,
   clock,
   every,
+  visibility,
   garden,
 }: PhoneAppProps) {
   const { name, device } = named;
@@ -573,6 +607,7 @@ export function PhoneApp({
       if (
         read.pin !== null ||
         read.share !== null ||
+        read.talk !== null ||
         read.bubble ||
         (read.push.kind !== "off" && read.push.kind !== "unavailable")
       )
@@ -591,7 +626,8 @@ export function PhoneApp({
   const askNative = useCallback(
     async (ask: SurfaceAsk): Promise<Asked> => {
       const said = await surface.ask(ask);
-      await readNative();
+      const isProgress = ask.kind === "sending" || ask.kind === "sent";
+      if (!isProgress) await readNative();
       return said;
     },
     [surface, readNative],
@@ -754,12 +790,10 @@ export function PhoneApp({
   const seen = (text: string): void => {
     const read = linkRead(text);
     const now = shownNow.current;
-    if (
-      read.kind !== "link" ||
-      now.card.kind !== "scan" ||
-      now.card.got !== null
-    )
-      return;
+    if (now.card.kind !== "scan" || now.card.got !== null) return;
+    if (read.kind === "unreadable")
+      return endedOn("scan")({ kind: "ended", ended: read });
+    if (read.kind !== "link") return;
     const known =
       now.looked.kind === "found"
         ? now.looked.computers.find(
@@ -964,7 +998,8 @@ export function PhoneApp({
         {offerSheet}
       </>
     );
-  if (client === null) return null;
+  if (client === null)
+    return <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>;
   return (
     <>
       <Paired
@@ -976,11 +1011,13 @@ export function PhoneApp({
         crypto={reach.crypto}
         clock={clock}
         every={every}
+        visibility={visibility}
         garden={garden}
         native={nativePhone}
         arrivals={arrivals}
         onShown={links.shown}
         piece={surface.piece}
+        onSending={surface.onSending}
         onAsk={askNative}
         onForget={forget}
         onLeave={leave}

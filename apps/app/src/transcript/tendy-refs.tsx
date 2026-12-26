@@ -1,3 +1,4 @@
+import { escapeRegex } from "../../../../packages/protocol/src/model-match";
 import { useMemo, type ReactNode } from "react";
 
 import type { TendyId } from "../../../../packages/protocol/src/index";
@@ -22,9 +23,6 @@ export const NO_TENDY_REFS: TendyRefs = {
 export const openGarden = (act: Acts, tendy: TendyId) =>
   act({ kind: "open", subject: { kind: "tendy", tendy } });
 
-export const escaped = (word: string): string =>
-  word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const BEFORE = "(?<![\\p{L}\\p{N}_-])";
 
 const AFTER = "(?![\\p{L}\\p{N}_-])";
@@ -48,7 +46,7 @@ export const tendyRefsOf = (
     words.length === 0
       ? null
       : new RegExp(
-          `(\\S)?(${BEFORE}(?:${words.map(escaped).join("|")})${AFTER})(\\S{1,3}(?=\\s|$)|\\S)?`,
+          `(\\S)?(${BEFORE}(?:${words.map(escapeRegex).join("|")})${AFTER})(\\S{1,3}(?=\\s|$)|\\S)?`,
           "gu",
         );
   return {

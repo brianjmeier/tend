@@ -2,7 +2,7 @@ use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Builder, RunEvent, WebviewWindowBuilder, Window, Wry};
+use tauri::{AppHandle, Builder, RunEvent, Runtime, WebviewWindowBuilder, Window, Wry};
 
 use crate::daemon_start::{Stopped, data_ahead};
 use crate::daemon_start::systemd::{self, Environment, Facts};
@@ -91,7 +91,7 @@ pub fn configure_builder(builder: Builder<Wry>, _data: &Path) -> Builder<Wry> {
 }
 
 #[tauri::command]
-fn overlay_set(on: bool, _keys: String) -> Result<(), String> {
+fn overlay_set(on: bool, _keys: String, _out_of_captures: bool) -> Result<(), String> {
     if on {
         Err("The floating panel is only available on macOS.".to_owned())
     } else {
@@ -114,7 +114,6 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
         updates::native_update_state,
         updates::native_update_check,
         updates::native_update_choose,
-        updates::native_update_prepare,
         updates::native_update_install,
         updates::native_update_cancel,
         updates::native_update_switch_now,
@@ -127,3 +126,7 @@ pub fn on_window_destroyed(_app: &AppHandle, _label: &str) {}
 pub fn on_window_moved(_window: &Window) {}
 
 pub fn on_run_event(_app: &AppHandle, _event: &RunEvent) {}
+
+pub fn restart<R: Runtime>(app: &AppHandle<R>) {
+    app.request_restart();
+}

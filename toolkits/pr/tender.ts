@@ -3,7 +3,6 @@ import {
   callerOf,
   getTendy,
   parseBranch,
-  standsIn,
   tendyAbove,
   type Answer,
   type Json,
@@ -14,7 +13,7 @@ import {
   type WorktreeLeaving,
 } from "tend";
 
-import { actingOf, UNDRAWN_WORDS, type AdrConsent } from "./acting";
+import { actingOf, byBuildAndLand, TENDY, UNDRAWN_WORDS } from "./acting";
 
 import {
   byHeadWords,
@@ -25,7 +24,13 @@ import {
   toldTenderWords,
   untendedLeftWords,
 } from "./left";
-import { fresh, repositoryIn, type PrRef, type Refused } from "./reads";
+import {
+  fresh,
+  repositoryIn,
+  type PrRef,
+  type Refused,
+  invalid,
+} from "./reads";
 import {
   changeAt,
   decodeRecord,
@@ -36,7 +41,8 @@ import {
   type Tending,
   type PrRecord,
 } from "./record";
-import { blank, denied, invalid, named, wrote, type Wrote } from "./send";
+import { blank, denied, named, wrote, type Wrote } from "./send";
+import { dropWaits } from "./upstream";
 
 export type Tended = PrRef & { readonly link: string };
 
@@ -65,24 +71,60 @@ export const tenderOf = (
 export const nameOf = (tend: Tend, tendy: TendyId): string =>
   getTendy(tend.roster(), tendy)?.name ?? tendy;
 
-const TENDY_HAND = "tendy:";
+const KEEPS = "pr.keepBlocks";
 
-const liveSetter = (tend: Tend, record: PrRecord): TendyId | null => {
-  const setters = (record.blocked?.blocks ?? []).flatMap((set) =>
-    set.reasons.flatMap((one) =>
-      one.by.startsWith(TENDY_HAND) ? [one.by.slice(TENDY_HAND.length)] : [],
-    ),
-  );
-  return (tend.roster().entries.find((entry) => setters.includes(entry.id))
-    ?.id ?? null) as TendyId | null;
+/** Whether a Tendy's role gives it the call a look makes: without it, its looks hold nothing. */
+export const canKeep = (tend: Tend, tendy: TendyId): boolean => {
+  const role = getTendy(tend.roster(), tendy)?.role;
+  return tend
+    .startable()
+    .some(
+      (one) =>
+        one.role === role && one.picks.some((call) => String(call) === KEEPS),
+    );
 };
 
-export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null =>
-  tenderOf(tend, record.tending) ?? liveSetter(tend, record);
+// Whoever set what it waits for, or was to clear it, as the roster lists them.
+const holdersOf = (tend: Tend, record: PrRecord): readonly TendyId[] => {
+  const hands = [
+    ...(record.blocked?.blocks ?? []).flatMap((set) => set.reasons),
+    ...record.carried.flatMap((one) => one.reasons),
+  ].map((one) => one.by);
+  const doers = record.carried.flatMap((one) => one.doer ?? []);
+  const holders = [...hands, ...doers].flatMap((hand) =>
+    hand.startsWith(TENDY) ? [hand.slice(TENDY.length)] : [],
+  );
+  return tend
+    .roster()
+    .entries.flatMap((entry) => (holders.includes(entry.id) ? [entry.id] : []));
+};
+
+/** Who looks after what holds a pull request: its tender, then whoever it names, then the head of its garden, the first of them whose role can. */
+export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null => {
+  const { tending } = record;
+  const candidates = [
+    tenderOf(tend, tending),
+    ...holdersOf(tend, record),
+    tending?.garden ?? null,
+  ];
+  return (
+    candidates.find(
+      (one): one is TendyId => alive(tend, one) && canKeep(tend, one),
+    ) ?? null
+  );
+};
 
 export const forTender = (tend: Tend, record: PrRecord): boolean => {
   const me = callerOf(tend);
   return me !== null && tenderOf(tend, record.tending) === me;
+};
+
+/** Whoever tends a pull request, or stands at the head of the garden it is kept in. */
+export const looksAfter = (tend: Tend, record: PrRecord): boolean => {
+  const me = callerOf(tend);
+  return (
+    forTender(tend, record) || (me !== null && record.tending?.garden === me)
+  );
 };
 
 export const sameRef = (one: PrRef, other: PrRef): boolean =>
@@ -162,6 +204,21 @@ export const allTended = async (tend: Tend): Promise<readonly Tends[]> => {
   );
 };
 
+export type WatchedTending = Tends & {
+  readonly fork: boolean | null;
+  readonly record: PrRecord;
+};
+
+export const watchedTendings = async (
+  tend: Tend,
+): Promise<readonly WatchedTending[]> =>
+  (await known(tend)).flatMap(({ tending, record }) => {
+    const tendy = tenderOf(tend, tending);
+    return tendy !== null && tending.watching && tending.left === null
+      ? [{ tendy, tended: tendedOf(tending.pull), fork: tending.fork, record }]
+      : [];
+  });
+
 export const tendersOf = async (
   tend: Tend,
   ref: PrRef,
@@ -212,6 +269,7 @@ const tendedNow = (
   left: null,
   fixers: fixersOf(was),
   branch,
+  fork: was?.fork ?? null,
 });
 
 export const startTending = async (
@@ -333,7 +391,9 @@ const pickUp = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
 
 export const refusingOf = (answer: Answer): Refused["refusing"] => {
   if (answer.kind !== "refused") return "unreachable";
-  const kind = answer.refusal.kind.kind;
+  const { kind: refusedAs } = answer.refusal;
+  if (refusedAs.kind === "resting") return refusedAs;
+  const kind = refusedAs.kind;
   return kind === "invalid" || kind === "denied" || kind === "gone"
     ? kind
     : "unreachable";
@@ -349,12 +409,18 @@ const matchesRepository = (repo: string | null, ref: PrRef) =>
 const isRepository = (remote: string, ref: PrRef): boolean =>
   matchesRepository(repositoryIn(remote), ref);
 
-export const branchConflict = async (
+export type BranchHeld =
+  | { readonly kind: "free" }
+  | { readonly kind: "yours" }
+  | { readonly kind: "taken"; readonly why: string };
+
+export const branchHeld = async (
   tend: Tend,
   by: string,
   repository: string,
   branch: string,
-): Promise<string | null> => {
+): Promise<BranchHeld> => {
+  let held: BranchHeld = { kind: "free" };
   for (const { tending } of await known(tend)) {
     if (
       tending.branch !== branch ||
@@ -363,9 +429,13 @@ export const branchConflict = async (
       continue;
     const owner = tenderOf(tend, tending);
     if (owner !== null && owner !== by)
-      return `${nameOf(tend, owner)} tends ${named(tending.pull)} on ${branch}. Leave the pull request before handing off its branch.`;
+      return {
+        kind: "taken",
+        why: `${nameOf(tend, owner)} tends ${named(tending.pull)} on ${branch}. Leave the pull request before handing off its branch.`,
+      };
+    if (owner === by) held = { kind: "yours" };
   }
-  return null;
+  return held;
 };
 
 const staysWords = (ref: PrRef, branch: Branch, remote: string): string =>
@@ -658,32 +728,17 @@ const keptTending = async (tend: Tend, ref: PrRef): Promise<Tending | null> => {
   return kept.kind === "kept" ? kept.record.tending : null;
 };
 
-const tendsInGarden = (
-  tend: Tend,
-  tender: TendyId,
-  garden: TendyId,
-): boolean => {
-  const entry = getTendy(tend.roster(), tender);
-  return entry !== null && standsIn(entry) === garden;
-};
-
 export const actorRefusal = (
   tend: Tend,
   ref: PrRef,
   tending: Tending | null,
   act: string,
-  consent: AdrConsent | null,
 ): Refused | null => {
   const acting = actingOf(tend);
   if (acting.kind === "person") return null;
   if (acting.kind === "undrawn") return denied(UNDRAWN_WORDS);
   const me = acting.kind === "tendy" ? acting.tendy : null;
   const tender = tenderOf(tend, tending);
-  const garden = tending?.garden ?? null;
-  if (consent !== null && tender !== consent.expectedTender)
-    return denied(
-      `The tender of ${named(ref)} changed during the merge check. Nothing was merged.`,
-    );
   if (me !== null && tender === me) return null;
   if (
     me !== null &&
@@ -692,20 +747,11 @@ export const actorRefusal = (
     getTendy(tend.roster(), tender)?.parent === me
   )
     return null;
+  const inMyGarden = me !== null && tending?.garden === me;
   if (
-    consent !== null &&
-    me !== null &&
-    tender !== null &&
-    tend.madeBy.kind === "offered" &&
-    garden === me &&
-    tendsInGarden(tend, tender, me)
-  )
-    return null;
-  if (
-    me !== null &&
     tender === null &&
-    tend.madeBy.kind === "offered" &&
-    garden === me
+    inMyGarden &&
+    (byBuildAndLand(tend) || tend.madeBy.kind === "offered")
   )
     return null;
   if (tender === null)
@@ -722,11 +768,10 @@ export const actRefusal = async (
   tend: Tend,
   ref: PrRef,
   act: string,
-  consent: AdrConsent | null,
 ): Promise<Refused | null> =>
   actingOf(tend).kind === "person"
     ? null
-    : actorRefusal(tend, ref, await keptTending(tend, ref), act, consent);
+    : actorRefusal(tend, ref, await keptTending(tend, ref), act);
 
 const standsOffAnyTake = async (
   tend: Tend,
@@ -941,10 +986,14 @@ const leaveAs = async (
   });
   if (changed.kind === "refused") return changed;
   if (changed.value.kind === "refused") return changed.value;
-  await tend.settled(me, keyOf(ref));
-  return changed.value.told === null
+  const { told } = changed.value;
+  for (const left of told === null ? [me] : [me, told]) {
+    await tend.settled(left, keyOf(ref));
+    await dropWaits(tend, left, ref);
+  }
+  return told === null
     ? wrote({ left: linkOf(ref) })
-    : tellTender(tend, me, changed.value.told, ref, said);
+    : tellTender(tend, me, told, ref, said);
 };
 
 export const OFF_HERE = "pr.offHere";

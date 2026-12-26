@@ -200,7 +200,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
       adapter: entry.kind,
       takes: takes.kind,
       signsIn,
-      underWay: signing.underWay(entry.name),
+      underWay: signing.underWay({ kind: "program", program: entry.name }),
       accounts: rows,
     };
   };

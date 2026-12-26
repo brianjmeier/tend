@@ -167,10 +167,3 @@ export const wrote = (done: { readonly [field: string]: Json }): Done => ({
   kind: "done",
   done,
 });
-
-export const invalid = (why: string): Refused => ({
-  kind: "refused",
-  missingPull: false,
-  refusing: "invalid",
-  why,
-});

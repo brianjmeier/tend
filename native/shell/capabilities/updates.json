@@ -10,7 +10,6 @@
     "allow-native-update-state",
     "allow-native-update-check",
     "allow-native-update-choose",
-    "allow-native-update-prepare",
     "allow-native-update-install",
     "allow-native-update-cancel",
     "allow-native-update-switch-now"

@@ -55,6 +55,7 @@ const entry = (
   worktree: null,
   state: { kind: "idle" },
   helping: helping === null ? null : ToolkitId.spelled(helping),
+  reach: "all",
   kept: { kind: "none" },
   turns: 0,
   result: null,
@@ -63,6 +64,7 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const ROSTER: Roster = {
@@ -87,6 +89,11 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
       command("cat ~/Library/Application\\ Support/dev.tend/credentials/app"),
     ),
     "window-credential",
+  ],
+  [
+    "a Tendy printing its whole environment",
+    command("printenv"),
+    "whole-environment",
   ],
   [
     "the reviewer's verdict",
@@ -211,11 +218,6 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   [
     "an end of one of its own",
     toolCall("garden.end", { of: "below", why: "done" }),
-    "shared-rules",
-  ],
-  [
-    "a proposed deletion of one of its own",
-    toolCall("garden.proposeDeletion", { of: "below", why: "done" }),
     "shared-rules",
   ],
   [
