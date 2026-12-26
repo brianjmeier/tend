@@ -3,18 +3,31 @@ import { join, relative } from "node:path";
 
 import { $ } from "bun";
 
-/** Compile the computer-use program, run its own tests, and see it refuse a caller that is not the daemon. */
+/**
+ * Compile the computer-use program, run its own tests, and see it refuse a caller that is not the daemon.
+ * Asked for its `types`, it only has Swift type-check every file, which takes seconds and builds nothing.
+ */
 const root = join(import.meta.dir, "../..");
 const out = join(root, ".cache/computer");
-mkdirSync(out, { recursive: true });
+const isTypesOnly = process.argv.includes("types");
 // An older Swift, as GitHub's runners have it, gives up on what takes this one long.
 const SLOW_MS = 60;
-const swift = async (sources: readonly string[], to: string) => {
+const SHARED = ["Computer.swift", "Panels.swift", "Acting.swift"];
+
+const swift = async (sources: readonly string[], to: string | null) => {
+  const into =
+    to === null
+      ? ["-typecheck"]
+      : [
+          ...["-Xlinker", "-weak_framework"],
+          ...["-Xlinker", "LightweightCodeRequirements"],
+          ...["-o", join(out, to)],
+        ];
   const { exitCode, stderr } =
-    await $`swiftc -parse-as-library -target arm64-apple-macosx14.0 -Xlinker -weak_framework -Xlinker LightweightCodeRequirements -Xfrontend -warn-long-expression-type-checking=${SLOW_MS} ${sources.map((name) => join(import.meta.dir, name))} -o ${join(out, to)}`
+    await $`swiftc ${into} -parse-as-library -target arm64-apple-macosx14.0 -Xfrontend -warn-long-expression-type-checking=${SLOW_MS} ${sources.map((name) => join(import.meta.dir, name))}`
       .nothrow()
       .quiet();
-  return { isBuilt: exitCode === 0, said: stderr.toString() };
+  return { isFine: exitCode === 0, said: stderr.toString() };
 };
 /** Where Swift took too long to type-check an expression, or gave up on it. */
 const slowIn = (said: string): readonly string[] =>
@@ -27,44 +40,46 @@ const slowIn = (said: string): readonly string[] =>
       `${relative(root, at!)} ${ms === undefined ? "was given up" : `took ${ms} ms`}`,
   );
 
-const compile = async (
+/** What is wrong with one program, after all that Swift said of it. */
+const faultsOf = async (
+  name: string,
   sources: readonly string[],
-  to: string,
-): Promise<void> => {
-  const { isBuilt, said } = await swift(sources, to);
-  const slow = slowIn(said);
-  if (slow.length > 0)
-    throw new Error(
-      `Swift takes too long to type-check these. Split them, or give their closures types:\n${slow.join("\n")}`,
-    );
+): Promise<readonly string[]> => {
+  const { isFine, said } = await swift(
+    [...SHARED, ...sources],
+    isTypesOnly ? null : name,
+  );
   process.stderr.write(said);
-  if (!isBuilt) throw new Error(`${to} does not compile`);
+  const slow = slowIn(said);
+  return [
+    ...(slow.length === 0
+      ? []
+      : [
+          `Swift takes too long to type-check these. Split them, or give their closures types:\n${slow.join("\n")}`,
+        ]),
+    ...(isFine ? [] : [`${name} does not compile`]),
+  ];
 };
 /** A guard that lets an expression through that is slow on purpose guards nothing. */
-const refusesSlow = async (): Promise<void> => {
-  const { said } = await swift(["fixtures/Slow.swift"], "slow");
-  if (!slowIn(said).some((one) => one.includes("fixtures/Slow.swift:2")))
-    throw new Error(
-      `An expression that is slow on purpose went through. Swift said:\n${said}`,
-    );
+const faultsOfTheGuard = async (): Promise<readonly string[]> => {
+  const { said } = await swift(["fixtures/Slow.swift"], null);
+  return slowIn(said).some((one) => one.includes("fixtures/Slow.swift:2"))
+    ? []
+    : [
+        `An expression that is slow on purpose went through. Swift said:\n${said}`,
+      ];
 };
-await Promise.all([
-  refusesSlow(),
-  compile(
-    ["Computer.swift", "Panels.swift", "Acting.swift", "Tests.swift"],
-    "tests",
-  ),
-  compile(
-    [
-      "Computer.swift",
-      "Panels.swift",
-      "Acting.swift",
-      "Bar.swift",
-      "Main.swift",
-    ],
-    "tend-computer",
-  ),
-]);
+if (!isTypesOnly) mkdirSync(out, { recursive: true });
+const faults = (
+  await Promise.all([
+    faultsOfTheGuard(),
+    faultsOf("tests", ["Tests.swift"]),
+    faultsOf("tend-computer", ["Bar.swift", "Main.swift"]),
+  ])
+).flat();
+if (faults.length > 0) throw new Error(faults.join("\n"));
+if (isTypesOnly) process.exit(0);
+
 await $`${join(out, "tests")}`;
 const answer = await $`${join(out, "tend-computer")} < ${Buffer.from("{}")}`
   .nothrow()

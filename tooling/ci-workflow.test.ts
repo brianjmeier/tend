@@ -59,9 +59,13 @@ const MAC_SUITES = [
   "test seal",
 ] as const;
 
-/** What only GitHub's own Macs may run, so no result from a person's Mac stands in for it. */
-const GITHUB_MAC_SUITES = ["test driver"] as const;
+/** What only GitHub's own Macs can tell, so no result from a person's Mac stands in for it. */
+const GITHUB_MAC_SUITES = ["test driver", "test computer types"] as const;
 const ALL_SUITES = [...LINUX_SUITES, ...MAC_SUITES, ...GITHUB_MAC_SUITES];
+
+/** Lets a suite run after another one failed, and after nothing else. */
+const AFTER_INSTALL =
+  "${{ !cancelled() && steps.install.outcome == 'success' }}";
 
 const jobs = Object.entries(WORKFLOW.jobs);
 const testing = jobs.filter(([name]) => name !== "local-mac");
@@ -314,13 +318,12 @@ describe("CI runs every gate and suite on the Bun and Rust the repository names"
       );
   });
 
-  test("the driver runs on every event, whatever a person's Mac vouched for, and nothing hands it a program to start", () => {
+  test("the driver and the types of the Mac helper are checked on every event, whatever a person's Mac vouched for, and nothing hands the driver a program to start", () => {
     for (const script of GITHUB_MAC_SUITES) {
       const [, job] = jobRunning(script)!;
       expect(job.if).toBeUndefined();
-      expect(job.steps.map((step) => step.if)).toEqual(
-        job.steps.map(() => undefined),
-      );
+      for (const { if: when = AFTER_INSTALL } of job.steps)
+        expect(when).toBe(AFTER_INSTALL);
       expect(job.env).toBeUndefined();
       expect(job.steps.filter((step) => "env" in step)).toEqual([]);
     }
@@ -359,11 +362,7 @@ describe("a failure is never swallowed and no suite is skipped", () => {
     for (const [, job] of testing) {
       const suites = job.steps.filter(isSuite);
       expect(suites.slice(1).map((step) => step.if)).toEqual(
-        suites
-          .slice(1)
-          .map(
-            () => "${{ !cancelled() && steps.install.outcome == 'success' }}",
-          ),
+        suites.slice(1).map(() => AFTER_INSTALL),
       );
       expect(
         job.steps.find((step) => step.run === "bun install --frozen-lockfile"),
