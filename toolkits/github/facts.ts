@@ -26,7 +26,7 @@ query($owner: String!, $name: String!, $after: String) {
     ended: pullRequests(states: [CLOSED, MERGED], first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number updatedAt state } }
     pullRequests(states: OPEN, first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
-      nodes { number title author { login } updatedAt isDraft reviewDecision headRefOid baseRefName baseRef { target { oid } } mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      nodes { number title author { login } updatedAt isDraft reviewDecision headRefOid headRefName isCrossRepository baseRefName baseRef { target { oid } } mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
     }
   }
 }`;
@@ -88,23 +88,6 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   }
 }`;
 
-// Whatever sets a pull request to land by itself, or ends that.
-const ARMING = [
-  "AUTO_MERGE_ENABLED_EVENT",
-  "AUTO_SQUASH_ENABLED_EVENT",
-  "AUTO_REBASE_ENABLED_EVENT",
-  "ADDED_TO_MERGE_QUEUE_EVENT",
-  "AUTO_MERGE_DISABLED_EVENT",
-  "REMOVED_FROM_MERGE_QUEUE_EVENT",
-  "CONVERT_TO_DRAFT_EVENT",
-  "CLOSED_EVENT",
-];
-
-const DRAFTING = ["CONVERT_TO_DRAFT_EVENT", "READY_FOR_REVIEW_EVENT"];
-
-const logged = (events: readonly string[]): string =>
-  `timelineItems(itemTypes: [${events.join(", ")}], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }`;
-
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -114,8 +97,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
-      arms: ${logged(ARMING)}
-      drafts: ${logged(DRAFTING)}
+      drafts: timelineItems(itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
@@ -798,7 +780,6 @@ export type RawPull = {
   readonly isMergeQueueEnabled: boolean;
   readonly mergeQueueEntry: { readonly position: number } | null;
   readonly autoMergeRequest: Json;
-  readonly arms: Arms;
   readonly drafts: Drafts;
   readonly commits: HeadCommit;
   readonly reviewRequests: Requests;
@@ -815,7 +796,7 @@ export type Logged<Entry extends { readonly id: string }> = {
   readonly whole: boolean;
 };
 
-/** What set a pull request to land by itself, and what ended that. */
+/** Kept for readers of older pr.view answers. New looks no longer request the arming history. */
 export type Arms = Logged<{ readonly id: string; readonly ends: boolean }>;
 
 /** Each time a pull request was made a draft, or marked ready. */
@@ -833,16 +814,7 @@ export const loggedSince = <Entry extends { readonly id: string }>(
   return at < 0 ? null : log.slice(at + 1);
 };
 
-const ENDS: ReadonlySet<string> = new Set([
-  "AutoMergeDisabledEvent",
-  "RemovedFromMergeQueueEvent",
-  "ConvertToDraftEvent",
-  "ClosedEvent",
-]);
-
-const loggedAs = <Entry extends { readonly id: string }>(
-  entryOf: (id: string, event: string) => Entry,
-): Decoder<Logged<Entry>> => ({
+const draftsLog: Decoder<Drafts> = {
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly nodes: readonly {
@@ -862,18 +834,14 @@ const loggedAs = <Entry extends { readonly id: string }>(
       }),
     }).decode(value, where, refuse);
     return {
-      log: raw.nodes.map((one) => entryOf(one.id, one.__typename)),
+      log: raw.nodes.map((one) => ({
+        id: one.id,
+        ready: one.__typename === "ReadyForReviewEvent",
+      })),
       whole: !raw.pageInfo.hasPreviousPage,
     };
   },
-});
-
-const armsLog = loggedAs((id, event) => ({ id, ends: ENDS.has(event) }));
-
-const draftsLog = loggedAs((id, event) => ({
-  id,
-  ready: event === "ReadyForReviewEvent",
-}));
+};
 
 /** The paths a pull request changes; whole is false when GitHub listed only the first of them. */
 export type Changed = {
@@ -1175,7 +1143,6 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     ),
     closedAt: absentOr(text, null),
     autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
-    arms: absentOr<Arms>(armsLog, NO_LOG),
     drafts: absentOr<Drafts>(draftsLog, NO_LOG),
     reviewRequests: requests,
     reviews: paged(review),
@@ -1524,7 +1491,7 @@ export const factsOf = (
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
-    arms: raw.arms,
+    arms: NO_LOG,
     drafts: raw.drafts,
     mergeMethods,
     ci,

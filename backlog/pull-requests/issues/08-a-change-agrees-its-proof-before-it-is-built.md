@@ -23,12 +23,26 @@ which are drafts.
   comparison, every role against every route, or a formal model. Its
   Reviewer judges whether that is enough and whether it passed on the head
   that lands.
-- A change lands without the person by default. It needs them for a deploy
+- An agreed change lands without the person by default. It needs them for a deploy
   hazard, for what cannot be undone, and for a choice only they can make.
   Code spots the hazards it can, and a push that adds one reopens the
   agreement.
-- The person's yes holds the merge, never the draft, and is an ask that says
-  what to look at. Whatever holds a change, someone can lift it.
+- Before Tend readies an agreed change, its proof, review and checks must
+  pass at the current head. Where needed, the person says yes in draft.
+  A new head owes new verification. A ready change that has not met its
+  agreement returns to draft once per head and terms, including on the first
+  look after an update. Rerunning checks alone still hold the merge, not
+  the draft, once that head and those terms have passed.
+- An agreement applies immediately, even before a Reviewer is assigned.
+  Only Build and land in the garden that takes the work records the
+  assignment. Until then, the change waits for review and the person can
+  take over without leaving draft.
+- Without an agreement, or after the person takes over, the change is
+  manual. Only the person can mark it ready or merge it in Tend. Tend does
+  not undo a bot's auto-merge on account of manual status. Explicit waits
+  and older holds still stand. Only the person hands a change back.
+- One card lists changes without an agreement when the repository is first
+  read. The person can ask the Tendies on them to name their proof.
 - The graph names a change by its title, and says who has it now, what it
   waits for and whether it is a draft.
 
@@ -36,5 +50,6 @@ which are drafts.
 
 - A change whose proof passed lands with no ask. One with a migration asks
   first, and never merges without the yes.
-- A change that waits for the person's yes is ready for review meanwhile.
+- A draft waiting only for the person's yes is marked ready after that yes.
+- An approval alone never lets Tend ready or merge a manual change.
 - A push that adds a migration to an agreed change asks the person.

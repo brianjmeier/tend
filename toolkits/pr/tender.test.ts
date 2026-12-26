@@ -7,6 +7,7 @@ import github from "../github/index";
 import {
   answer,
   detail,
+  head,
   detailOf,
   kindOf,
   pull,
@@ -18,6 +19,7 @@ import {
   call,
   doneOf,
   keeping,
+  plantAccepted,
   ONE,
   opening,
   planted,
@@ -348,6 +350,7 @@ describe("waits written for the tender go only to the tender, in pr.view and pr.
 
   test("the tender reads its own waits, and a Tendy that does not tend it, such as its Reviewer, reads none of them", async () => {
     const g = planted("t0ken");
+    await plantAccepted(g, head(1, 2), "robin/pr-1");
     const holder = g.wear("fixer");
     await call(holder, "pr.take", ONE);
     const reviewer = g.wear("reviewer");
@@ -356,7 +359,12 @@ describe("waits written for the tender go only to the tender, in pr.view and pr.
       await thens(g, reviewer, "pr.view"),
       await thens(g, holder, "pr.owes"),
       await thens(g, reviewer, "pr.owes"),
-    ]).toEqual([[["you", "Merge it."]], [], [["you", "Merge it."]], []]);
+    ]).toEqual([
+      [["you", "Tend can land the verified change."]],
+      [],
+      [["you", "Tend can land the verified change."]],
+      [],
+    ]);
   });
 });
 

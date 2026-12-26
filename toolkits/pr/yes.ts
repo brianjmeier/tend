@@ -10,6 +10,8 @@ import {
 } from "tend";
 
 import type { PrFacts } from "../github/facts";
+import { atWrite } from "./at-write";
+import { unedited } from "./depends";
 import { actingOf } from "./acting";
 import { changeAgreement } from "./agreeing";
 import { openAt } from "./blocks";
@@ -23,9 +25,9 @@ import {
   type Agreement,
   type Asking,
   type Judging,
-  type Pressed,
 } from "./agreement";
 import { fresh, invalid, type PrRef, type Refused } from "./reads";
+import { manualOf } from "./manual";
 import { olderOf } from "./older";
 import { readRecord, type PrRecord } from "./record";
 import { isAdr } from "./gates";
@@ -34,7 +36,16 @@ import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, named, wrote, type Wrote } from "./send";
 import { linkOf, tenderOf } from "./tender";
 import { clockWords } from "./until";
-import { draftKey } from "./drafts";
+import {
+  draftKey,
+  draftMark,
+  takenOver,
+  keepTakeover,
+  manualKey,
+  handedBackMark,
+  verifiedKey,
+  returnedKey,
+} from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -96,6 +107,13 @@ export const judgingOf = (
   const read = decodeAgreement(key, kept(key));
   if (read.kind === "refused") return read;
   const { agreement } = read;
+  const made = draftMark(kept(draftKey(ref)));
+  const manual = manualOf(
+    agreement,
+    kept(manualKey(ref)),
+    made?.by === "person" ||
+      takenOver(facts, made, record.blocked?.drafted === true),
+  );
   const files = asksOf(
     kept(spottedKey(changeOf(ref, facts))),
     facts,
@@ -104,6 +122,7 @@ export const judgingOf = (
   );
   const older = olderOf(tend, record.carried, agreement, facts.head);
   return {
+    manual,
     agreement,
     facts,
     rulings,
@@ -113,9 +132,9 @@ export const judgingOf = (
       ...older.flatMap(({ waits }) =>
         waits.kind === "yes" ? [waits.ask] : [],
       ),
-      ...(files.kind === "asks" ? files.asks : []),
-      ...(isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
-      ...(everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
+      ...(!manual && files.kind === "asks" ? files.asks : []),
+      ...(!manual && isAdr(facts, rulings) ? [adrAt(facts.head)] : []),
+      ...(!manual && everyChangeAsks(rulings, now) ? [EVERY_CHANGE] : []),
     ],
     cleared: files.kind === "asks" ? files.cleared : [],
     older,
@@ -137,12 +156,15 @@ export const judgingNow = async (
   const keys = [
     agreementKey(changeOf(ref, facts)),
     spottedKey(changeOf(ref, facts)),
+    draftKey(ref),
+    manualKey(ref),
   ];
   const kept = new Map(
     await Promise.all(
       keys.map(async (key) => [key, await tend.store.get(key)] as const),
     ),
   );
+  await keepTakeover(tend, ref, record, facts, kept);
   const judging = judgingOf(
     tend,
     (key) => kept.get(key) ?? null,
@@ -167,7 +189,7 @@ const openCards = (tend: Tend, ref: PrRef) => {
 export const asksNow = (tend: Tend, ref: PrRef): boolean =>
   openCards(tend, ref).length > 0;
 
-const closeCards = async (tend: Tend, ref: PrRef): Promise<void> => {
+export const closeCards = async (tend: Tend, ref: PrRef): Promise<void> => {
   for (const one of openCards(tend, ref))
     await (tend.caller.kind === "person"
       ? tend.withdraw(one.ask, ANSWERED_ELSEWHERE)
@@ -189,7 +211,9 @@ const contextOf = (
     `${titled(facts.title, linkOf(ref))} needs you for:`,
     ...asks.map((one) => `- ${one.what}. Look at ${one.look}.`),
     ...(evidence.length === 0 ? [] : ["What proves it:", ...evidence]),
-    "Its checks pass. The approvals it needs on GitHub still count.",
+    facts.draft
+      ? "It waits for your yes before it is marked ready for review."
+      : "Tend waits for your yes before landing it.",
   ].join("\n");
 };
 
@@ -219,7 +243,19 @@ export const askYes = async (
     await closeCards(tend, ref);
     return done("asked", "nothing");
   }
-  if (facts.draft) return done("asked", "later");
+  if (
+    !judging.manual &&
+    (facts.ci !== "green" ||
+      judging.turn.length > 0 ||
+      agreementHolds(judging).some(
+        (hold) =>
+          hold.who !== "person" &&
+          !(hold.who === "ourReviewer" && agreement.review === null),
+      ))
+  ) {
+    await closeCards(tend, ref);
+    return done("asked", "later");
+  }
   if (openCards(tend, ref).length > 0) return done("asked", "already");
   const at = {
     owner: ref.owner,
@@ -230,16 +266,21 @@ export const askYes = async (
   const title = titled(facts.title, named(ref));
   return tend.gardenTrouble({
     key: yesKey(ref),
-    holdsUp: `${title}, which lands on your yes`,
+    holdsUp: judging.manual
+      ? `${title} has an older hold for you`
+      : `${title} needs your yes before it can leave draft`,
     context: contextOf(ref, judging, asks),
     questions: [
       {
-        question: `May ${title} land?`,
+        question: judging.manual
+          ? `Clear the older hold on ${title}?`
+          : `May ${title} land?`,
         options: [
           {
             label: YES,
-            consequence:
-              "Tend merges it once GitHub's approvals are in. You are asked again only if a later push changes what you decided on, or adds something new to decide.",
+            consequence: judging.manual
+              ? "You clear this hold. The pull request stays manual."
+              : "Tend still waits for review, checks and GitHub's approvals before merging. You are asked again only if a later push changes what you decided on, or adds something new to decide.",
             lean: false,
             whole: null,
             call: {
@@ -353,68 +394,38 @@ export const sayNotYet = async (
   return wrote({ notYet: said.head, told });
 };
 
-type PressKept =
-  { readonly kind: "kept"; readonly before: Pressed | null } | Refused;
+export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
+  const found = await factsFor(tend, ref);
+  if (found.kind !== "found") return found;
+  const { facts } = found;
+  const key = agreementKey(changeOf(ref, facts));
 
-const keepPress = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-  move: (kept: Agreement) => Agreement,
-): Promise<PressKept> => {
-  const changed = await changeAgreement(
-    tend,
-    agreementKey(changeOf(ref, facts)),
-    move,
-  );
+  if (
+    facts.state !== "open" ||
+    (facts.drafts.log.length === 0 && !facts.drafts.whole)
+  )
+    return invalid(
+      "Tend cannot confirm the open change and its draft history.",
+    );
+  const changed = await atWrite(tend, ref, (local) => {
+    const current = decodeAgreement(key, local.kept(key));
+    if (current.kind === "refused") return current;
+    if (current.agreement.terms === null)
+      return invalid("Agree a proof first with pr.agree.");
+    const others = new Map<string, Json | null>([
+      [manualKey(ref), null],
+      [draftKey(ref), handedBackMark(facts.drafts)],
+    ]);
+    if (current.agreement.pressed !== null)
+      others.set(key, {
+        ...current.agreement,
+        pressed: null,
+      } as unknown as Json);
+    return { ...unedited(current.agreement.review === null), others };
+  });
   return changed.kind === "refused"
     ? changed
-    : { kind: "kept", before: changed.was.pressed };
-};
-
-/** The person's own press that lands a change, now or once GitHub lets it, is their yes to all it asks and passes the rest of its agreement at that head. */
-export const pressOn = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-): Promise<PressKept> => {
-  const ruled = rulingsOf(tend);
-  if (ruled.kind === "refused") return invalid(ruled.refusal.why);
-  const record = await readRecord(tend, ref);
-  if (record.kind === "refused") return record;
-  const judging = await judgingNow(
-    tend,
-    ref,
-    record.record,
-    facts,
-    ruled.rulings,
-  );
-  if ("kind" in judging) return judging;
-  const pressed = {
-    head: facts.head,
-    after: facts.arms.log.at(-1)?.id ?? null,
-    covers: judging.needs.map((one) => one.covers),
-  };
-  const kept = await keepPress(tend, ref, facts, (was) => ({
-    ...was,
-    pressed,
-    notYet: null,
-  }));
-  if (kept.kind === "kept") await closeCards(tend, ref);
-  return kept;
-};
-
-/** The person's own way out ends their press at once: GitHub logs an end only of what it holds and only once it has done it. A press GitHub refused gives way to the one before it. */
-export const pressOff = async (
-  tend: Tend,
-  ref: PrRef,
-  facts: PrFacts,
-  before: Pressed | null,
-): Promise<PressKept> => {
-  const kept = await tend.store.get(agreementKey(changeOf(ref, facts)));
-  return kept === null
-    ? { kind: "kept", before: null }
-    : keepPress(tend, ref, facts, (was) => ({ ...was, pressed: before }));
+    : wrote({ handedBack: ref.number, awaitingReview: changed.value });
 };
 
 /** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */
@@ -427,6 +438,9 @@ export const forgetChange = async (
   await tend.store.remove(agreementKey(change));
   await tend.store.remove(spottedKey(change));
   await tend.store.remove(draftKey(ref));
+  await tend.store.remove(manualKey(ref));
+  await tend.store.remove(verifiedKey(ref));
+  await tend.store.remove(returnedKey(ref));
   await closeCards(tend, ref);
 };
 

@@ -26,6 +26,7 @@ import {
 import {
   allSent,
   doneOf,
+  plantAccepted,
   planted,
   REST,
   supervisedBy,
@@ -157,14 +158,21 @@ type Waiting = {
   readonly from: number;
 };
 
+const agreed = async (...numbers: readonly number[]): Promise<Garden> => {
+  const g = planted("t0ken");
+  for (const number of numbers)
+    await plantAccepted(g, head(number, 1), `robin/pr-${number}`);
+  return g;
+};
+
 const waitingOn = (number: number, shown: readonly Pull[]): Promise<Waiting> =>
   waitingWith(number, AUTO, shown);
 
-const waitingWith = (
+const waitingWith = async (
   number: number,
   auto: Pull,
   shown: readonly Pull[],
-): Promise<Waiting> => waitingIn(planted("t0ken"), number, auto, shown);
+): Promise<Waiting> => waitingIn(await agreed(1), number, auto, shown);
 
 const waitingIn = async (
   g: Garden,
@@ -358,6 +366,23 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     ]).toEqual([["ready", READY_NOTE, "autoMergeOn"], [GRAPHQL]]);
   });
 
+  test("without an agreement the wait still drafts B and disables auto-merge, but A merging releases neither", async () => {
+    const { g, tender, from } = await waitingIn(planted("t0ken"), 4, AUTO, []);
+    expect(didFrom(g, 0).filter((one) => !one.startsWith("comment"))).toEqual([
+      "autoMergeOff",
+      "draft",
+    ]);
+    stands(g, 4, "merged", 2);
+    shows(g, DRAFT);
+    shows(g, DRAFT);
+    await look(g);
+    shows(g, DRAFT);
+    expect(await blockedBy(tender)).toEqual([]);
+    expect(
+      didFrom(g, from).filter((one) => !one.startsWith("comment")),
+    ).toEqual([]);
+  });
+
   test("A still open, B a draft Tend made: each look reads A once and B once, and writes nothing to B", async () => {
     const { g, from } = await waitingOn(4, []);
     stands(g, 4, "open", 2);
@@ -388,7 +413,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
     expect(await blockedBy(tender)).toEqual(["#4"]);
   });
 
-  test("the person's Draft press with a reason still blocks B after A merges: nothing is written, and the next look reads B but not A again and writes nothing either", async () => {
+  test("the person's approval wait still blocks B after A merges: nothing is written, and the next look reads B but not A again and writes nothing either", async () => {
     const { g } = await waitingOn(4, []);
     shows(g, DRAFT);
     shows(g, DRAFT);
@@ -414,7 +439,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
   });
 
   test("B waits for one person's review: a look before it writes nothing, and the look after it turns auto-merge on again and tells its tender; B never becomes a draft", async () => {
-    const g = planted("t0ken");
+    const g = await agreed(1);
     const tender = g.wear("fixer");
     await tender.call("pr.take", B);
     const asked: Pull = {
@@ -603,7 +628,7 @@ describe("the keeper looks when a pull request another waits on merges (PULL-10)
   });
 
   test("two pull requests whose keeps fail in one look are each named once in the outcome, in the order of their records, whichever was taken first", async () => {
-    const g = planted("t0ken");
+    const g = await agreed(1, 2);
     const tender = g.wear("fixer");
     const waitsFor = async (number: number, after: number): Promise<void> => {
       const ref = { ...B, number };
@@ -958,7 +983,7 @@ describe("every waiting record is read on every look, each wait write is done on
   });
 
   test("S5: the draft a check block makes is kept as Tend's, so when the check passes the pull request is readied and auto-merge goes back on", async () => {
-    const g = planted("t0ken");
+    const g = await agreed(1);
     const tender = g.wear("fixer");
     await tender.call("pr.take", B);
     const from = allSent(g).length;

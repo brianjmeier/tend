@@ -751,8 +751,6 @@ export default defineRole({
     "pr.agree",
     "pr.proved",
     "pr.gates",
-    "pr.ready",
-    "pr.merge",
     "pr.close",
     "pr.requestReview",
     "pr.requestDismissal",

@@ -285,9 +285,7 @@ describe("pr.merge says which holds no one's word lifts", () => {
     expect(says).toContain(
       "a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing",
     );
-    expect(says).toContain(
-      "A change that needs the person (pr.agree, a hazard in its files, an ADR) is refused until they said yes to it themselves.",
-    );
+    expect(says).toContain("A manual change is the person's alone");
   });
 });
 

@@ -74,6 +74,9 @@ const book = (
 });
 
 const OPEN: Stops = {
+  manual: false,
+  returned: false,
+  rerunning: false,
   stacked: false,
   changes: false,
   own: [],
@@ -406,10 +409,13 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     ]).toEqual([["ready", "autoMergeOn"], [], false, false, true, true]);
   });
 
-  test("a draft it did not make stays a draft once nothing blocks it", () => {
+  test("a manual draft stays a draft once nothing blocks it", () => {
     const ended = book([set("#4", "person")], {});
     expect(
-      owed(ended, allMet(ended), shown({ draft: true }), OPEN).writes,
+      owed(ended, allMet(ended), shown({ draft: true }), {
+        ...OPEN,
+        manual: true,
+      }).writes,
     ).toEqual([]);
   });
 
@@ -475,7 +481,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       readied.next(made, took("ready"))?.drafted,
       readied.next(made, took("ready"))?.requeue,
       writes(made, shown({ draft: true }), { ...OPEN, draftBlocks: ["red"] }),
-      writes(open, shown({ draft: true }), OPEN),
+      writes(open, shown({ draft: true, draftBy: "hand" }), OPEN),
     ]).toEqual([
       ["dequeue", "autoMergeOff"],
       ["autoMergeOff"],
@@ -584,7 +590,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     ]);
   });
 
-  test("a change that waits for a yes and that it made a draft is readied, and its auto-merge stays off for the person", () => {
+  test("a change awaiting consent stays a draft even with auto-merge off", () => {
     const ended = book([set("#4", "person")], {
       drafted: true,
       requeue: true,
@@ -593,11 +599,9 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
     const owes = owed(ended, allMet(ended), shown({ draft: true }), {
       ...OPEN,
       own: ["your own: an ADR"],
+      draftBlocks: ["your own: an ADR"],
     });
-    expect([owes.writes, owes.waits]).toEqual([
-      ["ready"],
-      ["your own: an ADR"],
-    ]);
+    expect([owes.writes, owes.waits]).toEqual([[], ["your own: an ADR"]]);
   });
 
   test("a queued pull request that is blocked is taken out of the merge queue before anything else, and kept to go back in once nothing blocks it", () => {

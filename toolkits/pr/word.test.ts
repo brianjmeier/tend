@@ -5,6 +5,7 @@ import { problemsIn } from "../../packages/kit/src/check";
 import {
   answer,
   detailOf,
+  showsPull,
   head,
   ok,
   pull,
@@ -15,6 +16,7 @@ import {
   allSent,
   missingPull,
   ONE,
+  plantAccepted,
   planted,
   REST,
   writesSent,
@@ -23,12 +25,13 @@ import { WATCH_LOOK_MS } from "./watch";
 
 const holding = async (): Promise<Garden> => {
   const g = planted("t0ken");
+  await plantAccepted(g, head(1, 1), "robin/pr-1");
   await g.wear("fixer").call("pr.take", { owner: "o", repo: "r", number: 1 });
   return g;
 };
 
 const looked = async (g: Garden, shown: Pull): Promise<void> => {
-  answer(g.world.http, detailOf(shown, { login: TEND }));
+  showsPull(g.world.http, () => detailOf(shown, { login: TEND }));
   await g.advance(WATCH_LOOK_MS);
   await g.acted();
 };
@@ -293,8 +296,7 @@ describe("a pull request keeps its status in words after leaving the active pipe
   test("a previously missed merge confirmed by pr.view replaces an old draft chip without another GitHub read", async () => {
     const g = await holding();
     await looked(g, { ...pull(1, 1), isDraft: true });
-    answer(
-      g.world.http,
+    showsPull(g.world.http, () =>
       detailOf({ ...pull(1, 1), state: "MERGED" }, { login: TEND }),
     );
     expect(
@@ -359,9 +361,9 @@ describe("the pull request card offers person actions for the current head", () 
     const detail = await g.wordDetail(g.home, "#1");
     if (!detail) throw new Error("expected the draft");
     expect(detail.subtitle).toContain("\n@robin · CI red · 1 open thread");
-    expect(detail.status.words).toBe("draft");
+    expect(detail.status.words).toBe("Manual");
     expect(detail.card).toContain('Text("It is a draft.")');
-    expect(detail.card).not.toContain('"draft"');
+    expect(detail.card.match(/Section\("draft"/g)).toHaveLength(1);
     expect(detail.card).toContain('Badge("CI red", "warn")');
     expect(problemsIn(detail.card)).toEqual([]);
   });

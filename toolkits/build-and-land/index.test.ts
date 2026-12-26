@@ -28,6 +28,8 @@ import {
   ends,
   GRAPHQL,
   head as pullHead,
+  listsOpen,
+  showsPull,
   ok,
   pull,
   onGitHub,
@@ -37,6 +39,7 @@ import {
   type Answered,
 } from "../github/fixtures";
 import pr from "../pr/index";
+import { OPEN_PULLS_LOOK_MS } from "../pr/open-pulls";
 import type { Stand } from "../pr/stand";
 import { DETAIL_QUERY } from "../github/facts";
 import { branchKey } from "../pr/agreement";
@@ -48,12 +51,11 @@ import {
   PROOF,
   proves,
 } from "../pr/fixtures";
-import { YES, yesKey } from "../pr/yes";
+import { NOT_YET, YES, yesKey } from "../pr/yes";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
 import review from "../review/index";
 import buildAndLand, {
-  BACK_TO_DRAFT,
   CLOSED_LINE,
   DEQUEUED,
   ENDED_LINE,
@@ -280,6 +282,7 @@ const ROLES = [
     [],
   ),
   role("fixer", ["seam.take", "seam.ask"], "folder", "board.garden", []),
+  role("mender", ["seam.take", "seam.ask"], "folder", "board.garden", []),
 ];
 
 const idOf = (tend: Tend): TendyId => {
@@ -605,6 +608,7 @@ const loopGarden = () => {
     start,
     handIn,
     shows,
+    shownAt,
     found,
     look,
     reviewers,
@@ -2506,7 +2510,7 @@ const mutated = (loop: ReturnType<typeof loopGarden>): void =>
 
 const HELD: Shown = { ...LANDABLE, isDraft: true };
 
-// The person's Draft press after a look readied it, which Tend asks about rather than undoes.
+// The person's Draft press after a look readied it.
 const draftedByPerson = async (
   loop: ReturnType<typeof loopGarden>,
   built: TendyId,
@@ -2723,7 +2727,19 @@ describe("the flow lands what it approved, from the head's look", () => {
   test("an ask raised about landing that a change request on GitHub overtakes is closed, and one whose pull request closes is closed too", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
-    await draftedByPerson(loop, built);
+    const refused = async (): Promise<void> => {
+      shownTo(loop, built, LANDABLE, 3);
+      loop.g.world.http.respond(
+        "PUT",
+        MERGE,
+        status(
+          405,
+          [],
+          JSON.stringify({ message: "Pull request is not mergeable" }),
+        ),
+      );
+      await loop.look();
+    };
     const openLands = (): readonly string[] => {
       const open = loop.lead.openAsks();
       return open.kind === "asks"
@@ -2732,21 +2748,19 @@ describe("the flow lands what it approved, from the head's look", () => {
           )
         : [];
     };
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, HELD));
-    await loop.look();
+    await refused();
     const first = openLands().length;
     Array.from({ length: 2 }).forEach(() =>
       loop.shows(built, {
-        ...HELD,
+        ...LANDABLE,
         more: heldOnGitHub(loop.heads.get(built)!),
       }),
     );
     await loop.look();
     const overtaken = openLands().length;
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, HELD));
-    await loop.look();
+    await loop.leavesOpen(built, `lands-by-you-1-${loop.heads.get(built)!}`);
     const again = openLands().length;
-    loop.shows(built, { ...HELD, state: "CLOSED" });
+    loop.shows(built, { ...LANDABLE, state: "CLOSED" });
     await loop.look();
     expect([
       first,
@@ -2943,7 +2957,7 @@ describe("the flow lands what it approved, from the head's look", () => {
         reviewRequests: { nodes: [{ requestedReviewer: { login: "kim" } }] },
       },
     };
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, asked));
+    shownTo(loop, built, { ...asked, ci: "PENDING" }, 2);
     commented(loop, 1);
     doneOf(
       await pressed(loop, "pr.waitFor", {
@@ -2957,7 +2971,10 @@ describe("the flow lands what it approved, from the head's look", () => {
     mutated(loop);
     await loop.look();
     const readied = loop.readies();
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, asked));
+    loop.shows(built, { ...asked, isDraft: false });
+    mutated(loop);
+    doneOf(await pressed(loop, "pr.draft", ONE));
+    loop.shows(built, asked);
     await loop.look();
     expect([readied, loop.readies(), merges(loop), landsAsked(loop)]).toEqual([
       1,
@@ -2983,7 +3000,7 @@ describe("the flow lands what it approved, from the head's look", () => {
         reviewRequests: { nodes: [{ requestedReviewer: { login: "lee" } }] },
       },
     };
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, held));
+    shownTo(loop, built, { ...held, ci: "PENDING" }, 2);
     commented(loop, 1);
     doneOf(
       await pressed(loop, "pr.waitFor", {
@@ -3073,27 +3090,25 @@ describe("the flow lands what it approved, from the head's look", () => {
     expect([waited, merges(loop).length]).toEqual([0, 1]);
   });
 
-  test("only the person: their Draft press with nothing named, after the look readied it, is not undone: no ready again and no merge, and one ask at that head", async () => {
+  test("a Draft press takes over without a landing ask; handing it back can ready it again at that same head", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);
-    const drafted: Shown = { ...LANDABLE, isDraft: true };
-    Array.from({ length: 3 }).forEach(() => loop.shows(built, drafted));
-    mutated(loop);
+    await draftedByPerson(loop, built);
+    await loop.leavesOpen(built, `lands-by-you-1-${loop.heads.get(built)!}`);
+    loop.shows(built, HELD);
     await loop.look();
-    loop.shows(built, LANDABLE);
-    mutated(loop);
-    doneOf(await pressed(loop, "pr.draft", ONE));
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, drafted));
-    await loop.look();
-    Array.from({ length: 2 }).forEach(() => loop.shows(built, drafted));
-    await loop.look();
-    const asked = landsAsked(loop);
     expect([
       loop.readies(),
       merges(loop),
-      asked.length,
-      asked[0]?.includes(BACK_TO_DRAFT),
-    ]).toEqual([1, [], 1, true] as never);
+      openOf(loop),
+      loop.stepOf(await loop.flow(), "shelf"),
+    ]).toEqual([1, [], [], "you"] as never);
+    loop.shows(built, HELD);
+    doneOf(await pressed(loop, "pr.handBack", ONE));
+    shownTo(loop, built, HELD, 3);
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(2);
   });
 
   const READY: Shown = {
@@ -3101,7 +3116,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     more: { drafts: draftsOf(["ReadyForReview"]) },
   };
 
-  // A look readied it, somebody made it a draft, and the head moved before anyone answered.
+  // A look readied it, somebody made it a draft, and the head moved.
   const pushedAfterDraft = async (
     drafts: (
       loop: ReturnType<typeof loopGarden>,
@@ -3130,10 +3145,14 @@ describe("the flow lands what it approved, from the head's look", () => {
     const pushed = loop.g.commitIn(built);
     loop.heads.set(built, pushed);
     await loop.provesAt(built, pushed);
-    shownTo(loop, built, drafted(...log), 3);
+    loop.shows(built, drafted(...log));
     await loop.look();
-    shownTo(loop, built, drafted(...log), 3);
-    await loop.post(reviewer!, built, "approve");
+    const approval = await loop.post(reviewer!, built, "approve");
+    if (looks.before > 0) {
+      expect(refusedAs(approval)[1]).toContain(
+        "not the newest head you were assigned",
+      );
+    } else doneOf(approval);
     for (let look = 0; look < looks.after; look += 1) {
       shownTo(loop, built, drafted(...log), 3);
       mutated(loop);
@@ -3141,43 +3160,59 @@ describe("the flow lands what it approved, from the head's look", () => {
     }
     return {
       readies: loop.readies(),
-      asked: landsAsked(loop).filter((one) => one.includes(BACK_TO_DRAFT))
-        .length,
+      asked: landsAsked(loop).length,
+      step: loop.stepOf(await loop.flow(), "shelf"),
       merges: merges(loop),
       open: openLanding(loop),
       pushed,
     };
   };
 
-  test.each([
-    ["on GitHub", async () => {}],
-    [
-      "with the person's press",
-      async (loop: ReturnType<typeof loopGarden>, built: TendyId) => {
-        loop.shows(built, READY);
-        mutated(loop);
-        doneOf(await pressed(loop, "pr.draft", ONE));
-      },
-    ],
-  ])(
-    "a draft made by hand %s is asked about again at the next approved head, never marked ready",
-    async (_name, drafts) => {
-      expect(
-        await pushedAfterDraft(drafts, { before: 0, after: 2 }),
-      ).toMatchObject({
-        readies: 1,
-        asked: 1,
-        merges: [],
-      });
-    },
-  );
+  test("a draft made by hand on GitHub stays manual across a push without another question", async () => {
+    expect(
+      await pushedAfterDraft(async () => {}, { before: 0, after: 2 }),
+    ).toMatchObject({
+      readies: 1,
+      asked: 0,
+      step: "you",
+      merges: [],
+    });
+  });
 
-  test("asked again at a new head, the card about the head before is closed", async () => {
-    const { asked, open, pushed } = await pushedAfterDraft(async () => {}, {
+  test("a push after the person's Draft press owes proof only while handed back", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    await draftedByPerson(loop, built);
+    loop.heads.set(built, loop.g.commitIn(built));
+    for (const _ of [1, 2]) {
+      loop.shows(built, HELD);
+      await loop.look();
+    }
+    expect([
+      loop.readies(),
+      merges(loop),
+      landsAsked(loop),
+      mailedTo(loop, built),
+      loop.stepOf(await loop.flow(), "shelf"),
+    ]).toEqual([1, [], [], [], "you"] as never);
+    loop.shows(built, HELD);
+    doneOf(await pressed(loop, "pr.handBack", ONE));
+    loop.shows(built, HELD);
+    await loop.look();
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("its Fixer");
+    loop.shows(built, HELD);
+    doneOf(await pressed(loop, "pr.draft", ONE));
+    loop.shows(built, HELD);
+    await loop.look();
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
+  });
+
+  test("a manual draft seen both before and after a push leaves no old card", async () => {
+    const { asked, open } = await pushedAfterDraft(async () => {}, {
       before: 1,
       after: 2,
     });
-    expect([asked, open]).toEqual([2, [`lands-by-you-1-${pushed}`]]);
+    expect([asked, open]).toEqual([0, []]);
   });
 
   test("a draft a Tendy made while it worked is marked ready once the next head is approved, and nobody is asked", async () => {
@@ -3428,7 +3463,7 @@ const greenAt = (at: string): Answered =>
   );
 
 describe("one way to land, whoever built it", () => {
-  const LOOK = "a new look for the shelf";
+  const LOOK = "the lid";
 
   const needsYou = [
     {
@@ -3477,26 +3512,54 @@ describe("one way to land, whoever built it", () => {
     return built;
   };
 
-  test("a change that needs the person is ready, waits on their card alone, and lands on their yes", async () => {
+  test("a change that needs the person waits in draft for their yes before GitHub review, then opens and lands", async () => {
     const loop = loopGarden();
     const built = await approvedNeeding(loop);
-    shownTo(loop, built, LANDABLE, 3);
+    const draft = { ...HELD, approved: false };
+    shownTo(loop, built, draft, 3);
     await loop.look();
-    const waiting = [
-      merges(loop).length,
+    expect([
+      loop.readies(),
+      merges(loop),
       yesCards(loop).length,
       loop.standOf(await loop.flow(), "shelf")?.slice(0, 2),
       landsAsked(loop),
-    ];
-    loop.shows(built, LANDABLE);
+    ]).toEqual([0, [], 1, ["you", `draft · your yes: ${LOOK}`], []] as never);
+    loop.shows(built, draft);
     doneOf(await loop.g.answer(yesCards(loop)[0]!.id, YES));
+    shownTo(loop, built, draft, 3);
+    mutated(loop);
+    await loop.look();
+    expect([loop.readies(), merges(loop)]).toEqual([1, []] as never);
     shownTo(loop, built, LANDABLE, 3);
     mergeable(loop, built);
     await loop.look();
-    expect([waiting, merges(loop).length, yesCards(loop).length]).toEqual([
-      [0, 1, ["you", `your yes: ${LOOK}`], []],
+    expect([merges(loop).length, yesCards(loop).length]).toEqual([1, 1]);
+  });
+
+  test("Not yet holds the draft without sending an empty proof assignment or asking again at that head", async () => {
+    const loop = loopGarden();
+    const built = await approvedNeeding(loop);
+    shownTo(loop, built, HELD, 3);
+    await loop.look();
+    loop.shows(built, HELD);
+    doneOf(await loop.g.answer(yesCards(loop)[0]!.id, NOT_YET));
+    for (const _ of [1, 2]) {
+      shownTo(loop, built, HELD, 2);
+      await loop.look();
+    }
+    expect([
+      loop.readies(),
+      merges(loop),
+      yesCards(loop).length,
+      mailedTo(loop, built).filter((one) => one.includes("pr.proved")),
+      loop.standOf(await loop.flow(), "shelf")?.slice(0, 2),
+    ]).toEqual([
+      0,
+      [],
       1,
-      1,
+      [],
+      ["its Fixer", `draft · you said not yet: ${LOOK}`],
     ] as never);
   });
 
@@ -3588,7 +3651,7 @@ describe("one way to land, whoever built it", () => {
     ] as never);
   });
 
-  test("a change put in with no proof named merges for nobody: not its own Fixer, though GitHub would let it", async () => {
+  test("a change taken without terms stays manual: no proof assignment, Reviewer or merge, even for its own Fixer", async () => {
     const loop = loopGarden();
     const { g, lead, reviewers } = loop;
     const fixer = await fixerStarted(loop, "Kettle");
@@ -3598,16 +3661,18 @@ describe("one way to land, whoever built it", () => {
     shown();
     doneOf(await lead.call("build-and-land.take", { tendy: fixer, ...ONE }));
     shown();
+    await loop.look();
     const merged = await g.tendOf(fixer).call("seam.ask", {
       call: "pr.merge",
       input: { ...ONE, how: "squash", head: at },
     });
     expect([
       refusedAs(merged)[0],
-      refusedAs(merged)[1]?.includes("names the proof"),
+      mailedTo(loop, fixer),
+      loop.stepOf(await loop.flow(), "PR 1"),
       reviewers(),
       merges(loop),
-    ]).toEqual(["denied", true, [], []] as never);
+    ]).toEqual(["denied", [], "you", [], []] as never);
   });
 
   const peeked = async (
@@ -3658,18 +3723,10 @@ describe("one way to land, whoever built it", () => {
   };
 
   test.each([
-    [
-      "with nothing agreed, told to name what proves it",
-      true,
-      "no agreed proof",
-    ],
-    [
-      "with terms of its own, told which proof is owed",
-      false,
-      "a preview round",
-    ],
-  ])(
-    "a proof an earlier version still waited for holds the change it approved, and its Fixer is told once: %s",
+    ["with nothing agreed it stays manual", true, []],
+    ["with terms its Fixer is told which proof is owed once", false, [true]],
+  ] as const)(
+    "a proof an earlier version still waited for holds the change it approved: %s",
     async (_name, unnamed, told) => {
       const loop = loopGarden();
       const built = await fixerOf(loop);
@@ -3686,8 +3743,10 @@ describe("one way to land, whoever built it", () => {
       }
       expect([
         merges(loop),
-        mailedTo(loop, built).filter((one) => one.includes(told)).length,
-      ]).toEqual([[], 1] as never);
+        mailedTo(loop, built)
+          .filter((one) => one.includes("pr.proved"))
+          .map((one) => one.includes("a preview round")),
+      ]).toEqual([[], told] as never);
     },
   );
 
@@ -6275,7 +6334,7 @@ describe("the flow on the head's board", () => {
     ] as never);
   });
 
-  test("a land ask in a garden reads waits on you there and in the garden above, and still does once they answer, for as long as it stays the draft it was put back to", async () => {
+  test("a manual change waits on you in its garden and the garden above without a landing ask", async () => {
     const loop = loopGarden();
     const { g, lead } = loop;
     const alder = await gardenUnder(loop, "Alder");
@@ -6293,20 +6352,11 @@ describe("the flow on the head's board", () => {
         loop.stepOf(await flowAt(g.tendOf(alder)), "shelf"),
       ];
     };
-    const asked = await looked();
-    const ask = g
-      .record()
-      .asks.find(
-        (one) =>
-          one.from === alder &&
-          one.key !== null &&
-          one.key.startsWith("lands-by-you-"),
-      )!;
-    doneOf(await g.answer(ask.id, "I do it"));
-    expect([asked, await looked()]).toEqual([
-      ["you", "you"],
-      ["you", "you"],
-    ] as never);
+    expect([
+      await looked(),
+      await looked(),
+      g.record().asks.filter((one) => one.key?.startsWith("lands-by-you-")),
+    ]).toEqual([["you", "you"], ["you", "you"], []] as never);
   });
 
   test("a Reviewer gone reads waits on you with why, and once the person answers the ask a ticket waited on that closed raised, the step no longer waits on them", async () => {
@@ -6637,6 +6687,309 @@ describe("the flow on the head's board", () => {
         .reviewer,
     ) as TendyId;
   };
+
+  const takenChange = async (
+    loop: ReturnType<typeof loopGarden>,
+    kind: "fixer" | "mender",
+  ) => {
+    const { g, lead } = loop;
+    const worker = String(
+      doneOf(
+        await lead.start({
+          role: kind,
+          parent: actsFor(lead.caller),
+          name: "Kettle",
+          brief: "Fix the lid.",
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+        }),
+      ).started,
+    ) as TendyId;
+    g.worktree(worker, REMOTE);
+    const head = g.commitIn(worker);
+    loop.heads.set(worker, head);
+    loop.titles.set(worker, "Kettle");
+    listsOpen(g.world.http, [
+      {
+        ...pull(1, 1),
+        title: "Kettle",
+        author: { login: TEND },
+        headRefName: worker,
+        headRefOid: head,
+        updatedAt: "2026-01-04T00:00:00Z",
+      },
+    ]);
+    showsPull(g.world.http, () => loop.shownAt(1, head, worker, LANDABLE));
+    doneOf(await g.tendOf(worker).call("seam.take", ONE));
+    await loop.provesAt(worker, head);
+    return worker;
+  };
+
+  test("a change whose holder ended before the first review still waits for review", async () => {
+    const loop = loopGarden();
+    const worker = await takenChange(loop, "fixer");
+    await loop.g.leave(worker, { kind: "person" });
+    for (let n = 0; n < 10; n++) await loop.look();
+    const seen = doneOf(await loop.g.press(loop.head).call("pr.gates", ONE));
+    expect(seen).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ line: expect.stringContaining("Build and land") }],
+    });
+    expect([loop.readies(), merges(loop).length]).toEqual([0, 0]);
+  });
+
+  test("an eligible garden takes a custom role's change for one review too", async () => {
+    const loop = loopGarden();
+    await takenChange(loop, "mender");
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect(merges(loop)).toHaveLength(0);
+  });
+
+  test("a garden without take does not gain the right to adopt a change just by seeing it", async () => {
+    const loop = loopGarden();
+    loop.g.swap({
+      kind: "role",
+      role: role(
+        "lead",
+        ["seam.ask", "build-and-land.leaveOpen"],
+        "folder",
+        "build-and-land.head",
+        [],
+      ),
+    });
+    await takenChange(loop, "fixer");
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(0);
+    expect(
+      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE)),
+    ).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "ourReviewer" }],
+    });
+  });
+
+  test("a refused assignment preserves the agreement and retries until a Reviewer takes it", async () => {
+    const loop = loopGarden();
+    const reviewer = ROLES.find((one) => one.id === "reviewer")!;
+    loop.g.swap({
+      kind: "role",
+      role: role("reviewer", ["pr.view"], "reading", "board.garden", []),
+    });
+    await takenChange(loop, "fixer");
+    await loop.look();
+    const status = async () =>
+      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE));
+    expect(await status()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ line: expect.stringContaining("Build and land") }],
+    });
+    expect(loop.reviewers()).toHaveLength(0);
+    loop.g.swap({ kind: "role", role: reviewer });
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect(await status()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "ourReviewer", line: "round 1" }],
+    });
+  });
+
+  test("a garden-only carry gives Home, the person there and the worker the same control decision", async () => {
+    const loop = loopGarden();
+    const { g } = loop;
+    g.swap({
+      kind: "role",
+      role: role(
+        "lead",
+        ["seam.ask", "build-and-land.leaveOpen"],
+        "folder",
+        "build-and-land.head",
+        [],
+      ),
+    });
+    doneOf(g.carry(loop.head, "lead", "build-and-land"));
+    const worker = await takenChange(loop, "fixer");
+    const home = g.press(g.home);
+    const local = g.press(loop.head);
+    const modes = async () => [
+      doneOf(await home.call("pr.gates", ONE)).manual,
+      doneOf(await local.call("pr.gates", ONE)).manual,
+      doneOf(
+        await g
+          .tendOf(worker)
+          .call("seam.ask", { call: "pr.gates", input: ONE }),
+      ).manual,
+    ];
+    expect(await modes()).toEqual([false, false, false]);
+    mutated(loop);
+    doneOf(await local.call("pr.draft", ONE));
+    expect(await modes()).toEqual([true, true, true]);
+    expect(
+      (
+        await g
+          .tendOf(worker)
+          .call("seam.ask", { call: "pr.handBack", input: ONE })
+      ).kind,
+    ).toBe("refused");
+    doneOf(await home.call("pr.handBack", ONE));
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect(await modes()).toEqual([false, false, false]);
+  });
+
+  const proofRequested = async (loop: ReturnType<typeof loopGarden>) => {
+    const fixer = await fixerStarted(loop, "Kettle");
+    loop.g.worktree(fixer, REMOTE);
+    const head = loop.g.commitIn(fixer);
+    loop.heads.set(fixer, head);
+    loop.titles.set(fixer, "Kettle");
+    const show = (isDraft: boolean, more: Shown["more"] = {}) => {
+      listsOpen(loop.g.world.http, [
+        {
+          ...pull(1, 1),
+          title: "Kettle",
+          author: { login: TEND },
+          headRefName: fixer,
+          headRefOid: head,
+          isDraft,
+          updatedAt: "2026-01-04T00:00:00Z",
+        },
+      ]);
+      showsPull(loop.g.world.http, () =>
+        loop.shownAt(1, head, fixer, { ...LANDABLE, isDraft, more }),
+      );
+    };
+    show(false);
+    doneOf(await loop.g.tendOf(fixer).call("seam.take", ONE));
+    loop.g.swap({
+      kind: "role",
+      role: role(
+        "lead",
+        ["seam.ask", "pr.tended"],
+        "folder",
+        "build-and-land.head",
+        ["build-and-land"],
+      ),
+    });
+    await loop.g.advance(OPEN_PULLS_LOOK_MS);
+    await loop.g.acted();
+    const card = loop.g
+      .record()
+      .asks.find((one) => one.context.includes("Kettle"));
+    expect(card).toBeDefined();
+    doneOf(await loop.g.answer(card!.id, "Ask for proof"));
+    loop.g.swap({ kind: "role", role: LEAD });
+    expect(
+      mailedTo(loop, fixer).some((letter) => letter.includes("pr.agree")),
+    ).toBe(true);
+    await loop.g.advance(LOOK_MS - (OPEN_PULLS_LOOK_MS % LOOK_MS));
+    await loop.g.acted();
+    expect(loop.reviewers()).toEqual([]);
+    return { fixer, head, show };
+  };
+
+  test("an eligible garden protects an agreed change while waiting for proof, then assigns one Reviewer", async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    const worker = loop.g.tendOf(fixer);
+    doneOf(
+      await worker.call("seam.ask", {
+        call: "pr.agree",
+        input: {
+          proof: [{ kind: "shown", what: PROOF }],
+          needsYou: [],
+          safe: [],
+        },
+      }),
+    );
+    show(false, { autoMergeRequest: { mergeMethod: "SQUASH" } });
+    mutated(loop);
+    mutated(loop);
+    const keep = async () =>
+      doneOf(
+        await pressed(loop, "pr.keepBlocks", {
+          ...ONE,
+          from: { kind: "github" },
+        }),
+      );
+    expect((await keep()).wrote).toEqual(["auto-merge off", "draft"]);
+    show(true, { drafts: draftsOf(["ConvertToDraft"]) });
+    for (let n = 0; n < 5; n++) {
+      await loop.look();
+      expect((await keep()).wrote).toEqual([]);
+    }
+    expect(loop.reviewers()).toHaveLength(0);
+    doneOf(
+      await worker.call("seam.ask", {
+        call: "pr.proved",
+        input: { what: PROOF, head, evidence: "12 pass" },
+      }),
+    );
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect([loop.readies(), merges(loop).length]).toEqual([0, 0]);
+  });
+
+  test("a Fixer outside Build and land who proves the requested agreement gets one review in its own garden and lands only after approval", async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    await loop.provesAt(fixer, head);
+    show(true);
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    const reviewer = loop.reviewers()[0]!;
+    expect(loop.entry(reviewer)?.parent).toBe(loop.head);
+    expect(String(loop.g.standsAt(reviewer))).toBe(head);
+    expect(
+      loop.g.record().starts.find((one) => one.tendy === reviewer)?.brief,
+    ).toContain("12 pass");
+    loop.g.restart();
+    await loop.look();
+    expect([loop.reviewers(), loop.readies(), merges(loop)]).toEqual([
+      [reviewer],
+      0,
+      [],
+    ] as never);
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+    show(false);
+    loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head }));
+    await loop.look();
+    expect(loop.stepOf(await loop.flow(), "Kettle")).toBe("landed");
+  });
+
+  test("a same-head review from before the requested proof never counts as accepting it", async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    const earlier = await directReview(loop, fixer, LINK);
+    doneOf(await loop.post(earlier, fixer, "approve"));
+    await loop.provesAt(fixer, head);
+    show(true);
+    doneOf(
+      await loop.lead.call("build-and-land.take", { tendy: fixer, ...ONE }),
+    );
+    mutated(loop);
+    await loop.look();
+    expect([
+      loop.reviewers(),
+      loop.readies(),
+      mailedTo(loop, earlier).filter((one) => one.includes("12 pass")).length,
+    ]).toEqual([[earlier], 0, 1] as never);
+  });
 
   test("a direct hand-in only leaves the board for a review of its own pull request and head", async () => {
     const loop = loopGarden();
