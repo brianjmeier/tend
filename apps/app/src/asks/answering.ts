@@ -209,6 +209,16 @@ const chosenIn = (draft: Draft | null, ask: AskView): readonly Chosen[] => {
       }));
 };
 
+export const draftedIn = (draft: Draft | null, view: AskView): boolean =>
+  draft !== null &&
+  chosenIn(draft, view).some(
+    (one) =>
+      one.picked.length > 0 ||
+      one.aside !== "none" ||
+      one.words !== "" ||
+      Object.values(one.underOptions).some((words) => words !== ""),
+  );
+
 type Choosing = (next: (was: readonly Chosen[]) => readonly Chosen[]) => void;
 
 const useDraft = (ask: AskView) => {
