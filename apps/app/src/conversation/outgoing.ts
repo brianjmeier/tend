@@ -166,9 +166,9 @@ const isGoing = (sends: Sends, { id, travel, slots }: Send): boolean => {
   if (travel.kind === "retrying") return true;
   if (travel.kind === "held") {
     const ahead = aheadOf(sends, id);
-    return (
-      slots.length > 0 || (ahead !== null && ahead.travel.kind !== "paused")
-    );
+    if (ahead?.travel.kind === "paused")
+      return slots.some((slot) => slot.kind === "attaching");
+    return slots.length > 0 || ahead !== null;
   }
   // Words that are being handed over are gone before the phone could say so.
   return travel.kind === "sending" && slots.length > 0;

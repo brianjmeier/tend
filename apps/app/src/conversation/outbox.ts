@@ -145,6 +145,7 @@ export const outboxOf = ({
   const lanes = new Map<TendyId, Lane>();
   const slots = new Map<string, Slot>();
   const moving = new Map<string, AbortController>();
+  const handing = new Map<SayId, AbortSignal>();
   const stopping = new Map<string, AbortController>();
   const watchers = new Set<() => void>();
   const openAt = stashes(sendsOpenKey(from));
@@ -386,7 +387,10 @@ export const outboxOf = ({
     for (let tries = 0; ; tries += 1) {
       const send = find(tendy, id);
       if (send === null) return;
+      handing.set(id, retry);
       const heard = await heardOf(timers, say(tendy, send));
+      if (handing.get(id) !== retry) return;
+      handing.delete(id);
       if (signal.aborted || find(tendy, id) === null) return;
       if (heard.kind === "passing" && heard.kept !== null)
         return change(
@@ -438,7 +442,6 @@ export const outboxOf = ({
     sending.abort();
     sending = new AbortController();
     pressed = false;
-    toldGoing = null;
     for (const [tendy, lane] of lanes) {
       for (const { id, travel, slots } of lane.sends) {
         const uploading =
@@ -453,6 +456,7 @@ export const outboxOf = ({
       }
     }
     halting = false;
+    tellPhone();
   };
 
   const resume = (): void => {
@@ -461,6 +465,7 @@ export const outboxOf = ({
     for (const [tendy, lane] of lanes) {
       for (const send of lane.sends) {
         if (send.travel.kind !== "paused") continue;
+        handing.delete(send.id);
         change(tendy, travelling(send.id, { kind: "held" }));
         syncUploads(tendy, find(tendy, send.id)!);
       }
@@ -553,6 +558,7 @@ export const outboxOf = ({
       const send = find(tendy, id);
       if (send === null) return;
       pressed = true;
+      handing.delete(id);
       toldOf.delete(id);
       const again = send.slots.map(slotAgain);
       change(tendy, changed(id, { slots: again, travel: { kind: "held" } }));

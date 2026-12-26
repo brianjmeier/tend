@@ -74,7 +74,10 @@ const scene = () => {
     /** What the machine answers to a message instead of taking it. */
     said: null as Answer | null,
     /** Sees each call before it is made; answers whether it and its answer get through. */
-    cut: (_name: string): "through" | "call" | "answer" => "through",
+    cut: (
+      _name: string,
+    ): "through" | "call" | "answer" | Promise<"answer" | "through"> =>
+      "through",
   };
   const said = (name: string, input: Record<string, unknown>) => {
     if (line.said !== null) return answered(line.said);
@@ -115,7 +118,7 @@ const scene = () => {
     if (cut === "call") return down;
     asked.push({ name, input });
     const answer = await through(name, input);
-    return cut === "answer" ? down : answer;
+    return (await cut) === "answer" ? down : answer;
   };
   const stashes: Stashes = (key) => ({
     read: () => kept.get(key) ?? null,
@@ -878,6 +881,75 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     await settle();
     expect(at.arrived.map((one) => one.id)).toEqual([SHARE, "later"]);
     expect(at.phone.shares.has(SHARE)).toBe(false);
+  });
+
+  test("the phone sees progress only while pieces are moving behind a paused message", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+    shared(outbox, pickedShare);
+    await settle();
+    at.phone.pause();
+    const stopped = at.phone.told.at(-1);
+    at.line.cut = () => "through";
+    outbox.send(HOME, said("two", "another movie", [movie()]));
+    await settle();
+    expect([
+      stopped,
+      at.machine.taken(),
+      at.phone.told.at(-1),
+      at.arrived,
+    ]).toEqual([NOTHING, MOVIE.byteLength, NOTHING, []]);
+    at.phone.resume();
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual([SHARE, "two"]);
+  });
+
+  test("an unanswered retry can still succeed while paused if it was not replaced", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    const late = Promise.withResolvers<"through">();
+    at.line.cut = () => "answer";
+    outbox.send(HOME, said("one", "the first message"));
+    await settle();
+    at.line.cut = () => late.promise;
+    clock.advance(1_000);
+    await settle();
+    at.phone.pause();
+    at.line.cut = () => "through";
+    outbox.send(HOME, said("two", "the next message"));
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual(["one"]);
+    late.resolve("through");
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual(["one", "two"]);
+  });
+
+  test("a late retry cannot pause a message accepted after Resume or block the next message", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    const late = Promise.withResolvers<"answer">();
+    const id = SayId.spelled("one");
+    at.line.cut = () => "answer";
+    outbox.send(HOME, said(id, "the first message"));
+    await settle();
+    at.line.cut = () => late.promise;
+    clock.advance(1_000);
+    await settle();
+    at.phone.pause();
+    expect(outbox.lane(HOME)[0]?.travel.kind).toBe("paused");
+    at.line.cut = () => "through";
+    outbox.retry(HOME, id);
+    await settle();
+    expect(outbox.lane(HOME)[0]?.travel.kind).toBe("accepted");
+    late.resolve("answer");
+    await settle();
+    outbox.send(HOME, said("two", "the next message"));
+    await settle();
+    expect([
+      outbox.lane(HOME)[0]?.travel.kind,
+      at.arrived.map((one) => one.id),
+    ]).toEqual(["accepted", [id, "two"]]);
   });
 
   test("reopening after a pause never revives an upload the person stopped", async () => {
