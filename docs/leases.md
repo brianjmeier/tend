@@ -99,7 +99,7 @@ blocks startup to prevent two owners from managing the same stack.
 ## Connect another MCP client
 
 With Tend running, configure the client to run `leasehold mcp --tend`. Use
-the [client configurations](https://github.com/brianjmeier/leasehold/tree/6bcdbdd42bbc71ac53b2d6fc56c20641578305e8/adapters/tend)
+the [client configurations](https://github.com/brianjmeier/leasehold/tree/8e56fba508998043718d0241801768ace40aa981/adapters/tend)
 or point your client at `node_modules/.bin/leasehold` in this checkout.
 The bridge requires Node 22.18 or later. It exits if it cannot reach Tend.
 
@@ -165,8 +165,10 @@ a single seed run, SQL, Auth, REST, a real HTTP server and worker exit with Tend
 ## Updating the dependency
 
 Pin the full Leasehold commit in `package.json` and refresh `bun.lock` with
-`bun install`. Keep the runtime file list in
-[the app packer](../apps/pack/src/index.ts) in sync with any new imports.
+`bun install`. The runtime file list in
+[the app packer](../apps/pack/src/index.ts) must name every file the worker
+imports: [its check](../apps/pack/src/lease-worker.test.ts) follows the imports
+and says which one is missing.
 The toolkit SDK excludes the worker.
 Check both the toolkit behavior and the copy installed outside the checkout.
 
