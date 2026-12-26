@@ -511,6 +511,7 @@ const composing = (route: Route, fallen: Fallen, printLine: PrintLine) =>
         shared: null,
         platform: "mac",
         placeholder: "Message…",
+        to: null,
         draft: "",
         onDraft: () => {},
         working: false,

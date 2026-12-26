@@ -22,7 +22,7 @@ import {
 import { useGardenChosen } from "../../garden-chosen";
 import { useHomeDrop } from "../../home-drop";
 import { useLive, waitersIn } from "../../live";
-import { COUNT_VOICE } from "../../region-kinds/count-voice";
+import { COUNT_VOICE } from "../../../kit/count-voice";
 import { drawn } from "../drawing";
 import { AskedMove, RefusingMove } from "../gardens/asked-move";
 

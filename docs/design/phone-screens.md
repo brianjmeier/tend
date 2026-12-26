@@ -103,6 +103,13 @@ One point is not taken: removing Home's message bar from the list. Tendy stands 
 
 With the keyboard up, the faces become a slim row of names and the board's line steps aside. Before, about four lines of the conversation were left.
 
+**Built so far.** The list, the pages, the faces, the swipe and the board's line. Four things differ from the prototype for now:
+
+- The list keeps the press for the sheet of gardens beside the wordmark. Settings, the archive and the Backyard are in it until Find replaces it.
+- The message field keeps its own presses: a file, the microphone and the program. Tendy stands at the end of the list's message bar, not of a page's.
+- The board's sheet draws the board as it was, with its zoom, until it becomes a column.
+- The list does not fly into the faces yet, and new words get no line of their own in the talk.
+
 **Not settled:**
 
 - Whether people use the faces at all, or go back to the list each time. GPT-6.3 Astra would drop the row if three of five people did.

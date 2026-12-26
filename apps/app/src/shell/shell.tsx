@@ -203,7 +203,7 @@ function Gone({
   );
 }
 
-function GardenPanel({
+export function GardenPanel({
   label,
   children,
 }: {

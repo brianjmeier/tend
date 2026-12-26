@@ -87,6 +87,7 @@ const composing = (
         shared={null}
         platform="other"
         placeholder="Message…"
+        to={null}
         draft={draft}
         onDraft={setDraft}
         working={working}
@@ -1157,6 +1158,7 @@ const menuing = (working: boolean, first: string, tendies = TENDIES) => {
         shared={null}
         platform="other"
         placeholder="Message…"
+        to={null}
         draft={draft}
         onDraft={setDraft}
         working={working}
@@ -1450,6 +1452,7 @@ describe("the list of earlier messages /fork opens over the box", () => {
           shared={null}
           platform="other"
           placeholder="Message…"
+          to={null}
           draft=""
           onDraft={() => {}}
           working={false}
@@ -1549,6 +1552,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
           shared={null}
           platform="mac"
           placeholder="Message…"
+          to={null}
           draft={draft}
           onDraft={setDraft}
           working={false}
@@ -1610,6 +1614,7 @@ describe("a shared draft in the box", () => {
         shared={shared}
         platform="other"
         placeholder="Message…"
+        to={null}
         draft=""
         onDraft={() => {}}
         working={false}

@@ -93,13 +93,15 @@ describe("the parts scene on the landing page", () => {
     ]);
   });
 
-  test("on a phone the talk opens folded, so the board and its graph of who does what are what the scene shows first", async () => {
+  test("on a phone the board opens over the talk, so its graph of who does what is what the scene shows first", async () => {
     const { clock } = playedScene(
       partsScene(new Set()),
       heldScreens("phone", "one"),
     );
     await waitFor(shell);
-    await act(async () => clock.advance(PLAYED_AT_MS.building));
+    await act(async () => clock.advance(1));
+    await act(async () => clock.advance(100));
+    await act(async () => clock.advance(PLAYED_AT_MS.building - 101));
     await waitFor(() => expect(nodes()).toEqual(["t-plotmate", "t-moss"]));
     expect(document.querySelector(`[aria-label^="${FOLD}"]`)).toBeNull();
   });
