@@ -32,8 +32,8 @@ import type { Acting } from "../../kit/press-button";
 import { Guard, IN_PLACE } from "../could-not-draw";
 import { usePresses } from "../presses";
 import { useCanvasSeat } from "../selection";
-import { usePhoneApp } from "../../kit/offered";
-import { onPhone } from "./tendy/sizes";
+import { useTouched } from "../../screen/on-screen";
+import { noRoomBeside } from "./tendy/sizes";
 import { MarkedIfAsked } from "../asked-about";
 
 const NOTHING_HERE = "Nothing here.";
@@ -313,8 +313,8 @@ export const READING_WIDE_IN_ITS_ROOM =
 
 export const useSizedBy = (): SizedBy => {
   const seat = useCanvasSeat();
-  const mobile = usePhoneApp();
-  return seat === null || mobile || onPhone(seat.room)
+  const mobile = useTouched();
+  return seat === null || mobile || noRoomBeside(seat.room)
     ? "its room"
     : "what it holds";
 };

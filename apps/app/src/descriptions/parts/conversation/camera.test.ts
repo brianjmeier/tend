@@ -137,7 +137,7 @@ test("kept where the column fits, on any pane the column fits in the same point 
     { width: COLUMN_PX, height: 700 },
     { width: 360, height: 700 },
   ];
-  const [onBig, onMiddle, onColumn, onPhone] = [
+  const [onBig, onMiddle, onColumn, noRoomBeside] = [
     cameraOf(kept, big, AWAY),
     cameraOf(kept, middle, AWAY),
     cameraOf(kept, column, AWAY),
@@ -147,15 +147,18 @@ test("kept where the column fits, on any pane the column fits in the same point 
     (24 - camera.x) / camera.scale / COLUMN_PX,
     (24 - camera.y) / camera.scale / COLUMN_PX,
   ];
-  expect([onBig.scale, onMiddle.scale, onColumn.scale, onPhone.scale]).toEqual([
-    2, 2, 2, 1,
-  ]);
-  expect(shareShown(onPhone, phone)).toBeCloseTo(
+  expect([
+    onBig.scale,
+    onMiddle.scale,
+    onColumn.scale,
+    noRoomBeside.scale,
+  ]).toEqual([2, 2, 2, 1]);
+  expect(shareShown(noRoomBeside, phone)).toBeCloseTo(
     shareShown(onColumn, column),
     10,
   );
   expect(
-    [onBig, onMiddle, onColumn, onPhone]
+    [onBig, onMiddle, onColumn, noRoomBeside]
       .flatMap(topLeft)
       .map((one) => Math.round(one * 1e6) / 1e6),
   ).toEqual([0.25, 0.6, 0.25, 0.6, 0.25, 0.6, 0.25, 0.6]);

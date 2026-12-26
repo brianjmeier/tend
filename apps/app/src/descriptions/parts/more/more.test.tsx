@@ -80,6 +80,35 @@ test("with Details closed its press counts the database waiting for room in the 
   ).toBeNull();
 });
 
+test("two listeners that failed behind Details are said as listeners, in its name and beside it", () => {
+  const data = waitsBehindDetailsFixture();
+  const two = {
+    ...data,
+    tendies: data.tendies.map((tendy) =>
+      tendy.id === JUNIPER && tendy.holds !== null
+        ? {
+            ...tendy,
+            holds: {
+              ...tendy.holds,
+              listeners: tendy.holds.listeners.flatMap((one) => [
+                one,
+                { ...one, of: { ...one.of, id: "overdue" } },
+              ]),
+            },
+          }
+        : tendy,
+    ),
+  };
+  const { view } = drawnLiveAt(DETAILS, two, JUNIPER);
+  expect(
+    view
+      .getByRole("button", {
+        name: "Details, 1 waiting on you, 2 listeners failed",
+      })
+      .querySelector("[data-failed]")?.textContent,
+  ).toBe("2 listeners failed");
+});
+
 test("a More whose lists have nothing on this board draws no press, so it never opens an empty sheet; one list that is here brings it back", () => {
   const nowhere = drawnLiveAt(
     'root = Stack("stack", [More("Details", "list", [Listed("nowhere")])])',

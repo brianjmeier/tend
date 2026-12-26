@@ -136,7 +136,7 @@ const holdsAny = (row: AccountRow): boolean =>
 const limitedWords = (count: number): string =>
   count === 1 ? "1 at its limit" : `${count} at their limit`;
 
-// Only the person can sign an account in. One at its limit frees itself.
+// Only the person can sign an account in, so only a signed out one waits on them.
 const troubleStanding = (rows: readonly AccountRow[]): RowStatus | null => {
   const troubles = rows.flatMap(troubleOf);
   const [first] = troubles;

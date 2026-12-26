@@ -417,7 +417,7 @@ describe("a machine's accounts", () => {
     ]);
   });
 
-  test("only an account signed out waits on you: one at its limit frees itself, so it is a caution, and is not counted with those that wait", async () => {
+  test("only an account signed out waits on you: one at its limit is a caution, and is not counted with those that wait", async () => {
     const limited = (name: string) =>
       ({
         kind: "tag",

@@ -1,5 +1,6 @@
 import "../../test-support/dom";
-import { WINDOW_REACH } from "../kit/offered";
+import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered";
+import { phoneWordsFor } from "../../../../packages/view/src/phone-line";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -84,7 +85,12 @@ const phoneWide = () => {
   return scroll;
 };
 
-const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
+const mountedOn = (
+  screens: Screens,
+  opening: Opening,
+  data: Data,
+  reach: GardenReach = WINDOW_REACH,
+) => {
   const client = fakeClient({
     live: [],
     reachable: true,
@@ -120,7 +126,7 @@ const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
       updates={null}
       overlay={null}
       screens={screens}
-      reach={WINDOW_REACH}
+      reach={reach}
       platform="other"
     />,
   );
@@ -143,7 +149,12 @@ const leftIn = (tab: Subject): Opening => ({
 });
 
 const body = () => within(document.body);
+const tendiesShown = () => {
+  const press = body().queryByRole("radio", { name: /^Tendies/ });
+  if (press !== null) fireEvent.click(press);
+};
 const growingLine = (id: TendyId): HTMLElement | null => {
+  tendiesShown();
   const growing = body().queryByRole("region", { name: "Growing here" });
   return growing === null
     ? null
@@ -411,5 +422,56 @@ describe("the page on a tablet on its side", () => {
     );
     expect(growingLine(MOSS)).not.toBeNull();
     expect(body().queryByRole("tablist")).toBeNull();
+  });
+});
+
+describe("what decides how the page looks", () => {
+  const PAIRED = relayReach({
+    name: "iPhone",
+    relay: "https://relay.test",
+    words: phoneWordsFor("phone"),
+    versions: { here: "0.0.1", computer: null, outdated: false },
+    forget: async () => {},
+  });
+
+  const barOn = async (
+    kind: ScreenKind,
+    layout: Layout,
+    reach: GardenReach,
+  ) => {
+    mountedOn(heldScreens(kind, layout), HOME_OPENING, fixture(), reach);
+    const bar = await waitFor(() =>
+      document.querySelector<HTMLElement>("[data-shell-top]")!,
+    );
+    const look = bar.className;
+    cleanup();
+    return look;
+  };
+
+  test("the screen does, never whether the app is paired: a phone and a window each look the same either way, and unlike each other", async () => {
+    const [phone, pairedPhone, window, pairedWindow] = [
+      await barOn("phone", "one", WINDOW_REACH),
+      await barOn("phone", "one", PAIRED),
+      await barOn("desktop", "panes", WINDOW_REACH),
+      await barOn("desktop", "panes", PAIRED),
+    ];
+    expect([
+      phone === pairedPhone,
+      window === pairedWindow,
+      phone === window,
+    ]).toEqual([true, true, false]);
+  });
+
+  test("a question pressed on a phone rises on its own sheet, though the page was never paired", async () => {
+    const { view } = mountedAt("phone", "one");
+    await waitFor(() => expect(growingLine(MOSS)).not.toBeNull());
+    const question = questionsOf(fixture().asks[0]!)[0]!.question;
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>("[data-plots]")!)
+        .getAllByRole("button")
+        .find((one) => one.textContent?.includes(question))!,
+    );
+    const sheet = await waitFor(() => view.getByRole("dialog"));
+    expect(sheet.textContent).toContain(question);
   });
 });
