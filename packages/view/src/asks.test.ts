@@ -36,7 +36,7 @@ import {
   wroteUnder,
 } from "./asks";
 import type { AskQuestionView } from "./index";
-import { FIXTURE_NOW, fixture } from "./fake";
+import { FIXTURE_NOW, fixture, snoozedFixture } from "./fake";
 import type { Data } from "./index";
 import { KIT_VERSION } from "../../kit/src/version";
 
@@ -402,6 +402,35 @@ describe("clearing a question without answering it", () => {
       },
     ]);
   });
+});
+
+test("a masked field can never put its text into a diagram", () => {
+  const view = viewsOf(holding([GROUP]), WREN)[0]!;
+  const mapped = {
+    ...view,
+    questions: view.questions.map((one) => ({ ...one, author: "Fern" })),
+  };
+  const plan = answerPlanOf(mapped, [
+    NOTHING_CHOSEN,
+    { ...NOTHING_CHOSEN, words: "secret example" },
+  ]);
+  expect(JSON.stringify(plan.branches)).not.toContain("secret example");
+});
+
+test("an awake question on a shared map cannot reveal or answer another Tendy's snoozed branch", () => {
+  const data = snoozedFixture();
+  const map = {
+    name: "Rollout",
+    garden: TendyId.spelled("t-moss"),
+    after: null,
+  };
+  const asks = data.asks
+    .filter((one) => one.id === "ask-cap" || one.id === "ask-pace")
+    .map((one) => ({ ...one, map }));
+  expect(viewsOf({ ...data, asks }, WREN)).toEqual([]);
+  expect(
+    viewsOf({ ...data, asks, snoozes: [] }, WREN)[0]?.shared?.together,
+  ).toHaveLength(2);
 });
 
 describe("what the person chose becomes one reply per question", () => {

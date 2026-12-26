@@ -1104,9 +1104,14 @@ export function OverlayApp({
   /** Home's cards that wait their turn above. A question the message box answers is never out of sight. */
   const notInTheChat = ({ data, home }: NonNullable<typeof talking>) => {
     const boxed = boxAnswerOf(data, home.id)?.ask;
-    return raised
-      .map(({ ask }) => ask)
-      .filter((ask) => ask !== boxed || ask === cards.held?.card.ask);
+    // Shared maps are shown only by the overlay card queue. Home's copy
+    // must not bypass its conversation boundary or duplicate the editor.
+    return [
+      ...data.asks.filter((one) => one.map !== undefined).map((one) => one.id),
+      ...raised
+        .map(({ ask }) => ask)
+        .filter((ask) => ask !== boxed || ask === cards.held?.card.ask),
+    ];
   };
 
   const onAct: Acts = async (act) => {

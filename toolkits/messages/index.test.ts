@@ -213,6 +213,82 @@ describe("messages.mail", () => {
 });
 
 describe("messages.ask", () => {
+  test("a changed peer question closes the branches that depended on its previous wording", async () => {
+    const g = planted();
+    const fern = g.wear("talker");
+    const moss = g.wear("talker");
+    const map = "Schedule";
+    await fern.call("messages.ask", { ...ASKING, map });
+    const after = {
+      ask: g.record().asks[0]!.id,
+      version: 1,
+      question: 1,
+      option: "Nightly",
+    };
+    await moss.call("messages.ask", { ...ASKING, map, after });
+    expect(moss.sharedAsks()).toHaveLength(2);
+    await fern.call("messages.revise", {
+      ...ASKING,
+      map,
+      change: "The timing changed.",
+    });
+    expect(moss.sharedAsks().map((one) => one.from)).toEqual([tendyOf(fern)]);
+  });
+
+  test("omitting map on revise keeps the replacement question separate, as the tool says", async () => {
+    const g = garden({
+      toolkits: [messages, gardenTools],
+      roles: [role("talker", ["messages.ask", "messages.revise"])],
+    });
+    const fern = g.wear("talker");
+    const moss = g.wear("talker");
+    expect(
+      kindOf(await fern.call("messages.ask", { ...ASKING, map: "Schedules" })),
+    ).toBe("queued");
+    const revised = await fern.call("messages.revise", {
+      ...ASKING,
+      questions: [
+        { ...QUESTION, question: "A separate question only for the person?" },
+      ],
+      change: "The new question is separate.",
+    });
+    expect(kindOf(revised)).toBe("queued");
+    const peers = await moss.call("garden.peers", {});
+    expect(JSON.stringify(peers)).not.toContain(
+      "A separate question only for the person?",
+    );
+  });
+
+  test("a Tendy with limited reach keeps private asks but cannot publish to peers by asking or revising", async () => {
+    const g = planted();
+    const writer = g.wear("talker");
+    const reader = g.wear("talker");
+    const entry = g.roster
+      .roster()
+      .entries.find((one) => one.id === tendyOf(writer))!;
+    g.roster.put({ ...entry, reach: "limited" });
+    const own = await raise(writer);
+    const changed = await writer.call("messages.revise", {
+      ...ASKING,
+      change: "Updated the timing.",
+    });
+    expect(kindOf(changed)).toBe("queued");
+    const map = "Refunds";
+    const shared = await writer.call("messages.ask", {
+      ...ASKING,
+      key: "second",
+      map,
+    });
+    const revised = await writer.call("messages.revise", {
+      ...ASKING,
+      map,
+      change: "Add my question to the map.",
+    });
+    expect([shared.kind, revised.kind]).toEqual(["refused", "refused"]);
+    expect(g.record().asks.map(({ id }) => id)).toEqual([own]);
+    expect(reader.sharedAsks()).toEqual([]);
+  });
+
   test("peers can discover only questions shared on a named map and attach their own question to an exact choice", async () => {
     const g = garden({
       toolkits: [messages, gardenTools],

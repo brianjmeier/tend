@@ -1,3 +1,4 @@
+import { snoozeOf } from "./snooze";
 import {
   andJoined,
   SAVE_REVIEW,
@@ -511,7 +512,62 @@ export const mapKeyOf = (view: AskView): string => view.shared?.key ?? view.key;
 export const distinctMaps = <T>(
   all: readonly T[],
   key: (one: T) => string,
-): readonly T[] => grouped(all, key).map(([first]) => first);
+): readonly T[] => {
+  const seen = new Set<string>();
+  return all.filter((one) => {
+    const id = key(one);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
+
+type MapContent = Pick<AskView, "shared" | "questions" | "waitsFor">;
+type MapGroup = {
+  readonly key: string;
+  readonly calls: KeptCall[];
+  readonly owners: Map<TendyId, Tendy>;
+  paused: boolean;
+  drawn?: { readonly now: number; readonly content: MapContent };
+};
+
+// Every member has its own address. Build their common diagram only once
+// per snapshot and clock tick, without carrying it across roster changes.
+const maps = new WeakMap<Data, Map<string, MapGroup>>();
+const groupFor = (data: Data, ask: Call): MapGroup | undefined => {
+  if (!ask.map) return undefined;
+  let index = maps.get(data);
+  if (!index) {
+    index = new Map();
+    const owners = new Map(data.tendies.map((one) => [one.id, one]));
+    const byName = new Map<string, MapGroup>();
+    for (const one of data.asks) {
+      if (
+        !one.map ||
+        !isKept(one) ||
+        one.askedBy !== "tendy" ||
+        one.wants.kind !== "answer"
+      )
+        continue;
+      const owner = owners.get(one.from);
+      if (!owner) continue;
+      const key = JSON.stringify([owner.machine, one.map.garden, one.map.name]);
+      let shared = byName.get(key);
+      if (!shared) {
+        shared = { key, owners, calls: [], paused: false };
+        byName.set(key, shared);
+      }
+      shared.calls.push(one);
+      if (snoozeOf(data, one.from) !== null) shared.paused = true;
+      index.set(one.id, shared);
+    }
+    maps.set(data, index);
+  }
+  return index.get(ask.id);
+};
+
+export const mapPaused = (data: Data, ask: Call): boolean =>
+  groupFor(data, ask)?.paused === true;
 
 export const askViewOf = (
   data: Data,
@@ -521,18 +577,45 @@ export const askViewOf = (
 ): AskView => {
   const view = oneAskView(data, tendy, ask, now);
   if (ask.map === undefined || ask.wants.kind !== "answer") return view;
-  const peers = new Map(
-    data.tendies
-      .filter((one) => one.machine === tendy.machine)
-      .map((one) => [one.id, one]),
-  );
-  const group = sharedQuestions(
-    ask.map,
-    data.asks.filter((one) => peers.has(one.from)),
-  );
-  if (group === null || group.members.length === 0) return view;
+  const entry = groupFor(data, ask);
+  if (!entry || entry.paused) return view;
+  const content =
+    entry.drawn?.now === now
+      ? entry.drawn.content
+      : mapContent(data, ask, entry, now);
+  if (!content) return view;
+  const name = ask.map.name;
+  return {
+    ...view,
+    ...content,
+    title: name,
+    titleIsSubject: true,
+    line: name,
+    why: null,
+    sendsOnPick: false,
+    clear: {
+      ...view.clear,
+      says: `Clear ${view.who.name}'s ask on this map without answering`,
+      asks: {
+        title: `Clear ${view.who.name}'s ask?`,
+        body: "This closes that ask and any branches that depend on it. The other questions stay open.",
+      },
+    },
+  };
+};
+
+const mapContent = (
+  data: Data,
+  ask: KeptCall,
+  entry: MapGroup,
+  now: number,
+): MapContent | null => {
+  const group = sharedQuestions(ask.map!, entry.calls);
+  if (!group || !group.members.length) return null;
   const sources = group.members.flatMap(({ call }) =>
-    isKept(call) ? [oneAskView(data, peers.get(call.from)!, call, now)] : [],
+    isKept(call)
+      ? [oneAskView(data, entry.owners.get(call.from)!, call, now)]
+      : [],
   );
   const questions = questionsView(ask, group.questions);
   const readers = questions.map(() => new Map<string, string>());
@@ -550,19 +633,9 @@ export const askViewOf = (
       sharing: `${andJoined([...others.values()])} also ${others.size === 1 ? "sees" : "see"} your answer. Notes stay with ${source.who.name}.`,
     };
   };
-  const { name } = ask.map;
-  return {
-    ...view,
-    title: name,
-    titleIsSubject: true,
-    line: name,
-    why: null,
-    shared: {
-      key: JSON.stringify([tendy.machine, ask.map.garden, name]),
-      together: group.together,
-      sources,
-    },
-    sendsOnPick: false,
+  const { name } = ask.map!;
+  const content: MapContent = {
+    shared: { key: entry.key, together: group.together, sources },
     waitsFor: sources.find((one) => one.waitsFor !== null)?.waitsFor ?? null,
     questions: group.members.flatMap(({ call, offset, count }, source) =>
       questions.slice(offset, offset + count).map((one, index) => ({
@@ -573,15 +646,9 @@ export const askViewOf = (
         ...sharing(offset + index, sources[source]!),
       })),
     ),
-    clear: {
-      ...view.clear,
-      says: `Clear ${view.who.name}'s ask on this map without answering`,
-      asks: {
-        title: `Clear ${view.who.name}'s ask?`,
-        body: "This closes that ask and any branches that depend on it. The other questions stay open.",
-      },
-    },
   };
+  entry.drawn = { now, content };
+  return content;
 };
 
 export const tendyAsks = (
@@ -594,7 +661,7 @@ export const tendyAsks = (
   return distinctMaps(
     data.asks
       .filter(isKept)
-      .filter((ask) => ask.from === tendy)
+      .filter((ask) => ask.from === tendy && !mapPaused(data, ask))
       .map((ask) => askViewOf(data, found, ask, now)),
     mapKeyOf,
   );
@@ -775,7 +842,11 @@ const nodeAnswer = (question: AskQuestionView, reply: CallReply | null) => {
   if (reply === null) return { answer: null, consequence: null };
   if (reply.kind === "skipped")
     return { answer: "Left out", consequence: null };
-  if (reply.kind === "words") return { answer: reply.words, consequence: null };
+  if (reply.kind === "words")
+    return {
+      answer: question.ownWords === "masked" ? HIDDEN_WORDS : reply.words,
+      consequence: null,
+    };
   return {
     answer: reply.labels.join(", "),
     consequence:

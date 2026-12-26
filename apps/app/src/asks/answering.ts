@@ -175,7 +175,7 @@ export const draftKey = (view: AskView): string =>
     ? `${view.who.id}\u0000${view.key}`
     : `map\u0000${view.shared.key}`;
 
-const revisionOf = (view: AskView): number | string =>
+export const revisionOf = (view: AskView): number | string =>
   view.shared === undefined
     ? view.version
     : JSON.stringify(view.shared.together);

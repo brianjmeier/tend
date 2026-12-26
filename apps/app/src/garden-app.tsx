@@ -1923,7 +1923,11 @@ function Shell(props: ShellProps) {
     const asker = data.asks.find((one) => one.id === opened)?.from;
     if (asker === undefined) return;
     const own = tendyAsks(data, asker, now);
-    const at = own.findIndex((one) => one.ask === opened);
+    const at = own.findIndex(
+      (one) =>
+        one.ask === opened ||
+        one.shared?.together.some((member) => member.ask === opened),
+    );
     const after = own[at + 1];
     if (after !== undefined) return openAsk(after.open);
     const beyond = nextWaiting(nextLive(), NONE_DRAWN);

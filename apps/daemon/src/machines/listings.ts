@@ -364,6 +364,7 @@ export const READS = {
   leaves: true,
   origins: true,
   reach: true,
+  maps: true,
 } as const;
 
 const linesThen = (
@@ -509,9 +510,25 @@ const beforeLeaving = (listing: FarListing): FarListing => {
   };
 };
 
+// Never offer a flattened set of conditional choices to an older Home.
+// It cannot tell which picks apply or who will receive an answer.
+const beforeMaps = (listing: FarListing): FarListing => {
+  const plain = (one: Call) =>
+    !one.map && !questionsOf(one).some((question) => question.when);
+  return asksThen(
+    {
+      ...listing,
+      asks: listing.asks.filter(plain),
+      answered: listing.answered.filter((one) => plain(one.ask)),
+    },
+    ({ subject: _subject, ...one }) => one,
+  );
+};
+
 export const listingFor = (asked: Json, current: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
-  const said = reads["says"] === true ? current : asksThen(current, askBefore);
+  const visible = reads["maps"] === true ? current : beforeMaps(current);
+  const said = reads["says"] === true ? visible : asksThen(visible, askBefore);
   const left = reads["leaves"] === true ? said : beforeLeaving(said);
   const listing = reads["reach"] === true ? left : beforeReach(left);
   const shaped =

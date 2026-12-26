@@ -205,7 +205,11 @@ export const useAskKeys = (ask: AskView, answering: Answering) => {
       }
       if (replyOf(question, answering.chosen[at] ?? NOTHING_CHOSEN) === null)
         return;
-      if (answering.branches !== null && answering.next > 0) {
+      if (
+        answering.branches !== null &&
+        answering.next > 0 &&
+        answering.next !== at + 1
+      ) {
         answering.edit(answering.next - 1);
         return picked(back);
       }

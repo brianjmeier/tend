@@ -28,6 +28,8 @@ export const cardsAfter = (
         : [askViewOf(data, asker, { ...ask, wants: ask.wants }, now)];
     }),
     mapKeyOf,
+  ).filter(
+    (card) => !card.shared?.together.some((one) => before.includes(one.ask)),
   );
 };
 
@@ -41,11 +43,13 @@ export const moreWords = (more: number): string | null =>
 export type WaitingCard = { readonly card: AskView; readonly more: number };
 
 /** The cards the person read here or put off, a reload included. */
+const cardIds = (card: AskView) =>
+  card.shared?.together.map((one) => one.ask) ?? [card.ask];
 const useIds = (stashes: Stashes, key: string) => {
   const kept = useMemo(() => lastOf(stashes(key), CallId), [stashes, key]);
   const [ids, setIds] = useState(kept.read);
-  const add = (id: CallId): void => {
-    const all = [...ids, id];
+  const add = (card: AskView): void => {
+    const all = [...new Set([...ids, ...cardIds(card)])];
     kept.write(all);
     setIds(all);
   };
@@ -67,14 +71,18 @@ export const useCards = (
   const [read, addRead] = useIds(stashes, "tend.overlay.cards.read");
   const [skipped, addSkipped] = useIds(stashes, "tend.overlay.cards.skipped");
   const [opened, setOpened] = useState<CallId | null>(null);
-  const waiting = raised.filter(({ ask }) => !skipped.includes(ask));
-  const unread = waiting.filter(({ ask }) => !read.includes(ask));
+  const waiting = raised.filter((one) =>
+    cardIds(one).some((id) => !skipped.includes(id)),
+  );
+  const unread = waiting.filter((one) =>
+    cardIds(one).some((id) => !read.includes(id)),
+  );
   const held = cardOf(
     waiting,
     waiting.find(({ ask }) => ask === opened) ?? waiting[0],
   );
   const reads = (card: AskView): void => {
-    if (unread.some(({ ask }) => ask === card.ask)) addRead(card.ask);
+    if (unread.some(({ ask }) => ask === card.ask)) addRead(card);
   };
   useEffect(() => {
     if (open && held !== null) reads(held.card);
@@ -86,6 +94,6 @@ export const useCards = (
     open: (card: AskView) => setOpened(card.ask),
     /** Puts one card's line away. One that came just before has its own line next. */
     dismiss: reads,
-    skip: (card: AskView) => addSkipped(card.ask),
+    skip: (card: AskView) => addSkipped(card),
   };
 };

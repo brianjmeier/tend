@@ -71,6 +71,7 @@ import {
   type PartKey,
   type Writer,
 } from "../state/index";
+import { writtenTo } from "../tendies/wrote";
 import {
   ASKS_KEPT,
   unwrittenAnswer,
@@ -464,6 +465,229 @@ describe("a question map shared by Tendies", () => {
     };
     return { b, mail, first, second, submit, moss, fern };
   };
+
+  test("every answer in a shared submission survives a mail outage and restart, even beyond the visible history limit", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const roster = fakeRoster([FERN, MOSS]);
+    const first = await opened(fake, roster, failing);
+    const together: { ask: CallId; version: number }[] = [];
+    for (let i = 0; i <= ASKS_KEPT; ++i) {
+      const owner = i % 2 === 0 ? FERN : MOSS;
+      const ask = idOf(
+        await first.asks.raise(handOf(owner), { ...askOf(owner, BLOCKS), map }),
+      );
+      together.push({ ask, version: 1 });
+    }
+    together.sort((a, b) => (a.ask < b.ask ? -1 : 1));
+    const result = await first.asks.answer(
+      {
+        ...together[0]!,
+        together,
+        replies: together.map(() => pickedReply("Nightly", "")),
+      },
+      "here",
+    );
+    await settle();
+    expect(reported.splice(0)).toHaveLength(ASKS_KEPT + 1);
+    expect(result.kind).toBe("answered");
+    await first.asks.stop();
+    await first.writer.close();
+    const mail = recording();
+    const second = await opened(fake, roster, mail.send);
+    await second.asks.resume();
+    await settle();
+    expect(new Set(mail.sent.map((one) => one.key)).size).toBe(ASKS_KEPT + 1);
+  });
+
+  test("a shared answer only records a fresh write against the author receiving the person's words, after acceptance", async () => {
+    const { b, submit, first, second } = await together();
+    const deps = { asks: () => b.asks.open(), root: () => null };
+    expect(writtenTo("asks.answer", submit, deps)).toBeNull();
+    expect(
+      writtenTo("asks.answer", { ...submit, together: undefined }, deps),
+    ).toBeNull();
+    const wrote: TendyId[] = [];
+    const note = async (id: TendyId) => {
+      wrote.push(id);
+    };
+    const root = pickedReply("Nightly", "");
+    const other = pickedReply("Hourly", "Only for Moss");
+    await b.asks.answer(
+      { ...submit, replies: [root, pickedReply("Never", "wrong")] },
+      "here",
+      note,
+    );
+    await b.asks.answer(
+      {
+        ...submit,
+        together: [
+          { ask: first, version: 1 },
+          { ask: second, version: 2 },
+        ],
+      },
+      "here",
+      note,
+    );
+    expect(wrote).toEqual([]);
+    await b.asks.answer({ ...submit, replies: [root, other] }, "here", note);
+    expect(wrote).toEqual([MOSS.id]);
+    const again = await together();
+    await again.b.asks.answer(
+      { ...again.submit, ask: again.second },
+      "here",
+      note,
+    );
+    expect(wrote).toEqual([MOSS.id, FERN.id, MOSS.id]);
+  });
+
+  test("a shared answer is never forwarded via answeredFrom to a Tendy outside the map", async () => {
+    const { b, first, submit } = await together();
+    const child = { ...entry("t-leaf", "leaf"), parent: FERN.id };
+    b.roster.put(child);
+    expect((await b.asks.answer(submit, "here")).kind).toBe("answered");
+    expect(kindOf(await b.asks.answeredFrom(first, child.id))).toBe("denied");
+    expect(b.informed).toEqual([]);
+  });
+
+  test("a roster change to another machine invalidates old submissions even before transfer", async () => {
+    const { b, mail, submit } = await together();
+    b.roster.put({
+      ...MOSS,
+      machine: parseMachineId("elsewhere") as MachineId,
+    });
+    await settle();
+    const answered = await b.asks.answer(submit, "here");
+    expect(answered.kind).toBe("refused");
+    expect(
+      mail.sent.filter((one) => one.key.startsWith("ask-answer-")),
+    ).toHaveLength(0);
+  });
+  test("a stale caller that now runs on another machine cannot attach to this machine's map", async () => {
+    const { b, first } = await together();
+    const other = {
+      ...entry("t-other", "other"),
+      machine: parseMachineId("elsewhere") as MachineId,
+    };
+    b.roster.put(other);
+    const after = { ask: first, version: 1, question: 1, option: "Nightly" };
+    const result = await b.asks.raise(handOf(other), {
+      ...askOf(other, BLOCKS),
+      map: { ...map, after },
+    });
+    expect(result.kind).toBe("refused");
+  });
+
+  test("moving a contributor to another garden closes its branch and leaves the original map answerable", async () => {
+    const { b, mail, first, second, submit } = await together();
+    b.roster.put({ ...MOSS, parent: FERN.id });
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([first]);
+    expect(b.asks.waiting(MOSS.id)).toBeNull();
+    expect(mail.sent.map((one) => one.to)).toEqual([MOSS.id]);
+    expect((await b.asks.answer(submit, "here")).kind).toBe("refused");
+    const answer = await b.asks.answer(
+      {
+        ask: first,
+        version: 1,
+        together: [{ ask: first, version: 1 }],
+        replies: [submit.replies[0]!],
+      },
+      "here",
+    );
+    expect(answer.kind).toBe("answered");
+    expect(b.asks.answered().some((one) => one.ask.id === second)).toBe(false);
+  });
+
+  test("a branch left behind by a transfer gets a notice and releases its wait", async () => {
+    const { b, mail, first, second } = await together();
+    const other = idOf(
+      await b.asks.raise(handOf(MOSS), { ...askOf(MOSS, BLOCKS), map }),
+    );
+    await b.writer.commit(
+      () => new Map(b.asks.keysOf(FERN.id).map((key) => [key, null])),
+    );
+    b.asks.gave(FERN.id);
+    await settle();
+    expect(partOf(b.writer, first)).toBeNull();
+    expect(b.asks.open().map((one) => one.id)).toEqual([other]);
+    expect(b.asks.waiting(MOSS.id)?.ask).toBe(other);
+    expect(mail.sent.map((one) => [one.to, one.key])).toEqual([
+      [MOSS.id, `ask-closed-${second}`],
+    ]);
+  });
+
+  test("a move committed just before a restart leaves no stale shared question or blocked descendant", async () => {
+    const { b, mail } = await together();
+    const old = await raised(b, MOSS, BLOCKS);
+    await b.asks.stop();
+    await b.writer.close();
+    const roster = fakeRoster([
+      { ...FERN, parent: TendyId.spelled("t-acorn") },
+      MOSS,
+    ]);
+    const reopened = await opened(b.fake, roster, mail.send);
+    await reopened.asks.resume();
+    await settle();
+    expect(reopened.asks.open().map((one) => one.id)).toEqual([old]);
+    expect(reopened.asks.waiting(FERN.id)).toBeNull();
+    expect(reopened.asks.waiting(MOSS.id)?.ask).toBe(old);
+    expect(mail.sent.map((one) => one.to).sort()).toEqual(
+      [FERN.id, MOSS.id].sort(),
+    );
+  });
+
+  test("a snoozed contributor pauses a shared submission without losing its place, then the same map works after wake", async () => {
+    const { b, mail, first, second, submit } = await together();
+    b.roster.put({
+      ...MOSS,
+      parent: TendyId.spelled("t-yard"),
+      snooze: {
+        kind: "snoozed",
+        with: MOSS.id,
+        grewIn: HOME_ID,
+        until: "2030-01-05T10:00:00.000Z",
+      },
+    });
+    await settle();
+    expect((await b.asks.answer(submit, "here")).kind).toBe("refused");
+    expect(b.asks.open().map((one) => one.id)).toEqual([first, second]);
+    expect(mail.sent).toHaveLength(0);
+    b.roster.put(MOSS);
+    await settle();
+    expect((await b.asks.answer(submit, "here")).kind).toBe("answered");
+    await settle();
+    expect(mail.sent).toHaveLength(2);
+  });
+
+  test("a Tendy with limited reach can ask privately but cannot open, join or revise into a shared map", async () => {
+    const b = await bench(recording().send);
+    b.roster.put({ ...MOSS, reach: "limited" });
+    const mine = askOf(MOSS, BLOCKS);
+    const own = idOf(await b.asks.raise(handOf(MOSS), mine));
+    const root = idOf(
+      await b.asks.raise(handOf(FERN), { ...askOf(FERN, BLOCKS), map }),
+    );
+    const after = { ask: root, version: 1, question: 1, option: "Nightly" };
+    const shared = await b.asks.raise(handOf(MOSS), {
+      ...askOf(MOSS, BLOCKS),
+      map,
+    });
+    const joined = await b.asks.raise(handOf(MOSS), {
+      ...askOf(MOSS, BLOCKS),
+      map: { ...map, after },
+    });
+    const revised = await b.asks.revise(handOf(MOSS), {
+      ...mine,
+      map,
+      change: "Share the timing.",
+    });
+    expect([shared.kind, joined.kind, revised.kind]).toEqual([
+      "refused",
+      "refused",
+      "refused",
+    ]);
+    expect(b.asks.open().map((one) => one.id)).toEqual([own, root]);
+  });
 
   test("one submission checks every version, closes both waits and keeps notes with the asker", async () => {
     const { b, mail, first, second, submit } = await together();
@@ -3612,6 +3836,43 @@ describe("an answer that holds hidden words", () => {
     raisedAt: at,
   };
 
+  test("a linked answer checks every member before writing it down, including a masked reply past the anchor's last question", () => {
+    const map = { name: "Shared", garden: HOME_ID, after: null };
+    const parent = { ...askOf(FERN, BLOCKS), map };
+    const after = {
+      ask: parent.id,
+      version: parent.version,
+      question: 1,
+      option: "Nightly",
+    };
+    const child: Call = {
+      ...asked,
+      from: MOSS.id,
+      askedBy: "tendy",
+      map: { ...map, after },
+      wants: {
+        ...answersOf(asked.wants)!,
+        questions: [questionsOf(asked)[1]!],
+      },
+    };
+    const answer = {
+      ask: parent.id,
+      version: parent.version,
+      together: [parent, child].map((one) => ({
+        ask: one.id,
+        version: one.version,
+      })),
+      replies: [
+        pickedReply("Nightly", ""),
+        { kind: "words" as const, words: "hidden text" },
+      ],
+    };
+    expect([
+      unwrittenAnswer([parent], answer),
+      unwrittenAnswer([parent, child], answer),
+      unwrittenAnswer([parent, { ...child, wants: parent.wants }], answer),
+    ]).toEqual(["unlisted", "hidden", null]);
+  });
   test("is never written down with words for a masked question or to an ask no longer listed; picks and words for a shown question are", () => {
     const answering = (
       ask: string,

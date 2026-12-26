@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import type { Acts, AskView } from "../../../../packages/view/src/index";
+import { revisionOf } from "../asks/answering";
 import { CallCard } from "../asks/call-card";
 import { SaidSettings } from "../asks/said-settings";
 import { Skipping } from "../asks/skip";
@@ -64,7 +65,7 @@ export function WaitingCard({
 }) {
   const others = moreWords(more);
   const stood = useStoodAWhile(card.key, clock);
-  const stoodAsItIs = useStoodAWhile(`${card.key} ${card.version}`, clock);
+  const stoodAsItIs = useStoodAWhile(`${card.key} ${revisionOf(card)}`, clock);
   const answers: Acts = (act) =>
     stoodAsItIs ? onAct(act) : Promise.reject(new Error(JUST_CHANGED));
   const words = useWords();

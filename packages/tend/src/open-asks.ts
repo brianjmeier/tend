@@ -16,14 +16,20 @@ import {
   type RosterEntry,
 } from "./ports";
 
+export const canShareIn = (who: RosterEntry | null, map: SharedMap): boolean =>
+  who !== null &&
+  standsIn(who) === map.garden &&
+  who.helping === null &&
+  who.reach === "all";
+
 export const sharedRefusal = (
   who: RosterEntry | null,
   map: SharedMap,
   open: readonly Call[],
   own?: CallId,
 ): string | null =>
-  who === null || standsIn(who) !== map.garden || who.helping !== null
-    ? "A Tendy shares questions in its own garden."
+  !canShareIn(who, map)
+    ? "Sharing questions needs reach to other Tendies in your garden. Omit map and after to ask privately."
     : mapRefusal(map, open, own);
 
 /** Only the questions and choices deliberately shared with peers. */
@@ -34,12 +40,15 @@ export const sharedAsksOf = (
 ) => {
   if (caller.kind !== "tendy") return [];
   const reader = getTendy(roster, caller.who.tendy);
-  if (reader === null || reader.helping !== null) return [];
+  if (reader === null || reader.helping !== null || reader.reach !== "all")
+    return [];
   const peers = new Set(
     inReach(roster, caller.who)
       .filter(
         (entry) =>
-          entry.machine === reader.machine && standsIn(entry) === caller.garden,
+          entry.machine === reader.machine &&
+          standsIn(entry) === caller.garden &&
+          entry.reach === "all",
       )
       .map((one) => one.id),
   );

@@ -9,6 +9,7 @@ import {
   nullable,
   isRecord,
   refined,
+  sameJson,
   shaped,
   struct,
   text,
@@ -820,22 +821,26 @@ const answersRestated = (
     : { ...answers, ...restating };
 };
 
-export const restated = (ask: Call, revision: Restating, at: At): Call => ({
-  ...ask,
-  ...(revision.map === undefined ? {} : { map: revision.map }),
-  ...(revision.subject === undefined ? {} : { subject: revision.subject }),
-  context: revision.context,
-  wants: answersRestated(ask.wants, revision),
-  version: ask.version + 1,
-  changes: [
-    ...ask.changes,
-    {
-      at,
-      why: revision.change,
-      options:
-        choicesOf(questionsOf(ask)) === choicesOf(revision.questions)
-          ? "kept"
-          : "changed",
-    },
-  ],
-});
+export const restated = (ask: Call, revision: Restating, at: At): Call => {
+  const { map: _prevMap, subject: _prevSubject, ...rest } = ask;
+  return {
+    ...rest,
+    ...(revision.map === undefined ? {} : { map: revision.map }),
+    ...(revision.subject === undefined ? {} : { subject: revision.subject }),
+    context: revision.context,
+    wants: answersRestated(ask.wants, revision),
+    version: ask.version + 1,
+    changes: [
+      ...ask.changes,
+      {
+        at,
+        why: revision.change,
+        options:
+          sameJson(ask.map ?? null, revision.map ?? null) &&
+          choicesOf(questionsOf(ask)) === choicesOf(revision.questions)
+            ? "kept"
+            : "changed",
+      },
+    ],
+  };
+};
