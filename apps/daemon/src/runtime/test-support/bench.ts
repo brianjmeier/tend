@@ -159,6 +159,7 @@ import {
   type RefName,
 } from "../../../../../packages/world/src/index";
 import {
+  approvingOf,
   openAsks,
   SAID_INSTEAD,
   takenOf,
@@ -600,7 +601,7 @@ const daemon = async (
     const talks = conversations(
       world,
       `${UNDER}/conversations`,
-      attached(world, `${UNDER}/conversations`).prepare,
+      attached(world, `${UNDER}/conversations`),
       async () => null,
       {
         reminded: () => true,
@@ -712,6 +713,7 @@ const daemon = async (
     const tending = await openTendies({
       world,
       machine,
+      zone: () => "UTC",
       writer,
       own: writer,
       registry: () => registry,
@@ -719,6 +721,7 @@ const daemon = async (
       runs: ran,
       conversations: talks,
       repinned: () => {},
+      childEnded: () => {},
       forget: async (tendy) => choices.forget(tendy),
       elsewhere: () => [],
       backyardsElsewhere: () => [],
@@ -736,6 +739,7 @@ const daemon = async (
       touches: changes.sequence,
       waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
       held: () => null,
+      approving: (tendy) => approvingOf(asking, tendy),
       turnOwed: () => false,
       dismissAsks: async (tendy) => {
         await asking?.dismissAll(tendy, SAID_INSTEAD);
@@ -1052,8 +1056,6 @@ const daemon = async (
         }),
       chooseRepository: async (_garden, repository) =>
         refused("invalid", heldRefusal(repository, [], HERE)!),
-      proposeDeletion: (by, tendy, why) =>
-        roster.proposeDeletion(tendy, by, why),
       archived: () => roster.archivedEntries(),
       above: (tendy, at) => roster.above(tendy, at),
       endedBy: (tendy) => roster.endedBy(tendy),
@@ -1158,8 +1160,10 @@ const daemon = async (
           SayId.spelled(`press-${world.ids.mint()}`),
           pressed,
         ),
-      page: (tendy, region, page, body, made) =>
-        drawing.page(tendy, region, page, body, made),
+      page: async (tendy, region, page, body, made) =>
+        body.kind === "file"
+          ? refused("invalid", "this bench keeps no page files")
+          : drawing.page(tendy, region, page, body, made),
       propose: async (tendy, edit) =>
         answerOf(
           await layouts.propose({ kind: "tendy", tendy }, edit, {

@@ -98,6 +98,7 @@ const wearing = (wears: string): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const keptAt = (

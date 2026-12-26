@@ -415,6 +415,7 @@ export const conversation = <S>(
       return { kind: "gone" };
     },
     events: () => queue.events(),
+    recheckBackground: async () => {},
     compact: async (keep): Promise<Delivered> => {
       if (gone) return { kind: "gone" };
       if (prompting !== null) return { kind: "busy" };

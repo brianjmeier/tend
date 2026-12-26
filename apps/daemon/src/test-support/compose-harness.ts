@@ -11,6 +11,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -138,6 +139,15 @@ import { worktrees } from "../worktrees/index";
 import { FAR_HOME, FAR_HOME_BACK, FAR_HOME_COPY } from "../tendies/home-move";
 
 export const BOARD_KIT = resolve(import.meta.dir, "../../../../toolkits/board");
+// The app carries this package beside the toolkits that import it.
+const carriesLeasehold = async (code: string): Promise<void> => {
+  await mkdir(`${code}/node_modules`, { recursive: true });
+  await symlink(
+    resolve(import.meta.dir, "../../../../node_modules/leasehold"),
+    `${code}/node_modules/leasehold`,
+  );
+};
+
 export const DATABASES_KIT = resolve(
   import.meta.dir,
   "../../../../toolkits/databases",
@@ -168,6 +178,7 @@ export const boardBeside = async (code: string): Promise<void> => {
     recursive: true,
     filter: (from) => !from.endsWith(".test.ts"),
   });
+  await carriesLeasehold(code);
   await cp(DATABASES_KIT, `${code}/toolkits/databases`, {
     recursive: true,
     filter: (from) => !from.endsWith(".test.ts") && !from.endsWith("/check.ts"),
@@ -1388,6 +1399,7 @@ const writeRealRolesCode = async (code: string): Promise<void> => {
     recursive: true,
     filter: kept,
   });
+  await carriesLeasehold(code);
   await cp(resolve(ROOT, "toolkits"), `${code}/toolkits`, {
     recursive: true,
     filter: kept,
@@ -1433,9 +1445,18 @@ export const postedOn = (
   code: string,
   secrets: SecretStore,
 ): Promise<Restarting> =>
-  postedInWorld(under, home, clock, can, code, secrets, (world) => world);
+  postedInWorld(
+    under,
+    home,
+    clock,
+    can,
+    code,
+    secrets,
+    (world) => world,
+    undefined,
+  );
 
-const postedInWorld = async (
+export const postedInWorld = async (
   under: string,
   home: string,
   clock: ManualClock,
@@ -1443,6 +1464,7 @@ const postedInWorld = async (
   code: string,
   secrets: SecretStore,
   shape: (world: World) => World,
+  resourcePool: Parameters<typeof compose>[0]["resourcePool"],
 ): Promise<Restarting> => {
   const reports: string[] = [];
   const world = shape({ ...helperStandIn(realWorld()), clock });
@@ -1461,6 +1483,7 @@ const postedInWorld = async (
   repo.serve(shed);
   const composed = await compose({
     world,
+    ...(resourcePool === undefined ? {} : { resourcePool }),
     mcpSecretCarrier: fetchOver(world.http),
     runtime,
     adapters: fakeAdapters(() => program),
@@ -1498,7 +1521,16 @@ const postedInWorld = async (
     stop,
     restart: async () => {
       await stop();
-      return postedInWorld(under, home, clock, can, code, secrets, shape);
+      return postedInWorld(
+        under,
+        home,
+        clock,
+        can,
+        code,
+        secrets,
+        shape,
+        resourcePool,
+      );
     },
   });
 };
@@ -1524,6 +1556,7 @@ export const buildersInWorld = async (
     code,
     secrets,
     shape,
+    undefined,
   );
   const home = await homeOf(daemon);
   for (const [id, value] of [
@@ -1802,6 +1835,36 @@ export const shaping: {
   world: (world: World, machine: ThisMachine) => World;
   secrets: (machine: ThisMachine) => SecretStore;
 } = { world: (world) => world, secrets: () => fakeSecretStore() };
+/** Holds a linked machine's daemon in its start, with its link already served, until it is let go. */
+export const startHeld = async (
+  work: (held: {
+    readonly reached: Promise<void>;
+    letGo(): void;
+  }) => Promise<void>,
+): Promise<void> => {
+  const reached = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  shaping.world = (world, machine) => {
+    if (machine.kind !== "linked") return world;
+    const writePrivate = async (
+      path: string,
+      bytes: Uint8Array,
+    ): Promise<void> => {
+      if (path.endsWith("/credentials/app")) {
+        reached.resolve();
+        await held.promise;
+      }
+      return world.files.writePrivate(path, bytes);
+    };
+    return { ...world, files: { ...world.files, writePrivate } };
+  };
+  try {
+    await work({ reached: reached.promise, letGo: held.resolve });
+  } finally {
+    held.resolve();
+    shaping.world = (world) => world;
+  }
+};
 export const composedWith = async (
   code: string,
   build: (under: string) => Build,
@@ -3359,6 +3422,13 @@ export const proposalsOf = async (
   (await firstData(daemon)).data.asks.find(
     (one) => one.from === tendy && one.askedBy === "proposal",
   ) ?? null;
+export const endedCardOf = async (
+  daemon: Daemon,
+  tendy: TendyId,
+): Promise<Call | null> =>
+  (await firstData(daemon)).data.asks.find(
+    (one) => one.from === tendy && one.key === "ended-tendies",
+  ) ?? null;
 export const settingsCard = async (
   daemon: Daemon,
   tendy: TendyId,
@@ -3974,6 +4044,7 @@ export type Opened = {
 export type GitHubStandIn = {
   shown: Json;
   readonly asked: Json[];
+  readonly listed: Json[];
   readonly opened: Opened[];
   readonly tips: Map<string, string>;
   readonly merged: Json[];
@@ -4133,8 +4204,8 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           ),
         });
-      github.asked.push(asked.variables);
-      if (asked.query.includes("pullRequests(states: OPEN"))
+      if (asked.query.includes("pullRequests(states: OPEN")) {
+        github.listed.push(asked.variables);
         return githubAnswer({
           data: {
             rateLimit: RATE,
@@ -4146,6 +4217,8 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           },
         });
+      }
+      github.asked.push(asked.variables);
       const data = {
         rateLimit: RATE,
         viewer: { login: "tend-agent" },
@@ -4208,11 +4281,16 @@ export const shownPull = (
     pageInfo: { hasPreviousPage: false, startCursor: null },
     nodes: reviews,
   },
+  drafts: { pageInfo: { hasPreviousPage: false }, nodes: [] },
   timelineItems: {
     pageInfo: { hasPreviousPage: false, startCursor: null },
     nodes: [],
   },
   comments: { nodes: [] },
+  files: {
+    pageInfo: { hasNextPage: false },
+    nodes: [{ path: "src/shelf.ts", changeType: "MODIFIED" }],
+  },
   reviewThreads: { nodes: threads },
 });
 export const LOOKER = `import { defineRole } from "tend"
@@ -4285,21 +4363,23 @@ export const uploadOver = async (
     (total, piece) => total + piece.byteLength,
     0,
   );
+  const upload = crypto.randomUUID();
   const begun = (
     await rpc(daemon, "files.begin", daemon.app, {
       tendy,
+      upload,
       name,
       mimeType,
       sizeBytes,
     })
-  ).body as { kind: string; upload: string };
+  ).body as { kind: string };
   if (begun.kind !== "begun") throw new Error(JSON.stringify(begun));
   let offset = 0;
   for (const piece of pieces) {
     const appended = (
       await rpc(daemon, "files.append", daemon.app, {
         tendy,
-        upload: begun.upload,
+        upload,
         offset,
         data: Buffer.from(piece).toString("base64"),
       })
@@ -4310,7 +4390,7 @@ export const uploadOver = async (
   const done = (
     await rpc(daemon, "files.complete", daemon.app, {
       tendy,
-      upload: begun.upload,
+      upload,
     })
   ).body as {
     kind: string;

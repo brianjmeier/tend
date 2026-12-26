@@ -17,7 +17,7 @@ import { drawn } from "../drawing";
 import { cx } from "../../../kit/icons";
 import { useCardLook } from "../../outlined";
 import { Card, regionAbout, regionErased } from "../../card";
-import { useCanvasSeat } from "../../selection";
+import { useOnBoard } from "../../canvas-holds";
 import { useDrawingNamer, type DrawingNamer } from "../../drawing-name";
 
 export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
@@ -85,7 +85,7 @@ export function Shown({
     ? shown.proposals.filter((proposal) => proposal.change !== "add")
     : shown.proposals;
   const framed =
-    useCanvasSeat() !== null &&
+    useOnBoard() &&
     body === "drawn" &&
     shown.view !== null &&
     shown.view.shape !== "drawing" &&

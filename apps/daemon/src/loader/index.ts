@@ -23,6 +23,7 @@ import {
   type Registry,
 } from "../registry/index";
 import { serially } from "../scope/serial";
+import { POINTER_TEXT } from "./sdk";
 
 export type FolderState =
   | {
@@ -255,6 +256,25 @@ const fingerprintIn = async (
   for (const part of parts)
     for (const [path, one] of part) found.set(path, one);
   return found;
+};
+
+const POINTER_HASH = Bun.hash(new TextEncoder().encode(POINTER_TEXT));
+
+const withPlacedPointers = (
+  before: Fingerprint,
+  after: Fingerprint,
+  folders: readonly string[],
+): Fingerprint => {
+  const placed = foldersOf(folders).flatMap((folder) => {
+    const path = `${folder.path}/tsconfig.json`;
+    const one = after.get(path);
+    return folder.kind === "yours" &&
+      !before.has(path) &&
+      one?.hash === POINTER_HASH
+      ? [[path, one] as const]
+      : [];
+  });
+  return new Map([...before, ...placed]);
 };
 
 const TENDS_OWN = [".tend", "tsconfig.json"];
@@ -579,7 +599,7 @@ export const loadCode = async (
     since: nowAt(world.clock),
     folders,
   };
-  let stale = !same(after, settling.read);
+  let stale = !same(after, withPlacedPointers(settling.read, after, asked));
   const hearing = new Set<(registry: Registry) => void>();
   const loads = new Set<(load: LoadReport) => void>();
   const report = (files: Fingerprint): LoadReport => ({
@@ -614,13 +634,9 @@ export const loadCode = async (
       signal,
     );
     if (next.kind === "cancelled") return;
-    if (
-      !untouched(
-        await fingerprintIn(world.files, paths, files, dependencies),
-        files,
-      )
-    )
-      stale = true;
+    const after = await fingerprintIn(world.files, paths, files, dependencies);
+    seen = withPlacedPointers(files, after, paths);
+    if (!untouched(after, seen)) stale = true;
     if (!sameList(await asking(), paths)) {
       state = was;
       stale = true;
@@ -632,7 +648,7 @@ export const loadCode = async (
       dependencies = next.dependencies ?? dependencies;
       folders = shippedRefused(folders, paths, next.why);
       state = { kind: "refused", since: nowAt(world.clock), folders };
-      announce(files);
+      announce(seen);
       if (!running.every((path) => paths.includes(path)))
         serve(alone, running.slice(0, 1));
       return;
@@ -649,7 +665,7 @@ export const loadCode = async (
     serve(next.joined.served, paths);
   };
 
-  const building = serially();
+  const looking = serially();
 
   const beat = (): Promise<boolean> =>
     sleep(world.clock, BEAT_MS, signal).then(
@@ -657,17 +673,18 @@ export const loadCode = async (
       () => false,
     );
 
-  const fresh = async (): Promise<void> => {
+  const look = async (): Promise<void> => {
     const paths = await asking();
     const now = await fingerprintIn(world.files, paths, seen, dependencies);
     const changed = stale || !sameList(paths, asked) || !same(now, seen);
     stale = false;
     seen = now;
     asked = paths;
-    return !signal.aborted && changed
-      ? building(() => rebuild(paths, now))
-      : building.drain();
+    if (!signal.aborted && changed) await rebuild(paths, now);
   };
+
+  // A look begun before a save must not end after the save's own look and bring the old files back.
+  const fresh = (): Promise<void> => looking(look);
 
   const beats = async (): Promise<void> => {
     while (await beat()) await fresh();

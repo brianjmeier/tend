@@ -9,6 +9,7 @@ import {
   reviewed,
 } from "../github/fixtures";
 import { withoutLifted } from "./blocks";
+import type { DraftMark } from "./drafts";
 import { endedBy, planned } from "./landing";
 import {
   EMPTY,
@@ -90,7 +91,9 @@ const reviewFacts = (review: Row["review"]): Partial<PrFacts> => {
         submittedAt: "2026-01-05T09:10:00Z",
       },
     ],
-    dismissals: dismissed ? [{ review: "R1", by: person("lee"), was }] : [],
+    dismissals: dismissed
+      ? [{ review: "R1", by: person("lee"), was, byPush: false }]
+      : [],
   };
 };
 
@@ -124,10 +127,16 @@ const run = (row: Row) => {
       unmet: [{ kind: "review", login: "kim" }],
     },
   };
+  const log: { id: string; ready: boolean }[] = [];
+  const made: { mark: DraftMark | null } = { mark: null };
   const refuses = (write: Write): boolean =>
     (write === "autoMergeOff" && row.autoMerge.includes("refuses")) ||
     (write === "dequeue" && row.queue.includes("refuses"));
   const apply = (write: Write): void => {
+    if (write === "draft")
+      made.mark = { after: log.at(-1)?.id ?? null, by: "tend" };
+    if (write === "draft" || write === "ready")
+      log.push({ id: `E${log.length + 1}`, ready: write === "ready" });
     if (write === "draft") {
       on.draft = true;
       on.queued = on.queued && row.drafts === "keep their place in it";
@@ -144,6 +153,7 @@ const run = (row: Row) => {
       ...reviewFacts(review),
       labels: row.label === "ADR" ? ["adr"] : [],
       draft: on.draft,
+      drafts: { log: [...log], whole: true },
       autoMerge: on.autoMerge,
       autoMergeMethod: on.autoMerge ? "SQUASH" : null,
       queuePosition: on.queued ? 1 : null,
@@ -157,13 +167,17 @@ const run = (row: Row) => {
             ? null
             : withoutLifted(
                 book,
-                endedBy(book, facts).map((one) => one.set),
+                endedBy(book, facts, 0).map((one) => one.set),
               ),
       },
       facts,
       [],
       DEFAULT_RULINGS,
       (hand) => hand,
+      row.label === "ADR"
+        ? [{ who: "person", line: "your yes: an ADR", holds: "merge" }]
+        : [],
+      { made: made.mark, verified: false, returned: false },
     );
     const accepted: Write[] = [];
     const answeredNo: AnsweredNo[] = [];

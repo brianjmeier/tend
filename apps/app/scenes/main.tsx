@@ -1,3 +1,4 @@
+import { KEEPS_NO_SENDS } from "../src/composer/attachments";
 import "../src/design-system.css";
 
 import { StrictMode } from "react";
@@ -168,6 +169,7 @@ createRoot(document.getElementById("root")!).render(
         files: {
           pick: async () => [],
           read: async (file) => new Uint8Array(await file.arrayBuffer()),
+          kept: KEEPS_NO_SENDS,
         },
         screens: screensOf(
           framed(windowScreenOf(window, UNLIT)),

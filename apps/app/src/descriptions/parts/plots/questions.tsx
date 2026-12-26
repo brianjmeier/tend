@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  distinctMaps,
+  mapKeyOf,
+} from "../../../../../../packages/view/src/asks";
 import { createPortal } from "react-dom";
 
 import {
@@ -22,6 +32,7 @@ import { FOCUS_RING } from "../../../kit/primitives";
 import { Segmented } from "../../../kit/segmented";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useSheetBack } from "../../../screen/back";
+import { useOnPhone } from "../../../screen/on-screen";
 import { askIn, type Live } from "../../live";
 import type { Grown } from "../plot/plot";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
@@ -59,6 +70,7 @@ function Asked({
   readonly locked: boolean;
   readonly onOpen: () => void;
 }) {
+  const onPhone = useOnPhone();
   return (
     <li className="min-w-0">
       <button
@@ -98,7 +110,13 @@ function Asked({
               {view.at}
             </span>
           </span>
-          <span className="min-w-0 text-ui text-ink wrap-anywhere">
+          <span
+            data-preview={onPhone ? "" : undefined}
+            className={cx(
+              "min-w-0 text-ui text-ink wrap-anywhere",
+              onPhone && "line-clamp-2",
+            )}
+          >
             {draft ? (
               <span className="text-muted">{`${WORDS.draft} · `}</span>
             ) : null}
@@ -154,11 +172,11 @@ export function QuestionsFirst({
   readonly grown: readonly Grown[];
   readonly roster: ReactNode;
 }) {
-  const asks = waitingIn(live, grown);
+  const asks = distinctMaps(waitingIn(live, grown), mapKeyOf);
   const [shows, setShows] = useState<Shows>(() =>
     asks.length === 0 ? "tendies" : "questions",
   );
-  const { sheet, locked, wide, drafted, answer } = useSheeted();
+  const { sheet, locked, wide, drafted, answer, drawsIt } = useSheeted();
   const { opened, show, close } = sheet;
   const board = useRef<HTMLDivElement | null>(null);
   const last = useRef<string | null>(null);
@@ -173,10 +191,15 @@ export function QuestionsFirst({
       rows[0];
     back?.focus();
   }, [opened]);
+  const drawsHere = shows === "questions" && wide;
+  useLayoutEffect(
+    () => (drawsHere ? drawsIt() : undefined),
+    [drawsHere, drawsIt],
+  );
   if (asks.length === 0 && shows === "questions") setShows("tendies");
   const openOf = (view: AskView) => () => {
     last.current = view.key;
-    if (answersHere(live.data, view)) return show(view);
+    if (answersHere(live.data, view)) return show(view, "");
     close();
     void live.act(view.open);
   };

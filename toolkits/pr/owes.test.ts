@@ -1283,6 +1283,19 @@ describe("a pull request that waits for work upstream owes its tender nothing un
     ]).toEqual(["nothing", [], "owed", [ticket]]);
   });
 
+  test("a time it waits until sets them aside up to that time and no longer, however long ago it was set, and never reads expired", () => {
+    const at = byHand.at + 2 * WAIT_LASTS_MS;
+    const record = waitingFor({ kind: "until", at }, byHand);
+    const kindAt = (now: number): string =>
+      owedFindings(handFacts(owing), DEFAULT_RULINGS, record, now).owed.kind;
+    expect([
+      kindAt(0),
+      kindAt(at - 1),
+      kindAt(at),
+      expiredOf(record, at),
+    ]).toEqual(["nothing", "nothing", "owed", []]);
+  });
+
   test("with nothing upstream it owes as before", () => {
     expect(
       owedFindings(handFacts(owing), DEFAULT_RULINGS, EMPTY, 0).owed,

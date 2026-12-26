@@ -45,6 +45,7 @@ import { CommentInput, SendComments, ThreadAction } from "./input";
 import { unmarked } from "../../../../packages/protocol/src/markdown-blocks";
 import { ThreadShown, timeOf, whoSaid } from "./thread";
 import { glyphPressClass } from "../kit/glyph-press";
+import { WAITS } from "../kit/waits";
 
 export const DOCK_WIDTH = 352;
 
@@ -122,9 +123,12 @@ function LastReply({
         ) : (
           <span
             data-panel-unread=""
-            className="inline-flex items-center gap-1.5 font-medium text-waits-text"
+            className="inline-flex items-center gap-1.5 font-medium text-ink"
           >
-            <span aria-hidden="true" className="size-2 rounded-full bg-waits" />
+            <span
+              aria-hidden="true"
+              className={cx("size-2 rounded-full", WAITS.dot)}
+            />
             {newWords(count)}
           </span>
         )}
@@ -816,7 +820,7 @@ export function CommentPanel({
       className={cx(
         "pointer-events-auto flex min-h-0 min-w-0 flex-none flex-col overflow-hidden bg-paper text-ink select-text",
         layout === "sheet"
-          ? "absolute inset-x-0 bottom-0 h-[85%] rounded-t-card border-t border-line pb-[var(--safe-area-inset-bottom)] keyboard:h-full keyboard:rounded-none"
+          ? "floating-quiet absolute inset-x-0 bottom-0 h-[85%] rounded-t-card border-t border-line pb-[var(--safe-area-inset-bottom)] keyboard:h-full keyboard:rounded-none"
           : "relative border-line data-[comment-side=left]:order-first data-[comment-side=left]:border-r data-[comment-side=right]:border-l",
       )}
       style={
@@ -1044,8 +1048,11 @@ export function CommentBar({
                 data-count={fresh}
                 className={
                   compact
-                    ? "absolute top-0 right-0 min-w-4 rounded-full bg-waits-wash px-1 text-center text-fact leading-4 font-semibold text-waits-text tabular-nums after:content-[attr(data-count)]"
-                    : "size-2 flex-none rounded-full bg-waits"
+                    ? cx(
+                        "absolute top-0 right-0 min-w-4 rounded-full px-1 text-center text-fact leading-4 font-semibold tabular-nums after:content-[attr(data-count)]",
+                        WAITS.count,
+                      )
+                    : cx("size-2 flex-none rounded-full", WAITS.dot)
                 }
               />
             ) : null}

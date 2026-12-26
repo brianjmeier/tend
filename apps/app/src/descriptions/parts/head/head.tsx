@@ -15,7 +15,13 @@ import { useRepositoryPress } from "../../region-kinds/repository-line";
 import { useScroll, useSizeOf } from "../../../transcript/scroll";
 import { faceIn } from "../../../../../../packages/view/src/calls";
 import { Sprite } from "../../../face/sprite";
-import { isHeldShown, MoreSheet, waitsHeldBy, WaitsCount } from "../more/more";
+import {
+  BehindSays,
+  behindWords,
+  heldBehind,
+  isHeldShown,
+  MoreSheet,
+} from "../more/more";
 import { Approvals } from "./approvals";
 import { AnsweredHeld } from "../answered/answered";
 
@@ -30,6 +36,8 @@ import {
   tendyIn,
   whoIn,
   type Live,
+  NOTHING_BEHIND,
+  type Behind,
 } from "../../live";
 import { cx, Icon } from "../../../kit/icons";
 import { Steps } from "../path/path";
@@ -46,7 +54,7 @@ import { GlyphPress, glyphPressClass } from "../../../kit/glyph-press";
 type Opened = {
   readonly word: string;
   readonly glyph: Glyph;
-  readonly waits: number;
+  readonly inside: Behind;
   readonly held: ReactNode;
 };
 
@@ -70,13 +78,19 @@ function MoreFor({
   const claim = pane?.claim ?? null;
   useLayoutEffect(() => claim?.(), [claim]);
   const [open, setOpen] = useState<Opened | null>(null);
-  const waits = opens.reduce((sum, one) => sum + one.waits, 0);
+  const inside = opens.reduce(
+    (sum, { inside }) => ({
+      waits: sum.waits + inside.waits,
+      failed: sum.failed + inside.failed,
+    }),
+    NOTHING_BEHIND,
+  );
   const pageItems: readonly MenuItem[] = [
     ...opens.map((one): MenuItem => ({
       kind: "counted",
       label: one.word,
       icon: one.glyph,
-      count: <WaitsCount waits={one.waits} />,
+      count: <BehindSays held={one.inside} />,
       onSelect: () => setOpen(one),
     })),
     {
@@ -92,10 +106,7 @@ function MoreFor({
     ...tendyMenu.groups,
     pane === null ? [] : pane.items,
   );
-  const label =
-    waits === 0
-      ? `More for ${name}`
-      : `More for ${name}, ${waits} waiting on you`;
+  const label = behindWords(`More for ${name}`, inside);
   return (
     <>
       <span title={label} className="flex flex-none">
@@ -108,7 +119,7 @@ function MoreFor({
           className={cx(glyphPressClass("row"), "w-auto min-w-6 gap-1 px-1")}
         >
           <Icon name="dots" size={14} />
-          <WaitsCount waits={waits} />
+          <BehindSays held={inside} />
         </MenuPress>
       </span>
       {open === null ? null : (
@@ -307,7 +318,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
           .map((more): Opened => ({
             word: more.props.word,
             glyph: more.props.glyph,
-            waits: waitsHeldBy(live, offered, more.props.children, kept),
+            inside: heldBehind(live, offered, more.props.children, kept),
             held: held(more.props.children) ?? <Nothing />,
           }));
         return (
@@ -321,7 +332,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
             answered={{
               word: ANSWERED,
               glyph: "clock",
-              waits: 0,
+              inside: NOTHING_BEHIND,
               held: <AnsweredHeld live={live} tendy={tendy} />,
             }}
             beside={held(props.children.filter((child) => !isMore(child)))}
@@ -331,7 +342,10 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
               className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 touch:col-start-1 touch:grid touch:min-w-0 touch:grid-cols-[auto_minmax(0,1fr)] touch:items-center tablet:gap-x-3 touch:gap-y-0.5"
             >
               {who === null ? null : (
-                <span className="hidden touch:block touch:row-span-2 touch:keyboard:hidden">
+                <span
+                  data-head-face=""
+                  className="hidden touch:block touch:row-span-2 touch:keyboard:hidden"
+                >
                   <Sprite
                     palette={who.palette}
                     size="mark"
@@ -349,7 +363,11 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
                   : line.name}
               </h1>
               <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted phone:gap-y-0 [overflow-wrap:anywhere]">
-                {isName ? null : named(tendy.name)}
+                {isName ? null : (
+                  <span data-head-tendy="" className="contents">
+                    {named(tendy.name)}
+                  </span>
+                )}
                 {who === null || isHelper(tendy) ? null : (
                   <RoleChip role={who.role} palette={who.palette} />
                 )}

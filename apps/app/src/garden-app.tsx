@@ -19,12 +19,11 @@ import {
 } from "react";
 import { namingIn } from "./comments/naming";
 import { TouchSheets, useTouchBack } from "./screen/back";
-import { askIn } from "./descriptions/live";
+import { askIn, waitersIn } from "./descriptions/live";
 import {
   AnswerSheetHost,
   answersHere,
   useAnswerSheet,
-  useWide,
 } from "./asks/answer-sheet";
 
 import {
@@ -73,6 +72,7 @@ import {
   DONE_ON_THE_COMPUTER,
 } from "../../../packages/view/src/offered";
 import {
+  type AskView,
   boardOf,
   HOME_NAME,
   NEW_TENDY,
@@ -103,7 +103,11 @@ import { AskNotices } from "./asks/notices";
 import { SignInPages } from "./asks/sign-in-pages";
 import { Skipping, type Skips } from "./asks/skip";
 import "./shell/held-key";
-import { tendyAsks, turnOpen } from "../../../packages/view/src/asks";
+import {
+  answeredAsks,
+  tendyAsks,
+  turnOpen,
+} from "../../../packages/view/src/asks";
 import {
   footOf,
   GARDEN_IN_VIEW,
@@ -178,7 +182,9 @@ import {
 import { machineSignInCalls } from "./reach/sign-in";
 import { restoreTendy } from "./archive/restore";
 import type { FilePorts } from "./composer/attachments";
-import { draftsKey, sendsKey, stashKey, type Stashes } from "./composer/stash";
+import { draftsKey, stashKey, type Stashes } from "./composer/stash";
+import type { Outbox } from "./conversation/outbox";
+import { useOutbox } from "./conversation/use-outbox";
 import type { Stored } from "./stored/stored";
 import { seenKey } from "./descriptions/seen-key";
 import {
@@ -195,10 +201,13 @@ import { askView, showsOf, type Shows } from "./descriptions/shows";
 import { EndedOr, EndedTalk } from "./conversation/ended";
 import type { Every } from "./conversation/transcript";
 import { cx, Icon } from "./kit/icons";
+import { WAITS_HERE, WAITS_THERE } from "./start/opening";
+import { WindowShows, WindowWaits } from "./start/opening-view";
 import { EmptyState, pressClass } from "./kit/primitives";
 import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal";
 import { asked, FAILED } from "./asked";
 import {
+  failureOf,
   noticeOf,
   outcomeOf,
   pickerHostOf,
@@ -255,6 +264,7 @@ import { NextDialog, type Here } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
 import { dataOf, useDaemon } from "./use-daemon";
 import { NOW_EVERY_MS, useNow } from "./use-now";
+import { FindSeatContext, type FindSeat } from "./screen/find-seat";
 import { usePaletteHistory } from "./palette/use-palette-history";
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open";
 import {
@@ -278,6 +288,7 @@ import {
 import {
   FocusedSteps,
   focusPane,
+  GardenPanel,
   GardenShell,
   KEYED_STEPS,
   UNKEYED_STEPS,
@@ -320,10 +331,21 @@ import {
 import { terminalPort } from "./terminal/port";
 import type { Leaves } from "./transcript/tail-loader";
 import { instantWords, type ViewerClock } from "./transcript/turn-time";
-import type { Scroll } from "./transcript/scroll";
+import { useScroll, type Scroll } from "./transcript/scroll";
 import type { Visibility } from "./transcript/visibility";
-import type { Layout, ScreenKind, Screens } from "./screen/screen";
+import {
+  DESKTOP,
+  type Layout,
+  type ScreenKind,
+  type Screens,
+} from "./screen/screen";
+import { ScreenContext, useOnPhone, useTouched } from "./screen/on-screen";
+import { TALK_PAGE, TALKS } from "./shipped/talks";
+import { Flights } from "./talks/flight";
+import { TalksContext, type TalksHeld, type Unsent } from "./talks/held";
+import { LOOKED_KEY, useTalks } from "./talks/use-talks";
 import { BuildsGate, UpdateSlot } from "./updates/update-settings";
+import { useRefreshing } from "./updates/refreshing";
 import type { UpdatesPort } from "./updates/updates";
 import type { OverlaySwitch } from "./overlay/switch";
 import { readingKey } from "./transcript/reading";
@@ -466,6 +488,8 @@ const NOTHING_SHOWN = (): (() => void) => () => {};
 
 const NO_TENDIES: Data["tendies"] = [];
 
+const NO_QUESTIONS: readonly AskView[] = [];
+
 const NO_PAGES: Data["pages"] = [];
 
 const shownTendy = (tab: Subject, home: TendyId): readonly TendyId[] => {
@@ -500,8 +524,10 @@ type Undo =
   | { readonly kind: "bringBack"; readonly tendy: TendyId }
   | {
       readonly kind: "takeBack";
-      readonly asker: TendyId;
-      readonly question: string;
+      readonly targets: readonly {
+        readonly asker: TendyId;
+        readonly question: string;
+      }[];
     };
 
 type Toasted = { readonly notice: Notice; readonly undo: Undo | null };
@@ -641,6 +667,7 @@ type ShellProps = GardenAppProps & {
   readonly home: Tendy;
   readonly tabs: HeldTabs;
   readonly holdStore: HoldStore;
+  readonly outbox: Outbox;
   readonly holding: Holding;
   readonly lost: Lost | null;
   readonly archiving: Archiving;
@@ -824,6 +851,49 @@ const ShippedSurface = memo(function ShippedSurface({
   );
 });
 
+const TalksSurface = memo(function TalksSurface({
+  here,
+  text,
+  drawing,
+  insideFrame,
+  listing,
+  seats,
+  label,
+  still,
+}: {
+  readonly here: TendyId;
+  readonly text: string;
+  readonly label: string;
+  readonly drawing: Drawing;
+  readonly insideFrame: FrameHeld;
+  readonly listing: Listing;
+  readonly seats: Seats;
+  readonly still: () => boolean;
+}) {
+  const { data, now } = useLive();
+  const scroll = useScroll();
+  const ports = shippedPortsOf(
+    drawing,
+    { data, now, here, inView: GARDEN_IN_VIEW },
+    IN_THE_GARDEN,
+    insideFrame,
+    listing,
+    NO_SETTINGS,
+  );
+  return (
+    <div
+      role="tabpanel"
+      aria-label={label}
+      data-layout="one"
+      className="flex min-h-0 flex-1 flex-col bg-paper text-ink [&_div:has([data-talks],[data-talk-page])]:h-full"
+    >
+      <Flights at={text} scroll={scroll} still={still}>
+        <Surface text={text} ports={{ ...ports, seats }} />
+      </Flights>
+    </div>
+  );
+});
+
 const tendyNamesKey = (tendies: readonly Tendy[]): string => {
   let key = "";
   for (let i = 0; i < tendies.length; i += 1) {
@@ -908,6 +978,8 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
   );
 };
 
+const NOTHING_TYPED = { query: "" } as const;
+
 type Walking = { readonly steps: StepsPlace; readonly behind: BehindTheStart };
 
 const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
@@ -944,6 +1016,7 @@ function Shell(props: ShellProps) {
     home,
     tabs,
     holdStore,
+    outbox,
     holding,
     lost,
     archiving,
@@ -1054,9 +1127,31 @@ function Shell(props: ShellProps) {
     });
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   const sendingName = useRef(false);
-  const [jumping, setJumping] = useState<{ readonly query: string } | null>(
+  const [jumpAsked, setJumping] = useState<{ readonly query: string } | null>(
     null,
   );
+  const onPhone = useOnPhone();
+  const [findSlot, holdFindSlot] = useState<HTMLElement | null>(null);
+  const jumping =
+    findSlot === null
+      ? jumpAsked
+      : frameState.side === "turned"
+        ? (jumpAsked ?? NOTHING_TYPED)
+        : null;
+  const typedInFind =
+    findSlot !== null && jumping !== null && jumping.query !== "";
+  const findSeat = useMemo<FindSeat>(
+    () => ({ hold: holdFindSlot, typed: typedInFind }),
+    [typedInFind],
+  );
+  const { restSide } = frameState;
+  const jumped = (): void => {
+    setJumping(null);
+    if (findSlot !== null) restSide("press");
+  };
+  useEffect(() => {
+    if (findSlot !== null && frameState.side !== "turned") setJumping(null);
+  }, [findSlot, frameState.side]);
   const [nexting, setNexting] = useState<Nexting>(NOT_NEXTING);
   const [settingsAt, setSettingsAt] = useState<{
     readonly first: OpensAt;
@@ -1072,7 +1167,7 @@ function Shell(props: ShellProps) {
   );
   const phoneApp = reach.settings.kind === "own";
   const questions = useAnswerSheet();
-  const wide = useWide();
+  const touched = useTouched();
   const findable = useSettingsWhileOpen(
     client,
     home.id,
@@ -1358,12 +1453,18 @@ function Shell(props: ShellProps) {
     (called: BoardChanged | Refused | Waits): void =>
       setNotice(changeNoticeOf(called, wordsOf("boards.drop", tendy)));
 
+  const typedTo = useRef<(tendy: TendyId) => string>(() => "");
+  const boardSeen = useRef<(tendy: TendyId) => void>(() => {});
   const openAsk = (act: AskOpen): void => {
     const view = askIn({ data, now }, act.ask);
-    if (phoneApp && !wide && view !== null && answersHere(data, view))
-      return questions.show(view);
+    if (touched && view !== null && answersHere(data, view))
+      return questions.show(view, typedTo.current(act.tendy));
     questions.close();
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
+    if (onPhone) {
+      hideDraft();
+      return boardSeen.current(act.tendy);
+    }
     gardenOpened(act.tendy);
   };
   const skipRef = useRef<Skips>(() => {});
@@ -1388,12 +1489,16 @@ function Shell(props: ShellProps) {
       act.kind === "readEnded"
     )
       hideDraft();
-    if (act.kind === "open") return tabs.open(act.subject);
+    if (act.kind === "open") return openPlace(act.subject);
     if (act.kind === "show") {
       askView(shows, presses.ask, {
         tendy: act.tendy,
         view: { kind: "bring", region: act.region },
       });
+      if (onPhone) {
+        questions.close();
+        return boardSeen.current(act.tendy);
+      }
       return tabs.open(
         act.tendy === home.id
           ? { kind: "home" }
@@ -1465,12 +1570,14 @@ function Shell(props: ShellProps) {
           ask: act.ask,
           version: act.version,
           replies: act.replies,
+          ...(act.together === undefined ? {} : { together: act.together }),
         })
         .then((called) => {
-          answeredWithUndo(act.ask, called);
+          answeredWithUndo(act, called);
           if (outcomeOf(called).kind !== "answer") return;
-          drafting.sendOn({ kind: "ask", ask: act.ask });
-          if (elsewhere)
+          for (const one of answeredAsks(data, act))
+            drafting.sendOn({ kind: "ask", ask: one.id });
+          if (elsewhere && act.together === undefined)
             void client.call("asks.answeredFrom", {
               ask: act.ask,
               garden: onScreen,
@@ -1612,23 +1719,29 @@ function Shell(props: ShellProps) {
   };
 
   const answeredWithUndo = (
-    ask: CallId,
+    answer: Extract<Act, { kind: "answer" }>,
     called: Answered | Refused | Waits,
   ): void => {
     answeredOrRefused(called);
-    const found = data.asks.find((one) => one.id === ask);
+    const all = answeredAsks(data, answer);
+    const [found] = all;
     if (found === undefined || outcomeOf(called).kind !== "answer") return;
     const words: Notice = {
-      words: `You answered ${nameIn(data, found.from)}.`,
+      words:
+        found.map === undefined
+          ? `You answered ${nameIn(data, found.from)}.`
+          : `You answered “${found.map.name}”.`,
       tone: "info",
     };
     if (found.askedBy === "program") return setNotice(words);
     offer(words, {
       kind: "takeBack",
-      asker: found.from,
-      question: questionsOf(found)
-        .map((one) => one.question)
-        .join(" "),
+      targets: all.map((one) => ({
+        asker: one.from,
+        question: questionsOf(one)
+          .map((question) => question.question)
+          .join(" "),
+      })),
     });
   };
 
@@ -1692,13 +1805,18 @@ function Shell(props: ShellProps) {
     return {
       word: "Take back",
       glyph: "undo",
-      onPress: () => takeBack(undo.asker, undo.question),
+      onPress: () =>
+        undo.targets.forEach(({ asker, question }) =>
+          takeBack(asker, question),
+        ),
     };
   };
 
   const toggle = useRef(() => {});
   toggle.current = () =>
-    setJumping((was) => (was === null ? { query: "" } : null));
+    findSlot !== null
+      ? frameState.turnSide("press")
+      : setJumping((was) => (was === null ? NOTHING_TYPED : null));
 
   const live = (tab: Subject): boolean =>
     (tab.kind !== "tendy" && tab.kind !== "terminal") ||
@@ -1851,7 +1969,7 @@ function Shell(props: ShellProps) {
     gardenOpened(tendy);
   };
   const nextThatNeedsYou = (target: EventTarget | null): void => {
-    const step = phoneApp ? "none here" : nextNeedFrom(target);
+    const step = touched ? "none here" : nextNeedFrom(target);
     if (step === "went") return;
     const live = nextLive();
     if (step === "at the last") {
@@ -1862,7 +1980,7 @@ function Shell(props: ShellProps) {
         : setNexting({ kind: "open", waiting: beyond, here: { kind: "last" } });
     }
     const waiting = nextWaiting(live, NONE_DRAWN);
-    if (waiting !== null && (waiting.inside || phoneApp))
+    if (waiting !== null && (waiting.inside || touched))
       return askerOpened(waiting.asker.id);
     const own = waitingHere(live);
     setNexting({
@@ -1892,7 +2010,7 @@ function Shell(props: ShellProps) {
   const skipOn = (passed: HTMLElement | null): void => {
     const beyond = elsewhere();
     if (beyond === null) return roundFrom(passed) ? undefined : staysOn(passed);
-    return beyond.inside || phoneApp
+    return beyond.inside || touched
       ? askerOpened(beyond.asker.id)
       : setNexting({ kind: "open", waiting: beyond, here: { kind: "last" } });
   };
@@ -1901,10 +2019,25 @@ function Shell(props: ShellProps) {
     const asker = data.asks.find((one) => one.id === opened)?.from;
     if (asker === undefined) return;
     const own = tendyAsks(data, asker, now);
-    const at = own.findIndex((one) => one.ask === opened);
+    const at = own.findIndex(
+      (one) =>
+        one.ask === opened ||
+        one.shared?.together.some((member) => member.ask === opened),
+    );
     const after = own[at + 1];
     if (after !== undefined) return openAsk(after.open);
-    const beyond = nextWaiting(nextLive(), NONE_DRAWN);
+    // A map several Tendies share is passed as one, not again at each of them.
+    const map = own[at]?.shared;
+    const besideMap = (tendy: TendyId): AskView | undefined =>
+      tendyAsks(data, tendy, now).find(
+        (one) => map === undefined || one.shared?.key !== map.key,
+      );
+    const onlyOnMap = (map?.sources ?? [])
+      .map((one) => one.open.tendy)
+      .filter((tendy) => besideMap(tendy) === undefined);
+    const beyond = nextWaiting(nextLive(), new Set<string>(onlyOnMap));
+    const next = beyond === null ? undefined : besideMap(beyond.asker.id);
+    if (next !== undefined) return openAsk(next.open);
     if (beyond !== null) return askerOpened(beyond.asker.id);
     return at > 0 ? openAsk(own[0]!.open) : nothingElse();
   };
@@ -1929,16 +2062,40 @@ function Shell(props: ShellProps) {
   useShellCommands(platform, command, !practicing);
 
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active;
+  const lookedPlace = useMemo(() => stashes(LOOKED_KEY), [stashes]);
+  const { standing: talksAt, held: talksOver } = useTalks({
+    visibility,
+    data,
+    home: home.id,
+    active: activeSubject,
+    keep: lookedPlace,
+    openSubject: tabs.open,
+  });
+  const openPlace = (subject: Subject): void =>
+    onPhone && subject.kind === "home" ? talksOver.leave() : tabs.open(subject);
   const openBubbleFold =
     foot === null ? null : (chatInView(foot)?.fold ?? null);
+  // Words go along only from the field they were typed in, while it is in view.
+  typedTo.current = (tendy) => {
+    const inView =
+      talksAt.kind === "page"
+        ? talksAt.tendy === tendy
+        : (chatInView(tendy)?.fold ?? null) !== null;
+    return inView ? holdStore.get(tendy).draft : "";
+  };
+  boardSeen.current = (tendy) => {
+    talksOver.open(tendy, false);
+    talksOver.showBoard(tendy);
+  };
   const layersOpen =
     Number(draftingGarden) +
     Number(frameState.side === "turned") +
     Number(openBubbleFold !== null) +
-    Number(!sameTab(activeSubject, HOME));
+    Number(!sameTab(activeSubject, HOME) || talksAt.kind === "page");
   const sheets = useTouchBack(layout !== "panes", layersOpen, () => {
     if (draftingGarden) return hideDraft();
     if (frameState.side === "turned") return frameState.restSide("press");
+    if (talksAt.kind === "page") return talksOver.leave();
     if (openBubbleFold !== null) return openBubbleFold();
     const back = stepOf(focusedLeaf(tabs.tabs.workspace), -1);
     if (back !== null) return command({ kind: "history", delta: -1 }, null);
@@ -1946,14 +2103,14 @@ function Shell(props: ShellProps) {
   });
 
   const openFrom = (subject: Subject, opens: Opens): void =>
-    opens === "beside" ? openBeside(subject) : tabs.open(subject);
+    opens === "beside" ? openBeside(subject) : openPlace(subject);
 
   type Jump =
     | { readonly row: PaletteRow; readonly opens: Opens }
     | { readonly order: ShellCommand };
   const afterDraft = useRef<Jump | null>(null);
   const chooseJump = (choice: Jump): void => {
-    setJumping(null);
+    jumped();
     if ("row" in choice) remembered.record(choice.row.id, jumping?.query ?? "");
     if (
       draftingGarden &&
@@ -2017,7 +2174,7 @@ function Shell(props: ShellProps) {
     const outcome = outcomeOf(called);
     if (outcome.kind !== "refused") return;
     setRefusal(outcome.why);
-    throw new Error(outcome.why);
+    throw failureOf(outcome);
   };
 
   const startingId = startingIn?.id ?? null;
@@ -2219,7 +2376,7 @@ function Shell(props: ShellProps) {
         notice={setNotice}
         onSettings={programsOf}
         stashAt={stashes(stashKey(tendy))}
-        sendsAt={stashes(sendsKey(tendy, "window"))}
+        outbox={outbox}
         readingAt={stashes(readingKey(tendy))}
         boxes={boxes}
         stops={stops}
@@ -2402,6 +2559,53 @@ function Shell(props: ShellProps) {
     ],
   );
 
+  const unsent = useMemo<TalksHeld["unsent"]>(() => {
+    const shown = new WeakMap<Held, Unsent>();
+    return {
+      watch: holdStore.subscribe,
+      now: (tendy) => {
+        const held = holdStore.get(tendy);
+        const kept = shown.get(held);
+        if (kept !== undefined) return kept;
+        const now = { words: held.draft, files: held.files.length };
+        shown.set(held, now);
+        return now;
+      },
+    };
+  }, [holdStore]);
+  const boardBehind = useCallback(
+    (tendy: TendyId): ReactNode => (
+      <GardenPanel label={nameIn(dataRef.current, tendy)}>
+        <BoardSurface
+          tendy={tendy}
+          tab={tendy === home.id ? HOME : { kind: "tendy", tendy }}
+          listing={frameListing}
+          drawing={drawing}
+          insideFrame={insideFrame}
+          talkingSeats={INERT_SEATS}
+          sections={sections}
+          appearance={appearance}
+          updates={updates}
+          overlay={overlay}
+          canvasOf={canvasOf}
+          onPress={stablePress}
+        />
+      </GardenPanel>
+    ),
+    [
+      home.id,
+      frameListing,
+      drawing,
+      insideFrame,
+      sections,
+      appearance,
+      updates,
+      overlay,
+      canvasOf,
+      stablePress,
+    ],
+  );
+
   const stepOfRef = useRef(stepOf);
   stepOfRef.current = stepOf;
   const stableStepOf = useCallback(
@@ -2550,6 +2754,62 @@ function Shell(props: ShellProps) {
   const draftStateKey = draftingGarden
     ? `${starting?.parent ?? ""}:${draftPendingFlag}:${draftTitle}:${starting?.unstarted?.notice?.words ?? ""}`
     : "";
+  const pressOfRef = useRef(pressOf);
+  pressOfRef.current = pressOf;
+  const noticeSeat = useCallback(
+    () => (
+      <RefusalStrip
+        still={leaves.still()}
+        notice={toast === null ? null : toast.notice}
+        press={
+          toast === null || toast.undo === null
+            ? null
+            : pressOfRef.current(toast.undo)
+        }
+        onGone={() => setNotice(null)}
+      />
+    ),
+    [toast, leaves, setNotice],
+  );
+  const talksHeld = useMemo<TalksHeld>(() => {
+    const held = {
+      ...talksOver,
+      unsent,
+      board: boardBehind,
+      notice: noticeSeat,
+      list: () => null,
+      under: true,
+    };
+    return {
+      ...held,
+      under: false,
+      list: () => (
+        <TalksContext.Provider value={held}>
+          <TalksSurface
+            label={HOME_NAME}
+            here={home.id}
+            text={TALKS}
+            drawing={drawing}
+            insideFrame={insideFrame}
+            listing={frameListing}
+            seats={talkingSeats}
+            still={leaves.still}
+          />
+        </TalksContext.Provider>
+      ),
+    };
+  }, [
+    talksOver,
+    unsent,
+    boardBehind,
+    noticeSeat,
+    home.id,
+    drawing,
+    insideFrame,
+    frameListing,
+    talkingSeats,
+    leaves,
+  ]);
   const gardensSeat = useCallback(
     (): ReactNode => (
       <ArrivingTendy.Provider value={draftingGarden ? null : arriving}>
@@ -2557,18 +2817,34 @@ function Shell(props: ShellProps) {
           className={draftingGarden ? "hidden" : "contents"}
           hidden={draftingGarden}
         >
-          <GardenShell
-            layout={layout}
-            held={tabs}
-            drawnOf={tabDrawn}
-            presses={presses}
-            onWindow={stableOpenWindow}
-            onNotice={stableSetRefusal}
-            stepOf={stableStepOf}
-            onCommand={runCommand}
-            steps={steps}
-            ended={endedTab}
-          />
+          {talksAt.kind === "elsewhere" ? null : (
+            <TalksContext.Provider value={talksHeld}>
+              <TalksSurface
+                label={tabs.tabs.labelOf(activeSubject)}
+                here={talksAt.kind === "page" ? talksAt.tendy : home.id}
+                text={talksAt.kind === "page" ? TALK_PAGE : TALKS}
+                drawing={drawing}
+                insideFrame={insideFrame}
+                listing={frameListing}
+                seats={talkingSeats}
+                still={leaves.still}
+              />
+            </TalksContext.Provider>
+          )}
+          {talksAt.kind !== "elsewhere" ? null : (
+            <GardenShell
+              layout={layout}
+              held={tabs}
+              drawnOf={tabDrawn}
+              presses={presses}
+              onWindow={stableOpenWindow}
+              onNotice={stableSetRefusal}
+              stepOf={stableStepOf}
+              onCommand={runCommand}
+              steps={steps}
+              ended={endedTab}
+            />
+          )}
         </div>
         <div
           className={
@@ -2594,6 +2870,13 @@ function Shell(props: ShellProps) {
       runCommand,
       steps,
       endedTab,
+      talksAt,
+      talksHeld,
+      home.id,
+      drawing,
+      insideFrame,
+      frameListing,
+      talkingSeats,
     ],
   );
 
@@ -2613,24 +2896,13 @@ function Shell(props: ShellProps) {
       ),
     [steps, tabs, stableStepOf, runCommand],
   );
-  const pressOfRef = useRef(pressOf);
-  pressOfRef.current = pressOf;
   const openHomeDraftRef = useRef<() => void>(() => {});
   openHomeDraftRef.current = () => openDraft(home.id);
   const openHomeDraft = useCallback(() => openHomeDraftRef.current(), []);
   const toastSeat = useCallback(
     () => (
       <>
-        <RefusalStrip
-          still={leaves.still()}
-          notice={toast === null ? null : toast.notice}
-          press={
-            toast === null || toast.undo === null
-              ? null
-              : pressOfRef.current(toast.undo)
-          }
-          onGone={() => setNotice(null)}
-        />
+        {noticeSeat()}
         {failedStart !== null && !draftingGarden ? (
           <FailedStart
             title={draftTitle}
@@ -2673,7 +2945,7 @@ function Shell(props: ShellProps) {
       </>
     ),
     [
-      toast,
+      noticeSeat,
       failedStart,
       draftTitle,
       draftingGarden,
@@ -2752,10 +3024,23 @@ function Shell(props: ShellProps) {
           sheet={questions}
           data={data}
           now={now}
-          wide={wide}
           nextWaits={
             questions.opened !== null &&
             nextWaiting(nextLive(), NONE_DRAWN) !== null
+          }
+          questions={
+            questions.opened === null
+              ? NO_QUESTIONS
+              : waitersIn(nextLive())
+                  .flatMap((one) => tendyAsks(data, one, now))
+                  .filter(
+                    (one) => one.waitsFor === null && answersHere(data, one),
+                  )
+          }
+          onAnswered={({ tendy, words }) =>
+            holding(tendy)((was) =>
+              was.draft.trim() === words ? { ...was, draft: "" } : was,
+            )
           }
           act={onAct}
         >
@@ -2783,30 +3068,33 @@ function Shell(props: ShellProps) {
                 />
               ) : null}
             </AboveTheFrame>
-            <GardenDraft.Provider value={gardenDraftValue}>
-              <div
-                data-frame-host=""
-                className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
-              >
-                <Surface
-                  text={frame}
-                  ports={portsOf(
-                    drawing,
-                    "tend",
-                    { data, now, here: onScreen, inView },
-                    NOTHING_TOLD,
-                    frameSeats,
-                    IN_THE_WINDOW,
-                    NOTHING_COVERED,
-                    sharedFrame,
-                    frameListing,
-                    NO_SETTINGS,
-                  )}
-                />
-              </div>
-            </GardenDraft.Provider>
+            <FindSeatContext.Provider value={findSeat}>
+              <GardenDraft.Provider value={gardenDraftValue}>
+                <div
+                  data-frame-host=""
+                  className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full"
+                >
+                  <Surface
+                    text={frame}
+                    ports={portsOf(
+                      drawing,
+                      "tend",
+                      { data, now, here: onScreen, inView },
+                      NOTHING_TOLD,
+                      frameSeats,
+                      IN_THE_WINDOW,
+                      NOTHING_COVERED,
+                      sharedFrame,
+                      frameListing,
+                      NO_SETTINGS,
+                    )}
+                  />
+                </div>
+              </GardenDraft.Provider>
+            </FindSeatContext.Provider>
             {jumping === null ? null : (
               <JumpPalette
+                find={findSlot}
                 platform={platform}
                 layout={layout}
                 offered={offered}
@@ -2835,7 +3123,7 @@ function Shell(props: ShellProps) {
                 draftingGarden={draftingGarden}
                 onRun={(row, opens) => chooseJump({ row, opens })}
                 onCommand={(order) => chooseJump({ order })}
-                onClose={() => setJumping(null)}
+                onClose={jumped}
               />
             )}
             {nexting.kind === "closed" ? null : (
@@ -3149,6 +3437,7 @@ const WAITING_FRAME =
 
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial, older } = useDaemon(props.client, props.clock);
+  const refreshing = useRefreshing(props.updates, props.clock);
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now);
   const now = useNow(props.clock, props.every, NOW_EVERY_MS);
   const listed = dataOf(daemon);
@@ -3189,6 +3478,13 @@ export function GardenApp(props: GardenAppProps) {
     props.reach.offered,
   );
   const [holdStore] = useState(createHoldStore);
+  const outbox = useOutbox({
+    call: props.client.call,
+    timers: props.clock,
+    stashes: props.stashes,
+    from: "window",
+    files: props.files,
+  });
   const draftsAt = useMemo(
     () => props.stashes(draftsKey("window")),
     [props.stashes],
@@ -3257,14 +3553,17 @@ export function GardenApp(props: GardenAppProps) {
     if (daemon.kind === "down")
       return (
         <div
-          className="flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink"
+          className="fades-in flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink"
           data-app=""
         >
+          <WindowShows kind="notice" />
           {props.updates === null ? null : (
             <UpdateSlot port={props.updates} daemon="down" />
           )}
           <h1 className="m-0 text-pane-title font-semibold">
-            The daemon is not reachable
+            {refreshing.kind === "late"
+              ? "The new Tend did not start"
+              : "The daemon is not reachable"}
           </h1>
           <p role="alert" className="m-0 text-ui text-muted">
             {daemon.why}
@@ -3282,12 +3581,17 @@ export function GardenApp(props: GardenAppProps) {
           </button>
         </div>
       );
-    if (data === null || known === null || screen === null)
+    if (data === null || known === null || screen === null) {
+      const waitsFor =
+        props.reach.settings.kind === "own" ? WAITS_THERE : WAITS_HERE;
       return (
         <div className={WAITING_FRAME} data-app="">
-          <EmptyState icon="sprout">Connecting to Tend.</EmptyState>
+          <WindowWaits waits={waitsFor}>
+            <EmptyState icon="sprout">{waitsFor.words}</EmptyState>
+          </WindowWaits>
         </div>
       );
+    }
     const elsewhere =
       props.reach.homeElsewhere === null
         ? null
@@ -3389,6 +3693,7 @@ export function GardenApp(props: GardenAppProps) {
     return (
       <NewHome.Provider value={fresh}>
         <SetupTourPlace>
+          <WindowShows kind="garden" />
           <Shell
             {...props}
             practice={canPractice ? props.practice : null}
@@ -3398,6 +3703,7 @@ export function GardenApp(props: GardenAppProps) {
             home={shown.home}
             tabs={tabs}
             holdStore={holdStore}
+            outbox={outbox}
             holding={holding}
             lost={lost}
             archiving={archiving}
@@ -3411,17 +3717,25 @@ export function GardenApp(props: GardenAppProps) {
   };
   return (
     <ReachContext.Provider value={props.reach}>
-      <TimersContext.Provider value={props.clock}>
-        <WindowRoom>
-          {props.updates === null ? (
-            page()
-          ) : (
-            <BuildsGate port={props.updates} clock={props.clock} again={older}>
-              {page()}
-            </BuildsGate>
-          )}
-        </WindowRoom>
-      </TimersContext.Provider>
+      <ScreenContext.Provider value={screen ?? DESKTOP}>
+        <TimersContext.Provider value={props.clock}>
+          <WindowRoom>
+            {props.updates === null ? (
+              page()
+            ) : (
+              <BuildsGate
+                port={props.updates}
+                clock={props.clock}
+                again={older}
+                refreshing={refreshing}
+                reached={daemon.kind === "ready" || daemon.kind === "lost"}
+              >
+                {page()}
+              </BuildsGate>
+            )}
+          </WindowRoom>
+        </TimersContext.Provider>
+      </ScreenContext.Provider>
     </ReachContext.Provider>
   );
 }

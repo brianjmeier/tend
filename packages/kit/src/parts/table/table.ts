@@ -172,7 +172,7 @@ const unmatched = (
 
 export const Table = part({
   name: "Table",
-  description: `Rows of short cells under column headings, for many like things and what happens to each. Rows may be grouped, each group written ["name", [rows]] and folded behind its name and the count Tend counts; opensFirst opens the first group. A cell is words, at most ${CELL_WORDS}, or a state of at most ${STATE_WORDS} words with its tone, ["waits on you", "waits"], drawn as a chip in that tone, with a tone of ${TONE_NAMES}; a tone never stands alone. At most ${TABLE_ROWS} rows and ${TABLE_COLUMNS} columns; a heading and a group's name at most ${NAME_WORDS} words; a word at most ${WORD_CHARS} characters, except a web address in a cell, which is drawn as a link.`,
+  description: `Rows of short cells under column headings, for many like things and what happens to each. Rows may be grouped, each group written ["name", [rows]] and folded behind its name and the count Tend counts; opensFirst opens the first group. A cell is words, at most ${CELL_WORDS}, or a state of at most ${STATE_WORDS} words with its tone, ["lands today", "good"], drawn as a chip in that tone, with a tone of ${TONE_NAMES}; a tone never stands alone, and the waits tone is only for what the person must answer, beside the Ask that asks it or a Fact(id, label, "garden.ask", "ask=<its id>", "state") that shows it, and a note with a waits state and neither is refused. At most ${TABLE_ROWS} rows and ${TABLE_COLUMNS} columns; a heading and a group's name at most ${NAME_WORDS} words; a word at most ${WORD_CHARS} characters, except a web address in a cell, which is drawn as a link.`,
   props: z
     .object({
       name: words,
@@ -194,7 +194,7 @@ export const Table = part({
     "tickets, gardens",
     'tickets = Table("Tickets this week", ["Ticket", "What happens"], [kitchen, orchard], true)',
     'kitchen = ["Kitchen", [["KIT-4", ["lands today", "good"]], ["KIT-7", ["failing check", "warn"]], ["KIT-9", "Moves to next week"]]]',
-    'orchard = ["Orchard", [["ORC-2", ["waits on you", "waits"]], ["ORC-3", "Closed as done"]]]',
+    'orchard = ["Orchard", [["ORC-2", ["on hold", "plain"]], ["ORC-3", "Closed as done"]]]',
     'gardens = Table("Gardens", ["Garden", "Who heads it", "State"], [["Mossbank", "Fern", ["working", "good"]], ["Fernhill", "Reed, who waits for a repository to be picked first", "Idle"]], false)',
   ),
 });

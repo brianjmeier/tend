@@ -29,7 +29,7 @@ export type Covering = {
 };
 
 export const SURFACE =
-  "covers-in flex min-w-0 flex-col rounded-palette bg-card shadow-pop outline-none ring-1 ring-overlay-edge";
+  "covers-in flex min-w-0 flex-col rounded-palette floating outline-none";
 
 function CoverLayer({
   name,

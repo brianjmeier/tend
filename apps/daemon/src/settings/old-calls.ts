@@ -1,3 +1,5 @@
+import { isRecord, type Json } from "tend";
+
 /** What a call is named now that a role, a Tendy or a kept value may still name as it was. */
 export const RENAMED_TOOLKITS = [
   {
@@ -16,15 +18,66 @@ const renamedCall = (name: string): string | null => {
   return null;
 };
 
+const LOOKS = "use computer.windows and computer.look in its place";
+
+const TEND_ASKS =
+  "Tend now asks the person itself whether to delete or keep a Tendy that ended";
+
 // Tools a release took away, by the name a role or a call may still have.
 const GONE_TOOLS: Readonly<Record<string, string>> = {
-  "computer.screen": "computer.windows and computer.look",
-  "computer.move": "computer.windows and computer.look",
+  "computer.screen": LOOKS,
+  "computer.move": LOOKS,
+  "garden.proposeDeletion": TEND_ASKS,
+  "pr.block":
+    "use pr.agree for what proves a change or needs the person, or pr.waitFor for what must land first",
+  "build-and-land.merge":
+    "an approved change lands by itself now, and pr.agree says when one needs the person",
+  "build-and-land.mergeAdr":
+    "Tend now asks for the person's yes to an ADR itself, on its own card",
 };
 
+// Tools whose input a release changed: a field only the old input had, and what to do now.
+const CHANGED_TOOLS: Readonly<
+  Record<string, { readonly field: string; readonly instead: string }>
+> = {
+  "pr.proved": {
+    field: "block",
+    instead:
+      "pr.proved no longer proves a block: name what proves the change with pr.agree, then record it here with what, head and evidence, the link in evidence",
+  },
+};
+
+/** What to say to a call that still sends a tool its old input, or null. */
+export const oldInputWords = (name: string, input: Json): string | null => {
+  const changed = Object.hasOwn(CHANGED_TOOLS, name)
+    ? CHANGED_TOOLS[name]!
+    : null;
+  return changed !== null && isRecord(input) && changed.field in input
+    ? changed.instead
+    : null;
+};
+
+// What a release took off `tend`, which a toolkit in the person's folder may still call.
+const GONE_METHODS: Readonly<Record<string, string>> = {
+  proposeDeletion: TEND_ASKS,
+};
+
+/** What to say of each call in this code to something `tend` no longer has. */
+export const goneMethodNotes = (
+  name: string,
+  code: string,
+): readonly string[] =>
+  Object.entries(GONE_METHODS)
+    .filter(([method]) =>
+      new RegExp(`[\\w$)\\]]\\s*\\.\\s*${method}\\s*\\(`).test(code),
+    )
+    .map(
+      ([method, instead]) =>
+        `${name} calls tend.${method}, which Tend no longer has, so that call fails and the rest of it works: ${instead}`,
+    );
+
 export const unknownCallWords = (name: string, words: string): string => {
-  if (Object.hasOwn(GONE_TOOLS, name))
-    return `${words}: use ${GONE_TOOLS[name]} in its place`;
+  if (Object.hasOwn(GONE_TOOLS, name)) return `${words}: ${GONE_TOOLS[name]}`;
   const now = renamedCall(name);
   if (now === null) return words;
   const was = RENAMED_TOOLKITS.find((one) => now.startsWith(one.to))!;

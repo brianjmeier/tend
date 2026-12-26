@@ -16,15 +16,22 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  showsPull,
   SQUASH_ONLY,
   startOf,
   submittedOf,
   TEND,
   type Answered,
+  onGitHub,
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
-import { graphqlOk, ONE } from "../../../../toolkits/pr/fixtures";
+import { branchKey } from "../../../../toolkits/pr/agreement";
+import {
+  acceptedAt,
+  doneOf,
+  graphqlOk,
+  ONE,
+} from "../../../../toolkits/pr/fixtures";
 import pr from "../../../../toolkits/pr/index";
 import { WATCH_LOOK_MS } from "../../../../toolkits/pr/watch";
 import { CHECK_WAIT_MS } from "../gate/index";
@@ -34,6 +41,7 @@ const GRAPHQL = "https://api.github.com/graphql";
 const AT = head(1, 1);
 const STALE = head(1, 0);
 const NODE = "PR_kettle_1";
+const BRANCH = "robin/pr-1";
 
 const review = (
   id: string,
@@ -56,6 +64,7 @@ const shownBy = (dismissed: boolean, author: Json): Answered =>
     {
       ...pull(1, 1),
       id: NODE,
+      headRefName: BRANCH,
       author,
       reviewThreads: { nodes: [] },
       comments: { nodes: [] },
@@ -141,6 +150,18 @@ const PICKS_ONLY = {
   worksIn: { kind: "folder" } as const,
 };
 
+const takeAccepted = async (b: Awaited<ReturnType<typeof safetyDaemon>>) => {
+  const wearer = await b.wear("fixer");
+  const accepted = acceptedAt(AT, b.home, wearer.world.clock.now());
+  await b.storedAsBefore(
+    "pr",
+    branchKey(ONE.owner, ONE.repo, BRANCH),
+    accepted,
+  );
+  doneOf(await wearer.call("pr.take", ONE));
+  return wearer;
+};
+
 const bodyOf = (sent: { readonly body: Uint8Array | null }): string =>
   sent.body === null ? "" : new TextDecoder().decode(sent.body);
 
@@ -170,9 +191,8 @@ describe("on the daemon, with the real Fixer's picks and a Safety that reviews, 
       ],
       [PICKS_ONLY],
     );
-    signedIn(b.processes, "t0ken");
-    const wearer = await b.wear("fixer");
-    expect((await wearer.call("pr.take", ONE)).kind).toBe("done");
+    onGitHub(b, "t0ken");
+    const wearer = await takeAccepted(b);
     const own = await wearer.call("pr.dismiss", {
       ...ONE,
       head: AT,
@@ -197,8 +217,7 @@ describe("on the daemon, with the real Fixer's picks and a Safety that reviews, 
     ]);
   });
 
-  test("when Safety allows the watch's dismissal, it is sent and the pull request joins the queue", async () => {
-    const heard: GatedCall[] = [];
+  const allowing = async (heard: GatedCall[]) => {
     const b = await safetyDaemon(
       [
         github,
@@ -211,9 +230,36 @@ describe("on the daemon, with the real Fixer's picks and a Safety that reviews, 
       ],
       [PICKS_ONLY],
     );
-    signedIn(b.processes, "t0ken");
+    onGitHub(b, "t0ken");
+    return b;
+  };
+
+  test("without an agreement, two approvals trigger neither dismissal nor queueing, even after the change request is dismissed", async () => {
+    const heard: GatedCall[] = [];
+    const b = await allowing(heard);
     const wearer = await b.wear("fixer");
-    await wearer.call("pr.take", ONE);
+    doneOf(await wearer.call("pr.take", ONE));
+    let dismissed = false;
+    showsPull(b.http, () => shown(dismissed));
+    for (dismissed of [false, true]) {
+      await b.advance(WATCH_LOOK_MS);
+      await b.acted();
+      expect(doneOf(await wearer.call("pr.gates", ONE))).toMatchObject({
+        manual: true,
+        lands: false,
+      });
+    }
+    expect([
+      heard.length,
+      dismissalsSent(b.http.sent()),
+      sentWith(b.http.sent(), "enqueuePullRequest"),
+    ]).toEqual([0, 0, 0]);
+  });
+
+  test("when Safety allows the watch's dismissal, it is sent and the pull request joins the queue", async () => {
+    const heard: GatedCall[] = [];
+    const b = await allowing(heard);
+    await takeAccepted(b);
     [
       shown(false),
       shown(false),
@@ -245,10 +291,9 @@ describe("on the daemon, the outvoted reviewer of a pull request Tend wrote is l
     rule: () => Ruling | Promise<Ruling>,
   ): Promise<number> => {
     const b = await safetyDaemon([github, pr, judge([], rule)], [PICKS_ONLY]);
-    signedIn(b.processes, "t0ken");
+    onGitHub(b, "t0ken");
     b.http.respond("POST", ASK, ok({}));
-    const wearer = await b.wear("fixer");
-    await wearer.call("pr.take", ONE);
+    await takeAccepted(b);
     Array.from({ length: 8 }).forEach(() =>
       answer(b.http, shownBy(false, { __typename: "User", login: TEND })),
     );

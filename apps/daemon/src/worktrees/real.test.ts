@@ -166,7 +166,7 @@ describe("worktrees over real git", () => {
     ).toEqual({ kind: "removed", changes: null });
   });
 
-  test("two Tendies share one clone, see each other's commits with no fetch, hold a branch one at a time, and giving them up keeps unpushed commits on an archive ref and uncommitted changes on a ref in the clone", async () => {
+  test("two Tendies share one clone, see each other's commits with no fetch, hold a branch one at a time, and giving them up keeps unpushed commits and uncommitted changes on refs in the clone, and none on the remote", async () => {
     const { remote, bare, kept, root } = await served();
     const mine = tree(
       await kept.checkout(
@@ -207,18 +207,23 @@ describe("worktrees over real git", () => {
       held.kind === "held" ? held.held.map((each) => each.owner) : held,
     ).toEqual([ash, birch]);
 
+    const commits = parseRefName(`refs/tend/commits/t-ash/${made}`) as RefName;
     expect(await kept.giveUp(mine, "refuse", null, () => true)).toEqual({
       kind: "archived",
-      ref: parseRefName("refs/tend/archive/t-ash/ash-work") as RefName,
+      ref: commits,
       changes: null,
     });
-    expect(
+    const [clone = ""] = (await world.files.list(join(ROOT, "tend"))).filter(
+      (path) => path.endsWith(".git"),
+    );
+    expect([
+      await git(["--git-dir", clone, "rev-parse", commits], ROOT, ""),
       await git(
-        ["--git-dir", bare, "rev-parse", "refs/tend/archive/t-ash/ash-work"],
+        ["--git-dir", bare, "for-each-ref", "--format=%(refname)"],
         ROOT,
         "",
       ),
-    ).toBe(made);
+    ]).toEqual([made, "refs/heads/main"]);
     expect((await world.files.kind(mine.at)).kind).toBe("missing");
     expect(mine.at).toBe(join(root, "t-ash"));
 
@@ -234,9 +239,6 @@ describe("worktrees over real git", () => {
       changes,
     });
     expect((await world.files.kind(theirs.at)).kind).toBe("missing");
-    const [clone = ""] = (await world.files.list(join(ROOT, "tend"))).filter(
-      (path) => path.endsWith(".git"),
-    );
     expect(
       await git(["--git-dir", clone, "show", `${changes}:notes`], ROOT, ""),
     ).toBe("birch's notes");

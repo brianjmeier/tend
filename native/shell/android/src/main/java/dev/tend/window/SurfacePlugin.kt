@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.Permission
@@ -19,6 +20,8 @@ import org.json.JSONException
 @Keep
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
 class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
+  private var askedToNotify = false
+
   override fun load(webView: WebView) {
     BubbleActivity.garden = java.lang.ref.WeakReference(webView)
     Surface.start(activity)
@@ -27,7 +30,13 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onNewIntent(intent: Intent) = Surface.opened(activity, intent)
 
+  override fun onPause(activity: AppCompatActivity) = Sendings.left(activity)
+
+  override fun onResume(activity: AppCompatActivity) = Sendings.back(activity)
+
   override fun onStop() = Nearby.stop()
+
+  override fun onDestroy(activity: AppCompatActivity) = Sendings.closed(activity)
 
   @Command
   fun surface(invoke: Invoke) {
@@ -51,6 +60,13 @@ class SurfacePlugin(private val activity: Activity) : Plugin(activity) {
           Nearby.stop()
           Surface.clear(activity)
         }
+        "sending" -> {
+          Sendings.going(activity, asked.text("what"), if (asked.isNull("percent")) null else asked.whole("percent").toInt())
+          val first = !askedToNotify && getPermissionState("notifications") == PermissionState.PROMPT
+          askedToNotify = true
+          if (first) withNotifications(invoke, true) else invoke.resolve(JSObject())
+        }
+        "sent" -> done(invoke) { Sendings.gone(activity, if (asked.isNull("failed")) null else asked.text("failed")) }
         "update" -> done(invoke) { Releases.open(activity, asked.text("page")) }
         else -> invoke.reject("unknown surface request")
       }

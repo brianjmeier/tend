@@ -35,7 +35,7 @@ const WHAT_BLOCKS = "What blocks the release";
 
 const GRAPH = [
   `Graph("Rate limits"`,
-  '[["retry", "Retry ladder", "", ["done", "good"], "", ""], ["limit", "Limit each key", "#41", ["in review", "warn"], "", ""], ["tendy", "t-sprig", "", "adding the 429 tests"], ["copy", "429 page copy", "waits on #41", "", "", ""], ["release", "Release", "", ["blocked", "waits"], "", ""]]',
+  '[["retry", "Retry ladder", "", ["done", "good"], "", ""], ["limit", "Limit each key", "#41", ["in review", "warn"], "", ""], ["tendy", "t-sprig", "", "adding the 429 tests"], ["copy", "429 page copy", "waits on #41", "", "", ""], ["release", "Release", "", ["blocked", "warn"], "", ""]]',
   '[["retry", "limit", ""], ["t-sprig", "limit", "builds"], ["limit", "release", ""], ["copy", "release", ""]])',
 ].join(", ");
 

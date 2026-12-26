@@ -10,6 +10,9 @@ import {
   type Tend,
 } from "tend";
 
+import { branchKey, decodeAgreement } from "../agreement";
+import { manualNow } from "../manual";
+import { readStand } from "../stand";
 import {
   branchHeld,
   tendedByCaller,
@@ -19,6 +22,7 @@ import {
   linkOf,
   offHere,
   take,
+  watchedTendings,
   worktreeOn,
   type BranchHeld,
 } from "../tender";
@@ -39,6 +43,9 @@ export const TENDED_SAYS =
 
 export const TENDER_SAYS =
   "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address.";
+
+export const TENDINGS_SAYS =
+  "Every pull request a live Tendy tends and still watches, open and not left, each with its tender: [{ tendy, owner, repo, number, link, fork, title, needsReview }]; needsReview means an agreed change awaits its first review; fork is true when it comes from a fork, false when not, and null until pr has read it.";
 
 const heldAcross = async (
   tend: Tend,
@@ -144,6 +151,42 @@ export const tendingTools = {
           link: one.link,
         })),
         worktreeOn: await worktreeOn(tend),
+      }),
+  }),
+  tendings: defineTool({
+    says: TENDINGS_SAYS,
+    input: {},
+    onlyReads: true,
+    calledBy: "any-toolkit",
+    call: async (tend) =>
+      doneAll({
+        tendings: await Promise.all(
+          (await watchedTendings(tend)).map(
+            async ({ tendy, tended, fork, record }) => {
+              const stand = await readStand(tend, tended);
+              const branch = record.tending?.branch ?? stand?.branch;
+              const key =
+                branch === undefined || fork === true
+                  ? null
+                  : branchKey(tended.owner, tended.repo, branch);
+              const read =
+                key === null
+                  ? null
+                  : decodeAgreement(key, await tend.store.get(key));
+              const needsReview =
+                read?.kind === "kept" &&
+                read.agreement.review === null &&
+                (await manualNow(tend, tended, read.agreement)) === null;
+              return {
+                tendy,
+                ...tended,
+                fork,
+                title: stand?.title ?? null,
+                needsReview,
+              };
+            },
+          ),
+        ),
       }),
   }),
   tender: defineTool({

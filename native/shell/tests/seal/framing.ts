@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { KIT } from "../../../../packages/kit/src/index";
 import type { Call } from "../../../../packages/client/src/index";
 import {
+  formatOf,
   LadderName,
   PAGE_CONTRACT,
   ProgramName,
@@ -50,6 +51,7 @@ import type { FoldersOn } from "../../../../apps/app/src/kit/folder-picker";
 import { WINDOW_REACH } from "../../../../apps/app/src/kit/offered";
 import { pageBook, WHOLE_PAGES } from "../../../../apps/app/src/pages/book";
 import {
+  fileFraming,
   scriptedFraming,
   windowNonce,
   wordsFraming,
@@ -101,6 +103,11 @@ import {
   NO_PRINT_LINE,
   type PrintLine,
 } from "../../../../apps/app/src/composer/print-line";
+import {
+  KEEPS_NO_SENDS,
+  type FilePorts,
+} from "../../../../apps/app/src/composer/attachments";
+import { outboxOf } from "../../../../apps/app/src/conversation/outbox";
 import type { VineLayer } from "../../../../apps/app/src/kit/usage-vine";
 import {
   NOT_POINTING,
@@ -125,6 +132,12 @@ import type { Shown } from "../../../../apps/app/src/descriptions/seats";
 import type { Face } from "../../../../apps/app/src/settings/appearance";
 import { measureLaidOut } from "./laid";
 import { foldedIfBubble } from "../../../../apps/app/test-support/bubbles";
+
+const FILES: FilePorts = {
+  pick: async () => [],
+  read: async (file) => new Uint8Array(await file.arrayBuffer()),
+  kept: KEEPS_NO_SENDS,
+};
 
 const timers = browserClock;
 
@@ -330,6 +343,19 @@ const cutControls = (box: HTMLElement, where: string): readonly string[] => {
   });
 };
 
+const wholePreview = (element: HTMLElement): boolean => {
+  if (!element.matches("[data-talks] button [data-preview]")) return false;
+  const words = document.createRange();
+  words.selectNodeContents(element);
+  const [first, ...rest] = words.getClientRects();
+  if (!first) return false;
+  const second = rest.find((rect) => rect.top >= first.bottom - 1);
+  return (
+    second !== undefined &&
+    second.bottom <= element.getBoundingClientRect().bottom + 1
+  );
+};
+
 const cutShort = (box: HTMLElement, where: string): readonly string[] =>
   [...box.querySelectorAll<HTMLElement>("*")].flatMap((element) => {
     const style = getComputedStyle(element);
@@ -339,7 +365,8 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
     const clamp =
       style.webkitLineClamp !== "none" &&
       style.webkitLineClamp !== "" &&
-      element.scrollHeight > element.clientHeight + 1;
+      element.scrollHeight > element.clientHeight + 1 &&
+      !(style.webkitLineClamp === "2" && wholePreview(element));
     const clipped =
       (style.overflowX === "hidden" || style.overflowX === "clip") &&
       element.scrollWidth > element.clientWidth + 1 &&
@@ -348,6 +375,34 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
     const unseen = element.getBoundingClientRect().width <= 1;
     return !unseen ? [`${where}: ${saidBy(element)} is cut short`] : [];
   });
+
+const previewChecks = (holder: HTMLElement): readonly string[] => {
+  const talks = document.createElement("div");
+  talks.dataset.talks = "";
+  const button = document.createElement("button");
+  const preview = document.createElement("span");
+  preview.dataset.preview = "";
+  preview.className = "line-clamp-2 text-ui";
+  preview.style.width = "180px";
+  button.append(preview);
+  talks.append(button);
+  holder.append(talks);
+  const found: string[] = [];
+  for (const kind of ["Draft", "mixed direction"]) {
+    const draft = document.createElement("span");
+    draft.textContent = "Draft: ";
+    preview.replaceChildren(kind === "Draft" ? draft : "bed שלום pond ", LONG);
+    const cut = () => cutShort(button, kind).length > 0;
+    if (cut()) found.push(`${kind}: two whole preview lines were reported cut`);
+    preview.style.maxHeight = "1lh";
+    if (!cut()) found.push(`${kind}: a preview clipped to one line passed`);
+    preview.style.maxHeight = "";
+    preview.style.whiteSpace = "nowrap";
+    if (!cut()) found.push(`${kind}: horizontal overflow passed`);
+    preview.style.whiteSpace = "";
+  }
+  return found;
+};
 
 const settled = async (left: number, done: () => boolean): Promise<boolean> => {
   if (done()) return true;
@@ -498,6 +553,7 @@ const composing = (route: Route, fallen: Fallen, printLine: PrintLine) =>
         shared: null,
         platform: "mac",
         placeholder: "Message…",
+        to: null,
         draft: "",
         onDraft: () => {},
         working: false,
@@ -686,15 +742,19 @@ const talking = (key: string, above: Crowd, transcript: "shown" | "hidden") => {
     onHeld: () => {},
     onSettings: () => {},
     stashAt: NOWHERE,
-    sendsAt: NOWHERE,
+    outbox: outboxOf({
+      call: client.call,
+      timers: browserClock,
+      stashes: () => NOWHERE,
+      from: "window",
+      files: FILES,
+      phone: null,
+    }),
     readingAt: NOWHERE,
     boxes: { hold: () => () => {} },
     stops: stopsOf(),
     onAct: () => {},
-    files: {
-      pick: async () => [],
-      read: async (file: File) => new Uint8Array(await file.arrayBuffer()),
-    },
+    files: FILES,
   });
   return createElement(
     WordsContext.Provider,
@@ -920,6 +980,7 @@ const measureKit = async () => {
     (count, box) => count + box.querySelectorAll(CONTROLS).length,
     0,
   );
+  cut.push(...previewChecks(holder));
   const problems = holder.querySelectorAll("[data-problems]").length;
   holder.remove();
   return {
@@ -1504,7 +1565,7 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
     kind: "page",
     tendy,
     page: PageId.spelled(page),
-    format: body.kind,
+    format: formatOf(body),
     revision: 1,
     on: PAGED_ON,
   } as const;
@@ -2269,6 +2330,7 @@ Object.defineProperty(globalThis, "tendFraming", {
     measureWordsScheme,
     measureCardsAligned,
     measureWordsDrag,
+    fileFraming,
     scriptedFraming,
     windowNonce,
     wordsFraming,

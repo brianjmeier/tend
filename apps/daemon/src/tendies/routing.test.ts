@@ -202,7 +202,7 @@ const listing = async (
   const talks = conversations(
     fake.world,
     "/under/conversations",
-    attached(fake.world, "/under/conversations").prepare,
+    attached(fake.world, "/under/conversations"),
     async () => null,
     {
       reminded: () => true,

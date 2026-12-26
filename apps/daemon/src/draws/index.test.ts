@@ -324,6 +324,39 @@ describe("what a Tendy puts on its board is kept", () => {
     ]).toEqual([true, true]);
   });
 
+  test("a page from a file keeps only its name, hash, size and window, and every Tendy's kept files are named, an ended one's too", async () => {
+    const bench = await opened();
+    const sidebar: PageBody = {
+      kind: "file",
+      name: "sidebar.html",
+      hash: "a".repeat(64),
+      bytes: 2_100_000,
+      width: 1280,
+      height: 800,
+    };
+    await bench.draws.page(FERN, CANVAS, NOTES, sidebar, byTendy(FERN));
+    await bench.draws.page(
+      MOSS,
+      CANVAS,
+      NOTES,
+      { ...sidebar, hash: "b".repeat(64) },
+      byTendy(MOSS),
+    );
+    bench.live.splice(bench.live.indexOf(MOSS), 1);
+
+    expect(bench.draws.read(FERN, NOTES)).toEqual({
+      kind: "held",
+      read: { revision: 1, body: sidebar },
+    });
+    expect(bytesOf(partOf(bench, FERN))).toBeLessThan(1024);
+    expect(bench.draws.pages()).toEqual([
+      { tendy: FERN, page: NOTES, format: "scripted", revision: 1 },
+    ]);
+    expect(bench.draws.files()).toEqual(
+      new Set(["a".repeat(64), "b".repeat(64)]),
+    );
+  });
+
   test("they stand after the state is closed and opened again", async () => {
     const bench = await opened();
     await bench.draws.page(FERN, CANVAS, NOTES, md("kept"), byTendy(FERN));

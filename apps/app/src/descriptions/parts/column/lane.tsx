@@ -3,7 +3,7 @@ import { useId, type ReactNode } from "react";
 import { cx } from "../../../kit/icons";
 import { StateDot } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
-import { COUNT_VOICE } from "../../region-kinds/count-voice";
+import { COUNT_VOICE } from "../../../kit/count-voice";
 import { InColumn, LAID_OUT } from "../drawing";
 
 const ROW =
@@ -54,8 +54,7 @@ export function Lane({
       <h4
         id={id}
         className={cx(
-          "m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold",
-          waits ? "text-waits-text" : "text-ink",
+          "m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold text-ink",
         )}
       >
         {waits ? (

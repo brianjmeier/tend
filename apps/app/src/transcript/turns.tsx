@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import type { Holdup } from "../composer/attachments";
 import { cx, Icon } from "../kit/icons";
 import { Press } from "../kit/primitives";
 import { GlyphPress } from "../kit/glyph-press";
@@ -18,7 +19,7 @@ export function TurnTime({
       dateTime={at}
       data-turn-time=""
       className={cx(
-        "mt-[6px] block select-none type-mono-fact text-faint opacity-70",
+        "mt-[6px] block select-none type-mono-fact text-faint opacity-70 dark:opacity-100",
         side === "end" && "text-right",
       )}
     >
@@ -30,21 +31,40 @@ export function TurnTime({
 export type Caption =
   | { readonly kind: "none" }
   | { readonly kind: "sending" }
-  | { readonly kind: "retrying"; readonly why: string }
-  | { readonly kind: "waits"; readonly machine: string }
+  | {
+      readonly kind: "paused";
+      readonly onResume: () => void;
+      readonly onTakeBack: (() => void) | null;
+    }
+  | {
+      readonly kind: "retrying";
+      readonly holdup: Holdup;
+      readonly onTakeBack: (() => void) | null;
+    }
+  | { readonly kind: "waits"; readonly words: string }
   | {
       readonly kind: "failed";
       readonly why: string;
       readonly onRetry: () => void;
-      readonly onDelete: () => void;
+      readonly onTakeBack: (() => void) | null;
+      /** Offered instead when its machine may have it, so it cannot be taken back. */
+      readonly onDelete: (() => void) | null;
     }
-  | { readonly kind: "attaching" }
+  | { readonly kind: "attaching"; readonly onTakeBack: (() => void) | null }
+  | {
+      readonly kind: "behind";
+      readonly waitsFor: string;
+      readonly onNow: () => void;
+      readonly onTakeBack: (() => void) | null;
+    }
   | {
       readonly kind: "unattached";
       readonly why: string;
       readonly onRetry: () => void;
       readonly onWithout: () => void;
-      readonly onDelete: () => void;
+      readonly onTakeBack: (() => void) | null;
+      /** Offered instead when its machine may have it, so it cannot be taken back. */
+      readonly onDelete: (() => void) | null;
     }
   | {
       readonly kind: "queued";
@@ -69,10 +89,12 @@ export const FYI_WAITS_FOR = "its next turn, without waking it";
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   none: undefined,
   sending: undefined,
+  paused: undefined,
   retrying: undefined,
   waits: "link",
   failed: undefined,
   attaching: undefined,
+  behind: "queue",
   unattached: undefined,
   queued: "queue",
   held: "queue",
@@ -99,6 +121,22 @@ function Clock({
   );
 }
 
+function TakeBack({ onPress }: { readonly onPress: (() => void) | null }) {
+  return onPress === null ? null : (
+    <Press kind="ghost" icon="undo" onClick={onPress}>
+      Take back
+    </Press>
+  );
+}
+
+function Delete({ onPress }: { readonly onPress: (() => void) | null }) {
+  return onPress === null ? null : (
+    <Press kind="ghost" icon="trash" onClick={onPress}>
+      Delete
+    </Press>
+  );
+}
+
 function TurnCaption({ caption }: { readonly caption: Caption }) {
   switch (caption.kind) {
     case "none":
@@ -115,8 +153,9 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
           className="mt-[3px] flex items-center gap-1 pr-1 text-meta text-faint"
           data-retrying=""
         >
-          <Clock label="Sending" why={caption.why} />
-          Trying again…
+          <Clock label="Sending" why={caption.holdup.why} />
+          {caption.holdup.words}
+          <TakeBack onPress={caption.onTakeBack} />
         </span>
       );
     case "waits":
@@ -126,7 +165,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
           data-queued-caption=""
         >
           <Clock label="Waiting" why={null} />
-          Waits for the link to {caption.machine}
+          {caption.words}
         </span>
       );
     case "failed":
@@ -143,9 +182,8 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
             <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
               Retry
             </Press>
-            <Press kind="ghost" icon="trash" onClick={caption.onDelete}>
-              Delete
-            </Press>
+            <TakeBack onPress={caption.onTakeBack} />
+            <Delete onPress={caption.onDelete} />
           </div>
         </div>
       );
@@ -156,8 +194,31 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
           data-attaching-caption=""
         >
           <Clock label="Sending" why={null} />
-          Attaching…
+          Sending…
+          <TakeBack onPress={caption.onTakeBack} />
         </span>
+      );
+    case "paused":
+      return (
+        <div className="mt-[3px] flex flex-wrap items-center justify-end gap-1 text-meta text-faint">
+          <span role="status">Paused</span>
+          <Press kind="ghost" icon="send" onClick={caption.onResume}>
+            Resume
+          </Press>
+          <TakeBack onPress={caption.onTakeBack} />
+        </div>
+      );
+    case "behind":
+      return (
+        <div className="mt-[3px] flex flex-wrap items-center justify-end gap-1 text-meta text-faint">
+          <span data-queued-caption="" className="min-w-0 truncate">
+            Waits for {caption.waitsFor}
+          </span>
+          <Press kind="ghost" icon="send" onClick={caption.onNow}>
+            Send now
+          </Press>
+          <TakeBack onPress={caption.onTakeBack} />
+        </div>
       );
     case "unattached":
       return (
@@ -176,9 +237,8 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
             <Press kind="ghost" icon="send" onClick={caption.onWithout}>
               Send without it
             </Press>
-            <Press kind="ghost" icon="trash" onClick={caption.onDelete}>
-              Delete
-            </Press>
+            <TakeBack onPress={caption.onTakeBack} />
+            <Delete onPress={caption.onDelete} />
           </div>
         </div>
       );
@@ -190,22 +250,14 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
               {STEER_NOW}
             </Press>
           )}
-          {caption.onTakeBack === null ? null : (
-            <Press kind="ghost" icon="undo" onClick={caption.onTakeBack}>
-              Take back
-            </Press>
-          )}
+          <TakeBack onPress={caption.onTakeBack} />
         </WaitingCaption>
       );
     case "held":
       return (
         <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
           <span data-queued-caption="">Waits for {caption.waitsFor}</span>
-          {caption.onTakeBack === null ? null : (
-            <Press kind="ghost" icon="undo" onClick={caption.onTakeBack}>
-              Take back
-            </Press>
-          )}
+          <TakeBack onPress={caption.onTakeBack} />
         </div>
       );
     case "steering":

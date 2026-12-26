@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import {
+  ITS_RESULT,
   isListed,
   questionsOf,
   BuildId,
@@ -96,6 +97,10 @@ import {
   stillOwedWords,
 } from "./finishing/index";
 import { landedLetter } from "../../../toolkits/build-and-land/words";
+import {
+  STANDS_BY_APPROVED,
+  STANDS_BY_CHANGES,
+} from "../../../toolkits/review/index";
 import { skillDescription } from "../../../packages/tend/src/role";
 import type { CallName } from "../../../packages/tend/src/ids";
 import {
@@ -3191,6 +3196,51 @@ export default defineToolkit({
     }
   });
 
+  test("a child ended while it rests on its own background work no longer excuses its starter: once the end completes, the starter is reminded once", async () => {
+    const daemon = await openedOn(
+      await resultCode(),
+      await scratch(),
+      manualClock(FAKE_START),
+      sourcesCounted(),
+    );
+    try {
+      const top = await startUnder(daemon, "builder", await homeOf(daemon));
+      const topName = (await linesOf(daemon)).find(
+        (one) => one.id === top,
+      )!.name;
+      daemon.program.play([{ kind: "agent", name: "lead-held" }]);
+      const lead = await startChild(daemon, tendyToken(daemon, 0), top, "Lead");
+      daemon.program.play([
+        { kind: "tell", event: { kind: "background", work: "running" } },
+      ]);
+      const child = await startChild(
+        daemon,
+        tendyToken(daemon, 1),
+        lead,
+        "Lid checker",
+      );
+      await until(
+        () => linesOf(daemon),
+        (lines) =>
+          lines.find((one) => one.id === child)?.state.kind === "waits",
+      );
+      daemon.program.report("lead-held");
+      await until(
+        () => linesOf(daemon),
+        (lines) => lines.find((one) => one.id === lead)?.state.kind === "waits",
+      );
+      const quiet = await lettersTo(daemon, lead, idleReminder([], topName));
+      await rpc(daemon, "tendies.end", daemon.app, {
+        tendy: child,
+        why: "the lid is checked",
+      });
+      const reminded = await deliveredWith(daemon, idleReminder([], topName));
+      expect([quiet, reminded.length]).toEqual([[], 1]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   const CHORES_TOOL = `import { defineToolkit, done, getTendy, type TendyId } from "tend"
 
 export default defineToolkit({
@@ -3484,19 +3534,19 @@ export default defineToolkit({
     ]).toEqual([
       {
         kind: "missed",
-        owes: "garden.leaveResult",
+        owes: ITS_RESULT,
         owedTo: parentName,
         failure: IDLE_AGAIN,
         at: expect.any(String),
       },
       {
         kind: "missed",
-        owes: "garden.leaveResult",
+        owes: ITS_RESULT,
         owedTo: parentName,
         failure: IDLE_AGAIN,
         at: expect.any(String),
       },
-      `Stalled · owes garden.leaveResult to ${parentName} · ${IDLE_AGAIN}`,
+      `Stalled · owes its result to ${parentName} · ${IDLE_AGAIN}`,
     ]);
   });
 
@@ -4130,6 +4180,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const github: GitHubStandIn = {
       shown: shownPull("SUCCESS", [APPROVAL], []),
       asked: [],
+      listed: [],
       opened: [],
       tips: new Map(),
       merged: [],
@@ -4330,6 +4381,24 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
 
   const SUMMARY = "Teach the shelf to hold jars";
 
+  const proves = async (
+    daemon: Heading,
+    run: Act,
+    head: string,
+  ): Promise<void> => {
+    const what = "the tests pass at the head";
+    for (const [call, input] of [
+      [
+        "pr.agree",
+        { proof: [{ kind: "shown", what }], needsYou: [], safe: [] },
+      ],
+      ["pr.proved", { what, head, evidence: "12 pass" }],
+    ] as const) {
+      const answered = await run(daemon, AS_BUILDER, call, input);
+      if (answered.kind !== "done") throw new Error(JSON.stringify(answered));
+    }
+  };
+
   const handOf = (builder: TendyId, head: string): Json => ({
     branch: builder,
     head,
@@ -4354,7 +4423,9 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       headRefName: builder,
       isDraft: true,
     };
-    return { builder, commit: pushedAt(daemon, builder) };
+    const commit = pushedAt(daemon, builder);
+    await proves(daemon, run, commit);
+    return { builder, commit };
   };
 
   const handingIn = async (daemon: Heading, run: Act) => {
@@ -4445,7 +4516,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       refusalOf(seen.fixerCarries),
       seen.toHead,
     ]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: true, owes: [] },
+      },
       [seen.builder],
       [daemon.head],
       "done",
@@ -4465,6 +4539,8 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     expect(checked).toEqual([
       "build-and-land.start",
       "build.assign",
+      "pr.agree",
+      "pr.proved",
       "build.handIn",
       "pr.handedIn",
       "review.post",
@@ -4527,7 +4603,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     },
   ];
 
-  const ROUND_TWO = "Round 2: findings on your change.";
+  const ROUND_ONE = "Round 1 review of ";
 
   const reviewedAgain = (
     daemon: Heading,
@@ -4551,15 +4627,18 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     });
     const told = await stepped(
       daemon.clock,
-      () => lettersTo(daemon, builder, ROUND_TWO),
+      () => lettersTo(daemon, builder, ROUND_ONE),
       (seen) => seen.length > 0,
       (2 * LOOP_LOOK_MS) / STEP_MS,
     );
     await until(
       () => reviewersOn(daemon),
-      (lines) => lines[0]?.state.kind === "idle",
+      (lines) =>
+        lines[0]?.state.kind === "waits" &&
+        lines[0].state.forStep === STANDS_BY_CHANGES,
     );
     const second = pushedAt(daemon, builder);
+    await proves(daemon, act, second);
     const again = await act(
       daemon,
       AS_BUILDER,
@@ -4583,7 +4662,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const repeated = await act(daemon, AS_REVIEWER, "review.post", approval);
     const after = (await reviewersOn(daemon))[0]!.result;
     const role = await fixerOf(daemon, builder);
-    const letters = await lettersTo(daemon, builder, ROUND_TWO);
+    const letters = await lettersTo(daemon, builder, ROUND_ONE);
     const reviewing = (await reviewersOn(daemon)).map((one) => one.id);
     await daemon.stop();
     expect([
@@ -4600,7 +4679,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       role,
       reviewing,
     ]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: false } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: false, owes: [] },
+      },
       1,
       second,
       "done",
@@ -4655,7 +4737,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       expect([
         line?.state.kind,
         peer?.status === workWords(line!.state),
-        peer?.status.startsWith("Stalled · owes build.handIn or build.stop"),
+        peer?.status.startsWith("Stalled · owes its result"),
         await flowSteps(daemon),
       ]).toEqual(["missed", true, true, ["stalled"]]);
       expect(
@@ -4689,6 +4771,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       .at(-1)!.cwd;
     const stoodFirst = daemon.repo.reading(checkout)?.commit;
     const second = pushedAt(daemon, builder);
+    await proves(daemon, act, second);
     await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, second));
     await reviewedAgain(daemon, second);
     const stoodSecond = daemon.repo.reading(checkout)?.commit;
@@ -4723,11 +4806,12 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       expect(first.kind).toBe("done");
       await stepped(
         daemon.clock,
-        () => lettersTo(daemon, builder, ROUND_TWO),
+        () => lettersTo(daemon, builder, ROUND_ONE),
         (seen) => seen.length > 0,
         (2 * LOOP_LOOK_MS) / STEP_MS,
       );
       const head = pushedAt(daemon, builder);
+      await proves(daemon, act, head);
       await act(daemon, AS_BUILDER, "build.handIn", handOf(builder, head));
       await reviewedAgain(daemon, head);
       await daemon.clock.rest();
@@ -4755,14 +4839,20 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
         (seen) => seen.length > 0,
         LOOP_LOOK_MS / STEP_MS,
       );
-      const state = (await linesOf(daemon)).find((one) => one.id === reviewer)
-        ?.state.kind;
+      const state = (await linesOf(daemon)).find(
+        (one) => one.id === reviewer,
+      )?.state;
       expect([
         delivered(daemon, body).length,
         delivered(daemon, reminder).length - before,
         (await reviewAsks()).length,
         state,
-      ]).toEqual([1, 0, 0, "idle"]);
+      ]).toEqual([
+        1,
+        0,
+        0,
+        { kind: "waits", forStep: STANDS_BY_APPROVED },
+      ] as never);
     } finally {
       await daemon.stop();
     }
@@ -4818,7 +4908,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     await daemon.stop();
     expect(refusalOf(shipped)).toBe("denied");
     expect([first, again]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: true, owes: [] },
+      },
       first,
     ] as never);
     expect(
@@ -4879,7 +4972,10 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     await daemon.stop();
     expect(whileWaiting).toEqual([null, 0]);
     expect([first, again, daemon.github.opened.length, checked]).toEqual([
-      { kind: "done", done: { number: 7, url: PR_LINK, opened: true } },
+      {
+        kind: "done",
+        done: { number: 7, url: PR_LINK, opened: true, owes: [] },
+      },
       first,
       1,
       ["build.handIn", "pr.handedIn", "build.handIn"],
@@ -4899,6 +4995,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const github: GitHubStandIn = {
       shown: shownPull("SUCCESS", [APPROVAL], []),
       asked: [],
+      listed: [],
       opened: [],
       tips: new Map(),
       merged: [],
@@ -4942,6 +5039,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     const github: GitHubStandIn = {
       shown: shownPull("SUCCESS", [], []),
       asked: [],
+      listed: [],
       opened: [],
       tips: new Map(),
       merged: [],
@@ -5280,7 +5378,7 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     ]);
   });
 
-  test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is not merged by the head's look; the person's Merge it on the ask it raised merges it by squash at that head once", async () => {
+  test("an approved Builder's pull request whose Fixer ended, ready and green with a person's approval at its head, is merged by squash at that head once, with nobody asked", async () => {
     const daemon = await heading("yolo");
     const { builder, commit } = await wholeRun(daemon, act);
     await rpc(daemon, "tendies.end", daemon.app, {
@@ -5288,37 +5386,20 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
       why: "done with it",
     });
     approvedAt(daemon, builder, commit, "main", false);
-    const merging = (seen: Awaited<ReturnType<typeof firstData>>) =>
-      seen.data.asks.find((one) =>
-        questionsOf(one).some((question) =>
-          question.options.some((option) => option.label === "Merge it"),
-        ),
-      );
-    const ask = merging(
-      await stepped(
-        daemon.clock,
-        () => firstData(daemon),
-        (seen) => merging(seen) !== undefined,
-        (4 * LOOP_LOOK_MS) / STEP_MS,
-      ),
-    )!;
-    const before = daemon.github.merged.length;
-    const answered = await rpc(daemon, "asks.answer", daemon.app, {
-      ask: ask.id,
-      version: ask.version,
-      replies: [{ kind: "picked", labels: ["Merge it"], words: "" }],
-    });
-    await restingThrough(
+    await stepped(
       daemon.clock,
-      2 * LOOP_LOOK_MS,
       async () => daemon.github.merged.length,
+      (sent) => sent > 0,
+      (4 * LOOP_LOOK_MS) / STEP_MS,
+    );
+    const asks = (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
+      (one) => one.askedBy !== "proposal",
     );
     await daemon.stop();
-    expect([before, answered.status, daemon.github.merged]).toEqual([
-      0,
-      200,
+    expect([daemon.github.merged, asks]).toEqual([
       [{ merge_method: "squash", sha: commit }],
-    ]);
+      [],
+    ] as never);
   });
 
   test("an approved Builder's stacked draft stays a draft: approved at its head and green, it is neither marked ready nor merged, its Fixer is told nothing of it, and the looks after a restart of the daemon do the same", async () => {
@@ -6952,10 +7033,13 @@ export default defineToolkit({
     const composed = running(
       await compose({
         world,
-        resourcePool: () => () => {
-          looking.resolve();
-          return connection.promise;
-        },
+        resourcePool: (toolkit) =>
+          toolkit === "worker"
+            ? () => {
+                looking.resolve();
+                return connection.promise;
+              }
+            : undefined,
         mcpSecretCarrier: fetchOver(world.http),
         runtime,
         adapters: fakeAdapters(() => program),

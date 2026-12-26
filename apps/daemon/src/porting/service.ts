@@ -20,6 +20,7 @@ import {
   BE_BUN,
   checkedCode,
   clipped,
+  errorWords,
   type Broken,
   type CodeChecked,
   type Compiler,
@@ -110,7 +111,7 @@ const brokenWords = (broken: readonly Broken[]): string => {
       .slice(0, MOST_NAMED)
       .map(
         (one) =>
-          `${one.file} (${one.first.code} at ${one.first.at}: ${clipped(one.first.message, MOST_LEFT)})`,
+          `${one.file} (${errorWords(one.first, (message) => clipped(message, MOST_LEFT))})`,
       ),
     ...(more > 0 ? [`and ${more} more ${more === 1 ? "file" : "files"}`] : []),
   ].join("; ");
@@ -142,11 +143,10 @@ const editsWords = (changed: readonly string[], stay: string): string =>
 
 const waitsWords = (left: Left, changed: readonly string[]): string => {
   if (left.kind === "folder" && left.still === null)
-    return "The folder type-checks against the new SDK, so the update goes on at the next check.";
+    return "The folder type-checks against the new SDK. Press Retry to go on.";
   const waits =
     "The update waits until the folder type-checks against the new SDK.";
-  if (left.kind === "unstarted")
-    return `${waits} Tend tries again at the next check.`;
+  if (left.kind === "unstarted") return `${waits} Retry tries again.`;
   if (left.kind !== "agent" && left.kind !== "broken") return waits;
   return changed.length > 0
     ? `${waits} Tend starts another agent only after you commit or discard changes there.`
@@ -330,15 +330,19 @@ export const porting = (options: PortingOptions): Porting => {
     const stated = reminderStated(
       key,
       context,
-      {
-        question,
-        options: [{ label: ASK, consequence: words, lean: false, whole: null }],
-        several: false,
-        settings: null,
-      },
+      [
+        {
+          question,
+          options: [
+            { label: ASK, consequence: words, lean: false, whole: null },
+          ],
+          several: false,
+          settings: null,
+        },
+      ],
       world.clock.now(),
     );
-    await asks.stateAs(home, key, stated, "reminder", "keep");
+    await asks.stateAs(home, key, () => stated, "reminder", "keep");
     return "told";
   };
 
@@ -364,7 +368,7 @@ export const porting = (options: PortingOptions): Porting => {
     if (open !== null && open.key !== null)
       await options
         .asks()
-        ?.stateAs(open.from, open.key, null, "reminder", "keep");
+        ?.stateAs(open.from, open.key, () => null, "reminder", "keep");
   };
 
   const endedByTend = async (tendy: TendyId, why: string): Promise<Answer> => {
@@ -391,7 +395,7 @@ export const porting = (options: PortingOptions): Porting => {
       ? null
       : {
           kind: "held",
-          why: `the agent that ports ${folder} to build ${build} could not be ended (${stopped.refusal.why}), so nothing is checked, committed or started beside it: Tend tries again at the next check`,
+          why: `the agent that ports ${folder} to build ${build} could not be ended (${stopped.refusal.why}), so nothing is checked, committed or started beside it: Retry tries again`,
         };
   };
 

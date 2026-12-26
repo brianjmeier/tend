@@ -38,7 +38,7 @@ export const HOVER = "trigger-hover";
 export type TipSide = "top" | "right";
 
 export const TIP_CARD =
-  "max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-menu bg-card text-ink shadow-pop [overflow-wrap:anywhere]";
+  "max-w-[min(320px,calc(100vw-16px))] whitespace-normal rounded-menu text-ink floating [overflow-wrap:anywhere]";
 
 type Given = Omit<HTMLAttributes<HTMLElement>, "children">;
 

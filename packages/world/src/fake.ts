@@ -231,6 +231,8 @@ export const resting = (
   });
   const filesOf = (files: Files): Files => ({
     read: (path) => count(`files.read ${path}`, () => files.read(path)),
+    readRegular: (path, most) =>
+      count(`files.readRegular ${path}`, () => files.readRegular(path, most)),
     readRange: (path, offset, length) =>
       count(`files.readRange ${path}`, () =>
         files.readRange(path, offset, length),
@@ -1076,6 +1078,23 @@ export const memFiles = (): MemFiles => {
     },
     readRange: async (path, offset, length) =>
       (await files.read(path)).slice(offset, offset + length),
+    readRegular: async (path, most) => {
+      const parts = partsOf(path);
+      const linkAlong = parts
+        .slice(0, -1)
+        .some(
+          (_, at) =>
+            entries.get(pathOf(parts.slice(0, at + 1)))?.kind === "link",
+        );
+      if (linkAlong) return { kind: "link" };
+      const entry = entries.get(reach(path, false));
+      if (entry === undefined) return { kind: "missing" };
+      if (entry.kind === "link") return { kind: "link" };
+      if (!hasBytes(entry)) return { kind: "special" };
+      if (entry.bytes.length > most)
+        return { kind: "over", size: entry.bytes.length };
+      return { kind: "read", bytes: entry.bytes.slice() };
+    },
     copyPrivate: async (from, to, most) => {
       const bytes = await files.read(from);
       if (bytes.length > most) return { kind: "over", most };
@@ -1249,6 +1268,8 @@ export type FakeHttp = Http & {
   respond(method: Method, url: string, answer: HttpAnswer): void;
   respondStreamed(method: Method, url: string, answer: HttpStreamed): void;
   respondNever(method: Method, url: string): void;
+  /** Answers what it knows, each time it is asked, before anything queued; null leaves a request to what was set before it, then to the queue. */
+  respondAlways(answers: (request: HttpRequest) => HttpAnswer | null): void;
   sent(): HttpRequest[];
 };
 
@@ -1269,6 +1290,7 @@ const wholeOf = async (answer: HttpStreamed): Promise<HttpAnswer> => {
 export const fakeHttp = (): FakeHttp => {
   const answers = new Map<string, Answer[]>();
   const sent: HttpRequest[] = [];
+  const always: ((request: HttpRequest) => HttpAnswer | null)[] = [];
   const queue = (method: Method, url: string, answer: Answer): void => {
     const key = `${method} ${url}`;
     answers.set(key, [...(answers.get(key) ?? []), answer]);
@@ -1279,6 +1301,10 @@ export const fakeHttp = (): FakeHttp => {
   ): Promise<Exclude<Answer, { readonly kind: "never" }>> => {
     if (signal !== null && signal.aborted) return Promise.reject(signal.reason);
     sent.push(request);
+    for (const known of always) {
+      const answer = known(request);
+      if (answer !== null) return Promise.resolve({ kind: "answer", answer });
+    }
     const next = answers.get(`${request.method} ${request.url}`)?.shift();
     if (next === undefined)
       return Promise.resolve({
@@ -1315,6 +1341,9 @@ export const fakeHttp = (): FakeHttp => {
     },
     respondNever: (method, url) => {
       queue(method, url, { kind: "never" });
+    },
+    respondAlways: (answers) => {
+      always.unshift(answers);
     },
     sent: () => [...sent],
     send: async (request, signal) => {

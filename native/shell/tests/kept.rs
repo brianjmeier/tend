@@ -206,6 +206,7 @@ fn step(scratch: &Path, step: &str, probe: bool) -> ExitCode {
     let built = context.set_assets(Box::new(Nothing));
     context.set_assets(Box::new(Bed { built, step: step.to_owned(), starts }));
     let opening = Arc::clone(&shell);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut, reason = "only a Mac sets the activation policy, which changes the app"))]
     let mut app = window::app(shell)
         .setup(move |app| {
             window::titled(app.handle(), &opening, MAIN, "kept/page.html")?.visible(false).focused(false).build()?;

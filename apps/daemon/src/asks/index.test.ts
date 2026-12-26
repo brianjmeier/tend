@@ -71,9 +71,10 @@ import {
   type PartKey,
   type Writer,
 } from "../state/index";
+import { writtenTo } from "../tendies/wrote";
 import {
   ASKS_KEPT,
-  hiddenAnswer,
+  unwrittenAnswer,
   type AnswerRead,
   LOOK_UNANSWERED,
   SHOWN_CHANGED,
@@ -122,6 +123,7 @@ const entry = (id: string, name: string): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const FERN = entry("t-fern", "quiet fern");
@@ -438,6 +440,470 @@ const overdueOf = (one: Call): boolean | null =>
   answersOf(one.wants)?.overdue ?? null;
 
 const BLOCKS: Wait = { kind: "blocks" };
+
+describe("a question map shared by Tendies", () => {
+  const map = { name: "Refunds", garden: HOME_ID, after: null };
+  const together = async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const fern = { ...askOf(FERN, BLOCKS), map };
+    const first = idOf(await b.asks.raise(handOf(FERN), fern));
+    const after = { ask: first, version: 1, question: 1, option: "Nightly" };
+    const moss = { ...askOf(MOSS, BLOCKS), map: { ...map, after } };
+    const second = idOf(await b.asks.raise(handOf(MOSS), moss));
+    const submit = {
+      ask: first,
+      version: 1,
+      together: [
+        { ask: first, version: 1 },
+        { ask: second, version: 1 },
+      ],
+      replies: [
+        pickedReply("Nightly", "for Fern"),
+        pickedReply("Hourly", "for Moss"),
+      ],
+    };
+    return { b, mail, first, second, submit, moss, fern };
+  };
+
+  test("every answer in a shared submission survives a mail outage and restart, even beyond the visible history limit", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const roster = fakeRoster([FERN, MOSS]);
+    const first = await opened(fake, roster, failing);
+    const together: { ask: CallId; version: number }[] = [];
+    for (let i = 0; i <= ASKS_KEPT; ++i) {
+      const owner = i % 2 === 0 ? FERN : MOSS;
+      const ask = idOf(
+        await first.asks.raise(handOf(owner), { ...askOf(owner, BLOCKS), map }),
+      );
+      together.push({ ask, version: 1 });
+    }
+    together.sort((a, b) => (a.ask < b.ask ? -1 : 1));
+    const result = await first.asks.answer(
+      {
+        ...together[0]!,
+        together,
+        replies: together.map(() => pickedReply("Nightly", "")),
+      },
+      "here",
+    );
+    await settle();
+    expect(reported.splice(0)).toHaveLength(ASKS_KEPT + 1);
+    expect(result.kind).toBe("answered");
+    await first.asks.stop();
+    await first.writer.close();
+    const mail = recording();
+    const second = await opened(fake, roster, mail.send);
+    await second.asks.resume();
+    await settle();
+    expect(new Set(mail.sent.map((one) => one.key)).size).toBe(ASKS_KEPT + 1);
+  });
+
+  test("a shared answer only records a fresh write against the author receiving the person's words, after acceptance", async () => {
+    const { b, submit, first, second } = await together();
+    const deps = { asks: () => b.asks.open(), root: () => null };
+    expect(writtenTo("asks.answer", submit, deps)).toBeNull();
+    expect(
+      writtenTo("asks.answer", { ...submit, together: undefined }, deps),
+    ).toBeNull();
+    const wrote: TendyId[] = [];
+    const note = async (id: TendyId) => {
+      wrote.push(id);
+    };
+    const root = pickedReply("Nightly", "");
+    const other = pickedReply("Hourly", "Only for Moss");
+    await b.asks.answer(
+      { ...submit, replies: [root, pickedReply("Never", "wrong")] },
+      "here",
+      note,
+    );
+    await b.asks.answer(
+      {
+        ...submit,
+        together: [
+          { ask: first, version: 1 },
+          { ask: second, version: 2 },
+        ],
+      },
+      "here",
+      note,
+    );
+    expect(wrote).toEqual([]);
+    await b.asks.answer({ ...submit, replies: [root, other] }, "here", note);
+    expect(wrote).toEqual([MOSS.id]);
+    const again = await together();
+    await again.b.asks.answer(
+      { ...again.submit, ask: again.second },
+      "here",
+      note,
+    );
+    expect(wrote).toEqual([MOSS.id, FERN.id, MOSS.id]);
+  });
+
+  test("a shared answer is never forwarded via answeredFrom to a Tendy outside the map", async () => {
+    const { b, first, submit } = await together();
+    const child = { ...entry("t-leaf", "leaf"), parent: FERN.id };
+    b.roster.put(child);
+    expect((await b.asks.answer(submit, "here")).kind).toBe("answered");
+    expect(kindOf(await b.asks.answeredFrom(first, child.id))).toBe("denied");
+    expect(b.informed).toEqual([]);
+  });
+
+  test("a roster change to another machine invalidates old submissions even before transfer", async () => {
+    const { b, mail, submit } = await together();
+    b.roster.put({
+      ...MOSS,
+      machine: parseMachineId("elsewhere") as MachineId,
+    });
+    await settle();
+    const answered = await b.asks.answer(submit, "here");
+    expect(answered.kind).toBe("refused");
+    expect(
+      mail.sent.filter((one) => one.key.startsWith("ask-answer-")),
+    ).toHaveLength(0);
+  });
+  test("a stale caller that now runs on another machine cannot attach to this machine's map", async () => {
+    const { b, first } = await together();
+    const other = {
+      ...entry("t-other", "other"),
+      machine: parseMachineId("elsewhere") as MachineId,
+    };
+    b.roster.put(other);
+    const after = { ask: first, version: 1, question: 1, option: "Nightly" };
+    const result = await b.asks.raise(handOf(other), {
+      ...askOf(other, BLOCKS),
+      map: { ...map, after },
+    });
+    expect(result.kind).toBe("refused");
+  });
+
+  test("moving a contributor to another garden closes its branch and leaves the original map answerable", async () => {
+    const { b, mail, first, second, submit } = await together();
+    b.roster.put({ ...MOSS, parent: FERN.id });
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([first]);
+    expect(b.asks.waiting(MOSS.id)).toBeNull();
+    expect(mail.sent.map((one) => one.to)).toEqual([MOSS.id]);
+    expect((await b.asks.answer(submit, "here")).kind).toBe("refused");
+    const answer = await b.asks.answer(
+      {
+        ask: first,
+        version: 1,
+        together: [{ ask: first, version: 1 }],
+        replies: [submit.replies[0]!],
+      },
+      "here",
+    );
+    expect(answer.kind).toBe("answered");
+    expect(b.asks.answered().some((one) => one.ask.id === second)).toBe(false);
+  });
+
+  test("a branch left behind by a transfer gets a notice and releases its wait", async () => {
+    const { b, mail, first, second } = await together();
+    const other = idOf(
+      await b.asks.raise(handOf(MOSS), { ...askOf(MOSS, BLOCKS), map }),
+    );
+    await b.writer.commit(
+      () => new Map(b.asks.keysOf(FERN.id).map((key) => [key, null])),
+    );
+    b.asks.gave(FERN.id);
+    await settle();
+    expect(partOf(b.writer, first)).toBeNull();
+    expect(b.asks.open().map((one) => one.id)).toEqual([other]);
+    expect(b.asks.waiting(MOSS.id)?.ask).toBe(other);
+    expect(mail.sent.map((one) => [one.to, one.key])).toEqual([
+      [MOSS.id, `ask-closed-${second}`],
+    ]);
+  });
+
+  test("a move committed just before a restart leaves no stale shared question or blocked descendant", async () => {
+    const { b, mail } = await together();
+    const old = await raised(b, MOSS, BLOCKS);
+    await b.asks.stop();
+    await b.writer.close();
+    const roster = fakeRoster([
+      { ...FERN, parent: TendyId.spelled("t-acorn") },
+      MOSS,
+    ]);
+    const reopened = await opened(b.fake, roster, mail.send);
+    expect(mail.sent).toHaveLength(0);
+    await reopened.asks.resume();
+    await settle();
+    expect(reopened.asks.open().map((one) => one.id)).toEqual([old]);
+    expect(reopened.asks.waiting(FERN.id)).toBeNull();
+    expect(reopened.asks.waiting(MOSS.id)?.ask).toBe(old);
+    expect(mail.sent.map((one) => one.to).sort()).toEqual(
+      [FERN.id, MOSS.id].sort(),
+    );
+  });
+
+  test("a snoozed contributor pauses a shared submission without losing its place, then the same map works after wake", async () => {
+    const { b, mail, first, second, submit } = await together();
+    b.roster.put({
+      ...MOSS,
+      parent: TendyId.spelled("t-yard"),
+      snooze: {
+        kind: "snoozed",
+        with: MOSS.id,
+        grewIn: HOME_ID,
+        until: "2030-01-05T10:00:00.000Z",
+      },
+    });
+    await settle();
+    expect((await b.asks.answer(submit, "here")).kind).toBe("refused");
+    expect(b.asks.open().map((one) => one.id)).toEqual([first, second]);
+    expect(mail.sent).toHaveLength(0);
+    b.roster.put(MOSS);
+    await settle();
+    expect((await b.asks.answer(submit, "here")).kind).toBe("answered");
+    await settle();
+    expect(mail.sent).toHaveLength(2);
+  });
+
+  test("a Tendy with limited reach can ask privately but cannot open, join or revise into a shared map", async () => {
+    const b = await bench(recording().send);
+    b.roster.put({ ...MOSS, reach: "limited" });
+    const mine = askOf(MOSS, BLOCKS);
+    const own = idOf(await b.asks.raise(handOf(MOSS), mine));
+    const root = idOf(
+      await b.asks.raise(handOf(FERN), { ...askOf(FERN, BLOCKS), map }),
+    );
+    const after = { ask: root, version: 1, question: 1, option: "Nightly" };
+    const shared = await b.asks.raise(handOf(MOSS), {
+      ...askOf(MOSS, BLOCKS),
+      map,
+    });
+    const joined = await b.asks.raise(handOf(MOSS), {
+      ...askOf(MOSS, BLOCKS),
+      map: { ...map, after },
+    });
+    const revised = await b.asks.revise(handOf(MOSS), {
+      ...mine,
+      map,
+      change: "Share the timing.",
+    });
+    expect([shared.kind, joined.kind, revised.kind]).toEqual([
+      "refused",
+      "refused",
+      "refused",
+    ]);
+    expect(b.asks.open().map((one) => one.id)).toEqual([own, root]);
+  });
+
+  test("one submission checks every version, closes both waits and keeps notes with the asker", async () => {
+    const { b, mail, first, second, submit } = await together();
+    for (const stale of [
+      { ask: first, version: 1, replies: [submit.replies[0]!] },
+      {
+        ...submit,
+        together: [submit.together[0]!, { ask: second, version: 2 }],
+      },
+      { ...submit, replies: [submit.replies[0]!, pickedReply("Never", "")] },
+    ])
+      expect((await b.asks.answer(stale, "here")).kind).toBe("refused");
+    expect(b.asks.open()).toHaveLength(2);
+    expect(mail.sent).toHaveLength(0);
+    expect((await b.asks.answer(submit, "here")).kind).toBe("answered");
+    await settle();
+    expect([b.asks.waiting(FERN.id), b.asks.waiting(MOSS.id)]).toEqual([
+      null,
+      null,
+    ]);
+    expect(b.asks.open()).toHaveLength(0);
+    expect(b.kept.map(({ tendy, picks }) => [tendy, picks[0]?.line])).toEqual([
+      [FERN.id, "Nightly"],
+      [MOSS.id, "Hourly"],
+    ]);
+    expect(mail.sent).toHaveLength(2);
+    const downstream = mail.sent.find((one) => one.to === MOSS.id)!.body;
+    expect(downstream).toContain(
+      "quiet fern · Ship the refunds page nightly? → Nightly",
+    );
+    expect(downstream).toContain("it runs at midnight");
+    expect(mail.sent.find((one) => one.to === FERN.id)!.body).not.toContain(
+      "Hourly",
+    );
+    for (const [owner, note, other] of [
+      [FERN, "for Fern", "for Moss"],
+      [MOSS, "for Moss", "for Fern"],
+    ] as const) {
+      const body = mail.sent.find((one) => one.to === owner.id)!.body;
+      expect(body).toContain(note);
+      expect(body).not.toContain(other);
+    }
+  });
+
+  test("a choice on the other branch releases the waiting Tendy without answering for it", async () => {
+    const { b, mail, submit } = await together();
+    const root = pickedReply("Hourly", "private");
+    expect(
+      (
+        await b.asks.answer(
+          { ...submit, replies: [root, submit.replies[1]!] },
+          "here",
+        )
+      ).kind,
+    ).toBe("refused");
+    expect(
+      (
+        await b.asks.answer(
+          { ...submit, replies: [root, { kind: "skipped", words: "" }] },
+          "here",
+        )
+      ).kind,
+    ).toBe("answered");
+    await settle();
+    const closed = mail.sent.find((one) => one.to === MOSS.id)!.body;
+    expect(closed).toContain("does not apply");
+    expect(closed).toContain(
+      "quiet fern · Ship the refunds page nightly? → Hourly",
+    );
+    expect(closed).toContain("it runs every hour");
+    expect(closed).not.toContain("private");
+    expect(b.kept.map((one) => one.tendy)).toEqual([FERN.id]);
+    expect(b.asks.open()).toHaveLength(0);
+  });
+
+  test("each author sees the chain of decisions leading to their branch, including local conditions but no siblings", async () => {
+    const ivy = entry("t-ivy", "green ivy");
+    const mail = recording();
+    const b = await opened(
+      fakeWorld(FAKE_START),
+      fakeRoster([FERN, MOSS, ivy]),
+      mail.send,
+    );
+    const root = idOf(
+      await b.asks.raise(handOf(FERN), {
+        ...askOf(FERN, BLOCKS),
+        map,
+        questions: [
+          REFUNDS[0]!,
+          {
+            ...REFUNDS[0]!,
+            question: "When do payouts run?",
+            when: { question: 1, option: "Nightly" },
+          },
+          { ...REFUNDS[0]!, question: "When do unrelated reports run?" },
+        ],
+      }),
+    );
+    const middle = idOf(
+      await b.asks.raise(handOf(MOSS), {
+        ...askOf(MOSS, BLOCKS),
+        questions: [
+          { ...REFUNDS[0]!, question: "How often do we check payouts?" },
+        ],
+        map: {
+          ...map,
+          after: { ask: root, version: 1, question: 2, option: "Hourly" },
+        },
+      }),
+    );
+    const last = idOf(
+      await b.asks.raise(handOf(ivy), {
+        ...askOf(ivy, BLOCKS),
+        questions: [{ ...REFUNDS[0]!, question: "When should I notify you?" }],
+        map: {
+          ...map,
+          after: { ask: middle, version: 1, question: 1, option: "Nightly" },
+        },
+      }),
+    );
+    const result = await b.asks.answer(
+      {
+        ask: last,
+        version: 1,
+        together: [root, middle, last].map((ask) => ({ ask, version: 1 })),
+        replies: [
+          pickedReply("Nightly", "private schedule"),
+          pickedReply("Hourly", "private payout note"),
+          { kind: "words", words: "unrelated reply" },
+          pickedReply("Nightly", "private check note"),
+          pickedReply("Hourly", "my own note"),
+        ],
+      },
+      "here",
+    );
+    expect(result.kind).toBe("answered");
+    await settle();
+    const text = mail.sent.find((one) => one.to === ivy.id)!.body;
+    const chain = [
+      "quiet fern · Ship the refunds page nightly? → Nightly",
+      "quiet fern · When do payouts run? → Hourly",
+      "soft moss · How often do we check payouts? → Nightly",
+    ];
+    for (const decision of chain) expect(text).toContain(decision);
+    expect(text.indexOf(chain[0]!)).toBeLessThan(text.indexOf(chain[1]!));
+    expect(text.indexOf(chain[1]!)).toBeLessThan(text.indexOf(chain[2]!));
+    expect(text).toContain("my own note");
+    expect(text).not.toContain("private");
+    expect(text).not.toContain("unrelated");
+    expect(b.kept.find((one) => one.tendy === ivy.id)?.picks).toHaveLength(1);
+  });
+
+  test("a written answer reaches the branch it rules out, while a skipped question shares no note", async () => {
+    for (const kind of ["words", "skipped"] as const) {
+      const { b, mail, submit } = await together();
+      await b.asks.answer(
+        {
+          ...submit,
+          replies: [
+            { kind, words: "Wait until after the audit" },
+            { kind: "skipped", words: "" },
+          ],
+        },
+        "here",
+      );
+      await settle();
+      const text = mail.sent.find((one) => one.to === MOSS.id)!.body;
+      expect(text).toContain("does not apply");
+      if (kind === "words")
+        expect(text).toContain("Wait until after the audit");
+      else {
+        expect(text).toContain("left unanswered");
+        expect(text).not.toContain("Wait until after the audit");
+      }
+    }
+  });
+
+  test("revisions cannot introduce a cycle, and an earlier draft cannot answer a map a peer just joined", async () => {
+    const { b, mail, first, second, fern, submit } = await together();
+    const cycle = await b.asks.revise(handOf(FERN), {
+      ...fern,
+      change: "Follow the other question.",
+      map: {
+        ...map,
+        after: { ask: second, version: 1, question: 1, option: "Hourly" },
+      },
+    });
+    expect(cycle.kind === "refused" && cycle.refusal.why).toContain("itself");
+    const third = idOf(
+      await b.asks.raise(handOf(MOSS), { ...askOf(MOSS, BLOCKS), map }),
+    );
+    expect((await b.asks.answer(submit, "here")).kind).toBe("refused");
+    expect(mail.sent).toHaveLength(0);
+    await b.asks.revise(handOf(FERN), {
+      ...fern,
+      change: "Replace the schedule.",
+    });
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([first, third]);
+    expect(mail.sent.map((one) => one.to)).toEqual([MOSS.id]);
+  });
+
+  test("a withdrawn parent releases its dependants and keeps an independent contribution open", async () => {
+    const { b, mail, first } = await together();
+    const third = idOf(
+      await b.asks.raise(handOf(MOSS), { ...askOf(MOSS, BLOCKS), map }),
+    );
+    await b.asks.withdraw(handOf(FERN), first, "Gone");
+    await settle();
+    expect(b.asks.open().map((one) => one.id)).toEqual([third]);
+    expect(mail.sent.find((one) => one.to === MOSS.id)?.body).toContain(
+      "no longer",
+    );
+  });
+});
 
 const idOf = (answer: Answer): CallId => {
   if (answer.kind !== "queued" || answer.condition.on.kind !== "asks")
@@ -786,7 +1252,7 @@ describe("answering an ask", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} was answered at ${NOW}, and the answer has gone to quiet fern`,
+        why: "this question was already answered",
       },
     });
     expect(
@@ -873,6 +1339,64 @@ describe("words the person writes under an option of a Tendy's question", () => 
     pickedReply("No", ""),
     pickedReply("Moss", "and copy me\non the review"),
   ];
+
+  test("the daemon refuses picks or notes outside a branch and tells the asker why it did not apply", async () => {
+    const mail = recording();
+    const b = await bench(mail.send);
+    const asked = threeQuestions(FERN);
+    const [one, two, three] = asked.questions;
+    const id = idOf(
+      await b.asks.raise(handOf(FERN), {
+        ...asked,
+        questions: [
+          one!,
+          { ...two!, when: { question: 1, option: "Nightly" } },
+          { ...three!, when: { question: 2, option: "Yes" } },
+        ],
+      }),
+    );
+    const skipped = { kind: "skipped", words: "" } as const;
+    const hourly = pickedReply("Hourly", "");
+    for (const replies of [
+      [hourly, pickedReply("Yes", ""), skipped],
+      [hourly, skipped, pickedReply("Moss", "")],
+      [hourly, { ...skipped, words: "an old note" }, skipped],
+    ]) {
+      const answer = await b.asks.answer(
+        { ask: id, version: 1, replies },
+        "here",
+      );
+      expect(answer.kind === "refused" && answer.refusal.why).toContain(
+        "does not apply",
+      );
+    }
+    expect(mail.sent).toEqual([]);
+    expect(
+      (
+        await b.asks.answer(
+          {
+            ask: id,
+            version: 1,
+            replies: [hourly, skipped, skipped],
+          },
+          "here",
+        )
+      ).kind,
+    ).toBe("answered");
+    await settle();
+    expect(mail.sent[0]!.body).toContain(
+      "2. Anything else for the payouts page? (if 1 → “Nightly”) → does not apply",
+    );
+    expect(mail.sent[0]!.body).toContain(
+      "3. Who reviews it? (if 2 → “Yes”) → does not apply",
+    );
+    expect(mail.sent[0]!.body).not.toContain("the person left it unanswered");
+    expect(mail.sent[0]!.body).toContain(
+      "Shown with this choice: it runs every hour",
+    );
+    expect(mail.sent[0]!.body).not.toContain("it runs at midnight");
+    expect(b.kept[0]!.picks.map((pick) => pick.line)).toEqual(["Hourly"]);
+  });
 
   test("every question of a Tendy's ask takes words under each of its options", async () => {
     const b = await bench(recording().send);
@@ -1484,7 +2008,7 @@ describe("withdrawing and closing an ask", () => {
         kind: "refused",
         refusal: {
           kind: { kind: "gone" },
-          why: `${id} was withdrawn by quiet fern: found it in the docs`,
+          why: "quiet fern took this question back: found it in the docs",
         },
       },
     ]);
@@ -1921,7 +2445,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      stated([DELETE]),
+      () => stated([DELETE]),
       "proposal",
       "keep",
     );
@@ -1937,7 +2461,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      stated([DELETE]),
+      () => stated([DELETE]),
       "proposal",
       "keep",
     );
@@ -1945,7 +2469,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      stated([DELETE, KEEP]),
+      () => stated([DELETE, KEEP]),
       "proposal",
       "keep",
     );
@@ -1953,7 +2477,7 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
       .open()
       .map((ask) => [ask.version, questionsOf(ask).map((one) => one.question)]);
     const id = b.asks.open()[0]!.id;
-    await b.asks.stateAs(FERN.id, PROPOSALS, null, "proposal", "keep");
+    await b.asks.stateAs(FERN.id, PROPOSALS, () => null, "proposal", "keep");
     await settle();
     expect([first, same, changed]).toEqual([
       [[FERN.id, "proposal", PROPOSALS, 1, [DELETE.question]]],
@@ -1972,13 +2496,13 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
     await b.asks.stateAs(
       FERN.id,
       PROPOSALS,
-      {
+      () => ({
         ...stated([DELETE]),
         wait: {
           kind: "assumption",
           assumption: "nothing is done until answered",
         },
-      },
+      }),
       "proposal",
       "keep",
     );
@@ -2022,11 +2546,23 @@ describe("an ask Tend keeps in a Tendy's name, stating what it holds", () => {
       questions: [nudge],
     };
     const first = await opened(fake, roster, recording().send);
-    await first.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep");
+    await first.asks.stateAs(
+      FERN.id,
+      PROPOSALS,
+      () => asStated,
+      "proposal",
+      "keep",
+    );
     await first.asks.stop();
     await first.writer.close();
     const second = await opened(fake, roster, recording().send);
-    await second.asks.stateAs(FERN.id, PROPOSALS, asStated, "proposal", "keep");
+    await second.asks.stateAs(
+      FERN.id,
+      PROPOSALS,
+      () => asStated,
+      "proposal",
+      "keep",
+    );
     expect(
       second.asks.open().map((ask) => [ask.version, ask.changes.length]),
     ).toEqual([[1, 0]]);
@@ -2054,7 +2590,7 @@ describe("when the asker ends", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} was closed when quiet fern, which asked it, ended`,
+        why: "quiet fern, which asked this question, has ended",
       },
     });
     expect(mail.sent).toEqual([]);
@@ -2079,7 +2615,7 @@ describe("when the asker ends", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} was closed when quiet fern, which asked it, ended`,
+        why: "quiet fern, which asked this question, has ended",
       },
     });
   });
@@ -3095,7 +3631,7 @@ describe("a question a Tendy's program asks", () => {
         kind: "refused",
         refusal: {
           kind: { kind: "gone" },
-          why: `${id} is closed: Claude Code no longer waits on the question toolu_4`,
+          why: "this question is closed: Claude Code no longer waits on the question toolu_4",
         },
       },
       [],
@@ -3210,7 +3746,7 @@ describe("a question a Tendy's program asks", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} is closed: ${PAST_DEADLINE}`,
+        why: `this question is closed: ${PAST_DEADLINE}`,
       },
     });
   });
@@ -3236,7 +3772,7 @@ describe("a question a Tendy's program asks", () => {
         kind: "refused",
         refusal: {
           kind: { kind: "gone" },
-          why: `${id} is closed: ${SAID_INSTEAD}`,
+          why: `this question is closed: ${SAID_INSTEAD}`,
         },
       },
     ]);
@@ -3301,34 +3837,71 @@ describe("an answer that holds hidden words", () => {
     raisedAt: at,
   };
 
-  test("is one with words for a masked question; picks, words for a shown question and an ask not listed are not", () => {
+  test("a linked answer checks every member before writing it down, including a masked reply past the anchor's last question", () => {
+    const map = { name: "Shared", garden: HOME_ID, after: null };
+    const parent = { ...askOf(FERN, BLOCKS), map };
+    const after = {
+      ask: parent.id,
+      version: parent.version,
+      question: 1,
+      option: "Nightly",
+    };
+    const child: Call = {
+      ...asked,
+      from: MOSS.id,
+      askedBy: "tendy",
+      map: { ...map, after },
+      wants: {
+        ...answersOf(asked.wants)!,
+        questions: [questionsOf(asked)[1]!],
+      },
+    };
+    const answer = {
+      ask: parent.id,
+      version: parent.version,
+      together: [parent, child].map((one) => ({
+        ask: one.id,
+        version: one.version,
+      })),
+      replies: [
+        pickedReply("Nightly", ""),
+        { kind: "words" as const, words: "hidden text" },
+      ],
+    };
+    expect([
+      unwrittenAnswer([parent], answer),
+      unwrittenAnswer([parent, child], answer),
+      unwrittenAnswer([parent, { ...child, wants: parent.wants }], answer),
+    ]).toEqual(["unlisted", "hidden", null]);
+  });
+  test("is never written down with words for a masked question or to an ask no longer listed; picks and words for a shown question are", () => {
     const answering = (
       ask: string,
       replies: Answering["replies"],
     ): Answering => ({ ask: CallId.spelled(ask), version: 1, replies });
     expect([
-      hiddenAnswer(
+      unwrittenAnswer(
         [asked],
         answering("ask-far", [
           pickedReply("Yes", ""),
           { kind: "words", words: "npm_x" },
         ]),
       ),
-      hiddenAnswer(
+      unwrittenAnswer(
         [asked],
         answering("ask-far", [
           { kind: "words", words: "go" },
           { kind: "picked", labels: [], words: "" },
         ]),
       ),
-      hiddenAnswer(
+      unwrittenAnswer(
         [asked],
         answering("ask-other", [
           pickedReply("Yes", ""),
           { kind: "words", words: "npm_x" },
         ]),
       ),
-    ]).toEqual([true, false, false]);
+    ]).toEqual(["hidden", null, "unlisted"]);
   });
 });
 
@@ -3659,8 +4232,12 @@ describe("an ask for secrets, opened by secrets.ask", () => {
     const b = await bench(recording().send);
     const id = idOf(await b.asks.raiseSecrets(FERN.id, SECRETS));
     expect(
-      hiddenAnswer(b.asks.open(), { ask: id, version: 1, replies: [...TYPED] }),
-    ).toBe(true);
+      unwrittenAnswer(b.asks.open(), {
+        ask: id,
+        version: 1,
+        replies: [...TYPED],
+      }),
+    ).toBe("hidden");
   });
 
   test("after a restart on the same state an open ask for secrets stays open and is answered as before", async () => {
@@ -3842,6 +4419,25 @@ describe("an ask from a Tendy in a snoozed garden", () => {
       (tendy) =>
         tendy === FERN.id ? { name: "Shelf PRs", when: "Fri 9:00" } : null,
     );
+
+  test("an awake contributor hears when a shared map is waiting for a snoozed peer", async () => {
+    const b = await asleep(fakeWorld(FAKE_START));
+    const map = { name: "Refunds", garden: HOME_ID, after: null };
+    await b.asks.raise(handOf(FERN), { ...askOf(FERN, BLOCKS), map });
+    const own = { ...askOf(MOSS, BLOCKS), map };
+    const raised = await b.asks.raise(handOf(MOSS), own);
+    const revised = await b.asks.revise(handOf(MOSS), {
+      ...own,
+      change: "New timing.",
+    });
+    for (const result of [raised, revised]) {
+      expect(result.kind).toBe("queued");
+      if (result.kind === "queued")
+        expect(result.condition.waitsFor).toContain(
+          "Shelf PRs wakes at Fri 9:00",
+        );
+    }
+  });
 
   test("is kept and waits on the person, and its answer says when they see it and, for one that blocks, to go on with a safe choice that can be undone", async () => {
     const b = await asleep(fakeWorld(FAKE_START));

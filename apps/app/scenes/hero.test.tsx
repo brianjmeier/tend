@@ -125,13 +125,27 @@ test("Fern leaves the outcome on the phone board even with the conversation clos
   const { playing, clock } = playedScene(HERO, heldScreens("phone", "one"));
   await waitFor(shell);
   await act(async () => playing.hurried());
+  await act(async () => clock.advance(100));
   const open = within(
     document.querySelector<HTMLElement>('[data-need="you"]')!,
   ).getByRole("button", { name: /Open/ });
   await act(async () => void fireEvent.click(open));
+  const sheet = within(
+    document.querySelector<HTMLElement>("[data-question-sheet]")!,
+  );
+  await act(async () => void fireEvent.click(sheet.getAllByRole("radio")[0]!));
   await act(
-    async () => void fireEvent.click(within(shell()).getAllByRole("radio")[0]!),
+    async () =>
+      void fireEvent.click(sheet.getByRole("button", { name: "Answer Fern" })),
   );
   await act(async () => clock.advance(MERGED_AFTER_MS));
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(
+          document.querySelector<HTMLElement>("[data-board-sheet]")!,
+        ).getByRole("button", { name: "Fern" }),
+      ),
+  );
   expect(shell().textContent).toContain("Merged #41");
 });

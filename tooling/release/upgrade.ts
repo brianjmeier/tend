@@ -1,6 +1,7 @@
 import {
   candidateTag,
   candidateIdOf,
+  releasePage,
 } from "../../packages/protocol/src/candidate";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins";
@@ -103,6 +104,7 @@ type Release = {
   readonly prerelease: boolean;
   readonly draft: boolean;
   readonly tag_name: string;
+  readonly name?: string | null;
   readonly assets?: readonly { readonly name: string }[];
 };
 export const previousRelease = (
@@ -118,6 +120,28 @@ export const previousRelease = (
   return stable.reduce(
     (prior, one) => (code(one.tag_name) > code(prior) ? one.tag_name : prior),
     initial,
+  );
+};
+
+const CANDIDATE = /^candidate-[0-9a-f]{8}$/;
+const COUNTED = /, commit ([1-9]\d*) on main$/;
+
+/** The candidate an update has to jump furthest from: the oldest still offered that came after the latest release. */
+export const oldestCandidate = (
+  releases: readonly Release[],
+  released: number,
+): string | null => {
+  const counted = releases
+    .filter(
+      (one) => !one.draft && one.prerelease && CANDIDATE.test(one.tag_name),
+    )
+    .map((one) => ({
+      tag: one.tag_name,
+      commits: Number(COUNTED.exec(one.name ?? "")?.[1] ?? 0),
+    }))
+    .filter((one) => one.commits > released);
+  return (
+    counted.sort((one, other) => one.commits - other.commits)[0]?.tag ?? null
   );
 };
 
@@ -228,6 +252,7 @@ export const everyRelease = async (
 const fromChannel = async (repo: string) => {
   if (!repo)
     return {
+      elder: null,
       current: BOOTSTRAP,
       published: false,
       androidCurrent: BOOTSTRAP,
@@ -260,6 +285,7 @@ const fromChannel = async (repo: string) => {
   const published = releases.some((one) => !one.draft && !one.prerelease);
   const current = previousRelease(releases, BOOTSTRAP);
   const android = previousAndroidRelease(releases, BOOTSTRAP);
+  let released = 0;
   if (published) {
     const latest = await fetch(
       `https://github.com/${repo}/releases/latest/download/latest.json`,
@@ -278,8 +304,10 @@ const fromChannel = async (repo: string) => {
       throw new Error(
         "The current public update does not match its source tag",
       );
+    released = Number(candidateIdOf(manifest.notes)?.commits ?? 0);
   }
   return {
+    elder: await elderOf(repo, oldestCandidate(releases, released)),
     current,
     published,
     androidCurrent: android.current,
@@ -287,6 +315,29 @@ const fromChannel = async (repo: string) => {
     previous: phoneNumberOf(releases, current),
     androidPrevious: phoneNumberOf(releases, android.current),
   };
+};
+
+type Elder = { readonly commit: string; readonly build: string };
+
+const elderOf = async (
+  repo: string,
+  tag: string | null,
+): Promise<Elder | null> => {
+  if (tag === null) return null;
+  const response = await fetch(
+    `https://github.com/${repo}/releases/download/${tag}/latest.json`,
+    { signal: AbortSignal.timeout(30000) },
+  );
+  if (!response.ok)
+    throw new Error(`${tag} is offered without its update manifest`);
+  const manifest = feed(await response.json());
+  if (
+    !COMMIT.test(manifest.commit) ||
+    tag !== candidateTag(manifest.commit.slice(0, 8)) ||
+    releasePage(manifest.notes) !== tag
+  )
+    throw new Error(`${tag} does not name the commit it was cut from`);
+  return { commit: manifest.commit, build: manifest.notes };
 };
 
 const workflowPlan = async () => {
@@ -303,6 +354,8 @@ const workflowPlan = async () => {
     release ? needed("DISTRIBUTION") : (process.env.DISTRIBUTION ?? ""),
   );
   const { current, published, androidCurrent, androidPublished } = channel;
+  if (channel.elder !== null)
+    git("merge-base", "--is-ancestor", channel.elder.commit, sha);
   const commitOf = (tag: string, isPublished: boolean): string => {
     const ref = baselineRef(tag, isPublished);
     const commit = git("rev-parse", "--verify", `${ref}^{commit}`);
@@ -328,6 +381,8 @@ const workflowPlan = async () => {
     android_previous: String(channel.androidPrevious),
     android_published: androidPublished,
     tag: candidateTag(sha.slice(0, 8)),
+    elder_build: channel.elder?.build ?? "",
+    elder_commit: channel.elder?.commit ?? "",
   };
   console.log(fields);
   for (const [key, value] of Object.entries(fields))

@@ -416,8 +416,17 @@
   }
 }
 
+@utility flies {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-drag);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
 @utility slides-in {
-  transition-property: translate;
+  transition-property: translate, transform;
   transition-duration: var(--duration-sheet);
   transition-timing-function: var(--ease-drawer);
   @starting-style {
@@ -531,7 +540,6 @@
   --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
   --color-scrim: rgb(12 30 23 / 37%);
   --color-scrim-strong: rgb(12 30 23 / 55%);
-  --color-overlay-edge: #ffffff;
   --color-terminal: #12271f;
   --color-terminal-ink: #e3eee7;
   --color-terminal-muted: #a3b8ac;
@@ -545,6 +553,7 @@
   --color-chrome-focus: #14694d;
   --color-chrome-field: #eef3f0;
   --color-chrome-edge: #d5dfd8;
+  --color-chrome-strong: var(--color-chrome-field);
   --color-chrome-chip: #d0e4d8;
   --color-chrome-chip-ink: #4a5e54;
   --color-chip: color-mix(in srgb, currentColor 12%, transparent);
@@ -556,9 +565,9 @@
   --color-toast-high: #2a4a3c;
   --color-toast-focus: #87dfb9;
   --color-ground: var(--color-paper);
-  --color-waits: #c8451f;
-  --color-waits-text: #9f3514;
-  --color-waits-wash: #fae4d9;
+  --color-waits: #9a6100;
+  --color-waits-text: #7f5000;
+  --color-changed: #366494;
 
   --z-menu: 20;
   --z-dialog: 60;
@@ -672,6 +681,7 @@
   --color-paper-deep: #0b120f;
   --color-surface: #1b2822;
   --color-card: #1b2822;
+  --color-surface-strong: #273a31;
   --color-ink: #edf6ef;
   --color-muted: #bcccc2;
   --color-faint: #9eb2a8;
@@ -734,7 +744,6 @@
   --color-board-presence: #e57fc8;
   --color-scrim: rgb(0 0 0 / 55%);
   --color-scrim-strong: rgb(0 0 0 / 70%);
-  --color-overlay-edge: #5a7266;
   --color-terminal: #0a110e;
   --color-terminal-ink: #e3eee7;
   --color-terminal-muted: #a4b7ad;
@@ -748,6 +757,7 @@
   --color-chrome-focus: #87dfb9;
   --color-chrome-field: #16211c;
   --color-chrome-edge: transparent;
+  --color-chrome-strong: #273a31;
   --color-chrome-chip: color-mix(in srgb, currentColor 12%, transparent);
   --color-chrome-chip-ink: currentColor;
   --color-toast: #edf6ef;
@@ -756,9 +766,9 @@
   --color-toast-raised: #d5dfd8;
   --color-toast-high: #b6c9bd;
   --color-toast-focus: #14694d;
-  --color-waits: #ef7a52;
-  --color-waits-text: #ffb69c;
-  --color-waits-wash: #3d2219;
+  --color-waits: #f0b94a;
+  --color-waits-text: #f6cf83;
+  --color-changed: #93bdf0;
   --shadow-card:
     0 1px 2px rgb(0 0 0 / 35%), 0 4px 14px rgb(0 0 0 / 22%),
     0 0 0 1px rgb(237 246 239 / 5%);
@@ -777,6 +787,48 @@
 }
 @utility shadow-pop {
   box-shadow: var(--shadow-pop);
+}
+
+@utility floating {
+  background-color: var(--color-surface-strong);
+  box-shadow: var(--shadow-pop);
+}
+
+:root[data-appearance="dark"] .floating-quiet {
+  --color-paper: var(--color-surface-strong);
+  --shadow-card: var(--shadow-pop);
+}
+
+:root[data-appearance="dark"] :is(.floating, .floating-quiet) {
+  --color-surface: var(--color-surface-strong);
+  --color-card: var(--color-surface-strong);
+  --color-faint: #b4c6bc;
+  --color-turn: #33493e;
+  --color-hover: #33493e;
+  --color-selected: #2b5641;
+  --color-accent-wash: #2b5641;
+  --color-control: #384e43;
+  --color-control-hover: #425a4e;
+  --color-line: #3d5248;
+  --color-line-strong: #5a7266;
+}
+
+:root[data-appearance="dark"]:has(.floating[aria-modal="true"])
+  .floating[data-side] {
+  --color-surface-strong: #33493e;
+  --color-muted: #d3dfd7;
+  --color-faint: #cbd8cf;
+  --color-turn: #3d564a;
+  --color-hover: #3d564a;
+  --color-selected: #33604a;
+  --color-accent-wash: #33604a;
+  --color-control: #425b4f;
+  --color-control-hover: #4b6559;
+  --color-line: #4a6256;
+  --color-line-strong: #678073;
+  --color-green: #b4d8b9;
+  --color-amber: #e3cd9d;
+  --color-red: #f2c2bf;
 }
 
 @utility rows-inset {
@@ -942,6 +994,7 @@
     --color-line: var(--color-chrome-high);
     --color-hover: var(--color-chrome-raised);
     --color-card: var(--color-chrome-field);
+    --color-surface-strong: var(--color-chrome-strong);
     --color-turn: var(--color-chrome-high);
     --color-line-strong: var(--color-chrome-high);
     --color-paper-deep: var(--color-chrome-high);
@@ -1006,11 +1059,28 @@
   }
 }
 
+@supports not (grid-template-rows: subgrid) {
+  [data-conversation-surface] > [data-composer-column] {
+    display: contents;
+  }
+  [data-conversation-surface] > [data-composer-column] > * {
+    max-width: 832px;
+    padding-inline: 16px;
+  }
+}
+
+[data-goes-back],
+[data-goes-back] .overflow-y-auto {
+  touch-action: pan-y;
+}
+
 [data-board-column] [data-scroll-x] {
   touch-action: none;
 }
 
-[data-board-column] [data-scroll-x]:is([data-more-before], [data-more-after]) {
+:root:not([data-phone])
+  [data-board-column]
+  [data-scroll-x]:is([data-more-before], [data-more-after]) {
   touch-action: pan-x;
 }
 
@@ -1058,7 +1128,11 @@
 
 :root[data-phone] [data-described]:has([data-phone-talk]) [data-garden-strip],
 [data-side-folded]:has([data-talk-head]:not(:empty))
-  :is([data-mark-slot], [data-pane-steps]) {
+  :is([data-mark-slot], [data-pane-steps]),
+[data-side-folded]:has([data-faces]) > :not([data-talk-head]),
+[data-shell]:has([data-talks])
+  [data-side-folded]
+  :is([data-next], [data-pane-steps]) {
   display: none;
 }
 
@@ -1188,6 +1262,50 @@
     &[data-leaving] {
       scale: 1;
     }
+  }
+}
+
+@utility says-word {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: tend-says-word var(--duration-speak) var(--ease-out) backwards;
+  }
+}
+
+@keyframes tend-says-word {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility says-dots {
+  white-space: nowrap;
+  & > i {
+    display: inline-block;
+    width: 4px;
+    height: 4px;
+    margin-inline-end: 3px;
+    border-radius: 9999px;
+    background-color: var(--color-leaf);
+    @media (prefers-reduced-motion: no-preference) {
+      animation: tend-says-dot 1200ms var(--ease-breeze) infinite;
+    }
+  }
+  & > i:nth-child(2) {
+    animation-delay: 160ms;
+  }
+  & > i:nth-child(3) {
+    animation-delay: 320ms;
+  }
+}
+
+@keyframes tend-says-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-4px);
   }
 }
 
