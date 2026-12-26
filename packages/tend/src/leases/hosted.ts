@@ -510,15 +510,20 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       ? `Your ${singular} was stopped and its data is kept. Do not use the saved address. Once you need it again, ${id}.lease brings it back.`
       : `Your ${singular} ${state}. Do not use the saved address. Ask again with ${id}.lease.`;
   };
+  // How the lease it holds stands, or null when it holds none. It runs and checks nothing.
+  const noted = async (tend: Tend, owner: string): Promise<View | null> => {
+    const rows =
+      (await tend.resources?.("held", {}, { owner, summary: true })) ?? [];
+    if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
+    const summary = rows.find((row) => isRecord(row) && row.owner === owner);
+    const one = summary ? view(summary) : null;
+    return one === null || one.state === "released" ? null : one;
+  };
   async function nextNotice(tend: Tend) {
     const owner = caller(tend);
     if (!owner) return null;
-    const rows =
-      (await tend.resources?.("held", {}, { owner, summary: true })) ?? [];
-    if (!Array.isArray(rows)) return null;
-    const summary = rows.find((row) => isRecord(row) && row.owner === owner);
-    const one = summary ? view(summary) : null;
-    if (!one || one.state === "released") {
+    const one = await noted(tend, owner);
+    if (one === null) {
       if ((await tend.store.get(PROMISED + owner)) !== null)
         return { kind: "lost" as const, owner };
       const told = await tend.store.get(NOTICE + owner);
@@ -570,6 +575,9 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if (result.kind === "refused")
       return { kind: "failed", refusal: result.refusal };
     await tend.store.put(key, version);
+    // A holder that gave it back meanwhile cleared this before it was kept. Without an answer it stands: the mail has gone.
+    const now = await noted(tend, owner).catch(() => undefined);
+    if (now === null) await tend.store.remove(key);
     return settled;
   };
   const published = async (tend: Tend): Promise<Json> => {

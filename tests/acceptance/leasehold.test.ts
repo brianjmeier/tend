@@ -182,6 +182,13 @@ for (const [id, toolkit, variant, input] of [
         ends: () => {
           active = false;
         },
+        // Makes the call, and lets it finish, between Tend's next look and what Tend does with it.
+        rightAfterLooking: (call: () => Promise<unknown>) => {
+          looked = async () => {
+            looked = async () => {};
+            await call();
+          };
+        },
         // Makes the call while Tend looks, and lets it finish only once Tend has what it would say.
         whileLooking: async (name: string, call: () => Promise<Answer>) => {
           const arrived = Promise.withResolvers<void>();
@@ -906,6 +913,26 @@ for (const [id, toolkit, variant, input] of [
         reads({ id: "l-99887766" });
         await whileLooking("lease", () => w.call(id + ".lease", input));
         expect(seen(g).fyis).toEqual([]);
+      });
+      test("is not told to a holder that gave it back just as Tend said that it was ready", async () => {
+        const { g, w, rightAfterLooking } = fixture();
+        await w.call(id + ".lease", input);
+        rightAfterLooking(() => w.call(id + ".release", {}));
+        await looks(g, 3);
+        expect(seen(g)).toEqual({ fyis: [], mails: 1 });
+      });
+      test("is told once ready and once ended also when Leasehold does not answer right after the first", async () => {
+        const { g, w, owner, ends, rightAfterLooking } = fixture();
+        await w.call(id + ".lease", input);
+        rightAfterLooking(async () =>
+          rightAfterLooking(async () => {
+            throw new Error("Connection closed");
+          }),
+        );
+        await looks(g, 3);
+        ends();
+        await looks(g, 3);
+        expect(seen(g)).toEqual({ fyis: [[owner, ENDED]], mails: 1 });
       });
       test("is told to its holder when the person released it", async () => {
         const { g, w, owner } = fixture();
