@@ -32,8 +32,8 @@ permissions and translates MCP results to existing tool outputs and
 board rows. [Browsers](../toolkits/browsers/index.ts),
 [databases](../toolkits/databases/index.ts) and
 [servers](../toolkits/servers/index.ts) declare settings, tool descriptions
-and connection fields. The general `defineLeasePool` SDK remains available
-to custom toolkits.
+and connection fields. The SDK has no pool for custom toolkits:
+`defineLeasePool` went with SDK 94.
 
 Leasehold owns the queue, limits, port reservations, readiness checks, seed
 commands, environment file edits, credential checks, idle stops, recovery
@@ -73,7 +73,7 @@ wherever Home runs. The board of a garden below Home shows only what its
 Tendies hold.
 
 A toolkit's leases appear there when its published list says
-`lists: "leases"`. `resourcePools.clientPool` and `defineLeasePool` say it for you.
+`lists: "leases"`. `resourcePools.clientPool` says it for you.
 
 On its first start with Resources, Tend turns each kept board's Databases,
 Browsers and Servers lists into one Resources in the place of the first.
