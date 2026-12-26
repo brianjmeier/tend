@@ -10,6 +10,7 @@ const mac = await macGarden(scenario);
 const { tools } = await loadRole(agent, ["computer"]);
 await serve(
   {
+    waiting: () => null,
     list: async () => tools,
     call: async (_, { call }, input) => mac.call(turnNow(), call, input),
   },

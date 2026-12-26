@@ -10,6 +10,7 @@ const event = await eventGarden(scenario);
 const { tools } = await loadRole(gardener);
 await serve(
   {
+    waiting: () => null,
     list: async () => tools,
     call: async (_, { call }, input) => event.call(call, input),
   },

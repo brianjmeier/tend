@@ -345,7 +345,7 @@ export const graphOf = (
 
 export const Graph = part({
   name: "Graph",
-  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "waits on you", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone. A Tendy kept here stands as a node written ${TENDY_WRITTEN}, drawn as its card, which opens it; edges name it by its id. An edge is ${EDGE_WRITTEN}, each at most ${EDGE_WORDS} words; where a Graph stands in one column it draws no lines and says each edge on the node it goes to, and in one column the nodes stand in the order given, so give what comes first first. Nodes that share a lane stand in one labelled band, a lane named in at most ${NAME_WORDS} words; edges may go back round, and each edge is given once. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each, and a word at most ${WORD_CHARS} characters.`,
+  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "merged", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone; the waits tone is only for what the person must answer, beside the Ask that asks it or a Fact(id, label, "garden.ask", "ask=<its id>", "state") that shows it, and a note with a waits state and neither is refused. A Tendy kept here stands as a node written ${TENDY_WRITTEN}, drawn as its card, which opens it; edges name it by its id. An edge is ${EDGE_WRITTEN}, each at most ${EDGE_WORDS} words; where a Graph stands in one column it draws no lines and says each edge on the node it goes to, and in one column the nodes stand in the order given, so give what comes first first. Nodes that share a lane stand in one labelled band, a lane named in at most ${NAME_WORDS} words; edges may go back round, and each edge is given once. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each, and a word at most ${WORD_CHARS} characters.`,
   props: z
     .object({
       name: words,
@@ -371,7 +371,7 @@ export const Graph = part({
     'review = ["review", "Review", "", "", "Alder", ""]',
     'draft = ["draft", "Open the draft", "", "", "Alder", "https://example.com/pull/812"]',
     'page = ["page", "Wire the page", "Needs the new branch", "not started", "Birch", ""]',
-    'colours = ["colours", "Choose the colours", "Your pick of two", ["waits on you", "waits"], "Birch", ""]',
+    'colours = ["colours", "Choose the colours", "Two to pick from", ["not started", "plain"], "Birch", ""]',
     'edges = [["cut", "tests", ""], ["tests", "review", ""], ["review", "tests", "changes asked"], ["review", "draft", "approved"], ["cut", "page", "branch"], ["page", "colours", ""]]',
   ),
 });

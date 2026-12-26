@@ -54,6 +54,8 @@ const failed = (why: string): Done => ({ kind: "failed", why });
 const systemdArg = (value: string): string =>
   `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
+export const linuxCodeIn = (app: string): string => `${app}/share/tend/code`;
+
 export const linuxDaemonArguments = (
   app: string,
   install: Install,
@@ -64,7 +66,7 @@ export const linuxDaemonArguments = (
   WORKTREES_FLAG,
   install.worktrees,
   "--code",
-  `${app}/share/tend/code`,
+  linuxCodeIn(app),
   SHIPS_FLAG,
   `${app}/share/tend/${SHIPS}`,
 ];

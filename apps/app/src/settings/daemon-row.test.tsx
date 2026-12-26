@@ -215,14 +215,14 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       },
       {
         words: "Tend did not start on devbox: the far ends socket is taken",
-        status: { tone: "needs", words: "not running" },
+        status: { tone: "warn", words: "not running" },
         presses: ["stop", "restart"],
         ownHandOff: null,
       },
       {
         words:
           "Tend on devbox would not stop: the daemon with pid 4242 still holds its folder",
-        status: { tone: "needs", words: "not running" },
+        status: { tone: "warn", words: "not running" },
         presses: ["forceStop", "start"],
         ownHandOff: null,
       },
@@ -244,6 +244,29 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
         presses: ["stop", "restart"],
         ownHandOff: HANDED_NOT,
       },
+    ]);
+  });
+
+  test("a connected machine whose daemon is still starting can be stopped and restarted, so one that never finishes is not left with no press; one not connected yet offers none", () => {
+    const pressesOf = (entry: MachineEntry, start: MachineStart) => {
+      const { words, presses } = daemonView(
+        "devbox",
+        entry,
+        linkOf(start),
+        null,
+        NOW,
+        TEST_VIEWER,
+      );
+      return [words, presses];
+    };
+    expect([
+      pressesOf(CONNECTED, { kind: "starting" }),
+      pressesOf(DOWN, { kind: "starting" }),
+      pressesOf(CONNECTED, { kind: "asking" }),
+    ]).toEqual([
+      ["Starting", ["stop", "restart"]],
+      ["Starting", []],
+      ["Starting", []],
     ]);
   });
 

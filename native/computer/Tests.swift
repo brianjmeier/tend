@@ -359,10 +359,13 @@ enum Tests {
         precondition(near(one, one.offsetBy(dx: 1, dy: -1)) && !near(one, two))
         let folder = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
         precondition(isTends(program: folder.appendingPathComponent("tend-window"), beside: folder) && !isTends(program: nil, beside: folder) && !isTends(program: URL(fileURLWithPath: "/Applications/Notes.app/Contents/MacOS/Notes"), beside: folder))
-        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false), row: false, field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
+        let line = try answerLine(9, Standing(pid: 4, app: Identity(.nobody, name: "Notes", tend: false, left: true, service: false), secure: .left, panel: .unsure, pointer: Pointer(front: true, lands: false, home: true), isTold: false, isThere: false, row: false, field: .same, persons: true, keys: .over, keyboard: .has, cursor: .moved(FieldName(role: "AXTextField", name: "Digit 2", isSecure: true)), holds: "Porto"))
         let read = try JSONSerialization.jsonObject(with: line) as? [String: Any]
         let said = read?["said"] as? [String: Any]
-        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && (said?["pointer"] as? [String: Bool]) == ["front": true, "lands": false] && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && said?["row"] as? Bool == false && line.last == 0x0A)
+        precondition(read?["ask"] as? Int == 9 && said?["pid"] as? Int == 4 && said?["secure"] as? String == "left" && said?["panel"] as? String == "unsure" && (said?["app"] as? [String: Any])?["left"] as? Bool == true && said?["field"] as? String == "same" && said?["holds"] as? String == "Porto" && said?["keys"] as? String == "over" && said?["row"] as? Bool == false && line.last == 0x0A)
+        let pointer: [String: Bool]? = said?["pointer"] as? [String: Bool]
+        precondition(pointer == ["front": true, "lands": false, "home": true])
+        precondition(said?["isTold"] as? Bool == false && said?["isThere"] as? Bool == false)
         let moved = said?["cursor"] as? [String: Any]
         precondition(moved?["is"] as? String == "moved" && moved?["role"] as? String == "AXTextField" && moved?["name"] as? String == "Digit 2" && moved?["isPassword"] as? Bool == true)
         let looked = try question(#"{"ask":3,"action":"window","window":7,"exclude":[],"field":{"role":"AXTextField","name":"Town","x":10,"y":20.5}}"#).field()
@@ -407,6 +410,12 @@ enum Tests {
         for one in [FieldName.Words.role, .subrole, .title] {
             precondition(read([.role: "AXTextField", .subrole: "", .title: "Town"], failing: one) == [nil], "a failed reading is not an empty one")
         }
+        let secure = "AXSecureTextField"
+        for one in [FieldName.Words.title, .description, .label, .placeholder] {
+            precondition(read([.role: "AXTextField", .subrole: secure], failing: one) == [field("", secure: true)], "its name cannot be read, and it takes a password all the same")
+        }
+        precondition(read([.role: secure, .title: "Key"], failing: .subrole) == [field("Key", secure, secure: true)], "its role says so by itself")
+        precondition(read([.subrole: secure, .title: "Key"], failing: .role) == [field("Key", "", secure: true)], "its subrole says so by itself")
         /// A part by macOS's answers for it, where every other attribute is unsupported.
         func answered(_ role: String, _ answers: [FieldName.Words: AXError], like wanted: FieldName) -> [FieldName?] {
             FieldName.of(wanted) { which in
@@ -449,7 +458,7 @@ enum Tests {
                 if part.name == failing { throw Failure("not read") }
                 return part
             }
-            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { $0.inside }, frame: { try read($0).frame })
+            let (parts, isWhole) = partsAt(place, everywhere: false, from: [window], most: most, children: { (one: Part) in one.inside }, frame: { (one: Part) in try read(one).frame })
             return (parts.map(\.name), isWhole)
         }
         func names(_ place: CGPoint) -> [String] { search(place).names }
@@ -471,13 +480,13 @@ enum Tests {
         ])
         /// The fields of that window, where one part cannot be read or tells no children.
         func fields(most: Int = 100, unread: String? = nil, childless: String? = nil) -> Fields<Part> {
-            Fields(windows: [list], most: most, shown: { _ in [] }, children: { part in
+            Fields(windows: [list], most: most, shown: { _ in [] }, children: { (part: Part) in
                 if part.name == childless { throw Failure("not read") }
                 return part.inside
-            }, frame: { part in
+            }, frame: { (part: Part) in
                 if part.name == unread { throw Failure("not read") }
                 return part.frame
-            }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+            }, read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         }
         func standing(_ name: String, _ y: CGFloat, everywhere: Bool = true, in all: Fields<Part>? = nil) -> (is: FieldNow, part: Part?) {
             (all ?? fields()).now(field(name), at: CGPoint(x: 70, y: y), everywhere: everywhere)
@@ -517,15 +526,40 @@ enum Tests {
         precondition(further(7, town, since: nil, now: (.renamed, nil)) == (.changed, nil) && further(7, village, since: .same, now: (.renamed, nil)) == (.changed, nil), "another one in its place")
         begun.begins(7, town, in: nil)
         precondition(further(7, town, since: .same) == (.changed, nil), "none was found when the text began")
-        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { $0.inside }, frame: { $0.frame }, read: { $0.inside.isEmpty ? [field($0.name, secure: $0.name == "Key")] : [] })
+        let shows = Fields(windows: [list], most: 100, shown: { _ in [row("Key")!] }, children: { (one: Part) in one.inside }, frame: { (one: Part) in one.frame },
+                           read: { (one: Part) -> [FieldName?] in one.inside.isEmpty ? [field(one.name, secure: one.name == "Key")] : [] })
         precondition(since("Town", row("Town"), in: shows) == .secure, "a password field that shows where it is now")
     }
 
+    /// A request can be waiting for an app on a worker while Stop is pressed in the bar.
+    static func stoppedWindows() throws {
+        var uses = WindowUses()
+        uses.show(["one", "two"])
+        let asking = try question(#"{"ask":7,"action":"window","tendy":"one","window":9,"raise":true}"#)
+        let one = uses[asking.tendy]!, two = uses["two"]!
+        var actions: [String] = []
+        let took = takesKeyboard(use: one, has: {
+            uses.show(["two"])
+            return false
+        }, gives: { actions.append("focus") }, waits: { actions.append("wait") })
+        precondition(!took && actions.isEmpty, "the field answered only after Stop")
+        precondition(uses[asking.tendy] == nil, "a queued request for a stopped Tendy has no window to act in")
+        uses.show(["one", "two"])
+        one.raise({ actions.append("old window") }, front: { actions.append("old app") })
+        precondition(actions.isEmpty, "a new turn must not revive the old request")
+        two.raise({ actions.append("other window") }, front: { actions.append("other app") })
+        precondition(actions == ["other window", "other app"], "another Tendy keeps its own turn")
+        let fresh = uses[asking.tendy]!
+        fresh.raise({ actions.append("new window"); uses.show(["two"]) }, front: { actions.append("new app") })
+        precondition(actions.last == "new window", "a Stop while raising the window must prevent activating its app")
+    }
+
     static func keyboard() throws {
+        try stoppedWindows()
         /// A field that has the keyboard after it was asked about so many times since it was given it.
         func takes(after readings: Int?, has: Bool = false) -> (is: Bool, given: Int) {
             var (given, read) = (0, 0)
-            let took = takesKeyboard(has: {
+            let took = takesKeyboard(use: WindowUse(), has: {
                 guard given > 0 else { return has }
                 read += 1
                 return readings.map { read > $0 } ?? false
@@ -539,7 +573,7 @@ enum Tests {
         func focused(_ field: FieldNow = .same, isChrome: Bool = true, isFront: Bool = false, isSecure: Bool = false, isPersons: Bool = false, takes: Bool = true, keeps: Bool = true,
                      again: FieldNow = .same) -> (field: FieldNow, keyboard: Focused.Keyboard, given: Int) {
             var (given, isAsked) = (0, false)
-            let one = Focused(field, isChrome: isChrome, isFront: { isFront }, isSecure: { isSecure }, isPersons: { isPersons }, has: { given > 0 && takes && (keeps || !isAsked) }, gives: { given += 1 }, waits: {},
+            let one = Focused(field, use: WindowUse(), isChrome: isChrome, isFront: { isFront }, isSecure: { isSecure }, isPersons: { isPersons }, has: { given > 0 && takes && (keeps || !isAsked) }, gives: { given += 1 }, waits: {},
                               again: { isAsked = true; return again })
             return (one.field, one.keyboard, given)
         }
@@ -553,9 +587,9 @@ enum Tests {
         precondition(focused(keeps: false) == (.same, .none, 1), "a page can take the keyboard on to another field")
         // A date is typed into a part of its field, so what holds the keyboard may lie inside it.
         let around = [3: 2, 2: 1, 1: 0]
-        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: ==, around: { around[$0] }) }
+        func holds(_ part: Int, _ focused: Int?) -> Bool { isInside(part, focused, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in around[one] }) }
         precondition(holds(3, 3) && holds(1, 3) && !holds(3, 1) && !holds(4, 3) && !holds(3, nil))
-        precondition(!isInside(-1, 0, same: ==, around: { $0 + 1 }), "it ends in a page that goes round")
+        precondition(!isInside(-1, 0, same: { (a: Int, b: Int) in a == b }, around: { (one: Int) in one + 1 }), "it ends in a page that goes round")
         // Of an app 41 and another one, 50.
         func persons(named: pid_t, front: pid_t, top: pid_t?) -> Bool { mayBeTypedIn(41, named: named, front: front, top: top) }
         precondition(persons(named: 41, front: 41, top: 41) && !persons(named: 50, front: 50, top: 50) && !persons(named: 0, front: 50, top: 50))
@@ -571,13 +605,40 @@ enum Tests {
             precondition(gives(keys, .over) == (keys == .here), "whoever may have them is asked first")
             for step in [Question.Step.asked, .raised] { precondition(gives(keys, step) == [.here, .unknown].contains(keys), "\(keys) \(step)") }
         }
-        // Where a page has its cursor before the next letter of a text.
+        // Where the cursor is before a letter goes in.
         let street = FieldName(role: "AXTextField", name: "Street", isSecure: false)
-        precondition(TextCursor(isIn: true, now: street, isSeen: true) == .there && TextCursor(isIn: true, now: nil, isSeen: false) == .there)
+        precondition(TextCursor(isIn: true, now: street, isSeen: true) == .there && TextCursor(isIn: true, now: street, isSeen: false) == .there)
         precondition(TextCursor(isIn: false, now: street, isSeen: true) == .moved(street))
-        precondition(TextCursor(isIn: false, now: street, isSeen: false) == .unknown && TextCursor(isIn: false, now: nil, isSeen: true) == .unknown, "a page nobody sees says late where its cursor is")
+        precondition(TextCursor(isIn: false, now: street, isSeen: false) == .plain, "a page nobody sees says late where its cursor is")
+        precondition(TextCursor(isIn: nil, now: street, isSeen: true) == .plain, "no field to hold it against")
         let password = FieldName(role: "AXTextField", name: "Password", isSecure: true)
-        precondition(TextCursor(isIn: false, now: password, isSeen: false) == .moved(password) && TextCursor(isIn: true, now: password, isSeen: false) == .there, "a password field ends the text there as well")
+        for isIn in [true, false, nil] as [Bool?] {
+            for isSeen in [true, false] {
+                precondition(TextCursor(isIn: isIn, now: password, isSeen: isSeen) == .moved(password), "a password field, also one inside the row that is typed into")
+                precondition(TextCursor(isIn: isIn, now: nil, isSeen: isSeen) == .unread, "what has the cursor cannot be read")
+            }
+        }
+        precondition((try? JSONEncoder().encode(TextCursor.unread)) == Data(#"{"is":"unread"}"#.utf8))
+        // What has the cursor, by what its app answers for it.
+        func holder(_ role: String?, _ subrole: String?, name: String? = "Street", failing: [FieldName.Words] = []) -> FieldName? {
+            FieldName.withCursor { which in
+                if failing.contains(which) { throw Failure("no answer") }
+                return which == .role ? role : which == .subrole ? subrole : which == .title ? name : nil
+            }
+        }
+        precondition(holder("AXTextField", nil) == street && holder("AXTextField", nil, failing: [.title]) == FieldName(role: "AXTextField", name: "", isSecure: false), "its name is only for the Tendy")
+        precondition(holder("AXTextField", "AXSecureTextField", name: "Password") == password && holder("AXSecureTextField", nil, failing: [.subrole])?.isSecure == true && holder(nil, "AXSecureTextField", failing: [.role])?.isSecure == true)
+        precondition(holder("AXTextField", nil, failing: [.subrole]) == nil && holder("AXWebArea", nil, failing: [.role]) == nil, "its kind cannot be read")
+        for role in [nil, "", "  ", "AXUnknown"] as [String?] {
+            precondition(holder(role, nil) == nil, "a missing or unknown role cannot rule out a password")
+        }
+        var roleReads = 0
+        _ = FieldName.withCursor { which in
+            guard which == .role else { return nil }
+            roleReads += 1
+            return "AXTextField"
+        }
+        precondition(roleReads == 1, "do not mix two readings of the role")
         // A letter shows, and its page takes the cursor on, between the first and the second reading.
         var page = (text: "4", cursor: TextCursor.there)
         func reads<Value>(_ value: Value) -> Value { page = ("48", .moved(password)); return value }
@@ -591,22 +652,11 @@ enum Tests {
         precondition(!shows(7, in: [pane(1, 0, 400), target]) && !shows(7, in: [pane(1, 0, 200), pane(2, 200, 200), target]), "one window or two together cover all of it")
         precondition(!shows(7, in: [pane(1, 0, 400)]), "it is on another space, or minimised")
         precondition(shows(7, in: [pane(1, 0, 400, layer: 25), pane(2, 0, 400, "/opt/tend/cua-driver"), target]), "what lies over everything lets it show")
-        // How often an app is asked what lies at a place: it answers one after the other, and stays with the last. Each answer takes it a while, and after eight the time is over.
-        func asked(_ answers: [String?]) -> Int {
-            var count = 0
-            let ask: () -> String? = { count += 1; return answers[min(count, answers.count) - 1] }
-            asksUntilSure(ask, isWeb: { $0 != "row" }, isPage: { $0 == "page" }, same: { (a: String, b: String) in a == b }, isOver: { count == 8 }, waits: {})
-            return count
-        }
-        precondition(asked(["button"]) == 2 && asked(["page", "button"]) == 3, "a part of a page counts once it is named twice in a row")
-        precondition(asked(["button", "page", "page", "button"]) == 5 && asked(["link", "button"]) == 3, "Chrome takes an early answer back")
-        precondition(asked(["page"]) == 8, "the bare page may be all there is")
-        precondition(asked(["row"]) == 1 && asked([nil]) == 1, "only a web page answers from before")
         // Whether a row still shows at its middle: what the app shows there, with what holds it.
         let row = FieldName(role: "AXRow", name: "Lisbon", isSecure: false)
         typealias Part = (name: FieldName?, frame: CGRect?)
         let whole = CGRect(x: 0, y: 90, width: 400, height: 20)
-        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { [$0.name] }, frame: \.frame) }
+        func isOpen(_ shown: [Part]) -> Bool { showsRow(row, at: CGPoint(x: 200, y: 100), shown, read: { (one: Part) in [one.name] }, frame: { (one: Part) in one.frame }) }
         let (words, lisbon) = (Part(FieldName(role: "AXStaticText", name: "Lisbon", isSecure: false), whole), Part(row, whole))
         precondition(isOpen([lisbon]) && isOpen([words, lisbon]), "it is there itself, or holds what is")
         let header = Part(FieldName(role: "AXHeading", name: "Cities", isSecure: false), CGRect(x: 0, y: 80, width: 400, height: 40))
@@ -620,6 +670,350 @@ enum Tests {
         let plain = try question(#"{"ask":3,"action":"window","window":7}"#)
         let (step, none, isSure) = (try asked.gives(), try plain.gives(), try asked.sure())
         precondition(step == .raised && none == nil && !isSure)
+    }
+
+    /// Plays a page that is asked what lies at a place. It answers at once, and says what it found itself only later, in the order it was asked, once it is not busy.
+    final class PlayedPage {
+        let checks = PageChecks()
+        struct Box: Equatable { let name: String, frame: CGRect }
+        /// The boxes from the front to the back, and which of them are told as what holds them.
+        var boxes: [Box]
+        let plain: Set<String>
+        private(set) var clock = 0
+        private(set) var asks = 0
+        private var found: Box?
+        private var asked: [(place: CGPoint, due: Int)] = []
+        private var free = 0
+        private let blocks: () -> Int
+        /// Whether it works on something else between two of the questions as well.
+        private let isOneByOne: Bool
+
+        init(_ boxes: [Box], plain: Set<String> = [], found: String? = nil, isOneByOne: Bool = false, blocks: @escaping () -> Int) {
+            (self.boxes, self.plain, self.isOneByOne, self.blocks) = (boxes, plain, isOneByOne, blocks)
+            self.found = boxes.first { $0.name == found }
+        }
+        /// What the page itself finds there.
+        func truth(_ place: CGPoint) -> Box {
+            let top = boxes.first { $0.frame.contains(place) }!
+            return plain.contains(top.name) ? boxes.last! : top
+        }
+        func passes(_ ms: Int) {
+            clock += ms
+            while let next = asked.first, next.due <= clock { found = truth(next.place); asked.removeFirst() }
+        }
+        func ask(_ place: CGPoint) -> Box {
+            asks += 1
+            // A page that is busy now looks once it is done with that.
+            if free <= clock || isOneByOne { free = max(free, clock) + blocks() }
+            asked.append((place, free))
+            passes(1)
+            if let found, found.frame.contains(place) { return found }
+            return boxes.first { !plain.contains($0.name) && $0.frame.contains(place) }!
+        }
+    }
+
+    /// What lies at a place goes by the page's own word, whatever is answered before it.
+    static func pagesWords() {
+        typealias Box = PlayedPage.Box
+        func box(_ name: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Box { Box(name: name, frame: CGRect(x: x, y: y, width: width, height: height)) }
+        let page = box("page", 0, 0, 900, 600), row = box("row", 8, 40, 884, 24), other = box("other", 8, 280, 884, 24)
+        let banner = box("banner", 0, 30, 900, 44)
+        let place = CGPoint(x: 450, y: 52)
+        let corners = [CGPoint(x: 897, y: 597), CGPoint(x: 3, y: 597), CGPoint(x: 897, y: 3), CGPoint(x: 3, y: 3)]
+        /// How long a page is busy each time, by numbers that look random and are the same in each run.
+        func busy(_ least: Int, _ most: Int, seed: Int) -> () -> Int {
+            var state = UInt64(seed * 7919 + 1)
+            return { state = state &* 6364136223846793005 &+ 1442695040888963407; return least + Int(state >> 33) % (most - least + 1) }
+        }
+        func word(_ played: PlayedPage, isWeb: Bool? = true, target: CGPoint? = nil, pid: pid_t = 1) -> Box? {
+            let spot = target ?? place
+            return pagesWord(at: spot, for: pid, checks: played.checks, others: { (_: Box) in corners },
+                             ask: { (at: CGPoint) -> Box? in played.ask(at) }, isWeb: { (_: Box) in isWeb },
+                             isPage: { (one: Box) in one == page }, spans: { (one: Box) in one.frame.contains(spot) },
+                             same: { (a: Box, b: Box) in a == b }, now: { played.clock }, waits: { (ms: Int) in played.passes(ms) })
+        }
+        for (least, most, isOneByOne) in [(5, 20, false), (80, 80, false), (30, 300, false), (1, 10, true), (10, 60, true)] {
+            for seed in 1...60 {
+                // Its page found another row last.
+                let covered = PlayedPage([banner, row, other, page], plain: ["banner"], found: "other", isOneByOne: isOneByOne, blocks: busy(least, most, seed: seed))
+                precondition(word(covered)?.name != "row", "the page's own word counts, busy for \(least) to \(most) ms, \(seed)")
+                let open = PlayedPage([row, other, page], found: ["other", "page", "row"][seed % 3], isOneByOne: isOneByOne, blocks: busy(least, most, seed: seed))
+                let openWord = word(open)
+                // A page that is that slow may not say it in time, and then nothing is known.
+                if openWord == nil { precondition(isOneByOne && most > 10, "a row in plain sight is told in time, \(seed)") } else { precondition(openWord?.name == "row", "a row in plain sight, busy for \(least) to \(most) ms, \(seed)") }
+                let said = PlayedPage([box("heading", 0, 30, 900, 44), row, other, page], found: "row", isOneByOne: isOneByOne, blocks: busy(least, most, seed: seed))
+                precondition(word(said)?.name != "row", "the page's own word counts over what it found last, \(seed)")
+            }
+        }
+        // A second frame can answer later than the document. At that point
+        // Chrome returns the row by geometry alone if the cached sidebar is
+        // outside the target. Same window, same label and same midpoint.
+        let sidebar = box("sidebar", 895, 100, 5, 300)
+        let targetName = FieldName(role: "AXButton", name: "Send", isSecure: false)
+        func lateSidebar(silent: Bool) -> Bool {
+            var time = 0, cached: Box?
+            var pending: [(due: Int, box: Box)] = []
+            func ask(_ at: CGPoint) -> Box? {
+                pending.sort { $0.due < $1.due }
+                while let first = pending.first, first.due <= time {
+                    cached = first.box
+                    pending.removeFirst()
+                }
+                let side = sidebar.frame.contains(at)
+                let estimate = side ? sidebar : (at == place ? row : page)
+                let answer = cached.flatMap { $0.frame.contains(at) ? $0 : nil } ?? estimate
+                if at != place || !silent {
+                    let later = side || at == place
+                    pending.append((time + (later ? 701 : 1), side ? sidebar : (at == place ? banner : page)))
+                }
+                time += 1
+                return answer
+            }
+            let hit = pagesWord(at: place, for: 1, checks: PageChecks(),
+                others: { (_: Box) in otherPlaces(in: page.frame, around: row.frame) },
+                ask: ask, isWeb: { (_: Box) in true }, isPage: { (one: Box) in one == page },
+                spans: { (one: Box) in one.frame.contains(place) }, same: { (a: Box, b: Box) in a == b },
+                now: { time }, waits: { (ms: Int) in time += ms })
+            guard let hit else { return false }
+            return showsRow(targetName, at: place, [hit],
+                read: { (one: Box) -> [FieldName?] in one == row ? [targetName] : [] },
+                frame: { (one: Box) -> CGRect? in one.frame })
+        }
+        precondition(!lateSidebar(silent: true), "a delayed sidebar is no evidence that the target answered")
+        precondition(!lateSidebar(silent: false), "a delayed sidebar cannot hide a banner")
+
+        var turns = 0
+        let oneStall = PlayedPage([row, page]) {
+            turns += 1
+            return turns == 2 ? 650 : 10
+        }
+        precondition(word(oneStall) == row, "a busy turn should not hide the comparison")
+        // An unavailable edge reading on a cold window is not an answer.
+        // All subsequent observations must still agree on the same target.
+        func coldEdge(_ missing: Set<Int>, blocked: Bool) -> (Box?, Int) {
+            let app = PlayedPage(blocked ? [banner, row, page] : [row, page], plain: ["banner"], blocks: { 20 })
+            var edges = 0
+            let result = pagesWord(at: place, for: 1, checks: app.checks, others: { (_: Box) in corners },
+                                   ask: { (at: CGPoint) -> Box? in
+                                       let part = app.ask(at)
+                                       guard at != place else { return part }
+                                       edges += 1
+                                       return missing.contains(edges) ? nil : part
+                                   }, isWeb: { (_: Box) in true }, isPage: { (one: Box) in one == page },
+                                   spans: { (one: Box) in one.frame.contains(place) }, same: { (a: Box, b: Box) in a == b },
+                                   now: { app.clock }, waits: { app.passes($0) })
+            return (result, edges)
+        }
+        for missing in [1, 2] {
+            precondition(coldEdge([missing], blocked: false).0 == row, "one unavailable comparison on a clear page")
+            precondition(coldEdge([missing], blocked: true).0 != row, "a missing comparison cannot stand in for a hit")
+        }
+        let noEdge = coldEdge([1, 2, 3], blocked: false)
+        precondition(noEdge.0 == nil && noEdge.1 == 2, "only one missing edge reading is repeated")
+        // Covered Chrome can still give the geometry estimate immediately
+        // after a second edge probe, even after an idle renderer's first one.
+        var elapsed = 0, due = Int.max
+        let throttled = pagesWord(at: place, for: 1, checks: PageChecks(),
+            others: { (_: Box) in corners }, ask: { (at: CGPoint) -> Box? in
+                if at != place { due = elapsed + 250; return page }
+                if elapsed >= due { due = Int.max; return page }
+                return row
+            }, isWeb: { (_: Box) in true }, isPage: { (one: Box) in one == page },
+            spans: { (one: Box) in one.frame.contains(place) }, same: { (a: Box, b: Box) in a == b },
+            now: { elapsed }, waits: { (ms: Int) in elapsed += ms }, covered: true)
+        precondition(throttled == row, "a covered window needs time to publish its comparison")
+        // In a covered renderer the first target may need two turns. The
+        // immediate edge check can share the target's turn and publish nothing.
+        func coalescedEdge(_ changed: Bool) -> Box? {
+            var ms = 0, lastTarget = -1_000, edgeAt = Int.max, returns = 0
+            func ask(_ at: CGPoint) -> Box? {
+                if at != place {
+                    if ms - lastTarget >= 100 { edgeAt = ms + 250 }
+                    return page
+                }
+                lastTarget = ms
+                if ms >= edgeAt {
+                    if ms - edgeAt < 800 { return page }
+                    edgeAt = Int.max
+                    returns += 1
+                }
+                return changed && returns == 2 ? banner : row
+            }
+            return pagesWord(at: place, for: 1, checks: PageChecks(),
+                others: { (_: Box) in corners }, ask: ask, isWeb: { (_: Box) in true }, isPage: { (one: Box) in one == page },
+                spans: { (one: Box) in one.frame.contains(place) }, same: { (a: Box, b: Box) in a == b },
+                now: { ms }, waits: { (delay: Int) in ms += delay }, covered: true)
+        }
+        precondition(coalescedEdge(false) == row, "the last edge must be asked after the covered target's turn")
+        precondition(coalescedEdge(true) != row, "a coalesced edge cannot confirm a target under a banner")
+        // The last comparison read can still displace the target when
+        // its reply arrives just before the driver does its own hit test.
+        func atLastEdge(serial: Bool, covered: Bool, blocks: @escaping () -> Int) -> (changed: Bool, hit: Bool) {
+            let fresh = PlayedPage([row, page], isOneByOne: serial, blocks: blocks)
+            var edge = 0, changed = false
+            let result = pagesWord(at: place, for: 1, checks: fresh.checks, others: { (_: Box) in corners },
+                                   ask: { (at: CGPoint) -> Box? in
+                                       if at != place { edge += 1 }
+                                       if edge >= 3 && at == place && !changed {
+                                           changed = true
+                                           fresh.boxes = [banner, row, page]
+                                       }
+                                       return fresh.ask(at)
+                                   }, isWeb: { (_: Box) in true }, isPage: { (one: Box) in one == page },
+                                   spans: { (one: Box) in one.frame.contains(place) }, same: { (a: Box, b: Box) in a == b },
+                                   now: { fresh.clock }, waits: { fresh.passes($0) }, covered: covered)
+            precondition(fresh.clock <= WORD_WITHIN_MS + 1 && fresh.asks <= 11, "both comparisons share the same deadline and probe budget")
+            return (changed, result == row)
+        }
+        for serial in [false, true] {
+            for cost in stride(from: 5, through: 3_200, by: 5) {
+                let result = atLastEdge(serial: serial, covered: false, blocks: { cost })
+                precondition(!result.hit, "a banner appeared while the edge was pending at \(cost) ms")
+            }
+            // A fast renderer can stall only after the target was confirmed.
+            // Exercise the transition itself, not a refusal before the edge.
+            for covered in [false, true] {
+                for stall in [5, 6] {
+                    var turn = 0
+                    let result = atLastEdge(serial: serial, covered: covered) {
+                        turn += 1
+                        return turn == stall ? 1_500 : 5
+                    }
+                    precondition(result.changed && !result.hit, "a stale target survived a sudden stall on turn \(stall), covered \(covered), serial \(serial)")
+                }
+            }
+        }
+        // A different request can arrive while an old comparison is still
+        // draining. It must wait without probing, then check its own target.
+        let interrupted = PlayedPage([row, page], blocks: { 20 })
+        let outstanding = interrupted.checks.begin(9, at: 0)!
+        interrupted.checks.end(9, at: 0, web: true, confirmed: false, turn: outstanding, unresolved: true)
+        interrupted.passes(2_200)
+        let stopped = WindowUse()
+        let allowed = interrupted.checks.settled(9, use: stopped, now: { interrupted.clock }, waits: {
+            interrupted.passes($0)
+            stopped.stop()
+        })
+        precondition(!allowed && interrupted.clock < 2_400 && interrupted.asks == 0, "Stop interrupts the pause without disturbing the page")
+        let continuing = WindowUse()
+        precondition(interrupted.checks.settled(9, use: continuing, now: { interrupted.clock }, waits: interrupted.passes))
+        precondition(interrupted.clock == 10_000 && interrupted.asks == 0, "a new check waits only for the remaining quiet time")
+        precondition(word(interrupted, pid: 9) == row, "a clear request after the pause gets its own confirmation")
+
+        let nested = PageChecks()
+        let inner = nested.begin(8, at: 0)!
+        nested.end(8, at: 0, web: true, confirmed: true, turn: inner, unresolved: true)
+        precondition(nested.begin(8, at: 9_999) == nil, "a reply from another frame may still be overdue")
+        precondition(nested.begin(8, at: 10_000)?.delay == 0)
+        let unanswered = PageChecks()
+        let first = unanswered.begin(7, at: 0)!
+        unanswered.end(7, at: 0, web: true, confirmed: false, turn: first)
+        let retry = unanswered.begin(7, at: 3_600)!
+        precondition(retry.delay == 0 && retry.retry, "an idle interval does not lose a recent failed check")
+        unanswered.end(7, at: 3_600, web: true, confirmed: false, turn: retry)
+        precondition(unanswered.begin(7, at: 10_000) == nil)
+        precondition(unanswered.begin(7, at: 13_600)?.delay == 0, "an early retry does not extend the quiet interval")
+
+        // Simulate two checks in the same window. The second starts with requests
+        // from the first still waiting to be answered, including the driver's hit test.
+        let previous = CGPoint(x: 450, y: 292)
+        for duration in [20, 40, 60, 80, 120, 200, 260, 300, 550, 900, 1_500, 2_500] {
+            let queued = PlayedPage([banner, row, other, page], plain: ["banner"], isOneByOne: true, blocks: { duration })
+            _ = word(queued, target: previous)
+            queued.passes(40)
+            _ = queued.ask(previous)
+            precondition(word(queued) != row, "pending probes from the previous click confirmed a covered row at \(duration) ms")
+        }
+        // Each answer takes one turn of the page. Polling too often leaves the
+        // next click waiting behind the previous click's unanswered requests.
+        for duration in [180, 260, 300, 380, 550] {
+            let busy = PlayedPage([row, other, page], isOneByOne: true, blocks: { duration })
+            precondition(word(busy) == row, "the first click on a busy page at \(duration) ms")
+            busy.passes(40)
+            _ = busy.ask(place)
+            precondition(word(busy, target: previous) == other, "a second clear target at \(duration) ms")
+        }
+        // A busy renderer can still be answering the first few clicks by the
+        // time a banner appears. Keep the same queue across the whole sequence.
+        for duration in [180, 450, 550, 900, 1_300, 2_200] {
+            let repeated = PlayedPage([row, other, page], plain: ["banner"], isOneByOne: true, blocks: { duration })
+            for index in 0..<20 {
+                let blocked = index % 3 == 1
+                repeated.boxes = blocked ? [banner, row, other, page] : [row, other, page]
+                let target = blocked || index.isMultiple(of: 2) ? place : previous
+                let answer = word(repeated, target: target)
+                let hit = answer == (target == place ? row : other)
+                precondition(!blocked || !hit, "a banner caught click \(index) at \(duration) ms")
+                if !blocked && duration <= 550 { precondition(hit, "clear click \(index) at \(duration) ms was refused") }
+                if hit {
+                    repeated.passes(35)
+                    _ = repeated.ask(target)
+                }
+                repeated.passes(125)
+            }
+        }
+        // Repeated retries on an unresponsive page must not restart a stream of
+        // probes. The next attempt after an idle interval has to prove its own hit.
+        let jammed = PlayedPage([page], blocks: { 20 })
+        precondition(word(jammed) == nil && word(jammed) == nil)
+        let asked = jammed.asks
+        for _ in 0..<4 {
+            jammed.passes(2_000)
+            precondition(word(jammed) == nil)
+        }
+        precondition(jammed.asks == asked, "a stream of retries must leave the browser alone")
+        jammed.boxes = [row, page]
+        precondition(word(jammed, pid: 2) == row, "another app can still answer")
+        jammed.passes(2_000)
+        precondition(word(jammed) == row, "the busy app recovers after a fixed quiet interval")
+
+        // The comparison comes promptly, but the first answer about the target
+        // after that comes too late. The extra time is only for reaching the comparison.
+        var calls = 0
+        let stale = PlayedPage([row, page], isOneByOne: true) {
+            calls += 1
+            return calls == 4 ? 1_700 : 10
+        }
+        precondition(word(stale) == nil, "a delayed target answer cannot use up the remaining five seconds")
+        let places = otherPlaces(in: page.frame, around: row.frame)
+        precondition(places.count == 4 && places.allSatisfy { (one: CGPoint) in page.frame.contains(one) && !row.frame.contains(one) })
+        precondition(otherPlaces(in: CGRect(x: 0, y: 0, width: 4, height: 4), around: nil).isEmpty)
+        func calm() -> Int { 10 }
+        // The first four corners of a real page may all be in the header or footer.
+        // The side margins still expose the page without exhausting the probe budget.
+        let header = box("header", 0, 0, 900, 32)
+        let footer = box("footer", 0, 490, 900, 110)
+        let framed = PlayedPage([header, footer, row, page], blocks: calm)
+        let reached = pagesWord(at: place, for: 1, checks: framed.checks, others: { (_: Box) in places },
+                                ask: { (at: CGPoint) -> Box? in framed.ask(at) }, isWeb: { (_: Box) in true },
+                                isPage: { (one: Box) in one == page }, spans: { (one: Box) in one.frame.contains(place) },
+                                same: { (a: Box, b: Box) in a == b }, now: { framed.clock }, waits: { (ms: Int) in framed.passes(ms) })
+        precondition(reached == row, "a header and footer leave the button clear")
+        let beside = PlayedPage([box("sidebar", 894, 0, 6, 600), row, page], blocks: calm)
+        precondition(word(beside) == nil, "do not use a second edge with the first still answering")
+        beside.passes(10_000)
+        precondition(word(beside) == row, "a fresh check may try another side")
+        let filled = [row, other] + corners.enumerated().map { at, spot in box("tile \(at)", spot.x - 3, spot.y - 3, 6, 6) } + [page]
+        precondition(word(PlayedPage(filled, found: "other", blocks: calm)) == nil, "nothing at the other places spans this one, so nobody knows whose word it is")
+        let list = box("list", 0, 0, 900, 600)
+        precondition(word(PlayedPage([row, other, list, page], found: "other", blocks: calm))?.name == "row", "a part that spans both places does as well as the page itself")
+        precondition(word(PlayedPage([banner, row, other, list, page], plain: ["banner"], found: "other", blocks: calm))?.name == "page")
+        let drawing = box("drawing", 0, 0, 900, 600)
+        let frozen = PlayedPage([banner, drawing, page], plain: ["banner"], found: "drawing", blocks: { 5_000 })
+        precondition(word(frozen) == nil, "a cached drawing fills the page while a banner covers the click")
+        precondition(word(PlayedPage([other, page], found: "other", blocks: calm)) == nil, "an unchanged bare page proves nothing about the target")
+        let silent = PlayedPage([row, other, page], found: "other", blocks: { 5_000 })
+        precondition(word(silent) == nil, "the page says nothing")
+        let late = PlayedPage([banner, row, other, page], plain: ["banner"], found: "other", blocks: { 1_400 })
+        precondition(word(late) == nil, "the page at a second place is not an answer about the click")
+        precondition(late.clock <= WORD_WITHIN_MS + 20, "the whole check has one deadline, including its last reading")
+        let unread = PlayedPage([banner, row, page], plain: ["banner"], blocks: calm)
+        precondition(word(unread, isWeb: nil) == nil, "a failed browser check cannot authorize a cached hit")
+        for _ in 0..<5 { precondition(word(unread, isWeb: nil) == nil) }
+        precondition(unread.asks == 2, "unreadable first answers must not bypass the quiet interval")
+        let native = PlayedPage([row, page], blocks: calm)
+        precondition(word(native, isWeb: false)?.name == "row" && native.asks == 1, "a native part is asked for once")
+        precondition(word(native, isWeb: false) == row && native.clock < 100, "native controls need no browser delay")
     }
 
     /// Whom macOS keeps the keys for, as it does while a password is typed.
@@ -669,17 +1063,27 @@ enum Tests {
             (9, CGRect(x: 0, y: 0, width: 400, height: 20)), (8, CGRect(x: 300, y: 0, width: 100, height: 100)),
             (2, CGRect(x: 150, y: 0, width: 100, height: 100)), (1, CGRect(x: 100, y: 0, width: 300, height: 100)),
         ]
-        func reaches(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> Bool {
-            lands(inside, in: 1, at: frame, ours: [9]) { point, below in
+        func caught(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> UInt32? {
+            catcher(of: inside, in: 1, at: frame, ours: [9]) { (point: CGPoint, below: UInt32) -> UInt32 in
                 let from = below == 0 ? 0 : order.firstIndex { $0.window == below }! + 1
                 return order[from...].first { $0.at.contains(point) }?.window ?? 0
             }
         }
+        func reaches(_ inside: [CGPoint], _ frame: CGRect? = CGRect(x: 100, y: 0, width: 300, height: 100)) -> Bool { caught(inside, frame) == nil }
         let (free, covered, noted) = (CGPoint(x: 10, y: 50), CGPoint(x: 60, y: 50), CGPoint(x: 210, y: 50))
         precondition(reaches([free]) && !reaches([covered]) && !reaches([free, covered]), "both ends of a drag count")
         precondition(!reaches([noted]), "a window of any layer counts when it takes the pointer")
         precondition(reaches([CGPoint(x: 10, y: 10)]), "the bar's own window lets it through")
         precondition(!reaches([free], CGRect(x: 160, y: 0, width: 300, height: 100)) && !reaches([free], nil), "a point goes with its window")
+        let named: [UInt32?] = [caught([free, noted]), caught([covered]), caught([free], nil)]
+        precondition(named == [8, 2, 0], "it is named, or 0 when nobody can tell")
+        let tends = URL(fileURLWithPath: "/Applications/Tend Beta.app/Contents/MacOS")
+        func pane(_ number: UInt32, _ layer: Int, _ program: String) -> Pane { Pane(number: number, pid: 5, layer: layer, bounds: nil, program: program) }
+        let program: String = tends.path + "/tend-window"
+        let floating: [Pane] = [pane(8, 3, program), pane(2, 0, program), pane(6, 101, program), pane(7, 3, "/Applications/Notes.app/Contents/MacOS/Notes")]
+        let asked: [UInt32] = [8, 2, 6, 7, 0]
+        let homes: [Bool] = asked.map { (one: UInt32) -> Bool in isHomes(one, among: floating, beside: tends) }
+        precondition(homes == [true, false, false, false, false], "only Tend's window that floats is Home's, not Tend's own, a menu of it or another app's note")
         let sent = try question(#"{"ask":4,"action":"window","window":7,"exclude":["Diary"],"raise":true}"#)
         let (window, raises, excluded) = (try sent.window(), try sent.raise(), try sent.excluded())
         precondition(window == 7 && raises && excluded == ["Diary"])
@@ -819,6 +1223,73 @@ enum Tests {
         try presses()
     }
 
+    /// The bar's windows, kept out of screen recordings and shares only once a line says so. None of them is ever shown here.
+    @MainActor
+    static func barWindows() throws {
+        let decoder = JSONDecoder()
+        let told: [Bool?] = try [#"{"rows":[],"outOfCaptures":true}"#, #"{"act":{"does":"go","at":null},"outOfCaptures":false}"#, #"{"rows":[]}"#].map { (line: String) -> Bool? in
+            try decoder.decode(Sent.self, from: Data(line.utf8)).outOfCaptures
+        }
+        precondition(told == [true, false, nil], "\(told)")
+        let frame = NSRect(x: 0, y: 0, width: 40, height: 40)
+        let kept = barPanel(frame, NSView(), keptOut: true)
+        let shown = barPanel(frame, NSView(), keptOut: false)
+        precondition(kept.sharingType == .none && shown.sharingType == .readOnly && !kept.isVisible && !shown.isVisible)
+        let stage = barPanel(frame, NSView(), keptOut: false)
+        keepOut([stage], true)
+        precondition(stage.sharingType == .none)
+        keepOut([stage], false)
+        precondition(stage.sharingType == .readOnly)
+    }
+
+    /// The bar's lines, laid out and never shown: one width, whatever they say and however many, with each press at one trailing spot.
+    @MainActor
+    static func barLinesHold() {
+        let much = "Perilla is using your computer: " + String(repeating: "moving every slide of the quarterly deck into order ", count: 4)
+        func row(_ tendy: String, _ words: String, front: Bool) -> Row {
+            Row(tendy: tendy, words: words, press: front ? "Take it back" : "Stop", front: front, face: "role-2", stands: nil)
+        }
+        /// The bar's size, and where each press stands from the bar's top left corner.
+        func laid(_ rows: [Row], available: CGFloat = 1024) -> (size: NSSize, presses: [NSRect], words: [NSTextField]) {
+            let view = barLines(rows, available: available, target: NSObject(), action: #selector(NSObject.copy))
+            view.setFrameSize(view.fittingSize)
+            view.layoutSubtreeIfNeeded()
+            func all(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap { (one: NSView) -> [NSView] in all(one) } }
+            let found = all(view)
+            let presses = found.compactMap { (one: NSView) -> NSRect? in
+                guard one is BarPress else { return nil }
+                let at = one.convert(one.bounds, to: view)
+                return NSRect(x: at.minX, y: view.isFlipped ? at.minY : view.bounds.maxY - at.maxY, width: at.width, height: at.height)
+            }
+            let words = found.compactMap { (one: NSView) -> NSTextField? in one as? NSTextField }
+            return (view.fittingSize, presses, words)
+        }
+        let stop = laid([row("a", "Perilla is looking at Notes", front: false)])
+        let stopCut = laid([row("a", much, front: false)])
+        let take = laid([row("a", "Perilla is using your computer: sorting", front: true)])
+        let takeCut = laid([row("a", much, front: true)])
+        let two = laid([row("a", "Perilla is looking at Notes", front: false), row("b", much, front: false)])
+        let bars = [stop, stopCut, take, takeCut, two]
+        precondition(Set(bars.map { (one: (size: NSSize, presses: [NSRect], words: [NSTextField])) -> CGFloat in one.size.width }).count == 1, "\(bars.map(\.size))")
+        let stopAt = stop.presses[0]
+        precondition([stopCut.presses[0], two.presses[0], two.presses[1]].allSatisfy { (one: NSRect) -> Bool in one.maxX == stopAt.maxX && one.width == stopAt.width }, "\(two.presses)")
+        precondition(stopCut.presses[0].minY == stopAt.minY && two.presses[0].minY == stopAt.minY)
+        let takeAt = take.presses[0]
+        precondition(takeCut.presses[0] == takeAt && takeAt.maxX == stopAt.maxX && takeAt.minX < stopAt.minX && takeAt.minY == stopAt.minY, "\(takeAt) \(stopAt)")
+        // The usable frame can be narrower than the screen, for example on a portrait display.
+        let narrow = laid([row("a", much, front: false)], available: 480)
+        let narrowTake = laid([row("a", "Sorting", front: true)], available: 480)
+        precondition(narrow.size.width <= 480 && narrow.size.width == narrowTake.size.width, "the whole bar stays within the visible frame")
+        precondition(narrow.presses[0].maxX == narrowTake.presses[0].maxX && narrowTake.presses[0].width == takeAt.width, "only the words give up space")
+        let beside = { (bar: (size: NSSize, presses: [NSRect], words: [NSTextField])) -> CGFloat in bar.words[0].frame.width }
+        precondition(abs(beside(take) - 460) < 2 && beside(stop) > beside(take), "\(beside(take)) \(beside(stop))")
+        let cut = takeCut.words[0]
+        precondition(cut.stringValue == much && cut.lineBreakMode == .byTruncatingTail && cut.accessibilityLabel() == much && cut.attributedStringValue.size().width > cut.frame.width)
+        let area = NSRect(x: -200, y: 0, width: 1024, height: 640)
+        let placed = barFrame(stop.size, on: area)
+        precondition(placed.midX == area.midX && placed.maxY == area.maxY - 10 && barFrame(two.size, on: area).maxY == placed.maxY && barFrame(takeCut.size, on: area).minX == placed.minX)
+    }
+
     /// Who pressed what, in order, from events that are made and never posted.
     static func presses() throws {
         func kept(_ heard: [(CGEventType, pid: Int64)], down: Set<CGMouseButton>) -> Set<CGMouseButton> {
@@ -848,6 +1319,7 @@ enum Tests {
         precondition(kept([(.mouseMoved, hand), (.leftMouseDragged, hand)], down: [.left]) == [.left], "a move is no press")
     }
 
+    @MainActor
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == WAIT {
             _ = readLine()
@@ -881,9 +1353,12 @@ enum Tests {
         let portrait = View(display: 2, bounds: CGRect(x: 0, y: 0, width: 1200, height: 1920), application: 8, window: kCGNullWindowID)
         precondition(portrait.width == 800 && portrait.height == 1280)
         try bar()
+        try barWindows()
+        barLinesHold()
         try replacedApp()
         try makers()
         keysKept()
+        pagesWords()
         try replacedWhileRunning()
         try windows()
         asLooked()

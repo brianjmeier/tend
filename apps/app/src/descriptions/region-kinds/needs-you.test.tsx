@@ -54,6 +54,7 @@ const CAP_ASK: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wordsDrawn: "linked",
   wants: { kind: "answer" },
   questions: [
     {
@@ -66,6 +67,7 @@ const CAP_ASK: AskView = {
       settings: null,
     },
   ],
+  forAll: [],
   sendsOnPick: true,
   raisedBy: "itself",
   clear: {
@@ -102,6 +104,7 @@ const SPLIT_ASK: AskView = {
   title: "Two questions",
   line: "Which slice goes first? And one more question.",
   why: null,
+  wordsDrawn: "linked",
   wants: { kind: "answer" },
   questions: [
     {
@@ -123,6 +126,7 @@ const SPLIT_ASK: AskView = {
       settings: null,
     },
   ],
+  forAll: [],
   sendsOnPick: false,
   raisedBy: "itself",
   clear: {
@@ -156,6 +160,7 @@ const LOOK: AskView = {
     shows: { kind: "link", url: "https://example.com/refunds-demo" },
   },
   questions: [],
+  forAll: [],
   sendsOnPick: false,
   clear: {
     act: { kind: "dismiss", ask: DEMO },
@@ -352,9 +357,7 @@ describe("Needs you", () => {
     });
     expect(region().querySelector("header")!.textContent).toBe("Needs you4");
     expect([
-      region()
-        .querySelector("header span")!
-        .className.includes("text-waits-text"),
+      region().querySelector("header span")!.className.includes("bg-waits"),
       region().querySelector("header span")!.className.includes("amber"),
     ]).toEqual([true, false]);
     expect(region().textContent).not.toContain("Nothing waits on you.");
@@ -697,7 +700,7 @@ describe("Needs you, an ask whose answer waits", () => {
 });
 
 describe("a stall the person ends", () => {
-  test("a stalled Tendy's card says what it owes and offers Remind it and Let it rest; a press sends that, and the card is a stop T lands on", async () => {
+  test("a stalled Tendy's card says what is not done and offers Remind it and Let it rest; a press sends that, and the card is a stop T lands on", async () => {
     const stalled: TroubleView = {
       key: "trouble-tidal-wren-stalled",
       wants: {
@@ -706,7 +709,7 @@ describe("a stall the person ends", () => {
           kind: "state",
           who: "Linden",
           words:
-            "Stopped with this owed: the rebase o/r#1 still needs. It went idle again after its reminder.",
+            "Stopped before this was done: the rebase o/r#1 still needs. It stopped again after one reminder.",
           acts: [
             {
               word: "Remind it",

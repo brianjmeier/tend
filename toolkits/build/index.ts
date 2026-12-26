@@ -39,7 +39,12 @@ type Finding = {
 
 type Work =
   | { readonly kind: "brief"; readonly brief: string }
-  | { readonly kind: "findings"; readonly findings: readonly Finding[] };
+  | {
+      readonly kind: "findings";
+      readonly findings: readonly Finding[];
+      readonly round: number;
+      readonly head: string;
+    };
 
 export type Result =
   | {
@@ -85,7 +90,7 @@ const finding = struct<Finding>({ path: text, line: whole, body: text });
 
 const workCodec = union<Work>({
   brief: { brief: text },
-  findings: { findings: list(finding) },
+  findings: { findings: list(finding), round: whole, head: text },
 });
 
 const resultNow = union<Result>({
@@ -238,9 +243,16 @@ export const noBuilderWords = (key: string): string =>
 export const otherBriefWords = (key: string): string =>
   `${key} is already built from another brief: findings go to its Builder, and new work takes a key of its own`;
 
-const findingsWords = (round: number, findings: readonly Finding[]): string =>
+const findingsWords = (
+  round: number,
+  head: string,
+  replaced: boolean,
+  findings: readonly Finding[],
+): string =>
   [
-    `Round ${round}: findings on your change. Check each against the code, fix what holds, then hand in again with build.handIn, or stop with build.stop.`,
+    replaced
+      ? `Round ${round} review of ${head}, a head you have handed in again since: findings. Check each against your newest head, fix what still holds, then hand in again with build.handIn, or stop with build.stop.`
+      : `Round ${round} review of ${head}: findings on your change. Check each against the code, fix what holds, then hand in again with build.handIn, or stop with build.stop.`,
     ...findings.map((one) => `- ${one.path}:${one.line}: ${one.body}`),
   ].join("\n");
 
@@ -375,22 +387,26 @@ const startBuilder = async (
 const assignFindings = async (
   tend: Tend,
   key: string,
-  findings: readonly Finding[],
+  work: Extract<Work, { readonly kind: "findings" }>,
   then: Then,
 ): Promise<Answer> => {
+  const { findings, head } = work;
   const kept = await keptAt(tend, key);
   if (kept === null || kept.builder === null)
     return refused("invalid", noBuilderWords(key));
   if (!alive(tend, kept.builder)) return refused("gone", endedWords(key));
-  const open =
-    kept.result?.round !== kept.round &&
-    JSON.stringify(kept.sent) === JSON.stringify(findings);
-  if (open)
+  const opens = work.round + 1;
+  if (
+    kept.round >= opens &&
+    JSON.stringify(kept.sent) === JSON.stringify(findings)
+  )
     return done("assigned", { builder: kept.builder, round: kept.round });
-  const round = kept.round + 1;
+  const round = Math.max(kept.round, opens);
+  const replaced =
+    kept.result?.kind === "handedIn" && kept.result.head !== head;
   const mailed = await tend.assign(
     kept.builder,
-    findingsWords(round, findings),
+    findingsWords(work.round, head, replaced, findings),
     null,
   );
   if (mailed.kind === "refused") return mailed;
@@ -418,7 +434,7 @@ const assign = async (
   if (work.kind === "refused")
     return refused(
       "invalid",
-      `work is { kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }: ${work.why}`,
+      `work is { kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }], round, head }: ${work.why}`,
     );
   const then = decodeWith(thenCodec, input.then);
   if (then.kind === "refused")
@@ -430,7 +446,7 @@ const assign = async (
     return refused("invalid", "the key cannot be empty: it names the work");
   return work.value.kind === "brief"
     ? startBuilder(tend, input.key, input.role, work.value.brief, then.value)
-    : assignFindings(tend, input.key, work.value.findings, then.value);
+    : assignFindings(tend, input.key, work.value, then.value);
 };
 
 const ownWork = async (tend: Tend, builder: TendyId): Promise<Kept> => {
@@ -733,7 +749,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: `Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them and open its next round. then is { kind: "draft" } to open a draft pull request from the Builder's branch, or { kind: "tool", tool } to name the tool that receives each result as { key, round, result }. A result reaches that tool at least once: when build could not keep that then answered, the Builder's next hand-in calls it again with the same key, round and result, so then must answer a repeat as it answered the first and act on it only once.`,
+      says: `Gives a Builder its work under a key. A brief starts one Builder in the role named, under you, telling nobody; the same key and brief again answer the same Builder. Findings wake the key's live Builder with them, under the round and head of the review they come from, and open its next round. then is { kind: "draft" } to open a draft pull request from the Builder's branch, or { kind: "tool", tool } to name the tool that receives each result as { key, round, result }. A result reaches that tool at least once: when build could not keep that then answered, the Builder's next hand-in calls it again with the same key, round and result, so then must answer a repeat as it answered the first and act on it only once.`,
       input: {
         key: "string",
         role: "string",
@@ -741,7 +757,7 @@ export default defineToolkit({
           type: "schema",
           schema: { type: "object" },
           description:
-            '{ kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }] }',
+            '{ kind: "brief", brief } or { kind: "findings", findings: [{ path, line, body }], round, head }',
         },
         then: {
           type: "schema",

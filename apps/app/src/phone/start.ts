@@ -35,7 +35,7 @@ export const startOf = async (
     links: {
       take,
       shown,
-      surface: shellSurface(shell),
+      surface: shellSurface(shell, globalThis),
       camera: pageCamera(globalThis),
     },
   };

@@ -18,12 +18,15 @@ import {
 } from "../../protocol/src/index";
 import {
   answeredBy,
+  answeredAsks,
   askLineOf,
   askWhoOf,
   boxAnswerOf,
   chose,
   editsKept,
   heldTo,
+  answerPlanOf,
+  answeredWords,
   NOTHING_CHOSEN,
   replyWords,
   repliesOf,
@@ -33,12 +36,13 @@ import {
   wroteUnder,
 } from "./asks";
 import type { AskQuestionView } from "./index";
-import { FIXTURE_NOW, fixture } from "./fake";
+import { FIXTURE_NOW, fixture, snoozedFixture } from "./fake";
 import type { Data } from "./index";
 import { KIT_VERSION } from "../../kit/src/version";
 
 const data = fixture();
-const WREN = data.asks.find((ask) => ask.id === "ask-cap")!.from;
+const OWN = data.asks.find((ask) => ask.id === "ask-cap")!;
+const WREN = OWN.from;
 
 const option = (label: string, lean: boolean) => ({
   label,
@@ -135,6 +139,7 @@ describe("a program's question, seen as an ask", () => {
       title: "Two questions",
       line: "Which checks? And one more question.",
       why: null,
+      wordsDrawn: "linked",
       wants: { kind: "answer" },
       questions: [
         {
@@ -160,6 +165,7 @@ describe("a program's question, seen as an ask", () => {
           settings: null,
         },
       ],
+      forAll: [],
       sendsOnPick: false,
       raisedBy: "itself",
       clear: {
@@ -213,9 +219,51 @@ describe("a program's question, seen as an ask", () => {
   });
 });
 
-describe("clearing a question without answering it", () => {
+describe("answering every question on a card at once", () => {
   const OWN = data.asks.find((ask) => ask.id === "ask-cap")!;
+  const question = (whole: boolean) => ({
+    question: "Delete it for good?",
+    options: ["Delete", "Keep"].map((label) => ({
+      label,
+      consequence: "",
+      lean: false,
+      whole: whole ? { label: `${label} all 2`, consequence: "All 2." } : null,
+    })),
+    several: false,
+    ownWords: "each option" as const,
+    settings: null,
+  });
+  const card = (askedBy: Call["askedBy"], wholes: readonly boolean[]) =>
+    viewsOf(
+      holding([
+        {
+          ...OWN,
+          askedBy,
+          wants: withQuestions(OWN.wants, wholes.map(question)),
+        },
+      ]),
+      WREN,
+    )[0]?.forAll;
 
+  test("a card Tend raised offers each answer that every question has a form of for all; one question alone, one without that form and a Tendy's own card offer none", () => {
+    expect([
+      card("reminder", [true, true]),
+      card("reminder", [true]),
+      card("reminder", [true, false]),
+      card("tendy", [true, true]),
+    ]).toEqual([
+      [
+        { label: "Delete", word: "Delete all 2", says: "All 2." },
+        { label: "Keep", word: "Keep all 2", says: "All 2." },
+      ],
+      [],
+      [],
+      [],
+    ]);
+  });
+});
+
+describe("clearing a question without answering it", () => {
   test("every ask offers Clear, and only asks Tend raised in a Tendy's name are cleared together, by their kind, on the oldest of each kind once there are two; a Tendy's own questions never are", () => {
     const dismissal = (ask: Call) => ({ kind: "dismiss", ask: ask.id });
     const raised = (id: string, askedBy: Call["askedBy"]): Call => ({
@@ -356,7 +404,134 @@ describe("clearing a question without answering it", () => {
   });
 });
 
+test("a masked field can never put its text into a diagram", () => {
+  const view = viewsOf(holding([GROUP]), WREN)[0]!;
+  const mapped = {
+    ...view,
+    questions: view.questions.map((one) => ({ ...one, author: "Fern" })),
+  };
+  const plan = answerPlanOf(mapped, [
+    NOTHING_CHOSEN,
+    { ...NOTHING_CHOSEN, words: "secret example" },
+  ]);
+  expect(JSON.stringify(plan.branches)).not.toContain("secret example");
+});
+
+test("an awake question on a shared map cannot reveal or answer another Tendy's snoozed branch", () => {
+  const data = snoozedFixture();
+  const map = {
+    name: "Rollout",
+    garden: TendyId.spelled("t-moss"),
+    after: null,
+  };
+  const asks = data.asks
+    .filter((one) => one.id === "ask-cap" || one.id === "ask-pace")
+    .map((one) => ({ ...one, map }));
+  expect(viewsOf({ ...data, asks }, WREN)).toEqual([]);
+  expect(
+    viewsOf({ ...data, asks, snoozes: [] }, WREN)[0]?.shared?.together,
+  ).toHaveLength(2);
+});
+
 describe("what the person chose becomes one reply per question", () => {
+  test("only the active authors are told about an answer or a retraction, even when opened from a different branch", () => {
+    const map = {
+      name: "Rate limits",
+      garden: TendyId.spelled("t-moss"),
+      after: null,
+    };
+    const parent = { ...OWN, map };
+    const peer = {
+      ...OWN,
+      id: CallId.spelled("ask-extra"),
+      from: TendyId.spelled("t-quiet-heron"),
+      map: {
+        ...map,
+        after: {
+          ask: OWN.id,
+          version: OWN.version,
+          question: 1,
+          option: "Per plan",
+        },
+      },
+    };
+    const other = {
+      ...parent,
+      id: CallId.spelled("ask-private"),
+      map: undefined,
+      subject: map.name,
+    };
+    const shown = holding([peer, other, parent]);
+    const view = viewsOf(shown, peer.from)[0]!;
+    expect(view.questions).toHaveLength(2);
+    const answer = {
+      kind: "answer" as const,
+      ask: peer.id,
+      version: peer.version,
+      together: view.shared!.together,
+    };
+    const pick = (label: string) => ({
+      kind: "picked" as const,
+      labels: [label],
+      words: "",
+    });
+    expect(
+      answeredAsks(shown, {
+        ...answer,
+        replies: [pick("Per endpoint"), { kind: "skipped", words: "" }],
+      }),
+    ).toEqual([parent]);
+    expect(
+      answeredAsks(shown, {
+        ...answer,
+        replies: [pick("Per plan"), pick("Per endpoint")],
+      }),
+    ).toEqual([parent, peer]);
+  });
+
+  test("only applicable questions count, including when a draft still has answers on a previous branch", () => {
+    const ask = {
+      ...OWN,
+      wants: withQuestions(OWN.wants, [
+        question("Share?", ["Yes", "No"], false, "each option"),
+        {
+          ...question("With whom?", ["Team", "All"], false, "each option"),
+          when: { question: 1, option: "Yes" },
+        },
+        {
+          ...question("Where?", ["Inbox"], false, "each option"),
+          when: { question: 2, option: "Team" },
+        },
+      ]),
+    };
+    const seen = viewsOf(holding([ask]), WREN)[0]!;
+    const yes = wroteUnder(NOTHING_CHOSEN, "Yes", "Tomorrow");
+    const team = wroteUnder(NOTHING_CHOSEN, "Team", "Leads first");
+    expect(answerPlanOf(seen, []).left).toBe(1);
+    expect(answerPlanOf(seen, [yes]).left).toBe(1);
+    expect(repliesOf(seen, [yes, team])).toBeNull();
+    const own = wroteOwn(NOTHING_CHOSEN, "Wait");
+    const drafts = [own, team, wroteUnder(NOTHING_CHOSEN, "Inbox", "Old note")];
+    expect(answerPlanOf(seen, drafts).left).toBe(0);
+    const replies = repliesOf(seen, drafts)!;
+    expect(replies).toEqual([
+      { kind: "words", words: "Wait" },
+      { kind: "skipped", words: "" },
+      { kind: "skipped", words: "" },
+    ]);
+    expect(answeredWords(seen, replies)).toBe("Wait");
+    const [history] = answeredBy(
+      {
+        ...data,
+        answered: [{ ask, closed: "answered", at: ask.raisedAt, replies }],
+      },
+      [WREN],
+      FIXTURE_NOW,
+    );
+    expect(history!.said).toBe("You answered: Wait");
+    expect(history!.questions.map((one) => one.words)).toEqual(["Share?"]);
+  });
+
   const [view] = viewsOf(holding([GROUP]), WREN);
   const [checks, token] = view!.questions;
 
@@ -645,6 +820,24 @@ describe("an ask's one line, what is being asked", () => {
       null,
       "Two questions",
     ]);
+  });
+
+  test("an ask answered by signing in draws its asker's words plain; any other draws them linked", () => {
+    const answers = answersOf(WORDS.wants);
+    if (answers === null) throw new Error("the words ask waits on an answer");
+    const page = "https://accounts.example.test/o";
+    const asked = (wants: Call["wants"]): string | undefined =>
+      viewsOf(holding([{ ...WORDS, wants }]), WREN)[0]?.wordsDrawn;
+    expect([
+      asked({
+        ...answers,
+        kind: "secret",
+        signIn: { url: page, opens: "fromTheCard" },
+      }),
+      asked({ ...answers, kind: "signIn", url: page }),
+      asked({ ...answers, kind: "secret", signIn: null }),
+      asked({ ...answers, kind: "answer" }),
+    ]).toEqual(["plain", "plain", "linked", "linked"]);
   });
 });
 

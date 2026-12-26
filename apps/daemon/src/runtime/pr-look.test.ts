@@ -8,7 +8,11 @@ import gardener from "../../../../roles/gardener/index";
 import github from "../../../../toolkits/github/index";
 import { PIPELINE, pipelineOf } from "../../../../toolkits/pr/pipeline";
 import { HOLDING } from "../../../../toolkits/pr/fixtures";
-import { byPersonWords, leftLine } from "../../../../toolkits/pr/left";
+import {
+  byPersonWords,
+  LEFT_TITLE,
+  leftLine,
+} from "../../../../toolkits/pr/left";
 import pr from "../../../../toolkits/pr/index";
 import { ORPHAN_LOOK_MS } from "../../../../toolkits/pr/orphans";
 import { holdingDaemon } from "./test-support/bench";
@@ -120,6 +124,7 @@ describe("on the daemon, the real Gardener at Home looks for a pull request nobo
             { owner: "o", repo: "r", number: 1 },
             byPersonWords(name),
             "it owes this: CI fails at the head",
+            LEFT_TITLE,
           ),
         ],
         [],

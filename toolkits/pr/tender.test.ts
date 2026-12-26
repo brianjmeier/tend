@@ -1,11 +1,32 @@
 import { actsFor } from "../../packages/tend/src/ports";
 import { describe, expect, test } from "bun:test";
-import type { Json, Tend, TendyId } from "tend";
-import type { Garden } from "tend/testing";
+import { defineRole, type Json, type Tend, type TendyId } from "tend";
+import { garden, type Garden } from "tend/testing";
 
-import { answer, detail, kindOf, why } from "../github/fixtures";
-import { call, doneOf, ONE, opening, planted, scriptOpen } from "./fixtures";
+import github from "../github/index";
+import {
+  answer,
+  detail,
+  head,
+  detailOf,
+  kindOf,
+  pull,
+  onGitHub,
+  TEND,
+  why,
+} from "../github/fixtures";
+import {
+  call,
+  doneOf,
+  keeping,
+  plantAccepted,
+  ONE,
+  opening,
+  planted,
+  scriptOpen,
+} from "./fixtures";
 import { keyOf } from "./record";
+import { WATCH_LOOK_MS } from "./watch";
 
 const LINK = "https://github.com/o/r/pull/1";
 
@@ -329,6 +350,7 @@ describe("waits written for the tender go only to the tender, in pr.view and pr.
 
   test("the tender reads its own waits, and a Tendy that does not tend it, such as its Reviewer, reads none of them", async () => {
     const g = planted("t0ken");
+    await plantAccepted(g, head(1, 2), "robin/pr-1");
     const holder = g.wear("fixer");
     await call(holder, "pr.take", ONE);
     const reviewer = g.wear("reviewer");
@@ -337,6 +359,54 @@ describe("waits written for the tender go only to the tender, in pr.view and pr.
       await thens(g, reviewer, "pr.view"),
       await thens(g, holder, "pr.owes"),
       await thens(g, reviewer, "pr.owes"),
-    ]).toEqual([[["you", "Merge it."]], [], [["you", "Merge it."]], []]);
+    ]).toEqual([
+      [["you", "Tend can land the verified change."]],
+      [],
+      [["you", "Tend can land the verified change."]],
+      [],
+    ]);
   });
+});
+
+describe("whether a tended pull request comes from a fork", () => {
+  const peeking = defineRole({
+    id: "fixer",
+    tools: Object.keys(keeping.tools).map((name) => `pr.${name}`),
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+  const forkOf = async (fixer: Tend): Promise<Json> =>
+    (
+      (doneOf(await fixer.call("pr.peek", { key: keyOf(ONE) })).value as {
+        readonly tending: { readonly fork: Json };
+      }) ?? null
+    ).tending.fork;
+
+  test.each([true, false])(
+    "is not known when it is taken, and its watch keeps what GitHub shows: from a fork %p",
+    async (fork) => {
+      const g = garden({ toolkits: [github, keeping], roles: [peeking] });
+      onGitHub(g.world, "t0ken");
+      const fixer = g.wear("fixer");
+      doneOf(await fixer.call("pr.take", ONE));
+      const taken = await forkOf(fixer);
+      answer(
+        g.world.http,
+        detailOf({ ...pull(1, 1), isCrossRepository: fork }, { login: TEND }),
+      );
+      await g.advance(WATCH_LOOK_MS);
+      await g.acted();
+      expect([taken, await forkOf(fixer)]).toEqual([null, fork]);
+    },
+  );
 });

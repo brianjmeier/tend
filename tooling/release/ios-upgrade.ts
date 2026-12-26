@@ -771,6 +771,7 @@ const packed = async (
 export const buildForAnyRuntime = async (
   source: string,
   { version, number }: Release,
+  patch: Readonly<Record<string, unknown>>,
 ): Promise<void> => {
   const project = join(source, "native/shell/gen/apple");
   const env = {
@@ -779,6 +780,7 @@ export const buildForAnyRuntime = async (
     TAURI_IOS_PROJECT_PATH: project,
     TAURI_IOS_APP_NAME: "tend-window_iOS",
     TAURI_CONFIG: JSON.stringify({
+      ...patch,
       version,
       bundle: { iOS: { bundleVersion: number } },
     }),
@@ -872,7 +874,7 @@ const buildApp = async (
       )
     )
       throw new Failed(`the ${side} app did not build`);
-    await buildForAnyRuntime(from, { version, number });
+    await buildForAnyRuntime(from, { version, number }, {});
   }
   await packed(`sim-${side}`, join(from, APP), ["Tend.app"]);
 };

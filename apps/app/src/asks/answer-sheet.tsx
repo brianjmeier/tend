@@ -4,27 +4,28 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 
-import type { CallId } from "../../../../packages/protocol/src/index";
+import type { CallId, TendyId } from "../../../../packages/protocol/src/index";
 import {
+  mapDraft,
   NOTHING_CHOSEN,
+  wroteOwn,
   wordsUnder,
   type Chosen,
 } from "../../../../packages/view/src/asks";
 import type {
-  Act,
   AskOptionView,
   AskQuestionView,
   AskView,
   Data,
-  ShownPage,
 } from "../../../../packages/view/src/index";
 import { askIn, stepIn, type Live } from "../descriptions/live";
 import { Sprite } from "../face/sprite";
@@ -34,7 +35,7 @@ import { cx, Icon, type IconName } from "../kit/icons";
 import { MenuButton, type MenuItem } from "../kit/menu";
 import { PressButton } from "../kit/press-button";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
-import { choiceClass, labelledPress } from "../kit/primitives";
+import { choiceClass, FOCUS_RING, labelledPress } from "../kit/primitives";
 import { focusKept, useCover } from "../kit/use-overlay-focus";
 import {
   COMMIT_SHORTCUTS,
@@ -43,20 +44,26 @@ import {
   TEND_ACTION,
 } from "../shell/keys";
 import { entersAt } from "./keys";
-import { WaitsForLink } from "./call-parts";
+import { ForAllPresses, WaitsForLink } from "./call-parts";
 import {
   glyphOf,
+  draftedIn,
   draftKey,
   draftsOf,
   KeptDrafts,
   useAnswering,
   type Answering,
   type Draft,
+  type Drafts,
 } from "./answering";
 import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
+import { Opens, Questions } from "./question-map";
 import { Skipping, SkipPress } from "./skip";
-import { useShowWords } from "./shown-page";
+import { AskContent, hasContent } from "./ask-content";
+import { useTimers } from "../kit/timers";
+import { RefusedCall } from "../outcome";
+import { useOnTablet } from "../screen/on-screen";
 
 // It opens on the question itself, never on what answers it.
 export const ANSWER_FOCUS = "[data-answering]";
@@ -84,16 +91,6 @@ export const answersHere = (data: Data, view: AskView): boolean => {
   );
 };
 
-const draftedIn = (draft: Draft | null): boolean =>
-  draft !== null &&
-  draft.chosen.some(
-    (one) =>
-      one.picked.length > 0 ||
-      one.aside !== "none" ||
-      one.words !== "" ||
-      Object.values(one.underOptions).some((words) => words !== ""),
-  );
-
 function Option({
   question,
   option,
@@ -112,7 +109,11 @@ function Option({
       role={question.several ? "checkbox" : "radio"}
       aria-checked={on}
       aria-labelledby={`${id}-name`}
-      aria-describedby={option.consequence === "" ? undefined : `${id}-leads`}
+      aria-describedby={
+        option.consequence === "" && option.opens === undefined
+          ? undefined
+          : `${id}-leads`
+      }
       data-option={option.key}
       className={cx(
         choiceClass(on),
@@ -124,11 +125,15 @@ function Option({
         <span id={`${id}-name`} className="text-ui font-semibold">
           {option.label}
         </span>
-        {option.consequence === "" ? null : (
-          <span id={`${id}-leads`} className="text-meta text-muted">
-            {option.consequence}
-          </span>
-        )}
+        <span
+          id={`${id}-leads`}
+          className="flex flex-col gap-0.5 text-meta text-muted empty:hidden"
+        >
+          {option.consequence}
+          {option.opens === undefined ? null : (
+            <Opens id={`${id}-opens`} words={option.opens} />
+          )}
+        </span>
       </span>
       <Icon name={glyphOf(on, question.several, false)} size={18} />
     </button>
@@ -267,7 +272,7 @@ function Question({
       className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
     >
       {view.questions.length > 1 || question.words !== view.title ? (
-        <p className="m-0 text-ui font-medium text-ink wrap-anywhere">
+        <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink wrap-anywhere">
           {question.words}
         </p>
       ) : null}
@@ -348,28 +353,6 @@ function Question({
   );
 }
 
-function ShowPress({
-  shown,
-  asker,
-  onAct,
-}: {
-  readonly shown: ShownPage;
-  readonly asker: string;
-  readonly onAct: (act: Act) => void;
-}) {
-  const { word } = useShowWords(shown, asker);
-  return (
-    <button
-      type="button"
-      className={cx(labelledPress("ghost"), "min-h-11")}
-      onClick={() => onAct(shown.show)}
-    >
-      <Icon name="file" size={16} />
-      {word}
-    </button>
-  );
-}
-
 const toFirstOption = entersAt(
   (answer) =>
     answer.querySelector<HTMLElement>(
@@ -389,25 +372,52 @@ const isLetter = (event: KeyboardEvent<HTMLElement>, letter: string): boolean =>
   event.target.closest('[role="menu"], [role="alertdialog"]') === null &&
   !isEditable(event.target);
 
+// Long enough for a second tap meant for the question before.
+const SETTLES_MS = 500;
+
+type Lost = {
+  readonly kind: "refused" | "no reply";
+  readonly words: string;
+};
+
+/** Why an answer cannot be sent yet: one is on its way already, or the question came up by itself under a finger just now. */
+type NotYet = "on its way" | "just up" | null;
+
 type AnswerProps = {
   readonly view: AskView;
+  readonly notYet: NotYet;
+  readonly lost: Lost | null;
   readonly act: Live["act"];
   readonly onHeld: (held: boolean) => void;
+  readonly onGiven: (view: AskView, given: boolean) => void;
   readonly onClose: () => void;
   readonly onNext: (() => void) | null;
 };
 
-function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
+function Answer({
+  view,
+  notYet,
+  lost,
+  act,
+  onHeld,
+  onGiven,
+  onClose,
+  onNext,
+}: AnswerProps) {
   const heading = useId();
-  const answering = useAnswering(view, act);
-  const { chosen, pressed, held, replies, sent, send, clear } = answering;
+  const kept = useAnswering(view, act);
+  const { chosen, pressed, held, replies, sent, clear } = kept;
+  const send = notYet === null ? kept.send : () => {};
+  const answering = { ...kept, send };
+  const given = kept.given || notYet === "on its way";
   const clearing = useClearOne(view.clear, clear);
   useEffect(() => onHeld(held || pressed !== null), [held, pressed]);
   useEffect(() => () => onHeld(false), []);
+  useLayoutEffect(() => onGiven(view, given), [given]);
   const skips = useContext(Skipping);
   const section = useRef<HTMLElement | null>(null);
   useEffect(() => focusKept(section.current), []);
-  const busy = pressed !== null && !held;
+  const busy = (pressed !== null && !held) || notYet === "on its way";
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
     const skipping = skips !== null && isLetter(event, "s");
     if (!skipping && !isLetter(event, "t")) return toFirstOption(event);
@@ -479,43 +489,69 @@ function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
         />
       </header>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-4">
-        <h2
-          id={heading}
-          className="m-0 text-page-heading font-semibold text-ink wrap-anywhere"
-        >
-          {view.title}
-        </h2>
-        {view.why === null || view.why === view.title ? null : (
-          <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">
-            {view.why}
-          </p>
+        {hasContent(view) ? (
+          <AskContent view={view} why={view.why} act={act} heading={heading} />
+        ) : (
+          <>
+            <h2
+              id={heading}
+              className="m-0 text-page-heading font-semibold text-ink wrap-anywhere"
+            >
+              {view.title}
+            </h2>
+            {view.why === null || view.why === view.title ? null : (
+              <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">
+                {view.why}
+              </p>
+            )}
+          </>
         )}
-        {view.questions.map((question, at) => (
-          <Question
-            key={question.key}
-            at={at}
-            view={view}
-            question={question}
-            chosen={chosen[at] ?? NOTHING_CHOSEN}
-            held={held || busy}
-            answering={answering}
-          />
-        ))}
+        <Questions view={view} answering={answering}>
+          {(question, at) => (
+            <Question
+              key={question.key}
+              at={at}
+              view={view}
+              question={question}
+              chosen={chosen[at] ?? NOTHING_CHOSEN}
+              held={held || busy}
+              answering={answering}
+            />
+          )}
+        </Questions>
       </div>
       <footer className="flex min-w-0 flex-col gap-2 border-t border-line px-4 pt-3 pb-[max(var(--safe-area-inset-bottom,0px),12px)]">
         <WaitsForLink view={view} />
-        {sent !== null && !held ? (
+        {lost === null ? null : (
           <p
-            role="status"
-            className="m-0 text-meta text-green"
-          >{`Answered ${view.who.name}.`}</p>
+            role="alert"
+            tabIndex={0}
+            className={cx(
+              "m-0 max-h-[20dvh] overflow-y-auto overscroll-contain text-meta wrap-anywhere",
+              lost.kind === "refused" ? "text-red" : "text-ink",
+              FOCUS_RING,
+            )}
+          >
+            {lost.words}
+          </p>
+        )}
+        {sent !== null && !held ? (
+          <p role="status" className="m-0 text-meta text-green">
+            {view.shared === undefined
+              ? `Answered ${view.who.name}.`
+              : "Map answered."}
+          </p>
         ) : null}
         <button
           type="button"
           aria-busy={busy || undefined}
           aria-keyshortcuts={COMMIT_SHORTCUTS}
           disabled={
-            replies === null || held || pressed !== null || sent !== null
+            replies === null ||
+            held ||
+            pressed !== null ||
+            sent !== null ||
+            notYet !== null
           }
           className={cx(
             labelledPress("primary"),
@@ -524,9 +560,17 @@ function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
           onClick={send}
         >
           <Icon name="send" size={16} />
-          {`Answer ${view.who.name}`}
+          {answering.branches !== null && answering.left > 0
+            ? `Answer · ${answering.left} left`
+            : view.shared === undefined
+              ? `Answer ${view.who.name}`
+              : "Answer map"}
         </button>
         <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+          <ForAllPresses
+            view={view}
+            answering={{ ...answering, held: held || notYet !== null }}
+          />
           <SkipPress call={view.key} />
           <PressButton
             look="ghost"
@@ -534,17 +578,10 @@ function Answer({ view, act, onHeld, onClose, onNext }: AnswerProps) {
             word={WORDS.clear}
             title={view.clear.says}
             aria-label={view.clear.says}
-            disabled={held || busy}
+            disabled={held || busy || notYet !== null}
             onPress={clearing.press}
           />
         </div>
-        {view.argument === null ? null : (
-          <ShowPress
-            shown={view.argument}
-            asker={view.who.name}
-            onAct={(shown) => void act(shown)}
-          />
-        )}
         {clearing.confirm}
         {answering.asking}
       </footer>
@@ -572,7 +609,7 @@ function Sheet({
         aria-modal="true"
         aria-label="Question"
         data-question-sheet=""
-        className="flex max-h-[90dvh] w-full flex-col bg-surface text-ink shadow-pop"
+        className="flex max-h-[90dvh] w-full flex-col text-ink floating"
         onClick={(event) => event.stopPropagation()}
       >
         {children}
@@ -581,32 +618,102 @@ function Sheet({
   );
 }
 
-const watchTablet = (changed: () => void): (() => void) => {
-  const seen = new MutationObserver(changed);
-  seen.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-tablet"],
-  });
-  return () => seen.disconnect();
+/** The words of a message that stand in an answer. Until they are changed there they are still the message's, not an answer begun. */
+export type Carried = {
+  readonly ask: CallId;
+  readonly tendy: TendyId;
+  readonly words: string;
+  readonly key: string;
+  readonly question: string;
+  readonly choice: Chosen;
 };
-
-const wideNow = (): boolean =>
-  document.documentElement.hasAttribute("data-tablet");
-
-export const useWide = (): boolean =>
-  useSyncExternalStore(watchTablet, wideNow);
 
 export type AnswerSheet = {
   readonly opened: CallId | null;
-  readonly show: (view: AskView) => void;
+  readonly drafts: Drafts;
+  readonly carried: RefObject<Carried | null>;
+  readonly show: (view: AskView, typed: string) => void;
   readonly close: () => void;
+};
+
+const answeredWith = (view: AskView, typed: string): Draft | null => {
+  const [question, ...more] = view.questions;
+  if (question === undefined || more.length > 0) return null;
+  const answer = (one: Chosen): Draft => ({
+    seen: view,
+    chosen: mapDraft(view, [one]),
+  });
+  if (question.asides !== "none")
+    return answer(wroteOwn(NOTHING_CHOSEN, typed));
+  return question.ownWords === "shown"
+    ? answer({ ...NOTHING_CHOSEN, words: typed })
+    : null;
+};
+
+const lostOf = (view: AskView, failed: unknown): Lost => {
+  const question = view.questions.map((one) => one.words).join(" ");
+  const answer = `answer to ${view.who.name} about “${question}”`;
+  return failed instanceof RefusedCall
+    ? {
+        kind: "refused",
+        words: `Your ${answer} did not count: ${failed.message}`,
+      }
+    : {
+        kind: "no reply",
+        words: `No reply came to your ${answer}, so it may have arrived.`,
+      };
 };
 
 export const useAnswerSheet = (): AnswerSheet => {
   const [opened, setOpened] = useState<CallId | null>(null);
-  const show = useCallback((view: AskView) => setOpened(view.ask), []);
-  const close = useCallback(() => setOpened(null), []);
-  return useMemo(() => ({ opened, show, close }), [opened, show, close]);
+  const [drafts] = useState(draftsOf);
+  const carried = useRef<Carried | null>(null);
+  const putBack = useCallback((): void => {
+    const was = carried.current;
+    if (was === null) return;
+    carried.current = null;
+    const kept = drafts.get(was.key);
+    if (kept === null) return;
+    const at = kept.seen.questions.findIndex((one) => one.key === was.question);
+    if (at < 0 || kept.chosen[at] !== was.choice) return;
+    const chosen = [...kept.chosen];
+    chosen[at] = NOTHING_CHOSEN;
+    drafts.set(was.key, { ...kept, chosen });
+  }, [drafts]);
+  const show = useCallback(
+    (view: AskView, typed: string): void => {
+      putBack();
+      const words = typed.trim();
+      const key = draftKey(view);
+      const kept = drafts.get(key);
+      const answer =
+        words === "" || draftedIn(kept, view)
+          ? null
+          : answeredWith(view, words);
+      if (answer !== null) {
+        const draft = { ...answer, mode: kept?.mode };
+        drafts.set(key, draft);
+        carried.current = {
+          ask: view.ask,
+          tendy: view.open.tendy,
+          words,
+          key,
+          question: view.questions[0]!.key,
+          choice: draft.chosen[0]!,
+        };
+      }
+      setOpened(view.ask);
+    },
+    [drafts, putBack],
+  );
+  const close = useCallback((): void => {
+    putBack();
+    setOpened(null);
+  }, [putBack]);
+  return useMemo(
+    () => ({ opened, drafts, carried, show, close }),
+    [opened, drafts, carried, show, close],
+  );
 };
 
 type Sheeted = {
@@ -615,6 +722,8 @@ type Sheeted = {
   readonly wide: boolean;
   readonly drafted: (view: AskView) => boolean;
   readonly answer: ReactNode;
+  /** Draws the open question itself, so no sheet rises over it. */
+  readonly drawsIt: () => () => void;
 };
 
 const SheetedContext = createContext<Sheeted | null>(null);
@@ -630,43 +739,131 @@ export function AnswerSheetHost({
   sheet,
   data,
   now,
-  wide,
   nextWaits,
+  questions,
+  onAnswered,
   act,
   children,
 }: {
   readonly sheet: AnswerSheet;
   readonly data: Data;
   readonly now: number;
-  readonly wide: boolean;
   readonly nextWaits: boolean;
+  /** Every question the sheet could show, in the order they wait. */
+  readonly questions: readonly AskView[];
+  readonly onAnswered: (carried: Carried) => void;
   readonly act: Live["act"];
   readonly children: ReactNode;
 }) {
+  const wide = useOnTablet();
   const [locked, setLocked] = useState(false);
-  const [drafts] = useState(draftsOf);
-  const { opened, close } = sheet;
+  const [drawing, setDrawing] = useState(0);
+  const { opened, drafts, carried, show, close } = sheet;
+  const timers = useTimers();
+  const [onItsWay, setOnItsWay] = useState<ReadonlySet<CallId>>(new Set());
+  const [justUp, setJustUp] = useState<CallId | null>(null);
+  const [lost, setLost] = useState<Lost | null>(null);
+  const latest = useRef({ data, now, opened });
+  latest.current = { data, now, opened };
+  useEffect(() => {
+    if (opened === null) setLost(null);
+  }, [opened]);
+  useEffect(() => {
+    if (justUp === null) return;
+    const timer = timers.setTimeout(() => setJustUp(null), SETTLES_MS);
+    return () => timers.clearTimeout(timer);
+  }, [justUp, timers]);
+  const answered = useRef<AskView | null>(null);
   const shown = useMemo(
     () => (opened === null ? null : askIn({ data, now }, opened)),
     [opened, data, now],
   );
+  const drawnLast = useRef<AskView | null>(null);
+  if (shown !== null) drawnLast.current = shown;
   const gone = opened !== null && shown === null;
   useEffect(() => {
-    if (gone) close();
+    if (!gone) return;
+    const map = drawnLast.current?.shared?.key;
+    const rest =
+      map === undefined
+        ? undefined
+        : questions.find((one) => one.shared?.key === map);
+    if (rest !== undefined) return show(rest, "");
+    const from = answered.current?.ask === opened ? answered.current : null;
+    answered.current = null;
+    const next =
+      from === null
+        ? undefined
+        : (questions.find((one) => one.who.id === from.who.id) ?? questions[0]);
+    if (next === undefined) return close();
+    setJustUp(next.ask);
+    show(next, "");
   }, [gone]);
+  const given = useCallback((view: AskView, isGiven: boolean): void => {
+    answered.current = isGiven ? view : null;
+  }, []);
+  const answers = useCallback<Live["act"]>(
+    (doing) => {
+      if (doing.kind !== "answer") return act(doing);
+      const { ask, replies } = doing;
+      const view = askIn(latest.current, ask);
+      const message = carried.current;
+      const at =
+        view?.questions.findIndex((one) => one.key === message?.question) ?? -1;
+      const along =
+        message?.ask === ask && replies[at]?.words.includes(message.words)
+          ? message
+          : null;
+      if (along !== null) carried.current = null;
+      setLost(null);
+      const sending = new Set(doing.together?.map((one) => one.ask) ?? [ask]);
+      setOnItsWay((was) => new Set([...was, ...sending]));
+      const arrived = (): void =>
+        setOnItsWay(
+          (was) => new Set([...was].filter((one) => !sending.has(one))),
+        );
+      return Promise.resolve(act(doing)).then(
+        () => {
+          arrived();
+          if (along !== null) onAnswered(along);
+        },
+        (failed: unknown) => {
+          arrived();
+          if (along !== null) carried.current ??= along;
+          // With no sheet up, the notice every refusal gets is in view.
+          if (latest.current.opened !== null && view !== null)
+            setLost(lostOf(view, failed));
+          throw failed;
+        },
+      );
+    },
+    [act, carried, onAnswered],
+  );
+  const drawsIt = useCallback(() => {
+    setDrawing((was) => was + 1);
+    return () => setDrawing((was) => was - 1);
+  }, []);
   const drafted = useCallback(
     (view: AskView) =>
-      view.waitsFor === null && draftedIn(drafts.get(draftKey(view))),
+      view.waitsFor === null && draftedIn(drafts.get(draftKey(view)), view),
     [drafts],
   );
+  const notYet = ((): NotYet => {
+    if (shown === null) return null;
+    if (onItsWay.has(shown.ask)) return "on its way";
+    return justUp === shown.ask ? "just up" : null;
+  })();
   const answer = useMemo(
     () =>
       shown === null ? null : (
         <Answer
           key={draftKey(shown)}
           view={shown}
-          act={act}
+          notYet={notYet}
+          lost={lost}
+          act={answers}
           onHeld={setLocked}
+          onGiven={given}
           onClose={close}
           onNext={
             nextWaits
@@ -675,17 +872,17 @@ export function AnswerSheetHost({
           }
         />
       ),
-    [shown, act, close, nextWaits],
+    [shown, notYet, lost, act, answers, close, nextWaits, given],
   );
   const sheeted = useMemo(
-    () => ({ sheet, locked, wide, drafted, answer }),
-    [sheet, locked, wide, drafted, answer],
+    () => ({ sheet, locked, wide, drafted, answer, drawsIt }),
+    [sheet, locked, wide, drafted, answer, drawsIt],
   );
   return (
     <SheetedContext.Provider value={sheeted}>
       <KeptDrafts.Provider value={drafts}>
         {children}
-        {answer !== null && !wide ? (
+        {answer !== null && drawing === 0 ? (
           <Sheet onClose={close}>{answer}</Sheet>
         ) : null}
       </KeptDrafts.Provider>

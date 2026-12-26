@@ -9,7 +9,7 @@ import { useTimers } from "../kit/timers";
 import { useVisibility } from "../transcript/visibility";
 import { outcomeOf } from "../outcome";
 import { draftKeeper } from "./draft";
-import { PASSING } from "./outgoing";
+import { PASSING } from "./upload";
 import { thrownWords } from "../../../../packages/world/src/index";
 
 class Unsaved extends Error {

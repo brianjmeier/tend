@@ -12,7 +12,10 @@ const WAITING_FOR_AN_AGENT = "waiting for an agent";
 
 export const NEEDS_YOU = "needs you";
 
-const STALLED = "Stalled";
+export const STALLED = "Stalled";
+
+/** What a Tendy owes that stopped before it left a result. */
+export const ITS_RESULT = "its result";
 
 const missedWords = (
   state: Extract<WorkState, { readonly kind: "missed" }>,

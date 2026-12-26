@@ -213,6 +213,7 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
     const github: GitHubStandIn = {
       shown: null,
       asked: [],
+      listed: [],
       opened: [],
       tips: new Map(),
       merged: [],
@@ -273,12 +274,12 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
         null,
         null,
       ]);
-      expect(github.asked).toEqual([]);
+      expect(github.listed).toEqual([]);
       daemon.clock.advance(5 * 60_000);
       const looked = await until(
         watchers,
         (seen) =>
-          github.asked.length > 0 &&
+          github.listed.length > 0 &&
           seen.every((listener) => listener?.looked != null),
       );
       expect(
@@ -293,7 +294,10 @@ describe("reviewers.setUp sets up a garden that reviews a repository's pull requ
         [true, false, null],
         [true, true, null],
       ]);
-      expect(github.asked).toEqual([{ owner: "o", name: "shed", after: null }]);
+      expect(github.listed).toEqual([
+        { owner: "o", name: "shed", after: null },
+      ]);
+      expect(github.asked).toEqual([]);
       expect(github.opened).toEqual([]);
     } finally {
       await daemon.stop();

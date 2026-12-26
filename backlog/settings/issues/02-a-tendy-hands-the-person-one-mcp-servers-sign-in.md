@@ -1,6 +1,6 @@
 ID: SET-2
-Status: in-progress
-Landed:
+Status: landed
+Landed: ed6a7dce6
 Type: bug
 Created: 2026-12-24
 Project: settings

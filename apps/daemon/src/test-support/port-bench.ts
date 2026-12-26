@@ -32,7 +32,7 @@ export const LANTERN = "toolkits/lantern/index.ts";
 export const OLD_LANTERN =
   'import { defineToolkit, done } from "tend"\nexport default defineToolkit({ jobs: [], done })\n';
 export const NEW_LANTERN = OLD_LANTERN.replaceAll("done", "finished");
-export const LANTERN_ERROR = `${LANTERN} (TS2305 at 1:10: Module '"tend"' has no exported member 'done'.)`;
+export const LANTERN_ERROR = `${LANTERN} (at 1:10: it imports done, which the new SDK does not have)`;
 
 const GIT_ENV: readonly (readonly [string, string])[] = [
   ["PATH", process.env.PATH ?? "/usr/bin:/bin"],
@@ -95,7 +95,12 @@ const remindersHeld = (clock: ManualClock): Reminders => {
   return {
     asks: {
       open: () => [...calls.values()],
-      stateAs: async (tendy: TendyId, key: string, one: Stated | null) => {
+      stateAs: async (
+        tendy: TendyId,
+        key: string,
+        now: () => Stated | null,
+      ) => {
+        const one = now();
         if (one === null) return void calls.delete(key);
         if (!calls.has(key)) raised += 1;
         calls.set(key, callOf(key, tendy, one));

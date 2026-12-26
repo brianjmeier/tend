@@ -45,6 +45,8 @@ import {
   type TendyId,
 } from "tend";
 
+import { mayPass } from "../github/client";
+
 import { publishOn, postOn, type GitHubVerdict } from "./compatibility";
 import * as checklist from "./checklist";
 import { closeDecision, decisionFor, syncDecision } from "./decision";
@@ -2947,8 +2949,8 @@ const forgetDraft = async (
 
 type Again = "reassign" | "tell";
 
-const isRefused = (answer: Answer, kind: "unreachable" | "gone"): boolean =>
-  answer.kind === "refused" && answer.refusal.kind.kind === kind;
+const isGone = (answer: Answer): boolean =>
+  answer.kind === "refused" && answer.refusal.kind.kind === "gone";
 
 // A checked draft that can no longer post is dropped and its Reviewer is given the head again with why, or only told when that head is reviewed already or gone; one GitHub or the store could not take is tried again.
 const unposted = async (
@@ -2957,10 +2959,10 @@ const unposted = async (
   answer: Answer,
   again: Again,
 ): Promise<Outcome> => {
-  if (isRefused(answer, "unreachable")) return outcomeOf(answer);
+  if (mayPass(answer)) return outcomeOf(answer);
   const words = notPostedLetter(mine.draft.link, whyNot(answer));
   const told =
-    again === "reassign" && !isRefused(answer, "gone")
+    again === "reassign" && !isGone(answer)
       ? await toldAgain(tend, mine, words)
       : await tend.mail(mine.draft.reviewer as TendyId, words);
   if (told.kind === "refused") return outcomeOf(told);
@@ -2984,10 +2986,7 @@ const toldAgain = async (
 ): Promise<Answer> => {
   const found = await mineOf(tend);
   const again = isMine(found) ? await reassigned(tend, found, words) : null;
-  if (
-    again !== null &&
-    (again.kind !== "refused" || again.refusal.kind.kind === "unreachable")
-  )
+  if (again !== null && (again.kind !== "refused" || mayPass(again)))
     return again;
   return tend.mail(mine.draft.reviewer as TendyId, words);
 };

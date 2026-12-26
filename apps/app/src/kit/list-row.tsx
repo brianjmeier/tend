@@ -8,6 +8,7 @@ import { cx, Icon } from "./icons";
 import { AlsoPress, ROW_END, RowPress } from "./press-card";
 import { labelledPress } from "./primitives";
 import { Linked, LinkedLive, useWords } from "../transcript/markdown";
+import { WAITS } from "./waits";
 
 export const FACT = "font-mono text-fact text-muted";
 
@@ -15,7 +16,7 @@ export const TONE: Readonly<Record<LineTone, string>> = {
   plain: "text-muted",
   ok: "text-green",
   warn: "text-amber",
-  waits: "text-waits-text",
+  waits: WAITS.marked,
 };
 
 export const OPENS = labelledPress("ghost").replace("text-muted", "text-ink");

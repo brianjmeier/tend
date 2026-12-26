@@ -95,6 +95,8 @@ const escaped = (text: string): string =>
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 
+export const codeIn = (app: string): string => `${app}/Contents/Resources/code`;
+
 export const daemonArguments = (
   app: string,
   install: Install,
@@ -103,7 +105,7 @@ export const daemonArguments = (
   "--under",
   install.dataDir,
   "--code",
-  `${app}/Contents/Resources/code`,
+  codeIn(app),
   SHIPS_FLAG,
   `${app}/Contents/Resources/${SHIPS}`,
 ];

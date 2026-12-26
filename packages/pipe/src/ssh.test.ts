@@ -172,6 +172,11 @@ describe("what an ssh that failed by itself said, as a fault", () => {
       signIn: {
         login: ["auth", "login", "--no-launch-browser"],
         device: false,
+        logsOff: [
+          ["CLOUDSDK_CORE_DISABLE_FILE_LOGGING", "true"] as const,
+          ["CLOUDSDK_CORE_VERBOSITY", "warning"] as const,
+          ["CLOUDSDK_CORE_LOG_HTTP", "false"] as const,
+        ],
       },
       pages: ["accounts.google.com"],
     };

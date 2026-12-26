@@ -41,7 +41,7 @@ export function Confirm({
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
-        className="covers-in w-[360px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-4 shadow-pop"
+        className="covers-in w-[360px] max-w-[calc(100vw-32px)] rounded-palette p-4 floating"
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();

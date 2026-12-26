@@ -1,4 +1,4 @@
-import { unknownCallWords } from "../settings/old-calls";
+import { oldInputWords, unknownCallWords } from "../settings/old-calls";
 import {
   TEND_HAND,
   CheckId,
@@ -47,7 +47,7 @@ import {
   type MachineEntry,
   type ListItem,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type PageId,
   type Pressed,
   type PressKept,
@@ -319,11 +319,6 @@ export type RuntimeOptions = {
     garden: TendyId,
     repository: string,
   ) => Promise<Answer>;
-  readonly proposeDeletion: (
-    by: Hand,
-    tendy: TendyId,
-    why: string,
-  ) => Promise<Answer>;
   readonly archived: () => readonly ArchivedEntry[];
   readonly above: (tendy: TendyId, at: AboveAt | null) => Promise<Above>;
   readonly endedBy: (tendy: TendyId) => Hand | null;
@@ -417,7 +412,7 @@ export type RuntimeOptions = {
     tendy: TendyId,
     region: RegionId,
     page: PageId,
-    body: PageBody,
+    body: PageGiven,
     made: Maker,
   ) => Promise<Answer>;
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>;
@@ -726,7 +721,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     moveReading,
     readingOf,
     rename,
-    proposeDeletion,
     archived,
     above,
     endedBy,
@@ -999,6 +993,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
           unknownCallWords(call, noToolWords(call)),
         ),
       );
+    const old = oldInputWords(call, input);
+    if (old !== null) return answered(refused("invalid", old));
     const toolkit = toolkitOf(call);
     const ruled = await judging(
       {
@@ -1553,8 +1549,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         ? options.chooseRepository(garden, repository)
         : refused("denied", why);
     },
-    proposeDeletion: (tend, tendy, why) =>
-      proposeDeletion(tend.caller.who, tendy, why),
     archived: (tend) => {
       const own = actsFor(tend.caller);
       return archived().filter((one) => one.parent === own);

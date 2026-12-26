@@ -185,13 +185,34 @@ test.each(["a garden", "Home"] as const)(
       await leapedUntil(clock, linkOn, (kind) => kind === "connected");
       await bothRead(pair);
       expect([mended, await shown()]).toEqual([[card!], [card!]]);
+      const answer = {
+        ask: card!.id,
+        version: card!.version,
+        replies: [{ kind: "picked", labels: ["Later"], words: "" }],
+      };
       expect(
-        await call("asks.answer", {
+        await call("asks.answer", { ...answer, version: card!.version + 1 }),
+      ).toMatchObject({ error: { kind: "invalid" } });
+      expect(await shown()).toEqual([card!]);
+      if (over === "Home") {
+        await pair.cut();
+        await leapedUntil(clock, linkOn, (kind) => kind === "notConnected");
+        const queued = await rpc(mac, "asks.answer", mac.app, answer);
+        expect(queued.status).toBe(202);
+        expect((await firstData(mac)).data.waiting).toMatchObject([
+          { machine: DEVBOX },
+        ]);
+        pair.mend();
+        await leapedUntil(
+          clock,
+          async () => (await firstData(mac)).data.waiting,
+          (waiting) => waiting.length === 0,
+        );
+      } else {
+        expect(await call("asks.answer", answer)).toMatchObject({
           ask: card!.id,
-          version: card!.version,
-          replies: [{ kind: "picked", labels: ["Later"], words: "" }],
-        }),
-      ).toMatchObject({ ask: card!.id });
+        });
+      }
       const heardBy = (text: string) =>
         mac.program
           .deliveries()

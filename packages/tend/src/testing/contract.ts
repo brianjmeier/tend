@@ -60,7 +60,7 @@ import {
   type GateAnswer,
   type Letter,
   type Maker,
-  type PageBody,
+  type PageGiven,
   type Params,
   type GardenPress,
   type Press,
@@ -4743,7 +4743,7 @@ export const asks = (make: MakeBench): void => {
         });
         return answer.kind === "refused" ? answer.refusal.why : answer.kind;
       };
-      const bodies: readonly PageBody[] = [
+      const bodies: readonly PageGiven[] = [
         { kind: "html", html: "<p>The pond is shallow at the east end.</p>" },
         { kind: "markdown", markdown: "# Pond\n\nShallow at the east end." },
         {
@@ -5540,15 +5540,6 @@ export const gardens = (make: MakeBench): void => {
   describe("a Tendy tends its own garden, one level down", () => {
     const nameIn = (tend: Tend, tendy: TendyId): string | null =>
       getTendy(tend.roster(), tendy)?.name ?? null;
-    const ownArchived = (tend: Tend): readonly Json[] =>
-      tend
-        .archived()
-        .map((one) => [
-          one.id,
-          one.parent,
-          one.why,
-          one.deletion === null ? null : [one.deletion.by, one.deletion.why],
-        ]);
 
     type Tree = {
       readonly lead: Tend;
@@ -5628,49 +5619,6 @@ export const gardens = (make: MakeBench): void => {
       ]).toEqual([done("name", "monday plan"), "monday plan"]);
     });
 
-    test("a Tendy proposes deleting an ended Tendy one level down, which deletes nothing; one two levels up and one beside are refused; a live one, an empty why and Home are refused; a second proposal replaces the first", async () => {
-      const b = await make([], [plain("planner", [])]);
-      const { lead, child, grandchild, peer } = await tree(b);
-      const live = kindOf(
-        await child.proposeDeletion(
-          grandchild,
-          "nothing in it is needed again",
-        ),
-      );
-      await child.end(grandchild, "planned");
-      const refusals = [
-        kindOf(await lead.proposeDeletion(grandchild, "tidy")),
-        kindOf(await peer.proposeDeletion(grandchild, "tidy")),
-        kindOf(await child.proposeDeletion(grandchild, " ")),
-        kindOf(await lead.proposeDeletion(b.home, "tidy")),
-      ];
-      const first = await child.proposeDeletion(
-        grandchild,
-        "nothing in it is needed again",
-      );
-      const second = await child.proposeDeletion(
-        grandchild,
-        "the plan was merged into the week",
-      );
-      expect([live, refusals, first, second]).toEqual([
-        "invalid",
-        ["denied", "denied", "invalid", "invalid"],
-        done("proposed", grandchild),
-        done("proposed", grandchild),
-      ]);
-      expect([ownArchived(child), ownArchived(lead)]).toEqual([
-        [
-          [
-            grandchild,
-            tendyOf(child),
-            "planned",
-            [tendyOf(child), "the plan was merged into the week"],
-          ],
-        ],
-        [],
-      ]);
-    });
-
     test("archived reads the caller's own ended Tendies one level down, with when and why each ended and its result, and no other's", async () => {
       const b = await make([], [plain("planner", [])]);
       const { lead, child, grandchild } = await tree(b);
@@ -5689,7 +5637,6 @@ export const gardens = (make: MakeBench): void => {
         one?.result?.outcome,
         one?.result?.words,
         one?.result?.id,
-        one?.deletion,
         lead.archived(),
       ]).toEqual([
         1,
@@ -5703,7 +5650,6 @@ export const gardens = (make: MakeBench): void => {
         field(left, "left") === null
           ? null
           : (field(left, "left") as { readonly id: string }).id,
-        null,
         [],
       ] as never);
     });
@@ -5824,7 +5770,7 @@ export const gardens = (make: MakeBench): void => {
       ]).toEqual(["denied", done("role", "doer"), "doer" as RoleId]);
     });
 
-    test("a helper a toolkit started is not its Tendy's to end, rename or propose for deletion", async () => {
+    test("a helper a toolkit started is not its Tendy's to end or rename, and is none of its ended Tendies", async () => {
       let helper: TendyId | null = null;
       let ended: Answer | null = null;
       const helping: SupervisorDeclaration<unknown> = {
@@ -5862,15 +5808,9 @@ export const gardens = (make: MakeBench): void => {
         kindOf(await lead.rename(helper!, "aide two")),
       ];
       await lead.call("count.peek", {});
-      expect([
-        live,
-        ended,
-        kindOf(await lead.proposeDeletion(helper!, "tidy")),
-        lead.archived(),
-      ]).toEqual([
+      expect([live, ended, lead.archived()]).toEqual([
         ["denied", "denied"],
         done("ended", helper!),
-        "denied",
         [],
       ] as never);
     });
@@ -8240,7 +8180,7 @@ export const pressing = (make: MakePressingBench): void => {
       expect(await b.drawnOn(own)).toEqual([]);
     });
 
-    const scripted = (presses: readonly Press[]): PageBody => ({
+    const scripted = (presses: readonly Press[]): PageGiven => ({
       kind: "scripted",
       html: "<button>Open</button><script>document.querySelector('button').addEventListener('click', () => tend.press('Open the vault'))</script>",
       presses,
@@ -8297,7 +8237,7 @@ export const pressing = (make: MakePressingBench): void => {
       ]);
     });
 
-    const telling: PageBody = {
+    const telling: PageGiven = {
       kind: "scripted",
       html: "<script>tend.tell('picked')</script>",
       presses: [],
@@ -9992,6 +9932,8 @@ export type HoldingGiven = {
   readonly roles: readonly Role[];
   readonly carried: string;
   readonly signIn: (processes: FakeProcesses) => void;
+  /** Whether a request reads a pull request itself, and not the listing its looks share. */
+  readonly reads: (request: { readonly body: Uint8Array }) => boolean;
   readonly every: number;
   readonly opener: string;
   readonly taker: string;
@@ -10428,7 +10370,8 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
       };
       const look = async (step: Looking, at: number): Promise<Json> => {
         if (step.github !== "not asked") given.github(b.http, step.github);
-        const before = b.http.sent().length;
+        const reads = () => b.http.sent().filter(given.reads).length;
+        const before = reads();
         await b.advance(given.every);
         await b.acted();
         if (step.github === "owes") owing = true;
@@ -10437,8 +10380,7 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
         const fixers = await b.started(given.fixer);
         return {
           step: at,
-          asked:
-            step.github === "not asked" ? null : b.http.sent().length - before,
+          asked: step.github === "not asked" ? null : reads() - before,
           fixers,
           invariant: step.github === "fault" ? null : await invariant(fixers),
         };

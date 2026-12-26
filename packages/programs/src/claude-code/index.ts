@@ -26,6 +26,7 @@ import {
 import { exchanged, MODELS_CWD } from "../models";
 import { heardModels, MODELS_ARGS, modelsAsked } from "./models";
 import { unapprovedServers, type Unapproved } from "./project-servers";
+import { commandsNow } from "./commands";
 import { runningOver } from "./running";
 import { translate } from "./translate";
 
@@ -165,7 +166,14 @@ export const claudeCode = (
     };
     return {
       kind: "running",
-      running: runningOver(started.piped, launched, options.spent, signal),
+      running: runningOver(
+        started.piped,
+        launched,
+        options.spent,
+        () => commandsNow(world, started.piped.group.id, signal),
+        world.clock,
+        signal,
+      ),
     };
   },
   translate,

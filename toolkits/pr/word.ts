@@ -13,8 +13,10 @@ import {
 import { mention, sameLogin, type PrFacts } from "../github/facts";
 import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
-import { namesOf } from "./landing";
+import { namesOf } from "./acting";
 import { pickUpAction } from "./left";
+import { openNeeds, type Asking, type Judging, type Safe } from "./agreement";
+import { judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
@@ -263,45 +265,65 @@ const offered = (
   now: number,
   left: boolean,
   worker: Worker | null,
+  asks: readonly Asking[],
+  { manual, agreement, older }: Judging,
 ): Actions => {
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
-  const blocked = blocks.length > 0;
-  for (const block of blocks) {
-    if (!block.byThePerson) continue;
+  const blocked = blocks.length > 0 || older.length > 0;
+  if (manual !== null && agreement.terms !== null)
     actions.push({
-      label: `Mark done · ${block.by}`,
-      confirm: `Mark “${block.by}” done on ${at}?`,
+      label: "Hand back to Tend",
+      confirm: `Let Tend ready and merge ${at} once the agreed verification is met?`,
       prompt: null,
       then: [],
       by: null,
-      call: { tool: "pr.unblock", input: { ...ref, by: block.by } },
+      call: { tool: "pr.handBack", input: ref },
     });
-  }
+  if (asks.length > 0)
+    actions.push({
+      label: "Let it land",
+      confirm: `Say yes to ${at}: ${asks.map((one) => one.what).join("; ")}?`,
+      prompt: null,
+      then: [],
+      by: null,
+      call: {
+        tool: "pr.sayYes",
+        input: {
+          ...ref,
+          head: commit,
+          covers: asks.map((one) => one.covers),
+        },
+      },
+    });
   if (
     facts.draft &&
+    older.length === 0 &&
     !blocks.some((block) => block.keepsDraft) &&
     draftBlocks(facts, rules).length === 0
   ) {
     actions.push({
       label: "Ready for review",
-      confirm: `Mark ${at} ready for review?`,
+      confirm: `Take over ${at} and mark it ready for review?`,
       prompt: null,
       then: [],
       by: null,
       call: { tool: "pr.ready", input: ref },
     });
   }
-  if (!facts.draft && facts.queuePosition === null) {
+  const unassigned = manual === null && agreement.review === null;
+  if ((!facts.draft || unassigned) && facts.queuePosition === null) {
     actions.push({
-      label: "Convert to draft",
-      confirm: `Convert ${at} to a draft?`,
+      label: unassigned ? "Take over in draft" : "Convert to draft",
+      confirm: facts.draft
+        ? `Keep ${at} in draft and take over? Only you can mark it ready and merge it until you hand it back.`
+        : `Take over ${at} and convert it to a draft?`,
       prompt: null,
       then: [],
       by: null,
-      call: { tool: "pr.draft", input: { ...ref, blockedBy: "" } },
+      call: { tool: "pr.draft", input: ref },
     });
   }
   actions.push({
@@ -362,8 +384,6 @@ const offered = (
           ...ref,
           head: commit,
           how: "squash",
-          adr: false,
-          expectedTender: null,
         },
       },
     });
@@ -381,6 +401,18 @@ const offered = (
       then: [],
       by: null,
     });
+  }
+  for (const one of older) {
+    if (actions.length + primary.length >= 32) break;
+    if (one.waits.kind === "lift")
+      actions.push({
+        label: `Lift hold: ${one.by}`,
+        confirm: `Stop waiting for ${one.by} on ${at}?`,
+        prompt: null,
+        then: [],
+        by: null,
+        call: { tool: "pr.unblock", input: { ...ref, by: one.by } },
+      });
   }
   const reason = "Dismissed at the person's request.";
   // Keep confirmations prominent without displacing the regular PR actions.
@@ -414,6 +446,7 @@ const waitDetail = (one: Wait): string => {
 const detailsOf = (
   facts: PrFacts,
   waits: readonly Wait[],
+  cleared: readonly Safe[],
 ): Pick<WordDetail, "subtitle" | "card"> => {
   const branch = `${facts.headRef} → ${facts.baseRef} · ${short(facts.head)}`;
   const author = "@" + facts.author.login;
@@ -432,7 +465,14 @@ const detailsOf = (
     `CI ${facts.ci ?? "not reported"}`,
     `${threads} open ${threads === 1 ? "thread" : "threads"}`,
   ].join(" · ");
-  const contents = [`Text(${quoted(first.line)})`, ...others.map(waitDetail)];
+  const contents = [
+    `Text(${quoted(first.line)})`,
+    ...others.map(waitDetail),
+    ...cleared.map(
+      (one) =>
+        `Text(${quoted(`${one.path} only adds, so our Reviewer clears it: ${one.why}`)})`,
+    ),
+  ];
   return {
     subtitle: `${branch}\n${summary}`,
     card: `root = Stack("stack", [${contents.join(", ")}])`,
@@ -470,6 +510,15 @@ export const pullDetail = async (
     openAt(kept.record.blocked, facts.head),
     namesOf(tend),
   );
+  const judging = await judgingNow(
+    tend,
+    ref,
+    kept.record,
+    facts,
+    ruled.rulings,
+  );
+  if ("kind" in judging) throw new Error(judging.why);
+  const asks = openNeeds(judging);
   const waits = await waitsNow(tend, ref, facts, kept.record, ruled.rulings);
   const stand = standOf(
     tender ?? tend.caller.garden,
@@ -500,7 +549,7 @@ export const pullDetail = async (
     title: facts.title,
     url,
     status,
-    ...detailsOf(facts, waits),
+    ...detailsOf(facts, waits, judging.cleared),
     revision: JSON.stringify([
       nameOf(ref),
       facts.id,
@@ -517,6 +566,11 @@ export const pullDetail = async (
       facts.tend,
       dismissalChoices(facts).map((one) => [one.id, one.state]),
       blocks,
+      judging.manual,
+      judging.agreement.terms,
+      judging.agreement.review === null,
+      judging.older.map((one) => one.by),
+      asks,
     ]),
     actions: offered(
       ref,
@@ -526,6 +580,8 @@ export const pullDetail = async (
       tend.world.clock.now(),
       left !== null,
       worker,
+      asks,
+      judging,
     ),
   };
 };

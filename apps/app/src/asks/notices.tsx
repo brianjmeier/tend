@@ -9,6 +9,8 @@ import {
 import { askLineOf } from "../../../../packages/view/src/asks";
 import { Suggestion, SUGGESTION_MS } from "../kit/suggestion";
 import type { AskNote, AskNotifier, WindowFocus } from "./alerts";
+import { cx } from "../kit/icons";
+import { WAITS } from "../kit/waits";
 
 export const NOTE_LINE_AT_MOST = 1_000;
 
@@ -200,7 +202,12 @@ export function AskNotices({
                   <span className="mr-2">{visible.length} new questions</span>
                 )}
                 {waiting ? (
-                  <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-waits-text">
+                  <span
+                    className={cx(
+                      "inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact",
+                      WAITS.marked,
+                    )}
+                  >
                     waiting
                   </span>
                 ) : null}

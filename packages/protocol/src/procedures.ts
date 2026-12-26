@@ -56,6 +56,7 @@ import {
 import { letter, mailAbout, pointed, type Letter } from "./comments";
 import { letterFromCodec, type LetterFrom } from "./letter-from";
 import { pageToldRefusal } from "./page-contract";
+import { pageFileAsked, pageFilePiece } from "./page-file";
 import { filter, boardFilter } from "./filters";
 import { boardEdit, cardPlace, type CardPlace } from "./garden-board";
 import type { BoardEdit } from "./garden-template";
@@ -195,7 +196,7 @@ import {
   pressKept,
   subject,
   view,
-  wordsBody,
+  crossedBody,
   type PageBody,
   type PressKept,
   type Subject,
@@ -374,7 +375,7 @@ export const pageRead = struct<PageRead>({ revision: whole, body: pageBody });
 
 export type PhonePage = MessageOf<typeof phonePage>;
 export const phonePage = variants({
-  crossed: { revision: whole, body: wordsBody },
+  crossed: { revision: whole, body: crossedBody },
   notCrossed: { revision: whole },
 });
 
@@ -1518,6 +1519,9 @@ export const PROCEDURES = {
   "shares.complete": unreadNext(
     procedure("theirMachine", shareUpload, completed, theRoot, unkept),
   ),
+  "shares.stop": unreadNext(
+    procedure("theirMachine", shareUpload, fileDiscarded, theRoot, unkept),
+  ),
   "shares.media": procedure(
     "theirMachine",
     sharedMedia,
@@ -1581,6 +1585,12 @@ export const PROCEDURES = {
   ),
   "boards.page": reading("anyMachine", pageAsked, pageRead, itsTendy),
   "boards.phonePage": reading("anyMachine", pageAsked, phonePage, itsTendy),
+  "boards.pageFile": reading(
+    "anyMachine",
+    pageFileAsked,
+    pageFilePiece,
+    itsTendy,
+  ),
   "boards.press": procedure(
     "theirMachine",
     boardPress,
@@ -1947,6 +1957,9 @@ export const PROCEDURES = {
   ),
   "files.complete": unreadNext(
     procedure("talks", uploadOf, completed, itsTendy, unkept),
+  ),
+  "files.stop": unreadNext(
+    procedure("removes", uploadOf, fileDiscarded, itsTendy, unkept),
   ),
   "files.discard": unreadNext(
     procedure("removes", fileOf, fileDiscarded, itsTendy, unkept),

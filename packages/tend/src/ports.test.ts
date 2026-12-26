@@ -28,6 +28,7 @@ import {
   peersOf,
   seenFrom,
   personCaller,
+  restsOnPersonsTime,
   seenBy,
   supervisorCaller,
   supervisorsOver,
@@ -65,6 +66,7 @@ const entry = (
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const roster: Roster = {
@@ -589,4 +591,29 @@ test("a caller says once what it acts as: a Tendy in its garden, a supervisor of
     role: null,
     garden: moss.id,
   });
+});
+
+test("a Tendy rests on the person's time only while its own garden is snoozed and the time is still ahead; for the lease pools it rests while it waits on the person's time, a promise or the person's answer, by the kind of its rest, and not while its own work or a Tendy it started goes on, nor while a lease it waits for is made ready", () => {
+  const now = Date.parse("2026-12-24T12:00:00.000Z");
+  const later = "2026-12-28T09:00:00.000Z" as At;
+  const fern = entry("t-aaaa1111bbbb", "quiet fern", "t-home", "builder", null);
+  const snoozedBy = (holder: string, until: At): RosterEntry => ({
+    ...fern,
+    snooze: {
+      kind: "snoozed",
+      until,
+      with: holder as TendyId,
+      grewIn: "t-home" as TendyId,
+    },
+  });
+  const own = snoozedBy(fern.id, later);
+  expect([
+    restsOnPersonsTime(own, now),
+    restsOnPersonsTime(snoozedBy("t-home", later), now),
+    restsOnPersonsTime(
+      snoozedBy(fern.id, "2026-12-24T11:00:00.000Z" as At),
+      now,
+    ),
+    restsOnPersonsTime(fern, now),
+  ]).toEqual([true, false, false, false]);
 });

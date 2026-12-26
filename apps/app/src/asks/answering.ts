@@ -16,9 +16,11 @@ import type {
   GardenProposal,
 } from "../../../../packages/protocol/src/index";
 import {
+  answerPlanOf,
   chose,
   editsKept,
   heldTo,
+  mapDraft,
   NOTHING_CHOSEN,
   repliesOf,
   tookAside,
@@ -48,6 +50,17 @@ export const glyphOf = (
 const sameQuestion = (one: AskQuestionView, other: AskQuestionView): boolean =>
   one.words === other.words && one.ownWords === other.ownWords;
 
+const sameOptions = (one: AskQuestionView, other: AskQuestionView): boolean =>
+  one.several === other.several &&
+  JSON.stringify(one.settings) === JSON.stringify(other.settings) &&
+  one.options.length === other.options.length &&
+  one.options.every((option, at) => {
+    const beside = other.options[at]!;
+    return (
+      option.label === beside.label && option.consequence === beside.consequence
+    );
+  });
+
 const carriedFrom = (seen: AskView, ask: AskView, at: number): number => {
   const question = ask.questions[at]!;
   const before = seen.questions[at];
@@ -68,14 +81,25 @@ const carriedOver = (
   at: number,
 ): Chosen => {
   const from = carriedFrom(seen, ask, at);
+  const wasWhen = seen.questions[from]?.when;
+  const when = ask.questions[at]?.when;
+  if (wasWhen?.question !== when?.question || wasWhen?.option !== when?.option)
+    return NOTHING_CHOSEN;
   const kept = from === -1 ? undefined : was[from];
-  return kept === undefined
-    ? NOTHING_CHOSEN
-    : {
-        ...NOTHING_CHOSEN,
-        words: kept.words,
-        underOptions: kept.underOptions,
-      };
+  if (kept === undefined) return NOTHING_CHOSEN;
+  const before = seen.questions[from]!;
+  const question = ask.questions[at]!;
+  const unchanged =
+    ask.raisedBy === "tend" &&
+    seen.why === ask.why &&
+    sameQuestion(before, question) &&
+    sameOptions(before, question);
+  return {
+    ...NOTHING_CHOSEN,
+    ...(unchanged ? { picked: kept.picked, aside: kept.aside } : {}),
+    words: kept.words,
+    underOptions: kept.underOptions,
+  };
 };
 
 export type Taken = Exclude<Aside, "none">;
@@ -91,14 +115,23 @@ export type HeldDrawing = ComponentType<{
   readonly frame: HeldFrame;
 }>;
 
-export type Answering = {
+type MapMode = "compact" | "expanded";
+
+export type Answering = ReturnType<typeof answerPlanOf> & {
+  readonly mode: MapMode;
+  readonly setMode: (mode: MapMode) => void;
   readonly chosen: readonly Chosen[];
   readonly pressed: string | null;
   readonly held: boolean;
-  readonly replies: readonly CallReply[] | null;
   readonly sent: readonly CallReply[] | null;
-  readonly choose: (at: number, label: string) => void;
+  /** An answer is on its way or has arrived, and nothing has set it aside since. */
+  readonly given: boolean;
+  readonly editing: number;
+  readonly edit: (at: number, advance?: boolean) => void;
+  readonly confirmAnswer: (at: number) => void;
+  readonly choose: (at: number, label: string, stay?: boolean) => void;
   readonly pick: (at: number, label: string) => void;
+  readonly pickForAll: (label: string) => void;
   readonly answerWith: (at: number, label: string, words: string) => void;
   readonly write: (at: number, words: string) => void;
   readonly writeUnder: (at: number, label: string, words: string) => void;
@@ -113,6 +146,7 @@ export type Answering = {
 export type Draft = {
   readonly seen: AskView;
   readonly chosen: readonly Chosen[];
+  readonly mode?: MapMode;
 };
 
 // The one owner of what is picked and written on each question. Every copy of a card shows it, and only a person's own act writes it.
@@ -139,7 +173,14 @@ export const draftsOf = (): Drafts => {
 };
 
 export const draftKey = (view: AskView): string =>
-  `${view.who.id}\u0000${view.key}`;
+  view.shared === undefined
+    ? `${view.who.id}\u0000${view.key}`
+    : `map\u0000${view.shared.key}`;
+
+export const revisionOf = (view: AskView): number | string =>
+  view.shared === undefined
+    ? view.version
+    : JSON.stringify(view.shared.together);
 
 // A window's drafts, so leaving a card waiting and coming back finds it as it was. A secret stays with its own card.
 export const KeptDrafts = createContext<Drafts | null>(null);
@@ -150,6 +191,16 @@ const isHidden = (ask: AskView): boolean =>
 const chosenIn = (draft: Draft | null, ask: AskView): readonly Chosen[] => {
   if (draft === null) return ask.questions.map(() => NOTHING_CHOSEN);
   const { seen, chosen } = draft;
+  if (ask.shared !== undefined) {
+    // A new contributor can shift the question numbers. Keep notes only
+    // with their original author's question at its original version.
+    const previous = new Map(
+      seen.questions.map((one, index) => [one.key, chosen[index]]),
+    );
+    return ask.questions.map(
+      (question) => previous.get(question.key) ?? NOTHING_CHOSEN,
+    );
+  }
   return seen.version === ask.version
     ? chosen
     : ask.questions.map((question, at) => ({
@@ -158,47 +209,106 @@ const chosenIn = (draft: Draft | null, ask: AskView): readonly Chosen[] => {
       }));
 };
 
+export const draftedIn = (draft: Draft | null, view: AskView): boolean =>
+  draft !== null &&
+  chosenIn(draft, view).some(
+    (one) =>
+      one.picked.length > 0 ||
+      one.aside !== "none" ||
+      one.words !== "" ||
+      Object.values(one.underOptions).some((words) => words !== ""),
+  );
+
 type Choosing = (next: (was: readonly Chosen[]) => readonly Chosen[]) => void;
 
-const useDraft = (ask: AskView): readonly [readonly Chosen[], Choosing] => {
+const useDraft = (ask: AskView) => {
   const shared = useContext(KeptDrafts);
   const [own] = useState(draftsOf);
   const drafts = shared === null || isHidden(ask) ? own : shared;
   const key = draftKey(ask);
   const draft = useSyncExternalStore(drafts.watch, () => drafts.get(key));
-  const chosen = useMemo(() => chosenIn(draft, ask), [draft, key, ask.version]);
-  const choose: Choosing = (next) =>
+  const revision = revisionOf(ask);
+  const chosen = useMemo(() => chosenIn(draft, ask), [draft, key, revision]);
+  const setChosen: Choosing = (next) => {
+    const latest = drafts.get(key);
     drafts.set(key, {
       seen: ask,
-      chosen: next(chosenIn(drafts.get(key), ask)),
+      mode: latest?.mode,
+      chosen: mapDraft(ask, next(chosenIn(latest, ask))),
     });
-  return [chosen, choose];
+  };
+  const setMode = (mode: MapMode) =>
+    drafts.set(key, { ...(drafts.get(key) ?? { seen: ask, chosen }), mode });
+  return {
+    chosen,
+    setChosen,
+    mode: draft?.mode ?? ("compact" as const),
+    setMode,
+  };
 };
+
+export const forAllKey = (label: string): string => `all ${label}`;
 
 export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const latch = useRef<string | null>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly CallReply[] | null>(null);
-  const [chosen, setChosen] = useDraft(ask);
-  const [version, setVersion] = useState(ask.version);
+  const [given, setGiven] = useState(false);
+  const { chosen, setChosen, mode, setMode } = useDraft(ask);
+  const revision = revisionOf(ask);
+  const [version, setVersion] = useState(revision);
   const free = () => {
     latch.current = null;
     setPressed(null);
     setSent(null);
+    setGiven(false);
   };
-  if (version !== ask.version) {
-    setVersion(ask.version);
+  if (version !== revision) {
+    setVersion(revision);
     free();
   }
   useWaitEnds(ask.waitsFor, free);
   const saving = useSavedFirst(ask);
   const held = ask.waitsFor !== null;
-  const replies = repliesOf(ask, chosen);
+  const plan = answerPlanOf(ask, chosen);
+  const { replies } = plan;
+  // Keep a typed note in place even as the diagram changes. A pick can
+  // move on, and pressing a node always reopens that exact question.
+  const [selected, setSelected] = useState<{
+    key: string;
+    advance: boolean;
+  } | null>(null);
+  const edit = (at: number, advance = false) => {
+    const key = ask.questions[at]?.key;
+    if (plan.branches !== null && key !== undefined)
+      setSelected({ key, advance });
+  };
+  const selectedAt =
+    selected === null
+      ? -1
+      : ask.questions.findIndex((one) => one.key === selected.key);
+  const confirmAnswer = (at: number) => {
+    if (!plan.reviews[at] || held || pressed !== null) return;
+    setChosen((was) =>
+      was.map((one, index) =>
+        index === at ? { ...one, review: undefined } : one,
+      ),
+    );
+    edit(at, true);
+  };
+  const editing =
+    plan.states[selectedAt] === "open" &&
+    (!selected?.advance || plan.next === 0)
+      ? selectedAt
+      : Math.max(0, plan.next - 1);
   const acting = (key: string, doing: Act, done: () => void) => {
     if (latch.current !== null || held) return;
     latch.current = key;
     setPressed(key);
-    const sending = (sent: Act) => Promise.resolve(act(sent)).then(done, free);
+    const sending = (sent: Act) => {
+      setGiven(sent.kind === "answer");
+      return Promise.resolve(act(sent)).then(done, free);
+    };
     if (doing.kind !== "answer" || !saving.saves(doing.replies))
       return void sending(doing);
     saving
@@ -209,23 +319,44 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
         free,
       );
   };
-  const send = () => {
-    if (replies !== null)
-      acting(
-        "send",
-        { kind: "answer", ask: ask.ask, version: ask.version, replies },
-        () => setSent(replies),
-      );
-  };
-  const choose = (at: number, label: string) => {
+  const choose = (at: number, label: string, stay = false) => {
     const question = ask.questions[at];
-    if (question !== undefined)
+    if (question !== undefined) {
+      edit(at, !stay && !question.several);
       setChosen((was) =>
         was.map((one, index) =>
           index === at ? chose(question, one, label) : one,
         ),
       );
+    }
   };
+  const sendReplies = (key: string, picked: readonly CallReply[] | null) => {
+    if (picked !== null)
+      acting(
+        key,
+        {
+          kind: "answer",
+          ask: ask.ask,
+          version: ask.version,
+          replies: picked,
+          ...(ask.shared === undefined
+            ? {}
+            : { together: ask.shared.together }),
+        },
+        () => setSent(picked),
+      );
+  };
+  const send = () => sendReplies("send", replies);
+  const pickForAll = (label: string) =>
+    sendReplies(
+      forAllKey(label),
+      repliesOf(
+        ask,
+        ask.questions.map((question, at) =>
+          chose(question, chosen[at] ?? NOTHING_CHOSEN, label),
+        ),
+      ),
+    );
   const sendPicked = (
     at: number,
     question: AskQuestionView,
@@ -234,16 +365,13 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   ) => {
     const key =
       question.options.find((option) => option.label === label)?.key ?? label;
-    const picked = repliesOf(
-      ask,
-      chosen.map((one, index) => (index === at ? picking(one) : one)),
+    sendReplies(
+      key,
+      repliesOf(
+        ask,
+        chosen.map((one, index) => (index === at ? picking(one) : one)),
+      ),
     );
-    if (picked !== null)
-      acting(
-        key,
-        { kind: "answer", ask: ask.ask, version: ask.version, replies: picked },
-        () => setSent(picked),
-      );
   };
   const pick = (at: number, label: string) => {
     const question = ask.questions[at];
@@ -260,20 +388,26 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     setChosen((was) =>
       was.map((one, index) => (index === at ? { ...one, words } : one)),
     );
-  const writeUnder = (at: number, label: string, words: string) =>
+  const writeUnder = (at: number, label: string, words: string) => {
+    edit(at);
     setChosen((was) =>
       was.map((one, index) =>
         index === at ? wroteUnder(one, label, words) : one,
       ),
     );
-  const chooseAside = (at: number, taken: Taken) =>
+  };
+  const chooseAside = (at: number, taken: Taken) => {
+    edit(at, taken === "out");
     setChosen((was) =>
       was.map((one, index) => (index === at ? tookAside(one, taken) : one)),
     );
-  const writeOwn = (at: number, words: string) =>
+  };
+  const writeOwn = (at: number, words: string) => {
+    edit(at);
     setChosen((was) =>
       was.map((one, index) => (index === at ? wroteOwn(one, words) : one)),
     );
+  };
   const hold = (at: number, row: ProposedRow, value: Json) =>
     setChosen((was) =>
       was.map((one, index) => (index === at ? heldTo(one, row, value) : one)),
@@ -281,12 +415,19 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const clear = () => acting("clear", ask.clear.act, () => {});
   return {
     chosen,
+    mode,
+    setMode,
     pressed,
     held,
-    replies,
+    ...plan,
+    editing,
+    edit,
+    confirmAnswer,
     sent,
+    given,
     choose,
     pick,
+    pickForAll,
     answerWith,
     write,
     writeUnder,

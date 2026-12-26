@@ -8,8 +8,9 @@ import * as frame from "./frame";
 import * as garden from "./garden";
 import * as health from "./health";
 import * as settings from "./settings";
+import * as talks from "./talks";
 
-const SHIPPED = [archive, frame, garden, health, settings];
+const SHIPPED = [archive, frame, garden, health, settings, talks];
 
 const texts = (shipped: Readonly<Record<string, unknown>>): readonly string[] =>
   Object.values(shipped).flatMap((one) => {
@@ -27,5 +28,5 @@ test("every description Tend ships is one the kit draws whole", () => {
   expect([
     every.length,
     every.filter((text) => shippedProblemsIn(text).length > 0),
-  ]).toEqual([9, []]);
+  ]).toEqual([11, []]);
 });

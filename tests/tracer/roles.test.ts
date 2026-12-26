@@ -562,6 +562,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.words.body).toMatchObject({
       listens: [
         "watch",
+        "open",
         "orphans",
         "afters",
         "place-train",

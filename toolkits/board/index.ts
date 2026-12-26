@@ -17,6 +17,9 @@ import {
   nullable,
   PAGE_BOUNDS,
   PAGE_COLOURS,
+  PAGE_FILE_BYTES,
+  PAGE_WINDOW_MOST,
+  pageSide,
   PAGE_TOLD,
   PAGE_TYPE,
   press,
@@ -38,7 +41,7 @@ import {
   type ComponentName,
   type Hand,
   type Json,
-  type PageBody,
+  type PageGiven,
   type Press,
   type Region,
   type Roster,
@@ -120,11 +123,15 @@ export const GARDEN_TEMPLATE = statements(
   'comments = Comments("right")',
 );
 
-type WrittenBody = Extract<PageBody, { readonly kind: "html" | "markdown" }>;
+type WrittenBody = Extract<
+  PageGiven,
+  { readonly kind: "html" | "markdown" | "file" }
+>;
 
 const writtenBody = union<WrittenBody>({
   html: { html: text },
   markdown: { markdown: text },
+  file: { file: text, width: pageSide, height: pageSide },
 });
 
 type Elements = BoardScope;
@@ -304,7 +311,10 @@ const handName = (roster: Roster, hand: Hand): string => {
   return "Tend";
 };
 
-const BODY_WORDS = '{ kind: "html", html } or { kind: "markdown", markdown }';
+const BODY_WORDS =
+  '{ kind: "html", html }, { kind: "markdown", markdown } or { kind: "file", file, width, height }';
+
+const FROM_A_FILE = `A finished design or mock in its own colours, type, logo and pictures is drawn from a file: { kind: "file", file, width, height } names one .html document in your folder, at most ${PAGE_FILE_BYTES / (1024 * 1024)} MiB, with its styles, scripts, fonts and pictures written into it as data: addresses, and the window it was made for in pixels, at most ${PAGE_WINDOW_MOST} each way, as 1280 by 800, or 390 by 844 for a phone. Tend keeps a copy of it as it is when drawn: draw it again after you change the file. Its scripts run, and the rules above on colours, type and words do not hold for it. It is sealed: nothing loads from an address, and the draw names each address outside the file it asks for; a link to one of its own #ids moves within it and no other link leaves it; and it has no tend.press or tend.tell, so it reaches nothing outside its frame. Its inline handlers, as onclick, and its javascript: links run as written; one a script adds later as an attribute does not, so add those with addEventListener. It is shown under a band that says it is your design, where the person clicks through it and comments on it; on an iPhone, an iPad and an Android phone its scripts run as they do here, except on an Android phone whose web view cannot keep them sealed, where it shows as it first draws, without its scripts. Never serve it on a port or open a tunnel for it.`;
 
 const ELEMENTS_WORDS = '{ kind: "whole" } or { kind: "some", elements: [...] }';
 
@@ -312,7 +322,7 @@ const ROWS_EXAMPLE =
   'status = Table("Where the work stands", ["Work", "Where it stands"], [["Relay", ["lands today", "good"]], ["Phone build", "not started"]], false)';
 
 const GROUPS_EXAMPLE =
-  'tickets = Table("Tickets", ["Ticket", "What happens"], [["Kitchen", [["KIT-1", ["lands today", "good"]], ["KIT-2", "Next week"]]], ["Garden", [["GDN-1", ["waits on you", "waits"]]]]], true)';
+  'tickets = Table("Tickets", ["Ticket", "What happens"], [["Kitchen", [["KIT-1", ["lands today", "good"]], ["KIT-2", "Next week"]]], ["Garden", [["GDN-1", ["blocked", "warn"]]]]], true)';
 
 const GRAPH_EXAMPLE =
   'work = Graph("How the work moves", [["cut", "Cut the branch", "From main", ["merged", "good"], "Alder", ""], ["tests", "Write the tests", "Waits on the page", ["blocked", "warn"], "Alder", ""], ["page", "Wire the page", "Needs the branch", "", "Birch", ""]], [["cut", "tests", ""], ["cut", "page", "branch"], ["tests", "cut", "red again"]])';
@@ -368,7 +378,7 @@ const dataSentences = (shown: (example: string) => string): string =>
     `When things lead to, hand to or wait on one another, as pull requests stacked on others, Tendies handing work on, or steps that wait on other steps, draw a Graph, not a Table: boxes joined by arrows, as ${shown(GRAPH_EXAMPLE)}. ${GRAPH_LIMITS} A node is its id, title, one short line or "", its state or "", its lane or "" (when one node has a lane, all do), and the http or https address its title opens or ""; an edge is the id it comes from, the id it goes to, and at most three words or "". A Tendy kept here stands as a node written ["tendy", "its id", "lane"]. Give only nodes and edges: Tend places every box and draws every arrow, and an edge may go back round.`,
     `For a diff, lead with the paths before and after in Diagram and put supporting Code below. A single finding or a brief accompanying the drawing can use Explain, as ${shown(EXPLAIN_EXAMPLE)}: eight fields in this order, each a list, [] when it has nothing, and one row alone still in its own brackets: finding, ["one sentence", mark]; questions, the person's own, [["question", "answer in a line", mark]]; context, at most three, [["sentence", mark]]; uses, what it does for a user, [["line", mark]]; change, [["before", "after", mark]]; open, what is still open, ["line", "line"]; risks, [["who meets it", "what happens to them", "seen" or "unseen", mark]]; untested, ["line"]. A mark says how you know the claim: "read in code", "tested" or "assumed". Every row is one short sentence; Tend refuses an essay, naming each row too long. Steps, or what waits on what, are a Graph and many like things a Table, not an Explain; weighing two or more competing options or trade-offs ("should we do X or Y?") is Branches, not an Explain; a request to change code is done, not explained. After drawing, ${POINT}: not your recommendation, not your reasons.`,
     `A question only the person can answer is an Ask, its own statement beside what it is about, as ${shown(ASK_EXAMPLE)}: its key, the question, options [["label", "what it leads to", "lean" or ""]], what waiting holds up, "" when it blocks you or else the assumption you work on meanwhile, the minutes the person has, and the statements it is about, or []. Writing the note raises it as your ask, as messages.ask would. The person answers it there or at the top of your board, and both places, and every part it is about, show the answer. The same key in a later note keeps the same ask; messages.revise changes its words. A question is never words inside another part.`,
-    `A state is one to three words, never more, on the cell or node it belongs to, as "waits on you", "merged" or "blocked", given as ["merged", "good"] with a tone of plain, good, warn or waits and drawn as a chip in that tone; a tone never stands alone, so every colour carries its words, and what blocks it is an edge or the line, never more words in the state. waits is only for what waits on the person.`,
+    `A state is one to three words, never more, on the cell or node it belongs to, as "merged", "blocked" or "your call", given as ["merged", "good"] with a tone of plain, good, warn or waits and drawn as a chip in that tone; a tone never stands alone, so every colour carries its words, and what blocks it is an edge or the line, never more words in the state. waits is only for what the person must answer, and stands beside the Ask that asks it or a Fact(id, label, "garden.ask", "ask=<its id>", "state") showing an ask you raised: a note with a waits state and neither is refused.`,
   ].join(" ");
 
 const SHOWN_FROM_DATA = `For a state, a plan or many like things, hand Tend the data and it draws it, in its own colours and at every width: never write html for it. Write each part as a statement, name = Part(...), statements joined by line breaks. ${dataSentences((example) => example)}`;
@@ -504,7 +514,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, its body ${BODY_WORDS}, in a region of your board, ${PAGE_HELD} Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, its body ${BODY_WORDS}, in a region of your board, ${PAGE_HELD} An html page's scripts do not run: a page whose scripts run in Tend's look, and may ask for a press or tell you, is drawn with board.scripted. ${FROM_A_FILE} ${RULE}`,
       input: {
         region: "string",
         page: "string",
@@ -525,7 +535,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_HELD} presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, ${PAGE_HELD} presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} A finished design in its own look is drawn with board.page from a file. ${RULE}`,
       input: {
         region: "string",
         page: "string",

@@ -162,7 +162,7 @@ export const openProposals = (options: ProposalsOptions): Proposals => {
     await asks.stateAs(
       tendy,
       PROPOSALS_KEY,
-      choices.length === 0 ? null : statedOf(choices),
+      () => (choices.length === 0 ? null : statedOf(choices)),
       "proposal",
       matches(tendy, current) ? "keep" : "replace",
     );

@@ -110,12 +110,14 @@ const uploaded = async (
   bytes: Uint8Array,
   pieces: number[],
 ): Promise<KeptFile> => {
+  const upload = crypto.randomUUID();
   const begun = (await running.rpc("files.begin", {
     tendy,
+    upload,
     name,
     mimeType,
     sizeBytes: bytes.byteLength,
-  })) as { readonly kind: string; readonly upload: string };
+  })) as { readonly kind: string };
   if (begun.kind !== "begun")
     throw new Error(`files.begin: ${JSON.stringify(begun)}`);
   for (let offset = 0; offset < bytes.byteLength; offset += PIECE_BYTES) {
@@ -123,7 +125,7 @@ const uploaded = async (
     pieces.push(piece.byteLength);
     const appended = (await running.rpc("files.append", {
       tendy,
-      upload: begun.upload,
+      upload,
       offset,
       data: Buffer.from(piece).toString("base64"),
     })) as { readonly kind: string };
@@ -132,7 +134,7 @@ const uploaded = async (
   }
   const done = (await running.rpc("files.complete", {
     tendy,
-    upload: begun.upload,
+    upload,
   })) as { readonly kind: string; readonly file: KeptFile };
   if (done.kind !== "kept")
     throw new Error(`files.complete: ${JSON.stringify(done)}`);

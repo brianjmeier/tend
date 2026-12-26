@@ -1,6 +1,7 @@
 import {
   isImage,
   type KeptFile,
+  UploadId,
 } from "../../../../packages/protocol/src/index";
 
 export const MAX_ATTACHED_IMAGES = 4;
@@ -22,37 +23,94 @@ export const attachFailed = (name: string): string =>
 export const discardFailed = (name: string): string =>
   `Tend could not discard “${name}”.`;
 
-export type Reading = (file: File) => Promise<Uint8Array>;
+export type Reading = (file: Blob) => Promise<Uint8Array>;
+
+/** What a message on its way needs to outlive its window. */
+export type SendKeep = {
+  readonly keep: (key: UploadId, blob: Blob) => Promise<void>;
+  /** The bytes from an offset, or null when they are not all kept. */
+  readonly read: (
+    key: UploadId,
+    offset: number,
+    length: number,
+  ) => Promise<Uint8Array | null>;
+  readonly drop: (key: UploadId) => Promise<void>;
+  /** Drops every file that belongs to none of these. */
+  readonly dropAllBut: (keys: ReadonlySet<string>) => Promise<void>;
+  /** Makes a message this window's to send, unless another open window has it. */
+  readonly claim: (id: string) => Promise<boolean>;
+  readonly release: (id: string) => void;
+};
+
+/** For a page that keeps nothing once it closes. */
+export const KEEPS_NO_SENDS: SendKeep = {
+  keep: async () => {},
+  read: async () => null,
+  drop: async () => {},
+  dropAllBut: async () => {},
+  claim: async () => true,
+  release: () => {},
+};
 
 export type FilePorts = {
   readonly pick: () => Promise<readonly File[]>;
   readonly read: Reading;
+  readonly kept: SendKeep;
 };
 
 export type Picked = {
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
-  readonly bytes: () => Promise<Uint8Array>;
+  /** The bytes from an offset, as base64. */
+  readonly piece: (offset: number, length: number) => Promise<string>;
+  /** What to keep while it is on its way, or null when something else keeps it. */
+  readonly blob: Blob | null;
 };
 
-export type Uploaded =
-  | { readonly kind: "kept"; readonly file: KeptFile }
-  | { readonly kind: "failed"; readonly why: string };
+/** Why something waits, and how the person is told so. */
+export type Holdup = { readonly why: string; readonly words: string };
+
+export type Attaching = {
+  readonly kind: "attaching";
+  readonly key: UploadId;
+  readonly picked: Picked;
+  readonly sent: number;
+  readonly stalled: Holdup | null;
+};
 
 export type Slot =
-  | { readonly kind: "attached"; readonly key: string; readonly file: KeptFile }
   | {
-      readonly kind: "attaching";
+      readonly kind: "attached";
       readonly key: string;
-      readonly picked: Picked;
+      readonly file: KeptFile;
+      /** Its bytes, to send it again should its machine have dropped it, or null when only the machine has them. */
+      readonly picked: Picked | null;
     }
+  | Attaching
   | {
       readonly kind: "failed";
-      readonly key: string;
+      readonly key: UploadId;
       readonly picked: Picked;
       readonly why: string;
     };
+
+export const attaching = (key: UploadId, picked: Picked): Attaching => ({
+  kind: "attaching",
+  key,
+  picked,
+  sent: 0,
+  stalled: null,
+});
+
+const CHUNK = 0x8000;
+
+export const base64Of = (bytes: Uint8Array): string => {
+  const parts: string[] = [];
+  for (let at = 0; at < bytes.byteLength; at += CHUNK)
+    parts.push(String.fromCharCode(...bytes.subarray(at, at + CHUNK)));
+  return btoa(parts.join(""));
+};
 
 export const pickedOf = (
   file: File,
@@ -73,7 +131,9 @@ export const pickedOf = (
       name: file.name || "file",
       mimeType: file.type || "application/octet-stream",
       sizeBytes: file.size,
-      bytes: () => read(file),
+      piece: async (offset, length) =>
+        base64Of(await read(file.slice(offset, offset + length))),
+      blob: file,
     },
   };
 };
@@ -124,29 +184,6 @@ export const slotMime = (slot: Slot): string =>
 export const slotName = (slot: Slot): string =>
   slot.kind === "attached" ? slot.file.name : slot.picked.name;
 
-export const slotsLanded = (
-  slots: readonly Slot[],
-  key: string,
-  uploaded: Uploaded,
-): readonly Slot[] =>
-  slots.map((slot): Slot => {
-    if (slot.kind !== "attaching" || slot.key !== key) return slot;
-    return uploaded.kind === "kept"
-      ? { kind: "attached", key: uploaded.file.id, file: uploaded.file }
-      : { kind: "failed", key, picked: slot.picked, why: uploaded.why };
-  });
-
-export const slotsRetried = (
-  slots: readonly Slot[],
-  key: string,
-  again: string,
-): readonly Slot[] =>
-  slots.map((slot): Slot =>
-    slot.kind === "failed" && slot.key === key
-      ? { kind: "attaching", key: again, picked: slot.picked }
-      : slot,
-  );
-
 export const withoutFailed = (slots: readonly Slot[]): readonly Slot[] =>
   slots.filter((slot) => slot.kind !== "failed");
 
@@ -170,4 +207,15 @@ export const failureWords = (slots: readonly Slot[]): string =>
     .join("\n");
 
 export const keptSlots = (files: readonly KeptFile[]): readonly Slot[] =>
-  files.map((file) => ({ kind: "attached", key: file.id, file }));
+  files.map((file) => ({
+    kind: "attached",
+    key: file.id,
+    file,
+    picked: null,
+  }));
+
+/** The slot from its first step again: its machine says how much of it is still there. */
+export const slotAgain = (slot: Slot): Slot =>
+  slot.kind === "attaching" || slot.picked === null
+    ? slot
+    : attaching(UploadId.spelled(slot.key), slot.picked);

@@ -105,7 +105,7 @@ export function ConversationDetail({
         role="dialog"
         aria-modal="true"
         aria-label="Full conversation content"
-        className="flex max-h-[90vh] w-full max-w-[900px] flex-col rounded-palette bg-surface p-4 shadow-pop"
+        className="flex max-h-[90vh] w-full max-w-[900px] flex-col rounded-palette p-4 floating"
         data-detail=""
       >
         <div className="mb-3 flex items-center justify-between gap-3">

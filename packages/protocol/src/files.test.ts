@@ -73,14 +73,16 @@ describe("an upload", () => {
     });
   });
 
-  test("the four calls are addressed to the Tendy and are never kept for a machine that is away", () => {
+  test("the five calls are addressed to the Tendy and are never kept for a machine that is away", () => {
     const names = [
       "files.begin",
       "files.append",
       "files.complete",
+      "files.stop",
       "files.discard",
     ] as const;
     expect(names.map((name) => PROCEDURES[name].silent)).toEqual([
+      "refused",
       "refused",
       "refused",
       "refused",
