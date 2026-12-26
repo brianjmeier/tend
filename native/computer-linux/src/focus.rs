@@ -455,7 +455,7 @@ impl Tree {
         let desk = Node { app: REGISTRY.to_owned(), path: ROOT.to_owned() };
         let mut roots = Vec::new();
         for one in self.children(&desk)? {
-            if self.pid(&one.app)? == pid {
+            if from_process(&self.lines.borrow(), &one.app, pid, || self.pid(&one.app))? {
                 roots.push(one);
             }
         }
@@ -1416,6 +1416,15 @@ fn sides(Frame { x, y, w, h }: Frame) -> [Spot; 4] {
     [Spot { x: across, y: y - RIM }, Spot { x: across, y: y + h + RIM }, Spot { x: x - RIM, y: down }, Spot { x: x + w + RIM, y: down }]
 }
 
+/// On this connection the bus never reuses a unique name. Rule out names already known to belong to another process.
+/// Always ask the bus again before accepting an owner, including when it gave that very answer before.
+fn from_process(lines: &HashMap<String, Vec<u32>>, app: &str, pid: u32, ask: impl FnOnce() -> Option<u32>) -> Option<bool> {
+    if app.starts_with(':') && lines.get(app).and_then(|line| line.first()).is_some_and(|owner| *owner != pid) {
+        return Some(false);
+    }
+    Some(ask()? == pid)
+}
+
 /// The names on the bus of processes that were started from the one behind that name.
 fn started_by<'a>(lines: &'a HashMap<String, Vec<u32>>, app: &str) -> Vec<&'a String> {
     let Some(own) = lines.get(app).and_then(|line| line.first()) else { return Vec::new() };
@@ -1670,6 +1679,18 @@ mod tests {
         assert_eq!(at(50.0, 300.0, 99), Some(vec!["window"]));
         // One that was not read to its end may hold the same row twice.
         assert_eq!(at(50.0, 50.0, 3), None);
+    }
+
+    #[test]
+    fn only_other_unique_names_can_be_ruled_out_without_asking_the_bus_again() {
+        let lines = HashMap::from([(":1.4", vec![97, 40]), (":1.5", vec![]), ("named", vec![62])].map(|(name, line)| (name.to_owned(), line)));
+        assert_eq!(from_process(&lines, ":1.4", 40, || panic!("already known to be another process")), Some(false));
+        assert_eq!(from_process(&lines, ":1.4", 97, || None), None);
+        assert_eq!(from_process(&lines, ":1.4", 97, || Some(26)), Some(false));
+        for app in [":1.5", ":1.8", "named"] {
+            assert_eq!(from_process(&lines, app, 97, || Some(97)), Some(true));
+            assert_eq!(from_process(&lines, app, 97, || None), None);
+        }
     }
 
     #[test]
