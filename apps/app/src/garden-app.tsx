@@ -207,6 +207,7 @@ import { EmptyState, pressClass } from "./kit/primitives";
 import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal";
 import { asked, FAILED } from "./asked";
 import {
+  failureOf,
   noticeOf,
   outcomeOf,
   pickerHostOf,
@@ -2142,7 +2143,7 @@ function Shell(props: ShellProps) {
     const outcome = outcomeOf(called);
     if (outcome.kind !== "refused") return;
     setRefusal(outcome.why);
-    throw new Error(outcome.why);
+    throw failureOf(outcome);
   };
 
   const startingId = startingIn?.id ?? null;

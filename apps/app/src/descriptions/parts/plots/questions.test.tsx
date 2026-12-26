@@ -785,6 +785,31 @@ describe("questions first on the phone's garden board", () => {
     await act(async () => frame());
   });
 
+  test("a tablet marks only current map answers as drafts, not a revision's old choice", () => {
+    const data = fixture();
+    const first = {
+      ...data.asks[0]!,
+      map: {
+        name: "Access review",
+        garden: TendyId.spelled("t-moss"),
+        after: null,
+      },
+    };
+    const gate = data.asks[1]!;
+    const { moved } = onTablet({ ...data, asks: [first, gate] });
+    openAsk(/Access review/);
+    const layer = within(page().getByRole("dialog", { name: "Needs you" }));
+    fireEvent.click(layer.getByRole("radio", { name: "Per plan" }));
+    fireEvent.click(layer.getByRole("button", { name: /^Maple/ }));
+    const draft = () =>
+      layer
+        .getByRole("button", { name: /Access review/ })
+        .textContent?.includes("Draft");
+    const before = draft();
+    moved({ ...data, asks: [{ ...first, version: first.version + 1 }, gate] });
+    expect([before, draft()]).toEqual([true, false]);
+  });
+
   test("turning wide while a sheet is open moves the question into the side layer without waiting for new data, keeping the draft", async () => {
     const { turned } = onPhone(fixture());
     openAsk(/^Linden/);

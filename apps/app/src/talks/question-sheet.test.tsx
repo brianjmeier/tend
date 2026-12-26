@@ -11,6 +11,7 @@ import {
 
 import {
   answered,
+  failed,
   waiting,
   type Script,
 } from "../../../../packages/client/src/fake";
@@ -52,6 +53,8 @@ const SCRIPT: Script = {
 };
 
 const [CAP, GATE] = fixture().asks as [Call, Call];
+
+const CAP_ASKS = questionsOf(CAP)[0]!.question;
 
 const DATA: Data = { ...fixture(), waiting: [], asks: [CAP, GATE] };
 
@@ -159,6 +162,11 @@ const now = async ({ client }: Mounted, asks: readonly Call[]) => {
   await settled();
 };
 
+const passes = async ({ clock }: Mounted, ms: number) => {
+  await act(async () => clock.advance(ms));
+  await settled();
+};
+
 /** The daemon takes the question away before its reply to the answer arrives. */
 const answeredThen = async (
   mounted: Mounted,
@@ -190,6 +198,7 @@ describe("after an answer", () => {
       seen.push(answering()),
     );
     seen.push(answering());
+    await passes(mounted, 1_000);
     await pressed("Allow", "radio");
     await answeredThen(mounted, "Answer Maple", []);
     seen.push(answering());
@@ -237,6 +246,111 @@ describe("after an answer", () => {
     await act(async () => client.show({ ...DATA, asks: [GATE] }));
     await settled();
     expect(sheet()).toBeNull();
+  });
+});
+
+describe("an answer still on its way", () => {
+  const alert = () => sheet()?.querySelector('[role="alert"]')?.textContent;
+  const answers = ({ client }: Mounted) =>
+    client.calls.filter((call) => call.name === "asks.answer").length;
+  const send = (name: string) =>
+    within(sheet()!).getByRole<HTMLButtonElement>("button", { name });
+
+  test("that is refused once the next question is up says so there, whose answer it was and why, until you answer again", async () => {
+    const mounted = await shownOn("phone", DATA, REFUSING);
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await answeredThen(mounted, "Answer Linden", [GATE]);
+    const said = alert();
+    await passes(mounted, 10_000);
+    const still = alert();
+    const replies = mounted.client.holds();
+    await pressed("Allow", "radio");
+    await pressed("Answer Maple");
+    const after = alert();
+    await act(async () => replies());
+    expect([answering(), said, still, after]).toEqual([
+      GATE.id,
+      `Your answer to Linden about “${CAP_ASKS}” did not count: The question changed.`,
+      `Your answer to Linden about “${CAP_ASKS}” did not count: The question changed.`,
+      undefined,
+    ]);
+  });
+
+  test("that is refused while its question is still up says why on the sheet, not behind it", async () => {
+    await shownOn("phone", DATA, REFUSING);
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await pressed("Answer Linden");
+    expect([answering(), alert()]).toEqual([
+      CAP.id,
+      `Your answer to Linden about “${CAP_ASKS}” did not count: The question changed.`,
+    ]);
+  });
+
+  test("whose reply is lost is not called refused: it may have arrived, and which question it was for is said", async () => {
+    const lost = async (kind: string) => {
+      const mounted = await shownOn("phone", DATA, {
+        ...SCRIPT,
+        "asks.answer": () => failed(503, kind, "Tend is not answering"),
+      });
+      await gardenOpened(LINDEN);
+      await lineOpened();
+      await pressed("Per plan", "radio");
+      await answeredThen(mounted, "Answer Linden", [GATE]);
+      const said = alert();
+      cleanup();
+      return said;
+    };
+    const MAY = `No reply came to your answer to Linden about “${CAP_ASKS}”, so it may have arrived.`;
+    expect([
+      await lost("unreachable"),
+      await lost("undecodable"),
+      await lost("machine"),
+      (await lost("gone"))?.includes("did not count"),
+    ]).toEqual([MAY, MAY, MAY, true]);
+  });
+
+  test("cannot be sent again by closing the sheet and opening it", async () => {
+    const mounted = await shownOn("phone");
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    const replies = mounted.client.holds();
+    await pressed("Answer Linden");
+    await pressed("Close");
+    await lineOpened();
+    const again = send("Answer Linden");
+    const waits = [again.disabled, again.getAttribute("aria-busy")];
+    fireEvent.click(again);
+    await act(async () => replies());
+    await settled();
+    expect([waits, answers(mounted)]).toEqual([[true, "true"], 1]);
+  });
+
+  test("a second tap meant for it never sends what you had begun on the next question", async () => {
+    const mounted = await shownOn("phone");
+    await gardenOpened(LINDEN);
+    await now(mounted, [GATE]);
+    await gardenOpened(GATE.from);
+    await lineOpened();
+    await pressed("Allow", "radio");
+    await pressed("Close");
+    await now(mounted, [CAP, GATE]);
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await answeredThen(mounted, "Answer Linden", [GATE]);
+    const next = send("Answer Maple");
+    const early = next.disabled;
+    fireEvent.click(next);
+    await settled();
+    const sentEarly = answers(mounted);
+    await passes(mounted, 1_000);
+    await pressed("Answer Maple");
+    expect([early, sentEarly, answers(mounted)]).toEqual([true, 1, 2]);
   });
 });
 
@@ -495,6 +609,86 @@ describe("a map of questions several Tendies share, on a phone", () => {
       "Check the tide instead",
       "true",
     ]);
+  });
+
+  test("picking on a peer's question keeps that pick but not an untouched message from the first question", async () => {
+    const mounted = await shownOn("phone", having(FIRST), {
+      ...SCRIPT,
+      "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+    });
+    await gardenOpened(LINDEN);
+    await typed("Check the harbour first");
+    await lineOpened();
+    expect(own()).toBe("Check the harbour first");
+    await now(mounted, [PEER, FIRST]);
+    await pressed(/Rowan/);
+    await pressed("Per plan", "radio");
+    await pressed("Close");
+    fireEvent.click(body().getByRole("button", { name: "Send" }));
+    await settled();
+    expect(field().value).toBe("");
+    await lineOpened();
+    await pressed(/Linden.*Cap per endpoint/);
+    const carried = own();
+    await pressed(/Rowan/);
+    const pick = within(sheet()!).getByRole("radio", { name: "Per plan" });
+    expect([carried, pick.getAttribute("aria-checked")]).toEqual([
+      null,
+      "true",
+    ]);
+  });
+
+  test("matching words on another question do not send the message from the first one", async () => {
+    const mounted = await shownOn("phone", having(FIRST));
+    await gardenOpened(LINDEN);
+    await typed("Check the harbour first");
+    await lineOpened();
+    await now(mounted, [FIRST, PEER]);
+    await pressed(/Linden.*Cap per endpoint/);
+    await pressed("Per plan", "radio");
+    await pressed(/Rowan/);
+    await pressed("My own answer");
+    fireEvent.change(within(sheet()!).getByRole("textbox"), {
+      target: { value: "Check the harbour first" },
+    });
+    await answeredThen(mounted, "Answer map", []);
+    expect(field().value).toBe("Check the harbour first");
+  });
+
+  test("opening another author's part cannot send the same map twice", async () => {
+    const mounted = await shownOn("phone", having(FIRST, PEER));
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await pressed("Per endpoint", "radio");
+    const replies = mounted.client.holds();
+    await pressed("Answer map");
+    await pressed("Close");
+    await gardenOpened(ROWAN);
+    await lineOpened();
+    const send = within(sheet()!).getByRole<HTMLButtonElement>("button", {
+      name: "Answer map",
+    });
+    const busy = send.disabled;
+    fireEvent.click(send);
+    await act(async () => replies());
+    await settled();
+    const sent = mounted.client.calls.filter(
+      (one) => one.name === "asks.answer",
+    );
+    expect([busy, sent.length]).toEqual([true, 1]);
+  });
+
+  test("a completed map cannot block new words in a new question with the same map name", async () => {
+    const mounted = await shownOn("phone", having(FIRST));
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await answeredThen(mounted, "Answer map", []);
+    await now(mounted, [{ ...FIRST, id: CallId.spelled("ask-another") }]);
+    await typed("Check the harbour first");
+    await lineOpened();
+    expect(own()).toBe("Check the harbour first");
   });
 
   test("a refusal gives the typed words back to the message field", async () => {

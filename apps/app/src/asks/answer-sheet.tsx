@@ -13,11 +13,7 @@ import {
   type RefObject,
 } from "react";
 
-import type {
-  CallId,
-  CallReply,
-  TendyId,
-} from "../../../../packages/protocol/src/index";
+import type { CallId, TendyId } from "../../../../packages/protocol/src/index";
 import {
   mapDraft,
   NOTHING_CHOSEN,
@@ -39,7 +35,7 @@ import { cx, Icon, type IconName } from "../kit/icons";
 import { MenuButton, type MenuItem } from "../kit/menu";
 import { PressButton } from "../kit/press-button";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
-import { choiceClass, labelledPress } from "../kit/primitives";
+import { choiceClass, FOCUS_RING, labelledPress } from "../kit/primitives";
 import { focusKept, useCover } from "../kit/use-overlay-focus";
 import {
   COMMIT_SHORTCUTS,
@@ -51,6 +47,7 @@ import { entersAt } from "./keys";
 import { ForAllPresses, WaitsForLink } from "./call-parts";
 import {
   glyphOf,
+  draftedIn,
   draftKey,
   draftsOf,
   KeptDrafts,
@@ -64,6 +61,8 @@ import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
 import { Opens, Questions } from "./question-map";
 import { Skipping, SkipPress } from "./skip";
 import { AskContent, hasContent } from "./ask-content";
+import { useTimers } from "../kit/timers";
+import { RefusedCall } from "../outcome";
 import { useOnTablet } from "../screen/on-screen";
 
 // It opens on the question itself, never on what answers it.
@@ -91,16 +90,6 @@ export const answersHere = (data: Data, view: AskView): boolean => {
     )
   );
 };
-
-const draftedIn = (draft: Draft | null): boolean =>
-  draft !== null &&
-  draft.chosen.some(
-    (one) =>
-      one.picked.length > 0 ||
-      one.aside !== "none" ||
-      one.words !== "" ||
-      Object.values(one.underOptions).some((words) => words !== ""),
-  );
 
 function Option({
   question,
@@ -383,8 +372,21 @@ const isLetter = (event: KeyboardEvent<HTMLElement>, letter: string): boolean =>
   event.target.closest('[role="menu"], [role="alertdialog"]') === null &&
   !isEditable(event.target);
 
+// Long enough for a second tap meant for the question before.
+const SETTLES_MS = 500;
+
+type Lost = {
+  readonly kind: "refused" | "no reply";
+  readonly words: string;
+};
+
+/** Why an answer cannot be sent yet: one is on its way already, or the question came up by itself under a finger just now. */
+type NotYet = "on its way" | "just up" | null;
+
 type AnswerProps = {
   readonly view: AskView;
+  readonly notYet: NotYet;
+  readonly lost: Lost | null;
   readonly act: Live["act"];
   readonly onHeld: (held: boolean) => void;
   readonly onGiven: (view: AskView, given: boolean) => void;
@@ -392,11 +394,22 @@ type AnswerProps = {
   readonly onNext: (() => void) | null;
 };
 
-function Answer({ view, act, onHeld, onGiven, onClose, onNext }: AnswerProps) {
+function Answer({
+  view,
+  notYet,
+  lost,
+  act,
+  onHeld,
+  onGiven,
+  onClose,
+  onNext,
+}: AnswerProps) {
   const heading = useId();
-  const answering = useAnswering(view, act);
-  const { chosen, pressed, held, replies, sent, given, send, clear } =
-    answering;
+  const kept = useAnswering(view, act);
+  const { chosen, pressed, held, replies, sent, clear } = kept;
+  const send = notYet === null ? kept.send : () => {};
+  const answering = { ...kept, send };
+  const given = kept.given || notYet === "on its way";
   const clearing = useClearOne(view.clear, clear);
   useEffect(() => onHeld(held || pressed !== null), [held, pressed]);
   useEffect(() => () => onHeld(false), []);
@@ -404,7 +417,7 @@ function Answer({ view, act, onHeld, onGiven, onClose, onNext }: AnswerProps) {
   const skips = useContext(Skipping);
   const section = useRef<HTMLElement | null>(null);
   useEffect(() => focusKept(section.current), []);
-  const busy = pressed !== null && !held;
+  const busy = (pressed !== null && !held) || notYet === "on its way";
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
     const skipping = skips !== null && isLetter(event, "s");
     if (!skipping && !isLetter(event, "t")) return toFirstOption(event);
@@ -509,6 +522,19 @@ function Answer({ view, act, onHeld, onGiven, onClose, onNext }: AnswerProps) {
       </div>
       <footer className="flex min-w-0 flex-col gap-2 border-t border-line px-4 pt-3 pb-[max(var(--safe-area-inset-bottom,0px),12px)]">
         <WaitsForLink view={view} />
+        {lost === null ? null : (
+          <p
+            role="alert"
+            tabIndex={0}
+            className={cx(
+              "m-0 max-h-[20dvh] overflow-y-auto overscroll-contain text-meta wrap-anywhere",
+              lost.kind === "refused" ? "text-red" : "text-ink",
+              FOCUS_RING,
+            )}
+          >
+            {lost.words}
+          </p>
+        )}
         {sent !== null && !held ? (
           <p role="status" className="m-0 text-meta text-green">
             {view.shared === undefined
@@ -521,7 +547,11 @@ function Answer({ view, act, onHeld, onGiven, onClose, onNext }: AnswerProps) {
           aria-busy={busy || undefined}
           aria-keyshortcuts={COMMIT_SHORTCUTS}
           disabled={
-            replies === null || held || pressed !== null || sent !== null
+            replies === null ||
+            held ||
+            pressed !== null ||
+            sent !== null ||
+            notYet !== null
           }
           className={cx(
             labelledPress("primary"),
@@ -537,7 +567,10 @@ function Answer({ view, act, onHeld, onGiven, onClose, onNext }: AnswerProps) {
               : "Answer map"}
         </button>
         <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
-          <ForAllPresses view={view} answering={answering} />
+          <ForAllPresses
+            view={view}
+            answering={{ ...answering, held: held || notYet !== null }}
+          />
           <SkipPress call={view.key} />
           <PressButton
             look="ghost"
@@ -545,7 +578,7 @@ function Answer({ view, act, onHeld, onGiven, onClose, onNext }: AnswerProps) {
             word={WORDS.clear}
             title={view.clear.says}
             aria-label={view.clear.says}
-            disabled={held || busy}
+            disabled={held || busy || notYet !== null}
             onPress={clearing.press}
           />
         </div>
@@ -591,7 +624,8 @@ export type Carried = {
   readonly tendy: TendyId;
   readonly words: string;
   readonly key: string;
-  readonly draft: Draft;
+  readonly question: string;
+  readonly choice: Chosen;
 };
 
 export type AnswerSheet = {
@@ -616,8 +650,19 @@ const answeredWith = (view: AskView, typed: string): Draft | null => {
     : null;
 };
 
-const saysIn = (replies: readonly CallReply[], words: string): boolean =>
-  replies.some((reply) => reply.words.includes(words));
+const lostOf = (view: AskView, failed: unknown): Lost => {
+  const question = view.questions.map((one) => one.words).join(" ");
+  const answer = `answer to ${view.who.name} about “${question}”`;
+  return failed instanceof RefusedCall
+    ? {
+        kind: "refused",
+        words: `Your ${answer} did not count: ${failed.message}`,
+      }
+    : {
+        kind: "no reply",
+        words: `No reply came to your ${answer}, so it may have arrived.`,
+      };
+};
 
 export const useAnswerSheet = (): AnswerSheet => {
   const [opened, setOpened] = useState<CallId | null>(null);
@@ -628,8 +673,12 @@ export const useAnswerSheet = (): AnswerSheet => {
     if (was === null) return;
     carried.current = null;
     const kept = drafts.get(was.key);
-    if (kept?.chosen === was.draft.chosen)
-      drafts.set(was.key, { ...kept, chosen: [NOTHING_CHOSEN] });
+    if (kept === null) return;
+    const at = kept.seen.questions.findIndex((one) => one.key === was.question);
+    if (at < 0 || kept.chosen[at] !== was.choice) return;
+    const chosen = [...kept.chosen];
+    chosen[at] = NOTHING_CHOSEN;
+    drafts.set(was.key, { ...kept, chosen });
   }, [drafts]);
   const show = useCallback(
     (view: AskView, typed: string): void => {
@@ -638,7 +687,9 @@ export const useAnswerSheet = (): AnswerSheet => {
       const key = draftKey(view);
       const kept = drafts.get(key);
       const answer =
-        words === "" || draftedIn(kept) ? null : answeredWith(view, words);
+        words === "" || draftedIn(kept, view)
+          ? null
+          : answeredWith(view, words);
       if (answer !== null) {
         const draft = { ...answer, mode: kept?.mode };
         drafts.set(key, draft);
@@ -647,7 +698,8 @@ export const useAnswerSheet = (): AnswerSheet => {
           tendy: view.open.tendy,
           words,
           key,
-          draft,
+          question: view.questions[0]!.key,
+          choice: draft.chosen[0]!,
         };
       }
       setOpened(view.ask);
@@ -707,6 +759,20 @@ export function AnswerSheetHost({
   const [locked, setLocked] = useState(false);
   const [drawing, setDrawing] = useState(0);
   const { opened, drafts, carried, show, close } = sheet;
+  const timers = useTimers();
+  const [onItsWay, setOnItsWay] = useState<ReadonlySet<CallId>>(new Set());
+  const [justUp, setJustUp] = useState<CallId | null>(null);
+  const [lost, setLost] = useState<Lost | null>(null);
+  const latest = useRef({ data, now, opened });
+  latest.current = { data, now, opened };
+  useEffect(() => {
+    if (opened === null) setLost(null);
+  }, [opened]);
+  useEffect(() => {
+    if (justUp === null) return;
+    const timer = timers.setTimeout(() => setJustUp(null), SETTLES_MS);
+    return () => timers.clearTimeout(timer);
+  }, [justUp, timers]);
   const answered = useRef<AskView | null>(null);
   const shown = useMemo(
     () => (opened === null ? null : askIn({ data, now }, opened)),
@@ -729,25 +795,45 @@ export function AnswerSheetHost({
       from === null
         ? undefined
         : (questions.find((one) => one.who.id === from.who.id) ?? questions[0]);
-    if (next === undefined) close();
-    else show(next, "");
+    if (next === undefined) return close();
+    setJustUp(next.ask);
+    show(next, "");
   }, [gone]);
   const given = useCallback((view: AskView, isGiven: boolean): void => {
     answered.current = isGiven ? view : null;
   }, []);
   const answers = useCallback<Live["act"]>(
     (doing) => {
-      const going = act(doing);
-      if (doing.kind !== "answer") return going;
-      const along = carried.current;
-      if (along?.ask !== doing.ask || !saysIn(doing.replies, along.words))
-        return going;
-      carried.current = null;
-      return Promise.resolve(going).then(
-        () => onAnswered(along),
-        (refused: unknown) => {
-          carried.current ??= along;
-          throw refused;
+      if (doing.kind !== "answer") return act(doing);
+      const { ask, replies } = doing;
+      const view = askIn(latest.current, ask);
+      const message = carried.current;
+      const at =
+        view?.questions.findIndex((one) => one.key === message?.question) ?? -1;
+      const along =
+        message?.ask === ask && replies[at]?.words.includes(message.words)
+          ? message
+          : null;
+      if (along !== null) carried.current = null;
+      setLost(null);
+      const sending = new Set(doing.together?.map((one) => one.ask) ?? [ask]);
+      setOnItsWay((was) => new Set([...was, ...sending]));
+      const arrived = (): void =>
+        setOnItsWay(
+          (was) => new Set([...was].filter((one) => !sending.has(one))),
+        );
+      return Promise.resolve(act(doing)).then(
+        () => {
+          arrived();
+          if (along !== null) onAnswered(along);
+        },
+        (failed: unknown) => {
+          arrived();
+          if (along !== null) carried.current ??= along;
+          // With no sheet up, the notice every refusal gets is in view.
+          if (latest.current.opened !== null && view !== null)
+            setLost(lostOf(view, failed));
+          throw failed;
         },
       );
     },
@@ -759,15 +845,22 @@ export function AnswerSheetHost({
   }, []);
   const drafted = useCallback(
     (view: AskView) =>
-      view.waitsFor === null && draftedIn(drafts.get(draftKey(view))),
+      view.waitsFor === null && draftedIn(drafts.get(draftKey(view)), view),
     [drafts],
   );
+  const notYet = ((): NotYet => {
+    if (shown === null) return null;
+    if (onItsWay.has(shown.ask)) return "on its way";
+    return justUp === shown.ask ? "just up" : null;
+  })();
   const answer = useMemo(
     () =>
       shown === null ? null : (
         <Answer
           key={draftKey(shown)}
           view={shown}
+          notYet={notYet}
+          lost={lost}
           act={answers}
           onHeld={setLocked}
           onGiven={given}
@@ -779,7 +872,7 @@ export function AnswerSheetHost({
           }
         />
       ),
-    [shown, act, answers, close, nextWaits, given],
+    [shown, notYet, lost, act, answers, close, nextWaits, given],
   );
   const sheeted = useMemo(
     () => ({ sheet, locked, wide, drafted, answer, drawsIt }),
