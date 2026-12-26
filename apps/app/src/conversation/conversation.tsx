@@ -1,3 +1,6 @@
+import { shownNameOf } from "../../../../packages/view/src/index";
+import { useOnPhone } from "../screen/on-screen";
+import { AskLine } from "../talks/ask-line";
 import {
   useCallback,
   useContext,
@@ -805,7 +808,8 @@ export function Talk({
       ? asks
       : asks.filter(({ ask }) => !asked.shownBut.includes(ask));
   const clearTogether = clearAllsOf(asksHere);
-  const boxAnswer = boxAnswerOf(data, tendy.id);
+  const onPhone = useOnPhone();
+  const boxAnswer = onPhone ? null : boxAnswerOf(data, tendy.id);
 
   const typedFor = useRef<BoxAnswer | null>(null);
   useEffect(() => {
@@ -1793,6 +1797,7 @@ export function Talk({
         >
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
             {asks.length > 0 &&
+            !onPhone &&
             asked === "left to the garden" &&
             drawsTranscript !== "hidden" ? (
               <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
@@ -1947,7 +1952,15 @@ export function Talk({
             ) : null}
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
+            {onPhone && asked === "left to the garden" ? (
+              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
+                <div className="-mx-4 flex-none">
+                  <AskLine asks={asks} onOpen={(ask) => void onAct(ask.open)} />
+                </div>
+              </Guard>
+            ) : null}
             <Composer
+              to={onPhone ? shownNameOf(data, tendy) : null}
               shared={shared === null ? null : { ...shared, send: sendShared }}
               platform={platform}
               placeholder={placeholderOf({
@@ -1957,6 +1970,7 @@ export function Talk({
                   asked === "left to the garden"
                     ? null
                     : (boxAnswer?.placeholder ?? null),
+                to: onPhone ? shownNameOf(data, tendy) : null,
               })}
               draft={
                 held.quotes.length === 0

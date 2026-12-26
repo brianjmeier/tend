@@ -3,7 +3,7 @@ import { useId, type ReactNode } from "react";
 import { cx } from "../../../kit/icons";
 import { StateDot } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
-import { COUNT_VOICE } from "../../region-kinds/count-voice";
+import { COUNT_VOICE } from "../../../kit/count-voice";
 import { InColumn, LAID_OUT } from "../drawing";
 
 const ROW =

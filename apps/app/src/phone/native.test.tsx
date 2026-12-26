@@ -1066,7 +1066,7 @@ describe("a share from another app in Home’s conversation", () => {
   test("opens the chat with the editable link, sends the edit once via the toolkit, and leaves normal messages alone", async () => {
     const { daemon, surface } = await mounted({ share });
     await waitFor(() => expect(message().value).toBe(share.text));
-    expect(message().closest("[data-bubble]")).not.toBeNull();
+    expect(message().closest("[data-talk-page]")).not.toBeNull();
     expect(document.querySelector("[data-phone-share]")).toBeNull();
     expect([gardenShown(), rpcBodies(daemon, "shares.receive")]).toEqual([
       true,
@@ -1183,7 +1183,7 @@ describe("a share from another app in Home’s conversation", () => {
       ).toBe("49"),
     );
     expect([
-      document.querySelector("[data-bubble] textarea")?.textContent,
+      document.querySelector("[data-talk-page] textarea")?.textContent,
       rpcBodies(first.daemon, "shares.media"),
       first.surface.asks,
     ]).toEqual(["", [], []]);
@@ -1277,12 +1277,10 @@ describe("a share from another app in Home’s conversation", () => {
 
   test("opening from another garden does not overwrite an existing Home draft, and Later restores it", async () => {
     const { links, surface } = await mounted({ share: null });
-    const opener = document.querySelector<HTMLElement>("[data-tendy-press]")!;
-    if (opener?.getAttribute("aria-expanded") === "false")
-      fireEvent.click(opener);
+    fireEvent.click(document.querySelector<HTMLElement>("[data-home-bar]")!);
     const draft = () =>
       document.querySelector<HTMLTextAreaElement>(
-        "[data-bubble] [data-composer] textarea",
+        "[data-talk-page] [data-composer] textarea",
       )!;
     await waitFor(() => expect(draft()).not.toBeNull());
     fireEvent.change(draft(), { target: { value: "keep my draft" } });
