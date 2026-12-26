@@ -129,6 +129,7 @@ const EARLIER = {
           tend,
           { owner: "o", repo: "r", branch: input.branch },
           { kind: input.kind, head: input.head, round: 1, by: "t-2" },
+          null,
         );
         return done("kept", true);
       },
@@ -568,6 +569,38 @@ test("the same unmet head goes back to draft once; an outside ready is neither a
   expect(mutations(g)).toEqual([DRAFT, DRAFT]);
 });
 
+test("changed terms at a returned head get one fresh draft, not another for the same terms", async () => {
+  const { g, fixer, shows, reviewedAs } = await planted([LOOK]);
+  shows();
+  takes(g);
+  await tick(g);
+  shows({ draft: true, drafts: ["ConvertToDraft"] });
+  await tick(g);
+  const newTerms = {
+    proof: [{ kind: "shown", what: PROOF }],
+    needsYou: [{ ...LOOK, what: "a new handle" }],
+    safe: [],
+  };
+  doneOf(await fixer.call("pr.agree", newTerms));
+  await reviewedAs("asked");
+  await reviewedAs("accepted");
+  shows({ drafts: ["ConvertToDraft", "ReadyForReview"] });
+  takes(g);
+  await tick(g);
+  expect(mutations(g)).toEqual([DRAFT, DRAFT]);
+  doneOf(await fixer.call("pr.agree", newTerms));
+  shows({
+    drafts: [
+      "ConvertToDraft",
+      "ReadyForReview",
+      "ConvertToDraft",
+      "ReadyForReview",
+    ],
+  });
+  await tick(g);
+  expect(mutations(g)).toEqual([DRAFT, DRAFT]);
+});
+
 test("the proof card keeps a taken change manual when no garden can review it", async () => {
   const { g, me, agrees, showsProof, gates } = await planted(null, {
     repository: REMOTE,
@@ -592,6 +625,16 @@ test("the proof card keeps a taken change manual when no garden can review it", 
   await showsProof();
   await tick(g);
   expect(await gates()).toMatchObject({
+    manual: true,
+    lands: false,
+    holds: [{ line: expect.stringContaining("Reviewer") }],
+  });
+  expect(mutations(g)).toEqual([]);
+  const reader = g.wear("fixer");
+  await g.leave(me, { kind: "person" });
+  g.restart();
+  for (let n = 0; n < 10; n++) await tick(g);
+  expect(doneOf(await reader.call("pr.gates", ONE))).toMatchObject({
     manual: true,
     lands: false,
     holds: [{ line: expect.stringContaining("Reviewer") }],

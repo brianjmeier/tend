@@ -168,7 +168,9 @@ import {
   draftBy,
   draftHistory,
   historyOf,
-  markDraft,
+  markPersonalDraft,
+  reserveDraft,
+  type FinishDraft,
   manualKey,
   rememberReady,
   type DraftHistory,
@@ -962,15 +964,25 @@ const pressedIn = (local: Local): Pressed => {
   return read.kind === "decoded" ? read.value : { on: false, presses: 0 };
 };
 
+type Standing = {
+  readonly pressed: Pressed;
+  readonly draft: FinishDraft | null;
+};
+
 const holdsStand = async (
   tend: Tend,
   ref: PrRef,
   seen: ReadNow,
   write: Write,
-): Promise<Pressed | null> => {
-  const cleared = await atWrite(tend, ref, (local) =>
-    unedited(stillOwed(tend, local, seen, write) ? pressedIn(local) : null),
-  );
+): Promise<Standing | null> => {
+  const cleared = await atWrite<Standing | null>(tend, ref, (local) => {
+    if (!stillOwed(tend, local, seen, write)) return unedited(null);
+    const edit =
+      write === "draft"
+        ? reserveDraft(tend, local, seen.facts, "tend")
+        : unedited(null);
+    return { ...edit, value: { pressed: pressedIn(local), draft: edit.value } };
+  });
   return cleared.kind === "committed" ? cleared.value : null;
 };
 
@@ -1030,6 +1042,7 @@ const written = async (
     const sent = skipped
       ? null
       : await sendWrite(tend, github, facts, write, method);
+    if (sent !== null) await stood?.draft?.(sent);
     if (sent !== null && sent.kind === "fault" && isAnsweredNo(sent.fault))
       answeredNo.push({
         write,
@@ -1043,11 +1056,10 @@ const written = async (
       });
     if (sent !== null && sent.kind === "read") {
       accepted.push(write);
-      if (write === "draft") await markDraft(tend, ref, facts, "tend");
       if (write === "ready") await rememberReady(tend, ref, facts);
       const pressed =
         write === "autoMergeOn" && stood !== null
-          ? await pressedOffSince(tend, github, ref, facts, stood)
+          ? await pressedOffSince(tend, github, ref, facts, stood.pressed)
           : "kept";
       if (pressed === "undone")
         return { accepted, answeredNo, failed, changed: true, undone: true };
@@ -1788,25 +1800,13 @@ export const githubSaidNo = (answer: Answer): string | null =>
 
 type FinishPress = (sent: Read<Json> | null) => Promise<void>;
 
-const atPress = async (
-  tend: Tend,
-  ref: PrRef,
-  decide: (local: Local) => Edited<null> | Refused,
-) => {
+const personalPress = (tend: Tend, ref: PrRef) => {
   const key = manualKey(ref);
   const token = thePerson(tend) ? tend.world.ids.mint() : null;
-  const cleared = await atWrite(tend, ref, (local) => {
-    const edit = decide(local);
-    if (edit.kind === "refused") return edit;
-    const others = new Map(edit.others);
-    if (token !== null) {
-      const kept = local.kept(key);
-      if (kept === null || Array.isArray(kept))
-        others.set(key, [...(kept ?? []), token]);
-    }
-    return { ...edit, others, value: local.record };
-  });
-  if (cleared.kind === "refused") return cleared;
+  const start = (kept: Json | null): Json | null =>
+    token !== null && (kept === null || Array.isArray(kept))
+      ? [...(kept ?? []), token]
+      : kept;
   const finish: FinishPress = async (sent) => {
     if (token === null) return;
     const refused = sent?.kind === "fault" && isAnsweredNo(sent.fault);
@@ -1819,7 +1819,25 @@ const atPress = async (
     if (!refused && (await tend.store.get(key)) !== null)
       await closeCards(tend, ref);
   };
-  return { ...cleared, finish };
+  return { key, start, finish };
+};
+
+const atPress = async (
+  tend: Tend,
+  ref: PrRef,
+  decide: (local: Local) => Edited<null> | Refused,
+) => {
+  const { key, start, finish } = personalPress(tend, ref);
+  const cleared = await atWrite(tend, ref, (local) => {
+    const edit = decide(local);
+    if (edit.kind === "refused") return edit;
+    const others = new Map(edit.others);
+    const kept = local.kept(key);
+    const next = start(kept);
+    if (next !== kept) others.set(key, next);
+    return { ...edit, others, value: local.record };
+  });
+  return cleared.kind === "refused" ? cleared : { ...cleared, finish };
 };
 
 const enqueued = async (
@@ -2216,30 +2234,40 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   const github = client(tend);
   const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
-  const cleared = await atPress(tend, ref, () => unedited(null));
-  if (cleared.kind === "refused") return cleared;
-  const stuck = await outOfQueue(
-    tend,
-    github,
-    ref,
-    found.facts,
-    cleared.finish,
-  );
+  const { facts } = found;
+  const person = thePerson(tend);
+  const press = personalPress(tend, ref);
+  if (person) {
+    const kept = await tend.store.update(press.key, press.start);
+    if (kept.kind === "closed")
+      return unreachable(
+        `The call ended before pr could keep ${named(ref)}; nothing was sent`,
+      );
+  } else if (facts.queuePosition !== null || facts.draft) {
+    const checked = await localNow(tend, ref);
+    if (checked.kind === "refused") return checked;
+  }
+  const stuck = await outOfQueue(tend, github, ref, facts, press.finish);
   if (stuck !== null) return stuck;
-  const sent = found.facts.draft
+  const reserved =
+    !person && !facts.draft
+      ? await atWrite(tend, ref, (local) =>
+          reserveDraft(tend, local, facts, "tendy"),
+        )
+      : null;
+  if (reserved?.kind === "refused") return reserved;
+  const sent = facts.draft
     ? null
-    : await sendWrite(tend, github, found.facts, "draft", PRESS_METHOD);
-  if (found.facts.queuePosition === null) await cleared.finish(sent);
+    : await sendWrite(tend, github, facts, "draft", PRESS_METHOD);
+  if (sent !== null && reserved !== null) await reserved.value(sent);
+  if (facts.queuePosition === null) await press.finish(sent);
   if (sent !== null && sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, "the move to draft");
-  // Whoever made a draft first still has it, but the person's press makes any draft theirs.
-  const by = thePerson(tend) ? "person" : "tendy";
-  if (sent !== null || by === "person")
-    await markDraft(tend, ref, found.facts, by);
+  if (person) await markPersonalDraft(tend, ref, facts);
   return {
     kind: "drafted",
     sent: sent !== null,
-    dequeued: found.facts.queuePosition !== null,
+    dequeued: facts.queuePosition !== null,
   };
 };
 

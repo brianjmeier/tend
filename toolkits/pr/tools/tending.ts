@@ -11,7 +11,7 @@ import {
 } from "tend";
 
 import { branchKey, decodeAgreement } from "../agreement";
-import { manualNow } from "../drafts";
+import { manualNow } from "../manual";
 import { readStand } from "../stand";
 import {
   branchHeld,
@@ -175,9 +175,8 @@ export const tendingTools = {
                   : decodeAgreement(key, await tend.store.get(key));
               const needsReview =
                 read?.kind === "kept" &&
-                read.agreement.review === null &&
-                (await manualNow(tend, tended, record, read.agreement)) ===
-                  null;
+                (await manualNow(tend, tended, read.agreement))?.kind ===
+                  "unassigned";
               return {
                 tendy,
                 ...tended,

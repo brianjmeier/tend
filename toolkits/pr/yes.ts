@@ -27,6 +27,7 @@ import {
   type Judging,
 } from "./agreement";
 import { fresh, invalid, type PrRef, type Refused } from "./reads";
+import { manualOf } from "./manual";
 import { olderOf } from "./older";
 import { readRecord, type PrRecord } from "./record";
 import { isAdr } from "./gates";
@@ -38,7 +39,7 @@ import { clockWords } from "./until";
 import {
   draftKey,
   draftMark,
-  manualOf,
+  takenOver,
   keepTakeover,
   manualKey,
   handedBackMark,
@@ -94,7 +95,7 @@ const turnOf = (record: PrRecord, facts: PrFacts): readonly string[] => {
 
 /** Everything a change is judged on, from what is kept now: the one way any caller gets a Judging. */
 export const judgingOf = (
-  tend: Pick<Tend, "roster" | "world" | "startable">,
+  tend: Pick<Tend, "roster" | "world">,
   kept: (key: string) => Json | null,
   ref: PrRef,
   record: PrRecord,
@@ -108,12 +109,10 @@ export const judgingOf = (
   const { agreement } = read;
   const made = draftMark(kept(draftKey(ref)));
   const manual = manualOf(
-    tend,
-    record,
     agreement,
     kept(manualKey(ref)),
-    made,
-    facts,
+    made?.by === "person" ||
+      takenOver(facts, made, record.blocked?.drafted === true),
   );
   const files = asksOf(
     kept(spottedKey(changeOf(ref, facts))),
@@ -409,15 +408,6 @@ export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     if (current.kind === "refused") return current;
     if (current.agreement.terms === null)
       return invalid("Agree a proof first with pr.agree.");
-    const route = manualOf(
-      tend,
-      local.record,
-      { ...current.agreement, pressed: null },
-      null,
-      null,
-      null,
-    );
-    if (route !== null) return invalid(route.line);
     const others = new Map<string, Json | null>([
       [manualKey(ref), null],
       [draftKey(ref), handedBackMark(facts.drafts)],
@@ -427,11 +417,11 @@ export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
         ...current.agreement,
         pressed: null,
       } as unknown as Json);
-    return { ...unedited(null), others };
+    return { ...unedited(current.agreement.review === null), others };
   });
   return changed.kind === "refused"
     ? changed
-    : wrote({ handedBack: ref.number });
+    : wrote({ handedBack: ref.number, awaitingReview: changed.value });
 };
 
 /** A merged change's agreement goes with it, so the next change on a branch of the same name starts with none. */

@@ -107,7 +107,7 @@ export const agreementTools = {
     call: (tend, input) => askYesOn(tend, input),
   }),
   agreed: defineTool({
-    says: "What a change's agreement says at a head: whether it is manual, whether its proof is named, which proofs that head still owes, those an earlier version waits for among them, the agreement in words, whether the garden's own Reviewer was asked, and whether it accepted this head on the terms as they stand now.",
+    says: "What a change's agreement says at a head: whether it is manual, whether Build and land may ask for review, the terms that review covers, whether its proof is named, which proofs that head still owes, those an earlier version waits for among them, the agreement in words, whether the garden's own Reviewer was asked, and whether it accepted this head on the terms as they stand now.",
     input: { ...PR, branch: "string", head: "string" },
     onlyReads: true,
     calledBy: "toolkit:build-and-land",
@@ -122,6 +122,12 @@ export const agreementTools = {
       kind: { type: "string", enum: REVIEW_KINDS },
       head: "string",
       round: "number",
+      assignedTerms: {
+        type: "schema",
+        schema: { type: ["string", "null"] },
+        description:
+          "The terms supplied with this assignment, or null for a verdict.",
+      },
       by: {
         type: "schema",
         schema: { type: ["string", "null"] },
@@ -132,12 +138,17 @@ export const agreementTools = {
     calledBy: "toolkit:build-and-land",
     call: async (tend, input) =>
       answered(
-        await keepOurReview(tend, input, {
-          kind: input.kind,
-          head: input.head,
-          round: input.round,
-          by: typeof input.by === "string" ? input.by : null,
-        }),
+        await keepOurReview(
+          tend,
+          input,
+          {
+            kind: input.kind,
+            head: input.head,
+            round: input.round,
+            by: typeof input.by === "string" ? input.by : null,
+          },
+          typeof input.assignedTerms === "string" ? input.assignedTerms : null,
+        ),
       ),
   }),
 };

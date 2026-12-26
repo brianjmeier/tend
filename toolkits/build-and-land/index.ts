@@ -83,7 +83,6 @@ import {
   type Reviewed,
   type Verdict,
 } from "../review/index";
-import { FIXER_ROLE, REVIEWER_ROLE, reviewGarden, takesIn } from "./route";
 import {
   CI_FAILING,
   CI_WAITING,
@@ -201,7 +200,9 @@ export const FLOW_EVERY_MS = 60_000;
 
 export const BUILDER_ROLE = "builder";
 
-export { FIXER_ROLE, REVIEWER_ROLE } from "./route";
+export const REVIEWER_ROLE = "reviewer";
+
+export const FIXER_ROLE = "fixer";
 
 const HEAD = [
   'root = Stack("stack", [head, talk])',
@@ -800,14 +801,16 @@ const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
 type Agreed = {
   readonly owes: readonly string[];
   readonly words: string;
-  readonly manual: boolean;
+  readonly canReview: boolean;
+  readonly terms: string;
   readonly accepted: boolean;
 };
 
 const agreedCodec = shape<Agreed>({
   owes: list(text),
   words: text,
-  manual: flag,
+  canReview: flag,
+  terms: text,
   accepted: flag,
 });
 
@@ -841,10 +844,12 @@ const tellsReview = (
   round: number,
   by: string | null,
   kind: "asked" | "accepted" | "changes",
+  assignedTerms: string | null,
 ): Promise<Answer> =>
   tend.call("pr.ourReview", {
     ...changeRef(pull, hand),
     round: Math.max(round, 1),
+    assignedTerms,
     by,
     kind,
   });
@@ -977,7 +982,7 @@ const reviewing = async (
   const agreement = await agreedAt(tend, pull, hand);
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
-  if (agreed.manual) return manual(tend, key, loop, pull, hand.head);
+  if (!agreed.canReview) return manual(tend, key, loop, pull, hand.head);
   if (agreed.owes.length > 0)
     return proofOwed(tend, key, loop, pull, hand, agreed.owes);
   let current = facts;
@@ -1010,15 +1015,6 @@ const reviewing = async (
       if (earlier.head === hand.head)
         round = Math.max(round, earlier.round + 1);
   }
-  const asked = await tellsReview(
-    tend,
-    pull,
-    hand,
-    round,
-    loop.reviewer,
-    "asked",
-  );
-  if (asked.kind !== "done") return asked;
   if (loop.owes !== null)
     await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
   const assignment = await reviewerFor(
@@ -1035,6 +1031,16 @@ const reviewing = async (
     return stuckOn(tend, key, { ...loop, pull }, hand.head, assignment);
   const reviewer = valueOf(assignment, "reviewer", text);
   if (reviewer.kind !== "value") return reviewer;
+  const asked = await tellsReview(
+    tend,
+    pull,
+    hand,
+    round,
+    reviewer.value,
+    "asked",
+    agreed.terms,
+  );
+  if (asked.kind !== "done") return asked;
   return written(tend, key, {
     ...loop,
     reviewer: reviewer.value,
@@ -1382,6 +1388,7 @@ const judged = async (
     loop.round,
     loop.reviewer,
     review.verdict === "approve" ? "accepted" : "changes",
+    null,
   );
   if (kept.kind !== "done") return kept;
   const after = afterVerdict(loop, review, builds);
@@ -1851,7 +1858,7 @@ const approvalStands = async (
   const agreement = await agreedAt(tend, pull, handed);
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
-  if (agreed.manual) return manual(tend, key, loop, pull, handed.head);
+  if (!agreed.canReview) return manual(tend, key, loop, pull, handed.head);
   if (agreed.accepted && agreed.owes.length === 0) return { kind: "stands" };
   if (!alive(tend, loop.tendy)) return LOOKED;
   const round = loop.round + 1;
@@ -1937,18 +1944,31 @@ type Look = {
   readonly entering: readonly Tending[];
 };
 
+const takesIn = (tend: Tend, garden: TendyId): boolean => {
+  const role = getTendy(tend.roster(), garden)?.role;
+  return tend
+    .startable()
+    .some(
+      (one) =>
+        one.role === role &&
+        one.holds.some((call) => call === "build-and-land.take"),
+    );
+};
+
 const recordsOf = async (tend: Tend): Promise<Look | null> => {
   const head = callerOf(tend);
   if (head === null) return null;
   const keys = (await tend.store.keys()).filter(
     (key) => key.startsWith(`${head}/`) || key.startsWith(waitKeyOf(head, "")),
   );
-  const waiting = (await tendingsOf(tend)).filter(
-    (one) =>
-      one.needsReview &&
-      one.fork !== true &&
-      reviewGarden(tend, one.tendy as TendyId) === head,
-  );
+  const waiting = !takesIn(tend, head)
+    ? []
+    : (await tendingsOf(tend)).filter(
+        (one) =>
+          one.needsReview &&
+          one.fork !== true &&
+          getTendy(tend.roster(), one.tendy as TendyId)?.parent === head,
+      );
   const entering =
     waiting.length === 0
       ? []

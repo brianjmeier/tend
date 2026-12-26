@@ -578,7 +578,7 @@ export const pullDetail = async (
       left !== null,
       worker,
       asks,
-      judging.manual !== null && judging.agreement.terms !== null,
+      judging.manual?.kind === "manual" && judging.agreement.terms !== null,
       judging.older,
     ),
   };

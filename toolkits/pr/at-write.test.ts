@@ -7,6 +7,7 @@ import {
   answer,
   bot,
   detailOf,
+  draftsOf,
   handFacts,
   head,
   HEAD,
@@ -34,6 +35,7 @@ import {
 } from "./fixtures";
 import pr from "./index";
 import { outvotedChangeRequests } from "./outvoted";
+import { keyOf } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
 
 const GRAPHQL = "https://api.github.com/graphql";
@@ -756,4 +758,144 @@ describe("the person's press takes over before GitHub answers", () => {
       expect(await manual(g)).toBe(later === "autoMerge");
     });
   }
+});
+
+describe("draft attribution at dispatch", () => {
+  const converted = { ...DRAFT, drafts: draftsOf(["ConvertToDraft"]) };
+  const readyAgain = { drafts: draftsOf(["ConvertToDraft", "ReadyForReview"]) };
+  const gates = async (g: Garden, facts: Pull = converted) => {
+    shows(g, facts);
+    return doneOf(await g.press(g.home).call("pr.gates", ONE));
+  };
+  const drafting = async (
+    tool: "keepBlocks" | "draft",
+    result: "sent" | "lost" | "refused",
+  ) => {
+    const gate = newGate();
+    const g = garden({
+      toolkits: [
+        github,
+        gatedTool(
+          tool,
+          gate,
+          (_, body) => body.includes("convertPullRequestToDraft"),
+          "afterAnswer",
+        ),
+      ],
+      roles: [role("fixer")],
+    });
+    onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    g.choose("pr.nothingWithoutYou", "always");
+    const fixer = g.wear("fixer");
+    if (result === "refused") {
+      shows(g, converted);
+      doneOf(await g.press(g.home).call("pr.handBack", ONE));
+      shows(g, readyAgain);
+    } else shows(g);
+    if (result === "sent") mutates(g, 1);
+    else
+      answer(
+        g.world.http,
+        result === "lost"
+          ? lostAnswer
+          : ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
+      );
+    const pending =
+      tool === "keepBlocks"
+        ? fixer.call("pr.keepBlocks", { ...ONE, from: { kind: "github" } })
+        : fixer.call("pr.draft", ONE);
+    await reached(gate, pending);
+    return {
+      g,
+      finish: async () => {
+        gate.resume.resolve();
+        return pending;
+      },
+    };
+  };
+
+  for (const tool of ["keepBlocks", "draft"] as const) {
+    const attribution = {
+      manual: false,
+      draftBy: tool === "keepBlocks" ? "tend" : "tendy",
+    };
+    test(`${tool}: a read before GitHub answers does not give the draft to the person`, async () => {
+      const { g, finish } = await drafting(tool, "sent");
+      const during = await gates(g);
+      doneOf(await finish());
+      g.restart();
+      expect(await gates(g)).toMatchObject(attribution);
+      expect(during).toMatchObject(attribution);
+    });
+    test(`${tool}: a draft whose answer was lost stays attributed after restart`, async () => {
+      const { g, finish } = await drafting(tool, "lost");
+      expect((await finish()).kind).toBe("refused");
+      g.restart();
+      expect(await gates(g)).toMatchObject(attribution);
+    });
+    test(`${tool}: a refusal does not claim a subsequent draft made on GitHub`, async () => {
+      const { g, finish } = await drafting(tool, "refused");
+      const during = await gates(g, readyAgain);
+      await finish();
+      expect(during.manual).toBe(false);
+      expect((await gates(g, readyAgain)).manual).toBe(false);
+      const later = {
+        ...DRAFT,
+        drafts: draftsOf([
+          "ConvertToDraft",
+          "ReadyForReview",
+          "ConvertToDraft",
+        ]),
+      };
+      expect(await gates(g, later)).toMatchObject({
+        manual: true,
+        draftBy: "hand",
+      });
+    });
+  }
+
+  for (const handBack of [false, true]) {
+    test(`the person's Draft wins over a late Tendy answer (handed back: ${handBack})`, async () => {
+      const { g, finish } = await drafting("draft", "sent");
+      const person = g.press(g.home);
+      shows(g, converted);
+      doneOf(await person.call("pr.draft", ONE));
+      if (handBack) {
+        shows(g, converted);
+        doneOf(await person.call("pr.handBack", ONE));
+      }
+      doneOf(await finish());
+      expect(await gates(g)).toMatchObject(
+        handBack
+          ? { manual: false, draftBy: "tend" }
+          : { manual: true, draftBy: "hand" },
+      );
+    });
+  }
+
+  test("only the person can stop a queued change whose record cannot be read, leaving that record intact", async () => {
+    const g = planted("t0ken");
+    const person = g.press(g.home);
+    const key = keyOf(ONE);
+    const later = { version: "later" };
+    doneOf(
+      await person.call("pr.plant", { key, value: JSON.stringify(later) }),
+    );
+    const queued = {
+      isMergeQueueEnabled: true,
+      mergeQueueEntry: { position: 1 },
+    };
+    shows(g, queued);
+    expect((await g.wear("fixer").call("pr.draft", ONE)).kind).toBe("refused");
+    expect(writes(g)).toEqual([]);
+    shows(g, queued);
+    mutates(g, 2);
+    expect(doneOf(await person.call("pr.draft", ONE))).toEqual({
+      draft: 1,
+      sent: true,
+      dequeued: true,
+    });
+    expect(doneOf(await person.call("pr.peek", { key })).value).toEqual(later);
+  });
 });

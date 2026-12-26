@@ -282,6 +282,7 @@ const ROLES = [
     [],
   ),
   role("fixer", ["seam.take", "seam.ask"], "folder", "board.garden", []),
+  role("mender", ["seam.take", "seam.ask"], "folder", "board.garden", []),
 ];
 
 const idOf = (tend: Tend): TendyId => {
@@ -6686,6 +6687,154 @@ describe("the flow on the head's board", () => {
         .reviewer,
     ) as TendyId;
   };
+
+  const takenChange = async (
+    loop: ReturnType<typeof loopGarden>,
+    kind: "fixer" | "mender",
+  ) => {
+    const { g, lead } = loop;
+    const worker = String(
+      doneOf(
+        await lead.start({
+          role: kind,
+          parent: actsFor(lead.caller),
+          name: "Kettle",
+          brief: "Fix the lid.",
+          machine: null,
+          route: null,
+          works: { kind: "garden" },
+          once: null,
+          reads: { kind: "tip" },
+          tells: "nobody",
+          reach: "all",
+        }),
+      ).started,
+    ) as TendyId;
+    g.worktree(worker, REMOTE);
+    const head = g.commitIn(worker);
+    loop.heads.set(worker, head);
+    loop.titles.set(worker, "Kettle");
+    listsOpen(g.world.http, [
+      {
+        ...pull(1, 1),
+        title: "Kettle",
+        author: { login: TEND },
+        headRefName: worker,
+        headRefOid: head,
+        updatedAt: "2026-01-04T00:00:00Z",
+      },
+    ]);
+    showsPull(g.world.http, () => loop.shownAt(1, head, worker, LANDABLE));
+    doneOf(await g.tendOf(worker).call("seam.take", ONE));
+    await loop.provesAt(worker, head);
+    return worker;
+  };
+
+  test("a change whose holder ended before the first review stays visibly manual", async () => {
+    const loop = loopGarden();
+    const worker = await takenChange(loop, "fixer");
+    await loop.g.leave(worker, { kind: "person" });
+    for (let n = 0; n < 10; n++) await loop.look();
+    const seen = doneOf(await loop.g.press(loop.head).call("pr.gates", ONE));
+    expect(seen).toMatchObject({
+      manual: true,
+      lands: false,
+      holds: [{ line: expect.stringContaining("Reviewer") }],
+    });
+    expect([loop.readies(), merges(loop).length]).toEqual([0, 0]);
+  });
+
+  test("an eligible garden takes a custom role's change for one review too", async () => {
+    const loop = loopGarden();
+    await takenChange(loop, "mender");
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect(merges(loop)).toHaveLength(0);
+  });
+
+  test("a garden without take does not gain the right to adopt a change just by seeing it", async () => {
+    const loop = loopGarden();
+    loop.g.swap({
+      kind: "role",
+      role: role(
+        "lead",
+        ["seam.ask", "build-and-land.leaveOpen"],
+        "folder",
+        "build-and-land.head",
+        [],
+      ),
+    });
+    await takenChange(loop, "fixer");
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(0);
+    expect(
+      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE)).manual,
+    ).toBe(true);
+  });
+
+  test("a refused assignment leaves the change manual until an actual Reviewer takes it", async () => {
+    const loop = loopGarden();
+    const reviewer = ROLES.find((one) => one.id === "reviewer")!;
+    loop.g.swap({
+      kind: "role",
+      role: role("reviewer", ["pr.view"], "reading", "board.garden", []),
+    });
+    await takenChange(loop, "fixer");
+    await loop.look();
+    const status = async () =>
+      doneOf(await loop.g.press(loop.g.home).call("pr.gates", ONE)).manual;
+    expect(await status()).toBe(true);
+    expect(loop.reviewers()).toHaveLength(0);
+    loop.g.swap({ kind: "role", role: reviewer });
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect(await status()).toBe(false);
+  });
+
+  test("a garden-only carry gives Home, the person there and the worker the same control decision", async () => {
+    const loop = loopGarden();
+    const { g } = loop;
+    g.swap({
+      kind: "role",
+      role: role(
+        "lead",
+        ["seam.ask", "build-and-land.leaveOpen"],
+        "folder",
+        "build-and-land.head",
+        [],
+      ),
+    });
+    doneOf(g.carry(loop.head, "lead", "build-and-land"));
+    const worker = await takenChange(loop, "fixer");
+    const home = g.press(g.home);
+    const local = g.press(loop.head);
+    const modes = async () => [
+      doneOf(await home.call("pr.gates", ONE)).manual,
+      doneOf(await local.call("pr.gates", ONE)).manual,
+      doneOf(
+        await g
+          .tendOf(worker)
+          .call("seam.ask", { call: "pr.gates", input: ONE }),
+      ).manual,
+    ];
+    expect(await modes()).toEqual([true, true, true]);
+    mutated(loop);
+    doneOf(await local.call("pr.draft", ONE));
+    expect(await modes()).toEqual([true, true, true]);
+    expect(
+      (
+        await g
+          .tendOf(worker)
+          .call("seam.ask", { call: "pr.handBack", input: ONE })
+      ).kind,
+    ).toBe("refused");
+    doneOf(await home.call("pr.handBack", ONE));
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    expect(await modes()).toEqual([false, false, false]);
+  });
 
   const proofRequested = async (loop: ReturnType<typeof loopGarden>) => {
     const fixer = await fixerStarted(loop, "Kettle");

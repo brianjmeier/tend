@@ -29,7 +29,7 @@ import {
   type Safe,
 } from "./agreement";
 import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
-import { manualNow } from "./drafts";
+import { manualNow } from "./manual";
 import { olderOf } from "./older";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
@@ -323,8 +323,11 @@ export const agreedOn = async (
     ...unshown(kept, at.head).map((one) => one.what),
     ...older.flatMap(olderProof),
   ];
+  const control = await manualNow(tend, at, kept);
   return wrote({
-    manual: (await manualNow(tend, at, record.record, kept)) !== null,
+    manual: control !== null,
+    canReview: control?.kind !== "manual",
+    terms: termsId(kept.terms),
     named: kept.terms !== null,
     owes: [...new Set(owes)],
     words: agreementWords(kept, at.head),
@@ -341,12 +344,16 @@ export const keepOurReview = async (
     readonly branch: string;
   },
   review: Omit<OurReview, "terms" | "garden">,
+  assignedTerms: string | null,
 ): Promise<Wrote> => {
   const garden = callerOf(tend) ?? tend.caller.garden;
   const changed = await changeAgreement(
     tend,
     branchKey(at.owner, at.repo, at.branch),
-    (kept) => ourReview(kept, { ...review, garden }),
+    (kept) =>
+      review.kind === "asked" && assignedTerms !== null
+        ? { ...kept, review: { ...review, garden, terms: assignedTerms } }
+        : ourReview(kept, { ...review, garden }),
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
 };

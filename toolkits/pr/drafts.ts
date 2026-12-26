@@ -1,7 +1,6 @@
 import {
   decodeWith,
-  alive,
-  getTendy,
+  list,
   nullable,
   struct,
   text,
@@ -10,6 +9,7 @@ import {
   type Tend,
 } from "tend";
 
+import { isAnsweredNo, type Read } from "../github/client";
 import { loggedSince, type Drafts, type PrFacts } from "../github/facts";
 import {
   acceptedNow,
@@ -17,13 +17,12 @@ import {
   decodeAgreement,
   termsId,
   unshown,
-  MANUAL,
-  type Manual,
   type Agreement,
 } from "./agreement";
-import { reviewGarden, FIXER_ROLE } from "../build-and-land/route";
 import type { PrRef } from "./reads";
-import { decodeRecord, keyOf, type PrRecord } from "./record";
+import { keyOf, type PrRecord } from "./record";
+import type { Local } from "./at-write";
+import { unedited, type Edited } from "./depends";
 
 const MAKERS = ["tend", "tendy", "person"] as const;
 
@@ -40,36 +39,87 @@ export const draftKey = (ref: PrRef): string => `tends-draft:${keyOf(ref)}`;
 
 const mark = struct<DraftMark>({ after: nullable(text), by: words(MAKERS) });
 
-export const draftMark = (kept: Json | null): DraftMark | null => {
-  const read = decodeWith(mark, kept);
+const pending = struct({
+  previous: nullable(mark),
+  attempts: list(struct({ token: text, intent: mark })),
+});
+
+const pendingOf = (kept: Json | null) => {
+  const read = decodeWith(pending, kept);
   return read.kind === "decoded" ? read.value : null;
 };
 
-export const markDraft = async (
+export const draftMark = (kept: Json | null): DraftMark | null => {
+  const read = decodeWith(mark, kept);
+  return read.kind === "decoded"
+    ? read.value
+    : (pendingOf(kept)?.attempts.at(-1)?.intent ?? null);
+};
+
+const intentOf = (facts: PrFacts, by: Maker): DraftMark => ({
+  after: facts.drafts.log.at(-1)?.id ?? null,
+  by,
+});
+
+export const markPersonalDraft = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
   facts: PrFacts,
-  by: Maker,
 ): Promise<void> => {
-  await tend.store.transact((store) => {
-    if (by === "person" && store.get(manualKey(ref)) === null) return new Map();
-    const key = draftKey(ref);
-    const previous = draftMark(store.get(key));
-    const read = decodeRecord(keyOf(ref), store.get(keyOf(ref)));
-    const drafted =
-      read.kind === "kept" && read.record.blocked?.drafted === true;
-    const writes = new Map<string, Json>([
-      [key, { after: facts.drafts.log.at(-1)?.id ?? null, by }],
-    ]);
-    if (by === "tend") writes.set(returnedKey(ref), facts.head);
-    if (
-      by === "person" ||
-      previous?.by === "person" ||
-      takenOver(facts, previous, drafted)
-    )
-      writes.set(manualKey(ref), true);
-    return writes;
-  });
+  await tend.store.transact((store) =>
+    store.get(manualKey(ref)) === null
+      ? new Map()
+      : new Map<string, Json>([
+          [draftKey(ref), intentOf(facts, "person")],
+          [manualKey(ref), true],
+        ]),
+  );
+};
+
+export type FinishDraft = (sent: Read<Json>) => Promise<void>;
+
+export const reserveDraft = (
+  tend: Tend,
+  local: Local,
+  facts: PrFacts,
+  by: "tend" | "tendy",
+): Edited<FinishDraft> => {
+  const ref = local.pull;
+  const key = draftKey(ref);
+  const kept = local.kept(key);
+  const previous = draftMark(kept);
+  const before = pendingOf(kept) ?? { previous, attempts: [] };
+  const token = tend.world.ids.mint();
+  const intent = intentOf(facts, by);
+  const stamp = by === "tend" ? verificationAt(local.kept, ref, facts) : null;
+  const others = new Map<string, Json>([
+    [key, { ...before, attempts: [...before.attempts, { token, intent }] }],
+  ]);
+  if (
+    previous?.by === "person" ||
+    takenOver(facts, previous, local.record.blocked?.drafted === true)
+  )
+    others.set(manualKey(ref), true);
+  const finish: FinishDraft = async (sent) => {
+    await tend.store.transact((store) => {
+      const current = pendingOf(store.get(key));
+      const writes = new Map<string, Json | null>();
+      if (!current?.attempts.some((one) => one.token === token)) return writes;
+      if (sent.kind === "fault" && isAnsweredNo(sent.fault)) {
+        const attempts = current.attempts.filter((one) => one.token !== token);
+        writes.set(
+          key,
+          attempts.length === 0 ? current.previous : { ...current, attempts },
+        );
+      } else {
+        writes.set(key, intent);
+        if (stamp !== null && sent.kind === "read")
+          writes.set(returnedKey(ref), stamp);
+      }
+      return writes;
+    });
+  };
+  return { ...unedited(finish), others };
 };
 
 export const DRAFT_BY = [
@@ -125,53 +175,6 @@ export const draftByNow = async (
 
 export const manualKey = (ref: PrRef): string => `manual:${keyOf(ref)}`;
 
-const NO_REVIEW_ROUTE: Manual = {
-  ...MANUAL,
-  line: "Manual: no Reviewer can start here. Use a garden with Build and land and a Reviewer, or mark it ready and merge it yourself.",
-};
-
-export const manualOf = (
-  tend: Pick<Tend, "roster" | "startable">,
-  record: PrRecord,
-  agreement: Agreement,
-  takeover: Json | null,
-  made: DraftMark | null,
-  facts: PrFacts | null,
-): Manual | null => {
-  if (
-    agreement.terms === null ||
-    agreement.pressed !== null ||
-    takeover !== null ||
-    made?.by === "person" ||
-    (facts !== null && takenOver(facts, made, record.blocked?.drafted === true))
-  )
-    return MANUAL;
-  const tender = record.tending?.tendy ?? null;
-  if (
-    agreement.review === null &&
-    alive(tend, tender) &&
-    getTendy(tend.roster(), tender)?.role === FIXER_ROLE &&
-    reviewGarden(tend, tender) === null
-  )
-    return NO_REVIEW_ROUTE;
-  return null;
-};
-
-export const manualNow = async (
-  tend: Tend,
-  ref: PrRef,
-  record: PrRecord,
-  agreement: Agreement,
-): Promise<Manual | null> =>
-  manualOf(
-    tend,
-    record,
-    agreement,
-    await tend.store.get(manualKey(ref)),
-    draftMark(await tend.store.get(draftKey(ref))),
-    null,
-  );
-
 const lastConversion = ({ log }: Drafts) =>
   log.map((event) => event.ready).lastIndexOf(false);
 
@@ -188,7 +191,11 @@ export const takenOver = (
 ): boolean => {
   const { log, whole } = facts.drafts;
   const lastDraft = lastConversion(facts.drafts);
-  if (lastDraft < 0) return false;
+  if (
+    lastDraft < 0 ||
+    log.findIndex((event) => event.id === made?.after) > lastDraft
+  )
+    return false;
   const drafts = { whole, log: log.slice(0, lastDraft + 1) };
   return draftBy({ draft: true, drafts }, made, drafted) === "hand";
 };
@@ -233,24 +240,30 @@ export type DraftHistory = {
 const verification = (head: string, agreement: Agreement) =>
   JSON.stringify([head, termsId(agreement.terms)]);
 
-export const historyOf = (
+const verificationAt = (
   kept: (key: string) => Json | null,
   ref: PrRef,
   facts: PrFacts,
-): DraftHistory => {
-  const made = draftMark(kept(draftKey(ref)));
+): string | null => {
   const key = agreementKey({
     ...ref,
     fork: facts.fork,
     headRef: facts.headRef,
   });
   const read = decodeAgreement(key, kept(key));
+  return read.kind === "kept" ? verification(facts.head, read.agreement) : null;
+};
+
+export const historyOf = (
+  kept: (key: string) => Json | null,
+  ref: PrRef,
+  facts: PrFacts,
+): DraftHistory => {
+  const stamp = verificationAt(kept, ref, facts);
   return {
-    made,
-    returned: kept(returnedKey(ref)) === facts.head,
-    verified:
-      read.kind === "kept" &&
-      kept(verifiedKey(ref)) === verification(facts.head, read.agreement),
+    made: draftMark(kept(draftKey(ref))),
+    returned: stamp !== null && kept(returnedKey(ref)) === stamp,
+    verified: stamp !== null && kept(verifiedKey(ref)) === stamp,
   };
 };
 

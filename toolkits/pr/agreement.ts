@@ -280,7 +280,7 @@ export const saidNotYet = (
   at: number,
 ): Agreement => ({ ...kept, notYet: { head, at } });
 
-export type Manual = Hold & { readonly kind: "manual" };
+export type Manual = Hold & { readonly kind: "manual" | "unassigned" };
 
 export const MANUAL: Manual = {
   kind: "manual",
@@ -290,7 +290,7 @@ export const MANUAL: Manual = {
 };
 
 export const isManualHold = (one: Hold): one is Manual =>
-  "kind" in one && one.kind === "manual";
+  "kind" in one && (one.kind === "manual" || one.kind === "unassigned");
 
 /** A hold a version before agreements kept, which stands beside whatever the change agrees. */
 export type Older = {

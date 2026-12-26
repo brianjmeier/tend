@@ -4,14 +4,54 @@ import {
   stampOf,
   titled,
   type Answer,
+  type Json,
   type Outcome,
   type Tend,
 } from "tend";
 import { thePerson } from "./acting";
-import { branchKey, decodeAgreement } from "./agreement";
+import {
+  branchKey,
+  decodeAgreement,
+  MANUAL,
+  type Agreement,
+  type Manual,
+} from "./agreement";
+import { draftKey, draftMark, manualKey } from "./drafts";
 import { readRecord } from "./record";
 import { SETTLED, type PrRef } from "./reads";
 import { linkOf, tenderOf } from "./tender";
+
+const UNASSIGNED: Manual = {
+  ...MANUAL,
+  kind: "unassigned",
+  line: "Manual: no Reviewer assigned. Use Build and land in the change's garden, or mark it ready and merge it yourself.",
+};
+
+export const manualOf = (
+  agreement: Agreement,
+  takeover: Json | null,
+  byHand: boolean,
+): Manual | null => {
+  if (
+    agreement.terms === null ||
+    agreement.pressed !== null ||
+    takeover !== null ||
+    byHand
+  )
+    return MANUAL;
+  return agreement.review === null ? UNASSIGNED : null;
+};
+
+export const manualNow = async (
+  tend: Pick<Tend, "store">,
+  ref: PrRef,
+  agreement: Agreement,
+): Promise<Manual | null> =>
+  manualOf(
+    agreement,
+    await tend.store.get(manualKey(ref)),
+    draftMark(await tend.store.get(draftKey(ref)))?.by === "person",
+  );
 
 type Repository = Pick<PrRef, "owner" | "repo">;
 type Listed = {
@@ -94,7 +134,7 @@ export const manualCard = async (
             {
               label: "Ask for proof",
               consequence:
-                "Each change with a Tendy gets a request. A Fixer needs a garden with Build and land and a Reviewer. Otherwise the change stays manual, as it does if you took over.",
+                "Each change with a Tendy gets a request. Build and land must assign a Reviewer in the change’s garden. Otherwise the change stays manual, as it does if you took over.",
               call: {
                 tool: "pr.requestAgreement",
                 input: { ...repo, numbers: manual.map((one) => one.number) },
