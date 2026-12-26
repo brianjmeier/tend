@@ -481,6 +481,22 @@ describe("a map of questions several Tendies share, on a phone", () => {
     ]);
   });
 
+  test("switching map views keeps the view, but does not turn a carried message into an edited answer", async () => {
+    await shownOn("phone", having(FIRST));
+    await gardenOpened(LINDEN);
+    await typed("Ask the harbour master");
+    await lineOpened();
+    await pressed("Expanded", "radio");
+    await pressed("Close");
+    await typed("Check the tide instead");
+    await lineOpened();
+    const expanded = within(sheet()!).getByRole("radio", { name: "Expanded" });
+    expect([own(), expanded.getAttribute("aria-checked")]).toEqual([
+      "Check the tide instead",
+      "true",
+    ]);
+  });
+
   test("a refusal gives the typed words back to the message field", async () => {
     await shownOn("phone", having(FIRST), REFUSING);
     await gardenOpened(LINDEN);
