@@ -31,7 +31,9 @@ import {
 } from "./framing";
 import { pageLook } from "./page-look";
 import type { Size } from "../../kit/measure";
+import { useOnPhone } from "../../screen/on-screen";
 import { useScroll } from "../../transcript/scroll";
+import { OpensAlone } from "../alone";
 import { FOCUS_RING, Press as PressButton } from "../../kit/primitives";
 import { useTimers } from "../../kit/timers";
 import type { TellAnswer } from "../acts";
@@ -146,6 +148,7 @@ const restShown = (held: Held, rest: Size): Held => {
 };
 
 type Sized = {
+  readonly size: Size;
   readonly box: CSSProperties;
   readonly read: (size: Size) => void;
   readonly rest: (() => void) | null;
@@ -163,8 +166,10 @@ const useFrameSize = (html: string): Sized => {
     held === null || waiting === null
       ? null
       : () => setHeld(restShown(held, waiting));
+  const size = held === null ? UNMEASURED : held.size;
   return {
-    box: boxOf(held === null ? UNMEASURED : held.size),
+    size,
+    box: boxOf(size),
     read,
     rest,
     follow: () => setHeld(followed),
@@ -617,7 +622,8 @@ function WordsFrame({
     [html, face, look],
   );
   const scroll = useScroll();
-  const { box, read, rest, follow } = useFrameSize(html);
+  const { size, box, read, rest, follow } = useFrameSize(html);
+  const onPhone = useOnPhone();
   const [loaded, setLoaded] = useState<{
     readonly html: string;
     readonly frame: HTMLIFrameElement;
@@ -652,22 +658,31 @@ function WordsFrame({
         : { html, frame, root: document.documentElement },
     );
   };
+  const page = (
+    <div className="relative flex-none">
+      <Marked>
+        <iframe
+          title={title}
+          sandbox={words.sandbox}
+          srcDoc={words.srcdoc}
+          onLoad={(event) => load(event.currentTarget)}
+          tabIndex={-1}
+          className={WORDS_FRAME}
+          style={box}
+        />
+      </Marked>
+      {root === null ? null : <FoldPresses root={root} follow={follow} />}
+    </div>
+  );
   return (
     <>
-      <div className="relative flex-none">
-        <Marked>
-          <iframe
-            title={title}
-            sandbox={words.sandbox}
-            srcDoc={words.srcdoc}
-            onLoad={(event) => load(event.currentTarget)}
-            tabIndex={-1}
-            className={WORDS_FRAME}
-            style={box}
-          />
-        </Marked>
-        {root === null ? null : <FoldPresses root={root} follow={follow} />}
-      </div>
+      {onPhone ? (
+        <OpensAlone name={name} drawing={size}>
+          {page}
+        </OpensAlone>
+      ) : (
+        page
+      )}
       <Rest name={name} rest={rest} />
       {selected && loaded !== null && root !== null ? (
         <FrameLinks frame={loaded.frame} root={root} />

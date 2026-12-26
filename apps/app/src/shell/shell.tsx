@@ -221,6 +221,7 @@ export function GardenPanel({
       className="relative flex min-h-0 flex-1 flex-col outline-none"
     >
       <div
+        data-board-page=""
         className={cx(
           "flex min-h-0 flex-1 flex-col overflow-y-auto phone:pt-2 phone:has-[[data-phone-talk]]:pt-0",
           GARDEN_BODY,

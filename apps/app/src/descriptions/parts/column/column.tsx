@@ -9,6 +9,7 @@ export const DrawnColumn = drawn(Column, ({ props, held }) => (
     count={props.children.filter(drawsAs).length}
     waits={props.tone === "waits"}
     laid="column"
+    folds={null}
     below={null}
   >
     {held(props.children) ?? <Nothing />}

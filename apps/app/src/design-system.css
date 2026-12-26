@@ -1054,7 +1054,9 @@
   touch-action: none;
 }
 
-[data-board-column] [data-scroll-x]:is([data-more-before], [data-more-after]) {
+:root:not([data-phone])
+  [data-board-column]
+  [data-scroll-x]:is([data-more-before], [data-more-after]) {
   touch-action: pan-x;
 }
 
