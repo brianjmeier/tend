@@ -240,6 +240,36 @@ describe("what a pull request waits on, at its head", () => {
     expect(shorts(draft, looking(draft, null))).toEqual(["draft"]);
   });
 
+  test("a head a reviewer holds is that reviewer's to end, so it is said plainly and never in the tone that waits on the person", () => {
+    const held = handFacts({
+      comments: [
+        {
+          id: "C1",
+          by: person("kim"),
+          association: "MEMBER",
+          body: `<!-- review:held head=${HEAD} -->`,
+          at: new Date(NOW - 3_600_000).toISOString(),
+          edited: null,
+        },
+      ],
+      reviews: [
+        reviewed("R1", person("ana"), "APPROVED", HEAD),
+        reviewed("R2", bot(RABBIT), "APPROVED", HEAD),
+      ],
+    });
+    expect(
+      waitsOf(
+        held,
+        EMPTY,
+        { ...DEFAULT_RULINGS, holdMarker: "review:held", holdHours: 24 },
+        looking(held, null),
+        NOW,
+        AFTER,
+        NAMES,
+      ).map((one) => [one.who, one.short, one.tone]),
+    ).toEqual([["reviewer", "held by a reviewer", "plain"]]);
+  });
+
   test("a pull request in the merge queue waits only on the queue", () => {
     const facts = handFacts({
       queuePosition: 2,

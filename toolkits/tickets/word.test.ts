@@ -205,6 +205,17 @@ describe("a Linear ticket in a message", () => {
     expect(asked(b)[0]?.query).toContain("issue(id: $identifier)");
   });
 
+  test("a ticket in progress waits on nobody, so its state is plain", async () => {
+    const b = bench(SECRET);
+    response(b, {
+      state: { id: active.id, name: active.name, type: active.type },
+    });
+    expect((await opened(b)).status).toEqual({
+      words: "In progress",
+      tone: "plain",
+    });
+  });
+
   test("only fresh verified status is shared by the key and its own workspace URL", async () => {
     const b = bench(SECRET);
     response(b);

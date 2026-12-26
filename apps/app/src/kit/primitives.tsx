@@ -1,6 +1,7 @@
 import { Fragment, type MouseEvent, type ReactNode } from "react";
 
 import { cx, Icon, type IconName } from "./icons";
+import { WAITS } from "./waits";
 
 export const TYPED = {
   autoCapitalize: "off",
@@ -58,7 +59,7 @@ const SILENT = "border-transparent bg-transparent";
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
   working: "border-green bg-green animate-working",
-  needs: "border-waits bg-waits",
+  needs: WAITS.dot,
   resting: SILENT,
 };
 

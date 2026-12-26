@@ -119,6 +119,11 @@ test("a read-only card still links its reference, with the status heading the ex
   expect(
     view.getAllByRole("heading").map((heading) => heading.textContent),
   ).toEqual([detail.title, detail.status.words]);
+  const status = view.getByRole("heading", { name: detail.status.words });
+  expect([
+    status.classList.contains("before:bg-waits"),
+    status.classList.contains("text-ink"),
+  ]).toEqual([true, true]);
   expect(view.getByText(detail.card)).toBeTruthy();
   expect(view.queryByRole("group", { name: "Actions" })).toBeNull();
 });

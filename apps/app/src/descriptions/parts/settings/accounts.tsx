@@ -100,7 +100,7 @@ const STATE_WORDS = {
 
 const STATE_TONES: Readonly<Record<keyof typeof STATE_WORDS, StatusTone>> = {
   signedIn: "fine",
-  signedOut: "needs",
+  signedOut: "waits",
   unknown: "off",
 };
 
@@ -118,34 +118,42 @@ export const spentWords = (
   return [limitKindWords(spent.window, spent.reason), frees].join(" · ");
 };
 
-const spentStatus = (spent: AccountSpent): string =>
+const spentStatus = (spent: AccountSpent): RowStatus =>
   spent.window === SIGNED_OUT
-    ? STATE_WORDS.signedOut
-    : (spent.reason ?? "limit reached");
+    ? { tone: STATE_TONES.signedOut, words: STATE_WORDS.signedOut }
+    : { tone: "warn", words: spent.reason ?? "limit reached" };
 
-const needOf = (row: AccountRow): readonly string[] => {
+const troubleOf = (row: AccountRow): readonly RowStatus[] => {
   if (row.spent !== null) return [spentStatus(row.spent)];
   return row.kind === "home" && row.state === "signedOut"
-    ? [STATE_WORDS.signedOut]
+    ? [{ tone: STATE_TONES.signedOut, words: STATE_WORDS.signedOut }]
     : [];
 };
 
 const holdsAny = (row: AccountRow): boolean =>
   row.kind !== "own" || row.spent !== null;
 
-const oneOfMany = (what: string): string =>
-  what === STATE_WORDS.signedOut ? `1 ${what}` : "1 needs you";
+const limitedWords = (count: number): string =>
+  count === 1 ? "1 at its limit" : `${count} at their limit`;
+
+// Only the person can sign an account in. One at its limit frees itself.
+const troubleStanding = (rows: readonly AccountRow[]): RowStatus | null => {
+  const troubles = rows.flatMap(troubleOf);
+  const [first] = troubles;
+  if (first === undefined) return null;
+  if (rows.filter(holdsAny).length === 1) return first;
+  const signedOut = troubles.filter((one) => one.tone === "waits").length;
+  return signedOut > 0
+    ? {
+        tone: STATE_TONES.signedOut,
+        words: `${signedOut} ${STATE_WORDS.signedOut}`,
+      }
+    : { tone: "warn", words: limitedWords(troubles.length) };
+};
 
 const programStanding = (rows: readonly AccountRow[]): RowStatus | null => {
-  const needs = rows.flatMap(needOf);
-  const [one] = needs;
-  if (needs.length > 1)
-    return { tone: "needs", words: `${needs.length} need you` };
-  if (one !== undefined)
-    return {
-      tone: "needs",
-      words: rows.filter(holdsAny).length > 1 ? oneOfMany(one) : one,
-    };
+  const trouble = troubleStanding(rows);
+  if (trouble !== null) return trouble;
   if (rows.some((row) => row.kind === "home" && row.state === "signedIn"))
     return { tone: STATE_TONES.signedIn, words: STATE_WORDS.signedIn };
   if (rows.some((row) => row.kind === "home"))
@@ -168,7 +176,7 @@ const standing = (
   spent: AccountSpent | null,
   state: keyof typeof STATE_WORDS | null,
 ): RowStatus | null => {
-  if (spent !== null) return { tone: "needs", words: spentStatus(spent) };
+  if (spent !== null) return spentStatus(spent);
   return state === null
     ? null
     : { tone: STATE_TONES[state], words: STATE_WORDS[state] };

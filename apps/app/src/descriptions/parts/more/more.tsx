@@ -8,7 +8,7 @@ import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press
 import { useOffered } from "../../../kit/offered";
 import type { Part } from "../../../../../../packages/kit/src/index";
 import type { Offered } from "../../../../../../packages/view/src/offered";
-import { regionIn, useLive, waitsBehind, type Live } from "../../live";
+import { regionIn, useLive, behind, type Behind, type Live } from "../../live";
 import { OverlaysIn, IN_THE_WINDOW } from "../../place";
 import { CanvasSeatContext, useCanvasSeat } from "../../selection";
 import { COUNT_VOICE } from "../../region-kinds/count-voice";
@@ -71,7 +71,7 @@ function Opening({
   );
 }
 
-export const waitsHeldBy = (
+export const heldBehind = (
   live: Live,
   offered: Offered,
   children: readonly unknown[],
@@ -79,8 +79,8 @@ export const waitsHeldBy = (
     children: readonly unknown[],
     child: P,
   ) => readonly Kept<P>[],
-): number =>
-  waitsBehind(
+): Behind =>
+  behind(
     live,
     offered,
     kept(children, Holds).length > 0,
@@ -120,6 +120,32 @@ export function WaitsCount({ waits }: { readonly waits: number }) {
   );
 }
 
+export const behindWords = (word: string, held: Behind): string =>
+  [
+    word,
+    ...(held.waits === 0 ? [] : [`${held.waits} waiting on you`]),
+    ...(held.failed === 0 ? [] : [failedWords(held.failed)]),
+  ].join(", ");
+
+const failedWords = (failed: number): string =>
+  failed === 1 ? "1 listener failed" : `${failed} listeners failed`;
+
+export function BehindSays({ held }: { readonly held: Behind }) {
+  return (
+    <>
+      <WaitsCount waits={held.waits} />
+      {held.failed === 0 ? null : (
+        <span
+          data-failed=""
+          className="whitespace-nowrap text-meta font-medium text-red"
+        >
+          {failedWords(held.failed)}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function Opens({
   word,
   glyph,
@@ -144,18 +170,16 @@ export const DrawnMore = drawn(More, ({ props, held, kept }) => {
   const live = useLive();
   const offered = useOffered();
   if (!isHeldShown(live, offered, props.children, kept)) return null;
-  const waits = waitsHeldBy(live, offered, props.children, kept);
+  const inside = heldBehind(live, offered, props.children, kept);
   const press: Pressing = (open) => (
     <PressButton
       look="ghost"
       glyph={props.glyph}
       word={props.word}
-      aria-label={
-        waits === 0 ? undefined : `${props.word}, ${waits} waiting on you`
-      }
+      aria-label={behindWords(props.word, inside)}
       onPress={open}
     >
-      <WaitsCount waits={waits} />
+      <BehindSays held={inside} />
     </PressButton>
   );
   return (

@@ -25,7 +25,7 @@ describe("a widget's lines, read as the old kit read them", () => {
         text: "read the shelf",
       },
       { kind: "state", state: "broken", word: "failed", text: "the jar" },
-      { kind: "state", state: "needs", word: "needs", text: "an answer" },
+      { kind: "state", state: "warns", word: "needs", text: "an answer" },
       { kind: "state", state: "queued", word: "next", text: "stock" },
       { kind: "stamped", time: "09:12", text: "tick" },
       { kind: "stamped", time: "09:12:30", text: "tock" },

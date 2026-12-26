@@ -18,6 +18,7 @@ import { NO_TENDY_REFS } from "./tendy-refs";
 import { useWords, WordsContext } from "./words-context";
 import { OutsideLink } from "./outside-link";
 import { openedWord } from "./opened-words";
+import { WAITS } from "../kit/waits";
 
 export type WordAccess = { readonly garden: TendyId | null; readonly ask: Ask };
 type Props = {
@@ -31,7 +32,7 @@ const STATUS: Readonly<Record<RowTone, string>> = {
   plain: "text-ink",
   ok: "text-green",
   warn: "text-amber",
-  waits: "text-waits-text",
+  waits: WAITS.marked,
 };
 
 function Actions({

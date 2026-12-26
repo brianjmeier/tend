@@ -131,7 +131,7 @@ test("Holds folds behind one press that names any failures and expands on deskto
     ],
     failed: press
       .querySelector("[data-holds-failed]")
-      ?.className.includes("text-waits-text"),
+      ?.className.includes("text-red"),
     steps: [before, opened, folded()],
   }).toEqual({
     press: ["Poppy · 1 listener · 1 failed", true, ["flex", "touch:min-h-11"]],

@@ -152,6 +152,7 @@ import {
 } from "./camera";
 import { useBoardGestures } from "./gestures";
 import { glyphPressClass } from "../../../kit/glyph-press";
+import { WAITS } from "../../../kit/waits";
 
 const LEAST_TALL = 420;
 
@@ -640,7 +641,7 @@ function Compass({
     ...asked.map((pointer): Aimed => ({
       pointer,
       words: askWords(pointer, askerOf(pointer.nearest.region)),
-      look: "text-waits",
+      look: WAITS.glyph,
       pair: changed.some((one) => one.edge === pointer.edge)
         ? "beside"
         : "alone",

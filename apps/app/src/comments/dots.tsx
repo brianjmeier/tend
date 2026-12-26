@@ -41,6 +41,7 @@ import {
 } from "./context";
 import { onLine } from "./thread";
 import { glyphPressClass } from "../kit/glyph-press";
+import { WAITS } from "../kit/waits";
 
 export const DOT_SEEN_PX = 24;
 
@@ -496,7 +497,12 @@ export function Dotted({
                   )}
                 </span>
                 {unread ? (
-                  <span className="pointer-events-none absolute top-[calc(50%-14px)] right-[calc(50%-14px)] size-2.5 rounded-full bg-waits ring-2 ring-card" />
+                  <span
+                    className={cx(
+                      "pointer-events-none absolute top-[calc(50%-14px)] right-[calc(50%-14px)] size-2.5 rounded-full ring-2 ring-card",
+                      WAITS.dot,
+                    )}
+                  />
                 ) : null}
               </button>
             </Tip>

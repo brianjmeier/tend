@@ -15,15 +15,15 @@ test("a Badge draws its words", () => {
   ).toBeTruthy();
 });
 
-test("a Badge in the waits tone is drawn in the waits colour, and a warn Badge stays amber", () => {
+test("a Badge in the waits tone carries the waits dot beside plain words with no wash, and a warn Badge keeps its own", () => {
   const view = drawnFrom(
     'root = Stack("row", [Badge("Waiting on you", "waits"), Badge("Disk nearly full", "warn")])',
   );
   const waits = view.getByText("Waiting on you").className;
   const warn = view.getByText("Disk nearly full").className;
   expect([
-    waits.includes("bg-waits-wash"),
-    waits.includes("text-waits-text"),
+    waits.includes("before:bg-waits"),
+    waits.includes("text-ink") && !waits.includes("wash"),
     warn.includes("amber"),
     warn.includes("waits"),
   ]).toEqual([true, true, true, false]);

@@ -26,6 +26,21 @@ const OVER_A_DIALOG = `${DARK}:has(.floating[aria-modal="true"])
 
 const SOURCES = fileURLToPath(new URL("./", import.meta.url));
 
+const WEARS_WAITS =
+  /(?<![\w-])(?!data-)[a-z]+(?:-[a-z]+)*-waits\b|--color-waits\b/;
+
+const washed = (ink: string, ground: string, share: number): string =>
+  `#${[1, 3, 5]
+    .map((at) =>
+      Math.round(
+        Number.parseInt(ink.slice(at, at + 2), 16) * share +
+          Number.parseInt(ground.slice(at, at + 2), 16) * (1 - share),
+      )
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+
 const blockOf = (selector: string): string => {
   const start = stylesheet.indexOf(`${selector} {`);
   return stylesheet.slice(start, stylesheet.indexOf("\n}", start));
@@ -258,20 +273,122 @@ describe("the design system sheet", () => {
     );
   });
 
-  test("words that wait on you read on every solid surface and on their own wash in both appearances", () => {
+  test("words that wait on you read on every solid surface in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
-      ["paper", "paper-deep", "surface", "card", "turn", "waits-wash"].forEach(
-        (background) =>
-          expect([
-            appearance,
-            background,
-            contrastRatio(
-              hexIn(selector, "waits-text"),
-              hexIn(selector, background),
-            ) >= 4.5,
-          ]).toEqual([appearance, background, true]),
+      ["paper", "paper-deep", "surface", "card", "turn"].forEach((background) =>
+        expect([
+          appearance,
+          background,
+          contrastRatio(
+            hexIn(selector, "waits-text"),
+            hexIn(selector, background),
+          ) >= 4.5,
+        ]).toEqual([appearance, background, true]),
       ),
     );
+  });
+
+  test("the number in a count that waits on you reads on its amber in both appearances", () => {
+    expect(
+      APPEARANCES.map(
+        ([, selector]) =>
+          contrastRatio(hexIn(selector, "paper"), hexIn(selector, "waits")) >=
+          4.5,
+      ),
+    ).toEqual([true, true]);
+  });
+
+  test("the waits-on-you mark stands out on whatever floats in the dark, on the row you are on, and on a popup over an open dialog", () => {
+    const short = [FLOATING, OVER_A_DIALOG].flatMap((selector) =>
+      ["surface-strong", "hover", "selected"]
+        .filter((name) =>
+          name === "surface-strong"
+            ? true
+            : blockOf(selector).includes(`--color-${name}: #`),
+        )
+        .filter(
+          (name) =>
+            contrastRatio(
+              hexIn(DARK, "waits"),
+              hexIn(
+                selector === FLOATING && name === "surface-strong"
+                  ? DARK
+                  : selector,
+                name,
+              ),
+            ) < 3,
+        )
+        .map((name) => `${selector}: ${name}`),
+    );
+    expect(short).toEqual([]);
+  });
+
+  test("what changed in a drawing or in code has its own colour, which reads on every surface it is drawn on and on its own wash there", () => {
+    const used = ["waits", "waits-text", "red", "green", "amber", "accent"];
+    APPEARANCES.forEach(([appearance, selector]) =>
+      expect([
+        appearance,
+        used.filter(
+          (name) => hexIn(selector, name) === hexIn(selector, "changed"),
+        ),
+        ["paper", "paper-deep", "surface", "card"].filter(
+          (ground) =>
+            contrastRatio(hexIn(selector, "changed"), hexIn(selector, ground)) <
+            4.5,
+        ),
+        ["paper", "paper-deep", "surface", "card"].filter(
+          (ground) =>
+            contrastRatio(
+              hexIn(selector, "changed"),
+              washed(hexIn(selector, "changed"), hexIn(selector, ground), 0.1),
+            ) < 4.5,
+        ),
+      ]).toEqual([appearance, [], [], []]),
+    );
+  });
+
+  test("only what waits on you wears its colour: every part takes it by name from one file, so nothing else can, in code or in a stylesheet", async () => {
+    const declared = /--color-waits(?:-text)?: #[0-9a-f]{6};/g;
+    const naming = await Promise.all(
+      [...new Bun.Glob("**/*.{ts,tsx,css}").scanSync(SOURCES)]
+        .filter((path) => !path.includes(".test."))
+        .map(async (path) => {
+          const words = await Bun.file(`${SOURCES}${path}`).text();
+          const used =
+            path === "design-system.css"
+              ? words.replaceAll(declared, "")
+              : words;
+          return WEARS_WAITS.test(used) ? [path] : [];
+        }),
+    );
+    expect(naming.flat().sort()).toEqual([
+      "descriptions/region-kinds/page-look.ts",
+      "kit/waits.ts",
+    ]);
+  });
+
+  test("the colour that waits on you is caught in any utility that wears it, and a part's own name for a wait is not", () => {
+    const worn = [
+      "bg-waits",
+      "before:bg-waits/20",
+      "border-l-waits",
+      "decoration-waits",
+      "shadow-waits",
+      "from-waits",
+      "divide-waits",
+      "caret-waits",
+      "accent-waits",
+      "ring-offset-waits",
+      "text-waits-text",
+      "bg-(--color-waits)",
+      "color: var(--color-waits-text);",
+    ];
+    expect([
+      worn.filter((one) => !WEARS_WAITS.test(one)),
+      ["data-waits", "data-waits-dot", "[data-waits]", "waits"].filter((one) =>
+        WEARS_WAITS.test(one),
+      ),
+    ]).toEqual([[], []]);
   });
 
   test("the waits-on-you mark stands out from every solid surface in both appearances", () => {

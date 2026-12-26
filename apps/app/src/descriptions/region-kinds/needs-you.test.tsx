@@ -357,9 +357,7 @@ describe("Needs you", () => {
     });
     expect(region().querySelector("header")!.textContent).toBe("Needs you4");
     expect([
-      region()
-        .querySelector("header span")!
-        .className.includes("text-waits-text"),
+      region().querySelector("header span")!.className.includes("bg-waits"),
       region().querySelector("header span")!.className.includes("amber"),
     ]).toEqual([true, false]);
     expect(region().textContent).not.toContain("Nothing waits on you.");

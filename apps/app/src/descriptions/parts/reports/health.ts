@@ -179,15 +179,15 @@ const problemsWords = (count: number): string =>
 const standingOf = (body: HealthBody): Standing => {
   if (body.kind === "reading")
     return { tone: "off", words: "Reading its report" };
-  if (body.kind === "out") return { tone: "needs", words: "Not connected" };
+  if (body.kind === "out") return { tone: "warn", words: "Not connected" };
   if (body.kind === "refused")
     return {
-      tone: "needs",
+      tone: "warn",
       words: "Needs attention: its report could not be read",
     };
   if (body.trouble.length === 0) return { tone: "fine", words: "Healthy" };
   return {
-    tone: "needs",
+    tone: "warn",
     words: `Needs attention: ${problemsWords(body.trouble.length)}`,
   };
 };

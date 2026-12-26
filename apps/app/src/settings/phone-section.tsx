@@ -578,7 +578,7 @@ function PairButton({
 const SET_UP: Readonly<Record<"on" | "off" | "needs", RowStatus>> = {
   on: { tone: "fine", words: "on" },
   off: { tone: "off", words: "off" },
-  needs: { tone: "needs", words: "needs you" },
+  needs: { tone: "waits", words: "needs you" },
 };
 
 const standing = (view: PhoneView, on: boolean): RowStatus => {

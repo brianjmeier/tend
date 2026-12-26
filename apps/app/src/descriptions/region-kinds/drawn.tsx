@@ -22,6 +22,7 @@ import { TAB_ICON, TAB_LABEL } from "../../shell/tabs";
 import { Markdown } from "../../transcript/markdown";
 import { usePresses } from "../presses";
 import { ROW_STATE } from "./lines";
+import { CAUTION_MARK, WAITS } from "../../kit/waits";
 
 export type LeafShown = Leaf | Extract<Piece, { readonly kind: "undrawn" }>;
 
@@ -59,7 +60,7 @@ function Word({
       {tone === "amber" ? (
         <span
           aria-hidden="true"
-          className="inline-block size-1.5 flex-none rounded-full bg-amber"
+          className={cx("inline-block size-1.5 flex-none", CAUTION_MARK)}
         />
       ) : (
         <span aria-hidden="true" className="flex">
@@ -106,9 +107,7 @@ function Chip({ state }: { readonly state: WorkState }) {
       className="inline-flex items-center gap-[6px] self-start text-meta"
     >
       <StateDot state={ROW_STATE[face.state]} size={8} className="" />
-      <span
-        className={face.state === "needs" ? "text-waits-text" : "text-muted"}
-      >
+      <span className={face.state === "needs" ? WAITS.words : "text-muted"}>
         {face.word}
       </span>
     </span>

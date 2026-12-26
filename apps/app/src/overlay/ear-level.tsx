@@ -44,11 +44,7 @@ function EarLevel({
   if (ear === "off") return null;
   if (ear === "deaf")
     return (
-      <span
-        data-ear-level="deaf"
-        aria-hidden="true"
-        className="text-waits-text"
-      >
+      <span data-ear-level="deaf" aria-hidden="true" className="text-red">
         <Icon name="mic-off" size={12} />
       </span>
     );

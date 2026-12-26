@@ -250,7 +250,7 @@ const GATE_WAIT: {
   notHeld: (_facts, why) =>
     wait(
       "reviewer",
-      "waits",
+      "plain",
       "held by a reviewer",
       why,
       "Tend lands it once the hold ends or its hours pass; the person may merge it before.",

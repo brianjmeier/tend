@@ -570,7 +570,7 @@ test("rows on a pointer screen keep each Tendy's name in one column of the same 
   expect([new Set(widths).size, widths[0] !== ""]).toEqual([1, true]);
 });
 
-test("on a pointer screen a question that waits on you is washed in its colour and ends in a chevron, and a quiet line is not washed", () => {
+test("on a pointer screen a question that waits on you stands on a card and ends in a chevron, and a quiet line stands on none", () => {
   const lineIn = (data: Data, name: string): HTMLElement =>
     within(
       drawnLive(
@@ -579,8 +579,8 @@ test("on a pointer screen a question that waits on you is washed in its colour a
       ).view.getByRole("article"),
     ).getByRole("button", { name });
   const asks = lineIn(fixture(), "Linden asks: Cap per endpoint, or per plan?");
-  const [washed, glyph] = [
-    asks.className.split(" ").includes("bg-waits-wash"),
+  const [carded, glyph] = [
+    asks.className.split(" ").includes("bg-card"),
     [...asks.querySelectorAll("svg")].at(-1)?.getAttribute("data-glyph"),
   ];
   cleanup();
@@ -589,8 +589,8 @@ test("on a pointer screen a question that waits on you is washed in its colour a
     "Words to Thistle waits for the link to devbox",
   );
   expect([
-    washed,
+    carded,
     glyph,
-    quiet.className.split(" ").includes("bg-waits-wash"),
+    quiet.className.split(" ").includes("bg-card"),
   ]).toEqual([true, "chevron_r", false]);
 });

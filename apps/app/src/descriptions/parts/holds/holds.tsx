@@ -26,7 +26,6 @@ export function Holding({
     "m-0 text-meta text-muted",
     !region && "[overflow-wrap:anywhere]",
   );
-  const trouble = region ? "text-amber" : "text-waits-text";
   return (
     <li
       className={cx(
@@ -84,7 +83,7 @@ export function Holding({
                   }
                   className={cx(
                     "m-0 text-meta [overflow-wrap:anywhere]",
-                    line.trouble ? trouble : "text-muted",
+                    line.trouble ? "text-red" : "text-muted",
                   )}
                 >
                   {line.failed}
@@ -137,7 +136,7 @@ function Fold({
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {said}
         {failed === 0 ? null : (
-          <span data-holds-failed="" className="font-medium text-waits-text">
+          <span data-holds-failed="" className="font-medium text-red">
             {PARTS}
             {failed} failed
           </span>
