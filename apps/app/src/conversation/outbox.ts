@@ -157,6 +157,7 @@ export const outboxOf = ({
   let version = 0;
   let life = new AbortController();
   let sending = new AbortController();
+  let pausedByPhone = false;
 
   const notify = (): void => {
     version += 1;
@@ -165,7 +166,7 @@ export const outboxOf = ({
   };
 
   const tellPhone = (): void => {
-    if (phone === null || halting || sending.signal.aborted) return;
+    if (phone === null || halting) return;
     const sends = [...lanes.values()].map((lane) => lane.sends);
     const now = goingIn(sends);
     if (now !== null) {
@@ -405,17 +406,18 @@ export const outboxOf = ({
             handed: !heard.sure,
           }),
         );
+      if (retry.aborted && pausedByPhone)
+        return change(tendy, travelling(id, { kind: "paused" }));
       if (retry.aborted || aheadOf(laneOf(tendy).sends, id) !== null)
         return change(tendy, travelling(id, { kind: "held" }));
       change(tendy, travelling(id, { kind: "retrying", holdup: heard.holdup }));
       await sleep(timers, retryIn(tries), retry).catch(() => undefined);
-      if (signal.aborted) return;
-      if (retry.aborted) return change(tendy, travelling(id, { kind: "held" }));
+      if (retry.aborted) return;
     }
   };
 
   const pump = (tendy: TendyId): void => {
-    while (!sending.signal.aborted && !life.signal.aborted) {
+    while (!life.signal.aborted) {
       const next = readyIn(laneOf(tendy).sends);
       if (next === null) return;
       void handOver(tendy, next.id).then(() => pump(tendy));
@@ -424,29 +426,46 @@ export const outboxOf = ({
 
   const syncUploads = (tendy: TendyId, send: Send): void => {
     if (send.travel.kind !== "held") return;
-    for (const slot of send.slots) {
-      if (slot.kind !== "attaching") continue;
-      if (sending.signal.aborted) {
-        moving.get(slot.key)?.abort();
-        moving.delete(slot.key);
-      } else if (!moving.has(slot.key)) void move(tendy, send.way, slot);
-    }
+    for (const slot of send.slots)
+      if (slot.kind === "attaching" && !moving.has(slot.key))
+        void move(tendy, send.way, slot);
   };
 
-  const setPaused = (paused: boolean): void => {
-    if (life.signal.aborted || sending.signal.aborted === paused) return;
-    if (paused) {
-      sending.abort();
-      pressed = false;
-    } else {
-      sending = new AbortController();
-      toldGoing = "";
-    }
+  const pause = (): void => {
+    if (life.signal.aborted) return;
+    pausedByPhone = true;
+    halting = true;
+    sending.abort();
+    sending = new AbortController();
+    pressed = false;
+    toldGoing = null;
     for (const [tendy, lane] of lanes) {
-      for (const send of lane.sends) syncUploads(tendy, send);
+      for (const { id, travel, slots } of lane.sends) {
+        const uploading =
+          travel.kind === "held" &&
+          slots.some((one) => one.kind === "attaching");
+        if (!uploading && travel.kind !== "retrying") continue;
+        for (const slot of slots) {
+          moving.get(slot.key)?.abort();
+          moving.delete(slot.key);
+        }
+        change(tendy, travelling(id, { kind: "paused" }));
+      }
+    }
+    halting = false;
+  };
+
+  const resume = (): void => {
+    if (life.signal.aborted || !pausedByPhone) return;
+    pausedByPhone = false;
+    for (const [tendy, lane] of lanes) {
+      for (const send of lane.sends) {
+        if (send.travel.kind !== "paused") continue;
+        change(tendy, travelling(send.id, { kind: "held" }));
+        syncUploads(tendy, find(tendy, send.id)!);
+      }
       pump(tendy);
     }
-    tellPhone();
   };
 
   const bringBack = (tendy: TendyId, lane: Lane): void => {
@@ -493,11 +512,7 @@ export const outboxOf = ({
       for (const tendy of openTendies()) laneOf(tendy);
       void files.kept.dropAllBut(new Set(everyKeptKey(stashes)));
       const mine = life;
-      const deaf = phone?.onSending({
-        stop: halt,
-        pause: () => setPaused(true),
-        resume: () => setPaused(false),
-      });
+      const deaf = phone?.onSending({ stop: halt, pause, resume });
       if (toldGoing === null) phone?.done(null);
       return () => {
         deaf?.();

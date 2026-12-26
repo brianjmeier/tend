@@ -32,6 +32,11 @@ export type Caption =
   | { readonly kind: "none" }
   | { readonly kind: "sending" }
   | {
+      readonly kind: "paused";
+      readonly onResume: () => void;
+      readonly onTakeBack: (() => void) | null;
+    }
+  | {
       readonly kind: "retrying";
       readonly holdup: Holdup;
       readonly onTakeBack: (() => void) | null;
@@ -84,6 +89,7 @@ export const FYI_WAITS_FOR = "its next turn, without waking it";
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   none: undefined,
   sending: undefined,
+  paused: undefined,
   retrying: undefined,
   waits: "link",
   failed: undefined,
@@ -191,6 +197,16 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
           Sending…
           <TakeBack onPress={caption.onTakeBack} />
         </span>
+      );
+    case "paused":
+      return (
+        <div className="mt-[3px] flex flex-wrap items-center justify-end gap-1 text-meta text-faint">
+          <span role="status">Paused</span>
+          <Press kind="ghost" icon="send" onClick={caption.onResume}>
+            Resume
+          </Press>
+          <TakeBack onPress={caption.onTakeBack} />
+        </div>
       );
     case "behind":
       return (

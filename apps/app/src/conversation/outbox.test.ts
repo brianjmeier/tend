@@ -835,6 +835,30 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     expect(at.phone.told.at(-1)).toEqual(NOTHING);
   });
 
+  test("a paused upload holds its queue but not another conversation or an explicit Send now", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+    shared(outbox, pickedShare);
+    outbox.send(HOME, said("later", "after the film"));
+    await settle();
+    at.phone.pause();
+    at.line.cut = () => "through";
+    outbox.send(MOSS, said("elsewhere", "other garden"));
+    await settle();
+    outbox.sendNow(HOME, SayId.spelled("later"));
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual(["elsewhere", "later"]);
+    expect(at.machine.taken()).toBe(0);
+    at.phone.resume();
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual([
+      "elsewhere",
+      "later",
+      SHARE,
+    ]);
+  });
+
   test("a phone pause holds a handoff retry and its queue until reopening, without delivering twice after a lost answer", async () => {
     const at = scene();
     const { outbox, clock } = at.opened();

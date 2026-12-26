@@ -40,6 +40,7 @@ import type { Place } from "../shell/tabs";
 export type Travel =
   /** Waits here for its own files, or for what was sent before it. */
   | { readonly kind: "held" }
+  | { readonly kind: "paused" }
   | { readonly kind: "sending" }
   | { readonly kind: "retrying"; readonly holdup: Holdup }
   | { readonly kind: "failed"; readonly why: string }
@@ -113,7 +114,7 @@ export const slotted =
       : sends;
 
 const holdsUp = ({ travel, slots }: Send): boolean => {
-  if (travel.kind === "retrying") return true;
+  if (travel.kind === "retrying" || travel.kind === "paused") return true;
   if (travel.kind === "sending") return slots.length > 0;
   return (
     travel.kind === "held" && slots.every((slot) => slot.kind !== "failed")
@@ -163,8 +164,12 @@ export type Going = {
 const isGoing = (sends: Sends, { id, travel, slots }: Send): boolean => {
   if (slots.some((slot) => slot.kind === "failed")) return false;
   if (travel.kind === "retrying") return true;
-  if (travel.kind === "held")
-    return slots.length > 0 || aheadOf(sends, id) !== null;
+  if (travel.kind === "held") {
+    const ahead = aheadOf(sends, id);
+    return (
+      slots.length > 0 || (ahead !== null && ahead.travel.kind !== "paused")
+    );
+  }
   // Words that are being handed over are gone before the phone could say so.
   return travel.kind === "sending" && slots.length > 0;
 };
@@ -209,7 +214,9 @@ export const failureOf = ({ travel, slots }: Send): string | null => {
 
 /** Whether Stop reaches it: its files are still coming, and its machine has none of its words. */
 export const canStop = ({ handed, travel, slots }: Send): boolean =>
-  travel.kind === "held" && !handed && slots.length > 0;
+  (travel.kind === "held" || travel.kind === "paused") &&
+  !handed &&
+  slots.length > 0;
 
 const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   const travel = send.travel;

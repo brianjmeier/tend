@@ -32,7 +32,8 @@ On iPhone and iPad it goes on for about half a minute, which is what iOS gives
 every app. From iOS 26, Tend also asks iOS for longer when the person presses
 Send or Retry. iOS then shows the progress, without a file name, and a cancel of
 its own, and decides how long it lasts. Its cancel pauses the message, as iOS
-ending it does: Tend cannot tell the two apart. Opening Tend goes on with it.
+ending it does: Tend cannot tell the two apart. Press **Resume** on the paused
+message or reopen Tend to carry on. Other conversations can still send.
 Swiping Tend away pauses sending without a word, since iOS lets no app speak
 then.
 
