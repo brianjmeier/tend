@@ -9,6 +9,7 @@ import {
   reviewed,
 } from "../github/fixtures";
 import { withoutLifted } from "./blocks";
+import type { DraftMark } from "./drafts";
 import { endedBy, planned } from "./landing";
 import {
   EMPTY,
@@ -126,10 +127,15 @@ const run = (row: Row) => {
       unmet: [{ kind: "review", login: "kim" }],
     },
   };
+  const log: { id: string; ready: boolean }[] = [];
+  const made: { mark: DraftMark | null } = { mark: null };
   const refuses = (write: Write): boolean =>
     (write === "autoMergeOff" && row.autoMerge.includes("refuses")) ||
     (write === "dequeue" && row.queue.includes("refuses"));
   const apply = (write: Write): void => {
+    if (write === "draft") made.mark = { after: log.at(-1)?.id ?? null };
+    if (write === "draft" || write === "ready")
+      log.push({ id: `E${log.length + 1}`, ready: write === "ready" });
     if (write === "draft") {
       on.draft = true;
       on.queued = on.queued && row.drafts === "keep their place in it";
@@ -146,6 +152,7 @@ const run = (row: Row) => {
       ...reviewFacts(review),
       labels: row.label === "ADR" ? ["adr"] : [],
       draft: on.draft,
+      drafts: { log: [...log], whole: true },
       autoMerge: on.autoMerge,
       autoMergeMethod: on.autoMerge ? "SQUASH" : null,
       queuePosition: on.queued ? 1 : null,
@@ -169,6 +176,7 @@ const run = (row: Row) => {
       row.label === "ADR"
         ? [{ who: "person", line: "your yes: an ADR", holds: "merge" }]
         : [],
+      made.mark,
     );
     const accepted: Write[] = [];
     const answeredNo: AnsweredNo[] = [];

@@ -19,6 +19,7 @@ import { garden, type Garden } from "tend/testing";
 import {
   answer,
   detailOf,
+  draftsOf,
   handFacts,
   head,
   kindOf,
@@ -42,6 +43,7 @@ import {
 } from "./fixtures";
 import pr from "./index";
 import { WAIT_LASTS_MS, WAIT_LASTS_WORDS } from "./owes";
+import { DRAFT_BY_HAND, TENDS_DRAFT } from "./waits";
 import { WATCH_LOOK_MS } from "./watch";
 import { LIFTED_WITHIN_MS } from "./upstream";
 import {
@@ -502,6 +504,44 @@ describe("blocks: what a keep does", () => {
       "comment",
       "autoMergeOn",
     ]);
+  });
+
+  test("a draft made by hand after the one Tend made was marked ready stays a draft, and its card says who ends it", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    const running: Pull = {
+      commits: {
+        nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }],
+      },
+    };
+    const drafted = async (...log: Parameters<typeof draftsOf>[0]) => {
+      shows(g, DRAFT, { drafts: draftsOf(log) });
+      const viewed = doneOf(
+        await call(fixer, "pr.view", { ...ONE, reading: "whole" }),
+      );
+      return (viewed.waits as { readonly who: string; readonly then: string }[])
+        .filter((one) => one.who === "draft")
+        .map((one) => one.then);
+    };
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    await blockAs(fixer, "approvals: 2");
+    const tends = await drafted("ConvertToDraft");
+    shows(g, DRAFT, running);
+    comments(g, 1);
+    await unblockAs(fixer, "approvals: 2");
+    shows(g, DRAFT);
+    mutates(g, 1);
+    doneOf(await call(fixer, "pr.ready", ONE));
+    const before = did(g);
+    const log = ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"] as const;
+    const byHand = await drafted(...log);
+    shows(g, DRAFT, { drafts: draftsOf(log) });
+    doneOf(await keepAs(fixer));
+    expect([before.at(-1), did(g).slice(before.length), tends, byHand]).toEqual(
+      ["ready", [], [TENDS_DRAFT], [DRAFT_BY_HAND]],
+    );
   });
 
   test("a comment GitHub refuses leaves the draft standing, and the keep is refused naming what failed and what went through", async () => {
