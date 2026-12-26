@@ -104,7 +104,7 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
       return [:]
     case "sending":
       let percent = request["percent"] is NSNull ? nil : try whole(request, "percent")
-      TendSendings.shared.going(try field(request, "what"), percent)
+      TendSendings.shared.going(percent, pressed: request["pressed"] as? Bool == true)
       return [:]
     case "sent":
       TendSendings.shared.gone(request["failed"] as? String)

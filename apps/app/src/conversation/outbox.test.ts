@@ -680,7 +680,11 @@ describe("words their machine may have already", () => {
 });
 
 describe("what the phone is told, to keep Tend awake while something is on its way", () => {
-  const going = (what: string, percent: number | null) => ({ what, percent });
+  const going = (what: string, percent: number | null, pressed = true) => ({
+    what,
+    percent,
+    pressed,
+  });
   /** A page that opens says so, or the phone would keep what a page before it said. */
   const NOTHING = { failed: null };
 
@@ -733,6 +737,28 @@ describe("what the phone is told, to keep Tend awake while something is on its w
       going(large.name, 0),
       going(large.name, 0),
     ]);
+  });
+
+  test("what goes on by itself when Tend is opened is not told as pressed, until the person presses Retry or sends something more", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.cut = (name) => (name === "files.append" ? "call" : "through");
+    first.outbox.send(MOSS, said("one", "the film", [movie()]));
+    await settle();
+    first.close();
+    const before = at.phone.told.length;
+    const { outbox } = at.opened();
+    await settle();
+    expect(at.phone.told.slice(before)).toEqual([
+      NOTHING,
+      going("Recording.mp4", 0, false),
+    ]);
+    outbox.send(
+      MOSS,
+      said("two", "another", [attaching(UploadId.spelled("film-2"), picked())]),
+    );
+    await settle();
+    expect(at.phone.told.at(-1)).toEqual(going("2 files", 0));
   });
 
   test("words that go at once tell the phone nothing", async () => {

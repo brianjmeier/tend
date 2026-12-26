@@ -52,7 +52,8 @@
   {
     "kind": "sending",
     "what": "Recording.mp4",
-    "percent": 49
+    "percent": 49,
+    "pressed": true
   },
   {
     "kind": "sent",
@@ -65,7 +66,8 @@
   {
     "kind": "sending",
     "what": "a message",
-    "percent": null
+    "percent": null,
+    "pressed": false
   },
   {
     "kind": "sent",

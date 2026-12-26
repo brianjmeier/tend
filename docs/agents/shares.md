@@ -29,10 +29,12 @@ swipes Tend away. On a lock screen that hides sensitive content, no
 notification names the file or the reason.
 
 On iPhone and iPad it goes on for about half a minute, which is what iOS gives
-every app. From iOS 26, Tend also asks iOS for longer when the message is sent.
-iOS then shows the progress and a cancel of its own, and decides how long it
-lasts. Swiping Tend away pauses sending without a word, since iOS lets no app
-speak then.
+every app. From iOS 26, Tend also asks iOS for longer when the person presses
+Send or Retry. iOS then shows the progress, without a file name, and a cancel of
+its own, and decides how long it lasts. Its cancel pauses the message, as iOS
+ending it does: Tend cannot tell the two apart. Opening Tend goes on with it.
+Swiping Tend away pauses sending without a word, since iOS lets no app speak
+then.
 
 A later message to Home waits for the one before it and says so. **Send now**
 lets it go first. **Take back** stops a message on its way, removes its pieces
