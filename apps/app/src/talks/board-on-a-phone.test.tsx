@@ -180,7 +180,7 @@ describe("a board on a phone", () => {
     ]).toEqual([true, false, "Moss", STANDS]);
   });
 
-  test("keeps its comments in reach: a press at its foot opens them over the cards", async () => {
+  test("keeps its comments in reach: a press at its foot, which lies over no card, opens them", async () => {
     const data = drawnBy(MOSS, WALK);
     await phone({
       ...data,
@@ -196,22 +196,53 @@ describe("a board on a phone", () => {
       ],
     });
     const board = await boardOpened(MOSS);
-    fireEvent.click(within(board).getByRole("button", { name: "Comments" }));
+    const press = within(board).getByRole("button", { name: "Comments" });
+    const overCards = press.closest("[data-board-page]") !== null;
+    fireEvent.click(press);
     await settled();
-    expect(board.querySelector("[data-comment-panel]")?.textContent).toContain(
-      "Is this for spring tide too?",
-    );
+    expect([
+      overCards,
+      board
+        .querySelector("[data-comment-panel]")
+        ?.textContent?.includes("Is this for spring tide too?"),
+    ]).toEqual([false, true]);
   });
 
-  test("keeps your place on it while Tend is open", async () => {
+  const page = () => document.querySelector<HTMLElement>("[data-board-page]")!;
+
+  const boardAgain = async () => {
+    fireEvent.click(body().getByRole("button", { name: /^Board/ }));
+    await settled();
+  };
+
+  test("keeps your place on it while Tend is open, also when the board is off the page before it is put away", async () => {
     const { scroll } = await phone(drawnBy(MOSS, WALK));
     await boardOpened(MOSS);
     scroll.top = 420;
+    fireEvent.scroll(page());
+    scroll.top = 0;
     await closed();
     scroll.moved.length = 0;
-    fireEvent.click(body().getByRole("button", { name: /^Board/ }));
-    await settled();
-    expect(scroll.moved).toEqual([420]);
+    await boardAgain();
+    expect(scroll.moved.at(-1)).toBe(420);
+  });
+
+  test("returns to your place once its drawings have taken their room, and leaves you alone once you move", async () => {
+    const { scroll } = await phone(drawnBy(MOSS, WALK));
+    await boardOpened(MOSS);
+    scroll.top = 420;
+    fireEvent.scroll(page());
+    scroll.top = 0;
+    await closed();
+    await boardAgain();
+    const returned = async () => {
+      scroll.moved.length = 0;
+      await act(async () => scroll.resize());
+      return scroll.moved.at(-1) ?? null;
+    };
+    const growing = await returned();
+    fireEvent.pointerDown(page());
+    expect([growing, await returned()]).toEqual([420, null]);
   });
 });
 
@@ -371,18 +402,18 @@ describe("rows on a phone's board", () => {
     };
   };
 
-  test("columns stand one under another, and one whose every row is finished is folded until you press it", async () => {
+  test("columns stand one under another, and rows that are all well stay in view, since only their source knows whether they are finished", async () => {
     await phone(
       listing({
         from: "Orchard",
         groups: [
           { name: "To walk", waits: false },
-          { name: "Done", waits: false },
+          { name: "Boats", waits: false },
         ],
         items: [
           row("Sandpiper Bay", "To walk", "plain"),
-          row("Harbour Office", "Done", "ok"),
-          row("Rope Works", "Done", "ok"),
+          row("Harbour Office", "Boats", "ok"),
+          row("Rope Works", "Boats", "ok"),
         ],
       }),
     );
@@ -393,14 +424,8 @@ describe("rows on a phone's board", () => {
           `[data-group="${name}"] [data-card]`,
         ),
       ].map((one) => one.dataset.card);
-    const before = [rowsIn("To walk"), rowsIn("Done")];
-    const fold = within(board).getByRole("button", { name: "Done 2" });
-    const said = fold.getAttribute("aria-expanded");
-    fireEvent.click(fold);
-    await settled();
-    expect([before, said, rowsIn("Done")]).toEqual([
-      [["Sandpiper Bay"], []],
-      "false",
+    expect([rowsIn("To walk"), rowsIn("Boats")]).toEqual([
+      ["Sandpiper Bay"],
       ["Harbour Office", "Rope Works"],
     ]);
   });

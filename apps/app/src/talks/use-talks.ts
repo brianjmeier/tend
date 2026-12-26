@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index";
 import type { Data } from "../../../../packages/view/src/index";
-import { isBackyard } from "../../../../packages/view/src/snooze";
 import { readKept, writeKept } from "../composer/stash";
 import type { Place } from "../shell/tabs";
 import type { TalksHeld } from "./held";
@@ -63,7 +62,7 @@ export const useTalks = ({
   const page = ((): TendyId | null => {
     if (!onPhone) return null;
     if (active.kind === "home") return withHome ? home : null;
-    if (active.kind !== "tendy" || isBackyard(data, active.tendy)) return null;
+    if (active.kind !== "tendy") return null;
     return data.tendies.some((one) => one.id === active.tendy)
       ? active.tendy
       : null;

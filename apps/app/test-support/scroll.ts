@@ -95,7 +95,7 @@ export const fakeScroll = (): FakeScroll => {
       return true;
     },
     near: (_log, within) => fake.close && fake.top >= fake.foot - within,
-    position: () => fake.top,
+    position: (log) => (log.isConnected ? fake.top : 0),
     end: () => fake.foot,
     bottom: (log) => {
       fake.bottoms.count += 1;

@@ -1152,7 +1152,9 @@ describe("the garden through the phone's door", () => {
       folded,
       side().dataset.side,
       body().queryByRole("tabpanel", { name: "Backyard" }) !== null,
-    ]).toEqual([["turned", null, null], "by width", true]);
+      body().queryByPlaceholderText("Message Backyard") !== null,
+      body().queryByRole("button", { name: /^Board/ }) !== null,
+    ]).toEqual([["turned", null, null], "by width", true, true, true]);
   });
 
   test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the computer's settings", async () => {
