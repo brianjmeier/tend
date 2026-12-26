@@ -201,6 +201,8 @@ import { askView, showsOf, type Shows } from "./descriptions/shows";
 import { EndedOr, EndedTalk } from "./conversation/ended";
 import type { Every } from "./conversation/transcript";
 import { cx, Icon } from "./kit/icons";
+import { WAITS_HERE, WAITS_THERE } from "./start/opening";
+import { WindowShows, WindowWaits } from "./start/opening-view";
 import { EmptyState, pressClass } from "./kit/primitives";
 import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal";
 import { asked, FAILED } from "./asked";
@@ -3291,9 +3293,10 @@ export function GardenApp(props: GardenAppProps) {
     if (daemon.kind === "down")
       return (
         <div
-          className="flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink"
+          className="fades-in flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink"
           data-app=""
         >
+          <WindowShows kind="notice" />
           {props.updates === null ? null : (
             <UpdateSlot port={props.updates} daemon="down" />
           )}
@@ -3318,12 +3321,17 @@ export function GardenApp(props: GardenAppProps) {
           </button>
         </div>
       );
-    if (data === null || known === null || screen === null)
+    if (data === null || known === null || screen === null) {
+      const waitsFor =
+        props.reach.settings.kind === "own" ? WAITS_THERE : WAITS_HERE;
       return (
         <div className={WAITING_FRAME} data-app="">
-          <EmptyState icon="sprout">Connecting to Tend.</EmptyState>
+          <WindowWaits waits={waitsFor}>
+            <EmptyState icon="sprout">{waitsFor.words}</EmptyState>
+          </WindowWaits>
         </div>
       );
+    }
     const elsewhere =
       props.reach.homeElsewhere === null
         ? null
@@ -3425,6 +3433,7 @@ export function GardenApp(props: GardenAppProps) {
     return (
       <NewHome.Provider value={fresh}>
         <SetupTourPlace>
+          <WindowShows kind="garden" />
           <Shell
             {...props}
             practice={canPractice ? props.practice : null}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { buildCalled } from "../../../../packages/protocol/src/index";
 import type { Clock } from "../../../../packages/world/src/index";
+import { WindowShows } from "../start/opening-view";
 import {
   releaseName,
   runningName,
@@ -56,10 +57,11 @@ export function StartingNewTend({
 }) {
   return (
     <div
-      className="flex h-full min-h-dvh flex-col items-center justify-center gap-2 bg-paper px-5 text-center text-ink"
+      className="fades-in flex h-full min-h-dvh flex-col items-center justify-center gap-2 bg-paper px-5 text-center text-ink"
       data-app=""
       data-refreshing=""
     >
+      <WindowShows kind="notice" />
       <h1
         role="status"
         aria-busy="true"
