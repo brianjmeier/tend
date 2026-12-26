@@ -159,6 +159,11 @@ const now = async ({ client }: Mounted, asks: readonly Call[]) => {
   await settled();
 };
 
+const passes = async ({ clock }: Mounted, ms: number) => {
+  await act(async () => clock.advance(ms));
+  await settled();
+};
+
 /** The daemon takes the question away before its reply to the answer arrives. */
 const answeredThen = async (
   mounted: Mounted,
@@ -190,6 +195,7 @@ describe("after an answer", () => {
       seen.push(answering()),
     );
     seen.push(answering());
+    await passes(mounted, 1_000);
     await pressed("Allow", "radio");
     await answeredThen(mounted, "Answer Maple", []);
     seen.push(answering());
@@ -237,6 +243,88 @@ describe("after an answer", () => {
     await act(async () => client.show({ ...DATA, asks: [GATE] }));
     await settled();
     expect(sheet()).toBeNull();
+  });
+});
+
+describe("an answer still on its way", () => {
+  const alert = () => sheet()?.querySelector('[role="alert"]')?.textContent;
+  const answers = ({ client }: Mounted) =>
+    client.calls.filter((call) => call.name === "asks.answer").length;
+  const send = (name: string) =>
+    within(sheet()!).getByRole<HTMLButtonElement>("button", { name });
+
+  test("that is refused once the next question is up says so there, whose answer it was and why, until you answer again", async () => {
+    const mounted = await shownOn("phone", DATA, REFUSING);
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await answeredThen(mounted, "Answer Linden", [GATE]);
+    const said = alert();
+    await passes(mounted, 10_000);
+    const still = alert();
+    const replies = mounted.client.holds();
+    await pressed("Allow", "radio");
+    await pressed("Answer Maple");
+    const after = alert();
+    await act(async () => replies());
+    expect([answering(), said, still, after]).toEqual([
+      GATE.id,
+      "Your answer to Linden did not count: The question changed.",
+      "Your answer to Linden did not count: The question changed.",
+      undefined,
+    ]);
+  });
+
+  test("that is refused while its question is still up says why on the sheet, not behind it", async () => {
+    await shownOn("phone", DATA, REFUSING);
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await pressed("Answer Linden");
+    expect([answering(), alert()]).toEqual([
+      CAP.id,
+      "Your answer to Linden did not count: The question changed.",
+    ]);
+  });
+
+  test("cannot be sent again by closing the sheet and opening it", async () => {
+    const mounted = await shownOn("phone");
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    const replies = mounted.client.holds();
+    await pressed("Answer Linden");
+    await pressed("Close");
+    await lineOpened();
+    const again = send("Answer Linden");
+    const waits = [again.disabled, again.getAttribute("aria-busy")];
+    fireEvent.click(again);
+    await act(async () => replies());
+    await settled();
+    expect([waits, answers(mounted)]).toEqual([[true, "true"], 1]);
+  });
+
+  test("a second tap meant for it never sends what you had begun on the next question", async () => {
+    const mounted = await shownOn("phone");
+    await gardenOpened(LINDEN);
+    await now(mounted, [GATE]);
+    await gardenOpened(GATE.from);
+    await lineOpened();
+    await pressed("Allow", "radio");
+    await pressed("Close");
+    await now(mounted, [CAP, GATE]);
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await answeredThen(mounted, "Answer Linden", [GATE]);
+    const next = send("Answer Maple");
+    const early = next.disabled;
+    fireEvent.click(next);
+    await settled();
+    const sentEarly = answers(mounted);
+    await passes(mounted, 1_000);
+    await pressed("Answer Maple");
+    expect([early, sentEarly, answers(mounted)]).toEqual([true, 1, 2]);
   });
 });
 
