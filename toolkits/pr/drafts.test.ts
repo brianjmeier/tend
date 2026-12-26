@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 import type { Drafts } from "../github/facts";
-import { tendsDraft, type DraftMark } from "./drafts";
+import { draftBy, type DraftBy, type DraftMark, type Maker } from "./drafts";
 
 const logOf = (events: string, whole = true): Drafts => ({
   log: [...events].map((event, at) => ({
@@ -11,41 +11,59 @@ const logOf = (events: string, whole = true): Drafts => ({
   whole,
 });
 
-const FIRST: DraftMark = { after: null };
+const after = (at: number, by: Maker): DraftMark => ({
+  after: at === 0 ? null : `E${at}`,
+  by,
+});
 
-const AFTER_TWO: DraftMark = { after: "E2" };
-
-describe("a draft is Tend's only until it is marked ready (d a draft, r a ready)", () => {
-  test.each([
-    ["Tend's draft", "d", FIRST, true],
-    ["Tend's draft GitHub has not logged yet", "", FIRST, true],
-    ["Tend's draft, marked ready", "dr", FIRST, false],
-    ["marked ready, then a draft by hand", "drd", FIRST, false],
-    ["Tend's second draft", "drd", AFTER_TWO, true],
+const CASES: readonly (readonly [string, string, DraftMark | null, DraftBy])[] =
+  [
+    ["Tend's draft", "d", after(0, "tend"), "tend"],
+    ["Tend's, not logged yet", "", after(0, "tend"), "tend"],
+    ["readied, then drafted on GitHub", "drd", after(0, "tend"), "hand"],
+    ["Tend's second draft", "drd", after(2, "tend"), "tend"],
+    ["a Tendy's draft", "rd", after(1, "tendy"), "tendy"],
     [
-      "its second, marked ready, then a draft by hand",
-      "drdrd",
-      AFTER_TWO,
-      false,
+      "a Tendy's, readied, then drafted on GitHub",
+      "rdrd",
+      after(1, "tendy"),
+      "hand",
     ],
-    ["an earlier version's only draft", "d", null, true],
-    ["an earlier version's, once ready and drafted", "rd", null, true],
+    ["the person's press", "rd", after(1, "person"), "hand"],
     [
-      "an earlier version's or one by hand, nobody can tell",
-      "drd",
-      null,
-      false,
+      "the person's press on a draft of Tend's",
+      "d",
+      after(1, "person"),
+      "hand",
     ],
-    ["an earlier version's, marked ready", "dr", null, false],
-  ])("%s", (_name, events, mark, tends) => {
-    expect(tendsDraft(logOf(events), mark)).toBe(tends);
-  });
+    ["opened as a draft", "", null, "opened"],
+    ["opened ready, then drafted on GitHub", "d", null, "hand"],
+    ["readied, and GitHub's log is behind", "dr", after(0, "tend"), "unread"],
+  ];
 
-  test("a log that does not reach back to it tells nothing, so it is not Tend's", () => {
-    expect([
-      tendsDraft(logOf("d", false), FIRST),
-      tendsDraft(logOf("d", false), { after: "E0" }),
-      tendsDraft(logOf("d", false), null),
-    ]).toEqual([false, false, false]);
-  });
+test.each(CASES)(
+  "%s (d a draft, r a ready)",
+  (_name, events, made, expected) => {
+    expect(draftBy({ draft: true, drafts: logOf(events) }, made, false)).toBe(
+      expected,
+    );
+  },
+);
+
+test("a draft an earlier version made is Tend's only where GitHub logged no other", () => {
+  expect(
+    ["d", "rd", "drd"].map((events) =>
+      draftBy({ draft: true, drafts: logOf(events) }, null, true),
+    ),
+  ).toEqual(["tend", "tend", "hand"]);
+});
+
+test("with no log nothing is told, and where the log does not reach back to the mark it is by hand", () => {
+  const at = (events: string) =>
+    draftBy(
+      { draft: true, drafts: logOf(events, false) },
+      { after: "E0", by: "tend" },
+      true,
+    );
+  expect([at(""), at("d")]).toEqual(["unread", "hand"]);
 });

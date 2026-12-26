@@ -23,7 +23,7 @@ const RABBIT = "coderabbitai[bot]";
 const NAMES: Names = (hand) => (hand === "person" ? "the person" : "Fern");
 const looking = (facts: PrFacts): Looks => ({
   own: [],
-  tendsDraft: false,
+  draftBy: "none",
   bot: botLookAt(facts, EMPTY, RABBIT, null, NOW, AFTER, ""),
   asked: NONE,
 });

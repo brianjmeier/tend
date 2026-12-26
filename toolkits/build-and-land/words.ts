@@ -151,7 +151,7 @@ export const PICKED_BY_THE_PERSON =
 export const MOVED_LINE = "moved after review, nobody carries it";
 
 export const BACK_TO_DRAFT =
-  "it went back to draft after Tend readied it at this head: mark it ready yourself once it may land";
+  "it was made a draft again after it was ready: mark it ready yourself once it may land";
 
 export const notMergedLetter = (
   url: string,

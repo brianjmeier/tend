@@ -23,6 +23,7 @@ import github from "../github/index";
 import {
   answer,
   detailOf,
+  draftsOf,
   drive,
   ends,
   GRAPHQL,
@@ -3082,6 +3083,85 @@ describe("the flow lands what it approved, from the head's look", () => {
       asked.length,
       asked[0]?.includes(BACK_TO_DRAFT),
     ]).toEqual([1, [], 1, true] as never);
+  });
+
+  const READY: Shown = {
+    ...LANDABLE,
+    more: { drafts: draftsOf(["ReadyForReview"]) },
+  };
+
+  // A look readied it, somebody made it a draft, and the head moved before anyone answered.
+  const pushedAfterDraft = async (
+    drafts: (
+      loop: ReturnType<typeof loopGarden>,
+      built: TendyId,
+    ) => Promise<void>,
+
+    looks: number,
+  ) => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const [reviewer] = loop.reviewers();
+    const drafted = (...log: Parameters<typeof draftsOf>[0]): Shown => ({
+      ...LANDABLE,
+      isDraft: true,
+      more: { drafts: draftsOf(log) },
+    });
+    shownTo(loop, built, drafted(), 3);
+    mutated(loop);
+    await loop.look();
+    const log = ["ReadyForReview", "ConvertToDraft"] as const;
+    await drafts(loop, built);
+    const pushed = loop.g.commitIn(built);
+    loop.heads.set(built, pushed);
+    await loop.provesAt(built, pushed);
+    shownTo(loop, built, drafted(...log), 3);
+    await loop.look();
+    shownTo(loop, built, drafted(...log), 3);
+    await loop.post(reviewer!, built, "approve");
+    for (let look = 0; look < looks; look += 1) {
+      shownTo(loop, built, drafted(...log), 3);
+      mutated(loop);
+      await loop.look();
+    }
+    return {
+      readies: loop.readies(),
+      asked: landsAsked(loop).filter((one) => one.includes(BACK_TO_DRAFT))
+        .length,
+      merges: merges(loop),
+    };
+  };
+
+  test.each([
+    ["on GitHub", async () => {}],
+    [
+      "with the person's press",
+      async (loop: ReturnType<typeof loopGarden>, built: TendyId) => {
+        loop.shows(built, READY);
+        mutated(loop);
+        doneOf(await pressed(loop, "pr.draft", ONE));
+      },
+    ],
+  ])(
+    "a draft made by hand %s is asked about again at the next approved head, never marked ready",
+    async (_name, drafts) => {
+      expect(await pushedAfterDraft(drafts, 2)).toEqual({
+        readies: 1,
+        asked: 1,
+        merges: [],
+      });
+    },
+  );
+
+  test("a draft a Tendy made while it worked is marked ready once the next head is approved, and nobody is asked", async () => {
+    const seen = await pushedAfterDraft(async (loop, built) => {
+      loop.shows(built, READY);
+      mutated(loop);
+      doneOf(
+        await loop.lead.call("seam.ask", { call: "pr.draft", input: ONE }),
+      );
+    }, 1);
+    expect([seen.readies, seen.asked]).toEqual([2, 0]);
   });
 
   test("a merge pr.merge itself refuses, its own read disagreeing with the look's, is a wait: no merge or queue is sent, nobody is told and no ask is raised", async () => {

@@ -23,6 +23,7 @@ import { agreementHolds, holdsOf, type Hold, type Judging } from "../agreement";
 import { namesOf } from "../acting";
 import { olderView } from "../older";
 import { judgingNow } from "../yes";
+import { draftByNow } from "../drafts";
 import { gates, landingOf, type Landing } from "../gates";
 import { opinions } from "../hands";
 import { blockedNow } from "../landing";
@@ -66,7 +67,7 @@ const judged = async (
     waits: readonly Wait[],
     own: readonly Hold[],
     judging: Judging,
-  ) => Answer,
+  ) => Answer | Promise<Answer>,
   ended: Told = "all",
 ): Promise<Answer> => {
   const read = rulingsOf(tend);
@@ -427,33 +428,38 @@ export const readTools = {
       ),
   }),
   gates: defineTool({
-    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; stand, who has it now and what it waits for, or null once it may merge; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and keepsDraft, false when it stays open while it waits. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
+    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; stand, who has it now and what it waits for, or null once it may merge; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and keepsDraft, false when it stays open while it waits. draftBy says whose a draft is: tend, a tendy's, by hand (the person's), opened as one, unread when GitHub's log does not tell yet, or none. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
     input: PR,
     onlyReads: true,
     calledBy: "anyone",
     call: (tend, input) =>
-      judged(tend, input, (found, rulings, record, _waits, own, judging) => {
-        const closed = notOpen(
-          refOf(input),
-          found.facts.state,
-          "no gate is judged on it",
-        );
-        if (closed !== null) return refusing(closed);
-        const report = gates(found.facts, rulings, tend.world.clock.now());
-        return doneAll({
-          number: found.facts.number,
-          head: found.facts.head,
-          lands: report.lands && own.length === 0,
-          holds: own,
-          stand: standing(judging),
-          gates: report.gates,
-          reviewers: report.reviewers,
-          blocked: blockedBy(tend, record, judging),
-          mergesByItself: mergesByItself({
-            autoMerge: found.facts.autoMerge,
-            queued: found.facts.queuePosition !== null,
-          }),
-        });
-      }),
+      judged(
+        tend,
+        input,
+        async (found, rulings, record, _waits, own, judging) => {
+          const closed = notOpen(
+            refOf(input),
+            found.facts.state,
+            "no gate is judged on it",
+          );
+          if (closed !== null) return refusing(closed);
+          const report = gates(found.facts, rulings, tend.world.clock.now());
+          return doneAll({
+            number: found.facts.number,
+            head: found.facts.head,
+            lands: report.lands && own.length === 0,
+            holds: own,
+            stand: standing(judging),
+            gates: report.gates,
+            reviewers: report.reviewers,
+            blocked: blockedBy(tend, record, judging),
+            draftBy: await draftByNow(tend, refOf(input), record, found.facts),
+            mergesByItself: mergesByItself({
+              autoMerge: found.facts.autoMerge,
+              queued: found.facts.queuePosition !== null,
+            }),
+          });
+        },
+      ),
   }),
 };
