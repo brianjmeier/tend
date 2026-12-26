@@ -2268,6 +2268,7 @@ const composeIn = async (
     clock: world.clock,
     ids: world.ids,
     link: machines.link,
+    started: (on) => farListings.startOn(on) === "started",
     named: tendyNamed,
     tell,
     touched: changes.touch,
@@ -4088,7 +4089,17 @@ const composeIn = async (
         ? answered(doneOf("recorded", input.row))
         : { kind: "refused", error: "invalid", why: recorded.why };
     }),
-    procedure("machines.links", "app", async () => machines.links()),
+    // Said only here: an update waits for the starts this daemon makes, and not for a machine that starts by itself.
+    procedure("machines.links", "app", async () =>
+      machines
+        .links()
+        .map((one) =>
+          one.start.kind === "steady" &&
+          farListings.startOn(one.machine as MachineId) === "starting"
+            ? { ...one, start: { kind: "starting" as const } }
+            : one,
+        ),
+    ),
     procedure("machines.held", "app", (_input, _as, signal) =>
       machinesListed(signal),
     ),
