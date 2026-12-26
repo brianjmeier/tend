@@ -85,6 +85,8 @@ function Sheeted({
         data={data}
         now={FIXTURE_NOW}
         nextWaits={false}
+        questions={[]}
+        onAnswered={() => {}}
         act={act}
       >
         {children}

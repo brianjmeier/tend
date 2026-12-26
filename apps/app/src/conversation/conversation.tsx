@@ -1,5 +1,6 @@
 import { shownNameOf } from "../../../../packages/view/src/index";
-import { useOnPhone } from "../screen/on-screen";
+import { answersHere } from "../asks/answer-sheet";
+import { useOnPhone, useTouched } from "../screen/on-screen";
 import { AskLine } from "../talks/ask-line";
 import {
   useCallback,
@@ -803,13 +804,21 @@ export function Talk({
   };
 
   const asks = tendyAsks(data, tendy.id, now);
+  const onPhone = useOnPhone();
+  const touched = useTouched();
+  // On a phone every ask is a line over the field. An iPad draws what no sheet can answer as its card.
+  const lined = asks.filter(
+    (ask) =>
+      (onPhone && asked === "left to the garden") ||
+      (touched && answersHere(data, ask)),
+  );
+  const unlined = asks.filter((ask) => !lined.includes(ask));
   const asksHere =
     typeof asked === "string"
-      ? asks
-      : asks.filter(({ ask }) => !asked.shownBut.includes(ask));
+      ? unlined
+      : unlined.filter(({ ask }) => !asked.shownBut.includes(ask));
   const clearTogether = clearAllsOf(asksHere);
-  const onPhone = useOnPhone();
-  const boxAnswer = onPhone ? null : boxAnswerOf(data, tendy.id);
+  const boxAnswer = touched ? null : boxAnswerOf(data, tendy.id);
 
   const typedFor = useRef<BoxAnswer | null>(null);
   useEffect(() => {
@@ -1796,11 +1805,10 @@ export function Talk({
           data-composer-column=""
         >
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
-            {asks.length > 0 &&
-            !onPhone &&
+            {unlined.length > 0 &&
             asked === "left to the garden" &&
             drawsTranscript !== "hidden" ? (
-              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
+              <Guard name="The asks" given={[unlined]} failing={IN_PLACE}>
                 <div
                   data-conversation-ask-links=""
                   className="flex min-w-0 flex-col gap-1.5 pt-2"
@@ -1810,7 +1818,7 @@ export function Talk({
                     said="press"
                     onAct={onAct}
                   />
-                  {asks.map((ask) => (
+                  {unlined.map((ask) => (
                     <div
                       key={ask.key}
                       className="flex min-w-0 flex-wrap items-start gap-1.5"
@@ -1952,15 +1960,19 @@ export function Talk({
             ) : null}
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
-            {onPhone && asked === "left to the garden" ? (
-              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
+            {lined.length > 0 ? (
+              <Guard name="The asks" given={[lined]} failing={IN_PLACE}>
                 <div className="-mx-4 flex-none">
-                  <AskLine asks={asks} onOpen={(ask) => void onAct(ask.open)} />
+                  <AskLine
+                    asks={lined}
+                    answers={(ask) => answersHere(data, ask)}
+                    onOpen={(ask) => void onAct(ask.open)}
+                  />
                 </div>
               </Guard>
             ) : null}
             <Composer
-              to={onPhone ? shownNameOf(data, tendy) : null}
+              to={touched ? shownNameOf(data, tendy) : null}
               shared={shared === null ? null : { ...shared, send: sendShared }}
               platform={platform}
               placeholder={placeholderOf({
@@ -1970,7 +1982,7 @@ export function Talk({
                   asked === "left to the garden"
                     ? null
                     : (boxAnswer?.placeholder ?? null),
-                to: onPhone ? shownNameOf(data, tendy) : null,
+                to: touched ? shownNameOf(data, tendy) : null,
               })}
               draft={
                 held.quotes.length === 0
