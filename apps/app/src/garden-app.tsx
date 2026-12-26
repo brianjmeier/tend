@@ -1486,7 +1486,7 @@ function Shell(props: ShellProps) {
       act.kind === "readEnded"
     )
       hideDraft();
-    if (act.kind === "open") return tabs.open(act.subject);
+    if (act.kind === "open") return openPlace(act.subject);
     if (act.kind === "show") {
       askView(shows, presses.ask, {
         tendy: act.tendy,
@@ -2059,12 +2059,6 @@ function Shell(props: ShellProps) {
   useShellCommands(platform, command, !practicing);
 
   const activeSubject = focusedLeaf(tabs.tabs.workspace).active;
-  const openSubjectRef = useRef<(subject: Subject) => void>(() => {});
-  openSubjectRef.current = (subject) => void onAct({ kind: "open", subject });
-  const openSubject = useCallback(
-    (subject: Subject) => openSubjectRef.current(subject),
-    [],
-  );
   const lookedPlace = useMemo(() => stashes(LOOKED_KEY), [stashes]);
   const { standing: talksAt, held: talksOver } = useTalks({
     onPhone,
@@ -2072,8 +2066,10 @@ function Shell(props: ShellProps) {
     home: home.id,
     active: activeSubject,
     keep: lookedPlace,
-    openSubject,
+    openSubject: tabs.open,
   });
+  const openPlace = (subject: Subject): void =>
+    onPhone && subject.kind === "home" ? talksOver.leave() : tabs.open(subject);
   const openBubbleFold =
     foot === null ? null : (chatInView(foot)?.fold ?? null);
   // Words go along only from the field they were typed in, while it is in view.
@@ -2104,7 +2100,7 @@ function Shell(props: ShellProps) {
   });
 
   const openFrom = (subject: Subject, opens: Opens): void =>
-    opens === "beside" ? openBeside(subject) : tabs.open(subject);
+    opens === "beside" ? openBeside(subject) : openPlace(subject);
 
   type Jump =
     | { readonly row: PaletteRow; readonly opens: Opens }
