@@ -21,11 +21,16 @@ import {
  * fields and uses the other apps from behind as fast as it can. Tend never holds the person's keyboard, so a Tendy at work must
  * make no difference at all.
  *
- *   run.sh letters debian xfwm4 10     counts it in 10 rounds of 60 letters for each way of typing, and as many with no
+ *   run.sh letters debian xfwm4 10     counts it in 10 rounds of 120 letters for each way of typing, and as many with no
  *                                      Tendy at work, which tells what the keyboard itself loses
  */
 
 export const SOME = "jumpsoverthelazydog".repeat(4).slice(0, 60);
+// In a whole desktop VM, two looks, a write, a click and a set can take
+// over two seconds. Keep the typing rate and check two complete blocks
+// per round, including the controls, so at least three writes can overlap.
+const BLOCKS = 2;
+const SAMPLE = SOME.repeat(BLOCKS);
 /** What the Tendy types, which is not among them. */
 const TEXT = "c";
 /** The ways of hand.py, with the letters each gives. */
@@ -83,7 +88,7 @@ const round = async ({
       : null;
   if (asks !== null) await Bun.sleep(300);
   let ended = false;
-  const typing = hand(way, SOME).then(() => {
+  const typing = hand(way, SAMPLE).then(() => {
     ended = true;
   });
   let [did, typed, refused] = [0, 0, ""];
@@ -117,7 +122,7 @@ const round = async ({
   asks?.kill();
   if (asks !== null) did = Number(await new Response(asks.stdout).text());
   await Bun.sleep(400);
-  const { gives } = WAYS[way];
+  const gives = WAYS[way].gives.repeat(BLOCKS);
   const came = keysIn(app, from[app])
     .filter((key) => key.length === 1)
     .join("");
@@ -160,7 +165,7 @@ const rounds = async (doing: Doing, count: number) => {
   const wrong = all.flatMap((one) => one.wrong ?? []);
   return {
     wrong,
-    words: `${total("came")} of ${SOME.length * count} letters came with ${doing.beside}${doing.beside === "nobody else" ? "" : `, ${total("did")} times`}, and ${wrong.length} of ${count} rounds were not whole`,
+    words: `${total("came")} of ${SAMPLE.length * count} letters came with ${doing.beside}${doing.beside === "nobody else" ? "" : `, ${total("did")} times`}, and ${wrong.length} of ${count} rounds were not whole`,
   };
 };
 
