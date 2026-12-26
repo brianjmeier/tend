@@ -5110,7 +5110,7 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
     expect([listed, answer.status, errorOf(answer.body).why]).toEqual([
       [],
       410,
-      `${raised.id} was closed when ${askerName}, which asked it, ended`,
+      `${askerName}, which asked this question, has ended`,
     ]);
   });
 
