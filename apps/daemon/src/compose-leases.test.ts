@@ -95,6 +95,9 @@ const leaseDaemon = async (toolkit: "databases" | "servers" = "databases") => {
     (await linesOf(daemon)).find((one) => one.id === builder)!.state.kind;
   const becomes = (kind: string): Promise<string> =>
     until(state, (now) => now === kind);
+  // With no turn open it reads idle, or missed once Tend has asked again for its result.
+  const rests = (): Promise<string> =>
+    until(state, (now) => ["idle", "missed"].includes(now));
   const token = tendyToken(daemon, daemon.program.launches().length - 1);
   const calls = (call: string, input: Json): Promise<Answer> =>
     rpcAnswer(daemon, "tools.call", token, { call, input });
@@ -115,7 +118,7 @@ const leaseDaemon = async (toolkit: "databases" | "servers" = "databases") => {
     builder,
     token,
     says,
-    state,
+    rests,
     becomes,
     calls,
     leased,
@@ -162,7 +165,7 @@ describe("a Tendy's database is in use while the Tendy is at work", () => {
       version: 1,
       replies: [{ kind: "picked", labels: ["No"], words: "" }],
     });
-    await d.becomes("idle");
+    await d.rests();
     await d.clock.passes(HOUR_MS);
     const closed = d.stands();
     await d.daemon.stop();
@@ -174,7 +177,7 @@ describe("a Tendy's database is in use while the Tendy is at work", () => {
       const d = await leaseDaemon("servers");
       await d.leased();
       await d.clock.passes(MINUTE_MS);
-      await until(d.state, (now) => ["idle", "missed"].includes(now));
+      await d.rests();
       if (waits !== "nothing") {
         const started = await startAs(d.daemon, d.token, d.builder);
         if (started.kind !== "done") throw new Error(JSON.stringify(started));
