@@ -3,14 +3,16 @@ import { cx } from "../kit/icons";
 import { FOCUS_RING, labelledPress } from "../kit/primitives";
 import { TalkCount } from "./talk-count";
 
-const VERB = "Answer";
+const VERB = { answer: "Answer", open: "Open" } as const;
 
 /** A phone's one line for what this Tendy asks: the question rises on its own sheet, never over the talk. */
 export function AskLine({
   asks,
+  answers,
   onOpen,
 }: {
   readonly asks: readonly AskView[];
+  readonly answers: (ask: AskView) => boolean;
   readonly onOpen: (ask: AskView) => void;
 }) {
   const [first] = asks;
@@ -38,7 +40,7 @@ export function AskLine({
           "min-h-9 flex-none px-3.5 font-semibold text-accent-text",
         )}
       >
-        {VERB}
+        {answers(first) ? VERB.answer : VERB.open}
       </span>
     </button>
   );

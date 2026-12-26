@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -158,7 +164,7 @@ export function QuestionsFirst({
   const [shows, setShows] = useState<Shows>(() =>
     asks.length === 0 ? "tendies" : "questions",
   );
-  const { sheet, locked, wide, drafted, answer } = useSheeted();
+  const { sheet, locked, wide, drafted, answer, drawsIt } = useSheeted();
   const { opened, show, close } = sheet;
   const board = useRef<HTMLDivElement | null>(null);
   const last = useRef<string | null>(null);
@@ -173,10 +179,15 @@ export function QuestionsFirst({
       rows[0];
     back?.focus();
   }, [opened]);
+  const drawsHere = shows === "questions" && wide;
+  useLayoutEffect(
+    () => (drawsHere ? drawsIt() : undefined),
+    [drawsHere, drawsIt],
+  );
   if (asks.length === 0 && shows === "questions") setShows("tendies");
   const openOf = (view: AskView) => () => {
     last.current = view.key;
-    if (answersHere(live.data, view)) return show(view);
+    if (answersHere(live.data, view)) return show(view, "");
     close();
     void live.act(view.open);
   };
