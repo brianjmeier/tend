@@ -155,6 +155,8 @@ type Reply = {
 export type ComposerProps = {
   readonly shared: SharedBox | null;
   readonly placeholder: string;
+  /** Said over the words while they are typed, where one swipe away is someone else's field. */
+  readonly to: string | null;
   readonly draft: string | Reply;
   readonly onDraft: (draft: string) => void;
   readonly working: boolean;
@@ -871,6 +873,7 @@ export function Composer(props: ComposerProps) {
   } = props;
   const {
     placeholder,
+    to,
     draft: writing,
     onDraft: editMessage,
     onSend,
@@ -1150,59 +1153,71 @@ export function Composer(props: ComposerProps) {
             </div>
           )}
           <div className="relative min-w-0 flex-1 self-end">
-            <Highlight draft={draft} layer={layer} />
-            <textarea
-              ref={field}
-              aria-label="Message"
-              readOnly={locked}
-              enterKeyHint="send"
-              autoCapitalize="sentences"
-              rows={1}
-              placeholder={reply === null ? placeholder : "Reply…"}
-              value={draft}
-              onChange={(event) => {
-                setAt(event.target.selectionStart);
-                onDraft(event.target.value);
-              }}
-              onSelect={(event) => setAt(event.currentTarget.selectionStart)}
-              onKeyDown={keyed}
-              onPaste={(event) => {
-                const pasted = pastedFiles(event.clipboardData.items);
-                if (shared === null && pasted.length > 0 && onFiles !== null) {
+            {to === null || draft === "" ? null : (
+              <span
+                data-to=""
+                className="block wrap-anywhere pt-1 pl-2 text-fact font-medium text-accent-text"
+              >{`To ${to}`}</span>
+            )}
+            <div className="relative">
+              <Highlight draft={draft} layer={layer} />
+              <textarea
+                ref={field}
+                aria-label="Message"
+                readOnly={locked}
+                enterKeyHint="send"
+                autoCapitalize="sentences"
+                rows={1}
+                placeholder={reply === null ? placeholder : "Reply…"}
+                value={draft}
+                onChange={(event) => {
+                  setAt(event.target.selectionStart);
+                  onDraft(event.target.value);
+                }}
+                onSelect={(event) => setAt(event.currentTarget.selectionStart)}
+                onKeyDown={keyed}
+                onPaste={(event) => {
+                  const pasted = pastedFiles(event.clipboardData.items);
+                  if (
+                    shared === null &&
+                    pasted.length > 0 &&
+                    onFiles !== null
+                  ) {
+                    event.preventDefault();
+                    onFiles(pasted);
+                    return;
+                  }
+                  const box = event.currentTarget;
+                  const range = rangeOf(box);
+                  const link =
+                    range.from === range.to
+                      ? null
+                      : pastedLink(
+                          draft,
+                          range,
+                          event.clipboardData.getData("text/plain"),
+                        );
+                  if (link === null) return;
                   event.preventDefault();
-                  onFiles(pasted);
-                  return;
-                }
-                const box = event.currentTarget;
-                const range = rangeOf(box);
-                const link =
-                  range.from === range.to
-                    ? null
-                    : pastedLink(
-                        draft,
-                        range,
-                        event.clipboardData.getData("text/plain"),
-                      );
-                if (link === null) return;
-                event.preventDefault();
-                edited(box, link);
-              }}
-              onScroll={(event) => {
-                if (layer.current !== null)
-                  layer.current.scrollTop = event.currentTarget.scrollTop;
-              }}
-              className={cx(
-                "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
-                // In a short bubble the limits wrap below the route. Keep room
-                // for that row and, when spent, the notice and recovery press.
-                printLine.vines.length < 2
-                  ? "touch:max-h-[40cqh]"
-                  : fallen.stuck === null
-                    ? "touch:max-h-[min(40cqh,100cqh_-_16.5rem)]"
-                    : "touch:max-h-[min(40cqh,100cqh_-_22rem)]",
-                BOX_TEXT,
-              )}
-            />
+                  edited(box, link);
+                }}
+                onScroll={(event) => {
+                  if (layer.current !== null)
+                    layer.current.scrollTop = event.currentTarget.scrollTop;
+                }}
+                className={cx(
+                  "relative block max-h-[40vh] w-full resize-none border-0 bg-transparent text-transparent caret-ink outline-none field-sizing-content placeholder:text-faint touch:min-h-11",
+                  // In a short bubble the limits wrap below the route. Keep room
+                  // for that row and, when spent, the notice and recovery press.
+                  printLine.vines.length < 2
+                    ? "touch:max-h-[40cqh]"
+                    : fallen.stuck === null
+                      ? "touch:max-h-[min(40cqh,100cqh_-_16.5rem)]"
+                      : "touch:max-h-[min(40cqh,100cqh_-_22rem)]",
+                  BOX_TEXT,
+                )}
+              />
+            </div>
           </div>
           <div className={cx(SLOT, "gap-1")}>
             {shared === null && talk !== null ? (

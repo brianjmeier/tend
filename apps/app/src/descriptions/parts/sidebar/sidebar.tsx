@@ -287,7 +287,9 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           {held(props.children.filter(isMark))}
         </div>
         {held(props.children.filter(isSteps))}
-        <TendPress />
+        <span data-next="" className="contents">
+          <TendPress />
+        </span>
         {held(jump)}
       </div>
     ) : (

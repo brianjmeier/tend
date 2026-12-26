@@ -1102,7 +1102,11 @@
 
 :root[data-phone] [data-described]:has([data-phone-talk]) [data-garden-strip],
 [data-side-folded]:has([data-talk-head]:not(:empty))
-  :is([data-mark-slot], [data-pane-steps]) {
+  :is([data-mark-slot], [data-pane-steps]),
+[data-side-folded]:has([data-faces]) > :not([data-talk-head]),
+[data-shell]:has([data-talks])
+  [data-side-folded]
+  :is([data-next], [data-pane-steps]) {
   display: none;
 }
 
