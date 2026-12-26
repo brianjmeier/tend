@@ -21,13 +21,14 @@ import { ModalLayer, ModalPanel } from "../../../kit/modal-layer";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
-import { Pages } from "../../../talks/pages";
+import { besideOf, Pages } from "../../../talks/pages";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
 import { ArrivingTendy } from "../../arriving";
 import { stateWordsOf } from "../../../../../../packages/view/src/fill";
 import { NOT_HERE, tendyIn, Unread, useLive, type Live } from "../../live";
+import { DRAG_EDGE, draggedTo, useSwipe } from "../../../screen/swipe";
 import { useSeats } from "../../seats";
 import { drawn } from "../drawing";
 import { useShellRoom } from "../shell/shell";
@@ -275,12 +276,32 @@ function BoardSheet({
 
 export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
   const live = useLive();
-  const { faces, open, writes, board, boardOf, showBoard, notice } =
-    useTalksHeld();
+  const {
+    faces,
+    open,
+    leave,
+    list,
+    writes,
+    board,
+    boardOf,
+    showBoard,
+    notice,
+  } = useTalksHeld();
   const { beside } = useSeats();
   const { talk, drawn: drawnBeside } = beside;
   const here = live.here;
   const surface = useRef<HTMLDivElement | null>(null);
+  const page = useRef<HTMLDivElement | null>(null);
+  const tendy = tendyIn(live.data, here);
+  const row = faces.includes(here) ? faces : [here];
+  const { dragged, turning } = useSwipe(tendy === null ? null : page, leave, {
+    can: (to) => besideOf(row, here, to) !== null,
+    turn: (to) => {
+      const next = besideOf(row, here, to);
+      if (next !== null) open(next, false);
+    },
+  });
+  const under = dragged.kind !== "still";
   const write = useCallback((): void => {
     surface.current
       ?.querySelector<HTMLElement>(`[data-page-of="${here}"] ${FIELD}`)
@@ -297,42 +318,61 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
   useEffect(() => {
     if (arriving?.tendy === here) arriving.landed();
   }, [arriving, here]);
-  const tendy = tendyIn(live.data, here);
   if (tendy === null) return <Unread missing={NOT_HERE} />;
   const shut = (): void => showBoard(null);
   return (
     <div
       ref={surface}
       data-talk-page={here}
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
     >
       <Faces live={live} here={here} />
-      <Pages
-        faces={faces.includes(here) ? faces : [here]}
-        here={here}
-        onTurn={(to) => open(to, false)}
-        page={(one) => {
-          const of = tendyIn(live.data, one);
-          return of === null ? null : (
-            <>
-              <BoardLine
-                word={props.name}
-                live={live}
-                tendy={of}
-                onOpen={() => showBoard(one)}
-              />
-              {talk === null ? null : (
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden touch:[container-type:size]">
-                  {talk(one, {
-                    asks: "left to the garden",
-                    transcript: "shown",
-                  })}
-                </div>
-              )}
-            </>
-          );
-        }}
-      />
+      {under ? (
+        <div
+          data-list-under=""
+          inert
+          className="absolute inset-0 flex flex-col bg-paper"
+        >
+          {list()}
+        </div>
+      ) : null}
+      <div
+        ref={page}
+        data-goes-back=""
+        data-dragged-off={dragged.kind === "off" ? "" : undefined}
+        className={cx(
+          "relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper transition-transform duration-(--duration-sheet) ease-(--ease-drawer) motion-reduce:transition-none",
+          under && DRAG_EDGE,
+        )}
+        style={draggedTo(dragged)}
+      >
+        <Pages
+          faces={row}
+          here={here}
+          turning={turning}
+          page={(one) => {
+            const of = tendyIn(live.data, one);
+            return of === null ? null : (
+              <>
+                <BoardLine
+                  word={props.name}
+                  live={live}
+                  tendy={of}
+                  onOpen={() => showBoard(one)}
+                />
+                {talk === null ? null : (
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden touch:[container-type:size]">
+                    {talk(one, {
+                      asks: "left to the garden",
+                      transcript: "shown",
+                    })}
+                  </div>
+                )}
+              </>
+            );
+          }}
+        />
+      </div>
       {boardOf === here ? (
         <BoardSheet word={props.name} live={live} tendy={tendy} onClose={shut}>
           {board(here)}

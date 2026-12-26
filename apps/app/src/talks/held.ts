@@ -27,6 +27,10 @@ export type TalksHeld = {
   readonly unsent: UnsentStore;
   readonly open: (tendy: TendyId, writing: boolean) => void;
   readonly leave: () => void;
+  /** The list as it lies under a page that is dragged off it. */
+  readonly list: () => ReactNode;
+  /** Whether this list only lies under a page, and is nowhere to talk from. */
+  readonly under: boolean;
   readonly writes: TendyId | null;
   readonly board: (tendy: TendyId) => ReactNode;
   /** Whose board lies open over its talk. */
@@ -42,6 +46,8 @@ const NOTHING_HELD: TalksHeld = {
   unsent: { watch: () => () => {}, now: () => NOTHING_UNSENT },
   open: () => {},
   leave: () => {},
+  list: () => null,
+  under: false,
   writes: null,
   board: () => null,
   boardOf: null,

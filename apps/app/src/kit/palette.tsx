@@ -107,6 +107,98 @@ export function PaletteRow({
   );
 }
 
+export const activeIn = (
+  sections: readonly PaletteSection[],
+): string | undefined =>
+  sections.flatMap((section) => section.rows).find((row) => row.selected)?.id;
+
+type FieldProps = {
+  readonly title: string;
+  readonly placeholder: string;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+  readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+};
+
+export function PaletteField({
+  title,
+  placeholder,
+  query,
+  onQuery,
+  onKeyDown,
+  listId,
+  activeId,
+  className,
+}: FieldProps & {
+  readonly listId: string;
+  readonly activeId: string | undefined;
+  readonly className: string;
+}) {
+  return (
+    <div
+      className={cx(
+        "flex min-w-0 items-center gap-[10px] border-b border-line px-4 text-ink",
+        className,
+        UNDERLINE_FOCUS_RING,
+      )}
+    >
+      <span className="text-muted">
+        <Icon name="search" size={16} />
+      </span>
+      <input
+        aria-label={title}
+        role="combobox"
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={activeId}
+        {...TYPED}
+        autoComplete="off"
+        className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none placeholder:text-faint touch:min-h-11"
+        value={query}
+        placeholder={placeholder}
+        onChange={(event) => onQuery(event.target.value)}
+        onKeyDownCapture={onKeyDown}
+      />
+    </div>
+  );
+}
+
+export function PaletteList({
+  title,
+  listId,
+  sections,
+  className,
+}: {
+  readonly title: string;
+  readonly listId: string;
+  readonly sections: readonly PaletteSection[];
+  readonly className: string;
+}) {
+  const filled = sections.filter((section) => section.rows.length > 0);
+  return (
+    <div role="listbox" id={listId} aria-label={title} className={className}>
+      {filled.length === 0 ? (
+        <div className="px-3 py-2 text-row-title text-muted">No matches</div>
+      ) : (
+        filled.map((section) => (
+          <div key={section.label} role="group" aria-label={section.label}>
+            <div
+              aria-hidden="true"
+              className="px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint"
+            >
+              {section.label}
+            </div>
+            {section.rows.map((row) => (
+              <PaletteRow key={row.id} {...row} />
+            ))}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 export function Palette({
   title,
   placeholder,
@@ -128,13 +220,9 @@ export function Palette({
   readonly foot: ReactNode;
   readonly returnsFocus: () => boolean;
 }) {
-  const filled = sections.filter((section) => section.rows.length > 0);
   const listId = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const trap = useOverlayFocus(root, "input", returnsFocus);
-  const activeId = filled
-    .flatMap((section) => section.rows)
-    .find((row) => row.selected)?.id;
   return (
     <ModalPanel
       ref={root}
@@ -160,55 +248,22 @@ export function Palette({
           </button>
         )}
       </div>
-      <div
-        className={cx(
-          "flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink",
-          UNDERLINE_FOCUS_RING,
-        )}
-      >
-        <span className="text-muted">
-          <Icon name="search" size={16} />
-        </span>
-        <input
-          aria-label={title}
-          role="combobox"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={activeId}
-          {...TYPED}
-          autoComplete="off"
-          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none placeholder:text-faint touch:min-h-11"
-          value={query}
-          placeholder={placeholder}
-          onChange={(event) => onQuery(event.target.value)}
-          onKeyDownCapture={onKeyDown}
-        />
-      </div>
-      <div
-        role="listbox"
-        id={listId}
-        aria-label={title}
+      <PaletteField
+        title={title}
+        placeholder={placeholder}
+        query={query}
+        onQuery={onQuery}
+        onKeyDown={onKeyDown}
+        listId={listId}
+        activeId={activeIn(sections)}
+        className="h-12 flex-none"
+      />
+      <PaletteList
+        title={title}
+        listId={listId}
+        sections={sections}
         className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto overscroll-contain p-[6px]"
-      >
-        {filled.length === 0 ? (
-          <div className="px-3 py-2 text-row-title text-muted">No matches</div>
-        ) : (
-          filled.map((section) => (
-            <div key={section.label} role="group" aria-label={section.label}>
-              <div
-                aria-hidden="true"
-                className="px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint"
-              >
-                {section.label}
-              </div>
-              {section.rows.map((row) => (
-                <PaletteRow key={row.id} {...row} />
-              ))}
-            </div>
-          ))
-        )}
-      </div>
+      />
       <div className="flex h-[34px] flex-none items-center gap-[14px] border-t border-line px-[14px] text-meta text-faint touch:hidden">
         {foot}
       </div>
