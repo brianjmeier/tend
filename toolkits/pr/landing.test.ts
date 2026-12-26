@@ -13,7 +13,7 @@ import {
   type TendyId,
   type Toolkit,
 } from "tend";
-import { GARDENER } from "../../packages/protocol/src/index";
+import { GARDENER, RegionId } from "../../packages/protocol/src/index";
 import { garden, type Garden } from "tend/testing";
 
 import {
@@ -39,6 +39,7 @@ import {
   keeping,
   lostAnswer,
   ONE,
+  plantAccepted,
   writesSent,
 } from "./fixtures";
 import pr from "./index";
@@ -51,6 +52,7 @@ import {
   notAskedWords,
   notTendedWords,
   namesTicket,
+  ONLY_LANDING,
   ownReviewWords,
   ownTicketWords,
   UNTIL_WORDS,
@@ -66,7 +68,7 @@ const NUDGE = "@review-bot please resolve the threads you opened";
 
 const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`);
 
-const role = (id: string) =>
+const role = (id: string, ...carries: readonly string[]) =>
   defineRole({
     id,
     tools: CALLS,
@@ -76,7 +78,7 @@ const role = (id: string) =>
     secrets: [],
     board: "board.garden",
     helpers: [],
-    carries: [],
+    carries,
     worksIn: { kind: "folder" },
     programTools: "all",
     palette: "role-1",
@@ -407,6 +409,34 @@ describe("blocks: what a keep does", () => {
     expect(g.world.http.sent()).toEqual([]);
   });
 
+  for (const [wait, unmet] of [
+    [
+      "a green check run",
+      {
+        commits: {
+          nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }],
+        },
+      },
+    ],
+    ["the person's yes on an ADR", { labels: { nodes: [{ name: "adr" }] } }],
+  ] as const) {
+    test(`an open agreed change waiting for ${wait} goes back to draft even with accepted proof and approval`, async () => {
+      const { g } = planted();
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
+      const fixer = g.wear("fixer");
+      g.worktree(idOf(fixer), "https://github.com/o/r.git");
+      shows(g, unmet, AUTO);
+      doneOf(await call(fixer, "pr.take", ONE));
+      shows(g, unmet, AUTO);
+      mutates(g, 2);
+      comments(g, 1);
+      expect(doneOf(await keepAs(fixer)).wrote).toEqual([
+        "auto-merge off",
+        "draft",
+      ]);
+    });
+  }
+
   test("a block posts one comment saying what changed and what blocks the pull request now", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
@@ -422,6 +452,7 @@ describe("blocks: what a keep does", () => {
 
   test("while it is blocked a keep turns auto-merge off and puts the pull request back to draft, approved or not, and posts one comment naming the block, its setter and what ends it; a second keep posts nothing (581a0e2bda)", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, DRAFT);
     comments(g, 1);
@@ -460,6 +491,7 @@ describe("blocks: what a keep does", () => {
 
   test("a pull request blocked by another goes to draft, and is marked ready once that one merged, posting one comment for each; the other pull request is read when blocked by and by each keep until it merged, never after", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const person = g.press(g.home);
     shows(g, UNAPPROVED);
     mergedState(g, 4, false);
@@ -486,6 +518,7 @@ describe("blocks: what a keep does", () => {
 
   test("once nothing blocks it a keep marks the draft it made ready and turns auto-merge on again, and auto-merge on posts nothing (eeb329f39)", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
@@ -508,6 +541,7 @@ describe("blocks: what a keep does", () => {
 
   test("a draft made by hand after the one Tend made was marked ready stays a draft, and its card says who ends it", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     const running: Pull = {
       commits: {
@@ -533,20 +567,24 @@ describe("blocks: what a keep does", () => {
     await unblockAs(fixer, "approvals: 2");
     shows(g, DRAFT);
     mutates(g, 1);
-    doneOf(await call(fixer, "pr.ready", ONE));
+    doneOf(await keepAs(fixer));
     const before = did(g);
     const log = ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"] as const;
     const byHand = await drafted(...log);
     shows(g, DRAFT, { drafts: draftsOf(log) });
     doneOf(await keepAs(fixer));
-    expect([before.at(-1), did(g).slice(before.length), tends, byHand]).toEqual(
-      ["ready", [], [TENDS_DRAFT], [DRAFT_BY_HAND]],
-    );
+    expect(before.at(-1)).toBe("ready");
+    expect([did(g).slice(before.length), tends, byHand]).toEqual([
+      [],
+      [TENDS_DRAFT],
+      [DRAFT_BY_HAND],
+    ]);
   });
 
   // Tend drafts it for a wait, which is lifted while CI runs, so the draft is still Tend's to end.
   const tendsDraftLeft = async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g);
     mutates(g, 1);
@@ -701,10 +739,11 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
 
   test("its turn at a time keeps it a draft until then, whoever set it: the head of its garden sets or lifts it as well as its tender", async () => {
     const { g } = planted();
-    const head = g.wear("fixer");
-    const started = await head.start({
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    const lead = g.wear("fixer");
+    const started = await lead.start({
       role: "fixer",
-      parent: actsFor(head.caller),
+      parent: actsFor(lead.caller),
       name: "Fern",
       brief: "Fix the lid.",
       machine: null,
@@ -727,7 +766,7 @@ describe("pr.waitFor: a pull request waits for work that ends by itself", () => 
     shows(g);
     mutates(g, 1);
     comments(g, 2);
-    const set = await waitAs(head, at(HOUR));
+    const set = await waitAs(lead, at(HOUR));
     await g.advance(HOUR);
     shows(g, DRAFT);
     mutates(g, 1);
@@ -985,7 +1024,7 @@ describe("a pull request waits for one person's review", () => {
     comments(g, 1);
     const waited = doneOf(await waitAs(fixer, "review: kim"));
     shows(g, asked("kim"), approved);
-    const merged = await call(fixer, "pr.merge", {
+    const merged = await call(g.press(g.home), "pr.merge", {
       ...ONE,
       how: "squash",
       head: head(1, 1),
@@ -1089,7 +1128,7 @@ describe("a pull request waits for one person's review", () => {
     doneOf(await waitAs(fixer, "review: kim"));
     shows(g, asked("kim"), DRAFT);
     mutates(g, 1);
-    const readied = doneOf(await call(fixer, "pr.ready", ONE));
+    const readied = doneOf(await call(person, "pr.ready", ONE));
     shows(g, asked("kim"));
     const on = await call(person, "pr.autoMerge", { ...ONE, on: true });
     expect([
@@ -1103,8 +1142,9 @@ describe("a pull request waits for one person's review", () => {
     ]);
   });
 
-  test("a blocked pull request that left draft with auto-merge on is put back and refused a merge or a ready press, the person's too; once its check passes it lifts, its setter is told, and the draft Tend made is readied with auto-merge back on", async () => {
+  test("a blocked pull request that left draft with auto-merge on is put back and refused the person's Merge and Ready presses; once its check passes it lifts, its setter is told, and the draft Tend made is readied with auto-merge back on", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
     shows(g, AUTO);
@@ -1115,7 +1155,7 @@ describe("a pull request waits for one person's review", () => {
       blockedBy: ["check: deploy"],
     });
     shows(g);
-    const merged = await call(fixer, "pr.merge", {
+    const merged = await call(g.press(g.home), "pr.merge", {
       ...ONE,
       how: "squash",
       head: head(1, 1),
@@ -1179,7 +1219,7 @@ describe("a pull request waits for one person's review", () => {
     comments(g, 1);
     doneOf(await waitAs(fixer, "review: kim"));
     shows(g, asked("kim"), DRAFT, AUTO);
-    const readied = await call(fixer, "pr.ready", ONE);
+    const readied = await call(g.press(g.home), "pr.ready", ONE);
     expect([kindOf(readied), did(g)]).toEqual(["denied", ["comment"]]);
     expect(why(readied)).toContain("auto-merge is still on");
   });
@@ -1187,6 +1227,7 @@ describe("a pull request waits for one person's review", () => {
   test("a review that asks for changes ends the wait and leaves auto-merge off until the change request is answered; a comment ends nothing", async () => {
     const turnedOn = async (state: string): Promise<readonly string[]> => {
       const { g } = planted();
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       const fixer = g.wear("fixer");
       await call(fixer, "pr.take", ONE);
       shows(g, asked("kim"), AUTO);
@@ -1252,7 +1293,6 @@ describe("a pull request waits for one person's review", () => {
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
     const changes = byKim("CHANGES_REQUESTED", "2026-01-05T09:10:00Z");
-    shows(g, changes, DRAFT, AUTO);
     const refused = await call(fixer, "pr.ready", ONE);
     shows(g, changes, DRAFT, AUTO);
     mutates(g, 1);
@@ -1261,37 +1301,46 @@ describe("a pull request waits for one person's review", () => {
       "denied",
       { ready: 1, sent: true },
     ]);
-    expect(why(refused)).toContain("over the change request that stands");
   });
 
-  test("a draft that is still in the merge queue is not marked ready while it waits for a review or a change request stands, and the refusal names the queue", async () => {
-    const queued: Pull = { mergeQueueEntry: { position: 1 } };
-    const refusedWith = async (waits: boolean, more: Pull): Promise<string> => {
-      const { g } = planted();
-      const fixer = g.wear("fixer");
-      await call(fixer, "pr.take", ONE);
-      if (waits) {
-        shows(g, asked("kim"), DRAFT);
-        shows(g, asked("kim"), DRAFT);
-        comments(g, 1);
-        doneOf(await waitAs(fixer, "review: kim"));
-      }
-      shows(g, more, DRAFT, queued);
-      mutates(g, 1);
-      const answered = await call(fixer, "pr.ready", ONE);
-      expect(did(g).filter((one) => one === "ready")).toEqual([]);
-      return why(answered);
-    };
-    expect([
-      await refusedWith(true, asked("kim")),
-      await refusedWith(
-        false,
+  for (const active of [AUTO, { mergeQueueEntry: { position: 1 } }]) {
+    test(`a standing change request keeps Build and land from readying a draft with ${active === AUTO ? "auto-merge on" : "a queue position"}`, async () => {
+      const heard: Answer[] = [];
+      const g = garden({
+        toolkits: [github, keeping, landingListener(heard, "ready")],
+        roles: [role("fixer"), role("lead", "build-and-land")],
+      });
+      onGitHub(g.world, "t0ken");
+      await tookUnder(g, g.wear("lead"));
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
+      shows(
+        g,
+        DRAFT,
+        active,
         byKim("CHANGES_REQUESTED", "2026-01-05T09:10:00Z"),
-      ),
-    ]).toEqual([
+      );
+      await landOnce(g);
+      expect(heard.map(why)).toEqual([
+        expect.stringContaining("over the change request that stands"),
+      ]);
+      expect(did(g)).toEqual([]);
+    });
+  }
+
+  test("a person's Ready press is refused while a queued draft waits for a review, and the refusal names the queue", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    await call(fixer, "pr.take", ONE);
+    shows(g, asked("kim"), DRAFT);
+    shows(g, asked("kim"), DRAFT);
+    comments(g, 1);
+    doneOf(await waitAs(fixer, "review: kim"));
+    shows(g, asked("kim"), DRAFT, { mergeQueueEntry: { position: 1 } });
+    const answered = await call(g.press(g.home), "pr.ready", ONE);
+    expect(did(g)).not.toContain("ready");
+    expect(why(answered)).toBe(
       "#1 stays a draft: it is still in the merge queue, so GitHub could merge it before the review it waits for: it is marked ready once that is over or the review is in",
-      "#1 stays a draft: it is still in the merge queue, so GitHub could merge it over the change request that stands: answer that first, or the person marks it ready",
-    ]);
+    );
   });
 
   test("told again to wait once that person is asked again, it waits for their next review, not the one they left before", async () => {
@@ -1361,6 +1410,7 @@ describe("a ticket blocks a pull request until it closes", () => {
 
   test("once the ticket closes a keep lifts it, tells its setter, readies the draft it made and turns auto-merge on again; while Linear cannot be asked nothing lifts", async () => {
     const { g, linear } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     shows(g, AUTO);
@@ -1446,7 +1496,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(did(g)).toEqual(["comment"]);
   });
 
-  test("at the head the keep judged, nothing blocking it, its tender's merge goes through at that head", async () => {
+  test("at the head the keep judged, nothing blocking it, the person can merge at that head", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
@@ -1455,7 +1505,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }));
     expect(
       doneOf(
-        await call(fixer, "pr.merge", {
+        await call(g.press(g.home), "pr.merge", {
           ...ONE,
           how: "squash",
           head: head(1, 1),
@@ -1488,29 +1538,26 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     ]).toEqual(["denied", true, false]);
   });
 
-  const tendedAndMet = async (): Promise<{
-    readonly g: Garden;
-    readonly fixer: Tend;
-  }> => {
+  const tendedAndMet = async (): Promise<Garden> => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
     await metAtFirstHead(g, fixer);
-    return { g, fixer };
+    return g;
   };
 
   const QUEUED: Pull = { isMergeQueueEnabled: true };
 
   test("a merge names the head it merges: once GitHub shows another, it is refused naming both heads, and neither a merge nor the queue is sent", async () => {
-    const { g, fixer } = await tendedAndMet();
+    const g = await tendedAndMet();
     shows(g, { headRefOid: head(1, 2) });
-    const direct = await call(fixer, "pr.merge", {
+    const direct = await call(g.press(g.home), "pr.merge", {
       ...ONE,
       how: "squash",
       head: head(1, 1),
     });
     shows(g, QUEUED, { headRefOid: head(1, 2) });
-    const queued = await call(fixer, "pr.merge", {
+    const queued = await call(g.press(g.home), "pr.merge", {
       ...ONE,
       how: "squash",
       head: head(1, 1),
@@ -1559,12 +1606,12 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
   });
 
   test("a pull request already in the merge queue is not sent again: the press answers its place", async () => {
-    const { g, fixer } = await tendedAndMet();
+    const g = await tendedAndMet();
     shows(g, QUEUED, { mergeQueueEntry: { position: 2 } });
     const before = allSent(g).length;
     expect(
       doneOf(
-        await call(fixer, "pr.merge", {
+        await call(g.press(g.home), "pr.merge", {
           ...ONE,
           how: "squash",
           head: head(1, 1),
@@ -1583,7 +1630,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
   });
 
   test("when the merge queue refuses it, the press is refused with the queue's own words", async () => {
-    const { g, fixer } = await tendedAndMet();
+    const g = await tendedAndMet();
     shows(g, QUEUED);
     answer(
       g.world.http,
@@ -1600,7 +1647,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     );
     expect(
       why(
-        await call(fixer, "pr.merge", {
+        await call(g.press(g.home), "pr.merge", {
           ...ONE,
           how: "squash",
           head: head(1, 1),
@@ -1670,8 +1717,9 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(did(g)).toEqual(["comment"]);
   });
 
-  test("the person's Auto merge off is not turned on again by a keep: Tend only restores what it turned off", async () => {
+  test("the person takes over with Auto merge off even if it is already off: the keep neither readies nor restores", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const person = g.press(g.home);
     const fixer = g.wear("fixer");
     shows(g, AUTO);
@@ -1685,7 +1733,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     shows(g, DRAFT, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 1);
     comments(g, 1);
-    expect(doneOf(await keepAs(fixer)).wrote).toEqual(["ready"]);
+    expect(doneOf(await keepAs(fixer)).wrote).toEqual([]);
   });
 
   test("its tender is refused a close while anything blocks it, in the words a merge is refused, and nothing is sent", async () => {
@@ -1817,7 +1865,41 @@ describe("facts Tend's own code passes", () => {
 });
 
 describe("who merges a pull request (AFTER-126)", () => {
-  test("a Tendy that does not tend it is refused its merge in words naming its tender and how to ask, and GitHub is not called", async () => {
+  for (const press of [
+    { label: "Ready", tool: "pr.ready", input: ONE },
+    {
+      label: "Merge",
+      tool: "pr.merge",
+      input: { ...ONE, how: "squash", head: head(1, 1) },
+    },
+  ]) {
+    test(`even with accepted proof a tender cannot ${press.label} directly or through a button it drew`, async () => {
+      const { g } = planted();
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
+      const fixer = g.wear("fixer");
+      doneOf(await call(fixer, "pr.take", ONE));
+      const region = RegionId.spelled("canvas");
+      doneOf(
+        await fixer.draw(
+          region,
+          {
+            kind: "stack",
+            items: [{ kind: "press", ...press, open: [], glyph: null }],
+          },
+          "own",
+        ),
+      );
+      const direct = await call(fixer, press.tool, press.input);
+      const pressed = await g.pressOn(idOf(fixer), { region, at: 0, ...press });
+      expect([kindOf(direct), kindOf(pressed), g.world.http.sent()]).toEqual([
+        "denied",
+        "denied",
+        [],
+      ]);
+    });
+  }
+
+  test("another Tendy cannot merge it, and GitHub is not called", async () => {
     const { g } = planted();
     const holder = g.wear("fixer");
     const other = g.wear("fixer");
@@ -1829,12 +1911,12 @@ describe("who merges a pull request (AFTER-126)", () => {
     });
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
       "denied",
-      `${nameOf(holder)} tends o/r#1, and only its tender or the person's own press merges it: write to ${nameOf(holder)} with messages.mail`,
+      ONLY_LANDING,
       [],
     ] as never);
   });
 
-  test("with Safety on, a supervisor allowing a Tendy's merge does not make it the tender: it is refused naming pr.take, and GitHub is not called", async () => {
+  test("a supervisor allowing a Tendy's merge does not give it the person's authority, and GitHub is not called", async () => {
     const { g } = plantedWith([onWords], []);
     const merged = await call(g.wear("fixer"), "pr.merge", {
       ...ONE,
@@ -1843,125 +1925,109 @@ describe("who merges a pull request (AFTER-126)", () => {
     });
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
       "denied",
-      "nobody tends o/r#1, and only its tender or the person's own press merges it: take it first with pr.take",
+      ONLY_LANDING,
       [],
     ] as never);
   });
 });
 
-describe("a listener of the Tendy that started a pull request's tender merges it", () => {
-  const merger = (heard: Answer[]) =>
-    defineToolkit({
-      id: "merger",
-      name: "Merger",
-      needs: "Needs nothing beside it.",
-      jobs: [],
-      settings: [],
-      secrets: [],
-      tools: {
-        idle: {
-          says: "Does nothing.",
-          input: {},
-          onlyReads: true,
-          calledBy: "anyone",
-          call: async () => doneAll({}),
+const landingListener = (
+  heard: Answer[],
+  action: "squash" | "queue" | "ready",
+) =>
+  defineToolkit({
+    id: "build-and-land",
+    name: "Build and land",
+    needs: "Needs nothing beside it.",
+    jobs: [],
+    settings: [],
+    secrets: [],
+    tools: {
+      idle: {
+        says: "Does nothing.",
+        input: {},
+        onlyReads: true,
+        calledBy: "anyone",
+        call: async () => doneAll({}),
+      },
+    },
+    listens: [
+      {
+        id: "land",
+        every: 60_000,
+        when: async () => (heard.length === 0 ? "once" : null),
+        then: async (tend: Tend) => {
+          heard.push(
+            action === "ready"
+              ? await tend.call("pr.ready", ONE)
+              : await tend.call("pr.merge", {
+                  ...ONE,
+                  how: action,
+                  head: head(1, 1),
+                }),
+          );
+          return { kind: "settled" as const };
         },
       },
-      listens: [
-        {
-          id: "merge",
-          every: 60_000,
-          when: async () => (heard.length === 0 ? "once" : null),
-          then: async (tend: Tend) => {
-            heard.push(
-              await tend.call("pr.merge", {
-                ...ONE,
-                how: "squash",
-                head: head(1, 1),
-              }),
-            );
-            return { kind: "settled" as const };
-          },
-        },
-      ],
-      words: {},
-      publishes: {},
-      base: false,
-      supervises: null,
-      skills: [],
-      components: {},
-      results: [],
-      ended: async () => {},
-    });
-
-  test("the listener merges at the head, while the same Tendy calling on its own is refused, as is a Tendy that neither tends it nor started its tender", async () => {
-    const heard: Answer[] = [];
-    const lead = defineRole({
-      id: "lead",
-      tools: CALLS,
-      listens: [],
-      skills: [],
-      settings: [],
-      secrets: [],
-      board: "board.garden",
-      helpers: [],
-      carries: ["merger"],
-      worksIn: { kind: "folder" },
-      programTools: "all",
-      palette: "role-1",
-      offeredFirst: false,
-    });
-    const g = garden({
-      toolkits: [github, keeping, merger(heard)],
-      roles: [role("fixer"), lead],
-    });
-    onGitHub(g.world, "t0ken");
-    const starter = g.wear("lead");
-    const started = await starter.start({
-      role: "fixer",
-      parent: actsFor(starter.caller),
-      name: null,
-      brief: "Fix the kettle.",
-      machine: null,
-      route: null,
-      works: { kind: "garden" },
-      once: null,
-      reads: { kind: "tip" },
-      tells: "nobody",
-      reach: "all",
-    });
-    const fixer = g.tendOf(
-      (started.kind === "done" ? started.done.started : "") as TendyId,
-    );
-    await call(fixer, "pr.take", ONE);
-    const own = await call(starter, "pr.merge", {
-      ...ONE,
-      how: "squash",
-      head: head(1, 1),
-    });
-    const other = await call(g.wear("fixer"), "pr.merge", {
-      ...ONE,
-      how: "squash",
-      head: head(1, 1),
-    });
-    shows(g);
-    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }));
-    await g.advance(60_000);
-    await g.acted();
-    expect([
-      kindOf(own),
-      kindOf(other),
-      heard.map((one) => one.kind),
-      allSent(g)
-        .filter((sent) => sent.method === "PUT")
-        .map((sent) => sent.body),
-    ]).toEqual([
-      "denied",
-      "denied",
-      ["done"],
-      [{ merge_method: "squash", sha: head(1, 1) }],
-    ] as never);
+    ],
+    words: {},
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    results: [],
+    ended: async () => {},
   });
+
+const landOnce = async (g: Garden): Promise<void> => {
+  await g.advance(60_000);
+  await g.acted();
+};
+
+describe("Build and land's listener and its garden's head", () => {
+  for (const agreed of [false, true]) {
+    test(
+      agreed
+        ? "only the listener merges the approved head with accepted proof"
+        : "without an agreement neither the listener nor a Tendy merges the approved head",
+      async () => {
+        const heard: Answer[] = [];
+        const g = garden({
+          toolkits: [github, keeping, landingListener(heard, "squash")],
+          roles: [role("fixer"), role("lead", "build-and-land")],
+        });
+        onGitHub(g.world, "t0ken");
+        const starter = g.wear("lead");
+        await tookUnder(g, starter);
+        if (agreed) await plantAccepted(g, head(1, 1), "robin/pr-1");
+        const own = await call(starter, "pr.merge", {
+          ...ONE,
+          how: "squash",
+          head: head(1, 1),
+        });
+        const other = await call(g.wear("fixer"), "pr.merge", {
+          ...ONE,
+          how: "squash",
+          head: head(1, 1),
+        });
+        shows(g);
+        g.world.http.respond(
+          "PUT",
+          MERGE,
+          ok({ merged: true, sha: head(1, 1) }),
+        );
+        await landOnce(g);
+        expect([kindOf(own), kindOf(other)]).toEqual(["denied", "denied"]);
+        expect(heard.map(kindOf)).toEqual([agreed ? "done" : "denied"]);
+        expect(
+          allSent(g)
+            .filter((sent) => sent.method === "PUT")
+            .map((sent) => sent.body),
+        ).toEqual(agreed ? [{ merge_method: "squash", sha: head(1, 1) }] : []);
+      },
+    );
+  }
 });
 
 describe("who closes a pull request (AFTER-126)", () => {
@@ -2120,13 +2186,15 @@ describe("a Tendy that no longer tends a pull request, or never tended it, neith
     tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId);
   const refusedFor = (
     holder: string | null,
-  ): readonly (readonly [string, string])[] =>
-    ["merges", "closes"].map((act) => [
+  ): readonly (readonly [string, string])[] => [
+    ["denied", ONLY_LANDING],
+    [
       "denied",
       holder === null
-        ? `nobody tends o/r#1, and only its tender or the person's own press ${act} it: take it first with pr.take`
-        : `${holder} tends o/r#1, and only its tender or the person's own press ${act} it: write to ${holder} with messages.mail`,
-    ]);
+        ? `nobody tends o/r#1, and only its tender or the person's own press closes it: take it first with pr.take`
+        : `${holder} tends o/r#1, and only its tender or the person's own press closes it: write to ${holder} with messages.mail`,
+    ],
+  ];
 
   test("a tender that left it with pr.leave is refused, and GitHub is not called", async () => {
     const { g } = planted();
@@ -2214,11 +2282,11 @@ describe("a Tendy that no longer tends a pull request, or never tended it, neith
   });
 });
 
-describe("only a tending pr recorded decides a merge or a close, never a pull-request link in a Tendy's result (AFTER-126)", () => {
+describe("a pull-request link in a Tendy's result grants no authority to merge or close (AFTER-126)", () => {
   const LINKED = "https://github.com/o/r/pull/1";
-  const NOBODY = (act: string): readonly [string, string] => [
+  const NOBODY: readonly [string, string] = [
     "denied",
-    `nobody tends o/r#1, and only its tender or the person's own press ${act} it: take it first with pr.take`,
+    `nobody tends o/r#1, and only its tender or the person's own press closes it: take it first with pr.take`,
   ];
   const acts = async (
     tend: Tend,
@@ -2240,7 +2308,7 @@ describe("only a tending pr recorded decides a merge or a close, never a pull-re
     const old = g.wear("fixer");
     await old.leaveResult("fixed", `${LINKED} at abc1234.`);
     expect([await acts(old), g.world.http.sent()]).toEqual([
-      [NOBODY("merges"), NOBODY("closes")],
+      [["denied", ONLY_LANDING], NOBODY],
       [],
     ] as never);
   });
@@ -2254,7 +2322,7 @@ describe("only a tending pr recorded decides a merge or a close, never a pull-re
     await fixer.leaveResult("closed", `${LINKED} is closed.`);
     const sent = g.world.http.sent().length;
     expect([await acts(fixer), g.world.http.sent().length]).toEqual([
-      [NOBODY("merges"), NOBODY("closes")],
+      [["denied", ONLY_LANDING], NOBODY],
       sent,
     ] as never);
   });
@@ -2467,6 +2535,7 @@ describe("pr.waitFor names a pull request GitHub shows (fix round)", () => {
 describe("two keeps racing (fix round)", () => {
   test("a keep that planned a release from a record a block changed meanwhile sends no release and keeps once more: the pull request stays held", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const person = g.press(g.home);
     shows(g, AUTO);
     mergedState(g, 4, false);
@@ -2634,18 +2703,13 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
       )
       .map((sent) => sent.method);
 
-  test("on a pull request nobody tends, kept in that Tendy's own garden, it merges and closes", async () => {
+  test("on a pull request nobody tends, kept in that Tendy's own garden, it may still close but not merge", async () => {
     const merging = plantedPicking();
     const mergingHead = merging.wear("lead");
     await merging.leave(await tookUnder(merging, mergingHead), {
       kind: "person",
     });
-    shows(merging);
-    merging.world.http.respond(
-      "PUT",
-      MERGE,
-      ok({ merged: true, sha: head(1, 1) }),
-    );
+    await plantAccepted(merging, head(1, 1), "robin/pr-1");
     const closing = plantedPicking();
     const closingHead = closing.wear("lead");
     await closing.leave(await tookUnder(closing, closingHead), {
@@ -2661,7 +2725,7 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
       writes(merging),
       await picked(closing, closingHead, "pr.close"),
       writes(closing),
-    ]).toEqual([["done"], ["PUT"], ["done"], ["PATCH"]] as never);
+    ]).toEqual([["denied", ONLY_LANDING], [], ["done"], ["PATCH"]]);
   });
 
   test("on a pull request a Tendy tends, even one it started, or one nobody tends kept in another garden, it is refused and GitHub is not written to", async () => {
@@ -2677,14 +2741,11 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
       kind: "person",
     });
     const mine = elsewhere.wear("lead");
-    const refusedAs = (
-      holder: string | null,
-      act: string,
-    ): readonly string[] => [
+    const refusedClose = (holder: string | null): readonly string[] => [
       "denied",
       holder === null
-        ? `nobody tends o/r#1, and only its tender or the person's own press ${act} it: take it first with pr.take`
-        : `${holder} tends o/r#1, and only its tender or the person's own press ${act} it: write to ${holder} with messages.mail`,
+        ? `nobody tends o/r#1, and only its tender or the person's own press closes it: take it first with pr.take`
+        : `${holder} tends o/r#1, and only its tender or the person's own press closes it: write to ${holder} with messages.mail`,
     ];
     expect([
       await picked(tended, tendedHead, "pr.merge"),
@@ -2694,11 +2755,11 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
       await picked(elsewhere, mine, "pr.close"),
       writes(elsewhere),
     ]).toEqual([
-      refusedAs(name, "merges"),
-      refusedAs(name, "closes"),
+      ["denied", ONLY_LANDING],
+      refusedClose(name),
       [],
-      refusedAs(null, "merges"),
-      refusedAs(null, "closes"),
+      ["denied", ONLY_LANDING],
+      refusedClose(null),
       [],
     ] as never);
   });
@@ -2706,34 +2767,11 @@ describe("an option another toolkit offered on its ask acts in pr as the Tendy i
 
 describe("an ADR lands on the person's yes, like any change that needs them", () => {
   const ADR: Pull = { labels: { nodes: [{ name: "adr" }] } };
-  const NOT_YET = "your yes: it is an ADR, a decision that is yours";
 
-  test("a Tendy marks a draft ADR ready once CI is green, and its merge is still refused without the person", async () => {
+  test("only the person may mark a draft ADR ready with auto-merge on", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
-    shows(g, DRAFT, ADR);
-    mutates(g, 1);
-    const readied = await call(fixer, "pr.ready", ONE);
-    shows(g, ADR);
-    const merging = await call(fixer, "pr.merge", {
-      ...ONE,
-      how: "squash",
-      head: head(1, 1),
-    });
-    expect([doneOf(readied), kindOf(merging), did(g)]).toEqual([
-      { ready: 1, sent: true },
-      "denied",
-      ["ready"],
-    ]);
-    expect(why(merging)).toContain(NOT_YET);
-  });
-
-  test("a Tendy does not mark a draft ADR ready while its auto-merge is on, since GitHub could merge it without the person; the person does", async () => {
-    const { g } = planted();
-    const fixer = g.wear("fixer");
-    await call(fixer, "pr.take", ONE);
-    shows(g, DRAFT, ADR, AUTO);
     const refused = await call(fixer, "pr.ready", ONE);
     const before = did(g);
     shows(g, DRAFT, ADR, AUTO);
@@ -2744,11 +2782,11 @@ describe("an ADR lands on the person's yes, like any change that needs them", ()
       [],
       { ready: 1, sent: true },
     ]);
-    expect(why(refused)).toContain("auto-merge is still on");
   });
 
-  test("a keep readies the ADR it made a draft and leaves its auto-merge off, so a head the person never saw does not merge", async () => {
+  test("lifting an approval wait on an agreed ADR neither readies it nor restores auto-merge before the person says yes", async () => {
     const { g } = planted();
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO, ADR);
     mutates(g, 2);
@@ -2757,7 +2795,7 @@ describe("an ADR lands on the person's yes, like any change that needs them", ()
     shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 1);
-    expect(doneOf(await keepAs(fixer)).wrote).toEqual(["ready"]);
+    expect(doneOf(await keepAs(fixer)).wrote).toEqual([]);
   });
 
   test("the person's own press still lands an ADR", async () => {
@@ -2788,9 +2826,9 @@ describe("authority when a merge read is in flight", () => {
           const arrived = Promise.withResolvers<void>();
           const resume = Promise.withResolvers<void>();
           const guarded = {
-            ...pr,
+            ...keeping,
             tools: {
-              ...pr.tools,
+              ...keeping.tools,
               merge: {
                 ...pr.tools.merge!,
                 call: async (
@@ -2819,19 +2857,21 @@ describe("authority when a merge read is in flight", () => {
               },
             },
           } as typeof pr;
+          const heard: Answer[] = [];
           const g = garden({
-            toolkits: [github, guarded],
-            roles: [role("fixer")],
+            toolkits: [
+              github,
+              guarded,
+              landingListener(heard, queue ? "queue" : "squash"),
+            ],
+            roles: [role("fixer", "build-and-land")],
           });
           onGitHub(g.world, "t0ken");
+          await plantAccepted(g, head(1, 1), "robin/pr-1");
           const owner = g.wear("fixer");
           doneOf(await call(owner, "pr.take", ONE));
           shows(g, { isMergeQueueEnabled: queue });
-          const merging = call(owner, "pr.merge", {
-            ...ONE,
-            how: queue ? "queue" : "squash",
-            head: head(1, 1),
-          });
+          const merging = landOnce(g);
           await Promise.race([
             arrived.promise,
             merging.then(() => {
@@ -2860,9 +2900,9 @@ describe("authority when a merge read is in flight", () => {
           else g.world.http.respond("PUT", MERGE, ok({ merged: true }));
           const start = writesSent(g).length;
           resume.resolve();
-          const result = await merging;
-          expect([result.kind, writesSent(g).slice(start)]).toEqual([
-            "refused",
+          await merging;
+          expect([heard.map(kindOf), writesSent(g).slice(start)]).toEqual([
+            ["denied"],
             [],
           ]);
         },
@@ -2908,7 +2948,7 @@ test("a hold committed during the ready read stops the ready: the pull request s
   const owner = g.wear("fixer");
   doneOf(await call(owner, "pr.take", ONE));
   shows(g, DRAFT);
-  const readying = call(owner, "pr.ready", ONE);
+  const readying = call(g.press(g.home), "pr.ready", ONE);
   await Promise.race([
     arrived.promise,
     readying.then(() => {

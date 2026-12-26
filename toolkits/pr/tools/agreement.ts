@@ -2,8 +2,9 @@ import { decodeWith, defineTool, refused, type Answer } from "tend";
 
 import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
+import { requestAgreement } from "../manual";
 import { olderOnBranch } from "../landing";
-import { askYesOn, sayNotYet, sayYes } from "../yes";
+import { handBack, askYesOn, sayNotYet, sayYes } from "../yes";
 import { answered, PR } from "./answers";
 
 const SAID = {
@@ -17,7 +18,7 @@ const misread = (field: string, why: string): Answer =>
 
 export const agreementTools = {
   agree: defineTool({
-    says: 'Say, before you build or fix, how the change on your worktree\'s branch is proven and whether it needs the person. It lands without them once the proof is in at the head that merges, a Reviewer accepts both the change and the proof, and GitHub\'s own approvals are there. proof is what would convince a doubtful reader: { kind: "check", check } for a check GitHub runs, which Tend reads itself, or { kind: "shown", what } for what you show at the head and record with pr.proved, such as a before and after comparison, a run against a copy of real data, or a demo. Prefer what a machine can repeat. A change to permissions or to who sees customer data asks for stronger proof, not for the person: every role against every route, or a formal model. needsYou is empty unless it holds a deploy hazard (hazard: a risky migration, a deploy order, infrastructure), something that cannot be undone (undo: deleting real data, messaging people) or a choice only the person can make (choice: a new look, how the product behaves); look says what they look at to decide, and files the paths it is in: their yes covers what those files hold, so a later push that leaves them alone asks nothing again. Tend asks them itself once there is something to see, so never ask for that yes or hold a draft for it. safe says, for each new migration that only adds, by path, why it is safe: Tend reads the SQL itself, and one that only adds needs no yes once the Reviewer accepts the reason. Any other migration, and infrastructure, asks the person. Call it again to change any of it: a Reviewer then reads the change again. It ends no hold an earlier version kept: olderHolds names each that still stands on its pull request and what ends it.',
+    says: 'Say, before you build or fix, how the change on your worktree\'s branch is proven and whether it needs the person. Without an agreement it stays manual. With one, Tend waits for proof at this head, review and any required yes before marking it ready for GitHub review. Only the person hands back a change they took over. proof is what would convince a doubtful reader: { kind: "check", check } for a check GitHub runs, which Tend reads itself, or { kind: "shown", what } for what you show at the head and record with pr.proved, such as a before and after comparison, a run against a copy of real data, or a demo. Prefer what a machine can repeat. A change to permissions or to who sees customer data asks for stronger proof, not for the person: every role against every route, or a formal model. needsYou is empty unless it holds a deploy hazard (hazard: a risky migration, a deploy order, infrastructure), something that cannot be undone (undo: deleting real data, messaging people) or a choice only the person can make (choice: a new look, how the product behaves); look says what they look at to decide, and files the paths it is in: their yes covers what those files hold, so a later push that leaves them alone asks nothing again. Tend asks them itself once there is something to see, so never ask for that yes or hold a draft for it. safe says, for each new migration that only adds, by path, why it is safe: Tend reads the SQL itself, and one that only adds needs no yes once the Reviewer accepts the reason. Any other migration, and infrastructure, asks the person. Call it again to change any of it: a Reviewer then reads the change again. It ends no hold an earlier version kept: olderHolds names each that still stands on its pull request and what ends it.',
     input: {
       proof: {
         type: "schema",
@@ -80,15 +81,33 @@ export const agreementTools = {
     calledBy: "anyone",
     call: async (tend, input) => answered(await sayNotYet(tend, input)),
   }),
+  handBack: defineTool({
+    says: "Only the person hands a manual change back to Tend. It must have an agreement and must meet it at its head before Tend marks it ready and lands it.",
+    input: PR,
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) => answered(await handBack(tend, input)),
+  }),
+  requestAgreement: defineTool({
+    says: "The person asks the Tendies on manual pull requests to name the proof for each. A change they took over stays theirs until they hand it back.",
+    input: {
+      owner: "string",
+      repo: "string",
+      numbers: { type: "array", items: "number" },
+    },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: (tend, input) => requestAgreement(tend, input),
+  }),
   askYes: defineTool({
-    says: "Raises the one card that asks the person's yes to a change that needs it, once it is ready, and closes it once nothing is asked.",
+    says: "Raises the one card that asks the person's yes to a change that needs it, before it leaves draft, and closes it once nothing is asked.",
     input: PR,
     onlyReads: false,
     calledBy: "toolkit:build-and-land",
     call: (tend, input) => askYesOn(tend, input),
   }),
   agreed: defineTool({
-    says: "What a change's agreement says at a head: whether its proof is named, which proofs that head still owes, those an earlier version waits for among them, the agreement in words, whether the garden's own Reviewer was asked, and whether it accepted this head on the terms as they stand now.",
+    says: "What a change's agreement says at a head: whether it is manual, whether Build and land may ask for review, the terms that review covers, whether its proof is named, which proofs that head still owes, those an earlier version waits for among them, the agreement in words, whether the garden's own Reviewer was asked, and whether it accepted this head on the terms as they stand now.",
     input: { ...PR, branch: "string", head: "string" },
     onlyReads: true,
     calledBy: "toolkit:build-and-land",
@@ -103,6 +122,12 @@ export const agreementTools = {
       kind: { type: "string", enum: REVIEW_KINDS },
       head: "string",
       round: "number",
+      assignedTerms: {
+        type: "schema",
+        schema: { type: ["string", "null"] },
+        description:
+          "The terms supplied with this assignment, or null for a verdict.",
+      },
       by: {
         type: "schema",
         schema: { type: ["string", "null"] },
@@ -113,12 +138,17 @@ export const agreementTools = {
     calledBy: "toolkit:build-and-land",
     call: async (tend, input) =>
       answered(
-        await keepOurReview(tend, input, {
-          kind: input.kind,
-          head: input.head,
-          round: input.round,
-          by: typeof input.by === "string" ? input.by : null,
-        }),
+        await keepOurReview(
+          tend,
+          input,
+          {
+            kind: input.kind,
+            head: input.head,
+            round: input.round,
+            by: typeof input.by === "string" ? input.by : null,
+          },
+          typeof input.assignedTerms === "string" ? input.assignedTerms : null,
+        ),
       ),
   }),
 };

@@ -192,18 +192,15 @@ export const filesOf = (
   nodes: paths.map((path) => ({ path, changeType })),
 });
 
-/** GitHub's log of what set a pull request to land by itself, oldest first, by what each entry is. */
-export const armsOf = (events: readonly string[], more = false): Json => ({
-  pageInfo: { hasPreviousPage: more },
+export const draftsOf = (
+  events: readonly ("ConvertToDraft" | "ReadyForReview")[],
+): Json => ({
+  pageInfo: { hasPreviousPage: false },
   nodes: events.map((event, at) => ({
     __typename: `${event}Event`,
     id: `E${at + 1}`,
   })),
 });
-
-export const draftsOf = (
-  events: readonly ("ConvertToDraft" | "ReadyForReview")[],
-): Json => armsOf(events);
 
 export type Pull = { [field: string]: Json };
 
@@ -224,7 +221,6 @@ export const pull = (n: number, version: number): Pull => ({
   isMergeQueueEnabled: false,
   mergeQueueEntry: null,
   autoMergeRequest: null,
-  arms: armsOf([]),
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
   reviewRequests: { nodes: [] },
   reviews: startOf([
@@ -454,7 +450,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   queuePosition: null,
   autoMerge: false,
   autoMergeMethod: null,
-  arms: { log: [], whole: true },
+  arms: { log: [], whole: false },
   drafts: { log: [], whole: true },
   mergeMethods: null,
   ci: "green",

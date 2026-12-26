@@ -10,7 +10,7 @@ import {
   type Json,
 } from "tend";
 
-import { loggedSince, sameLogin, type PrFacts } from "../github/facts";
+import { sameLogin, type PrFacts } from "../github/facts";
 import {
   botLogin,
   gates,
@@ -75,7 +75,7 @@ export type Yes = { readonly covers: string; readonly at: number };
 /** The person looked and did not say yes: they are asked again at a new head. */
 export type NotYet = { readonly head: string; readonly at: number };
 
-/** The person set a head to land by itself: a yes to all it asked, and past the rest of its agreement at that head. after is the last thing GitHub had logged of its arming, so the press is known by the arming that came next. */
+/** A person’s auto-merge press kept by an earlier version. */
 export type Pressed = {
   readonly head: string;
   readonly after: string | null;
@@ -278,15 +278,19 @@ export const saidNotYet = (
   kept: Agreement,
   head: string,
   at: number,
-): Agreement => ({ ...kept, pressed: null, notYet: { head, at } });
+): Agreement => ({ ...kept, notYet: { head, at } });
 
-/** A press lives until the first thing that ends its arming, wherever that was done. Nothing is taken back by hand, and no later arming is the person's. */
-export const pressStands = (kept: Agreement, facts: PrFacts): boolean => {
-  if (kept.pressed === null) return false;
-  if (!facts.autoMerge && facts.queuePosition === null) return false;
-  const since = loggedSince(facts.arms, kept.pressed.after);
-  return since !== null && !since.some((one) => one.ends);
+export type Manual = Hold & { readonly kind: "manual" };
+
+export const MANUAL: Manual = {
+  kind: "manual",
+  who: "person",
+  holds: "draft",
+  line: "Manual: only you mark it ready and merge it",
 };
+
+export const isManualHold = (one: Hold): one is Manual =>
+  "kind" in one && one.kind === "manual";
 
 /** A hold a version before agreements kept, which stands beside whatever the change agrees. */
 export type Older = {
@@ -301,6 +305,7 @@ export type Older = {
 };
 
 export type Judging = {
+  readonly manual: Manual | null;
   readonly agreement: Agreement;
   readonly facts: PrFacts;
   readonly rulings: Rulings;
@@ -314,17 +319,10 @@ export type Judging = {
   readonly unread: string | null;
 };
 
-export const openNeeds = ({
-  agreement: kept,
-  facts,
-  needs,
-}: Judging): readonly Asking[] => {
-  const said = [
-    ...kept.yes.map((yes) => yes.covers),
-    ...(pressStands(kept, facts) ? (kept.pressed?.covers ?? []) : []),
-  ];
-  return needs.filter((need) => !said.includes(need.covers));
-};
+export const openNeeds = ({ agreement, needs }: Judging): readonly Asking[] =>
+  needs.filter(
+    (need) => !agreement.yes.some((yes) => need.covers === yes.covers),
+  );
 
 const drafts = (who: Who, line: string): Hold => ({
   who,
@@ -352,16 +350,16 @@ export const acceptedNow = (kept: Agreement, head: string): boolean =>
 export const owesProof = (what: string): Hold =>
   drafts("tender", `owes its proof: ${what}`);
 
-const proofHolds = ({ agreement: kept, facts }: Judging): readonly Hold[] => {
-  if (acceptedNow(kept, facts.head)) return [];
-  if (kept.terms !== null)
-    return unshown(kept, facts.head).map((one) => owesProof(one.what));
-  return kept.review === null ? [] : [drafts("tender", "names the proof")];
-};
-
 const reviewHolds = (kept: Agreement, facts: PrFacts): readonly Hold[] => {
+  if (acceptedNow(kept, facts.head)) return [];
   const review = kept.review;
-  if (review === null || acceptedNow(kept, facts.head)) return [];
+  if (review === null)
+    return [
+      drafts(
+        "ourReviewer",
+        "no Reviewer assigned. Use Build and land in the change’s garden or take over in draft",
+      ),
+    ];
   const current =
     review.head === facts.head && review.terms === termsId(kept.terms);
   return [
@@ -387,12 +385,12 @@ const ciHolds = (facts: PrFacts): readonly Hold[] =>
 const yesHolds = (judging: Judging): readonly Hold[] =>
   openNeeds(judging).map((one) =>
     judging.agreement.notYet?.head === judging.facts.head
-      ? stays("tender", `you said not yet: ${one.what}`)
-      : stays("person", `your yes: ${one.what}`),
+      ? drafts("tender", `you said not yet: ${one.what}`)
+      : drafts("person", `your yes: ${one.what}`),
   );
 
 const unreadHolds = ({ unread }: Judging): readonly Hold[] =>
-  unread === null ? [] : [stays("tend", unread)];
+  unread === null ? [] : [drafts("tend", unread)];
 
 const askers = (facts: PrFacts): string => {
   const asked = standingChangeRequests(facts).flatMap((review) =>
@@ -466,9 +464,6 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 const queued = (position: number): Hold =>
   stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
 
-const landedByPress = ({ agreement: kept, facts }: Judging): boolean =>
-  kept.pressed?.head === facts.head && pressStands(kept, facts);
-
 // A proof an older hold waits for may be one the change agreed too, and is owed once.
 const olderHolds = (
   { older }: Judging,
@@ -482,11 +477,16 @@ const olderHolds = (
 
 /** What the agreement itself holds, beside what GitHub shows of any pull request. */
 export const agreementHolds = (judging: Judging): readonly Hold[] => {
-  if (landedByPress(judging)) return [];
-  const proofs = proofHolds(judging);
+  if (judging.manual)
+    return [...olderHolds(judging, []), ...yesHolds(judging), judging.manual];
+  const proofs = unshown(judging.agreement, judging.facts.head).map((one) =>
+    owesProof(one.what),
+  );
   return [
     ...proofs,
-    ...reviewHolds(judging.agreement, judging.facts),
+    ...(proofs.length === 0
+      ? reviewHolds(judging.agreement, judging.facts)
+      : []),
     ...checkHolds(judging.agreement, judging.facts),
     ...olderHolds(judging, proofs),
     ...unreadHolds(judging),

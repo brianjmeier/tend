@@ -26,7 +26,14 @@ import {
   type Answered,
   type Pull,
 } from "../github/fixtures";
-import { allSent, graphqlOk, ONE, writesSent } from "./fixtures";
+import {
+  allSent,
+  graphqlOk,
+  ONE,
+  writesSent,
+  plantAccepted,
+  keeping,
+} from "./fixtures";
 import pr from "./index";
 import { WATCH_LOOK_MS } from "./watch";
 
@@ -75,7 +82,7 @@ const gatedTool = (
   };
   return {
     ...pr,
-    tools: { ...pr.tools, [name]: { ...tool, call } },
+    tools: { ...keeping.tools, [name]: { ...tool, call } },
   } as typeof pr;
 };
 
@@ -355,6 +362,7 @@ describe("the outvoted dismissal and a leave during it", () => {
     g.choose("automations", "on");
     const tend = g.wear("fixer");
     await tend.call("pr.take", ONE);
+    await plantAccepted(g, AT, "robin/pr-1");
     return {
       g,
       tend,

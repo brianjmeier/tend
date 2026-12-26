@@ -52,7 +52,7 @@ import {
   type SetBlock,
 } from "./record";
 import { agreementHolds } from "./agreement";
-import { draftKey, draftMark } from "./drafts";
+import { draftHistory, rememberReady } from "./drafts";
 import { judgingNow } from "./yes";
 import { rulingsOf } from "./rulings";
 import { named } from "./send";
@@ -371,14 +371,17 @@ const owes = async (
       kind: "stops",
       troubles: [`${named(one.pull)}: ${judging.why}`],
     };
+  const own = agreementHolds(judging);
+  if (!found.facts.draft && own.length === 0)
+    await rememberReady(tend, one.pull, found.facts);
   const plan = planned(
     one.record,
     found.facts,
     merged,
     ruled.rulings,
     namesOf(tend),
-    agreementHolds(judging),
-    draftMark(await tend.store.get(draftKey(one.pull))),
+    own,
+    await draftHistory(tend, one.pull, found.facts),
   );
   const owesSome =
     plan.owed.writes.length > 0 ||

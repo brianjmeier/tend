@@ -14,15 +14,14 @@ marked it ready a minute later and told nobody.
 
 **What**:
 
-- Tend readies only the draft it made itself. Any ready, whoever pressed it,
-  ends its claim on that draft.
+- Tend readies only an agreed change that meets its terms and has not been
+  taken over by the person.
 - GitHub logs each draft and each ready, so Tend knows its own draft by where
   it stands in that log. Where the log cannot tell, the draft is not Tend's.
 - Tend, a Tendy and the person may share one GitHub login, so Tend keeps who
   called each draft made through it. The person's press makes any draft theirs.
-- Build and land asks the person about a draft made by hand at every approved
-  head, and marks it ready at none. A draft a Tendy made while it worked is
-  marked ready as before.
+- Making it a draft by hand takes the change over, even across later pushes.
+  Only the person hands it back. No new head raises another draft question.
 
 **How to verify**:
 

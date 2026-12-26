@@ -29,6 +29,7 @@ import {
   type Safe,
 } from "./agreement";
 import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
+import { manualNow } from "./manual";
 import { olderOf } from "./older";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
@@ -322,7 +323,11 @@ export const agreedOn = async (
     ...unshown(kept, at.head).map((one) => one.what),
     ...older.flatMap(olderProof),
   ];
+  const control = await manualNow(tend, at, kept);
   return wrote({
+    manual: control !== null,
+    canReview: control === null,
+    terms: termsId(kept.terms),
     named: kept.terms !== null,
     owes: [...new Set(owes)],
     words: agreementWords(kept, at.head),
@@ -339,12 +344,16 @@ export const keepOurReview = async (
     readonly branch: string;
   },
   review: Omit<OurReview, "terms" | "garden">,
+  assignedTerms: string | null,
 ): Promise<Wrote> => {
   const garden = callerOf(tend) ?? tend.caller.garden;
   const changed = await changeAgreement(
     tend,
     branchKey(at.owner, at.repo, at.branch),
-    (kept) => ourReview(kept, { ...review, garden }),
+    (kept) =>
+      review.kind === "asked" && assignedTerms !== null
+        ? { ...kept, review: { ...review, garden, terms: assignedTerms } }
+        : ourReview(kept, { ...review, garden }),
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
 };
@@ -359,9 +368,15 @@ export const endReviews = async (
   );
   for (const key of keys) {
     const read = await readAgreement(tend, key);
-    if (read.kind === "kept" && read.agreement.review?.garden === garden)
+    if (
+      read.kind === "kept" &&
+      read.agreement.review?.garden === garden &&
+      read.agreement.review.kind !== "accepted"
+    )
       await changeAgreement(tend, key, (kept) =>
-        kept.review?.garden === garden ? { ...kept, review: null } : kept,
+        kept.review?.garden === garden && kept.review.kind !== "accepted"
+          ? { ...kept, review: null }
+          : kept,
       );
   }
 };

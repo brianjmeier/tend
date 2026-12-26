@@ -31,7 +31,12 @@ import {
   listed,
 } from "../github/fixtures";
 import { decoded } from "../../packages/protocol/test-support/decoded";
-import { missingPull, missingRepository } from "./fixtures";
+import {
+  keeping,
+  plantAccepted,
+  missingPull,
+  missingRepository,
+} from "./fixtures";
 import pr from "./index";
 import {
   ELSEWHERE_COMMITS,
@@ -60,7 +65,7 @@ const CALLS = [
 
 const planted = (token: string | null): Garden => {
   const g = garden({
-    toolkits: [github, pr],
+    toolkits: [github, keeping],
     roles: [
       defineRole({
         id: "lander",
@@ -210,6 +215,8 @@ describe("the pr toolkit", () => {
       "proved",
       "sayYes",
       "sayNotYet",
+      "handBack",
+      "requestAgreement",
       "askYes",
       "agreed",
       "ourReview",
@@ -1509,15 +1516,19 @@ describe("pr.gates", () => {
     ).toEqual([["approved", "no one but its author and Tend has approved it"]]);
   });
 
-  test("an approved, green pull request lands", async () => {
+  test("an approved, green pull request without terms is manual", async () => {
     const g = planted("t0ken");
     answer(g.world.http, detail(1, 1));
-    expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true);
+    expect(doneOf(await call(g, "pr.gates", ONE))).toMatchObject({
+      lands: false,
+      manual: true,
+    });
   });
 
   test("reads its rulings from the toolkit's settings: a person who waives the approval lands an unapproved pull request", async () => {
     const g = planted("t0ken");
     g.choose("pr.landNeedsApproval", false);
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     answer(g.world.http, unapproved(1));
     expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true);
   });
@@ -1719,6 +1730,7 @@ describe("pr.owes", () => {
   test("owing nothing, it says whether every gate to land it passes, or the one change request that stands, from the facts it read", async () => {
     const landingOf = async (shown: Json): Promise<Json> => {
       const g = planted("t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       answer(g.world.http, detailOf(shown, { login: TEND }));
       return doneOf(await call(g, "pr.owes", ONE)).landing ?? null;
     };

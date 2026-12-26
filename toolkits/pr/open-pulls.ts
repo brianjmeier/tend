@@ -7,6 +7,7 @@ import {
   struct,
   text,
   whole,
+  type Json,
   type ListenerDeclaration,
   type Outcome,
   type Tend,
@@ -24,6 +25,7 @@ import {
   type PrRef,
 } from "./reads";
 import type { PrRecord } from "./record";
+import { manualCard } from "./manual";
 import { gardenRepository } from "./reviewing";
 import { canKeep, lookerOf } from "./tender";
 
@@ -46,7 +48,7 @@ export type OpenPull = {
 type Listing = {
   readonly owner: string;
   readonly repo: string;
-  /** Who reads it: once that Tendy ends the list goes, and the next garden there reads its own. */
+  /** The reader responsible for the listing, preferring one that can enforce holds. */
   readonly by: string;
   readonly at: number;
   readonly pulls: readonly OpenPull[];
@@ -67,12 +69,19 @@ const listing = struct<Listing>({
 const keyFor = ({ owner, repo }: Pick<PrRef, "owner" | "repo">): string =>
   `${PREFIX}${owner.toLowerCase()}/${repo.toLowerCase()}`;
 
+const listingOf = (value: Json | null): Listing | null => {
+  const read = decodeWith(listing, value);
+  return read.kind === "decoded" ? read.value : null;
+};
+
 const listingAt = async (
   tend: Pick<Tend, "store">,
   key: string,
-): Promise<Listing | null> => {
-  const read = decodeWith(listing, await tend.store.get(key));
-  return read.kind === "decoded" ? read.value : null;
+): Promise<Listing | null> => listingOf(await tend.store.get(key));
+
+const keeper = (tend: Tend, kept: Listing | null): TendyId | null => {
+  const by = kept?.by ?? null;
+  return alive(tend, by) && canKeep(tend, by) ? by : null;
 };
 
 export const openPulls = async (
@@ -94,18 +103,19 @@ export const watcherOf = async (
 ): Promise<TendyId | null> => {
   const looker = lookerOf(tend, record);
   if (looker !== null) return looker;
-  const reader = (await listingAt(tend, keyFor(ref)))?.by ?? null;
-  return alive(tend, reader) && canKeep(tend, reader) ? reader : null;
+  return keeper(tend, await listingAt(tend, keyFor(ref)));
 };
 
 export const noLongerOpen = async (tend: Tend, ref: PrRef): Promise<void> => {
   const key = keyFor(ref);
-  const kept = await listingAt(tend, key);
-  if (kept === null || !kept.pulls.some((one) => one.number === ref.number))
-    return;
-  await tend.store.put(key, {
-    ...kept,
-    pulls: kept.pulls.filter((one) => one.number !== ref.number),
+  await tend.store.update(key, (raw) => {
+    const kept = listingOf(raw);
+    if (kept === null || !kept.pulls.some((one) => one.number === ref.number))
+      return raw;
+    return {
+      ...kept,
+      pulls: kept.pulls.filter((one) => one.number !== ref.number),
+    };
   });
 };
 
@@ -114,7 +124,10 @@ export const endOpenPulls = async (
   tendy: TendyId,
 ): Promise<void> => {
   for (const one of await openPulls(tend))
-    if (one.by === tendy) await tend.store.remove(keyFor(one));
+    if (one.by === tendy)
+      await tend.store.update(keyFor(one), (raw) =>
+        listingOf(raw)?.by === tendy ? null : raw,
+      );
 };
 
 type Due = {
@@ -130,11 +143,17 @@ const dueNow = async (tend: Tend): Promise<Due | null> => {
   const mine = await gardenRepository(tend);
   if (mine.kind !== "mine") return null;
   const [owner, repo] = mine.name.split("/") as [string, string];
-  const kept = await listingAt(tend, keyFor({ owner, repo }));
-  const age = kept === null ? null : tend.world.clock.now() - kept.at;
-  return age !== null && age >= 0 && age < OPEN_PULLS_LOOK_MS
-    ? null
-    : { by, owner, repo };
+  const key = keyFor({ owner, repo });
+  const kept = await listingAt(tend, key);
+  if (kept === null) return { by, owner, repo };
+  const age = tend.world.clock.now() - kept.at;
+  if (age < 0 || age >= OPEN_PULLS_LOOK_MS) return { by, owner, repo };
+  if (canKeep(tend, by) && keeper(tend, kept) === null)
+    await tend.store.update(key, (raw) => {
+      const now = listingOf(raw);
+      return now !== null && keeper(tend, now) === null ? { ...now, by } : raw;
+    });
+  return null;
 };
 
 // A repository with more open pull requests than a look lists is searched for the login's own.
@@ -168,11 +187,12 @@ const readOpen = async (
   if ("kind" in listed)
     return listed.kind === "delayed" ? SETTLED : failedOf(listed);
   const { pulls } = listed;
-  await tend.store.put(keyFor({ owner, repo }), {
+  const at = tend.world.clock.now();
+  await tend.store.update(keyFor({ owner, repo }), (raw) => ({
     owner,
     repo,
-    by,
-    at: tend.world.clock.now(),
+    by: canKeep(tend, by) ? by : (keeper(tend, listingOf(raw)) ?? by),
+    at,
     pulls: pulls.slice(0, FIND_LIMIT).map(({ number, title, draft, head }) => ({
       number,
       title,
@@ -180,8 +200,8 @@ const readOpen = async (
       head,
     })),
     more: listed.more + Math.max(pulls.length - FIND_LIMIT, 0),
-  });
-  return SETTLED;
+  }));
+  return manualCard(tend, { owner, repo }, pulls, listed.more);
 };
 
 export const readingOpen: ListenerDeclaration<Due> = {

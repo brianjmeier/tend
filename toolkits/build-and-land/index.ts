@@ -69,7 +69,7 @@ import {
   READ_PULL,
   readingAtHead,
 } from "../pr/reviewing";
-import { WHO_HAS, type Who } from "../pr/agreement";
+import { MANUAL, WHO_HAS, type Who } from "../pr/agreement";
 import { DRAFT_BY, type DraftBy } from "../pr/drafts";
 import { clipped } from "../pr/train-graph";
 import {
@@ -88,7 +88,6 @@ import {
   CI_WAITING,
   ASKED_AT_THE_NEW_HEAD,
   ASKED_ON_THE_CHANGE,
-  BACK_TO_DRAFT,
   CLOSED_LINE,
   DEQUEUED,
   DROP_SAYS,
@@ -134,11 +133,9 @@ import {
   STEP_BACK,
   CONTINUED_REVIEW,
   roundLine,
-  DRAFTED_LINE,
   draftLine,
   LANDS_IT,
   LATER_PUSH_LINE,
-  NAMES_PROOF_LINE,
   NOT_MERGED_LINE,
   owesLine,
   ticketNamed,
@@ -165,7 +162,6 @@ import {
 } from "./words";
 
 export {
-  BACK_TO_DRAFT,
   CLOSED_LINE,
   DEQUEUED,
   ENDED_LINE,
@@ -534,8 +530,11 @@ const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
 
 const keyOf = (head: TendyId, tendy: string): string => `${head}/${tendy}`;
 
-const takenKeyOf = (head: TendyId, tendy: string, pull: Pull): string =>
-  `${keyOf(head, tendy)}/${pull.owner}/${pull.repo}/${pull.number}`;
+const takenKeyOf = (
+  head: TendyId,
+  tendy: string,
+  pull: Pick<Pull, "owner" | "repo" | "number">,
+): string => `${keyOf(head, tendy)}/${pull.owner}/${pull.repo}/${pull.number}`;
 
 const recordOf = (key: string): string => key.slice(key.indexOf("/") + 1);
 
@@ -800,18 +799,18 @@ const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
 };
 
 type Agreed = {
-  readonly named: boolean;
   readonly owes: readonly string[];
   readonly words: string;
-  readonly reviewed: boolean;
+  readonly canReview: boolean;
+  readonly terms: string;
   readonly accepted: boolean;
 };
 
 const agreedCodec = shape<Agreed>({
-  named: flag,
   owes: list(text),
   words: text,
-  reviewed: flag,
+  canReview: flag,
+  terms: text,
   accepted: flag,
 });
 
@@ -845,10 +844,12 @@ const tellsReview = (
   round: number,
   by: string | null,
   kind: "asked" | "accepted" | "changes",
+  assignedTerms: string | null,
 ): Promise<Answer> =>
   tend.call("pr.ourReview", {
     ...changeRef(pull, hand),
     round: Math.max(round, 1),
+    assignedTerms,
     by,
     kind,
   });
@@ -860,13 +861,13 @@ const proofOwed = async (
   loop: Loop,
   pull: Pull,
   hand: Hand,
-  { named, owes: what }: Pick<Agreed, "named" | "owes">,
+  what: readonly string[],
 ): Promise<Answer> => {
-  const owes: Owes = { head: hand.head, named, what };
+  const owes: Owes = { head: hand.head, named: true, what };
   if (JSON.stringify(loop.owes) === JSON.stringify(owes)) return LOOKED;
   const told = await tend.assign(
     loop.tendy as TendyId,
-    proofLetter(pull, hand.head, named, what),
+    proofLetter(pull, hand.head, what),
     {
       key: proofKey(pull.url),
       generation: JSON.stringify(owes),
@@ -875,7 +876,7 @@ const proofOwed = async (
   );
   return told.kind === "refused"
     ? told
-    : written(tend, key, { ...loop, pull, owes });
+    : written(tend, key, { ...loop, pull, owes, stand: null });
 };
 
 const reviewerFor = async (
@@ -941,6 +942,32 @@ const raisedOnce = async (
   return tend.mail(head, letter);
 };
 
+const manual = async (
+  tend: Tend,
+  key: string,
+  loop: Loop,
+  pull: Pull,
+  head: string,
+): Promise<Answer> => {
+  const closed = await landingAskClosed(tend, loop, pull, MANUAL.line);
+  if (closed.kind !== "loop") return closed;
+  if (loop.owes !== null)
+    await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
+  return standKept(
+    tend,
+    key,
+    {
+      ...closed.loop,
+      pull,
+      reviewer: loop.verdict === null ? null : loop.reviewer,
+      owes: null,
+      held: null,
+      ciWait: null,
+    },
+    { head, who: MANUAL.who, line: MANUAL.line },
+  );
+};
+
 const reviewing = async (
   tend: Tend,
   key: string,
@@ -955,15 +982,9 @@ const reviewing = async (
   const agreement = await agreedAt(tend, pull, hand);
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
-  if (!agreed.named || agreed.owes.length > 0) {
-    // From here on it is ours to review, so it cannot merge while its proof is still to come.
-    const ours = agreed.reviewed
-      ? LOOKED
-      : await tellsReview(tend, pull, hand, hand.round, null, "asked");
-    return ours.kind === "done"
-      ? proofOwed(tend, key, loop, pull, hand, agreed)
-      : ours;
-  }
+  if (!agreed.canReview) return manual(tend, key, loop, pull, hand.head);
+  if (agreed.owes.length > 0)
+    return proofOwed(tend, key, loop, pull, hand, agreed.owes);
   let current = facts;
   let discussion = "";
   if (facts.decision === "CHANGES_REQUESTED") {
@@ -982,15 +1003,18 @@ const reviewing = async (
     : null;
   if (moved !== null) return moved;
   const reviewKey = loop.reviewKey ?? pull.url;
-  const asked = await tellsReview(
-    tend,
-    pull,
-    hand,
-    hand.round,
-    loop.reviewer,
-    "asked",
-  );
-  if (asked.kind !== "done") return asked;
+  let round = hand.round;
+  if (loop.assigned.kind === "taken" && loop.reviewKey === null) {
+    const prior = valueOf(
+      await tend.call("review.reviewed", { key: reviewKey }),
+      "reviewed",
+      reviewedCodec,
+    );
+    if (prior.kind !== "value") return prior;
+    for (const earlier of prior.value?.rounds ?? [])
+      if (earlier.head === hand.head)
+        round = Math.max(round, earlier.round + 1);
+  }
   if (loop.owes !== null)
     await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
   const assignment = await reviewerFor(
@@ -999,7 +1023,7 @@ const reviewing = async (
     reviewKey,
     pull,
     current,
-    hand,
+    { ...hand, round },
     discussion,
     agreed.words,
   );
@@ -1007,9 +1031,21 @@ const reviewing = async (
     return stuckOn(tend, key, { ...loop, pull }, hand.head, assignment);
   const reviewer = valueOf(assignment, "reviewer", text);
   if (reviewer.kind !== "value") return reviewer;
+  const asked = await tellsReview(
+    tend,
+    pull,
+    hand,
+    round,
+    reviewer.value,
+    "asked",
+    agreed.terms,
+  );
+  if (asked.kind !== "done") return asked;
   return written(tend, key, {
     ...loop,
     reviewer: reviewer.value,
+    round,
+    stand: null,
     reviewKey,
     warned: null,
     stuck: null,
@@ -1352,6 +1388,7 @@ const judged = async (
     loop.round,
     loop.reviewer,
     review.verdict === "approve" ? "accepted" : "changes",
+    null,
   );
   if (kept.kind !== "done") return kept;
   const after = afterVerdict(loop, review, builds);
@@ -1404,18 +1441,6 @@ const asking = async (
     asking: trouble.key,
   });
 };
-
-const askedOnce = async (
-  tend: Tend,
-  key: string,
-  loop: Loop,
-  pull: Pull,
-  facts: Facts,
-  reasons: readonly string[],
-): Promise<Answer> =>
-  loop.askedAt === facts.head
-    ? LOOKED
-    : asking(tend, key, loop, pull, facts, reasons);
 
 // What concerns whoever works on a change goes to the garden's head once nobody does.
 const toWhoWorks = (tend: Tend, loop: Loop, words: string): Promise<Answer> =>
@@ -1609,11 +1634,15 @@ const landing = async (
   pull: Pull,
   facts: Facts,
 ): Promise<Answer> => {
-  if (pull.state === "queued") return LOOKED;
+  if (pull.state === "queued" || was.handedIn?.head !== facts.head)
+    return LOOKED;
+  const stands = await approvalStands(tend, key, was, pull, facts);
+  if (stands.kind !== "stands") return stands;
   const waited = await ciWaited(tend, key, was, ciWaitOf(facts));
   if (waited.kind !== "done" || facts.ci !== "green") return waited;
   const gated = await tend.call("pr.gates", refOf(pull));
   const at = valueOf(gated, "head", text);
+  const isManual = valueOf(gated, "manual", flag);
   const lands = valueOf(gated, "lands", flag);
   const gates = valueOf(gated, "gates", gatesCodec);
   const blocked = valueOf(gated, "blocked", blockingCodec);
@@ -1622,6 +1651,7 @@ const landing = async (
   const now = valueOf(gated, "stand", standNow);
   const made = valueOf(gated, "draftBy", madeCodec);
   if (at.kind !== "value") return at;
+  if (isManual.kind !== "value") return isManual;
   if (lands.kind !== "value") return lands;
   if (gates.kind !== "value") return gates;
   if (blocked.kind !== "value") return blocked;
@@ -1630,15 +1660,13 @@ const landing = async (
   if (now.kind !== "value") return now;
   if (made.kind !== "value") return made;
   if (at.value !== facts.head) return LOOKED;
+  if (isManual.value) return manual(tend, key, was, pull, facts.head);
   const stand = now.value === null ? null : { head: facts.head, ...now.value };
   const loop: Loop = { ...was, ciWait: null, stand };
   const stood = await standKept(tend, key, { ...was, ciWait: null }, stand);
   if (stood.kind !== "done") return stood;
-  const byHand = made.value === "hand";
-  const backToDraft = facts.draft && (byHand || loop.readiedAt === facts.head);
   const readied =
     facts.draft &&
-    !backToDraft &&
     made.value !== "unread" &&
     leavesDraft(gates.value, blocked.value, own.value)
       ? await tend.call("pr.ready", refOf(pull))
@@ -1646,7 +1674,6 @@ const landing = async (
   if (readied?.kind === "done")
     return written(tend, key, {
       ...loop,
-      readiedAt: facts.head,
       pull: { ...pull, draft: false },
     });
   if (
@@ -1654,23 +1681,6 @@ const landing = async (
     (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
   )
     return readied;
-  // The approval stands, so a proof still owed is one an earlier version waited for: the change shows it and is read again.
-  const stillOwed = own.value.some(
-    (one) => one.who === "tender" && one.holds === "draft",
-  );
-  if (stillOwed && loop.handedIn !== null) {
-    const agreement = await agreedAt(tend, pull, loop.handedIn);
-    if (agreement.kind !== "agreed") return agreement;
-    const round = loop.round + 1;
-    return proofOwed(
-      tend,
-      key,
-      { ...loop, round, verdict: null },
-      pull,
-      { ...loop.handedIn, round },
-      agreement.agreed,
-    );
-  }
   const asked = own.value.some((one) => one.who === "person")
     ? await tend.call("pr.askYes", refOf(pull))
     : LOOKED;
@@ -1686,7 +1696,13 @@ const landing = async (
     reviewers.value,
   );
   if (kept.kind !== "loop") return kept;
-  if (githubHolds(gates.value).length > 0) return LOOKED;
+  if (
+    facts.draft ||
+    !lands.value ||
+    blocked.value.length > 0 ||
+    loop.toldAt === facts.head
+  )
+    return LOOKED;
   const train = valueOf(
     await tend.call("pr.train", {}),
     "members",
@@ -1694,18 +1710,7 @@ const landing = async (
   );
   if (train.kind !== "value") return train;
   if (train.value.some((one) => one.link === pull.url)) return LOOKED;
-  if (backToDraft && blocked.value.length === 0)
-    return askedOnce(
-      tend,
-      key,
-      { ...kept.loop, readiedAt: facts.head },
-      pull,
-      facts,
-      [BACK_TO_DRAFT],
-    );
-  return lands.value && blocked.value.length === 0 && loop.toldAt !== facts.head
-    ? merging(tend, head, key, kept.loop, pull, facts)
-    : LOOKED;
+  return merging(tend, head, key, kept.loop, pull, facts);
 };
 
 const handsIn = (tend: Tend, loop: Loop): boolean =>
@@ -1849,22 +1854,13 @@ const approvalStands = async (
   facts: Facts,
 ): Promise<{ readonly kind: "stands" } | Answer> => {
   const handed = loop.handedIn;
-  if (handed === null) return { kind: "stands" };
+  if (handed === null) return LOOKED;
   const agreement = await agreedAt(tend, pull, handed);
   if (agreement.kind !== "agreed") return agreement;
-  // One an earlier version approved, before terms were named. Terms named since were read by nobody.
-  if (!agreement.agreed.reviewed && !agreement.agreed.named) {
-    const kept = await tellsReview(
-      tend,
-      pull,
-      handed,
-      loop.round,
-      loop.reviewer,
-      "accepted",
-    );
-    return kept.kind === "done" ? { kind: "stands" } : kept;
-  }
-  if (agreement.agreed.accepted) return { kind: "stands" };
+  const { agreed } = agreement;
+  if (!agreed.canReview) return manual(tend, key, loop, pull, handed.head);
+  if (agreed.accepted && agreed.owes.length === 0) return { kind: "stands" };
+  if (!alive(tend, loop.tendy)) return LOOKED;
   const round = loop.round + 1;
   return reviewing(
     tend,
@@ -1934,10 +1930,7 @@ const lookedOpen = async (
   const now = await loopAt(tend, key);
   if (now === null || now.pull === null || now.verdict !== "approve")
     return LOOKED;
-  const stands = await approvalStands(tend, key, now, now.pull, facts);
-  return stands.kind === "stands"
-    ? landing(tend, head, key, now, now.pull, facts)
-    : stands;
+  return landing(tend, head, key, now, now.pull, facts);
 };
 
 const loopKeysOf = async (
@@ -1946,16 +1939,41 @@ const loopKeysOf = async (
 ): Promise<readonly string[]> =>
   (await tend.store.keys()).filter((key) => key.startsWith(`${head}/`));
 
-const recordsOf = async (tend: Tend): Promise<readonly string[] | null> => {
+type Look = {
+  readonly keys: readonly string[];
+  readonly entering: readonly Tending[];
+};
+
+const takesIn = (tend: Tend, garden: TendyId): boolean => {
+  const role = getTendy(tend.roster(), garden)?.role;
+  return tend
+    .startable()
+    .some(
+      (one) =>
+        one.role === role &&
+        one.holds.some((call) => call === "build-and-land.take"),
+    );
+};
+
+const recordsOf = async (tend: Tend): Promise<Look | null> => {
   const head = callerOf(tend);
-  const keys =
-    head === null
+  if (head === null) return null;
+  const keys = (await tend.store.keys()).filter(
+    (key) => key.startsWith(`${head}/`) || key.startsWith(waitKeyOf(head, "")),
+  );
+  const waiting = !takesIn(tend, head)
+    ? []
+    : (await tendingsOf(tend)).filter(
+        (one) =>
+          one.needsReview &&
+          one.fork !== true &&
+          getTendy(tend.roster(), one.tendy as TendyId)?.parent === head,
+      );
+  const entering =
+    waiting.length === 0
       ? []
-      : (await tend.store.keys()).filter(
-          (key) =>
-            key.startsWith(`${head}/`) || key.startsWith(waitKeyOf(head, "")),
-        );
-  return keys.length === 0 ? null : keys;
+      : await uncovered(tend, await loopsOf(tend, head), waiting);
+  return keys.length === 0 && entering.length === 0 ? null : { keys, entering };
 };
 
 const waitKeyOf = (head: TendyId, key: string): string => `wait/${head}/${key}`;
@@ -2454,12 +2472,18 @@ const reportDelay = async (
 
 const looked = async (
   tend: Tend,
-  keys: readonly string[],
+  { keys, entering }: Look,
 ): Promise<Outcome> => {
   const head = actsFor(tend.caller);
   const cursor = `lookFrom/${head}`;
   const from = await tend.store.get(cursor);
-  const loops = keys.filter((key) => key.startsWith(`${head}/`));
+  const first = new Map(
+    entering.map((one) => [takenKeyOf(head, one.tendy, one), one]),
+  );
+  const loops = [
+    ...keys.filter((key) => key.startsWith(`${head}/`)),
+    ...first.keys(),
+  ];
   const at = Math.max(0, loops.indexOf(typeof from === "string" ? from : ""));
   const order = [...loops.slice(at), ...loops.slice(0, at)];
   const answers: Answer[] = [];
@@ -2471,7 +2495,11 @@ const looked = async (
       left = key;
       break;
     }
-    const answer = await lookAt(tend, head, key);
+    const intake = first.get(key);
+    const answer =
+      intake === undefined
+        ? await lookAt(tend, head, key)
+        : await take(tend, intake);
     if (answer.kind === "done" && !isDelayed(answer)) ending.push(key);
     answers.push(
       isDelayed(answer) ? await reportDelay(tend, key, answer) : answer,
@@ -2953,8 +2981,6 @@ const standsOf = (
       step: loop.asking === null ? "our Reviewer" : "you",
       line: REVIEWER_ENDED_LINE,
     };
-  if (handed !== null && loop.pull?.draft === true && loop.readiedAt === handed)
-    return { step: "you", line: DRAFTED_LINE };
   if (loop.asking !== null && loop.askedAt === handed)
     return { step: "you", line: NOT_MERGED_LINE };
   if (
@@ -2975,11 +3001,16 @@ const standsOf = (
     };
   const works = worksOn(tendy, loop);
   if (handed !== null && loop.owes?.head === handed)
-    return owed(
-      tendy,
-      works,
-      loop.owes.named ? owesLine(loop.owes.what) : NAMES_PROOF_LINE,
-    );
+    return loop.owes.named
+      ? owed(tendy, works, owesLine(loop.owes.what))
+      : { step: "you", line: MANUAL.line };
+  if (
+    handed !== null &&
+    loop.reviewer === null &&
+    loop.stand?.head === handed &&
+    loop.stand.who === "person"
+  )
+    return { step: "you", line: loop.stand.line };
   if (handed === null)
     return owed(tendy, works, tendy?.turns === 0 ? "starts" : "works on it");
   if (verdict === "approve") return approvedStands(loop, handed, tendy);
@@ -3336,6 +3367,7 @@ const unloopedIn = async (
 };
 
 type Tending = {
+  readonly needsReview: boolean;
   readonly tendy: string;
   readonly owner: string;
   readonly repo: string;
@@ -3347,6 +3379,7 @@ type Tending = {
 
 const tendingsCodec = list(
   shape<Tending>({
+    needsReview: flag,
     tendy: text,
     owner: text,
     repo: text,
@@ -3377,6 +3410,18 @@ const ownPullOf = async (tend: Tend, loop: Loop): Promise<string | null> => {
   return read.kind === "value" ? read.value : null;
 };
 
+const uncovered = async (
+  tend: Tend,
+  loops: readonly Loop[],
+  below: readonly Tending[],
+): Promise<readonly Tending[]> => {
+  if (below.length === 0) return [];
+  const covered = new Set(
+    await Promise.all(loops.map((loop) => ownPullOf(tend, loop))),
+  );
+  return below.filter((one) => !covered.has(one.link));
+};
+
 const tendedOutside = async (
   tend: Tend,
   garden: TendyId,
@@ -3389,29 +3434,23 @@ const tendedOutside = async (
       getTendy(roster, one.tendy as TendyId)?.parent === garden &&
       !direct.has(one.link),
   );
-  if (below.length === 0) return [];
-  const covered = new Set(
-    await Promise.all(loops.map((loop) => ownPullOf(tend, loop))),
-  );
-  return below
-    .filter((one) => !covered.has(one.link))
-    .map((one) => ({
-      garden,
-      ticket: null,
-      title: pullTitle(one, one.title),
-      stands: {
-        step: "stalled",
-        line: one.fork === true ? FORKED_OUTSIDE_LINE : TENDED_OUTSIDE_LINE,
-      },
-      address: one.link,
-      leaves: OPEN_LEAVES,
-      movedAt: 0,
-      beside: [
-        { tendy: one.tendy as TendyId, words: "tends", reached: "tended by" },
-      ],
-      waitsOn: [],
-      withHead: false,
-    }));
+  return (await uncovered(tend, loops, below)).map((one) => ({
+    garden,
+    ticket: null,
+    title: pullTitle(one, one.title),
+    stands: {
+      step: "stalled",
+      line: one.fork === true ? FORKED_OUTSIDE_LINE : TENDED_OUTSIDE_LINE,
+    },
+    address: one.link,
+    leaves: OPEN_LEAVES,
+    movedAt: 0,
+    beside: [
+      { tendy: one.tendy as TendyId, words: "tends", reached: "tended by" },
+    ],
+    waitsOn: [],
+    withHead: false,
+  }));
 };
 
 const isOpen = (change: Change): boolean => change.leaves === OPEN_LEAVES;
@@ -3439,19 +3478,6 @@ const leftOutOf = (changes: readonly Change[]): readonly Change[] => {
     }
   }
   return out;
-};
-
-const TAKE = "build-and-land.take";
-
-const takesIn = (tend: Tend, garden: TendyId): boolean => {
-  const role = getTendy(tend.roster(), garden)?.role ?? null;
-  return tend
-    .startable()
-    .some(
-      (one) =>
-        String(one.role) === String(role) &&
-        one.holds.some((call) => String(call) === TAKE),
-    );
 };
 
 const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {
