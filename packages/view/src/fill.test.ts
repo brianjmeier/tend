@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  PAUSED,
   tendJobId,
   questionsOf,
   withQuestions,
@@ -54,7 +55,7 @@ import { piecesOf, type Piece } from "./press";
 import {
   fillBoard,
   gardenFactsOf,
-  holdsWaits,
+  failedHeld,
   listWaits,
   gardenPathOf,
   gardenTreeOf,
@@ -218,6 +219,7 @@ describe("the board filled for Home", () => {
           title: "Cap per endpoint, or per plan?",
           line: "Cap per endpoint, or per plan?",
           why: "The rate limiter takes one cap.",
+          wordsDrawn: "linked",
           wants: { kind: "answer" },
           questions: [
             {
@@ -243,6 +245,7 @@ describe("the board filled for Home", () => {
               settings: null,
             },
           ],
+          forAll: [],
           sendsOnPick: true,
           raisedBy: "itself",
           clear: {
@@ -286,31 +289,48 @@ describe("the board filled for Home", () => {
     ]).toEqual([startingBoard("home"), true] as never);
   });
 
-  test("what stays of a deleted Tendy is said in words: nothing, its commits at the archive ref, its changes in the clone with or without commits, or its checkout and why", () => {
+  test("what stays of a deleted Tendy is said in words: nothing, its commits in the named machine's clone or on the remote where an earlier version pushed them, its changes in the clone with or without commits, or its folder and what becomes of it", () => {
     expect([
-      staysWords({ kind: "nothing" }),
-      staysWords({ kind: "commits", ref: "refs/tend/archive/t-clover" }),
-      staysWords({
-        kind: "changes",
-        ref: "refs/tend/changes/t-clover/t-clover",
-        commits: null,
-      }),
-      staysWords({
-        kind: "changes",
-        ref: "refs/tend/changes/t-clover/t-clover",
-        commits: "refs/tend/archive/t-clover/t-clover",
-      }),
-      staysWords({
-        kind: "checkout",
-        at: "/worktrees/t-clover",
-        why: "2 commits are not pushed",
-      }),
+      staysWords({ kind: "nothing" }, "devbox"),
+      staysWords(
+        { kind: "commits", ref: "refs/tend/commits/t-clover/4f1" },
+        "devbox",
+      ),
+      staysWords(
+        { kind: "commits", ref: "refs/tend/archive/t-clover/work" },
+        "devbox",
+      ),
+      staysWords(
+        {
+          kind: "changes",
+          ref: "refs/tend/changes/t-clover/t-clover",
+          commits: null,
+        },
+        "devbox",
+      ),
+      staysWords(
+        {
+          kind: "changes",
+          ref: "refs/tend/changes/t-clover/t-clover",
+          commits: "refs/tend/commits/t-clover/4f1",
+        },
+        "devbox",
+      ),
+      staysWords(
+        {
+          kind: "checkout",
+          at: "/worktrees/t-clover",
+          why: "it stays as it is",
+        },
+        "devbox",
+      ),
     ]).toEqual([
       "Nothing of it stays.",
-      "Its commits stay at refs/tend/archive/t-clover, since Tend cannot remove them from the remote yet.",
-      "Its changes that were not committed stay at refs/tend/changes/t-clover/t-clover in this machine's clone.",
-      "Its changes that were not committed stay at refs/tend/changes/t-clover/t-clover in this machine's clone, and its commits at refs/tend/archive/t-clover/t-clover, since Tend cannot remove them from the remote yet.",
-      "Its checkout stays at /worktrees/t-clover: 2 commits are not pushed.",
+      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-clover/4f1 in the clone on devbox.",
+      "Its commits stay at refs/tend/archive/t-clover/work on the remote, since Tend cannot remove them from there yet.",
+      "Its changes that were not committed can no longer be restored: they stay only at refs/tend/changes/t-clover/t-clover in the clone on devbox.",
+      "Its commits that were never pushed can no longer be restored: they stay only at refs/tend/commits/t-clover/4f1 in the clone on devbox. Its changes that were not committed can no longer be restored: they stay only at refs/tend/changes/t-clover/t-clover in the clone on devbox.",
+      "Its folder is at /worktrees/t-clover: it stays as it is.",
     ]);
   });
 
@@ -414,11 +434,11 @@ describe("the board filled for Home", () => {
   });
 });
 
-describe("what waits on the person behind a garden's Details", () => {
+describe("what a garden's Details hold that the person should see from outside", () => {
   test("a list counts its rows that wait on the person, and Held here the listeners that failed since they last looked; with neither, both count none", () => {
     const counted = (data: Data) => [
       listWaits(viewOf(filled(data, HOME), "databases", "list")),
-      holdsWaits(gardenFactsOf(HOME, data, FIXTURE_NOW).holds),
+      failedHeld(gardenFactsOf(HOME, data, FIXTURE_NOW).holds),
     ];
     expect([counted(waitsBehindDetailsFixture()), counted(fixture())]).toEqual([
       [1, 1],
@@ -618,7 +638,7 @@ describe("the board filled for a Tendy", () => {
     ).toMatchObject({ id: MOSS, line: "waiting for an agent", state: "idle" });
   });
 
-  test("a row stalled owing its result says Stalled, what it owes, to whom and why in place of what it last said, on its row, in the tree and in its own header, with how long ago it stalled, and asks nothing of the person", () => {
+  test("a row stalled with another Tendy told of it says Stalled and who was told in place of what it last said, on its row, in the tree and in its own header, with how long ago it stalled, and asks nothing of the person", () => {
     const at = new Date(FIXTURE_NOW - 12 * 60_000).toISOString();
     const state = {
       kind: "missed",
@@ -633,8 +653,7 @@ describe("the board filled for a Tendy", () => {
         tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy,
       ),
     };
-    const said =
-      "Stalled · owes garden.leaveResult to Juniper · it went idle again with no result after its reminder";
+    const said = "Stalled · Juniper was told";
     const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!;
     const facts = gardenFactsOf(opened(MOSS), missed, FIXTURE_NOW);
     expect([
@@ -647,11 +666,11 @@ describe("the board filled for a Tendy", () => {
     expect(facts.details.state.startsWith(`${said} · 12m`)).toBe(true);
   });
 
-  test("a row stalled with no Tendy told of it reads as needing the person, keeps its stall words on its row, and is listed among the troubles on its garden's asks", () => {
+  test("a row stalled with no Tendy told of it reads as needing the person, says Stalled on its row, and is listed among the troubles on its garden's asks", () => {
     const at = new Date(FIXTURE_NOW - 12 * 60_000).toISOString();
     const state = {
       kind: "missed",
-      owes: "review.post",
+      owes: "the review acme/shop#7 still needs",
       owedTo: null,
       failure: "it went idle again with no result after its reminder",
       at,
@@ -662,8 +681,7 @@ describe("the board filled for a Tendy", () => {
         tendy.id === MOSS ? { ...tendy, state, activeAt: at } : tendy,
       ),
     };
-    const said =
-      "Stalled · owes review.post · it went idle again with no result after its reminder";
+    const said = "Stalled";
     const row = viewOf(filled(missed, HOME), "gardens", "tendies").tendies[0]!;
     expect([
       row.line,
@@ -679,7 +697,7 @@ describe("the board filled for a Tendy", () => {
           kind: "state",
           who: "Moss",
           words:
-            "Stopped with this owed: review.post. Why: it went idle again with no result after its reminder.",
+            "Stopped before this was done: the review acme/shop#7 still needs. It went idle again with no result after its reminder.",
           acts: [
             {
               word: "Remind it",
@@ -3452,6 +3470,27 @@ describe("what a garden's Tendies hold, as its board shows it", () => {
       EMBER,
       ember,
     );
+
+  test("a listener that waits for a rest to end says so and until when, and is no trouble", () => {
+    const paused: TendyHolds = {
+      ...ember,
+      listeners: ember.listeners.map((one) =>
+        one.failed === null
+          ? one
+          : { ...one, failed: { ...one.failed, what: PAUSED, why: "spent" } },
+      ),
+    };
+    const view = viewOf(
+      filled(holding(withHolds(fixture()), EMBER, paused), opened(FERN)),
+      "holds",
+      "holds",
+    );
+    const due = view.tendies[1]!.listeners[1]!;
+    expect([due.failed, due.trouble]).toEqual([
+      "5m ago it paused: spent",
+      false,
+    ]);
+  });
 
   test("each Tendy of the garden is a group: the garden's own Tendy first; a toolkit held beyond the role says why in words, and listeners say when they looked and acted, a failure since their last look in the trouble voice", () => {
     const view = viewOf(

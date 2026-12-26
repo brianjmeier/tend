@@ -1,5 +1,6 @@
 import {
   isRecord,
+  PAUSED,
   sourceKey,
   type AgainAnswer,
   type Answer,
@@ -46,6 +47,7 @@ import {
   mayReadAgain,
   nextReadAt,
   notShownWords,
+  restsOf,
   type HeldRead,
 } from "../../../../packages/tend/src/source-reads";
 import type {
@@ -170,12 +172,16 @@ type Failure = "next look may repair it" | "somebody must act";
 
 type Stage = "look" | "act";
 
+/** Something a listener needs is back by itself at a time it knows. */
+type Resting = { readonly until: number; readonly why: string };
+
 type Failures = { readonly inARow: number; readonly told: Failure | null };
 
 type Failing = {
   readonly why: string;
   readonly what: string;
   readonly failure: Failure;
+  readonly rest: Resting | null;
 };
 
 type Recent = {
@@ -185,6 +191,11 @@ type Recent = {
 };
 
 const QUIET_LOOKS_LAND_EVERY_MS = 10 * 60_000;
+
+/** The longest one rest holds a listener quietly, whatever it says of itself. */
+const LONGEST_REST_MS = 24 * 60 * 60_000;
+
+const RESTS_AGAIN = "is held by one rest after another";
 
 const UNDECIDED = "Safety did not decide it in time";
 
@@ -213,6 +224,30 @@ const tellsNow = (from: From, failure: Failure, run: Failures): boolean =>
   run.told !== failure &&
   run.told !== "somebody must act" &&
   run.inARow >= toldAfter(from, failure);
+
+const restOf = ({ kind, why }: Refusal): Resting | null => {
+  const until = kind.kind === "resting" ? Date.parse(kind.until) : NaN;
+  return Number.isNaN(until) ? null : { until, why };
+};
+
+const restIn = (failings: readonly Failing[]): Resting | null =>
+  failings.find((one) => one.rest !== null)?.rest ?? null;
+
+// A rest thrown with the SDK's resting, kept beside the words an error is reduced to.
+const noting =
+  <A extends readonly unknown[], T>(
+    thrown: { rest: Resting | null },
+    run: (...args: A) => Promise<T>,
+  ) =>
+  async (...args: A): Promise<T> => {
+    try {
+      return await run(...args);
+    } catch (error) {
+      const until = restsOf(error);
+      thrown.rest = until === null ? null : { until, why: wordsOf(error) };
+      throw error;
+    }
+  };
 
 const stampedOr = (at: number | null): string | null =>
   at === null ? null : stampOf(at);
@@ -496,12 +531,14 @@ const failedOn = (
       why: answer.refusal.why,
       what: `was refused ${named}`,
       failure: failureOf(answer.refusal),
+      rest: restOf(answer.refusal),
     });
   if (answer.kind === "queued" && answer.condition.on.kind === "gate")
     failings.push({
       why: UNDECIDED,
       what: `waited on Safety for ${named}`,
       failure: "somebody must act",
+      rest: null,
     });
   return answer;
 };
@@ -564,6 +601,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
     look: new Map(),
     act: new Map(),
   };
+  // When the rest each listener is held by ends. Its first look after that says whether the work still waits.
+  const rests = new Map<string, number>();
   const everyone = new Map<string, Kept>();
   const kept = new Map<string, Kept>();
   const unheard = new Set<string>();
@@ -663,7 +702,32 @@ export const listeners = (options: ListenersOptions): Listeners => {
       );
   };
 
+  const rested = (unit: Listening, stage: Stage, rest: Resting): void => {
+    if (stopped || !units.has(unit.key)) return;
+    const at = clock.now();
+    const held = rests.get(unit.key) ?? null;
+    const until = stampOf(rest.until);
+    const why = rest.why.includes(until)
+      ? rest.why
+      : `${rest.why}, until ${until}`;
+    if (held === null || held <= at)
+      rests.set(unit.key, Math.min(rest.until, at + LONGEST_REST_MS));
+    if (held !== null && held <= at)
+      return failed(
+        unit,
+        stage,
+        RESTS_AGAIN,
+        new Error(why),
+        "next look may repair it",
+      );
+    noted(unit, (ran) => ({
+      ...ran,
+      failed: { at, what: PAUSED, why: keptWords(why) },
+    }));
+  };
+
   const foundNothing = (unit: Listening): void => {
+    rests.delete(unit.key);
     const acts = throwing.act.get(unit.key);
     if (acts !== undefined && acts.told !== null) throwing.act.delete(unit.key);
   };
@@ -797,12 +861,32 @@ export const listeners = (options: ListenersOptions): Listeners => {
     unit: Listening,
     ran: Promise<Awaited<ReturnType<typeof runThen>>>,
     failings: readonly Failing[],
+    thrown: { readonly rest: Resting | null },
   ): void => {
     running.add(unit.key);
     const at = clock.now();
     noted(unit, (was) => ({ ...was, acted: at }));
     void ran
       .then((outcome) => {
+        const acts = failings.find((one) => one.rest === null);
+        const lasting = failings.find(
+          (one) => one.failure === "somebody must act",
+        );
+        const rest =
+          outcome.kind === "failed"
+            ? restOf(outcome.refusal)
+            : (thrown.rest ?? (acts === undefined ? restIn(failings) : null));
+        // What somebody must act on stays when the rest is over, so it is told beside one.
+        if (rest !== null && lasting === undefined)
+          return rested(unit, "act", rest);
+        if (rest !== null && lasting !== undefined)
+          return failed(
+            unit,
+            "act",
+            lasting.what,
+            new Error(lasting.why),
+            lasting.failure,
+          );
         if (outcome.kind === "crashed")
           return failed(
             unit,
@@ -819,9 +903,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
             new Error(outcome.refusal.why),
             failureOf(outcome.refusal),
           );
-        const worst =
-          failings.find((one) => one.failure === "somebody must act") ??
-          failings[0];
+        const worst = lasting ?? acts;
         if (worst !== undefined)
           return failed(
             unit,
@@ -831,6 +913,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
             worst.failure,
           );
         throwing.act.delete(unit.key);
+        rests.delete(unit.key);
       })
       .finally(() => {
         running.delete(unit.key);
@@ -873,11 +956,16 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (stopped || !units.has(key)) return;
     if (was.looked === null) firstLook();
     const on = openingOf(unit);
+    const refusedLooking: Failing[] = [];
+    const thrown: { rest: Resting | null } = { rest: null };
     const looked = await within(
       clock,
       TOOL_DEADLINE_MS,
       held(`the listener ${titleOf(unit)}`, () =>
-        runWhen(on, unit.listener.when),
+        runWhen(
+          watched(on, refusedLooking),
+          noting(thrown, unit.listener.when),
+        ),
       ).then((look): Looked => ({ kind: "looked", look })),
       (): Looked => ({ kind: "late" }),
     );
@@ -895,14 +983,21 @@ export const listeners = (options: ListenersOptions): Listeners => {
         lateWords(unit.named),
         "next look may repair it",
       );
-    if (looked.kind === "looked" && looked.look.kind === "crashed")
-      failed(
-        unit,
-        "look",
-        "crashed while it looked",
-        new Error(looked.look.words),
-        "next look may repair it",
+    if (looked.kind === "looked" && looked.look.kind === "crashed") {
+      const lasting = refusedLooking.some(
+        (one) => one.failure === "somebody must act",
       );
+      const rest = lasting ? null : (thrown.rest ?? restIn(refusedLooking));
+      if (rest === null)
+        failed(
+          unit,
+          "look",
+          "crashed while it looked",
+          new Error(looked.look.words),
+          "next look may repair it",
+        );
+      else rested(unit, "look", rest);
+    }
     if (looked.kind === "looked" && looked.look.kind !== "crashed")
       throwing.look.delete(unit.key);
     if (looked.kind === "looked" && looked.look.kind === "nothing")
@@ -912,10 +1007,12 @@ export const listeners = (options: ListenersOptions): Listeners => {
       const failings: Failing[] = [];
       afterThen(
         unit,
-        runThen(watched(on, failings), (tend) =>
-          unit.listener.then(tend, seen),
+        runThen(
+          watched(on, failings),
+          noting(thrown, (tend: Tend) => unit.listener.then(tend, seen)),
         ),
         failings,
+        thrown,
       );
     }
     arm(key, last);
@@ -1083,6 +1180,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     looking.delete(key);
     throwing.look.delete(key);
     throwing.act.delete(key);
+    rests.delete(key);
   };
 
   const forgetCutLooks = (): void => {

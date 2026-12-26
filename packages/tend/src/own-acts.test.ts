@@ -82,6 +82,7 @@ const entryOn = (machine: MachineId): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 type Bench = {

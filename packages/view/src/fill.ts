@@ -54,6 +54,8 @@ import {
   type Leaves,
   orderedAfter,
   questionsOf,
+  isOnTheRemote,
+  refPlaceWords,
 } from "../../protocol/src/index";
 import {
   faceOf,
@@ -109,7 +111,7 @@ import {
 } from "./calls";
 import { callsReach, snoozeOf } from "./snooze";
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press";
-import { askLineOf, askViewOf } from "./asks";
+import { askLineOf, askViewOf, distinctMaps, mapKeyOf } from "./asks";
 import { holdsViewOf } from "./holds";
 import { heardWords, machineWords } from "./machines";
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting";
@@ -136,15 +138,22 @@ export {
   type SetUpReads,
 } from "./set-up";
 
-export const staysWords = (leaves: Leaves): string => {
-  if (leaves.kind === "commits")
-    return `Its commits stay at ${leaves.ref}, since Tend cannot remove them from the remote yet.`;
+const commitsStayWords = (ref: string, machine: string): string =>
+  isOnTheRemote(ref)
+    ? `Its commits stay ${refPlaceWords(ref, machine)}, since Tend cannot remove them from there yet.`
+    : `Its commits that were never pushed can no longer be restored: they stay only ${refPlaceWords(ref, machine)}.`;
+
+export const staysWords = (leaves: Leaves, machine: string): string => {
+  if (leaves.kind === "commits") return commitsStayWords(leaves.ref, machine);
   if (leaves.kind === "changes")
-    return leaves.commits === null
-      ? `Its changes that were not committed stay at ${leaves.ref} in this machine's clone.`
-      : `Its changes that were not committed stay at ${leaves.ref} in this machine's clone, and its commits at ${leaves.commits}, since Tend cannot remove them from the remote yet.`;
+    return [
+      ...(leaves.commits === null
+        ? []
+        : [commitsStayWords(leaves.commits, machine)]),
+      `Its changes that were not committed can no longer be restored: they stay only ${refPlaceWords(leaves.ref, machine)}.`,
+    ].join(" ");
   if (leaves.kind === "checkout")
-    return `Its checkout stays at ${leaves.at}: ${leaves.why}.`;
+    return `Its folder is at ${leaves.at}: ${leaves.why}.`;
   return "Nothing of it stays.";
 };
 
@@ -993,7 +1002,7 @@ export const stateWordsOf = (
 export const listWaits = (list: ListView): number =>
   list.items.filter((item) => item.tone === "waits").length;
 
-export const holdsWaits = (holds: HoldsView): number =>
+export const failedHeld = (holds: HoldsView): number =>
   holds.tendies
     .flatMap((holding) => holding.listeners)
     .filter((line) => line.trouble).length;
@@ -1188,7 +1197,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     .filter((call) => call.refused === null && inGarden(call))
     .map(lineOfCall);
   const asksOf = (kinds: readonly WantsKind[]): AsksView => ({
-    calls: calls.filter((call) => kinds.includes(call.wants.kind)),
+    calls: distinctMaps(
+      calls.filter((call) => kinds.includes(call.wants.kind)),
+      (call) => ("ask" in call ? mapKeyOf(call) : call.key),
+    ),
     waiting: kinds.includes("trouble") ? waiting : [],
     none: callPlaceOf(kinds).none,
   });

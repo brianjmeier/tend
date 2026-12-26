@@ -1,7 +1,10 @@
 import { decodeWith, flag, list, text, whole, type Tend } from "tend";
 
+import { headMoved } from "../github/looks";
+
 import { client } from "../github/client";
 import { absentOr, shape } from "../github/facts";
+import { owedAtHandIn } from "./agreeing";
 import { open } from "./open";
 import {
   faultRefusal,
@@ -92,6 +95,8 @@ export const handedIn = async (tend: Tend, asked: HandedIn): Promise<Wrote> => {
   if (repository === null)
     return wrote({ number: null, url: null, opened: false });
   const [owner, repo] = repository.split("/") as [string, string];
+  const owed = await owedAtHandIn(tend, owner, repo, asked.branch, asked.head);
+  if (owed.kind === "refused") return owed;
   const read = await client(tend).graphql(LOOK, {
     owner,
     name: repo,
@@ -117,11 +122,17 @@ export const handedIn = async (tend: Tend, asked: HandedIn): Promise<Wrote> => {
     return invalid(
       notTheTipWords(asked.branch, asked.head, looked.branch.target.oid),
     );
+  headMoved(tend);
   const standing = looked.pullRequests.nodes.find(
     (one) => !one.isCrossRepository,
   );
   if (standing !== undefined)
-    return wrote({ number: standing.number, url: standing.url, opened: false });
+    return wrote({
+      number: standing.number,
+      url: standing.url,
+      opened: false,
+      owes: owed.owes,
+    });
   if (looked.defaultBranchRef === null)
     return {
       kind: "refused",
@@ -142,6 +153,7 @@ export const handedIn = async (tend: Tend, asked: HandedIn): Promise<Wrote> => {
         number: opened.done["number"]!,
         url: opened.done["url"]!,
         opened: true,
+        owes: owed.owes,
       })
     : opened;
 };

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defineRole, type Tend, type Json } from "tend";
+import { defineRole, type Answer, type Tend, type Json } from "tend";
 import { garden } from "tend/testing";
 import { guests as guestBrowsers } from "../../toolkits/browsers/index";
 import { guests as guestServers } from "../../toolkits/servers/index";
@@ -47,7 +47,7 @@ const KEPT = {
   databases: {
     setting: "databases.checkout",
     label:
-      "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs",
+      "How a checkout is pointed at its database and seeded: the env files and their lines, and the seed command with what it needs",
     value: recipe(["seed"], { DATABASE_URL: "{dbUrl}" }, ".env"),
     line: "DATABASE_URL='{dbUrl}' seed",
     launched: { checkout: { seed: ["seed"] } },
@@ -103,6 +103,9 @@ for (const [id, toolkit, variant, input] of [
       let older: Json[] = [];
       let newer: Json[] = [];
       let reading = (): void => {};
+      let alsoReads: Record<string, Json> = {};
+      let looked = async (): Promise<void> => {};
+      let reached = async (_name: string): Promise<void> => {};
       const record = () => ({
         id: "l-11223344",
         owner,
@@ -122,6 +125,7 @@ for (const [id, toolkit, variant, input] of [
           SUPABASE_ANON_KEY: "public",
           SUPABASE_SERVICE_ROLE_KEY: "private",
         },
+        ...alsoReads,
       });
       const client: Call = async (name, args, context) => {
         // Leasehold's own record, which runs nothing.
@@ -132,13 +136,19 @@ for (const [id, toolkit, variant, input] of [
             : [];
         }
         calls.push({ name, args, context });
-        if (name === "held") return active ? [record()] : [];
+        if (name === "held") {
+          const rows = active ? [record()] : [];
+          if (context.summary === true) await looked();
+          return rows;
+        }
+        await reached(name);
         if (name === "release") {
           active = false;
           return [];
         }
+        // As Leasehold does, a lease already held keeps the launch it was made with.
+        if (name === "lease" && !active) launch = context.launch as Json;
         active = true;
-        if (name === "lease") launch = context.launch as Json;
         return record();
       };
       const judge = commandJudge();
@@ -165,6 +175,39 @@ for (const [id, toolkit, variant, input] of [
         },
         lost: () => {
           state = "stopped";
+        },
+        reads: (fields: Record<string, Json>) => {
+          alsoReads = fields;
+        },
+        ends: () => {
+          active = false;
+        },
+        // Makes the call, and lets it finish, between Tend's next look and what Tend does with it.
+        rightAfterLooking: (call: () => Promise<unknown>) => {
+          looked = async () => {
+            looked = async () => {};
+            await call();
+          };
+        },
+        // Makes the call while Tend looks, and lets it finish only once Tend has what it would say.
+        whileLooking: async (name: string, call: () => Promise<Answer>) => {
+          const arrived = Promise.withResolvers<void>();
+          const goesOn = Promise.withResolvers<void>();
+          let made: Promise<Answer> | null = null;
+          reached = async (asked) => {
+            if (asked !== name) return;
+            arrived.resolve();
+            await goesOn.promise;
+          };
+          looked = async () => {
+            made ??= call();
+            await arrived.promise;
+          };
+          await g.advance(5000);
+          await g.settle();
+          goesOn.resolve();
+          await made;
+          await g.acted();
         },
         meanwhile: (work: () => void) => {
           reading = work;
@@ -506,30 +549,17 @@ for (const [id, toolkit, variant, input] of [
       });
       test("a stopped database on a seed nobody allowed stops no use of the ready one beside it, and is itself judged only by a call that would start it", async () => {
         const uses = async (stopped: "newer" | "older") => {
-          const { g, w, owner, calls, judge, started, besides, ranSince } =
-            fixture();
-          const entry = g.roster
-            .roster()
-            .entries.find((one) => one.id === owner)!;
-          g.roster.put({
-            ...entry,
-            state: { kind: "working", verb: "testing", silentFor: null },
-          });
+          const { w, owner, judge, started, besides } = fixture();
           judge.rules.now = () => refusing("it sends keys away");
           started({ checkout: null });
           besides("auth", "stopped", KEPT.databases.started, stopped);
-          const before = calls.length;
-          await g.advance(5000);
-          await g.acted();
-          const looked = [ranSince(before), [...judge.judged]];
           const { kind } = await w.call("databases.using", { tendy: owner });
-          return [looked, kind, judge.judged];
+          return [kind, judge.judged];
         };
-        const looked = [["using"], []];
         expect([await uses("newer"), await uses("older")]).toEqual([
-          [looked, "done", []],
+          ["done", []],
           // The call names the oldest one it holds, so here it would start the stopped one.
-          [looked, "refused", [KEPT.databases.line]],
+          ["refused", [KEPT.databases.line]],
         ]);
       });
       test("one still being built is treated as ready, since it can be by the time Leasehold answers", async () => {
@@ -572,35 +602,195 @@ for (const [id, toolkit, variant, input] of [
           ["held"],
         ]);
       });
-      test("Tend checks on a ready database only with a program Safety allowed, wakes no reviewer for it, and tells its Tendy once", async () => {
-        const { g, w, owner, calls, started, judge, ranSince } = fixture();
-        const entry = g.roster
-          .roster()
-          .entries.find((one) => one.id === owner)!;
-        g.roster.put({
-          ...entry,
-          state: { kind: "working", verb: "testing", silentFor: null },
-        });
+      test("Tend's look at a ready database runs no program, whatever Safety says of it, and tells its Tendy once that it is ready", async () => {
+        const { g, calls, started, judge, ranSince } = fixture();
         g.choose("databases.cli", OLD);
+        judge.rules.now = () => refusing("it sends keys away");
         started({ executable: OLD });
-        const looks = async () => {
-          const before = calls.length;
-          for (let i = 0; i < 3; i++) {
-            await g.advance(5000);
-            await g.acted();
-          }
-          return ranSince(before);
-        };
-        const unjudged = [await looks(), [...judge.judged]];
-        const mails = g.record().mails.map((mail) => mail.body);
-        await w.call("databases.held", {});
-        expect([unjudged, mails, await looks()]).toEqual([
-          [[], []],
+        const before = calls.length;
+        for (let i = 0; i < 3; i++) {
+          await g.advance(5000);
+          await g.acted();
+        }
+        expect([
+          ranSince(before),
+          judge.judged,
+          g.record().mails.map((mail) => mail.body),
+        ]).toEqual([
+          [],
+          [],
           [
-            "Tend no longer checks on your database. Call databases.held to see whether you can still use it.\n\nSafety has not reviewed the command kept in The Supabase program that builds each database (databases.cli, set in Home), so Tend did not run it: Safety reviews it the first time a Tendy's own call needs it",
+            "Your database is ready. Call databases.held for the connection details.",
           ],
-          ["using", "using", "using"],
         ]);
+      });
+      test("asking again for a stopped database, which starts it on the recipe it was made with, runs a seed the setting no longer holds only when Safety allowed it", async () => {
+        const asks = async (allowed: boolean) => {
+          const { g, w, calls, started, lost, judge, ranSince } = fixture();
+          if (allowed) await w.call("databases.lease", input);
+          started(KEPT.databases.started);
+          lost();
+          judge.rules.now = (line) =>
+            line === KEPT.databases.line
+              ? refusing("it sends keys away")
+              : ALLOWED;
+          g.choose("databases.checkout", KEPT.databases.other);
+          const before = calls.length;
+          const { kind } = await w.call("databases.lease", input);
+          return [kind, ranSince(before)];
+        };
+        expect([await asks(true), await asks(false)]).toEqual([
+          ["done", ["lease"]],
+          ["refused", []],
+        ]);
+      });
+      test("asking for other needs refuses, says what would be lost and how to go on, and releases nothing until the holder does", async () => {
+        const { w, client, calls, ranSince } = fixture();
+        await w.call("databases.lease", input);
+        const before = calls.length;
+        const other = await w.call("databases.lease", { needs: "db" });
+        const guest = await guestDatabases.call(
+          { ...w, resources: client },
+          { owner: "mcp-0123456789abcdef01234567", workspace: "/guest" },
+          { kind: "lease", needs: "db" },
+        );
+        const why = (answer: Answer) =>
+          answer.kind === "refused" ? answer.refusal.why : answer;
+        expect([why(other), why(guest), ranSince(before)]).toEqual([
+          "You hold a database with full, and one with db would take its place and delete its data, so nothing changed. Go on with the one you hold, or give it back first with databases.release, which deletes its data, and ask again.",
+          "You hold a database with full, and one with db would take its place and delete its data, so nothing changed. Go on with the one you hold, or give it back first with release, which deletes its data, and ask again.",
+          [],
+        ]);
+        await w.call("databases.release", {});
+        expect((await w.call("databases.lease", { needs: "db" })).kind).toBe(
+          "done",
+        );
+      });
+      test("a guest whose ready database could not be checked just now is refused other needs too", async () => {
+        const { w, client, reads, calls, ranSince } = fixture();
+        await w.call("databases.lease", input);
+        reads({ state: "failed" });
+        const before = calls.length;
+        const { kind } = await guestDatabases.call(
+          { ...w, resources: client },
+          { owner: "mcp-0123456789abcdef01234567", workspace: "/guest" },
+          { kind: "lease", needs: "db" },
+        );
+        expect([kind, ranSince(before)]).toEqual(["refused", []]);
+      });
+      test("a database made on another recipe than the setting holds now says that the project changed, which Leasehold does not see", async () => {
+        const { g, w } = fixture();
+        const changed = async (call: string, asked: Json) => {
+          const answer = await w.call(call, asked);
+          return JSON.stringify(answer).includes('"projectChanged":true');
+        };
+        await w.call("databases.lease", input);
+        const before = [
+          await changed("databases.lease", input),
+          await changed("databases.held", {}),
+        ];
+        g.choose("databases.checkout", KEPT.databases.other);
+        expect([
+          before,
+          await changed("databases.held", {}),
+          await changed("databases.lease", input),
+        ]).toEqual([[false, false], true, true]);
+      });
+      test("the mail about a stopped database says that its data is kept and how it comes back", async () => {
+        const { g, w, lost } = fixture();
+        await w.call("databases.lease", input);
+        await g.advance(5000);
+        await g.acted();
+        lost();
+        await g.advance(5000);
+        await g.acted();
+        expect(g.record().mails.at(-1)?.body).toBe(
+          "Your database was stopped and its data is kept. Do not use the saved address. Once you need it again, databases.lease brings it back.",
+        );
+      });
+      test("a database that failed holds nothing to lose, so other needs are asked for at once", async () => {
+        const { w, setState, calls, ranSince } = fixture();
+        await w.call("databases.lease", input);
+        setState("failed");
+        const before = calls.length;
+        await w.call("databases.lease", { needs: "db" });
+        expect(ranSince(before)).toEqual(["lease"]);
+      });
+      test("every answer about a database whose project changed says so and what to do, to its Tendy and to a guest, ready or stopped", async () => {
+        const { w, owner, client, reads, lost } = fixture();
+        await w.call("databases.lease", input);
+        const note =
+          "The project changed since this database was made, and it is as it was, without the newer migrations, seeds and settings. Apply them to it, or give it back with databases.release, which deletes its data, and ask again for a fresh one.";
+        const answers = async () => [
+          await w.call("databases.lease", input),
+          await w.call("databases.held", {}),
+          await w.call("databases.using", { tendy: owner }),
+          await w.call("databases.keep", { tendy: owner, kept: true }),
+          await guestDatabases.call(
+            { ...w, resources: client },
+            { owner: "mcp-0123456789abcdef01234567", workspace: "/guest" },
+            { kind: "held" },
+          ),
+        ];
+        const before = await answers();
+        reads({ projectChanged: true });
+        const after = await answers();
+        lost();
+        const stopped = await w.call("databases.held", {});
+        const changed = expect.objectContaining({ projectChanged: true, note });
+        const told = [changed, changed];
+        expect(JSON.stringify(before)).not.toContain("projectChanged");
+        expect(after.map((one) => one.kind === "done" && one.done)).toEqual([
+          { lease: changed },
+          { lease: changed },
+          ...told,
+          {
+            lease: expect.objectContaining({
+              projectChanged: true,
+              note: note.replace("databases.release", "release"),
+            }),
+          },
+        ]);
+        expect(stopped).toMatchObject({
+          done: { lease: { kind: "stopped", projectChanged: true, note } },
+        });
+      });
+      test("Resources says of a stopped database how long ago it stopped and what its data takes, and its press starts it again", async () => {
+        const { w, owner, client, reads, lost } = fixture();
+        await w.call("databases.lease", input);
+        const DAY = 24 * 60 * 60_000;
+        const shown = async (stoppedForMs: Json, diskMb: Json) => {
+          reads({ stoppedForMs, diskMb });
+          const { items } = (await toolkit.publishes
+            .find((one) => one.lists === "leases")!
+            .read({ ...w, resources: client }, {})) as {
+            items: { word: string; also: Json }[];
+          };
+          return [items[0]!.word, items[0]!.also] as const;
+        };
+        const [running, keep] = await shown(null, null);
+        lost();
+        const rows = [
+          await shown(27 * DAY, 1536),
+          await shown(3 * 60 * 60_000, 512),
+          await shown(null, null),
+        ];
+        expect([running, keep]).toEqual([
+          "ready",
+          expect.objectContaining({ label: "Keep" }),
+        ]);
+        expect(rows.map(([word]) => word)).toEqual([
+          "stopped 27 days ago · its data takes 1.5 GB",
+          "stopped 3 hours ago · its data takes 512 MB",
+          "stopped · its data is kept",
+        ]);
+        expect(rows[0]![1]).toEqual({
+          label: "Start again",
+          tool: "databases.using",
+          input: { tendy: owner },
+          open: [],
+          glyph: "play",
+        });
       });
       test("a database that stops while a review is open is not started again on a seed nobody allowed", async () => {
         const { g, w, owner, calls, started, lost, judge, ranSince } =
@@ -660,6 +850,109 @@ for (const [id, toolkit, variant, input] of [
             mail.body.includes("Do not use the saved address"),
           ),
       ).toHaveLength(1);
+    });
+
+    describe("a lease that ended", () => {
+      const singular = id.slice(0, -1);
+      const ENDED = `Your ${singular} has ended. Do not use its saved address: another Tendy can be given it. Once you need one again, ask with ${id}.lease.`;
+      const seen = (g: ReturnType<typeof fixture>["g"]) => ({
+        fyis: g.record().fyis.map((one) => [one.to, one.body]),
+        mails: g.record().mails.length,
+      });
+      const looks = async (g: ReturnType<typeof fixture>["g"], times = 1) => {
+        for (let i = 0; i < times; i++) {
+          await g.advance(5000);
+          await g.acted();
+        }
+      };
+
+      test("is told to its holder once, as an fyi that wakes nobody, and again for the next one", async () => {
+        const { g, w, owner, ends } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        const before = seen(g);
+        ends();
+        await looks(g, 3);
+        const once = seen(g);
+        await w.call(id + ".lease", input);
+        await looks(g);
+        ends();
+        await looks(g, 3);
+        expect([before, once, seen(g)]).toEqual([
+          { fyis: [], mails: 1 },
+          { fyis: [[owner, ENDED]], mails: 1 },
+          {
+            fyis: [
+              [owner, ENDED],
+              [owner, ENDED],
+            ],
+            mails: 2,
+          },
+        ]);
+      });
+      test("is not told to a holder that gave it back itself, also when it does so between Tend's look and its words", async () => {
+        const plain = fixture();
+        await plain.w.call(id + ".lease", input);
+        await looks(plain.g);
+        await plain.w.call(id + ".release", {});
+        await looks(plain.g, 3);
+        const raced = fixture();
+        await raced.w.call(id + ".lease", input);
+        await looks(raced.g);
+        raced.ends();
+        await raced.whileLooking("release", () =>
+          raced.w.call(id + ".release", {}),
+        );
+        expect([seen(plain.g).fyis, seen(raced.g).fyis]).toEqual([[], []]);
+      });
+      test("is not told to a holder that asks for a new one between Tend's look and its words", async () => {
+        const { g, w, ends, reads, whileLooking } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        ends();
+        reads({ id: "l-99887766" });
+        await whileLooking("lease", () => w.call(id + ".lease", input));
+        expect(seen(g).fyis).toEqual([]);
+      });
+      test("is not told to a holder that gave it back just as Tend said that it was ready", async () => {
+        const { g, w, rightAfterLooking } = fixture();
+        await w.call(id + ".lease", input);
+        rightAfterLooking(() => w.call(id + ".release", {}));
+        await looks(g, 3);
+        expect(seen(g)).toEqual({ fyis: [], mails: 1 });
+      });
+      test("is told once ready and once ended also when Leasehold does not answer right after the first", async () => {
+        const { g, w, owner, ends, rightAfterLooking } = fixture();
+        await w.call(id + ".lease", input);
+        rightAfterLooking(async () =>
+          rightAfterLooking(async () => {
+            throw new Error("Connection closed");
+          }),
+        );
+        await looks(g, 3);
+        ends();
+        await looks(g, 3);
+        expect(seen(g)).toEqual({ fyis: [[owner, ENDED]], mails: 1 });
+      });
+      test("is told to its holder when the person released it", async () => {
+        const { g, w, owner } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        const { kind } = await g
+          .press(g.home)
+          .call(id + ".releaseFor", { tendy: owner });
+        await looks(g);
+        expect([kind, seen(g).fyis]).toEqual(["done", [[owner, ENDED]]]);
+      });
+      test("stays untold while automations are off", async () => {
+        const { g, w, ends } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        g.choose("automations", "off");
+        ends();
+        await looks(g, 3);
+        expect(seen(g)).toEqual({ fyis: [], mails: 1 });
+      });
     });
 
     test("exit releases only this owner’s pool", async () => {

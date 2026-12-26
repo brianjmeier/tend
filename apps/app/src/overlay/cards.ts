@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { CallId } from "../../../../packages/protocol/src/index";
-import { askViewOf } from "../../../../packages/view/src/asks";
+import { CallId, list } from "../../../../packages/protocol/src/index";
+import {
+  askViewOf,
+  distinctMaps,
+  mapKeyOf,
+} from "../../../../packages/view/src/asks";
 import { asksCalling } from "../../../../packages/view/src/calls";
 import type { AskView, Data } from "../../../../packages/view/src/index";
 import type { Stashes } from "../composer/stash";
@@ -14,14 +18,19 @@ export const cardsAfter = (
   now: number,
 ): readonly AskView[] => {
   if (before === null) return [];
-  return asksCalling(data).flatMap((ask) => {
-    const asker = data.tendies.find((one) => one.id === ask.from);
-    return ask.wants.kind === "trouble" ||
-      asker === undefined ||
-      before.includes(ask.id)
-      ? []
-      : [askViewOf(data, asker, { ...ask, wants: ask.wants }, now)];
-  });
+  return distinctMaps(
+    asksCalling(data).flatMap((ask) => {
+      const asker = data.tendies.find((one) => one.id === ask.from);
+      return ask.wants.kind === "trouble" ||
+        asker === undefined ||
+        before.includes(ask.id)
+        ? []
+        : [askViewOf(data, asker, { ...ask, wants: ask.wants }, now)];
+    }),
+    mapKeyOf,
+  ).filter(
+    (card) => !card.shared?.together.some((one) => before.includes(one.ask)),
+  );
 };
 
 export const moreWords = (more: number): string | null =>
@@ -33,16 +42,32 @@ export const moreWords = (more: number): string | null =>
 
 export type WaitingCard = { readonly card: AskView; readonly more: number };
 
-/** The cards the person read here or put off, a reload included. */
+const cardIds = (card: AskView) =>
+  card.shared?.together.map((one) => one.ask) ?? [card.ask];
+
+/** Remember the last cards as groups, including a map larger than the history. */
 const useIds = (stashes: Stashes, key: string) => {
-  const kept = useMemo(() => lastOf(stashes(key), CallId), [stashes, key]);
-  const [ids, setIds] = useState(kept.read);
-  const add = (id: CallId): void => {
-    const all = [...ids, id];
+  const place = useMemo(() => stashes(key), [stashes, key]);
+  const kept = useMemo(() => lastOf(place, list(CallId)), [place]);
+  const [groups, setGroups] = useState(() => {
+    const saved = kept.read();
+    // Older windows kept one id per card.
+    return saved.length
+      ? saved
+      : lastOf(place, CallId)
+          .read()
+          .map((id) => [id]);
+  });
+  const add = (card: AskView): void => {
+    const ids = cardIds(card);
+    const all = [
+      ...groups.filter((group) => !group.some((id) => ids.includes(id))),
+      ids,
+    ];
     kept.write(all);
-    setIds(all);
+    setGroups(all);
   };
-  return [ids, add] as const;
+  return [groups.flat(), add] as const;
 };
 
 const cardOf = (
@@ -60,14 +85,18 @@ export const useCards = (
   const [read, addRead] = useIds(stashes, "tend.overlay.cards.read");
   const [skipped, addSkipped] = useIds(stashes, "tend.overlay.cards.skipped");
   const [opened, setOpened] = useState<CallId | null>(null);
-  const waiting = raised.filter(({ ask }) => !skipped.includes(ask));
-  const unread = waiting.filter(({ ask }) => !read.includes(ask));
+  const waiting = raised.filter((one) =>
+    cardIds(one).some((id) => !skipped.includes(id)),
+  );
+  const unread = waiting.filter((one) =>
+    cardIds(one).some((id) => !read.includes(id)),
+  );
   const held = cardOf(
     waiting,
     waiting.find(({ ask }) => ask === opened) ?? waiting[0],
   );
   const reads = (card: AskView): void => {
-    if (unread.some(({ ask }) => ask === card.ask)) addRead(card.ask);
+    if (unread.some(({ ask }) => ask === card.ask)) addRead(card);
   };
   useEffect(() => {
     if (open && held !== null) reads(held.card);
@@ -79,6 +108,6 @@ export const useCards = (
     open: (card: AskView) => setOpened(card.ask),
     /** Puts one card's line away. One that came just before has its own line next. */
     dismiss: reads,
-    skip: (card: AskView) => addSkipped(card.ask),
+    skip: (card: AskView) => addSkipped(card),
   };
 };

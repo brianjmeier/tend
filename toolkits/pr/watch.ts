@@ -7,6 +7,7 @@ import {
   type TendyId,
 } from "tend";
 
+import { lookRefusing } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import { askAgain } from "./asking";
 import { landOutvoted } from "./outvoted-landing";
@@ -30,15 +31,24 @@ import {
   type Owing,
 } from "./owes";
 import type { Upstream } from "./blocks";
-import { failedOf, forLook, fresh, SETTLED, type PrRef } from "./reads";
+import {
+  failedOf,
+  forLook,
+  TELLING,
+  fresh,
+  SETTLED,
+  type PrRef,
+} from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";
 import { endStale, staleReadings } from "./reading";
 import { together } from "./reviewers";
 import { BOT_ASK, rulingsOf, type Rulings } from "./rulings";
 import { named } from "./send";
 import { markStand, standOf } from "./stand";
+import { promiseWaits } from "./upstream";
 import { waitsNow } from "./waits";
 import { finishWord } from "./word-status";
+import { askYes, forgetChange, judgingNow } from "./yes";
 
 export const WATCH_LOOK_MS = 15 * 60_000;
 
@@ -54,7 +64,7 @@ const tenderOwesWords = (
   debts: readonly Debt[],
   expired: readonly Upstream[],
 ): string =>
-  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. ${expired.length === 0 ? "" : `It has waited for ${upstreamWords(expired)} longer than ${WAIT_LASTS_WORDS}, so this is owed again. `}Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it, or, if it must wait for a ticket or pull request to land first, say which with \`pr.waitFor\`.`;
+  `the ${together([...new Set(debts.map((debt) => NEEDS[debt.owes]))])} ${named(pull)} still needs: ${debts.map((debt) => debt.why).join("; ")}. ${expired.length === 0 ? "" : `It has waited for ${upstreamWords(expired)} longer than ${WAIT_LASTS_WORDS}, so this is owed again. `}Read what it owes at ${linkOf(pull)} with \`pr.owes\` and do it, or, if it must wait for a ticket or pull request to land first, say which with \`pr.waitFor\`; if the person said to take it up at a later time, propose \`garden.snooze\` of your garden until then.`;
 
 const debtsOf = (
   facts: PrFacts,
@@ -119,8 +129,31 @@ const afterWrites = async (
   return again.kind === "found" ? again.facts : null;
 };
 
+const yesAsked = async (
+  tend: Tend,
+  tended: Tended,
+  facts: PrFacts,
+  record: PrRecord,
+  rulings: Rulings,
+): Promise<Outcome | null> => {
+  const judging = await judgingNow(tend, tended, record, facts, rulings);
+  if ("kind" in judging) return failedOf(judging);
+  const asked = await askYes(tend, tended, judging);
+  if (asked.kind === "refused")
+    return { kind: "failed", refusal: asked.refusal };
+  return judging.unread === null
+    ? null
+    : {
+        kind: "failed",
+        refusal: refusal(
+          lookRefusing(tend, "look"),
+          `${named(tended)}: ${judging.unread}`,
+        ),
+      };
+};
+
 const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
-  const found = await forLook(tend, tended, "all");
+  const found = await forLook(tend, tended, TELLING);
   if (found.kind === "delayed") return SETTLED;
   if (found.kind !== "found")
     return found.missingPull ? SETTLED : failedOf(found);
@@ -140,6 +173,24 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
   const now = await readRecord(tend, tended);
   const me = callerOf(tend);
   if (now.kind === "kept" && me !== null && forTender(tend, now.record)) {
+    if (now.record.tending?.fork !== facts.fork) {
+      const known = await changeAt(tend, keyOf(tended), (record) => ({
+        record:
+          record.tending === null
+            ? record
+            : { ...record, tending: { ...record.tending, fork: facts.fork } },
+        value: null,
+      }));
+      if (known.kind === "refused") return failedOf(known);
+    }
+    const asked = await yesAsked(
+      tend,
+      tended,
+      facts,
+      now.record,
+      ruled.rulings,
+    );
+    if (asked !== null) outcomes.push(asked);
     if (facts.state === "open")
       await markStand(
         tend,
@@ -152,7 +203,10 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
           await waitsNow(tend, tended, facts, now.record, ruled.rulings),
         ),
       );
-    else await finishWord(tend, tended, now.record.tending, facts.state);
+    else {
+      if (facts.state === "merged") await forgetChange(tend, tended, facts);
+      await finishWord(tend, tended, now.record.tending, facts.state);
+    }
     const owed = await recordOwed(
       tend,
       me,
@@ -162,6 +216,7 @@ const watch = async (tend: Tend, tended: Tended): Promise<Outcome> => {
       expiredOf(now.record, tend.world.clock.now()),
     );
     outcomes.push(owed);
+    await promiseWaits(tend, tended, now.record, facts.state === "open");
     if (
       facts.state !== "open" &&
       outcomes.every((one) => one.kind === "settled")

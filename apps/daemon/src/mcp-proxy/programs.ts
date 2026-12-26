@@ -208,7 +208,7 @@ export const programMcps = ({
     return reminderStated(
       PREFIX + keyOf({ program, host }),
       context,
-      { question, options, several: false, settings: null },
+      [{ question, options, several: false, settings: null }],
       world.clock.now(),
     );
   };
@@ -264,12 +264,18 @@ export const programMcps = ({
     for (const key of dismissed) if (!pending.has(key)) dismissed.delete(key);
     for (const ask of asks.open().filter(isOurs)) {
       if (ask.key !== null && (ask.from !== from || !pending.has(ask.key)))
-        await asks.stateAs(ask.from, ask.key, null, "reminder", "keep");
+        await asks.stateAs(ask.from, ask.key, () => null, "reminder", "keep");
     }
     if (from !== null)
       for (const [key, duplicate] of pending) {
         if (!dismissed.has(key))
-          await asks.stateAs(from, key, notice(duplicate), "reminder", "keep");
+          await asks.stateAs(
+            from,
+            key,
+            () => notice(duplicate),
+            "reminder",
+            "keep",
+          );
       }
   };
 

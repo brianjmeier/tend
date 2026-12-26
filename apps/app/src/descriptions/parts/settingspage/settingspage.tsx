@@ -34,7 +34,7 @@ import {
 } from "../../../../../../packages/protocol/src/index";
 import { cx, Icon, type IconName } from "../../../kit/icons";
 import type { Size } from "../../../kit/measure";
-import { usePhoneApp, useReach, type ThisPhone } from "../../../kit/offered";
+import { usePairedApp, useReach, type ThisPhone } from "../../../kit/offered";
 import { navRowClass } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
 import { SearchBox } from "../../../kit/search-box";
@@ -659,7 +659,7 @@ function SectionedPage({
   readonly children: ReactNode;
 }) {
   const live = useLive();
-  const phone = usePhoneApp();
+  const phone = usePairedApp();
   const keepers = useMemo(
     () => keepersOf(live.data, phone),
     [live.data, phone],

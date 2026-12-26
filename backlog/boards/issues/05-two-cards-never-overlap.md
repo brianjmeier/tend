@@ -1,6 +1,6 @@
 ID: BOARD-5
-Status: in-progress
-Landed:
+Status: landed
+Landed: d2c2a9785
 Type: bug
 Created: 2026-12-24
 Project: boards

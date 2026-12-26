@@ -6,7 +6,11 @@ import {
   BUILD_KEY,
   type Conf,
 } from "../../pack/src/app";
-import { BuildId, newerBuild } from "../../../packages/protocol/src/index";
+import {
+  BuildId,
+  isRecord,
+  newerBuild,
+} from "../../../packages/protocol/src/index";
 import {
   folderOf,
   nameOf,
@@ -28,8 +32,10 @@ import {
   moveDatabase,
   readState,
 } from "../../daemon/src/state/index";
+import { linuxCodeIn } from "./linux";
 import {
   answering,
+  codeIn,
   launchctl,
   ran,
   ready,
@@ -201,6 +207,52 @@ const planned = async (
         `${data}/installs/rolled-back/${conf.name}-${from}.app${suffix}`,
     ),
   };
+};
+
+// The first Leasehold that keeps a stopped database until its Tendy ends is also the first to pack this file.
+const KEEPS_STOPPED = "node_modules/leasehold/src/contracts/leases.ts";
+
+const stoppedIn = async (
+  files: Files,
+  data: string,
+): Promise<number | "unread"> => {
+  const path = `${data}/leasehold/state.json`;
+  if ((await files.kind(path)).kind === "missing") return 0;
+  try {
+    const state: unknown = JSON.parse(
+      new TextDecoder().decode(await files.read(path)),
+    );
+    return isRecord(state) && isRecord(state.leases)
+      ? Object.values(state.leases).filter(
+          (lease) => isRecord(lease) && lease.state === "stopped",
+        ).length
+      : "unread";
+  } catch {
+    return "unread";
+  }
+};
+
+const stoppedLost = async (
+  files: Files,
+  data: string,
+  code: string,
+  { conf, target }: Change,
+): Promise<readonly string[]> => {
+  const stopped = await stoppedIn(files, data);
+  if (
+    stopped === 0 ||
+    (await files.kind(`${code}/${KEEPS_STOPPED}`)).kind !== "missing"
+  )
+    return [];
+  const now =
+    stopped === "unread"
+      ? "Which databases are stopped now could not be read."
+      : stopped === 1
+        ? "1 database is stopped now."
+        : `${stopped} databases are stopped now.`;
+  return [
+    `  ${now} ${conf.name} ${target} deletes a stopped database, with its data, a day after it was last used. Start it again under Resources in ${conf.name} and save what you need before you go on.`,
+  ];
 };
 
 const described = (plan: Plan): readonly string[] => [
@@ -455,6 +507,13 @@ const rollbackLinux = async (
         "out",
         "The database still belongs to the previous build and will stay in place.",
       );
+    for (const line of await stoppedLost(
+      world.files,
+      placed.install.dataDir,
+      linuxCodeIn(plan.previousApplication),
+      plan,
+    ))
+      say("out", line);
     if (!confirmed) {
       say("out", `Quit Tend, then run ${ROLLBACK} --yes to go ahead.`);
       return REFUSED;
@@ -530,7 +589,13 @@ export const rollback = async (
     say("err", error.message);
     return REFUSED;
   }
-  for (const line of described(plan)) say("out", line);
+  const lost = await stoppedLost(
+    world.files,
+    install.dataDir,
+    codeIn(plan.previousApplication),
+    plan,
+  );
+  for (const line of [...described(plan), ...lost]) say("out", line);
   if (!args.includes("--yes")) {
     say("out", `Run ${ROLLBACK} --yes to go ahead.`);
     return REFUSED;

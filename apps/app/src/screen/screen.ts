@@ -43,7 +43,7 @@ export const BESIDE_NARROWEST = 960;
 
 const KEYBOARD_LEAST = 120;
 
-const DESKTOP: Screen = { kind: "desktop", layout: "panes" };
+export const DESKTOP: Screen = { kind: "desktop", layout: "panes" };
 const PHONE: Screen = { kind: "phone", layout: "one" };
 const TABLET: Screen = { kind: "tablet", layout: "one" };
 

@@ -100,6 +100,23 @@ test("plain words with links look nothing up and draw no chip", async () => {
 });
 
 describe("a word a garden's toolkits say more about is a live chip", () => {
+  test("a word that waits on you and a word that is a caution carry marks of two shapes, so they are told apart without their colour", async () => {
+    const { view, advance } = mounted("#12 and #13", () =>
+      found(twelve("CI red"), {
+        ...twelve("held for you"),
+        said: "#13",
+        chip: { words: "held for you", tone: "waits" },
+      }),
+    );
+    await advance(GATHER_MS);
+    await waitFor(() => expect(chips(view).length).toBe(2));
+    expect(
+      [...view.container.querySelectorAll("[data-live-word]")].map((chip) =>
+        chip.querySelector("[aria-hidden]")!.classList.contains("rounded-full"),
+      ),
+    ).toEqual([false, true]);
+  });
+
   test("what is shown is asked about once, a word found is a chip of a dot, the word and what it says, and a word found nothing about stays text", async () => {
     const { view, asked, advance } = mounted("#12 waits, #9 does not", () => ({
       found: [twelve("CI red")],

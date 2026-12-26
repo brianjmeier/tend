@@ -7,6 +7,7 @@ import type {
   TendyHolds,
   TendyId,
 } from "../../protocol/src/index";
+import { PAUSED } from "../../protocol/src/index";
 import { ageOf, spanWords } from "./age";
 import type {
   HeldLine,
@@ -73,6 +74,7 @@ const saysOf = (ran: ListenerRan, now: number): string =>
 
 const failedSinceLook = (ran: ListenerRan): boolean =>
   ran.failed !== null &&
+  ran.failed.what !== PAUSED &&
   (ran.looked === null || Date.parse(ran.failed.at) >= Date.parse(ran.looked));
 
 const failedWords = (failed: ListenerFailed, now: number): string =>

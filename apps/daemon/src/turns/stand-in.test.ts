@@ -85,7 +85,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const kept = conversations(
       world,
       `${folder}/turns`,
-      attached(world, `${folder}/turns`).prepare,
+      attached(world, `${folder}/turns`),
       async () => null,
       {
         reminded: () => true,
@@ -172,7 +172,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const reader = conversations(
       world,
       `${folder}/turns`,
-      attached(world, `${folder}/turns`).prepare,
+      attached(world, `${folder}/turns`),
       async () => null,
       {
         reminded: () => true,

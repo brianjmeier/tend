@@ -123,8 +123,8 @@ describe("the health page's words", () => {
       ),
     ).toEqual([
       { tone: "fine", words: "Healthy" },
-      { tone: "needs", words: "Needs attention: 2 problems" },
-      { tone: "needs", words: "Not connected" },
+      { tone: "warn", words: "Needs attention: 2 problems" },
+      { tone: "warn", words: "Not connected" },
     ]);
     expect(
       standings(
@@ -134,9 +134,9 @@ describe("the health page's words", () => {
         ]),
       ),
     ).toEqual([
-      { tone: "needs", words: "Needs attention: 1 problem" },
-      { tone: "needs", words: "Needs attention: its report could not be read" },
-      { tone: "needs", words: "Not connected" },
+      { tone: "warn", words: "Needs attention: 1 problem" },
+      { tone: "warn", words: "Needs attention: its report could not be read" },
+      { tone: "warn", words: "Not connected" },
     ]);
     expect(standings(new Map())[0]).toEqual({
       tone: "off",

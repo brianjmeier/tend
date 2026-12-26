@@ -9,7 +9,7 @@ import {
   type PairingLink,
 } from "../../protocol/src/phone";
 import type { WireOurs } from "../../protocol/src/wire";
-import type { KeyPair, Timers } from "../../world/src/index";
+import { thrownWords, type KeyPair, type Timers } from "../../world/src/index";
 import { isRefused, isWaits, parsedJson, type Called } from "./index";
 import type { RelayClient, Sealed } from "./relay";
 import {
@@ -90,7 +90,9 @@ export const forgetPairing = (keep: Keep): void => keep.clear();
 export const PAIRING_LINK_MAX_BYTES = 4096;
 
 export type LinkRefused =
-  { readonly kind: "too-long" } | { readonly kind: "not-a-link" };
+  | { readonly kind: "too-long" }
+  | { readonly kind: "not-a-link" }
+  | { readonly kind: "unreadable"; readonly why: string };
 
 export type LinkRead =
   { readonly kind: "link"; readonly link: PairingLink } | LinkRefused;
@@ -101,8 +103,12 @@ export const linkRead = (said: string): LinkRead => {
     new TextEncoder().encode(said).length > PAIRING_LINK_MAX_BYTES
   )
     return { kind: "too-long" };
-  const link = readPairingLink(said.trim());
-  return link === null ? { kind: "not-a-link" } : { kind: "link", link };
+  try {
+    const link = readPairingLink(said.trim());
+    return link === null ? { kind: "not-a-link" } : { kind: "link", link };
+  } catch (error) {
+    return { kind: "unreadable", why: thrownWords(error) };
+  }
 };
 
 export type Paired =

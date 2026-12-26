@@ -18,9 +18,13 @@ import {
   type PhoneWorld,
 } from "./build";
 
-export type AndroidBuildAsked = {
+type AndroidProject = {
   readonly repo: string;
   readonly node: string | null;
+};
+
+export type AndroidBuildAsked = AndroidProject & {
+  readonly config: Readonly<Record<string, unknown>>;
 };
 
 export type AndroidBuilt =
@@ -105,7 +109,21 @@ const MICROPHONE = "android.permission.RECORD_AUDIO";
 
 const ALARMS = "com.android.alarm.permission.SET_ALARM";
 
-const ASKED_PERMISSIONS = [NOTIFICATIONS, CAMERA, MICROPHONE, ALARMS] as const;
+/** Keeps Tend awake while a message is on its way and the person is elsewhere. */
+const SENDING = [
+  "android.permission.RUN_USER_INITIATED_JOBS",
+  "android.permission.ACCESS_NETWORK_STATE",
+  "android.permission.FOREGROUND_SERVICE",
+  "android.permission.WAKE_LOCK",
+] as const;
+
+const ASKED_PERMISSIONS = [
+  NOTIFICATIONS,
+  CAMERA,
+  MICROPHONE,
+  ALARMS,
+  ...SENDING,
+] as const;
 
 const ALLOWED_PERMISSIONS = [
   "android.permission.INTERNET",
@@ -241,7 +259,17 @@ const SURFACE_COMPONENTS = `        <activity
                 <action android:name="android.speech.RecognitionService" />
             </intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/tend_recognition" />
-        </service>`;
+        </service>
+        <service
+            android:name=".SendJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".SendService"
+            android:enabled="@bool/tend_send_service"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <receiver android:name=".StopSending" android:exported="false" />`;
 
 const QUERIES_START = "<!-- tend:queries -->";
 
@@ -550,7 +578,7 @@ type Prepared = {
 
 const preparedProject = async (
   world: PhoneWorld,
-  asked: AndroidBuildAsked,
+  asked: AndroidProject,
   pageFirst: string,
 ): Promise<Prepared | Refused> => {
   const { files, processes } = world;
@@ -668,6 +696,8 @@ export const buildForAndroid = async (
     "--target",
     ANDROID_TARGET,
     "--ci",
+    "--config",
+    JSON.stringify(asked.config),
   ]);
   if (!succeeded(built))
     return refused(`The app did not build for Android: ${outputWords(built)}`);
@@ -678,7 +708,7 @@ export const buildForAndroid = async (
   return { kind: "built", apk };
 };
 
-export type AndroidReleaseAsked = AndroidBuildAsked & {
+export type AndroidReleaseAsked = AndroidProject & {
   readonly versionCode: string;
 };
 

@@ -1,5 +1,6 @@
 import {
   answersOf,
+  ITS_RESULT,
   placeWordsOf,
   type At,
   type Call,
@@ -8,6 +9,7 @@ import {
   type TendyId,
 } from "../../protocol/src/index";
 import { automationsIn } from "./automations";
+import { capitalised, mapPaused } from "./asks";
 import {
   faceOf,
   homeOf,
@@ -89,6 +91,7 @@ const indexOf = (data: Data): CallsIndex => {
   }
   const asksByFrom = new Map<TendyId, Call[]>();
   for (const ask of data.asks) {
+    if (mapPaused(data, ask)) continue;
     let list = asksByFrom.get(ask.from);
     if (list === undefined) {
       list = [];
@@ -225,7 +228,9 @@ export const faceIn = (data: Data, tendy: Tendy): Face => {
 type Stalled = Extract<CallTrouble, { readonly kind: "stalled" }>;
 
 const stalledWords = ({ state }: Stalled): string =>
-  `Stopped with this owed: ${state.owes}. Why: ${state.failure}.`;
+  state.owes === ITS_RESULT
+    ? "Stopped without leaving its result."
+    : `Stopped before this was done: ${state.owes}.`;
 
 export const stateCallWords = (
   tendy: Tendy,
@@ -264,7 +269,10 @@ export const stateShown = (
 ): TroubleShown => ({
   kind: "state",
   who: shownNameOf(data, tendy),
-  words: stateCallWords(tendy, trouble),
+  words:
+    trouble.kind === "stalled"
+      ? `${stalledWords(trouble)} ${capitalised(trouble.state.failure)}.`
+      : stateCallWords(tendy, trouble),
   acts: troubleActs(tendy, trouble),
 });
 

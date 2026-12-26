@@ -19,18 +19,24 @@ import {
   flush,
   head,
   kindOf,
-  listPage,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   startOf,
   status,
   TEND,
   why,
   type Answered,
+  listsOpen,
+  listed,
 } from "../github/fixtures";
 import { decoded } from "../../packages/protocol/test-support/decoded";
-import { missingPull, missingRepository } from "./fixtures";
+import {
+  keeping,
+  plantAccepted,
+  missingPull,
+  missingRepository,
+} from "./fixtures";
 import pr from "./index";
 import {
   ELSEWHERE_COMMITS,
@@ -59,7 +65,7 @@ const CALLS = [
 
 const planted = (token: string | null): Garden => {
   const g = garden({
-    toolkits: [github, pr],
+    toolkits: [github, keeping],
     roles: [
       defineRole({
         id: "lander",
@@ -78,7 +84,7 @@ const planted = (token: string | null): Garden => {
       }),
     ],
   });
-  if (token !== null) signedIn(g.world.processes, token);
+  if (token !== null) onGitHub(g.world, token);
   return g;
 };
 
@@ -192,13 +198,12 @@ describe("the pr toolkit", () => {
       "take",
       "leave",
       "tended",
+      "tendings",
       "tender",
       "leaveFor",
       "offHere",
-      "block",
       "waitFor",
       "unblock",
-      "proved",
       "keepBlocks",
       "merge",
       "ready",
@@ -206,6 +211,15 @@ describe("the pr toolkit", () => {
       "autoMerge",
       "askBot",
       "resolveBot",
+      "agree",
+      "proved",
+      "sayYes",
+      "sayNotYet",
+      "handBack",
+      "requestAgreement",
+      "askYes",
+      "agreed",
+      "ourReview",
       "train",
       "trainAdd",
       "trainEdge",
@@ -464,6 +478,35 @@ describe("pr.view", () => {
     faulted("pr.view", { ...ONE, reading: "whole" }, (g) =>
       answer(g.world.http, broken),
     ));
+
+  test("a rest is refused as one, with when it ends and which allowance ran out, and holds every toolkit's reads until then", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const until = "2026-01-05T09:51:43.000Z";
+    const rested = `GitHub's GraphQL allowance ran out, resting until ${until}`;
+    answer(
+      g.world.http,
+      status(
+        200,
+        [
+          ["X-RateLimit-Remaining", "0"],
+          ["X-RateLimit-Reset", String(Date.parse(until) / 1_000)],
+          ["X-RateLimit-Resource", "graphql"],
+        ],
+        JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      ),
+    );
+
+    const viewed = await tend.call("pr.view", { ...ONE, reading: "whole" });
+    const listed = await tend.call("github.pulls", { owner: "o", repo: "r" });
+
+    const resting: Answer = {
+      kind: "refused",
+      refusal: { kind: { kind: "resting", until }, why: rested },
+    };
+    expect([viewed, listed]).toEqual([resting, resting]);
+    expect(g.world.http.sent().length).toBe(1);
+  });
 
   test("a missing token is refused invalid", () =>
     noToken("pr.view", { ...ONE, reading: "whole" }));
@@ -1457,7 +1500,7 @@ const unapproved = (version: number): Answered =>
 describe("pr.gates", () => {
   test("judges the head GitHub shows at the call, read fresh, never the listing's cache", async () => {
     const g = planted("t0ken");
-    answer(g.world.http, listPage([[1, 1]]));
+    listsOpen(g.world.http, [listed(1, 1)]);
     answer(g.world.http, detail(1, 1));
     await call(g, "github.pulls", { owner: "o", repo: "r" });
     answer(g.world.http, unapproved(2));
@@ -1473,15 +1516,19 @@ describe("pr.gates", () => {
     ).toEqual([["approved", "no one but its author and Tend has approved it"]]);
   });
 
-  test("an approved, green pull request lands", async () => {
+  test("an approved, green pull request without terms is manual", async () => {
     const g = planted("t0ken");
     answer(g.world.http, detail(1, 1));
-    expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true);
+    expect(doneOf(await call(g, "pr.gates", ONE))).toMatchObject({
+      lands: false,
+      manual: true,
+    });
   });
 
   test("reads its rulings from the toolkit's settings: a person who waives the approval lands an unapproved pull request", async () => {
     const g = planted("t0ken");
     g.choose("pr.landNeedsApproval", false);
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     answer(g.world.http, unapproved(1));
     expect(doneOf(await call(g, "pr.gates", ONE)).lands).toBe(true);
   });
@@ -1683,6 +1730,7 @@ describe("pr.owes", () => {
   test("owing nothing, it says whether every gate to land it passes, or the one change request that stands, from the facts it read", async () => {
     const landingOf = async (shown: Json): Promise<Json> => {
       const g = planted("t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       answer(g.world.http, detailOf(shown, { login: TEND }));
       return doneOf(await call(g, "pr.owes", ONE)).landing ?? null;
     };

@@ -440,6 +440,7 @@ function OnBoard({
     >
       <CardTitle
         words={`${shown.name}: ${shown.own ? "what's set here" : "every setting"}`}
+        wordsDrawn="linked"
         byline={`drawn by ${by}`}
       />
       <Said lines={shown.said} />

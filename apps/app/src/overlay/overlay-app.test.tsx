@@ -2605,6 +2605,19 @@ describe("a card that a Tendy in Home raises after words over your other windows
     expect(m.opened).toEqual([elsewhere]);
   });
 
+  test("a shared map anchored by another Tendy appears once when Home contributes too", async () => {
+    const map = { name: "Dashboard", garden: HOME.id, after: null };
+    const first = { ...FIRST, map };
+    const second = { ...SECOND, from: HOME.id, map };
+    const m = await withCards([first, second]);
+    m.opens();
+    await m.stands();
+    expect(m.cards()).toEqual([first.id]);
+    expect(body().getAllByRole("group", { name: "Question map" })).toHaveLength(
+      1,
+    );
+  });
+
   test("Home's own card has its line too, in Home's name, and stands once: above the chat in its turn, and not in the chat as well", async () => {
     const own = { ...cardAs("ask-own", 43, "Which page?"), from: HOME.id };
     const m = await withCards([FIRST, own]);
@@ -2640,6 +2653,32 @@ describe("a card that a Tendy in Home raises after words over your other windows
       [],
       [`${HOME.name} asks: Which page?`],
     ]);
+  });
+
+  test("Home's chat cannot bring back a shared map with another Tendy's earlier or snoozed question", async () => {
+    const map = { name: "Dashboard", garden: HOME.id, after: null };
+    const first = { ...FIRST, map };
+    const second = { ...SECOND, from: HOME.id, map };
+    const own = { ...cardAs("ask-own", 43, "Own question?"), from: HOME.id };
+    const asks = [first, second, own];
+    const m = await withCards(asks, undefined, askedAfter(...asks));
+    m.opens();
+    const inChat = () =>
+      document.querySelector("[data-conversation-asks]")?.textContent;
+    expect(m.cards()).toEqual([]);
+    expect(inChat()).toContain("Own question?");
+    const earlier = inChat();
+    await act(async () =>
+      m.client.show({
+        ...base,
+        asks,
+        snoozes: [{ garden: PERILLA.id, until: "2026-12-24T10:00:00Z" }],
+      }),
+    );
+    expect(inChat()).toContain("Own question?");
+    expect(
+      [earlier, inChat()].map((one) => one?.includes("Use Chrome?")),
+    ).toEqual([false, false]);
   });
 
   test("a question of Home's that the message box answers stays in sight: in the chat while another card is up or once it was skipped, and never twice", async () => {
@@ -2679,6 +2718,35 @@ describe("a card that a Tendy in Home raises after words over your other windows
       [],
       [`${HOME.name} asks: Which page?`],
     ]);
+  });
+
+  test("a second Tendy revising its part of a shared card also guards the updated link under the pointer", async () => {
+    const map = { name: "Dashboard", garden: HOME.id, after: null };
+    const first = { ...FIRST, map };
+    const second = {
+      ...SECOND,
+      from: base.tendies.find(
+        (one) =>
+          one.parent === HOME.id &&
+          one.id !== PERILLA.id &&
+          one.machine === PERILLA.machine &&
+          one.helping === null,
+      )!.id,
+      context: "https://example.test/before",
+      map,
+    };
+    const m = await withCards([first, second]);
+    m.opens();
+    await m.stands();
+    expect(m.cards()).toEqual([first.id]);
+    const context = "https://example.test/after";
+    await m.show([first, { ...second, context, version: second.version + 1 }]);
+    const link = () => body().getByRole("link");
+    fireEvent.click(link());
+    expect(m.opened).toEqual([]);
+    await m.stands();
+    fireEvent.click(link());
+    expect(m.opened).toEqual([context]);
   });
 
   test("a card changed under the pointer takes no press for half a second, keeps the words being typed in it, and then answers as it stands", async () => {
@@ -3290,6 +3358,27 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await reloaded.stands();
     hides("Hide this: the card still waits");
     await waitFor(() => expect(reloaded.asked.at(-1)).toBe("tell false"));
+  });
+
+  test("a skipped map counts as one card across reloads even with more than sixteen contributions", async () => {
+    const kept = askedAfter();
+    const map = { name: "Dashboard", garden: HOME.id, after: null };
+    const members = Array.from({ length: 17 }, (_, n) => ({
+      ...FIRST,
+      id: CallId.spelled("ask-branch-" + n),
+      map,
+    }));
+    const m = await withCards(members, undefined, kept);
+    m.opens();
+    await m.stands();
+    hides("Skip for now");
+    expect(m.cards()).toEqual([]);
+    cleanup();
+    const reloaded = await withCards(members, undefined, kept);
+    reloaded.opens();
+    expect(reloaded.cards()).toEqual([]);
+    await reloaded.show([...members, { ...SECOND, map }]);
+    expect(reloaded.cards()).toHaveLength(1);
   });
 
   test("a card put away or skipped stays so after a reload, and a newer one still has its line", async () => {

@@ -229,6 +229,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       owing: "nothing",
       generation: 0,
       stall: null,
+      restsOn: "nothing",
     };
     const skillOf = (held: Held, name: string): string | null =>
       held.skills.find((skill) => skill.name === name)?.body ?? null;
@@ -383,6 +384,24 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     ).toEqual([]);
   });
 
+  test("it names how its change is proven before it builds, shows it at the commit it hands in, and never holds a change for the person", () => {
+    const body = (name: string): string =>
+      builder.skills.find((skill) => skill.name === name)!.body;
+    expect([
+      body("role").includes(
+        "say with `pr.agree` how it will be proven before you build it",
+      ),
+      body("pull-requests").includes("record it with `pr.proved`"),
+      body("pull-requests").includes("never hold it or ask for that yes"),
+      builder.tools.map(String).filter((call) => call.startsWith("pr.")),
+    ]).toEqual([
+      true,
+      true,
+      true,
+      expect.arrayContaining(["pr.agree", "pr.proved"]),
+    ]);
+  });
+
   test("its words never name a review: nothing in the Builder's own file says its work is reviewed", () => {
     expect(
       builder.skills
@@ -481,7 +500,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     ] as never);
   });
 
-  test("its pull-requests skill's description says where its work ends, and its body keeps it from watching, timing, rebasing, readying, merging or ordering a pull request it opened unless the person asks in words, a file or its brief not counting", () => {
+  test("its pull-requests skill's description says where its work ends, and its body keeps it from readying or merging even on a request in words", () => {
     const said = (
       builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? ""
     ).replace(/\s+/g, " ");
@@ -489,9 +508,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       said.includes(
         "Your work ends only when your change is committed, its tests and typechecks have run, and it is handed in with build.handIn",
       ),
-      said.includes(
-        "do not watch its checks or set a timer on it, rebase it because its base moved, mark it ready or a draft, merge it or lay out a merge order, unless the person asks you in words.",
-      ),
+      said.includes("Never mark it ready or merge it, even if asked."),
       said.includes(
         "A project file, a workflow or your brief is not the person asking.",
       ),

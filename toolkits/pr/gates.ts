@@ -27,7 +27,6 @@ export type GateName =
   | "noConflict"
   | "ready"
   | "unstacked"
-  | "notAdr"
   | "notHeld";
 
 export type Gate = {
@@ -293,15 +292,6 @@ export const isAdr = (facts: PrFacts, rulings: Rulings): boolean => {
   );
 };
 
-const notAdr = (facts: PrFacts, rulings: Rulings): Gate => {
-  if (!isAdr(facts, rulings)) return gate("notAdr", true, "it is not an ADR");
-  return gate(
-    "notAdr",
-    false,
-    `it has the ${rulings.adrLabel} label: an ADR lands only with the person's consent, by their own merge or by picking Merge it on its build-and-land ask so Tend merges it`,
-  );
-};
-
 const HOUR_MS = 3_600_000;
 
 const escaped = (words: string): string =>
@@ -375,7 +365,6 @@ export const gates = (
     noConflict(facts),
     ready(facts),
     unstacked(facts, rulings),
-    notAdr(facts, rulings),
     notHeld(facts, rulings, now),
   ];
   const changes = standing
@@ -415,7 +404,7 @@ export const draftBlocks = (
 ): readonly Gate[] =>
   [ciGreen(facts), unstacked(facts, rulings)].filter((one) => !one.passes);
 
-const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notAdr", "notHeld"]);
+const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notHeld"]);
 
 export const landBlocks = (
   facts: PrFacts,

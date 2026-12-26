@@ -131,6 +131,7 @@ const made = () => {
     holder: (credential) => (credential === TENDY_TOKEN ? BUILDER : null),
     procedures: handlers,
     mcp: {
+      waiting: () => null,
       list: async () => [
         {
           call: CallName.spelled("shelf.put"),

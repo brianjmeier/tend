@@ -2,6 +2,7 @@ import {
   at as atCodec,
   decodeWith,
   drawnFromBefore,
+  formatOf,
   isRecord,
   isToolkitCard,
   keptSince,
@@ -96,6 +97,7 @@ export type Draws = {
   holdsPage(tendy: TendyId, region: RegionId): boolean;
   pageWords(tendy: TendyId, region: RegionId): PageWords | null;
   pageIn(tendy: TendyId, region: RegionId): PageBody | null;
+  files(): ReadonlySet<string>;
   regionName(tendy: TendyId, page: PageId): string;
   regions(tendy: TendyId): readonly Titled[];
 };
@@ -165,6 +167,8 @@ const partCodec: Decoder<Part> = struct<Part>({
 const EMPTY: Part = { revision: 0, draws: [], pages: [] };
 
 export const drawsKey = (tendy: TendyId): PartKey => partKey(["draws", tendy]);
+
+const DRAWS_PREFIX = `${partKey(["draws"])}/`;
 
 export const pagesInPart = (value: Json): ReadonlyMap<PageId, PageRead> => {
   const read = decodeWith(partCodec, value);
@@ -559,12 +563,28 @@ export const draws = ({
           at: one.at,
         })),
       ),
+    files: () => {
+      const doc = writer.doc();
+      return new Set(
+        doc
+          .keys()
+          .filter((key) => key.startsWith(DRAWS_PREFIX))
+          .flatMap((key) => {
+            const read = decodeWith(partCodec, doc.part(key));
+            return read.kind === "decoded"
+              ? read.value.pages.flatMap((one) =>
+                  one.body.kind === "file" ? [one.body.hash] : [],
+                )
+              : [];
+          }),
+      );
+    },
     pages: () =>
       sent().flatMap(({ tendy, part }) =>
         part.pages.map((one) => ({
           tendy,
           page: one.page,
-          format: one.body.kind,
+          format: formatOf(one.body),
           revision: one.revision,
         })),
       ),

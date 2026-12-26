@@ -173,6 +173,11 @@ test("while pairing, each step is said; each way it can end is said with what to
     pairingShown({ kind: "ended", ended: { kind: "too-long" }, route: "link" }),
     pairingShown({
       kind: "ended",
+      ended: { kind: "unreadable", why: "the address could not be parsed" },
+      route: "scan",
+    }),
+    pairingShown({
+      kind: "ended",
       ended: {
         kind: "name",
         why: "a phone's name holds no control characters",
@@ -237,6 +242,11 @@ test("while pairing, each step is said; each way it can end is said with what to
       tone: "refused",
       words:
         "That link is too long to be a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.",
+    },
+    {
+      tone: "refused",
+      words:
+        "This phone could not read that link: the address could not be parsed. Update Tend on this phone, then scan the code again.",
     },
     {
       tone: "refused",

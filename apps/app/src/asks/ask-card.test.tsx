@@ -60,6 +60,7 @@ const CARD: AskView = {
   title: "Cap per endpoint, or per plan?",
   line: "Cap per endpoint, or per plan?",
   why: null,
+  wordsDrawn: "linked",
   wants: { kind: "answer" },
   questions: [
     {
@@ -75,6 +76,7 @@ const CARD: AskView = {
       settings: null,
     },
   ],
+  forAll: [],
   sendsOnPick: true,
   raisedBy: "itself",
   clear: {
@@ -118,6 +120,54 @@ test("an ask card says what waiting on it holds up and what changed in it last, 
       ask: CAP,
       version: 3,
       replies: [{ kind: "picked", labels: ["Per plan"], words: "" }],
+    },
+  ]);
+});
+
+test("Delete all answers every question on the card with Delete, whatever was picked, and sends it once", async () => {
+  const acts: Act[] = [];
+  const asked = (name: string): AskView["questions"][number] => ({
+    ...CARD.questions[0]!,
+    key: name,
+    words: `Delete ${name} for good?`,
+    options: [
+      { key: "A", label: "Delete", consequence: "", lean: false },
+      { key: "B", label: "Keep", consequence: "", lean: false },
+    ],
+  });
+  const view = render(
+    <AskCard
+      ask={{
+        ...CARD,
+        questions: [asked("Clover"), asked("Sorrel")],
+        forAll: [
+          { label: "Delete", word: "Delete all 2", says: "All 2." },
+          { label: "Keep", word: "Keep all 2", says: "All 2." },
+        ],
+        sendsOnPick: false,
+        raisedBy: "tend",
+      }}
+      onAct={(act) => void acts.push(act)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  fireEvent.click(view.getAllByRole("radio", { name: "Keep" })[0]!);
+  expect(acts).toEqual([]);
+  const all = view.getByRole("button", { name: "Delete all 2" });
+  await act(async () => {
+    fireEvent.click(all);
+    fireEvent.click(all);
+  });
+  expect(acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 3,
+      replies: [
+        { kind: "picked", labels: ["Delete"], words: "" },
+        { kind: "picked", labels: ["Delete"], words: "" },
+      ],
     },
   ]);
 });
@@ -207,6 +257,7 @@ test("a Tendy's own Skip option and leaving a question out send distinct replies
     <AskCard
       ask={{
         ...CARD,
+        forAll: [],
         sendsOnPick: false,
         questions: [question, { ...question, key: "second" }],
       }}
@@ -276,6 +327,7 @@ test("a card of a Tendy's question offers My own answer, sent with Enter once it
 
 const TWO_QUESTIONS: AskView = {
   ...CARD,
+  forAll: [],
   sendsOnPick: false,
   questions: [
     { ...CARD.questions[0]!, ownWords: "each option" },
@@ -303,6 +355,154 @@ const BOTH_ANSWERED: Act = {
     { kind: "picked", labels: ["Moss"], words: "after lunch" },
   ],
 };
+
+test("compact and expanded paths keep the editor and notes, preview blocked choices, and require review on return", async () => {
+  const acts: Act[] = [];
+  const [first, second] = TWO_QUESTIONS.questions;
+  const ask = {
+    ...TWO_QUESTIONS,
+    questions: [
+      first!,
+      { ...second!, when: { question: 1, option: "Per plan" } },
+      {
+        ...second!,
+        key: "follow",
+        words: "Which team?",
+        topic: "Team",
+        when: { question: 2, option: "Moss" },
+        options: [
+          {
+            key: "A",
+            label: "Platform",
+            consequence: "Platform gets the report.",
+            lean: false,
+          },
+        ],
+      },
+    ],
+  };
+  const view = render(
+    <AskCard
+      ask={ask}
+      onAct={(one) => void acts.push(one)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  const paths = view.getByRole("group", { name: "Decision paths" });
+  const nodes = () => paths.querySelectorAll("button[data-map-node]");
+  const radio = (name: string) => view.getByRole("radio", { name });
+  const editRoot = () =>
+    fireEvent.click(
+      within(paths).getByRole("button", { name: /Cap per endpoint/ }),
+    );
+  expect(radio("Compact").getAttribute("aria-checked")).toBe("true");
+  expect(nodes()).toHaveLength(2);
+  expect(paths.className).not.toContain("overflow-auto");
+  expect(paths.className).not.toContain("overscroll-contain");
+  const explore = within(paths).getByRole("button", { name: /Who reviews it/ });
+  explore.focus();
+  fireEvent.click(explore);
+  const preview = view.getByRole("dialog", { name: "Branch preview" });
+  expect(preview.textContent).toContain("Which team?");
+  expect(preview.textContent).toContain("Platform gets the report.");
+  expect(within(preview).queryAllByRole("radio")).toHaveLength(0);
+  fireEvent.keyDown(within(preview).getByRole("button", { name: "Done" }), {
+    key: "Escape",
+  });
+  expect(document.activeElement === explore).toBe(true);
+  fireEvent.click(radio("Expanded"));
+  expect(nodes()).toHaveLength(3);
+  fireEvent.click(radio("Per plan"));
+  fireEvent.click(radio("Moss"));
+  fireEvent.change(
+    view.getByRole("textbox", { name: "Your words on Platform" }),
+    { target: { value: "After lunch" } },
+  );
+  fireEvent.click(radio("Compact"));
+  expect(nodes()).toHaveLength(3);
+  expect(view.getByDisplayValue("After lunch")).toBeTruthy();
+  editRoot();
+  fireEvent.click(radio("Per endpoint"));
+  expect(nodes()).toHaveLength(2);
+  fireEvent.click(radio("Expanded"));
+  expect(nodes()).toHaveLength(3);
+  fireEvent.click(within(paths).getByRole("button", { name: /Which team/ }));
+  const reason = view.getByRole("dialog", { name: "Branch preview" });
+  expect(reason.textContent).toContain("Per endpoint");
+  expect(reason.textContent).not.toContain("After lunch");
+  fireEvent.click(within(reason).getByRole("button", { name: "Done" }));
+  fireEvent.click(radio("Per plan"));
+  expect(view.getByText(/active again/)).toBeTruthy();
+  fireEvent.keyDown(radio("Moss"), { key: "Enter" });
+  expect(acts).toEqual([]);
+  fireEvent.click(view.getByRole("button", { name: "Keep answer" }));
+  expect(view.getByDisplayValue("After lunch")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Keep answer" }));
+  expect(acts).toEqual([]);
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "Send answer" }));
+  });
+  expect(acts).toMatchObject([
+    {
+      kind: "answer",
+      replies: [
+        { labels: ["Per plan"] },
+        { labels: ["Moss"] },
+        { labels: ["Platform"], words: "After lunch" },
+      ],
+    },
+  ]);
+});
+
+test("letter keys follow the newly opened branch even with a gap in question numbers", () => {
+  const acts: Act[] = [];
+  const follow = TWO_QUESTIONS.questions[1]!;
+  const ask = {
+    ...TWO_QUESTIONS,
+    questions: [
+      TWO_QUESTIONS.questions[0]!,
+      { ...follow, when: { question: 1, option: "Per plan" } },
+      {
+        ...follow,
+        key: "cap-2",
+        words: "Who checks the endpoint?",
+        when: { question: 1, option: "Per endpoint" },
+      },
+    ],
+  };
+  const view = render(
+    <AskCard
+      ask={ask}
+      onAct={(act) => void acts.push(act)}
+      opens={false}
+      rows={null}
+    />,
+  );
+  expect(
+    view.getByRole("button", { name: "Send answer · 1 left" }),
+  ).toBeTruthy();
+  const first = view.getByRole("radio", { name: "Per endpoint" });
+  first.focus();
+  fireEvent.keyDown(first, { key: "a" });
+  expect(
+    document.activeElement === view.getByRole("radio", { name: "Fern" }),
+  ).toBe(true);
+  fireEvent.keyDown(document.activeElement!, { key: "b" });
+  fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+  expect(acts).toEqual([
+    {
+      kind: "answer",
+      ask: CAP,
+      version: 3,
+      replies: [
+        { kind: "picked", labels: ["Per endpoint"], words: "" },
+        { kind: "skipped", words: "" },
+        { kind: "picked", labels: ["Moss"], words: "" },
+      ],
+    },
+  ]);
+});
 
 test("on a card of several questions, words written under an option pick it, and a final Enter sends the whole card", () => {
   const acts: Act[] = [];
@@ -371,6 +571,7 @@ test("the words field takes lines: Shift+Enter writes a new line and sends nothi
   const acts: Act[] = [];
   const two: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({
       ...one,
@@ -430,6 +631,7 @@ test("an ask past its time says on its card how far past it is", () => {
 test("a card whose question changed starts its picks over and keeps the words being typed", () => {
   const several: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({
       ...one,
@@ -480,6 +682,7 @@ test("a card whose questions moved keeps the words under each option with its ow
   });
   const card: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: [deleting("Clover"), deleting("Sorrel")],
   };
@@ -515,6 +718,7 @@ test("a card whose questions moved keeps the words under each option with its ow
 test("a card whose question was reworded in place keeps the words being typed and the words under each option", () => {
   const shown: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })),
   };
@@ -543,6 +747,7 @@ test("a card whose question was reworded in place keeps the words being typed an
   cleanup();
   const under: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({
       ...one,
@@ -596,6 +801,7 @@ test("two questions worded alike each keep their own words when the card changes
   };
   const card: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: [deleting, { ...deleting, key: "delete-2" }],
   };
@@ -920,6 +1126,7 @@ test("a single click on a chat option that sends on pick still answers once, and
 test("a several-pick question in chat offers checkboxes in a group", () => {
   const several: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({ ...one, several: true })),
   };
@@ -941,6 +1148,7 @@ test("a several-pick question in chat offers checkboxes in a group", () => {
 test("a chat question's own-words field sits right under its options, inside the question, not after the card's sends", () => {
   const shown: AskView = {
     ...CARD,
+    forAll: [],
     sendsOnPick: false,
     questions: CARD.questions.map((one) => ({ ...one, ownWords: "shown" })),
   };

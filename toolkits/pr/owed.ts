@@ -1,11 +1,6 @@
 import type { MergeMethod } from "../github/facts";
-import {
-  blockedWords,
-  keepsDraft,
-  unmetOf,
-  type Judged,
-  type Names,
-} from "./blocks";
+import type { DraftBy } from "./drafts";
+import { blockedWords, keepsDraft, unmetOf, type Judged } from "./blocks";
 import {
   NOT_BLOCKED,
   type AnsweredNo,
@@ -27,6 +22,7 @@ export const WRITE_WORDS: { readonly [W in Write]: string } = {
 export type Shown = {
   readonly head: string;
   readonly draft: boolean;
+  readonly draftBy: DraftBy;
   readonly queued: boolean;
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
@@ -35,9 +31,13 @@ export type Shown = {
 const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH";
 
 export type Stops = {
+  readonly manual: boolean;
+  readonly rerunning: boolean;
+  readonly returned: boolean;
   readonly stacked: boolean;
-  readonly adr: boolean;
   readonly changes: boolean;
+  /** What the change's own agreement still holds: its proof, our Reviewer or the person's yes. GitHub knows of none of it, so nothing may merge by itself meanwhile. */
+  readonly own: readonly string[];
   readonly draftBlocks: readonly string[];
 };
 
@@ -60,9 +60,6 @@ export const UNKEPT_METHOD =
 export const STACKED_WORDS =
   "stacked: auto-merge stays off until its base is the default branch";
 
-export const ADR_WORDS =
-  "an ADR: auto-merge stays off until the person turns it on again";
-
 export const mergesByItself = ({
   autoMerge,
   queued,
@@ -72,9 +69,6 @@ export const mergesByItself = ({
   if (autoMerge) return "its auto-merge is still on";
   return queued ? "it is still in the merge queue" : null;
 };
-
-export const adrMergesWords = (why: string): string =>
-  `ready: it is an ADR and ${why}, so GitHub could merge it without the person: they end that on GitHub or mark it ready`;
 
 export const changesMergeWords = (why: string): string =>
   `ready: ${why}, so GitHub could merge it over the change request that stands`;
@@ -112,7 +106,7 @@ const answeredSince = (
 ];
 
 const standsInWay = (unmet: readonly Block[], stops: Stops): boolean =>
-  unmet.length > 0 || stops.changes || stops.adr;
+  unmet.length > 0 || stops.own.length > 0 || stops.changes;
 
 const readyMayGo = (
   book: Blocked,
@@ -120,8 +114,10 @@ const readyMayGo = (
   shown: Shown,
   stops: Stops,
 ): boolean =>
+  !stops.manual &&
   shown.draft &&
-  book.drafted &&
+  shown.draftBy !== "hand" &&
+  shown.draftBy !== "unread" &&
   !keepsDraft(unmet) &&
   !(mergesByItself(shown) !== null && standsInWay(unmet, stops)) &&
   stops.draftBlocks.length === 0 &&
@@ -137,6 +133,13 @@ const draftWrites = (
   const couldMerge =
     (shown.autoMerge && !allowed("autoMergeOff")) ||
     (shown.queued && !allowed("dequeue"));
+  if (
+    !shown.draft &&
+    !stops.manual &&
+    !stops.returned &&
+    stops.draftBlocks.length > 0
+  )
+    return ["draft"];
   if (keepsDraft(unmet) || couldMerge)
     return shown.draft || book.drafted ? [] : ["draft"];
   return readyMayGo(book, unmet, shown, stops) ? ["ready"] : [];
@@ -173,7 +176,6 @@ const waitOwed = (
   unmet: readonly Block[],
   shown: Shown,
   stops: Stops,
-  names: Names,
 ): Owed => {
   const writes = waitWrites(book, unmet, shown, stops).filter(
     allowedAt(book, shown.head),
@@ -188,14 +190,15 @@ const waitOwed = (
         (now.drafted &&
           !done.accepted.includes("ready") &&
           (shown.draft || keepsDraft(unmet))),
-      requeue: now.requeue || takenOut(done),
+      requeue: !stops.manual && (now.requeue || takenOut(done)),
       requeueMethod: requeueMethodOf(shown, done, now.requeueMethod),
       answeredNo: answeredSince(now, shown.head, done),
     });
   return {
     writes,
     waits: [
-      ...unmet.map((block) => blockedWords(block, names)),
+      ...unmet.map((block) => blockedWords(block)),
+      ...stops.own,
       ...standingNo(book, shown.head).map(answeredWords),
     ],
     next,
@@ -204,8 +207,8 @@ const waitOwed = (
 
 const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
   const itself = mergesByItself(shown);
-  const readyOwed = shown.draft && book.drafted;
-  const onOwed = book.requeue && !shown.autoMerge;
+  const readyOwed = shown.draft && !stops.manual;
+  const onOwed = !stops.manual && book.requeue && !shown.autoMerge;
   const unkept = onOwed && book.requeueMethod === null;
   const readyGoes = readyMayGo(book, [], shown, stops);
   const stillDraft = shown.draft && !readyGoes;
@@ -223,14 +226,10 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(readyOwed && !readyGoes && stops.draftBlocks.length > 0
       ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`]
       : []),
-    ...(readyOwed && itself !== null && stops.adr
-      ? [adrMergesWords(itself)]
-      : []),
     ...(readyOwed && itself !== null && stops.changes
       ? [changesMergeWords(itself)]
       : []),
     ...(onOwed && !unkept && stops.stacked ? [STACKED_WORDS] : []),
-    ...(onOwed && !unkept && stops.adr ? [ADR_WORDS] : []),
     ...(onOwed && !unkept && stops.changes ? [CHANGES_WORDS] : []),
     ...(onOwed && !unkept && !stops.stacked && stillDraft
       ? [STILL_DRAFT_WORDS]
@@ -238,7 +237,9 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(unkept ? [UNKEPT_METHOD] : []),
     ...standingNo(book, shown.head).map(answeredWords),
   ];
-  const readiedByHand = book.drafted && !shown.draft;
+  // Nothing holds it any more: only a draft of Tend's own, or one nobody can tell yet, is still Tend's to end.
+  const stillTends =
+    !stops.manual && (shown.draftBy === "tend" || shown.draftBy === "unread");
   const onByHand = book.requeue && shown.autoMerge;
   const next = (now: Blocked, done: Done): Blocked | null => {
     const took = (write: Write): boolean => done.accepted.includes(write);
@@ -247,7 +248,8 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     );
     const requeue =
       takenOut(done) ||
-      (now.requeue &&
+      (!stops.manual &&
+        now.requeue &&
         !took("autoMergeOn") &&
         !onByHand &&
         !unkept &&
@@ -256,8 +258,7 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
       ...now,
       unmet: [],
       judgedAt: shown.head,
-      drafted:
-        took("draft") || (now.drafted && !took("ready") && !readiedByHand),
+      drafted: took("draft") || (now.drafted && !took("ready") && stillTends),
       requeue,
       requeueMethod: requeue
         ? requeueMethodOf(shown, done, now.requeueMethod)
@@ -273,11 +274,20 @@ export const owedOf = (
   judged: readonly Judged[],
   shown: Shown,
   stops: Stops,
-  names: Names,
 ): Owed => {
   const unmet = unmetOf(judged);
   const kept = book ?? NOT_BLOCKED;
-  return unmet.length > 0
-    ? waitOwed(kept, unmet, shown, stops, names)
+  if (stops.rerunning && unmet.length === 0)
+    return {
+      writes: [],
+      waits: stops.draftBlocks,
+      next: (now) => settledOr({ ...now, unmet: [], judgedAt: shown.head }),
+    };
+  return unmet.length > 0 ||
+    stops.own.length > 0 ||
+    (!stops.manual &&
+      (!shown.draft || shown.queued || shown.autoMerge) &&
+      stops.draftBlocks.length > 0)
+    ? waitOwed(kept, unmet, shown, stops)
     : releaseOwed(kept, shown, stops);
 };

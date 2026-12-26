@@ -10,6 +10,7 @@ import {
   text,
   union,
   words,
+  startingWords,
   type Answer,
   type Json,
   type MoveChoice,
@@ -30,7 +31,6 @@ import {
 } from "../../../../packages/world/src/index";
 import type { Asks } from "../asks/index";
 import type { Link } from "../link/index";
-import { startingWords } from "../machines/far";
 import { unservedWords } from "../machines/forwarded";
 import type { Report } from "../scope/task";
 import type { SecretGiven } from "../settings/index";
@@ -42,6 +42,7 @@ import {
   climbs,
   crossesHome,
   sentCodec,
+  sentOnWire,
   stampCodec,
   type HomeCopy,
   type Sent,
@@ -162,6 +163,8 @@ export type HomeMoveOptions = {
     | "rename"
   >;
   readonly conversations: string;
+  readonly pages: string;
+  readonly holdingPages: <T>(work: () => Promise<T>) => Promise<T>;
   readonly link: (machine: MachineId) => Link | null;
   readonly linked: () => readonly MachineId[];
   readonly secrets: () => readonly SecretGiven[];
@@ -384,7 +387,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const heard = await asked(
       link,
       FAR_HOME,
-      payload as unknown as Json,
+      sentOnWire(payload),
       TAKE_DEADLINE_MS,
       signal,
     );

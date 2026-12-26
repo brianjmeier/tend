@@ -27,39 +27,38 @@ import type { Unstall } from "../../../../packages/protocol/src/index";
 import type { Clock } from "../../../../packages/world/src/index";
 import type { Report } from "../scope/task";
 import {
-  excuses,
   isOver,
   LEAVE_RESULT,
   obligationLead,
   obligationsOnly,
   openRound,
   owesNoResult,
-  promisesNow,
   resultReminderKey,
   roundAhead,
   sameObligation,
   settledRoundOf,
   type Finishing,
   type Obligation,
-  type PromiseHolder,
-  type PromisesNow,
   type Round,
   type Sending,
   type Unkept,
   unkeptWords,
 } from "../tendies/finishing";
+import {
+  excusesObligation,
+  excusesResult,
+  type RestsOf,
+} from "../tendies/rests";
 
 export type FinishingOptions = {
   readonly turns: Pick<TurnEvents, "subscribe">;
   readonly roster: () => Roster;
-  readonly runs: (tendy: TendyId) => boolean;
-  readonly awaitingApproval: (tendy: TendyId) => boolean;
+  readonly rests: RestsOf;
   readonly kept: (tendy: TendyId) => Finishing | "none";
   readonly keep: (tendy: TendyId, finishing: Finishing) => Promise<void>;
   readonly send: (to: TendyId, words: string, key: string) => Promise<Answer>;
   readonly show: (tendy: TendyId, look: Showing) => Promise<Answer>;
   readonly owes: (entry: RosterEntry) => readonly CallName[];
-  readonly holder: PromiseHolder;
   readonly own: (
     what: string,
     work: (signal: AbortSignal) => Promise<void>,
@@ -83,6 +82,8 @@ export type Finished = {
   unpromised(tendy: TendyId, of: Obligated, how: "mailed" | "dropped"): void;
   unstall(tendy: TendyId, how: Unstall): Answer;
   unrevived(tendy: TendyId): void;
+  childEnded(starter: TendyId): void;
+  woke(tendy: TendyId): void;
   forget(tendy: TendyId): void;
   resume(): void;
   follow(signal: AbortSignal): Promise<void>;
@@ -102,7 +103,7 @@ export const idleTwiceWords = (name: string): string =>
 export const unremindedWords = (name: string, why: string): string =>
   `${name} owes a result and could not be reminded of it: ${why}`;
 
-export const IDLE_AGAIN = "it went idle again after its reminder";
+export const IDLE_AGAIN = "it stopped again after one reminder";
 
 export const unkeptReminder = (unkept: readonly Unkept[]): string =>
   unkept.length === 0
@@ -142,11 +143,11 @@ type Occasion =
   | { readonly kind: "settled" }
   | { readonly kind: "result" }
   | { readonly kind: "reconciled" }
-  | { readonly kind: "unpromised" };
+  | { readonly kind: "lifted" };
 
 const RECONCILED: Occasion = { kind: "reconciled" };
 
-const UNPROMISED: Occasion = { kind: "unpromised" };
+const LIFTED: Occasion = { kind: "lifted" };
 
 type Judged = { readonly next: Finishing; readonly mail: Sending | null };
 
@@ -196,14 +197,12 @@ const stopped = (one: Obligation): Obligation =>
 export const finishing = ({
   turns,
   roster,
-  runs,
-  awaitingApproval,
+  rests,
   kept,
   keep,
   send,
   show,
   owes,
-  holder,
   own,
   clock,
   report,
@@ -216,8 +215,10 @@ export const finishing = ({
   const partOf = (tendy: TendyId): Finishing | "none" =>
     latest.get(tendy) ?? kept(tendy);
 
-  const promisesOf = (entry: RosterEntry, part: Finishing): PromisesNow =>
-    promisesNow(part.promised, (toolkit) => holder(entry, toolkit), now());
+  const withPart =
+    (tendy: TendyId, part: Finishing) =>
+    (one: TendyId): Finishing | "none" =>
+      one === tendy ? part : partOf(one);
 
   const withoutUnkept = (
     part: Finishing,
@@ -231,15 +232,6 @@ export const finishing = ({
             (one) => !unkept.some((gone) => sameObligation(gone, one)),
           ),
         };
-
-  const waitsOnChildren = (
-    tendy: TendyId,
-    part: Finishing,
-    entries: readonly RosterEntry[],
-  ): boolean =>
-    entries.some((child) =>
-      excuses(partOf(child.id), child.state, tendy, part),
-    );
 
   const resultPath = (
     entry: RosterEntry,
@@ -317,7 +309,7 @@ export const finishing = ({
   ): Judged | null => {
     if (isOver(part.round)) return null;
     const calls = owes(entry);
-    const { unkept } = promisesOf(entry, part);
+    const { unkept } = rests(entry.id, withPart(entry.id, part));
     if (starter === null && calls.length === 0)
       return { next: closed(withoutUnkept(part, unkept)), mail: null };
     if (part.round.state !== "open")
@@ -345,18 +337,9 @@ export const finishing = ({
     entry: RosterEntry,
     part: Finishing,
     occasion: Occasion,
-    entries: readonly RosterEntry[],
-  ): boolean => {
-    const tendy = entry.id;
-    if (occasion.kind === "ended" && occasion.ended.after !== "nothing")
-      return true;
-    return (
-      promisesOf(entry, part).waits.length > 0 ||
-      runs(tendy) ||
-      awaitingApproval(tendy) ||
-      waitsOnChildren(tendy, part, entries)
-    );
-  };
+  ): boolean =>
+    (occasion.kind === "ended" && occasion.ended.after !== "nothing") ||
+    excusesResult(rests(entry.id, withPart(entry.id, part)));
 
   const missedOne = (
     one: Obligation,
@@ -556,14 +539,20 @@ export const finishing = ({
     entry: RosterEntry,
     part: Finishing,
     starter: RosterEntry | null,
-    entries: readonly RosterEntry[],
   ): Judged | null => {
     if (occasion.kind === "result") return null;
     if (occasion.kind === "ended" && occasion.ended.begun.kind === "person")
       return null;
     if (occasion.kind === "reconciled" && part.round.state !== "open")
       return null;
-    return waiting(entry, part, occasion, entries)
+    if (
+      occasion.kind === "lifted" &&
+      part.sending.some(
+        (one) => one.key === resultReminderKey(entry.id, part.round.n),
+      )
+    )
+      return null;
+    return waiting(entry, part, occasion)
       ? null
       : idlePath(entry, part, starter);
   };
@@ -573,7 +562,6 @@ export const finishing = ({
     occasion: Occasion,
     was: Finishing,
     starter: RosterEntry | null,
-    entries: readonly RosterEntry[],
   ): void => {
     const tendy = entry.id;
     if (occasion.kind === "ended" && occasion.ended.how === "stopped") {
@@ -584,7 +572,7 @@ export const finishing = ({
     const told = idleEnd(occasion)
       ? eachObligation(result?.next ?? was, turnEnded)
       : (result?.next ?? was);
-    const idle = idleJudged(occasion, entry, told, starter, entries);
+    const idle = idleJudged(occasion, entry, told, starter);
     settle(
       tendy,
       was,
@@ -619,7 +607,6 @@ export const finishing = ({
         occasion,
         was,
         was.starter === null ? null : getTendy(listed, was.starter),
-        listed.entries,
       );
   };
 
@@ -641,7 +628,7 @@ export const finishing = ({
       part.promised.some(
         (held) => sameObligation(held, one) && held.until === one.until,
       );
-    if (still && !open.has(tendy)) judge(tendy, UNPROMISED);
+    if (still && !open.has(tendy)) judge(tendy, LIFTED);
   };
 
   const arm = (tendy: TendyId, one: Promised): void => {
@@ -674,7 +661,6 @@ export const finishing = ({
           { kind: "result" },
           was,
           was.starter === null ? null : (listed.get(was.starter) ?? null),
-          entries,
         );
     });
   };
@@ -732,6 +718,21 @@ export const finishing = ({
     );
   };
 
+  const remindedOne = (tendy: TendyId, held: Obligation) => {
+    const reminded: Obligation = {
+      ...held,
+      round: { ...held.round, state: "reminded" },
+      idle: false,
+    };
+    const mail: Sending = {
+      to: tendy,
+      words: stillOwedWords(held.words),
+      key: `${reminderKey(tendy, reminded)}/${now()}`,
+      kind: "reminder",
+    };
+    return { reminded, mail };
+  };
+
   const confirmed = (
     tendy: TendyId,
     was: Finishing,
@@ -747,28 +748,50 @@ export const finishing = ({
         null,
       );
     }
-    const reminded: Obligation = {
-      ...held,
-      round: { ...held.round, state: "reminded" },
-      idle: false,
-    };
+    const { reminded, mail } = remindedOne(tendy, held);
     settle(
       tendy,
       was,
       eachObligation(was, (one) => (one === held ? reminded : one)),
-      [
-        {
-          to: tendy,
-          words: stillOwedWords(held.words),
-          key: `${reminderKey(tendy, reminded)}/${now()}`,
-          kind: "reminder",
-        },
-      ],
+      [mail],
       null,
     );
   };
 
   const BY_THE_PERSON: Hand = { kind: "person" };
+
+  const afresh = (round: Round): Round =>
+    round.state === "reminded"
+      ? openRound(round.n + 1, { kind: "mailedAgain", by: BY_THE_PERSON })
+      : round;
+
+  const awoke = (tendy: TendyId): void => {
+    const was = partOf(tendy);
+    const listed = roster();
+    const entry = getTendy(listed, tendy);
+    if (
+      was === "none" ||
+      entry === null ||
+      open.has(tendy) ||
+      was.sending.some((one) => one.to === tendy && one.kind === "reminder") ||
+      waiting(entry, was, LIFTED)
+    )
+      return;
+    const fresh = eachObligation({ ...was, round: afresh(was.round) }, (one) =>
+      one.idle ? { ...one, round: afresh(one.round) } : one,
+    );
+    const starter =
+      fresh.starter === null ? null : getTendy(listed, fresh.starter);
+    const idle = idlePath(entry, fresh, starter);
+    const mails: Sending[] = idle?.mail ? [idle.mail] : [];
+    const next = eachObligation(idle?.next ?? fresh, (one) => {
+      if (!one.idle || isOver(one.round)) return one;
+      const { reminded, mail } = remindedOne(tendy, one);
+      mails.push(mail);
+      return reminded;
+    });
+    settle(tendy, was, next, mails, null);
+  };
 
   const rested = (part: Finishing): Finishing =>
     eachObligation(
@@ -885,10 +908,11 @@ export const finishing = ({
         held.generation !== about.generation
       )
         return false;
-      const entry = getTendy(roster(), tendy);
-      const promised =
-        entry !== null && promisesOf(entry, was).waits.length > 0;
-      if (held.idle && !open.has(tendy) && !promised)
+      if (
+        held.idle &&
+        !open.has(tendy) &&
+        !excusesObligation(rests(tendy, withPart(tendy, was)), about)
+      )
         confirmed(tendy, was, held);
       return true;
     },
@@ -962,8 +986,10 @@ export const finishing = ({
         [],
         null,
       );
-      if (how === "dropped" && !open.has(tendy)) judge(tendy, UNPROMISED);
+      if (how === "dropped" && !open.has(tendy)) judge(tendy, LIFTED);
     },
+    childEnded: (starter) => judge(starter, RECONCILED),
+    woke: awoke,
     forget: (tendy) => {
       for (const key of [...armed.keys()])
         if (key.startsWith(`${tendy}/`)) {

@@ -15,7 +15,12 @@ import {
   fakeAppearanceEdge,
   type FakeAppearanceEdge,
 } from "../../test-support/appearance";
-import { appearanceKept, keptAppearance, type Appearance } from "./appearance";
+import {
+  appearanceKept,
+  keptAppearance,
+  lookKeptIn,
+  type Appearance,
+} from "./appearance";
 
 const saying = (appearances: Data["appearances"]): Data => ({
   ...fixture(),
@@ -211,6 +216,42 @@ describe("the appearance the daemon keeps for this machine", () => {
     appearance.watch(() => heard.push(turning.now));
     await appearance.choose("dark");
     expect(heard).toEqual([true]);
+  });
+
+  test("storage that is full or refused stops neither the start nor a change of look, which still reaches the daemon", async () => {
+    const said: unknown[] = [];
+    const refuses = (): never => {
+      throw new DOMException("The quota has been exceeded.");
+    };
+    const edge = holding("light");
+    const appearance = await keptAppearance({
+      ...edge,
+      ...lookKeptIn({ read: refuses, write: refuses }, (why) => said.push(why)),
+    });
+    expect(await appearance.choose("dark")).toBeNull();
+    const unread = fakeAppearanceEdge({ kind: "unreachable" }, true);
+    const alone = await keptAppearance({
+      ...unread,
+      ...lookKeptIn({ read: refuses, write: refuses }, (why) => said.push(why)),
+    });
+    expect({
+      painted: edge.painted(),
+      stored: edge.stored(),
+      alone: [alone.chosen(), alone.face()],
+      said: said.length,
+    }).toEqual({
+      painted: ["light", "dark"],
+      stored: "dark",
+      alone: ["system", "dark"],
+      said: 3,
+    });
+  });
+
+  test("with the daemon unreachable it keeps the look last kept on this device", async () => {
+    const edge = fakeAppearanceEdge({ kind: "unreachable" }, false);
+    edge.remember("dark");
+    const appearance = await keptAppearance(edge);
+    expect([appearance.chosen(), edge.painted()]).toEqual(["dark", ["dark"]]);
   });
 
   test("with the daemon unreachable it is System and the page works; a choice says it was not kept", async () => {

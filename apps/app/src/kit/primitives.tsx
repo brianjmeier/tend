@@ -1,6 +1,7 @@
 import { Fragment, type MouseEvent, type ReactNode } from "react";
 
 import { cx, Icon, type IconName } from "./icons";
+import { WAITS } from "./waits";
 
 export const TYPED = {
   autoCapitalize: "off",
@@ -58,7 +59,7 @@ const SILENT = "border-transparent bg-transparent";
 
 const DOT_LOOK: Readonly<Record<DotState, string>> = {
   working: "border-green bg-green animate-working",
-  needs: "border-waits bg-waits",
+  needs: WAITS.dot,
   resting: SILENT,
 };
 
@@ -94,7 +95,7 @@ export function StateDot({
 
 export function Kbd({ children }: { readonly children: ReactNode }) {
   return (
-    <kbd className="inline-flex items-center whitespace-nowrap rounded-[4px] bg-chip text-chip-ink px-[5px] py-[3px] font-mono text-[10.5px] font-medium leading-none dark:opacity-85">
+    <kbd className="inline-flex items-center whitespace-nowrap rounded-[4px] bg-chip text-chip-ink px-[5px] py-[3px] font-mono text-[10.5px] font-medium leading-none">
       {children}
     </kbd>
   );

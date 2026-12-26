@@ -219,7 +219,7 @@ test("a card is named once, leads with its standing in words, and puts what went
   ]).toEqual([
     "This machine",
     "Needs attention: 1 problem",
-    "needs",
+    "warn",
     Node.DOCUMENT_POSITION_FOLLOWING,
     Node.DOCUMENT_POSITION_FOLLOWING,
   ]);

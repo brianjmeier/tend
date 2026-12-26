@@ -55,6 +55,8 @@ import {
 } from "../../../../packages/view/src/phone-line";
 import type { Clock, Cryptography } from "../../../../packages/world/src/index";
 import type { Every } from "../conversation/transcript";
+import { WAITS_THERE } from "../start/opening";
+import { WindowShows, WindowWaits } from "../start/opening-view";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { pressClass, type PressKind } from "../kit/primitives";
 import {
@@ -235,6 +237,7 @@ type PairedProps = {
   readonly onShown: Links["shown"];
   readonly arrivals: HeldArrivals;
   readonly piece: Surface["piece"];
+  readonly onSending: Surface["onSending"];
   readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>;
   readonly onForget: () => void;
   readonly onLeave: () => Promise<void>;
@@ -254,6 +257,7 @@ function Paired(props: PairedProps) {
     arrivals,
     onShown,
     piece,
+    onSending,
     onAsk,
     onForget,
     onLeave,
@@ -327,8 +331,9 @@ function Paired(props: PairedProps) {
       <main
         data-app=""
         data-phone-line=""
-        className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}
+        className={cx(SAFE_PAGE, "fades-in flex flex-col justify-center gap-3")}
       >
+        <WindowShows kind="notice" />
         <LineWords
           shown={shown}
           heading="h1"
@@ -347,8 +352,8 @@ function Paired(props: PairedProps) {
       <Sharing
         share={share}
         read={piece}
-        call={client.call}
-        ack={(id) => onAsk({ kind: "ack", id })}
+        ask={onAsk}
+        onSending={onSending}
         later={setLater}
       >
         {garden(client, reach)}
@@ -379,7 +384,7 @@ function Paired(props: PairedProps) {
         <section
           data-phone-line=""
           aria-label={shown.title}
-          className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
+          className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 border-t border-line-strong floating-quiet bg-surface px-5 pt-4 pb-[max(var(--safe-area-inset-bottom),16px)] text-ink"
         >
           <LineWords
             shown={shown}
@@ -621,7 +626,8 @@ export function PhoneApp({
   const askNative = useCallback(
     async (ask: SurfaceAsk): Promise<Asked> => {
       const said = await surface.ask(ask);
-      await readNative();
+      const isProgress = ask.kind === "sending" || ask.kind === "sent";
+      if (!isProgress) await readNative();
       return said;
     },
     [surface, readNative],
@@ -784,12 +790,10 @@ export function PhoneApp({
   const seen = (text: string): void => {
     const read = linkRead(text);
     const now = shownNow.current;
-    if (
-      read.kind !== "link" ||
-      now.card.kind !== "scan" ||
-      now.card.got !== null
-    )
-      return;
+    if (now.card.kind !== "scan" || now.card.got !== null) return;
+    if (read.kind === "unreadable")
+      return endedOn("scan")({ kind: "ended", ended: read });
+    if (read.kind !== "link") return;
     const known =
       now.looked.kind === "found"
         ? now.looked.computers.find(
@@ -994,7 +998,8 @@ export function PhoneApp({
         {offerSheet}
       </>
     );
-  if (client === null) return null;
+  if (client === null)
+    return <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>;
   return (
     <>
       <Paired
@@ -1012,6 +1017,7 @@ export function PhoneApp({
         arrivals={arrivals}
         onShown={links.shown}
         piece={surface.piece}
+        onSending={surface.onSending}
         onAsk={askNative}
         onForget={forget}
         onLeave={leave}

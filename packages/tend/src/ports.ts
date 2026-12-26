@@ -4,7 +4,6 @@ import {
   type Answer,
   type At,
   type CheckId,
-  type Deletion,
   type Hand,
   type Json,
   type KeptPlace,
@@ -74,7 +73,13 @@ export type RosterEntry = {
   readonly owing: Owing;
   readonly generation: number;
   readonly stall: Stall | null;
+  readonly restsOn: RestOn;
 };
+
+export type RestOn =
+  "nothing" | "own" | "started" | "promised" | "lease" | "approval" | "snoozed";
+
+export const LEASE_PROMISE = "lease";
 
 export type Snooze =
   | { readonly kind: "awake" }
@@ -86,6 +91,21 @@ export type Snooze =
     };
 
 export const AWAKE: Snooze = { kind: "awake" };
+
+export const personsTimeWords = (when: string): string =>
+  `the time the person gave, ${when}`;
+
+export const sleepsInOwnGarden = (
+  entry: Pick<RosterEntry, "id" | "snooze">,
+): boolean => entry.snooze.kind === "snoozed" && entry.snooze.with === entry.id;
+
+export const restsOnPersonsTime = (
+  entry: Pick<RosterEntry, "id" | "snooze">,
+  now: number,
+): boolean =>
+  sleepsInOwnGarden(entry) &&
+  entry.snooze.kind === "snoozed" &&
+  Date.parse(entry.snooze.until) > now;
 
 export type Owing = "nothing" | "open" | "reminded" | "missed";
 
@@ -120,7 +140,6 @@ export type ArchivedEntry = {
   readonly endedBy: Hand;
   readonly why: string | null;
   readonly result: TendyResult | null;
-  readonly deletion: Deletion | null;
 };
 
 export type TendyRef = string;

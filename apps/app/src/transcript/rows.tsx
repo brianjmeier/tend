@@ -149,6 +149,8 @@ export type SlotShown = {
   readonly name: string;
   readonly label: string;
   readonly state: "attached" | "attaching" | "failed";
+  /** How much of it has arrived, of a hundred, while it is on its way. */
+  readonly part: number | null;
 };
 
 export type Carried =
@@ -205,7 +207,7 @@ const SLOT_SHOWN: Readonly<
   attaching: {
     icon: "clock",
     tone: "plain",
-    said: (slot) => `Attaching ${slot.name}`,
+    said: (slot) => `Sending ${slot.name}`,
   },
   failed: {
     icon: "x",
@@ -225,6 +227,7 @@ function Slots({ slots }: { readonly slots: readonly SlotShown[] }) {
             icon={shown.icon}
             tone={shown.tone}
             label={shown.said(slot)}
+            part={slot.part}
           >
             {slot.state === "attached" ? slot.label : slot.name}
           </FileChip>
@@ -538,7 +541,11 @@ export function Letter({
           icon="paperclip"
           verb="Shared from"
           party="phone"
-          gist={gistOf(shown.files.map((file) => file.name).join(", "))}
+          gist={gistOf(
+            shown.files.length === 0
+              ? words
+              : shown.files.map((file) => file.name).join(", "),
+          )}
           action={action}
           open={open}
           onToggle={toggle}

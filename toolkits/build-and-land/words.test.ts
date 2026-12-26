@@ -2,12 +2,7 @@ import { expect, test } from "bun:test";
 
 import { unnamedReference, type Trouble } from "tend";
 
-import {
-  adrMergeTrouble,
-  builderEndedTrouble,
-  landsByYouTrouble,
-  waitClosedTrouble,
-} from "./words";
+import { landsByYouTrouble, proofLetter, waitClosedTrouble } from "./words";
 
 const HEAD = "c93d54c000000000000000000000000000000000";
 
@@ -29,16 +24,6 @@ const headlines = (trouble: Trouble): readonly string[] => [
 ];
 
 test.each([
-  ["merging an ADR", adrMergeTrouble(PULL, HEAD, 0)],
-  ["a Builder that ended", builderEndedTrouble(PULL, HEAD, HEAD, [], 0)],
-  [
-    "a Builder that ended, held",
-    builderEndedTrouble(PULL, HEAD, HEAD, ["CI is red"], 0),
-  ],
-  [
-    "a Builder that ended, moved",
-    builderEndedTrouble(PULL, HEAD, "0".repeat(40), [], 0),
-  ],
   ["what only the person clears", landsByYouTrouble(PULL, HEAD, ["it"], 0)],
   ["a wait that cannot end", waitClosedTrouble(LIDS, JARS, "closed", 0)],
 ])(
@@ -60,4 +45,12 @@ test("a ticket whose key says what it is keeps its key alone", () => {
       0,
     ).questions[0]!.question,
   ).toBe("What becomes of lids?");
+});
+
+test("the letter about a missing proof opens with a name for the work, up to its first colon", () => {
+  const letter = proofLetter(PULL, HEAD, ["the tests pass"]);
+  expect([letter.split(":")[0], letter.includes(PULL.url)]).toEqual([
+    "the proof acme/shelf#5153 still needs",
+    true,
+  ]);
 });

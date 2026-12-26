@@ -219,7 +219,7 @@ export const worktreeGiveUp = message({
 });
 
 export const GIVE_UP_SAYS =
-  "Gives up a worktree whose Tendy is no longer live, named by the machine it is on and the owner its trouble's giveUp names. Tend gives a worktree up by itself only when it provably holds no repository of its own, a clone or a submodule; any other worktree it keeps and reports, and this is how it goes: its commits no remote branch has are archived on the remote, its changes not committed are saved in this machine's clone, as worktrees.saved lists them, and the worktree is removed with the repositories it holds, which the card names. Refused when a file no commit holds is too large to save, or when its Tendy is still live. Called by a Tendy, it removes nothing: it goes up as a card on your board, and only the person's press removes it.";
+  "Gives up a worktree whose Tendy is no longer live, named by the machine it is on and the owner its trouble's giveUp names. Tend gives a worktree up by itself only when it provably holds no repository of its own, a clone or a submodule; any other worktree it keeps and reports, and this is how it goes: its commits no remote branch has are kept on a ref in this machine's clone, its changes not committed are saved there too, as worktrees.saved lists them, and the worktree is removed with the repositories it holds, which the card names. Refused when a file no commit holds is too large to save, or when its Tendy is still live. Called by a Tendy, it removes nothing: it goes up as a card on your board, and only the person's press removes it.";
 
 export type WorktreesSavedAsked = MessageOf<typeof worktreesSavedAsked>;
 export const worktreesSavedAsked = message({ machine: text });

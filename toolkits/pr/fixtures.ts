@@ -19,17 +19,30 @@ import {
   answer,
   detailOf,
   GRAPHQL,
+  listsOpen,
   ok,
   pull,
+  onGitHub,
   signedIn,
   status,
   TEND,
   type Answered,
   type Http,
+  readsSent,
+  isListing,
 } from "../github/fixtures";
+import {
+  agreed,
+  branchKey,
+  NO_AGREEMENT,
+  ourReview,
+  termsId,
+  shownAt,
+} from "./agreement";
 import { PIPELINE } from "./pipeline";
 import pr from "./index";
 import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left";
+import type { PrRef } from "./reads";
 import { ORPHAN_LOOK_MS } from "./orphans";
 
 export const REST = "https://api.github.com/repos/o/r";
@@ -162,10 +175,10 @@ const plant = (
   supervising: readonly Toolkit[],
 ): Garden => {
   const g = garden({
-    toolkits: [github, pr, ...supervising],
+    toolkits: [github, keeping, ...supervising],
     roles: [role("fixer"), role("reviewer")],
   });
-  if (token !== null) signedIn(g.world.processes, token);
+  if (token !== null) onGitHub(g.world, token);
   return g;
 };
 
@@ -185,6 +198,80 @@ export const doneOf = (
   if (answered.kind !== "done")
     throw new Error(`the call was not done: ${JSON.stringify(answered)}`);
   return answered.done as { readonly [field: string]: Json };
+};
+
+export const PROOF = "the tests pass at the head";
+
+export const acceptedAt = (head: string, garden: string, at: number) => {
+  const by = "tendy:t-builder";
+  const terms = agreed(NO_AGREEMENT, {
+    proof: [{ kind: "shown", what: PROOF }],
+    needsYou: [],
+    safe: [],
+    by,
+    at,
+  });
+  const proved = shownAt(terms, {
+    what: PROOF,
+    head,
+    by,
+    at,
+    evidence: "12 pass",
+  });
+  return ourReview(
+    proved,
+    {
+      kind: "accepted",
+      head,
+      round: 1,
+      garden,
+      by: "t-reviewer",
+    },
+    termsId(terms.terms),
+  );
+};
+
+export const plantAccepted = async (
+  g: Garden,
+  head: string,
+  branch: string,
+): Promise<void> => {
+  const accepted = acceptedAt(head, g.home, g.clock.now());
+  doneOf(
+    await g.press(g.home).call("pr.plant", {
+      key: branchKey("o", "r", branch),
+      value: JSON.stringify(accepted),
+    }),
+  );
+};
+
+/** Names one proof for the change on a Tendy's branch and records it at a head, as a Builder does before it hands in. */
+export const proves = async (
+  tend: Pick<Tend, "call">,
+  head: string,
+): Promise<void> => {
+  doneOf(
+    await tend.call("pr.agree", {
+      proof: [{ kind: "shown", what: PROOF }],
+      needsYou: [],
+      safe: [],
+    }),
+  );
+  doneOf(
+    await tend.call("pr.proved", { what: PROOF, head, evidence: "12 pass" }),
+  );
+};
+
+/** Has a pull request wait, by the hand of whoever tends it: a Tendy takes it first. */
+export const waits = async (
+  tend: Tend,
+  input: PrRef & { readonly on: string },
+): Promise<Answer> => {
+  const { on: _on, ...ref } = input;
+  const me = tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
+  const tender = doneOf(await tend.call("pr.tender", ref)).tender;
+  if (me !== null && tender !== me) await tend.call("pr.take", ref);
+  return tend.call("pr.waitFor", input);
 };
 
 export const missingPull: Answered = ok({
@@ -244,7 +331,7 @@ const isRead = (sent: Sent): boolean =>
     .startsWith("query");
 
 export const allSent = (g: Garden): readonly Sent[] =>
-  g.world.http.sent().map((request) => ({
+  readsSent(g.world).map((request) => ({
     method: request.method,
     url: request.url,
     body: bodyOf(request.body),
@@ -370,7 +457,11 @@ export const HOLDING: contract.HoldingGiven = {
   },
   held: "pr.tended",
   holds: listsTheOneThatOwes,
-  github: (http, says) => answer(http, SAYS[says]),
+  reads: (request) => !isListing(request),
+  github: (http, says) => {
+    listsOpen(http, []);
+    answer(http, SAYS[says]);
+  },
   unstarted: `No Fixer was started for ${ONE_LINK}`,
   listed: { source: `pr.${PIPELINE}`, every: 60_000, left: listsItLeft },
   inARow: FIXERS_IN_A_ROW,

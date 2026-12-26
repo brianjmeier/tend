@@ -1,4 +1,5 @@
 import {
+  formatOf,
   type At,
   NO_NOTE_FACTS,
   A_FREE_TURN,
@@ -702,7 +703,7 @@ export const fixture = (): Data => ({
   pages: fixtureBodies().map(({ tendy, page, revision, body }) => ({
     tendy,
     page,
-    format: body.kind,
+    format: formatOf(body),
     revision,
   })),
   threads: [
