@@ -694,7 +694,7 @@ describe("blocks: what a keep does", () => {
     const refusedAnswer = await blockAs(g.wear("fixer"), "soon");
     expect([kindOf(refusedAnswer), why(refusedAnswer)]).toEqual([
       "invalid",
-      '"soon" is nothing that ends by itself: write one of #<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n>, review: <login> or until <time in UTC>, like until 2026-12-28T09:00Z. What proves the change, or needs the person, is named with pr.agree',
+      '"soon" is nothing that ends by itself: write one of #<pr> like #41, a ticket key <team>-<number>, check: <check>, approvals: <n>, review: <login> or until <time in UTC>, like until 2026-12-28T09:00Z. What proves the change, or needs the person, is named with pr.agree',
     ]);
     expect(g.world.http.sent()).toEqual([]);
   });
