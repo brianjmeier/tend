@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { CallId } from "../../../../packages/protocol/src/index";
+import { CallId, list } from "../../../../packages/protocol/src/index";
 import {
   askViewOf,
   distinctMaps,
@@ -42,18 +42,32 @@ export const moreWords = (more: number): string | null =>
 
 export type WaitingCard = { readonly card: AskView; readonly more: number };
 
-/** The cards the person read here or put off, a reload included. */
 const cardIds = (card: AskView) =>
   card.shared?.together.map((one) => one.ask) ?? [card.ask];
+
+/** Remember the last cards as groups, including a map larger than the history. */
 const useIds = (stashes: Stashes, key: string) => {
-  const kept = useMemo(() => lastOf(stashes(key), CallId), [stashes, key]);
-  const [ids, setIds] = useState(kept.read);
+  const place = useMemo(() => stashes(key), [stashes, key]);
+  const kept = useMemo(() => lastOf(place, list(CallId)), [place]);
+  const [groups, setGroups] = useState(() => {
+    const saved = kept.read();
+    // Older windows kept one id per card.
+    return saved.length
+      ? saved
+      : lastOf(place, CallId)
+          .read()
+          .map((id) => [id]);
+  });
   const add = (card: AskView): void => {
-    const all = [...new Set([...ids, ...cardIds(card)])];
+    const ids = cardIds(card);
+    const all = [
+      ...groups.filter((group) => !group.some((id) => ids.includes(id))),
+      ids,
+    ];
     kept.write(all);
-    setIds(all);
+    setGroups(all);
   };
-  return [ids, add] as const;
+  return [groups.flat(), add] as const;
 };
 
 const cardOf = (

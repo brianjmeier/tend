@@ -80,6 +80,7 @@ import {
   sharedQuestions,
   MAP_CHANGED,
   mapRefusal,
+  onMap,
   withQuestions,
   type SharedMap,
   questionsRefusal,
@@ -1397,7 +1398,10 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     return lost;
   };
 
-  const keep = async (updates: readonly Part[]): Promise<void> => {
+  const keep = async (
+    updates: readonly Part[],
+    starting = false,
+  ): Promise<void> => {
     const lost = updates.some(
       (part) => part.ask.map || parts.get(part.ask.id)?.ask.map,
     )
@@ -1434,7 +1438,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     for (const part of lost) {
       disarm(part.ask.id);
       asleep.delete(part.ask.id);
-      send(part);
+      if (!starting) send(part);
     }
   };
 
@@ -1932,9 +1936,19 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     what: string,
     safeChoice: "offered" | "none",
     awake: string,
+    map?: SharedMap,
   ): string => {
     const wake = options.wakes(tendy);
-    return wake === null ? awake : asleepWaitsFor(wake, what, safeChoice);
+    if (wake !== null) return asleepWaitsFor(wake, what, safeChoice);
+    if (map) {
+      for (const { ask } of openParts) {
+        if (!onMap(ask, map)) continue;
+        const paused = options.wakes(ask.from);
+        if (paused !== null)
+          return asleepWaitsFor(paused, "the shared map", safeChoice);
+      }
+    }
+    return awake;
   };
 
   const raising = async (
@@ -2306,6 +2320,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         "it",
         safeChoiceOf(raised.wait),
         "the person to answer",
+        raised.map,
       ),
     );
   };
@@ -2418,6 +2433,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           "the changed question",
           safeChoiceOf(revision.wait),
           "the person to answer the changed question",
+          revision.map,
         ),
         { kind: "asks", asks: [part.ask.id] },
       );
@@ -3196,7 +3212,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         next + i,
       ),
     );
-    await keep(closed);
+    await keep(closed, starting);
     for (const part of closed) {
       disarm(part.ask.id);
       asleep.delete(part.ask.id);

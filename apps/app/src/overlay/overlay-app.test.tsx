@@ -3360,6 +3360,27 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await waitFor(() => expect(reloaded.asked.at(-1)).toBe("tell false"));
   });
 
+  test("a skipped map counts as one card across reloads even with more than sixteen contributions", async () => {
+    const kept = askedAfter();
+    const map = { name: "Dashboard", garden: HOME.id, after: null };
+    const members = Array.from({ length: 17 }, (_, n) => ({
+      ...FIRST,
+      id: CallId.spelled("ask-branch-" + n),
+      map,
+    }));
+    const m = await withCards(members, undefined, kept);
+    m.opens();
+    await m.stands();
+    hides("Skip for now");
+    expect(m.cards()).toEqual([]);
+    cleanup();
+    const reloaded = await withCards(members, undefined, kept);
+    reloaded.opens();
+    expect(reloaded.cards()).toEqual([]);
+    await reloaded.show([...members, { ...SECOND, map }]);
+    expect(reloaded.cards()).toHaveLength(1);
+  });
+
   test("a card put away or skipped stays so after a reload, and a newer one still has its line", async () => {
     const kept = askedAfter();
     const hidden = await withCards([FIRST], undefined, kept);

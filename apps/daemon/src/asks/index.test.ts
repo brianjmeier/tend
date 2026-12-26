@@ -626,6 +626,7 @@ describe("a question map shared by Tendies", () => {
       MOSS,
     ]);
     const reopened = await opened(b.fake, roster, mail.send);
+    expect(mail.sent).toHaveLength(0);
     await reopened.asks.resume();
     await settle();
     expect(reopened.asks.open().map((one) => one.id)).toEqual([old]);
@@ -4418,6 +4419,25 @@ describe("an ask from a Tendy in a snoozed garden", () => {
       (tendy) =>
         tendy === FERN.id ? { name: "Shelf PRs", when: "Fri 9:00" } : null,
     );
+
+  test("an awake contributor hears when a shared map is waiting for a snoozed peer", async () => {
+    const b = await asleep(fakeWorld(FAKE_START));
+    const map = { name: "Refunds", garden: HOME_ID, after: null };
+    await b.asks.raise(handOf(FERN), { ...askOf(FERN, BLOCKS), map });
+    const own = { ...askOf(MOSS, BLOCKS), map };
+    const raised = await b.asks.raise(handOf(MOSS), own);
+    const revised = await b.asks.revise(handOf(MOSS), {
+      ...own,
+      change: "New timing.",
+    });
+    for (const result of [raised, revised]) {
+      expect(result.kind).toBe("queued");
+      if (result.kind === "queued")
+        expect(result.condition.waitsFor).toContain(
+          "Shelf PRs wakes at Fri 9:00",
+        );
+    }
+  });
 
   test("is kept and waits on the person, and its answer says when they see it and, for one that blocks, to go on with a safe choice that can be undone", async () => {
     const b = await asleep(fakeWorld(FAKE_START));
