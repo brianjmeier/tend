@@ -32,7 +32,7 @@ import { BoardCommentsContext, BoxedContext } from "./context";
 import { Dimmed } from "./dots";
 import { FrameSelection } from "./frame-selection";
 import { shareOf, wordsAt, wordsBoxAt } from "./frame-words";
-import { nearestPin, placeBeside, spreadPins } from "./pins";
+import { MARGIN_PX, nearestPin, placeBeside, spreadPins } from "./pins";
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>;
 
@@ -136,7 +136,9 @@ function SpotBox({
     if (style === null) seat?.makeRoom(scroll.box(drawing, drawing));
   }, []);
   useLayoutEffect(() => {
-    if (roomy) seat?.makeRoom(size);
+    if (!roomy) return;
+    if (seat !== null) seat.makeRoom(size);
+    else if (own !== null) scroll.reveal(own, "nearest");
   }, [roomy]);
   useEffect(() => {
     if (own === null) return;
@@ -194,8 +196,12 @@ function SpotBox({
     );
     return (
       <div
-        className="absolute z-[2]"
-        style={{ left: `${placed.left}px`, top: `${placed.top}px` }}
+        className="absolute z-[2] flex w-max flex-col"
+        style={{
+          ...placed,
+          maxWidth: Math.max(0, room.width - 2 * MARGIN_PX),
+          maxHeight: Math.max(0, room.height - placed.top - MARGIN_PX),
+        }}
       >
         {drawn}
       </div>
@@ -264,6 +270,7 @@ function ClearLayer({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
+        event.stopPropagation();
         marks.onWhole();
       }}
     />

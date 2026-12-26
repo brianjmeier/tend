@@ -343,6 +343,17 @@ const cutControls = (box: HTMLElement, where: string): readonly string[] => {
   });
 };
 
+const wholePreview = (element: HTMLElement): boolean => {
+  if (!element.matches("[data-talks] button [data-preview]")) return false;
+  const words = document.createRange();
+  words.selectNodeContents(element);
+  const second = words.getClientRects()[1];
+  return (
+    second !== undefined &&
+    second.bottom <= element.getBoundingClientRect().bottom + 1
+  );
+};
+
 const cutShort = (box: HTMLElement, where: string): readonly string[] =>
   [...box.querySelectorAll<HTMLElement>("*")].flatMap((element) => {
     const style = getComputedStyle(element);
@@ -352,7 +363,8 @@ const cutShort = (box: HTMLElement, where: string): readonly string[] =>
     const clamp =
       style.webkitLineClamp !== "none" &&
       style.webkitLineClamp !== "" &&
-      element.scrollHeight > element.clientHeight + 1;
+      element.scrollHeight > element.clientHeight + 1 &&
+      !(style.webkitLineClamp === "2" && wholePreview(element));
     const clipped =
       (style.overflowX === "hidden" || style.overflowX === "clip") &&
       element.scrollWidth > element.clientWidth + 1 &&

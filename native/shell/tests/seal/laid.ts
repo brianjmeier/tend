@@ -1,7 +1,12 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 
-import { answered, fakeClient } from "../../../../packages/client/src/fake";
+import {
+  answered,
+  failed,
+  fakeClient,
+  type Script,
+} from "../../../../packages/client/src/fake";
 import {
   CallId,
   RegionId,
@@ -148,9 +153,9 @@ const MOSS = TendyId.spelled("t-moss");
 
 const RULES = {
   inside:
-    "the bubble and the Tendy lie inside the pane at every step of the bubble, folded, the composer alone, reading size and the whole pane",
+    "the Tendy and every bubble step fit in the pane; on a phone the board opens in one column with its head and foot clear and closes back to the talk",
   steps: "every press of the bubble's step changes its size",
-  head: "the bubble's head and its composer are wholly in view at every step",
+  head: "the head and composer stay in view at every bubble step and on the phone conversation",
   ask: "an ask's card, alone on a canvas and with other cards, is as wide as the column's measure and never narrower than its words need",
   apart:
     "the zoom corner, the arrows, the Tendy and the open bubble do not overlap one another",
@@ -160,7 +165,8 @@ const RULES = {
     "a press on an arrow to a changed drawing or to a question lands its card inside the open part with the margin",
   send: "nothing a press brings in lies under the Send line, unless it is taller than the room above that line and starts inside it",
   bar: "a selected card's bar covers no words, unless its card is taller than the open part and the bar keeps the card's top-right corner, and is not drawn while its card is wholly out of the pane",
-  reopen: "the zoom read after a reopen is the zoom that was left",
+  reopen:
+    "reopening restores the canvas zoom or the phone board’s scroll position",
   still:
     "the drawing's box in its card is the same before, during and after asking for a spot",
   spotBox:
@@ -173,12 +179,12 @@ const RULES = {
     "a pin placed by a tap on the phone has its middle within the seen pin's size of the tap",
   headBar:
     "a selected card with only its head in the pane has its bar inside the open part",
-  row: "a comment letter's line in the bubble has no cut text",
+  row: "a comment letter’s line in the conversation has no cut text",
   seen: "a changed card showing at least half of what the open part can show as its garden opens loses its outline a second later, with no zoom",
   ring: "the new garden composer's Name field in a window keeps the solid outline its focus ring draws with",
   boxBar: "a spot's comment box never covers its own card's bar",
   askingOver:
-    "on the phone the line asking for a spot stands in the strip at the top of the open part",
+    "on the phone the line asking for a spot stands in the visible card bar",
   wholeStill:
     "Esc while a spot is asked for leaves the comment on the page as a whole open with the drawing where it lay in its card",
   shows:
@@ -187,12 +193,12 @@ const RULES = {
     "a press in a window on an ask's Show in the bubble at its largest step lands that page's card inside the open part as it is after the bubble has stepped down",
   askingOff:
     "on the phone the line asking for a spot lies on no part of the drawing it asks about",
-  halfBox:
-    "on the phone a box opened with the bubble at half covers neither its pin nor its card's bar",
+  scrolledBox:
+    "on a scrolled phone board the comment box covers neither its pin nor its card’s bar",
   tallBar:
-    "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
+    "a tall thread leaves its card’s bar clear, and on the phone scrolls within the drawing clear of the bar’s row",
   clear:
-    "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page, no arrow meets the head and where they float their middle is on the middle of the head's name, and in a window they stand as far from the pane's left as they do leading a strip",
+    "on the phone Home, Find and Settings keep their navigation clear; in a window a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page, no arrow meets the head and where they float their middle is on the middle of the head's name, and in a window they stand as far from the pane's left as they do leading a strip",
   selectedRing:
     "a selected card's ring sits on the card it draws, and its bar stands clear of the ring",
   wordsSelect:
@@ -676,10 +682,22 @@ const drawnOn = (
   const stored = fakeStored();
   const clock = manualClock(FIXTURE_NOW);
   scene.seen.forEach((tendy) => void stored.write(seenKey(tendy), {}));
-  const script = {
+  const script: Script = {
     "tendies.transcript": () =>
       answered({ rows: [], older: null, newer: null }),
     "boards.page": answersBodies(scene.bodies),
+    "boards.phonePage": (asked) => {
+      const held = scene.bodies.find(
+        (one) => one.tendy === asked.tendy && one.page === asked.page,
+      );
+      if (!held) return failed(404, "unknown", `no page ${asked.page}`);
+      const { body, revision } = held;
+      return answered(
+        body.kind === "scripted"
+          ? { kind: "notCrossed", revision }
+          : { kind: "crossed", body, revision },
+      );
+    },
     "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
   };
   const client = fakeClient({
@@ -705,7 +723,7 @@ const drawnOn = (
       client,
       clock,
       every: () => () => {},
-      opening: openingInto(scene.into),
+      opening: named.opens === "list" ? HOME_OPENING : openingInto(scene.into),
       viewer: { timeZone: "UTC", locale: "en-US" },
       outside: {
         open: () => {},
@@ -825,7 +843,11 @@ const askFound = (
   const asks =
     column === null
       ? []
-      : [...column.querySelectorAll<HTMLElement>("[data-ask]")];
+      : [
+          ...column.querySelectorAll<HTMLElement>(
+            "[data-ask], [data-call-line]",
+          ),
+        ];
   if (column === null || asks.length === 0)
     return {
       asks: 0,
@@ -836,9 +858,12 @@ const askFound = (
   const found = asks.flatMap((ask) => {
     const part = outermostIn(column, ask);
     const allowed = parseFloat(getComputedStyle(part).maxWidth);
-    const measure = Number.isNaN(allowed)
-      ? column.offsetWidth
-      : Math.min(allowed, column.offsetWidth);
+    const style = getComputedStyle(column);
+    const room =
+      column.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    const measure = Number.isNaN(allowed) ? room : Math.min(allowed, room);
     const wide = part.offsetWidth;
     const narrow =
       Math.abs(wide - measure) > LEEWAY_PX
@@ -1009,6 +1034,10 @@ const cardsIn = (
   ].map((one) => ({ key: one.dataset.card ?? "", box: boxOf(one) }));
 
 const openAround = (holder: HTMLElement): Box | null => {
+  if (holder.matches("[data-board-sheet]")) {
+    const page = holder.querySelector("[data-board-page]");
+    return page === null ? null : boxOf(page);
+  }
   const ground = holder.querySelector<HTMLElement>("[data-conversation]");
   if (ground === null) return null;
   const bubble = holder.querySelector<HTMLElement>("[data-bubble]");
@@ -1304,7 +1333,7 @@ const rowsFound = (
 ): { readonly rows: number; readonly found: readonly Finding[] } => {
   const lines = [
     ...holder.querySelectorAll<HTMLElement>(
-      '[data-bubble] [data-trace="message"] > [role="button"]',
+      ':is([data-bubble], [data-talk-page]) [data-trace="message"] > [role="button"]',
     ),
   ].filter(
     (one) =>
@@ -1738,7 +1767,9 @@ const spotsFound = async (
   touch: boolean,
 ): Promise<Handled> => {
   const found: Finding[] = [];
-  const pane = paneOf(holder);
+  const pane = touch
+    ? holder.querySelector<HTMLElement>("[data-board-page]")
+    : paneOf(holder);
   const drawing = holder.querySelector<HTMLElement>(
     "[data-board-column] [data-card] [data-drawing]",
   );
@@ -1753,9 +1784,10 @@ const spotsFound = async (
         },
       ],
     };
-  const reached = touch ? openOn(holder) : null;
-  if (reached !== null && boxOf(card).top > reached.bottom - NEAR_PX)
-    await panned(holder, boxOf(card).top - reached.top - NEAR_PX);
+  if (touch) {
+    card.scrollIntoView({ block: "start" });
+    await settledOn(holder);
+  }
   const pressComment = async (): Promise<void> => {
     const press = holder.querySelector<HTMLElement>(
       '[data-card-bar] button[aria-label^="Comment on"]',
@@ -1790,6 +1822,21 @@ const spotsFound = async (
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
   await settledOn(holder);
+  if (
+    touch &&
+    (!holder.isConnected ||
+      holder.querySelector('[aria-label="Comment"]') !== null)
+  )
+    return {
+      ...NOTHING_HANDLED,
+      found: [
+        ...found,
+        {
+          rule: "wholeStill",
+          said: `${where}: Escape did not return from the whole-page comment to the board`,
+        },
+      ],
+    };
   if (touch)
     found.push(
       ...pinsFound(card, where),
@@ -1818,10 +1865,14 @@ const spotsFound = async (
           ? `${where}: no line asked for a spot`
           : `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, past the pane at ${said(paneBox)}`,
     });
-  if (touch && asking !== null && asking.closest("[data-canvas-send]") === null)
+  if (
+    touch &&
+    asking !== null &&
+    (!asking.closest("[data-card-bar]") || !within(boxOf(asking), paneBox))
+  )
     found.push({
       rule: "askingOver",
-      said: `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, not in the strip at the top of the open part`,
+      said: `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, not in the visible bar of the card`,
     });
   if (touch) found.push(...askingOffFound(holder, drawing, where));
   if (layer === null)
@@ -1913,6 +1964,23 @@ const spotsFound = async (
       });
     return 1;
   };
+  if (touch) {
+    const spots = await boxed("on the board");
+    pane.scrollTop = 0;
+    await settledOn(holder);
+    const box = holder.querySelector("[data-spot-box]");
+    if (
+      !placed ||
+      crossing(boxOf(placed), paneBox) ||
+      (box !== null &&
+        (!within(boxOf(box), boxOf(drawing)) || crossing(boxOf(box), paneBox)))
+    )
+      found.push({
+        rule: "spotBox",
+        said: `${where}: the comment did not scroll away with its pin`,
+      });
+    return { ...NOTHING_HANDLED, found, spots, phones: 1 };
+  }
   const folded = await boxed("the bubble folded");
   holder.querySelector<HTMLElement>("[data-tendy-press]")?.click();
   await settledOn(holder);
@@ -1934,15 +2002,32 @@ const spotsFound = async (
     ...NOTHING_HANDLED,
     found,
     spots: folded + opened + (out ? 1 : 0),
-    phones: touch ? 1 : 0,
   };
 };
 
 type Opened = {
   readonly drawn: ReturnType<typeof drawnOn>;
+  readonly board: HTMLElement;
   readonly panel: HTMLElement | null;
   readonly ready: boolean;
 };
+
+const pressOn = (
+  find: () => HTMLElement | null | undefined,
+): Promise<boolean> =>
+  until(() => {
+    const press = find();
+    if (!press) return false;
+    const { left, top, width, height } = press.getBoundingClientRect();
+    if (
+      !press.contains(
+        document.elementFromPoint(left + width / 2, top + height / 2),
+      )
+    )
+      return false;
+    press.click();
+    return true;
+  }, performance.now() + WAIT_MS);
 
 const openedOn = async (
   scene: Scene,
@@ -1953,29 +2038,42 @@ const openedOn = async (
   const drawn = drawnOn(scene, named, face, stashed);
   const holder = drawn.holder;
   const garden = scene.into.kind === "garden";
-  const line =
-    scene.into.kind === "garden" && named.opens === "list"
-      ? `[role="treeitem"][data-garden="${scene.into.tendy}"]`
-      : null;
-  const home = await until(
+  if (named.opens === "list") {
+    const row =
+      scene.into.kind === "garden"
+        ? `[data-talk="${scene.into.tendy}"]`
+        : "[data-home-bar]";
+    const ready =
+      (await pressOn(() => holder.querySelector<HTMLElement>(row))) &&
+      (await pressOn(() =>
+        holder.querySelector<HTMLElement>("[data-talk-page] [data-board-line]"),
+      )) &&
+      (await until(
+        () =>
+          document.querySelector(
+            garden
+              ? "[data-board-sheet] [data-board-column] [data-call-line]"
+              : "[data-board-sheet] [data-garden-strip]",
+          ) !== null,
+        performance.now() + WAIT_MS,
+      ));
+    const sheet = document.querySelector<HTMLElement>("[data-board-sheet]");
+    if (sheet !== null) {
+      await rendered(sheet);
+      await settledOn(sheet);
+    }
+    return { drawn, board: sheet ?? holder, panel: sheet, ready };
+  }
+  const ready = await until(
     () =>
       holder.querySelector("[data-tendy-press]") !== null &&
-      (line === null || holder.querySelector(line) !== null),
+      (!garden ||
+        holder.querySelector("[data-board-column] [data-ask]") !== null),
     performance.now() + WAIT_MS,
   );
-  if (line !== null) holder.querySelector<HTMLElement>(line)?.click();
-  const ready =
-    home &&
-    (await until(
-      () =>
-        holder.querySelector("[data-tendy-press]") !== null &&
-        (!garden ||
-          holder.querySelector("[data-board-column] [data-ask]") !== null),
-      performance.now() + WAIT_MS,
-    ));
   await rendered(holder);
   await settledOn(holder);
-  return { drawn, panel: paneOf(holder), ready };
+  return { drawn, board: holder, panel: paneOf(holder), ready };
 };
 
 const reopenFound = async (
@@ -1986,19 +2084,39 @@ const reopenFound = async (
 ): Promise<Handled> => {
   const stashed = new Map<string, string>();
   const first = await openedOn(scene, named, face, stashed);
-  zoomedOut(first.drawn.holder);
-  await settledOn(first.drawn.holder);
-  zoomedOut(first.drawn.holder);
-  await settledOn(first.drawn.holder);
-  const left = zoomOn(first.drawn.holder);
+  const onPhone = named.opens === "list";
+  const pageOf = (opened: Opened) =>
+    opened.board.querySelector<HTMLElement>("[data-board-page]");
+  const placeOf = (opened: Opened) =>
+    onPhone ? pageOf(opened)?.scrollTop : zoomOn(opened.drawn.holder);
+  if (onPhone) {
+    const page = pageOf(first);
+    if (page) page.scrollTop = page.clientHeight;
+  } else {
+    zoomedOut(first.drawn.holder);
+    await settledOn(first.drawn.holder);
+    zoomedOut(first.drawn.holder);
+  }
+  await settledOn(first.board);
+  const left = placeOf(first);
   first.drawn.remove();
+  if (!first.ready || !left || left === "no zoom")
+    return {
+      ...NOTHING_HANDLED,
+      found: [
+        {
+          rule: "reopen",
+          said: `${where}: no ${onPhone ? "scroll position" : "zoom"} to restore`,
+        },
+      ],
+    };
   const reads: string[] = [];
   for (const _ of [1, 2]) {
     const again = await openedOn(scene, named, face, stashed);
-    reads.push(zoomOn(again.drawn.holder));
+    reads.push(again.ready ? String(placeOf(again)) : "missing");
     again.drawn.remove();
   }
-  const drifted = reads.filter((read) => read !== left);
+  const drifted = reads.filter((read) => read !== String(left));
   return {
     ...NOTHING_HANDLED,
     reopens: reads.length,
@@ -2008,7 +2126,7 @@ const reopenFound = async (
         : [
             {
               rule: "reopen",
-              said: `${where}: the zoom was left at ${left} and read ${reads.join(", then ")} on reopening`,
+              said: `${where}: the ${onPhone ? "scroll position" : "zoom"} was left at ${left} and read ${reads.join(", then ")} on reopening`,
             },
           ],
   };
@@ -2033,8 +2151,11 @@ const seenAtOpeningOn = async (
   face: Face,
   where: string,
 ): Promise<{ readonly seens: number; readonly found: readonly Finding[] }> => {
-  const { drawn, ready } = await openedOn(scene, named, face, new Map());
-  const holder = drawn.holder;
+  const {
+    drawn,
+    ready,
+    board: holder,
+  } = await openedOn(scene, named, face, new Map());
   const open = openOn(holder);
   const changed =
     open === null
@@ -2054,11 +2175,11 @@ const seenAtOpeningOn = async (
       said: `${where}: at ${zoom} the changed card ${card.dataset.card} shows at least half of what the open part can show at ${said(boxOf(card))} and keeps its outline a second after the garden opened`,
     }));
   drawn.remove();
-  if (!ready)
+  if (!ready || (named.opens === "list" && changed.length === 0))
     return {
       seens: 0,
       found: [
-        { rule: "seen", said: `${where}: the garden was not drawn to look at` },
+        { rule: "seen", said: `${where}: no changed card was drawn in view` },
       ],
     };
   return { seens: changed.length, found: kept };
@@ -2069,6 +2190,7 @@ type Seen = {
   readonly outlined: number;
   readonly pressed: number;
   readonly steps: number;
+  readonly sheets: number;
   readonly asks: number;
   readonly homes: number;
   readonly bars: number;
@@ -2082,11 +2204,41 @@ type Seen = {
   readonly seens: number;
 };
 
+const phoneStack = (
+  holder: HTMLElement,
+  selectors: readonly string[],
+  where: string,
+  rule: Rule,
+): Finding[] => {
+  const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  let bottom = 0;
+  const found: Finding[] = [];
+  for (const selector of selectors) {
+    const part = holder.querySelector<HTMLElement>(selector);
+    if (!part) {
+      found.push({ rule, said: `${where}: no ${selector} was drawn` });
+      continue;
+    }
+    const box = boxOf(part);
+    if (
+      !within(box, view) ||
+      areaOf(box) === 0 ||
+      box.top < bottom - LEEWAY_PX ||
+      part.scrollWidth > part.clientWidth + LEEWAY_PX
+    )
+      found.push({
+        rule,
+        said: `${where}: ${selector} at ${said(box)} does not fit below ${Math.round(bottom)} px in the phone`,
+      });
+    bottom = box.bottom;
+  }
+  return found;
+};
+
 const walked = async (
   scene: Scene,
   named: Named,
   face: Face,
-  withHandles: boolean = true,
 ): Promise<Seen> => {
   const where = `${scene.name}, ${named.name}, ${face}`;
   const { drawn, panel, ready } = await openedOn(scene, named, face, new Map());
@@ -2100,26 +2252,114 @@ const walked = async (
         ? ""
         : `, and it threw ${drawn.thrown.slice(0, 2).join("; ")}`;
     return {
+      ...NOTHING_HANDLED,
       found: [
         {
           rule: "inside",
-          said: `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}`,
+          said:
+            named.opens === "list"
+              ? `${where}: could not reach the board from the conversation list${threw}`
+              : `${where}: the page drew ${panel === null ? "no pane holding a Tendy" : "no ask's card on its canvas"}${threw}`,
         },
       ],
       outlined: 0,
       pressed: 0,
       steps: 0,
+      sheets: 0,
       asks: 0,
       homes: 0,
-      bars: 0,
-      sends: 0,
-      reopens: 0,
-      spots: 0,
-      phones: 0,
-      headBars: 0,
       rows: 0,
       fixers: 0,
       seens: 0,
+    };
+  }
+  if (named.opens === "list") {
+    const outline = outlineFound(panel, where);
+    const asked = garden ? askFound(panel, where) : { asks: 0, found: [] };
+    const cards = cardsIn(panel);
+    const board = panel.querySelector("[data-board-page]");
+    found.push(
+      ...outline.found,
+      ...asked.found,
+      ...phoneStack(
+        panel,
+        [
+          "[data-sheet-head]",
+          "[data-board-page]",
+          ...(panel.querySelector("[data-board-foot]")
+            ? ["[data-board-foot]"]
+            : []),
+        ],
+        where,
+        "inside",
+      ),
+    );
+    if (
+      garden &&
+      (!board ||
+        !cards.length ||
+        (scene.handled &&
+          (!panel.querySelector('[data-card="canvas"] [data-page]') ||
+            !panel.querySelector('[data-card="plan"]'))) ||
+        cards.some(
+          ({ box }, i) =>
+            areaOf(box) === 0 ||
+            box.left < boxOf(board).left ||
+            box.right > boxOf(board).right ||
+            (i > 0 && box.top < cards[i - 1]!.box.bottom - LEEWAY_PX),
+        ))
+    )
+      found.push({
+        rule: "inside",
+        said: `${where}: the cards did not stand in one column inside the board`,
+      });
+    if (
+      !(await pressOn(() =>
+        panel.querySelector<HTMLButtonElement>("[data-board-close] button"),
+      )) ||
+      !(await until(() => !panel.isConnected, performance.now() + WAIT_MS))
+    )
+      found.push({
+        rule: "inside",
+        said: `${where}: the board did not close back to the conversation`,
+      });
+    const lined = rowsFound(holder, where);
+    found.push(
+      ...lined.found,
+      ...phoneStack(
+        holder,
+        [
+          "[data-faces]",
+          "[data-board-line]",
+          '[role="log"]',
+          ...(garden ? ["[data-ask-line]"] : []),
+          "[data-composer]",
+        ],
+        where,
+        "head",
+      ),
+    );
+    if (
+      !holder.querySelector("[data-talk-page] [data-entry-key]") ||
+      lined.rows === 0
+    )
+      found.push({
+        rule: "row",
+        said: `${where}: no conversation with a comment was drawn`,
+      });
+    drawn.remove();
+    return {
+      ...NOTHING_HANDLED,
+      fixers: 0,
+      seens: 0,
+      sheets: 1,
+      found,
+      outlined: outline.outlined,
+      pressed: 0,
+      steps: 0,
+      asks: asked.asks,
+      homes: 0,
+      rows: lined.rows,
     };
   }
   const pane = boxOf(panel);
@@ -2186,48 +2426,18 @@ const walked = async (
       said: `${where}: a step press left the bubble at the size it had, through ${sizes.join(", ")}`,
     });
   drawn.remove();
-  const handles = withHandles && scene.handled && face === "light";
-  const handled =
-    handles && !named.touch && named.reach.offered.commentPages
-      ? await handledOn(scene, named, face, where)
-      : NOTHING_HANDLED;
-  const reopened = handles
-    ? await reopenFound(scene, named, face, where)
-    : NOTHING_HANDLED;
-  const spotted = handles ? await spotsOn(named, face) : NOTHING_HANDLED;
-  const fixed =
-    handles && !named.touch ? await fixerOn(named) : { fixers: 0, found: [] };
-  const seenAt = handles
-    ? await seenAtOpeningOn(
-        SEEING,
-        named,
-        face,
-        `${SEEING.name}, ${named.name}, ${face}`,
-      )
-    : { seens: 0, found: [] };
-  found.push(
-    ...handled.found,
-    ...reopened.found,
-    ...spotted.found,
-    ...fixed.found,
-    ...seenAt.found,
-  );
   return {
+    ...NOTHING_HANDLED,
     found,
     outlined: outline.outlined,
     pressed,
     steps: sizes.length,
+    sheets: 0,
     asks: asked.asks,
     homes: garden ? 0 : sizes.length,
-    bars: handled.bars,
-    sends: handled.sends,
-    reopens: reopened.reopens,
-    spots: spotted.spots,
-    phones: spotted.phones,
-    headBars: handled.headBars,
     rows,
-    fixers: fixed.fixers,
-    seens: seenAt.seens,
+    fixers: 0,
+    seens: 0,
   };
 };
 
@@ -2407,6 +2617,64 @@ const clearOn = async (
   named: Named,
   face: Face,
 ): Promise<{ readonly clears: number; readonly found: readonly Finding[] }> => {
+  if (named.opens === "list") {
+    const where = `Home and Settings, ${named.name}, ${face}`;
+    const { holder, remove } = drawnOn(HOME_ALONE, named, face, new Map());
+    await rendered(holder);
+    const found = phoneStack(
+      holder,
+      ['button[aria-label="Find"]', "[data-talks-scroll]", "[data-home-bar]"],
+      where,
+      "clear",
+    );
+    if (
+      !(await pressOn(() =>
+        holder.querySelector<HTMLButtonElement>('button[aria-label="Find"]'),
+      )) ||
+      !(await pressOn(() =>
+        [
+          ...holder.querySelectorAll<HTMLButtonElement>(
+            "[data-finding] button",
+          ),
+        ].find((one) => one.textContent.trim() === "Settings"),
+      ))
+    ) {
+      remove();
+      return {
+        clears: 1,
+        found: [
+          ...found,
+          {
+            rule: "clear",
+            said: `${where}: Settings could not be reached through Find`,
+          },
+        ],
+      };
+    }
+    await rendered(holder);
+    found.push(
+      ...phoneStack(
+        holder,
+        ["[data-pane-steps]", "[data-settings] h1"],
+        where,
+        "clear",
+      ),
+    );
+    if (
+      !(await pressOn(() =>
+        holder.querySelector<HTMLButtonElement>(
+          '[data-pane-steps] button[aria-label="Back to Home"]',
+        ),
+      )) ||
+      !(await until(
+        () => holder.querySelector("[data-talks]") !== null,
+        performance.now() + WAIT_MS,
+      ))
+    )
+      found.push({ rule: "clear", said: `${where}: Back did not reach Home` });
+    remove();
+    return { clears: 2, found };
+  }
   const alone = await openedOn(HOME_ALONE, named, face, new Map());
   const lone = alone.ready
     ? stepsPlaced(
@@ -2447,11 +2715,6 @@ const clearOn = async (
         at: null,
       };
   settings.remove();
-  if (named.touch)
-    return {
-      clears: [lone, set].filter((one) => one.at !== null).length,
-      found: [...lone.found, ...set.found],
-    };
   const tabbed = await openedOn(HOME_TABBED, named, face, new Map());
   const led = tabbed.ready
     ? stepsPlaced(
@@ -2629,31 +2892,6 @@ const askingOffFound = (
     : [];
 };
 
-const stepLabelled = (
-  holder: HTMLElement,
-  label: string,
-): HTMLElement | undefined =>
-  [...holder.querySelectorAll<HTMLElement>("[data-bubble] button")].find(
-    (one) => one.getAttribute("aria-label") === label,
-  );
-
-const atHalf = async (holder: HTMLElement): Promise<boolean> => {
-  holder.querySelector<HTMLElement>("[data-tendy-press]")?.click();
-  await settledOn(holder);
-  stepLabelled(holder, "Make it smaller")?.click();
-  await settledOn(holder);
-  stepLabelled(holder, "Make it bigger")?.click();
-  await settledOn(holder);
-  const bubble = holder.querySelector<HTMLElement>("[data-bubble]");
-  const pane = paneOf(holder);
-  return (
-    bubble !== null &&
-    pane !== null &&
-    boxOf(bubble).top > boxOf(pane).top &&
-    stepLabelled(holder, "Make it bigger") !== undefined
-  );
-};
-
 const overlapOf = (one: Box, other: Box): Box => ({
   left: Math.max(one.left, other.left),
   top: Math.max(one.top, other.top),
@@ -2661,7 +2899,7 @@ const overlapOf = (one: Box, other: Box): Box => ({
   bottom: Math.min(one.bottom, other.bottom),
 });
 
-const halfFound = async (
+const scrolledFound = async (
   holder: HTMLElement,
   where: string,
 ): Promise<readonly Finding[]> => {
@@ -2672,32 +2910,27 @@ const halfFound = async (
   if (drawing === null || card === null)
     return [
       {
-        rule: "halfBox",
+        rule: "scrolledBox",
         said: `${where}: no words page with a drawing stood on the canvas`,
       },
     ];
-  if (!(await atHalf(holder)))
-    return [
-      {
-        rule: "halfBox",
-        said: `${where}: the bubble could not be set at half`,
-      },
-    ];
+  card.scrollIntoView({ block: "start" });
+  await settledOn(holder);
   const opened = openOn(holder);
   if (opened === null)
     return [
       {
-        rule: "halfBox",
-        said: `${where}: no open part was left beside the bubble at half`,
+        rule: "scrolledBox",
+        said: `${where}: no board page was drawn`,
       },
     ];
-  await panned(holder, boxOf(card).top - opened.top - NEAR_PX);
+
   const tap = { x: boxOf(card).left + 8, y: boxOf(card).top + 8 };
   const met = document.elementFromPoint(tap.x, tap.y);
   if (met === null || !card.contains(met))
     return [
       {
-        rule: "halfBox",
+        rule: "scrolledBox",
         said: `${where}: a tap at ${Math.round(tap.x)},${Math.round(tap.y)} on the card at ${said(boxOf(card))} met ${met === null ? "nothing" : met.tagName.toLowerCase()}, the open part lying${openSaid(openOn(holder))}`,
       },
     ];
@@ -2709,13 +2942,15 @@ const halfFound = async (
   if (press === null)
     return [
       {
-        rule: "halfBox",
+        rule: "scrolledBox",
         said: `${where}: selecting the card drew no Comment press`,
       },
     ];
   pointerClick(press, 0, 0);
   await settledOn(holder);
-  const asked = askingOffFound(holder, drawing, `${where}, the bubble at half`);
+  const asked = askingOffFound(holder, drawing, `${where}, on the board`);
+  drawing.scrollIntoView({ block: "center" });
+  await settledOn(holder);
   const keys = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].map(
     (pin) => pin.dataset.spotPin,
   );
@@ -2726,7 +2961,7 @@ const halfFound = async (
     return [
       ...asked,
       {
-        rule: "halfBox",
+        rule: "scrolledBox",
         said: `${where}: no part of the drawing at ${said(boxOf(drawing))} stood in the open part at ${open === null ? "nothing" : said(open)} to tap`,
       },
     ];
@@ -2745,7 +2980,7 @@ const halfFound = async (
     return [
       ...asked,
       {
-        rule: "halfBox",
+        rule: "scrolledBox",
         said: `${where}: a tap on the drawing drew ${pin === undefined ? "no pin" : "a pin"}, ${box === null ? "no box" : "a box"} and ${bar === null ? "no bar" : "a bar"}`,
       },
     ];
@@ -2755,7 +2990,7 @@ const halfFound = async (
     ...(crossing(boxOf(box), seen)
       ? [
           {
-            rule: "halfBox" as const,
+            rule: "scrolledBox" as const,
             said: `${where}: the box at ${said(boxOf(box))} covers its pin at ${said(seen)}`,
           },
         ]
@@ -2763,7 +2998,7 @@ const halfFound = async (
     ...(crossing(boxOf(box), boxOf(bar))
       ? [
           {
-            rule: "halfBox" as const,
+            rule: "scrolledBox" as const,
             said: `${where}: the box at ${said(boxOf(box))} covers its card's bar at ${said(boxOf(bar))}`,
           },
         ]
@@ -2790,6 +3025,10 @@ const tallFound = async (
         },
       ],
     };
+  if (touch) {
+    card.scrollIntoView({ block: "start" });
+    await settledOn(holder);
+  }
   pointerClick(card, boxOf(card).left + 8, boxOf(card).top + 8);
   await settledOn(holder);
   const pin = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].at(-1);
@@ -2812,6 +3051,22 @@ const tallFound = async (
         {
           rule: "tallBar",
           said: `${where}: pressing the tall thread's pin drew ${box === null ? "no box" : "a box"} and ${bar === null ? "no bar" : "a bar"}`,
+        },
+      ],
+    };
+  if (
+    touch &&
+    (!within(boxOf(box), boxOf(drawing)) ||
+      !within(boxOf(box), open) ||
+      box.scrollHeight <= box.clientHeight ||
+      getComputedStyle(box).overflowY !== "auto")
+  )
+    return {
+      ...NOTHING_HANDLED,
+      found: [
+        {
+          rule: "tallBar",
+          said: `${where}: the thread at ${said(boxOf(box))} does not scroll within the drawing at ${said(boxOf(drawing))} and board at ${said(open)}`,
         },
       ],
     };
@@ -2838,14 +3093,9 @@ const tallFound = async (
 
 const spotsOn = async (named: Named, face: Face): Promise<Handled> => {
   const where = `${SPOTS.name}, ${named.name}, ${face}`;
-  const { drawn, ready } = await openedOn(
-    SPOTS,
-    { ...named, reach: WINDOW_REACH },
-    face,
-    new Map(),
-  );
+  const { drawn, ready, board } = await openedOn(SPOTS, named, face, new Map());
   const spotted = ready
-    ? await spotsFound(drawn.holder, where, named.touch)
+    ? await spotsFound(board, where, named.touch)
     : {
         ...NOTHING_HANDLED,
         found: [
@@ -2856,31 +3106,26 @@ const spotsOn = async (named: Named, face: Face): Promise<Handled> => {
         ],
       };
   drawn.remove();
-  const halved = named.touch ? await halfOn(named, face) : [];
+  const scrolled = named.touch ? await scrolledOn(named, face) : [];
   const tall = await tallOn(named, face);
   return {
     ...spotted,
-    found: [...spotted.found, ...halved, ...tall.found],
+    found: [...spotted.found, ...scrolled, ...tall.found],
     spots: spotted.spots + tall.spots,
   };
 };
 
-const halfOn = async (
+const scrolledOn = async (
   named: Named,
   face: Face,
 ): Promise<readonly Finding[]> => {
   const where = `${SPOTS.name}, ${named.name}, ${face}`;
-  const { drawn, ready } = await openedOn(
-    SPOTS,
-    { ...named, reach: WINDOW_REACH },
-    face,
-    new Map(),
-  );
+  const { drawn, ready, board } = await openedOn(SPOTS, named, face, new Map());
   const found = ready
-    ? await halfFound(drawn.holder, where)
+    ? await scrolledFound(board, where)
     : [
         {
-          rule: "halfBox" as const,
+          rule: "scrolledBox" as const,
           said: `${where}: the page was not drawn to comment on`,
         },
       ];
@@ -3066,14 +3311,9 @@ const wordsOn = async (
 
 const tallOn = async (named: Named, face: Face): Promise<Handled> => {
   const where = `${TALL.name}, ${named.name}, ${face}`;
-  const { drawn, ready } = await openedOn(
-    TALL,
-    { ...named, reach: WINDOW_REACH },
-    face,
-    new Map(),
-  );
+  const { drawn, ready, board } = await openedOn(TALL, named, face, new Map());
   const found = ready
-    ? await tallFound(drawn.holder, where, named.touch)
+    ? await tallFound(board, where, named.touch)
     : {
         ...NOTHING_HANDLED,
         found: [
@@ -3139,6 +3379,7 @@ const handlesOnly = async (
     outlined: 0,
     pressed: 0,
     steps: 0,
+    sheets: 0,
     asks: 0,
     homes: 0,
     bars: handled.bars,
@@ -3208,18 +3449,22 @@ export const measureLaidOut = async (
     for (const face of fits ? FACES : []) {
       if (onlyPart !== "extras") {
         for (const scene of SCENES) {
-          if (onlyPart === "handles") {
-            if (!scene.handled || face !== "light") continue;
+          if (onlyPart !== "handles") {
+            const began = performance.now();
+            seen.push(await walked(scene, named, face));
+            note(
+              `${scene.name}, ${named.name}, ${face}: drawn and measured in ${((performance.now() - began) / 1000).toFixed(1)} s`,
+            );
+          }
+          if (
+            (onlyPart === "handles" || onlyPart === null) &&
+            scene.handled &&
+            (named.touch || face === "light")
+          ) {
             const began = performance.now();
             seen.push(await handlesOnly(scene, named, face));
             note(
               `${scene.name} (handles), ${named.name}, ${face}: drawn and measured in ${((performance.now() - began) / 1000).toFixed(1)} s`,
-            );
-          } else {
-            const began = performance.now();
-            seen.push(await walked(scene, named, face, onlyPart === null));
-            note(
-              `${scene.name}, ${named.name}, ${face}: drawn and measured in ${((performance.now() - began) / 1000).toFixed(1)} s`,
             );
           }
         }
@@ -3277,10 +3522,11 @@ export const measureLaidOut = async (
   const rows = seen.reduce((count, one) => count + one.rows, 0);
   const fixers = seen.reduce((count, one) => count + one.fixers, 0);
   const seens = seen.reduce((count, one) => count + one.seens, 0);
+  const sheets = seen.reduce((count, one) => count + one.sheets, 0);
   const measuredBy: Readonly<Record<Rule, number>> = {
-    inside: steps,
+    inside: steps + sheets,
     steps,
-    head: steps,
+    head: steps + sheets,
     ask: asks,
     apart: steps,
     outline: outlined,
@@ -3305,7 +3551,7 @@ export const measureLaidOut = async (
     shows: shown,
     showsWhole: shownWhole,
     askingOff: phones,
-    halfBox: phones,
+    scrolledBox: phones,
     tallBar: spots,
     clear: clears,
     selectedRing: bars,
@@ -3326,11 +3572,11 @@ export const measureLaidOut = async (
     ...never,
     ...unsized.map((one) => ({ rule: "inside" as const, said: one })),
   ];
-  const drawnIn = `${seen.length} drawings of the page in ${sizes.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`;
+  const drawnIn = `${sizes.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`;
   const seenBy: Readonly<Record<Rule, string>> = {
-    inside: `${steps} bubble steps and ${seen.length} folded Tendies measured inside their panes in ${drawnIn}`,
+    inside: `${steps} bubble steps and ${sheets} phone boards measured in bounds in ${drawnIn}`,
     steps: `every step press changed the bubble's size in ${drawnIn}`,
-    head: `the head and the composer measured whole in view at ${steps} steps`,
+    head: `the head and the composer measured whole in view at ${steps} steps and in ${sheets} phone conversations`,
     ask: `${asks} ask cards measured as wide as the column's measure with no word broken`,
     apart: `the zoom corner, the arrows, the Tendy and the bubble measured apart at ${steps + seen.length} moments`,
     outline: `${outlined} outlines measured round their cards`,
@@ -3338,7 +3584,7 @@ export const measureLaidOut = async (
     arrow: `${pressed} arrow presses each landed a card inside the open part with its margin`,
     send: `${sends} arrow presses with a comment waiting each left every card they brought in clear of the Send line, or starting above it when taller than the room`,
     bar: `${bars} times a selected card's bar was measured, beside its card over no words and gone with its card wholly out of the pane`,
-    reopen: `${reopens} reopenings each read the zoom that was left`,
+    reopen: `${reopens} reopenings restored the zoom or scroll position that was left`,
     still: `the drawing measured in its card before, during and after asking for a spot at ${SIZES.length} sizes`,
     spotBox: `${spots} times an open comment's box was measured inside the open part, or gone with its card`,
     pins: `${phones} phone drawings measured two pins apart, each press ${NEAR_PX} px from a pin's middle opening the nearer pin`,
@@ -3346,18 +3592,18 @@ export const measureLaidOut = async (
     fixer: `${fixers} Fixer's gardens drawn as a canvas with its Tendy and no line naming a region`,
     tapped: `${phones} phone drawings measured a pin tapped beside two others standing within its seen size of the tap`,
     headBar: `${headBars} times a selected card with only its head in the pane kept its bar inside the open part`,
-    row: `${rows} comment letter lines in the bubble measured whole, nothing cut`,
+    row: `${rows} comment letter lines in the conversation measured whole, nothing cut`,
     seen: `${seens} changed cards showing at least half of what the open part can show as their garden opened each lost its outline a second later with no zoom`,
     ring: `${rings} Name fields in the new garden composer read with a solid outline for their focus ring`,
-    boxBar: `${spots} times an open comment's box, opened by a pin at its card's top-right corner, measured clear of its card's bar`,
-    askingOver: `${phones} phone drawings measured the line asking for a spot in the strip at the top of the open part`,
+    boxBar: `${spots} times an open comment's box, measured clear of its card's bar`,
+    askingOver: `${phones} phone drawings measured the line asking for a spot in the visible card bar`,
     wholeStill: `the drawing measured in its card before asking for a spot and after Esc opened the comment on the page as a whole, at ${SIZES.length} sizes`,
     shows: `${shown} presses on an ask's Show each landed the page's card inside the open part`,
     showsWhole: `${shownWhole} presses on an ask's Show in the bubble at its largest step each landed the page's card inside the open part after the step`,
-    askingOff: `${phones} phone drawings measured the line asking for a spot off the drawing it asks about, folded and with the bubble at half`,
-    halfBox: `${phones} phone drawings measured a box opened with the bubble at half clear of its pin and its card's bar`,
+    askingOff: `${phones} phone drawings measured the line asking for a spot off the drawing it asks about`,
+    scrolledBox: `${phones} phone drawings measured a box on the scrolled board clear of its pin and its card's bar`,
     tallBar: `the tall thread's box measured clear of its card's bar, and on the phone of the bar's row, at ${SIZES.length} sizes`,
-    clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top, the head clear of every arrow, the arrows on the line of the head's name and as far left as where they lead a strip`,
+    clear: `${clears} Home and Settings pages measured clear of their navigation`,
     selectedRing: `${bars} times a selected card was measured with the card it draws inside its ring and its bar clear of the ring`,
     wordsSelect: `${drags} mouse drags on a card's words left the canvas where it was, and the words selected there stayed selected through a press that selected the card`,
     groundPans: `${drags} mouse drags on the canvas's ground moved it by the drag`,
