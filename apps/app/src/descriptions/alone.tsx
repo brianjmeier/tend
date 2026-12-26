@@ -10,7 +10,7 @@ import { GlyphPress } from "../kit/glyph-press";
 import { cx, Icon } from "../kit/icons";
 import type { Size } from "../kit/measure";
 import { ModalLayer, ModalPanel } from "../kit/modal-layer";
-import { FOCUS_RING } from "../kit/primitives";
+import { FOCUS_RING, Press } from "../kit/primitives";
 import { useCover } from "../kit/use-overlay-focus";
 import { useScroll, useSizeOf } from "../transcript/scroll";
 import {
@@ -21,10 +21,10 @@ import {
 import { useBoardGestures } from "./parts/conversation/gestures";
 import { READABLE_SCALE } from "./parts/graph/layout";
 
-const openedAt = (drawing: Size, pane: Size): Camera => {
+const openedAt = (drawing: Size, pane: Size, minimum: number): Camera => {
   const across = (pane.width - 2 * CANVAS_IN_PX) / drawing.width;
   const down = (pane.height - 2 * CANVAS_IN_PX) / drawing.height;
-  const scale = Math.min(1, Math.max(READABLE_SCALE, Math.min(across, down)));
+  const scale = Math.min(1, Math.max(minimum, Math.min(across, down)));
   const inset = (room: number, length: number): number =>
     Math.max(CANVAS_IN_PX, (room - length * scale) / 2);
   return {
@@ -38,11 +38,13 @@ const openedAt = (drawing: Size, pane: Size): Camera => {
 function Alone({
   name,
   drawing,
+  frame,
   onClose,
   children,
 }: {
   readonly name: string;
   readonly drawing: Size;
+  readonly frame: ReactNode;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
@@ -53,7 +55,10 @@ function Alone({
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const pane = useSizeOf(element, scroll.size);
   const [moved, moveTo] = useState<Camera | null>(null);
-  const camera = moved ?? openedAt(drawing, pane);
+  // A frame takes touches in its own document. Fit the whole design initially,
+  // and let the person give those touches to the canvas to move and zoom.
+  const [moving, setMoving] = useState(false);
+  const camera = moved ?? openedAt(drawing, pane, frame ? 0 : READABLE_SCALE);
   const now = useRef({ camera, pane, open: { x: 0, y: 0, ...pane } });
   now.current = { camera, pane, open: { x: 0, y: 0, ...pane } };
   const { handlers } = useBoardGestures({
@@ -95,7 +100,17 @@ function Alone({
           <h2 className="m-0 min-w-0 flex-1 text-pane-title font-semibold wrap-anywhere">
             {name}
           </h2>
+          {frame ? (
+            <Press
+              kind="quiet"
+              icon={moving ? "play" : "grow"}
+              onClick={() => setMoving(!moving)}
+            >
+              {moving ? "Use design" : "Move and zoom"}
+            </Press>
+          ) : null}
         </header>
+        {frame}
         <div
           ref={grounded}
           data-base-ui-swipe-ignore=""
@@ -106,7 +121,11 @@ function Alone({
           <div
             ref={world}
             data-alone-drawing=""
-            className="absolute top-0 left-0 origin-top-left will-change-transform"
+            inert={moving}
+            className={cx(
+              "absolute top-0 left-0 origin-top-left will-change-transform",
+              moving && "pointer-events-none",
+            )}
             style={{
               width: drawing.width,
               height: drawing.height,
@@ -128,10 +147,16 @@ export function OpensAlone({
   name,
   drawing,
   children,
+  frame,
 }: {
   readonly name: string;
   readonly drawing: Size;
   readonly children: ReactNode;
+  /** A design owns its touches. Its credit and comment pins stay at the person's scale. */
+  readonly frame?: {
+    readonly credit: ReactNode;
+    readonly mark: (preview: ReactNode) => ReactNode;
+  };
 }) {
   const [room, setRoom] = useState<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -142,6 +167,33 @@ export function OpensAlone({
   useLayoutEffect(() => {
     if (!small) setOpen(false);
   }, [small]);
+  const preview = (
+    <div
+      inert={small}
+      className="relative mx-auto overflow-clip"
+      style={
+        own
+          ? { width: drawing.width * scale, height: drawing.height * scale }
+          : undefined
+      }
+    >
+      <div
+        data-drawing-scale={scale < 1 ? scale : undefined}
+        className={own ? "absolute top-0 left-0 origin-top-left" : ""}
+        style={
+          own
+            ? {
+                width: drawing.width,
+                height: drawing.height,
+                transform: `scale(${scale})`,
+              }
+            : undefined
+        }
+      >
+        {open ? null : children}
+      </div>
+    </div>
+  );
   return (
     <div
       ref={setRoom}
@@ -152,31 +204,13 @@ export function OpensAlone({
         small && "pb-11",
       )}
     >
-      <div
-        inert={small}
-        className="relative mx-auto overflow-clip"
-        style={
-          own
-            ? { width: drawing.width * scale, height: drawing.height * scale }
-            : undefined
-        }
-      >
-        <div
-          data-drawing-scale={scale < 1 ? scale : undefined}
-          className={own ? "absolute top-0 left-0 origin-top-left" : ""}
-          style={
-            own
-              ? {
-                  width: drawing.width,
-                  height: drawing.height,
-                  transform: `scale(${scale})`,
-                }
-              : undefined
-          }
-        >
-          {open ? null : children}
+      {frame ? (
+        <div className="mx-auto" style={{ width: drawing.width * scale }}>
+          {frame.mark(preview)}
         </div>
-      </div>
+      ) : (
+        preview
+      )}
       {small ? (
         <button
           type="button"
@@ -194,7 +228,12 @@ export function OpensAlone({
         </button>
       ) : null}
       {open ? (
-        <Alone name={name} drawing={drawing} onClose={() => setOpen(false)}>
+        <Alone
+          name={name}
+          drawing={drawing}
+          frame={frame?.credit}
+          onClose={() => setOpen(false)}
+        >
           {children}
         </Alone>
       ) : null}

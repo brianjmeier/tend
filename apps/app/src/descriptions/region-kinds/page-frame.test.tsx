@@ -476,6 +476,96 @@ describe("a page drawn from a file", () => {
     ]);
   });
 
+  const onPhone = async (width: number) => {
+    windowGives(NONCE);
+    const measure = measuring();
+    const shown = measuredFrame(
+      {
+        ...measure,
+        scroll: { ...measure.scroll, place: () => ({ width: 320, height: 0 }) },
+      },
+      { ...SIDEBAR, width, height: 600 },
+      { kind: "phone", layout: "one" },
+    );
+    await notesAnswered();
+    return shown;
+  };
+
+  test("on a phone the whole file fits its card, with a readable credit and an Open press for the live design", async () => {
+    const { container, frame } = await onPhone(800);
+    const room = container.querySelector<HTMLElement>("[data-drawing-room]");
+    expect(room?.dataset.scale).toBe("0.4");
+    expect(boxOf(frame())).toEqual(["800px", "600px"]);
+    expect(frame().closest("[inert]")).not.toBeNull();
+    const band = within(container).getByText(designBy("Willow"));
+    expect(band.closest("[data-drawing-scale]")).toBeNull();
+    const html = frame().getAttribute("srcdoc");
+    fireEvent.click(
+      within(container).getByRole("button", { name: "Open Pick" }),
+    );
+    await notesAnswered();
+    const panel = within(document.body).getByRole("dialog", { name: "Pick" });
+    const full = panel.querySelector("iframe")!;
+    expect(boxOf(full)).toEqual(["800px", "600px"]);
+    expect(full.getAttribute("sandbox")).toBe(PAGE_CONTRACT.file.sandbox);
+    expect(full.getAttribute("srcdoc")).toBe(html);
+    expect(full.closest("[inert]")).toBeNull();
+    expect(panel.textContent).toContain(designBy("Willow"));
+    expect(panel.textContent).toContain(SIDEBAR.name);
+    expect(document.querySelectorAll("[data-scripted]")).toHaveLength(1);
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Move and zoom" }),
+    );
+    expect(full.closest("[inert]")).not.toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Use design" }));
+    expect(full.closest("[inert]")).toBeNull();
+    expect(panel.querySelector("iframe")).toBe(full);
+    fireEvent.click(within(panel).getByRole("button", { name: "Back" }));
+    await notesAnswered();
+    expect(frame().getAttribute("srcdoc")).toBe(html);
+    expect(document.querySelector("[data-alone]")).toBeNull();
+  });
+
+  test.each([
+    [280, 1],
+    [400, 0.8],
+  ] as const)(
+    "a readable file %i pixels wide stays interactive on the card",
+    async (width, scale) => {
+      const { container, frame } = await onPhone(width);
+      expect(
+        container.querySelector<HTMLElement>("[data-drawing-room]")?.dataset
+          .scale,
+      ).toBe(String(scale));
+      expect(frame().closest("[inert]")).toBeNull();
+      expect(
+        within(container).queryByRole("button", { name: "Open Pick" }),
+      ).toBeNull();
+      expect(frame().getAttribute("sandbox")).toBe(PAGE_CONTRACT.file.sandbox);
+      expect(boxOf(frame())).toEqual([`${width}px`, "600px"]);
+    },
+  );
+
+  test("Open on a phone cannot start a file that lacks the window nonce", async () => {
+    const measure = measuring();
+    const { container } = measuredFrame(
+      {
+        ...measure,
+        scroll: { ...measure.scroll, place: () => ({ width: 320, height: 0 }) },
+      },
+      SIDEBAR,
+      { kind: "phone", layout: "one" },
+    );
+    fireEvent.click(
+      within(container).getByRole("button", { name: "Open Pick" }),
+    );
+    const panel = within(document.body).getByRole("dialog", { name: "Pick" });
+    const frame = panel.querySelector("iframe")!;
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("srcdoc")).not.toContain("<script");
+    expect(panel.textContent).toContain(NO_NONCE);
+  });
+
   test("in a window that gives no nonce runs nothing and says so, still under its band", async () => {
     const { container, frame } = await framed(SIDEBAR, {});
     expect([
