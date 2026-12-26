@@ -1147,6 +1147,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       ],
       {
         machine: devbox,
+        satAt: () => false,
         hosts: () => false,
         root: () => null,
         keptFor: () => null,

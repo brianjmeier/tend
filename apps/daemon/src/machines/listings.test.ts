@@ -36,6 +36,7 @@ import {
   workState,
   questionsOf,
   withQuestions,
+  type AnsweredCall,
   type Call,
   type GardenBoard,
   type GardenDescription,
@@ -365,6 +366,7 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
     drawing: () => 0,
     stopping: stopping.signal,
     holdsRoot,
+    answersFor: () => false,
   });
   return {
     clock,
@@ -692,6 +694,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const kept = reopened.tendies()[0]!;
     const decoded = decodeWith(
@@ -913,6 +916,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([again.tendies(), reported.splice(0)]).toEqual([[tendy("t-a")], []]);
     b.life.abort();
@@ -1223,6 +1227,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => draws,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const lists = async (revision: number, id: string): Promise<void> => {
       b.far.listed = {
@@ -1407,6 +1412,7 @@ describe("Home keeps the last listing of each linked machine", () => {
         drawing: () => 0,
         stopping: b.stopping.signal,
         holdsRoot: () => true,
+        answersFor: () => false,
       });
     const again = reopen();
     const reopened = [
@@ -1797,6 +1803,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     b.life.abort();
     expect(again.settings(TendyId.spelled("t-a"))).toEqual(safety("reviewing"));
@@ -1836,6 +1843,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([b.listings.settings(root), again.settings(root)]).toEqual([
       decisions,
@@ -1900,6 +1908,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     b.life.abort();
     expect([
@@ -1998,6 +2007,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       ids(again),
@@ -2026,6 +2036,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       ids(again),
@@ -2065,6 +2076,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -2184,6 +2196,55 @@ describe("Home keeps the last listing of each linked machine", () => {
     });
   }
 
+  test("a card and its answer that the machine keeps for a garden the person answers for here are kept, beside a root this daemon drops and after a reopen, and still say which machine keeps the card; one for a garden nobody here or there holds is dropped", async () => {
+    const b = await bench();
+    const opened = (): Listings =>
+      listings({
+        writer: b.writer,
+        clock: b.clock,
+        ids: seqIds(),
+        report,
+        touched: () => {},
+        drawing: () => 0,
+        stopping: b.stopping.signal,
+        holdsRoot: () => true,
+        answersFor: (garden) => garden === "t-here",
+      });
+    b.listings = opened();
+    const card = (garden: string): Call =>
+      askOf(`ask-${garden}`, garden, "the shelf");
+    const answer = (garden: string): AnsweredCall => ({
+      ask: askOf(`answered-${garden}`, garden, "the shelf"),
+      at: AT,
+      replies: [{ kind: "picked", labels: ["Yes"], words: "" }],
+      closed: "answered",
+    });
+    b.far.listed = {
+      ...liveOnly([FAR_ROOT, tendy("t-a")]),
+      asks: [card("t-here"), card("t-gone")],
+      answered: [answer("t-here"), answer("t-gone")],
+    };
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    b.life.abort();
+    await settle();
+    expect(reported.splice(0)).toEqual([
+      "devbox listed t-far-root, which stands under nothing, and the root runs on this machine, so it is not kept: there is one root",
+    ]);
+    const kept = {
+      ...NOTHING_KEPT,
+      asks: [card("t-here")],
+      answered: [answer("t-here")],
+    };
+    const again = opened();
+    expect([keptOn(b.listings), keptOn(again)]).toEqual([kept, kept]);
+    expect([
+      b.listings.keeping("ask", "ask-t-here"),
+      b.listings.keeping("ask", "ask-t-gone"),
+      again.keeping("ask", "ask-t-here"),
+    ]).toEqual([devbox, null, devbox]);
+  });
+
   test("a drawing a toolkit's tool made on the linked machine crosses naming that toolkit, and still does after a reopen", async () => {
     const b = await bench();
     const byKit: Drawn = {
@@ -2204,6 +2265,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([b.listings.drawn(), again.drawn()]).toEqual([[byKit], [byKit]]);
   });
@@ -2236,6 +2298,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       keptOn(again),
@@ -2280,6 +2343,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -2339,6 +2403,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     const kept = ids(again);
     await again.keepOnly([devbox]);
@@ -2353,6 +2418,7 @@ describe("Home keeps the last listing of each linked machine", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => true,
+      answersFor: () => false,
     });
     expect([
       kept,
@@ -2430,6 +2496,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       drawing: () => 0,
       stopping: stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     return {
       clock,
@@ -2484,6 +2551,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     expect([
       b.up.link.state().kind === "connected",
@@ -2570,6 +2638,7 @@ describe("a linked daemon keeps the last listing of Home", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     b.life.abort();
     expect(again.settings(HOME_ROOT.id)).toEqual(safety("reviewing"));
@@ -2661,6 +2730,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
         drawing: () => 0,
         stopping: b.stopping.signal,
         holdsRoot: () => false,
+        answersFor: () => false,
       }),
     );
     b.far.listed = liveOnly([tendy("t-a")]);
@@ -2716,6 +2786,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -2938,6 +3009,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const atOnce = await again.caughtUp(
       devbox,
@@ -2970,6 +3042,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const fromDisk = await again.caughtUp(
       devbox,
@@ -3008,6 +3081,7 @@ describe("a call waits until the listing its sender had made is read", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const reopened = [
       ids(again),
@@ -3167,6 +3241,7 @@ describe("a listing that lands costs what changed in it", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => holdsRoot,
+      answersFor: () => false,
     });
 
   const counted = (b: Bench): { bytes: number } => {
@@ -3189,6 +3264,7 @@ describe("a listing that lands costs what changed in it", () => {
       drawing: () => 0,
       stopping: b.stopping.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     return saved;
   };
