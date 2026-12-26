@@ -373,7 +373,7 @@ function Finding({
         />
         <PaletteField
           title={FIND}
-          placeholder={FIND}
+          placeholder="Garden, Tendy or setting"
           query={query}
           onQuery={onQuery}
           onKeyDown={onKeyDown}

@@ -21,15 +21,14 @@ import { ModalLayer, ModalPanel } from "../../../kit/modal-layer";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
-import { Pages } from "../../../talks/pages";
+import { besideOf, Pages } from "../../../talks/pages";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
 import { ArrivingTendy } from "../../arriving";
 import { stateWordsOf } from "../../../../../../packages/view/src/fill";
 import { NOT_HERE, tendyIn, Unread, useLive, type Live } from "../../live";
-import { draggedTo, useEdgeBack } from "../../../screen/edge-back";
-import { useScroll } from "../../../transcript/scroll";
+import { DRAG_EDGE, draggedTo, useSwipe } from "../../../screen/swipe";
 import { useSeats } from "../../seats";
 import { drawn } from "../drawing";
 import { useShellRoom } from "../shell/shell";
@@ -293,11 +292,14 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
   const here = live.here;
   const surface = useRef<HTMLDivElement | null>(null);
   const page = useRef<HTMLDivElement | null>(null);
-  const scroll = useScroll();
-  const { dragged, handlers } = useEdgeBack({
-    screen: page,
-    width: () => (page.current === null ? 0 : scroll.size(page.current).width),
-    onBack: leave,
+  const tendy = tendyIn(live.data, here);
+  const row = faces.includes(here) ? faces : [here];
+  const { dragged, turning } = useSwipe(tendy === null ? null : page, leave, {
+    can: (to) => besideOf(row, here, to) !== null,
+    turn: (to) => {
+      const next = besideOf(row, here, to);
+      if (next !== null) open(next, false);
+    },
   });
   const under = dragged.kind !== "still";
   const write = useCallback((): void => {
@@ -316,7 +318,6 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
   useEffect(() => {
     if (arriving?.tendy === here) arriving.landed();
   }, [arriving, here]);
-  const tendy = tendyIn(live.data, here);
   if (tendy === null) return <Unread missing={NOT_HERE} />;
   const shut = (): void => showBoard(null);
   return (
@@ -341,15 +342,14 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
         data-dragged-off={dragged.kind === "off" ? "" : undefined}
         className={cx(
           "relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper transition-transform duration-(--duration-sheet) ease-(--ease-drawer) motion-reduce:transition-none",
-          under && "border-l border-line",
+          under && DRAG_EDGE,
         )}
         style={draggedTo(dragged)}
-        {...handlers}
       >
         <Pages
-          faces={faces.includes(here) ? faces : [here]}
+          faces={row}
           here={here}
-          onTurn={(to) => open(to, false)}
+          turning={turning}
           page={(one) => {
             const of = tendyIn(live.data, one);
             return of === null ? null : (

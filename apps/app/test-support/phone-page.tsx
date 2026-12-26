@@ -4,6 +4,7 @@ import { TendyId } from "../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../packages/view/src/fake";
 import { manualClock } from "../../../packages/world/src/manual-clock";
 import { sceneClient } from "../scenes/client";
+import { agent, heardFrom } from "../scenes/decide";
 import { HERO } from "../scenes/hero";
 import { SceneApp } from "../scenes/scene-app";
 import { browserScroll, browserVisibility } from "../src/browser-window";
@@ -11,7 +12,8 @@ import { HOME_OPENING } from "../src/garden-app";
 import { NO_ARRIVALS } from "../src/kit/offered";
 import { RESTING_APPEARANCE } from "./appearance";
 import { pickingNothing } from "./files";
-import { heldScreens } from "./screens";
+import { screensOf } from "../src/screen/screen";
+import { UNLIT, windowScreenOf } from "../src/screen/window-screen";
 import { memoryNotes } from "./starts";
 
 const moss = TendyId.spelled("t-moss");
@@ -31,7 +33,35 @@ const data = (lines: number) => ({
   ...fixture(),
   descriptions: [{ tendy: moss, text: route(lines), kit: KIT_VERSION }],
 });
-const scene = { ...HERO, opening: HOME_OPENING, first: data(0) };
+const wide = "Constellation".repeat(15);
+const scene = {
+  ...HERO,
+  opening: HOME_OPENING,
+  first: data(0),
+  heard: heardFrom(
+    new Map([
+      [
+        moss,
+        [
+          agent("The tide is turning. ".repeat(130)),
+          agent(
+            [
+              "```ts",
+              wide,
+              wide,
+              wide,
+              "```",
+              "",
+              "| Harbour | Beach | Tide |",
+              "|---|---|---|",
+              `| ${wide} | ${wide} | ${wide} |`,
+            ].join("\n"),
+          ),
+        ],
+      ],
+    ]),
+  ),
+};
 const { client, stage } = sceneClient(scene, clock, document, () => document);
 
 const frame = () => new Promise(requestAnimationFrame);
@@ -78,7 +108,58 @@ const boardPlaces = async () => {
   return places;
 };
 
-Object.assign(window, { boardPlaces });
+const ready = async (selector: string) => {
+  await find(selector);
+  await frame();
+  await frame();
+};
+const talk = async () => {
+  await press('[data-talk="t-moss"]');
+  await ready('[data-page-of="t-moss"] [data-transcript]');
+};
+const picker = async () => {
+  await talk();
+  await press('button[aria-label^="Choose the program"]');
+  await ready('[role="dialog"][aria-label="What Moss runs on"]');
+};
+const finding = async () => {
+  await press("[data-find] button");
+  await ready("[data-finding] input");
+  (await find("[data-finding] input")).focus();
+};
+const hintFits = async () => {
+  const input = document.querySelector<HTMLInputElement>(
+    "[data-finding] input",
+  )!;
+  const ctx = document.createElement("canvas").getContext("2d")!;
+  await document.fonts.ready;
+  ctx.font = getComputedStyle(input).font;
+  return ctx.measureText(input.placeholder).width <= input.clientWidth;
+};
+const state = () => ({
+  page:
+    document.querySelector<HTMLElement>("[data-talk-page]")?.dataset.talkPage ??
+    null,
+  picker:
+    document.querySelector(
+      '[role="dialog"][aria-label="What Moss runs on"]',
+    ) !== null,
+  find: document.querySelector("[data-finding]") !== null,
+});
+Object.assign(window, {
+  phone: {
+    until,
+    boardPlaces,
+    talk,
+    picker,
+    finding,
+    hintFits,
+    ready,
+    state,
+    press,
+    frame,
+  },
+});
 
 createRoot(document.getElementById("root")!).render(
   <SceneApp
@@ -99,7 +180,10 @@ createRoot(document.getElementById("root")!).render(
       scroll: browserScroll,
       visibility: browserVisibility,
       files: pickingNothing,
-      screens: heldScreens("phone", "one"),
+      screens: screensOf(
+        windowScreenOf(window, UNLIT),
+        document.documentElement,
+      ),
       platform: "other",
     }}
   />,

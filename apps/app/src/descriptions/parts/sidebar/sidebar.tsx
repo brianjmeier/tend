@@ -27,9 +27,8 @@ import { drawn, Nothing } from "../drawing";
 import { PressButton, PressShapeContext } from "../../../kit/press-button";
 import { useShellRoom } from "../shell/shell";
 import { PeekingSteps } from "../steps/steps";
-import { draggedTo, useEdgeBack } from "../../../screen/edge-back";
+import { DRAG_EDGE, draggedTo, useSwipe } from "../../../screen/swipe";
 import { useFindSeat } from "../../../screen/find-seat";
-import { useScroll } from "../../../transcript/scroll";
 import { GlyphPress } from "../../../kit/glyph-press";
 
 const HIDE = "Hide";
@@ -221,12 +220,11 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   }, [floating]);
   const sheet = laid === "sheet" && (narrow || onPhone);
   const finding = onPhone && sheet;
-  const scroll = useScroll();
-  const { dragged, handlers } = useEdgeBack({
-    screen: nav,
-    width: () => (nav.current === null ? 0 : scroll.size(nav.current).width),
-    onBack: () => restSide("press"),
-  });
+  const { dragged } = useSwipe(
+    finding ? nav : null,
+    () => restSide("press"),
+    null,
+  );
   useEffect(() => {
     const element = nav.current;
     if (!sheet || element === null) return;
@@ -380,10 +378,9 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
             mobile ? "gap-4! bg-surface! tablet:w-[272px]" : "gap-3!",
             mobile && laid === "by width" && UNDER_THE_BARS,
             finding && FINDS,
-            dragged.kind !== "still" && "border-l border-line",
+            dragged.kind !== "still" && DRAG_EDGE,
           )}
           style={draggedTo(dragged)}
-          {...(finding ? handlers : {})}
           onKeyDown={onKeyDown}
           onPointerEnter={peeking.stay}
           onPointerLeave={peeking.leave}
