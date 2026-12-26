@@ -22,7 +22,7 @@ import { reviewerOf, together } from "./reviewers";
 import { clockWords, untilOf, untilWords } from "./until";
 
 export const BLOCK_FORMS =
-  "#<pr> like #41, a ticket like GAR-12, check: <check>, approvals: <n>, review: <login> or until <time in UTC>, like until 2026-12-28T09:00Z";
+  "#<pr> like #41, a ticket key <team>-<number>, check: <check>, approvals: <n>, review: <login> or until <time in UTC>, like until 2026-12-28T09:00Z";
 
 export const WORDS_AT_MOST = 200;
 
