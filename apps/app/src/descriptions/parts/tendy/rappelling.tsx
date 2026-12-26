@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, type RefObject } from "react";
 
 import type { Palette } from "../../../../../../packages/view/src/index";
 import { millisecondsOf } from "../../../browser-window";
-import { Sprite } from "../../../face/sprite";
 import type { Arriving, StartedFrom } from "../../arriving";
 import { PEEK } from "../../../spawn/spawn";
-import { degrees, rappelPoses } from "./rappel";
+import { rappelPoses } from "../../../face/rappel";
+import { reelingIn, Rider, ridingDown, ROOT, roped } from "../../../face/rider";
 
 const STEPS = 48;
 const PEEK_SHARE = 0.34;
@@ -15,43 +15,7 @@ const PEEK_CLEARANCE = 6;
 const PEEK_GRIP = 0.16;
 // Where the two leaves meet in the peeking pose.
 const FORK = { x: 540 / 1056, y: 254 / 704 };
-// The quiet cell is 240 × 256. Split it through the short stem so the
-// original leaves can travel independently of the seated body.
-const ROOT = { x: 138 / 240, y: 85 / 256 };
-const CROWN = "0 31%, 54% 31%, 61% 33%, 69% 36%, 100% 36%";
 const TUCKED = 0.7;
-// Crop the lit right leaf from the peek and place its base at the stem.
-function StemLeaf({ transform }: { readonly transform: string }) {
-  return (
-    <g transform={transform}>
-      <svg
-        viewBox="544 96 280 184"
-        y="-4.56"
-        width="12"
-        height="6"
-        preserveAspectRatio="none"
-      >
-        <image
-          href={PEEK}
-          width="1056"
-          height="704"
-          style={{
-            clipPath:
-              "polygon(555px 96px, 824px 96px, 824px 280px, 620px 280px, 599px 248px, 566px 246px, 544px 236px, 555px 191px)",
-          }}
-        />
-      </svg>
-    </g>
-  );
-}
-
-const SQUASH: Keyframe[] = [
-  { scale: "1 1", transformOrigin: "50% 100%" },
-  { scale: "1.1 0.88", transformOrigin: "50% 100%", offset: 0.28 },
-  { scale: "0.96 1.05", transformOrigin: "50% 100%", offset: 0.62 },
-  { scale: "1 1", transformOrigin: "50% 100%" },
-];
-
 const grownFrom = (
   from: DOMRectReadOnly,
   to: DOMRect,
@@ -205,8 +169,6 @@ export function TendyArrival({
 }) {
   const { from, kind, landed: onLanded } = arriving;
   const anchor = useRef<HTMLSpanElement | null>(null);
-  const vine = useRef<HTMLSpanElement | null>(null);
-  const leaves = useRef<HTMLSpanElement | null>(null);
   const rider = useRef<HTMLSpanElement | null>(null);
   const peek = useRef<HTMLImageElement | null>(null);
   useLayoutEffect(() => {
@@ -225,11 +187,8 @@ export function TendyArrival({
         peek.current,
         onLanded,
       );
-    const reeled = vine.current;
     const riderAt = rider.current;
-    const sprout = leaves.current;
-    if (reeled === null || riderAt === null || sprout === null)
-      return onLanded();
+    if (riderAt === null) return onLanded();
     const style = getComputedStyle(at);
     const rise = millisecondsOf(style.getPropertyValue("--duration-rise"));
     const drop = millisecondsOf(style.getPropertyValue("--duration-rappel"));
@@ -254,7 +213,10 @@ export function TendyArrival({
       STEPS,
       drop,
     );
-    riderAt.style.transformOrigin = `${root.x}px ${root.y}px`;
+    const last = poses.at(-1)!;
+    const rope = Math.max(...poses.map((pose) => pose.length));
+    const tied = roped(riderAt, rope, last, seen);
+    if (tied === null) return onLanded();
     const arrival: Animation[] = [];
     const ridden = peek.current;
     const peeking = from !== null && from.peek.width > 0 && ridden !== null;
@@ -317,31 +279,20 @@ export function TendyArrival({
       delay: peeking ? rise * 2 : 0,
       fill: "both",
     };
-    const riding = riderAt.animate(
-      poses.map((pose) => ({
-        zIndex: 0,
-        transform: `translate(${pose.root.x - root.x}px, ${pose.root.y - root.y}px) rotate(${pose.tilt}deg)`,
-      })),
-      timing,
+    const riding = ridingDown(tied, poses).map(({ on, frames }) =>
+      on.animate(frames, timing),
     );
-    const seenRiding = riderAt.animate(SHOWN, { ...timing, fill: "forwards" });
-    // Grow upwards from the rotating head, keeping a small pair of leaves
-    // near the root while the larger pair stays on the bubble.
-    const hanging = reeled.animate(
-      poses.map(({ angle, tilt, length }) => ({
-        transform: `rotate(${-degrees(angle) - tilt}deg)`,
-        height: `${length}px`,
-      })),
-      timing,
+    arrival.push(
+      ...riding,
+      riderAt.animate(SHOWN, { ...timing, fill: "forwards" }),
     );
-    arrival.push(riding, seenRiding, hanging);
     let gone = false;
     const done = () => {
       if (gone) return;
       onDown();
       onLanded();
     };
-    riding.finished
+    Promise.all(riding.map((animation) => animation.finished))
       .then(() => {
         if (gone) return;
         const release: KeyframeAnimationOptions = {
@@ -349,8 +300,6 @@ export function TendyArrival({
           easing: style.getPropertyValue("--ease-out"),
           fill: "forwards",
         };
-        const last = poses.at(-1)!;
-        const angle = degrees(last.angle);
         if (peeking)
           arrival.push(
             ridden.animate(
@@ -358,26 +307,11 @@ export function TendyArrival({
               { ...release, duration: reel * 0.45 },
             ),
           );
-        const retract = reeled.animate(
-          [
-            { height: `${last.length}px`, transform: `rotate(${-angle}deg)` },
-            { height: "0px", transform: "rotate(0deg)" },
-          ],
-          release,
+        const reeling = reelingIn(tied, last).map(({ on, frames }) =>
+          on.animate(frames, release),
         );
-        arrival.push(
-          retract,
-          sprout.animate(
-            [
-              { transform: `rotate(${angle}deg) scale(0.7)`, opacity: 0 },
-              { transform: "rotate(-10deg)", opacity: 1, offset: 0.6 },
-              { transform: "rotate(0deg)", opacity: 1 },
-            ],
-            release,
-          ),
-          riderAt.animate(SQUASH, release),
-        );
-        return retract.finished;
+        arrival.push(...reeling);
+        return Promise.all(reeling.map((animation) => animation.finished));
       })
       .then(done, done);
     return () => {
@@ -404,57 +338,7 @@ export function TendyArrival({
         />
       )}
       {kind === "rappel" ? (
-        <span
-          ref={rider}
-          data-rider=""
-          className="invisible absolute top-0 left-0 flex"
-        >
-          <span
-            className="flex"
-            style={{ clipPath: `polygon(${CROWN}, 100% 100%, 0 100%)` }}
-          >
-            <Sprite palette={palette} size="garden" pose="quiet" ahead={null} />
-          </span>
-          <span
-            ref={vine}
-            data-vine=""
-            className="absolute h-0 origin-bottom-left"
-            style={{
-              left: `${ROOT.x * 100}%`,
-              bottom: `${(1 - ROOT.y) * 100}%`,
-            }}
-          >
-            <span className="absolute -top-[1.25px] -bottom-[0.5px] w-[2.5px] -translate-x-1/2 rounded-full bg-linear-to-r from-vine via-leaf to-vine" />
-            {/* Scale both branches with the exposed stem, keeping their
-                joins 7 and 13 pixels up the shaft at full extension. */}
-            <svg
-              data-shoots=""
-              viewBox="-13 -24 26 24"
-              preserveAspectRatio="xMidYMax meet"
-              className="absolute bottom-0 h-full max-h-[24px] w-[26px] -translate-x-1/2"
-            >
-              <StemLeaf transform="translate(0 -7) rotate(-24)" />
-              <StemLeaf transform="translate(0 -13) scale(-0.92 0.92) rotate(-25)" />
-            </svg>
-            <span
-              ref={leaves}
-              data-sprout=""
-              className="absolute top-0 left-0 flex opacity-0"
-              style={{
-                translate: `-${ROOT.x * 100}% -${ROOT.y * 100}%`,
-                transformOrigin: `${ROOT.x * 100}% ${ROOT.y * 100}%`,
-                clipPath: `polygon(${CROWN}, 100% 0, 0 0)`,
-              }}
-            >
-              <Sprite
-                palette={palette}
-                size="garden"
-                pose="quiet"
-                ahead={null}
-              />
-            </span>
-          </span>
-        </span>
+        <Rider ref={rider} palette={palette} changesTo={null} />
       ) : null}
     </span>
   );

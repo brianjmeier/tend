@@ -309,3 +309,23 @@ export const browserVisibility: Visibility = {
     return () => observer.disconnect();
   },
 };
+
+const PAINTS_BY_MS = 120;
+
+/** Runs once the next frame is on the screen, or soon after in a hidden window. */
+export const oncePainted = (then: () => void): void => {
+  let ran = false;
+  const run = (): void => {
+    if (ran) return;
+    ran = true;
+    then();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(run));
+  window.setTimeout(run, PAINTS_BY_MS);
+};
+
+export const imageDecoded = async (src: string): Promise<void> => {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+};
