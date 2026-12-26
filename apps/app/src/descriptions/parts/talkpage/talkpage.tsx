@@ -28,6 +28,8 @@ import { saidNew } from "../../../talks/talks";
 import { ArrivingTendy } from "../../arriving";
 import { stateWordsOf } from "../../../../../../packages/view/src/fill";
 import { NOT_HERE, tendyIn, Unread, useLive, type Live } from "../../live";
+import { draggedTo, useEdgeBack } from "../../../screen/edge-back";
+import { useScroll } from "../../../transcript/scroll";
 import { useSeats } from "../../seats";
 import { drawn } from "../drawing";
 import { useShellRoom } from "../shell/shell";
@@ -275,12 +277,29 @@ function BoardSheet({
 
 export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
   const live = useLive();
-  const { faces, open, writes, board, boardOf, showBoard, notice } =
-    useTalksHeld();
+  const {
+    faces,
+    open,
+    leave,
+    list,
+    writes,
+    board,
+    boardOf,
+    showBoard,
+    notice,
+  } = useTalksHeld();
   const { beside } = useSeats();
   const { talk, drawn: drawnBeside } = beside;
   const here = live.here;
   const surface = useRef<HTMLDivElement | null>(null);
+  const page = useRef<HTMLDivElement | null>(null);
+  const scroll = useScroll();
+  const { dragged, handlers } = useEdgeBack({
+    screen: page,
+    width: () => (page.current === null ? 0 : scroll.size(page.current).width),
+    onBack: leave,
+  });
+  const under = dragged.kind !== "still";
   const write = useCallback((): void => {
     surface.current
       ?.querySelector<HTMLElement>(`[data-page-of="${here}"] ${FIELD}`)
@@ -304,35 +323,56 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
     <div
       ref={surface}
       data-talk-page={here}
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
+      className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
     >
       <Faces live={live} here={here} />
-      <Pages
-        faces={faces.includes(here) ? faces : [here]}
-        here={here}
-        onTurn={(to) => open(to, false)}
-        page={(one) => {
-          const of = tendyIn(live.data, one);
-          return of === null ? null : (
-            <>
-              <BoardLine
-                word={props.name}
-                live={live}
-                tendy={of}
-                onOpen={() => showBoard(one)}
-              />
-              {talk === null ? null : (
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden touch:[container-type:size]">
-                  {talk(one, {
-                    asks: "left to the garden",
-                    transcript: "shown",
-                  })}
-                </div>
-              )}
-            </>
-          );
-        }}
-      />
+      {under ? (
+        <div
+          data-list-under=""
+          inert
+          className="absolute inset-0 flex flex-col bg-paper"
+        >
+          {list()}
+        </div>
+      ) : null}
+      <div
+        ref={page}
+        data-goes-back=""
+        data-dragged-off={dragged.kind === "off" ? "" : undefined}
+        className={cx(
+          "relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper transition-transform duration-(--duration-sheet) ease-(--ease-drawer) motion-reduce:transition-none",
+          under && "border-l border-line",
+        )}
+        style={draggedTo(dragged)}
+        {...handlers}
+      >
+        <Pages
+          faces={faces.includes(here) ? faces : [here]}
+          here={here}
+          onTurn={(to) => open(to, false)}
+          page={(one) => {
+            const of = tendyIn(live.data, one);
+            return of === null ? null : (
+              <>
+                <BoardLine
+                  word={props.name}
+                  live={live}
+                  tendy={of}
+                  onOpen={() => showBoard(one)}
+                />
+                {talk === null ? null : (
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden touch:[container-type:size]">
+                    {talk(one, {
+                      asks: "left to the garden",
+                      transcript: "shown",
+                    })}
+                  </div>
+                )}
+              </>
+            );
+          }}
+        />
+      </div>
       {boardOf === here ? (
         <BoardSheet word={props.name} live={live} tendy={tendy} onClose={shut}>
           {board(here)}

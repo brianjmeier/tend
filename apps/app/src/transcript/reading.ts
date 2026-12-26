@@ -30,8 +30,18 @@ export const readingOf = (value: unknown): Reading => {
   return { kind: "at", at: { row, offset } };
 };
 
-const keptOf = (reading: Reading): unknown =>
-  reading.kind === "end" ? { end: true } : reading.at;
+/** The last row said that the person had read when they left. */
+export const readIn = (value: unknown): number | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return null;
+  const { read } = value as Record<string, unknown>;
+  return whole(read) ? read : null;
+};
+
+const keptOf = (reading: Reading, read: number | null): unknown => ({
+  ...(reading.kind === "end" ? { end: true } : reading.at),
+  ...(read === null ? {} : { read }),
+});
 
 export const readingAt = (
   anchor: ScrollAnchor | null,
@@ -53,38 +63,54 @@ export const revealedTo = (
 
 export type KeptReading = {
   readonly first: Reading;
+  readonly readBefore: number | null;
   readonly note: (reading: Reading) => void;
+  readonly noteRead: (row: number | null) => void;
 };
 
 export const useKeptReading = (place: Place): KeptReading => {
   const timers = useTimers();
   const visibility = useVisibility();
-  const [first] = useState<Reading>(() => readingOf(readKept(place)));
-  const written = useRef(JSON.stringify(keptOf(first)));
+  const [kept] = useState(() => readKept(place));
+  const [first] = useState<Reading>(() => readingOf(kept));
+  const [readBefore] = useState(() => readIn(kept));
+  const read = useRef(readBefore);
+  const reading = useRef(first);
+  const written = useRef(JSON.stringify(keptOf(first, readBefore)));
   const pending = useRef<Reading | null>(null);
   const timer = useRef<unknown>(null);
   const flush = useCallback((): void => {
-    const reading = pending.current;
+    const at = pending.current;
     pending.current = null;
     timers.clearTimeout(timer.current);
-    if (reading === null) return;
-    const text = JSON.stringify(keptOf(reading));
+    if (at === null) return;
+    reading.current = at;
+    const keeps = keptOf(at, read.current);
+    const text = JSON.stringify(keeps);
     if (text === written.current) return;
     written.current = text;
-    writeKept(place, keptOf(reading));
+    writeKept(place, keeps);
   }, [place, timers]);
   const note = useCallback(
-    (reading: Reading): void => {
-      pending.current = reading;
+    (at: Reading): void => {
+      pending.current = at;
       timers.clearTimeout(timer.current);
       timer.current = timers.setTimeout(flush, KEPT_AFTER_MS);
     },
     [flush, timers],
+  );
+  const noteRead = useCallback(
+    (row: number | null): void => {
+      if (row === null || row === read.current) return;
+      read.current = row;
+      note(pending.current ?? reading.current);
+    },
+    [note],
   );
   useEffect(
     () => visibility.watch((seen) => (seen === "hidden" ? flush() : undefined)),
     [visibility, flush],
   );
   useEffect(() => flush, [flush]);
-  return { first, note };
+  return { first, readBefore, note, noteRead };
 };
