@@ -1252,7 +1252,7 @@ describe("answering an ask", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} was answered at ${NOW}, and the answer has gone to quiet fern`,
+        why: "this question was already answered",
       },
     });
     expect(
@@ -2008,7 +2008,7 @@ describe("withdrawing and closing an ask", () => {
         kind: "refused",
         refusal: {
           kind: { kind: "gone" },
-          why: `${id} was withdrawn by quiet fern: found it in the docs`,
+          why: "quiet fern took this question back: found it in the docs",
         },
       },
     ]);
@@ -2590,7 +2590,7 @@ describe("when the asker ends", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} was closed when quiet fern, which asked it, ended`,
+        why: "quiet fern, which asked this question, has ended",
       },
     });
     expect(mail.sent).toEqual([]);
@@ -2615,7 +2615,7 @@ describe("when the asker ends", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} was closed when quiet fern, which asked it, ended`,
+        why: "quiet fern, which asked this question, has ended",
       },
     });
   });
@@ -3631,7 +3631,7 @@ describe("a question a Tendy's program asks", () => {
         kind: "refused",
         refusal: {
           kind: { kind: "gone" },
-          why: `${id} is closed: Claude Code no longer waits on the question toolu_4`,
+          why: "this question is closed: Claude Code no longer waits on the question toolu_4",
         },
       },
       [],
@@ -3746,7 +3746,7 @@ describe("a question a Tendy's program asks", () => {
       kind: "refused",
       refusal: {
         kind: { kind: "gone" },
-        why: `${id} is closed: ${PAST_DEADLINE}`,
+        why: `this question is closed: ${PAST_DEADLINE}`,
       },
     });
   });
@@ -3772,7 +3772,7 @@ describe("a question a Tendy's program asks", () => {
         kind: "refused",
         refusal: {
           kind: { kind: "gone" },
-          why: `${id} is closed: ${SAID_INSTEAD}`,
+          why: `this question is closed: ${SAID_INSTEAD}`,
         },
       },
     ]);
