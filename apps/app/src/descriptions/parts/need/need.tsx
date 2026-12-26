@@ -13,6 +13,7 @@ import {
 } from "../../live";
 import { HOME_NAME, listedAt } from "../../../../../../packages/view/src/index";
 import { FOCUS_RING, ROW_PRESS } from "../../../kit/primitives";
+import { useOnPhone } from "../../../screen/on-screen";
 import { drawn } from "../drawing";
 import { PressButton } from "../../../kit/press-button";
 import { OpensWith } from "../../frame-state";
@@ -87,6 +88,7 @@ export function NeedLine({
   readonly live: Live;
 }) {
   const onYou = need.on === "you";
+  const short = useOnPhone() && onYou;
   const open = () => void live.act(need.open);
   return (
     <button
@@ -107,7 +109,13 @@ export function NeedLine({
       onClick={open}
     >
       {onYou ? <AlertMark size={15} /> : <Icon name="clock" size={13} />}
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+      <span
+        data-preview={short ? "" : undefined}
+        className={cx(
+          "min-w-0 flex-1 [overflow-wrap:anywhere]",
+          short && "line-clamp-2",
+        )}
+      >
         {linksByName(need.line)}
       </span>
       <Icon name="chevron_r" size={16} />

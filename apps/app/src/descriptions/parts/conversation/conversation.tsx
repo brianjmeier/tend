@@ -1,7 +1,6 @@
 import {
   memo,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -11,12 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import {
-  CARDS,
-  HeardHolds,
-  HoldsContext,
-  type Holds,
-} from "../../canvas-holds";
+import { HoldsContext, OnBoard } from "../../canvas-holds";
 import { cardsOn, OutlinedContext } from "../../outlined";
 
 import { placedIn } from "../../../../../../packages/kit/src/index";
@@ -36,7 +30,7 @@ import { cx, Icon } from "../../../kit/icons";
 import type { Size } from "../../../kit/measure";
 import { MenuPress, type MenuItem } from "../../../kit/menu";
 import { useOffered } from "../../../kit/offered";
-import { useTouched } from "../../../screen/on-screen";
+import { useOnPhone, useTouched } from "../../../screen/on-screen";
 import { FOCUS_RING, pressClass } from "../../../kit/primitives";
 import { Tip, TipGroup } from "../../../kit/tip";
 import { CardsContext, type CardsBeside } from "../../../transcript/cards";
@@ -49,7 +43,7 @@ import {
 import { isEditable, ownerOf } from "../../../shell/keys";
 import { useWindowPorts } from "../../window";
 import { boxInFrame } from "../../../comments/frame-words";
-import { askIn, boardIn, helpersOf, tendyIn, useLive } from "../../live";
+import { askIn, boardIn, tendyIn, useLive } from "../../live";
 import { Corner, useBubble, type Bubble } from "../tendy/tendy";
 import {
   aboveSmallest,
@@ -61,11 +55,18 @@ import {
   smallerOf,
   smallestOf,
 } from "../tendy/sizes";
-import { NOTHING_DRAWN } from "../../region-kinds/regions";
 import { useDrawingNamer, type DrawingNamer } from "../../drawing-name";
 import { drawn, Nothing } from "../drawing";
+import {
+  Bare,
+  cardIn,
+  unfolded,
+  useCommentsOn,
+  useHoldsOf,
+  useMarksOn,
+} from "./board-parts";
+import { PhoneBoard } from "./phone-board";
 import { useKeeping } from "../keeping";
-import { EmptyPlace } from "../empty/empty";
 import {
   CanvasCameraContext,
   CanvasScaleContext,
@@ -85,10 +86,8 @@ import { CommentsHere } from "../comments/comments";
 import { DOCK_WIDTH, type Layout } from "../../../comments/panel";
 import {
   NumbersContext,
-  numbersOf,
   ResolvedShownContext,
 } from "../../../comments/numbered";
-import { useCommenting } from "../../../comments/context";
 import { BoardCommentsContext } from "../../../comments/context";
 import { COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots";
 import {
@@ -108,7 +107,6 @@ import {
   compassWords,
   inView,
   keptStill,
-  marksIn,
   NO_BOX,
   onScreen,
   openPartOf,
@@ -350,8 +348,6 @@ const sameMeasured = (one: Measured, other: Measured): boolean =>
         other.selected !== null &&
         sameBox(one.selected, other.selected))));
 
-const EMPTY_MARKS: ReadonlyMap<string, string> = new Map();
-
 const EDGE_PX = 12;
 
 const BESIDE: Readonly<Record<Edge, string>> = {
@@ -483,9 +479,6 @@ const nameOn = (
   return null;
 };
 
-const cardIn = (world: HTMLElement, region: string): HTMLElement | null =>
-  cardsOn(world).find((card) => card.region === region)?.element ?? null;
-
 type Target = {
   readonly region: string;
   readonly element: HTMLElement;
@@ -496,13 +489,6 @@ type Brought = Extract<
   BoardView,
   { readonly kind: "bring" | "note" | "element" }
 >;
-
-const unfolded = (element: HTMLElement): HTMLElement => {
-  const fold = element.closest<HTMLDetailsElement>("details:not([open])");
-  if (fold === null) return element;
-  fold.open = true;
-  return unfolded(element);
-};
 
 const elementIn = (
   card: HTMLElement,
@@ -667,40 +653,6 @@ function Compass({
     />
   ));
 }
-
-const Bare = memo(function Bare({
-  held,
-  placedRef,
-}: {
-  readonly held: ReactNode;
-  readonly placedRef: { readonly current: HTMLDivElement | null };
-}) {
-  const drawnOn = useRef<HTMLDivElement | null>(null);
-  const [bare, setBare] = useState(false);
-  useLayoutEffect(() => {
-    const element = drawnOn.current;
-    if (element === null) return;
-    const placed = placedRef.current;
-    const read = (): void =>
-      setBare(
-        element.childElementCount === 0 &&
-          (placed === null || placed.childElementCount === 0),
-      );
-    read();
-    const watching = new MutationObserver(read);
-    watching.observe(element, { childList: true });
-    if (placed !== null) watching.observe(placed, { childList: true });
-    return () => watching.disconnect();
-  }, [placedRef]);
-  return (
-    <>
-      <div ref={drawnOn} className="contents">
-        {held}
-      </div>
-      {bare ? <EmptyPlace title={NOTHING_DRAWN} says={null} /> : null}
-    </>
-  );
-});
 
 const ZOOM_GLYPH = { in: "plus", out: "minus" } as const;
 
@@ -1007,7 +959,7 @@ function Canvas({
   const { pane, extent, kept } = viewed;
   useKeeping(place, kept);
   const [room, setRoom] = useState<number | null>(null);
-  const [holds, setHolds] = useState<Holds>("no card");
+  const holds = useHoldsOf(world);
   const [stands, setStands] = useState<Stands>(STANDING_AS_WANTED);
   const restand = useRef<() => void>(() => {});
   const moved = useCallback(() => restand.current(), []);
@@ -1015,7 +967,6 @@ function Canvas({
     () => ({ stands, moved }),
     [stands, moved],
   );
-  const heard = useContext(HeardHolds);
   const docked = mobile && !bubble.keptIn(pane).open;
   const visible = docked
     ? { ...pane, height: Math.max(0, pane.height - PHONE_DOCK_PX) }
@@ -1116,19 +1067,6 @@ function Canvas({
     ];
     return () => stops.forEach((stop) => stop());
   }, [scroll, mobile]);
-  useLayoutEffect(() => {
-    const content = world.current;
-    if (content === null) return;
-    const read = (): void => {
-      const now = content.querySelector(CARDS) === null ? "no card" : "a card";
-      setHolds(now);
-      heard(now);
-    };
-    read();
-    const watching = new MutationObserver(read);
-    watching.observe(content, { childList: true, subtree: true });
-    return () => watching.disconnect();
-  }, [heard]);
   const {
     select,
     selected: selectedCard,
@@ -1159,18 +1097,7 @@ function Canvas({
   }, [comment, mayComment]);
   const liveRef = useRef(live);
   liveRef.current = live;
-  const hasDrawn = live.data.drawn.some((one) => one.by === tendy);
-  const marks = useMemo(() => {
-    if (!hasDrawn) return EMPTY_MARKS;
-    const board = boardIn(liveRef.current, offered);
-    return marksIn(
-      liveRef.current.data,
-      tendy,
-      new Set(
-        board === null ? [] : board.regions.map((shown) => shown.region.id),
-      ),
-    );
-  }, [hasDrawn, live.data.drawn, live.data.pages, tendy, offered]);
+  const marks = useMarksOn(tendy);
   const { unseen, see } = useSeenMarks(stored, tendy, marks);
   const shown = useShown(visibility);
   const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET);
@@ -1848,21 +1775,7 @@ function Canvas({
       moveTo,
     ],
   );
-  const { drafting, threads } = useCommenting();
-  const mine = [tendy, ...helpersOf(live.data, tendy)];
-  const mineKey = mine.join("\u0000");
-  const boardDrafts = useMemo(
-    () => drafting.book.drafts.filter((draft) => mine.includes(draft.tendy)),
-    [drafting.book.drafts, mineKey],
-  );
-  const boardThreads = useMemo(
-    () => threads.filter((thread) => mine.includes(thread.tendy)),
-    [threads, mineKey],
-  );
-  const numbers = useMemo(
-    () => numbersOf(boardDrafts, boardThreads),
-    [boardDrafts, boardThreads],
-  );
+  const { boardDrafts, boardThreads, numbers } = useCommentsOn(tendy);
   const panelLayout: Layout | null =
     !listed || covering ? null : panelLayoutOf(full, talk);
   const showPins = comments.board.showPins;
@@ -1997,34 +1910,36 @@ function Canvas({
           style={{ transform: cameraTransformOf(camera), width: column }}
           className="pointer-events-auto absolute top-0 left-0 flex origin-top-left flex-col gap-3 will-change-transform [&>:where(:not([data-placed-layer]))>*]:max-w-reading [&>*>[data-wants]:has([data-columns])]:max-w-6xl [&>*>[data-tendies-more]]:order-1 [&>*>*:has([data-wide])]:max-w-none"
         >
-          <HoldsContext.Provider value={holds}>
-            <OutlinedContext.Provider value={outlined}>
-              <CanvasSeatContext.Provider value={seat}>
-                <CanvasScaleContext.Provider value={camera.scale}>
-                  <CanvasCameraContext.Provider value={cameraView}>
-                    <BoardCommentsContext.Provider value={commentsShown}>
-                      <ResolvedShownContext.Provider value={showResolved}>
-                        <NumbersContext.Provider value={numbers}>
-                          <StandingContext.Provider value={standing}>
-                            <Bare held={held} placedRef={placedRef} />
-                          </StandingContext.Provider>
-                          {mayComment && boardKept.pins ? (
-                            <GroundComments
-                              tendy={tendy}
-                              drafts={boardDrafts}
-                              threads={boardThreads}
-                              placing={placing}
-                              onClose={closePin}
-                            />
-                          ) : null}
-                        </NumbersContext.Provider>
-                      </ResolvedShownContext.Provider>
-                    </BoardCommentsContext.Provider>
-                  </CanvasCameraContext.Provider>
-                </CanvasScaleContext.Provider>
-              </CanvasSeatContext.Provider>
-            </OutlinedContext.Provider>
-          </HoldsContext.Provider>
+          <OnBoard.Provider value={true}>
+            <HoldsContext.Provider value={holds}>
+              <OutlinedContext.Provider value={outlined}>
+                <CanvasSeatContext.Provider value={seat}>
+                  <CanvasScaleContext.Provider value={camera.scale}>
+                    <CanvasCameraContext.Provider value={cameraView}>
+                      <BoardCommentsContext.Provider value={commentsShown}>
+                        <ResolvedShownContext.Provider value={showResolved}>
+                          <NumbersContext.Provider value={numbers}>
+                            <StandingContext.Provider value={standing}>
+                              <Bare held={held} placedRef={placedRef} />
+                            </StandingContext.Provider>
+                            {mayComment && boardKept.pins ? (
+                              <GroundComments
+                                tendy={tendy}
+                                drafts={boardDrafts}
+                                threads={boardThreads}
+                                placing={placing}
+                                onClose={closePin}
+                              />
+                            ) : null}
+                          </NumbersContext.Provider>
+                        </ResolvedShownContext.Provider>
+                      </BoardCommentsContext.Provider>
+                    </CanvasCameraContext.Provider>
+                  </CanvasScaleContext.Provider>
+                </CanvasSeatContext.Provider>
+              </OutlinedContext.Provider>
+            </HoldsContext.Provider>
+          </OnBoard.Provider>
           <div
             ref={placedRef}
             data-placed-layer=""
@@ -2144,8 +2059,9 @@ export const DrawnConversation = drawn(
     const pane =
       kept(props.children, Comments)[0] ??
       kept([COMMENTS_ON_OLDER_BOARDS], Comments)[0];
+    const Board = useOnPhone() ? PhoneBoard : Laid;
     return (
-      <Laid
+      <Board
         key={live.here}
         tendy={live.here}
         held={held(cards) ?? <Nothing />}
