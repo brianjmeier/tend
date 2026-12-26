@@ -3521,17 +3521,9 @@ describe("one way to land, whoever built it", () => {
     );
   };
 
-  test("a proof an earlier version still waited for holds the change it approved, and its Fixer is told once to name what proves it", async () => {
-    const loop = loopGarden();
-    const built = await fixerOf(loop);
-    await planted(loop, branchKey("o", "r", built), {
-      terms: null,
-      shown: [],
-      review: null,
-      yes: [],
-      notYet: null,
-      pressed: null,
-    });
+  const waitsForPreview = async (
+    loop: ReturnType<typeof loopGarden>,
+  ): Promise<void> => {
     const preview = { kind: "preview" };
     await planted(loop, "pr:o/r#1", {
       ...(await peeked(loop, "pr:o/r#1")),
@@ -3553,15 +3545,69 @@ describe("one way to land, whoever built it", () => {
         answeredNo: [],
       },
     });
-    for (const _ of [1, 2, 3]) {
+  };
+
+  test.each([
+    [
+      "with nothing agreed, told to name what proves it",
+      true,
+      "no agreed proof",
+    ],
+    [
+      "with terms of its own, told which proof is owed",
+      false,
+      "a preview round",
+    ],
+  ])(
+    "a proof an earlier version still waited for holds the change it approved, and its Fixer is told once: %s",
+    async (_name, unnamed, told) => {
+      const loop = loopGarden();
+      const built = await fixerOf(loop);
+      const key = branchKey("o", "r", built);
+      await planted(loop, key, {
+        ...(await peeked(loop, key)),
+        ...(unnamed ? { terms: null, shown: [] } : {}),
+        review: null,
+      });
+      await waitsForPreview(loop);
+      for (const _ of [1, 2, 3]) {
+        shownTo(loop, built, LANDABLE, 3);
+        await loop.look();
+      }
+      expect([
+        merges(loop),
+        mailedTo(loop, built).filter((one) => one.includes(told)).length,
+      ]).toEqual([[], 1] as never);
+    },
+  );
+
+  test("a proof an earlier version waited for is asked for once, by name, where the record does not know its branch yet", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const key = branchKey("o", "r", built);
+    await planted(loop, key, { ...(await peeked(loop, key)), review: null });
+    await waitsForPreview(loop);
+    const kept = await peeked(loop, "pr:o/r#1");
+    await planted(loop, "pr:o/r#1", {
+      ...kept,
+      tending: { ...(kept.tending as object), branch: null },
+    });
+    await planted(loop, "stand:pr:o/r#1", null);
+    const told: number[] = [];
+    for (const _ of [1, 2, 3, 4]) {
       shownTo(loop, built, LANDABLE, 3);
       await loop.look();
+      told.push(
+        mailedTo(loop, built).filter((one) => one.includes("still needs"))
+          .length,
+      );
     }
     expect([
-      merges(loop),
-      mailedTo(loop, built).filter((one) => one.includes("no agreed proof"))
+      told,
+      mailedTo(loop, built).filter((one) => one.includes("a preview round"))
         .length,
-    ]).toEqual([[], 1] as never);
+      merges(loop),
+    ]).toEqual([[1, 1, 1, 1], 1, []] as never);
   });
 
   test("a restart after a Reviewer was marked asked, and before it was, asks it at the next look", async () => {

@@ -249,7 +249,7 @@ describe("the record pr keeps per pull request", () => {
         read.kind === "kept"
           ? [
               read.record.blocked?.blocks,
-              read.record.carried.map((one) => [one.kind, one.what]),
+              read.record.carried.map((one) => [one.doer, one.what]),
             ]
           : read.why,
       ).toEqual([[], [["person", "release the Draft press hold"]]]);
@@ -330,19 +330,19 @@ describe("a hold kept as a block, before agreements", () => {
     },
   } as unknown as Json;
 
-  test("is carried as a proof, or as something the person says yes to, and blocks nothing of its own", () => {
+  test("is carried with who was to clear it, or nobody by name for a proof, and blocks nothing of its own", () => {
     const read = decodeRecord(KEY, before);
     if (read.kind === "refused") throw new Error(read.why);
     expect([
-      read.record.carried.map((one) => [one.kind, one.what]),
+      read.record.carried.map((one) => [one.doer, one.what]),
       read.record.blocked?.blocks,
       read.record.blocked?.unmet,
     ]).toEqual([
       [
-        ["proof", "a preview round"],
-        ["proof", "a test record"],
+        [null, "a preview round"],
+        [null, "a test record"],
         ["person", "legal agrees"],
-        ["proof", "rebase it"],
+        ["tendy:t-9", "rebase it"],
       ],
       [],
       [],

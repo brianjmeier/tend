@@ -19,6 +19,7 @@ import {
   type GateName,
 } from "./gates";
 import type { PrRef, Refused } from "./reads";
+import type { Reasons } from "./record";
 import { together } from "./reviewers";
 import type { Rulings } from "./rulings";
 
@@ -287,6 +288,18 @@ export const pressStands = (kept: Agreement, facts: PrFacts): boolean => {
   return since !== null && !since.some((one) => one.ends);
 };
 
+/** A hold a version before agreements kept, which stands beside whatever the change agrees. */
+export type Older = {
+  /** As pr.view lists it and pr.unblock takes it. */
+  readonly by: string;
+  readonly reasons: Reasons;
+  readonly at: number;
+  readonly ends: string;
+  readonly waits:
+    | { readonly kind: "yes"; readonly ask: Asking }
+    | { readonly kind: "lift"; readonly hold: Hold };
+};
+
 export type Judging = {
   readonly agreement: Agreement;
   readonly facts: PrFacts;
@@ -296,8 +309,7 @@ export type Judging = {
   readonly needs: readonly Asking[];
   /** Migrations that only add, which our Reviewer clears with the reason the change gives. */
   readonly cleared: readonly Safe[];
-  /** Proofs a version before agreements kept as blocks. They hold until the change's own terms name what proves it. */
-  readonly carried: readonly string[];
+  readonly older: readonly Older[];
   /** Why Tend cannot tell yet what needs the person, or null once it can. Nothing merges meanwhile. */
   readonly unread: string | null;
 };
@@ -337,16 +349,10 @@ export const acceptedNow = (kept: Agreement, head: string): boolean =>
   kept.review.head === head &&
   kept.review.terms === termsId(kept.terms);
 
-const owesProof = (what: string): Hold =>
+export const owesProof = (what: string): Hold =>
   drafts("tender", `owes its proof: ${what}`);
 
-const proofHolds = ({
-  agreement: kept,
-  facts,
-  carried,
-}: Judging): readonly Hold[] => {
-  // An earlier version's approval never read what it still waited for, so that stands until the change names its proof.
-  if (kept.terms === null && carried.length > 0) return carried.map(owesProof);
+const proofHolds = ({ agreement: kept, facts }: Judging): readonly Hold[] => {
   if (acceptedNow(kept, facts.head)) return [];
   if (kept.terms !== null)
     return unshown(kept, facts.head).map((one) => owesProof(one.what));
@@ -463,17 +469,30 @@ const queued = (position: number): Hold =>
 const landedByPress = ({ agreement: kept, facts }: Judging): boolean =>
   kept.pressed?.head === facts.head && pressStands(kept, facts);
 
+// A proof an older hold waits for may be one the change agreed too, and is owed once.
+const olderHolds = (
+  { older }: Judging,
+  proofs: readonly Hold[],
+): readonly Hold[] =>
+  older.flatMap(({ waits }) =>
+    waits.kind === "lift" && !proofs.some((one) => one.line === waits.hold.line)
+      ? [waits.hold]
+      : [],
+  );
+
 /** What the agreement itself holds, beside what GitHub shows of any pull request. */
-export const agreementHolds = (judging: Judging): readonly Hold[] =>
-  landedByPress(judging)
-    ? []
-    : [
-        ...proofHolds(judging),
-        ...reviewHolds(judging.agreement, judging.facts),
-        ...checkHolds(judging.agreement, judging.facts),
-        ...unreadHolds(judging),
-        ...yesHolds(judging),
-      ];
+export const agreementHolds = (judging: Judging): readonly Hold[] => {
+  if (landedByPress(judging)) return [];
+  const proofs = proofHolds(judging);
+  return [
+    ...proofs,
+    ...reviewHolds(judging.agreement, judging.facts),
+    ...checkHolds(judging.agreement, judging.facts),
+    ...olderHolds(judging, proofs),
+    ...unreadHolds(judging),
+    ...yesHolds(judging),
+  ];
+};
 
 /** Everything a change waits for now, first the one that has it. */
 export const holdsOf = (judging: Judging): readonly Hold[] => {

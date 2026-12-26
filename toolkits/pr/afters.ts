@@ -19,14 +19,13 @@ import {
 import { looker, lookRefusing, mayPass, type Client } from "../github/client";
 import { shape, type PrFacts } from "../github/facts";
 import { stateOf, type How } from "../github/looks";
+import { entryOf, namesOf } from "./acting";
 import { lookerOf } from "./tender";
 import { commentedSince, verdictSince } from "./blocks";
 import {
   endedBy,
-  entryOf,
   hasTickets,
   mayHoldItself,
-  namesOf,
   planned,
   tendyHolders,
 } from "./landing";

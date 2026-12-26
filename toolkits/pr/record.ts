@@ -146,10 +146,12 @@ export type Tending = {
   readonly fork: boolean | null;
 };
 
-/** A hold a version before agreements kept as a block: a proof still owed, or something the person was to clear, which their yes does now. It is stored back as it was, so that version still reads the record. */
+/** A hold a version before agreements kept as a block. It is stored back as it was, so that version still reads the record. */
 export type Carried = {
-  readonly kind: "proof" | "person";
+  /** Who was to clear it, the person or one Tendy, or null for a proof, which whoever works on the change shows. */
+  readonly doer: string | null;
   readonly what: string;
+  readonly reasons: Reasons;
   readonly kept: Json;
   /** What that version kept as shown for it, and the heads it was shown at. */
   readonly proofs: readonly Json[];
@@ -266,9 +268,20 @@ export const reasonOf: Decoder<Reason> = {
       : handReason.decode(value, where, refuse),
 };
 
-type StoredSet = { readonly block: Block; readonly reasons: readonly Reason[] };
+const listedReasons = list(reasonOf);
 
-const storedSet = struct<StoredSet>({ block, reasons: list(reasonOf) });
+const reasons: Decoder<Reasons> = {
+  decode: (value, where, refuse) => {
+    const [first, ...more] = listedReasons.decode(value, where, refuse);
+    return first === undefined
+      ? refuse(`${where} names no reason the wait stands for`)
+      : [first, ...more];
+  },
+};
+
+type StoredSet = { readonly block: Block; readonly reasons: Reasons };
+
+const storedSet = struct<StoredSet>({ block, reasons });
 
 const BRANCH_REASONS: { readonly [reason: string]: readonly ReasonKind[] } = {
   set: ["hand"],
@@ -298,10 +311,7 @@ const withReasons = (value: unknown): unknown => {
 const setBlock: Decoder<SetBlock> = {
   decode: (value, where, refuse) => {
     const read = storedSet.decode(withReasons(value), where, refuse);
-    const [first, ...more] = read.reasons;
-    return first === undefined
-      ? refuse(`${where}.reasons names no reason the wait stands for`)
-      : setOf(read.block, [first, ...more]);
+    return setOf(read.block, read.reasons);
   },
 };
 
@@ -336,8 +346,9 @@ const blocked: Decoder<Blocked> = {
 const record: Decoder<PrRecord> = struct<PrRecord>({
   carried: list(
     struct<Carried>({
-      kind: words<Carried["kind"]>(["proof", "person"]),
+      doer: nullable(text),
       what: text,
+      reasons,
       kept: json,
       proofs: list(json),
       shownAt: list(text),
@@ -525,18 +536,16 @@ const CARRIED_PROOFS: Readonly<Record<string, string>> = {
   testRecord: "a test record",
 };
 
-type CarriedAs = Pick<Carried, "kind" | "what">;
+type CarriedAs = Pick<Carried, "doer" | "what">;
 
-// What a Tendy was named to do is a proof whoever works on the change shows; nobody waits on one Tendy by name.
 const carriedAs = (block: Json | undefined): CarriedAs | null => {
   if (!isObject(block) || typeof block.kind !== "string") return null;
   if (Object.hasOwn(CARRIED_PROOFS, block.kind))
-    return { kind: "proof", what: CARRIED_PROOFS[block.kind]! };
-  return block.kind === "action" && typeof block.what === "string"
-    ? {
-        kind: block.doer === "person" ? "person" : "proof",
-        what: block.what,
-      }
+    return { doer: null, what: CARRIED_PROOFS[block.kind]! };
+  return block.kind === "action" &&
+    typeof block.doer === "string" &&
+    typeof block.what === "string"
+    ? { doer: block.doer, what: block.what }
     : null;
 };
 
@@ -571,6 +580,11 @@ const kindOf = (set: Json): Json => {
   return isObject(block) ? (block.kind ?? null) : null;
 };
 
+const reasonsKept = (set: Json): Json => {
+  const read = withReasons(set) as Json;
+  return isObject(read) ? (read.reasons ?? null) : null;
+};
+
 const withCarried = (value: Fields): Fields => {
   const book = value.blocked;
   if (!isObject(book)) return { ...value, carried: [] };
@@ -588,6 +602,7 @@ const withCarried = (value: Fields): Fields => {
       return [
         {
           ...as,
+          reasons: reasonsKept(kept),
           kept,
           proofs: shown,
           shownAt: shown.flatMap((one) =>
