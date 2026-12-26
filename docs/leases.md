@@ -97,6 +97,10 @@ its limit or another Tendy. Leasehold asks for its lease after the idle limit an
 takes it back ten minutes later: a browser or server ends, a database stops with
 its data kept and comes back when the Tendy asks again.
 
+The address of a browser or server that ended can be given to another Tendy. Its
+holder reads that it ended at the start of its next turn, unless it gave the lease back
+itself. This is a note and wakes nobody. With automations off nothing is sent.
+
 One wait counts as use of a browser or server: a question to the person that is still
 open. They may be looking at that page, and once it ends nothing brings it back. It
 runs until the question is closed, however long that takes.
