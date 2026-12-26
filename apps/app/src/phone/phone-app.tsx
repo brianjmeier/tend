@@ -790,12 +790,10 @@ export function PhoneApp({
   const seen = (text: string): void => {
     const read = linkRead(text);
     const now = shownNow.current;
-    if (
-      read.kind !== "link" ||
-      now.card.kind !== "scan" ||
-      now.card.got !== null
-    )
-      return;
+    if (now.card.kind !== "scan" || now.card.got !== null) return;
+    if (read.kind === "unreadable")
+      return endedOn("scan")({ kind: "ended", ended: read });
+    if (read.kind !== "link") return;
     const known =
       now.looked.kind === "found"
         ? now.looked.computers.find(

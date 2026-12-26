@@ -52,9 +52,10 @@ const phone = async (
   run: (view: Bun.WebView) => Promise<void>,
   width = 390,
   height = 844,
+  engine: (css: string) => string = (css) => css,
 ) => {
   const [code, css] = await (built ??= bundle());
-  const page = `<!doctype html><html data-appearance="light"><meta name="viewport" content="width=device-width"><style>${css}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
+  const page = `<!doctype html><html data-appearance="light"><meta name="viewport" content="width=device-width"><style>${engine(css)}</style><div id="root"></div><script type="module" src="/page.js"></script>`;
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -320,6 +321,79 @@ browserTest(
       ]);
     }),
 );
+
+const withoutSubgrid = (css: string): string =>
+  css.replaceAll(/:\s*subgrid/g, ": unknown-to-this-engine");
+
+type Room = {
+  readonly width: number;
+  readonly height: number;
+  readonly opened: string;
+  readonly at: string;
+};
+
+const PHONE_ROOM: Room = {
+  width: 390,
+  height: 844,
+  opened: "phone.talk()",
+  at: '[data-page-of="t-moss"]',
+};
+
+const TABLET_ROOM: Room = {
+  width: 1000,
+  height: 1300,
+  opened:
+    "phone.ready('[data-tablet] [data-conversation-surface] [data-transcript]')",
+  at: "[data-tablet]",
+};
+
+const underATallNote = async (
+  engine: (css: string) => string,
+  { width, height, opened, at }: Room,
+): Promise<unknown> => {
+  let drawn: unknown;
+  await phone(
+    async (view) => {
+      await view.evaluate(opened);
+      drawn = await view.evaluate(`(async () => {
+        const surface = document.querySelector('${at} [data-conversation-surface]');
+        const [above, below] = surface.querySelector("[data-composer-column]").children;
+        const tall = document.createElement("div");
+        tall.style.height = "2000px";
+        above.append(tall);
+        await phone.frame();
+        await phone.frame();
+        const placed = (part) => {
+          const { left, right, top, bottom } = part.getBoundingClientRect();
+          return [left, right, top, bottom].map(Math.round);
+        };
+        return {
+          transcript: placed(surface.querySelector("[data-transcript]")),
+          note: placed(tall).slice(0, 3),
+          composer: placed(below.querySelector("[data-composer]")),
+          whole: below.getBoundingClientRect().bottom <= surface.getBoundingClientRect().bottom + 1,
+        };
+      })()`);
+    },
+    width,
+    height,
+    engine,
+  );
+  return drawn;
+};
+
+for (const [device, room] of [
+  ["phone", PHONE_ROOM],
+  ["tablet", TABLET_ROOM],
+] as const)
+  browserTest(
+    `on a ${device} whose web view has no subgrid, a tall note above the composer leaves the conversation the same room`,
+    async () => {
+      const modern = await underATallNote((css) => css, room);
+      expect(await underATallNote(withoutSubgrid, room)).toEqual(modern);
+      expect(modern).toMatchObject({ whole: true });
+    },
+  );
 
 const landscape = (run: (view: Bun.WebView) => Promise<void>) =>
   phone(

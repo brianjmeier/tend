@@ -10,6 +10,7 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import { BUILT_PAGE } from "../apps/pack/src/app";
 
+import { PHONE_PAGE } from "./check-built";
 import { REPO_ROOT, run } from "./toolchain";
 
 export type SyncResult = {
@@ -101,6 +102,13 @@ export const syncBuiltTree = async (
   return { written, removed: stale.length, unchanged };
 };
 
+export const pageCheck = (page: string): readonly string[] => [
+  process.execPath,
+  "tooling/check-built.ts",
+  PHONE_PAGE,
+  page,
+];
+
 if (import.meta.main) {
   const target = resolve(REPO_ROOT, BUILT_PAGE);
   const parent = dirname(target);
@@ -117,12 +125,7 @@ if (import.meta.main) {
       stage,
     ]);
     if (built !== 0) process.exit(built);
-    const checked = await run([
-      process.execPath,
-      "run",
-      "tooling/check-built.ts",
-      stage,
-    ]);
+    const checked = await run(pageCheck(stage));
     if (checked !== 0) process.exit(checked);
     await syncBuiltTree(stage, target);
   } finally {

@@ -1059,6 +1059,16 @@
   }
 }
 
+@supports not (grid-template-rows: subgrid) {
+  [data-conversation-surface] > [data-composer-column] {
+    display: contents;
+  }
+  [data-conversation-surface] > [data-composer-column] > * {
+    max-width: 832px;
+    padding-inline: 16px;
+  }
+}
+
 [data-goes-back],
 [data-goes-back] .overflow-y-auto {
   touch-action: pan-y;
