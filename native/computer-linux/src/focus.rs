@@ -344,6 +344,21 @@ fn toolkit_name(answer: Option<Variant>) -> Option<String> {
     answer?.get::<String>().filter(|name| !name.trim().is_empty())
 }
 
+/// Qt on Xfce also registers the GTK root of its theme. Only a root that answers with no windows can be set aside.
+fn window_root<T>(roots: impl IntoIterator<Item = T>, children: impl Fn(&T) -> Option<Vec<T>>) -> Option<(T, Vec<T>)> {
+    let mut found = None;
+    for root in roots {
+        let windows = children(&root)?;
+        if !windows.is_empty() {
+            if found.is_some() {
+                return None;
+            }
+            found = Some((root, windows));
+        }
+    }
+    found
+}
+
 impl Tree {
     pub fn open() -> Option<Self> {
         let session = bus_get_sync(BusType::Session, Cancellable::NONE).ok()?;
@@ -466,8 +481,7 @@ impl Tree {
     /// What this very process says is in this very window, or None when it says nothing of it or two of its windows could be meant.
     /// The driver then takes the window of another program with the same name, or all of the app's, so it is asked nothing about that one.
     pub fn own(&self, desk: &Desk, window: Window, pid: u32) -> Option<Own> {
-        let mut apps = self.apps(pid).into_iter().filter_map(|app| self.children(&app).filter(|all| !all.is_empty()).map(|all| (app, all))).collect::<Vec<_>>();
-        let (Some((app, told)), true) = (apps.pop(), apps.is_empty()) else { return None };
+        let (app, told) = window_root(self.apps(pid), |root| self.children(root))?;
         let toolkit = self.toolkit_of(&app)?;
         let tells_letters = toolkit == GTK4;
         let open = desk.frames(window, pid)?;
@@ -1098,10 +1112,14 @@ impl Tree {
         self.toolkit(pid).is_some_and(|name| TAKE_NO_MADE_UP_PRESS.contains(&name.as_str()))
     }
 
-    /// What an app is built with, when it says one thing of all its parts.
+    /// Ask the same root that reports the app's windows, even when its theme registers another toolkit.
     fn toolkit(&self, pid: u32) -> Option<String> {
-        let each: Vec<String> = self.apps(pid).iter().map(|app| self.toolkit_of(app)).collect::<Option<_>>()?;
-        each.first().filter(|name| each.iter().all(|one| one == *name)).cloned()
+        let roots = self.apps(pid);
+        if let [app] = &roots[..] {
+            return self.toolkit_of(app);
+        }
+        let (app, _) = window_root(roots, |root| self.children(root))?;
+        self.toolkit_of(&app)
     }
 
     fn parent(&self, node: &Node) -> Option<Node> {
@@ -1565,6 +1583,17 @@ impl Says for App<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_theme_with_no_windows_leaves_the_app_that_has_them_unambiguous() {
+        let roots = ["gtk", "Qt"];
+        for order in [roots, ["Qt", "gtk"]] {
+            assert_eq!(window_root(order, |root| Some(if *root == "Qt" { vec!["one", "two"] } else { vec![] })), Some(("Qt", vec!["one", "two"])));
+            assert_eq!(window_root(order, |root| (*root == "Qt").then(|| vec!["one"])), None);
+        }
+        assert_eq!(window_root(roots, |_| Some(vec!["one"])), None);
+        assert_eq!(window_root(roots, |_| Some(vec![])), None);
+    }
 
     #[test]
     fn a_missing_toolkit_never_counts_as_a_desktop_that_hides_its_own_passwords() {
