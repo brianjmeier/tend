@@ -91,14 +91,23 @@ test("everything the page asks of the phone is on the list its shell can read", 
   expect(host.asked).toEqual(REQUESTS.map((request) => ({ request })));
 });
 
-test("Stop on the phone's notification is heard until the page lets go of it", () => {
+test("the phone can pause and resume sending separately from Stop until the page lets go", () => {
   const { surface, page } = answering(() => ({}));
-  let stops = 0;
-  const letGo = surface.onStop(() => (stops += 1));
-  page.dispatchEvent(new Event("tend-stop-sending"));
+  const heard: string[] = [];
+  const letGo = surface.onSending({
+    stop: () => heard.push("stopped"),
+    pause: () => heard.push("paused"),
+    resume: () => heard.push("resumed"),
+  });
+  const send = () => {
+    page.dispatchEvent(new Event("tend-pause-sending"));
+    page.dispatchEvent(new Event("tend-resume-sending"));
+    page.dispatchEvent(new Event("tend-stop-sending"));
+  };
+  send();
   letGo();
-  page.dispatchEvent(new Event("tend-stop-sending"));
-  expect(stops).toBe(1);
+  send();
+  expect(heard).toEqual(["paused", "resumed", "stopped"]);
 });
 
 describe("the computers the phone finds on the Wi-Fi", () => {

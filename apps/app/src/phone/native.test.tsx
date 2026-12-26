@@ -143,7 +143,7 @@ const fakeSurface = (first: Partial<SurfaceRead>): FakeSurface => {
     pieces,
     awake,
     stop: () => stops.forEach((stop) => stop()),
-    onStop: (stop) => {
+    onSending: ({ stop }) => {
       stops.add(stop);
       return () => stops.delete(stop);
     },

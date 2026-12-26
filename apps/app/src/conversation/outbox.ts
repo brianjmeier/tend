@@ -65,8 +65,11 @@ export type PhonePort = {
   readonly going: (going: Going & { readonly pressed: boolean }) => void;
   /** Says nothing is on its way any more, and why something did not go, if anything. */
   readonly done: (failed: string | null) => void;
-  /** Hears the person's Stop on the phone's notification. */
-  readonly onStop: (stop: () => void) => () => void;
+  readonly onSending: (controls: {
+    readonly stop: () => void;
+    readonly pause: () => void;
+    readonly resume: () => void;
+  }) => () => void;
 };
 
 export type OutboxPorts = {
@@ -153,6 +156,7 @@ export const outboxOf = ({
   let halting = false;
   let version = 0;
   let life = new AbortController();
+  let sending = new AbortController();
 
   const notify = (): void => {
     version += 1;
@@ -161,7 +165,7 @@ export const outboxOf = ({
   };
 
   const tellPhone = (): void => {
-    if (phone === null || halting) return;
+    if (phone === null || halting || sending.signal.aborted) return;
     const sends = [...lanes.values()].map((lane) => lane.sends);
     const now = goingIn(sends);
     if (now !== null) {
@@ -272,15 +276,16 @@ export const outboxOf = ({
     moving.get(slot.key)?.abort();
     moving.set(slot.key, mine);
     slotIs(slot);
+    const signal = AbortSignal.any([life.signal, mine.signal]);
     const carried = await carry(
       carrierOf(tendy, way),
       timers,
       slot.key,
       slot.picked,
       (sent) => slotIs({ ...slot, ...sent }),
-      AbortSignal.any([life.signal, mine.signal]),
+      signal,
     );
-    if (carried.kind === "stopped") return null;
+    if (signal.aborted || carried.kind === "stopped") return null;
     moving.delete(slot.key);
     const { key, picked } = slot;
     const next: Slot =
@@ -375,6 +380,7 @@ export const outboxOf = ({
 
   const handOver = async (tendy: TendyId, id: SayId): Promise<void> => {
     const { signal } = life;
+    const retry = AbortSignal.any([signal, sending.signal]);
     change(tendy, changed(id, { travel: { kind: "sending" }, handed: true }));
     for (let tries = 0; ; tries += 1) {
       const send = find(tendy, id);
@@ -399,28 +405,48 @@ export const outboxOf = ({
             handed: !heard.sure,
           }),
         );
-      if (aheadOf(laneOf(tendy).sends, id) !== null)
+      if (retry.aborted || aheadOf(laneOf(tendy).sends, id) !== null)
         return change(tendy, travelling(id, { kind: "held" }));
       change(tendy, travelling(id, { kind: "retrying", holdup: heard.holdup }));
-      await sleep(timers, retryIn(tries), signal).catch(() => undefined);
+      await sleep(timers, retryIn(tries), retry).catch(() => undefined);
       if (signal.aborted) return;
+      if (retry.aborted) return change(tendy, travelling(id, { kind: "held" }));
     }
   };
 
   const pump = (tendy: TendyId): void => {
-    for (;;) {
+    while (!sending.signal.aborted && !life.signal.aborted) {
       const next = readyIn(laneOf(tendy).sends);
       if (next === null) return;
-      void handOver(tendy, next.id).then(() => {
-        if (!life.signal.aborted) pump(tendy);
-      });
+      void handOver(tendy, next.id).then(() => pump(tendy));
     }
   };
 
-  const goOn = (tendy: TendyId, send: Send): void => {
-    for (const slot of send.slots)
-      if (slot.kind === "attaching" && !moving.has(slot.key))
-        void move(tendy, send.way, slot);
+  const syncUploads = (tendy: TendyId, send: Send): void => {
+    if (send.travel.kind !== "held") return;
+    for (const slot of send.slots) {
+      if (slot.kind !== "attaching") continue;
+      if (sending.signal.aborted) {
+        moving.get(slot.key)?.abort();
+        moving.delete(slot.key);
+      } else if (!moving.has(slot.key)) void move(tendy, send.way, slot);
+    }
+  };
+
+  const setPaused = (paused: boolean): void => {
+    if (life.signal.aborted || sending.signal.aborted === paused) return;
+    if (paused) {
+      sending.abort();
+      pressed = false;
+    } else {
+      sending = new AbortController();
+      toldGoing = "";
+    }
+    for (const [tendy, lane] of lanes) {
+      for (const send of lane.sends) syncUploads(tendy, send);
+      pump(tendy);
+    }
+    tellPhone();
   };
 
   const bringBack = (tendy: TendyId, lane: Lane): void => {
@@ -431,7 +457,7 @@ export const outboxOf = ({
         (one) => !lane.sends.some((send) => send.id === one.id),
       );
       commit(tendy, lane, [...fresh, ...lane.sends]);
-      for (const send of fresh) goOn(tendy, send);
+      for (const send of fresh) syncUploads(tendy, send);
       pump(tendy);
     };
     for (const send of back) if (send.way === "share") phone?.sending(send.id);
@@ -453,7 +479,7 @@ export const outboxOf = ({
         life = new AbortController();
         moving.clear();
         for (const [tendy, lane] of lanes) {
-          for (const send of lane.sends) goOn(tendy, send);
+          for (const send of lane.sends) syncUploads(tendy, send);
           commit(
             tendy,
             lane,
@@ -467,7 +493,11 @@ export const outboxOf = ({
       for (const tendy of openTendies()) laneOf(tendy);
       void files.kept.dropAllBut(new Set(everyKeptKey(stashes)));
       const mine = life;
-      const deaf = phone?.onStop(halt);
+      const deaf = phone?.onSending({
+        stop: halt,
+        pause: () => setPaused(true),
+        resume: () => setPaused(false),
+      });
       if (toldGoing === null) phone?.done(null);
       return () => {
         deaf?.();
@@ -493,7 +523,7 @@ export const outboxOf = ({
       for (const { key, picked } of now)
         if (picked !== null && picked.blob !== null)
           void files.kept.keep(UploadId.spelled(key), picked.blob);
-      goOn(tendy, find(tendy, send.id)!);
+      syncUploads(tendy, find(tendy, send.id)!);
       pump(tendy);
     },
     settle: (tendy, by) => {
@@ -511,7 +541,7 @@ export const outboxOf = ({
       toldOf.delete(id);
       const again = send.slots.map(slotAgain);
       change(tendy, changed(id, { slots: again, travel: { kind: "held" } }));
-      goOn(tendy, find(tendy, id)!);
+      syncUploads(tendy, find(tendy, id)!);
       pump(tendy);
     },
     sendWithout: (tendy, id) => {

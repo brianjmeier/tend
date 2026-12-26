@@ -37,6 +37,7 @@ import {
   type PhoneSight,
 } from "../../../../packages/protocol/src/phone-agent";
 import { thrownWords } from "../../../../packages/world/src/index";
+import type { PhonePort } from "../conversation/outbox";
 import type { Shell } from "../shell-bridge";
 
 export const PHONE_SURFACE = "phone_surface";
@@ -144,8 +145,7 @@ export type Surface = {
   readonly read: () => Promise<SurfaceRead | null>;
   readonly nearby: () => Promise<Nearby | null>;
   readonly ask: (ask: SurfaceAsk) => Promise<Asked>;
-  /** Hears the person's Stop on the notification of what is on its way. */
-  readonly onStop: (stop: () => void) => () => void;
+  readonly onSending: PhonePort["onSending"];
 };
 
 export const STOP_SENDING = "tend-stop-sending";
@@ -160,7 +160,7 @@ export const NO_SURFACE: Surface = {
     kind: "refused",
     why: "this phone's app has no native surfaces",
   }),
-  onStop: () => () => {},
+  onSending: () => () => {},
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -287,9 +287,15 @@ export const shellSurface = (
   shell: Shell,
   page: Pick<EventTarget, "addEventListener" | "removeEventListener">,
 ): Surface => ({
-  onStop: (stop) => {
+  onSending: ({ stop, pause, resume }) => {
     page.addEventListener(STOP_SENDING, stop);
-    return () => page.removeEventListener(STOP_SENDING, stop);
+    page.addEventListener("tend-pause-sending", pause);
+    page.addEventListener("tend-resume-sending", resume);
+    return () => {
+      page.removeEventListener(STOP_SENDING, stop);
+      page.removeEventListener("tend-pause-sending", pause);
+      page.removeEventListener("tend-resume-sending", resume);
+    };
   },
   piece: async (request) => {
     const said = await shell.invoke(PHONE_SURFACE, {

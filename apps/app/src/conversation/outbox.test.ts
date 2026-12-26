@@ -66,6 +66,8 @@ const scene = () => {
     told: [] as unknown[],
     /** The press on the phone's notification. */
     stop: () => {},
+    pause: () => {},
+    resume: () => {},
   };
   const line = {
     up: true,
@@ -137,10 +139,14 @@ const scene = () => {
     },
     going: (going) => void phone.told.push(going),
     done: (failed) => void phone.told.push({ failed }),
-    onStop: (stop) => {
+    onSending: ({ stop, pause, resume }) => {
       phone.stop = stop;
+      phone.pause = pause;
+      phone.resume = resume;
       return () => {
         phone.stop = () => {};
+        phone.pause = () => {};
+        phone.resume = () => {};
       };
     },
   };
@@ -789,6 +795,89 @@ describe("what the phone is told, to keep Tend awake while something is on its w
     ]);
     close();
     at.machine.refuse.clear();
+  });
+
+  test("a phone pause keeps the accepted pieces and holds the next message until reopening, even when a late piece is ready", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    const reading = Promise.withResolvers<void>();
+    shared(outbox, (...args) => {
+      const file = pickedShare(...args);
+      return {
+        ...file,
+        piece: async (offset, length) => {
+          if (offset > 0) await reading.promise;
+          return file.piece(offset, length);
+        },
+      };
+    });
+    outbox.send(HOME, said("later", "after the film"));
+    await settle();
+    expect(at.machine.taken()).toBe(SEND_PIECE_BYTES);
+    at.phone.pause();
+    const progress = at.phone.told.at(-1);
+    reading.resolve();
+    await settle();
+    clock.advance(60_000);
+    await settle();
+    expect(at.machine.bytesOf(`${SHARE}-0`).length).toBe(SEND_PIECE_BYTES);
+    expect(at.arrived).toEqual([]);
+    expect(at.phone.shares.has(SHARE)).toBe(true);
+    expect(at.phone.told.at(-1)).toEqual(progress);
+
+    at.phone.resume();
+    at.phone.resume();
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual([SHARE, "later"]);
+    expect(at.machine.bytesOf(`${SHARE}-0`)).toEqual(MOVIE);
+    expect(at.machine.taken()).toBe(MOVIE.byteLength);
+    expect(at.phone.shares.has(SHARE)).toBe(false);
+    expect(at.phone.told.at(-1)).toEqual(NOTHING);
+  });
+
+  test("a phone pause holds a handoff retry and its queue until reopening, without delivering twice after a lost answer", async () => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    at.line.cut = (name) => (name === "shares.media" ? "answer" : "through");
+    shared(outbox, pickedShare);
+    outbox.send(HOME, said("later", "after the film"));
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+    at.phone.pause();
+    at.line.cut = () => "through";
+    clock.advance(15_000);
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+    expect(at.phone.shares.has(SHARE)).toBe(true);
+    expect(outbox.takeBack(HOME, SHARE)).toBeNull();
+    at.phone.resume();
+    await settle();
+    expect(at.arrived.map((one) => one.id)).toEqual([SHARE, "later"]);
+    expect(at.phone.shares.has(SHARE)).toBe(false);
+  });
+
+  test("reopening after a pause never revives an upload the person stopped", async () => {
+    const at = scene();
+    const { outbox, close } = at.opened();
+    at.line.cut = (name) => (name === "shares.append" ? "call" : "through");
+    shared(outbox, pickedShare);
+    await settle();
+    at.phone.pause();
+    at.phone.stop();
+    await settle();
+    expect(at.machine.held()).toEqual([]);
+    at.line.cut = () => "through";
+    at.phone.resume();
+    await settle();
+    expect(at.machine.held()).toEqual([]);
+    expect(outbox.lane(HOME)[0]?.travel).toEqual({
+      kind: "failed",
+      why: STOPPED_HERE,
+    });
+    close();
+    at.opened();
+    await settle();
+    expect(at.machine.held()).toEqual([]);
   });
 
   test("Stop on the phone removes the pieces, leaves the message in the chat as stopped, lets what waits behind it go, and says it is done only once the machine has heard", async () => {

@@ -130,12 +130,19 @@ type Props = {
   readonly share: Share | null;
   readonly read: Surface["piece"];
   readonly ask: Surface["ask"];
-  readonly onStop: Surface["onStop"];
+  readonly onSending: Surface["onSending"];
   readonly later: (id: string) => void;
   readonly children: ReactNode;
 };
 
-export function Sharing({ share, read, ask, onStop, later, children }: Props) {
+export function Sharing({
+  share,
+  read,
+  ask,
+  onSending,
+  later,
+  children,
+}: Props) {
   const [edits, setEdits] = useState<ReadonlyMap<string, Edited>>(
     () => new Map(),
   );
@@ -174,9 +181,9 @@ export function Sharing({ share, read, ask, onStop, later, children }: Props) {
       },
       going: (going) => void reach.current.ask({ kind: "sending", ...going }),
       done: (failed) => void reach.current.ask({ kind: "sent", failed }),
-      onStop,
+      onSending,
     }),
-    [picked, edited, onStop],
+    [picked, edited, onSending],
   );
 
   const active = useMemo(

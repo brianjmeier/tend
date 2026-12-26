@@ -119,7 +119,7 @@ describe("the spec that joins Tend's iOS surfaces to the generated project", () 
     expect(surface).toContain(`#if ${FLAG}`);
     expect(surface).toContain("#else");
     expect(swift("App/TendSurfaceBoot.m")).toContain(
-      "extern void tend_surface_boot(void);",
+      "extern void tend_surface_boot(void (*sendingPaused)(bool));",
     );
   });
 
