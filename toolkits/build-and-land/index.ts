@@ -70,6 +70,7 @@ import {
   readingAtHead,
 } from "../pr/reviewing";
 import { WHO_HAS, type Who } from "../pr/agreement";
+import { DRAFT_BY, type DraftBy } from "../pr/drafts";
 import { clipped } from "../pr/train-graph";
 import {
   findingCodec,
@@ -1566,6 +1567,8 @@ const heldKept = async (
   return mailed.kind === "refused" ? mailed : { kind: "loop", loop: next };
 };
 
+const madeCodec = oneOf<DraftBy>(DRAFT_BY);
+
 const standNow = nullable(shape<Omit<At, "head">>({ who: text, line: text }));
 
 const standKept = (
@@ -1607,6 +1610,7 @@ const landing = async (
   const reviewers = valueOf(gated, "reviewers", reviewersCodec);
   const own = valueOf(gated, "holds", ownHoldsCodec);
   const now = valueOf(gated, "stand", standNow);
+  const made = valueOf(gated, "draftBy", madeCodec);
   if (at.kind !== "value") return at;
   if (lands.kind !== "value") return lands;
   if (gates.kind !== "value") return gates;
@@ -1614,15 +1618,18 @@ const landing = async (
   if (reviewers.kind !== "value") return reviewers;
   if (own.kind !== "value") return own;
   if (now.kind !== "value") return now;
+  if (made.kind !== "value") return made;
   if (at.value !== facts.head) return LOOKED;
   const stand = now.value === null ? null : { head: facts.head, ...now.value };
   const loop: Loop = { ...was, ciWait: null, stand };
   const stood = await standKept(tend, key, { ...was, ciWait: null }, stand);
   if (stood.kind !== "done") return stood;
-  const backToDraft = facts.draft && loop.readiedAt === facts.head;
+  const byHand = made.value === "hand";
+  const backToDraft = facts.draft && (byHand || loop.readiedAt === facts.head);
   const readied =
     facts.draft &&
     !backToDraft &&
+    made.value !== "unread" &&
     leavesDraft(gates.value, blocked.value, own.value)
       ? await tend.call("pr.ready", refOf(pull))
       : null;
@@ -1678,7 +1685,14 @@ const landing = async (
   if (train.kind !== "value") return train;
   if (train.value.some((one) => one.link === pull.url)) return LOOKED;
   if (backToDraft && blocked.value.length === 0)
-    return askedOnce(tend, key, kept.loop, pull, facts, [BACK_TO_DRAFT]);
+    return askedOnce(
+      tend,
+      key,
+      { ...kept.loop, readiedAt: facts.head },
+      pull,
+      facts,
+      [BACK_TO_DRAFT],
+    );
   return lands.value && blocked.value.length === 0 && loop.toldAt !== facts.head
     ? merging(tend, head, key, kept.loop, pull, facts)
     : LOOKED;

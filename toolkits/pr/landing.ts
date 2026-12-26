@@ -164,10 +164,10 @@ import {
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
 import {
+  draftBy,
   draftKey,
   draftMark,
   markDraft,
-  tendsDraft,
   type DraftMark,
 } from "./drafts";
 
@@ -815,10 +815,14 @@ const notOpenKeep = async (
   );
 };
 
-const shownOf = (facts: PrFacts, made: DraftMark | null): Shown => ({
+const shownOf = (
+  facts: PrFacts,
+  made: DraftMark | null,
+  drafted: boolean,
+): Shown => ({
   head: facts.head,
   draft: facts.draft,
-  tends: tendsDraft(facts.drafts, made),
+  draftBy: draftBy(facts, made, drafted),
   queued: facts.queuePosition !== null,
   autoMerge: facts.autoMerge,
   autoMergeMethod: facts.autoMergeMethod,
@@ -842,15 +846,20 @@ export const planned = (
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
   const blocks = draftBlocks(facts, rulings);
-  const owed = owedOf(book, judged, shownOf(facts, made), {
-    stacked: blocks.some((one) => one.gate === "unstacked"),
-    changes: changesStand(facts, rulings),
-    own: own.map((one) => one.line),
-    draftBlocks: [
-      ...blocks.map((one) => one.why),
-      ...own.filter((one) => one.holds === "draft").map((one) => one.line),
-    ],
-  });
+  const owed = owedOf(
+    book,
+    judged,
+    shownOf(facts, made, book?.drafted === true),
+    {
+      stacked: blocks.some((one) => one.gate === "unstacked"),
+      changes: changesStand(facts, rulings),
+      own: own.map((one) => one.line),
+      draftBlocks: [
+        ...blocks.map((one) => one.why),
+        ...own.filter((one) => one.holds === "draft").map((one) => one.line),
+      ],
+    },
+  );
   return { owed, judged, book };
 };
 
@@ -1000,7 +1009,7 @@ const written = async (
       });
     if (sent !== null && sent.kind === "read") {
       accepted.push(write);
-      if (write === "draft") await markDraft(tend, ref, facts.drafts);
+      if (write === "draft") await markDraft(tend, ref, facts.drafts, "tend");
       const pressed =
         write === "autoMergeOn" && stood !== null
           ? await pressedOffSince(tend, github, ref, facts, stood)
@@ -2110,6 +2119,10 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
     : await sendWrite(tend, github, found.facts, "draft", PRESS_METHOD);
   if (sent !== null && sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, "the move to draft");
+  // Whoever made a draft first still has it, but the person's press makes any draft theirs.
+  const by = thePerson(tend) ? "person" : "tendy";
+  if (sent !== null || by === "person")
+    await markDraft(tend, ref, found.facts.drafts, by);
   return {
     kind: "drafted",
     sent: sent !== null,

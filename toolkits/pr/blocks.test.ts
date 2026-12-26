@@ -83,7 +83,7 @@ const OPEN: Stops = {
 const shown = (changes: Partial<Shown>): Shown => ({
   head: HEAD,
   draft: false,
-  tends: true,
+  draftBy: changes.draft === true ? "tend" : "none",
   queued: false,
   autoMerge: false,
   autoMergeMethod: null,
