@@ -11,7 +11,7 @@ import type { Offered } from "../../../../../../packages/view/src/offered";
 import { regionIn, useLive, behind, type Behind, type Live } from "../../live";
 import { OverlaysIn, IN_THE_WINDOW } from "../../place";
 import { CanvasSeatContext, useCanvasSeat } from "../../selection";
-import { COUNT_VOICE } from "../../region-kinds/count-voice";
+import { COUNT_VOICE } from "../../../kit/count-voice";
 import { Hides } from "../overlay/covering";
 import { drawn, Nothing, type Kept } from "../drawing";
 import { PressButton, type Acting } from "../../../kit/press-button";

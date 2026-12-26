@@ -8,6 +8,7 @@ import type { Data } from "../../../packages/view/src/index";
 import type { Clock, Timers } from "../../../packages/world/src/index";
 import { zoomWords } from "../src/descriptions/drawn";
 import type { CLOSED as BUBBLE_CLOSED } from "../src/descriptions/drawn";
+import { BOARD_BEHIND } from "../src/talks/held";
 import type { Opening } from "../src/shell/tabs";
 
 export type Stage = {
@@ -39,7 +40,9 @@ const pressedFirst = (names: readonly string[]): Step => ({
   play: (stage) => stage.press(names),
 });
 
-export const openedFirst = (name: string): Step => pressedFirst([name]);
+/** A phone opens on the talk, so there the board is one press further. */
+export const openedFirst = (name: string): Step =>
+  pressedFirst([name, BOARD_BEHIND]);
 
 const zoomsTo = (percents: readonly number[]): readonly string[] =>
   percents.map((percent) => zoomWords("out", { kind: "to", percent }));

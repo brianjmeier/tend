@@ -5,6 +5,8 @@ import { Gardens } from "./parts/gardens/gardens";
 import { Head } from "./parts/head/head";
 import { Home } from "./parts/home/home";
 import { Jump } from "./parts/jump/jump";
+import { Talks } from "./parts/talks/talks";
+import { TalkPage } from "./parts/talkpage/talkpage";
 import { Steps } from "./parts/steps/steps";
 import { Theme } from "./parts/theme/theme";
 import { Open } from "./parts/open/open";
@@ -191,6 +193,8 @@ const GARDEN_PARTS = [
   Path,
   Head,
   Jump,
+  Talks,
+  TalkPage,
   Steps,
   Open,
   Outlet,

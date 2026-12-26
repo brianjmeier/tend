@@ -107,6 +107,13 @@ const talking = (target: EventTarget | null): boolean =>
   (target.closest("[data-tendy-corner]")?.querySelector("[data-bubble]") ??
     null) !== null;
 
+/** A phone's board lies in a sheet, and the cards on it are still a page's cards. */
+const onABoard = (target: EventTarget | null): boolean =>
+  ownerOf(target) === "page" ||
+  (target instanceof Element &&
+    target.closest('[aria-modal="true"]')?.hasAttribute("data-board-sheet") ===
+      true);
+
 const outerOf = (picked: readonly Selected[]): readonly Selected[] => {
   const only = picked.length === 1 ? picked[0]! : null;
   return only === null || only.inner === null ? [] : [{ ...only, inner: null }];
@@ -145,7 +152,7 @@ export function SelectionIn({
         isEditable(event.target) ||
         threadOpen(event.target) ||
         talking(event.target) ||
-        ownerOf(event.target) !== "page"
+        !onABoard(event.target)
       )
         return;
       if (!now.commenting && aiming(event.target)) return;

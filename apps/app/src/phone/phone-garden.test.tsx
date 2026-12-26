@@ -185,6 +185,14 @@ const ON_A_PHONE: OnPhone = {
 
 const mountedOnPhone = (data: Data) => mountedAs({ ...ON_A_PHONE, data });
 
+/** An iPad keeps its garden: the board with the chat floating over it. */
+const ON_AN_IPAD: OnPhone = {
+  ...ON_A_PHONE,
+  screens: heldScreens("tablet", "one"),
+};
+
+const mountedOnIpad = (data: Data) => mountedAs({ ...ON_AN_IPAD, data });
+
 const mountedAs = ({
   data,
   opening,
@@ -281,6 +289,16 @@ const gardenLine = (id: TendyId): HTMLElement | null =>
     `[data-shell-side] [role="treeitem"][data-garden="${id}"]`,
   );
 const settled = () => act(async () => frame());
+const boardShown = async (): Promise<HTMLElement> => {
+  const line = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-board-line]");
+    if (found === null) throw new Error("no page is open yet");
+    return found;
+  });
+  fireEvent.click(line);
+  await settled();
+  return document.querySelector<HTMLElement>("[data-board-sheet]")!;
+};
 const tendiesShown = async () => {
   fireEvent.click(
     await waitFor(() => body().getByRole("radio", { name: /^Tendies/ })),
@@ -308,7 +326,7 @@ describe("the garden through the phone's door", () => {
     const first = answering();
     expect([
       first !== null,
-      body().getByRole("tabpanel", { name: "Home" }) !== null,
+      body().getByRole("tabpanel", { name: "Home", hidden: true }) !== null,
       document.querySelector("[data-bubble]"),
     ]).toEqual([true, true, null]);
     const goesOn = async () => {
@@ -403,7 +421,7 @@ describe("the garden through the phone's door", () => {
     ]).toEqual(["ask-cap", "ask-gate", "ask-cap", "true"]);
   });
 
-  test("a draft on the answer card stays through the board's next update, though the board draws the same question, and both show it", async () => {
+  test("a draft on the answer card stays through the board's next update and through closing the card", async () => {
     const data = { ...templated(fixture()), waiting: [] };
     const client = mountedOnPhone(data);
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
@@ -414,33 +432,26 @@ describe("the garden through the phone's door", () => {
       fireEvent.keyDown(document.activeElement!, { key: "t" });
       await settled();
     }
-    const picks = () =>
-      [
-        ...document.querySelectorAll<HTMLElement>(
-          '[role="radio"][aria-checked="true"]',
-        ),
-      ].map((one) =>
-        one.closest("[data-question-sheet]") === null ? "board" : "sheet",
-      );
+    const picked = () =>
+      within(body().getByRole("dialog"))
+        .getByRole("radio", { name: "Per plan" })
+        .getAttribute("aria-checked");
     fireEvent.click(
       within(body().getByRole("dialog")).getByRole("radio", {
         name: "Per plan",
       }),
     );
-    const at = picks();
+    const at = picked();
     await act(async () => client.show({ ...data }));
     await settled();
-    const updated = picks();
+    const updated = picked();
     fireEvent.click(
       within(body().getByRole("dialog")).getByRole("button", { name: "Close" }),
     );
-    await act(async () => client.show({ ...data }));
     await settled();
-    expect([at.sort(), updated.sort(), picks()]).toEqual([
-      ["board", "sheet"],
-      ["board", "sheet"],
-      ["board"],
-    ]);
+    fireEvent.click(document.querySelector<HTMLElement>("[data-ask-line]")!);
+    await settled();
+    expect([at, updated, picked()]).toEqual(["true", "true", "true"]);
   });
 
   test("Skip on the card goes to the same Tendy's next question, then to the next Tendy's, keeps the draft, and with nothing else waiting says so and stays", async () => {
@@ -546,6 +557,7 @@ describe("the garden through the phone's door", () => {
       });
       await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
       fireEvent.click(gardenLine(MOSS)!);
+      await boardShown();
       const picker = await body().findByRole("dialog", {
         name: "Choose a garden",
       });
@@ -715,6 +727,7 @@ describe("the garden through the phone's door", () => {
     });
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     fireEvent.click(gardenLine(MOSS)!);
+    await boardShown();
     const refresh = await body().findByRole("button", {
       name: "Update forecast",
     });
@@ -745,24 +758,18 @@ describe("the garden through the phone's door", () => {
         tendy: MOSS,
       }),
     });
-    const head = await waitFor(() =>
-      document.querySelector<HTMLElement>("[data-shell-body] header")!,
-    );
-    await settled();
-    await act(
-      async () =>
-        void fireEvent.keyDown(
-          document.querySelector<HTMLElement>("[data-shell-body]")!,
-          { key: "r" },
-        ),
-    );
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    fireEvent.click(gardenLine(MOSS)!);
+    const board = await boardShown();
+    const head = board.querySelector<HTMLElement>("header")!;
+    await act(async () => void fireEvent.keyDown(board, { key: "r" }));
     expect([
       within(head).queryByRole("button", { name: "Rename" }) === null,
       body().queryByRole("textbox", { name: "Tendy name" }) === null,
     ]).toEqual([true, true]);
   });
 
-  test("a toast sits in the frame over the bottom of the body, inside the phone's safe edges", async () => {
+  test("a press on the board that is refused says so over the board, not behind it", async () => {
     const SHIP =
       'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])';
     mountedAs({
@@ -792,27 +799,19 @@ describe("the garden through the phone's door", () => {
           )!,
         ),
     );
-    await settled();
+    const board = await boardShown();
     await act(
       async () =>
         void fireEvent.click(
-          [
-            ...document.querySelectorAll<HTMLElement>(
-              "[data-shell-body] button",
-            ),
-          ].find((one) => one.textContent === "Ship it")!,
+          [...board.querySelectorAll<HTMLElement>("button")].find(
+            (one) => one.textContent === "Ship it",
+          )!,
         ),
     );
     await settled();
-    const strip = document.querySelector<HTMLElement>("[data-board-refusal]")!;
-    const place = strip.closest<HTMLElement>("[data-shell-toast]");
-    expect([
-      place?.previousElementSibling?.hasAttribute("data-shell-body"),
-      document.querySelector("[data-shell-foot]"),
-      strip
-        .closest("[data-app]")
-        ?.className.includes("pb-[var(--safe-bottom)]"),
-    ]).toEqual([true, null, true]);
+    expect(board.querySelector("[data-board-refusal]")?.textContent).toContain(
+      "That press is not here any more.",
+    );
   });
 
   test("the frame on the phone offers only what the phone may do: no New Tendy, Open terminal, Change, a garden's settings, Split right, Open in its own window, Stop or the theme, while the talk field and Settings stay, and the kit is reached through Jump", async () => {
@@ -839,9 +838,10 @@ describe("the garden through the phone's door", () => {
         .filter(pressed)
         .map(String),
     ).toEqual([]);
-    expect(
-      [/^Say something to/, /^Settings/].filter(pressed).map(String),
-    ).toEqual(["/^Say something to/", "/^Settings/"]);
+    expect([/^Message /, /^Settings/].filter(pressed).map(String)).toEqual([
+      "/^Message /",
+      "/^Settings/",
+    ]);
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true });
       await frame();
@@ -879,24 +879,16 @@ describe("the garden through the phone's door", () => {
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     await settled();
 
-    const ask = fixture().asks[0]!;
     fireEvent.click(gardenLine(WREN)!);
     await settled();
-    fireEvent.click(
-      within(
-        document.querySelector<HTMLElement>("[data-shell-body]")!,
-      ).getByRole("button", { name: "Say something to Linden" }),
-    );
-    const card = await waitFor(
-      () =>
-        document.querySelector(
-          `[data-shell-body] [data-ask="${ask.id}"]`,
-        ) as HTMLElement,
-    );
-    await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: /^Per plan/ }));
-      await frame();
-    });
+    fireEvent.click(document.querySelector<HTMLElement>("[data-ask-line]")!);
+    await settled();
+    const sheet = within(body().getByRole("dialog"));
+    fireEvent.click(sheet.getByRole("radio", { name: /^Per plan/ }));
+    fireEvent.click(sheet.getByRole("button", { name: "Answer Linden" }));
+    await settled();
+    fireEvent.click(sheet.getByRole("button", { name: "Close" }));
+    await settled();
 
     const talk = await opened(MOSS, "Moss");
     expect([
@@ -911,7 +903,10 @@ describe("the garden through the phone's door", () => {
       fireEvent.keyDown(box, { key: "Enter" });
       await frame();
     });
-    fireEvent.click(body().getByRole("button", { name: /^Out/ }));
+    await boardShown();
+    fireEvent.click(body().getByRole("button", { name: "Close board" }));
+    await settled();
+    fireEvent.click(body().getByRole("button", { name: "Conversations" }));
     await settled();
 
     await act(async () => {
@@ -985,6 +980,46 @@ describe("the garden through the phone's door", () => {
     await waitFor(() => expect(document.activeElement === talk()).toBe(true));
   });
 
+  test("the top bar never grows: over a keeper's chat it says a name and how it is, and leaves out where its work stands, however long that is", async () => {
+    const long =
+      "Reading every rule the toolkits brought, one by one, and asking about each that could stop work on more than one machine.";
+    const kept = keptGardensIn(fixture());
+    const data: Data = {
+      ...kept,
+      tendies: kept.tendies.map((one) =>
+        one.kept.kind === "none"
+          ? one
+          : { ...one, standing: { kind: "set", line: long, at: one.activeAt } },
+      ),
+    };
+    const scroll = fakeScroll();
+    scroll.wide = 360;
+    mountedAs({ ...ON_A_PHONE, data, scroll: () => scroll });
+    fireEvent.click(
+      await waitFor(() =>
+        within(
+          document.querySelector<HTMLElement>("[data-shell-side]")!,
+        ).getByRole("button", { name: "Settings" }),
+      ),
+    );
+    const sections = await body().findByRole("navigation", {
+      name: "Settings sections",
+    });
+    fireEvent.click(within(sections).getByRole("button", { name: "Safety" }));
+    fireEvent.click(
+      await waitFor(() =>
+        body().getByRole("button", { name: "Say something to Safety" }),
+      ),
+    );
+    await settled();
+    const bar = document.querySelector<HTMLElement>("[data-talk-head]")!;
+    expect([
+      bar.querySelector("[data-bubble-name]")?.textContent,
+      bar.textContent?.includes(long),
+      bar.querySelector("[aria-expanded]"),
+    ]).toEqual(["Safety", false, null]);
+  });
+
   test("on the phone Settings is the design's page: its title, then This phone as a card holding Paired as, Through and Forget this pairing", async () => {
     mountedOnPhone(fixture());
     await waitFor(() =>
@@ -1010,9 +1045,10 @@ describe("the garden through the phone's door", () => {
     ]).toEqual([true, true, true]);
   });
 
-  test("nothing is cut on the phone, alone or beside on a tablet: no word ends in an ellipsis or is clamped to a few lines, on Home, in a garden, and in Settings", async () => {
+  test("nothing is cut on the phone, alone or beside on a tablet: no word ends in an ellipsis or is clamped to a few lines, on Home, in a garden, and in Settings, but for a preview whose whole is one press away", async () => {
     const cut = (): readonly string[] =>
       [...document.querySelectorAll<HTMLElement>("[data-app] *")]
+        .filter((one) => one.dataset.preview === undefined)
         .filter((one) =>
           /(^|\s)(touch:|phone:)?(truncate|text-ellipsis|line-clamp-\d)(\s|$)/.test(
             one.className,
@@ -1049,7 +1085,7 @@ describe("the garden through the phone's door", () => {
     expect(seen).toEqual([[], [], [], [], [], []]);
   });
 
-  test("from any depth on a phone Home is two presses away: open the sheet, then Home", async () => {
+  test("from any depth on a phone the list is one press away, and Home in the sheet of gardens is the list too", async () => {
     mountedAs({ ...ON_A_PHONE, data: templated(fixture()) });
     await waitFor(() =>
       expect(document.querySelector("[data-shell]")).not.toBeNull(),
@@ -1066,22 +1102,28 @@ describe("the garden through the phone's door", () => {
         .querySelector('[role="treeitem"][aria-current="page"]')
         ?.getAttribute("data-garden"),
     ).toBe("t-calm-moth");
+    fireEvent.click(body().getByRole("button", { name: "Conversations" }));
+    await settled();
+    const list = () => document.querySelector("[data-talks]") !== null;
+    const back = list();
     fireEvent.click(
       within(
         document.querySelector<HTMLElement>("[data-shell-top]")!,
       ).getByRole("button", { name: "Gardens" }),
     );
-    const home = within(
-      body().getByRole("navigation", { name: "Gardens" }),
-    ).getByRole("button", { name: "Home" });
-    fireEvent.click(home);
+    fireEvent.click(
+      within(body().getByRole("navigation", { name: "Gardens" })).getByRole(
+        "button",
+        { name: "Home" },
+      ),
+    );
     await settled();
     expect([
+      back,
+      list(),
       document.querySelector('[role="treeitem"][aria-current="page"]'),
-      home.getAttribute("aria-current"),
-      body().queryByRole("tabpanel", { name: "Home" }) !== null,
       document.querySelector<HTMLElement>("[data-side]")!.dataset.side,
-    ]).toEqual([null, "page", true, "by width"]);
+    ]).toEqual([true, true, null, "by width"]);
   });
 
   test("on a phone the Backyard shelf folds without putting the sheet away, offers no menu, and its one press opens the Backyard and puts the sheet away", async () => {
@@ -1256,12 +1298,6 @@ const presses = (): readonly string[] =>
 const opened = async (tendy: TendyId, name: string): Promise<HTMLElement> => {
   fireEvent.click(gardenLine(tendy)!);
   await settled();
-  fireEvent.click(
-    within(document.querySelector<HTMLElement>("[data-shell-body]")!).getByRole(
-      "button",
-      { name: `Say something to ${name}` },
-    ),
-  );
   const talk = await waitFor(() =>
     body().getByRole("region", { name: `Conversation with ${name}` }),
   );
@@ -1294,10 +1330,11 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     const client = mountedOnPhone(withPlanPress(fixture()));
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     await opened(MOSS, "Moss");
-    fireEvent.click(body().getByRole("button", { name: /^Out/ }));
+    await boardShown();
+    fireEvent.click(body().getByRole("button", { name: "Close board" }));
     await settled();
     fireEvent.click(gardenLine(DUSK_OTTER)!);
-    await settled();
+    await boardShown();
     await settled();
     expect([
       [...new Set(outsideOf(client))],
@@ -1344,22 +1381,11 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       data: pagedOnMoss(templated(fixture())),
       script: { ...PHONE_SCRIPT, "boards.phonePage": () => answered(notes) },
     });
-    await tendiesShown();
-    const card = await waitFor(() =>
-      document.querySelector<HTMLElement>(
-        '[data-shell-body] button[aria-label="Moss"]',
-      )!,
-    );
-    fireEvent.click(card);
-    await waitFor(() =>
-      expect(document.querySelector("[data-shell-body] h1")?.textContent).toBe(
-        "Moss",
-      ),
-    );
+    await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+    fireEvent.click(gardenLine(MOSS)!);
+    const board = await boardShown();
     await settled();
-    const said =
-      document.querySelector<HTMLElement>("[data-shell-body]")!.textContent ??
-      "";
+    const said = board.textContent ?? "";
     const part = document.querySelector<HTMLElement>("[data-page-part]");
     expect([
       [...new Set(outsideOf(client))],
@@ -1371,7 +1397,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     ]).toEqual([[], true, true, false, false]);
   });
 
-  test("on the phone a bubble at the whole screen draws the Tendy's ask, and answering it there sends the answer once", async () => {
+  test("on the phone a Tendy's ask is one line on its page, and answering it on its sheet sends the answer once", async () => {
     const phone = () => {
       const scroll = fakeScroll();
       scroll.wide = 390;
@@ -1384,22 +1410,12 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     const ask = fixture().asks[0]!;
     fireEvent.click(gardenLine(WREN)!);
     await settled();
-    fireEvent.click(
-      within(
-        document.querySelector<HTMLElement>("[data-shell-body]")!,
-      ).getByRole("button", { name: "Say something to Linden" }),
-    );
-    const card = await waitFor(() => {
-      const shown = document.querySelector<HTMLElement>(
-        `[data-bubble] [data-ask="${ask.id}"]`,
-      );
-      expect(shown).not.toBeNull();
-      return shown!;
-    });
-    await act(async () => {
-      fireEvent.click(within(card).getByRole("radio", { name: /^Per plan/ }));
-      await frame();
-    });
+    fireEvent.click(document.querySelector<HTMLElement>("[data-ask-line]")!);
+    await settled();
+    const sheet = within(body().getByRole("dialog"));
+    fireEvent.click(sheet.getByRole("radio", { name: /^Per plan/ }));
+    fireEvent.click(sheet.getByRole("button", { name: "Answer Linden" }));
+    await settled();
     expect(
       client.calls
         .filter((call) => call.name === "asks.answer")
@@ -1407,7 +1423,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     ).toEqual([ask.id]);
   });
 
-  test("on the phone a Tendy's ask naming a page of words on its canvas offers Show in the bubble at the whole screen, which folds the bubble to its smallest step and brings that page's card into view, marked", async () => {
+  test("on the phone a Tendy's ask naming a page of words on its board offers Show on its sheet, which puts the sheet away and opens the board with that page's card in view, marked", async () => {
     const notes: PhonePage = {
       kind: "crossed",
       revision: 1,
@@ -1446,38 +1462,34 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     });
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     await opened(MOSS, "Moss");
-    const show = await waitFor(() =>
-      within(document.querySelector<HTMLElement>("[data-bubble]")!).getByRole(
-        "button",
-        { name: "Show Notes" },
-      ),
-    );
+    fireEvent.click(document.querySelector<HTMLElement>("[data-ask-line]")!);
+    await settled();
     await act(async () => {
-      fireEvent.click(show);
+      fireEvent.click(
+        within(body().getByRole("dialog")).getByRole("button", {
+          name: "Show Notes",
+        }),
+      );
       await frame();
     });
-    const focused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    await settled();
+    const board = document.querySelector<HTMLElement>("[data-board-sheet]");
+    const card = board?.querySelector<HTMLElement>('[data-card="canvas"]');
     expect([
-      focused?.getAttribute("data-card"),
-      focused?.closest(".outline-accent") !== null,
-      within(document.querySelector<HTMLElement>("[data-bubble]")!).queryByRole(
-        "button",
-        { name: "Make it bigger" },
-      ) !== null,
-    ]).toEqual(["canvas", true, true]);
+      document.querySelector("[data-question-sheet]"),
+      card === document.activeElement,
+      card?.closest(".outline-accent") !== null,
+    ]).toEqual([null, true, true]);
   });
 
-  test("a Builder's bubble on the phone offers Send alone in its row, a glyph, with no Tend and no New Tendy", async () => {
+  test("a Builder's page on the phone offers Send alone in its row, a glyph, with no Tend and no New Tendy", async () => {
     mountedOnPhone(fixture());
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
     await opened(MOSS, "Moss");
     await settled();
     const presses = [
       ...document.querySelectorAll<HTMLElement>(
-        "[data-bubble] [data-composer] [data-box-row] button",
+        "[data-talk-page] [data-composer] [data-box-row] button",
       ),
     ].map(
       (one) =>
@@ -1836,12 +1848,12 @@ const onMoss = async (
   });
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
   await act(async () => void fireEvent.click(gardenLine(MOSS)!));
-  await settled();
+  await boardShown();
   return client;
 };
 
 const shownBody = (): HTMLElement =>
-  document.querySelector<HTMLElement>("[data-shell-body]")!;
+  document.querySelector<HTMLElement>("[data-board-sheet]")!;
 
 const frameShown = (): Promise<HTMLIFrameElement> =>
   waitFor(() => {
@@ -1984,7 +1996,7 @@ test("a persistent tablet sidebar continues its own background under both system
   expect(nav.className).toContain("before:bg-inherit");
 });
 
-test("the phone bar keeps the garden switcher, wordmark, trail and Jump together, and the drawer shows the same Home face and activity sprouts as the desktop", async () => {
+test("the phone bar keeps the garden switcher, wordmark and Jump together, and the drawer shows the same Home face and activity sprouts as the desktop", async () => {
   mountedOnPhone(templated(fixture()));
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
   await settled();
@@ -2026,18 +2038,10 @@ test("the phone bar keeps the garden switcher, wordmark, trail and Jump together
 });
 
 test("the phone keeps board tools in reach without a row of zoom buttons over the work", async () => {
-  mountedAs({
-    ...ON_A_PHONE,
-    data: templated(fixture()),
-    opening: openingOf([{ kind: "tendy", tendy: MOSS }], {
-      kind: "tendy",
-      tendy: MOSS,
-    }),
-  });
-  await waitFor(() =>
-    expect(document.querySelector("[data-zoom]")).not.toBeNull(),
-  );
-  await settled();
+  mountedOnPhone(templated(fixture()));
+  await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
+  fireEvent.click(gardenLine(MOSS)!);
+  await boardShown();
   const tools = within(document.querySelector<HTMLElement>("[data-zoom]")!);
   expect(tools.queryByRole("button", { name: /^Zoom out/ })).toBeNull();
   openMenu(tools.getByRole("button", { name: /^Board zoom/ }));
@@ -2052,9 +2056,9 @@ test("the phone keeps board tools in reach without a row of zoom buttons over th
   ).toContain("75");
 });
 
-test("an empty board offers the current Tendy’s conversation without sending a message", async () => {
+test("on an iPad an empty board offers the current Tendy’s conversation without sending a message", async () => {
   const reed = TendyId.spelled("t-reed");
-  const client = mountedOnPhone({
+  const client = mountedOnIpad({
     ...templated(fixture()),
     drawn: [],
     pages: [],
@@ -2162,8 +2166,11 @@ test("Save on a machine's settings from a computer with an older Tend, answered 
   ]);
 });
 
-test("a question's line under a Tendy opens the same sheet on the phone, and the page stays where it was", async () => {
+test("a question on a Tendy's row in Home's board opens the same sheet on the phone, and the page stays where it was", async () => {
   const client = mountedOnPhone(templated(fixture()));
+  await settled();
+  fireEvent.click(document.querySelector<HTMLElement>("[data-home-bar]")!);
+  await boardShown();
   await tendiesShown();
   await settled();
   fireEvent.click(
@@ -2172,7 +2179,9 @@ test("a question's line under a Tendy opens the same sheet on the phone, and the
     }),
   );
   await settled();
-  const sheet = within(body().getByRole("dialog"));
+  const sheet = within(
+    document.querySelector<HTMLElement>("[data-question-sheet]")!,
+  );
   expect([
     document.querySelector("[data-answering]")?.getAttribute("data-answering"),
     body().getByRole("tabpanel", { name: "Home" }) !== null,
@@ -2238,8 +2247,8 @@ test("a parent's question answered in the sheet over its child's garden is repor
   ]);
 });
 
-test("a Tendy's message button opens an inline reply and never navigates to its board", async () => {
-  const client = mountedOnPhone(templated(fixture()));
+test("on an iPad a Tendy's message button opens an inline reply and never navigates to its board", async () => {
+  const client = mountedOnIpad(templated(fixture()));
   await tendiesShown();
   await settled();
   const plots = within(document.querySelector<HTMLElement>("[data-plots]")!);
@@ -2263,13 +2272,13 @@ test("a Tendy's message button opens an inline reply and never navigates to its 
   expect(body().getByRole("tabpanel", { name: "Home" })).toBeDefined();
 });
 
-test("the Tendy alone opens the conversation and focuses the message field even when a questioning Tendy also has text fields for answers", async () => {
+test("on an iPad the Tendy alone opens the conversation and focuses the message field even when a questioning Tendy also has text fields for answers", async () => {
   const narrow = () => {
     const scroll = fakeScroll();
     scroll.wide = 360;
     return scroll;
   };
-  mountedAs({ ...ON_A_PHONE, data: templated(fixture()), scroll: narrow });
+  mountedAs({ ...ON_AN_IPAD, data: templated(fixture()), scroll: narrow });
   await waitFor(() => expect(gardenLine(WREN)).not.toBeNull());
   fireEvent.click(gardenLine(WREN)!);
   await settled();
@@ -2294,7 +2303,7 @@ test("the Tendy alone opens the conversation and focuses the message field even 
   ).toBe(true);
 });
 
-test("a full conversation puts its name in Tend's bar only while the bar is folded down to the phone's one row; in a wider frame, beside the gardens, the name stays in the conversation", async () => {
+test("on a narrow iPad window a full conversation puts its name in Tend's bar only while the bar is folded down to its one row; in a wider frame, beside the gardens, the name stays in the conversation", async () => {
   const nameShown = async (frameWidth: number) => {
     const scroll = fakeScroll();
     scroll.wide = 360;
@@ -2303,7 +2312,7 @@ test("a full conversation puts its name in Tend's bar only while the bar is fold
         ? { width: frameWidth, height: 800 }
         : null;
     mountedAs({
-      ...ON_A_PHONE,
+      ...ON_AN_IPAD,
       data: templated(fixture()),
       scroll: () => scroll,
     });
@@ -2330,7 +2339,7 @@ test("a full conversation puts its name in Tend's bar only while the bar is fold
   ]);
 });
 
-test("a full conversation on a phone keeps its step press in Tend's bar, and a press on it steps the conversation down so it no longer fills the phone", async () => {
+test("on a narrow iPad window a full conversation keeps its step press in Tend's bar, and a press on it steps the conversation down so it no longer fills the window", async () => {
   const scroll = fakeScroll();
   scroll.wide = 360;
   scroll.sizeOf = (element) =>
@@ -2338,7 +2347,7 @@ test("a full conversation on a phone keeps its step press in Tend's bar, and a p
       ? { width: 360, height: 800 }
       : null;
   mountedAs({
-    ...ON_A_PHONE,
+    ...ON_AN_IPAD,
     data: templated(fixture()),
     scroll: () => scroll,
   });
@@ -2360,7 +2369,7 @@ test("a full conversation on a phone keeps its step press in Tend's bar, and a p
   ]).toEqual([true, false, true]);
 });
 
-test("a full conversation dragged down on a phone follows the finger with its name still in Tend's bar, and only the lifted finger makes it the card", async () => {
+test("on a narrow iPad window a full conversation dragged down follows the finger with its name still in Tend's bar, and only the lifted finger makes it the card", async () => {
   const scroll = fakeScroll();
   scroll.wide = 360;
   scroll.tall = 700;
@@ -2369,7 +2378,7 @@ test("a full conversation dragged down on a phone follows the finger with its na
       ? { width: 360, height: 800 }
       : null;
   mountedAs({
-    ...ON_A_PHONE,
+    ...ON_AN_IPAD,
     data: templated(fixture()),
     scroll: () => scroll,
   });
@@ -2415,7 +2424,7 @@ test("a full conversation dragged down on a phone follows the finger with its na
   ]);
 });
 
-test("a conversation that fills its pane fills it edge to edge in a wider frame too, and the Tendy's press row folds away on the eased frame instead of vanishing", async () => {
+test("on an iPad a conversation that fills its pane fills it edge to edge in a wider frame too, and the Tendy's press row folds away on the eased frame instead of vanishing", async () => {
   const scroll = fakeScroll();
   scroll.wide = 360;
   scroll.sizeOf = (element) =>
@@ -2423,7 +2432,7 @@ test("a conversation that fills its pane fills it edge to edge in a wider frame 
       ? { width: 900, height: 800 }
       : null;
   mountedAs({
-    ...ON_A_PHONE,
+    ...ON_AN_IPAD,
     data: templated(fixture()),
     scroll: () => scroll,
   });
@@ -2450,7 +2459,7 @@ test("a conversation that fills its pane fills it edge to edge in a wider frame 
   ]).toEqual([true, true, true, "true", true]);
 });
 
-test("the keyboard lifts an inline reply into view without keeping that lift as the phone's board position", async () => {
+test("on an iPad the keyboard lifts an inline reply into view without keeping that lift as the board's position", async () => {
   const scroll = fakeScroll();
   scroll.wide = 384;
   scroll.tall = 610;
@@ -2463,7 +2472,7 @@ test("the keyboard lifts an inline reply into view without keeping that lift as 
     return { x: 0, y: 0, width: 0, height: 0 };
   };
   mountedAs({
-    ...ON_A_PHONE,
+    ...ON_AN_IPAD,
     data: templated(fixture()),
     scroll: () => scroll,
   });
@@ -2491,7 +2500,7 @@ test("the keyboard lifts an inline reply into view without keeping that lift as 
   expect(position()).toBe(before);
 });
 
-test("a phone header reflow doesn't save a pan or strand the board half offscreen when the keyboard closes", async () => {
+test("on an iPad a header reflow doesn't save a pan or strand the board half offscreen when the keyboard closes", async () => {
   const scroll = fakeScroll();
   scroll.wide = 384;
   scroll.tall = 610;
@@ -2502,7 +2511,7 @@ test("a phone header reflow doesn't save a pan or strand the board half offscree
       ? { x: 0, y: top, width: scroll.wide, height: scroll.tall }
       : { x: 0, y: 0, width: 0, height: 0 };
   mountedAs({
-    ...ON_A_PHONE,
+    ...ON_AN_IPAD,
     data: templated(fixture()),
     scroll: () => scroll,
   });
@@ -2525,7 +2534,7 @@ test("a phone header reflow doesn't save a pan or strand the board half offscree
   expect(position()).toBe(before);
 });
 
-test("removing a tall question on a phone never pins the next card below the bottom bar", async () => {
+test("on an iPad removing a tall question never pins the next card below the bottom bar", async () => {
   const reed = TendyId.spelled("t-reed");
   const data = { ...templated(fixture()), drawn: [], pages: [] };
   const scroll = fakeScroll();
@@ -2543,7 +2552,7 @@ test("removing a tall question on a phone never pins the next card below the bot
     return { x: 0, y: 0, width: 0, height: 0 };
   };
   const client = mountedAs({
-    ...ON_A_PHONE,
+    ...ON_AN_IPAD,
     data: { ...data, asks: [{ ...data.asks[0]!, from: reed }] },
     scroll: () => scroll,
   });
