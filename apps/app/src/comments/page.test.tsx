@@ -842,6 +842,40 @@ describe("a comment on the page as a whole", () => {
   });
 });
 
+test("a pinned thread that rewraps above its pin scrolls to its final position only once", async () => {
+  const spot = threadOf(
+    "tall",
+    { kind: "spot", x: 50, y: 60, words: "", heading: "" },
+    {},
+  );
+  const { region, scroll } = await mounted(html, [spot], DONE);
+  scroll.extent = { width: 305, height: 1736 };
+  scroll.placeOf = (node) =>
+    node.hasAttribute("data-pin-seen") ? { width: 24, height: 24 } : null;
+  // When the thread fits above the pin, its scrollbar goes away and the
+  // replies wrap to fewer lines. A later reply must leave the reader alone.
+  let height = 800;
+  scroll.sizeOf = (node) => {
+    if (node.hasAttribute("data-spot-box")) return { width: 289, height };
+    if (!node.hasAttribute("data-spot-held")) return null;
+    const limit = Number.parseFloat(
+      node.parentElement!.parentElement!.style.maxHeight,
+    );
+    return { width: 270, height: limit < height ? height + 96 : height };
+  };
+  const tops: string[] = [];
+  Object.assign(scroll, {
+    reveal: (box: HTMLElement) => tops.push(box.parentElement!.style.top),
+  });
+  act(() => scroll.resize());
+  fireEvent.click(region().querySelector('[data-comment-pin="tall"]')!);
+  const box = region().querySelector<HTMLElement>("[data-spot-box]")!;
+  const opened = box.parentElement!.style.top;
+  height += 80;
+  act(() => scroll.resize());
+  expect(tops).toEqual([opened]);
+});
+
 test("off the canvas, a pin by its card's top-right corner opens its comment's box where it never covers the card's bar", async () => {
   const { region, scroll } = await mounted(html, [], DONE);
   const bar = { x: 500, y: -8, width: 80, height: 32 };
