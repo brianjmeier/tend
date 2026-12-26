@@ -19,12 +19,7 @@ import {
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
 import type { HomeElsewhere } from "../../../../packages/view/src/set-up";
 import { WHOLE_PAGES, wordsPages, type PageReader } from "../pages/book";
-import type {
-  Asked,
-  PlatformKind,
-  SurfaceAsk,
-  SurfaceRead,
-} from "../phone/surface";
+import type { Asked, SurfaceAsk, SurfaceRead } from "../phone/surface";
 
 export type Versions = {
   readonly here: string;
@@ -77,10 +72,10 @@ export type NativePhone =
 
 export const NO_NATIVE: NativePhone = { kind: "none" };
 
-export const SEALED_PHONES: ReadonlySet<PlatformKind> = new Set(["ios"]);
-
 export type DesignScripts =
-  { readonly kind: "run" } | { readonly kind: "held"; readonly said: string };
+  | { readonly kind: "run" }
+  | { readonly kind: "checked"; readonly said: string }
+  | { readonly kind: "held"; readonly said: string };
 
 const RUN: DesignScripts = { kind: "run" };
 
@@ -92,10 +87,13 @@ const UNPROVEN: DesignScripts = {
 export const designScriptsOn = (
   native: NativePhone,
   words: PhoneWords,
-): DesignScripts =>
-  native.kind === "native" && SEALED_PHONES.has(native.read.platform)
-    ? RUN
-    : { kind: "held", said: words.scriptsHeld };
+): DesignScripts => {
+  const platform = native.kind === "native" ? native.read.platform : null;
+  if (platform === "ios") return RUN;
+  if (platform === "android")
+    return { kind: "checked", said: words.scriptsHeld };
+  return { kind: "held", said: words.scriptsHeld };
+};
 
 export const canAssist = (native: NativePhone): boolean =>
   native.kind === "native" && native.read.assistant !== "unavailable";

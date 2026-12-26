@@ -31,14 +31,17 @@ const on = (platform: SurfaceRead["platform"]): NativePhone => ({
   ask: async () => ({ kind: "done" }) as never,
 });
 
-test("a design's scripts run on an iPhone and an iPad, where the seal ran green, and are held on Android and on a phone with no native side", () => {
+test("a design's scripts run on an iPhone and an iPad, run on an Android phone once its own frames check sealed, and are held on a phone with no native side", () => {
   const words = phoneWordsFor("phone");
-  const held = { kind: "held", said: words.scriptsHeld } as const;
   expect([
     designScriptsOn(on("ios"), words),
     designScriptsOn(on("android"), words),
     designScriptsOn(NO_NATIVE, words),
-  ]).toEqual([{ kind: "run" }, held, held]);
+  ]).toEqual([
+    { kind: "run" },
+    { kind: "checked", said: words.scriptsHeld },
+    { kind: "held", said: words.scriptsHeld },
+  ]);
 });
 
 test("a design drawn where no reach was handed in keeps its scripts held", () => {
