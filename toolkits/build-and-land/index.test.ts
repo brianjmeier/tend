@@ -87,12 +87,7 @@ import buildAndLand, {
   waitClosedTrouble,
   waitedOnWords,
 } from "./index";
-import {
-  draftLine,
-  LANDS_IT,
-  LATER_PUSH_LINE,
-  unreviewedLetter,
-} from "./words";
+import { draftLine, LATER_PUSH_LINE, unreviewedLetter } from "./words";
 
 const IDLE_AGAIN = "it went idle again with no result after its reminder";
 
@@ -2321,7 +2316,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     ]);
   });
 
-  test("once the branch is back at the head its Reviewer read, an approval of it reads as landing next again", async () => {
+  test("once the branch returns to the reviewed head, the graph shows the approval without promising a merge", async () => {
     const loop = loopGarden();
     const built = await loop.start("shelf", "Build the shelf.");
     const reviewer = await firstRound(loop, built);
@@ -2335,7 +2330,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await postedAt(loop, reviewer, read, "approve");
     expect(loop.standOf(await loop.flow(), "shelf")?.slice(0, 2)).toEqual([
       "Tend",
-      draftLine(LANDS_IT),
+      "draft · our Reviewer approved",
     ]);
   });
 
@@ -6228,6 +6223,47 @@ describe("the flow on the head's board", () => {
     });
   });
 
+  test("an approved open change shows the verdict until the look names the GitHub hold", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    const open = { ...LANDABLE, approved: false };
+    const reviewer = await firstRound(loop, built, open);
+    doneOf(await loop.post(reviewer, built, "approve"));
+    const before = loop.standOf(await loop.flow(), "shelf");
+    shownTo(loop, built, open, 2);
+    await loop.look();
+    expect([before, loop.standOf(await loop.flow(), "shelf")]).toEqual([
+      ["Tend", "our Reviewer approved", LINK],
+      ["people on GitHub", "approval on GitHub", LINK],
+    ]);
+  });
+
+  test("a held draft at a new head shows its approval, not the previous head's CI wait or a promise to land", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("checks");
+    const next = loop.g.commitIn(built);
+    loop.heads.set(built, next);
+    await loop.provesAt(built, next);
+    loop.g.choose("pr.nothingWithoutYou", "always");
+    loop.shows(built, HELD);
+    await loop.look();
+    doneOf(await loop.post(loop.reviewers()[0]!, built, "approve"));
+    expect(loop.standOf(await loop.flow(), "shelf")).toEqual([
+      "Tend",
+      "draft · our Reviewer approved",
+      LINK,
+    ]);
+    shownTo(loop, built, HELD, 3);
+    await loop.look();
+    expect(loop.standOf(await loop.flow(), "shelf")).toEqual([
+      "you",
+      expect.stringContaining("draft · your yes:"),
+      LINK,
+    ]);
+    expect([loop.readies(), merges(loop).length]).toEqual([0, 0]);
+  });
+
   test("one change walks every state in order, from assigned to landed, its pull request's address on the node once the look finds it", async () => {
     const loop = loopGarden();
     const { g, start, flow, standOf, shows, look, post } = loop;
@@ -6286,7 +6322,7 @@ describe("the flow on the head's board", () => {
       ["its Builder", "draft · changes asked, round 1", LINK],
       ["our Reviewer", "draft · round 2", LINK],
       ["our Reviewer", "draft · round 2", LINK],
-      ["Tend", "draft · lands it at the next look", LINK],
+      ["Tend", "draft · our Reviewer approved", LINK],
       ["people on GitHub", "approval on GitHub", LINK],
       ["merge queue", "", LINK],
       ["landed", "round 2", LINK],
