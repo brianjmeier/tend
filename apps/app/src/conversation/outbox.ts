@@ -62,7 +62,7 @@ export type PhonePort = {
   readonly sent: (id: SayId) => Promise<string | null>;
   readonly back: (id: SayId, words: string, files: readonly number[]) => void;
   /** Says what is on its way, again whenever more of it has arrived. */
-  readonly going: (going: Going) => void;
+  readonly going: (going: Going & { readonly pressed: boolean }) => void;
   /** Says nothing is on its way any more, and why something did not go, if anything. */
   readonly done: (failed: string | null) => void;
   /** Hears the person's Stop on the phone's notification. */
@@ -147,6 +147,8 @@ export const outboxOf = ({
   const openAt = stashes(sendsOpenKey(from));
   /** What the phone was last told is on its way, and which failures it has heard of. */
   let toldGoing: string | null = null;
+  /** Whether the person pressed Send or Retry for what is on its way, or it went on by itself when Tend was opened. */
+  let pressed = false;
   const toldOf = new Set<SayId>();
   let halting = false;
   let version = 0;
@@ -163,13 +165,14 @@ export const outboxOf = ({
     const sends = [...lanes.values()].map((lane) => lane.sends);
     const now = goingIn(sends);
     if (now !== null) {
-      const said = JSON.stringify(now);
+      const said = JSON.stringify({ ...now, pressed });
       if (said === toldGoing) return;
       toldGoing = said;
-      return phone.going(now.going);
+      return phone.going({ ...now.going, pressed });
     }
     if (toldGoing === null || stopping.size > 0) return;
     toldGoing = null;
+    pressed = false;
     const failed = sends.flat().flatMap((send) => {
       const why = failureOf(send);
       const isNews =
@@ -482,6 +485,7 @@ export const outboxOf = ({
     attach: (tendy, slot) => move(tendy, "talk", slot),
     unattach: (tendy, slot) => drop(tendy, "talk", UploadId.spelled(slot.key)),
     send: (tendy, send) => {
+      pressed = true;
       const now = send.slots.map((slot) => slots.get(slot.key) ?? slot);
       if (send.way === "share") phone?.sending(send.id);
       void files.kept.claim(send.id);
@@ -503,6 +507,7 @@ export const outboxOf = ({
     retry: (tendy, id) => {
       const send = find(tendy, id);
       if (send === null) return;
+      pressed = true;
       toldOf.delete(id);
       const again = send.slots.map(slotAgain);
       change(tendy, changed(id, { slots: again, travel: { kind: "held" } }));
