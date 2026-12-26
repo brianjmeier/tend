@@ -35,7 +35,8 @@ import type { Board } from "../../../../../../packages/view/src/index";
 import { cx, Icon } from "../../../kit/icons";
 import type { Size } from "../../../kit/measure";
 import { MenuPress, type MenuItem } from "../../../kit/menu";
-import { useOffered, usePhoneApp } from "../../../kit/offered";
+import { useOffered } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { FOCUS_RING, pressClass } from "../../../kit/primitives";
 import { Tip, TipGroup } from "../../../kit/tip";
 import { CardsContext, type CardsBeside } from "../../../transcript/cards";
@@ -56,7 +57,7 @@ import {
   bubbleKey,
   coversPane,
   firstBubbleIn,
-  onPhone,
+  noRoomBeside,
   smallerOf,
   smallestOf,
 } from "../tendy/sizes";
@@ -459,7 +460,9 @@ const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> =
 
 const panelLayoutOf = (frame: Size, beside: Beside): Layout => {
   const room = { ...frame, width: frame.width - DOCK_WIDTH };
-  return onPhone(room) || room.width - beside(room) < 360 ? "sheet" : "dock";
+  return noRoomBeside(room) || room.width - beside(room) < 360
+    ? "sheet"
+    : "dock";
 };
 
 const nameOn = (
@@ -912,7 +915,7 @@ const Zoom = memo(
     readonly mode: ReactNode;
     readonly compact: boolean;
   }) {
-    const mobile = usePhoneApp();
+    const mobile = useTouched();
     if (mobile || compact)
       return (
         <TouchZoom
@@ -976,7 +979,7 @@ function Canvas({
   const scroll = useScroll();
   const live = useLive();
   const offered = useOffered();
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const named = useDrawingNamer();
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [listed, setListed] = useState(false);
@@ -1179,7 +1182,7 @@ function Canvas({
   const [showResolved, setShowResolved] = useState(false);
   const [stripTall, setStripTall] = useState(0);
   const covering = coversPane(bubble.settledIn(pane), pane);
-  const phone = onPhone(pane);
+  const phone = noRoomBeside(pane);
   const layoutSig = useRef<readonly unknown[]>([]);
   const nextSig: readonly unknown[] = [
     held,
@@ -1268,7 +1271,7 @@ function Canvas({
     ].map((one) => scroll.box(one, element));
     const measuredPane = now.current.pane;
     if (measuredPane.width > 0) {
-      const tall = onPhone(measuredPane)
+      const tall = noRoomBeside(measuredPane)
         ? head.reduce((sum, one) => sum + one.height, 0)
         : 0;
       const before = lastStrip.current;
