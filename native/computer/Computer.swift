@@ -579,14 +579,19 @@ func showsRow<Part>(_ row: FieldName, at place: CGPoint, _ shown: [Part], read: 
     }
 }
 
+/// Chrome can stay with an answer from before for up to this long, on a page that nobody sees.
+let UNSEEN_HOLDS_MS = 250
+
 /// Asks what lies at a place until the answer holds. Chrome works that out only once it is asked, later for a page that nobody sees, and can answer from before meanwhile.
-/// So a part of its page counts once it is named twice in a row. The bare page may be all there is, so that is asked for only so long.
-func asksUntilSure<Part>(_ ask: () -> Part?, isWeb: (Part) -> Bool, isPage: (Part) -> Bool, same: (Part, Part) -> Bool, isOver: () -> Bool, waits: () -> Void) {
-    var last: Part?
+/// So a part of its page counts once it is named twice in a row, and in a page that nobody sees once that has held for a while. The bare page may be all there is, so that is asked for only so long.
+func asksUntilSure<Part>(_ ask: () -> Part?, isWeb: (Part) -> Bool, isPage: (Part) -> Bool, same: (Part, Part) -> Bool, isSeen: Bool, atMost: Int, now: () -> Int, waits: () -> Void) {
+    let began = now()
+    var last: (part: Part, since: Int)?
     while true {
-        guard let now = ask(), isWeb(now), !isOver() else { return }
-        if let last, !isPage(now), same(last, now) { return }
-        last = now
+        guard let part = ask(), isWeb(part), now() - began < atMost else { return }
+        if let last, same(last.part, part) {
+            if !isPage(part), isSeen || now() - last.since >= UNSEEN_HOLDS_MS { return }
+        } else { last = (part, now()) }
         waits()
     }
 }

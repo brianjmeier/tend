@@ -439,7 +439,8 @@ enum Mac {
         let asked = try question.asks() ? points ?? [] : []
         let around = try Around(window, of: pid, asks: {
             guard !asked.isEmpty, let frame = row(window).flatMap(bounds) else { return }
-            for point in asked { settles(app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)) }
+            let isSeen = onScreen().map { shows(window, in: panes($0)) } ?? false
+            for point in asked { settles(app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y), isSeen: isSeen) }
         }, shown: {
             guard let rows = onScreen() else { throw Failure("The Mac could not list its windows.") }
             return panes(rows)
@@ -462,10 +463,9 @@ enum Mac {
                      cursor: typed.cursor, holds: typed.holds)
     }
 
-    nonisolated static func settles(_ app: AXUIElement, at place: CGPoint) {
-        let end = DispatchTime.now() + .milliseconds(500)
+    nonisolated static func settles(_ app: AXUIElement, at place: CGPoint, isSeen: Bool) {
         asksUntilSure({ part(of: app, at: place) }, isWeb: isChrome, isPage: { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" }, same: { CFEqual($0, $1) },
-                      isOver: { DispatchTime.now() >= end }, waits: { usleep(20_000) })
+                      isSeen: isSeen, atMost: 500, now: { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }, waits: { usleep(20_000) })
     }
 
     nonisolated static func isOpen(_ row: Question.Looked, at frame: CGRect, of app: AXUIElement) -> Bool {
