@@ -70,12 +70,12 @@ export const modeOf = (pane: Size): Mode => {
   return "turns";
 };
 
-export const onPhone = (pane: Size): boolean => modeOf(pane) !== "side";
+export const noRoomBeside = (pane: Size): boolean => modeOf(pane) !== "side";
 
 export const coversPane = (kept: Kept, pane: Size): boolean =>
   kept.open &&
   kept.height >= 1 - EVEN &&
-  (onPhone(pane) || pixelsOf(kept, pane).width >= roomOf(pane).width - 1);
+  (noRoomBeside(pane) || pixelsOf(kept, pane).width >= roomOf(pane).width - 1);
 
 export const shownIn = (size: Kept, settled: Kept, pane: Size): Shown => ({
   asks: coversPane(settled, pane) ? "shown" : "left to the garden",
@@ -156,7 +156,7 @@ export const smallerOf = (kept: Kept, pane: Size): Kept | null => {
 };
 
 export const besideOf = (kept: Kept, pane: Size): number =>
-  kept.open && !onPhone(pane) && !coversPane(kept, pane)
+  kept.open && !noRoomBeside(pane) && !coversPane(kept, pane)
     ? pixelsOf(kept, pane).width + INSET_PX
     : 0;
 
@@ -178,7 +178,7 @@ export const bubbleStyleOf = (
 
 export const pixelsOf = (kept: Kept, pane: Size): Size => {
   const room = roomOf(pane);
-  const width = onPhone(pane)
+  const width = noRoomBeside(pane)
     ? room.width
     : Math.min(room.width, Math.max(COMPOSER_PX, kept.width * room.width));
   return {
@@ -223,7 +223,9 @@ export const draggedTo = (
 
 export const settledAt = (size: Kept, pane: Size): Kept => {
   const short = (1 - size.height) * roomOf(pane).height;
-  return onPhone(pane) && short < LEAST_STEP_PX ? { ...size, height: 1 } : size;
+  return noRoomBeside(pane) && short < LEAST_STEP_PX
+    ? { ...size, height: 1 }
+    : size;
 };
 
 export const pulledHeightOf = (size: Kept, pane: Size): string | undefined =>
@@ -244,4 +246,4 @@ export const keptBubbleOf = (value: unknown): Kept | null => {
 };
 
 export const firstBubbleIn = (pane: Size): Kept =>
-  onPhone(pane) ? CLOSED : readingOf(CLOSED);
+  noRoomBeside(pane) ? CLOSED : readingOf(CLOSED);

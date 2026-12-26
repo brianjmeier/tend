@@ -129,9 +129,18 @@ test("Fern leaves the outcome on the phone board even with the conversation clos
     document.querySelector<HTMLElement>('[data-need="you"]')!,
   ).getByRole("button", { name: /Open/ });
   await act(async () => void fireEvent.click(open));
+  const sheet = within(document.querySelector<HTMLElement>('[role="dialog"]')!);
+  await act(async () => void fireEvent.click(sheet.getAllByRole("radio")[0]!));
   await act(
-    async () => void fireEvent.click(within(shell()).getAllByRole("radio")[0]!),
+    async () =>
+      void fireEvent.click(sheet.getByRole("button", { name: "Answer Fern" })),
   );
   await act(async () => clock.advance(MERGED_AFTER_MS));
+  await act(
+    async () =>
+      void fireEvent.click(
+        within(shell()).getByRole("button", { name: "Fern" }),
+      ),
+  );
   expect(shell().textContent).toContain("Merged #41");
 });

@@ -67,7 +67,7 @@ import {
   type ListedLine,
 } from "../../region-kinds/lines";
 import { useScroll } from "../../../transcript/scroll";
-import { usePhoneApp } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { Leaf, LEAF_INK } from "../../../kit/leaf";
 import { HeldCalls } from "../../region-kinds/regions";
 import {
@@ -336,7 +336,7 @@ const Line = memo(function Line({
   const here = row.id === seen.chosen;
   const name = row.name;
   const told = toldOf(look);
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const leaf = (
     <Leaf
       glyph={null}
