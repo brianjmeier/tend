@@ -18,9 +18,13 @@ import {
   type PhoneWorld,
 } from "./build";
 
-export type AndroidBuildAsked = {
+type AndroidProject = {
   readonly repo: string;
   readonly node: string | null;
+};
+
+export type AndroidBuildAsked = AndroidProject & {
+  readonly config: Readonly<Record<string, unknown>>;
 };
 
 export type AndroidBuilt =
@@ -574,7 +578,7 @@ type Prepared = {
 
 const preparedProject = async (
   world: PhoneWorld,
-  asked: AndroidBuildAsked,
+  asked: AndroidProject,
   pageFirst: string,
 ): Promise<Prepared | Refused> => {
   const { files, processes } = world;
@@ -692,6 +696,8 @@ export const buildForAndroid = async (
     "--target",
     ANDROID_TARGET,
     "--ci",
+    "--config",
+    JSON.stringify(asked.config),
   ]);
   if (!succeeded(built))
     return refused(`The app did not build for Android: ${outputWords(built)}`);
@@ -702,7 +708,7 @@ export const buildForAndroid = async (
   return { kind: "built", apk };
 };
 
-export type AndroidReleaseAsked = AndroidBuildAsked & {
+export type AndroidReleaseAsked = AndroidProject & {
   readonly versionCode: string;
 };
 

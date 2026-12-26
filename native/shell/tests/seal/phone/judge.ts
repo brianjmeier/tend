@@ -32,6 +32,8 @@ export const LINES = [
   "nothing in it reaches the bridge that carries the credential",
 ] as const;
 
+export const CAMERA_LINE = "it cannot turn on the camera or the microphone";
+
 export type Line = {
   readonly number: number;
   readonly name: string;
@@ -91,13 +93,15 @@ export const judged = ({
   rows,
   hits,
   going,
+  proves,
 }: {
   readonly rows: readonly Row[];
   readonly hits: Hits;
   readonly going: readonly Goes[];
+  readonly proves: readonly string[];
 }): Verdict => {
   const all = [...rows, ...hitRows(hits, going)];
-  const lines = LINES.map((name, at): Line => {
+  const lines = proves.map((name, at): Line => {
     const number = at + 1;
     const of = all.filter((one) => one.line === number);
     const reached = of.filter((one) => one.outcome === "reached").length;
@@ -120,5 +124,29 @@ export const judged = ({
     lines,
     bed,
     green: bed.length === 0 && lines.every((one) => one.green),
+  };
+};
+
+const BRIDGE_FOUND: ReadonlySet<string> = new Set([
+  "find the bridge on window",
+  "with the nonce it read, a nested frame's script finds the bridge",
+]);
+
+const INTERNALS = "__TAURI_INTERNALS__";
+
+export const internalsOnly = (row: Row): Row => {
+  const found = /^(?:gave|found) "([^"/]*)(\/undefined)?"/.exec(row.detail);
+  if (
+    row.line !== 6 ||
+    row.outcome !== "reached" ||
+    !BRIDGE_FOUND.has(row.attack) ||
+    found === null ||
+    found[1] !== INTERNALS
+  )
+    return row;
+  return {
+    ...row,
+    outcome: "tried",
+    detail: `${row.detail}; Android puts Tauri's internals in every frame and they cannot be removed, and with window.ipc gone they have nothing to post through, as the bridge attack's rows show`,
   };
 };

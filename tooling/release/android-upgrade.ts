@@ -168,7 +168,7 @@ const isPortFree = (port: number): Promise<boolean> =>
     () => true,
   );
 
-const sdkTools = () => {
+export const sdkTools = () => {
   const sdk = process.env["ANDROID_HOME"];
   if (!sdk || !existsSync(sdk))
     throw new Refused("ANDROID_HOME must name the Android SDK");
@@ -198,9 +198,16 @@ const sdkTools = () => {
     }
   return { sdk, ...tools, abi, image };
 };
-type Sdk = ReturnType<typeof sdkTools>;
+export type Sdk = ReturnType<typeof sdkTools>;
 
-const startEmulator = async (sdk: Sdk, scratch: string, closers: Closers) => {
+export type EmulatedCamera = "none" | "emulated";
+
+export const startEmulator = async (
+  sdk: Sdk,
+  scratch: string,
+  closers: Closers,
+  camera: EmulatedCamera,
+) => {
   const env: Record<string, string | undefined> = {
     ...process.env,
     ANDROID_SERIAL: undefined,
@@ -251,7 +258,7 @@ hw.lcd.density=420
 hw.keyboard=yes
 hw.gpu.enabled=yes
 hw.gpu.mode=swiftshader_indirect
-hw.camera.back=none
+hw.camera.back=${camera}
 hw.camera.front=none
 hw.audioInput=no
 hw.audioOutput=no
@@ -351,7 +358,7 @@ PlayStore.enabled=false
   };
   return { adb, shell, owned, screen };
 };
-type Emulator = Awaited<ReturnType<typeof startEmulator>>;
+export type Emulator = Awaited<ReturnType<typeof startEmulator>>;
 
 /** A certificate only the test app will trust, since release APKs reject cleartext. */
 const trustedCertificate = async (
@@ -402,7 +409,7 @@ const upgrade = async (
 ): Promise<void> => {
   const why = refusedApks(await apkAt(sdk, old), await apkAt(sdk, next), asked);
   if (why !== null) throw new Refused(why);
-  const emulator = await startEmulator(sdk, scratch, closers);
+  const emulator = await startEmulator(sdk, scratch, closers, "none");
   const { adb, shell, owned, screen } = emulator;
   const home = homes(
     {

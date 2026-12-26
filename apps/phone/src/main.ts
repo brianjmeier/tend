@@ -64,7 +64,11 @@ if (verb === "build" && key === undefined) {
       `opened the link in ${opened.name} (${opened.udid})\n`,
     );
 } else if (verb === "build-android" && key === undefined) {
-  const built = await buildForAndroid(world, { repo, node: Bun.which("node") });
+  const built = await buildForAndroid(world, {
+    repo,
+    node: Bun.which("node"),
+    config: {},
+  });
   if (built.kind === "refused") fail(built.why, 1);
   else process.stdout.write(`${built.apk}\n`);
 } else if (verb === "start" && androidDevice !== null && link === undefined) {

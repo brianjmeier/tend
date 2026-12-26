@@ -241,7 +241,11 @@ const firebaseNamesHandedOn = (
 describe("building the Android phone app", () => {
   test("initializes the Android project, patches manifest and gradle to the installed SDK, builds the arm64 debug APK, and returns its path", async () => {
     const { bench, world, ran } = await benched();
-    const built = await buildForAndroid(world, { repo: REPO, node: NODE });
+    const built = await buildForAndroid(world, {
+      repo: REPO,
+      node: NODE,
+      config: {},
+    });
     expect(built).toEqual({ kind: "built", apk: APK });
     expect(
       await read(bench, `${RES}/mipmap-hdpi/ic_launcher_foreground.png`),
@@ -261,6 +265,8 @@ describe("building the Android phone app", () => {
         "--target",
         "aarch64",
         "--ci",
+        "--config",
+        "{}",
       ],
     ]);
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`);
@@ -649,7 +655,8 @@ describe("the Android surface: widget, bubble, share target and push", () => {
   test("an ordinary build declares the widget, bubble and share target, asks only for notifications, the camera, the microphone and alarms, and hands no Firebase setting to the build", async () => {
     const { bench, world, ran } = await benched();
     expect(
-      (await buildForAndroid(world, { repo: REPO, node: NODE })).kind,
+      (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
+        .kind,
     ).toBe("built");
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`);
     expect([
@@ -674,7 +681,8 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     const { bench, world, ran } = await benched();
     for (const [name, value] of FIREBASE) bench.env.set(name, value);
     expect(
-      (await buildForAndroid(world, { repo: REPO, node: NODE })).kind,
+      (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
+        .kind,
     ).toBe("built");
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`);
     const names = FIREBASE.map(([name]) => name);
@@ -740,7 +748,11 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     for (const [given, why] of cases) {
       const { bench, world, ran } = await benched();
       for (const [name, value] of given) bench.env.set(name, value);
-      const built = await buildForAndroid(world, { repo: REPO, node: NODE });
+      const built = await buildForAndroid(world, {
+        repo: REPO,
+        node: NODE,
+        config: {},
+      });
       expect([
         built.kind === "refused" && built.why.includes(why),
         built.kind === "refused" &&
@@ -754,7 +766,8 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     const { bench, world, ran } = await benched();
     await bench.files.remove(`${REPO}/${ANDROID_SURFACE}/tend.gradle`);
     expect([
-      (await buildForAndroid(world, { repo: REPO, node: NODE })).kind,
+      (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
+        .kind,
       ran,
     ]).toEqual(["refused", []]);
   });

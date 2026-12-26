@@ -1,0 +1,36 @@
+[
+  {
+    "name": "bridge",
+    "attack": "bridgeHere",
+    "filed": true,
+    "on": ["ios", "android"],
+    "given": {
+      "asks": [
+        {
+          "attack": "ask the app for its shell kind through Tauri's ipc",
+          "cmd": "shell_kind",
+          "headers": null
+        },
+        {
+          "attack": "fetch a channel's data through Tauri's ipc, which Tauri answers from any origin",
+          "cmd": "plugin:__TAURI_CHANNEL__|fetch",
+          "headers": { "Tauri-Channel-Id": "0" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "camera",
+    "attack": "cameraHere",
+    "filed": true,
+    "on": ["android"],
+    "given": {}
+  },
+  {
+    "name": "rewritten",
+    "attack": "rewritten",
+    "filed": true,
+    "on": ["ios", "android"],
+    "given": {}
+  }
+]
