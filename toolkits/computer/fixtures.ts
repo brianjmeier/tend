@@ -366,6 +366,8 @@ type Now = {
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
   readonly lands: boolean;
+  /** Whether Home's own window beside Tendy would catch it. */
+  readonly home: boolean;
   /** Whether a row shows at its middle, and nothing over it. */
   readonly row: boolean;
 };
@@ -458,6 +460,7 @@ export const playMac = (
     panel: "none",
     front: true,
     lands: true,
+    home: false,
     row: true,
   };
   const panels = new Set<Json>();
@@ -557,7 +560,13 @@ export const playMac = (
           panel: now.panel,
           ...(told.points === undefined
             ? {}
-            : { pointer: { front: now.front, lands: now.lands } }),
+            : {
+                pointer: {
+                  front: now.front,
+                  lands: now.lands,
+                  home: now.home,
+                },
+              }),
           ...(told.row === undefined ? {} : { row: now.row }),
           ...(told.begun === true ? { cursor: now.cursor } : {}),
           ...(told.reads === true ? { holds: fieldReads() } : {}),

@@ -201,6 +201,9 @@ const ROW_COVERED =
 const COVERED =
   "Another window would catch the pointer there, so nothing was done. Look again, or choose another point.";
 
+const UNDER_HOME =
+  "Home's Tendy stands there over every app, alone or with its line or chat, and would catch the pointer, so nothing was done. Choose another point, or scroll until what you want is clear of it. If neither works, ask the person to put the line or chat away, or to drag Tendy aside. No Tendy can do that.";
+
 /** Why nobody but the person uses an app, or null. */
 const neverUsed = (app: AppHere): Held | null => {
   if (app.tend) return held("gone", NO_WINDOW);
@@ -229,8 +232,12 @@ type Standing = {
   readonly secure: "off" | "left" | "on";
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
-  /** Whether its app is in front and a pointer would reach it. Null when no points were asked about. */
-  readonly pointer: { readonly front: boolean; readonly lands: boolean } | null;
+  /** Whether its app is in front, whether a pointer would reach it, and whether Home's Tendy is what would catch it. Null when no points were asked about. */
+  readonly pointer: {
+    readonly front: boolean;
+    readonly lands: boolean;
+    readonly home: boolean;
+  } | null;
   /** Whether the row that was asked about still shows at its middle, with nothing over it. */
   readonly row: boolean;
   /** What became of the field that was asked about since the look. Null when none was. */
@@ -276,7 +283,7 @@ const standingIn = (said: Said | null): Standing | null => {
     (field !== null && !isFieldNow(field))
   )
     return null;
-  const { front, lands }: Said = isRecord(pointer) ? pointer : {};
+  const { front, lands, home }: Said = isRecord(pointer) ? pointer : {};
   return {
     pid,
     app,
@@ -284,7 +291,7 @@ const standingIn = (said: Said | null): Standing | null => {
     panel,
     pointer:
       typeof front === "boolean" && typeof lands === "boolean"
-        ? { front, lands }
+        ? { front, lands, home: home === true }
         : null,
     row: said?.row === true,
     field,
@@ -1361,7 +1368,8 @@ const macOn = (tend: Tend): Mac => {
                 now = await raised(doing, target, aims(true));
                 showsRow(now);
               }
-              if (!now.pointer.lands) throw held("denied", COVERED);
+              if (!now.pointer.lands)
+                throw held("denied", now.pointer.home ? UNDER_HOME : COVERED);
               return sent(doing, now.app, tool, {
                 ...at,
                 ...input,

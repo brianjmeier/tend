@@ -453,8 +453,13 @@ enum Mac {
         let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
         let typed = Typed(holds: { reads ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil },
                           cursor: { isBegun ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil })
+        func met(at places: [CGPoint]) -> Pointer {
+            let caught: UInt32? = catcher(of: places, in: window, at: frame, ours: drawings(shown), taking: takesPointer)
+            let isHome: Bool = caught.map { (one: UInt32) -> Bool in isHomes(one, among: shown, beside: folder()) } ?? false
+            return Pointer(front: frontApp() == pid, lands: caught == nil, home: isHome)
+        }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
-                     pointer: points.map { Pointer(front: frontApp() == pid, lands: lands($0, in: window, at: frame, ours: drawings(shown), taking: takesPointer)) },
+                     pointer: points.map(met),
                      row: try question.row().map { looked in frame.map { isOpen(looked, at: $0, of: app) } ?? false },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),

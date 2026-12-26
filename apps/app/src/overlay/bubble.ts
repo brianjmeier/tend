@@ -50,6 +50,15 @@ export const latestReply = (rows: readonly Row[]): Reply | null => {
   return null;
 };
 
+/** The latest rows with none missing between them. Before that the person may have written from elsewhere, where nobody sees it here. */
+export const unbroken = (
+  rows: readonly Row[],
+  gaps: readonly number[],
+): readonly Row[] => {
+  const last = gaps.at(-1);
+  return last === undefined ? rows : rows.filter(({ n }) => n > last);
+};
+
 /** Whether the turn that a reply came in is over, so that it grows no more. */
 export const isWhole = (rows: readonly Row[], reply: Reply): boolean =>
   rows.some(

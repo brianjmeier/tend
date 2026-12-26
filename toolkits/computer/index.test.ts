@@ -2725,6 +2725,25 @@ describe("the person's Mac", () => {
     });
   });
 
+  test("what Home's own line or chat beside Tendy would catch is not sent, and the Tendy hears whose it is and what to do", async () => {
+    const { tend, mac } = ready();
+    await look(tend);
+    await tend.call("computer.takeOver", { why: "sorting" });
+    mac.now({ lands: false, home: true });
+    const before = mac.asked.length;
+    for (const [call, input] of [
+      ["computer.scroll", { ...click, direction: "down", notches: 1 }],
+      ["computer.drag", { window: 7, x: 10, y: 20, toX: 30, toY: 40 }],
+    ] as const) {
+      const said = why(await tend.call(call, input));
+      expect(said).toContain("Home's Tendy stands there");
+      expect(said).toContain("Choose another point");
+      expect(said).toContain("ask the person to put the line or chat away");
+      expect(said).not.toContain("Another window");
+    }
+    expect(mac.asked).toHaveLength(before);
+  });
+
   test("in front, a scroll whose point another window covers is not sent", async () => {
     const { tend, mac } = ready();
     await look(tend);
