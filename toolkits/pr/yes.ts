@@ -33,6 +33,7 @@ import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, named, wrote, type Wrote } from "./send";
 import { linkOf, tenderOf } from "./tender";
 import { clockWords } from "./until";
+import { draftKey } from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -429,6 +430,7 @@ export const forgetChange = async (
   const change = changeOf(ref, facts);
   await tend.store.remove(agreementKey(change));
   await tend.store.remove(spottedKey(change));
+  await tend.store.remove(draftKey(ref));
   await closeCards(tend, ref);
 };
 

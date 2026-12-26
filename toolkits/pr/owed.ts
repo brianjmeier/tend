@@ -21,6 +21,8 @@ export const WRITE_WORDS: { readonly [W in Write]: string } = {
 export type Shown = {
   readonly head: string;
   readonly draft: boolean;
+  /** Whether the draft shown is the one Tend made. One made since by hand is not Tend's to end. */
+  readonly tends: boolean;
   readonly queued: boolean;
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
@@ -260,8 +262,12 @@ export const owedOf = (
   stops: Stops,
 ): Owed => {
   const unmet = unmetOf(judged);
-  const kept = book ?? NOT_BLOCKED;
-  return unmet.length > 0 || stops.own.length > 0
-    ? waitOwed(kept, unmet, shown, stops)
-    : releaseOwed(kept, shown, stops);
+  const claimed = (kept: Blocked): Blocked =>
+    shown.draft && !shown.tends ? { ...kept, drafted: false } : kept;
+  const kept = claimed(book ?? NOT_BLOCKED);
+  const owed =
+    unmet.length > 0 || stops.own.length > 0
+      ? waitOwed(kept, unmet, shown, stops)
+      : releaseOwed(kept, shown, stops);
+  return { ...owed, next: (now, done) => owed.next(claimed(now), done) };
 };
