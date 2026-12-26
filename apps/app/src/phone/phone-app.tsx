@@ -55,6 +55,8 @@ import {
 } from "../../../../packages/view/src/phone-line";
 import type { Clock, Cryptography } from "../../../../packages/world/src/index";
 import type { Every } from "../conversation/transcript";
+import { WAITS_THERE } from "../start/opening";
+import { WindowShows, WindowWaits } from "../start/opening-view";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { pressClass, type PressKind } from "../kit/primitives";
 import {
@@ -327,8 +329,9 @@ function Paired(props: PairedProps) {
       <main
         data-app=""
         data-phone-line=""
-        className={cx(SAFE_PAGE, "flex flex-col justify-center gap-3")}
+        className={cx(SAFE_PAGE, "fades-in flex flex-col justify-center gap-3")}
       >
+        <WindowShows kind="notice" />
         <LineWords
           shown={shown}
           heading="h1"
@@ -993,7 +996,8 @@ export function PhoneApp({
         {offerSheet}
       </>
     );
-  if (client === null) return null;
+  if (client === null)
+    return <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>;
   return (
     <>
       <Paired
