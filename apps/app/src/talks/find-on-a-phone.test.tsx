@@ -113,6 +113,20 @@ describe("Find on a phone", () => {
     ]).toEqual([[], [], true]);
   });
 
+  test("choosing Home from its own chat returns to the conversations list", async () => {
+    await phone();
+    fireEvent.click(document.querySelector("[data-home-bar]")!);
+    await settled();
+    expect(document.querySelector("[data-talk-page]")).not.toBeNull();
+    await opened();
+    fireEvent.click(find()!.querySelector("[data-home-press]")!);
+    await settled();
+    expect(find()).toBeNull();
+    expect(
+      body().queryByRole("region", { name: "Conversations" }),
+    ).not.toBeNull();
+  });
+
   test("a garden pressed there opens its page, and so does one that was found", async () => {
     await phone();
     const page = () =>
