@@ -354,6 +354,7 @@ export const drive = async <T>(
   work: Promise<T>,
   stepMs: number,
   most: number,
+  settle: () => Promise<void> = flush,
 ): Promise<{ readonly answer: T; readonly waited: number }> => {
   const ended: { answer: T | null; done: boolean } = {
     answer: null,
@@ -366,7 +367,7 @@ export const drive = async <T>(
   const step = async (
     waited: number,
   ): Promise<{ readonly answer: T; readonly waited: number }> => {
-    await flush();
+    await settle();
     if (ended.done) return { answer: ended.answer as T, waited };
     if (waited >= most)
       throw new Error(`the work had not ended after ${most} ms`);

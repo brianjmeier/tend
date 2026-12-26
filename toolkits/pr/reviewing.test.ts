@@ -21,9 +21,15 @@ import github from "../github/index";
 import {
   answer,
   detailOf,
+  ends,
+  GRAPHQL,
+  status,
   head,
   kindOf,
   ok,
+  older,
+  pageBefore,
+  startOf,
   pull,
   onGitHub,
   signedIn,
@@ -767,6 +773,93 @@ const postAt = (
     summary: "Ran the kettle tests.",
     findings,
   });
+
+for (const route of ["person", "reviewer", "receiver"] as const)
+  for (const decision of ["ready", "refresh", "redirect"] as const)
+    test(`the ${route} keeps the first successful review page's credential through pagination (${decision})`, async () => {
+      const { g, as, commit } =
+        route === "receiver" ? await assignedGarden() : await onPull();
+      const { processes, http } = g.world;
+      const start = http.sent().length;
+      processes.scriptOnce("gh", ["auth", "token"], ends(0, "checked"));
+      signedIn(processes, "replacement");
+      answer(
+        http,
+        detailOf(
+          {
+            ...pull(1, 1),
+            headRefOid: commit,
+            reviews: pageBefore("cursor", []),
+          },
+          { login: TEND },
+        ),
+      );
+      if (decision === "refresh") answer(http, status(401, [], "{}"));
+      if (decision === "redirect")
+        answer(http, status(307, [["location", GRAPHQL]], ""));
+      answer(http, older("reviews", startOf([])));
+      http.respond("POST", REVIEWS, ok({ id: 40 }));
+      const result =
+        route === "receiver"
+          ? await postAt(as!, commit, "approve", [])
+          : await (route === "person" ? g.press(g.home) : as!).call(
+              "pr.review",
+              reviewOf(commit, "approve", "Looks right."),
+            );
+      expect(
+        http
+          .sent()
+          .slice(start)
+          .map(({ url, headers }) => [
+            url,
+            headers.find(([k]) => k === "authorization")?.[1],
+          ]),
+      ).toEqual([
+        [GRAPHQL, "bearer checked"],
+        [GRAPHQL, "bearer checked"],
+        ...(decision === "ready" ? [[REVIEWS, "bearer checked"]] : []),
+      ]);
+      expect(result.kind).toBe(decision === "ready" ? "done" : "refused");
+    });
+
+for (const route of ["person", "reviewer", "receiver"] as const)
+  for (const refresh of [false, true])
+    test(`the ${route} posts with the sign-in used by its successful review preflight${refresh ? " after a 401" : ""}`, async () => {
+      const { g, as, commit } =
+        route === "receiver" ? await assignedGarden() : await onPull();
+      const { processes, http } = g.world;
+      const start = http.sent().length;
+      // The next credential lookup after a successful read would switch accounts.
+      if (refresh) {
+        processes.scriptOnce("gh", ["auth", "token"], ends(0, "expired"));
+        answer(http, status(401, [], "{}"));
+      }
+      processes.scriptOnce("gh", ["auth", "token"], ends(0, "checked"));
+      signedIn(processes, "replacement");
+      answer(http, at(commit));
+      http.respond("POST", REVIEWS, ok({ id: 40 }));
+      const posted =
+        route === "receiver"
+          ? await postAt(as!, commit, "approve", [])
+          : await (route === "person" ? g.press(g.home) : as!).call(
+              "pr.review",
+              reviewOf(commit, "approve", "Looks right."),
+            );
+      expect(posted.kind).toBe("done");
+      expect(
+        http
+          .sent()
+          .slice(start)
+          .map(({ url, headers }) => [
+            url,
+            headers.find(([name]) => name === "authorization")?.[1],
+          ]),
+      ).toEqual([
+        ...(refresh ? [[GRAPHQL, "bearer expired"]] : []),
+        [GRAPHQL, "bearer checked"],
+        [REVIEWS, "bearer checked"],
+      ]);
+    });
 
 describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.reviewed posts its review", () => {
   test.each(["changes", "approve"] as const)(

@@ -63,6 +63,8 @@ test("the pull request list gives the available space to the groups in use", () 
     intake: { kind: "out" },
     progress: null,
     told: false,
+    unconfirmed: false,
+    confirmed: false,
     covered: false,
     drafted: null,
     hold: null,

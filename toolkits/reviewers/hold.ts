@@ -8,8 +8,10 @@ import {
   type View,
 } from "tend";
 
+import type { Attempt, AttemptKey } from "./attempt";
 import {
   ASK_INSTEAD,
+  BEING_POSTED,
   DRAFT_HELD_GROUP,
   POST_ASKS,
   POST_DRAFT_ASKS,
@@ -107,24 +109,31 @@ export const draftCard = (link: string, why: string, words: string): View => ({
   ],
 });
 
-export type Settled = "approved" | "changes asked" | "moved";
+export type Settled = "confirmed" | "approved" | "changes asked" | "moved";
 
 const SETTLED_HEADINGS: Readonly<Record<Settled, string>> = {
+  confirmed: "Marked as posted",
   approved: "Approved",
   "changes asked": "Changes asked",
   moved: "The held approval is out of date",
 };
 
 const settledWords = (what: Settled): string =>
-  what === "moved"
-    ? "New commits came in after the review, so its Reviewer reads it again."
-    : "Posted on GitHub under your name.";
+  what === "confirmed"
+    ? "You confirmed this submission. Tend did not verify it on GitHub."
+    : what === "moved"
+      ? "New commits came in after the review, so its Reviewer reads it again."
+      : "Posted on GitHub under your name.";
 
 export const CLEARED: View = { kind: "stack", items: [] };
 
 export type HeldDraft = { readonly head: string; readonly why: string };
 
 export type HeldStanding =
+  | {
+      readonly kind: "unconfirmed";
+      readonly choice: (Attempt & AttemptKey) | null;
+    }
   | {
       readonly kind: "checking";
       readonly progress: { done: number; of: number; words: string };
@@ -141,6 +150,7 @@ export type Shown = {
   readonly author: string;
 };
 
+const UNCONFIRMED = "Submission unconfirmed";
 const HELD_GROUP = "Approval held for you";
 
 const rowOf = (
@@ -167,7 +177,73 @@ const rowOf = (
   progress,
 });
 
+export const DECISIONS = ["posted", "retry"] as const;
+
+// Each choice has its own confirmation. Neither button sends a review.
+const resolutionRows = (
+  pull: Shown,
+  attempt: Attempt & AttemptKey,
+): readonly Json[] => {
+  const what =
+    attempt.verdict === "approve"
+      ? "Approval"
+      : attempt.verdict === "changes"
+        ? "Change request"
+        : "Older review";
+  const at = attempt.head.slice(0, 7);
+  const choices = attempt.verdict === null ? (["retry"] as const) : DECISIONS;
+  return choices.map((decision) => {
+    const posted = decision === "posted";
+    const press = {
+      label: posted ? "Mark as posted" : "Allow retry",
+      tool: "reviewers.resolveSubmission",
+      input: {
+        pullRequest: pull.link,
+        head: attempt.head,
+        attempt: attempt.id,
+        decision,
+      },
+      open: [],
+      glyph: null,
+    };
+    const asks = posted
+      ? {
+          question: `Did this review reach GitHub for #${pull.number} at ${at}?`,
+          says: "Check the author, commit, verdict and comments on GitHub. This records your confirmation locally without sending anything.",
+        }
+      : {
+          question: `Allow another submission for #${pull.number} at ${at}?`,
+          says: "A missing review can still arrive. This may create a duplicate on GitHub. A checked draft may post automatically on the next check.",
+        };
+    return {
+      id: "resolve-" + decision + "-" + attempt.id,
+      title:
+        posted || attempt.verdict === null ? pull.title : "Another attempt",
+      reference: posted || attempt.verdict === null ? "#" + pull.number : null,
+      address: posted || attempt.verdict === null ? pull.link : null,
+      end: "",
+      word: posted
+        ? `${what} at ${at}. Check GitHub first.`
+        : (attempt.verdict === null
+            ? "Older review with no saved verdict. "
+            : "") + "Retrying may post twice.",
+      tone: "warn",
+      press,
+      also: null,
+      opens: null,
+      asks,
+      group: UNCONFIRMED,
+      tags: [],
+      progress: null,
+    };
+  });
+};
+
 const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
+  if (standing.kind === "unconfirmed")
+    return standing.choice === null
+      ? [rowOf(pull, UNCONFIRMED, BEING_POSTED, null, null, [], null)]
+      : resolutionRows(pull, standing.choice);
   if (standing.kind === "checking")
     return [rowOf(pull, "Being read", null, null, null, [], standing.progress)];
   if (standing.kind === "none") return [];
@@ -222,6 +298,8 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
 };
 
 const groupsOf = (standing: HeldStanding): readonly Json[] => {
+  if (standing.kind === "unconfirmed")
+    return [{ name: UNCONFIRMED, waits: standing.choice !== null }];
   if (standing.kind === "checking")
     return [{ name: "Being read", waits: false }];
   if (standing.kind === "held") return [{ name: HELD_GROUP, waits: true }];

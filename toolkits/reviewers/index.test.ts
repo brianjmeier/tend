@@ -18,7 +18,7 @@ import review from "../review/index";
 import { otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
 import reviewers, {
-  ALREADY_POSTED,
+  BEING_POSTED,
   AUTO_REVIEW,
   briefOf,
   CLOSED_ENDS,
@@ -28,7 +28,6 @@ import reviewers, {
   LOOK_MS,
   NOT_OPEN,
   REVIEWER_ROLE,
-  UNKEPT,
   WATCH,
 } from "./index";
 import {
@@ -484,7 +483,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     ] as never);
   });
 
-  test("a post GitHub took whose record was not kept is not posted again on a retry: GitHub's own review at that commit refuses it", async () => {
+  test("a lost local receipt remains unconfirmed even when a review appears on retry", async () => {
     const { g, as } = await reviewerOn();
     g.world.http.respond(
       "POST",
@@ -495,11 +494,13 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     shownAt(g, 1, "OPEN");
     g.breakOnce({ keep: "reviewers" }, 1);
     const first = await leave(g, as, 1, "approve", "Fine.");
+    expect(await g.keys("memory")).toEqual([]);
     oursAt(g, 1);
     const retried = await leave(g, as, 1, "approve", "Fine.");
+    expect(await g.keys("memory")).toEqual([]);
     expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([
-      `unreachable: ${UNKEPT}`,
-      `invalid: ${ALREADY_POSTED}`,
+      "unreachable: The local decision and pending memory could not be confirmed.",
+      `invalid: ${BEING_POSTED}`,
       1,
     ] as never);
   });

@@ -160,10 +160,13 @@ const broken = status(500, [], "");
 
 const brokenAt =
   (write: Write): Script =>
-  (g) =>
-    write.reads
-      ? answer(g.world.http, broken)
-      : g.world.http.respond(write.method, write.url, broken);
+  (g) => {
+    if (write.name === "pr.review") {
+      answer(g.world.http, detail(1, 1));
+      g.world.http.respond(write.method, write.url, broken);
+    } else if (write.reads) answer(g.world.http, broken);
+    else g.world.http.respond(write.method, write.url, broken);
+  };
 
 const goneAt =
   (write: Write): Script =>
@@ -207,6 +210,20 @@ describe("every write", () => {
         "o/r has no pull request #1",
       ]);
     });
+  });
+
+  test("pr.review refuses to submit if the prerequisite lookup fails", async () => {
+    const g = planted("t0ken");
+    answer(g.world.http, broken);
+    const answerFromPr = await asWriter(
+      g,
+      WRITES.find((one) => one.name === "pr.review")!,
+    );
+    expect([kindOf(answerFromPr), why(answerFromPr), writesSent(g)]).toEqual([
+      "denied",
+      "Review not submitted. A required check failed. GitHub answered HTTP 500",
+      [],
+    ]);
   });
 
   test("a write whose answer was lost answers unreachable, says it may have landed and to read the pull request first, and is never sent again", async () => {

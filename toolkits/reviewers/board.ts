@@ -6,6 +6,7 @@ import { isHeld, reasonWords, type HeldDraft, type Hold } from "./hold";
 import { POSTING } from "./manual";
 import type { Facts, Intake } from "./intake";
 import {
+  BEING_POSTED,
   askedWords,
   guardsWords,
   hereWords,
@@ -38,6 +39,8 @@ export type Standing = {
   readonly reading: string | null;
   readonly reviewer: string | null;
   readonly posted: Posted | null;
+  readonly unconfirmed: boolean;
+  readonly confirmed: boolean;
   readonly told: boolean;
   readonly hold: Hold | null;
   readonly covered: boolean;
@@ -127,6 +130,18 @@ type Placed = {
 };
 
 const placed = (auto: boolean, it: Standing): Placed | null => {
+  if (it.unconfirmed)
+    return {
+      group: GROUPS.reading,
+      word:
+        it.reviewer === null
+          ? BEING_POSTED
+          : "Review submission unconfirmed. Open the Reviewer to resolve it after checking GitHub.",
+      tone: "warn",
+      tags: [],
+      pressing: null,
+      opens: it.reviewer,
+    };
   const blocked = blockedWords(it.intake);
   if (it.drafted !== null && it.drafted.head === it.facts.head)
     return {
@@ -177,7 +192,9 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
   if (it.posted !== null)
     return {
       group: GROUPS.posted,
-      word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`,
+      word: it.confirmed
+        ? "You marked this review as posted."
+        : `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`,
       tone: it.posted.verdict === "approve" ? "ok" : "warn",
       tags: [],
       pressing: repeat(it),

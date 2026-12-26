@@ -1,0 +1,392 @@
+import { expect, test } from "bun:test";
+import { isRecord, type Json, type Store, type Tend } from "tend";
+import { RegionId } from "../../packages/protocol/src/index";
+import { ok, status } from "../github/fixtures";
+import { activeAttempts } from "./attempt";
+import reviewers, { CHECKED_MS } from "./index";
+import {
+  COMMENTS,
+  LOOKED,
+  KIM,
+  opened,
+  LINK,
+  REVIEWS,
+  headOf,
+  idOf,
+  leave,
+  refusal,
+  reviewerOn,
+  reviewsSent,
+  shownAt,
+} from "./fixtures";
+
+const region = RegionId.spelled("held");
+type Decision = "posted" | "retry";
+type Row = {
+  press: {
+    label: string;
+    tool: string;
+    input: {
+      attempt: string;
+      head: string;
+      pullRequest: string;
+      decision: Decision;
+    };
+  } | null;
+  asks: { question: string; says: string } | null;
+  word: string | null;
+  address: string | null;
+};
+
+async function fixture(person = false, legacy = false) {
+  const { g, as, reviewer, head, lookStarting } = await reviewerOn();
+  const key = idOf(head) + "/o/r#7";
+  const outbox = JSON.stringify(["memory", 1, reviewer]);
+  let store!: Store;
+  const tool = reviewers.tools.reviewed;
+  const resolve = reviewers.tools.resolveSubmission;
+  let beforeCommit: ((raw: Record<string, Json>) => Json) | null = null;
+  g.swap({
+    kind: "toolkit",
+    toolkit: {
+      ...reviewers,
+      tools: {
+        ...reviewers.tools,
+        reviewed: {
+          ...tool,
+          call: async (tend: Tend, input: Parameters<typeof tool.call>[1]) => {
+            store = tend.store;
+            const result = await tool.call(tend, input);
+            if (legacy) {
+              const written = await tend.store.update(key, (raw) => {
+                if (
+                  !isRecord(raw) ||
+                  !isRecord(raw.posting) ||
+                  typeof raw.posting.head !== "string" ||
+                  typeof raw.posting.round !== "number"
+                )
+                  throw Error("No pending review");
+                return {
+                  ...raw,
+                  posting: { head: raw.posting.head, round: raw.posting.round },
+                };
+              });
+              expect(written.kind).toBe("written");
+            }
+            return result;
+          },
+        },
+        resolveSubmission: {
+          ...resolve,
+          call: async (
+            tend: Tend,
+            input: Parameters<typeof resolve.call>[1],
+          ) => {
+            if (!beforeCommit) return resolve.call(tend, input);
+            return resolve.call(
+              {
+                ...tend,
+                store: {
+                  ...tend.store,
+                  transact: async (commit) => {
+                    const written = await tend.store.update(key, (raw) => {
+                      if (!isRecord(raw) || !beforeCommit)
+                        throw Error("Missing update");
+                      return beforeCommit(raw);
+                    });
+                    expect(written.kind).toBe("written");
+                    return tend.store.transact(commit);
+                  },
+                },
+              },
+              input,
+            );
+          },
+        },
+      },
+    },
+  });
+  const rows = (): Row[] => {
+    const read = g.reading(reviewer, "reviewers.held", {});
+    return read?.kind === "read"
+      ? (read.value as unknown as { items: Row[] }).items
+      : [];
+  };
+  const refresh = async () => {
+    await g.advance(LOOKED);
+    await g.acted();
+    return rows();
+  };
+  const press = (at: number, row: Row) => {
+    if (!row.press) throw Error("Missing resolution action");
+    return g.pressOn(reviewer, { region, at, ...row.press });
+  };
+  const failed = async () => {
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    const response = person
+      ? await g.pressOn(reviewer, {
+          region,
+          at: 0,
+          label: "Approve it",
+          tool: "reviewers.approve",
+          input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+        })
+      : await leave(g, as, 1, "approve", "Original words.");
+    expect(refusal(response)).toStartWith("unreachable:");
+  };
+  if (person) {
+    await as.call("review-approval.hold", {
+      reasons: ["critical code"],
+      weakSpots: [],
+    });
+    for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      COMMENTS,
+      ok({ id: 22, html_url: LINK + "#22" }),
+    );
+    expect((await leave(g, as, 1, "approve", "Held approval.")).kind).toBe(
+      "done",
+    );
+    await refresh();
+  }
+  await failed();
+  const read = () => store.get(key);
+  const change = (edit: (v: Record<string, Json>) => Json) => {
+    beforeCommit = edit;
+  };
+  const queue = () => store.get(outbox);
+  const tick = async () => {
+    await g.advance(CHECKED_MS);
+    await g.acted();
+  };
+  return {
+    g,
+    as,
+    reviewer,
+    read,
+    change,
+    lookStarting,
+    queue,
+    refresh,
+    rows,
+    press,
+    failed,
+    tick,
+  };
+}
+
+test("the person's decision records the exact attempt and queues its original memory without another submission", async () => {
+  const f = await fixture();
+  const [yes, no] = await f.refresh();
+  expect([yes?.press?.label, no?.press?.label]).toEqual([
+    "Mark as posted",
+    "Allow retry",
+  ]);
+  expect(yes?.address).toBe(LINK);
+  expect(yes?.asks?.says).toContain("GitHub");
+  expect(no?.asks?.says).toContain("duplicate");
+  const id = yes!.press!.input.attempt;
+  expect(id).toBeTruthy();
+  expect(no!.press!.input.attempt).toBe(id);
+  expect((await f.press(0, yes!)).kind).toBe("done");
+  expect(await f.read()).toMatchObject({
+    posting: null,
+    posted: { verdict: "approve", by: "reviewer" },
+    lastSubmission: { id, decision: "posted" },
+  });
+  expect(await f.queue()).toMatchObject({
+    next: 2,
+    pending: [{ words: "Original words." }],
+  });
+  expect((await f.press(1, no!)).kind).toBe("refused");
+  await f.tick();
+  await f.tick();
+  expect(await f.queue()).toMatchObject({ next: 2, pending: [] });
+  expect(await f.g.keys("memory")).toContain("garden " + f.reviewer);
+  expect((await f.refresh())[0]?.word).toContain("You confirmed");
+  expect(reviewsSent(f.g)).toHaveLength(1);
+});
+
+test("allowing retry posts nothing, leaves no memory and binds a later submission to a fresh ID", async () => {
+  const f = await fixture();
+  const [yes, no] = await f.refresh();
+  const first = no!.press!.input.attempt;
+  expect((await f.press(1, no!)).kind).toBe("done");
+  expect(await f.read()).toMatchObject({
+    posting: null,
+    posted: null,
+    lastSubmission: { id: first, decision: "retry" },
+  });
+  expect(await f.queue()).toBeNull();
+  expect(reviewsSent(f.g)).toHaveLength(1);
+  await f.failed();
+  const pending = await f.read();
+  expect((await f.press(0, yes!)).kind).toBe("refused");
+  expect(await f.read()).toEqual(pending);
+  const [next] = await f.refresh();
+  expect(next?.press?.input.attempt).toBeTruthy();
+  expect(next?.press?.input.attempt).not.toBe(first);
+  expect(reviewsSent(f.g)).toHaveLength(2);
+});
+
+test("a failed resolution transaction leaves both the attempt and outbox unchanged", async () => {
+  const f = await fixture();
+  const [yes] = await f.refresh();
+  const first = await f.read();
+  f.g.breakOnce({ keep: "reviewers" }, 0);
+  expect((await f.press(0, yes!)).kind).toBe("refused");
+  expect(await f.read()).toEqual(first);
+  expect(await f.queue()).toBeNull();
+  expect((await f.press(0, yes!)).kind).toBe("done");
+  expect(await f.queue()).toMatchObject({ next: 2 });
+});
+
+test("a person resolving their own held approval cannot issue a second memory", async () => {
+  const f = await fixture(true);
+  const [yes] = await f.refresh();
+  const canvas = () =>
+    f.g
+      .record()
+      .draws.filter((d) => d.on === f.reviewer && d.region === "canvas")
+      .at(-1)?.view;
+  expect(canvas()).toMatchObject({ kind: "card" });
+  const prior = await f.queue();
+  expect(prior).toMatchObject({ next: 2, pending: [] });
+  expect((await f.press(0, yes!)).kind).toBe("done");
+  await f.tick();
+  expect(await f.read()).toMatchObject({
+    posting: null,
+    hold: null,
+    posted: { by: "person" },
+  });
+  expect(await f.queue()).toEqual(prior);
+  expect(canvas()).toEqual({ kind: "stack", items: [] });
+  expect(reviewsSent(f.g)).toHaveLength(1);
+});
+
+test("a Tendy, a caller-drawn button and an old assignment cannot resolve a pending review", async () => {
+  const f = await fixture();
+  const [yes] = await f.refresh();
+  const press = yes!.press!;
+  expect((await f.as.call(press.tool, press.input)).kind).toBe("refused");
+  await f.as.draw(
+    "canvas",
+    { kind: "press", ...press, open: [], glyph: null },
+    "caller",
+  );
+  expect(
+    refusal(
+      await f.g.pressOn(f.reviewer, {
+        region: RegionId.spelled("canvas"),
+        at: 0,
+        ...press,
+      }),
+    ),
+  ).toStartWith("denied:");
+  f.change((raw) => ({
+    ...raw,
+    review: {
+      ...(raw.review as Record<string, Json>),
+      head: headOf(f.g, 7, 2),
+    },
+  }));
+  expect((await f.press(0, yes!)).kind).toBe("refused");
+  expect(await f.read()).toMatchObject({ review: { head: headOf(f.g, 7, 2) } });
+  expect(await f.queue()).toBeNull();
+  expect(reviewsSent(f.g)).toHaveLength(1);
+});
+
+test("concurrent conflicting choices admit one local decision", async () => {
+  const f = await fixture();
+  const [yes, no] = await f.refresh();
+  const outcomes = await Promise.all([f.press(0, yes!), f.press(1, no!)]);
+  expect(outcomes.map((x) => x.kind).sort()).toEqual(["done", "refused"]);
+  expect(await f.read()).toMatchObject({ posting: null });
+  if (outcomes[0]!.kind === "done")
+    expect(await f.queue()).toMatchObject({ next: 2 });
+  else expect(await f.queue()).toBeNull();
+  expect(reviewsSent(f.g)).toHaveLength(1);
+});
+
+test("a legacy claim is given a stable retry choice without inventing its verdict or a memory", async () => {
+  const f = await fixture(false, true);
+  expect(await f.read()).toMatchObject({
+    posting: { head: headOf(f.g, 7, 1), round: 0 },
+  });
+  await f.tick();
+  expect(await f.read()).toMatchObject({ posting: { id: expect.any(String) } });
+  await f.refresh();
+  const [retry, ...other] = await f.refresh();
+  expect(other).toHaveLength(0);
+  expect(retry?.press?.label).toBe("Allow retry");
+  expect(retry!.press!.input.attempt).toBeTruthy();
+  expect(await f.read()).toMatchObject({
+    posting: { id: retry!.press!.input.attempt, verdict: null, memory: null },
+  });
+  expect((await f.press(0, retry!)).kind).toBe("done");
+  expect(await f.queue()).toBeNull();
+  expect(reviewsSent(f.g)).toHaveLength(1);
+});
+
+test("a replaced attempt at commit cannot take a stale human decision", async () => {
+  const f = await fixture();
+  const [yes] = await f.refresh();
+  const replacement = f.as.world.ids.mint();
+  f.change((raw) => {
+    if (!isRecord(raw.posting)) throw Error("No pending attempt");
+    return { ...raw, posting: { ...raw.posting, id: replacement } };
+  });
+  expect((await f.press(0, yes!)).kind).toBe("refused");
+  expect(await f.read()).toMatchObject({
+    posting: { id: replacement },
+    posted: null,
+  });
+  expect(await f.queue()).toBeNull();
+});
+
+test("a stale board cannot intervene during the waiting period or an active call", async () => {
+  const f = await fixture();
+  const [yes] = await f.refresh();
+  const id = yes!.press!.input.attempt;
+  activeAttempts.add(id);
+  try {
+    expect((await f.press(0, yes!)).kind).toBe("refused");
+  } finally {
+    activeAttempts.delete(id);
+  }
+  f.change((raw) => {
+    if (!isRecord(raw.posting)) throw Error("No pending attempt");
+    return {
+      ...raw,
+      posting: { ...raw.posting, started: f.g.world.clock.now() },
+    };
+  });
+  expect((await f.press(0, yes!)).kind).toBe("refused");
+  expect(await f.read()).toMatchObject({ posting: { id }, posted: null });
+  expect(await f.queue()).toBeNull();
+});
+
+test("a later refused attempt does not turn human confirmation into a direct receipt", async () => {
+  const f = await fixture();
+  const [yes] = await f.refresh();
+  const id = yes!.press!.input.attempt;
+  expect((await f.press(0, yes!)).kind).toBe("done");
+  await f.tick();
+  const next = opened(7, 2, KIM);
+  await f.lookStarting([next], [next]);
+  shownAt(f.g, 2, "OPEN");
+  shownAt(f.g, 2, "OPEN");
+  f.g.world.http.respond("POST", REVIEWS, status(422, [], "{}"));
+  expect((await leave(f.g, f.as, 2, "approve", "Second.")).kind).toBe(
+    "refused",
+  );
+  expect(reviewsSent(f.g)).toHaveLength(2);
+  expect(await f.read()).toMatchObject({
+    confirmedAttempt: id,
+    posted: { head: headOf(f.g, 7, 1) },
+    lastSubmission: { decision: "refused" },
+  });
+});

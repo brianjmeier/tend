@@ -38,6 +38,8 @@ const standing = (changes: Partial<Standing>): Standing => ({
   posted: null,
   told: false,
   hold: null,
+  unconfirmed: false,
+  confirmed: false,
   covered: false,
   guard: null,
   drafted: null,
@@ -221,6 +223,17 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
       "t-reviewer",
       null,
     ]);
+  });
+
+  test("a person's confirmation stays distinguishable from a direct reply", () => {
+    const confirmed = one(
+      true,
+      standing({
+        confirmed: true,
+        posted: { head: HEAD, verdict: "approve", by: "reviewer" },
+      }),
+    );
+    expect(confirmed.word).toBe("You marked this review as posted.");
   });
 
   test("a posted review waits on the author, saying what was posted and by whom", () => {

@@ -30,6 +30,7 @@ import {
   leave,
   lettersTo,
   roundLetter,
+  askedAgain,
   asksForChanges,
   COMMENTS,
   failing,
@@ -45,6 +46,7 @@ import {
   reviewsSent,
   shownAt,
   shownAtWith,
+  shownWith,
 } from "./fixtures";
 
 const CANVAS = RegionId.spelled("canvas");
@@ -408,6 +410,57 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       second.kind,
       reviewsSent(g).map(([event]) => event),
     ]).toEqual(["refused", [true], "done", ["APPROVE", "APPROVE"]] as never);
+  });
+
+  test("a lost approval reply cannot offer the old hold again in a new round at the same head", async () => {
+    const { g, reviewer, lookStarting } = await held();
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    expect(refusal(await approveIt(g, reviewer))).toStartWith("unreachable:");
+    expect(reviewsSent(g)).toHaveLength(1);
+    const pending = await heldRows(g, reviewer);
+    // A review under the shared login advances the round, but does not
+    // establish whose approval it was. A re-review request follows it.
+    const again = askedAgain(g, 1);
+    const pull = shownWith(opened(7, 1, KIM), again);
+    await lookStarting([pull], [pull]);
+    const later = await heldRows(g, reviewer);
+    shownAtWith(g, 1, again);
+    shownAtWith(g, 1, again);
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }),
+    );
+    const retry = await approveIt(g, reviewer);
+    expect({
+      credited: [...pending, ...later].some(
+        (row) =>
+          row.group === "Approved" ||
+          row.word === "Posted on GitHub under your name.",
+      ),
+      firstActions: pending.map(
+        (row) => row.press && (row.press as { tool: string }).tool,
+      ),
+      laterActions: later.map(
+        (row) => row.press && (row.press as { tool: string }).tool,
+      ),
+      retry: retry.kind,
+      attempts: reviewsSent(g).length,
+    }).toEqual({
+      credited: false,
+      firstActions: [
+        "reviewers.resolveSubmission",
+        "reviewers.resolveSubmission",
+      ],
+      laterActions: [
+        "reviewers.resolveSubmission",
+        "reviewers.resolveSubmission",
+      ],
+      retry: "refused",
+      attempts: 1,
+    });
   });
 
   test("two presses of Approve it at once post one approval, and the other is refused in words", async () => {

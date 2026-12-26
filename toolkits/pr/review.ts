@@ -1,7 +1,7 @@
 import type { Tend } from "tend";
 
-import { client } from "../github/client";
-import type { PrRef } from "./reads";
+import type { Client } from "../github/client";
+import type { PrRef, Refused } from "./reads";
 import {
   goodbyeOf,
   ownWords,
@@ -17,6 +17,8 @@ import {
   pullPath,
   sentOnce,
   wrote,
+  answeredRefusal,
+  denied,
   wroteRefusal,
   urlOf,
   type Wrote,
@@ -71,8 +73,19 @@ export const inputRefusal = (
   return null;
 };
 
+// A failed prerequisite positively rules out dispatch. A timeout from
+// the write itself has no such guarantee.
+export const REVIEW_UNCHECKED =
+  "Review not submitted. A required check failed. ";
+
+export const beforeReview = (failure: Refused): Refused =>
+  failure.refusing === "unreachable"
+    ? denied(REVIEW_UNCHECKED + failure.why)
+    : failure;
+
 export const review = async (
   tend: Tend,
+  github: Client,
   ref: PrRef,
   verdict: Verdict,
   stance: Stance,
@@ -83,8 +96,7 @@ export const review = async (
   const unfit = inputRefusal(verdict, body, comments);
   if (unfit !== null) return unfit;
   const standing = await standingOf(tend, ref);
-  if (standing.kind === "refused") return standing;
-  const github = client(tend);
+  if (standing.kind === "refused") return beforeReview(standing);
   const posted = {
     event: EVENT[verdict],
     body: said(
@@ -102,7 +114,10 @@ export const review = async (
   const sent = await sentOnce(tend, github, (within) =>
     within.rest("POST", `${pullPath(ref)}/reviews`, posted),
   );
-  if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the review");
+  if (sent.kind === "fault")
+    return sent.fault.kind === "status" && sent.fault.status === 422
+      ? answeredRefusal(sent.fault, ref, "the review")
+      : wroteRefusal(sent.fault, ref, "the review");
   const progress = await retire(
     tend,
     github,

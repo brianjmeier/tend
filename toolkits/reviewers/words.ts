@@ -157,7 +157,7 @@ export const REPOSITORY_MOVED =
   "this garden now looks at another repository than this pull request's, so this is not posted";
 
 export const BEING_POSTED =
-  "this review is being posted already, so nothing more was posted";
+  "Review submission unconfirmed. Check GitHub before taking further action.";
 
 export const RECORD_GONE =
   "this pull request is no longer kept in this garden, so nothing was done";
