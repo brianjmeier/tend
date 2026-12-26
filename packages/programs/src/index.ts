@@ -187,7 +187,9 @@ export type DeliveryFault =
   | { readonly kind: "busy" }
   | { readonly kind: "unsupported"; readonly mode: Mode }
   | { readonly kind: "refused"; readonly why: string }
-  | { readonly kind: "gone" };
+  // Only a program known to have ended before any write can safely
+  // hand the same message to its replacement without a receipt.
+  | { readonly kind: "gone"; readonly beforeSend?: true };
 
 export type Delivered = { readonly kind: "taken" } | DeliveryFault;
 

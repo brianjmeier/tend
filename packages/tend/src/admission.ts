@@ -24,6 +24,7 @@ import {
   type TendyRef,
   type ToolListing,
 } from "./ports";
+import { allowsOrigin } from "./tool-origin";
 import { onlyToolkitsWords } from "./tool";
 
 export type Reach =
@@ -71,15 +72,8 @@ export const admit = (
 ): Admission => {
   const claimed = call.caller;
   const by = holding.calledBy(call.call);
-  if (by !== null && by !== "anyone") {
-    const allowed =
-      by === "toolkits"
-        ? call.within === toolkitOf(call.call)
-        : call.within !== null &&
-          (by === "any-toolkit" || by === `toolkit:${call.within}`);
-    if (!allowed)
-      return refusedWith(refusal("denied", onlyToolkitsWords(call.call)));
-  }
+  if (!allowsOrigin(by, toolkitOf(call.call), call.within))
+    return refusedWith(refusal("denied", onlyToolkitsWords(call.call)));
   if (claimed.kind === "toolkit" || claimed.kind === "person")
     return admitted(claimed);
   if (claimed.kind === "supervisor")

@@ -113,15 +113,16 @@ export const commandsAsked = (): string =>
     request: { subtype: "initialize" },
   });
 
-export const commandsAnswer = (line: string): readonly ProgramEvent[] => {
+// null is unrelated traffic. An empty result answers the request without
+// supplying a list, so the adapter can fall back to system.init.
+export const commandsAnswer = (
+  line: string,
+): readonly ProgramEvent[] | null => {
   const frame = parsed(line);
-  if (frame === null || frame.type !== "control_response") return [];
+  if (frame === null || frame.type !== "control_response") return null;
   const response = fieldsOf(frame.response);
-  if (
-    response.request_id !== COMMANDS_REQUEST ||
-    response.subtype !== "success"
-  )
-    return [];
+  if (response.request_id !== COMMANDS_REQUEST) return null;
+  if (response.subtype !== "success") return [];
   return listedCommands(fieldsOf(response.response).commands);
 };
 

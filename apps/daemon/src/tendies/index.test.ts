@@ -5182,7 +5182,7 @@ describe("words relaunch a Tendy with no live run", () => {
     const exits = Promise.withResolvers<void>();
     const delivered = async (): Promise<Delivered> => {
       void settle().then(() => exits.resolve());
-      return { kind: "gone" };
+      return { kind: "gone", beforeSend: true };
     };
     const again = await bench(fake, {
       ...OPEN,
@@ -14983,6 +14983,178 @@ describe("a turn cut off by a restart", () => {
     await again.stop();
     expect(seen).toEqual(["stopped", "idle"]);
     expect(later).toEqual([[], { kind: "untouched" }]);
+  });
+
+  for (const order of [
+    "revival starts after Stop answers",
+    "revival starts while Stop is pending",
+    "Stop interrupts a pending launch",
+  ] as const)
+    test(`Stop before revival leaves only fresh words to deliver when ${order}`, async () => {
+      const fake = fakeWorld(FAKE_START);
+      const { b, tendy } = await midTurn(fake);
+      await b.stop();
+      const reached = Promise.withResolvers<void>();
+      const go = Promise.withResolvers<void>();
+      const again = await bench(fake, {
+        ...OPEN,
+        launches: { reached: reached.resolve, go: go.promise },
+      });
+      try {
+        expect(edgeOf(again, tendy)).toBe("opened");
+        const launching =
+          order === "Stop interrupts a pending launch"
+            ? again.roster.revive(tendy)
+            : null;
+        if (launching) await reached.promise;
+        expect(again.talks.of(tendy)).toBeNull();
+        const stop = again.roster.stop(tendy, PERSON);
+        const pending =
+          order === "revival starts while Stop is pending"
+            ? again.roster.revive(tendy)
+            : launching;
+        expect(await stop).toEqual({
+          kind: "stopped",
+          withdrawn: [],
+        });
+        go.resolve();
+        await (pending ?? again.roster.revive(tendy));
+        await again.talks.drain();
+        expect(texts(again)).toEqual([]);
+        expect(edgeOf(again, tendy)).toBe("stopped");
+        expect(again.roster.cut()).toEqual([]);
+        expect(await again.roster.revive(tendy)).toEqual({ kind: "untouched" });
+        expect((await again.roster.resume(tendy, PERSON)).kind).toBe("done");
+        await again.talks.drain();
+        expect(texts(again)).toEqual([]);
+        const words = "fresh after Stop";
+        again.program.play([{ kind: "say", text: "fresh reply" }]);
+        await again.roster.say(
+          {
+            tendy,
+            words,
+            id: sayOf(words),
+            goes: "now",
+            files: [],
+            pointed: [],
+          },
+          [],
+          "here",
+        );
+        await until(() => edgeOf(again, tendy) === "ended");
+        expect(texts(again)).toEqual([words]);
+        expect(edgeOf(again, tendy)).toBe("ended");
+      } finally {
+        go.resolve();
+        await again.stop();
+      }
+    });
+
+  for (const request of ["Continue", "now", "after", "dismissing"] as const)
+    test(`a person stops a pending request before it reaches the owner, ${request}`, async () => {
+      const fake = fakeWorld(FAKE_START);
+      const { b, tendy } = await midTurn(fake);
+      await b.stop();
+      const reached = Promise.withResolvers<void>();
+      const go = Promise.withResolvers<void>();
+      const again = await bench(fake, {
+        ...OPEN,
+        ...(request === "dismissing"
+          ? {
+              dismissing: async () => {
+                reached.resolve();
+                await go.promise;
+              },
+            }
+          : { launches: { reached: reached.resolve, go: go.promise } }),
+      });
+      const words = "send these words";
+      const message = {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: request === "after" ? "after" : "now",
+        files: [],
+        pointed: [],
+      } as const;
+      const submit = () =>
+        request === "Continue"
+          ? again.roster.carryOn(tendy, PERSON)
+          : again.roster.say(message, [], "here");
+      try {
+        const pending = submit();
+        await reached.promise;
+        expect(again.talks.of(tendy) === null).toBe(request !== "dismissing");
+        expect(await again.roster.stop(tendy, PERSON)).toEqual({
+          kind: "stopped",
+          withdrawn: [],
+        });
+        go.resolve();
+        const reply = await pending;
+        await again.talks.drain();
+        expect([reply.kind, texts(again), edgeOf(again, tendy)]).toEqual([
+          "refused",
+          [],
+          "stopped",
+        ]);
+        expect(again.talks.programAdmission(tendy)()).toBeFalse();
+
+        // A refusal leaves these words in the outbox. An explicit retry
+        // with the same ID must be allowed to reach the program.
+        again.program.play([{ kind: "say", text: "received" }]);
+        expect((await submit()).kind).toBe("done");
+        await until(() => edgeOf(again, tendy) === "ended");
+        expect(edgeOf(again, tendy)).toBe("ended");
+        expect(texts(again)).toEqual([
+          request === "Continue" ? CONTINUED : words,
+        ]);
+        expect(again.talks.programAdmission(tendy)()).toBeTrue();
+      } finally {
+        go.resolve();
+        await again.stop();
+      }
+    });
+
+  test("Stop before revival hands Continue to the program cancels the wake across Resume and restart", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const { b, tendy } = await midTurn(fake);
+    await b.stop();
+    const again = await bench(fake);
+    const reached = Promise.withResolvers<void>();
+    const go = Promise.withResolvers<void>();
+    const ready = again.roster.ready;
+    // Let the owner receive the wake, but hold preparation before handoff.
+    again.roster.ready = async (id) => {
+      if (id === tendy) {
+        reached.resolve();
+        await go.promise;
+      }
+      return ready(id);
+    };
+    try {
+      const revival = again.roster.revive(tendy);
+      await reached.promise;
+      expect(texts(again)).toEqual([]);
+      const stopped = again.roster.stop(tendy, PERSON);
+      go.resolve();
+      await revival;
+      expect(await stopped).toEqual({ kind: "stopped", withdrawn: [] });
+      await again.roster.resume(tendy, PERSON);
+      await again.talks.drain();
+      expect(texts(again)).toEqual([]);
+      expect(edgeOf(again, tendy)).toBe("stopped");
+    } finally {
+      go.resolve();
+      await again.stop();
+    }
+    const later = await bench(fake);
+    try {
+      expect(later.roster.cut()).toEqual([]);
+      expect(await later.roster.revive(tendy)).toEqual({ kind: "untouched" });
+      expect(texts(later)).toEqual([]);
+    } finally {
+      await later.stop();
+    }
   });
 
   test("a cut Tendy woken by words and up before the revive reaches it is told nothing", async () => {

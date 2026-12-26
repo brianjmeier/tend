@@ -483,7 +483,7 @@ const startRunning = (
 
   return {
     deliver: async (delivery): Promise<Delivered> => {
-      if (ended) return { kind: "gone" };
+      if (ended) return { kind: "gone", beforeSend: true };
       if (!supports(shared.can, delivery))
         return { kind: "unsupported", mode: delivery.mode };
       if (delivery.mode === "prompt" && busy) return { kind: "busy" };

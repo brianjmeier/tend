@@ -167,21 +167,78 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
   const repeated = (given: string): string =>
     [GIVEN_AGAIN, given, CONTINUE_WORDS].join("\n\n");
 
-  test("the person's words are in the prompt once after each of two restarts, and once in the chat", async () => {
-    const cut = await cutTwice((daemon, tendy) =>
-      rpcAnswer(daemon, "tendies.say", daemon.app, {
-        tendy,
-        words: "build the shelf",
-        id: sayOf("build the shelf"),
-        goes: "now",
-        files: [],
-        pointed: [],
-      }),
-    );
-    expect([
-      cut.heard,
-      cut.rows.filter((row) => row.kind === "person").length,
-    ]).toEqual([[[repeated(cut.given)], [repeated(cut.given)]], 1]);
+  test("two restarts preserve uncertain personal input once without asking the program to run it again", async () => {
+    const under = await scratch();
+    const home = await scratch();
+    const first = await daemonAt(under, home, silent);
+    const tendy = await startBuilder(first);
+    const words = "build the shelf";
+    const input = {
+      tendy,
+      words,
+      id: sayOf(words),
+      goes: "now" as const,
+      files: [],
+      pointed: [],
+    };
+    try {
+      expect(
+        (await rpcAnswer(first, "tendies.say", first.app, input)).kind,
+      ).toBe("done");
+      expect(first.program.deliveries().map((one) => one.text)).toEqual([
+        words,
+      ]);
+    } finally {
+      await first.stop();
+    }
+    for (let boot = 0; boot < 2; boot++) {
+      const next = await daemonAt(under, home, (p) => p);
+      try {
+        const rows = await rowsOf(next, tendy);
+        expect(
+          rows.filter((r) => r.kind === "person" && r.id === input.id),
+        ).toHaveLength(1);
+        expect(
+          rows.filter(
+            (r) =>
+              r.kind === "note" && r.words.startsWith("Delivery unconfirmed."),
+          ),
+        ).toHaveLength(1);
+        const page = await rpcAnswer(next, "tendies.transcript", next.app, {
+          tendy,
+          at: null,
+        });
+        expect(page.rows.at(-1)?.row).toEqual({
+          kind: "turn",
+          edge: "stopped",
+        });
+        expect(
+          await rpcAnswer(next, "tendies.say", next.app, input),
+        ).toMatchObject({
+          kind: "refused",
+          refusal: { kind: { kind: "unreachable" } },
+        });
+        expect(next.program.deliveries()).toHaveLength(0);
+        expect(await rowsOf(next, tendy)).toEqual(rows);
+        if (boot === 1) {
+          const fresh = "check the shelf first";
+          expect(
+            (
+              await rpcAnswer(next, "tendies.say", next.app, {
+                ...input,
+                words: fresh,
+                id: sayOf(fresh),
+              })
+            ).kind,
+          ).toBe("done");
+          expect(next.program.deliveries().map((one) => one.text)).toEqual([
+            fresh,
+          ]);
+        }
+      } finally {
+        await next.stop();
+      }
+    }
   });
 
   test("mail answered as mailed is in the prompt once after each of two restarts, and once in the chat", async () => {

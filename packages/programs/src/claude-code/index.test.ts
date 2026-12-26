@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { unnamedWords } from "../../../protocol/src/references";
 import { NO_SIGNS } from "../spent";
+import { MODELS_WITHIN_MS } from "../models";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -97,8 +98,11 @@ type Bench = {
   readonly written: AsyncIterator<string>;
 };
 
-const launched = async (): Promise<
+const launched = async (
+  signal = new AbortController().signal,
+): Promise<
   Bench & {
+    readonly clock: FakeWorld["clock"];
     readonly env: Readonly<Record<string, string>>;
     readonly end: (code: number) => void;
   }
@@ -119,7 +123,7 @@ const launched = async (): Promise<
     executable: EXECUTABLE,
     homes: "/homes",
     spent: NO_SIGNS,
-  }).launch(plan(), new AbortController().signal);
+  }).launch(plan(), signal);
   if (launch.kind !== "running")
     throw new Error(`refused: ${JSON.stringify(launch)}`);
   const program = await w.processes.piped();
@@ -135,6 +139,7 @@ const launched = async (): Promise<
       `the first line written was not the ask for its commands: ${JSON.stringify(asked.value)}`,
     );
   return {
+    clock: w.clock,
     running: launch.running,
     events: launch.running.events()[Symbol.asyncIterator](),
     program,
@@ -732,6 +737,7 @@ describe("Claude Code launched through the world", () => {
     expect(await nextEvent(bench)).toEqual({ kind: "exited", code: 3 });
     expect(await bench.running.deliver(prompt("still there?"))).toEqual({
       kind: "gone",
+      beforeSend: true,
     });
   });
 
@@ -1498,6 +1504,114 @@ const COMPACT_FRAMES = [
 ];
 
 describe("Claude Code's commands and compaction (from claude-code-transport.ts)", () => {
+  const init = {
+    type: "system",
+    subtype: "init",
+    session_id: "conversation-1",
+    slash_commands: ["design"],
+  };
+  const names: ProgramEvent = {
+    kind: "commands",
+    commands: [{ name: "design", description: null, kind: "unsaid" }],
+  };
+  const list = [{ name: "design", description: "Design a garden" }] as const;
+  const described: ProgramEvent = {
+    kind: "commands",
+    commands: [{ ...list[0], kind: "unsaid" }],
+  };
+  const answer = {
+    type: "control_response",
+    response: {
+      subtype: "success",
+      request_id: "tend-commands",
+      response: { commands: list },
+    },
+  };
+
+  test("the first list includes descriptions even when a names-only init arrives first", async () => {
+    const bench = await launched();
+    await said(bench, init);
+    await untilKind(bench, "resumable");
+    await said(bench, {
+      type: "control_response",
+      response: { subtype: "success", request_id: "other" },
+    });
+    await said(bench, answer);
+    expect(await nextEvent(bench)).toEqual(described);
+    expect(bench.clock.pending()).toEqual([]);
+    await said(bench, init);
+    await said(bench, RESULT);
+    expect((await nextEvent(bench)).kind).toBe("resumable");
+    expect((await nextEvent(bench)).kind).toBe("usage");
+  });
+
+  test("a program ignoring initialize still lists names and can supply descriptions later", async () => {
+    const bench = await launched();
+    await said(bench, init);
+    await untilKind(bench, "resumable");
+    expect(bench.clock.pending()).toEqual([MODELS_WITHIN_MS]);
+    bench.clock.advance(MODELS_WITHIN_MS);
+    expect(await nextEvent(bench)).toEqual(names);
+    await said(bench, answer);
+    expect(await nextEvent(bench)).toEqual(described);
+  });
+
+  test("commands_changed supersedes the pending names and a late initialize reply", async () => {
+    const bench = await launched();
+    await said(bench, init);
+    await untilKind(bench, "resumable");
+    await said(bench, {
+      type: "system",
+      subtype: "commands_changed",
+      commands: [],
+    });
+    expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [] });
+    expect(bench.clock.pending()).toEqual([]);
+    await said(bench, answer);
+    await said(bench, init);
+    expect((await nextEvent(bench)).kind).toBe("resumable");
+  });
+
+  test("cancellation clears the pending list and its deadline before exit", async () => {
+    const stop = new AbortController();
+    const bench = await launched(stop.signal);
+    await said(bench, init);
+    await untilKind(bench, "resumable");
+    stop.abort();
+    expect(bench.clock.pending()).toEqual([]);
+    expect((await nextEvent(bench)).kind).toBe("exited");
+  });
+
+  test("an unavailable command list lets init supply the names in either order", async () => {
+    for (const response of [
+      { subtype: "error", request_id: "tend-commands" },
+      { subtype: "success", request_id: "tend-commands", response: {} },
+    ]) {
+      const refused = { type: "control_response", response };
+      for (const pair of [
+        [refused, init],
+        [init, refused],
+      ]) {
+        const bench = await launched();
+        for (const frame of pair) await said(bench, frame);
+        await untilKind(bench, "resumable");
+        expect(await nextEvent(bench)).toEqual(names);
+        expect(bench.clock.pending()).toEqual([]);
+      }
+    }
+  });
+
+  test("exiting with no commands reply releases the pending list and deadline", async () => {
+    const bench = await launched();
+    await said(bench, init);
+    await untilKind(bench, "resumable");
+    await bench.program.says.close();
+    bench.end(0);
+    expect(await nextEvent(bench)).toEqual(names);
+    expect((await nextEvent(bench)).kind).toBe("exited");
+    expect(bench.clock.pending()).toEqual([]);
+  });
+
   test("asks for its commands as it starts, with initialize, and lists them from the answer with their descriptions", async () => {
     const bench = await launched();
     expect((await nextEvent(bench)).kind).toBe("launched");
@@ -1551,6 +1665,7 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
       session_id: "conversation-1",
       slash_commands: ["design", "compact"],
     });
+    await said(bench, replayed("hello"));
     await untilKind(bench, "resumable");
     expect(await nextEvent(bench)).toEqual({
       kind: "commands",
@@ -1559,6 +1674,7 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
         { name: "compact", description: null, kind: "unsaid" },
       ],
     });
+    expect((await nextEvent(bench)).kind).toBe("turn-started");
     await said(bench, {
       type: "system",
       subtype: "commands_changed",

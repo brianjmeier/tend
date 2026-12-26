@@ -394,7 +394,7 @@ export const conversation = <S>(
 
   const running = (sessionId: string): Running => ({
     deliver: async (delivery): Promise<Delivered> => {
-      if (gone) return { kind: "gone" };
+      if (gone) return { kind: "gone", beforeSend: true };
       if (delivery.mode !== "prompt")
         return { kind: "unsupported", mode: delivery.mode };
       if (prompting !== null) return { kind: "busy" };

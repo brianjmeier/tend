@@ -28,6 +28,7 @@ import {
   type Files,
 } from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
+import type { Report } from "../scope/task";
 import { wordIndex, type Near } from "./word-index";
 
 export type {
@@ -218,38 +219,66 @@ export const transcript = (
   clock: Clock,
   path: string,
   wholesBytes: number,
+  report?: Report,
 ): Transcript => {
   const wholes = `${folderOf(path)}/whole`;
   const wholeAt = (n: number, part: WholePart): string =>
     `${wholes}/${n}.${part}`;
-  const lines: string[] = [];
+  let lines: string[] = [];
   const decoded = new Map<number, Row>();
   let held: Held[] | null = null;
   const cuts: Span[] = [];
   let standingNs: number[] | null = null;
   let loaded: Promise<void> | null = null;
   const write = serially();
+  let length = 0;
+  let separate = false;
+  let uncertain = false;
+  const writable = () => {
+    if (uncertain)
+      throw new FileError(
+        "other",
+        path,
+        "uncertain append, reopen before writing",
+      );
+  };
 
-  const index = wordIndex(
-    clock,
-    () => lines.length,
-    (n) => rowAt(n).row,
-  );
-
-  const load = (): Promise<void> => {
-    loaded ??= files.read(path).then(
-      (bytes) => {
-        lines.push(...linesOf(bytes));
-        lines.forEach((line, n) => {
-          if (line.includes(MARKER)) cutBy(rowAt(n));
-        });
-      },
-      (error: unknown) => {
-        if (error instanceof FileError && error.kind === "missing") return;
-        loaded = null;
-        throw error;
-      },
+  const makeIndex = () =>
+    wordIndex(
+      clock,
+      () => lines.length,
+      (n) => rowAt(n).row,
     );
+
+  let index = makeIndex();
+  const load = (): Promise<void> => {
+    loaded ??= files
+      .read(path)
+      .catch((error: unknown) => {
+        if (error instanceof FileError && error.kind === "missing")
+          return new Uint8Array();
+        throw error;
+      })
+      .then(
+        (bytes) => {
+          // Replace the view together after a failed append. Until this read
+          // succeeds, no new row number or search entry is published.
+          length = bytes.length;
+          separate = length > 0 && bytes[length - 1] !== NEWLINE;
+          lines = linesOf(bytes);
+          cuts.length = 0;
+          decoded.clear();
+          standingNs = null;
+          index = makeIndex();
+          lines.forEach((line, n) => {
+            if (line.includes(MARKER)) cutBy(rowAt(n));
+          });
+        },
+        (error: unknown) => {
+          loaded = null;
+          throw error;
+        },
+      );
     return loaded;
   };
 
@@ -325,8 +354,7 @@ export const transcript = (
     return held;
   };
 
-  const lettingGo = async (before: number): Promise<void> => {
-    const all = await heldNow();
+  const lettingGo = async (all: Held[], before: number): Promise<void> => {
     let total = all.reduce((sum, one) => sum + one.bytes, 0);
     while (total > wholesBytes && all.length > 0 && all[0]!.n < before) {
       const oldest = all.shift()!;
@@ -335,12 +363,13 @@ export const transcript = (
     }
   };
 
-  const keepAt = async (
+  const persist = async (
     stamp: At,
     kept: readonly Kept[],
   ): Promise<readonly Row[]> => {
-    await load();
     if (kept.length === 0) return [];
+    writable();
+    await load();
     const rows = kept.map((one) => one.row);
     const added = rows.map((row) => rowLine(stamp, row));
     const first = lines.length;
@@ -349,29 +378,66 @@ export const transcript = (
       at: stamp,
       row,
     }));
-    if (kept.some((one) => one.wholes.length > 0)) {
-      const all = await heldNow();
+    // Preserve a torn line byte for byte. Write its delimiter in the same
+    // append as the first new row.
+    const bytes = encoder.encode((separate ? "\n" : "") + added.join(""));
+    const all = kept.some((one) => one.wholes.length > 0)
+      ? await heldNow()
+      : null;
+    const staged: Held[] = [];
+    let appending = false;
+    try {
       for (const [offset, one] of kept.entries()) {
         for (const whole of one.wholes) {
-          const bytes = encoder.encode(whole.text);
-          await files.writePrivate(wholeAt(first + offset, whole.part), bytes);
-          all.push({
-            n: first + offset,
-            part: whole.part,
-            bytes: bytes.length,
-          });
+          const content = encoder.encode(whole.text);
+          const n = first + offset;
+          await files.writePrivate(wholeAt(n, whole.part), content);
+          staged.push({ n, part: whole.part, bytes: content.length });
         }
       }
-      await lettingGo(first);
+      appending = true;
+      await files.appendPrivate(path, bytes);
+    } catch (error) {
+      // The owner serializes every write to this transcript. Only a
+      // definitely unchanged length permits retry and removal of drafts.
+      if (appending) {
+        const size = await files.size(path).catch(() => undefined);
+        uncertain = size === undefined || (size ?? 0) !== length;
+      }
+      if (uncertain) {
+        loaded = null;
+      } else {
+        for (const draft of staged) {
+          await files
+            .remove(wholeAt(draft.n, draft.part))
+            .catch((e: unknown) =>
+              report?.("removing an uncommitted whole text", e),
+            );
+        }
+      }
+      throw error;
     }
+    length += bytes.length;
+    separate = false;
     for (const row of made) decoded.set(row.n, row);
     lines.push(...added.map((line) => line.slice(0, -1)));
     standingNs?.push(...made.map((row) => row.n));
     made.forEach(cutBy);
-    const bytes = encoder.encode(added.join(""));
-    await write(() => files.appendPrivate(path, bytes));
+    if (all) {
+      all.push(...staged);
+      // Cleanup cannot turn a durable append into a refused one. Rebuild
+      // from the files and retry the size limit at the next whole text.
+      await lettingGo(all, first).catch((error: unknown) => {
+        held = null;
+        report?.("letting go of old whole texts", error);
+      });
+    }
     return made;
   };
+
+  // Include numbering, whole texts and publication in the same writer turn.
+  const keepAt = (stamp: At, kept: readonly Kept[]) =>
+    write(() => persist(stamp, kept));
 
   const keep = (kept: readonly Kept[]): Promise<readonly Row[]> =>
     keepAt(nowAt(clock), kept);
@@ -430,10 +496,12 @@ export const transcript = (
     return { kind: "read", segment: segmentOf(bytes, from) };
   };
 
-  const dropWholes = async (): Promise<void> => {
-    await files.remove(wholes);
-    held = [];
-  };
+  const dropWholes = (): Promise<void> =>
+    write(async () => {
+      writable();
+      await files.remove(wholes);
+      held = [];
+    });
 
   const page = async (cursor: Cursor | null): Promise<TranscriptPage> => {
     await load();

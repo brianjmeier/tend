@@ -275,6 +275,7 @@ export type RuntimeOptions = {
   readonly lookup: TendyLookup;
   readonly admit: Admit;
   readonly turns: GateTurns;
+  readonly programAdmission: (tendy: TendyId) => () => boolean;
   readonly safety: (garden: TendyId) => Safety;
   readonly refusing: (refused: Refusing) => Asking;
   readonly heard: (heard: Heard) => void;
@@ -949,14 +950,21 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     refusal: refusal("unreachable", why),
   });
 
-  const watched = (signal: AbortSignal): RunWatch => ({
+  const watched = (
+    signal: AbortSignal,
+    permitted?: () => boolean,
+  ): RunWatch => ({
     kind: "watched",
     signal,
     stopping: life.signal,
+    beforeRun: () =>
+      permitted && !permitted() ? refusal("denied", paused) : null,
     span: held,
     report,
   });
 
+  const paused =
+    "The program is starting, stopped, or no longer current. Wait for an active turn before making a new call.";
   const through = async (
     check: CheckId,
     claimed: Caller,
@@ -965,6 +973,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     input: Json,
     madeBy: MadeBy,
     signal: AbortSignal,
+    permitted: (() => boolean) | undefined,
   ): Promise<Settled> => {
     if (signal.aborted) return cancelled(signal, life.signal);
     const parsed = CallName.parse(name);
@@ -973,6 +982,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         refused("invalid", `${name} is not a call: name it toolkit.tool`),
       );
     const call = parsed.id;
+    if (permitted && !permitted()) return answered(refused("denied", paused));
     const admission = admit.admit({ caller: claimed, within, call, input });
     if (admission.kind === "refused")
       return answered({ kind: "refused", refusal: admission.refusal });
@@ -1008,12 +1018,13 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       signal,
     );
     if (ruled !== null) return ruled;
+    if (permitted && !permitted()) return answered(refused("denied", paused));
     return settleTool(
       opening(caller, madeBy, toolkitStore(toolkit), toolkit),
       call,
       tool,
       input,
-      watched(signal),
+      watched(signal, permitted),
     );
   };
 
@@ -1078,6 +1089,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     input: Json,
     madeBy: MadeBy,
     from: AbortSignal | null,
+    permitted?: () => boolean,
   ): Promise<Answer> => {
     const check = CheckId.spelled(`check-${world.ids.mint()}`);
     const stop = new AbortController();
@@ -1095,6 +1107,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       input,
       madeBy,
       signal,
+      permitted,
     ).catch((error: unknown): Settled => {
       report(`${name} failed in the runtime`, error);
       return unreached(`${name} failed: ${wordsOf(error)}`);
@@ -1948,14 +1961,19 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const signal = AbortSignal.any(
       from === null ? [life.signal] : [life.signal, from],
     );
+    const permitted = options.programAdmission(tendy);
+    if (!permitted()) return { kind: "refuse", reason: paused };
     const own = await ownJudged(entry, gated, { kind: "caller" }, signal);
-    if (own.kind === "allowed") return { kind: "allow" };
-    if (own.kind === "refused") return { kind: "refuse", reason: own.reason };
-    if (own.kind === "cancelled")
+    if (signal.aborted || own.kind === "cancelled")
       return {
         kind: "refuse",
-        reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}`,
+        reason: `the call was cancelled: ${wordsOf(signal.reason)}`,
       };
+    if (own.kind === "allowed")
+      return permitted()
+        ? { kind: "allow" }
+        : { kind: "refuse", reason: paused };
+    if (own.kind === "refused") return { kind: "refuse", reason: own.reason };
     return {
       kind: "refuse",
       reason: `the gate had not decided ${own.check} when it stopped waiting, so the call did not run. Safety keeps judging it: make the same call again to wait on that judgment. Once Safety allows it, the same call runs at once for the next ${LATE_PASS_MS / 60_000} minutes, unless the person speaks first`,
@@ -2169,7 +2187,17 @@ export const runtime = (options: RuntimeOptions): Runtime => {
               garden: tendy,
             }
           : tendyCaller(entry);
-      return called(claimed, null, call, input, { kind: "caller" }, signal);
+      // A provider can read a delivered prompt after Stop. Gate its MCP and
+      // tools.call requests independently of the person's presses and SDK work.
+      return called(
+        claimed,
+        null,
+        call,
+        input,
+        { kind: "caller" },
+        signal,
+        options.programAdmission(tendy),
+      );
     },
     press: (garden, call, input, signal) => {
       const roster = lookup.now();

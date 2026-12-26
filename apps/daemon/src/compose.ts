@@ -2508,6 +2508,12 @@ const composeIn = async (
     lookup,
     admit: admission(showing.roster, () => held),
     turns: talks.events,
+    // A launching program can already authenticate before its owner opens
+    // or loads a saved pause. A replacement may even see the old owner.
+    programAdmission: (tendy) =>
+      ran.launching(tendy) === null
+        ? talks.programAdmission(tendy)
+        : () => false,
     safety: (garden) => gating.safety(garden),
     refusing: (refused) => {
       schedule?.readShown(REFUSED);
@@ -5391,6 +5397,8 @@ const composeIn = async (
     report,
     () => roster.sweep(),
   );
+  const recover = new Map(talks.recovered);
+  const restartedAt = nowAt(world.clock);
   ownTask(
     runtime.scope("serve"),
     "reviving the Tendies a restart cut off",
@@ -5398,8 +5406,31 @@ const composeIn = async (
     (signal) =>
       reviveHeard(
         {
-          cut: () => roster.cut(),
+          cut: () => [
+            ...roster.cut(),
+            ...Array.from(recover, ([tendy, mark]) => ({
+              tendy,
+              since: mark?.at ?? restartedAt,
+              name: tendy,
+            })),
+          ],
           revive: async (tendy) => {
+            // Respect the same automation settings and machine checks as a
+            // cut turn, but carry the actual queue without adding a wake prompt.
+            if (recover.has(tendy)) {
+              const mark = recover.get(tendy);
+              recover.delete(tendy);
+              if (
+                talks.edge(tendy) !== mark ||
+                !(await talks.wordsWaiting(tendy))
+              )
+                return { kind: "untouched" };
+              const ready = await roster.wake(tendy);
+              if (ready.kind === "asleep")
+                return { kind: "refused", why: ready.why };
+              await talks.of(tendy)?.carry();
+              return { kind: "revived" };
+            }
             const revived = await roster.revive(tendy);
             if (revived.kind === "refused") finished.unrevived(tendy);
             return revived;

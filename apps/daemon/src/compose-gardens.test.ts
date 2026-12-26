@@ -5244,6 +5244,100 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
       : [answer.kind];
   };
 
+  for (const paused of [true, false])
+    test(`a local program still launching after restart cannot use tools or command approval, with ${paused ? "a saved pause" : "no prior turn"}`, async () => {
+      const under = await scratch();
+      const first = await openedOn(under);
+      const tendy = await startBuilder(first);
+      try {
+        if (paused)
+          expect(
+            await rpcAnswer(first, "tendies.stop", first.app, { tendy }),
+          ).toEqual({
+            kind: "stopped",
+            withdrawn: [],
+          });
+      } finally {
+        await first.stop();
+      }
+
+      const again = await openedOn(under);
+      const reached = Promise.withResolvers<void>();
+      const go = Promise.withResolvers<void>();
+      const launch = again.program.launch;
+      // The program already has its ordinary SDK connection. Hold only the
+      // adapter's return, before the daemon can attach its conversation.
+      again.program.launch = async (plan, signal) => {
+        const result = await launch(plan, signal);
+        reached.resolve();
+        await go.promise;
+        return result;
+      };
+      const pending = rpcAnswer(again, "tendies.say", again.app, {
+        tendy,
+        words: "open",
+        id: sayOf("open"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      try {
+        await reached.promise;
+        const token = tendyToken(again, 0);
+        const put = (item: string) =>
+          rpcAnswer(again, "tools.call", token, {
+            call: "shelf.put",
+            input: { item },
+          });
+        const verdict = () =>
+          rpcAnswer(again, "gate.judge", token, {
+            tool: "Bash",
+            input: { command: "ls" },
+            call: "command",
+            subject: "ls",
+            cwd: under,
+          });
+        const before = await put("before");
+        const early = await verdict();
+        if (!paused && early.kind === "refuse")
+          expect(early.reason).toContain("is starting");
+        expect(
+          await rpcAnswer(again, "tendies.stop", again.app, { tendy }),
+        ).toEqual({
+          kind: "stopped",
+          withdrawn: [],
+        });
+        const after = await put("after");
+        const late = await verdict();
+        go.resolve();
+        expect((await pending).kind).toBe("refused");
+        expect((await put("paused")).kind).toBe("refused");
+        expect(
+          (await rpcAnswer(again, "tendies.resume", again.app, { tendy })).kind,
+        ).toBe("done");
+        const fresh = await put("fresh");
+        expect([
+          before.kind,
+          early.kind,
+          after.kind,
+          late.kind,
+          (await verdict()).kind,
+          fresh,
+        ]).toEqual([
+          "refused",
+          "refuse",
+          "refused",
+          "refuse",
+          "allow",
+          done("items", ["fresh"]),
+        ]);
+      } finally {
+        go.resolve();
+        await pending.catch(() => {});
+        await again.stop();
+      }
+    });
+
   test("a renamed Tendy goes by its new name in the list, the data stream, hosting and mail; the old name finds nobody; refusals come in their words; and the name stands after a restart, skipped by the next minted name", async () => {
     const under = await scratch();
     const first = await openedOn(under);

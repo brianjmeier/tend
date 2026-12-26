@@ -504,6 +504,108 @@ describe("the whole of a text a row cut", () => {
     ]);
   });
 
+  test("a refused whole-text write cleans up only successfully staged files", async () => {
+    const files = memFiles();
+    const occupied = "/tend/turns/t-builder/whole/1.output";
+    const before = new TextEncoder().encode("already there");
+    await files.writePrivate(occupied, before);
+    const store = transcript(
+      {
+        ...files,
+        writePrivate: async (path, bytes) => {
+          if (path === occupied) throw Error("refused");
+          await files.writePrivate(path, bytes);
+        },
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    const tool = cutTool("a".repeat(KEPT_BYTES + 1));
+    await expect(store.keep([tool, tool])).rejects.toThrow("refused");
+    expect(await files.read(occupied)).toEqual(before);
+    expect(await files.size("/tend/turns/t-builder/whole/0.output")).toBeNull();
+    expect(await store.mark()).toBe(0);
+  });
+
+  test("a refused append keeps the previous whole text and removes the unreferenced draft", async () => {
+    const files = memFiles();
+    const previous = "x".repeat(KEPT_BYTES + 1);
+    const store = transcript(files, manualClock(0), PATH, 1);
+    await store.keep([cutTool(previous)]);
+    const failed = transcript(
+      {
+        ...files,
+        appendPrivate: async () => {
+          throw Error("full");
+        },
+      },
+      manualClock(0),
+      PATH,
+      1,
+    );
+    await expect(
+      failed.keep([cutTool("y".repeat(KEPT_BYTES + 1))]),
+    ).rejects.toThrow("full");
+    const reopened = transcript(files, manualClock(0), PATH, 1);
+    expect((await readAll(reopened, 0)).text).toBe(previous);
+    expect(
+      (await files.list("/tend/turns/t-builder/whole")).map((p) =>
+        p.split("/").at(-1),
+      ),
+    ).toEqual(["0.output"]);
+  });
+
+  test("a failed eviction after commit is reported and retried without losing the receipt", async () => {
+    const files = memFiles();
+    let blocked = true;
+    const errors: unknown[] = [];
+    const store = transcript(
+      {
+        ...files,
+        remove: async (path) => {
+          if (blocked) throw Error("blocked");
+          return files.remove(path);
+        },
+      },
+      manualClock(0),
+      PATH,
+      1,
+      (_, error) => errors.push(error),
+    );
+    const tool = cutTool("z".repeat(KEPT_BYTES + 1));
+    await store.keep([tool]);
+    expect((await store.keep([tool]))[0]?.n).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(await transcript(files, manualClock(0), PATH, 1).mark()).toBe(2);
+    blocked = false;
+    expect((await store.keep([tool]))[0]?.n).toBe(2);
+    expect((await store.whole(0, "output", 0)).kind).toBe("refused");
+    expect((await store.whole(1, "output", 0)).kind).toBe("refused");
+    expect((await store.whole(2, "output", 0)).kind).toBe("read");
+  });
+
+  test("a lost acknowledgement preserves the whole text if its row reached disk", async () => {
+    const files = memFiles();
+    const text = "z".repeat(KEPT_BYTES + 1);
+    const store = transcript(
+      {
+        ...files,
+        appendPrivate: async (path, bytes) => {
+          await files.appendPrivate(path, bytes);
+          throw Error("unknown");
+        },
+      },
+      manualClock(0),
+      PATH,
+      1,
+    );
+    await expect(store.keep([cutTool(text)])).rejects.toThrow("unknown");
+    await expect(store.dropWholes()).rejects.toThrow("reopen");
+    const reopened = transcript(files, manualClock(0), PATH, 1);
+    expect((await readAll(reopened, 0)).text).toBe(text);
+  });
+
   test("past what one conversation keeps of whole texts the oldest are let go, never the one just kept, and their reads say so", async () => {
     const files = memFiles();
     const one = "w".repeat(KEPT_BYTES + 1);
@@ -990,5 +1092,102 @@ describe("a conversation's last turn edge, read from its end", () => {
       { kind: "edge", edge: { edge: "ended", at: at(400) } },
       1,
     ]);
+  });
+});
+
+describe("interrupted transcript writes", () => {
+  const one: TurnRow = { kind: "agent", words: "garden paths", ended: WHOLE };
+  const two: TurnRow = { kind: "agent", words: "another garden", ended: WHOLE };
+  test("concurrent appends publish only acknowledged rows and separate a damaged tail once", async () => {
+    const files = memFiles();
+    await files.writePrivate(PATH, new TextEncoder().encode("{"));
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const store = transcript(
+      {
+        ...files,
+        appendPrivate: async (path, bytes) => {
+          entered.resolve();
+          await finish.promise;
+          return files.appendPrivate(path, bytes);
+        },
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    const a = store.append([one]);
+    await entered.promise;
+    const b = store.appendAt(AT, [two]);
+    try {
+      expect(await store.mark()).toBe(1);
+      expect(await store.saying("garden", null)).toEqual([]);
+      expect((await store.near("gardem", null)).rows).toEqual([]);
+    } finally {
+      finish.resolve();
+    }
+    expect((await a)[0]!.n).toBe(1);
+    expect((await b)[0]!.n).toBe(2);
+    expect((await store.near("gardem", null)).rows).toEqual([1, 2]);
+    const raw = new TextDecoder().decode(await files.read(PATH));
+    expect(raw).toBe(
+      "{\n" + rowLine(new Date(0).toISOString(), one) + rowLine(AT, two),
+    );
+    expect(
+      await transcript(files, manualClock(0), PATH, WHOLES_BYTES).every(),
+    ).toEqual(await store.every());
+  });
+
+  test("a failed write before any bytes does not allocate a phantom number", async () => {
+    const files = memFiles();
+    let attempts = 0;
+    const store = transcript(
+      {
+        ...files,
+        appendPrivate: async (path, bytes) => {
+          if (!attempts++) throw Error("full");
+          return files.appendPrivate(path, bytes);
+        },
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    const first = expect(store.append([one])).rejects.toThrow("full");
+    const next = store.append([two]);
+    await first;
+    expect((await next)[0]!.n).toBe(0);
+    expect(await store.rows()).toEqual([two]);
+  });
+
+  test("a failed size check fences queued writes and whole-text deletion until reopen", async () => {
+    const files = memFiles();
+    let attempts = 0;
+    const store = transcript(
+      {
+        ...files,
+        size: async () => {
+          throw Error("unknown");
+        },
+        appendPrivate: async (path, bytes) => {
+          attempts++;
+          await files.appendPrivate(path, bytes);
+          throw Error("sync failed");
+        },
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    const initial = expect(store.append([one])).rejects.toThrow("sync failed");
+    const next = expect(store.appendAt(AT, [two])).rejects.toThrow("reopen");
+    await Promise.all([initial, next]);
+    await expect(store.dropWholes()).rejects.toThrow("reopen");
+    expect(attempts).toBe(1);
+    expect(await store.rows()).toEqual([one]);
+    expect((await store.near("gardem", null)).rows).toEqual([0]);
+    const reopened = transcript(files, manualClock(0), PATH, WHOLES_BYTES);
+    await reopened.append([two]);
+    expect(await reopened.rows()).toEqual([one, two]);
   });
 });

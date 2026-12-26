@@ -162,6 +162,7 @@ const composed = async (
       ),
     ),
     turns: fakeTurnEvents(),
+    programAdmission: () => () => true,
     safety: () => safety,
     refusing: () => "unasked",
     heard: () => {},

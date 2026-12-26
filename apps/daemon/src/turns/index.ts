@@ -80,7 +80,20 @@ import type { Attached } from "../attached/index";
 import type { Report } from "../scope/task";
 import { accountOf } from "../models/ledger";
 import { assembler, type CallOf, type Moved } from "./assembler";
+import { ownerAdmission, programAdmission } from "./admission";
+import {
+  identified,
+  dispatchFence,
+  recoverDispatch,
+  warnsOf,
+  LOST_RECEIPT,
+  pendingOpening,
+  type PendingHeld,
+  recoverOpening,
+  SAYS_KEPT,
+} from "./recover";
 import { kept as keptOf } from "./caps";
+import { dispatchAction, nextQueued } from "./dispatch";
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft";
 import {
   HAND_OFF_BYTES,
@@ -120,6 +133,13 @@ import {
 import { liveHub, type LiveNext } from "./live";
 import { NOTHING_WAITS, waitingWords, type Waiting } from "./waiting";
 import { keptWidget } from "./widgets";
+import {
+  CARRY_ON_AFTER_MOVE,
+  CONTINUE_WORDS,
+  restoredContinuation,
+  withdrawQueued,
+} from "./withdraw";
+export { CARRY_ON_AFTER_MOVE, CONTINUE_WORDS } from "./withdraw";
 import { idleCompactionAt } from "./idle-compaction";
 import {
   lastEdge,
@@ -341,6 +361,9 @@ const isHanded = (why: HandOffWhy): why is HandedWhy =>
   why.kind === "moved" || why.kind === "written" || why.kind === "unnamed";
 
 export type Conversations = {
+  readonly recovered: ReadonlyMap<TendyId, Edge | null>;
+  /** Capture the current program's right to start a call. Check it again after the gate awaits. */
+  programAdmission(tendy: TendyId): () => boolean;
   drain(): Promise<void>;
   facts(tendy: TendyId, on: Route | null): readonly Fact[];
   widgets(tendy: TendyId): readonly ProgramWidget[];
@@ -354,6 +377,7 @@ export type Conversations = {
     on: Route,
   ): Conversation;
   of(tendy: TendyId): Conversation | null;
+  stopPending(tendy: TendyId, launching: boolean): Promise<Stopped>;
   resume(tendy: TendyId, by: Hand): Promise<void>;
   /** How often the person has pressed Stop on it, to know later whether what they sent came before one. */
   stops(tendy: TendyId): number;
@@ -402,15 +426,13 @@ export const STALL_SILENCE_MS = 15 * 60_000;
 
 export const BACKGROUND_RECHECK_MS = 2 * 60 * 60_000;
 
-export const SAYS_KEPT = 256;
+export { SAYS_KEPT } from "./recover";
 
 export const NO_LONGER_QUEUED =
   "That message is no longer queued; it may have been sent already.";
 
 export const HANDED_BEFORE_RESTART =
   "Tend handed you this before it restarted, and you had not read it yet. Check whether you already acted on it.";
-
-export const CONTINUE_WORDS = "Continue the interrupted work.";
 
 export const GIVEN_AGAIN =
   "You were cut off before you showed any sign of the words below, so here they are again. If you already have them, they are the same words, not new ones: do what they ask only once.";
@@ -440,13 +462,17 @@ const faultWords = (fault: DeliveryFault): string => {
   return "its program has ended";
 };
 
-const refusedBy = (fault: DeliveryFault): Delivered =>
-  fault.kind === "gone"
-    ? refused({ kind: "gone" }, "the conversation's program has ended")
-    : refused(
-        { kind: "invalid" },
-        `the program refused the words: ${faultWords(fault)}`,
-      );
+type Handoff = Taken | { readonly kind: "uncertain" };
+
+const refusedBy = (fault: Exclude<Handoff, { kind: "taken" }>): Delivered =>
+  fault.kind === "uncertain"
+    ? refused({ kind: "unreachable" }, LOST_RECEIPT)
+    : fault.kind === "gone"
+      ? refused({ kind: "gone" }, "the conversation's program has ended")
+      : refused(
+          { kind: "invalid" },
+          `the program refused the words: ${faultWords(fault)}`,
+        );
 
 const howOf = ({ pressed, from }: Delivery): HowSaid =>
   pressed === null ? { kind: "typed", from } : { kind: "pressed", pressed };
@@ -574,9 +600,6 @@ const FYI_GONE: Withdrawn = {
 
 const UNREADABLE_HELD = "What this conversation held could not be read.";
 
-export const CARRY_ON_AFTER_MOVE =
-  "Tend paused your turn after your last tool call because the person changed your program, model or effort. Carry on where you left off.";
-
 export const NEVER_READ =
   "Tend could not get these words to a program: it ended twice before reading them.";
 
@@ -663,7 +686,6 @@ const overAtEnd = (rows: readonly Row[]): number | null =>
 type Ended = Extract<TurnEvent, { readonly kind: "ended" }>;
 
 type Live = {
-  readonly stops: number;
   readonly of: TurnOf;
   readonly begun: Begun;
   aborted: boolean;
@@ -725,6 +747,7 @@ type Owner = {
 };
 
 type Owned = {
+  programAdmission(): () => boolean;
   readonly conversation: Conversation;
   supersede(): void;
   resting(): boolean;
@@ -761,6 +784,7 @@ const STOPPED_WRITING: Written = { kind: "stopped" };
 const BY_THE_PROGRAM: Begun = { kind: "program" };
 
 type Parts = {
+  readonly hasOpening: () => boolean;
   readonly world: Pick<World, "files" | "clock">;
   readonly tendy: TendyId;
   readonly running: Running;
@@ -774,6 +798,7 @@ type Parts = {
   readonly life: AbortSignal;
   readonly owner: Owner;
   readonly heldAt: string;
+  readonly readPending: () => Promise<PendingHeld>;
   readonly tell: (tendy: TendyId, event: TurnEvent) => void;
   readonly touched: () => void;
   readonly appended: (
@@ -878,6 +903,7 @@ export const routeWords = (route: Route, names: RouteNames): string => {
 };
 
 const owned = ({
+  hasOpening,
   world,
   tendy,
   running,
@@ -891,6 +917,7 @@ const owned = ({
   life,
   owner,
   heldAt,
+  readPending,
   tell,
   touched,
   appended,
@@ -918,11 +945,16 @@ const owned = ({
   /** What the program has with the screen in it, and the person took that back since. */
   const takenBack = new WeakSet<Delivery>();
   let kept = "";
+  let forStorage: PendingHeld["forStorage"];
   let turn: Live | null = null;
   let draining: Draining | null = null;
   let continuing: Delivery | null = null;
+  // Stop interrupts immediately, but its queue edits wait for the current
+  // job. Even a dispatch entered *after* that interrupt (e.g. on finish)
+  // must leave the words for the pending Stop.
   let stops = 0;
-  let stoppedBy: Hand | null = null;
+  let stoppedThrough = 0;
+  let lastPersonStop = 0;
   let delivering = 0;
   let gone = false;
   let rested = false;
@@ -1070,32 +1102,48 @@ const owned = ({
     grew(tendy, [{ kind: "queued", queued }]);
   };
 
+  const snapshot = (): Held => ({
+    stopped,
+    words: [
+      ...unread
+        .filter((delivery) => !isAnFyi(delivery))
+        .flatMap(toSendAgain)
+        .map(handedBeforeRestart),
+      ...queue,
+    ],
+    notice,
+    keep: armed,
+    fyis: [...unread.filter(isAnFyi), ...fyis],
+    putBack,
+    reading: [...inTurn, ...afterTurn].map(([id, from]) => ({ id, from })),
+    unseen,
+  });
+  // If the warning itself cannot be appended, later metadata or program
+  // events must not overwrite the only durable evidence of handoff.
+  const unrecorded = new Map<SayId, Delivery>();
+  const fenced = (giving: readonly Delivery[]) =>
+    dispatchFence(
+      snapshot(),
+      unrecorded.size ? [...unrecorded.values(), ...giving] : giving,
+    );
   const keep = async (): Promise<void> => {
     showQueue();
-    const now = {
-      stopped,
-      words: [
-        ...unread
-          .filter((delivery) => !isAnFyi(delivery))
-          .flatMap(toSendAgain)
-          .map(handedBeforeRestart),
-        ...queue,
-      ],
-      notice,
-      keep: armed,
-      fyis: [...unread.filter(isAnFyi), ...fyis],
-      putBack,
-      reading: [...inTurn, ...afterTurn].map(([id, from]) => ({ id, from })),
-      unseen,
-    };
+    const now = fenced(unread);
     const text = heldText(now);
     if (!loaded || text === kept) return;
-    await writeHeld(files, heldAt, now);
+    // A refusal can come after replacement. Do not skip a later repair
+    // merely because its contents match the last acknowledged snapshot.
+    kept = "";
+    const saved = forStorage?.(now) ?? now;
+    await writeHeld(files, heldAt, saved);
+    if (saved === now) forStorage = undefined;
     kept = text;
   };
 
-  const waitingNow = (): Waiting => ({
-    sent: queue.filter(isSentByPerson),
+  // Keep the dispatching entry in the durable queue until handoff, but
+  // only describe *other* waiting messages to the program taking this one.
+  const waitingNow = (giving?: Delivery): Waiting => ({
+    sent: queue.filter((one) => one !== giving && isSentByPerson(one)),
     coming: attached.onTheirWay(tendy),
   });
 
@@ -1493,33 +1541,93 @@ const owned = ({
     listenFrom(heard);
   };
 
+  const uncertainHandoff = async (giving: Delivery & { id: SayId }) => {
+    // Remove the uncertain entry before another job can carry it.
+    // The disk fence protects a crash during this append.
+    stopped = true;
+    unrecorded.set(giving.id, giving);
+    queue = queue.filter((w) => !isSay(giving.id)(w));
+    if (putBack?.words.id === giving.id) putBack = null;
+    owner.says.set(
+      giving.id,
+      Promise.resolve(refused({ kind: "unreachable" }, LOST_RECEIPT)),
+    );
+    if (turn !== null) interrupt(turn, true);
+    const already = saidAlready(
+      await owner.transcript.last(SAYS_KEPT),
+      giving.id,
+    );
+    await write([
+      ...(already ? [] : said(giving)),
+      {
+        kind: "note",
+        words: LOST_RECEIPT,
+        detail: { deliveryUnconfirmed: giving.id },
+      },
+      ...(turn === null ? [edgeOf("stopped")] : []),
+    ]);
+    await restIfStoppedAndOver();
+    unrecorded.delete(giving.id);
+  };
+
   const given = async (
     text: string,
     files: readonly KeptFile[],
     pointed: readonly string[],
     mode: Mode,
-  ): Promise<Taken> => {
-    const deliver = (input: ProgramDelivery) =>
-      whileRunning(() => running.deliver(input), { kind: "gone" });
-    if (files.length === 0)
-      return deliver({ text, mode, attachments: [], pointed });
-    const ready = await attached.prepare(tendy, files);
-    if (ready.kind === "refused") return ready;
+    giving: Delivery,
+  ): Promise<Handoff> => {
+    const ready =
+      files.length === 0 ? null : await attached.prepare(tendy, files);
+    if (
+      identified(giving) &&
+      ready?.kind !== "refused" &&
+      stops === stoppedThrough
+    ) {
+      kept = "";
+      await writeHeld(world.files, heldAt, fenced([...unread, giving]));
+    }
+    // The adapter may act as soon as deliver is called. Check after all
+    // preparation, with no await between this check and the handoff.
+    if (stops !== stoppedThrough) return { kind: "busy" };
+    if (ready?.kind === "refused") return ready;
     const delivery: ProgramDelivery = {
       text,
       mode,
-      attachments: ready.attachments,
+      attachments: ready?.attachments ?? [],
       pointed,
     };
-    return deliver(delivery);
+    try {
+      const result = await whileRunning(() => running.deliver(delivery), {
+        kind: "gone",
+      });
+      // A known exit is refused before dispatch. Inside the adapter,
+      // "gone" can also mean a pipe write lost its acknowledgement.
+      if (
+        !identified(giving) ||
+        (!life.aborted && (result.kind !== "gone" || result.beforeSend))
+      )
+        return result;
+    } catch (error) {
+      if (!identified(giving)) throw error;
+    }
+    if (!life.aborted) {
+      await uncertainHandoff(giving);
+      return { kind: "uncertain" };
+    }
+    // Shutdown raced the adapter. Leave the durable handoff in place
+    // instead of saving the ordinary queued snapshot on our way out.
+    loaded = false;
+    return { kind: "uncertain" };
   };
 
-  const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
+  const sendInto = async (delivery: Delivery, mode: Mode): Promise<Handoff> => {
     const answer = await given(
       delivery.words,
       delivery.files,
       delivery.pointed,
       mode,
+      delivery,
     );
     if (answer.kind !== "taken") return answer;
     const queuedAt = queue.indexOf(delivery);
@@ -1578,8 +1686,7 @@ const owned = ({
     return back.promise;
   };
 
-  const steerWaiting = async (): Promise<boolean> => {
-    const mode = intoTurn();
+  const steerWaiting = async (mode = intoTurn()): Promise<boolean> => {
     for (const next of queue.filter(goesNow)) {
       if (mode === null) return false;
       const answer = await sendInto(next, mode);
@@ -1591,13 +1698,16 @@ const owned = ({
   const waiting = (): Delivered =>
     holding.forking(tendy) ? held("forking") : QUEUED;
 
-  const into = async (delivery: Delivery): Promise<Delivered> => {
+  const into = async (
+    delivery: Delivery,
+    selected?: Mode,
+  ): Promise<Delivered> => {
     if (!goesNow(delivery)) {
       queue.push(delivery);
       return waiting();
     }
-    const mode = intoTurn();
-    if (mode === null || !(await steerWaiting())) {
+    const mode = selected ?? intoTurn();
+    if (mode === null || !(await steerWaiting(mode))) {
       queue.push(delivery);
       return waiting();
     }
@@ -1682,7 +1792,7 @@ const owned = ({
     if (retiring !== null) {
       if (purpose === "handoff")
         return refused({ kind: "invalid" }, UNSETTLED_CONTINUE);
-      queue.unshift(delivery);
+      if (!queue.includes(delivery)) queue.unshift(delivery);
       return QUEUED;
     }
     const rode =
@@ -1692,7 +1802,7 @@ const owned = ({
             ...(carried.notice.words === null ? [] : [carried.notice.words]),
             ...carried.fyis.map((one) => one.words),
           ];
-    const waits = purpose === "handoff" ? NOTHING_WAITS : waitingNow();
+    const waits = purpose === "handoff" ? NOTHING_WAITS : waitingNow(delivery);
     const waitsSaid = waitingWords(waits);
     const tendSaid = [
       ...(told.words === null ? [] : [told.words]),
@@ -1715,7 +1825,7 @@ const owned = ({
             ...lostSaid,
             ...(files === "no files" ? [FILES_GONE] : []),
           ];
-    const asking = (files: "files" | "no files"): Promise<Taken> =>
+    const asking = (files: "files" | "no files"): Promise<Handoff> =>
       given(
         [
           ...lead,
@@ -1731,6 +1841,7 @@ const owned = ({
           ...delivery.pointed,
         ],
         "prompt",
+        delivery,
       );
     const whole = await asking("files");
     const answer =
@@ -1740,10 +1851,12 @@ const owned = ({
     if (answer.kind === "busy") {
       if (purpose === "handoff")
         return refused({ kind: "invalid" }, UNSETTLED_CONTINUE);
-      queue.unshift(delivery);
+      if (!queue.includes(delivery)) queue.unshift(delivery);
       return QUEUED;
     }
     if (answer.kind !== "taken") return refusedBy(answer);
+    const queuedAt = queue.indexOf(delivery);
+    if (queuedAt !== -1) queue.splice(queuedAt, 1);
     if (notice === told) notice = NO_NOTICE;
     if (carried !== null) putBack = null;
     toldOf = new Set();
@@ -1775,7 +1888,6 @@ const owned = ({
         },
       };
     const live: Live = {
-      stops: since,
       of: "work",
       begun: delivery.by,
       aborted: false,
@@ -1798,9 +1910,7 @@ const owned = ({
     tell(tendy, { kind: "started", of: live.of, begun: live.begun });
     listen();
     showQueue();
-    // Kept beside its rows, not after them, so a crash has no time to lose the words.
-    const landing = keep();
-    await write([
+    const openingRows: readonly TurnRow[] = [
       OPENED,
       ...tendSaid.map(
         (words) =>
@@ -1813,10 +1923,29 @@ const owned = ({
       ),
       ...reading.flatMap(said),
       ...(again || isAskedAgain(delivery) ? [] : said(delivery)),
-    ]);
-    await landing;
-    if (since < stops && !live.aborted)
-      interrupt(live, stoppedBy?.kind === "person");
+    ];
+    // The serial job owns both writes even if one fails. A delayed held
+    // replacement must never overtake a later Stop's acknowledged pause.
+    try {
+      const writes = await Promise.allSettled([keep(), write(openingRows)]);
+      for (const result of writes)
+        if (result.status === "rejected") throw result.reason;
+    } catch (error) {
+      // The provider already accepted these words. Losing the append must
+      // not let a retry enter again even after the program signals a start.
+      if (identified(delivery) && !life.aborted) {
+        const recent = await owner.transcript.last(SAYS_KEPT).catch(() => []);
+        if (!saidAlready(recent, delivery.id)) {
+          await uncertainHandoff(delivery);
+          await keep();
+        }
+      }
+      throw error;
+    }
+    if (since < stops && !live.aborted) {
+      // A later peer Stop cannot undo a person's interruption of this send.
+      interrupt(live, since < lastPersonStop);
+    }
     await restIfStoppedAndOver();
     return STARTED;
   };
@@ -1875,32 +2004,36 @@ const owned = ({
     delivery.reminder == null || holding.reminded(tendy, delivery.reminder);
 
   const dispatch = async (): Promise<void> => {
-    if (rested || compacting || turn !== null || draining !== null) return;
-    if (retiring !== null && (switching === null || !switching.begun)) {
-      retired([...queue]);
-      return;
-    }
-    if (switching !== null && !switching.begun) {
-      beginSwitch(switching);
-      return;
-    }
-    if (
-      stopped ||
-      gone ||
-      switching !== null ||
-      holding.forking(tendy) ||
-      heldForSignIn()
-    )
-      return;
-    if (armed !== null) return compactArmed(armed);
-    queue = queue.filter(stillDue);
-    const next =
-      queue.length > 0 && heldForPace() ? queue.find(isSentByPerson) : queue[0];
-    if (next === undefined) return;
-    const at = queue.indexOf(next);
-    queue.splice(at, 1);
-    const answer = await begin(next, stops, "work");
-    if (answer.kind === "refused") queue.splice(at, 0, next);
+    if (stops !== stoppedThrough) return;
+    const action = dispatchAction({
+      rested,
+      compacting,
+      active: turn !== null,
+      draining: draining !== null,
+      retiring: retiring !== null,
+      switching,
+      stopped,
+      gone,
+      forking: () => holding.forking(tendy),
+      signedOut: heldForSignIn,
+      armed: armed !== null,
+    });
+    if (action === "wait") return;
+    if (action === "retire") return retired([...queue]);
+    if (action === "switch") return beginSwitch(switching!);
+    if (action === "compact") return compactArmed(armed!);
+    const pick = nextQueued(queue, stillDue, isSentByPerson);
+    queue = pick.queue;
+    const at = pick.at(heldForPace);
+    if (at >= 0) return takeNext(at);
+  };
+
+  const takeNext = async (at: number): Promise<void> => {
+    const next = queue[at];
+    if (!next) throw Error("Unknown queued delivery");
+    // Keep the entry queued through preparation and the durable handoff.
+    // A failed write must not shrink the live queue either.
+    await begin(next, stoppedThrough, "work");
   };
 
   const delivered = async (
@@ -1925,6 +2058,10 @@ const owned = ({
         kind: "person-said",
         how: delivery.pressed === null ? "typed" : "pressed",
       });
+    }
+    if (stops !== stoppedThrough) {
+      queue.push(delivery);
+      return QUEUED;
     }
     if (compacting) {
       queue.push(delivery);
@@ -1977,7 +2114,6 @@ const owned = ({
     if (turn === null) {
       const of = compactionAsked ? "compaction" : "work";
       turn = {
-        stops,
         of,
         begun: BY_THE_PROGRAM,
         aborted: false,
@@ -1997,8 +2133,11 @@ const owned = ({
     if (turn === null || turn.seen) return;
     turn.seen = true;
     if (turn.given !== null && writing === null) unseen = null;
-    if (!turn.aborted && (stopped || turn.stops < stops))
-      interrupt(turn, stoppedBy?.kind === "person");
+    // A requested Stop is already queued behind this event. Let its own
+    // job collect the unanswered draft. Only a prior pause owns a late start.
+    if (!turn.aborted && stopped) {
+      interrupt(turn, true);
+    }
   };
 
   const minded = (event: ProgramEvent): boolean => {
@@ -2088,8 +2227,9 @@ const owned = ({
     if (
       moved.some((step) => step.kind === "row" && step.row.kind === "tool") &&
       !items.toolsOpen()
-    )
+    ) {
       cutForSwitch();
+    }
     if (items.resting()) await restTurn();
     await restIfStoppedAndOver();
     if (event.kind === "context-reset")
@@ -2111,15 +2251,14 @@ const owned = ({
   const stopNow = (by: Hand): Stopping => {
     const person = by.kind === "person";
     const live = turn;
-    const taken = person ? queue.filter(isPerson).map(returnedOf) : [];
+    const result = withdrawQueued(queue, person, continuing, isPerson);
+    const taken = result.taken.map(returnedOf);
+    queue = result.queue;
+    if (person) stopped = true;
+    if (person) continuing = null;
     const back = person && unread.some(isPersonsWords) ? owe() : NOTHING_BACK;
-    if (person) {
-      stopped = true;
-      queue = queue.filter(
-        (delivery) => !isPerson(delivery) && delivery !== continuing,
-      );
-      continuing = null;
-    }
+    // Stop also restores an active, unanswered prompt to the composer.
+    // Unlike queued words it has already crossed the adapter boundary.
     const unanswered =
       person && live !== null && live.unanswered !== null
         ? [live.unanswered]
@@ -2346,9 +2485,17 @@ const owned = ({
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
     if (unread.some(isSay(id))) return STEERED;
     if (queue.some(isSay(id))) return QUEUED;
-    return saidAlready(await owner.transcript.last(SAYS_KEPT), id)
-      ? STARTED
-      : null;
+    const recent = await owner.transcript.last(SAYS_KEPT);
+    const warning = recent.find((row) => warnsOf(row, id));
+    if (
+      warning?.kind === "note" &&
+      (saidAlready(recent, id) ||
+        (await owner.transcript.rows()).some(
+          (row) => row.kind === "person" && row.id === id,
+        ))
+    )
+      return refused({ kind: "unreachable" }, warning.words);
+    return saidAlready(recent, id) ? STARTED : null;
   };
 
   const listening = async (): Promise<void> => {
@@ -2363,11 +2510,13 @@ const owned = ({
   };
 
   void run(async () => {
-    const read = await readHeld(files, heldAt);
+    const read = await readPending();
+    forStorage = read.forStorage;
     if (read.kind === "unreadable")
       await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }]);
     const taken = read.kind === "read" ? read.held : NOTHING_HELD;
     queue = [...taken.words];
+    continuing = restoredContinuation(queue);
     fyis = [...taken.fyis];
     stopped = taken.stopped;
     notice = taken.notice;
@@ -2440,13 +2589,28 @@ const owned = ({
     },
     steer: (id) => job(() => steerOne(id)),
     stop: async (by) => {
-      void running.stop().catch(programError);
       stops += 1;
-      if (by.kind === "person") owner.stops += 1;
-      stoppedBy = by;
+      const generation = stops;
+      if (by.kind === "person") {
+        owner.stops += 1;
+        lastPersonStop = generation;
+      }
+      void running.stop().catch(programError);
       const answer = await job(async () => {
+        // An automatic Continue can be requeued during preparation just
+        // like a manual one. It may have arrived through ordinary delivery.
+        if (
+          by.kind === "person" &&
+          (!continuing || !queue.includes(continuing))
+        )
+          continuing = restoredContinuation(queue);
+        const closeCut = by.kind === "person" && turn === null && hasOpening();
+        stoppedThrough = generation;
         const stopping = stopNow(by);
-        await restIfStoppedAndOver();
+        if (closeCut) await write([edgeOf("stopped")]);
+        if (turn === null && (by.kind !== "person" || retiring || switching))
+          await dispatch();
+        else await restIfStoppedAndOver();
         return stopping;
       });
       return { withdrawn: [...answer.now.withdrawn, ...(await answer.back)] };
@@ -2470,13 +2634,9 @@ const owned = ({
             { kind: "gone" },
             "the conversation's program has ended",
           );
-        if (
-          draining !== null &&
-          continuing !== null &&
-          queue.includes(continuing)
-        )
-          return held("stopping");
         if (draining !== null) {
+          if (continuing !== null && queue.includes(continuing))
+            return held("stopping");
           continuing = wake;
           queue.unshift(wake);
           stopped = false;
@@ -2490,8 +2650,13 @@ const owned = ({
           delivering > 0
         )
           return refused({ kind: "invalid" }, UNSETTLED_CONTINUE);
+        if (continuing?.words === words && queue.includes(continuing))
+          return QUEUED;
         const answer = await begin(wake, stops, "work");
         if (answer.kind === "refused") return answer;
+        // A Stop during preparation can queue this wake even after the
+        // previous turn drained. Keep its identity for withdrawal and retries.
+        if (answer.kind === "queued") continuing = wake;
         stopped = false;
         await dispatch();
         return answer;
@@ -2634,6 +2799,17 @@ const owned = ({
 
   return {
     conversation,
+    programAdmission: () =>
+      programAdmission(() => ({
+        loaded,
+        aborted: life.aborted,
+        rested,
+        gone,
+        stopped,
+        draining: draining !== null,
+        stops,
+        stoppedThrough,
+      })),
     resting: () => rested,
     switchTo: (to, handover, at) => {
       const asked = Promise.withResolvers<Refusal | null>();
@@ -2816,6 +2992,9 @@ export const conversations = (
 
   const rowsAt = (tendy: TendyId): string => `${under}/${tendy}/rows.ndjson`;
   const heldAt = (tendy: TendyId): string => `${under}/${tendy}/${HELD_FILE}`;
+  const savedHeld = (tendy: TendyId) => readHeld(world.files, heldAt(tendy));
+  const savePending = (tendy: TendyId, held: Held) =>
+    writeHeld(world.files, heldAt(tendy), held);
   const draftAt = (tendy: TendyId): string => `${under}/${tendy}/${DRAFT_FILE}`;
 
   const heard = (tendy: TendyId, changes: readonly LiveChange[]): void => {
@@ -2823,6 +3002,7 @@ export const conversations = (
   };
 
   const edges = new Map<TendyId, Edge>();
+  const recovered = new Map<TendyId, Edge | null>();
 
   const appended = (
     tendy: TendyId,
@@ -2871,6 +3051,7 @@ export const conversations = (
         world.clock,
         rowsAt(tendy),
         WHOLES_BYTES,
+        report,
       ),
       says: new Map(),
       drafts: serially(),
@@ -2899,7 +3080,7 @@ export const conversations = (
     return owner.run(async () => {
       const owed = await owing(owner.transcript);
       if (owed === null) return;
-      const read = await readHeld(world.files, heldAt(tendy));
+      const read = await pendingOf(tendy);
       const rows: readonly TurnRow[] = [
         ...(read.kind === "unreadable"
           ? [
@@ -2915,23 +3096,35 @@ export const conversations = (
       const made = await owner.transcript.append(rows);
       appended(tendy, made, nothingClosed(made));
       const was = read.kind === "read" ? read.held : NOTHING_HELD;
-      await writeHeld(world.files, heldAt(tendy), {
-        ...was,
-        notice: owed.change(was.notice),
-      });
+      const next = { ...was, notice: owed.change(was.notice) };
+      await savePending(tendy, read.forStorage?.(next) ?? next);
     });
   };
 
   const heldWhileResting = <T>(
     tendy: TendyId,
-    change: (was: Held) => { readonly held: Held; readonly answer: T },
+    change: (was: Held) => {
+      readonly held: Held;
+      readonly answer: T;
+      readonly close?: boolean;
+    },
   ): Promise<T> => {
-    return ownerOf(tendy).run(async () => {
-      const read = await readHeld(world.files, heldAt(tendy));
+    const owner = ownerOf(tendy);
+    return owner.run(async () => {
+      const read = await pendingOf(tendy);
       const was = read.kind === "read" ? read.held : NOTHING_HELD;
       const changed = change(was);
+      if (changed.close !== undefined && read.kind === "unreadable")
+        throw Error(read.why);
       if (changed.held !== was)
-        await writeHeld(world.files, heldAt(tendy), changed.held);
+        await savePending(
+          tendy,
+          read.forStorage?.(changed.held) ?? changed.held,
+        );
+      if (changed.close) {
+        const rows = await owner.transcript.append([edgeOf("stopped")]);
+        appended(tendy, rows, [null]);
+      }
       hub.told(tendy, [
         {
           kind: "queued",
@@ -2946,14 +3139,14 @@ export const conversations = (
   };
 
   const forgetCarried = async (tendy: TendyId): Promise<void> => {
-    const read = await readHeld(world.files, heldAt(tendy));
+    const read = await pendingOf(tendy);
     if (
       read.kind === "read" &&
       (read.held.keep !== null ||
         read.held.putBack !== null ||
         read.held.unseen !== null)
     )
-      await writeHeld(world.files, heldAt(tendy), {
+      await savePending(tendy, {
         ...read.held,
         keep: null,
         putBack: null,
@@ -2967,7 +3160,7 @@ export const conversations = (
   ): Promise<GoneBack> => {
     const owner = ownerOf(tendy);
     return owner.run(async (): Promise<GoneBack> => {
-      const read = await readHeld(world.files, heldAt(tendy));
+      const read = await pendingOf(tendy);
       if (read.kind === "read" && read.held.words.length > 0)
         return backRefused(BACK_WORDS_WAIT);
       return pointOf(owner.transcript, row);
@@ -2998,7 +3191,65 @@ export const conversations = (
     return current === null || current.resting() ? null : current.conversation;
   };
 
+  // With a preceding stopped edge, only the unfinished opening distinguishes
+  // this handoff from a stale queue left before Stop answered. Preserve that
+  // evidence across a second restart while the owner is waiting to launch.
+  const pendingOf = (tendy: TendyId): Promise<PendingHeld> => {
+    const read = savedHeld(tendy);
+    const mark = recovered.get(tendy);
+    if (mark?.edge !== "stopped" || mark !== edges.get(tendy)) return read;
+    return read.then(async (pending) => {
+      if (pending.kind !== "read") return pending;
+      const held = await recoverOpening(
+        pending.held,
+        false,
+        () => ownerOf(tendy).transcript,
+      );
+      return pendingOpening(pending.held, held);
+    });
+  };
+
+  const readEdge = async (tendy: TendyId) => {
+    const last = await lastEdge(world.files, rowsAt(tendy), TAIL_BYTES);
+    const pending = await savedHeld(tendy);
+    if (pending.kind !== "read") return last;
+    const mark = last.kind === "edge" ? last.edge : null;
+    if (
+      await recoverDispatch(
+        pending.held,
+        mark?.edge === "opened",
+        () => ownerOf(tendy).transcript,
+        (next) => savePending(tendy, next),
+        said,
+        edgeOf("stopped"),
+      )
+    )
+      return lastEdge(world.files, rowsAt(tendy), TAIL_BYTES);
+    if (pending.held.stopped) return last;
+    const held = await recoverOpening(
+      pending.held,
+      mark?.edge === "opened",
+      () => ownerOf(tendy).transcript,
+    );
+    const missingAfterStop =
+      mark?.edge === "stopped" && held.words.length > pending.held.words.length;
+    if (!missingAfterStop && held !== pending.held)
+      await savePending(tendy, held);
+    // A stopped edge alone cannot tell us whether an older queue was
+    // withdrawn. Only a missing opening proves a new handoff in that case.
+    if (
+      mark?.edge !== "opened" &&
+      held.words.some(identified) &&
+      (mark?.edge !== "stopped" || missingAfterStop)
+    )
+      recovered.set(tendy, mark);
+    return last;
+  };
+
   return {
+    recovered,
+    programAdmission: (tendy) =>
+      ownerAdmission(() => owners.get(tendy)?.current),
     drain: async () => {
       await Promise.all(
         [...owners.values()].map(async (owner) => {
@@ -3038,6 +3289,7 @@ export const conversations = (
       owner.current?.supersede();
       hub.reset(tendy);
       const made = owned({
+        hasOpening: () => edges.get(tendy)?.edge === "opened",
         world,
         tendy,
         running,
@@ -3051,6 +3303,7 @@ export const conversations = (
         life,
         owner,
         heldAt: heldAt(tendy),
+        readPending: () => pendingOf(tendy),
         tell,
         touched,
         appended,
@@ -3067,6 +3320,34 @@ export const conversations = (
       return made.conversation;
     },
     of,
+    // A restart may be waiting for automation settings or a program launch.
+    // Use the same serial queue as open so it cannot load a pre-Stop snapshot.
+    stopPending: (tendy, launching) =>
+      heldWhileResting<Stopped>(tendy, (was) => {
+        const close = edges.get(tendy)?.edge === "opened";
+        // An incoming program will read the pause even if its first
+        // message hasn't reached the conversation yet.
+        if (!launching && !close && !was.words.length)
+          return { held: was, answer: { withdrawn: [] } };
+        const { taken, queue } = withdrawQueued(
+          [...was.words],
+          true,
+          restoredContinuation(was.words),
+          isPerson,
+        );
+        return {
+          close,
+          held: {
+            ...was,
+            stopped: true,
+            words: queue,
+            unseen: null,
+            putBack:
+              was.putBack && isPerson(was.putBack.words) ? null : was.putBack,
+          },
+          answer: { withdrawn: taken.map(returnedOf) },
+        };
+      }),
     resume: (tendy, by) =>
       of(tendy)?.resume(by) ??
       heldWhileResting(tendy, (was) => ({
@@ -3089,13 +3370,7 @@ export const conversations = (
     edge: (tendy) => edges.get(tendy) ?? null,
     readEdges: async (tendies) => {
       const read = await Promise.all(
-        tendies.map(
-          async (tendy) =>
-            [
-              tendy,
-              await lastEdge(world.files, rowsAt(tendy), TAIL_BYTES),
-            ] as const,
-        ),
+        tendies.map(async (tendy) => [tendy, await readEdge(tendy)] as const),
       );
       for (const [tendy, last] of read)
         if (last.kind === "edge") edges.set(tendy, last.edge);
@@ -3104,7 +3379,7 @@ export const conversations = (
       );
     },
     wordsWaiting: async (tendy) => {
-      const read = await readHeld(world.files, heldAt(tendy));
+      const read = await pendingOf(tendy);
       return (
         read.kind === "read" && !read.held.stopped && read.held.words.length > 0
       );
@@ -3118,8 +3393,14 @@ export const conversations = (
       written(tendy, async (kept) =>
         kept.append([{ kind: "note", words, detail: null }]),
       ),
-    marked: (tendy, edge) =>
-      written(tendy, async (kept) => kept.append([edgeOf(edge)])),
+    marked: async (tendy, edge) => {
+      await written(tendy, async (kept) => kept.append([edgeOf(edge)]));
+      // Boot marks previously unmarked histories after readEdges.
+      if (recovered.get(tendy) === null) {
+        if (edge === "ended") recovered.set(tendy, edges.get(tendy)!);
+        else recovered.delete(tendy);
+      }
+    },
     picked: (tendy, picks, at) =>
       written(tendy, async (kept) =>
         (await kept.every()).some(
@@ -3226,7 +3507,7 @@ export const conversations = (
     broughtBack: (tendy, kept) => {
       const owner = ownerOf(tendy);
       return owner.run(async (): Promise<BroughtBack> => {
-        const read = await readHeld(world.files, heldAt(tendy));
+        const read = await pendingOf(tendy);
         const over = overAtEnd(await owner.transcript.standing());
         if (
           over === null ||

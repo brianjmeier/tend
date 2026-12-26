@@ -55,9 +55,22 @@ import {
 } from "./hand-off";
 import { readHeld, writeHeld } from "./held";
 import {
+  handoffs,
+  handoffExpected,
+  type Handoff,
+} from "./test-support/handoff";
+import {
+  enabled,
+  initial,
+  shape,
+  step,
+  type Input,
+} from "./test-support/stop-model";
+import {
   BACK_CUT,
   BACK_NOT_YOURS,
   CARRY_ON_AFTER_MOVE,
+  CONTINUE_WORDS,
   BACK_UNSETTLED,
   BACK_WORDS_WAIT,
   HANDED_BEFORE_RESTART,
@@ -948,12 +961,47 @@ describe("stop", () => {
     ]);
   });
 
-  test("a stop during word delivery stops the turn those words start", async () => {
+  test("Stop before delivery takes back the words without starting a turn", async () => {
     const b = bench(NONE, null);
     const { conversation, stops } = await b.open(b.program);
-    b.program.play([{ kind: "say", text: "never said" }]);
     const delivered = conversation.deliver(person("start"));
     const stopped = conversation.stop(PERSON);
+    expect(await stopped).toEqual({
+      withdrawn: [{ words: "start", files: [] }],
+    });
+    expect(await delivered).toEqual({ kind: "queued" });
+    expect(stops()).toBe(1);
+    expect(modes(b.program)).toEqual([]);
+    expect(await b.edges()).toEqual([]);
+    expect(await b.rows()).toEqual([]);
+    expect(conversation.state()).toEqual({ kind: "idle" });
+  });
+
+  test("a stop during word delivery stops the turn those words start", async () => {
+    const b = bench(NONE, null);
+    const { running, stops } = await launched(b.program);
+    const accepted = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const conversation = b.kept.open(
+      BUILDER,
+      {
+        ...running,
+        deliver: async (input) => {
+          const answer = await running.deliver(input);
+          accepted.resolve();
+          await release.promise;
+          return answer;
+        },
+      },
+      NONE,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    b.program.play([{ kind: "say", text: "never said" }]);
+    const delivered = conversation.deliver(person("start"));
+    await accepted.promise;
+    const stopped = conversation.stop(PERSON);
+    release.resolve();
     expect(await stopped).toEqual({ withdrawn: [] });
     expect(await delivered).toEqual({ kind: "started" });
     await settle();
@@ -2213,6 +2261,8 @@ describe("a switch moves the conversation to another route between turns", () =>
     await settle();
     b.freeCalls();
     await until(() => b.told.some((event) => event.kind === "ended"));
+    // The automatic wake for the move is distinct from a person's Continue.
+    expect((await conversation.carryOn(CONTINUE_WORDS)).kind).toBe("refused");
     expect(await b.kept.events.stop(BUILDER, PERSON)).toBeNull();
     landing.resolve();
     expect(await moved).toBeNull();
@@ -5975,6 +6025,39 @@ const withFiles = (
 ): Delivery => ({ ...say(words, id), files });
 
 describe("files said with words", () => {
+  test("Stop during attachment preparation returns the unsent prompt and file once, even with a fresh send waiting", async () => {
+    const base = fakeWorld(FAKE_START);
+    const image = await keptFile(base, "dot.png", "image/png", "dot");
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const b = bench(NONE, {
+      ...base.files,
+      read: async (path) => {
+        if (path.endsWith("/" + image.id)) {
+          reading.resolve();
+          await release.promise;
+        }
+        return base.files.read(path);
+      },
+    });
+    const { conversation } = await b.open(b.program);
+    const old = conversation.deliver(withFiles("old", "say-old", [image]));
+    await reading.promise;
+    const first = conversation.stop(PERSON);
+    const second = conversation.stop(PERSON);
+    const fresh = conversation.deliver(say("fresh", "say-fresh"));
+    release.resolve();
+    expect(await first).toEqual({
+      withdrawn: [{ words: "old", files: [image] }],
+    });
+    expect(await second).toEqual({ withdrawn: [] });
+    expect(await old).toEqual({ kind: "queued" });
+    expect(await fresh).toEqual({ kind: "started" });
+    await settle();
+    expect(modes(b.program)).toEqual([["prompt", "fresh"]]);
+    expect(await b.edges()).toEqual(["opened", "ended"]);
+  });
+
   test("reach the program by their paths, an image inline, and the person's row names each file", async () => {
     const b = bench(NONE, null);
     const { conversation } = await b.open(b.program);
@@ -6539,6 +6622,64 @@ describe("carrying an interrupted turn on", () => {
       "go on",
     ]);
   });
+
+  test("a second Stop during restart cancels a saved continuation and keeps a peer's letter with the same words", async () => {
+    const { b, conversation } = await windingDown();
+    expect(await conversation.carryOn(CONTINUE)).toEqual({
+      kind: "held",
+      why: "stopping",
+    });
+    await conversation.deliver(mail(CONTINUE));
+    await b.shutdown();
+
+    const after = bench(NONE, b.w.world.files);
+    const { conversation: reopened } = await after.open(after.program);
+    const pending = reopened.carry();
+    await reopened.stop(PERSON);
+    await pending;
+    expect(after.program.deliveries()).toHaveLength(0);
+    after.program.play([{ kind: "say", text: "read it" }]);
+    await reopened.resume(PERSON);
+    await until(() => reopened.state().kind === "idle");
+    expect(after.program.deliveries().map((one) => one.text)).toEqual([
+      CONTINUE,
+    ]);
+    expect((await after.rows()).filter((row) => row.kind === "mail")).toEqual([
+      {
+        kind: "mail",
+        from: PEER,
+        words: CONTINUE,
+        about: { kind: "nothing" },
+      },
+    ]);
+    await after.shutdown();
+  });
+
+  for (const count of [1, 2])
+    test(`a second Stop cancels a continuation pressed ${count === 1 ? "once" : "twice"} before handoff and keeps ordinary mail`, async () => {
+      const b = bench(NONE, null);
+      const { conversation } = await b.open(b.program);
+      b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }]);
+      await conversation.deliver(person("build the shelf"));
+      await settle();
+      await conversation.stop(PERSON);
+      await until(() => conversation.state().kind === "idle");
+      await conversation.deliver(mail("the jars are in"));
+      const carried = Array.from({ length: count }, () =>
+        conversation.carryOn(CONTINUE),
+      );
+      await conversation.stop(PERSON);
+      for (const answer of await Promise.all(carried))
+        expect(answer).toEqual({ kind: "queued" });
+      b.program.play([{ kind: "say", text: "read it" }]);
+      await conversation.resume(PERSON);
+      await until(() => conversation.state().kind === "idle");
+      expect(b.program.deliveries().map((one) => one.text)).toEqual([
+        "build the shelf",
+        "the jars are in",
+      ]);
+      await b.shutdown();
+    });
 
   test("is refused while a turn runs, and once the program has ended", async () => {
     const b = bench(NONE, null);
@@ -7236,4 +7377,363 @@ describe("an fyi: words a Tendy reads when it next wakes, which wake nobody", ()
       ["prompt", `${read("the shelf moved")}\n\nnext`],
     ]);
   });
+});
+
+test("a person stopping a program invalidates its pending gate check even across resume", async () => {
+  const b = bench(NONE, null);
+  const { conversation } = await b.open(b.program);
+  const earlier = b.kept.programAdmission(BUILDER);
+  expect(earlier()).toBe(true);
+  const pause = conversation.stop(PERSON);
+  expect(earlier()).toBe(false);
+  await pause;
+  expect(b.kept.programAdmission(BUILDER)()).toBe(false);
+  await conversation.resume(PERSON);
+  expect(earlier()).toBe(false);
+  expect(b.kept.programAdmission(BUILDER)()).toBe(true);
+  await b.shutdown();
+});
+
+test("a reopened program cannot call tools before the saved pause has loaded", async () => {
+  const b = bench(NONE, null);
+  const { conversation } = await b.open(b.program);
+  await conversation.stop(PERSON);
+  const after = b.again();
+  const other = fakeProgram(
+    "claude-code",
+    ProgramName.spelled("new"),
+    NONE,
+    b.w.world,
+  );
+  const { running } = await launched(other);
+  const resumed = after.open(
+    BUILDER,
+    running,
+    other.can(),
+    FOUR_IMAGES,
+    ON_FAKE,
+  );
+  const during = after.programAdmission(BUILDER);
+  expect(during()).toBe(false);
+  await after.drain();
+  expect(after.programAdmission(BUILDER)()).toBe(false);
+  await resumed.resume(PERSON);
+  expect(after.programAdmission(BUILDER)()).toBe(true);
+  expect(during()).toBe(false);
+  await b.shutdown();
+});
+
+// The program sees the queue notice and the prompt together. The
+// transcript keeps the notice as its own mail row.
+const sentWords = ({ text, waiting }: { text: string; waiting: number }) =>
+  waiting
+    ? [
+        waiting === 1
+          ? ONE_WAITS
+          : TWO_WAIT.replace("2 more", waiting + " more"),
+        text,
+      ]
+    : [text];
+
+test("all bounded Stop and delivery traces match the serial turn model", async () => {
+  const shapes = new Set<string>();
+  const transitions = new Set<string>();
+  const replay = async (trace: Input[]) => {
+    const model = initial();
+    const b = bench(NONE, null);
+    const fed = fedRunning();
+    const prompted: string[][] = [];
+    let stops = 0;
+    const running: Running = {
+      ...fed.running,
+      deliver: async ({ mode, text }) => {
+        prompted.push([mode, text]);
+        fed.feed({ kind: "turn-started" });
+        return { kind: "taken" };
+      },
+      stop: () => {
+        stops++;
+        return fed.running.stop();
+      },
+    };
+    const conversation = b.kept.open(
+      BUILDER,
+      running,
+      NONE,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    const admission = () => b.kept.programAdmission(BUILDER);
+    let at = 0;
+    try {
+      await b.kept.drain();
+      const permits = [admission()];
+      expect(permits[0]!()).toBe(true);
+      for (const input of trace) {
+        const replies = step(model, input, ++at);
+        const pending: Promise<unknown>[] = [];
+        if (input === "say" || input === "say+stop")
+          pending.push(conversation.deliver(say(`say-${at}`, `say-${at}`)));
+        if (input === "mail")
+          pending.push(
+            conversation.deliver({
+              ...mail(`mail-${at}`),
+              id: SayId.spelled(`mail-${at}`),
+            }),
+          );
+        const resuming =
+          input === "resume+stop" ? conversation.resume(PERSON) : null;
+        if (
+          input === "stop" ||
+          input === "say+stop" ||
+          input === "resume+stop"
+        ) {
+          pending.push(conversation.stop(PERSON));
+          permits.push(admission());
+          expect(permits.some((allowed) => allowed())).toBe(false);
+          expect(stops).toBe(model.stops);
+          if (resuming) await resuming;
+        }
+        if (input === "resume") await conversation.resume(PERSON);
+        if (input === "end") fed.feed({ kind: "turn-ended" });
+        expect(await Promise.all(pending)).toEqual(replies);
+        await settle();
+        await b.kept.drain();
+        permits.push(admission());
+        const held = await readHeld(
+          b.w.world.files,
+          `${UNDER}/${BUILDER}/held.json`,
+        );
+        if (held.kind !== "read") throw Error(held.why);
+        expect({
+          prompted,
+          stops,
+          paused: held.held.stopped,
+          waiting: held.held.words.map(({ id, words }) => [id, words]),
+          working: conversation.state().kind === "working",
+          settled: conversation.settled(),
+          edges: await b.edges(),
+          rows: (await b.rows()).flatMap((row) =>
+            row.kind === "person" || row.kind === "mail" ? [row.words] : [],
+          ),
+          permits: permits.map((allowed) => allowed()),
+          errors: b.reported,
+        }).toEqual({
+          prompted: model.prompted.map((sent) => [
+            "prompt",
+            sentWords(sent).join("\n\n"),
+          ]),
+          stops: model.stops,
+          paused: model.paused,
+          waiting: model.waiting.map((id) => [id, id]),
+          working: model.turn !== "idle" && model.turn !== "draining",
+          settled: model.turn === "idle" && !model.waiting.length,
+          edges: model.edges,
+          rows: model.prompted.flatMap(sentWords),
+          permits: model.permits,
+          errors: [],
+        });
+      }
+      return model;
+    } catch (error) {
+      throw Error(`Replay ${trace.slice(0, at).join(" → ")}`, { cause: error });
+    } finally {
+      await b.shutdown();
+    }
+  };
+
+  let layer: Input[][] = [[]];
+  const counts: number[] = [];
+  const bound = 5;
+  for (let depth = 0; depth <= bound; depth++) {
+    counts.push(layer.length);
+    const next: Input[][] = [];
+    for (const trace of layer) {
+      const state = await replay(trace);
+      shapes.add(shape(state));
+      if (depth < bound)
+        for (const input of enabled(state)) {
+          transitions.add(`${shape(state)} ${input}`);
+          next.push([...trace, input]);
+        }
+    }
+    layer = next;
+  }
+  expect({
+    counts,
+    shapes: shapes.size,
+    transitions: transitions.size,
+  }).toEqual({
+    counts: [1, 5, 27, 151, 863, 4993],
+    shapes: 86,
+    transitions: 262,
+  });
+});
+
+test("bounded handoff schedules preserve Stop, drafts and mail around adapter receipt", async () => {
+  async function replay(input: Handoff) {
+    const { at, start, sender, burst } = input;
+    const want = handoffExpected(input);
+    const base = fakeWorld(FAKE_START);
+    const image = await keptFile(base, "dot.png", "image/png", "dot");
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const block = () => {
+      entered.resolve();
+      return release.promise;
+    };
+    let reads = 0;
+    const b = bench(NONE, {
+      ...base.files,
+      read: async (path) => {
+        if (path.endsWith("/" + image.id)) {
+          reads++;
+          if (at === "preparing" && reads === 1) await block();
+        }
+        return base.files.read(path);
+      },
+      appendPrivate: async (path, bytes) => {
+        if (at === "opening" && path.endsWith("/rows.ndjson")) await block();
+        return base.files.appendPrivate(path, bytes);
+      },
+    });
+    const fed = fedRunning();
+    const permit = () => b.kept.programAdmission(BUILDER);
+    const attempts: unknown[] = [];
+    const early = start === "early" || start === "processed";
+    const running: Running = {
+      ...fed.running,
+      deliver: async ({ text, mode, attachments }) => {
+        attempts.push([text, mode, attachments.map((f) => f.name), permit()()]);
+        if (attempts.length === 1) {
+          if (early) {
+            fed.feed({ kind: "turn-started" });
+            // Let the listener enqueue the event behind this serial job.
+            await settle();
+          }
+          if (at === "receipt") await block();
+          if (start === "busy") return { kind: "busy" };
+        }
+        return { kind: "taken" };
+      },
+    };
+    const conversation = b.kept.open(
+      BUILDER,
+      running,
+      NONE,
+      FOUR_IMAGES,
+      ON_FAKE,
+    );
+    const row = [sender, "prompt", ["dot.png"], true];
+    const personal = sender === "person";
+    try {
+      await b.kept.drain();
+      if (!personal) {
+        await conversation.stop(PERSON);
+        expect(
+          await conversation.deliver({ ...mail(sender), files: [image] }),
+        ).toEqual({ kind: "held", why: "stopped" });
+      }
+      const submitted = personal
+        ? conversation.deliver(withFiles(sender, "say-old", [image]))
+        : conversation.resume(PERSON);
+      if (at === "reply") {
+        await submitted;
+        if (start === "processed") await b.kept.drain();
+      } else if (at !== "submitted") {
+        await Promise.race([
+          entered.promise,
+          submitted.then(() => {
+            throw Error("Delivery missed barrier " + at);
+          }),
+        ]);
+      }
+      const before = permit();
+      expect(before()).toBe(personal || at !== "submitted");
+      const pending = burst.map((request) =>
+        request === "resume"
+          ? conversation.resume(PERSON)
+          : conversation.stop(request === "person" ? PERSON : TEND_HAND),
+      );
+      const during = permit();
+      expect([before(), during()]).toEqual([false, false]);
+      release.resolve();
+      expect(await submitted).toEqual(
+        personal ? { kind: want.accepted ? "started" : "queued" } : undefined,
+      );
+      expect(await Promise.all(pending)).toEqual(
+        burst.map((request, index) =>
+          request === "resume"
+            ? undefined
+            : {
+                withdrawn:
+                  index === want.returnAt
+                    ? [{ words: sender, files: [image] }]
+                    : [],
+              },
+        ),
+      );
+      await b.kept.drain();
+      const saved = await readHeld(
+        base.files,
+        UNDER + "/" + BUILDER + "/held.json",
+      );
+      if (saved.kind !== "read") throw Error(saved.why);
+      expect({
+        reads,
+        attempts,
+        edges: await b.edges(),
+        paused: saved.held.stopped,
+        waiting: saved.held.words.map((w) => w.words),
+        allowed: permit()(),
+        settled: conversation.settled(),
+      }).toEqual({
+        reads: want.prepared,
+        attempts: Array(want.attempts).fill(row),
+        edges: want.edges,
+        paused: want.paused,
+        waiting: want.retry && want.paused ? [sender] : [],
+        allowed: !want.paused && !want.accepted,
+        settled: !want.accepted && !want.retry,
+      });
+      if (want.paused) await conversation.resume(PERSON);
+      expect(permit()()).toBe(!want.accepted);
+      if (want.accepted || want.retry) {
+        if (!early) fed.feed({ kind: "turn-started" });
+        fed.feed({ kind: "turn-ended" });
+        await settle();
+        await b.kept.drain();
+      }
+      expect({
+        attempts,
+        edges: await b.edges(),
+        permits: [before(), during(), permit()()],
+        settled: conversation.settled(),
+        errors: b.reported,
+        rows: (await b.rows()).flatMap((r) =>
+          r.kind === "person" || r.kind === "mail" ? [r.words] : [],
+        ),
+      }).toEqual({
+        attempts: Array(want.totalAttempts).fill(row),
+        edges: want.finalEdges,
+        permits: [false, false, true],
+        settled: true,
+        errors: [],
+        rows: want.accepted || want.retry ? [sender] : [],
+      });
+    } finally {
+      release.resolve();
+      await b.shutdown();
+    }
+  }
+  let count = 0;
+  for (const input of handoffs()) {
+    try {
+      await replay(input);
+    } catch (error) {
+      throw Error("Handoff " + JSON.stringify(input), { cause: error });
+    }
+    count++;
+  }
+  expect(count).toBe(380);
 });
