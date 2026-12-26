@@ -1140,6 +1140,7 @@ export function Talk({
         onRetry,
         onWithout: () => outbox.sendWithout(tendy.id, id),
         onTakeBack,
+        onDelete,
       };
     const coming = slots.flatMap((slot) =>
       slot.kind === "attaching" ? [slot.stalled] : [],

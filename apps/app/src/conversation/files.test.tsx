@@ -15,6 +15,7 @@ import { useState } from "react";
 
 import {
   answered,
+  failed,
   fakeClient,
   type Script,
 } from "../../../../packages/client/src/fake";
@@ -35,7 +36,11 @@ import { NOWHERE, type Place } from "../shell/tabs";
 import { ScrollContext } from "../transcript/scroll";
 import { fakeScroll } from "../../test-support/scroll";
 import { memorySends, readFile } from "../../test-support/files";
-import { uploadsKeeper, type UploadsKeeper } from "../../test-support/uploads";
+import {
+  NO_ROOM_ON_MACHINE,
+  uploadsKeeper,
+  type UploadsKeeper,
+} from "../../test-support/uploads";
 import {
   NO_ROOM_FOR_MESSAGE,
   DRAFT_CHANGED,
@@ -439,6 +444,45 @@ describe("Send while files still attach", () => {
         .textContent,
     ).toBe("bad.txt");
     expect(said).toEqual([]);
+  });
+
+  test("a message its machine may have already, whose file is then refused on Retry, can be deleted and not taken back", async () => {
+    const store = uploadsKeeper();
+    const { picks, client } = talk(
+      REED,
+      {
+        "tendies.say": () => {
+          store.forget();
+          store.refuse.add("a.txt");
+          return failed(500, "machine", "it stopped halfway");
+        },
+      },
+      store,
+    );
+    await attach(picks, [fileOf("a.txt", "text/plain", "aa")]);
+    await waitFor(() => expect(boxChips()).toEqual(["a.txt · 1kb"]));
+    fireEvent.click(body().getByRole("button", { name: "Send" }));
+    const pressesOf = (row: HTMLElement) =>
+      within(row)
+        .getAllByRole("button")
+        .map((press) => press.textContent);
+    const stopped = await shown("[data-not-delivered]");
+    expect(pressesOf(stopped)).toEqual(["Retry", "Delete"]);
+    fireEvent.click(within(stopped).getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(
+        document.querySelector("[data-not-delivered] p")?.textContent,
+      ).toBe(`“a.txt” did not attach: ${NO_ROOM_ON_MACHINE}`),
+    );
+    const refused = await shown("[data-not-delivered]");
+    expect(pressesOf(refused)).toEqual(["Retry", "Send without it", "Delete"]);
+    fireEvent.click(within(refused).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(document.querySelector("[data-not-delivered]")).toBeNull(),
+    );
+    expect(
+      client.calls.filter((one) => one.name === "tendies.say").length,
+    ).toBe(1);
   });
 
   test("Retry uploads the failed file again and the say goes with both", async () => {
