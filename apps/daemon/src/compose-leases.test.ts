@@ -28,6 +28,7 @@ import {
   scratch,
   setHomeAutomations,
   SHELF,
+  startAs,
   startUnder,
   staticRealRolesCode,
   tendyToken,
@@ -114,6 +115,7 @@ const leaseDaemon = async (toolkit: "databases" | "servers" = "databases") => {
     builder,
     token,
     says,
+    state,
     becomes,
     calls,
     leased,
@@ -166,6 +168,38 @@ describe("a Tendy's database is in use while the Tendy is at work", () => {
     await d.daemon.stop();
     expect([open, closed]).toEqual([[["l-1", "ready"]], [["l-1", "released"]]]);
   });
+
+  for (const waits of ["nothing", "a Tendy it started"] as const)
+    test(`one that waits for ${waits} and whose server ended is not woken for it, and reads at the start of its next turn not to use the address`, async () => {
+      const d = await leaseDaemon("servers");
+      await d.leased();
+      await d.clock.passes(MINUTE_MS);
+      await until(d.state, (now) => ["idle", "missed"].includes(now));
+      if (waits !== "nothing") {
+        const started = await startAs(d.daemon, d.token, d.builder);
+        if (started.kind !== "done") throw new Error(JSON.stringify(started));
+        await d.becomes("waits");
+      }
+      const reads = () =>
+        d.daemon.program
+          .deliveries()
+          .map((one) => one.text)
+          .filter((words) => words.includes("Your server has ended."));
+      await d.clock.passes(HOUR_MS);
+      const ended = [d.stands(), reads()];
+      await d.says("go on", [{ kind: "say", text: "I ask for a new one" }]);
+      const told = await until(
+        async () => reads(),
+        (one) => one.length > 0,
+      );
+      await d.daemon.stop();
+      expect(ended).toEqual([[["l-1", "released"]], []]);
+      expect(told).toEqual([
+        expect.stringContaining(
+          "Do not use its saved address: another Tendy can be given it.",
+        ),
+      ]);
+    });
 
   for (const automations of ["on", "off"] as const)
     test(`one that works for hours without touching its database keeps it, with automations ${automations}`, async () => {
