@@ -74,7 +74,10 @@ function Needs({ live }: { readonly live: Live }) {
                 size="mark"
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-ui font-medium wrap-anywhere">
+                <span
+                  data-preview=""
+                  className="line-clamp-2 text-ui font-medium wrap-anywhere"
+                >
                   {ask.title}
                 </span>
                 <span className="text-meta text-muted wrap-anywhere">

@@ -718,6 +718,7 @@ function DiagramCanvas({
         <span className="font-mono text-fact uppercase text-muted">{kind}</span>
       </div>
       <DrawingRoom
+        name={name}
         look={useFrameLook(ROOM)}
         room={room}
         marks={{ "data-diagram-room": "", "data-direction": laid.direction }}

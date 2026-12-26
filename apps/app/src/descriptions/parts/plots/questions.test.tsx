@@ -339,7 +339,7 @@ describe("questions first on the phone's garden board", () => {
     }
   });
 
-  test("on the canvas, a finger pans past the last question, and the board stays where it is let go", () => {
+  test("on an iPad's canvas, a finger pans past the last question, and the board stays where it is let go", () => {
     const scroll = fakeScroll();
     scroll.wide = 411;
     scroll.tall = 600;
@@ -348,6 +348,7 @@ describe("questions first on the phone's garden board", () => {
       fixture(),
       'root = Stack("stack", [Conversation("Talk", [Plots("Growing here", "cards")])])',
       scroll,
+      TABLET,
     );
     const row = view.getByRole("button", { name: /^Linden/ });
     const finger = { pointerId: 1, pointerType: "touch", button: 0 };
