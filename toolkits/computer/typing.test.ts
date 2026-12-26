@@ -198,8 +198,8 @@ describe("a text the driver types by keys, as in a browser", () => {
       .map(({ input }) => input.text);
   const asksOf = (mac: ReturnType<typeof playMac>) =>
     mac.questions.flatMap((one) => {
-      const { field, begun } = one as { readonly [key: string]: Json };
-      return field === undefined ? [] : [begun === true];
+      const { field, cursor } = one as { readonly [key: string]: Json };
+      return field === undefined ? [] : [cursor === true];
     });
   /** The page moves its cursor once this many letters went in. Its field shows those it got, or cannot be read. */
   const moving = async (
@@ -236,10 +236,55 @@ describe("a text the driver types by keys, as in a browser", () => {
     ]);
   });
 
-  test("the cursor is asked after before each letter but the first", async () => {
+  test("checks the cursor before every letter", async () => {
     const { mac, tend } = await ready(byKeys);
     await tend.call("computer.type", { ...field, text: "Rio" });
-    expect(asksOf(mac)).toEqual([false, true, true]);
+    expect(asksOf(mac)).toEqual([true, true, true]);
+  });
+
+  test("does not begin while the cursor is in a password field or cannot be read", async () => {
+    for (const [cursor, words] of [
+      [
+        {
+          is: "moved",
+          role: "AXTextField",
+          name: "Password",
+          isPassword: true,
+        },
+        "cursor is in a password field",
+      ],
+      [{ is: "unread" }, "could not read which field has the cursor"],
+    ] as const) {
+      const { mac, tend } = await ready(byKeys);
+      mac.now({ cursor });
+      const said = wordsOf(
+        await tend.call("computer.type", { ...field, text: "Lisbon" }),
+      )!;
+      expect(said).toContain(words);
+      expect(said).toContain("nothing was done");
+      expect(sentTo(mac)).toEqual([]);
+    }
+  });
+
+  test("begins while the cursor is in another field, since the driver gives it to this one", async () => {
+    const { mac, tend } = await ready(byKeys);
+    mac.now({
+      cursor: {
+        is: "moved",
+        role: "AXTextField",
+        name: "Street",
+        isPassword: false,
+      },
+    });
+    await tend.call("computer.type", { ...field, text: "Lisbon" });
+    expect(sentTo(mac)[0]).toBe("L");
+  });
+
+  test("ends where nobody can read which field has the cursor any more", async () => {
+    const { mac, said } = await moving(2, { is: "unread" });
+    expect(sentTo(mac)).toEqual(["L", "i"]);
+    expect(said).toContain("The first 2 of 6 characters were sent.");
+    expect(said).toContain("could not read which field has the cursor");
   });
 
   test("ends where the page moves its cursor to another field, and says where to go on", async () => {
@@ -413,12 +458,15 @@ describe("a text the driver types by keys, as in a browser", () => {
     expect(took).toBeLessThan(2_000);
   });
 
-  test("goes on to its end when nobody can tell where the cursor is", async () => {
-    for (const cursor of [{ is: "unknown" }, null]) {
-      const { mac, said } = await moving(1, cursor);
-      expect(sentTo(mac).join("")).toBe("Lisbon");
-      expect(said).not.toContain("The cursor is");
-    }
+  test("a covered page can confirm an ordinary field without confirming its position", async () => {
+    const { mac } = await moving(1, { is: "plain" });
+    expect(sentTo(mac).join("")).toBe("Lisbon");
+  });
+
+  test("a lost cursor answer stops the next letter", async () => {
+    const { mac, said } = await moving(1, null);
+    expect(sentTo(mac)).toEqual(["L"]);
+    expect(said).toContain("could not read which field has the cursor");
   });
 });
 

@@ -1,6 +1,7 @@
 import { memo, useMemo, type ReactNode } from "react";
 
 import { cx, Icon } from "../kit/icons";
+import { useOnPhone } from "../screen/on-screen";
 import { pressClass } from "../kit/primitives";
 import { useBoardScrollX } from "../kit/shows-more";
 import { Fold } from "../kit/fold";
@@ -12,6 +13,7 @@ import {
   type TableAlignment,
 } from "../../../../packages/protocol/src/markdown-blocks";
 import type { MachineLink } from "../../../../packages/protocol/src/index";
+import type { WordsDrawn } from "../../../../packages/view/src/index";
 import {
   renderMarkdownInline,
   renderPlainLinks,
@@ -172,6 +174,30 @@ export function Linked({ text }: { readonly text: string }) {
   );
 }
 
+export function DrawnLive({
+  text,
+  drawn,
+}: {
+  readonly text: string;
+  readonly drawn: WordsDrawn;
+}) {
+  return drawn === "linked" ? <LinkedLive text={text} /> : <>{text}</>;
+}
+
+export function Drawn({
+  text,
+  drawn,
+}: {
+  readonly text: string;
+  readonly drawn: WordsDrawn;
+}) {
+  return (
+    <NoLiveWords>
+      <DrawnLive text={text} drawn={drawn} />
+    </NoLiveWords>
+  );
+}
+
 const tableCellClass = (alignment: TableAlignment): string | null => {
   if (alignment === "center") return "text-center";
   if (alignment === "right") return "text-right";
@@ -183,6 +209,7 @@ const CELL =
 
 export type TableCell = {
   readonly shown: ReactNode;
+  readonly blank: boolean;
   readonly look: string | null;
 };
 
@@ -192,6 +219,47 @@ const TABLE_ROOM: Readonly<Record<DrawnIn, string>> = {
   page: "",
   card: "[contain:inline-size]",
 };
+
+/** A table on a phone's board: each row its first words, and the rest under them with the headings they had. */
+function TableRows({
+  head,
+  rows,
+}: {
+  readonly head: readonly TableCell[];
+  readonly rows: readonly (readonly TableCell[])[];
+}) {
+  return (
+    <ul
+      data-table-rows=""
+      className="m-0 my-2 flex w-full min-w-0 list-none flex-col divide-y divide-line rounded-card border border-line p-0"
+    >
+      {rows.map(([first, ...rest], rowAt) => (
+        <li
+          key={rowAt}
+          className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-ui wrap-anywhere"
+        >
+          {first === undefined ? null : (
+            <span data-cell="" className="font-semibold">
+              {first.shown}
+            </span>
+          )}
+          {rest.map((cell, at) =>
+            cell.blank ? null : (
+              <span key={at} data-cell="">
+                <span className="text-meta text-muted">
+                  {head[at + 1]?.shown}
+                </span>{" "}
+                {cell.shown}
+              </span>
+            ),
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const ON_A_BOARD: ReadonlySet<DrawnIn> = new Set(["page", "card"]);
 
 export function TableFace({
   head,
@@ -203,6 +271,8 @@ export function TableFace({
   readonly drawnIn: DrawnIn;
 }) {
   const scroll = useBoardScrollX<HTMLDivElement>();
+  if (useOnPhone() && ON_A_BOARD.has(drawnIn))
+    return <TableRows head={head} rows={rows} />;
   return (
     <div
       {...scroll}
@@ -333,6 +403,7 @@ const blockOf = (
               `${key}-head-${cellIndex}`,
               links,
             ),
+            blank: cell.trim() === "",
             look: tableCellClass(block.alignments[cellIndex] ?? null),
           }))}
           rows={block.rows.slice(1).map((row, rowIndex) =>
@@ -342,6 +413,7 @@ const blockOf = (
                 `${key}-row-${rowIndex}-${cellIndex}`,
                 links,
               ),
+              blank: cell.trim() === "",
               look: tableCellClass(block.alignments[cellIndex] ?? null),
             })),
           )}

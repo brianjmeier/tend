@@ -105,6 +105,7 @@ const believedEntry = (one: FarTendy): RosterEntry => ({
   owing: "nothing",
   generation: 0,
   stall: null,
+  restsOn: "nothing",
 });
 
 const believedLine = (one: FarTendy): TendyLine => ({

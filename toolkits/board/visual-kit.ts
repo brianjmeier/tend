@@ -28,7 +28,7 @@ export const VISUAL_KIT_RECIPES = {
       'e1 = Edge("watch", "queue", "paths", "solid", "", "same")',
       'e2 = Edge("queue", "recv", "sealed batch", "dashed", "", "added")',
       'p1 = Pin("queue", "1", "Unbounded memory growth under burst today.", "warn")',
-      'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "waits")',
+      'p2 = Pin("queue->recv", "2", "New retry boundary with backoff.", "plain")',
     ].join("\n"),
   },
   erd: {
@@ -46,7 +46,7 @@ export const VISUAL_KIT_RECIPES = {
     title: "Diagram beside annotated pseudocode or diff",
     statements: [
       'root = Split("wide-left", [flow, code])',
-      'flow = Diagram("Flush loop", "flow", [Node("q", "Sync queue", ["50 ms batch"], ["changed", "waits"], "changed"), Node("r", "RPC sink", ["retries 3x"], "", "same"), Edge("q", "r", "sealed batch", "dashed", "", "added")])',
+      'flow = Diagram("Flush loop", "flow", [Node("q", "Sync queue", ["50 ms batch"], ["capped", "good"], "changed"), Node("r", "RPC sink", ["retries 3x"], "", "same"), Edge("q", "r", "sealed batch", "dashed", "", "added")])',
       'code = Code("Bounded flush", "diff", ["on file_events(batch):", "  deduped = unique(batch)", "- queue.push(deduped)", "+ if queue.len > LIMIT: coalesce(queue)", "+ send_sealed(deduped, retries=3)"], [[4, "Caps memory growth under burst.", "good"]])',
     ].join("\n"),
   },
@@ -167,7 +167,7 @@ const SECTION: Readonly<Record<Exclude<KitTopic, "all">, string>> = {
   ].join("\n"),
   work: [
     'Compose Reading(name, value, note, trend), Meter(words, done, of), Diagram (with TendyNode), Board(name, [Column(name, [Card(...)])]), Table(name, columns, rowsOrGroups, opensFirst), Chart(name, "line" | "bars", up, columns, rows), Graph(name, nodes, edges), Explain(8 fields).',
-    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
+    'Live facts in a note: Fact(id, label, source, params, field) shows a value Tend reads from a source board.sources lists and keeps current with no turn of yours. params is one string of name=value pairs joined by &, giving exactly the parameters the source takes, as "change=41". To cite where one of your asks stands, name it in Fact(id, label, "garden.ask", "ask=<the ask\'s id>", "state"); to ask the person something, draw an Ask. The waits tone, on any part, is only for what the person must answer: a note that uses it with no Ask and no garden.ask Fact is refused. Cited(id, [fact ids], "text") marks your words as written against those facts, and shows when they may be stale; give each Cited in a note its own id.',
     "",
     "Example:",
     VISUAL_KIT_RECIPES.work.statements,

@@ -37,6 +37,9 @@ export const refusedWords = (named: string, why: string): string =>
 export const expiredWords = (named: string): string =>
   `The sign-in to ${named} expired: it did not finish within ${SIGN_IN_ANSWER_WITHIN_MS / 60_000} minutes, so it was stopped. Ask again when the person can sign in.`;
 
+const heldBackWords = (shown: string): string =>
+  `the person to sign in to ${shown}, opening its page from the card's link: Tend opened it at once for you less than ${SIGN_IN_ANSWER_WITHIN_MS / 60_000} minutes ago, so it did not open it again`;
+
 const SIGN_IN_ENDED = "That sign-in has ended.";
 
 const SIGN_IN_FINISHING = "That sign-in is already being finished.";
@@ -374,16 +377,17 @@ export const askedSignIns = (options: AskedSignInsOptions): AskedSignIns => {
         options.signers[asked.kind].refusal(named, opening.why),
       );
     const { key, one } = opening;
+    const opens = opensFor(tendy, subjectOf(asked.kind, named), asked.opens);
     const raised = await options.asks().raiseSignIn(tendy, {
       context: `Sign in to ${one.shown}: ${why}`,
-      link: {
-        url: one.url,
-        opens: opensFor(tendy, subjectOf(asked.kind, named), asked.opens),
-      },
+      link: { url: one.url, opens },
       question: one.question,
       key,
       answerBy: stampOf(one.dueAt),
-      waitsFor: `the person to sign in to ${one.shown}`,
+      waitsFor:
+        opens === asked.opens
+          ? `the person to sign in to ${one.shown}`
+          : heldBackWords(one.shown),
     });
     if (raised.kind === "refused" && opening.fresh)
       await one.signer.cancel(key);

@@ -136,6 +136,48 @@ describe("a second after Stop nothing more reaches an app, and the next look doe
     },
   );
 
+  const ROW = { window: 7, element: "s00000001:1" };
+  test.each([
+    ["a click on a row", "click", ROW],
+    ["a click at a place", "click", { window: 7, x: 240, y: 120 }],
+    ["a double click on a row", "click", { ...ROW, count: 2 }],
+    ["a key", "key", { window: 7, keys: ["return"] }],
+    ["a key on a row", "key", { ...ROW, keys: ["a"] }],
+    ["a value", "set", { ...ROW, value: "Porto" }],
+    ["a text", "type", { ...ROW, text: "Porto" }],
+  ] as const)(
+    "%s: nothing goes out once Stop came, whatever the Mac is just asked for it",
+    async (_what, name, input) => {
+      const acts = (mac: Awaited<ReturnType<typeof plays>>["mac"]) =>
+        mac.asked.filter(
+          ({ tool }) => !["get_window_state", "list_windows"].includes(tool),
+        ).length;
+      for (const isFront of [false, true]) {
+        let before = 0;
+        // The Mac is asked a few times for one action. The Stop lands right before each of its answers in turn.
+        for (let nth = 1; before === 0; nth += 1) {
+          const { g, mac, tend } = await plays(isFront);
+          const { caller } = tend;
+          if (caller.kind !== "tendy") throw new Error("no Tendy");
+          let atStop: number | null = null;
+          mac.atQuestion(nth, () => {
+            atStop = acts(mac);
+            void mac.press(String(caller.who.tendy));
+          });
+          const answer = await tend.call(`computer.${name}`, input);
+          await pass(g, 6_000);
+          expect(atStop).not.toBeNull();
+          before = atStop!;
+          expect(acts(mac)).toBe(before);
+          if (before === 0) expect(JSON.stringify(answer)).toContain("Stop");
+          expect(nth).toBeLessThan(20);
+        }
+        // Once it was sent, there is nothing left to hold back.
+        expect(before).toBeGreaterThan(0);
+      }
+    },
+  );
+
   const CLICK = ["click", { window: 7, x: 10, y: 20 }] as const;
   const DRAG = ["drag", { ...CLICK[1], toX: 30, toY: 40 }] as const;
   test.each([

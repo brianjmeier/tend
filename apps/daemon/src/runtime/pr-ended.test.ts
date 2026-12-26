@@ -8,15 +8,15 @@ import {
   detailOf,
   ok,
   pull,
-  signedIn,
   startOf,
   TEND,
   type Answered,
+  onGitHub,
 } from "../../../../toolkits/github/fixtures";
 import github from "../../../../toolkits/github/index";
 import messages from "../../../../toolkits/messages/index";
-import { AFTERS_LOOK_MS } from "../../../../toolkits/pr/afters";
 import pr from "../../../../toolkits/pr/index";
+import { AFTERS_LOOK_MS } from "../../../../toolkits/pr/until";
 import { readingDaemon, steeringDaemon } from "./test-support/bench";
 
 const inAFolder = { kind: "folder" } as const;
@@ -65,7 +65,7 @@ const holding = async (make: typeof readingDaemon) => {
     [github, pr, messages],
     [gardener, { ...fixer, worksIn: inAFolder }],
   );
-  signedIn(b.processes, "t0ken");
+  onGitHub(b, "t0ken");
   const fixing = await b.wear("fixer");
   if (fixing.caller.who.kind !== "tendy")
     throw new Error("the bench wore no Tendy");
@@ -164,11 +164,11 @@ describe("on the daemon, a Fixer is told when a pull request it holds is merged 
         ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` }),
       ),
     );
-    const set = await b.press("pr.block", {
+    const set = await b.press("pr.waitFor", {
       owner: "o",
       repo: "r",
       number: 1,
-      by: "#2",
+      on: "#2",
     });
     Array.from({ length: 10 }).forEach(() => answer(b.http, MERGED));
     for (let at = 0; at < AFTERS_LOOK_MS / OWED_LOOK_MS + 1; at += 1)
@@ -207,11 +207,11 @@ describe("on the daemon, a Fixer is told when a pull request it holds is merged 
         ok({ id: n + 1, html_url: `${LINK}#issuecomment-${n + 1}` }),
       ),
     );
-    const set = await b.press("pr.block", {
+    const set = await b.press("pr.waitFor", {
       owner: "o",
       repo: "r",
       number: 1,
-      by: "#2",
+      on: "#2",
     });
     const closed = shown({
       state: "CLOSED",

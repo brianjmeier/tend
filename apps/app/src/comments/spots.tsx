@@ -32,7 +32,7 @@ import { BoardCommentsContext, BoxedContext } from "./context";
 import { Dimmed } from "./dots";
 import { FrameSelection } from "./frame-selection";
 import { shareOf, wordsAt, wordsBoxAt } from "./frame-words";
-import { nearestPin, placeBeside, spreadPins } from "./pins";
+import { MARGIN_PX, nearestPin, placeBeside, spreadPins } from "./pins";
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>;
 
@@ -136,7 +136,14 @@ function SpotBox({
     if (style === null) seat?.makeRoom(scroll.box(drawing, drawing));
   }, []);
   useLayoutEffect(() => {
-    if (roomy) seat?.makeRoom(size);
+    if (!roomy) return;
+    if (seat !== null) seat.makeRoom(size);
+    else if (own !== null) {
+      const page = own.closest<HTMLElement>("[data-board-page]");
+      const taller =
+        page !== null && scroll.size(own).height > scroll.size(page).height;
+      scroll.reveal(own, taller ? "jump" : "nearest");
+    }
   }, [roomy]);
   useEffect(() => {
     if (own === null) return;
@@ -172,7 +179,7 @@ function SpotBox({
     <div
       ref={setOwn}
       data-spot-box=""
-      className="flex max-h-full min-h-0 w-80 max-w-[min(100%,calc(100vw-32px))] flex-col overflow-y-auto rounded-card border border-line bg-paper px-2 shadow-card"
+      className="flex max-h-full min-h-0 w-80 max-w-[min(100%,calc(100vw-32px))] flex-col overflow-y-auto rounded-card border border-line bg-paper px-2 floating-quiet shadow-card"
     >
       <div ref={setHeld} data-spot-held="" className="flex flex-none flex-col">
         <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
@@ -194,8 +201,12 @@ function SpotBox({
     );
     return (
       <div
-        className="absolute z-[2]"
-        style={{ left: `${placed.left}px`, top: `${placed.top}px` }}
+        className="absolute z-[2] flex w-max flex-col"
+        style={{
+          ...placed,
+          maxWidth: Math.max(0, room.width - 2 * MARGIN_PX),
+          maxHeight: Math.max(0, room.height - placed.top - MARGIN_PX),
+        }}
       >
         {drawn}
       </div>
@@ -264,6 +275,7 @@ function ClearLayer({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
+        event.stopPropagation();
         marks.onWhole();
       }}
     />
@@ -360,6 +372,7 @@ function SpotMarks({
       )}
       {open === undefined ? null : (
         <SpotBox
+          key={seat === null ? marks.open : null}
           at={open}
           pin={drawn}
           opener={spotKeyOf(open.on)}

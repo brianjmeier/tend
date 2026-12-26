@@ -16,12 +16,12 @@ import {
   WHOLE,
   type At,
   type On,
-  type PageBody,
   type PageId,
   type TendyId,
   type Thread,
   type ThreadId,
 } from "../../../../packages/protocol/src/index";
+import type { ShownBody } from "../pages/book";
 import type { PageBar } from "../pages/shown";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING, pressClass } from "../kit/primitives";
@@ -314,7 +314,7 @@ function Asking({ onWhole }: { readonly onWhole: () => void }) {
   return (
     <div
       data-asking=""
-      className="pointer-events-auto flex flex-col items-start gap-1 rounded-press border border-line bg-paper p-2 shadow-card"
+      className="pointer-events-auto flex flex-col items-start gap-1 rounded-press border border-line bg-paper p-2 floating-quiet shadow-card"
     >
       <p role="status" className="m-0 text-meta text-muted">
         {AIMING}
@@ -340,7 +340,7 @@ export function CommentablePage({
 }: {
   readonly tendy: TendyId;
   readonly page: PageId;
-  readonly body: PageBody;
+  readonly body: ShownBody;
   readonly name: string;
   readonly bar: PageBar;
   readonly above: ReactNode;

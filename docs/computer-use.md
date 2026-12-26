@@ -197,16 +197,19 @@ Tend also refuses to type while macOS reports secure keyboard entry.
 ## What the person sees
 
 While a Tendy uses the Mac, a bar stays at the top of the main screen, over
-every app and space. It names the Tendy and says which of two things it does:
+every app and space. The bar fits the available screen width and stays the
+same size across short and long messages. Stop and Take it back stay at the
+right edge. A line moves up when the one above it leaves. Longer messages
+end in "…" and VoiceOver reads them in full. Each line names the Tendy and
+shows what it is doing.
 
 - **In the background.** "Perilla is looking at Notes", or "Perilla is working
   in Notes in the background", with **Stop**. The person's pointer, keyboard
   and front window stay theirs.
 - **Taking over.** "Perilla is using your computer: moving the slides into
   order", with **Take it back**. It uses your pointer for scrolls and drags. A
-  click uses it only in an app that takes no other, on a page without rows, for
-  a dropdown of a web page, and at a place where the last click changed nothing
-  that Tend saw. All other clicks, and text, keys, values and menu choices, go
+  click uses it only for the row of a web dropdown or a second click where
+  Tend saw the first do nothing. All other clicks, text, keys, values and menu choices go
   to the one app, never to whatever is in front. A green edge surrounds every
   screen. The
   person can also press Escape, except while a password field has the keyboard:
@@ -273,8 +276,8 @@ window once more before it answers. With several windows open, Chrome gives some
 of them no rows of their page at all. The look then says that they are missing.
 A Tendy can click there by a point of the picture, but the driver refuses that
 when it finds something else at the point than the look had, such as another
-window of the app. Taking over brings the window to the front first, and on a
-page without rows the click then goes with the person's pointer. Nothing is
+window of the app. Taking over brings the window to the front first. A refused
+click stays refused even when the page has no rows. Nothing is
 typed at a point anywhere: the driver cannot tell then whether the field has the
 keyboard, and the letters went elsewhere. That is left to you. A look also says
 when the window is on another space, where an app can stop drawing and the picture may be old. When a window has no rows at all it says
@@ -322,6 +325,21 @@ click on a row goes to its place in the latest picture. A row without one, such 
 one that is scrolled out of the window, is refused until a look shows it. So is one with
 something else over its middle, such as a header that stays while the rows scroll, or
 another window of the app.
+
+Chrome and apps built on it can give an old answer about what lies at a point.
+Tend checks another point on the page, then waits for Chrome to report
+what is at the chosen point. This takes about two seconds on a responsive
+page. A busy page has up to five seconds overall, including up to 1.5 seconds
+for the final answer once Chrome has responded to the comparison.
+Before a new check, Tend also allows up to 3.6 seconds for earlier replies
+from that app to clear. If two checks in quick succession get no answer,
+wait ten seconds before trying again. Repeated attempts can prolong the wait.
+
+Tend checks the target against the latest look even when the window is
+visible, since a banner can cover a button. If the answer is missing or the
+target has changed, Tend refuses the click. When a single drawing fills
+the page, there may be no way to confirm a point. A single click by
+element uses the app's own action instead.
 
 `computer.type` takes one line, in every field. The driver presses a Tab in a text
 as the key, which could move on to another field, a password field among them, and a
@@ -376,21 +394,28 @@ took the text. One such case: with macOS's "Add full stop with
 double-space" on, a page that stalls while text is typed can turn two of its
 spaces into ". ".
 
-A letter that goes in by keys waits until the one before it shows in the field, or for
-0.7 seconds where it never shows. Before each one, Tend asks whether the field still has
-the cursor. When it has not, nothing more is typed, and the Tendy hears how many
-letters the field took and which field has the cursor now. So a code goes on into the next box
-by its row, and what belongs in a password field is left to the person. When another
-window covers the page, it can tell late where its cursor is, so the text goes on there,
-unless the cursor is in a password field.
+Before the first letter and each later letter sent by key, Tend checks what
+has the cursor. It does the same for a key that types a character, including
+with Shift or Option, and for paste. If the field takes a password or Tend
+cannot read its kind, it sends nothing more. You can still use navigation
+keys and shortcuts such as Command-S when secure keyboard entry is off.
 
-When the driver stops in the middle of a text, Tend reads the field back for up to two
-seconds. While the field holds all that was sent, the text goes on. Otherwise, once the
-field stands still, the Tendy hears how much of the text the field took and what is still missing, so it types only
-that. The number comes from what is new in the field and never from what was sent. When the field holds something
-else, cannot be read, or may still get letters, the Tendy hears that the number is not known and how much was sent
-at most. Then it is to compare the text with the field, or to take over or ask you before it types the rest. Where
-letters went in by keys, it also hears which field has the cursor now.
+Tend relies on the app to identify password fields. An app can report an
+ordinary text field when you turn on Show Password.
+
+A letter sent by key waits up to 0.7 seconds for the previous one to appear.
+If the cursor has moved, the Tendy hears where it went and can continue by
+the next field's row. A covered page can report the move late, so typing
+continues there while the app still reports an ordinary field.
+
+When typing stops early, Tend reads the field back for up to two seconds.
+If the field holds everything sent so far, typing can continue. Otherwise,
+once the field settles, Tend reports the count and the missing text only
+when every possible reading agrees. Repeated letters or a late letter from
+an earlier call can leave several possible counts. In that case the Tendy
+hears what the field holds and how much was sent at most. If the field
+cannot be read or is still changing, it hears to check before typing more.
+When letters went in by keys, Tend also reports where the cursor went.
 
 After a click, typing, a key, a set value or a menu, the answer also names the
 rows of the window that are new, changed or gone since the last look, and any
@@ -418,14 +443,14 @@ another space is not noticed there. What it lists is still not read, but the app
 other windows there can be used meanwhile. An alert and any other dialog of the app stay usable. A file picker that an
 app draws itself has no such name, so Tend does not know it. Another panel that
 macOS draws stops the window under it, and another app's only when it covers the
-whole window. While taking over, a click goes to the app itself, so a window over
-the point does not catch it. When the driver says that it sent nothing, because
-the app takes only the real pointer, the page has no rows or the click would open
-a dropdown of a web page, the click is sent once more with that pointer. A second
-click at the same place, with the same button and as often, goes with it as well, unless
-Tend saw the first one change something. What changes by itself, as a clock does, does
-not count. A click with it, a
-scroll or either end of a drag that another window would catch is not sent. When that is
+whole window. While taking over, most clicks go to the app itself, so a window over
+the point does not catch them. A click on a web dropdown by its row uses the
+person's pointer. Tend never retries a refused click. If a Tendy asks for a
+second click at the same place, with the same button and as often, it goes
+with the pointer only if the first was sent and Tend saw no change.
+A ticking clock and other changes that happen on their own do not count.
+Tend stops a pointer click, a scroll or a drag if another window would
+catch the pointer at the start or the end. When that is
 Home's Tendy, alone or with its line or chat, the Tendy hears so, and to choose another
 point or ask you to put that away or drag it aside. Only
 for a click with the real pointer, dropdowns of web pages among them, a small gap
@@ -660,7 +685,10 @@ A daemon with no helper beside it refuses in words.
   exercises the card, access, both modes, Stop, failures, and two linked
   machines using one Mac, with a stand-in for the bar and the driver.
 - `bun run test computer` on Apple silicon builds the helper and checks its
-  own logic without capturing the desktop or posting events.
+  own logic without capturing the desktop or posting events. `bun run test computer
+types` only has Swift type-check it, which takes seconds. CI runs that on GitHub's
+  Mac for every change, also when a person's Mac ran the checks, since a newer Swift
+  there lets through what GitHub's gives up on.
 - `bun run test driver` holds the stand-in to the driver Tend ships. It runs in
   CI, on GitHub's Macs only, and is refused anywhere else, so no test starts
   the driver on a person's Mac.

@@ -16,13 +16,17 @@ import {
 
 import { HERE } from "../garden/voice";
 
+// One point for each hundred pull requests: a second list inside a pull request would double it.
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
   rateLimit { cost remaining resetAt }
+  viewer { login }
   repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    ended: pullRequests(states: [CLOSED, MERGED], first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number updatedAt state } }
     pullRequests(states: OPEN, first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
-      nodes { number updatedAt headRefOid baseRefOid mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      nodes { number title author { login } updatedAt isDraft reviewDecision headRefOid headRefName isCrossRepository baseRefName baseRef { target { oid } } mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
     }
   }
 }`;
@@ -93,14 +97,16 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
+      drafts: timelineItems(itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
-      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState review { id } } } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState pullRequestCommit { id } review { id } } } }
       ${
         discussion
           ? `comments(last: ${COMMENT_WINDOW}) { ${COMMENT_NODES} }
-      reviewThreads(last: 100) { ${THREAD_NODES} }`
+      reviewThreads(last: 100) { ${THREAD_NODES} }
+      files(first: 100) { pageInfo { hasNextPage } nodes { path changeType } }`
           : ""
       }
     }
@@ -137,7 +143,7 @@ query($owner: String!, $name: String!, $number: Int!, $before: String!) {
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState review { id } } } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { dismissalMessage actor { __typename login } previousReviewState pullRequestCommit { id } review { id } } } }
     }
   }
 }`;
@@ -198,6 +204,7 @@ export type Dismissal = {
   readonly review: string;
   readonly by: Author | null;
   readonly was: ReviewState;
+  readonly byPush: boolean;
 };
 
 export type Comment = {
@@ -282,6 +289,8 @@ export type PrFacts = {
   readonly queuePosition: number | null;
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
+  readonly arms: Arms;
+  readonly drafts: Drafts;
   readonly mergeMethods: readonly MergeMethod[] | null;
   readonly ci: Ci | null;
   readonly passedChecks: readonly string[];
@@ -294,6 +303,8 @@ export type PrFacts = {
   readonly whole: boolean;
   readonly comments: readonly Comment[];
   readonly threads: readonly Thread[];
+  /** null where the reading did not ask GitHub which files changed. */
+  readonly changed: Changed | null;
 };
 
 export const loginKey = (login: string): string => {
@@ -331,7 +342,8 @@ export const dismissedByTend = (facts: PrFacts, review: string): boolean => {
 
 export const dismissedByPerson = (facts: PrFacts, review: string): boolean => {
   const event = dismissalOf(facts, review);
-  if (!event?.by || event.by.bot || facts.tend === null) return false;
+  if (!event?.by || event.by.bot || event.byPush || facts.tend === null)
+    return false;
   return (
     event.confirmedByPerson ?? (!event.viaTend && !isTend(facts, event.by))
   );
@@ -528,11 +540,16 @@ export const dismissal: Decoder<Dismissal | null> = {
       readonly actor: Author | null;
       readonly dismissalMessage: string | null;
       readonly previousReviewState: ReviewState;
+      readonly pullRequestCommit: { readonly id: string } | null;
       readonly review: { readonly id: string } | null;
     }>({
       actor: knownAuthor,
       dismissalMessage: absentOr(text, null),
       previousReviewState: reviewState,
+      pullRequestCommit: absentOr(
+        shape<{ readonly id: string }>({ id: text }),
+        null,
+      ),
       review: absentOr(shape<{ readonly id: string }>({ id: text }), null),
     }).decode(value, where, refuse);
     return raw.review === null
@@ -541,6 +558,7 @@ export const dismissal: Decoder<Dismissal | null> = {
           review: raw.review.id,
           by: raw.actor,
           was: raw.previousReviewState,
+          byPush: raw.pullRequestCommit !== null,
           // This marker can require confirmation, never confer it.
           ...(raw.dismissalMessage?.startsWith(HERE) ? { viaTend: true } : {}),
         };
@@ -762,12 +780,100 @@ export type RawPull = {
   readonly isMergeQueueEnabled: boolean;
   readonly mergeQueueEntry: { readonly position: number } | null;
   readonly autoMergeRequest: Json;
+  readonly drafts: Drafts;
   readonly commits: HeadCommit;
   readonly reviewRequests: Requests;
   readonly reviews: Paged<Review | null>;
   readonly timelineItems: Paged<Dismissal | null> | null;
   readonly comments: Paged<Comment>;
   readonly reviewThreads: Paged<RawThread>;
+  readonly files: Changed | null;
+};
+
+/** What GitHub logged, oldest first; whole is false when it is only the end of the log. */
+export type Logged<Entry extends { readonly id: string }> = {
+  readonly log: readonly Entry[];
+  readonly whole: boolean;
+};
+
+/** Kept for readers of older pr.view answers. New looks no longer request the arming history. */
+export type Arms = Logged<{ readonly id: string; readonly ends: boolean }>;
+
+/** Each time a pull request was made a draft, or marked ready. */
+export type Drafts = Logged<{ readonly id: string; readonly ready: boolean }>;
+
+const NO_LOG: Logged<never> = { log: [], whole: false };
+
+/** What was logged after an entry, or since the start where after is null; null where the log does not reach back to it. */
+export const loggedSince = <Entry extends { readonly id: string }>(
+  { log, whole }: Logged<Entry>,
+  after: string | null,
+): readonly Entry[] | null => {
+  if (after === null) return whole ? log : null;
+  const at = log.findIndex((one) => one.id === after);
+  return at < 0 ? null : log.slice(at + 1);
+};
+
+const draftsLog: Decoder<Drafts> = {
+  decode: (value, where, refuse) => {
+    const raw = shape<{
+      readonly nodes: readonly {
+        readonly __typename: string;
+        readonly id: string;
+      }[];
+      readonly pageInfo: { readonly hasPreviousPage: boolean };
+    }>({
+      nodes: list(
+        shape<{ readonly __typename: string; readonly id: string }>({
+          __typename: text,
+          id: text,
+        }),
+      ),
+      pageInfo: shape<{ readonly hasPreviousPage: boolean }>({
+        hasPreviousPage: flag,
+      }),
+    }).decode(value, where, refuse);
+    return {
+      log: raw.nodes.map((one) => ({
+        id: one.id,
+        ready: one.__typename === "ReadyForReviewEvent",
+      })),
+      whole: !raw.pageInfo.hasPreviousPage,
+    };
+  },
+};
+
+/** The paths a pull request changes; whole is false when GitHub listed only the first of them. */
+export type Changed = {
+  readonly paths: readonly string[];
+  readonly whole: boolean;
+  /** One of them moved, from a path GitHub names only in the full list. */
+  readonly moved: boolean;
+};
+
+const changedFiles: Decoder<Changed> = {
+  decode: (value, where, refuse) => {
+    const raw = shape<{
+      readonly nodes: readonly {
+        readonly path: string;
+        readonly changeType: string;
+      }[];
+      readonly pageInfo: { readonly hasNextPage: boolean };
+    }>({
+      nodes: list(
+        shape<{ readonly path: string; readonly changeType: string }>({
+          path: text,
+          changeType: text,
+        }),
+      ),
+      pageInfo: shape<{ readonly hasNextPage: boolean }>({ hasNextPage: flag }),
+    }).decode(value, where, refuse);
+    return {
+      paths: raw.nodes.map((one) => one.path),
+      whole: !raw.pageInfo.hasNextPage,
+      moved: raw.nodes.some((one) => one.changeType === "RENAMED"),
+    };
+  },
 };
 
 export const comment: Decoder<Comment> = {
@@ -1037,6 +1143,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     ),
     closedAt: absentOr(text, null),
     autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
+    drafts: absentOr<Drafts>(draftsLog, NO_LOG),
     reviewRequests: requests,
     reviews: paged(review),
     timelineItems: absentOr(paged(dismissal), null),
@@ -1046,6 +1153,7 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     reviewThreads: discussion
       ? paged(thread)
       : { decode: () => ({ nodes: [], pageInfo: null }) },
+    files: absentOr(changedFiles, null),
   });
 
 export const compared: Decoder<number> = {
@@ -1383,6 +1491,8 @@ export const factsOf = (
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
+    arms: NO_LOG,
+    drafts: raw.drafts,
     mergeMethods,
     ci,
     passedChecks: passed,
@@ -1408,6 +1518,7 @@ export const factsOf = (
         said.filter((reply) => signedInAs(tend, reply.author)).at(-1)?.body ??
         null,
     })),
+    changed: raw.files,
   };
 };
 
@@ -1529,6 +1640,14 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   queuePosition: nullable(whole),
   autoMerge: flag,
   autoMergeMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
+  arms: struct<Arms>({
+    log: list(struct<Arms["log"][number]>({ id: text, ends: flag })),
+    whole: flag,
+  }),
+  drafts: struct<Drafts>({
+    log: list(struct<Drafts["log"][number]>({ id: text, ready: flag })),
+    whole: flag,
+  }),
   mergeMethods: nullable(list(words<MergeMethod>(MERGE_METHODS))),
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
@@ -1551,11 +1670,13 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
         madeByTend: false,
         unread: [],
         viaTend: false,
+        byPush: false,
       },
       struct<Dismissal>({
         review: text,
         by: nullable(keptAuthor),
         was: reviewState,
+        byPush: flag,
         confirmedByPerson: nullable(flag),
         madeByTend: flag,
         unread: list(text),
@@ -1567,6 +1688,9 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   whole: flag,
   comments: list(keptComment),
   threads: list(keptThread),
+  changed: nullable(
+    struct<Changed>({ paths: list(text), whole: flag, moved: flag }),
+  ),
 });
 
 const ADDED_SINCE_FIRST: Pick<
@@ -1577,17 +1701,23 @@ const ADDED_SINCE_FIRST: Pick<
   | "failedChecks"
   | "checks"
   | "autoMergeMethod"
+  | "arms"
+  | "drafts"
   | "mergeMethods"
   | "endedAt"
   | "mergedBy"
   | "mergeQueue"
+  | "changed"
 > = {
+  changed: null,
   body: "",
   behindBase: null,
   decision: null,
   failedChecks: [],
   checks: null,
   autoMergeMethod: null,
+  arms: NO_LOG,
+  drafts: NO_LOG,
   mergeMethods: null,
   endedAt: null,
   mergedBy: null,
@@ -1610,12 +1740,15 @@ export const keptFacts: Decoder<PrFacts> = {
     const facts = viewFacts.decode(value, where, refuse);
     return {
       ...facts,
-      dismissals: facts.dismissals.map(({ review, was, by, viaTend }) => ({
-        review,
-        was,
-        by,
-        ...(viaTend ? { viaTend } : {}),
-      })),
+      dismissals: facts.dismissals.map(
+        ({ review, was, by, byPush, viaTend }) => ({
+          review,
+          was,
+          by,
+          byPush,
+          ...(viaTend ? { viaTend } : {}),
+        }),
+      ),
     };
   },
 };

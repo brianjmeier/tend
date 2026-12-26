@@ -78,6 +78,17 @@ test("each shipped role shows the actual launch instructions and the effective s
   expect(() => guidance(code, ["reader", "saving"])).toThrow("saving");
 });
 
+test("a Fixer can show proof but not ready or merge a change", () => {
+  const fixer = code.roles().find((one) => one.id === "fixer")!;
+  const calls = roleHeld(code, fixer.id).tools.map((one) => String(one.call));
+  expect(calls).not.toContain("pr.ready");
+  expect(calls).not.toContain("pr.merge");
+  expect(calls).toContain("pr.proved");
+  expect(guidance(code, ["fixer", "role"])).toContain(
+    "Without an agreement, only the person",
+  );
+});
+
 test("a lookup shows the words behind a decision, including tools added by the daemon", () => {
   const ask = guidance(code, ["messages.ask"]);
   expect(ask).toContain(messages.tools.ask.says);

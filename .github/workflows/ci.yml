@@ -177,7 +177,7 @@ jobs:
 
   driver:
     name: The Mac driver Tend ships
-    # A person's Mac never starts the driver for a test, so its result says nothing here.
+    # A person's Mac never starts the driver for a test, and may have a newer Swift, so its result says nothing here.
     needs: gates
     runs-on: macos-26
     timeout-minutes: 15
@@ -191,6 +191,9 @@ jobs:
       - id: install
         run: bun install --frozen-lockfile
       - run: bun run test driver
+      - name: Type-check the Mac helper with GitHub's Swift, which gives up sooner than a newer one
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run test computer types
 
   mac:
     name: Tracer shard ${{ matrix.shard }} on macOS arm64

@@ -322,8 +322,8 @@ describe("the tracer: an ended Builder is restored with its work and its convers
         kind: "done",
         done: {
           ended: seen.builder,
-          work: `${seen.listed.find((one) => one.id === seen.builder)?.name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${seen.listed.find((one) => one.id === seen.builder)?.name}.`,
-          ref: `refs/tend/archive/${seen.builder}/${seen.builder}`,
+          work: `${seen.listed.find((one) => one.id === seen.builder)?.name}'s folder is gone, and its commits that were on no pushed branch are kept in this machine's clone: restoring ${seen.listed.find((one) => one.id === seen.builder)?.name} brings them back, unless its own branch there has other commits that were never pushed.`,
+          ref: `refs/tend/commits/${seen.builder}/${seen.committed}`,
         },
       },
       true,

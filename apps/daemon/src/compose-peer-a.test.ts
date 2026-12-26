@@ -59,6 +59,7 @@ import {
   sayOf,
   scratch,
   socketOf,
+  startHeld,
   startOn,
   tendyToken,
   until,
@@ -684,6 +685,65 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]).toEqual([1, 1, 1, []]);
   });
 
+  test("words said to a Tendy on devbox while the link was down wait, unrefused and under their own ids, through all of devbox's start, then arrive once each and in order", async () => {
+    const pair = await keptPair();
+    const root = await homeOf(pair.home);
+    const tendy = await startOn(pair.home, root, "devbox", "yolo");
+    await cutOff(pair);
+    const said = ["before devbox started", "and after it"];
+    for (const words of said)
+      await rpc(pair.home, "tendies.say", pair.home.app, {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+    const waiting = async () =>
+      (await firstData(pair.home)).data.waiting.map((one) => [
+        one.procedure,
+        one.id,
+        one.refused,
+      ]);
+    const kept = await waiting();
+    const starts = async () =>
+      (await rpcAnswer(pair.home, "machines.links", pair.home.app, {})).map(
+        (one) => [one.link.kind, one.start.kind],
+      );
+    await startHeld(async ({ reached, letGo }) => {
+      const starting = pair.restartFar();
+      await reached;
+      pair.mend();
+      const sent = sentOf(pair, "tendies.say");
+      const heldBack = await leapedUntil(
+        pair.clock,
+        waiting,
+        () => sentOf(pair, "tendies.say") >= sent + 3,
+      );
+      const during = await starts();
+      letGo();
+      const far = await starting;
+      const emptied = await leapedUntil(
+        pair.clock,
+        waiting,
+        (left) => left.length === 0,
+      );
+      const rows = await until(
+        () => rowsOf(far, tendy),
+        (seen) => personWords(seen).length >= said.length,
+      );
+      const after = await starts();
+      await pair.stop();
+      expect([kept.length, heldBack, emptied]).toEqual([2, kept, []]);
+      expect([during, after]).toEqual([
+        [["connected", "starting"]],
+        [["connected", "steady"]],
+      ]);
+      expect(personWords(rows)).toEqual(said);
+    });
+  });
+
   test("settings.list on devbox's socket shows the root's values as Home lists them and this machine's secrets, given here or not, with no secret's value; neither lists machines.linked, which each machine lists as its own", async () => {
     const pair = await rootPair();
     const root = await homeOf(pair.home);
@@ -1253,25 +1313,24 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     const answerOf = (reply: { readonly body: Uint8Array }) =>
       JSON.parse(new TextDecoder().decode(reply.body)) as {
         kind: string;
-        upload: string;
         file: { id: string };
       };
     const upload = async (name: string, bytes: string) => {
-      const begun = answerOf(
-        await phone.request("POST", "/v1/rpc/shares.begin", {
-          name,
-          mimeType: "image/jpeg",
-          sizeBytes: bytes.length,
-        }),
-      );
+      const upload = crypto.randomUUID();
+      await phone.request("POST", "/v1/rpc/shares.begin", {
+        upload,
+        name,
+        mimeType: "image/jpeg",
+        sizeBytes: bytes.length,
+      });
       await phone.request("POST", "/v1/rpc/shares.append", {
-        upload: begun.upload,
+        upload,
         offset: 0,
         data: Buffer.from(bytes).toString("base64"),
       });
       return answerOf(
         await phone.request("POST", "/v1/rpc/shares.complete", {
-          upload: begun.upload,
+          upload,
         }),
       ).file.id;
     };
@@ -1301,6 +1360,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     );
     const outside = await phone.request("POST", "/v1/rpc/files.begin", {
       tendy: root,
+      upload: "one-upload",
       name: "a.jpg",
       mimeType: "image/jpeg",
       sizeBytes: 1,

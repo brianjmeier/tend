@@ -361,7 +361,7 @@ type Now = {
   readonly persons: boolean;
   /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
   readonly keys: "here" | "over" | "away" | "unknown";
-  /** Whether the field a text goes into still has the cursor. */
+  /** Where the cursor is: in the field a text goes into, in another one, or that this cannot be read or told. */
   readonly cursor: Json;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
@@ -369,6 +369,10 @@ type Now = {
   readonly lands: boolean;
   /** Whether Home's own window beside Tendy would catch it. */
   readonly home: boolean;
+  /** Whether the app said in time what lies at a place. */
+  readonly isTold: boolean | null;
+  /** Whether what the look showed at a place can still be there. */
+  readonly isThere: boolean | null;
   /** Whether a row shows at its middle, and nothing over it. */
   readonly row: boolean;
 };
@@ -464,6 +468,8 @@ export const playMac = (
     front: true,
     lands: true,
     home: false,
+    isTold: true,
+    isThere: true,
     row: true,
   };
   const panels = new Set<Json>();
@@ -570,8 +576,10 @@ export const playMac = (
                   home: now.home,
                 },
               }),
+          ...(told.asks === undefined ? {} : { isTold: now.isTold }),
+          ...(told.was === undefined ? {} : { isThere: now.isThere }),
           ...(told.row === undefined ? {} : { row: now.row }),
-          ...(told.begun === true ? { cursor: now.cursor } : {}),
+          ...(told.cursor === true ? { cursor: now.cursor } : {}),
           ...(told.reads === true ? { holds: fieldReads() } : {}),
           ...(isRecord(told.field)
             ? {

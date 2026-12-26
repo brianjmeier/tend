@@ -201,6 +201,14 @@ describe("the overlay's page told whether the screen recording setting changed",
     ]);
   });
 
+  test("a stale capture count gets an immediate answer even if the overall count matches", async () => {
+    const { heard } = reads();
+    const answers: (number | null | undefined)[] = [];
+    void heard(1, 0).then((reply) => answers.push(reply.captures));
+    await settle();
+    expect(answers).toEqual([1]);
+  });
+
   test("a page of an older build, which says nothing of it, is told nothing of it", async () => {
     const { page } = made();
     const told = await page.here(

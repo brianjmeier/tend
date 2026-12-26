@@ -1,6 +1,7 @@
 import "../../test-support/dom";
 
 import { OnTheMac } from "../../test-support/reach";
+import { useOutboxIn } from "../../test-support/outbox";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   act,
@@ -163,8 +164,10 @@ const noting = (first: Data, seeded: Held) => {
   const shown = { current: (_data: Data) => {} };
   const acted: string[] = [];
   const stops = stopsOf();
+  const clock = manualClock(0);
   const Page = () => {
     const [data, setData] = useState(first);
+    const outbox = useOutboxIn(client.call, clock, NOWHERE);
     shown.current = setData;
     const [tendy, setTendy] = useState(REED);
     const [held, setHeld] = useState<ReadonlyMap<TendyId, Held>>(
@@ -175,7 +178,7 @@ const noting = (first: Data, seeded: Held) => {
       switched.current = setTendy;
     }, []);
     return (
-      <TimersContext.Provider value={manualClock(0)}>
+      <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={fakeScroll()}>
           <VisibilityContext.Provider value={fakeVisibility()}>
             <OnTheMac>
@@ -213,7 +216,7 @@ const noting = (first: Data, seeded: Held) => {
                 }
                 onSettings={() => {}}
                 stashAt={NOWHERE}
-                sendsAt={NOWHERE}
+                outbox={outbox}
                 readingAt={NOWHERE}
                 boxes={NO_BOXES}
                 onAct={async (action) => {
@@ -373,7 +376,7 @@ describe("diff notes in ordinary chat", () => {
     const { holds } = noting(fixture(), {
       ...NOTHING_HELD,
       draft: "",
-      files: [{ kind: "attached", key: "k-1", file: FILE }],
+      files: [{ kind: "attached", key: "k-1", file: FILE, picked: null }],
     });
     await opened();
     await note("10", "with the plan");
@@ -386,7 +389,7 @@ describe("diff notes in ordinary chat", () => {
       ),
     );
     expect(holds.current.get(REED)?.files).toEqual([
-      { kind: "attached", key: "k-1", file: FILE },
+      { kind: "attached", key: "k-1", file: FILE, picked: null },
     ]);
   });
 });
@@ -466,7 +469,9 @@ describe("quoting the chat", () => {
   });
 
   test("M quotes a person's words once and removing the quote preserves the reply and files", async () => {
-    const files = [{ kind: "attached", key: "k-1", file: FILE }] as const;
+    const files = [
+      { kind: "attached", key: "k-1", file: FILE, picked: null },
+    ] as const;
     const { holds, client } = noting(fixture(), { ...NOTHING_HELD, files });
     await said();
     for (const words of [
@@ -595,7 +600,7 @@ describe("quoting the chat", () => {
     const { show, acted } = noting(fixture(), {
       ...NOTHING_HELD,
       draft: "reply",
-      takenBack: { words: "earlier", files: [] },
+      takenBack: { words: "earlier", slots: [] },
     });
     await said();
     selectIn(log(), "Shelf plan:");

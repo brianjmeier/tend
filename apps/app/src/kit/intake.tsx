@@ -61,7 +61,7 @@ export function IntakeChoice<Value extends string>({
         >
           <BaseMenu.Popup
             aria-label={value}
-            className="max-h-[min(360px,var(--available-height))] w-[220px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-menu bg-surface p-1 shadow-pop outline-none"
+            className="max-h-[min(360px,var(--available-height))] w-[220px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain rounded-menu p-1 floating outline-none"
           >
             {options.map((option) => (
               <BaseMenu.Item

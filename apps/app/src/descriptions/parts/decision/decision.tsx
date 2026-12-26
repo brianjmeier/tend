@@ -1,6 +1,7 @@
 import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { QuestionDetails } from "../../../asks/question-details";
+import { Questions } from "../../../asks/question-map";
 import { Decision } from "../../../../../../packages/kit/src/parts/decision/decision";
 import {
   askPage,
@@ -21,6 +22,7 @@ import type {
   AskOptionView,
   AskQuestionView,
   AskView,
+  WordsDrawn,
 } from "../../../../../../packages/view/src/index";
 import { useAnswering, type Answering } from "../../../asks/answering";
 import {
@@ -52,6 +54,7 @@ import {
   AnswerPress,
   CallFoot,
   callMarks,
+  ForAllPresses,
   WaitsForLink,
   ShowPress,
 } from "../../../asks/call-parts";
@@ -78,7 +81,7 @@ import {
   useDrawnHere,
   useRevealAsk,
 } from "../../asked-about";
-import { Linked } from "../../../transcript/markdown";
+import { Drawn, Linked } from "../../../transcript/markdown";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
 
 type Asked = {
@@ -91,6 +94,7 @@ type Asked = {
 type Answered = {
   readonly heading: string;
   readonly question: string;
+  readonly wordsDrawn: WordsDrawn;
   readonly said: string;
 };
 
@@ -211,6 +215,7 @@ const answeredOf = (
 ): Answered => ({
   heading: "Answered",
   question: view.title,
+  wordsDrawn: view.wordsDrawn,
   said: `You answered: ${answeredWords(view, replies)}.`,
 });
 
@@ -218,7 +223,10 @@ const goneOf = (view: AskView, replies: readonly CallReply[]): Answered => {
   const answered = answeredOf(view, replies);
   return {
     ...answered,
-    said: `${answered.said} It has gone to ${view.who.name}.`,
+    said:
+      view.shared === undefined
+        ? `${answered.said} It has gone to ${view.who.name}.`
+        : answered.said,
   };
 };
 
@@ -235,6 +243,7 @@ const settledOf = (live: Live, ask: string): Answered | null => {
     : {
         heading: settled.closed === "answered" ? "Answered" : "Closed",
         question: view.title,
+        wordsDrawn: view.wordsDrawn,
         said: `${view.said}.`,
       };
 };
@@ -353,6 +362,7 @@ function Proposal({
       >
         <CardTitle
           words={view.title}
+          wordsDrawn={view.wordsDrawn}
           byline={bylineOf(view, own, "proposed")}
         />
         <div className="pt-2 empty:hidden">
@@ -562,7 +572,11 @@ function SecretsAsk({
         tabIndex={-1}
         className={cx("flex w-full min-w-0 flex-col", FOCUS_RING)}
       >
-        <CardTitle words={view.title} byline={bylineOf(view, own, "asked")} />
+        <CardTitle
+          words={view.title}
+          wordsDrawn={view.wordsDrawn}
+          byline={bylineOf(view, own, "asked")}
+        />
         <div className="pt-2 empty:hidden">
           <AskStanding view={view} />
         </div>
@@ -627,7 +641,7 @@ function SecretsAsk({
   );
 }
 
-export function ProposalDecision({
+export function AnswerDecision({
   view,
   live,
 }: {
@@ -687,7 +701,6 @@ function Deciding({
   const clearing = useClearAll(view.clearAll, "press", telling);
   const clearingOne = useClearOne(view.clear, clear);
   const sending = pressed === "send";
-  const argument = view.argument;
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} />;
   if (asked.secrets)
     return (
@@ -716,6 +729,7 @@ function Deciding({
       <CallSection
         view={view}
         name={linksByName(view.title)}
+        act={live.act}
         header={
           <CallHeader
             view={view}
@@ -733,17 +747,19 @@ function Deciding({
         ring={FOCUS_RING}
         keys={keys}
       >
-        <AskStanding view={view} />
-        {view.questions.map((question, at) => (
-          <Question
-            key={question.key}
-            at={at}
-            view={view}
-            question={question}
-            held={held || sending}
-            answering={answering}
-          />
-        ))}
+        {view.shared === undefined ? <AskStanding view={view} /> : null}
+        <Questions view={view} answering={answering}>
+          {(question, at) => (
+            <Question
+              key={question.key}
+              at={at}
+              view={view}
+              question={question}
+              held={held || sending}
+              answering={answering}
+            />
+          )}
+        </Questions>
         {asked.signIn === null ? null : (
           <p className="m-0 text-ui text-ink">
             {SIGN_IN_AT}{" "}
@@ -756,13 +772,20 @@ function Deciding({
         <CallFoot ref={foot} lined>
           {answerable(view, chosen) ? (
             <AnswerPress
-              word={replies === null ? unreadyOf(view, chosen) : WORDS.send}
+              word={
+                replies !== null
+                  ? WORDS.send
+                  : answering.branches === null
+                    ? unreadyOf(view, chosen)
+                    : `Answer · ${answering.left} left`
+              }
               ready={replies !== null}
               going={sending}
               disabled={sending || held}
               onPress={send}
             />
           ) : null}
+          <ForAllPresses view={view} answering={answering} />
           <SkipPress call={view.key} />
           <PressButton
             look="ghost"
@@ -785,14 +808,6 @@ function Deciding({
           {clearing.confirm}
           {clearingOne.confirm}
           {answering.asking}
-          {argument === null ? null : (
-            <ShowPress
-              shown={argument}
-              asker={view.who.name}
-              hint={null}
-              onAct={live.act}
-            />
-          )}
           <InContext ask={view.ask} />
         </CallFoot>
       </CallSection>
@@ -816,7 +831,7 @@ function Done({ answered }: { readonly answered: Answered }) {
           id={heading}
           className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]"
         >
-          <Linked text={answered.question} />
+          <Drawn text={answered.question} drawn={answered.wordsDrawn} />
         </h3>
         <p className="m-0 text-ui text-muted">
           <Linked text={answered.said} />

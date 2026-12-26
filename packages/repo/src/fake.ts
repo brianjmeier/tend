@@ -11,6 +11,8 @@ import {
 } from "../../world/src/index";
 import {
   absentWords,
+  commitsApartWords,
+  commitsGoneWords,
   defaultWords,
   attachmentOf,
   detachedWords,
@@ -83,6 +85,8 @@ export type FakeRepo = Repo & {
     on: Branch,
   ): { readonly kind: "offered"; readonly commit: CommitId } | RepoFault;
   tip(remote: Remote, to: RefName): CommitId | null;
+  unref(remote: Remote, to: RefName): void;
+  commitsKept(dir: RepoDir): readonly RefName[];
   cut(remote: Remote): void;
   mend(remote: Remote): void;
   stall(remote: Remote): void;
@@ -113,6 +117,7 @@ type Local = {
   readonly pinned: Map<RefName, CommitId>;
   readonly kept: Map<RefName, Changes>;
   readonly used: Map<RefName, number>;
+  readonly commits: Map<RefName, CommitId>;
 };
 type Tree = {
   readonly dir: string;
@@ -311,6 +316,7 @@ export const fakeRepo = (): FakeRepo => {
             pinned: new Map(),
             kept: new Map(),
             used: new Map(),
+            commits: new Map(),
           }
         : found[1];
     local.fetched = new Map(reached.refs);
@@ -395,6 +401,10 @@ export const fakeRepo = (): FakeRepo => {
       trees.has(at)
         ? { kind: "ignored", file: "kept.ignored" }
         : { kind: "missing", path: at },
+    unref: (remote, to) => {
+      remotes.get(remote)?.refs.delete(to);
+    },
+    commitsKept: (dir) => [...(clones.get(dir.path)?.commits.keys() ?? [])],
     kept: (dir, changes) => {
       const found = clones.get(dir.path)?.kept.get(changes);
       return found === undefined ? null : [...found.files].sort();
@@ -630,7 +640,6 @@ export const fakeRepo = (): FakeRepo => {
         .map(([file, bytes]) => ({ file, bytes, stamp: `${bytes}` }))
         .sort((one, other) => one.file.localeCompare(other.file));
       if (over.length > 0) return { kind: "oversized", files: over, most };
-      if (!wanted()) return { kind: "refused", why: unwantedWords };
       const dirty = tree.changes.length > 0;
       const number = nextSave(
         changes,
@@ -638,6 +647,8 @@ export const fakeRepo = (): FakeRepo => {
         checked.local.used.get(changes) ?? 0,
       );
       const saved = `${changes}/${number}` as RefName;
+      if (!(await wanted(dirty ? saved : null)))
+        return { kind: "refused", why: unwantedWords };
       if (dirty) checked.local.used.set(changes, number);
       if (dirty)
         checked.local.kept.set(saved, {
@@ -652,6 +663,7 @@ export const fakeRepo = (): FakeRepo => {
       trees.delete(at);
       return { kind: "removed", changes: dirty ? saved : null };
     },
+    clearGoing: async () => ({ kind: "cleared", stuck: [] }),
     saved: async (dir) => {
       const local = clones.get(dir.path);
       if (local === undefined) return { kind: "missing", path: dir.path };
@@ -689,6 +701,37 @@ export const fakeRepo = (): FakeRepo => {
         return { kind: "refused", why: movedOnWords(found.branch, changes) };
       tree.changes = kept.files;
       found.local.kept.delete(changes);
+      return { kind: "laid-back" };
+    },
+    keepCommit: async (at, to, commit) => {
+      const tree = trees.get(at);
+      const local = tree === undefined ? undefined : clones.get(tree.dir);
+      if (local === undefined) return { kind: "missing", path: at };
+      local.commits.set(to, commit);
+      return { kind: "kept" };
+    },
+    dropCommit: async (at, from, commit) => {
+      const tree = trees.get(at);
+      const local = tree === undefined ? undefined : clones.get(tree.dir);
+      if (local === undefined) return { kind: "missing", path: at };
+      if (local.commits.get(from) === commit) local.commits.delete(from);
+      return { kind: "dropped" };
+    },
+    layBackCommits: async (at, commits) => {
+      const found = head(at, "write");
+      if ("kind" in found) return found;
+      const { local, branch, tip } = found;
+      const kept = local.commits.get(commits) ?? local.fetched.get(commits);
+      if (kept === undefined)
+        return { kind: "refused", why: commitsGoneWords(branch, commits) };
+      if (!line(tip).includes(kept)) {
+        if ((trees.get(at)?.changes.length ?? 0) > 0)
+          return { kind: "dirty", path: at };
+        if (newer(tip, [kept, ...local.fetched.values()]).length > 0)
+          return { kind: "refused", why: commitsApartWords(branch, commits) };
+        local.branches.set(branch, kept);
+      }
+      local.commits.delete(commits);
       return { kind: "laid-back" };
     },
     unpushed: async (at, signal) => {

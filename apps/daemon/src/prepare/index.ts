@@ -9,12 +9,16 @@ import {
   lastUsedWith,
   openWriter,
   writtenByNewer,
+  type FellBack,
+  type Imported,
 } from "../state/index";
 import { movesDue, movesIn, movesWords, WHY_MOVED } from "../porting/sdk-moves";
+import { UPGRADES, upgradedCopy, type Upgrade } from "../upgrades/index";
 import {
   checkedCode,
   reachedFrom,
   clipped,
+  errorWords,
   type Against,
   type Broken,
   type CodeChecked,
@@ -34,6 +38,7 @@ export type Preparing = {
   readonly build: BuildId;
   readonly compiler: Compiler;
   readonly against: Against;
+  readonly upgrades: readonly Upgrade[];
 };
 
 type Place = Pick<World, "files" | "clock" | "ids" | "databases" | "processes">;
@@ -41,7 +46,12 @@ type Place = Pick<World, "files" | "clock" | "ids" | "databases" | "processes">;
 type Refused = Extract<Prepared, { readonly kind: "refused" }>;
 
 type Opened =
-  { readonly kind: "opened"; readonly folders: readonly string[] } | Refused;
+  | {
+      readonly kind: "opened";
+      readonly folders: readonly string[];
+      readonly unfinished: readonly string[];
+    }
+  | Refused;
 
 const MOST_NAMED = 5;
 
@@ -51,6 +61,25 @@ const unreadable = (preparing: Preparing): Refused => ({
   kind: "refused",
   why: `${preparing.state} does not read: a start would set its unreadable writes aside`,
 });
+
+const lostWords = (
+  preparing: Preparing,
+  fellBack: FellBack | null,
+  imported: Imported | null,
+): Refused | null => {
+  if (fellBack?.lost.kind === "unreadable") return unreadable(preparing);
+  if (fellBack?.lost.kind === "missing")
+    return {
+      kind: "refused",
+      why: `${preparing.state} holds no state document, though it held one before`,
+    };
+  if (imported?.kind === "unreadable")
+    return {
+      kind: "refused",
+      why: `${preparing.state} holds a state document from before SQLite that does not read: a start would begin empty`,
+    };
+  return null;
+};
 
 const openedCopy = async (
   world: Place,
@@ -77,20 +106,20 @@ const openedCopy = async (
       kind: "refused",
       why: `the private copy of ${preparing.state} is held by ${opened.holder}`,
     };
+  const lost = lostWords(preparing, opened.fellBack, opened.imported);
+  const upgraded =
+    lost === null
+      ? await upgradedCopy(opened.writer, preparing.upgrades)
+      : null;
   const folders = ownFoldersOf(chosenHere(opened.writer.doc(), CODE_OWN));
   await opened.writer.close();
-  if (opened.fellBack?.lost.kind === "unreadable") return unreadable(preparing);
-  if (opened.fellBack?.lost.kind === "missing")
+  if (lost !== null) return lost;
+  if (upgraded?.kind === "refused")
     return {
       kind: "refused",
-      why: `${preparing.state} holds no state document, though it held one before`,
+      why: `${preparing.state} would not finish upgrading under build ${preparing.build}: ${upgraded.why}`,
     };
-  if (opened.imported?.kind === "unreadable")
-    return {
-      kind: "refused",
-      why: `${preparing.state} holds a state document from before SQLite that does not read: a start would begin empty`,
-    };
-  return { kind: "opened", folders };
+  return { kind: "opened", folders, unfinished: upgraded?.unfinished ?? [] };
 };
 
 const compilerWords = (message: string): string => {
@@ -100,7 +129,7 @@ const compilerWords = (message: string): string => {
 };
 
 const brokenWords = (broken: Broken): string =>
-  `${clipped(broken.file, MOST_MESSAGE)} (${errorsWords(broken.count)}, first ${broken.first.code} at ${broken.first.at}: ${compilerWords(broken.first.message)})`;
+  `${clipped(broken.file, MOST_MESSAGE)} (${errorsWords(broken.count)}, first ${errorWords(broken.first, compilerWords)})`;
 
 const moreWords = (broken: readonly Broken[]): string =>
   broken.length > MOST_NAMED
@@ -155,16 +184,36 @@ const codeWords = (
   };
 };
 
+const WORK_PREFIX = "tend-prepare-";
+
+export const DEAD_WORK_MS = 15 * 60_000;
+
+const sweptDeadWork = async (world: Place, scratch: string): Promise<void> => {
+  const before = world.clock.now() - DEAD_WORK_MS;
+  const found = await world.files.list(scratch).catch(() => []);
+  for (const path of found) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const began = Number(name.slice(WORK_PREFIX.length).split("-")[0]);
+    if (
+      name.startsWith(WORK_PREFIX) &&
+      Number.isSafeInteger(began) &&
+      began < before
+    )
+      await world.files.remove(path).catch(() => undefined);
+  }
+};
+
 export const prepare = async (
   world: Place,
   preparing: Preparing,
 ): Promise<Prepared> => {
+  await sweptDeadWork(world, preparing.scratch);
   if ((await world.files.kind(preparing.state)).kind !== "folder")
     return {
       kind: "opens",
       said: `No kept state in ${preparing.state}; nothing to open.`,
     };
-  const work = `${preparing.scratch}/tend-prepare-${world.ids.mint()}`;
+  const work = `${preparing.scratch}/${WORK_PREFIX}${world.clock.now()}-${world.ids.mint()}`;
   const copy = `${work}/state`;
   try {
     const copied = await copiedState(world, preparing.state, copy);
@@ -176,43 +225,68 @@ export const prepare = async (
       };
     const opened = await openedCopy(world, preparing, copy);
     if (opened.kind === "refused") return opened;
-    const [folder] = opened.folders;
-    if (folder === undefined)
-      return {
-        kind: "opens",
-        said: `${preparing.state} opens under build ${preparing.build} as it is.`,
-      };
-    const checking = {
-      moves: "none" as const,
-      compiler: preparing.compiler,
-      against: preparing.against,
-      build: preparing.build,
-      folder,
-    };
-    const asIs = await checkedCode(world, { ...checking, work });
-    if (asIs.kind !== "breaks") return codeWords(preparing, folder, asIs);
-    const moved = (await movesDue(world.files, folder))
-      ? await movesIn(
-          world.files,
-          folder,
-          (await reachedFrom(world.files, folder)) ?? [],
-        )
-      : [];
-    if (moved.length === 0) return codeWords(preparing, folder, asIs);
-    const whenMoved = await checkedCode(world, {
-      ...checking,
-      moves: "apply",
-      work: `${work}/moved`,
-    });
-    return whenMoved.kind === "breaks" || whenMoved.kind === "unknown"
-      ? codeWords(preparing, folder, asIs)
-      : {
-          kind: "opens",
-          said: `${preparing.state} opens under build ${preparing.build} as it is, and the code in ${folder} type-checks against the SDK it carries once build ${preparing.build} adds, when it starts, ${movesWords(moved)}. ${WHY_MOVED}`,
-        };
+    return withUnfinished(
+      preparing,
+      await checkedFolders(world, preparing, opened.folders, work),
+      opened.unfinished,
+    );
   } finally {
     await world.files.remove(work);
   }
+};
+
+const withUnfinished = (
+  preparing: Preparing,
+  prepared: Prepared,
+  unfinished: readonly string[],
+): Prepared =>
+  prepared.kind === "opens" && unfinished.length > 0
+    ? {
+        kind: "opens",
+        said: `${prepared.said} Build ${preparing.build} will start with these upgrades unfinished, and try them again at each start: ${unfinished.join("; ")}.`,
+      }
+    : prepared;
+
+const checkedFolders = async (
+  world: Place,
+  preparing: Preparing,
+  folders: readonly string[],
+  work: string,
+): Promise<Prepared> => {
+  const [folder] = folders;
+  if (folder === undefined)
+    return {
+      kind: "opens",
+      said: `${preparing.state} opens under build ${preparing.build} as it is.`,
+    };
+  const checking = {
+    moves: "none" as const,
+    compiler: preparing.compiler,
+    against: preparing.against,
+    build: preparing.build,
+    folder,
+  };
+  const asIs = await checkedCode(world, { ...checking, work });
+  if (asIs.kind !== "breaks") return codeWords(preparing, folder, asIs);
+  const moved = (await movesDue(world.files, folder))
+    ? await movesIn(
+        world.files,
+        folder,
+        (await reachedFrom(world.files, folder)) ?? [],
+      )
+    : [];
+  if (moved.length === 0) return codeWords(preparing, folder, asIs);
+  const whenMoved = await checkedCode(world, {
+    ...checking,
+    moves: "apply",
+    work: `${work}/moved`,
+  });
+  return whenMoved.kind === "breaks" || whenMoved.kind === "unknown"
+    ? codeWords(preparing, folder, asIs)
+    : {
+        kind: "opens",
+        said: `${preparing.state} opens under build ${preparing.build} as it is, and the code in ${folder} type-checks against the SDK it carries once build ${preparing.build} adds, when it starts, ${movesWords(moved)}. ${WHY_MOVED}`,
+      };
 };
 
 export const AGAINST_FLAG = "--against";
@@ -254,6 +328,7 @@ export const runPrepare = async (
       build,
       compiler,
       against: asked.against,
+      upgrades: UPGRADES,
     });
     if (prepared.kind === "refused") {
       say("err", `${prepared.why}\n`);

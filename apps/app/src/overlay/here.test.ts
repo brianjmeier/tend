@@ -250,6 +250,9 @@ test("told how many times the screen recording setting changed, the page hears w
     { changes: 1, captures: 1 },
     { changes: 2, captures: 1 },
     { changes: 3, captures: 2 },
+    // A replacement daemon can have counted the same number of changes overall.
+    { changes: 3, captures: 1 },
+    { changes: 3, captures: 1 },
     { changes: 4 },
   ]) {
     answer = next;
@@ -257,7 +260,13 @@ test("told how many times the screen recording setting changed, the page hears w
     release = client.holds();
     await settle();
   }
-  expect(of).toEqual(["captures", "others", "captures", "captures"]);
+  expect(of).toEqual([
+    "captures",
+    "others",
+    "captures",
+    "captures",
+    "captures",
+  ]);
   leave();
 });
 

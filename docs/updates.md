@@ -9,6 +9,40 @@ person's state, the toolkits that work today will still work, and the
 phone can still read the garden. The person chooses when to switch. If a
 check fails, keep the working build and say what needs attention.
 
+## One download, every upgrade step
+
+An update goes straight from the build a machine runs to the newest one it
+may take, and never installs the builds in between. The new build carries
+every upgrade step ever shipped and takes, in order, each one the data has
+not had yet.
+
+- The [state database](../apps/daemon/src/state/store.ts) has numbered
+  steps: 1 to 2, 2 to 3, and so on. A shipped step never changes, because
+  a database at any older version takes it. A start takes every missing
+  step in one transaction. If a step fails, the database stays as it was and the start
+  is refused in that step's words. A database newer than the build is
+  refused, as before.
+- Before the database climbs, Tend keeps a copy of it as the older build
+  left it, so that build can still be returned to. The copy is flushed to
+  disk and read back before any step runs, and a copy cut off halfway is
+  never kept. A copy older than the database it came from is replaced.
+  A linked machine cannot yet go back to the older build once its
+  database has climbed.
+- Changes to what the state holds are listed once, in
+  [upgrades](../apps/daemon/src/upgrades/index.ts). Each changes only what
+  it has not changed yet, and a start takes them all.
+- Before the switch, the staged check takes the same steps on its private
+  copy. A step that would refuse the start refuses the update, and the
+  current build keeps running. A step a start would only retry lets the
+  update go on, and the check says which upgrades the new build will
+  start with unfinished.
+- With candidates chosen, the app reads the update details of every
+  listed candidate newer than the running build, newest first, for up to
+  a minute, and offers the first that qualifies. A candidate whose details
+  do not read does not hold back an older good one. Only those details
+  decide: if the download, its signature or the staged check fails later,
+  the app does not go back to an older candidate.
+
 ## Which version matters?
 
 | Boundary      | What must agree                                                            | Proof                                                                                           |
@@ -77,8 +111,10 @@ finish, and when the new build added lines.
 
 ### When a port runs again
 
-The shell prepares a refused build again at every check, and asks for the
-port each time. What Tend does then:
+An automatic check never asks for the port, and does not prepare a build
+whose dry run refused again by itself. The port is asked for only when the
+person presses Retry on a build the dry run refused for the new SDK. What
+Tend does then:
 
 - While the build, the folder's committed files, the list of its uncommitted
   ones and its type errors are the same, the first call stands and no second
@@ -92,7 +128,7 @@ port each time. What Tend does then:
   then whose edits are in the folder. For the same reason nothing is committed
   when the files changed again after the agent ended, also when Tend's stop or a
   newer build cut the check off in between.
-- An agent that could not start is tried again at every check.
+- An agent that could not start is tried again at the next Retry.
 - A call the person answered or dismissed comes back only once another agent
   has tried, or could not start for a new reason.
 - When Tend starts and the build of an open call is no longer staged, because it
@@ -103,8 +139,8 @@ port each time. What Tend does then:
   agent and compares any edits it left against that build's SDK.
 - While an agent that ran out its 20 minutes, or that ported to another build,
   cannot be ended, as when it has Tendies under it, nothing is checked,
-  committed or started beside it. The Updates row says why, and Tend tries
-  again at the next check.
+  committed or started beside it. The Updates row says why, and Retry tries
+  again.
 - Tend stops no commit that has begun, because a commit hook may have set the
   person's other edits aside and puts them back only at its end. A newer build
   waits for the commit. After a minute, or when Tend stops, Tend leaves it
@@ -241,7 +277,8 @@ branch, installed app and local development feed alone.
    reused version. Only then make that release the latest. A failed upload
    or signing job must leave the previous offer reachable. A public
    download must work without a GitHub token in the app.
-4. Test the full upgrade from the prior release on a disposable machine.
+4. Test the full upgrade from the prior release, and from the oldest
+   candidate still offered since it, on a disposable machine.
    Exercise a corrupt download, a modified toolkit, a busy daemon, an
    offline peer and a rejected activation. Measure time to a working Home.
    Check that the previous build still opens the matching state. For a

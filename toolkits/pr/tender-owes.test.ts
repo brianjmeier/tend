@@ -3,7 +3,7 @@ import { defineRole, type Answer, type Json, type Tend } from "tend";
 import { garden } from "tend/testing";
 
 import github from "../github/index";
-import { signedIn } from "../github/fixtures";
+import { onGitHub } from "../github/fixtures";
 import { ONE } from "./fixtures";
 import pr from "./index";
 import { keyOf } from "./record";
@@ -51,7 +51,7 @@ describe("what a tended pull request owes its tender is settled when the tender 
       },
     } as unknown as typeof pr;
     const g = garden({ toolkits: [github, watched], roles: [role] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     const fixer = g.wear("fixer");
     await fixer.call("pr.take", ONE);
     const me =

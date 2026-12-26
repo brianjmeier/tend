@@ -6,7 +6,7 @@ import { shellSurface } from "./surface";
 const surfaceFor = (search: string) => {
   const shell = devPhoneShell(search, true);
   if (shell === null) throw new Error("expected the dev phone shell");
-  return shellSurface(shell);
+  return shellSurface(shell, new EventTarget());
 };
 
 describe("the phone shell for trying the page in a browser", () => {

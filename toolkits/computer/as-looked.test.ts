@@ -690,6 +690,88 @@ test("a key does not follow the keyboard from the chat into a password field", a
   expect(window.writes()).toEqual([]);
 });
 
+const IN_PASSWORD = {
+  is: "moved",
+  role: "AXTextField",
+  name: "Password",
+  isPassword: true,
+} as const;
+const ELSEWHERE = { ...IN_PASSWORD, name: "Street", isPassword: false };
+const LETTERS = [
+  ["a"],
+  ["7"],
+  ["space"],
+  ["shift", "a"],
+  ["option", "e"],
+  ["option", "shift", "/"],
+  ["cmd", "v"],
+  ["command", "shift", "v"],
+  ["ctrl", "y"],
+];
+
+describe.each([
+  ["without a row", AT],
+  ["on a row", { ...AT, element: "s00000001:1" }],
+] as const)("a key %s", (_what, at) => {
+  test("types nothing while the cursor is in a password field, one letter at a time or with shift and option", async () => {
+    for (const isFront of [false, true]) {
+      const window = await page(town());
+      if (isFront) await window.takesOver();
+      window.now({ cursor: IN_PASSWORD });
+      for (const keys of LETTERS) {
+        const words = why(await window.uses("computer.key", { ...at, keys }));
+        expect(words).toContain("cursor is in a password field");
+        expect(words).toContain("left to the person");
+        expect(words).toContain("computer.click");
+      }
+      expect(window.writes()).toEqual([]);
+    }
+  });
+
+  test("types nothing while nobody can read what has the cursor, and the Tendy hears to try again", async () => {
+    const window = await page(town());
+    window.now({ cursor: { is: "unread" } });
+    const words = why(
+      await window.uses("computer.key", { ...at, keys: ["a"] }),
+    );
+    expect(words).toContain("could not read which field has the cursor");
+    expect(words).toContain("nothing was done");
+    expect(window.writes()).toEqual([]);
+  });
+
+  test("missing or malformed cursor answers cannot authorize a key", async () => {
+    const window = await page(town());
+    const answers: Json[] = [
+      null,
+      {},
+      { is: "unknown" },
+      { is: "moved", isPassword: true },
+    ];
+    for (const cursor of answers) {
+      window.now({ cursor });
+      await window.uses("computer.key", { ...at, keys: ["a"] });
+    }
+    expect(window.writes()).toEqual([]);
+  });
+
+  test("goes through when it types nothing, and in any other field", async () => {
+    const window = await page(town());
+    const goes = async (keys: readonly string[]): Promise<void> => {
+      const answer = await window.uses("computer.key", { ...at, keys });
+      expect(answer.kind).toBe("done");
+    };
+    for (const cursor of [IN_PASSWORD, { is: "unread" }]) {
+      window.now({ cursor });
+      for (const keys of [["return"], ["tab"], ["escape"], ["command", "s"]])
+        await goes(keys);
+    }
+    for (const cursor of [ELSEWHERE, { is: "there" }, { is: "plain" }]) {
+      window.now({ cursor });
+      for (const keys of LETTERS) await goes(keys);
+    }
+  });
+});
+
 test.each(FROM_BEHIND)(
   "%s: where macOS does not say who has the keyboard, the chat is asked first, and then it goes on",
   async (_what, call, input, tool) => {

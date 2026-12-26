@@ -77,12 +77,12 @@ export const stayHere = (
       again = clock.setTimeout(() => void stay(mine, shown), HERE_AGAIN_MS);
       return;
     }
-    if (told.answer.changes !== changes) {
+    const counted = told.answer.captures ?? null;
+    const captureChanged = counted !== null && counted !== captures;
+    if (told.answer.changes !== changes || captureChanged) {
       changes = told.answer.changes;
-      const counted = told.answer.captures ?? null;
-      const of = counted === captures ? "others" : "captures";
       if (counted !== null) captures = counted;
-      changed(of);
+      changed(counted === null || captureChanged ? "captures" : "others");
     }
     const asked = told.answer.letGo ?? null;
     const drawing = told.answer.tendy ?? null;

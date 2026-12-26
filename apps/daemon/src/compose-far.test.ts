@@ -4544,7 +4544,7 @@ describe("with the link down, a change waits in the router's list, which the app
     await pair.stop();
     expect([answer.status === 202, errorOf(answer.body).why, waiting]).toEqual([
       false,
-      notWritten(DEVBOX, HIDDEN_ANSWER),
+      notWritten(DEVBOX, { kind: "hidden", what: HIDDEN_ANSWER }),
       [],
     ]);
     expect(kept.some((text) => text.includes("npm_4471_hidden"))).toBe(false);

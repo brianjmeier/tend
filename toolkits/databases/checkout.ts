@@ -1,128 +1,27 @@
-import { decodeWith, isRecord, shellLine, type Decoder, type Json } from "tend";
+import { readRecipe, recipeRefuses } from "leasehold/checkout";
+import { shellLine, type Decoder, type Json } from "tend";
 
-export const NEEDS = ["db", "auth", "full"] as const;
-type Needs = (typeof NEEDS)[number];
-
-export type EnvLine = { readonly name: string; readonly value: string };
-
-export type Recipe = {
-  readonly envFile: string;
-  readonly env: readonly EnvLine[];
-  readonly seed: readonly string[];
-  readonly seedNeeds: Needs;
-  readonly seedRequires: string;
+// The recipe as it was written, once Leasehold's rules accept it.
+export const recipeDecoder: Decoder<Json> = {
+  decode: (value, where, refuse) => {
+    const why = recipeRefuses(value);
+    return why === null ? (value as Json) : refuse(`${where}: ${why}`);
+  },
 };
 
-export const NO_RECIPE: Json = {
-  envFile: "",
-  env: {},
-  seed: [],
-  seedNeeds: "db",
-  seedRequires: "",
+export const envNamesOf = (value: Json): readonly string[] => {
+  const { env, otherEnvFiles } = readRecipe(value);
+  return [env, ...otherEnvFiles.map((file) => file.env)]
+    .flat()
+    .map(({ name }) => name);
 };
 
-const FIELDS = ["envFile", "env", "seed", "seedNeeds", "seedRequires"] as const;
-
-const MARKS = [
-  "dbUrl",
-  "dbPort",
-  "apiUrl",
-  "anonKey",
-  "serviceRoleKey",
-] as const;
-
-type Mark = (typeof MARKS)[number];
-
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-const MARKED = /\{([^{}]*)\}/g;
-
-const ACCEPTS = {
-  envFile:
-    'envFile is a path inside your worktree, such as ".env", that does not start with / and holds no "..", or "" for none',
-  env: 'env is an object of names to values, such as {"SUPABASE_DB_URL": "{dbUrl}"}, or {} for none',
-  seed: 'seed is a list of the words of the command, such as ["bun", "run", "db:seed"], or [] for none',
-  seedNeeds:
-    'seedNeeds is one of "db", "auth" or "full": the least a lease must ask for when there is a seed',
-  seedRequires:
-    'seedRequires is a path inside your worktree the seed needs, such as "node_modules", that does not start with / and holds no "..", or "" for none',
-} as const;
-
-const markList = MARKS.map((mark) => `{${mark}}`).join(", ");
-
-const isInside = (path: unknown): path is string =>
-  typeof path === "string" &&
-  (path === "" || (!path.startsWith("/") && !path.split("/").includes("..")));
-
-const isMark = (named: string): named is Mark =>
-  (MARKS as readonly string[]).includes(named);
-
-const envRefuses = (env: unknown): string | null => {
-  if (!isRecord(env)) return ACCEPTS.env;
-  const wrong = Object.entries(env).map(([name, value]): string | null => {
-    if (!NAME.test(name))
-      return `env names "${name}", which is not a name: a name is letters, digits and _, and does not start with a digit`;
-    if (typeof value !== "string")
-      return `env.${name} is not text: each value is text, such as "{dbUrl}"`;
-    if (/[\r\n]/.test(value))
-      return `env.${name} holds a line break: each value is one line`;
-    if (
-      value.includes("{dbPort}") &&
-      (value !== "{dbPort}" ||
-        !Object.values(env).some(
-          (other) => typeof other === "string" && other.includes("{dbUrl}"),
-        ))
-    )
-      return `env.${name} must use {dbUrl} for the lease login. {dbPort} can only be a separate port alongside it.`;
-    const unknown = [...value.matchAll(MARKED)].find(
-      (found) => !isMark(found[1]!),
-    );
-    return unknown === undefined
-      ? null
-      : `env.${name} holds ${unknown[0]}, which is no mark: the marks are ${markList}`;
-  });
-  return wrong.find((words) => words !== null) ?? null;
-};
-
-const fieldRefuses = (
-  field: (typeof FIELDS)[number],
-  value: unknown,
-): string | null => {
-  if (field === "envFile" || field === "seedRequires")
-    return isInside(value) ? null : ACCEPTS[field];
-  if (field === "env") return envRefuses(value);
-  if (field === "seed")
-    return Array.isArray(value) &&
-      value.every((word) => typeof word === "string" && word !== "")
-      ? null
-      : ACCEPTS.seed;
-  return typeof value === "string" &&
-    (NEEDS as readonly string[]).includes(value)
-    ? null
-    : ACCEPTS.seedNeeds;
-};
-
-export const recipeRefuses = (value: unknown): string | null => {
-  if (!isRecord(value))
-    return `databases.checkout is an object with the fields ${FIELDS.join(", ")}`;
-  const missing = FIELDS.find((field) => !Object.hasOwn(value, field));
-  if (missing !== undefined)
-    return `${missing} is missing: ${ACCEPTS[missing]}`;
-  const wrong = FIELDS.map((field) => fieldRefuses(field, value[field])).find(
-    (words) => words !== null,
-  );
-  if (wrong !== undefined) return wrong;
-  const extra = Object.keys(value).find(
-    (key) => !(FIELDS as readonly string[]).includes(key),
-  );
-  return extra === undefined
-    ? null
-    : `${extra} is no field of databases.checkout: its fields are ${FIELDS.join(", ")}`;
-};
-
-// The part of a recipe that runs: the seed, with the env lines it is handed. The rest only says which file to write and when to seed.
-const seedLine = ({ env, seed }: Recipe): string =>
-  seed.length === 0
+// The part of a recipe that runs: the seed, with the env lines it is handed. The rest only says which files to write and when to seed.
+export const seedLineOf = (value: Json): string => {
+  if (recipeRefuses(value) !== null)
+    throw new Error("the database's checkout could not be read");
+  const { env, seed } = readRecipe(value);
+  return seed.length === 0
     ? ""
     : [
         ...env
@@ -130,32 +29,4 @@ const seedLine = ({ env, seed }: Recipe): string =>
           .sort((one, other) => (one < other ? -1 : 1)),
         shellLine(seed),
       ].join(" ");
-
-export const recipeDecoder: Decoder<Recipe> = {
-  decode: (value, where, refuse) => {
-    const why = recipeRefuses(value);
-    if (why !== null) return refuse(`${where}: ${why}`);
-    const fields = value as {
-      readonly envFile: string;
-      readonly env: { readonly [name: string]: string };
-      readonly seed: readonly string[];
-      readonly seedNeeds: Needs;
-      readonly seedRequires: string;
-    };
-    return {
-      ...fields,
-      env: Object.entries(fields.env).map(([name, line]) => ({
-        name,
-        value: line,
-      })),
-      seed: [...fields.seed],
-    };
-  },
-};
-
-export const seedLineOf = (value: Json): string => {
-  const read = decodeWith(recipeDecoder, value);
-  if (read.kind !== "decoded")
-    throw new Error("the database's checkout could not be read");
-  return seedLine(read.value);
 };

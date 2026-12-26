@@ -211,7 +211,6 @@ const hostFor = (
     rename: absent("rename"),
     repositories: absent("repositories"),
     chooseRepository: absent("chooseRepository"),
-    proposeDeletion: absent("proposeDeletion"),
     archived: absent("archived"),
     ask: absent("ask"),
     revise: absent("revise"),
@@ -299,7 +298,7 @@ const checkedOutWords = (checked: CheckedOut): string => {
 };
 
 const gaveUpWords = (gave: GaveUp): string => {
-  if (gave.kind === "archived") return `archived to ${gave.ref}`;
+  if (gave.kind === "archived") return `its commits kept at ${gave.ref}`;
   if (gave.kind === "failed") return gave.why;
   return gave.kind;
 };
@@ -344,6 +343,7 @@ const check = async (given: Given): Promise<number> => {
     owing: "nothing",
     generation: 0,
     stall: null,
+    restsOn: "nothing",
   };
   const acts = worktreeActs(
     { get: (id) => (id === owner ? entry : null) },
@@ -778,10 +778,7 @@ const check = async (given: Given): Promise<number> => {
     )
       return;
 
-    const drafted = await prCall("draft", pr.tools.draft, {
-      ...ref(),
-      blockedBy: "",
-    });
+    const drafted = await prCall("draft", pr.tools.draft, ref());
     if (
       !step(
         "11. pr.draft on a draft",
@@ -859,7 +856,7 @@ const check = async (given: Given): Promise<number> => {
     if (worktree !== null) {
       await cleanUp(
         `give up the worktree at ${worktree.at}`,
-        "removed, its unpushed commits archived first",
+        "removed, its unpushed commits kept in the clone first",
         async () => {
           const gave = await kept.giveUp(worktree, "refuse", null, () => true);
           return {

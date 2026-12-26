@@ -23,6 +23,7 @@ import {
   reading,
   regionTrouble,
   standing,
+  startingWords,
   NO_STANDING,
   tendyHolds,
   decodeWith,
@@ -176,7 +177,11 @@ export type Listed = {
   snoozes(): readonly GardenSnooze[];
 };
 
+/** Whether a linked machine's daemon has finished starting, as it last said over the link it is connected by. */
+export type StartOn = "unsaid" | "starting" | "started";
+
 export type Listings = Listed & {
+  startOn(machine: MachineId): StartOn;
   follow(machine: MachineId, link: Link, signal: AbortSignal): void;
   homeAnswered(machine: MachineId): boolean;
   /** Whether a listing over the link the machine is connected by leaves a Tendy out. */
@@ -364,6 +369,7 @@ export const READS = {
   leaves: true,
   origins: true,
   reach: true,
+  maps: true,
 } as const;
 
 const linesThen = (
@@ -509,9 +515,25 @@ const beforeLeaving = (listing: FarListing): FarListing => {
   };
 };
 
+// Never offer a flattened set of conditional choices to an older Home.
+// It cannot tell which picks apply or who will receive an answer.
+const beforeMaps = (listing: FarListing): FarListing => {
+  const plain = (one: Call) =>
+    !one.map && !questionsOf(one).some((question) => question.when);
+  return asksThen(
+    {
+      ...listing,
+      asks: listing.asks.filter(plain),
+      answered: listing.answered.filter((one) => plain(one.ask)),
+    },
+    ({ subject: _subject, ...one }) => one,
+  );
+};
+
 export const listingFor = (asked: Json, current: FarListing) => {
   const reads = isRecord(asked) ? asked : {};
-  const said = reads["says"] === true ? current : asksThen(current, askBefore);
+  const visible = reads["maps"] === true ? current : beforeMaps(current);
+  const said = reads["says"] === true ? visible : asksThen(visible, askBefore);
   const left = reads["leaves"] === true ? said : beforeLeaving(said);
   const listing = reads["reach"] === true ? left : beforeReach(left);
   const shaped =
@@ -669,11 +691,27 @@ export const listings = (options: ListingsOptions): Listings => {
   const kept = new Map<MachineId, number>();
   const links = new Map<MachineId, LinkRead>();
   const laneTried = new Set<MachineId>();
+  const starts = new Map<MachineId, StartOn>();
 
   const linkOf = (machine: MachineId): LinkRead =>
     links.get(machine) ?? FIRST_LINK;
 
+  const startOn = (machine: MachineId): StartOn =>
+    starts.get(machine) ?? "unsaid";
+
+  const startSaid = (machine: MachineId, forwarded: Forwarded): void => {
+    if (forwarded.kind === "answered") starts.set(machine, "started");
+    else if (
+      forwarded.fault.reason === startingWords(FAR_LISTED) &&
+      startOn(machine) === "unsaid"
+    ) {
+      starts.set(machine, "starting");
+      touched();
+    }
+  };
+
   const dropped = (machine: MachineId): void => {
+    starts.delete(machine);
     links.set(machine, { link: linkOf(machine).link + 1, heard: "down" });
   };
 
@@ -849,6 +887,8 @@ export const listings = (options: ListingsOptions): Listings => {
     const over = linkOf(machine).link;
     const before = said.get(machine) ?? null;
     const forwarded = await requestListing(machine, link, before, signal);
+    if (forwarded !== null && !signal.aborted && linkOf(machine).link === over)
+      startSaid(machine, forwarded);
     if (forwarded === null || forwarded.kind === "fault" || signal.aborted)
       return signal.aborted ? 0 : null;
     const landingFrom = clock.monotonic();
@@ -1091,6 +1131,7 @@ export const listings = (options: ListingsOptions): Listings => {
       ),
     snoozes: () => all().flatMap((listing) => listing.snoozes),
     follow,
+    startOn,
     homeAnswered: (machine) => {
       const { heard } = linkOf(machine);
       return heard === "read" || (heard === "down" && held.has(machine));

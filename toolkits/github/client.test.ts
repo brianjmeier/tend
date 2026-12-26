@@ -1,16 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import type { Json } from "tend";
+import { doneAll, refused, type Answer, type Json } from "tend";
 
 import {
   client,
   faultWords,
   isAnsweredNo,
+  looker,
+  mayPass,
   WRITE_TRIES,
   type Fault,
   type Read,
 } from "./client";
 import {
   answer,
+  type Answered,
   detail,
   drive,
   flush,
@@ -21,6 +24,8 @@ import {
   ok,
   planted,
   pulls,
+  signedIn,
+  spentAnswer,
   status,
   why,
 } from "./fixtures";
@@ -29,8 +34,44 @@ const MINUTE = 60_000;
 
 const tooMany = () => status(429, [], "");
 
-const restingWords = (until: string): string =>
-  `GitHub rate limit hit, resting until ${until}`;
+const SLOWED = "GitHub asked Tend to slow down";
+
+const SLOWED_BLIND = `${SLOWED}, and did not say for how long`;
+
+const SPENT = "GitHub's GraphQL allowance ran out";
+
+const SPENT_BLIND = `${SPENT}, and GitHub did not say when it is back`;
+
+const restingWords = (until: string, why = SLOWED_BLIND): string =>
+  `${why}, resting until ${until}`;
+
+const inSeconds = (at: string): string => String(Date.parse(at) / 1_000);
+
+const windowHeaders = (
+  remaining: number,
+  resetAt: string,
+): readonly (readonly [string, string])[] => [
+  ["X-RateLimit-Limit", "5000"],
+  ["X-RateLimit-Remaining", String(remaining)],
+  ["X-RateLimit-Reset", inSeconds(resetAt)],
+  ["X-RateLimit-Resource", "graphql"],
+];
+
+const limitedBody = (): Json => ({
+  errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded" }],
+});
+
+const limited = (
+  headers: readonly (readonly [string, string])[] = [],
+): Answered => status(200, headers, JSON.stringify(limitedBody()));
+
+const spending = (remaining: number, resetAt: string): Answered =>
+  ok({ data: { rateLimit: { cost: 1, remaining, resetAt }, found: true } });
+
+const QUESTION = "query { found }";
+
+const wordsOf = (read: Read<Json>): string =>
+  read.kind === "fault" ? faultWords(read.fault) : "answered";
 
 test("a read deadline releases the caller even if the reader does not observe cancellation", async () => {
   const g = planted("t0ken");
@@ -101,7 +142,7 @@ describe("the budget", () => {
       "resting",
       { kind: "resting", until: "2026-01-05T09:02:00.000Z" },
     ]);
-    expect(why(refusal)).toBe(restingWords("2026-01-05T09:02:00.000Z"));
+    expect(why(refusal)).toBe(restingWords("2026-01-05T09:02:00.000Z", SLOWED));
     expect(why(resting)).toBe(why(refusal));
     expect(itemsOf(after)).toEqual([]);
     expect(http.sent().length).toBe(2);
@@ -162,28 +203,328 @@ describe("the budget", () => {
     await pulls(tend);
 
     expect(why(await pulls(tend))).toBe(
-      restingWords("2026-01-05T09:30:00.000Z"),
+      restingWords("2026-01-05T09:30:00.000Z", SPENT),
     );
     expect(http.sent().length).toBe(1);
   });
 
-  test("a GraphQL RATE_LIMITED error rests and doubles like any refusal", async () => {
+  test("a RATE_LIMITED error rests until the reset its own answer names, and no longer", async () => {
     const g = planted("t0ken");
     const tend = g.wear("lander");
     const http = g.world.http;
-    const limited = () =>
-      ok({
-        data: null,
-        errors: [{ type: "RATE_LIMITED", message: "slow down" }],
-      });
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:51:43Z")));
+    answer(http, listPage([]));
+
+    const refusal = await pulls(tend);
+    g.clock.advance(Date.parse("2026-01-05T09:51:42Z") - g.clock.now());
+    const resting = await pulls(tend);
+    g.clock.advance(1_000);
+
+    expect([why(refusal), why(resting)]).toEqual([
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+    ]);
+    expect(itemsOf(await pulls(tend))).toEqual([]);
+  });
+
+  test("GitHub's own answer to a spent allowance rests until the reset in its headers, and a write it met is no final no", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    const received = 1_798_178_007_000;
+    g.clock.advance(received - 5 * MINUTE - g.clock.now());
+    answer(g.world.http, spentAnswer(received));
+    const sent = await github.graphqlWrite(
+      "mutation { done }",
+      {},
+      {
+        kind: "safe",
+      },
+    );
+
+    expect(wordsOf(sent)).toBe(
+      restingWords(new Date(received).toISOString(), SPENT),
+    );
+    expect(sent.kind === "fault" && isAnsweredNo(sent.fault)).toBe(false);
+  });
+
+  test.each([
+    ["an error of a type nobody has named yet", 200, "QUOTA_GONE"],
+    ["an error with no type", 200, undefined],
+    ["another refusing status", 400, "QUOTA_GONE"],
+  ])(
+    "%s, with none left and nothing answered, is the allowance too",
+    async (_what, code, type) => {
+      const g = planted("t0ken");
+      const github = client(g.wear("lander"));
+      answer(
+        g.world.http,
+        status(
+          code,
+          windowHeaders(0, "2026-01-05T09:51:43Z"),
+          JSON.stringify({
+            errors: [{ message: "No more", ...(type ? { type } : {}) }],
+          }),
+        ),
+      );
+      expect(wordsOf(await github.graphql(QUESTION, {}))).toBe(
+        restingWords("2026-01-05T09:51:43.000Z", SPENT),
+      );
+    },
+  );
+
+  test("the last call of a window is answered: what it was refused for stands, and the rest begins after it", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    answer(
+      g.world.http,
+      status(
+        200,
+        windowHeaders(0, "2026-01-05T09:51:43Z"),
+        JSON.stringify({
+          data: { done: null },
+          errors: [{ type: "UNPROCESSABLE", message: "It is a draft" }],
+        }),
+      ),
+    );
+    const last = await github.graphql(QUESTION, {});
+    expect([
+      wordsOf(last),
+      wordsOf(await github.graphql(QUESTION, {})),
+    ]).toEqual([
+      "GitHub refused the query: It is a draft",
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+    ]);
+  });
+
+  test("a spent answer that asks to wait holds every call until then, though its status is 200", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    answer(g.world.http, limited([["Retry-After", "120"]]));
+    const words = restingWords("2026-01-05T09:02:00.000Z", SLOWED);
+
+    expect([
+      wordsOf(await github.graphql(QUESTION, {})),
+      wordsOf(await github.rest("GET", "/repos/o/r", null)),
+    ]).toEqual([words, words]);
+    expect(g.world.http.sent().length).toBe(1);
+  });
+
+  test("a spent allowance is no final no under either name GitHub gives it", () => {
+    const named = ["RATE_LIMITED", "RATE_LIMIT"].map((type): Fault => ({
+      kind: "graphql",
+      type,
+      path: [],
+      why: "API rate limit already exceeded",
+    }));
+    expect(named.map(isAnsweredNo)).toEqual([false, false]);
+  });
+
+  test("a RATE_LIMITED error that names no reset rests until the one the answers before it named, when they said it was nearly spent", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    answer(g.world.http, spending(2, "2026-01-05T09:20:00Z"));
+    answer(g.world.http, limited());
+    await github.graphql(QUESTION, {});
+
+    expect(wordsOf(await github.graphql(QUESTION, {}))).toBe(
+      restingWords("2026-01-05T09:20:00.000Z", SPENT),
+    );
+  });
+
+  test("GitHub keeps more than one GraphQL window for a login: one with calls left never names the reset of the one that ran out", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    answer(g.world.http, spending(4_919, "2026-01-05T09:58:05Z"));
+    answer(g.world.http, limited(windowHeaders(4_918, "2026-01-05T09:58:05Z")));
+    await github.graphql(QUESTION, {});
+
+    expect(wordsOf(await github.graphql(QUESTION, {}))).toBe(
+      restingWords("2026-01-05T09:05:00.000Z", SPENT_BLIND),
+    );
+  });
+
+  test("while one window is spent, a call goes on in another that has calls left, and that answer does not end the rest Tend's own looks keep", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
+    answer(http, spending(4_919, "2026-01-05T09:58:05Z"));
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:51:43Z")));
+    answer(http, spending(4_918, "2026-01-05T09:58:06Z"));
+    await client(tend).graphql(QUESTION, {});
+    await client(tend).graphql(QUESTION, {});
+
+    const asked = await client(tend).graphql(QUESTION, {});
+    const looked = await looker(tend, "look").graphql(QUESTION, {});
+
+    expect([asked.kind, wordsOf(looked)]).toEqual([
+      "read",
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+    ]);
+    expect(http.sent().length).toBe(3);
+  });
+
+  test("refusals that come back together are one refusal, and one that names no reset does not lengthen a rest GitHub named", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    const http = g.world.http;
+    for (const _ of [1, 2, 3, 4]) answer(http, limited());
+    const blind = await Promise.all(
+      [1, 2, 3, 4].map(() => github.graphql(QUESTION, {})),
+    );
+    g.clock.advance(5 * MINUTE);
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:06:00Z")));
+    answer(http, limited());
+    const named = await Promise.all(
+      [1, 2].map(() => github.graphql(QUESTION, {})),
+    );
+
+    expect([...new Set(blind.map(wordsOf))]).toEqual([
+      restingWords("2026-01-05T09:05:00.000Z", SPENT_BLIND),
+    ]);
+    expect([...new Set(named.map(wordsOf))]).toEqual([
+      restingWords("2026-01-05T09:06:00.000Z", SPENT),
+    ]);
+  });
+
+  test("two spent windows rest until the first of them is whole again", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    answer(g.world.http, limited(windowHeaders(0, "2026-01-05T09:51:43Z")));
+    answer(g.world.http, limited(windowHeaders(0, "2026-01-05T09:58:05Z")));
+    const both = await Promise.all(
+      [1, 2].map(() => github.graphql(QUESTION, {})),
+    );
+
+    expect(both.map(wordsOf)).toEqual([
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+    ]);
+    expect(wordsOf(await github.graphql(QUESTION, {}))).toBe(
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+    );
+  });
+
+  test("two spent windows rest until the first is whole again though that one refuses last", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
+    answer(http, spending(4_919, "2026-01-05T09:10:00Z"));
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:55:00Z")));
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:10:00Z")));
+    await client(tend).graphql(QUESTION, {});
+    await client(tend).graphql(QUESTION, {});
+
+    expect(wordsOf(await client(tend).graphql(QUESTION, {}))).toBe(
+      restingWords("2026-01-05T09:10:00.000Z", SPENT),
+    );
+  });
+
+  test("a window whose reset came is whole again, so what is asked goes through while another is still spent", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
+    answer(http, spending(12, "2026-01-05T09:10:00Z"));
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:55:00Z")));
+    answer(http, spending(4_999, "2026-01-05T10:11:00Z"));
+    await client(tend).graphql(QUESTION, {});
+    await client(tend).graphql(QUESTION, {});
+    g.clock.advance(11 * MINUTE);
+
+    expect(wordsOf(await client(tend).graphql(QUESTION, {}))).toBe("answered");
+  });
+
+  test("the window that follows a spent one is no other window: once it is spent too, what is asked rests until its reset", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
+    answer(http, spending(4_000, "2026-01-05T09:10:00Z"));
+    answer(http, limited(windowHeaders(0, "2026-01-05T10:10:30Z")));
+    await client(tend).graphql(QUESTION, {});
+    g.clock.advance(11 * MINUTE);
+    await client(tend).graphql(QUESTION, {});
+
+    expect(wordsOf(await client(tend).graphql(QUESTION, {}))).toBe(
+      restingWords("2026-01-05T10:10:30.000Z", SPENT),
+    );
+    expect(http.sent().length).toBe(2);
+  });
+
+  test("what is asked while the looks wait does not move the time they are told", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
+    const untils: string[] = [];
+    for (const left of [900, 600, 300]) {
+      answer(http, spending(left, "2026-01-05T10:00:00Z"));
+      await client(tend).graphql(QUESTION, {});
+      const words = wordsOf(await looker(tend, "look").graphql(QUESTION, {}));
+      untils.push(words.split(" ").at(-1) ?? "");
+    }
+    expect([...new Set(untils)]).toEqual(["2026-01-05T10:00:00.000Z"]);
+  });
+
+  test("a spent GraphQL allowance leaves REST calls going, which have one of their own", async () => {
+    const g = planted("t0ken");
+    const github = client(g.wear("lander"));
+    const http = g.world.http;
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:51:43Z")));
+    http.respond("GET", "https://api.github.com/repos/o/r", ok({ id: 1 }));
+    await github.graphql(QUESTION, {});
+
+    expect((await github.rest("GET", "/repos/o/r", null)).kind).toBe("read");
+    expect(wordsOf(await github.graphql(QUESTION, {}))).toBe(
+      restingWords("2026-01-05T09:51:43.000Z", SPENT),
+    );
+  });
+
+  test("another login on the machine starts with its own allowance", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
+    answer(http, limited(windowHeaders(0, "2026-01-05T09:51:43Z")));
+    await client(tend).graphql(QUESTION, {});
+    signedIn(g.world.processes, "an0ther");
+    answer(http, spending(4_999, "2026-01-05T10:00:00Z"));
+
+    expect(wordsOf(await client(tend).graphql(QUESTION, {}))).toBe("answered");
+  });
+
+  test("near the end of the allowance Tend's own looks wait, ever less as the reset comes near, and what is asked for goes through", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
+    answer(http, spending(500, "2026-01-05T10:00:00Z"));
+    answer(http, spending(499, "2026-01-05T10:00:00Z"));
+    answer(http, spending(498, "2026-01-05T10:00:00Z"));
+    await client(tend).graphql(QUESTION, {});
+
+    const waits = await looker(tend, "look").graphql(QUESTION, {});
+    const asked = await client(tend).graphql(QUESTION, {});
+    g.clock.advance(31 * MINUTE);
+    const later = await looker(tend, "look").graphql(QUESTION, {});
+
+    expect(wordsOf(waits)).toBe(
+      restingWords(
+        "2026-01-05T10:00:00.000Z",
+        "Only 500 calls of GitHub's GraphQL allowance are left, kept for what is asked of Tend",
+      ),
+    );
+    expect([asked.kind, later.kind]).toEqual(["read", "read"]);
+    expect(http.sent().length).toBe(3);
+  });
+
+  test("a GraphQL RATE_LIMITED error that names no reset, with none known, doubles like any refusal", async () => {
+    const g = planted("t0ken");
+    const tend = g.wear("lander");
+    const http = g.world.http;
     answer(http, limited());
     const first = await pulls(tend);
     g.clock.advance(5 * MINUTE);
     answer(http, limited());
 
     expect([why(first), why(await pulls(tend))]).toEqual([
-      restingWords("2026-01-05T09:05:00.000Z"),
-      restingWords("2026-01-05T09:15:00.000Z"),
+      restingWords("2026-01-05T09:05:00.000Z", SPENT_BLIND),
+      restingWords("2026-01-05T09:15:00.000Z", SPENT_BLIND),
     ]);
   });
 
@@ -221,14 +562,18 @@ describe("the budget", () => {
     expect(g.world.http.sent().length).toBe(1);
   });
 
-  test("two clients over one store share the one budget", async () => {
+  test("every client of a machine shares the one budget, whichever toolkit asks", async () => {
     const g = planted("t0ken");
     const tend = g.wear("lander");
     const http = g.world.http;
     http.respond("GET", "https://api.github.com/repos/o/r", tooMany());
 
     const first = await client(tend).rest("GET", "/repos/o/r", null);
-    const second = await client(tend).rest("GET", "/repos/o/r", null);
+    const second = await client(g.wear("reviewer")).rest(
+      "GET",
+      "/repos/o/r",
+      null,
+    );
 
     expect(second).toEqual(first);
     expect(first.kind === "fault" && faultWords(first.fault)).toBe(
@@ -261,7 +606,11 @@ describe("failures are classified from what GitHub answered", () => {
         tries: 3,
         last: { kind: "status", status: 503, message: null },
       },
-      { kind: "resting", until: "2026-01-05T10:00:00Z" },
+      {
+        kind: "resting",
+        until: "2026-01-05T10:00:00Z",
+        why: "GitHub's REST allowance ran out",
+      },
       { kind: "no-sign-in" },
       {
         kind: "graphql",
@@ -293,6 +642,26 @@ describe("failures are classified from what GitHub answered", () => {
       false,
       false,
       false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  test("a refusal may pass by itself while GitHub is out of reach or rests, and never when somebody must act", () => {
+    const until = "2026-01-05T10:00:00.000Z";
+    const answers: readonly Answer[] = [
+      refused("unreachable", "no answer"),
+      refused({ kind: "resting", until }, "resting"),
+      refused("denied", "no"),
+      refused("gone", "no pull request"),
+      refused("invalid", "no sign-in"),
+      doneAll({ posted: true }),
+    ];
+    expect(answers.map(mayPass)).toEqual([
+      true,
+      true,
       false,
       false,
       false,
@@ -363,7 +732,9 @@ describe("failures are classified from what GitHub answered", () => {
     const exhausted = await pulls(tend);
 
     expect(why(forbidden)).toBe("GitHub answered HTTP 403");
-    expect(why(exhausted)).toBe(restingWords("2026-01-05T09:40:00.000Z"));
+    expect(why(exhausted)).toBe(
+      restingWords("2026-01-05T09:40:00.000Z", SPENT),
+    );
   });
 
   test("no connection is unreachable, naming why", async () => {

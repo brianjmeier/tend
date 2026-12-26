@@ -241,7 +241,11 @@ const firebaseNamesHandedOn = (
 describe("building the Android phone app", () => {
   test("initializes the Android project, patches manifest and gradle to the installed SDK, builds the arm64 debug APK, and returns its path", async () => {
     const { bench, world, ran } = await benched();
-    const built = await buildForAndroid(world, { repo: REPO, node: NODE });
+    const built = await buildForAndroid(world, {
+      repo: REPO,
+      node: NODE,
+      config: {},
+    });
     expect(built).toEqual({ kind: "built", apk: APK });
     expect(
       await read(bench, `${RES}/mipmap-hdpi/ic_launcher_foreground.png`),
@@ -261,6 +265,8 @@ describe("building the Android phone app", () => {
         "--target",
         "aarch64",
         "--ci",
+        "--config",
+        "{}",
       ],
     ]);
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`);
@@ -329,7 +335,7 @@ describe("building the Android phone app", () => {
       "it does not mark the camera as optional, so a tablet without one could not install it",
     ]);
     const besides =
-      "and the phone app asks for none besides android.permission.INTERNET, android.permission.POST_NOTIFICATIONS, android.permission.CAMERA, android.permission.RECORD_AUDIO, com.android.alarm.permission.SET_ALARM: remove it";
+      "and the phone app asks for none besides android.permission.INTERNET, android.permission.POST_NOTIFICATIONS, android.permission.CAMERA, android.permission.RECORD_AUDIO, com.android.alarm.permission.SET_ALARM, android.permission.RUN_USER_INITIATED_JOBS, android.permission.ACCESS_NETWORK_STATE, android.permission.FOREGROUND_SERVICE, android.permission.WAKE_LOCK: remove it";
     const asking = (permission: string) =>
       manifestRefusals(
         once.replace(
@@ -649,7 +655,8 @@ describe("the Android surface: widget, bubble, share target and push", () => {
   test("an ordinary build declares the widget, bubble and share target, asks only for notifications, the camera, the microphone and alarms, and hands no Firebase setting to the build", async () => {
     const { bench, world, ran } = await benched();
     expect(
-      (await buildForAndroid(world, { repo: REPO, node: NODE })).kind,
+      (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
+        .kind,
     ).toBe("built");
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`);
     expect([
@@ -674,7 +681,8 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     const { bench, world, ran } = await benched();
     for (const [name, value] of FIREBASE) bench.env.set(name, value);
     expect(
-      (await buildForAndroid(world, { repo: REPO, node: NODE })).kind,
+      (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
+        .kind,
     ).toBe("built");
     const manifest = await read(bench, `${REPO}/${ANDROID_MANIFEST}`);
     const names = FIREBASE.map(([name]) => name);
@@ -740,7 +748,11 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     for (const [given, why] of cases) {
       const { bench, world, ran } = await benched();
       for (const [name, value] of given) bench.env.set(name, value);
-      const built = await buildForAndroid(world, { repo: REPO, node: NODE });
+      const built = await buildForAndroid(world, {
+        repo: REPO,
+        node: NODE,
+        config: {},
+      });
       expect([
         built.kind === "refused" && built.why.includes(why),
         built.kind === "refused" &&
@@ -754,7 +766,8 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     const { bench, world, ran } = await benched();
     await bench.files.remove(`${REPO}/${ANDROID_SURFACE}/tend.gradle`);
     expect([
-      (await buildForAndroid(world, { repo: REPO, node: NODE })).kind,
+      (await buildForAndroid(world, { repo: REPO, node: NODE, config: {} }))
+        .kind,
       ran,
     ]).toEqual(["refused", []]);
   });
@@ -800,12 +813,10 @@ describe("the Android surface: widget, bubble, share target and push", () => {
     const ids = [...layouts.join("\n").matchAll(/@\+id\/(\w+)/g)].map(
       (found) => found[1]!,
     );
-    const boolsIn = async (folder: string) =>
+    const boolsIn = async (folder: string, name: string) =>
       [
         ...(
-          await text(
-            join(surface, "src/main/res", folder, "tend_assistant.xml"),
-          )
+          await text(join(surface, "src/main/res", folder, `${name}.xml`))
         ).matchAll(/<bool name="(\w+)">(\w+)</g),
       ].map((found) => [found[1]!, found[2]!] as const);
     const known: Record<string, readonly string[]> = {
@@ -813,7 +824,10 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       drawable: await resources("drawable"),
       layout: await resources("layout"),
       xml: await resources("xml"),
-      bool: (await boolsIn("values")).map(([name]) => name),
+      bool: [
+        ...(await boolsIn("values", "tend_assistant")),
+        ...(await boolsIn("values", "tend_send_service")),
+      ].map(([name]) => name),
       id: ids,
     };
     const unknown = [
@@ -851,9 +865,44 @@ describe("the Android surface: widget, bubble, share target and push", () => {
       false,
       true,
     ]);
-    expect([await boolsIn("values"), await boolsIn("values-v33")]).toEqual([
-      [["tend_assistant", "false"]],
-      [["tend_assistant", "true"]],
+    expect([
+      await boolsIn("values", "tend_assistant"),
+      await boolsIn("values-v33", "tend_assistant"),
+    ]).toEqual([[["tend_assistant", "false"]], [["tend_assistant", "true"]]]);
+    expect([
+      await boolsIn("values", "tend_send_service"),
+      await boolsIn("values-v34", "tend_send_service"),
+    ]).toEqual([
+      [["tend_send_service", "true"]],
+      [["tend_send_service", "false"]],
+    ]);
+  });
+
+  test("Stop on the notification reaches the page by the name the page listens for", async () => {
+    const files = realWorld().files;
+    const inRepo = async (path: string) =>
+      decoded(await files.read(join(import.meta.dir, "..", "..", "..", path)));
+    const heard = /STOP_SENDING = "([\w-]+)"/.exec(
+      await inRepo("apps/app/src/phone/surface.ts"),
+    )![1];
+    const said = /new Event\('([\w-]+)'\)/.exec(
+      await inRepo(
+        `${ANDROID_SURFACE}/src/main/java/dev/tend/window/Sendings.kt`,
+      ),
+    )![1];
+    expect(said).toBe(heard);
+  });
+
+  test("what keeps Tend awake while it sends is closed to other apps: a job only Android may bind, a service off where Android has the job, and a Stop only Tend's own notification presses", () => {
+    const manifest = patchAndroidManifest(GENERATED_MANIFEST, OFF);
+    const tagOf = (name: string) =>
+      new RegExp(`<(?:service|receiver)\\s+android:name="\\.${name}"[^>]*>`)
+        .exec(manifest)![0]
+        .replace(/\s+/g, " ");
+    expect(["SendJob", "SendService", "StopSending"].map(tagOf)).toEqual([
+      '<service android:name=".SendJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />',
+      '<service android:name=".SendService" android:enabled="@bool/tend_send_service" android:exported="false" android:foregroundServiceType="dataSync" />',
+      '<receiver android:name=".StopSending" android:exported="false" />',
     ]);
   });
 

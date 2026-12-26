@@ -5,6 +5,7 @@ import {
   closest,
   decodeWith,
   hand,
+  isRecord,
   json,
   KEPT_NAMES,
   letterFrom,
@@ -77,6 +78,8 @@ export type Keeping =
 export type Tried =
   | { readonly kind: "answered"; readonly read: Read<unknown> }
   | { readonly kind: "silent"; readonly refusal: Refusal }
+  /** Its machine is still starting, so none of it ran and it may be asked again as it is. */
+  | { readonly kind: "starting"; readonly refusal: Refusal }
   | { readonly kind: "notTaken"; readonly refusal: Refusal };
 
 export type UnderWay = {
@@ -105,6 +108,8 @@ export type WaitsOptions = {
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly ids: Ids;
   readonly link: (machine: MachineId) => Link | null;
+  /** Whether the machine has answered over its link since it connected, so its daemon is no longer starting. */
+  readonly started: (machine: MachineId) => boolean;
   readonly named: (tendy: TendyId) => string;
   readonly tell: Tell;
   readonly touched: () => void;
@@ -203,16 +208,63 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "mail.deliver": (about) => `Mail to ${about}`,
 };
 
+/** A machine on an older Tend repeats a "starting" refusal under its id for good. Whether the call ran before that is not known, so it goes under no other id. */
+type Heard = Tried | { readonly kind: "repeated"; readonly refusal: Refusal };
+
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal };
 
-const storedOf = (writer: Writer, report: Report): readonly Stored[] => {
+export const UNREAD_WAITS =
+  "the calls that wait for a link do not read, so this daemon starts with none and drops them";
+
+const storedOf = (
+  writer: Writer,
+  report: Report,
+): readonly Stored[] | "unread" => {
   const read = decodeWith(waitingCalls, writer.doc().part(WAITING) ?? []);
   if (read.kind === "decoded") return read.value;
-  report(
-    "the calls that wait for a link do not read, so this daemon starts with none",
-    new Error(read.why),
-  );
-  return [];
+  report(UNREAD_WAITS, new Error(read.why));
+  return "unread";
+};
+
+/** What is sent later holds nothing of the person's screen: they may take an app back meanwhile. */
+export const withoutScreen = (procedure: KeptName, input: Json): Json => {
+  if (!isRecord(input) || !isRecord(input.seen)) return input;
+  const app = input.seen.app;
+  if (app === undefined) return input;
+  if (procedure === "overlay.say")
+    return { ...input, seen: { app, title: "", text: "" } };
+  if (procedure === "phone.say") return { ...input, seen: { app, text: "" } };
+  return input;
+};
+
+const cleaned = (call: Stored): Stored =>
+  untyped({ ...call, input: withoutScreen(call.procedure, call.input) });
+
+export const TYPED_UNKEPT =
+  "an earlier Tend kept the words typed into this answer, and they are no longer kept: answer the card again";
+
+const isTyped = (reply: Json): boolean =>
+  isRecord(reply) && reply.kind === "words" && reply.words !== "";
+
+const typedIn = (call: Stored): readonly Json[] | null => {
+  if (call.procedure !== "asks.answer" || !isRecord(call.input)) return null;
+  const replies = call.input.replies;
+  return Array.isArray(replies) && replies.some(isTyped) ? replies : null;
+};
+
+const untyped = (call: Stored): Stored => {
+  const replies = typedIn(call);
+  if (replies === null || !isRecord(call.input)) return call;
+  return {
+    ...call,
+    input: {
+      ...call.input,
+      replies: replies.map((reply) =>
+        isTyped(reply) ? { kind: "words", words: "" } : reply,
+      ),
+    },
+    refused: call.refused ?? refusal("invalid", TYPED_UNKEPT),
+  };
 };
 
 const letterAbout = (procedure: KeptName, input: Json): MailAbout => {
@@ -230,8 +282,13 @@ const lineOf = (call: Waiting): WaitingCall => {
 };
 
 export const openWaits = (options: WaitsOptions): Waits => {
-  const { writer, clock, ids, link, named, tell, touched, report } = options;
-  let calls: readonly Waiting[] = storedOf(writer, report).map((one) => ({
+  const { writer, clock, ids, link, started, named, tell, touched, report } =
+    options;
+  const stored = storedOf(writer, report);
+  const opened = stored === "unread" ? [] : stored.map(cleaned);
+  const cleanedOnOpen =
+    stored === "unread" || JSON.stringify(opened) !== JSON.stringify(stored);
+  let calls: readonly Waiting[] = opened.map((one) => ({
     ...one,
     machine: one.machine as MachineId,
   }));
@@ -242,6 +299,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
   const stillAsked = new Set<string>();
   const notTakenYet = new Set<string>();
   const notTakenSince = new Map<string, number>();
+  const startingSince = new Map<MachineId, number>();
 
   const keptWords = (call: Waiting): string =>
     KEPT_WORDS[call.procedure](aboutWords(call.about, named));
@@ -319,6 +377,17 @@ export const openWaits = (options: WaitsOptions): Waits => {
   const sinceOf = (call: Waiting): number =>
     notTakenSince.get(call.id) ?? clock.now();
 
+  const waitsForStart = (call: Waiting): boolean => {
+    const since = startingSince.get(call.machine) ?? clock.now();
+    startingSince.set(call.machine, since);
+    const waited = clock.now() - Math.max(since, Date.parse(call.at));
+    return waited < GIVEN_UP_AFTER_MS;
+  };
+
+  const keepsItsPlace = (call: Waiting, tried: Heard): boolean =>
+    tried.kind === "silent" ||
+    (tried.kind === "starting" && waitsForStart(call));
+
   const askedLater = async (call: Waiting): Promise<void> => {
     const later: Waiting = { ...call, id: ids.mint() };
     calls = [...calls.filter((one) => one.id !== call.id), later];
@@ -333,17 +402,14 @@ export const openWaits = (options: WaitsOptions): Waits => {
     );
   };
 
-  const settled = async (
-    call: Waiting,
-    tried: Exclude<Tried, { readonly kind: "silent" }>,
-  ): Promise<void> => {
+  const settled = async (call: Waiting, tried: Heard): Promise<void> => {
     if (
       tried.kind === "notTaken" &&
       clock.now() - sinceOf(call) < GIVEN_UP_AFTER_MS
     )
       return askedLater(call);
     const why =
-      tried.kind === "notTaken" ? tried.refusal : refusalOf(tried.read);
+      tried.kind === "answered" ? refusalOf(tried.read) : tried.refusal;
     if (why !== null && call.hand.kind === "person") return marked(call, why);
     if (why !== null) await told(call, why);
     await removed(call);
@@ -351,11 +417,11 @@ export const openWaits = (options: WaitsOptions): Waits => {
 
   const afterAsk = async (
     call: Waiting,
-    tried: Tried | null,
+    tried: Heard | null,
     signal: AbortSignal,
   ): Promise<Waiting | null> => {
     if (!calls.some((one) => one.id === call.id)) return firstFor(call.machine);
-    if (tried === null || signal.aborted || tried.kind === "silent")
+    if (tried === null || signal.aborted || keepsItsPlace(call, tried))
       return null;
     await settled(call, tried);
     return firstFor(call.machine);
@@ -365,11 +431,15 @@ export const openWaits = (options: WaitsOptions): Waits => {
     call: Waiting,
     again: AskAgain,
     signal: AbortSignal,
-  ): Promise<Tried | null> => {
+  ): Promise<Heard | null> => {
     const stop = new AbortController();
     beingAsked.set(call.id, stop);
+    const hadStarted = started(call.machine);
     try {
-      return await again(call, AbortSignal.any([signal, stop.signal]));
+      const tried = await again(call, AbortSignal.any([signal, stop.signal]));
+      return tried.kind === "starting" && hadStarted && started(call.machine)
+        ? { kind: "repeated", refusal: tried.refusal }
+        : tried;
     } catch (error) {
       if (!signal.aborted && !stop.signal.aborted)
         report(
@@ -392,8 +462,8 @@ export const openWaits = (options: WaitsOptions): Waits => {
     stillAsked.delete(call.id);
     if (
       tried !== null &&
-      tried.kind !== "silent" &&
-      calls.some((one) => one.id === call.id)
+      calls.some((one) => one.id === call.id) &&
+      !keepsItsPlace(call, tried)
     )
       await settled(call, tried);
   };
@@ -429,16 +499,22 @@ export const openWaits = (options: WaitsOptions): Waits => {
     );
   };
 
+  const countAnew = (machine: MachineId): void => {
+    startingSince.delete(machine);
+    calls
+      .filter((one) => one.machine === machine)
+      .forEach((one) => notTakenSince.delete(one.id));
+  };
+
   const watch = (machine: MachineId): void => {
     const reached = link(machine);
     if (asking === null || reached === null || watched.get(machine) === reached)
       return;
     watched.set(machine, reached);
+    countAnew(machine);
     reached.watch((state) => {
       if (state.kind !== "connected") return;
-      calls
-        .filter((one) => one.machine === machine)
-        .forEach((one) => notTakenSince.delete(one.id));
+      countAnew(machine);
       askNow(machine);
     }, asking.signal);
   };
@@ -503,6 +579,13 @@ export const openWaits = (options: WaitsOptions): Waits => {
       return done("dropped", id);
     },
     follow: async (again, signal) => {
+      if (cleanedOnOpen)
+        await written().catch((error: unknown) =>
+          report(
+            "what an earlier Tend kept of the calls that wait for a link was cleaned here, but this daemon's state document did not write without it",
+            error,
+          ),
+        );
       asking = { again, signal };
       machines().forEach((machine) => {
         watch(machine);

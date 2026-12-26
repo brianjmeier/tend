@@ -16,6 +16,7 @@ import {
   type InputOf,
   type PageId,
   type PageRead,
+  PAGE_PIECE_BYTES,
   type ProcedureName,
   type Unreached,
 } from "../../../../packages/protocol/src/index";
@@ -76,6 +77,7 @@ export type Sent = {
   readonly at: Stamp;
   readonly parts: readonly SentPart[];
   readonly files: readonly SentFile[];
+  readonly pages: readonly SentFile[];
   readonly secrets: readonly SecretGiven[];
 };
 
@@ -87,7 +89,7 @@ export const stampCodec = struct<Stamp>({
 
 const sentFiles = list(struct<SentFile>({ path: text, bytes: text }));
 export const sentCodec = filledSince(
-  { gardens: [] },
+  { gardens: [], pages: [] },
   struct<Sent>({
     gardens: list(
       struct<SentGarden>({
@@ -102,6 +104,7 @@ export const sentCodec = filledSince(
     at: stampCodec,
     parts: list(struct<SentPart>({ key: text, value: json })),
     files: sentFiles,
+    pages: sentFiles,
     secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
   }),
 );
@@ -129,6 +132,35 @@ const walkedIn = async <T>(
     )
   ).flat();
 };
+
+export const KEPT_PAGE = /^[0-9a-f]{64}\.html$/;
+
+export const PAGE_FILES_LACKING = "page files lacking";
+
+const hashOfPage = (path: string): string => path.slice(0, -".html".length);
+
+export const pageHolds = (page: SentFile): boolean =>
+  KEPT_PAGE.test(page.path) &&
+  new Bun.CryptoHasher("sha256")
+    .update(Buffer.from(page.bytes, "base64"))
+    .digest("hex") === hashOfPage(page.path);
+
+export const sentOnWire = (sent: Sent): Json => {
+  const { pages, ...rest } = sent;
+  return (pages.length === 0 ? rest : sent) as unknown as Json;
+};
+
+const keptPagesOf = (parts: readonly SentPart[]): readonly string[] => [
+  ...new Set(
+    parts.flatMap((part) =>
+      part.key.startsWith("draws/")
+        ? [...pagesInPart(part.value).values()].flatMap((read) =>
+            read.body.kind === "file" ? [read.body.hash] : [],
+          )
+        : [],
+    ),
+  ),
+];
 
 export const climbs = (path: string): boolean =>
   path.includes("\0") ||
@@ -189,6 +221,8 @@ const unsoundWhy = (copy: Copy): string | null => {
       return "the copy names an invalid Settings garden";
     ids.add(garden.id);
   }
+  if (copy.home.pages.some((page) => !pageHolds(page)))
+    return "the copy names a page file that is not one Tend keeps, or whose bytes are not its hash";
   const climbing = [
     ...copy.home.files,
     ...copy.home.gardens.flatMap((garden) => garden.files),
@@ -203,6 +237,7 @@ type CopyRead = {
   readonly revision: string;
   readonly transcript: Pick<Transcript, "page" | "saying" | "near" | "whole">;
   readonly pages: ReadonlyMap<PageId, PageRead>;
+  readonly pageFiles: ReadonlyMap<string, string>;
   draft(): Promise<string>;
 };
 
@@ -212,7 +247,8 @@ type CopiedName =
   | "tendies.find"
   | "tendies.whole"
   | "tendies.draft"
-  | "boards.page";
+  | "boards.page"
+  | "boards.pageFile";
 
 const COPIED: {
   readonly [N in CopiedName]: (
@@ -246,6 +282,26 @@ const COPIED: {
         }
       : answered(held);
   },
+  "boards.pageFile": async (input, copy) => {
+    const body = copy.pages.get(input.page)?.body;
+    const kept =
+      body?.kind === "file" && body.hash === input.hash
+        ? copy.pageFiles.get(input.hash)
+        : undefined;
+    if (kept === undefined)
+      return {
+        kind: "refused",
+        error: "unknown",
+        why: `the copy of Home kept here keeps no file for page "${input.page}"`,
+      };
+    const bytes = Buffer.from(kept, "base64");
+    return answered({
+      data: bytes
+        .subarray(input.at, input.at + PAGE_PIECE_BYTES)
+        .toString("base64"),
+      total: bytes.length,
+    });
+  },
 };
 
 const copiedOf = (
@@ -272,6 +328,7 @@ export type HomeCopyOptions = {
   readonly files: Files;
   readonly clock: Clock;
   readonly conversations: string;
+  readonly pages: string;
   readonly state: string;
   readonly secrets: () => readonly SecretGiven[];
   readonly drain: (tendy: TendyId) => Promise<void>;
@@ -353,6 +410,25 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     });
   };
 
+  const pageFilesOf = async (
+    parts: readonly SentPart[],
+  ): Promise<readonly SentFile[]> =>
+    (
+      await Promise.all(
+        keptPagesOf(parts).map(async (hash) => {
+          const at = `${options.pages}/${hash}.html`;
+          return (await files.kind(at)).kind === "file"
+            ? [
+                {
+                  path: `${hash}.html`,
+                  bytes: Buffer.from(await files.read(at)).toString("base64"),
+                },
+              ]
+            : [];
+        }),
+      )
+    ).flat();
+
   const payloadOf = async (at: Stamp): Promise<Sent | null> => {
     const held = heldNow();
     if (held === null || !sameStamp(held.at, at)) return null;
@@ -363,6 +439,8 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       })),
     );
     const sent = await filesOf(held.tendy);
+    const parts = partsOf(held.keys);
+    const pages = await pageFilesOf(parts);
     const current = heldNow();
     if (current === null || !sameStamp(current.at, at)) return null;
     return {
@@ -370,8 +448,9 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       gardens,
       from: machine,
       at,
-      parts: partsOf(held.keys),
+      parts,
       files: sent,
+      pages,
       secrets: options.secrets(),
     };
   };
@@ -434,9 +513,25 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       (was.revision === copy.revision || above(was.at, copy.home.at))
     )
       return was.revision;
+    const present = new Set(
+      copy.home.pages.map((page) => hashOfPage(page.path)),
+    );
+    const lacking = keptPagesOf(copy.home.parts).filter(
+      (hash) => !present.has(hash),
+    );
+    const carried =
+      lacking.length === 0
+        ? []
+        : ((await readNow())?.home.pages ?? []).filter((page) =>
+            lacking.includes(hashOfPage(page.path)),
+          );
+    const whole: Copy = {
+      ...copy,
+      home: { ...copy.home, pages: [...copy.home.pages, ...carried] },
+    };
     await files.writeDurable(
       kept,
-      new TextEncoder().encode(JSON.stringify(copy)),
+      new TextEncoder().encode(JSON.stringify(whole)),
     );
     await files.flushFolder(options.state);
     known = {
@@ -445,12 +540,13 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
       home,
       gardens: copy.home.gardens.map((g) => g.id),
     };
-    return copy.revision;
+    return carried.length < lacking.length ? PAGE_FILES_LACKING : copy.revision;
   };
   const keep = (input: Json, sender: string): Promise<string> =>
     inTurn(() => keepNow(input, sender));
 
   const acked = new Map<string, string>();
+  const pagesHeldBy = new Map<string, ReadonlySet<string>>();
 
   const send = async (
     peers: readonly string[],
@@ -479,10 +575,23 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
     const due = peers.filter((peer) => acked.get(peer) !== revision);
     const home = due.length === 0 ? null : await payloadOf(held.at);
     if (home === null) return;
-    const copy: Copy = { revision, home };
-    for (const peer of due)
-      if ((await ask(peer, copy as unknown as Json)) === revision)
+    for (const peer of due) {
+      const held = pagesHeldBy.get(peer) ?? new Set<string>();
+      const pages = home.pages.filter(
+        (page) => !held.has(hashOfPage(page.path)),
+      );
+      const answer = await ask(peer, {
+        revision,
+        home: sentOnWire({ ...home, pages }),
+      });
+      if (answer === revision) {
         acked.set(peer, revision);
+        pagesHeldBy.set(
+          peer,
+          new Set(home.pages.map((page) => hashOfPage(page.path))),
+        );
+      } else pagesHeldBy.delete(peer);
+    }
   };
 
   const setAside = async (
@@ -557,6 +666,12 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
           WHOLES_BYTES,
         ),
         pages: board === undefined ? new Map() : pagesInPart(board.value),
+        pageFiles: new Map(
+          copy.home.pages.map((page) => [
+            page.path.slice(0, -".html".length),
+            page.bytes,
+          ]),
+        ),
         draft: () => readDraft(files, `${folder}/${DRAFT_FILE}`),
       });
     }

@@ -15,7 +15,11 @@ import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
 import type { Client } from "../../../../packages/client/src/index";
-import { askerWords, boxAnswerOf } from "../../../../packages/view/src/asks";
+import {
+  answeredAsks,
+  askerWords,
+  boxAnswerOf,
+} from "../../../../packages/view/src/asks";
 import { linksByName } from "../../../../packages/protocol/src/index";
 import { waitingPoseOf } from "../../../../packages/view/src/fill";
 import {
@@ -57,7 +61,8 @@ import { everyOf } from "../kit/timers";
 import { cx, Icon } from "../kit/icons";
 import { FOCUS_RING } from "../kit/primitives";
 import { outcomeOf } from "../outcome";
-import { draftsKey, sendsKey, stashKey, type Stashes } from "../composer/stash";
+import { draftsKey, stashKey, type Stashes } from "../composer/stash";
+import { useOutbox } from "../conversation/use-outbox";
 import type { Outside } from "../transcript/markdown";
 import type { Scroll } from "../transcript/scroll";
 import type { Leaves } from "../transcript/tail-loader";
@@ -698,7 +703,7 @@ function Bubble({
       spoken.note !== null ? (
         <span
           className={cx(
-            "absolute -top-2 rounded-full bg-card opacity-0 shadow-pop transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
+            "absolute -top-2 rounded-full opacity-0 floating transition-opacity duration-(--duration-fade) group-focus-within:opacity-100 group-hover:opacity-100",
             toward.left ? "-left-2" : "-right-2",
           )}
         >
@@ -880,6 +885,13 @@ export function OverlayApp({
   const every = useMemo(() => everyOf(clock), [clock]);
   const now = useNow(clock, every, NOW_EVERY_MS);
   const [held, setHeld] = useState<Held>(NOTHING_HELD);
+  const outbox = useOutbox({
+    call: client.call,
+    timers: clock,
+    stashes,
+    from: "overlay",
+    files,
+  });
   const [stops] = useState(stopsOf);
   const [shows] = useState(showsOf);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -1093,9 +1105,14 @@ export function OverlayApp({
   /** Home's cards that wait their turn above. A question the message box answers is never out of sight. */
   const notInTheChat = ({ data, home }: NonNullable<typeof talking>) => {
     const boxed = boxAnswerOf(data, home.id)?.ask;
-    return raised
-      .map(({ ask }) => ask)
-      .filter((ask) => ask !== boxed || ask === cards.held?.card.ask);
+    // Shared maps are shown only by the overlay card queue. Home's copy
+    // must not bypass its conversation boundary or duplicate the editor.
+    return [
+      ...data.asks.filter((one) => one.map !== undefined).map((one) => one.id),
+      ...raised
+        .map(({ ask }) => ask)
+        .filter((ask) => ask !== boxed || ask === cards.held?.card.ask),
+    ];
   };
 
   const onAct: Acts = async (act) => {
@@ -1106,11 +1123,18 @@ export function OverlayApp({
               ask: act.ask,
               version: act.version,
               replies: act.replies,
+              ...(act.together === undefined ? {} : { together: act.together }),
             })
           : await client.call("asks.dismiss", { ask: act.ask });
       const outcome = outcomeOf(called);
       if (outcome.kind === "refused") throw new Error(outcome.why);
       if (act.kind !== "answer" || outcome.kind !== "answer") return;
+      if (act.together !== undefined) {
+        if (data !== null)
+          for (const one of answeredAsks(data, act))
+            drafting.sendOn({ kind: "ask", ask: one.id });
+        return;
+      }
       drafting.sendOn({ kind: "ask", ask: act.ask });
       const from = data?.asks.find((one) => one.id === act.ask)?.from;
       if (home !== null && from !== home.id)
@@ -1253,7 +1277,7 @@ export function OverlayApp({
                 onHeld={(change) => setHeld(change)}
                 onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
                 stashAt={stashes(stashKey(talking.home.id))}
-                sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
+                outbox={outbox}
                 readingAt={stashes(readingKey(talking.home.id))}
                 boxes={NO_BOXES}
                 stops={stops}
@@ -1290,7 +1314,7 @@ export function OverlayApp({
             onTransitionEnd={ended}
             style={{ transformOrigin: corner }}
             className={cx(
-              "leaves m-0 mx-5 rounded-palette bg-card px-3 py-2 text-ui text-ink shadow-pop",
+              "leaves m-0 mx-5 rounded-palette px-3 py-2 text-ui text-ink floating",
               shown.up ? "mt-5" : "mb-5",
             )}
           >

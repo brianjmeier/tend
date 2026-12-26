@@ -351,9 +351,10 @@ describe("the environment of a launch", () => {
     TEND_TENDY_TOKEN: "the-daemon's-own",
   };
 
-  test("holds every variable of the daemon's environment, then the plan's own for its server and hook over the daemon's", () => {
+  test("holds every variable of the daemon's environment, asks for the session's state, then the plan's own for its server and hook over the daemon's", () => {
     expect(Object.fromEntries(launchEnv(plan({}), daemon, null))).toEqual({
       ...daemon,
+      CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
       TEND_TENDY_TOKEN: SECRET,
     });
   });

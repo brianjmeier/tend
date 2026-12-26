@@ -90,8 +90,8 @@ const written = (responseId: string, text: string): void => {
   });
 };
 
-const gateOpened = async (): Promise<void> => {
-  while (!existsSync(`${GATE}/open`)) await Bun.sleep(POLL_MS);
+const opened = async (name: string): Promise<void> => {
+  while (!existsSync(`${GATE}/${name}`)) await Bun.sleep(POLL_MS);
 };
 
 const userSaid = (text: string): void => {
@@ -108,7 +108,7 @@ const PROCESSING =
   "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
 
 const running = async (): Promise<void> => {
-  let turns = 0;
+  let answers = 0;
   let live = false;
   for await (const command of commandsOf()) {
     const steered =
@@ -132,17 +132,14 @@ const running = async (): Promise<void> => {
         data: { disposition: "queued" },
       });
       userSaid(typeof command.message === "string" ? command.message : "");
+      answers += 1;
       written(
-        `busy-pi-${turns}`,
+        `busy-pi-${answers}`,
         `heard: ${typeof command.message === "string" ? command.message : ""}`,
       );
-      say({ type: "agent_end", messages: [] });
-      live = false;
-      say({ type: "agent_settled", aborted: false });
     }
     if (command.type === "prompt" && !live && !steered) {
       live = true;
-      turns += 1;
       say({
         id: command.id,
         type: "response",
@@ -154,14 +151,21 @@ const running = async (): Promise<void> => {
       userSaid(typeof command.message === "string" ? command.message : "");
       say({ type: "compaction_start", reason: "threshold" });
       writeFileSync(`${GATE}/compacting`, "");
-      void gateOpened().then(() => {
-        say({
-          type: "compaction_end",
-          reason: "threshold",
-          result: { summary: "kept" },
+      void opened("open")
+        .then(() => {
+          say({
+            type: "compaction_end",
+            reason: "threshold",
+            result: { summary: "kept" },
+          });
+          writeFileSync(`${GATE}/compacted`, "");
+          return opened("finish");
+        })
+        .then(() => {
+          say({ type: "agent_end", messages: [] });
+          live = false;
+          say({ type: "agent_settled", aborted: false });
         });
-        writeFileSync(`${GATE}/compacted`, "");
-      });
     }
     if (command.type === "abort")
       say({

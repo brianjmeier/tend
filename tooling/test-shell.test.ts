@@ -95,6 +95,9 @@ const BUILT = {
 };
 const HAS_CLIPPY = `[ "$*" = "clippy --version" ] && exit 0\n`;
 const CARGO = `#!/bin/sh\n${HAS_CLIPPY}echo "$@" >>cargo-calls\n`;
+const CLIPPY = "clippy --manifest-path native/shell/Cargo.toml";
+const LINTS_ALL = `${CLIPPY} --all-targets -- -D warnings\n`;
+const LINTS_SEAL_AND_KEPT = `${CLIPPY} --test seal --test kept -- -D warnings\n`;
 
 test("a failing seal run pipes its whole report", async () => {
   const dir = await repo(
@@ -147,33 +150,42 @@ test("every seal and kept test runs even after one fails, unless some windows ar
   );
 });
 
-test("a shell run lints the window with clippy once its page is built, then tests it, and tests nothing when clippy finds a warning", async () => {
-  const lints = await repo(
+test("a shell run lints the window with clippy once its page is built, then tests it", async () => {
+  const dir = await repo(
     "lints",
     { "build:page": "true" },
     { "bin/cargo": CARGO },
   );
-  const refuses = await repo(
-    "refuses",
-    { "build:page": "true" },
-    {
-      "bin/cargo": `#!/bin/sh\n${HAS_CLIPPY}echo "$@" >>cargo-calls\n[ "$1" = clippy ] && exit 101\nexit 0\n`,
-    },
-  );
 
-  const ran = await pipedSlowly(lints, ["tooling/tests.ts", "shell"]);
-  const refused = await pipedSlowly(refuses, ["tooling/tests.ts", "shell"]);
+  const ran = await pipedSlowly(dir, ["tooling/tests.ts", "shell"]);
 
-  const clippy =
-    "clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings";
-  const tests = "test --manifest-path native/shell/Cargo.toml";
-  expect([
-    ran.code,
-    await Bun.file(join(lints, "cargo-calls")).text(),
-    refused.code,
-    await Bun.file(join(refuses, "cargo-calls")).text(),
-  ]).toEqual([0, `${clippy}\n${tests}\n`, 101, `${clippy}\n`]);
+  expect([ran.code, await Bun.file(join(dir, "cargo-calls")).text()]).toEqual([
+    0,
+    `${LINTS_ALL}${LINTS_SEAL_AND_KEPT}test --manifest-path native/shell/Cargo.toml\n`,
+  ]);
 });
+
+test.each([
+  ["the window", "--all-targets", LINTS_ALL],
+  ["the seal and kept tests", "--test", LINTS_ALL + LINTS_SEAL_AND_KEPT],
+])(
+  "a shell run tests nothing when clippy finds a warning in %s",
+  async (_, refused, calls) => {
+    const dir = await repo(
+      `refuses${refused}`,
+      { "build:page": "true" },
+      {
+        "bin/cargo": `#!/bin/sh\n${HAS_CLIPPY}echo "$@" >>cargo-calls\n[ "$1 $4" = "clippy ${refused}" ] && exit 101\nexit 0\n`,
+      },
+    );
+
+    const ran = await pipedSlowly(dir, ["tooling/tests.ts", "shell"]);
+
+    expect([ran.code, await Bun.file(join(dir, "cargo-calls")).text()]).toEqual(
+      [101, calls],
+    );
+  },
+);
 
 test("a shell run on a Rust without clippy says so plainly, and builds and tests nothing", async () => {
   const dir = await repo(
@@ -205,6 +217,6 @@ test("the clippy check lints the window just as a shell run does, and tests noth
 
   expect([ran.code, await Bun.file(join(dir, "cargo-calls")).text()]).toEqual([
     0,
-    "clippy --manifest-path native/shell/Cargo.toml --all-targets -- -D warnings\n",
+    LINTS_ALL + LINTS_SEAL_AND_KEPT,
   ]);
 });

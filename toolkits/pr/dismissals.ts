@@ -124,16 +124,18 @@ export const withDismissals = async (
   facts: PrFacts,
 ): Promise<PrFacts> => {
   if (!facts.dismissals.length) return facts;
-  const events = facts.dismissals.map(({ review, by, was, viaTend }) => ({
-    event: { review, by, was, ...(viaTend ? { viaTend } : {}) },
-    keys:
-      by && !by.bot && facts.tend !== null
-        ? {
-            person: decisionKey(ref, review, was, by.login, "person"),
-            watch: decisionKey(ref, review, was, by.login, "watch"),
-          }
-        : null,
-  }));
+  const events = facts.dismissals.map(
+    ({ review, by, was, byPush, viaTend }) => ({
+      event: { review, by, was, byPush, ...(viaTend ? { viaTend } : {}) },
+      keys:
+        by && !by.bot && facts.tend !== null
+          ? {
+              person: decisionKey(ref, review, was, by.login, "person"),
+              watch: decisionKey(ref, review, was, by.login, "watch"),
+            }
+          : null,
+    }),
+  );
   const { decisions, unread } = await decisionsFor(
     tend,
     events.flatMap(({ keys }) => (keys ? [keys.person, keys.watch] : [])),

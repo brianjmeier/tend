@@ -18,6 +18,7 @@ test("leases are read for an export only when the board shows Resources", async 
       "/exports",
       shown,
       () => null,
+      async () => null,
       async () => {
         reads += 1;
         return [];

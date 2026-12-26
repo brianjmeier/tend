@@ -1,37 +1,7 @@
 import AppKit
 
-// The dark theme's paper, ink, accent, accent-foreground and leaf in apps/app/src/design-system.css.
-private let PAPER = NSColor(srgbRed: 16.0 / 255, green: 25.0 / 255, blue: 21.0 / 255, alpha: 0.96)
-private let INK = NSColor(srgbRed: 237.0 / 255, green: 246.0 / 255, blue: 239.0 / 255, alpha: 1)
-private let ACCENT = NSColor(srgbRed: 135.0 / 255, green: 223.0 / 255, blue: 185.0 / 255, alpha: 1)
-private let ON_ACCENT = NSColor(srgbRed: 12.0 / 255, green: 45.0 / 255, blue: 32.0 / 255, alpha: 1)
-private let LEAF = NSColor(srgbRed: 191.0 / 255, green: 212.0 / 255, blue: 116.0 / 255, alpha: 1)
 private let EDGE: CGFloat = 5
 private let STILL_COMING = 0.1
-
-private final class Press: NSButton {
-    let tendy: String
-
-    init(_ row: Row, _ target: AnyObject, _ action: Selector) {
-        tendy = row.tendy
-        super.init(frame: .zero)
-        self.target = target
-        self.action = action
-        isBordered = false
-        wantsLayer = true
-        layer?.cornerRadius = 9
-        layer?.backgroundColor = (row.front ? ACCENT : INK.withAlphaComponent(0.16)).cgColor
-        attributedTitle = NSAttributedString(string: row.front ? "\(row.press)  esc" : row.press, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-            .foregroundColor: row.front ? ON_ACCENT : INK
-        ])
-        setAccessibilityLabel(row.press)
-    }
-
-    required init?(coder: NSCoder) { nil }
-    override var intrinsicContentSize: NSSize { NSSize(width: attributedTitle.size().width + 24, height: 28) }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
 
 private final class Edge: NSView {
     override func draw(_ dirty: NSRect) {
@@ -46,6 +16,7 @@ private final class Edge: NSView {
 @MainActor
 final class Bar: NSObject {
     private var rows: [Row] = []
+    private var uses = WindowUses()
     private var pill: NSPanel?
     private var edges: [NSPanel] = []
     /// The one Tendy, drawn once for each screen, since macOS shows a window on one screen only.
@@ -81,7 +52,8 @@ final class Bar: NSObject {
                     }
                     // Through the main thread, so an answer means the rows sent before it are drawn. Then off it, so an app that hangs never holds Stop.
                     Bar.onMain {
-                        DispatchQueue.global(qos: .userInitiated).async { say(Mac.answer(question)) }
+                        let use = self.uses[question.tendy]
+                        DispatchQueue.global(qos: .userInitiated).async { say(Mac.answer(question, use: use)) }
                     }
                     continue
                 }
@@ -105,6 +77,7 @@ final class Bar: NSObject {
 
     private func show(_ next: [Row]) {
         guard next != rows else { return }
+        uses.show(next.map(\.tendy))
         rows = next
         redraw()
     }
@@ -139,10 +112,9 @@ final class Bar: NSObject {
                 return edge
             }
         }
-        let view = drawn()
-        let size = view.fittingSize
         let area = screen.visibleFrame
-        let shown = panel(NSRect(x: area.midX - size.width / 2, y: area.maxY - size.height - 10, width: size.width, height: size.height), view)
+        let view = barLines(rows, available: area.width, target: self, action: #selector(pressed))
+        let shown = panel(barFrame(view.fittingSize, on: area), view)
         shown.hasShadow = true
         shown.ignoresMouseEvents = front
         shown.orderFrontRegardless()
@@ -220,36 +192,6 @@ final class Bar: NSObject {
         }
     }
 
-    private func drawn() -> NSView {
-        let lines = rows.map { row -> NSView in
-            let dot = NSView()
-            dot.wantsLayer = true
-            dot.layer?.cornerRadius = 4
-            dot.layer?.backgroundColor = (row.front ? ACCENT : LEAF).cgColor
-            dot.widthAnchor.constraint(equalToConstant: 8).isActive = true
-            dot.heightAnchor.constraint(equalToConstant: 8).isActive = true
-            let words = NSTextField(labelWithString: row.words)
-            words.font = .systemFont(ofSize: 13, weight: row.front ? .semibold : .regular)
-            words.textColor = INK
-            words.lineBreakMode = .byTruncatingTail
-            words.widthAnchor.constraint(lessThanOrEqualToConstant: 460).isActive = true
-            let line = NSStackView(views: [dot, words, NSView(), Press(row, self, #selector(pressed))])
-            line.spacing = 10
-            return line
-        }
-        let stack = NSStackView(views: lines)
-        stack.orientation = .vertical
-        stack.alignment = .width
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 7)
-        stack.wantsLayer = true
-        stack.layer?.backgroundColor = PAPER.cgColor
-        stack.layer?.cornerRadius = 14
-        stack.layer?.borderWidth = 1
-        stack.layer?.borderColor = INK.withAlphaComponent(0.18).cgColor
-        return stack
-    }
-
     /// Lets go of the buttons that no hand holds, where the pointer is. A press of the person's that is heard until now keeps its button. One that comes later is behind the release, so it stays down.
     private func release(_ ask: Int) {
         let ups: [CGMouseButton: CGEventType] = [.left: .leftMouseUp, .right: .rightMouseUp]
@@ -299,11 +241,12 @@ final class Bar: NSObject {
     @objc private func pressed(_ sender: NSButton) {
         // The button takes the release of a click on it for itself, so no monitor hears that one.
         presses.up(.left, byHand: true)
-        guard let press = sender as? Press else { return }
+        guard let press = sender as? BarPress else { return }
         stop(press.tendy)
     }
 
     private func stop(_ tendy: String) {
+        uses[tendy]?.stop()
         guard let line = try? stopLine(tendy) else { return }
         say(line)
         show(rows.filter { $0.tendy != tendy })

@@ -375,7 +375,7 @@ function Instructions({ onClose }: { readonly onClose: () => void }) {
         aria-modal="true"
         aria-label="How to run a relay"
         data-relay-instructions=""
-        className="flex max-h-[90dvh] w-full max-w-[720px] flex-col rounded-palette bg-surface shadow-pop"
+        className="flex max-h-[90dvh] w-full max-w-[720px] flex-col rounded-palette floating"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
@@ -578,7 +578,7 @@ function PairButton({
 const SET_UP: Readonly<Record<"on" | "off" | "needs", RowStatus>> = {
   on: { tone: "fine", words: "on" },
   off: { tone: "off", words: "off" },
-  needs: { tone: "needs", words: "needs you" },
+  needs: { tone: "waits", words: "needs you" },
 };
 
 const standing = (view: PhoneView, on: boolean): RowStatus => {

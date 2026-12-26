@@ -39,6 +39,7 @@ import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts";
 import { GardenApp } from "./garden-app";
 import { Press } from "./kit/primitives";
 import { FirstWindow } from "./first-home";
+import { sendKeepIn } from "./composer/send-keep";
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge";
 import { devPhoneShell } from "./phone/dev-shell";
 import type { StartNotes } from "./descriptions/starts";
@@ -58,9 +59,15 @@ import {
 } from "./phone/start";
 import type { Opening } from "./shell/tabs";
 import { platformOf } from "./shell/keys";
-import type { Appearances } from "./settings/appearance";
+import type { Appearance, Appearances } from "./settings/appearance";
 import type { UpdatesPort } from "./updates/updates";
-import { appearanceKept, hearing, keptAppearance } from "./settings/appearance";
+import {
+  appearanceKept,
+  hearing,
+  keptAppearance,
+  LAST_LOOK,
+  lookKeptIn,
+} from "./settings/appearance";
 import { faceTurnOn } from "./settings/face-turn";
 import {
   boardOfQuery,
@@ -87,7 +94,24 @@ import {
 import {
   browserScroll as scroll,
   browserVisibility as visibility,
+  imageDecoded,
+  oncePainted,
 } from "./browser-window";
+import {
+  claimWhileOpen,
+  entrancesAt,
+  type Claims,
+} from "./descriptions/arriving";
+import { SHEETS } from "./face/sprite";
+import { PEEK } from "./spawn/spawn";
+import {
+  openingOn,
+  WAITS_HERE,
+  WAITS_THERE,
+  type Waits,
+} from "./start/opening";
+import { OpeningOver } from "./start/opening-view";
+import { webViewTooOld } from "./start/web-view";
 import { screensOf, type Screens } from "./screen/screen";
 import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen";
 import { movedByIn } from "./screen/moved-by";
@@ -129,6 +153,10 @@ const keptAt = (key: string): Place => ({
 });
 
 const stashes: Stashes = keptAt;
+
+const lastLook = lookKeptIn(keptAt(LAST_LOOK), (error) =>
+  console.error("Could not keep the look on this device", error),
+);
 
 const storedFor = new WeakMap<Client, Stored>();
 
@@ -236,6 +264,9 @@ const files: FilePorts = {
       input.click();
     }),
   read: async (file) => new Uint8Array(await file.arrayBuffer()),
+  kept: sendKeepIn(window.indexedDB, navigator.locks, (why, error) =>
+    console.error(why, error),
+  ),
 };
 
 const paintedOn = {
@@ -254,6 +285,10 @@ const paintedWhile = (signal: AbortSignal) => ({
   paint: (face: string) => {
     if (!signal.aborted) paintedOn.paint(face);
   },
+  remember: (appearance: Appearance) => {
+    if (!signal.aborted) lastLook.remember(appearance);
+  },
+  remembered: lastLook.remembered,
   turn: (change: () => void) => {
     if (!signal.aborted) faceTurn(change);
   },
@@ -382,12 +417,40 @@ const litIn = (shell: Shell | null): Lit => {
 const startPorts: StartPorts = {
   clock,
   limitMs: START_LIMIT_MS,
+  waits: WAITS_HERE,
   said: (line, error) => console.error(line, error),
   draw: drawn,
 };
 
-const machinePainted = (): void =>
-  paintedOn.paint(paintedOn.machineDark() ? "dark" : "light");
+const NEVER_FIRST: Claims = async () => false;
+
+const OPENED_KEY = "tend.opened";
+
+const STOOD_KEY = "tend.tendy.stood";
+
+const openedOver = (claims: Claims, waits: Waits): StartPorts => {
+  const opening = openingOn({
+    clock,
+    still: () => reducedMotion.matches,
+    entrances: entrancesAt(
+      {
+        read: () => window.sessionStorage.getItem(OPENED_KEY),
+        write: (text) => window.sessionStorage.setItem(OPENED_KEY, text),
+      },
+      claims,
+    ),
+    stood: keptAt(STOOD_KEY),
+    drawn: async (palette) => {
+      await Promise.all([SHEETS[palette].sheet, PEEK].map(imageDecoded));
+    },
+    painted: oncePainted,
+  });
+  return {
+    ...startPorts,
+    waits,
+    draw: (page) => drawn(<OpeningOver opening={opening}>{page}</OpeningOver>),
+  };
+};
 
 const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) =>
@@ -397,9 +460,8 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const primary = boardOfQuery(window.location.search) === null;
   const main = shell !== null && primary;
   const updates = commands === null || !main ? null : updatesPortOf(commands);
-  machinePainted();
   startDrawn(
-    startPorts,
+    openedOver(primary ? claimWhileOpen : NEVER_FIRST, WAITS_HERE),
     async (signal) => {
       const appearance = await keptAppearance({
         ...appearanceKept(bindings.client.call),
@@ -459,8 +521,6 @@ const startOverlay = (shell: Shell): void => {
   );
   const tray = trayIn(window, said);
   if (tray === null) return;
-  document.documentElement.dataset.overlay = "";
-  machinePainted();
   startDrawn(
     startPorts,
     async (signal) => {
@@ -504,9 +564,8 @@ const startPhone = (links: Links): void => {
   const { appearance: followed } = phoneWordsFor(named.device);
   const opening = openingFor(browserWindows);
   const screens = screensUnder(UNLIT);
-  machinePainted();
   startDrawn(
-    startPorts,
+    openedOver(claimWhileOpen, WAITS_THERE),
     async (signal) => {
       const [
         appearance,
@@ -576,13 +635,14 @@ const devServer =
   (import.meta as ImportMeta & { readonly env?: { readonly DEV?: boolean } })
     .env?.DEV === true;
 
-void startOf(
-  shellIn(window) ?? devPhoneShell(window.location.search, devServer),
-  shownIn(window, PHONE_SHOWN),
-).then((start) =>
-  pageFor(
-    start,
-    { phone: startPhone, window: startWindow, overlay: startOverlay },
-    window.location.search,
-  ),
-);
+if (!webViewTooOld(document))
+  void startOf(
+    shellIn(window) ?? devPhoneShell(window.location.search, devServer),
+    shownIn(window, PHONE_SHOWN),
+  ).then((start) =>
+    pageFor(
+      start,
+      { phone: startPhone, window: startWindow, overlay: startOverlay },
+      window.location.search,
+    ),
+  );

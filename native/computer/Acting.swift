@@ -47,6 +47,88 @@ private let TYPES_FOR = 0.9
 /// A point of all screens, as a panel that covers one of them has it. Outside that panel nothing of it shows.
 func inside(_ stage: CGRect, _ spot: CGPoint) -> CGPoint { CGPoint(x: spot.x - stage.minX, y: spot.y - stage.minY) }
 
+// The dark theme's paper, ink, accent, accent-foreground and leaf in apps/app/src/design-system.css.
+let PAPER = NSColor(srgbRed: 16.0 / 255, green: 25.0 / 255, blue: 21.0 / 255, alpha: 0.96)
+let INK = NSColor(srgbRed: 237.0 / 255, green: 246.0 / 255, blue: 239.0 / 255, alpha: 1)
+let ACCENT = NSColor(srgbRed: 135.0 / 255, green: 223.0 / 255, blue: 185.0 / 255, alpha: 1)
+let ON_ACCENT = NSColor(srgbRed: 12.0 / 255, green: 45.0 / 255, blue: 32.0 / 255, alpha: 1)
+let LEAF = NSColor(srgbRed: 191.0 / 255, green: 212.0 / 255, blue: 116.0 / 255, alpha: 1)
+
+/// How wide a line of the bar is, words and press together, whatever they say, so the bar and its press stand on one spot. Beside Take it back the words get about 460 points, beside Stop a little more, and longer words end in "…".
+private let BAR_LINE: CGFloat = 612
+
+/// Stop or Take it back on a line of the bar, for the Tendy of that line.
+final class BarPress: NSButton {
+    let tendy: String
+
+    init(_ row: Row, _ target: AnyObject, _ action: Selector) {
+        tendy = row.tendy
+        super.init(frame: .zero)
+        self.target = target
+        self.action = action
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = 9
+        layer?.backgroundColor = (row.front ? ACCENT : INK.withAlphaComponent(0.16)).cgColor
+        attributedTitle = NSAttributedString(string: row.front ? "\(row.press)  esc" : row.press, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .foregroundColor: row.front ? ON_ACCENT : INK
+        ])
+        setAccessibilityLabel(row.press)
+    }
+
+    required init?(coder: NSCoder) { nil }
+    override var intrinsicContentSize: NSSize { NSSize(width: attributedTitle.size().width + 24, height: 28) }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// The bar's lines, one for each Tendy, each as wide as any other whatever it says, with its press at the trailing end and the words in the rest.
+@MainActor
+func barLines(_ rows: [Row], available: CGFloat, target: AnyObject, action: Selector) -> NSView {
+    let insets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 7)
+    // Reserve a ten-point margin on each side, even on a narrow display.
+    let width = min(BAR_LINE, available - insets.left - insets.right - 20)
+    let lines = rows.map { (row: Row) -> NSView in
+        let dot = NSView()
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 4
+        dot.layer?.backgroundColor = (row.front ? ACCENT : LEAF).cgColor
+        dot.widthAnchor.constraint(equalToConstant: 8).isActive = true
+        dot.heightAnchor.constraint(equalToConstant: 8).isActive = true
+        let words = NSTextField(labelWithString: row.words)
+        words.font = .systemFont(ofSize: 13, weight: row.front ? .semibold : .regular)
+        words.textColor = INK
+        words.lineBreakMode = .byTruncatingTail
+        words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        words.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        words.setAccessibilityLabel(row.words)
+        let press = BarPress(row, target, action)
+        press.setContentCompressionResistancePriority(.required, for: .horizontal)
+        press.setContentHuggingPriority(.required, for: .horizontal)
+        let line = NSStackView(views: [dot, words, press])
+        line.distribution = .fill
+        line.spacing = 10
+        line.widthAnchor.constraint(equalToConstant: width).isActive = true
+        return line
+    }
+    let stack = NSStackView(views: lines)
+    stack.orientation = .vertical
+    stack.alignment = .width
+    stack.spacing = 6
+    stack.edgeInsets = insets
+    stack.wantsLayer = true
+    stack.layer?.backgroundColor = PAPER.cgColor
+    stack.layer?.cornerRadius = 14
+    stack.layer?.borderWidth = 1
+    stack.layer?.borderColor = INK.withAlphaComponent(0.18).cgColor
+    return stack
+}
+
+/// Where the bar stands: in the middle of the top of the screen, just under what macOS keeps there.
+func barFrame(_ size: NSSize, on area: NSRect) -> NSRect {
+    NSRect(x: area.midX - size.width / 2, y: area.maxY - size.height - 10, width: size.width, height: size.height)
+}
+
 /// A window of the bar, over every app and space, kept out of screen recordings and shares while the person keeps Tend out of them.
 @MainActor
 func barPanel(_ frame: NSRect, _ view: NSView, keptOut: Bool) -> NSPanel {

@@ -10,7 +10,7 @@ import {
   head,
   ok,
   pull,
-  signedIn,
+  onGitHub,
   SQUASH_ONLY,
   startOf,
   status,
@@ -18,7 +18,7 @@ import {
   type Answered,
   type Pull,
 } from "../github/fixtures";
-import { allSent, ONE } from "./fixtures";
+import { allSent, ONE, plantAccepted, keeping } from "./fixtures";
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
@@ -91,10 +91,11 @@ const lookShown = async (
   first: Answered,
   second: Answered,
 ): Promise<Garden> => {
-  const g = garden({ toolkits: [github, pr], roles: [role] });
-  signedIn(g.world.processes, "t0ken");
+  const g = garden({ toolkits: [github, keeping], roles: [role] });
+  onGitHub(g.world, "t0ken");
   g.choose("automations", "on");
   await g.wear("fixer").call("pr.take", ONE);
+  await plantAccepted(g, head(1, 2), "robin/pr-1");
   answer(g.world.http, first);
   answer(g.world.http, second);
   g.world.http.respond("POST", REQUESTED, ok({}));
@@ -272,7 +273,7 @@ describe("a request the request's own read narrows", () => {
     );
   const setup = async () => {
     const g = garden({ toolkits: [github, kit], roles: [peeker] });
-    signedIn(g.world.processes, "t0ken");
+    onGitHub(g.world, "t0ken");
     g.choose("automations", "on");
     const tend = g.wear("fixer");
     await tend.call("pr.take", ONE);

@@ -26,7 +26,7 @@ import {
   type Json,
   type Letter,
   type ListItem,
-  type PageBody,
+  type PageGiven,
   type Refusal,
   type Region,
   type Shape,
@@ -117,6 +117,7 @@ import { restsOf, type ReadOutcome } from "./source-reads";
 import {
   ASKS_OPEN_READ_BY_A_TOOLKIT,
   openAsksOf,
+  sharedAsksOf,
   troublesOpen,
   type OpenAsksRead,
   type TroublesOpenRead,
@@ -412,7 +413,6 @@ export type Tend = {
     garden: TendyId | "own",
     repository: string,
   ): Promise<Answer>;
-  proposeDeletion(tendy: TendyId, why: string): Promise<Answer>;
   archived(): readonly ArchivedEntry[];
   forkedFrom(page: string): Promise<Answer>;
   takeRole(role: string): Promise<Answer>;
@@ -448,8 +448,8 @@ export type Tend = {
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>;
   fyi(to: TendyId, body: string): Promise<Answer>;
   unfyi(to: TendyId, fyi: string): Promise<Answer>;
-  page(region: string, page: string, body: PageBody): Promise<Answer>;
-  pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>;
+  page(region: string, page: string, body: PageGiven): Promise<Answer>;
+  pageAsCaller(region: string, page: string, body: PageGiven): Promise<Answer>;
   propose(edit: BoardEdit): Promise<Answer>;
   describe(statements: string): Promise<Answer>;
   note(name: string, title: string, statements: string): Promise<Answer>;
@@ -506,6 +506,7 @@ export type Tend = {
   calls(tendy: TendyId): CallsRead;
   troubles(): TroublesRead;
   openAsks(): OpenAsksRead;
+  sharedAsks(): ReturnType<typeof sharedAsksOf>;
   asksOpen(): TroublesOpenRead;
 };
 
@@ -547,7 +548,6 @@ export type Host = {
     garden: TendyId,
     repository: string,
   ): Promise<Answer>;
-  proposeDeletion(tend: Tend, tendy: TendyId, why: string): Promise<Answer>;
   archived(tend: Tend): readonly ArchivedEntry[];
   above(tend: Tend, at: AboveAt | null): Promise<Above>;
   takeRole(tend: Tend, by: TendyId, role: RoleId): Promise<Answer>;
@@ -644,7 +644,7 @@ export type Host = {
     toolkit: ToolkitId | null,
     region: RegionId,
     page: PageId,
-    body: PageBody,
+    body: PageGiven,
   ): Promise<Answer>;
   propose(tend: Tend, by: TendyId, edit: BoardEdit): Promise<Answer>;
   describe(
@@ -1212,8 +1212,6 @@ export const openTend = (opening: Opening): Opened => {
             host.chooseRepository(tend, by, chosen, repository),
           );
     },
-    proposeDeletion: (tendy, why) =>
-      act(() => host.proposeDeletion(tend, tendy, why)),
     archived: () => host.archived(tend),
     forkedFrom: (page) => {
       const paged = pageOf(page);
@@ -1528,6 +1526,8 @@ export const openTend = (opening: Opening): Opened => {
         ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT }
         : { kind: "troubles", groups: host.troubles(tend) },
     openAsks: () => openAsksOf(tend.caller, host.openAsks(tend)),
+    sharedAsks: () =>
+      sharedAsksOf(tend.caller, tend.roster(), host.openAsks(tend)),
     asksOpen: () =>
       toolkit === null
         ? { kind: "refused", why: ASKS_OPEN_READ_BY_A_TOOLKIT }

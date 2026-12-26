@@ -39,6 +39,7 @@ import {
   missingPull,
   ONE,
   planted,
+  plantAccepted,
   REST,
   supervisedBy,
   wordsSafety,
@@ -946,6 +947,12 @@ describe("pr.dismiss", () => {
     message: "The revised change addresses this review.",
   };
 
+  const withReviewedHead = async () => {
+    const g = planted("t0ken");
+    await plantAccepted(g, request.head, "robin/pr-1");
+    return g;
+  };
+
   const reviewed = (
     state: "CHANGES_REQUESTED" | "DISMISSED",
     extra: Record<string, Json> = {},
@@ -989,7 +996,7 @@ describe("pr.dismiss", () => {
     );
 
   test("a change request the person dismissed through Tend stays answered after restart under the shared login", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, reviewed("CHANGES_REQUESTED"));
     answer(
       g.world.http,
@@ -1024,11 +1031,14 @@ describe("pr.dismiss", () => {
   };
 
   test("a trusted confirmation on Home answers the same review on a linked devbox, even after a restart", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const far = linkedFixer(g);
     const gates = async () => {
       answer(g.world.http, reviewed("DISMISSED"));
-      return doneOf(await call(far, "pr.gates", ONE)).lands;
+      const report = doneOf(await call(far, "pr.gates", ONE));
+      return (report.gates as { gate: string; passes: boolean }[]).find(
+        (one) => one.gate === "changesAnswered",
+      )?.passes;
     };
     expect(await gates()).toBe(false);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1045,7 +1055,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a linked garden trusts a real direct dismissal, never the Fixer's own request", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const far = linkedFixer(g);
     if (far.caller.who.kind !== "tendy") throw new Error("missing Fixer");
     const person = g.press(far.caller.who.tendy);
@@ -1074,7 +1084,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a linked machine that never answers holds up no read of a dismissed review: pr.view, pr.gates and pr.owes answer well inside the tool's deadline, and the gate names the machine that was not read", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     g.link("devbox", { kind: "hangs" });
     const reads: readonly (readonly [string, Json])[] = [
@@ -1113,7 +1123,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a reply or a resolved thread asks no linked machine about a dismissed review, so one that never answers holds up neither", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     g.link("devbox", { kind: "hangs" });
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1151,7 +1161,7 @@ describe("pr.dismiss", () => {
   });
 
   test("an offline peer cannot veto a third party or turn an automated dismissal into a human decision", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     g.link("sleeping", { kind: "silent", reach: { kind: "trying" } });
     const lands = async (message: string) => {
       answer(
@@ -1176,7 +1186,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a dismissal already made in GitHub under the shared login needs one real confirmation, never another GitHub write", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     g.choose("repository", "git@github.com:o/r.git");
     expect((await heldGates(g)).lands).toBe(false);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1211,7 +1221,7 @@ describe("pr.dismiss", () => {
   });
 
   test("the assigned Fixer can ask for a dismissal, but only the person's answer sends it", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
     answer(g.world.http, reviewed("CHANGES_REQUESTED"));
@@ -1237,7 +1247,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a confirmation clears exactly one objection, never a new review, a different PR or a failing check", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const choice = { ...ONE, head: request.head, review: request.review };
     const person = g.press(g.home);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1292,7 +1302,7 @@ describe("pr.dismiss", () => {
 
   test("a declined or outdated request to dismiss cannot authorize a shared-login dismissal", async () => {
     for (const stale of [false, true]) {
-      const g = planted("t0ken");
+      const g = await withReviewedHead();
       const fixer = g.wear("fixer");
       await call(fixer, "pr.take", ONE);
       answer(g.world.http, reviewed("CHANGES_REQUESTED"));
@@ -1319,7 +1329,7 @@ describe("pr.dismiss", () => {
       }),
       status(403, [], "{}"),
     ]) {
-      const g = planted("t0ken");
+      const g = await withReviewedHead();
       answer(g.world.http, reviewed("CHANGES_REQUESTED"));
       answer(g.world.http, reply);
       expect((await call(g.press(g.home), "pr.dismiss", request)).kind).toBe(
@@ -1329,8 +1339,8 @@ describe("pr.dismiss", () => {
     }
   });
 
-  test("a person can dismiss on the PR card and then the tender can merge on that same commit", async () => {
-    const g = planted("t0ken");
+  test("a person can dismiss on the PR card and then merge on that same commit", async () => {
+    const g = await withReviewedHead();
     g.choose("repository", "git@github.com:o/r.git");
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
@@ -1367,12 +1377,10 @@ describe("pr.dismiss", () => {
     );
     expect(
       (
-        await call(fixer, "pr.merge", {
+        await call(g.press(g.home), "pr.merge", {
           ...ONE,
           head: request.head,
           how: "squash",
-          adr: false,
-          expectedTender: null,
         })
       ).kind,
     ).toBe("done");
@@ -1380,7 +1388,7 @@ describe("pr.dismiss", () => {
   });
 
   test("the person may confirm an existing dismissal when asked by its Fixer, with no new GitHub post", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
     answer(g.world.http, reviewed("DISMISSED"));
@@ -1395,7 +1403,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a button the Tendy drew and an approval claim in the reason grant no authority", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const drawer = g.wear("fixer");
     await call(drawer, "pr.take", ONE);
     const press = {
@@ -1430,7 +1438,7 @@ describe("pr.dismiss", () => {
   });
 
   test("confirming one of two dismissed reviews does not clear the other, even on a green PR", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const person = g.press(g.home);
     const showBoth = () =>
       answer(
@@ -1476,7 +1484,7 @@ describe("pr.dismiss", () => {
     expect(writesSent(g)).toHaveLength(0);
   });
   test("only the person's own press dismisses a review: a Tendy is refused, its tender too, and GitHub is not called", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const holder = g.wear("fixer");
     const other = g.wear("fixer");
     const input = {
@@ -1502,7 +1510,7 @@ describe("pr.dismiss", () => {
   });
 
   test("when GitHub shows another head than the one named, nothing is dismissed", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 2));
     const answered = await call(g.press(g.home), "pr.dismiss", {
       ...ONE,
@@ -1518,7 +1526,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a dismissal message that opens as Tendy already is sent with one opening (AFTER-220 review)", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     answer(
       g.world.http,
@@ -1547,7 +1555,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a dismissal message that is only Tendy's opening is refused like an empty one and sends nothing (AFTER-220 delta read)", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     const answered = await call(g.press(g.home), "pr.dismiss", {
       ...ONE,
       head: head(1, 1),
@@ -1562,7 +1570,7 @@ describe("pr.dismiss", () => {
   });
 
   test("the person's own press dismisses the pull request's own approval with its message", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     answer(
       g.world.http,
@@ -1595,7 +1603,7 @@ describe("pr.dismiss", () => {
   });
 
   test("when GitHub answers no, the refusal is denied in GitHub's words; a lost answer says the dismissal may have landed", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     answer(
       g.world.http,
@@ -1634,7 +1642,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a review that is not the pull request's own is refused and nothing is sent (report 43)", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(g.world.http, detail(1, 1));
     const answered = await call(g.press(g.home), "pr.dismiss", {
       ...ONE,
@@ -1650,7 +1658,7 @@ describe("pr.dismiss", () => {
   });
 
   test("a commented review is refused: GitHub dismisses only an approval or a change request", async () => {
-    const g = planted("t0ken");
+    const g = await withReviewedHead();
     answer(
       g.world.http,
       detailOf(

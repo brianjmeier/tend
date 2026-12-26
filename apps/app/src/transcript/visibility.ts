@@ -1,4 +1,13 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+
+import { useOnPhone } from "../screen/on-screen";
 
 export type Seen = "hidden" | "shown";
 
@@ -19,6 +28,15 @@ export const useVisibility = (): Visibility => {
       "a page that follows its newest row is drawn inside a VisibilityContext",
     );
   return visibility;
+};
+
+export const usePhoneVisibility = (visibility: Visibility): Seen | null => {
+  const onPhone = useOnPhone();
+  const [seen, setSeen] = useState<Seen>("hidden");
+  useLayoutEffect(() => {
+    if (onPhone) return visibility.watch(setSeen);
+  }, [onPhone, visibility]);
+  return onPhone ? seen : null;
 };
 
 export const useWhenShownAgain = (

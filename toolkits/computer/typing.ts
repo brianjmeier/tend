@@ -93,38 +93,46 @@ export type Stopped = { readonly before: string; readonly now: Reading };
 /** How many letters of a text were sent for certain, and how many at most. */
 export type Went = { readonly sure: number; readonly most: number };
 
-/** Everything that may have been put into a text at one place, and nothing when it changed in another way. Between the same letters it can have gone in at more than one. */
-const putInto = (before: string, now: string): readonly string[] => {
-  const many = now.length - before.length;
-  if (many < 0) return [];
-  let same = 0;
-  while (same < before.length && before[same] === now[same]) same += 1;
-  const all = new Set<string>();
-  for (let at = same; at >= 0; at -= 1) {
-    if (at < same && before[at] !== now[at + many]) break;
-    if (now.endsWith(before.slice(at))) all.add(now.slice(at, at + many));
-  }
-  return [...all];
-};
-
-/** How many letters of a text its field took, from the first on, or null when what it holds does not prove a number. */
+/** A single insertion can start anywhere between the end of the unchanged
+ * prefix and the start of the unchanged suffix when they overlap. */
 const tookOf = (
   text: string,
-  { before, now }: Stopped,
+  { before, now: { text: held } }: Stopped,
   { sure, most }: Went,
 ): number | null => {
-  const letters = [...text];
-  const countIn = (fresh: string): readonly number[] => {
-    if (text.startsWith(fresh)) return [lengthOf(fresh)];
-    // A letter from before this text can show only now, and stands in front of it.
-    for (let many = most; many >= Math.max(sure, 1); many -= 1)
-      if (fresh.endsWith(letters.slice(0, many).join(""))) return [many];
-    return [];
+  const added = held.length - before.length;
+  if (added < 0) return null;
+  let first = before.length;
+  let last = 0;
+  while (first > 0 && before[first - 1] === held[first - 1 + added]) first -= 1;
+  while (last < before.length && before[last] === held[last]) last += 1;
+  if (first > last) return null;
+
+  // All possible insertions have the same width. Search their possible ends
+  // once per count, even if a long run of equal letters admits many positions.
+  const endsWith = (prefix: string): boolean => {
+    if (prefix.length > added) return false;
+    const at = held.indexOf(prefix, first + added - prefix.length);
+    return at >= 0 && at + prefix.length <= last + added;
   };
-  const [took = null, ...others] = new Set(
-    putInto(before, now.text).flatMap(countIn),
-  );
-  return others.length === 0 ? took : null;
+  const whole = text.slice(0, added);
+  let took = whole.length === added && endsWith(whole) ? lengthOf(whole) : null;
+
+  // A letter from a previous call can show up just ahead of this one.
+  // Several prefixes can fit even at the very same insertion point.
+  const letters = [...text];
+  for (
+    let count = Math.max(1, sure);
+    count <= most && count <= letters.length;
+    count += 1
+  ) {
+    const prefix = letters.slice(0, count).join("");
+    if (prefix.length >= added) break;
+    if (!endsWith(prefix)) continue;
+    if (took !== null) return null;
+    took = count;
+  }
+  return took;
 };
 
 /** How far a text came that stopped in the middle, by what its field holds. What was sent is never taken for what came. */
@@ -134,16 +142,18 @@ export const typedSoFar = (
   went: Went,
   moved: Moved | null,
 ): { readonly isAny: boolean; readonly words: string } => {
-  if (stopped !== null && stopped.now.text === stopped.before + text)
-    return {
-      isAny: true,
-      words:
-        "Read back, the field holds the whole text. Type none of it again.",
-    };
   const all = lengthOf(text);
   const isSettled = stopped?.now.isSettled === true;
   const took = isSettled ? tookOf(text, stopped, went) : null;
   const where = moved === null ? [] : [movedTo(moved)];
+  if (took === all)
+    return {
+      isAny: true,
+      words: [
+        "Read back, the field holds the whole text. Type none of it again.",
+        ...where,
+      ].join(" "),
+    };
   if (took !== null)
     return {
       isAny: took > 0,

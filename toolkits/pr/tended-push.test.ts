@@ -21,7 +21,7 @@ import {
   head,
   kindOf,
   pull,
-  signedIn,
+  onGitHub,
   TEND,
   why,
 } from "../github/fixtures";
@@ -61,7 +61,7 @@ const fixerRole = defineRole({
 
 const plantedOf = (kit: typeof pr): Garden => {
   const g = garden({ toolkits: [github, kit, branch], roles: [fixerRole] });
-  signedIn(g.world.processes, "t0ken");
+  onGitHub(g.world, "t0ken");
   return g;
 };
 

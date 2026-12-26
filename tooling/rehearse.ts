@@ -39,6 +39,7 @@ import {
   setTestPins,
 } from "./release/upgrade";
 import { otherTrust, type Target, TARGETS } from "./release/desktop-release";
+import type { Env } from "./release/gate";
 import { ensurePinnedBun, withBunOnPath, REPO_ROOT } from "./toolchain";
 
 /** Rehearse the upgrade from the published release to this commit, as GitHub does before a tag. */
@@ -102,8 +103,6 @@ export const imagesFor = (
   });
 };
 
-type Env = Readonly<Record<string, string | undefined>>;
-
 export type Planned = {
   readonly head: string;
   readonly baseline: string;
@@ -116,6 +115,7 @@ export type Planned = {
 };
 
 type Rehearsal = Planned & {
+  readonly repo: string;
   readonly run: LocalRun;
   readonly env: Env;
   /** The same tools with a throwaway HOME. */
@@ -128,15 +128,20 @@ type Rehearsal = Planned & {
 /** A clone to build from, at a version other than its own if one is given. */
 export const checkout = async (
   {
+    repo,
     run,
     sealed,
-  }: { readonly run: Pick<LocalRun, "scratch">; readonly sealed: Env },
+  }: {
+    readonly repo: string;
+    readonly run: Pick<LocalRun, "scratch">;
+    readonly sealed: Env;
+  },
   name: string,
   commit: string,
   version: string | null,
 ): Promise<string> => {
   const dir = join(run.scratch, name);
-  await cloneAt(commit, dir);
+  await cloneAt(repo, commit, dir);
   await $`bun install --frozen-lockfile`
     .cwd(dir)
     .env({ ...sealed })
@@ -674,10 +679,16 @@ export const rehearsed = async (
     mkdirSync(join(run.scratch, "home"));
     const one: Rehearsal = {
       ...planned,
+      repo: REPO_ROOT,
       run,
       env: stepEnv(own),
       sealed,
-      tools: await checkout({ run, sealed }, "tools", head, null),
+      tools: await checkout(
+        { repo: REPO_ROOT, run, sealed },
+        "tools",
+        head,
+        null,
+      ),
       made: Bun.hash(
         `${Bun.version} ${await said($`rustc --version`)} ${await said($`git rev-parse ${BUILDERS.map((path) => `${head}:${path}`)}`)}`,
       ).toString(16),

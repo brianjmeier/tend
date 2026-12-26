@@ -78,6 +78,7 @@ export const overlayPageOn = (
         waiting,
         due: () =>
           read !== changes ||
+          (counted !== null && counted !== captures) ||
           (asking !== null && letGo !== null && letGo.n !== asking.n) ||
           (tendy !== null && tendy.n !== drawing.n),
         signal,
