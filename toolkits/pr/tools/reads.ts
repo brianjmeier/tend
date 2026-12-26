@@ -447,7 +447,7 @@ export const readTools = {
           return doneAll({
             number: found.facts.number,
             head: found.facts.head,
-            manual: judging.manual,
+            manual: judging.manual !== null,
             lands: report.lands && own.length === 0,
             holds: own,
             stand: standing(judging),

@@ -29,7 +29,7 @@ import {
   type Safe,
 } from "./agreement";
 import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
-import { manualOf, manualKey, draftKey, draftMark } from "./drafts";
+import { manualNow } from "./drafts";
 import { olderOf } from "./older";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
@@ -324,11 +324,7 @@ export const agreedOn = async (
     ...older.flatMap(olderProof),
   ];
   return wrote({
-    manual: manualOf(
-      kept,
-      await tend.store.get(manualKey(at)),
-      draftMark(await tend.store.get(draftKey(at))),
-    ),
+    manual: (await manualNow(tend, at, record.record, kept)) !== null,
     named: kept.terms !== null,
     owes: [...new Set(owes)],
     words: agreementWords(kept, at.head),

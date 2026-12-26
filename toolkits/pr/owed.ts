@@ -32,6 +32,8 @@ const QUEUE_IGNORES_METHOD: MergeMethod = "SQUASH";
 
 export type Stops = {
   readonly manual: boolean;
+  readonly rerunning: boolean;
+  readonly returned: boolean;
   readonly stacked: boolean;
   readonly changes: boolean;
   /** What the change's own agreement still holds: its proof, our Reviewer or the person's yes. GitHub knows of none of it, so nothing may merge by itself meanwhile. */
@@ -131,7 +133,12 @@ const draftWrites = (
   const couldMerge =
     (shown.autoMerge && !allowed("autoMergeOff")) ||
     (shown.queued && !allowed("dequeue"));
-  if (!shown.draft && !stops.manual && stops.draftBlocks.length > 0)
+  if (
+    !shown.draft &&
+    !stops.manual &&
+    !stops.returned &&
+    stops.draftBlocks.length > 0
+  )
     return ["draft"];
   if (keepsDraft(unmet) || couldMerge)
     return shown.draft || book.drafted ? [] : ["draft"];
@@ -183,7 +190,7 @@ const waitOwed = (
         (now.drafted &&
           !done.accepted.includes("ready") &&
           (shown.draft || keepsDraft(unmet))),
-      requeue: now.requeue || takenOut(done),
+      requeue: !stops.manual && (now.requeue || takenOut(done)),
       requeueMethod: requeueMethodOf(shown, done, now.requeueMethod),
       answeredNo: answeredSince(now, shown.head, done),
     });
@@ -270,6 +277,12 @@ export const owedOf = (
 ): Owed => {
   const unmet = unmetOf(judged);
   const kept = book ?? NOT_BLOCKED;
+  if (stops.rerunning && unmet.length === 0)
+    return {
+      writes: [],
+      waits: stops.draftBlocks,
+      next: (now) => settledOr({ ...now, unmet: [], judgedAt: shown.head }),
+    };
   return unmet.length > 0 ||
     stops.own.length > 0 ||
     (!stops.manual &&

@@ -33,7 +33,15 @@ import {
   type Answered,
   status,
 } from "../github/fixtures";
-import { allSent, doneOf, graphqlOk, ONE, PROOF, REST } from "./fixtures";
+import {
+  allSent,
+  doneOf,
+  graphqlOk,
+  keeping,
+  ONE,
+  PROOF,
+  REST,
+} from "./fixtures";
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
@@ -60,7 +68,7 @@ const LINK = "https://github.com/o/r/pull/1";
 const EARLIER = {
   ...pr,
   tools: {
-    ...pr.tools,
+    ...keeping.tools,
     plantHold: {
       says: "Keeps a hold as it was once kept.",
       input: { set: "string" },
@@ -166,6 +174,7 @@ type Shows = {
   readonly closed?: boolean;
   readonly approved?: boolean;
   readonly ci?: "SUCCESS" | "PENDING";
+  readonly named?: boolean;
   readonly autoMerge?: boolean;
   readonly requested?: readonly string[];
   readonly files?: readonly string[];
@@ -228,7 +237,33 @@ const planted = async (
         state: now.closed === true ? "CLOSED" : "OPEN",
         commits: {
           nodes: [
-            { commit: { statusCheckRollup: { state: now.ci ?? "SUCCESS" } } },
+            {
+              commit: {
+                statusCheckRollup: {
+                  state: now.ci ?? "SUCCESS",
+                  ...(now.named
+                    ? {
+                        contexts: {
+                          pageInfo: { hasNextPage: false },
+                          nodes: [
+                            {
+                              __typename: "CheckRun",
+                              name: "unit",
+                              status:
+                                now.ci === "PENDING"
+                                  ? "IN_PROGRESS"
+                                  : "COMPLETED",
+                              conclusion:
+                                now.ci === "PENDING" ? null : "SUCCESS",
+                              startedAt: "2026-01-04T00:00:00Z",
+                            },
+                          ],
+                        },
+                      }
+                    : {}),
+                },
+              },
+            },
           ],
         },
         labels: {
@@ -452,6 +487,146 @@ const DRAFT = "convertPullRequestToDraft";
 const READY = "markPullRequestReadyForReview";
 const OFF = "disablePullRequestAutoMerge";
 
+describe("a check run after verification", () => {
+  test.each([false, true])(
+    "running checks after ready block landing but do not redraft or dequeue (named: %s)",
+    async (named) => {
+      const { g, shows, fixer, gates, reviewedAs, pushes } = await planted([]);
+      if (named) {
+        doneOf(
+          await fixer.call("pr.agree", {
+            proof: [{ kind: "check", check: "unit" }],
+            needsYou: [],
+            safe: [],
+          }),
+        );
+        await reviewedAs("asked");
+        await reviewedAs("accepted");
+      }
+      shows({ draft: true, named });
+      takes(g);
+      await tick(g);
+      expect(mutations(g)).toEqual([READY]);
+      g.restart();
+      for (const queue of ["open", "joined"] as const) {
+        const running = {
+          named,
+          ci: "PENDING",
+          drafts: ["ReadyForReview"],
+          queue,
+        } as const;
+        shows(running);
+        await tick(g);
+        expect((await gates()).lands).toBe(false);
+      }
+      shows({ named, drafts: ["ReadyForReview"] });
+      await tick(g);
+      expect(mutations(g)).toEqual([READY]);
+      pushes();
+      shows({ named, ci: "PENDING" });
+      takes(g);
+      await tick(g);
+      expect(mutations(g)).toEqual([READY, DRAFT]);
+    },
+  );
+  test("a previously verified queued head keeps its place through a rerun, but not a change of terms", async () => {
+    const { g, shows, agrees } = await planted([]);
+    shows({ queue: "joined" });
+    await tick(g);
+    shows({ queue: "joined", ci: "PENDING" });
+    await tick(g);
+    expect(mutations(g)).toEqual([]);
+    await agrees("a new proof");
+    takes(g);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toEqual(["dequeuePullRequest", DRAFT]);
+  });
+});
+
+test("the same unmet head goes back to draft once; an outside ready is neither a yes nor takeover", async () => {
+  const { g, shows, gates, pushes } = await planted([LOOK]);
+  shows();
+  takes(g);
+  await tick(g);
+  shows({ draft: true, drafts: ["ConvertToDraft"] });
+  await tick(g);
+  g.restart();
+  shows({ drafts: ["ConvertToDraft", "ReadyForReview"] });
+  for (const _ of [1, 2, 3, 4]) {
+    takes(g);
+    await tick(g);
+  }
+  expect(mutations(g)).toEqual([DRAFT]);
+  expect(await gates()).toMatchObject({
+    manual: false,
+    lands: false,
+    holds: [{ who: "person" }],
+  });
+  pushes();
+  await tick(g);
+  expect(mutations(g)).toEqual([DRAFT, DRAFT]);
+});
+
+test("the proof card keeps a taken change manual when no garden can review it", async () => {
+  const { g, me, agrees, showsProof, gates } = await planted(null, {
+    repository: REMOTE,
+  });
+  g.wear("fixer");
+  listsOpen(g.world.http, [
+    {
+      ...pull(1, 1),
+      headRefName: me,
+      author: { login: TEND },
+      updatedAt: "2026-01-04T00:00:00Z",
+    },
+  ]);
+  await g.advance(OPEN_PULLS_LOOK_MS);
+  await g.acted();
+  const card = g
+    .record()
+    .asks.find((one) => one.context.includes("No verification was agreed"));
+  expect(card).toBeDefined();
+  doneOf(await g.answer(card!.id, "Ask for proof"));
+  await agrees();
+  await showsProof();
+  await tick(g);
+  expect(await gates()).toMatchObject({
+    manual: true,
+    lands: false,
+    holds: [{ line: expect.stringContaining("Reviewer") }],
+  });
+  expect(mutations(g)).toEqual([]);
+});
+
+test("when a separate wait disarms a manual change, the person sees why and auto-merge stays off", async () => {
+  const { g, fixer, shows } = await planted([]);
+  takes(g);
+  doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
+  for (const _ of [1, 2, 3])
+    g.world.http.respond(
+      "POST",
+      `${REST}/issues/1/comments`,
+      ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
+    );
+  shows({ autoMerge: true });
+  takes(g);
+  takes(g);
+  doneOf(await fixer.call("pr.waitFor", { ...ONE, on: "approvals: 2" }));
+  shows({ draft: true, drafts: ["ConvertToDraft"] });
+  doneOf(await fixer.call("pr.unblock", { ...ONE, by: "approvals: 2" }));
+  expect(mutations(g)).toEqual(["enablePullRequestAutoMerge", OFF, DRAFT]);
+  expect(
+    g
+      .record()
+      .asks.some(
+        (one) =>
+          one.context.includes("auto-merge") &&
+          one.context.includes("approvals: 2"),
+      ),
+  ).toBe(true);
+});
+
 describe("a change that needs the person's yes", () => {
   test("a ready change goes back to draft before the people on GitHub approve it", async () => {
     const { g, shows } = await planted([LOOK]);
@@ -652,6 +827,7 @@ describe("who can ready or merge a change", () => {
     };
     await agrees();
     await showsProof();
+    await reviewedAs("asked");
     expect(await gates()).toMatchObject(waiting);
     await reviewedAs("accepted");
     expect((await gates()).lands).toBe(true);
@@ -708,7 +884,8 @@ describe("who can ready or merge a change", () => {
     await g.leave(other.caller.who.tendy, { kind: "person" });
     expect(await gates()).toMatchObject({
       lands: false,
-      holds: [{ who: "ourReviewer" }],
+      manual: true,
+      holds: [{ who: "person", line: expect.stringContaining("Reviewer") }],
     });
     await reviewedAs("accepted");
     await merge();
@@ -779,6 +956,8 @@ describe("manual changes", () => {
     ]);
     await look({ draft: true, drafts: ["ConvertToDraft"] });
     expect((await gates()).manual).toBe(true);
+    g.restart();
+    expect((await gates({ draft: true })).manual).toBe(true);
     pushes();
     await proves();
     const now = { drafts: ["ConvertToDraft", "ReadyForReview"] } as const;
@@ -956,7 +1135,10 @@ describe("a hazard code spots in the files", () => {
     });
     await made.agrees(PROOF, how.reason ? [{ path: MIGRATION, why: WHY }] : []);
     if (how.reviewed) await made.proves();
-    else await made.showsProof();
+    else {
+      await made.showsProof();
+      await made.reviewedAs("asked");
+    }
     made.lists("a1", sql);
     await made.look({ ...HELD, draft: true });
     return made;
@@ -1130,6 +1312,32 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
       tend.call("pr.unblock", { ...ONE, by });
     return { ...all, fern, lifts };
   };
+
+  test("Not yet on an older hold never releases an upgraded takeover, even after restart", async () => {
+    const { g, me, at, look, says, gates } = await holding(() => [
+      doneBy("person", "legal agrees", "person"),
+    ]);
+    const key = branchKey("o", "r", me);
+    const person = g.press(g.home);
+    const { value } = doneOf(await person.call("pr.peek", { key }));
+    if (!isRecord(value)) throw new Error("missing agreement");
+    doneOf(
+      await person.call("pr.plant", {
+        key,
+        value: JSON.stringify({
+          ...value,
+          pressed: { head: at.head, after: null, covers: [] },
+        }),
+      }),
+    );
+    await look({ draft: true });
+    expect((await gates()).manual).toBe(true);
+    await says(NOT_YET);
+    g.restart();
+    expect((await gates()).manual).toBe(true);
+    doneOf(await person.call("pr.handBack", ONE));
+    expect((await gates()).manual).toBe(false);
+  });
 
   for (const mode of ["agreed", "manual"] as const) {
     const manual = mode === "manual";

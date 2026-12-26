@@ -26,6 +26,8 @@ import {
   doneOf,
   graphqlOk,
   keeping as plantable,
+  lostAnswer,
+  planted,
   ONE,
   plantAccepted,
   waits,
@@ -644,4 +646,114 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
     ).not.toBe("settled");
     expect(JSON.stringify(kept)).toContain("turn it off again");
   });
+});
+
+describe("the person's press takes over before GitHub answers", () => {
+  const refusal = ok({
+    errors: [{ type: "UNPROCESSABLE", message: "not now" }],
+  });
+  const queued = {
+    isMergeQueueEnabled: true,
+    mergeQueueEntry: { position: 1 },
+  };
+  const merge = { ...ONE, head: head(1, 1) };
+  const manual = async (g: Garden) => {
+    shows(g);
+    return doneOf(await g.wear("fixer").call("pr.gates", ONE)).manual;
+  };
+
+  test.each([
+    ["ready", DRAFT, ONE],
+    ["draft", {}, ONE],
+    ["draft", queued, ONE],
+    ["autoMerge", {}, { ...ONE, on: true }],
+    ["autoMerge", AUTO, { ...ONE, on: false }],
+    ["autoMerge", queued, { ...ONE, on: false }],
+    ["merge", { isMergeQueueEnabled: true }, { ...merge, how: "queue" }],
+    ["merge", {}, { ...merge, how: "squash" }],
+  ] as const)(
+    "%s on %s stays manual across a lost answer and restart",
+    async (tool, facts, input) => {
+      const g = planted("t0ken");
+      await plantAccepted(g, merge.head, "robin/pr-1");
+      expect(await manual(g)).toBe(false);
+      shows(g, facts);
+      if ("how" in input && input.how === "squash")
+        g.world.http.respond("PUT", MERGE, lostAnswer);
+      else answer(g.world.http, lostAnswer);
+      const pressed = await g.press(g.home).call(`pr.${tool}`, input);
+      expect(pressed.kind === "refused" && pressed.refusal.why).toContain(
+        "may have landed",
+      );
+      g.restart();
+      expect(await manual(g)).toBe(true);
+      shows(g);
+      doneOf(await g.press(g.home).call("pr.handBack", ONE));
+      expect(await manual(g)).toBe(false);
+    },
+  );
+
+  test("a successful dequeue keeps control even if GitHub refuses Draft", async () => {
+    const g = planted("t0ken");
+    await plantAccepted(g, merge.head, "robin/pr-1");
+    shows(g, queued);
+    mutates(g, 1);
+    answer(g.world.http, refusal);
+    expect((await g.press(g.home).call("pr.draft", ONE)).kind).toBe("refused");
+    expect(await manual(g)).toBe(true);
+  });
+
+  for (const later of [
+    "handBack",
+    "autoMerge",
+    "second refusal",
+    "nothing",
+  ] as const) {
+    test(`a late refusal releases only its own Ready press (followed by ${later})`, async () => {
+      const gate = newGate();
+      const g = garden({
+        toolkits: [
+          github,
+          gatedTool(
+            "ready",
+            gate,
+            (_, body) => body.includes("markPullRequestReadyForReview"),
+            "afterAnswer",
+          ),
+        ],
+        roles: [role("fixer")],
+      });
+      onGitHub(g.world, "t0ken");
+      await plantAccepted(g, merge.head, "robin/pr-1");
+      const hand = g.press(g.home);
+      if (later === "handBack") {
+        shows(g);
+        doneOf(await hand.call("pr.autoMerge", { ...ONE, on: false }));
+      }
+      shows(g, DRAFT);
+      answer(g.world.http, refusal);
+      const press = hand.call("pr.ready", ONE);
+      await reached(gate, press);
+      const during = await manual(g);
+      if (later === "handBack") {
+        shows(g);
+        doneOf(await hand.call("pr.handBack", ONE));
+      } else if (later === "second refusal") {
+        shows(g);
+        answer(g.world.http, refusal);
+        expect(
+          (await hand.call("pr.autoMerge", { ...ONE, on: true })).kind,
+        ).toBe("refused");
+        expect(await manual(g)).toBe(true);
+      } else if (later === "autoMerge") {
+        shows(g);
+        mutates(g, 1);
+        doneOf(await hand.call("pr.autoMerge", { ...ONE, on: true }));
+      }
+      gate.resume.resolve();
+      expect((await press).kind).toBe("refused");
+      expect(during).toBe(true);
+      expect(await manual(g)).toBe(later === "autoMerge");
+    });
+  }
 });

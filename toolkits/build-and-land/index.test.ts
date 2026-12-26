@@ -28,6 +28,8 @@ import {
   ends,
   GRAPHQL,
   head as pullHead,
+  listsOpen,
+  showsPull,
   ok,
   pull,
   onGitHub,
@@ -37,6 +39,7 @@ import {
   type Answered,
 } from "../github/fixtures";
 import pr from "../pr/index";
+import { OPEN_PULLS_LOOK_MS } from "../pr/open-pulls";
 import type { Stand } from "../pr/stand";
 import { DETAIL_QUERY } from "../github/facts";
 import { branchKey } from "../pr/agreement";
@@ -604,6 +607,7 @@ const loopGarden = () => {
     start,
     handIn,
     shows,
+    shownAt,
     found,
     look,
     reviewers,
@@ -3142,7 +3146,12 @@ describe("the flow lands what it approved, from the head's look", () => {
     await loop.provesAt(built, pushed);
     loop.shows(built, drafted(...log));
     await loop.look();
-    doneOf(await loop.post(reviewer!, built, "approve"));
+    const approval = await loop.post(reviewer!, built, "approve");
+    if (looks.before > 0) {
+      expect(refusedAs(approval)[1]).toContain(
+        "not the newest head you were assigned",
+      );
+    } else doneOf(approval);
     for (let look = 0; look < looks.after; look += 1) {
       shownTo(loop, built, drafted(...log), 3);
       mutated(loop);
@@ -6677,6 +6686,106 @@ describe("the flow on the head's board", () => {
         .reviewer,
     ) as TendyId;
   };
+
+  const proofRequested = async (loop: ReturnType<typeof loopGarden>) => {
+    const fixer = await fixerStarted(loop, "Kettle");
+    loop.g.worktree(fixer, REMOTE);
+    const head = loop.g.commitIn(fixer);
+    loop.heads.set(fixer, head);
+    loop.titles.set(fixer, "Kettle");
+    const show = (isDraft: boolean) => {
+      listsOpen(loop.g.world.http, [
+        {
+          ...pull(1, 1),
+          title: "Kettle",
+          author: { login: TEND },
+          headRefName: fixer,
+          headRefOid: head,
+          isDraft,
+          updatedAt: "2026-01-04T00:00:00Z",
+        },
+      ]);
+      showsPull(loop.g.world.http, () =>
+        loop.shownAt(1, head, fixer, { ...LANDABLE, isDraft }),
+      );
+    };
+    show(false);
+    doneOf(await loop.g.tendOf(fixer).call("seam.take", ONE));
+    loop.g.swap({
+      kind: "role",
+      role: role(
+        "lead",
+        ["seam.ask", "pr.tended"],
+        "folder",
+        "build-and-land.head",
+        ["build-and-land"],
+      ),
+    });
+    await loop.g.advance(OPEN_PULLS_LOOK_MS);
+    await loop.g.acted();
+    const card = loop.g
+      .record()
+      .asks.find((one) => one.context.includes("Kettle"));
+    expect(card).toBeDefined();
+    doneOf(await loop.g.answer(card!.id, "Ask for proof"));
+    loop.g.swap({ kind: "role", role: LEAD });
+    expect(
+      mailedTo(loop, fixer).some((letter) => letter.includes("pr.agree")),
+    ).toBe(true);
+    await loop.g.advance(LOOK_MS - (OPEN_PULLS_LOOK_MS % LOOK_MS));
+    await loop.g.acted();
+    expect(loop.reviewers()).toEqual([]);
+    return { fixer, head, show };
+  };
+
+  test("a Fixer outside Build and land who proves the requested agreement gets one review in its own garden and lands only after approval", async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    await loop.provesAt(fixer, head);
+    show(true);
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(1);
+    const reviewer = loop.reviewers()[0]!;
+    expect(loop.entry(reviewer)?.parent).toBe(loop.head);
+    expect(String(loop.g.standsAt(reviewer))).toBe(head);
+    expect(
+      loop.g.record().starts.find((one) => one.tendy === reviewer)?.brief,
+    ).toContain("12 pass");
+    loop.g.restart();
+    await loop.look();
+    expect([loop.reviewers(), loop.readies(), merges(loop)]).toEqual([
+      [reviewer],
+      0,
+      [],
+    ] as never);
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+    show(false);
+    loop.g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head }));
+    await loop.look();
+    expect(loop.stepOf(await loop.flow(), "Kettle")).toBe("landed");
+  });
+
+  test("a same-head review from before the requested proof never counts as accepting it", async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    const earlier = await directReview(loop, fixer, LINK);
+    doneOf(await loop.post(earlier, fixer, "approve"));
+    await loop.provesAt(fixer, head);
+    show(true);
+    doneOf(
+      await loop.lead.call("build-and-land.take", { tendy: fixer, ...ONE }),
+    );
+    mutated(loop);
+    await loop.look();
+    expect([
+      loop.reviewers(),
+      loop.readies(),
+      mailedTo(loop, earlier).filter((one) => one.includes("12 pass")).length,
+    ]).toEqual([[earlier], 0, 1] as never);
+  });
 
   test("a direct hand-in only leaves the board for a review of its own pull request and head", async () => {
     const loop = loopGarden();

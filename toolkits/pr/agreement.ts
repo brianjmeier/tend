@@ -278,13 +278,19 @@ export const saidNotYet = (
   kept: Agreement,
   head: string,
   at: number,
-): Agreement => ({ ...kept, pressed: null, notYet: { head, at } });
+): Agreement => ({ ...kept, notYet: { head, at } });
 
-export const MANUAL: Hold = {
+export type Manual = Hold & { readonly kind: "manual" };
+
+export const MANUAL: Manual = {
+  kind: "manual",
   who: "person",
   holds: "draft",
   line: "Manual: only you mark it ready and merge it",
 };
+
+export const isManualHold = (one: Hold): one is Manual =>
+  "kind" in one && one.kind === "manual";
 
 /** A hold a version before agreements kept, which stands beside whatever the change agrees. */
 export type Older = {
@@ -299,7 +305,7 @@ export type Older = {
 };
 
 export type Judging = {
-  readonly manual: boolean;
+  readonly manual: Manual | null;
   readonly agreement: Agreement;
   readonly facts: PrFacts;
   readonly rulings: Rulings;
@@ -467,7 +473,7 @@ const olderHolds = (
 /** What the agreement itself holds, beside what GitHub shows of any pull request. */
 export const agreementHolds = (judging: Judging): readonly Hold[] => {
   if (judging.manual)
-    return [...olderHolds(judging, []), ...yesHolds(judging), MANUAL];
+    return [...olderHolds(judging, []), ...yesHolds(judging), judging.manual];
   const proofs = unshown(judging.agreement, judging.facts.head).map((one) =>
     owesProof(one.what),
   );

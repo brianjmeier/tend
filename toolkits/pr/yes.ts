@@ -39,9 +39,11 @@ import {
   draftKey,
   draftMark,
   manualOf,
+  keepTakeover,
   manualKey,
-  takenOver,
   handedBackMark,
+  verifiedKey,
+  returnedKey,
 } from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -92,7 +94,7 @@ const turnOf = (record: PrRecord, facts: PrFacts): readonly string[] => {
 
 /** Everything a change is judged on, from what is kept now: the one way any caller gets a Judging. */
 export const judgingOf = (
-  tend: Pick<Tend, "roster" | "world">,
+  tend: Pick<Tend, "roster" | "world" | "startable">,
   kept: (key: string) => Json | null,
   ref: PrRef,
   record: PrRecord,
@@ -105,9 +107,14 @@ export const judgingOf = (
   if (read.kind === "refused") return read;
   const { agreement } = read;
   const made = draftMark(kept(draftKey(ref)));
-  const manual =
-    manualOf(agreement, kept(manualKey(ref)), made) ||
-    takenOver(facts, made, record.blocked?.drafted === true);
+  const manual = manualOf(
+    tend,
+    record,
+    agreement,
+    kept(manualKey(ref)),
+    made,
+    facts,
+  );
   const files = asksOf(
     kept(spottedKey(changeOf(ref, facts))),
     facts,
@@ -158,6 +165,7 @@ export const judgingNow = async (
       keys.map(async (key) => [key, await tend.store.get(key)] as const),
     ),
   );
+  await keepTakeover(tend, ref, record, facts, kept);
   const judging = judgingOf(
     tend,
     (key) => kept.get(key) ?? null,
@@ -182,7 +190,7 @@ const openCards = (tend: Tend, ref: PrRef) => {
 export const asksNow = (tend: Tend, ref: PrRef): boolean =>
   openCards(tend, ref).length > 0;
 
-const closeCards = async (tend: Tend, ref: PrRef): Promise<void> => {
+export const closeCards = async (tend: Tend, ref: PrRef): Promise<void> => {
   for (const one of openCards(tend, ref))
     await (tend.caller.kind === "person"
       ? tend.withdraw(one.ask, ANSWERED_ELSEWHERE)
@@ -383,11 +391,6 @@ export const sayNotYet = async (
   return wrote({ notYet: said.head, told });
 };
 
-export const takeOver = async (tend: Tend, ref: PrRef): Promise<void> => {
-  await tend.store.put(manualKey(ref), true);
-  await closeCards(tend, ref);
-};
-
 export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const found = await factsFor(tend, ref);
   if (found.kind !== "found") return found;
@@ -406,6 +409,15 @@ export const handBack = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     if (current.kind === "refused") return current;
     if (current.agreement.terms === null)
       return invalid("Agree a proof first with pr.agree.");
+    const route = manualOf(
+      tend,
+      local.record,
+      { ...current.agreement, pressed: null },
+      null,
+      null,
+      null,
+    );
+    if (route !== null) return invalid(route.line);
     const others = new Map<string, Json | null>([
       [manualKey(ref), null],
       [draftKey(ref), handedBackMark(facts.drafts)],
@@ -433,6 +445,8 @@ export const forgetChange = async (
   await tend.store.remove(spottedKey(change));
   await tend.store.remove(draftKey(ref));
   await tend.store.remove(manualKey(ref));
+  await tend.store.remove(verifiedKey(ref));
+  await tend.store.remove(returnedKey(ref));
   await closeCards(tend, ref);
 };
 

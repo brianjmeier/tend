@@ -75,6 +75,8 @@ const book = (
 
 const OPEN: Stops = {
   manual: false,
+  returned: false,
+  rerunning: false,
   stacked: false,
   changes: false,
   own: [],

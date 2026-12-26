@@ -83,6 +83,7 @@ import {
   type Reviewed,
   type Verdict,
 } from "../review/index";
+import { FIXER_ROLE, REVIEWER_ROLE, reviewGarden, takesIn } from "./route";
 import {
   CI_FAILING,
   CI_WAITING,
@@ -200,9 +201,7 @@ export const FLOW_EVERY_MS = 60_000;
 
 export const BUILDER_ROLE = "builder";
 
-export const REVIEWER_ROLE = "reviewer";
-
-export const FIXER_ROLE = "fixer";
+export { FIXER_ROLE, REVIEWER_ROLE } from "./route";
 
 const HEAD = [
   'root = Stack("stack", [head, talk])',
@@ -530,8 +529,11 @@ const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
 
 const keyOf = (head: TendyId, tendy: string): string => `${head}/${tendy}`;
 
-const takenKeyOf = (head: TendyId, tendy: string, pull: Pull): string =>
-  `${keyOf(head, tendy)}/${pull.owner}/${pull.repo}/${pull.number}`;
+const takenKeyOf = (
+  head: TendyId,
+  tendy: string,
+  pull: Pick<Pull, "owner" | "repo" | "number">,
+): string => `${keyOf(head, tendy)}/${pull.owner}/${pull.repo}/${pull.number}`;
 
 const recordOf = (key: string): string => key.slice(key.indexOf("/") + 1);
 
@@ -796,7 +798,6 @@ const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
 };
 
 type Agreed = {
-  readonly named: boolean;
   readonly owes: readonly string[];
   readonly words: string;
   readonly manual: boolean;
@@ -804,7 +805,6 @@ type Agreed = {
 };
 
 const agreedCodec = shape<Agreed>({
-  named: flag,
   owes: list(text),
   words: text,
   manual: flag,
@@ -977,8 +977,7 @@ const reviewing = async (
   const agreement = await agreedAt(tend, pull, hand);
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
-  if (agreed.manual || !agreed.named)
-    return manual(tend, key, loop, pull, hand.head);
+  if (agreed.manual) return manual(tend, key, loop, pull, hand.head);
   if (agreed.owes.length > 0)
     return proofOwed(tend, key, loop, pull, hand, agreed.owes);
   let current = facts;
@@ -999,11 +998,23 @@ const reviewing = async (
     : null;
   if (moved !== null) return moved;
   const reviewKey = loop.reviewKey ?? pull.url;
+  let round = hand.round;
+  if (loop.assigned.kind === "taken" && loop.reviewKey === null) {
+    const prior = valueOf(
+      await tend.call("review.reviewed", { key: reviewKey }),
+      "reviewed",
+      reviewedCodec,
+    );
+    if (prior.kind !== "value") return prior;
+    for (const earlier of prior.value?.rounds ?? [])
+      if (earlier.head === hand.head)
+        round = Math.max(round, earlier.round + 1);
+  }
   const asked = await tellsReview(
     tend,
     pull,
     hand,
-    hand.round,
+    round,
     loop.reviewer,
     "asked",
   );
@@ -1016,7 +1027,7 @@ const reviewing = async (
     reviewKey,
     pull,
     current,
-    hand,
+    { ...hand, round },
     discussion,
     agreed.words,
   );
@@ -1027,6 +1038,7 @@ const reviewing = async (
   return written(tend, key, {
     ...loop,
     reviewer: reviewer.value,
+    round,
     stand: null,
     reviewKey,
     warned: null,
@@ -1839,8 +1851,7 @@ const approvalStands = async (
   const agreement = await agreedAt(tend, pull, handed);
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
-  if (agreed.manual || !agreed.named)
-    return manual(tend, key, loop, pull, handed.head);
+  if (agreed.manual) return manual(tend, key, loop, pull, handed.head);
   if (agreed.accepted && agreed.owes.length === 0) return { kind: "stands" };
   if (!alive(tend, loop.tendy)) return LOOKED;
   const round = loop.round + 1;
@@ -1921,16 +1932,28 @@ const loopKeysOf = async (
 ): Promise<readonly string[]> =>
   (await tend.store.keys()).filter((key) => key.startsWith(`${head}/`));
 
-const recordsOf = async (tend: Tend): Promise<readonly string[] | null> => {
+type Look = {
+  readonly keys: readonly string[];
+  readonly entering: readonly Tending[];
+};
+
+const recordsOf = async (tend: Tend): Promise<Look | null> => {
   const head = callerOf(tend);
-  const keys =
-    head === null
+  if (head === null) return null;
+  const keys = (await tend.store.keys()).filter(
+    (key) => key.startsWith(`${head}/`) || key.startsWith(waitKeyOf(head, "")),
+  );
+  const waiting = (await tendingsOf(tend)).filter(
+    (one) =>
+      one.needsReview &&
+      one.fork !== true &&
+      reviewGarden(tend, one.tendy as TendyId) === head,
+  );
+  const entering =
+    waiting.length === 0
       ? []
-      : (await tend.store.keys()).filter(
-          (key) =>
-            key.startsWith(`${head}/`) || key.startsWith(waitKeyOf(head, "")),
-        );
-  return keys.length === 0 ? null : keys;
+      : await uncovered(tend, await loopsOf(tend, head), waiting);
+  return keys.length === 0 && entering.length === 0 ? null : { keys, entering };
 };
 
 const waitKeyOf = (head: TendyId, key: string): string => `wait/${head}/${key}`;
@@ -2429,12 +2452,18 @@ const reportDelay = async (
 
 const looked = async (
   tend: Tend,
-  keys: readonly string[],
+  { keys, entering }: Look,
 ): Promise<Outcome> => {
   const head = actsFor(tend.caller);
   const cursor = `lookFrom/${head}`;
   const from = await tend.store.get(cursor);
-  const loops = keys.filter((key) => key.startsWith(`${head}/`));
+  const first = new Map(
+    entering.map((one) => [takenKeyOf(head, one.tendy, one), one]),
+  );
+  const loops = [
+    ...keys.filter((key) => key.startsWith(`${head}/`)),
+    ...first.keys(),
+  ];
   const at = Math.max(0, loops.indexOf(typeof from === "string" ? from : ""));
   const order = [...loops.slice(at), ...loops.slice(0, at)];
   const answers: Answer[] = [];
@@ -2446,7 +2475,11 @@ const looked = async (
       left = key;
       break;
     }
-    const answer = await lookAt(tend, head, key);
+    const intake = first.get(key);
+    const answer =
+      intake === undefined
+        ? await lookAt(tend, head, key)
+        : await take(tend, intake);
     if (answer.kind === "done" && !isDelayed(answer)) ending.push(key);
     answers.push(
       isDelayed(answer) ? await reportDelay(tend, key, answer) : answer,
@@ -3314,6 +3347,7 @@ const unloopedIn = async (
 };
 
 type Tending = {
+  readonly needsReview: boolean;
   readonly tendy: string;
   readonly owner: string;
   readonly repo: string;
@@ -3325,6 +3359,7 @@ type Tending = {
 
 const tendingsCodec = list(
   shape<Tending>({
+    needsReview: flag,
     tendy: text,
     owner: text,
     repo: text,
@@ -3355,6 +3390,18 @@ const ownPullOf = async (tend: Tend, loop: Loop): Promise<string | null> => {
   return read.kind === "value" ? read.value : null;
 };
 
+const uncovered = async (
+  tend: Tend,
+  loops: readonly Loop[],
+  below: readonly Tending[],
+): Promise<readonly Tending[]> => {
+  if (below.length === 0) return [];
+  const covered = new Set(
+    await Promise.all(loops.map((loop) => ownPullOf(tend, loop))),
+  );
+  return below.filter((one) => !covered.has(one.link));
+};
+
 const tendedOutside = async (
   tend: Tend,
   garden: TendyId,
@@ -3367,29 +3414,23 @@ const tendedOutside = async (
       getTendy(roster, one.tendy as TendyId)?.parent === garden &&
       !direct.has(one.link),
   );
-  if (below.length === 0) return [];
-  const covered = new Set(
-    await Promise.all(loops.map((loop) => ownPullOf(tend, loop))),
-  );
-  return below
-    .filter((one) => !covered.has(one.link))
-    .map((one) => ({
-      garden,
-      ticket: null,
-      title: pullTitle(one, one.title),
-      stands: {
-        step: "stalled",
-        line: one.fork === true ? FORKED_OUTSIDE_LINE : TENDED_OUTSIDE_LINE,
-      },
-      address: one.link,
-      leaves: OPEN_LEAVES,
-      movedAt: 0,
-      beside: [
-        { tendy: one.tendy as TendyId, words: "tends", reached: "tended by" },
-      ],
-      waitsOn: [],
-      withHead: false,
-    }));
+  return (await uncovered(tend, loops, below)).map((one) => ({
+    garden,
+    ticket: null,
+    title: pullTitle(one, one.title),
+    stands: {
+      step: "stalled",
+      line: one.fork === true ? FORKED_OUTSIDE_LINE : TENDED_OUTSIDE_LINE,
+    },
+    address: one.link,
+    leaves: OPEN_LEAVES,
+    movedAt: 0,
+    beside: [
+      { tendy: one.tendy as TendyId, words: "tends", reached: "tended by" },
+    ],
+    waitsOn: [],
+    withHead: false,
+  }));
 };
 
 const isOpen = (change: Change): boolean => change.leaves === OPEN_LEAVES;
@@ -3417,19 +3458,6 @@ const leftOutOf = (changes: readonly Change[]): readonly Change[] => {
     }
   }
   return out;
-};
-
-const TAKE = "build-and-land.take";
-
-const takesIn = (tend: Tend, garden: TendyId): boolean => {
-  const role = getTendy(tend.roster(), garden)?.role ?? null;
-  return tend
-    .startable()
-    .some(
-      (one) =>
-        String(one.role) === String(role) &&
-        one.holds.some((call) => String(call) === TAKE),
-    );
 };
 
 const flowOf = async (tend: Tend, reading: TendyId): Promise<Json> => {

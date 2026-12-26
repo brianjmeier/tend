@@ -33,7 +33,7 @@ import type { PrRecord, SetBlock } from "./record";
 import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
 import { tenderOf } from "./tender";
-import { agreementHolds, MANUAL, type Hold } from "./agreement";
+import { agreementHolds, isManualHold, type Hold } from "./agreement";
 import { draftByNow, type DraftBy } from "./drafts";
 import { judgingNow } from "./yes";
 import type { WaitTone, Who } from "./wait-tones";
@@ -344,12 +344,12 @@ const OWN_THEN: { readonly [W in Hold["who"]]: string | null } = {
 };
 
 const ownWait = (hold: Hold): Wait => {
-  if (hold === MANUAL)
+  if (isManualHold(hold))
     return wait(
       "person",
       "waits",
       "Manual",
-      MANUAL.line,
+      hold.line,
       "To let Tend land it, agree how to verify it and hand it back if you took it over.",
     );
   const { who, line } = hold;
@@ -383,7 +383,7 @@ export const waitsOf = (
         facts,
         rulings,
         now,
-        looks.own.includes(MANUAL) ? "hand" : looks.draftBy,
+        looks.own.some(isManualHold) ? "hand" : looks.draftBy,
       ),
     ];
   if (facts.queuePosition !== null)

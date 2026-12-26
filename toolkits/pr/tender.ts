@@ -204,15 +204,18 @@ export const allTended = async (tend: Tend): Promise<readonly Tends[]> => {
   );
 };
 
-export type WatchedTending = Tends & { readonly fork: boolean | null };
+export type WatchedTending = Tends & {
+  readonly fork: boolean | null;
+  readonly record: PrRecord;
+};
 
 export const watchedTendings = async (
   tend: Tend,
 ): Promise<readonly WatchedTending[]> =>
-  (await known(tend)).flatMap(({ tending }) => {
+  (await known(tend)).flatMap(({ tending, record }) => {
     const tendy = tenderOf(tend, tending);
     return tendy !== null && tending.watching && tending.left === null
-      ? [{ tendy, tended: tendedOf(tending.pull), fork: tending.fork }]
+      ? [{ tendy, tended: tendedOf(tending.pull), fork: tending.fork, record }]
       : [];
   });
 

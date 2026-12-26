@@ -94,7 +94,7 @@ export const manualCard = async (
             {
               label: "Ask for proof",
               consequence:
-                "Each change with a Tendy gets a request. Once agreed and verified, Tend can ready and merge it unless you took it over.",
+                "Each change with a Tendy gets a request. A Fixer needs a garden with Build and land and a Reviewer. Otherwise the change stays manual, as it does if you took over.",
               call: {
                 tool: "pr.requestAgreement",
                 input: { ...repo, numbers: manual.map((one) => one.number) },

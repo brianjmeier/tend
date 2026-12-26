@@ -13,6 +13,7 @@ import {
   decodeAgreement,
   holdsOf,
   NO_AGREEMENT,
+  MANUAL,
   ourReview,
   owesProof,
   saidYes,
@@ -94,7 +95,7 @@ const judging = (
   over: Partial<Judging> = {},
 ): Judging => ({
   agreement,
-  manual: agreement.terms === null,
+  manual: agreement.terms === null ? MANUAL : null,
   facts: handFacts(facts),
   rulings: DEFAULT_RULINGS,
   now: NOW,
