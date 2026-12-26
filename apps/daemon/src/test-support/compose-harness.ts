@@ -3993,6 +3993,7 @@ export type Opened = {
 export type GitHubStandIn = {
   shown: Json;
   readonly asked: Json[];
+  readonly listed: Json[];
   readonly opened: Opened[];
   readonly tips: Map<string, string>;
   readonly merged: Json[];
@@ -4152,7 +4153,8 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           ),
         });
-      if (asked.query.includes("pullRequests(states: OPEN"))
+      if (asked.query.includes("pullRequests(states: OPEN")) {
+        github.listed.push(asked.variables);
         return githubAnswer({
           data: {
             rateLimit: RATE,
@@ -4164,6 +4166,7 @@ export const githubStandIn = (world: World, github: GitHubStandIn): World => ({
             },
           },
         });
+      }
       github.asked.push(asked.variables);
       const data = {
         rateLimit: RATE,
