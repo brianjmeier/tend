@@ -7315,6 +7315,71 @@ describe("the flow on the head's board", () => {
     });
   });
 
+  test("a Builder still working on findings must hand in again even after proving changed terms", async () => {
+    const loop = loopGarden();
+    const builder = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, builder);
+    await changesAsked(loop, builder, reviewer);
+    const what = "the shelf at both heights";
+    await changeTerms(loop, builder, what);
+    await showTerms(loop, builder, loop.heads.get(builder)!, what);
+    loop.shows(builder);
+    await loop.look();
+    expect(mailedTo(loop, reviewer).some((mail) => mail.includes(what))).toBe(
+      false,
+    );
+    expect(loop.readies()).toBe(0);
+  });
+
+  test("a Builder now fixing its ticket gets one new review for changed terms proved without another push", async () => {
+    const loop = loopGarden();
+    const fixer = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, fixer);
+    const head = await approvedThenPushed(loop, fixer, reviewer);
+    doneOf(await loop.post(reviewer, fixer, "changes"));
+    const look = async () => {
+      loop.shows(fixer, { ci: "SUCCESS" });
+      await loop.look();
+    };
+    await look();
+    const what = "the shelf at both heights";
+    const reviews = () =>
+      mailedTo(loop, reviewer).filter((mail) => mail.includes(what));
+    expect((await changeTerms(loop, fixer, what)).reviewedAgain).toBe(true);
+    await look();
+    expect(reviews()).toHaveLength(0);
+    await showTerms(loop, fixer, head, what);
+    await look();
+    loop.g.restart();
+    await look();
+    expect(reviews()).toHaveLength(1);
+    expect(loop.reviewers()).toEqual([reviewer]);
+    expect(loop.readies()).toBe(0);
+    expect(merges(loop)).toHaveLength(0);
+    doneOf(await loop.post(reviewer, fixer, "approve", 2));
+    shownTo(loop, fixer, { ci: "SUCCESS" }, 3);
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+  });
+
+  test("restoring approved terms removes the obsolete proof request and shows the outstanding checks again", async () => {
+    const loop = loopGarden();
+    const fixer = await fixerOf(loop);
+    const standing = async () => loop.standOf(await loop.flow(), "shelf");
+    const checks = await standing();
+    expect(checks?.[0]).toBe("checks");
+    await changeTerms(loop, fixer, "a different load test");
+    loop.shows(fixer);
+    await loop.look();
+    expect((await standing())?.[1]).toContain("owes its proof");
+    await changeTerms(loop, fixer, PROOF);
+    loop.shows(fixer);
+    await loop.look();
+    expect(await standing()).toEqual(checks);
+    expect(loop.readies()).toBe(0);
+  });
+
   test("a taken change gets one new review of changed terms once proved at the same head", async () => {
     const { loop, fixer, head, reviewer } = await takenWithFindings();
     const letters = () => mailedTo(loop, reviewer);

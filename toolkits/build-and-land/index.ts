@@ -1675,14 +1675,15 @@ const landing = async (
   tend: Tend,
   head: TendyId,
   key: string,
-  was: Loop,
+  before: Loop,
   pull: Pull,
   facts: Facts,
 ): Promise<Answer> => {
-  if (pull.state === "queued" || was.handedIn?.head !== facts.head)
+  if (pull.state === "queued" || before.handedIn?.head !== facts.head)
     return LOOKED;
-  const stands = await reviewStands(tend, key, was, pull, facts);
+  const stands = await reviewStands(tend, key, before, pull, facts);
   if (stands.kind !== "stands") return stands;
+  const was = stands.loop;
   const waited = await ciWaited(tend, key, was, ciWaitOf(facts));
   if (waited.kind !== "done" || facts.ci !== "green") return waited;
   const gated = await tend.call("pr.gates", refOf(pull));
@@ -1897,21 +1898,26 @@ const reviewStands = async (
   loop: Loop,
   pull: Pull,
   facts: Facts,
-): Promise<{ readonly kind: "stands" } | Answer> => {
+): Promise<{ readonly kind: "stands"; readonly loop: Loop } | Answer> => {
   const handed = loop.handedIn;
   if (handed === null) return LOOKED;
   const agreement = await agreedAt(tend, pull, handed);
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
   if (!agreed.canReview) return manual(tend, key, loop, pull, handed.head);
-  if (loop.verdict === "changes") {
-    if (agreed.supersededRound !== loop.round) {
-      if (loop.owes === null) return LOOKED;
+  const changes = loop.verdict === "changes";
+  const current = changes
+    ? agreed.supersededRound !== loop.round
+    : agreed.accepted && agreed.owes.length === 0;
+  if (current) {
+    const cleared = loop.owes === null ? loop : { ...loop, owes: null };
+    if (loop.owes !== null) {
       await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
-      return written(tend, key, { ...loop, owes: null });
+      const saved = await written(tend, key, cleared);
+      if (saved.kind !== "done") return saved;
     }
-  } else if (agreed.accepted && agreed.owes.length === 0)
-    return { kind: "stands" };
+    return changes ? LOOKED : { kind: "stands", loop: cleared };
+  }
   if (!alive(tend, loop.tendy)) return LOOKED;
   const round = loop.round + 1;
   return reviewing(tend, key, loop, pull, facts, { ...handed, round }, false);
@@ -1976,7 +1982,7 @@ const lookedOpen = async (
   if (verdict.kind !== "done" || elsewhere) return verdict;
   const now = await loopAt(tend, key);
   if (now === null || now.pull === null || now.verdict === null) return LOOKED;
-  if (now.verdict === "changes" && now.assigned.kind !== "taken") return LOOKED;
+  if (now.verdict === "changes" && builds) return LOOKED;
   return landing(tend, head, key, now, now.pull, facts);
 };
 
