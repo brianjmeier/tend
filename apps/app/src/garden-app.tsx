@@ -1461,7 +1461,10 @@ function Shell(props: ShellProps) {
       return questions.show(view, typedTo.current(act.tendy));
     questions.close();
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
-    if (onPhone) return boardSeen.current(act.tendy);
+    if (onPhone) {
+      hideDraft();
+      return boardSeen.current(act.tendy);
+    }
     gardenOpened(act.tendy);
   };
   const skipRef = useRef<Skips>(() => {});
