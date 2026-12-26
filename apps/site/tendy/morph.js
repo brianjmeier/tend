@@ -677,15 +677,24 @@ export function createMorph({ canvas, rig, image, io }) {
 
 export const COSTUMES = ["shipit", "party", "avatar", "wow", "love"];
 
+// How long a press takes to change Tendy. The rest of SEEN shows the costume whole.
+export const CHANGE = 440;
+
 // `world` is what Tendy takes from the page: frame(callback), later(done, ms)
 // which returns what stops it, now() in milliseconds, calm() for reduced motion,
-// density(), and the window as `page`.
-export function createTendy({ canvas, rig, image, world }) {
+// density(), and the window as `page`. `leaving` is the page's own, when it has
+// one to hold a link with before Tendy is there.
+export function createTendy({
+  canvas,
+  rig,
+  image,
+  world,
+  leaving = createLeaving(world),
+}) {
   let turn = 0,
     changedAt = 0,
     undress = () => {},
     broken = false;
-  const leaving = createLeaving(world);
   const morph = createMorph({
     canvas,
     rig,
@@ -732,7 +741,7 @@ export function createTendy({ canvas, rig, image, world }) {
     if (broken || view === null || !morph.ready) return false;
     return trying(() => {
       morph.wear(view.picture, view.pose);
-      morph.morphTo(COSTUMES[turn++ % COSTUMES.length]);
+      morph.morphTo(COSTUMES[turn++ % COSTUMES.length], CHANGE);
       changedAt = world.now();
       undress();
       undress = world.later(() => home(760), 7000);
@@ -766,7 +775,7 @@ export function createTendy({ canvas, rig, image, world }) {
   };
 }
 
-export async function loadTendy() {
+export async function loadTendy(leaving) {
   const [rig, image] = await Promise.all([
     fetch(new URL("morph.json", import.meta.url)).then((r) => {
       if (!r.ok) throw new Error(`morph.json: ${r.status}`);
@@ -785,6 +794,7 @@ export async function loadTendy() {
     canvas: document.createElement("canvas"),
     rig,
     image,
+    leaving,
     world: {
       frame: (next) =>
         requestAnimationFrame((at) => {
