@@ -311,7 +311,7 @@ export const draftLine = (line: string): string =>
 export const owesLine = (what: readonly string[]): string =>
   `owes its proof: ${what[0] ?? "to be named"}`;
 
-export const LANDS_IT = "lands it at the next look";
+export const REVIEW_APPROVED = "our Reviewer approved";
 
 export const LATER_PUSH_LINE = "takes the later push next";
 

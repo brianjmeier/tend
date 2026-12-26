@@ -134,7 +134,7 @@ import {
   CONTINUED_REVIEW,
   roundLine,
   draftLine,
-  LANDS_IT,
+  REVIEW_APPROVED,
   LATER_PUSH_LINE,
   NOT_MERGED_LINE,
   owesLine,
@@ -3002,7 +3002,7 @@ const approvedStands = (
       step: hasStep(loop.stand.who) ?? worksOn(tendy, loop),
       line: loop.stand.line,
     };
-  return { step: "Tend", line: LANDS_IT };
+  return { step: "Tend", line: REVIEW_APPROVED };
 };
 
 const standsOf = (
