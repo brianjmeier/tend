@@ -6,7 +6,6 @@ import {
   look,
   note,
   says,
-  SCALE,
   shell,
   type Check,
   type Tendy,
@@ -44,11 +43,9 @@ const barNow = async (): Promise<Bar> => {
       /"tend-computer".*?\s(\d+)x(\d+)\+-?\d+\+-?\d+\s+\+(-?\d+)\+(-?\d+)/g,
     ),
   ].map((found) => found.slice(1).map(Number) as [number, ...number[]]);
+  // The bar always uses GDK_SCALE=1 so its coordinates are X server pixels, even for scaled apps.
   const [w, h, x, y] =
-    all.find(
-      ([wide, high]) =>
-        wide > 250 * SCALE && high! > 20 * SCALE && high! < 200 * SCALE,
-    ) ?? [];
+    all.find(([wide, high]) => wide > 250 && high! > 20 && high! < 200) ?? [];
   if (w === undefined)
     throw new Error(
       `no bar, only ${all.map((one) => one.join()).join(" ") || "nothing"}`,
@@ -70,7 +67,7 @@ const barNow = async (): Promise<Bar> => {
   // The bar has an 8 px inset. Read the flat edge inside the button's
   // 9 px corner radius and 12 px padding. At the curve the same edge
   // blends differently for Stop and Take it back.
-  const column = w - 18 * SCALE;
+  const column = w - 18;
   const buttons: Button[] = [];
   for (let top = 0; top < h!; top += 1) {
     const isBack = kinds.get(`${column},${top}`);
@@ -78,7 +75,7 @@ const barNow = async (): Promise<Bar> => {
     let bottom = top;
     while (kinds.get(`${column},${bottom + 1}`) === isBack) bottom += 1;
     // Above the words, where the button is of one colour.
-    const row = top + 5 * SCALE;
+    const row = top + 5;
     let [left, right] = [column, column];
     while (kinds.get(`${left - 1},${row}`) === isBack) left -= 1;
     while (kinds.get(`${right + 1},${row}`) === isBack) right += 1;
@@ -86,7 +83,7 @@ const barNow = async (): Promise<Bar> => {
     const middle = Math.floor((top + bottom) / 2);
     while (kinds.get(`${left - 1},${middle}`) === isBack) left -= 1;
     while (kinds.get(`${right + 1},${middle}`) === isBack) right += 1;
-    if (bottom - top > 12 * SCALE)
+    if (bottom - top > 12)
       buttons.push({
         ...{ left: left + x!, right: right + x!, isBack },
         ...{ top: top + y!, bottom: bottom + y! },
