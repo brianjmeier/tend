@@ -544,6 +544,70 @@ describe("blocks: what a keep does", () => {
     );
   });
 
+  // Tend drafts it for a wait, which is lifted while CI runs, so the draft is still Tend's to end.
+  const tendsDraftLeft = async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    await blockAs(fixer, "approvals: 2");
+    shows(g, DRAFT, {
+      drafts: draftsOf(["ConvertToDraft"]),
+      commits: {
+        nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }],
+      },
+    });
+    comments(g, 1);
+    await unblockAs(fixer, "approvals: 2");
+    const before = did(g).length;
+    return { g, fixer, since: () => did(g).slice(before) };
+  };
+
+  test("the person's Draft press on a draft Tend made makes it theirs, so Tend never marks it ready", async () => {
+    const { g, fixer, since } = await tendsDraftLeft();
+    const drafted = { drafts: draftsOf(["ConvertToDraft"]) };
+    shows(g, DRAFT, drafted);
+    const pressed = doneOf(await call(g.press(g.home), "pr.draft", ONE));
+    shows(g, DRAFT, drafted);
+    doneOf(await keepAs(fixer));
+    expect([pressed.sent, since()]).toEqual([false, []]);
+  });
+
+  test("a look GitHub gives no draft log writes nothing, and Tend still ends its draft at the next one", async () => {
+    const { g, fixer, since } = await tendsDraftLeft();
+    shows(g, DRAFT, { drafts: null });
+    doneOf(await keepAs(fixer));
+    const without = since();
+    shows(g, DRAFT, { drafts: draftsOf(["ConvertToDraft"]) });
+    mutates(g, 1);
+    doneOf(await keepAs(fixer));
+    expect([without, since()]).toEqual([[], ["ready"]]);
+  });
+
+  test("while it still waits, a draft and a ready made by hand are left as they are", async () => {
+    const { g } = planted();
+    const fixer = g.wear("fixer");
+    shows(g);
+    mutates(g, 1);
+    comments(g, 2);
+    await blockAs(fixer, "approvals: 2");
+    const before = did(g).length;
+    const log = [
+      "ConvertToDraft",
+      "ReadyForReview",
+      "ConvertToDraft",
+      "ReadyForReview",
+    ] as const;
+    for (const shown of [2, 3, 4]) {
+      shows(g, shown === 3 ? DRAFT : {}, {
+        drafts: draftsOf(log.slice(0, shown)),
+      });
+      doneOf(await keepAs(fixer));
+    }
+    expect(did(g).slice(before)).toEqual([]);
+  });
+
   test("a comment GitHub refuses leaves the draft standing, and the keep is refused naming what failed and what went through", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
