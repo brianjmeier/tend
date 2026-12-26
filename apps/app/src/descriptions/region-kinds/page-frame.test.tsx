@@ -69,6 +69,11 @@ import { WordsContext, type Words } from "../../transcript/markdown";
 import { FaceContext } from "../../kit/face";
 import type { Face } from "../../settings/appearance";
 import { NO_TENDY_REFS } from "../../transcript/tendy-refs";
+import {
+  ReachContext,
+  WINDOW_REACH,
+  type DesignScripts,
+} from "../../kit/offered";
 
 const NONCE = "8641975320";
 
@@ -327,7 +332,6 @@ describe("a page drawn from a file", () => {
     html: "<!doctype html><html><head><title>Juniper</title><style>@font-face{font-family:J;src:url(data:font/woff2;base64,AAAA)}nav{background:#1d3b2a}</style></head><body><nav><a href='#orders'>Orders</a></nav><script>document.body.dataset.ran = 'yes'</script></body></html>",
     width: 1280,
     height: 800,
-    scripts: { kind: "run" },
   };
 
   test("runs its own scripts under the window's nonce and its own policy, which lets data: fonts in, with no object of Tend's, no colour scheme and no look of Tend's, and its own document as its base, so a link to one of its ids moves within it", async () => {
@@ -477,22 +481,61 @@ describe("a page drawn from a file", () => {
     ]).toEqual(["", false, true, true]);
   });
 
-  test("on the phone runs no script, says why in the phone's words, and keeps no note that it is starting", async () => {
+  const reached = (scripts: DesignScripts, notes: StartNotes) => (
+    <ReachContext.Provider value={{ ...WINDOW_REACH, designScripts: scripts }}>
+      <PressesIn
+        presses={
+          recordedPresses(
+            fakeClient({ live: [], reachable: true, script: {}, stream: [] })
+              .call,
+          ).presses
+        }
+      >
+        <StartNotesContext.Provider value={notes}>
+          <PageFrame
+            title="Juniper"
+            name="Juniper"
+            body={SIDEBAR}
+            on={ON}
+            tendyName="Willow"
+          />
+        </StartNotesContext.Provider>
+      </PressesIn>
+    </ReachContext.Provider>
+  );
+
+  test("on a phone whose scripts are held runs no script, says why in the phone's words, and keeps no note that it is starting", async () => {
     windowGives(NONCE);
     const held = memoryNotes();
     const said = "Its scripts run on the computer only.";
-    const { container, frame } = await framedWith(
-      held.notes,
-      { ...SIDEBAR, scripts: { kind: "held", said } },
-      ON,
-      {},
-    );
+    const { view } = drawnWith(reached({ kind: "held", said }, held.notes));
+    await notesAnswered();
+    const frame = view.container.querySelector("iframe")!;
     expect([
       frame.getAttribute("sandbox"),
       frame.getAttribute("srcdoc")!.includes("<script"),
-      container.textContent?.includes(said),
+      view.container.textContent?.includes(said),
       held.kept(startKey(ON)),
     ]).toEqual(["", false, true, null]);
+  });
+
+  test("starts running its scripts once the phone says they may run, with the page still drawn and no restart", async () => {
+    windowGives(NONCE);
+    const notes = memoryNotes();
+    const { view } = drawnWith(
+      reached({ kind: "held", said: "Held for now." }, notes.notes),
+    );
+    await notesAnswered();
+    const before = view.container
+      .querySelector("iframe")!
+      .getAttribute("sandbox");
+    view.rerender(reached({ kind: "run" }, notes.notes));
+    await notesAnswered();
+    expect([
+      before,
+      view.container.querySelector("iframe")!.getAttribute("sandbox"),
+      view.container.textContent?.includes("Held for now."),
+    ]).toEqual(["", "allow-scripts", false]);
   });
 
   test("keeps a note keyed by its file while it starts, so one that stopped the app is shown without its scripts until the person runs it anyway", async () => {
