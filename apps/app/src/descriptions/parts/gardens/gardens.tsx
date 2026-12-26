@@ -464,7 +464,7 @@ const Line = memo(function Line({
           {row.unrevived === null ? null : (
             <span
               data-row-unrevived=""
-              className="text-meta font-normal text-waits-text"
+              className="text-meta font-normal text-red"
             >
               {row.unrevived}
             </span>

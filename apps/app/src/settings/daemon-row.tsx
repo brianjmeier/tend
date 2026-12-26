@@ -60,8 +60,8 @@ const STOPPED: DaemonStatus = { tone: "off", words: "stopped" };
 const MOVING: DaemonStatus = { tone: "off", words: "starting" };
 const HALTING: DaemonStatus = { tone: "off", words: "stopping" };
 const UNREACHED: DaemonStatus = { tone: "off", words: "out of reach" };
-const SIGNED_OUT: DaemonStatus = { tone: "needs", words: "signed out" };
-const STUCK: DaemonStatus = { tone: "needs", words: "not running" };
+const SIGNED_OUT: DaemonStatus = { tone: "waits", words: "signed out" };
+const STUCK: DaemonStatus = { tone: "warn", words: "not running" };
 
 export type AtWork = {
   readonly continues: readonly string[];

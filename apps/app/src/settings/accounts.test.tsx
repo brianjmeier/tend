@@ -344,7 +344,7 @@ describe("a machine's accounts", () => {
     await shownClosed(kept(STARTING, NO_SIGN_IN).calls, manualClock(0));
     expect(["claude-code", "work-pi", "opencode"].map(programRowOf)).toEqual([
       "Claude Code | night | signed out",
-      "Pi | team · spare | 1 needs you",
+      "Pi | team · spare | 1 at its limit",
       "OpenCode | Runs on the machine's own sign-in",
     ]);
     expect([
@@ -413,7 +413,58 @@ describe("a machine's accounts", () => {
     expect([status("claude-code"), status("work-pi"), status("two")]).toEqual([
       ["signed in", "fine"],
       ["ready", "fine"],
-      ["2 need you", "needs"],
+      ["2 signed out", "waits"],
+    ]);
+  });
+
+  test("only an account signed out waits on you: one at its limit frees itself, so it is a caution, and is not counted with those that wait", async () => {
+    const limited = (name: string) =>
+      ({
+        kind: "tag",
+        name,
+        reset: null,
+        spent: {
+          window: "budget",
+          until: "2026-01-05T11:00:00.000Z",
+          reason: "budget exceeded",
+        },
+      }) as const;
+    const out = {
+      kind: "home",
+      name: "dusk",
+      home: "/tend/homes/two/dusk",
+      state: "signedOut",
+      spent: null,
+    } as const;
+    const given = (
+      program: string,
+      accounts: ProgramAccounts["accounts"],
+    ): ProgramAccounts => ({
+      ...STARTING[1]!,
+      program: ProgramName.spelled(program),
+      accounts: [{ kind: "own", spent: null }, ...accounts],
+    });
+    await shownClosed(
+      kept(
+        [
+          given("one", [limited("team"), limited("spare")]),
+          given("both", [out, limited("team")]),
+          given("alone", [limited("team")]),
+        ],
+        NO_SIGN_IN,
+      ).calls,
+      manualClock(0),
+    );
+    const status = (name: string) => {
+      const shown = program(name).querySelector(
+        "[data-program-row] [data-status]",
+      )!;
+      return [shown.textContent, shown.getAttribute("data-tone")];
+    };
+    expect([status("one"), status("both"), status("alone")]).toEqual([
+      ["2 at their limit", "warn"],
+      ["1 signed out", "waits"],
+      ["budget exceeded", "warn"],
     ]);
   });
 
@@ -604,7 +655,7 @@ describe("a machine's accounts", () => {
     expect([
       said(rowOf("claude-code", "night")),
       said(rowOf("claude-code", "dawn")),
-    ]).toEqual([[["signed out", "needs"]], [["signed out", "needs"]]]);
+    ]).toEqual([[["signed out", "waits"]], [["signed out", "waits"]]]);
   });
 
   test("a signed-out account in a folder of its own offers Sign in on its row, with the key glyph, and no command to copy or sentence to run it by hand", async () => {

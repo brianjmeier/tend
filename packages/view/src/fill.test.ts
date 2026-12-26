@@ -55,7 +55,7 @@ import { piecesOf, type Piece } from "./press";
 import {
   fillBoard,
   gardenFactsOf,
-  holdsWaits,
+  failedHeld,
   listWaits,
   gardenPathOf,
   gardenTreeOf,
@@ -434,11 +434,11 @@ describe("the board filled for Home", () => {
   });
 });
 
-describe("what waits on the person behind a garden's Details", () => {
+describe("what a garden's Details hold that the person should see from outside", () => {
   test("a list counts its rows that wait on the person, and Held here the listeners that failed since they last looked; with neither, both count none", () => {
     const counted = (data: Data) => [
       listWaits(viewOf(filled(data, HOME), "databases", "list")),
-      holdsWaits(gardenFactsOf(HOME, data, FIXTURE_NOW).holds),
+      failedHeld(gardenFactsOf(HOME, data, FIXTURE_NOW).holds),
     ];
     expect([counted(waitsBehindDetailsFixture()), counted(fixture())]).toEqual([
       [1, 1],
