@@ -1,25 +1,14 @@
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 
+import { browserTest } from "../../../../packages/renderer/src/boards/test-support/browser";
 import { read } from "../../test-support/motion-bed";
 
 const PAGE = fileURLToPath(
   new URL("../../test-support/opening-page.tsx", import.meta.url),
 );
 const SHEET = new URL("../design-system.css", import.meta.url);
-
-// WebKit's view takes no touches here, so only Chrome can be asked.
-const hasChrome =
-  [
-    "chromium",
-    "chromium-browser",
-    "google-chrome",
-    "google-chrome-stable",
-  ].some((program) => Bun.which(program) !== null) ||
-  (await Bun.file(
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  ).exists());
 
 const opens = () =>
   new Bun.WebView({
@@ -28,8 +17,8 @@ const opens = () =>
     backend: { type: "chrome", url: false },
   });
 
-if (hasChrome) {
-  // One browser serves the whole process. Start it before the test is timed.
+if (process.platform === "darwin") {
+  // The Mac's own view takes no touches. Start Chrome before the test is timed.
   const first = opens();
   await first.navigate("data:text/html,<title>Touch</title>");
   first.close();
@@ -50,7 +39,7 @@ const styled = async (): Promise<string> => {
   );
 };
 
-test.skipIf(!hasChrome)(
+browserTest(
   "a tap while Tendy lands ends the opening and presses nothing underneath, however long it is held, and the next tap goes through",
   async () => {
     const built = await Bun.build({ entrypoints: [PAGE], target: "browser" });

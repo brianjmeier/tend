@@ -23,8 +23,6 @@ export type StartPorts = {
   readonly draw: (page: ReactElement) => void;
 };
 
-const REACHING_WORDS = "Reaching Tend on this machine";
-
 export const START_LIMIT_MS = 15_000;
 
 type Reached<R> =
@@ -136,7 +134,7 @@ function Starting<R>({
         <WindowWaits waits={waits}>
           <p className="flex items-center gap-2 text-body text-muted">
             <Loader />
-            {REACHING_WORDS}
+            {waits.words}
           </p>
         </WindowWaits>
       </div>

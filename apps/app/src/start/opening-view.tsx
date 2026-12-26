@@ -365,6 +365,12 @@ const useHeard = (opening: Opening, over: boolean): void =>
     window.addEventListener("pointerup", opening.lift, heard);
     window.addEventListener("pointercancel", opening.release, heard);
     window.addEventListener("click", opening.release, heard);
+    // A window dragged by its strip takes the press with it, and its end too.
+    const idles = ({ buttons }: MouseEvent): void => {
+      if (buttons === 0) opening.release();
+    };
+    window.addEventListener("pointermove", idles, heard);
+    window.addEventListener("wheel", idles, { ...heard, passive: true });
     window.addEventListener("resize", opening.resized, heard);
     return () => ends.abort();
   }, [opening, over]);

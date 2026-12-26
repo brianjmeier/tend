@@ -75,9 +75,9 @@ test("the frame is drawn at once with the reaching words while the reads never s
   );
   expect([
     draws(),
-    page().getByText("Reaching Tend on this machine").textContent,
+    page().getByText(WAITS_HERE.words).textContent,
     page().queryByRole("button"),
-  ]).toEqual([1, "Reaching Tend on this machine", null]);
+  ]).toEqual([1, WAITS_HERE.words, null]);
 });
 
 test("a read that is refused says what failed and offers Try again, which starts again and draws the app", async () => {
@@ -99,10 +99,7 @@ test("a read that is refused says what failed and offers Try again, which starts
     page().getByRole("button").textContent,
   ];
   fireEvent.click(page().getByRole("button", { name: "Try again" }));
-  const again = [
-    tries.length,
-    page().getByText("Reaching Tend on this machine").textContent,
-  ];
+  const again = [tries.length, page().getByText(WAITS_HERE.words).textContent];
   await act(async () => tries[1]!.answer("Moss"));
   expect([
     failed,
@@ -114,7 +111,7 @@ test("a read that is refused says what failed and offers Try again, which starts
       "Tend on this machine could not start the window: the settings could not be read",
       "Try again",
     ],
-    [2, "Reaching Tend on this machine"],
+    [2, WAITS_HERE.words],
     "Moss",
     null,
   ]);

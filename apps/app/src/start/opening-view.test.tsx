@@ -1,7 +1,13 @@
 import "../../test-support/dom";
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { act, cleanup, render, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import { manualClock } from "../../../../packages/world/src/fake";
@@ -128,3 +134,20 @@ test("while an update starts the new Tend, Tendy stays on its rope over that pag
   await show(GARDEN);
   expect(corner().hasAttribute("data-held")).toBe(true);
 });
+
+test.each([
+  ["moves", () => fireEvent.pointerMove(window, { buttons: 0 })],
+  ["scrolls", () => fireEvent.wheel(window, { buttons: 0 })],
+])(
+  "a press whose end the page never hears, as when the window is dragged, keeps nothing from the page once the pointer %s with no button down",
+  async (_, idles) => {
+    const { passes, show, layer } = await opened(false);
+    fireEvent.pointerDown(window, { buttons: 1 });
+    await show(GARDEN);
+    await passes(400 + REVEAL_MS);
+    act(() => void fireEvent.pointerMove(window, { buttons: 1 }));
+    expect(layer()?.querySelector('[data-cover="shields"]')).not.toBeNull();
+    act(() => void idles());
+    expect(layer()).toBeNull();
+  },
+);
