@@ -7,7 +7,7 @@ Project: machines
 
 # Release on a custom pool's row names the lease it was drawn for
 
-**Closed without a change**: custom pools are gone since SDK 94, so there is no
+**Closed without a change**: custom pools are gone since SDK 95, so there is no
 such row any more.
 
 **Why**: Release on a browser, database or server row names its lease, so a
