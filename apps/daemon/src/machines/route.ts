@@ -4,6 +4,7 @@ import {
   isRecord,
   mailing,
   PROCEDURES,
+  startingWords,
   type Address,
   type Addressing,
   type Decoder,
@@ -33,7 +34,7 @@ import {
   type Handler,
   type Read,
 } from "../serve/index";
-import { callerOf, startingWords, unreadWords } from "./far";
+import { callerOf, unreadWords } from "./far";
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded";
 import { HELPER_UNREACHED, isFromHere } from "./from-here";
 import { peerRows, type JobOf } from "./settings-rows";

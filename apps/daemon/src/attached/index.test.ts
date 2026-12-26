@@ -545,4 +545,32 @@ describe("files a person has sent whose words are not here yet", () => {
     expect(names(anew, BEE)).toEqual(["shot.png"]);
     expect(anew.stopsWhenSent([await whole(anew, upload)])).toBeNull();
   });
+
+  test("begun again after their pieces made way for another file, or were swept, were still sent when they first set out; taken back and sent anew, they are sent then", async () => {
+    const { w, store } = made();
+    const upload = await sends(store, 0);
+    const gone = async (): Promise<void> => {
+      w.clock.advance(IDLE_UPLOAD_MS + 1);
+      await store.begin(OWL, ONE, { ...FOUR, sizeBytes: STORE_BYTES });
+      await store.stop(OWL, ONE);
+    };
+    await gone();
+    expect(await w.files.list(`${UNDER}/t-bee/files`)).toEqual([]);
+    await sends(store, 1, upload);
+    w.clock.advance(UNSENT_KEPT_MS + 1);
+    await store.sweep();
+    await sends(store, 2, upload);
+    expect(store.stopsWhenSent([await whole(store, upload)])).toBe(0);
+    await store.stop(BEE, upload);
+    await sends(store, 3, upload);
+    expect(store.stopsWhenSent([await whole(store, upload)])).toBe(3);
+
+    const before = await sends(store, 0);
+    const anew = attached(w.world, UNDER);
+    w.clock.advance(IDLE_UPLOAD_MS + 1);
+    await anew.begin(OWL, TWO, { ...FOUR, sizeBytes: STORE_BYTES - 4 });
+    await anew.stop(OWL, TWO);
+    await sends(anew, 1, before);
+    expect(anew.stopsWhenSent([await whole(anew, before)])).toBeNull();
+  });
 });

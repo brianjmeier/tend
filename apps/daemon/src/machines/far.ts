@@ -5,6 +5,7 @@ import {
   onlyWhereTheySit,
   placeWordsOf,
   PROCEDURES,
+  startingWords,
   type Decoder,
   type Hand,
   type Json,
@@ -159,9 +160,6 @@ const heldUntilRead = async (
 
 export const unreadWords = (here: MachineId, from: MachineId): string =>
   `${placeWordsOf(here)} had not yet read what ${placeWordsOf(from)} changed before this was sent, so nothing was done: send it again`;
-
-export const startingWords = (procedure: string): string =>
-  `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`;
 
 export const farServed = (
   procedures: Readonly<Record<string, Procedure>>,

@@ -10,6 +10,7 @@ import {
   text,
   union,
   words,
+  startingWords,
   type Answer,
   type Json,
   type MoveChoice,
@@ -30,7 +31,6 @@ import {
 } from "../../../../packages/world/src/index";
 import type { Asks } from "../asks/index";
 import type { Link } from "../link/index";
-import { startingWords } from "../machines/far";
 import { unservedWords } from "../machines/forwarded";
 import type { Report } from "../scope/task";
 import type { SecretGiven } from "../settings/index";

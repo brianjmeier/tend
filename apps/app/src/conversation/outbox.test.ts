@@ -3,10 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { answered, fakeClient } from "../../../../packages/client/src/fake";
 import { refusal, type Call } from "../../../../packages/client/src/index";
 import {
+  machineFaultWords,
   SayId,
   TendyId,
   UploadId,
+  type Answer,
   type FileFacts,
+  type RefusalKind,
 } from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
 import { memorySends, readFile } from "../../test-support/files";
@@ -16,8 +19,10 @@ import type { Stashes } from "../composer/stash";
 import { outboxOf, shareKey, type Outbox, type SharePort } from "./outbox";
 import {
   aheadOf,
+  canTakeBack,
   CLOSED_BEFORE_ANSWER,
   nameOfAhead,
+  standing,
   type Outgoing,
 } from "./outgoing";
 import { SEND_PIECE_BYTES, WAITS_FOR_CONNECTION } from "./upload";
@@ -59,10 +64,13 @@ const scene = () => {
   };
   const line = {
     up: true,
+    /** What the machine answers to a message instead of taking it. */
+    said: null as Answer | null,
     /** Sees each call before it is made; answers whether it and its answer get through. */
     cut: (_name: string): "through" | "call" | "answer" => "through",
   };
   const said = (name: string, input: Record<string, unknown>) => {
+    if (line.said !== null) return answered(line.said);
     const lost = ((input["files"] ?? []) as readonly string[]).find(
       (file) => !machine.holds(file),
     );
@@ -579,6 +587,67 @@ describe("words their machine may have already", () => {
     expect(outbox.lane(MOSS).map((send) => send.words)).not.toContain(
       "a file that never came",
     );
+  });
+
+  test("a message a linked machine stopped in the middle of may have arrived, so it cannot be taken back", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    const fault = {
+      id: "devbox",
+      procedure: "tendies.say",
+      reason: { kind: "refused", why: "it was cut off while it ran" },
+      waited: 0,
+    } as const;
+    at.line.said = {
+      kind: "refused",
+      refusal: {
+        kind: { kind: "machine", fault },
+        why: machineFaultWords(fault),
+      },
+    };
+    outbox.send(MOSS, said("one", "hello"));
+    await settle();
+    expect(outbox.lane(MOSS)[0]?.travel.kind).toBe("failed");
+    expect(outbox.takeBack(MOSS, SayId.spelled("one"))).toBeNull();
+    outbox.forget(MOSS, SayId.spelled("one"));
+    expect(outbox.lane(MOSS)).toEqual([]);
+  });
+
+  test("a message Tend kept for a linked machine may have arrived when that machine stopped in the middle of it, and did not when it refused it", () => {
+    const fault = {
+      id: "devbox",
+      procedure: "tendies.say",
+      reason: { kind: "refused", why: "it was cut off while it ran" },
+      waited: 0,
+    } as const;
+    const settled = (kind: RefusalKind): readonly boolean[] =>
+      standing(
+        [],
+        [],
+        [
+          {
+            id: "w-1",
+            procedure: "tendies.say",
+            about: { kind: "tendy", tendy: MOSS },
+            machine: "devbox",
+            at: "2026-11-11T11:30:00.000Z",
+            hand: { kind: "person" },
+            from: { kind: "person" },
+            refused: { kind, why: "why" },
+          },
+        ],
+      )([
+        {
+          ...said("one", "hello"),
+          first: false,
+          handed: true,
+          travel: { kind: "waits", call: "w-1", machine: "devbox", seen: true },
+        },
+      ]).map((send) => canTakeBack(send));
+    expect([
+      settled({ kind: "machine", fault }),
+      settled({ kind: "gone" }),
+    ]).toEqual([[false], [true]]);
   });
 
   test("a message its machine refused did not arrive, so it can be taken back", async () => {
