@@ -77,6 +77,9 @@ export type Heard<A> =
 const waitsFor = (machine: string): string =>
   `${WAITS_FOR_CONNECTION} to ${placeWordsOf(machine)}`;
 
+export const waitsToStart = (machine: string): string =>
+  `Waiting for ${placeWordsOf(machine)} to start`;
+
 /** What holds a call up when a linked machine cannot take it yet: its link is cut, or its daemon is starting. */
 const linkHoldup = ({ kind, why }: Refusal): Holdup | null => {
   if (kind.kind !== "machine") return null;
@@ -84,7 +87,7 @@ const linkHoldup = ({ kind, why }: Refusal): Holdup | null => {
   if (reason.kind === "signedOut") return { why, words: why };
   if (reason.kind !== "refused") return { why, words: waitsFor(id) };
   return reason.why === startingWords(procedure)
-    ? { why, words: `Waiting for ${placeWordsOf(id)} to start` }
+    ? { why, words: waitsToStart(id) }
     : null;
 };
 

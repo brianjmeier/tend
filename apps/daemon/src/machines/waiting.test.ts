@@ -90,7 +90,15 @@ const settle = async (): Promise<void> => {
     });
 };
 
-type How = "answer" | "refuse" | "fail" | "hang" | "unread" | "starting";
+type How =
+  | "answer"
+  | "refuse"
+  | "fail"
+  | "hang"
+  | "unread"
+  | "starting"
+  /** A machine on an older Tend, whose link answers the id with this from then on. */
+  | "startingForGood";
 
 type Heard = {
   readonly id: string;
@@ -156,6 +164,8 @@ const servedBy = (
     if (how === "unread")
       return { kind: "failed", why: unreadWords(devbox, home) };
     if (how === "starting") return { kind: "notRun", why: startingWords(name) };
+    if (how === "startingForGood")
+      return { kind: "failed", why: startingWords(name) };
     if (how === "fail")
       return {
         kind: "failed",
@@ -195,6 +205,7 @@ type Bench = {
   readonly plan: How[];
   readonly held: (() => void)[];
   linkNow: Link | null;
+  started: boolean;
   waits: Waits;
   writer: Writer;
   mail(to: TendyId, body: string): Promise<unknown>;
@@ -259,6 +270,7 @@ const bench = async (
       clock: w.clock,
       ids,
       link: (machine) => (machine === devbox ? b.linkNow : null),
+      started: () => b.started,
       named: (tendy) => (tendy === FAR ? FAR_NAME : "Fern"),
       tell,
       touched: () => touches.push(touches.length),
@@ -340,6 +352,7 @@ const bench = async (
     plan,
     held,
     linkNow: null,
+    started: false,
     waits: waitsOn(opened.writer),
     writer: opened.writer,
     mail: (to, body) =>
@@ -1308,6 +1321,122 @@ describe("a kept call that a machine still starting refuses before any of it ran
       ],
     ]);
   });
+
+  test("on an older Tend that repeats its refusal of an id after it has started, the words are marked refused, never asked under another id, and hold up nothing behind them", async () => {
+    const b = await bench("down");
+    await b.say(FAR, "first");
+    await b.say(FAR, "second");
+    b.follow();
+    b.plan.push("startingForGood");
+    await mend(b);
+    await tick(b);
+    const between = standing(b);
+    b.started = true;
+    await tick(b);
+    expect(between).toEqual([
+      ["id-1", null],
+      ["id-2", null],
+    ]);
+    expect([b.heard.map((one) => [one.id, one.body]), standing(b)]).toEqual([
+      [
+        ["id-1", "first"],
+        ["id-2", "second"],
+      ],
+      [["id-1", expect.stringContaining(startingWords("tendies.say"))]],
+    ]);
+  });
+
+  test("mail without a key that an older Tend ran and never answered is not run again by the one that takes its place: its Tendy is told", async () => {
+    const b = await bench("down");
+    await b.mailUnkeyed(FAR, "first");
+    b.follow();
+    b.plan.push("hang");
+    await mend(b);
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
+    await settle();
+    const next = fakePipe();
+    const life = new AbortController();
+    lives.push(life);
+    const heardNext: Heard[] = [];
+    void serveLink(
+      next.serve(devbox),
+      home,
+      mintLinkCredential({ random: seededRandom(9n) }),
+      servedBy(heardNext, [], ["startingForGood"], []),
+      { clock: b.w.clock },
+      report,
+      life.signal,
+    ).catch((error: unknown) => report("serving devbox again", error));
+    b.linkNow = b.linkOver(next);
+    await settle();
+    await tick(b);
+    b.started = true;
+    await tick(b);
+    await tick(b);
+    expect([
+      b.heard.map((one) => one.id),
+      heardNext.map((one) => one.id),
+      b.told.map((one) => one.tendy),
+      b.kept(),
+    ]).toEqual([["id-1"], ["id-1"], [FERN], []]);
+  });
+
+  test("a refusal that was on its way when the machine finished starting is asked again, not taken as the last word", async () => {
+    const b = await bench("down");
+    await b.say(FAR, "first");
+    b.follow();
+    b.plan.push("hang", "starting");
+    await mend(b);
+    b.started = true;
+    b.held.splice(0).forEach((release) => release());
+    await settle();
+    const between = standing(b);
+    await tick(b);
+    expect([between, b.heard.map((one) => one.id), b.kept()]).toEqual([
+      [["id-1", null]],
+      ["id-1", "id-1"],
+      [],
+    ]);
+  });
+
+  test.each(["words", "mail with a key"] as const)(
+    "a machine unlinked and linked again an hour later, still starting, is given its hour anew: %s",
+    async (what) => {
+      const b = await bench("down");
+      if (what === "words") await b.say(FAR, "first");
+      else await b.mail(FAR, "first");
+      b.follow();
+      b.plan.push(...starting(3));
+      await mend(b);
+      b.pipe.refuse(devbox, { kind: "unreachable" });
+      b.pipe.cut(devbox);
+      b.linkNow = null;
+      await settle();
+      b.w.clock.advance(GIVEN_UP_AFTER_MS);
+      await settle();
+      const other = fakePipe();
+      const life = new AbortController();
+      lives.push(life);
+      void serveLink(
+        other.serve(devbox),
+        home,
+        mintLinkCredential({ random: seededRandom(9n) }),
+        servedBy(b.heard, [], b.plan, []),
+        { clock: b.w.clock },
+        report,
+        life.signal,
+      ).catch((error: unknown) => report("serving devbox again", error));
+      b.linkNow = b.linkOver(other);
+      await settle();
+      await tick(b);
+      expect([
+        b.plan.length < 2,
+        b.waits.listed().map((one) => one.refused),
+        b.told,
+      ]).toEqual([true, [null], []]);
+    },
+  );
 
   test("time the machine was gone does not count: back again and still starting, the words wait on", async () => {
     const b = await bench("down");
