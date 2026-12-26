@@ -11,11 +11,13 @@ import { manualClock } from "../../../../packages/world/src/fake";
 import { memoryStashes } from "../../test-support/bubbles";
 import { fakeScroll } from "../../test-support/scroll";
 import { fakeVisibility } from "../../test-support/visibility";
+import { readKept } from "../composer/stash";
 import { TimersContext } from "../kit/timers";
 import { ScreenContext } from "../screen/on-screen";
 import type { ScreenKind } from "../screen/screen";
 import type { Place } from "../shell/tabs";
 import { WordsContext, type Words } from "./markdown";
+import { readIn } from "./reading";
 import { ScrollContext } from "./scroll";
 import { NO_TENDY_REFS } from "./tendy-refs";
 import { NO_ABOVE } from "../conversation/above";
@@ -102,6 +104,7 @@ const talk = (place: Place, kind: ScreenKind = "phone") => {
   return {
     view,
     scroll,
+    visibility,
     says: (rows: readonly TranscriptRow[]) => view.rerender(drawn(rows)),
     drawn,
   };
@@ -134,6 +137,30 @@ describe("new words in a phone's talk", () => {
       null,
       true,
     ]);
+  });
+
+  test("leaving while hidden keeps the last words actually seen", () => {
+    const place = memoryStashes()("a");
+    const { view, visibility, says, drawn } = talk(place);
+    act(() => visibility.hide());
+    says(MORE);
+    view.unmount();
+    expect(readIn(readKept(place))).toBe(1);
+    act(() => visibility.show());
+    render(drawn(MORE));
+    expect(afterMark()).toContain("Kelp Beach is written.");
+  });
+
+  test("returning at the end marks the first hidden reply New and reads through the last", () => {
+    const place = memoryStashes()("a");
+    const { view, visibility, says } = talk(place);
+    act(() => visibility.hide());
+    says(MORE);
+    act(() => visibility.show());
+    expect(afterMark()).toContain("Kelp Beach is written.");
+    expect(press()).toBeNull();
+    view.unmount();
+    expect(readIn(readKept(place))).toBe(3);
   });
 
   test("what comes while you read at the end gets no line and no button", () => {
