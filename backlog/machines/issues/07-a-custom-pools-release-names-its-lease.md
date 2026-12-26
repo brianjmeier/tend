@@ -1,11 +1,14 @@
 ID: LINK-7
-Status: backlog
+Status: done
 Landed:
 Type: bug
 Created: 2026-12-23
 Project: machines
 
 # Release on a custom pool's row names the lease it was drawn for
+
+**Closed without a change**: custom pools are gone since SDK 94, so there is no
+such row any more.
 
 **Why**: Release on a browser, database or server row names its lease, so a
 newer lease of the same Tendy is left alone. A pool a toolkit makes with

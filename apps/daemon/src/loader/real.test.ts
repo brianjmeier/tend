@@ -528,6 +528,34 @@ describe("the real build", () => {
     ]);
   });
 
+  test("a toolkit of yours that imports what the SDK no longer has is refused naming it plainly, and the one beside it loads", async () => {
+    const root = await scratch();
+    const code = join(root, "code");
+    const [pool, shelf] = ["pool", "shelf"].map((name) =>
+      join(code, `toolkits/${name}.ts`),
+    ) as [string, string];
+    await writeFile(
+      pool,
+      'import { defineLeasePool } from "tend"\nexport default defineLeasePool({})\n',
+    );
+    await writeFile(shelf, TOOL);
+    await writeFile(join(code, "lib/says.ts"), 'export const says = "hi"\n');
+    const answer = await realBuild(join(root, "builds"), SDK)(
+      { kind: "yours", path: code },
+      [pool, shelf],
+      never,
+    );
+    if (answer.kind !== "built") throw new Error(answer.why);
+    const refused = answer.entries.get(pool);
+    expect([
+      refused?.kind === "refused" ? refused.why.split(": ").at(-1) : refused,
+      answer.entries.get(shelf)?.kind,
+    ]).toEqual([
+      "it imports defineLeasePool, which Tend's SDK does not have",
+      "built",
+    ]);
+  });
+
   test("a syntax error is refused naming the file it is in", async () => {
     const root = await scratch();
     const entry = join(root, "code/toolkits/shelf.ts");
