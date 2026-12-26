@@ -100,6 +100,11 @@ const ARMING = [
   "CLOSED_EVENT",
 ];
 
+const DRAFTING = ["CONVERT_TO_DRAFT_EVENT", "READY_FOR_REVIEW_EVENT"];
+
+const logged = (events: readonly string[]): string =>
+  `timelineItems(itemTypes: [${events.join(", ")}], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }`;
+
 const detailQuery = (discussion: boolean) => `
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -109,7 +114,8 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title ${discussion ? "body " : ""}url author { __typename login } authorAssociation isCrossRepository labels(first: 100) { pageInfo { hasNextPage } nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       isMergeQueueEnabled mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
-      arms: timelineItems(itemTypes: [${ARMING.join(", ")}], last: 50) { pageInfo { hasPreviousPage } nodes { __typename ... on Node { id } } }
+      arms: ${logged(ARMING)}
+      drafts: ${logged(DRAFTING)}
       commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
       reviewRequests(first: 100) { pageInfo { hasNextPage } nodes { requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Mannequin { login } ... on Team { slug organization { login } } } } }
       reviews(last: 100) { ${REVIEW_NODES} }
@@ -302,6 +308,7 @@ export type PrFacts = {
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
   readonly arms: Arms;
+  readonly drafts: Drafts;
   readonly mergeMethods: readonly MergeMethod[] | null;
   readonly ci: Ci | null;
   readonly passedChecks: readonly string[];
@@ -792,6 +799,7 @@ export type RawPull = {
   readonly mergeQueueEntry: { readonly position: number } | null;
   readonly autoMergeRequest: Json;
   readonly arms: Arms;
+  readonly drafts: Drafts;
   readonly commits: HeadCommit;
   readonly reviewRequests: Requests;
   readonly reviews: Paged<Review | null>;
@@ -801,13 +809,29 @@ export type RawPull = {
   readonly files: Changed | null;
 };
 
-/** GitHub's log of what set a pull request to land by itself and what ended that, oldest first; whole is false when it is only the end of the log. */
-export type Arms = {
-  readonly log: readonly { readonly id: string; readonly ends: boolean }[];
+/** What GitHub logged, oldest first; whole is false when it is only the end of the log. */
+export type Logged<Entry extends { readonly id: string }> = {
+  readonly log: readonly Entry[];
   readonly whole: boolean;
 };
 
-const NO_LOG: Arms = { log: [], whole: false };
+/** What set a pull request to land by itself, and what ended that. */
+export type Arms = Logged<{ readonly id: string; readonly ends: boolean }>;
+
+/** Each time a pull request was made a draft, or marked ready. */
+export type Drafts = Logged<{ readonly id: string; readonly ready: boolean }>;
+
+const NO_LOG: Logged<never> = { log: [], whole: false };
+
+/** What was logged after an entry, or since the start where after is null; null where the log does not reach back to it. */
+export const loggedSince = <Entry extends { readonly id: string }>(
+  { log, whole }: Logged<Entry>,
+  after: string | null,
+): readonly Entry[] | null => {
+  if (after === null) return whole ? log : null;
+  const at = log.findIndex((one) => one.id === after);
+  return at < 0 ? null : log.slice(at + 1);
+};
 
 const ENDS: ReadonlySet<string> = new Set([
   "AutoMergeDisabledEvent",
@@ -816,7 +840,9 @@ const ENDS: ReadonlySet<string> = new Set([
   "ClosedEvent",
 ]);
 
-const armsLog: Decoder<Arms> = {
+const loggedAs = <Entry extends { readonly id: string }>(
+  entryOf: (id: string, event: string) => Entry,
+): Decoder<Logged<Entry>> => ({
   decode: (value, where, refuse) => {
     const raw = shape<{
       readonly nodes: readonly {
@@ -836,14 +862,18 @@ const armsLog: Decoder<Arms> = {
       }),
     }).decode(value, where, refuse);
     return {
-      log: raw.nodes.map((one) => ({
-        id: one.id,
-        ends: ENDS.has(one.__typename),
-      })),
+      log: raw.nodes.map((one) => entryOf(one.id, one.__typename)),
       whole: !raw.pageInfo.hasPreviousPage,
     };
   },
-};
+});
+
+const armsLog = loggedAs((id, event) => ({ id, ends: ENDS.has(event) }));
+
+const draftsLog = loggedAs((id, event) => ({
+  id,
+  ready: event === "ReadyForReviewEvent",
+}));
 
 /** The paths a pull request changes; whole is false when GitHub listed only the first of them. */
 export type Changed = {
@@ -1145,7 +1175,8 @@ export const rawPull = (discussion: boolean): Decoder<RawPull> =>
     ),
     closedAt: absentOr(text, null),
     autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
-    arms: absentOr(armsLog, NO_LOG),
+    arms: absentOr<Arms>(armsLog, NO_LOG),
+    drafts: absentOr<Drafts>(draftsLog, NO_LOG),
     reviewRequests: requests,
     reviews: paged(review),
     timelineItems: absentOr(paged(dismissal), null),
@@ -1494,6 +1525,7 @@ export const factsOf = (
     autoMerge: raw.autoMergeRequest !== null,
     autoMergeMethod: methodOf(raw.autoMergeRequest),
     arms: raw.arms,
+    drafts: raw.drafts,
     mergeMethods,
     ci,
     passedChecks: passed,
@@ -1645,6 +1677,10 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
     log: list(struct<Arms["log"][number]>({ id: text, ends: flag })),
     whole: flag,
   }),
+  drafts: struct<Drafts>({
+    log: list(struct<Drafts["log"][number]>({ id: text, ready: flag })),
+    whole: flag,
+  }),
   mergeMethods: nullable(list(words<MergeMethod>(MERGE_METHODS))),
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
@@ -1699,6 +1735,7 @@ const ADDED_SINCE_FIRST: Pick<
   | "checks"
   | "autoMergeMethod"
   | "arms"
+  | "drafts"
   | "mergeMethods"
   | "endedAt"
   | "mergedBy"
@@ -1713,6 +1750,7 @@ const ADDED_SINCE_FIRST: Pick<
   checks: null,
   autoMergeMethod: null,
   arms: NO_LOG,
+  drafts: NO_LOG,
   mergeMethods: null,
   endedAt: null,
   mergedBy: null,

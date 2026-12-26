@@ -1,5 +1,5 @@
 ID: PULL-10
-Status: backlog
+Status: in-review
 Landed:
 Type: bug
 Created: 2026-12-25
@@ -16,6 +16,8 @@ marked it ready a minute later and told nobody.
 
 - Tend readies only the draft it made itself. Any ready, whoever pressed it,
   ends its claim on that draft.
+- GitHub logs each draft and each ready, so Tend knows its own draft by where
+  it stands in that log. Where the log cannot tell, the draft is not Tend's.
 
 **How to verify**:
 
