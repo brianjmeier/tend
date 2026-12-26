@@ -12,7 +12,8 @@ It needs no styles and no markup. The page tells it which picture to change.
 The landing page preloads the animation module, rig and image while it opens.
 With Data Saver enabled it waits for a visitor to reach for a download with
 `pointerover`, `pointerdown` or `focusin`. The small link handler loads in
-both cases. Pass that same handler to `loadTendy(leaving)` so the first press
+both cases. With reduced motion the page skips the animation and its art.
+Pass that same handler to `loadTendy(leaving)` so the first press
 can wait for the art. On return from the back-forward cache the page retries
 an interrupted load.
 
@@ -58,7 +59,7 @@ rules:
 - A second press goes at once.
 - A press on another link or button, or leaving another way, ends the wait, and the
   first link is forgotten. A tap on an empty part of the page changes nothing.
-- The link goes immediately if the page has no visible Tendy at rest, the
+- The link goes immediately when a stationary Tendy is off screen, the
   visitor prefers reduced motion, or the graphics fail.
 - Nothing waits for Command, Control, Shift or Option, for the middle button, or
   for a link that opens another tab or saves a file.

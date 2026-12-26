@@ -48,14 +48,17 @@
     <link rel="modulepreload" href="tendy/leaving.js" />
     <script>
       // Tendy's emojis, for a press right after the page opens.
-      if (!navigator.connection?.saveData)
+      if (
+        !navigator.connection?.saveData &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      )
         for (const [rel, href, as] of [
           ["modulepreload", "tendy/morph.js", "script"],
           ["preload", "tendy/morph.json", "fetch"],
           ["preload", "tendy/morph.webp", "image"],
         ]) {
           const link = document.createElement("link");
-          Object.assign(link, { rel, as, href });
+          Object.assign(link, { rel, as, href, fetchPriority: "low" });
           if (as === "fetch") link.crossOrigin = "anonymous";
           document.head.append(link);
         }
@@ -1958,10 +1961,15 @@ listens: [
           seenFor = SEEN;
           return leaving;
         },
+        () => null,
       );
       const loadEmojis = () =>
+        !REDUCED &&
         (loading ??= import("./tendy/morph.js")
-          .then(async ({ loadTendy }) => loadTendy(await leavingReady))
+          .then(async ({ loadTendy }) => {
+            const ready = await leavingReady;
+            return ready && loadTendy(ready);
+          })
           .then((ready) => (emojis = ready))
           .catch(() => (artless = true)));
       if (!navigator.connection?.saveData) loadEmojis();
@@ -2853,10 +2861,18 @@ listens: [
         document.addEventListener(reach, (event) => {
           if (event.target.closest?.(DOWNLOADS)) loadEmojis();
         });
+      const cancelFetch = () => {
+        fetching = null;
+        errand = null;
+        turn += 1;
+      };
       document.addEventListener("click", (event) => {
         const link = event.target.closest(DOWNLOADS);
         if (link === null) return;
-        if (link !== tapping) fetching = null;
+        if (link !== tapping && fetching !== null) {
+          // A second download during the header swing goes straight through.
+          return cancelFetch();
+        }
         if (link === tapping)
           emojis?.press(event, link, null, { changed: true });
         else leaving?.press(event, link, changeInSight, seenFor);
@@ -2880,12 +2896,9 @@ listens: [
           if (leaving?.holding) return;
           const download = item.matches(DOWNLOADS);
           if (fetching !== null) {
-            // A second press goes at once, and another one instead of the first.
-            const again = item === fetching;
-            fetching = null;
-            errand = null;
-            turn += 1;
-            if (again) return;
+            // Let the document handle a second download, including a header press.
+            if (download) return;
+            cancelFetch();
           }
           if (download && emojis?.worn) return;
           const b = board.getBoundingClientRect();

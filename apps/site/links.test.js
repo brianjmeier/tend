@@ -341,6 +341,74 @@ test("a download goes at once when there is nothing to see or the change fails",
   }
 });
 
+test("a second download during the header swing goes straight through", async () => {
+  const html = await readFile(new URL("index.html", import.meta.url), "utf8");
+  const script = [...html.matchAll(/<script>([^]*?)<\/script>/g)].at(-1)[1];
+  for (const second of [".site-nav .get", ".get-it .lead"]) {
+    const window = new Window({
+      settings: {
+        disableJavaScriptEvaluation: true,
+        disableCSSFileLoading: true,
+        disableJavaScriptFileLoading: true,
+      },
+    });
+    try {
+      const { document, MouseEvent } = window;
+      document.write(html);
+      document.querySelector("#board").getBoundingClientRect = () => ({
+        top: 400,
+        bottom: 800,
+      });
+      document.querySelector(".ask-end .card").getBoundingClientRect = () => ({
+        top: 3000,
+        height: 300,
+      });
+      // Hold the first animation frame so both presses fall in the same swing.
+      const env = {
+        window,
+        document,
+        navigator: { connection: { saveData: true } },
+        innerHeight: 900,
+        innerWidth: 1200,
+        scrollY: 0,
+        matchMedia: window.matchMedia.bind(window),
+        addEventListener: window.addEventListener.bind(window),
+        IntersectionObserver: window.IntersectionObserver,
+        ResizeObserver: window.ResizeObserver,
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {},
+      };
+      await new Function(
+        ...Object.keys(env),
+        script + "\nreturn leavingReady;",
+      )(...Object.values(env));
+      const press = (selector) => {
+        const event = new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+        });
+        const link = document.querySelector(selector);
+        link.href = "#download";
+        link.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(press(".site-nav .get")).toBe(true);
+      expect(press(second)).toBe(false);
+    } finally {
+      await window.happyDOM.close();
+    }
+  }
+});
+
+test("leaving the page while the art loads cancels the download", () => {
+  const page = downloadLink({ show: () => null });
+  page.press();
+  page.window.dispatchEvent(new page.window.Event("pagehide"));
+  expect(page.waits()).toBe(null);
+  expect(page.left).toEqual([]);
+});
+
 test("a download pressed before Tendy can change waits for it, and the change is seen whole", () => {
   let ready = false,
     shown = 0;

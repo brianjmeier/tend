@@ -33,6 +33,7 @@ export function createLeaving({ page, later, now }) {
     held = null;
     page.removeEventListener("click", clicked, true);
     page.removeEventListener("beforeunload", drop);
+    page.removeEventListener("pagehide", drop);
   };
   // A click on anything else ends the wait, also one that never gets as far as `press`.
   const clicked = (event) => {
@@ -86,6 +87,7 @@ export function createLeaving({ page, later, now }) {
       else held.stop = later(follow, ms);
       page.addEventListener("click", clicked, true);
       page.addEventListener("beforeunload", drop);
+      page.addEventListener("pagehide", drop);
     },
     follow,
     drop,
