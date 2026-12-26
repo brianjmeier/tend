@@ -647,7 +647,10 @@ A daemon with no helper beside it refuses in words.
   exercises the card, access, both modes, Stop, failures, and two linked
   machines using one Mac, with a stand-in for the bar and the driver.
 - `bun run test computer` on Apple silicon builds the helper and checks its
-  own logic without capturing the desktop or posting events.
+  own logic without capturing the desktop or posting events. `bun run test computer
+types` only has Swift type-check it, which takes seconds. CI runs that on GitHub's
+  Mac for every change, also when a person's Mac ran the checks, since a newer Swift
+  there lets through what GitHub's gives up on.
 - `bun run test driver` holds the stand-in to the driver Tend ships. It runs in
   CI, on GitHub's Macs only, and is refused anywhere else, so no test starts
   the driver on a person's Mac.
