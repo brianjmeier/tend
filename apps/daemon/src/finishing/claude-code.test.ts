@@ -297,6 +297,7 @@ const fixerOnClaudeCode = async () => {
           ? { kind: "waits", forStep: BACKGROUND_WORK }
           : null;
       },
+      background: (tendy) => tendy === FIXER && talk.background() === "running",
       approving: () => null,
       started: (tendy) =>
         [...parts.entries()]

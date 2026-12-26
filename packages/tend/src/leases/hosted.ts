@@ -3,7 +3,6 @@
 import {
   getTendy,
   LEASE_PROMISE,
-  restsNow,
   standsIn,
   tendyAbove,
   treeBelow,
@@ -12,6 +11,7 @@ import { asItsTendy, type Tend } from "../tend";
 import { done, doneAll, refused, type Outcome } from "../answers";
 import {
   isRecord,
+  sameJson,
   whole,
   words,
   type Json,
@@ -56,6 +56,7 @@ export type View = {
   profileDir?: string;
   label?: string;
   checkout?: Json;
+  projectChanged?: boolean;
 };
 type Options<I extends ToolInputSchema> = {
   id: string;
@@ -77,7 +78,9 @@ type Options<I extends ToolInputSchema> = {
   memorySetting?: string;
   settingsFor: (tend: Tend) => Record<string, Json>;
   commands?: readonly LaunchedCommand[];
-  ready: (one: View) => Json;
+  // The field of the launch that a lease is made from once and keeps, whatever the settings say later.
+  madeFrom?: string;
+  ready: (one: View) => Record<string, Json>;
   run?: {
     readonly says: string;
     readonly unsets: (tend: Tend, name: string) => boolean;
@@ -107,6 +110,24 @@ const ranOf = (done: Done) => {
 };
 const passes = (exit: Json): boolean =>
   isRecord(exit) && exit.kind === "code" && exit.code === 0;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const agoWords = (ms: number): string => {
+  if (ms >= 2 * DAY) return `${Math.floor(ms / DAY)} days ago`;
+  if (ms >= 2 * HOUR) return `${Math.floor(ms / HOUR)} hours ago`;
+  return ms >= 2 * MINUTE
+    ? `${Math.floor(ms / MINUTE)} minutes ago`
+    : "just now";
+};
+const sizeWords = (mb: number): string =>
+  mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+const stoppedWords = (forMs: unknown, diskMb: unknown): string =>
+  [
+    typeof forMs === "number" ? `stopped ${agoWords(forMs)}` : "stopped",
+    typeof diskMb === "number"
+      ? `its data takes ${sizeWords(diskMb)}`
+      : "its data is kept",
+  ].join(" · ");
 const caller = (tend: Tend) =>
   tend.caller.kind === "tendy" ? tend.caller.who.tendy : null;
 const settled: Outcome = { kind: "settled" };
@@ -175,8 +196,19 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if (!Array.isArray(rows)) throw new Error("Expected a list of leases");
     return rows.length ? view(rows[0]) : null;
   };
+  // Every answer about a lease says it, so that nobody works on an old schema unaware.
+  const changedOf = (one: View): Record<string, Json> =>
+    one.projectChanged === true
+      ? {
+          projectChanged: true,
+          note: `The project changed since this ${singular} was made, and it is as it was, without the newer migrations, seeds and settings. Apply them to it, or give it back with ${id}.release, which deletes its data, and ask again for a fresh one.`,
+        }
+      : {};
   function project(one: View | null): Json {
     if (!one || one.state === "released") return { kind: "none" };
+    return { ...standing(one), ...changedOf(one) };
+  }
+  function standing(one: View): Record<string, Json> {
     const needs = one.variant;
     const identity: Record<string, Json> =
       id === "databases"
@@ -224,6 +256,22 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       launch: () => options.settingsFor(tend),
       leases: () => kept(tend, owner),
     });
+  // Leasehold compares a lease with the launch it was made with, so a setting changed since is seen only here.
+  const against = (
+    tend: Tend,
+    owner: string,
+    one: View,
+    leases: readonly KeptLease[],
+  ): View => {
+    const { madeFrom } = options;
+    const made = leases.find((lease) => lease.id === one.id)?.launch;
+    return madeFrom !== undefined &&
+      made?.[madeFrom] !== undefined &&
+      gardenOf(tend, owner) === tend.caller.garden &&
+      !sameJson(made[madeFrom], options.settingsFor(tend)[madeFrom]!)
+      ? { ...one, projectChanged: true }
+      : one;
+  };
   const execute = async (
     tend: Tend,
     owner: string,
@@ -279,24 +327,23 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
               leases: () => kept(tend, owner),
             });
         if (may.kind === "held") return may.answer;
-        const prior = temporary ? await held(tend, owner) : may.leases[0];
-        if (prior && prior.variant !== action.needs) {
-          if (temporary)
-            return refused(
-              "invalid",
-              "Release the current lease before changing its variant.",
-            );
-          await tend.resources("release", { lease: prior.id }, { owner });
-        }
-        const next = project(
-          view(
-            await tend.resources(
-              "lease",
-              { variant: action.needs, waitMs: 0 },
-              { owner, temporary, launch: may.launch, limit: limit(tend) },
-            ),
+        const mine = temporary ? await kept(tend, owner) : may.leases;
+        const other = mine.some((one) => one.variant === action.needs)
+          ? undefined
+          : mine.find((one) => !["failed", "released"].includes(one.state));
+        if (other)
+          return refused(
+            "invalid",
+            `You hold a ${singular} with ${other.variant}, and one with ${action.needs} would take its place and delete its data, so nothing changed. Go on with the one you hold, or give it back first with ${temporary ? "release" : id + ".release"}, which deletes its data, and ask again.`,
+          );
+        const given = view(
+          await tend.resources(
+            "lease",
+            { variant: action.needs, waitMs: 0 },
+            { owner, temporary, launch: may.launch, limit: limit(tend) },
           ),
         );
+        const next = project(against(tend, owner, given, may.leases));
         if (!temporary && isRecord(next) && next.kind === "building")
           await promised(tend, owner);
         return done("lease", next);
@@ -305,18 +352,26 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         ? { kind: "cleared", leases: [], launch: {} }
         : await clearedToUse(tend, owner, action.kind);
       if (may.kind === "held") return may.answer;
-      if (action.kind === "held")
-        return done("lease", project(await held(tend, owner)));
+      if (action.kind === "held") {
+        const one = await held(tend, owner);
+        return done(
+          "lease",
+          project(one && against(tend, owner, one, may.leases)),
+        );
+      }
       const prior = temporary ? await held(tend, owner) : may.leases[0];
       if (!prior) return refused("gone", "This resource is no longer held.");
       const args: Record<string, Json> = { lease: prior.id };
       if (action.kind === "keep") args.keep = action.kept;
-      const next = view(
-        await tend.resources(action.kind, args, { owner, temporary }),
+      const next = against(
+        tend,
+        owner,
+        view(await tend.resources(action.kind, args, { owner, temporary })),
+        may.leases,
       );
       return action.kind === "keep"
-        ? doneAll({ tendy: owner, kept: next.keep })
-        : done("using", owner);
+        ? doneAll({ tendy: owner, kept: next.keep, ...changedOf(next) })
+        : doneAll({ using: owner, ...changedOf(next) });
     } catch (error) {
       return refused(
         "unreachable",
@@ -366,15 +421,21 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         },
       };
     const said = ranOf(ran.done);
+    const changed: Record<string, Json> =
+      one.projectChanged === true
+        ? { projectChanged: true, note: one.note! }
+        : {};
     if (!passes(said.exit))
       return doneAll({
         ...said,
+        ...changed,
         lease: "kept",
         why: `It failed, so your ${singular} is kept for you to look into: give it back with ${id}.release once you are done.`,
       });
     if (passed === "kept")
       return doneAll({
         ...said,
+        ...changed,
         lease: "kept",
         why: `It passed, and your ${singular} is kept, as you asked.`,
       });
@@ -382,11 +443,18 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     return given.kind === "done"
       ? doneAll({
           ...said,
+          ...(one.projectChanged === true
+            ? {
+                projectChanged: true,
+                note: `The project changed since that ${singular} was made, so this ran without the newer migrations, seeds and settings. Ask again with ${id}.lease for a fresh one, and run it there.`,
+              }
+            : {}),
           lease: "released",
           why: `It passed, so your ${singular} was given back.`,
         })
       : doneAll({
           ...said,
+          ...changed,
           lease: "kept",
           why: `It passed, but your ${singular} was not given back${given.kind === "refused" ? `: ${given.refusal.why}` : ""}. Give it back with ${id}.release.`,
         });
@@ -420,11 +488,16 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         return laned(tend, owner, action);
       },
     );
+  const noticeOf = (state: string): string => {
+    if (state === "ready")
+      return `Your ${singular} is ready. Call ${id}.held for the connection details.`;
+    return state === "stopped"
+      ? `Your ${singular} was stopped and its data is kept. Do not use the saved address. Once you need it again, ${id}.lease brings it back.`
+      : `Your ${singular} ${state}. Do not use the saved address. Ask again with ${id}.lease.`;
+  };
   async function nextNotice(tend: Tend) {
     const owner = caller(tend);
     if (!owner) return null;
-    // Inspect only status here. A readiness check or an automatic credential
-    // probe must not count as user activity on an otherwise idle database.
     const rows =
       (await tend.resources?.("held", {}, { owner, summary: true })) ?? [];
     if (!Array.isArray(rows)) return null;
@@ -435,33 +508,17 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         ? null
         : { kind: "lost" as const, owner };
     if (!["ready", "failed", "stopped"].includes(one.state)) return null;
-    const holder = entry(tend, owner);
     const key = "notice." + owner;
-    const noticed = async (state: string, body: string) => {
-      const version = one.id + "." + state;
-      return (await tend.store.get(key)) === version
-        ? null
-        : { kind: "told" as const, owner, body, key, version };
-    };
-    if (one.state === "ready" && holder && !restsNow(holder)) {
-      // It marks only a lease that is ready, so no stopped one starts again here.
-      const may = await clearedToUse(tend, owner, "held");
-      if (may.kind === "held")
-        return noticed(
-          "unchecked",
-          `Tend no longer checks on your ${singular}. Call ${id}.held to see whether you can still use it.${may.answer.kind === "refused" ? `\n\n${may.answer.refusal.why}` : ""}`,
-        );
-      if (
-        may.leases.some(({ id, state }) => id === one.id && state === "ready")
-      )
-        await tend.resources?.("using", { lease: one.id }, { owner });
-    }
-    return noticed(
-      one.state,
-      one.state === "ready"
-        ? `Your ${singular} is ready. Call ${id}.held for the connection details.`
-        : `Your ${singular} ${one.state}. Do not use the saved address. Ask again with ${id}.lease.`,
-    );
+    const version = one.id + "." + one.state;
+    return (await tend.store.get(key)) === version
+      ? null
+      : {
+          kind: "told" as const,
+          owner,
+          body: noticeOf(one.state),
+          key,
+          version,
+        };
   }
   const notify = async (
     tend: Tend,
@@ -486,7 +543,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       (await tend.resources?.("held", {}, { owner: "board", summary: true })) ??
       [];
     if (!Array.isArray(rows)) throw new Error("Expected a resource inventory");
-    const items = rows.flatMap((row) => {
+    const items = rows.flatMap((row): Record<string, Json>[] => {
       if (
         !isRecord(row) ||
         typeof row.owner !== "string" ||
@@ -505,7 +562,9 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           end: String(row.label ?? row.variant) + (row.keep ? " · kept" : ""),
           word: row.position
             ? "waiting · " + String(row.position)
-            : String(row.state),
+            : row.state === "stopped"
+              ? stoppedWords(row.stoppedForMs, row.diskMb)
+              : String(row.state),
           tone:
             row.state === "ready"
               ? "ok"
@@ -526,13 +585,22 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             open: [],
             glyph: "trash",
           },
-          also: {
-            label: row.keep ? "Stop keeping" : "Keep",
-            tool: id + ".keep",
-            input: { tendy: owner, kept: !row.keep },
-            open: [],
-            glyph: row.keep ? "off" : "on",
-          },
+          also:
+            row.state === "stopped"
+              ? {
+                  label: "Start again",
+                  tool: id + ".using",
+                  input: { tendy: owner },
+                  open: [],
+                  glyph: "play",
+                }
+              : {
+                  label: row.keep ? "Stop keeping" : "Keep",
+                  tool: id + ".keep",
+                  input: { tendy: owner, kept: !row.keep },
+                  open: [],
+                  glyph: row.keep ? "off" : "on",
+                },
           group: name,
           tags: [],
           progress: null,

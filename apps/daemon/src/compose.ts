@@ -358,6 +358,7 @@ import {
 } from "../../../packages/tend/src/holding";
 import type { DaemonRuntime } from "./scope/daemon-runtime";
 import { leaseDoor } from "./leasehold";
+import { sayWhoIsAtWork } from "./leasehold/at-work";
 import { warnLegacyLeases } from "./leasehold/legacy";
 import { tellOlderGit } from "./older-git/index";
 import { tellRenamedToolkits } from "./settings/renamed-toolkits";
@@ -4927,6 +4928,25 @@ const composeIn = async (
     }
   }
 
+  const { resourcePool } = composition;
+  if (resourcePool !== undefined)
+    ownTask(
+      runtime.scope("serve"),
+      "telling Leasehold who is at work",
+      report,
+      (signal) =>
+        sayWhoIsAtWork(
+          world,
+          resourcePool,
+          {
+            living: (owner) =>
+              getTendy(roster.roster(), owner as TendyId)?.id ?? null,
+            atWork: (tendy) => roster.rests(tendy, roster.finishing).atWork,
+          },
+          report,
+          signal,
+        ),
+    );
   ownTask(
     runtime.scope("serve"),
     "notifying Home about older leases",

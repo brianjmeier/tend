@@ -1920,12 +1920,14 @@ const roster = (
     return starters.of.get(tendy) ?? [];
   };
 
+  const worksInBackground = (tendy: TendyId): boolean =>
+    conversations.of(tendy)?.background() === "running";
+
   const ownWork = (tendy: TendyId): WorkState | null => {
     const now = turnState(tendy);
     if (now.kind !== "idle") return now;
-    const open = conversations.of(tendy);
-    if (open?.pace().kind === "waits") return PACED;
-    return open?.background() === "running"
+    if (conversations.of(tendy)?.pace().kind === "waits") return PACED;
+    return worksInBackground(tendy)
       ? { kind: "waits", forStep: BACKGROUND_WORK }
       : null;
   };
@@ -1963,6 +1965,7 @@ const roster = (
         : rosterEntryWith(record, writer.doc(), UNSTOOD, options.names);
     },
     own: ownWork,
+    background: worksInBackground,
     approving: options.approving,
     started: startedBy,
     holder: promiseHeld,

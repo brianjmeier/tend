@@ -19,6 +19,7 @@ const POOLS = {
 } as const;
 export type Pool = keyof typeof POOLS;
 const names = Object.keys(POOLS) as Pool[];
+export const TOOLKITS = Object.values(POOLS).map((one) => one.id);
 const local = TendyId.spelled("leasehold");
 
 // Every operation runs inside one toolkit hand. Session code has no access

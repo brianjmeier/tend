@@ -39,7 +39,9 @@ const fixture = () => {
   type Call = NonNullable<Tend["resources"]>;
   const asked: string[] = [];
   let active = true;
+  let projectChanged = false;
   const record = () => ({
+    ...(projectChanged ? { projectChanged } : {}),
     id: "l-11223344",
     owner,
     variant: "db",
@@ -86,6 +88,9 @@ const fixture = () => {
     judge,
     shells,
     held: () => active,
+    projectChanges: () => {
+      projectChanged = true;
+    },
     released: () => asked.filter((name) => name === "release").length,
   };
 };
@@ -132,6 +137,45 @@ describe("databases.run", () => {
       }),
     );
     expect([ran.lease, held(), released()]).toEqual(["kept", true, 0]);
+  });
+
+  test("a run says that the project changed since its database was made, whether it failed or passed and whether the database is kept or given back", async () => {
+    const answers = async (code: number, passed: "kept" | "released") => {
+      const { g, w, projectChanges } = fixture();
+      g.world.processes.scriptArgs(
+        "/bin/sh",
+        ["-c", "bun test"],
+        output(code, "done\n"),
+      );
+      const run = async () =>
+        doneOf(
+          await w.call("databases.run", { command: ["bun", "test"], passed }),
+        );
+      const before = code === 0 && passed === "released" ? null : await run();
+      projectChanges();
+      const after = await run();
+      return [
+        before?.projectChanged === true,
+        after.projectChanged,
+        after.lease,
+        after.note,
+      ];
+    };
+    const kept = expect.stringContaining("give it back with databases.release");
+    expect([
+      await answers(1, "kept"),
+      await answers(0, "kept"),
+      await answers(0, "released"),
+    ]).toEqual([
+      [false, true, "kept", kept],
+      [false, true, "kept", kept],
+      [
+        false,
+        true,
+        "released",
+        "The project changed since that database was made, so this ran without the newer migrations, seeds and settings. Ask again with databases.lease for a fresh one, and run it there.",
+      ],
+    ]);
   });
 
   test("a failure with released keeps the database and says why", async () => {
