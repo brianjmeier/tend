@@ -12,6 +12,7 @@ import {
   RegionId,
   ResultId,
   RoleId,
+  startingWords,
   SettingId,
   TendyId,
   ThreadId,
@@ -285,6 +286,7 @@ const keptOn = (listed: Listings) => ({
 type Far = {
   listed: FarListing | Json;
   serving: boolean;
+  starting: boolean;
   held: Promise<void>;
   readonly asked: Hand[];
   readonly inputs: Json[];
@@ -319,6 +321,7 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
   const far: Far = {
     listed: [],
     serving: true,
+    starting: false,
     held: Promise.resolve(),
     asked: [],
     inputs: [],
@@ -332,6 +335,8 @@ const benchHolding = async (holdsRoot: () => boolean): Promise<Bench> => {
       call: async (_id, by, procedure, input) => {
         far.asked.push(by);
         far.inputs.push(input);
+        if (far.starting)
+          return { kind: "failed", why: startingWords(procedure) };
         if (procedure !== FAR_LISTED || !far.serving)
           return { kind: "failed", why: `${procedure} is not served now` };
         const listed = far.listed;
@@ -3522,4 +3527,48 @@ test("a peer that predates kept gardens receives the ordinary roster and no keep
     "none",
     "none",
   ]);
+});
+
+describe("whether a linked machine has started", () => {
+  test("is unsaid until it answers for its Tendies, starting while it refuses to as one that is starting, started once it answers, and unsaid again once its link drops", async () => {
+    const b = await bench();
+    b.far.listed = liveLines([tendy("t-ash")]);
+    b.far.starting = true;
+    const before = b.listings.startOn(devbox);
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const early = [b.listings.startOn(devbox), b.touches()];
+    b.far.starting = false;
+    b.clock.advance(READ_AGAIN_MS);
+    await settle();
+    const later = b.listings.startOn(devbox);
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
+    await settle();
+    expect([before, early, later, b.listings.startOn(devbox)]).toEqual([
+      "unsaid",
+      ["starting", 1],
+      "started",
+      "unsaid",
+    ]);
+    b.life.abort();
+  });
+
+  test("is started when it answers what this daemon does not read, and unsaid when it refuses for another reason", async () => {
+    const b = await bench();
+    b.far.serving = false;
+    b.listings.follow(devbox, b.link, b.life.signal);
+    await settle();
+    const refused = b.listings.startOn(devbox);
+    b.far.serving = true;
+    b.far.listed = { live: "none" };
+    b.clock.advance(READ_AGAIN_MS);
+    await settle();
+    reported.length = 0;
+    expect([refused, b.listings.startOn(devbox)]).toEqual([
+      "unsaid",
+      "started",
+    ]);
+    b.life.abort();
+  });
 });

@@ -108,6 +108,8 @@ export type WaitsOptions = {
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">;
   readonly ids: Ids;
   readonly link: (machine: MachineId) => Link | null;
+  /** Whether the machine has answered over its link since it connected, so its daemon is no longer starting. */
+  readonly started: (machine: MachineId) => boolean;
   readonly named: (tendy: TendyId) => string;
   readonly tell: Tell;
   readonly touched: () => void;
@@ -206,6 +208,9 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "mail.deliver": (about) => `Mail to ${about}`,
 };
 
+/** A machine on an older Tend repeats a "starting" refusal under its id for good. Whether the call ran before that is not known, so it goes under no other id. */
+type Heard = Tried | { readonly kind: "repeated"; readonly refusal: Refusal };
+
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal };
 
 export const UNREAD_WAITS =
@@ -277,7 +282,8 @@ const lineOf = (call: Waiting): WaitingCall => {
 };
 
 export const openWaits = (options: WaitsOptions): Waits => {
-  const { writer, clock, ids, link, named, tell, touched, report } = options;
+  const { writer, clock, ids, link, started, named, tell, touched, report } =
+    options;
   const stored = storedOf(writer, report);
   const opened = stored === "unread" ? [] : stored.map(cleaned);
   const cleanedOnOpen =
@@ -378,7 +384,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
     return waited < GIVEN_UP_AFTER_MS;
   };
 
-  const keepsItsPlace = (call: Waiting, tried: Tried): boolean =>
+  const keepsItsPlace = (call: Waiting, tried: Heard): boolean =>
     tried.kind === "silent" ||
     (tried.kind === "starting" && waitsForStart(call));
 
@@ -396,7 +402,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
     );
   };
 
-  const settled = async (call: Waiting, tried: Tried): Promise<void> => {
+  const settled = async (call: Waiting, tried: Heard): Promise<void> => {
     if (
       tried.kind === "notTaken" &&
       clock.now() - sinceOf(call) < GIVEN_UP_AFTER_MS
@@ -411,7 +417,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
 
   const afterAsk = async (
     call: Waiting,
-    tried: Tried | null,
+    tried: Heard | null,
     signal: AbortSignal,
   ): Promise<Waiting | null> => {
     if (!calls.some((one) => one.id === call.id)) return firstFor(call.machine);
@@ -425,11 +431,15 @@ export const openWaits = (options: WaitsOptions): Waits => {
     call: Waiting,
     again: AskAgain,
     signal: AbortSignal,
-  ): Promise<Tried | null> => {
+  ): Promise<Heard | null> => {
     const stop = new AbortController();
     beingAsked.set(call.id, stop);
+    const hadStarted = started(call.machine);
     try {
-      return await again(call, AbortSignal.any([signal, stop.signal]));
+      const tried = await again(call, AbortSignal.any([signal, stop.signal]));
+      return tried.kind === "starting" && hadStarted && started(call.machine)
+        ? { kind: "repeated", refusal: tried.refusal }
+        : tried;
     } catch (error) {
       if (!signal.aborted && !stop.signal.aborted)
         report(
@@ -489,17 +499,22 @@ export const openWaits = (options: WaitsOptions): Waits => {
     );
   };
 
+  const countAnew = (machine: MachineId): void => {
+    startingSince.delete(machine);
+    calls
+      .filter((one) => one.machine === machine)
+      .forEach((one) => notTakenSince.delete(one.id));
+  };
+
   const watch = (machine: MachineId): void => {
     const reached = link(machine);
     if (asking === null || reached === null || watched.get(machine) === reached)
       return;
     watched.set(machine, reached);
+    countAnew(machine);
     reached.watch((state) => {
       if (state.kind !== "connected") return;
-      startingSince.delete(machine);
-      calls
-        .filter((one) => one.machine === machine)
-        .forEach((one) => notTakenSince.delete(one.id));
+      countAnew(machine);
       askNow(machine);
     }, asking.signal);
   };

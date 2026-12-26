@@ -29,6 +29,33 @@ export const linksOf =
   () =>
     call("machines.links", {});
 
+/** Whether the daemon on a machine is starting, read only while there is a machine to ask about. */
+export const useStartingOn = (
+  call: Call,
+  every: Every,
+  machine: string | null,
+): boolean => {
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    if (machine === null) return;
+    let over = false;
+    const read = async (): Promise<void> => {
+      const outcome = outcomeOf(await linksOf(call)());
+      if (over || outcome.kind !== "answer") return;
+      const found = outcome.answer.find((one) => one.machine === machine);
+      setStarting(found?.start.kind === "starting");
+    };
+    void read();
+    const stop = every(LINKS_EVERY_MS, () => void read());
+    return () => {
+      over = true;
+      stop();
+      setStarting(false);
+    };
+  }, [call, every, machine]);
+  return starting;
+};
+
 export const useMachineLinks = (
   readLinks: ReadLinks,
   every: Every,
