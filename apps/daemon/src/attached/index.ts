@@ -430,9 +430,10 @@ export const attached = (
     stop: (tendy, token) =>
       serial(async (): Promise<Discarded> => {
         const upload = await uploadOf(tendy, token);
-        return upload === null
-          ? { kind: "discarded" }
-          : discarded(tendy, upload.id, upload.side);
+        if (upload !== null) return discarded(tendy, upload.id, upload.side);
+        for (const id of [...sentWith.keys()])
+          if (uploadedAs(id) === token) forgotten(id);
+        return { kind: "discarded" };
       }),
     discard: (tendy, file) =>
       serial(async (): Promise<Discarded> => {

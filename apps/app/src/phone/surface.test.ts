@@ -28,6 +28,7 @@ const LAPTOP: NearbyComputer = {
 
 const answering = (answer: (request: unknown) => unknown) => {
   const asked: unknown[] = [];
+  const page = new EventTarget();
   const shell: Shell = {
     invoke: async (command, args) => {
       if (command !== "phone_surface")
@@ -37,7 +38,7 @@ const answering = (answer: (request: unknown) => unknown) => {
     },
     lines: () => ({ id: 0, channel: null }),
   };
-  return { surface: shellSurface(shell), asked };
+  return { surface: shellSurface(shell, page), asked, page };
 };
 
 const found = (computers: readonly unknown[]) =>
@@ -60,6 +61,8 @@ const ASKS: {
   },
   stopNearby: { kind: "stopNearby" },
   clear: { kind: "clear" },
+  sending: { kind: "sending", what: "Recording.mp4", percent: 49 },
+  sent: { kind: "sent", failed: null },
   update: { kind: "update", page: "candidate-ab12cd34" },
 };
 
@@ -72,7 +75,19 @@ test("everything the page asks of the phone is on the list its shell can read", 
     .catch(() => null);
   await host.surface.nearby();
   for (const ask of Object.values(ASKS)) await host.surface.ask(ask);
+  await host.surface.ask({ kind: "sending", what: "a message", percent: null });
+  await host.surface.ask({ kind: "sent", failed: "The disk is full." });
   expect(host.asked).toEqual(REQUESTS.map((request) => ({ request })));
+});
+
+test("Stop on the phone's notification is heard until the page lets go of it", () => {
+  const { surface, page } = answering(() => ({}));
+  let stops = 0;
+  const letGo = surface.onStop(() => (stops += 1));
+  page.dispatchEvent(new Event("tend-stop-sending"));
+  letGo();
+  page.dispatchEvent(new Event("tend-stop-sending"));
+  expect(stops).toBe(1);
 });
 
 describe("the computers the phone finds on the Wi-Fi", () => {

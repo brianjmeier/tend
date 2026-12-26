@@ -58,6 +58,8 @@ export type Caption =
       readonly onRetry: () => void;
       readonly onWithout: () => void;
       readonly onTakeBack: (() => void) | null;
+      /** Offered instead when its machine may have it, so it cannot be taken back. */
+      readonly onDelete: (() => void) | null;
     }
   | {
       readonly kind: "queued";
@@ -121,6 +123,14 @@ function TakeBack({ onPress }: { readonly onPress: (() => void) | null }) {
   );
 }
 
+function Delete({ onPress }: { readonly onPress: (() => void) | null }) {
+  return onPress === null ? null : (
+    <Press kind="ghost" icon="trash" onClick={onPress}>
+      Delete
+    </Press>
+  );
+}
+
 function TurnCaption({ caption }: { readonly caption: Caption }) {
   switch (caption.kind) {
     case "none":
@@ -167,11 +177,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
               Retry
             </Press>
             <TakeBack onPress={caption.onTakeBack} />
-            {caption.onDelete === null ? null : (
-              <Press kind="ghost" icon="trash" onClick={caption.onDelete}>
-                Delete
-              </Press>
-            )}
+            <Delete onPress={caption.onDelete} />
           </div>
         </div>
       );
@@ -216,6 +222,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
               Send without it
             </Press>
             <TakeBack onPress={caption.onTakeBack} />
+            <Delete onPress={caption.onDelete} />
           </div>
         </div>
       );

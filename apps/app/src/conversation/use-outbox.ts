@@ -10,11 +10,11 @@ export const useOutbox = ({
   stashes,
   from,
   files,
-}: Omit<OutboxPorts, "shares">): Outbox => {
-  const shares = useContext(SharedContext)?.port ?? null;
+}: Omit<OutboxPorts, "phone">): Outbox => {
+  const phone = useContext(SharedContext)?.port ?? null;
   const outbox = useMemo(
-    () => outboxOf({ call, timers, stashes, from, files, shares }),
-    [call, timers, stashes, from, files, shares],
+    () => outboxOf({ call, timers, stashes, from, files, phone }),
+    [call, timers, stashes, from, files, phone],
   );
   useEffect(() => outbox.start(), [outbox]);
   return outbox;

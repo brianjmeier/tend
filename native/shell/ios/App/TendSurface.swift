@@ -102,6 +102,8 @@ final class TendSurface: NSObject, UNUserNotificationCenterDelegate {
     case "clear":
       try clear()
       return [:]
+    case "sending", "sent":
+      return [:]
     default:
       throw TendRefusal(description: "\(kind) is not a kind the surface answers")
     }
