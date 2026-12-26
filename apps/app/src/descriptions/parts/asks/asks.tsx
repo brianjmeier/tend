@@ -36,7 +36,11 @@ import {
   type TroubleView,
 } from "../../../../../../packages/view/src/index";
 import { callsReach } from "../../../../../../packages/view/src/snooze";
+import { answersHere } from "../../../asks/answer-sheet";
 import { CLEAR_GLYPH, useClearAll, useClearOne } from "../../../asks/clear-all";
+import { cx, Icon } from "../../../kit/icons";
+import { FOCUS_RING } from "../../../kit/primitives";
+import { useOnPhone } from "../../../screen/on-screen";
 import {
   NOT_HERE,
   helpersOf,
@@ -58,6 +62,7 @@ import { PressButton } from "../../../kit/press-button";
 import { Card, InOneCard, useCard } from "../../card";
 import { DrawingCard, RegionHeading } from "../../region-kinds/regions";
 import { useNotesOfAsks } from "../../asked-about";
+import { useOnBoard } from "../../canvas-holds";
 import { CardFace, CardTitle } from "../card/card";
 import { Drawn } from "../../../transcript/markdown";
 
@@ -196,6 +201,59 @@ function Closed({
   );
 }
 
+const useShortLines = (): boolean => {
+  const onBoard = useOnBoard();
+  return useOnPhone() && onBoard;
+};
+
+/** A phone's one short line for a question. It rises on its sheet; one no sheet can answer opens in its place. */
+function ShortLine({
+  ask,
+  own,
+  live,
+  onOpen,
+}: {
+  readonly ask: AskView;
+  readonly own: boolean;
+  readonly live: Live;
+  readonly onOpen: () => void;
+}) {
+  const open = () => {
+    if (answersHere(live.data, ask)) return void live.act(ask.open);
+    onOpen();
+  };
+  return (
+    <button
+      type="button"
+      data-asks-line={ask.title}
+      data-call-line={ask.key}
+      data-stop=""
+      data-need="you"
+      className={cx(
+        "flex min-h-12 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-card border border-line bg-card px-3 py-2.5 text-left text-ui text-ink active:bg-hover",
+        FOCUS_RING,
+      )}
+      onClick={open}
+    >
+      <AlertMark size={15} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          data-preview=""
+          className="line-clamp-2 font-semibold wrap-anywhere"
+        >
+          {ask.title}
+        </span>
+        {own ? null : (
+          <span className="text-meta text-muted">
+            {askerWords(ask.who.name, ask.wants.kind)}
+          </span>
+        )}
+      </span>
+      <Icon name="chevron_r" size={16} />
+    </button>
+  );
+}
+
 type Opens = {
   readonly isOpen: (asks: readonly AskView[], at: number) => boolean;
   readonly opening: (ask: AskView) => () => void;
@@ -237,10 +295,22 @@ function Own({
   readonly live: Live;
   readonly onOpen: () => void;
 }) {
+  const short = useShortLines();
   return (
     <CallHolder ask={ask} name={ask.title}>
       {open ? (
-        <Decided ask={ask.ask} />
+        ask.shared === undefined ? (
+          <Decided ask={ask.ask} />
+        ) : (
+          <AnswerDecision view={ask} live={live} />
+        )
+      ) : short ? (
+        <ShortLine
+          ask={ask}
+          own={ask.who.id === live.here}
+          live={live}
+          onOpen={onOpen}
+        />
       ) : (
         <Closed
           ask={ask}
@@ -385,9 +455,13 @@ function Shared({
   return (
     <>
       {maps.map((view) => (
-        <CallHolder key={mapKeyOf(view)} ask={view} name={view.title}>
-          <AnswerDecision view={view} live={live} />
-        </CallHolder>
+        <Own
+          key={mapKeyOf(view)}
+          ask={view}
+          open={opens.isOpen([view], 0)}
+          live={live}
+          onOpen={opens.opening(view)}
+        />
       ))}
       <OwnAsks asks={own} opens={opens} live={live} />
       {inside.length === 0 ? null : (
@@ -411,6 +485,7 @@ function Waits({
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const { shows } = useWindowPorts();
   const goesOn = useGoesOn();
+  const short = useShortLines();
   const requested = useSyncExternalStore(shows.watch, () =>
     shows.wanted(live.here),
   );
@@ -434,7 +509,8 @@ function Waits({
   )
     return null;
   const opens: Opens = {
-    isOpen: (asks, at) => at === 0 || asks.some((ask) => opened.has(ask.key)),
+    isOpen: (asks, at) =>
+      (at === 0 && !short) || asks.some((ask) => opened.has(ask.key)),
     opening: (ask) => () => setOpened(new Set([...opened, ask.key])),
   };
   return (

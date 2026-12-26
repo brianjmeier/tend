@@ -12,6 +12,7 @@ import { regionIn, useLive, behind, type Behind, type Live } from "../../live";
 import { OverlaysIn, IN_THE_WINDOW } from "../../place";
 import { CanvasSeatContext, useCanvasSeat } from "../../selection";
 import { COUNT_VOICE } from "../../../kit/count-voice";
+import { OnBoard } from "../../canvas-holds";
 import { Hides } from "../overlay/covering";
 import { drawn, Nothing, type Kept } from "../drawing";
 import { PressButton, type Acting } from "../../../kit/press-button";
@@ -37,9 +38,11 @@ export function MoreSheet({
     act: onClose,
   };
   const sheet = (
-    <Hides.Provider value={OWN_HIDING}>
-      <Sheeted name={word} close={close} held={held} />
-    </Hides.Provider>
+    <OnBoard.Provider value={false}>
+      <Hides.Provider value={OWN_HIDING}>
+        <Sheeted name={word} close={close} held={held} />
+      </Hides.Provider>
+    </OnBoard.Provider>
   );
   // The canvas can be panned and scaled. A sheet stays in the window.
   return seat === null

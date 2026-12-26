@@ -1152,7 +1152,9 @@ describe("the garden through the phone's door", () => {
       folded,
       side().dataset.side,
       body().queryByRole("tabpanel", { name: "Backyard" }) !== null,
-    ]).toEqual([["turned", null, null], "by width", true]);
+      body().queryByPlaceholderText("Message Backyard") !== null,
+      body().queryByRole("button", { name: /^Board/ }) !== null,
+    ]).toEqual([["turned", null, null], "by width", true, true, true]);
   });
 
   test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the computer's settings", async () => {
@@ -2037,11 +2039,13 @@ test("the phone bar keeps the garden switcher, wordmark and Jump together, and t
   expect(body().getByRole("tabpanel", { name: "Moss" })).toBeDefined();
 });
 
-test("the phone keeps board tools in reach without a row of zoom buttons over the work", async () => {
-  mountedOnPhone(templated(fixture()));
+test("an iPad keeps board tools in reach without a row of zoom buttons over the work", async () => {
+  mountedOnIpad(templated(fixture()));
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
   fireEvent.click(gardenLine(MOSS)!);
-  await boardShown();
+  await waitFor(() =>
+    expect(document.querySelector("[data-zoom]")).not.toBeNull(),
+  );
   const tools = within(document.querySelector<HTMLElement>("[data-zoom]")!);
   expect(tools.queryByRole("button", { name: /^Zoom out/ })).toBeNull();
   openMenu(tools.getByRole("button", { name: /^Board zoom/ }));
