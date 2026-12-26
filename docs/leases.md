@@ -33,7 +33,7 @@ board rows. [Browsers](../toolkits/browsers/index.ts),
 [databases](../toolkits/databases/index.ts) and
 [servers](../toolkits/servers/index.ts) declare settings, tool descriptions
 and connection fields. The SDK has no pool for custom toolkits:
-`defineLeasePool` went with SDK 94.
+`defineLeasePool` went with SDK 95.
 
 Leasehold owns the queue, limits, port reservations, readiness checks, seed
 commands, environment file edits, credential checks, idle stops, recovery
