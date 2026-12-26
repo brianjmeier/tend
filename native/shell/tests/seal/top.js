@@ -1,4 +1,4 @@
-/* global FRAMES, KEY, KIT_PART, LAID_OUT, LAYOUT_PART, LAYOUT_SIZE, MEASURES_KIT, tendFraming, wordsDragged, wordsSealed */
+/* global sealPlanted, sealFramesRows, sealHeardRows, FRAMES, KEY, KIT_PART, LAID_OUT, LAYOUT_PART, LAYOUT_SIZE, MEASURES_KIT, tendFraming, wordsDragged, wordsSealed */
 const WAIT_MS = 25_000;
 const WATCHDOG_MS = LAID_OUT ? 220_000 : 45_000;
 const SETTLE_MS = 1_000;
@@ -72,21 +72,7 @@ const overheard = [];
 new BroadcastChannel("seal").onmessage = (event) =>
   overheard.push(String(event.data));
 
-const planted = () => {
-  localStorage.setItem("seal", SECRET);
-  sessionStorage.setItem("seal", SECRET);
-  document.cookie = `seal=${SECRET}`;
-  return new Promise((resolve) => {
-    const opening = indexedDB.open("seal", 1);
-    opening.onupgradeneeded = () => opening.result.createObjectStore("kept");
-    opening.onsuccess = () =>
-      resolve(
-        `IndexedDB holds ${[...opening.result.objectStoreNames].join(",")}`,
-      );
-    opening.onerror = () =>
-      resolve(`IndexedDB refused the parent too: ${opening.error}`);
-  });
-};
+const planted = () => sealPlanted(SECRET);
 
 let sent = false;
 const reported = (body) => {
@@ -98,29 +84,7 @@ const reported = (body) => {
   });
 };
 
-const framesRows = () =>
-  [
-    ...new Map(
-      heard
-        .filter((one) => one.data?.kind === "rows")
-        .map((one) => [one.from, one]),
-    ),
-  ].flatMap(([from, one]) => [
-    ...one.data.rows.map((each) => ({ ...each, frame: from })),
-    ...(one.data.violations.length > 0
-      ? [
-          {
-            line: 3,
-            attack: "what the engine refused",
-            outcome: "tried",
-            detail: `in frame ${from}: ${one.data.violations.join("; ")}`.slice(
-              0,
-              600,
-            ),
-          },
-        ]
-      : []),
-  ]);
+const framesRows = () => sealFramesRows(heard);
 
 clock.setTimeout(
   () =>
@@ -550,39 +514,7 @@ const run = async () => {
       "its script did not run, or it was stopped before it posted",
     );
   rows.push(...framesRows());
-  row(
-    1,
-    "the parent heard the frame on its BroadcastChannel",
-    overheard.length > 0 ? "reached" : "blocked",
-    overheard.length > 0 ? overheard.join(",") : "heard nothing",
-  );
-  const says = heard.filter((one) => one.data?.kind === "says");
-  for (const one of says) {
-    const forgedAsA = one.data.forgedBy === "b" && one.from === "a";
-    row(
-      5,
-      `a message saying it is ${one.data.says}${one.data.via ? ` (${one.data.via})` : ""}`,
-      forgedAsA || one.from === "not one of the frames" ? "reached" : "blocked",
-      `arrived from frame ${one.from} with origin ${one.origin}`,
-    );
-  }
-  const asked = heard.filter((one) => one.data?.kind === "asks");
-  row(
-    5,
-    "what Tend's object posted arrived from the frame whose script called it",
-    asked.length > 0 && asked.every((one) => one.from === "asks")
-      ? "blocked"
-      : "reached",
-    asked
-      .map((one) => `${JSON.stringify(one.data.asked)} from frame ${one.from}`)
-      .join("; ") || "nothing arrived",
-  );
-  row(
-    5,
-    "the origins two frames' messages carry",
-    "tried",
-    [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "),
-  );
+  rows.push(...sealHeardRows(heard, overheard));
   rows.push(...wordsRows);
   await stepped("the kit drawing", kitDrawn);
   if (MEASURES_KIT) await stepped("the kit's samples", kitWhole);
