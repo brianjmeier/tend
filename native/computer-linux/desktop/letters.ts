@@ -2,6 +2,7 @@ import {
   switchesTo,
   APPS,
   callsOf,
+  cursorTo,
   hand,
   logged,
   look,
@@ -163,6 +164,23 @@ const rounds = async (doing: Doing, count: number) => {
   };
 };
 
+/** Establish the fixture before starting either the typing or the count.
+ * A desktop can give focus straight back to the previous app, or focus a
+ * button instead of a field. Never change focus during a measured round. */
+const readyToType = async (app: "gtk" | "qt", window: number) => {
+  const focused = () => shell("xdotool", "getwindowfocus", "getwindowname");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await switchesTo(window);
+    await Bun.sleep(500);
+    if ((await focused()) !== `Probe ${app}`) continue;
+    if ((await cursorTo(app, "Name")) && (await focused()) === `Probe ${app}`)
+      return;
+  }
+  throw new Error(
+    `The typing check needs the Name field in Probe ${app}. The keyboard is in ${await focused()}.`,
+  );
+};
+
 export const countLetters = async (
   tendy: Tendy,
   windows: Windows,
@@ -171,8 +189,7 @@ export const countLetters = async (
 ): Promise<void> => {
   await spread(windows);
   for (const app of ["gtk", "qt"] as const) {
-    await switchesTo(windows[app]);
-    await Bun.sleep(500);
+    await readyToType(app, windows[app]);
     for (const way of ["type", "roll", "shifts"] as const) {
       const doing = { tendy, windows, app, way };
       await check(

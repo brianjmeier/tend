@@ -295,7 +295,18 @@ export const puts = async (
   readonly goes: () => Promise<void>;
 }> => {
   const without = await shownNow();
-  const isThere = async () => (await shownNow()) > without;
+  // The second window has a stable name. A transient desktop window can
+  // disappear as it opens, leaving the total unchanged.
+  const isThere = async () =>
+    over === "second"
+      ? (await shell(
+          "xdotool",
+          "search",
+          "--onlyvisible",
+          "--name",
+          `^Probe ${app} two$`,
+        )) !== ""
+      : (await shownNow()) > without;
   const until = async (isOpen: boolean): Promise<void> => {
     writeFileSync(`/tmp/log/${app}.do`, isOpen ? over : "");
     for (let tries = 0; tries < 60; tries += 1) {
