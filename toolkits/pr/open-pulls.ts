@@ -1,4 +1,5 @@
 import {
+  alive,
   callerOf,
   decodeWith,
   flag,
@@ -22,7 +23,9 @@ import {
   SETTLED,
   type PrRef,
 } from "./reads";
+import type { PrRecord } from "./record";
 import { gardenRepository } from "./reviewing";
+import { canKeep, lookerOf } from "./tender";
 
 export const OPEN_PULLS = "open";
 
@@ -81,6 +84,18 @@ export const openPulls = async (
   return (await Promise.all(keys.map((key) => listingAt(tend, key)))).filter(
     (one) => one !== null,
   );
+};
+
+/** Who looks after what holds a pull request: once everyone it names has ended, whoever reads its repository's open ones. */
+export const watcherOf = async (
+  tend: Tend,
+  ref: PrRef,
+  record: PrRecord,
+): Promise<TendyId | null> => {
+  const looker = lookerOf(tend, record);
+  if (looker !== null) return looker;
+  const reader = (await listingAt(tend, keyFor(ref)))?.by ?? null;
+  return alive(tend, reader) && canKeep(tend, reader) ? reader : null;
 };
 
 export const noLongerOpen = async (tend: Tend, ref: PrRef): Promise<void> => {
