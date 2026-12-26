@@ -13,11 +13,7 @@ import {
   type RefObject,
 } from "react";
 
-import type {
-  CallId,
-  CallReply,
-  TendyId,
-} from "../../../../packages/protocol/src/index";
+import type { CallId, TendyId } from "../../../../packages/protocol/src/index";
 import {
   mapDraft,
   NOTHING_CHOSEN,
@@ -51,6 +47,7 @@ import { entersAt } from "./keys";
 import { ForAllPresses, WaitsForLink } from "./call-parts";
 import {
   glyphOf,
+  draftedIn,
   draftKey,
   draftsOf,
   KeptDrafts,
@@ -93,16 +90,6 @@ export const answersHere = (data: Data, view: AskView): boolean => {
     )
   );
 };
-
-const draftedIn = (draft: Draft | null): boolean =>
-  draft !== null &&
-  draft.chosen.some(
-    (one) =>
-      one.picked.length > 0 ||
-      one.aside !== "none" ||
-      one.words !== "" ||
-      Object.values(one.underOptions).some((words) => words !== ""),
-  );
 
 function Option({
   question,
@@ -637,7 +624,8 @@ export type Carried = {
   readonly tendy: TendyId;
   readonly words: string;
   readonly key: string;
-  readonly draft: Draft;
+  readonly question: string;
+  readonly choice: Chosen;
 };
 
 export type AnswerSheet = {
@@ -676,9 +664,6 @@ const lostOf = (view: AskView, failed: unknown): Lost => {
       };
 };
 
-const saysIn = (replies: readonly CallReply[], words: string): boolean =>
-  replies.some((reply) => reply.words.includes(words));
-
 export const useAnswerSheet = (): AnswerSheet => {
   const [opened, setOpened] = useState<CallId | null>(null);
   const [drafts] = useState(draftsOf);
@@ -688,8 +673,12 @@ export const useAnswerSheet = (): AnswerSheet => {
     if (was === null) return;
     carried.current = null;
     const kept = drafts.get(was.key);
-    if (kept?.chosen === was.draft.chosen)
-      drafts.set(was.key, { ...kept, chosen: [NOTHING_CHOSEN] });
+    if (kept === null) return;
+    const at = kept.seen.questions.findIndex((one) => one.key === was.question);
+    if (at < 0 || kept.chosen[at] !== was.choice) return;
+    const chosen = [...kept.chosen];
+    chosen[at] = NOTHING_CHOSEN;
+    drafts.set(was.key, { ...kept, chosen });
   }, [drafts]);
   const show = useCallback(
     (view: AskView, typed: string): void => {
@@ -698,7 +687,9 @@ export const useAnswerSheet = (): AnswerSheet => {
       const key = draftKey(view);
       const kept = drafts.get(key);
       const answer =
-        words === "" || draftedIn(kept) ? null : answeredWith(view, words);
+        words === "" || draftedIn(kept, view)
+          ? null
+          : answeredWith(view, words);
       if (answer !== null) {
         const draft = { ...answer, mode: kept?.mode };
         drafts.set(key, draft);
@@ -707,7 +698,8 @@ export const useAnswerSheet = (): AnswerSheet => {
           tendy: view.open.tendy,
           words,
           key,
-          draft,
+          question: view.questions[0]!.key,
+          choice: draft.chosen[0]!,
         };
       }
       setOpened(view.ask);
@@ -815,15 +807,21 @@ export function AnswerSheetHost({
       if (doing.kind !== "answer") return act(doing);
       const { ask, replies } = doing;
       const view = askIn(latest.current, ask);
+      const message = carried.current;
+      const at =
+        view?.questions.findIndex((one) => one.key === message?.question) ?? -1;
       const along =
-        carried.current?.ask === ask && saysIn(replies, carried.current.words)
-          ? carried.current
+        message?.ask === ask && replies[at]?.words.includes(message.words)
+          ? message
           : null;
       if (along !== null) carried.current = null;
       setLost(null);
-      setOnItsWay((was) => new Set([...was, ask]));
+      const sending = new Set(doing.together?.map((one) => one.ask) ?? [ask]);
+      setOnItsWay((was) => new Set([...was, ...sending]));
       const arrived = (): void =>
-        setOnItsWay((was) => new Set([...was].filter((one) => one !== ask)));
+        setOnItsWay(
+          (was) => new Set([...was].filter((one) => !sending.has(one))),
+        );
       return Promise.resolve(act(doing)).then(
         () => {
           arrived();
@@ -847,7 +845,7 @@ export function AnswerSheetHost({
   }, []);
   const drafted = useCallback(
     (view: AskView) =>
-      view.waitsFor === null && draftedIn(drafts.get(draftKey(view))),
+      view.waitsFor === null && draftedIn(drafts.get(draftKey(view)), view),
     [drafts],
   );
   const notYet = ((): NotYet => {

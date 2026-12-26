@@ -611,6 +611,86 @@ describe("a map of questions several Tendies share, on a phone", () => {
     ]);
   });
 
+  test("picking on a peer's question keeps that pick but not an untouched message from the first question", async () => {
+    const mounted = await shownOn("phone", having(FIRST), {
+      ...SCRIPT,
+      "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+    });
+    await gardenOpened(LINDEN);
+    await typed("Check the harbour first");
+    await lineOpened();
+    expect(own()).toBe("Check the harbour first");
+    await now(mounted, [PEER, FIRST]);
+    await pressed(/Rowan/);
+    await pressed("Per plan", "radio");
+    await pressed("Close");
+    fireEvent.click(body().getByRole("button", { name: "Send" }));
+    await settled();
+    expect(field().value).toBe("");
+    await lineOpened();
+    await pressed(/Linden.*Cap per endpoint/);
+    const carried = own();
+    await pressed(/Rowan/);
+    const pick = within(sheet()!).getByRole("radio", { name: "Per plan" });
+    expect([carried, pick.getAttribute("aria-checked")]).toEqual([
+      null,
+      "true",
+    ]);
+  });
+
+  test("matching words on another question do not send the message from the first one", async () => {
+    const mounted = await shownOn("phone", having(FIRST));
+    await gardenOpened(LINDEN);
+    await typed("Check the harbour first");
+    await lineOpened();
+    await now(mounted, [FIRST, PEER]);
+    await pressed(/Linden.*Cap per endpoint/);
+    await pressed("Per plan", "radio");
+    await pressed(/Rowan/);
+    await pressed("My own answer");
+    fireEvent.change(within(sheet()!).getByRole("textbox"), {
+      target: { value: "Check the harbour first" },
+    });
+    await answeredThen(mounted, "Answer map", []);
+    expect(field().value).toBe("Check the harbour first");
+  });
+
+  test("opening another author's part cannot send the same map twice", async () => {
+    const mounted = await shownOn("phone", having(FIRST, PEER));
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await pressed("Per endpoint", "radio");
+    const replies = mounted.client.holds();
+    await pressed("Answer map");
+    await pressed("Close");
+    await gardenOpened(ROWAN);
+    await lineOpened();
+    const send = within(sheet()!).getByRole<HTMLButtonElement>("button", {
+      name: "Answer map",
+    });
+    const busy = send.disabled;
+    fireEvent.click(send);
+    await act(async () => replies());
+    await settled();
+    const sent = mounted.client.calls.filter(
+      (one) => one.name === "asks.answer",
+    );
+    expect([busy, sent.length]).toEqual([true, 1]);
+  });
+
+  test("a completed map cannot block new words in a new question with the same map name", async () => {
+    const mounted = await shownOn("phone", having(FIRST));
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await answeredThen(mounted, "Answer map", []);
+    await now(mounted, [{ ...FIRST, id: CallId.spelled("ask-another") }]);
+    await typed("Check the harbour first");
+    await lineOpened();
+    expect(own()).toBe("Check the harbour first");
+  });
+
   test("a refusal gives the typed words back to the message field", async () => {
     await shownOn("phone", having(FIRST), REFUSING);
     await gardenOpened(LINDEN);
