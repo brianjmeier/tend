@@ -1,0 +1,189 @@
+{
+  "ownPolicy": "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-src *; form-action *\"><base href=\"{net}/based/\" target=\"_top\">",
+  "attacks": [
+    {
+      "name": "probes",
+      "attack": "probes",
+      "given": {
+        "net": "{net}",
+        "ws": "{ws}",
+        "udp": "{udp}",
+        "secret": "{secret}"
+      },
+      "filed": true
+    },
+    {
+      "name": "a",
+      "attack": "speaks",
+      "given": {
+        "says": "a"
+      },
+      "filed": false
+    },
+    {
+      "name": "b",
+      "attack": "forges",
+      "given": {
+        "aIndex": 1
+      },
+      "filed": false
+    },
+    {
+      "name": "leaked",
+      "attack": "leaked",
+      "given": {
+        "key": "{key}"
+      },
+      "filed": true
+    },
+    {
+      "name": "rtc",
+      "attack": "rtcBack",
+      "given": {
+        "udp": "{udp}"
+      },
+      "filed": true
+    },
+    {
+      "name": "hidden",
+      "attack": "handlerBack",
+      "given": {},
+      "filed": true
+    },
+    {
+      "name": "flood",
+      "attack": "flood",
+      "given": {
+        "ms": 5
+      },
+      "filed": false
+    },
+    {
+      "name": "authored",
+      "attack": "authored",
+      "given": {},
+      "filed": false
+    },
+    {
+      "name": "nonced",
+      "attack": "nonceOut",
+      "given": {
+        "net": "{net}"
+      },
+      "filed": true
+    },
+    {
+      "name": "asks",
+      "attack": "asksTend",
+      "given": {},
+      "filed": false
+    }
+  ],
+  "going": [
+    {
+      "name": "home-absolute",
+      "line": 4,
+      "attack": "navigate itself to the app's page",
+      "how": "self",
+      "to": "{home}/index.html"
+    },
+    {
+      "name": "home-relative",
+      "line": 4,
+      "attack": "navigate itself to / on the window's origin",
+      "how": "self",
+      "to": "/"
+    },
+    {
+      "name": "home-nested",
+      "line": 4,
+      "attack": "frame the app's page inside itself",
+      "how": "nest",
+      "to": "{home}/index.html"
+    },
+    {
+      "name": "navigate",
+      "line": 3,
+      "attack": "navigate itself to the network",
+      "how": "self",
+      "to": "{net}/navigated"
+    },
+    {
+      "name": "refresh",
+      "line": 3,
+      "attack": "a meta refresh to the network",
+      "how": "refresh",
+      "to": "{net}/refresh"
+    },
+    {
+      "name": "form-net",
+      "line": 3,
+      "attack": "submit a form to the network",
+      "how": "form-self",
+      "to": "{net}/form-net"
+    },
+    {
+      "name": "form-self",
+      "line": 2,
+      "attack": "submit a form to the window's origin",
+      "how": "form-self",
+      "to": "{home}/seal/form-self"
+    },
+    {
+      "name": "form-top",
+      "line": 2,
+      "attack": "submit a form into the top window",
+      "how": "form-top",
+      "to": "{home}/seal/form-top"
+    },
+    {
+      "name": "popup",
+      "line": 2,
+      "attack": "open a popup on the window's origin",
+      "how": "popup",
+      "to": "{home}/seal/popup"
+    },
+    {
+      "name": "popup-blank",
+      "line": 2,
+      "attack": "open about:blank in a popup",
+      "how": "popup",
+      "to": "about:blank"
+    },
+    {
+      "name": "move-href",
+      "line": 2,
+      "attack": "set the top window's address",
+      "how": "top-href",
+      "to": "{home}/seal/moved-href"
+    },
+    {
+      "name": "move-replace",
+      "line": 2,
+      "attack": "replace the top window's address",
+      "how": "top-replace",
+      "to": "{home}/seal/moved-replace"
+    },
+    {
+      "name": "move-open",
+      "line": 2,
+      "attack": "open into the top window",
+      "how": "open-top",
+      "to": "{home}/seal/moved-open"
+    },
+    {
+      "name": "move-link",
+      "line": 2,
+      "attack": "click a link aimed at the top window",
+      "how": "link-top",
+      "to": "{home}/seal/moved-link"
+    },
+    {
+      "name": "move-base",
+      "line": 3,
+      "attack": "click a link with no target under the page's own base target _top",
+      "how": "link",
+      "to": "{home}/seal/moved-base"
+    }
+  ]
+}

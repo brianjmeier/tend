@@ -16,9 +16,6 @@ import type { DrawnPage } from "../../../../packages/view/src/index";
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
 import { outcomeOf, type Outcome } from "../outcome";
 
-export type FileScripts =
-  { readonly kind: "run" } | { readonly kind: "held"; readonly said: string };
-
 export type ShownFile = {
   readonly kind: "file";
   readonly name: string;
@@ -26,7 +23,6 @@ export type ShownFile = {
   readonly html: string;
   readonly width: number;
   readonly height: number;
-  readonly scripts: FileScripts;
 };
 
 export type ShownBody = Exclude<PageBody, PageFile> | ShownFile;
@@ -85,7 +81,6 @@ export type PageGot =
       readonly kind: "crossed";
       readonly revision: number;
       readonly body: PageBody;
-      readonly scripts: FileScripts;
     }
   | {
       readonly kind: "notCrossed";
@@ -106,7 +101,6 @@ export const WHOLE_PAGES: PageReader = async (call, asked) => {
         kind: "crossed",
         revision: read.revision,
         body: read.body,
-        scripts: { kind: "run" },
       };
 };
 
@@ -116,12 +110,7 @@ export const wordsPages =
     const read = await call("boards.phonePage", asked);
     if (isRefused(read) || isWaits(read)) return read;
     if (read.kind === "crossed")
-      return {
-        kind: "crossed",
-        revision: read.revision,
-        body: read.body,
-        scripts: { kind: "held", said: words.scriptsHeld },
-      };
+      return { kind: "crossed", revision: read.revision, body: read.body };
     return {
       kind: "notCrossed",
       revision: read.revision,
@@ -230,7 +219,6 @@ export const pageBook = (call: Call, read: PageReader): PageBook => {
               html: html.answer,
               width: body.width,
               height: body.height,
-              scripts: got.scripts,
             },
           },
         }

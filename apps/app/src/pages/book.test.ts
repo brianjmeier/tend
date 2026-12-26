@@ -135,7 +135,7 @@ describe("a page drawn from a file", () => {
     };
   };
 
-  test("is read in pieces and shown whole, with its name and window: its scripts run on the computer, and on the phone are held with the phone's words", async () => {
+  test("is read in pieces and shown whole, with its name and window, on the computer and on the phone alike", async () => {
     const shown: PageShown[] = [];
     for (const reader of ["whole", "phone"] as const) {
       const { book, asked } = fileBook(reader);
@@ -154,19 +154,8 @@ describe("a page drawn from a file", () => {
       height: 800,
     };
     expect(shown).toEqual([
-      {
-        kind: "shown",
-        body: { ...body, scripts: { kind: "run" } },
-        refused: null,
-      },
-      {
-        kind: "shown",
-        body: {
-          ...body,
-          scripts: { kind: "held", said: phoneWordsFor("phone").scriptsHeld },
-        },
-        refused: null,
-      },
+      { kind: "shown", body, refused: null },
+      { kind: "shown", body, refused: null },
     ]);
   });
 

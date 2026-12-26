@@ -441,38 +441,53 @@ describe("what a page drawn from a file asks for from outside it", () => {
   });
 });
 
-describe("the scan for outside addresses on a file of 8 MiB", () => {
-  const MOST = 8 * 1024 * 1024;
-  const filled = (head: string, unit: string, tail: string): string =>
-    head +
-    unit.repeat(Math.floor((MOST - head.length - tail.length) / unit.length)) +
-    tail;
-  const WORST: Readonly<Record<string, string>> = {
-    "url( and spaces with no end": filled("<style>url(", " ", ""),
-    "url( over and over": filled("<style>", "url(", ""),
-    "url(' over and over": filled("<style>", "url('", ""),
-    "@import over and over": filled("<style>", "@import ", ""),
-    "a tag that never closes": filled("<a", "x", ""),
-    "an attribute quote that never closes": filled('<img src="', "x", ""),
-    "tags that never close, over and over": filled("", "<a", ""),
-    "quoted attributes, over and over": filled("<a ", 'b="c" ', ">"),
-    "a style attribute of url( and spaces": filled(
-      '<div style="url(',
-      " ",
-      '">',
-    ),
-    "comments that never close": filled("<!--", "<a", ""),
+describe("the scan for outside addresses, on files of 8 KiB and 8 MiB", () => {
+  const worst = (most: number): Readonly<Record<string, string>> => {
+    const filled = (head: string, unit: string, tail: string): string =>
+      head +
+      unit.repeat(
+        Math.floor((most - head.length - tail.length) / unit.length),
+      ) +
+      tail;
+    return {
+      "url( and spaces with no end": filled("<style>url(", " ", ""),
+      "url( over and over": filled("<style>", "url(", ""),
+      "url(' over and over": filled("<style>", "url('", ""),
+      "@import over and over": filled("<style>", "@import ", ""),
+      "a tag that never closes": filled("<a", "x", ""),
+      "an attribute quote that never closes": filled('<img src="', "x", ""),
+      "tags that never close, over and over": filled("", "<a", ""),
+      "quoted attributes, over and over": filled("<a ", 'b="c" ', ">"),
+      "a style attribute of url( and spaces": filled(
+        '<div style="url(',
+        " ",
+        '">',
+      ),
+      "comments that never close": filled("<!--", "<a", ""),
+    };
   };
 
-  test("each worst case takes at most three steps per character, so the scan stays one pass however the file is written", () => {
-    const steps = Object.fromEntries(
-      Object.entries(WORST).map(([name, html]) => [
-        name,
-        addressScan(html).steps <= 3 * html.length,
-      ]),
+  const overSix = (most: number): readonly string[] =>
+    Object.entries(worst(most)).flatMap(([name, html]) =>
+      addressScan(html).steps <= 6 * html.length ? [] : [name],
     );
-    expect(Object.values(steps).every(Boolean)).toBe(true);
-    expect(Object.keys(steps).length).toBe(10);
+
+  test("at 8 KiB each worst case takes at most six steps per character, counting every character a search passes, found or not, so a search that walks back over what it passed fails here at once", () => {
+    expect(overSix(8 * 1024)).toEqual([]);
+  });
+
+  test("at 8 MiB each worst case still takes at most six steps per character", () => {
+    expect(overSix(8 * 1024 * 1024)).toEqual([]);
+  });
+
+  test("a srcset of a million candidates is read without running out of stack", () => {
+    const candidates = Array.from(
+      { length: 1_000_000 },
+      (_, at) => `p${at}.png 1x`,
+    );
+    expect(
+      outsideAddressesIn(`<img srcset="${candidates.join(", ")}">`).length,
+    ).toBe(1_000_000);
   });
 
   test("an address after a long stretch of spaces inside url( is still found", () => {

@@ -49,6 +49,7 @@ import { Marked } from "../../comments/spots";
 import { useWords } from "../../transcript/markdown";
 import { WEB } from "../../transcript/markdown-inline";
 import type { ShownBody, ShownFile } from "../../pages/book";
+import { useDesignScripts } from "../../kit/offered";
 
 export type FramedBody = Exclude<ShownBody, { readonly kind: "markdown" }>;
 
@@ -819,7 +820,7 @@ function FileFrame({
   nonce,
   ...shown
 }: FileShown & { readonly on: PressedOn; readonly nonce: string | null }) {
-  const scripts = shown.body.scripts;
+  const scripts = useDesignScripts();
   if (scripts.kind === "held")
     return (
       <FileMat

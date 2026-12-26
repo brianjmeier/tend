@@ -1288,3 +1288,51 @@ test("a daemon without push credentials never leaves a phone reporting alerts ar
     ).toContain("Push is not configured on the computer."),
   );
 });
+
+describe("a design's scripts on this phone", () => {
+  const seenOn = async (
+    first: Partial<SurfaceRead>,
+  ): Promise<readonly string[]> => {
+    const fake = fakeWorld(FAKE_START);
+    const { keep } = await paired(fake, {});
+    const links = linksOver(fakeSurface(first));
+    const seen: string[] = [];
+    render(
+      <PhoneApp
+        visibility={fakeVisibility()}
+        keep={keep}
+        reach={{
+          lines: fake.lines,
+          crypto: fake.world.crypto,
+          clock: fake.clock,
+        }}
+        ours={{ wire: WIRE_MARK, version: "0.1.1" }}
+        named={{ name: "iPhone", device: "phone" }}
+        links={links}
+        clock={fake.clock}
+        every={() => () => {}}
+        garden={(client, reach) => {
+          seen.push(reach.designScripts.kind);
+          return gardenWith(NO_ALERTS)(client, reach);
+        }}
+      />,
+    );
+    await waitFor(() =>
+      expect(document.querySelector('[role="tabpanel"]')).not.toBeNull(),
+    );
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    return seen;
+  };
+
+  test("on an iPhone they run as soon as the phone's native side has spoken, in the garden already drawn, with no restart; on Android they stay held", async () => {
+    const iphone = await seenOn({ platform: "ios" });
+    await waitFor(() => expect(iphone.at(-1)).toBe("run"));
+    cleanup();
+    const android = await seenOn({ platform: "android" });
+    expect([iphone[0], iphone.at(-1), [...new Set(android)]]).toEqual([
+      "held",
+      "run",
+      ["held"],
+    ]);
+  });
+});
