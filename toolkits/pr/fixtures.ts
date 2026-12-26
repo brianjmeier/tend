@@ -36,6 +36,7 @@ import {
   branchKey,
   NO_AGREEMENT,
   ourReview,
+  termsId,
   shownAt,
 } from "./agreement";
 import { PIPELINE } from "./pipeline";
@@ -217,13 +218,17 @@ export const acceptedAt = (head: string, garden: string, at: number) => {
     at,
     evidence: "12 pass",
   });
-  return ourReview(proved, {
-    kind: "accepted",
-    head,
-    round: 1,
-    garden,
-    by: "t-reviewer",
-  });
+  return ourReview(
+    proved,
+    {
+      kind: "accepted",
+      head,
+      round: 1,
+      garden,
+      by: "t-reviewer",
+    },
+    termsId(terms.terms),
+  );
 };
 
 export const plantAccepted = async (

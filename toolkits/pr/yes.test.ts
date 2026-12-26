@@ -46,7 +46,7 @@ import {
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
-import { branchKey } from "./agreement";
+import { branchKey, decodeAgreement, termsId } from "./agreement";
 import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
 import { AFTERS_LOOK_MS } from "./until";
 import { keepOurReview } from "./agreeing";
@@ -126,11 +126,17 @@ const EARLIER = {
           readonly kind: "asked" | "accepted";
         },
       ) => {
+        const key = branchKey("o", "r", input.branch);
+        const kept = decodeAgreement(key, await tend.store.get(key));
+        if (kept.kind !== "kept") throw new Error(kept.why);
+        const { review, terms } = kept.agreement;
         await keepOurReview(
           tend,
           { owner: "o", repo: "r", branch: input.branch },
           { kind: input.kind, head: input.head, round: 1, by: "t-2" },
-          null,
+          input.kind === "accepted" && review?.head === input.head
+            ? review.terms
+            : termsId(terms),
         );
         return done("kept", true);
       },

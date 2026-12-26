@@ -799,6 +799,7 @@ const reviewContext = (facts: PrFacts, rulings: Rulings): string => {
 };
 
 type Agreed = {
+  readonly supersededRound: number | null;
   readonly owes: readonly string[];
   readonly words: string;
   readonly canReview: boolean;
@@ -807,6 +808,7 @@ type Agreed = {
 };
 
 const agreedCodec = shape<Agreed>({
+  supersededRound: nullable(whole),
   owes: list(text),
   words: text,
   canReview: flag,
@@ -887,7 +889,7 @@ const reviewerFor = async (
   facts: Facts,
   hand: Hand,
   discussion: string,
-  agreement: string,
+  agreement: Agreed,
 ): Promise<Answer> => {
   const focus = hand.round > STEP_BACK_AFTER ? STEP_BACK : "";
   const where = await whereOf(tend);
@@ -907,9 +909,12 @@ const reviewerFor = async (
       reads,
     ),
     round: Math.max(hand.round, 1),
+    revision: agreement.terms,
     against: [
       againstOf(loop.assigned, pull),
-      agreement === "" ? "" : `${PROOF_JUDGED}\n${quoted(agreement)}`,
+      agreement.words === ""
+        ? ""
+        : `${PROOF_JUDGED}\n${quoted(agreement.words)}`,
       discussion,
       focus,
     ]
@@ -1017,6 +1022,20 @@ const reviewing = async (
   }
   if (loop.owes !== null)
     await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
+  const pending: Loop = {
+    ...loop,
+    pull,
+    reviewKey,
+    round,
+    reviewer: null,
+    verdict: null,
+    held: null,
+    owes: null,
+  };
+  if (loop.reviewKey === null || loop.reviewer !== null) {
+    const saved = await written(tend, key, pending);
+    if (saved.kind !== "done") return saved;
+  }
   const assignment = await reviewerFor(
     tend,
     loop,
@@ -1025,12 +1044,14 @@ const reviewing = async (
     current,
     { ...hand, round },
     discussion,
-    agreed.words,
+    agreed,
   );
   if (assignment.kind === "refused" && !mayPass(assignment))
-    return stuckOn(tend, key, { ...loop, pull }, hand.head, assignment);
+    return stuckOn(tend, key, pending, hand.head, assignment);
   const reviewer = valueOf(assignment, "reviewer", text);
   if (reviewer.kind !== "value") return reviewer;
+  const assigned = await assignedRound(tend, reviewKey, hand.head, round);
+  if (assigned.kind !== "round") return assigned;
   const asked = await tellsReview(
     tend,
     pull,
@@ -1038,18 +1059,15 @@ const reviewing = async (
     round,
     reviewer.value,
     "asked",
-    agreed.terms,
+    assigned.round.revision,
   );
   if (asked.kind !== "done") return asked;
   return written(tend, key, {
-    ...loop,
+    ...pending,
     reviewer: reviewer.value,
-    round,
     stand: null,
-    reviewKey,
     warned: null,
     stuck: null,
-    owes: null,
   });
 };
 
@@ -1072,7 +1090,7 @@ const stuckOn = async (
 ): Promise<Answer> => {
   const why = refusal.refusal.why;
   if (neverReviewed(was) && lasting(refusal)) return refusal;
-  const loop: Loop = { ...was, reviewer: null, reviewKey: null };
+  const loop: Loop = { ...was, reviewer: null };
   if (
     was.reviewer === null &&
     was.stuck?.head === head &&
@@ -1115,7 +1133,11 @@ const replacedReview = async (
     reviewedCodec,
   );
   if (read.kind !== "value") return read;
-  const review = reviewAt(read.value?.rounds ?? [], handed.head, loop.round);
+  const review = roundAt(
+    read.value?.rounds ?? [],
+    handed.head,
+    loop.round,
+  )?.review;
   if (review?.verdict !== "changes") return { kind: "loop", loop };
   const after = afterVerdict(loop, review, builds);
   const sent = await claimedThen(tend, key, loop, after, () =>
@@ -1332,9 +1354,31 @@ const sendAfterChange = async (
 
 type Rounds = NonNullable<Reviewed>["rounds"];
 
-const reviewAt = (rounds: Rounds, head: string, round: number): Review | null =>
-  rounds.find((one) => one.head === head && one.round === round)?.review ??
-  null;
+const roundAt = (rounds: Rounds, head: string, round: number) =>
+  rounds.find((one) => one.head === head && one.round === round);
+
+const assignedRound = async (
+  tend: Tend,
+  key: string,
+  head: string,
+  round: number,
+): Promise<
+  { readonly kind: "round"; readonly round: Rounds[number] } | Answer
+> => {
+  const read = valueOf(
+    await tend.call("review.reviewed", { key }),
+    "reviewed",
+    reviewedCodec,
+  );
+  if (read.kind !== "value") return read;
+  const assigned = roundAt(read.value?.rounds ?? [], head, round);
+  return assigned
+    ? { kind: "round", round: assigned }
+    : refused(
+        "unreachable",
+        `No assignment kept for round ${round} at ${head}.`,
+      );
+};
 
 const judged = async (
   tend: Tend,
@@ -1345,13 +1389,14 @@ const judged = async (
   handed: Handed,
   builds: boolean,
 ): Promise<Answer> => {
-  const read = valueOf(
-    await tend.call("review.reviewed", { key: loop.reviewKey ?? pull.url }),
-    "reviewed",
-    reviewedCodec,
+  const assigned = await assignedRound(
+    tend,
+    loop.reviewKey ?? pull.url,
+    handed.head,
+    loop.round,
   );
-  if (read.kind !== "value") return read;
-  const review = reviewAt(read.value?.rounds ?? [], handed.head, loop.round);
+  if (assigned.kind !== "round") return assigned;
+  const review = assigned.round.review;
   if (
     review === null &&
     (loop.reviewer === null ||
@@ -1388,7 +1433,7 @@ const judged = async (
     loop.round,
     loop.reviewer,
     review.verdict === "approve" ? "accepted" : "changes",
-    null,
+    assigned.round.revision,
   );
   if (kept.kind !== "done") return kept;
   const after = afterVerdict(loop, review, builds);
@@ -1636,7 +1681,7 @@ const landing = async (
 ): Promise<Answer> => {
   if (pull.state === "queued" || was.handedIn?.head !== facts.head)
     return LOOKED;
-  const stands = await approvalStands(tend, key, was, pull, facts);
+  const stands = await reviewStands(tend, key, was, pull, facts);
   if (stands.kind !== "stands") return stands;
   const waited = await ciWaited(tend, key, was, ciWaitOf(facts));
   if (waited.kind !== "done" || facts.ci !== "green") return waited;
@@ -1845,8 +1890,8 @@ const lookAt = async (
   );
 };
 
-// An approval is of the agreement as its Reviewer read it: other terms are read again at the same head, as a new round.
-const approvalStands = async (
+// A verdict belongs to the terms its Reviewer read, even where a change to them needed no push.
+const reviewStands = async (
   tend: Tend,
   key: string,
   loop: Loop,
@@ -1859,18 +1904,17 @@ const approvalStands = async (
   if (agreement.kind !== "agreed") return agreement;
   const { agreed } = agreement;
   if (!agreed.canReview) return manual(tend, key, loop, pull, handed.head);
-  if (agreed.accepted && agreed.owes.length === 0) return { kind: "stands" };
+  if (loop.verdict === "changes") {
+    if (agreed.supersededRound !== loop.round) {
+      if (loop.owes === null) return LOOKED;
+      await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
+      return written(tend, key, { ...loop, owes: null });
+    }
+  } else if (agreed.accepted && agreed.owes.length === 0)
+    return { kind: "stands" };
   if (!alive(tend, loop.tendy)) return LOOKED;
   const round = loop.round + 1;
-  return reviewing(
-    tend,
-    key,
-    { ...loop, round, verdict: null, held: null },
-    pull,
-    facts,
-    { ...handed, round },
-    false,
-  );
+  return reviewing(tend, key, loop, pull, facts, { ...handed, round }, false);
 };
 
 const lookedOpen = async (
@@ -1893,7 +1937,10 @@ const lookedOpen = async (
       ? LOOKED
       : handedTo(tend, head, key, loop, pull, facts, next, builds);
   if (loop.handedIn === null) return LOOKED;
-  if (loop.reviewer === null || loop.owes?.head === loop.handedIn.head)
+  if (
+    loop.reviewer === null ||
+    (loop.verdict === null && loop.owes?.head === loop.handedIn.head)
+  )
     return elsewhere
       ? LOOKED
       : reviewing(
@@ -1928,8 +1975,8 @@ const lookedOpen = async (
   // A review is of the head it was asked for, so it is read wherever the branch stands; nothing else is done at a head nobody handed in.
   if (verdict.kind !== "done" || elsewhere) return verdict;
   const now = await loopAt(tend, key);
-  if (now === null || now.pull === null || now.verdict !== "approve")
-    return LOOKED;
+  if (now === null || now.pull === null || now.verdict === null) return LOOKED;
+  if (now.verdict === "changes" && now.assigned.kind !== "taken") return LOOKED;
   return landing(tend, head, key, now, now.pull, facts);
 };
 
@@ -3046,7 +3093,7 @@ const verdictOf = async (tend: Tend, loop: Loop): Promise<Verdict | null> => {
     reviewedCodec,
   );
   return read.kind === "value"
-    ? (reviewAt(read.value?.rounds ?? [], loop.handedIn.head, loop.round)
+    ? (roundAt(read.value?.rounds ?? [], loop.handedIn.head, loop.round)?.review
         ?.verdict ?? null)
     : null;
 };

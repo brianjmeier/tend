@@ -204,24 +204,13 @@ export const shownAt = (kept: Agreement, one: Shown): Agreement => ({
   shown: [...kept.shown.filter((had) => had.what !== one.what), one],
 });
 
-const sameRound = (one: OurReview, other: Omit<OurReview, "terms">): boolean =>
-  one.head === other.head && one.round === other.round;
-
-// A verdict is on the terms its Reviewer was asked about, not on what they became while it read.
 export const ourReview = (
   kept: Agreement,
   now: Omit<OurReview, "terms">,
+  assignedTerms: string | null,
 ): Agreement => ({
   ...kept,
-  review: {
-    ...now,
-    terms:
-      now.kind !== "asked" &&
-      kept.review !== null &&
-      sameRound(kept.review, now)
-        ? kept.review.terms
-        : termsId(kept.terms),
-  },
+  review: { ...now, terms: assignedTerms ?? termsId(null) },
 });
 
 export type Who =
@@ -343,6 +332,7 @@ export const unshown = (
   );
 
 export const acceptedNow = (kept: Agreement, head: string): boolean =>
+  kept.terms !== null &&
   kept.review?.kind === "accepted" &&
   kept.review.head === head &&
   kept.review.terms === termsId(kept.terms);

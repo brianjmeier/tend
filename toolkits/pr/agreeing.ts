@@ -332,6 +332,12 @@ export const agreedOn = async (
     owes: [...new Set(owes)],
     words: agreementWords(kept, at.head),
     reviewed: kept.review !== null,
+    supersededRound:
+      kept.review?.kind === "changes" &&
+      kept.review.head === at.head &&
+      kept.review.terms !== termsId(kept.terms)
+        ? kept.review.round
+        : null,
     accepted: acceptedNow(kept, at.head),
   });
 };
@@ -350,10 +356,7 @@ export const keepOurReview = async (
   const changed = await changeAgreement(
     tend,
     branchKey(at.owner, at.repo, at.branch),
-    (kept) =>
-      review.kind === "asked" && assignedTerms !== null
-        ? { ...kept, review: { ...review, garden, terms: assignedTerms } }
-        : ourReview(kept, { ...review, garden }),
+    (kept) => ourReview(kept, { ...review, garden }, assignedTerms),
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
 };
