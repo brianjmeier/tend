@@ -384,15 +384,32 @@ const ciHolds = (facts: PrFacts): readonly Hold[] =>
     ? [drafts("tender", "CI failing")]
     : [drafts("ci", facts.ci === "running" ? "CI running" : "no CI yet")];
 
-const yesHolds = (judging: Judging): readonly Hold[] =>
-  openNeeds(judging).map((one) =>
-    judging.agreement.notYet?.head === judging.facts.head
-      ? stays("tender", `you said not yet: ${one.what}`)
-      : stays("person", `your yes: ${one.what}`),
+const STOPS_GITHUB: ReadonlySet<GateName> = new Set([
+  "approved",
+  "changesAnswered",
+  "ciGreen",
+]);
+
+/** Whether the draft is all that stops a merge on GitHub, where a bot may turn auto-merge on the moment it ends: its approvals and checks are in, and GitHub knows of no yes. */
+export const isExposed = ({ facts, rulings, now }: Judging): boolean =>
+  facts.draft &&
+  gates(facts, rulings, now).gates.every(
+    (one) => one.passes || !STOPS_GITHUB.has(one.gate),
   );
 
-const unreadHolds = ({ unread }: Judging): readonly Hold[] =>
-  unread === null ? [] : [stays("tend", unread)];
+const yesHolds = (judging: Judging): readonly Hold[] => {
+  const holds = isExposed(judging) ? drafts : stays;
+  return openNeeds(judging).map((one) =>
+    judging.agreement.notYet?.head === judging.facts.head
+      ? holds("tender", `you said not yet: ${one.what}`)
+      : holds("person", `your yes: ${one.what}`),
+  );
+};
+
+const unreadHolds = (judging: Judging): readonly Hold[] => {
+  const holds = isExposed(judging) ? drafts : stays;
+  return judging.unread === null ? [] : [holds("tend", judging.unread)];
+};
 
 const askers = (facts: PrFacts): string => {
   const asked = standingChangeRequests(facts).flatMap((review) =>
@@ -465,6 +482,12 @@ const ORDINALS = ["1st", "2nd", "3rd"];
 
 const queued = (position: number): Hold =>
   stays("queue", `${ORDINALS[position - 1] ?? `${position}th`} in queue`);
+
+/** Whether a draft waits for the person's yes and nothing else, so they are asked while it is one. */
+export const waitsOnlyForYes = (judging: Judging): boolean => {
+  const held = holdsOf(judging).filter((one) => one.holds === "draft");
+  return held.length > 0 && held.every((one) => one.who === "person");
+};
 
 const landedByPress = ({ agreement: kept, facts }: Judging): boolean =>
   kept.pressed?.head === facts.head && pressStands(kept, facts);

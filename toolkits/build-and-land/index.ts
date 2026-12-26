@@ -1651,15 +1651,18 @@ const landing = async (
   if (stillOwed && loop.handedIn !== null) {
     const agreement = await agreedAt(tend, pull, loop.handedIn);
     if (agreement.kind !== "agreed") return agreement;
+    const { agreed } = agreement;
     const round = loop.round + 1;
-    return proofOwed(
-      tend,
-      key,
-      { ...loop, round, verdict: null },
-      pull,
-      { ...loop.handedIn, round },
-      agreement.agreed,
-    );
+    // The person's not yet holds the draft too, and no proof answers that.
+    if (!agreed.named || agreed.owes.length > 0)
+      return proofOwed(
+        tend,
+        key,
+        { ...loop, round, verdict: null },
+        pull,
+        { ...loop.handedIn, round },
+        agreed,
+      );
   }
   const asked = own.value.some((one) => one.who === "person")
     ? await tend.call("pr.askYes", refOf(pull))

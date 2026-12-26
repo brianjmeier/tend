@@ -3690,6 +3690,69 @@ describe("one way to land, whoever built it", () => {
     ]).toEqual([[1, 1, 1, 1], 1, []] as never);
   });
 
+  test("an approved change that needs the person stays a draft, asks them once, and is marked ready on their yes", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const key = branchKey("o", "r", built);
+    const adr: Shown = {
+      ...LANDABLE,
+      isDraft: true,
+      more: { labels: { nodes: [{ name: "adr" }] } },
+    };
+    const looks = async (times: number): Promise<void> => {
+      for (let look = 0; look < times; look += 1) {
+        shownTo(loop, built, adr, 5);
+        await loop.look();
+      }
+    };
+    await looks(3);
+    const cards = loop.g
+      .record()
+      .asks.filter((one) => one.key === "yes:o/r#1").length;
+    const before = loop.readies();
+    const kept = await peeked(loop, key);
+    await planted(loop, key, {
+      ...kept,
+      yes: [{ covers: `adr:${loop.heads.get(built)!}`, at: 0 }],
+    });
+    shownTo(loop, built, adr, 4);
+    mutated(loop);
+    await loop.look();
+    expect([cards, before, loop.readies(), landsAsked(loop)]).toEqual([
+      1,
+      0,
+      1,
+      [],
+    ] as never);
+  });
+
+  test("the person's not yet on an approved change leaves it a draft, and its Fixer is asked for no proof", async () => {
+    const loop = loopGarden();
+    const built = await fixerOf(loop);
+    const key = branchKey("o", "r", built);
+    await planted(loop, key, {
+      ...(await peeked(loop, key)),
+      notYet: { head: loop.heads.get(built)!, at: 0 },
+    });
+    for (const _ of [1, 2]) {
+      shownTo(
+        loop,
+        built,
+        {
+          ...LANDABLE,
+          isDraft: true,
+          more: { labels: { nodes: [{ name: "adr" }] } },
+        },
+        5,
+      );
+      await loop.look();
+    }
+    expect([
+      loop.readies(),
+      mailedTo(loop, built).filter((one) => one.includes("still needs")),
+    ]).toEqual([0, []] as never);
+  });
+
   test("a restart after a Reviewer was marked asked, and before it was, asks it at the next look", async () => {
     const loop = loopGarden();
     const built = await fixerOf(loop);

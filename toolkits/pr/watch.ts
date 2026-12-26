@@ -138,7 +138,7 @@ const yesAsked = async (
 ): Promise<Outcome | null> => {
   const judging = await judgingNow(tend, tended, record, facts, rulings);
   if ("kind" in judging) return failedOf(judging);
-  const asked = await askYes(tend, tended, judging);
+  const asked = await askYes(tend, tended, record, judging);
   if (asked.kind === "refused")
     return { kind: "failed", refusal: asked.refusal };
   return judging.unread === null

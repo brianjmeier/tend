@@ -27,8 +27,10 @@ which are drafts.
   hazard, for what cannot be undone, and for a choice only they can make.
   Code spots the hazards it can, and a push that adds one reopens the
   agreement.
-- The person's yes holds the merge, never the draft, and is an ask that says
-  what to look at. Whatever holds a change, someone can lift it.
+- The person's yes holds the merge, and is an ask that says what to look at.
+  It holds a draft only once the approvals and checks are in, as nothing else
+  would then stop a merge on GitHub. Whatever holds a change, someone can
+  lift it.
 - The graph names a change by its title, and says who has it now, what it
   waits for and whether it is a draft.
 
@@ -36,5 +38,6 @@ which are drafts.
 
 - A change whose proof passed lands with no ask. One with a migration asks
   first, and never merges without the yes.
-- A change that waits for the person's yes is ready for review meanwhile.
+- A change that waits for the person's yes is ready for review meanwhile. One
+  already approved stays a draft, and is marked ready on their yes.
 - A push that adds a migration to an agreed change asks the person.

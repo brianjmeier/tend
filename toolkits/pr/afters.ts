@@ -7,6 +7,7 @@ import {
   refusal,
   seenOnce,
   text,
+  whole,
   type Answer,
   type Fact,
   type ListenerDeclaration,
@@ -20,7 +21,7 @@ import { looker, lookRefusing, mayPass, type Client } from "../github/client";
 import { shape, type PrFacts } from "../github/facts";
 import { stateOf, type How } from "../github/looks";
 import { entryOf, namesOf } from "./acting";
-import { lookerOf } from "./tender";
+import { watcherOf } from "./open-pulls";
 import { commentedSince, verdictSince } from "./blocks";
 import {
   endedBy,
@@ -102,7 +103,7 @@ const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
     if (
       pull !== null &&
       read.kind === "kept" &&
-      lookerOf(tend, read.record) === me &&
+      (await watcherOf(tend, pull, read.record)) === me &&
       (await watched(tend, pull, read.record))
     )
       looked.push({
@@ -298,12 +299,39 @@ type Owing = {
   readonly troubles: readonly string[];
 };
 
+const CLOSED_LOOK_MS = 60 * 60_000;
+
+const closedKey = (pull: PrRef): string => `closed:${keyOf(pull)}`;
+
+// The listing every look shares says when a closed one is open again, so it is read whole only now and then.
+const restsClosed = async (tend: Tend, pull: PrRef): Promise<boolean> => {
+  const seen = decodeWith(whole, await tend.store.get(closedKey(pull)));
+  if (
+    seen.kind === "refused" ||
+    tend.world.clock.now() - seen.value >= CLOSED_LOOK_MS
+  )
+    return false;
+  const listed = await stateOf(tend, pull, pull.number, KEEPING.asking);
+  return listed.kind === "read" && listed.value !== "open";
+};
+
+const keepClosed = async (
+  tend: Tend,
+  pull: PrRef,
+  closed: boolean,
+): Promise<void> => {
+  const key = closedKey(pull);
+  if (closed) await tend.store.put(key, tend.world.clock.now());
+  else if ((await tend.store.get(key)) !== null) await tend.store.remove(key);
+};
+
 const owes = async (
   tend: Tend,
   me: TendyId,
   one: Looked,
   merged: readonly number[],
 ): Promise<Owing> => {
+  if (await restsClosed(tend, one.pull)) return { kind: "stops", troubles: [] };
   const found = await forLook(tend, one.pull, KEEPING);
   if (found.kind === "delayed") return { kind: "stops", troubles: [] };
   if (found.kind === "refused")
@@ -311,6 +339,7 @@ const owes = async (
       kind: "stops",
       troubles: [`${named(one.pull)} could not be read: ${found.why}`],
     };
+  await keepClosed(tend, one.pull, found.facts.state === "closed");
   if (found.facts.state === "merged") return { kind: "owes", troubles: [] };
   if (found.facts.state === "closed") {
     const told = await tellOnceIn(

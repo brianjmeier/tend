@@ -2708,11 +2708,11 @@ describe("an ADR lands on the person's yes, like any change that needs them", ()
   const ADR: Pull = { labels: { nodes: [{ name: "adr" }] } };
   const NOT_YET = "your yes: it is an ADR, a decision that is yours";
 
-  test("a Tendy marks a draft ADR ready once CI is green, and its merge is still refused without the person", async () => {
+  test("a Tendy marks a draft ADR ready for review once CI is green, and its merge is still refused without the person", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
-    shows(g, DRAFT, ADR);
+    shows(g, DRAFT, ADR, UNAPPROVED);
     mutates(g, 1);
     const readied = await call(fixer, "pr.ready", ONE);
     shows(g, ADR);
@@ -2733,7 +2733,7 @@ describe("an ADR lands on the person's yes, like any change that needs them", ()
     const { g } = planted();
     const fixer = g.wear("fixer");
     await call(fixer, "pr.take", ONE);
-    shows(g, DRAFT, ADR, AUTO);
+    shows(g, DRAFT, ADR, AUTO, UNAPPROVED);
     const refused = await call(fixer, "pr.ready", ONE);
     const before = did(g);
     shows(g, DRAFT, ADR, AUTO);
@@ -2747,7 +2747,7 @@ describe("an ADR lands on the person's yes, like any change that needs them", ()
     expect(why(refused)).toContain("auto-merge is still on");
   });
 
-  test("a keep readies the ADR it made a draft and leaves its auto-merge off, so a head the person never saw does not merge", async () => {
+  test("a keep leaves an approved ADR the draft it made, with its auto-merge off, so a head the person never saw does not merge", async () => {
     const { g } = planted();
     const fixer = g.wear("fixer");
     shows(g, AUTO, ADR);
@@ -2757,7 +2757,7 @@ describe("an ADR lands on the person's yes, like any change that needs them", ()
     shows(g, DRAFT, ADR, approvedAt(head(1, 1), "ana", "kim"));
     mutates(g, 2);
     comments(g, 1);
-    expect(doneOf(await keepAs(fixer)).wrote).toEqual(["ready"]);
+    expect(doneOf(await keepAs(fixer)).wrote).toEqual([]);
   });
 
   test("the person's own press still lands an ADR", async () => {

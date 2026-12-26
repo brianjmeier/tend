@@ -20,6 +20,7 @@ import {
   openNeeds,
   saidNotYet,
   saidYes,
+  waitsOnlyForYes,
   type Agreement,
   type Asking,
   type Judging,
@@ -34,7 +35,7 @@ import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
 import { denied, named, wrote, type Wrote } from "./send";
 import { linkOf, tenderOf } from "./tender";
 import { clockWords } from "./until";
-import { draftKey } from "./drafts";
+import { draftByNow, draftKey } from "./drafts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -189,7 +190,9 @@ const contextOf = (
     `${titled(facts.title, linkOf(ref))} needs you for:`,
     ...asks.map((one) => `- ${one.what}. Look at ${one.look}.`),
     ...(evidence.length === 0 ? [] : ["What proves it:", ...evidence]),
-    "Its checks pass. The approvals it needs on GitHub still count.",
+    facts.draft
+      ? "Its checks pass and it is approved, so it stays a draft until your yes: nothing on GitHub merges it first."
+      : "Its checks pass. The approvals it needs on GitHub still count.",
   ].join("\n");
 };
 
@@ -206,6 +209,7 @@ const closeOldCards = async (tend: Tend, ref: PrRef): Promise<void> => {
 export const askYes = async (
   tend: Tend,
   ref: PrRef,
+  record: PrRecord,
   judging: Judging,
 ): Promise<Answer> => {
   const { facts, agreement } = judging;
@@ -219,7 +223,13 @@ export const askYes = async (
     await closeCards(tend, ref);
     return done("asked", "nothing");
   }
-  if (facts.draft) return done("asked", "later");
+  // A draft the person made is theirs to end, so they are asked nothing about it here.
+  if (
+    facts.draft &&
+    (!waitsOnlyForYes(judging) ||
+      (await draftByNow(tend, ref, record, facts)) === "hand")
+  )
+    return done("asked", "later");
   if (openCards(tend, ref).length > 0) return done("asked", "already");
   const at = {
     owner: ref.owner,
@@ -286,7 +296,7 @@ export const askYesOn = async (tend: Tend, ref: PrRef): Promise<Answer> => {
   );
   return "kind" in judging
     ? refused(judging.refusing, judging.why)
-    : askYes(tend, ref, judging);
+    : askYes(tend, ref, record.record, judging);
 };
 
 export type Said = PrRef & {

@@ -92,7 +92,7 @@ export const landingTools = {
       answered(await merge(tend, refOf(input), input.how, input.head)),
   }),
   ready: defineTool({
-    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it waits for anything but a review, its agreed proof is not in at its head, or the garden's own Reviewer has not accepted that head. What needs the person's yes never keeps it a draft. While its auto-merge is on or it is still in the merge queue it is also refused to one that waits for a review, for the person's yes, or over a change request that stands.",
+    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it waits for anything but a review, its agreed proof is not in at its head, or the garden's own Reviewer has not accepted that head. What needs the person's yes keeps it a draft only once its approvals and checks are in, as nothing else would then stop a merge on GitHub: the answer is sent: false, Tend asks them, and marks it ready itself on their yes. Until then it leaves draft, so people can review it. While its auto-merge is on or it is still in the merge queue it is also refused to one that waits for a review, for the person's yes, or over a change request that stands.",
     input: PR,
     onlyReads: false,
     calledBy: "anyone",

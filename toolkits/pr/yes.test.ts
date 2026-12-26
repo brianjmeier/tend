@@ -27,6 +27,9 @@ import {
   TEND,
   why,
   showsPull,
+  isListing,
+  listsOpen,
+  readsSent,
   type Answered,
   status,
 } from "../github/fixtures";
@@ -35,6 +38,7 @@ import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
 import { branchKey } from "./agreement";
+import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
 import { AFTERS_LOOK_MS } from "./until";
 import { keepOurReview } from "./agreeing";
 import { LISTED_SHORT } from "./hazards";
@@ -122,21 +126,30 @@ const EARLIER = {
   },
 } as typeof pr;
 
-const role = defineRole({
-  id: "fixer",
-  tools: Object.keys(EARLIER.tools).map((name) => `pr.${name}`),
-  listens: [],
-  skills: [],
-  settings: [],
-  secrets: [],
-  board: "board.garden",
-  helpers: [],
-  carries: [],
-  worksIn: { kind: "folder" },
-  programTools: "all",
-  palette: "role-1",
-  offeredFirst: false,
-});
+const roleWith = (id: string, tools: readonly string[]) =>
+  defineRole({
+    id,
+    tools,
+    listens: [],
+    skills: [],
+    settings: [],
+    secrets: [],
+    board: "board.garden",
+    helpers: [],
+    carries: [],
+    worksIn: { kind: "folder" },
+    programTools: "all",
+    palette: "role-1",
+    offeredFirst: false,
+  });
+
+const role = roleWith(
+  "fixer",
+  Object.keys(EARLIER.tools).map((name) => `pr.${name}`),
+);
+
+// Reads in the garden and holds no tool of pr.
+const reader = roleWith("reader", ["branch.status"]);
 
 const LOOK = {
   why: "choice",
@@ -147,6 +160,7 @@ const LOOK = {
 
 type Shows = {
   readonly draft?: boolean;
+  readonly closed?: boolean;
   readonly approved?: boolean;
   readonly autoMerge?: boolean;
   readonly requested?: readonly string[];
@@ -188,7 +202,10 @@ const planted = async (
   settings: { readonly [id: string]: string | boolean } = {},
   headed = false,
 ) => {
-  const g = garden({ toolkits: [github, EARLIER, branch], roles: [role] });
+  const g = garden({
+    toolkits: [github, EARLIER, branch],
+    roles: [role, reader],
+  });
   Object.entries(settings).forEach(([id, value]) => g.choose(id, value));
   onGitHub(g.world, "t0ken");
   const fixer = headed ? await startedBy(g, g.wear("fixer")) : g.wear("fixer");
@@ -205,6 +222,7 @@ const planted = async (
         headRefOid: at.head,
         headRefName: me,
         isDraft: now.draft ?? false,
+        state: now.closed === true ? "CLOSED" : "OPEN",
         labels: {
           nodes: (now.labels ?? []).map((name) => ({ name })),
         },
@@ -416,9 +434,9 @@ describe("a change that needs the person's yes", () => {
     ]);
   });
 
-  test("its card says what to look at and what proves it, and is raised only once it is no draft", async () => {
+  test("its card says what to look at and what proves it, and is raised on a draft only once nothing but the yes is left", async () => {
     const { look, cards } = await planted([LOOK]);
-    await look({ draft: true });
+    await look({ draft: true, approved: false });
     const early = cards().length;
     await look();
     const [card] = cards();
@@ -1165,6 +1183,58 @@ describe("a hazard code spots in the files", () => {
   });
 });
 
+describe("a change that waits only for the yes stays a draft until it is there, as nothing else stops a merge on GitHub", () => {
+  const DRAFT: Shows = { draft: true };
+
+  const readied = (g: Garden): boolean =>
+    mutations(g).includes("markPullRequestReadyForReview");
+
+  // Each ready Tend sends goes through.
+  const goesThrough = (g: Garden): void =>
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+
+  test("its Tendy's pr.ready sends nothing, the person is asked while it is a draft, and Tend marks it ready on their yes", async () => {
+    const { g, fixer, look, cards, says, shows } = await planted([LOOK]);
+    shows(DRAFT);
+    const pressed = doneOf(await fixer.call("pr.ready", ONE));
+    await look(DRAFT);
+    const waiting = [pressed.sent, readied(g), cards().length];
+    await says(YES);
+    shows(DRAFT);
+    goesThrough(g);
+    await g.advance(AFTERS_LOOK_MS);
+    await g.acted();
+    expect([waiting, readied(g)]).toEqual([[false, false, 1], true]);
+  });
+
+  test("while an approval is still missing it leaves draft, so people can review it", async () => {
+    const { g, fixer, shows } = await planted([LOOK]);
+    shows({ ...DRAFT, approved: false });
+    goesThrough(g);
+    const pressed = doneOf(await fixer.call("pr.ready", ONE));
+    expect([pressed.sent, readied(g)]).toEqual([true, true]);
+  });
+
+  test("not yet keeps it a draft at that head", async () => {
+    const { g, fixer, look, says, shows } = await planted([LOOK]);
+    await look(DRAFT);
+    await says(NOT_YET);
+    shows(DRAFT);
+    expect([why(await fixer.call("pr.ready", ONE)), readied(g)]).toEqual([
+      `#1 does not leave draft, so it stays one: you said not yet: ${LOOK.what}`,
+      false,
+    ]);
+  });
+
+  test("a draft the person made asks them for no yes", async () => {
+    const { g, look, cards, shows } = await planted([LOOK]);
+    shows(DRAFT);
+    doneOf(await g.press(g.home).call("pr.draft", ONE));
+    await look(DRAFT);
+    expect(cards()).toEqual([]);
+  });
+});
+
 describe("a hold an earlier version kept stands beside what the change agrees", () => {
   const PASSES_ON = "passes on the person's yes to the merge";
 
@@ -1390,6 +1460,73 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
       ]);
     },
   );
+
+  const armedByABot = async (
+    { g, shows }: Awaited<ReturnType<typeof planted>>,
+    looks: number,
+  ): Promise<readonly string[]> => {
+    const before = mutations(g).length;
+    shows({ autoMerge: true });
+    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+    for (let look = 0; look < looks; look += 1) {
+      await g.advance(AFTERS_LOOK_MS);
+      await g.acted();
+    }
+    return mutations(g).slice(before);
+  };
+
+  test("a closed one is read whole once an hour, not at each look, and at once when it is open again", async () => {
+    const { g, shows } = await holding((one) =>
+      doneBy(`tendy:${one}`, PASSES_ON, "person"),
+    );
+    const reads = async (looks: number): Promise<number> => {
+      const wholes = (): number =>
+        readsSent(g.world).filter(
+          (one) =>
+            !isListing(one) &&
+            new TextDecoder().decode(one.body).includes("reviewThreads"),
+        ).length;
+      const before = wholes();
+      for (let at = 0; at < looks; at += 1) {
+        await g.advance(AFTERS_LOOK_MS);
+        await g.acted();
+      }
+      return wholes() - before;
+    };
+    listsOpen(g.world.http, []);
+    shows({ closed: true });
+    await reads(12);
+    const closed = await reads(12);
+    shows();
+    listsOpen(g.world.http, [pull(1, 1)]);
+    expect([closed, (await reads(1)) > 0]).toEqual([1, true]);
+  });
+
+  test("a Tendy with no tools of pr that was to clear it is passed over for the head of the garden", async () => {
+    const all = await planted([], {}, true);
+    const { g, me } = all;
+    const { who } = g.wear("reader").caller;
+    if (who.kind !== "tendy") throw new Error("not a Tendy");
+    await g.press(g.home).call("pr.plantHold", {
+      set: JSON.stringify(doneBy(`tendy:${who.tendy}`, PASSES_ON, "person")),
+    });
+    await g.leave(me, { kind: "person" });
+    expect(await armedByABot(all, 1)).toEqual(["disablePullRequestAutoMerge"]);
+  });
+
+  test("with everyone it names ended, whoever reads the repository's open pull requests looks after it", async () => {
+    const all = await planted([], { repository: REMOTE });
+    const { g, me } = all;
+    g.wear("fixer");
+    await g.press(g.home).call("pr.plantHold", {
+      set: JSON.stringify(doneBy("tendy:t-gone", PASSES_ON, "tendy:t-gone")),
+    });
+    await g.leave(me, { kind: "person" });
+    listsOpen(g.world.http, [pull(1, 1)]);
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    expect(await armedByABot(all, 1)).toEqual(["disablePullRequestAutoMerge"]);
+  });
 
   test("pr.agree names each that still stands on its pull request and what ends it, and pr.view lists it as pr.unblock takes it", async () => {
     const { fixer, agrees } = await holding(
