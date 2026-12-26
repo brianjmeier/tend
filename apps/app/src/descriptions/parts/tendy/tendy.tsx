@@ -26,7 +26,7 @@ import { Sprite } from "../../../face/sprite";
 import { cx, Icon } from "../../../kit/icons";
 import type { Size } from "../../../kit/measure";
 import { capture } from "../../../kit/pointer";
-import { usePhoneApp } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { Tip, TipGroup } from "../../../kit/tip";
 import { PaneIdentity } from "../../../shell/pane-id";
@@ -59,7 +59,7 @@ import {
   INSET_PX,
   keptBubbleOf,
   modeOf,
-  onPhone,
+  noRoomBeside,
   pulledHeightOf,
   readingOf,
   settledAt,
@@ -268,7 +268,7 @@ export const Corner = memo(function Corner({
   const wantsPress = useRef(false);
   const dragging = useRef<Dragging | null>(null);
   const open = kept.open;
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const talks = talk !== null;
   const fold = useCallback(() => {
     wantsPress.current = true;
@@ -316,7 +316,7 @@ export const Corner = memo(function Corner({
   const who = whoIn(live.data, tendy);
   const shared = useContext(ArrivingTendy);
   const arriving = shared !== null && shared.tendy === tendy ? shared : null;
-  const fullTurn = coversPane(settled, pane) && onPhone(pane);
+  const fullTurn = coversPane(settled, pane) && noRoomBeside(pane);
   const fullPhone = fullTurn && mobile;
   const { talkHead } = useShellRoom();
   const headInBar = fullPhone && talkHead !== null;

@@ -12,7 +12,7 @@ import {
 } from "../../../../../../packages/view/src/index";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
-import { usePhoneApp } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import {
   DROP_GROUND,
   navGround,
@@ -32,7 +32,7 @@ const UNDER_THE_NAME = 42;
 
 function HomePress({ word }: { readonly word: string }) {
   const live = useLive();
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const drop = useHomeDrop();
   const chosen = useGardenChosen(live);
   const [refusing, setRefusing] = useState<MoveAsked | null>(null);

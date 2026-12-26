@@ -18,7 +18,8 @@ import { faceIn } from "../../../../../../packages/view/src/calls";
 import { heardWords } from "../../../../../../packages/view/src/machines";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
-import { useMachineWords, usePhoneApp } from "../../../kit/offered";
+import { useMachineWords } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { FOCUS_RING } from "../../../kit/primitives";
 import { InWordsOf } from "../../../transcript/live-words";
 import { LinkedLive } from "../../../transcript/markdown";
@@ -99,7 +100,7 @@ function Status({
 }) {
   const place = useMachineWords()(live.data)(grown.tendy.machine);
   const heard = heardWords(live.data, grown.tendy.machine, live.now);
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const clock = useSnoozeClock();
   const asleep = grown.sleep.kind === "asleep";
   const questions =
@@ -153,7 +154,7 @@ function Identity({
   readonly live: Live;
   readonly column: string | null;
 }) {
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const lined = as === "row" && !mobile;
   return (
     <div
@@ -251,7 +252,7 @@ export const Grows = memo(function Grows({
   needs,
   column,
 }: GrowsProps) {
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const shown = grown.sleep.kind === "asleep" ? [] : grown.needs;
   const more = shown.length - SHOWN_NEEDS;
   const lower = shown.length > 0 || ties !== null;

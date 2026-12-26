@@ -15,7 +15,7 @@ import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps";
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar";
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark";
 import { cx } from "../../../kit/icons";
-import { usePhoneApp } from "../../../kit/offered";
+import { useTouched } from "../../../screen/on-screen";
 import { focusablesIn, trapTabKey } from "../../../kit/use-overlay-focus";
 import { useTimers } from "../../../kit/timers";
 import { printedFor, TEND_ACTION } from "../../../shell/keys";
@@ -195,7 +195,7 @@ function TendPress() {
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const { side: shown, screen, turnSide, restSide } = useFrame();
   const { unfold, narrow, holdTalkHead } = useShellRoom();
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const laid = laidOut(shown, screen, narrow);
   const folded = useRef<HTMLDivElement | null>(null);
   const peeking = usePeek();

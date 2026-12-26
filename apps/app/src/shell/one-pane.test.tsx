@@ -81,7 +81,15 @@ const line = (id: string): HTMLElement =>
     `[data-region-part="gardens"] [data-garden="${id}"]`,
   ) as HTMLElement;
 
+const tendiesShown = () => {
+  const press = within(document.body).queryByRole("radio", {
+    name: /^Tendies/,
+  });
+  if (press !== null) fireEvent.click(press);
+};
+
 const growingLine = (name: string): HTMLElement | null => {
+  tendiesShown();
   const growing = within(document.body).queryByRole("region", {
     name: "Growing here",
   });

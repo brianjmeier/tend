@@ -1242,10 +1242,9 @@ test("the action comes first, with the sidebar's key hint after its name and out
   ] as const;
   for (const [name, key] of actions) {
     const action = view.getByRole("radio", { name });
-    expect(
-      action.querySelector('[aria-hidden="true"].touch\\:hidden kbd')
-        ?.textContent,
-    ).toBe(key);
+    expect(action.querySelector('[aria-hidden="true"] kbd')?.textContent).toBe(
+      key,
+    );
     expect(action.textContent?.indexOf(name)).toBeLessThan(
       action.textContent!.lastIndexOf(key),
     );

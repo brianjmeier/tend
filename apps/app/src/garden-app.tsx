@@ -24,7 +24,6 @@ import {
   AnswerSheetHost,
   answersHere,
   useAnswerSheet,
-  useWide,
 } from "./asks/answer-sheet";
 
 import {
@@ -326,7 +325,13 @@ import type { Leaves } from "./transcript/tail-loader";
 import { instantWords, type ViewerClock } from "./transcript/turn-time";
 import type { Scroll } from "./transcript/scroll";
 import type { Visibility } from "./transcript/visibility";
-import type { Layout, ScreenKind, Screens } from "./screen/screen";
+import {
+  DESKTOP,
+  type Layout,
+  type ScreenKind,
+  type Screens,
+} from "./screen/screen";
+import { ScreenContext, useOnPhone } from "./screen/on-screen";
 import { BuildsGate, UpdateSlot } from "./updates/update-settings";
 import { useRefreshing } from "./updates/refreshing";
 import type { UpdatesPort } from "./updates/updates";
@@ -1079,7 +1084,7 @@ function Shell(props: ShellProps) {
   );
   const phoneApp = reach.settings.kind === "own";
   const questions = useAnswerSheet();
-  const wide = useWide();
+  const onPhone = useOnPhone();
   const findable = useSettingsWhileOpen(
     client,
     home.id,
@@ -1367,7 +1372,7 @@ function Shell(props: ShellProps) {
 
   const openAsk = (act: AskOpen): void => {
     const view = askIn({ data, now }, act.ask);
-    if (phoneApp && !wide && view !== null && answersHere(data, view))
+    if (onPhone && view !== null && answersHere(data, view))
       return questions.show(view);
     questions.close();
     shows.want({ tendy: act.tendy, view: { kind: "ask", ask: act.ask } });
@@ -2759,7 +2764,6 @@ function Shell(props: ShellProps) {
           sheet={questions}
           data={data}
           now={now}
-          wide={wide}
           nextWaits={
             questions.opened !== null &&
             nextWaiting(nextLive(), NONE_DRAWN) !== null
@@ -3436,23 +3440,25 @@ export function GardenApp(props: GardenAppProps) {
   };
   return (
     <ReachContext.Provider value={props.reach}>
-      <TimersContext.Provider value={props.clock}>
-        <WindowRoom>
-          {props.updates === null ? (
-            page()
-          ) : (
-            <BuildsGate
-              port={props.updates}
-              clock={props.clock}
-              again={older}
-              refreshing={refreshing}
-              reached={daemon.kind === "ready" || daemon.kind === "lost"}
-            >
-              {page()}
-            </BuildsGate>
-          )}
-        </WindowRoom>
-      </TimersContext.Provider>
+      <ScreenContext.Provider value={screen ?? DESKTOP}>
+        <TimersContext.Provider value={props.clock}>
+          <WindowRoom>
+            {props.updates === null ? (
+              page()
+            ) : (
+              <BuildsGate
+                port={props.updates}
+                clock={props.clock}
+                again={older}
+                refreshing={refreshing}
+                reached={daemon.kind === "ready" || daemon.kind === "lost"}
+              >
+                {page()}
+              </BuildsGate>
+            )}
+          </WindowRoom>
+        </TimersContext.Provider>
+      </ScreenContext.Provider>
     </ReachContext.Provider>
   );
 }

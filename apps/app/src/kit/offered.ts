@@ -160,7 +160,7 @@ export const useReach = (): GardenReach => {
   return reach;
 };
 
-export const usePhoneApp = (): boolean =>
+export const usePairedApp = (): boolean =>
   useContext(ReachContext)?.settings.kind === "own";
 
 export const useOffered = (): Offered => useReach().offered;

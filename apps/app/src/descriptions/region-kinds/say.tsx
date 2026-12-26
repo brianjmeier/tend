@@ -13,7 +13,7 @@ import {
   SayId,
   type TendyId,
 } from "../../../../../packages/protocol/src/index";
-import { usePhoneApp } from "../../kit/offered";
+import { useTouched } from "../../screen/on-screen";
 import { GlyphPress } from "../../kit/glyph-press";
 import { Tip } from "../../kit/tip";
 import { FIELD } from "../../kit/field";
@@ -96,7 +96,7 @@ export function SayTo({
   readonly name: string;
 }) {
   const presses = usePresses();
-  const mobile = usePhoneApp();
+  const mobile = useTouched();
   const [saying, setSaying] = useSaying(tendy);
   const button = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
