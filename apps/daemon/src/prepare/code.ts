@@ -39,6 +39,21 @@ type Diagnostic = {
   readonly message: string;
 };
 
+// The two ways the compiler says that the SDK has no such export.
+const NO_EXPORT =
+  /^(?:Module )?'"tend(?:\/testing)?"' has no exported member (?:named )?'([^']+)'\./;
+
+/** One error in the words a person reads, where the compiler's are cut by `short`. */
+export const errorWords = (
+  { at, code, message }: Diagnostic,
+  short: (message: string) => string,
+): string => {
+  const missing = NO_EXPORT.exec(message)?.[1];
+  return missing === undefined
+    ? `${code} at ${at}: ${short(message)}`
+    : `at ${at}: it imports ${missing}, which the new SDK does not have`;
+};
+
 export type Broken = {
   readonly file: string;
   readonly count: number;
