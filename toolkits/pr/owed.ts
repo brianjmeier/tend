@@ -1,4 +1,5 @@
 import type { MergeMethod } from "../github/facts";
+import type { DraftBy } from "./drafts";
 import { blockedWords, keepsDraft, unmetOf, type Judged } from "./blocks";
 import {
   NOT_BLOCKED,
@@ -21,8 +22,7 @@ export const WRITE_WORDS: { readonly [W in Write]: string } = {
 export type Shown = {
   readonly head: string;
   readonly draft: boolean;
-  /** Whether the draft shown is the one Tend made. One made since by hand is not Tend's to end. */
-  readonly tends: boolean;
+  readonly draftBy: DraftBy;
   readonly queued: boolean;
   readonly autoMerge: boolean;
   readonly autoMergeMethod: MergeMethod | null;
@@ -111,7 +111,7 @@ const readyMayGo = (
   shown: Shown,
   stops: Stops,
 ): boolean =>
-  shown.draft &&
+  shown.draftBy === "tend" &&
   book.drafted &&
   !keepsDraft(unmet) &&
   !(mergesByItself(shown) !== null && standsInWay(unmet, stops)) &&
@@ -195,7 +195,7 @@ const waitOwed = (
 
 const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
   const itself = mergesByItself(shown);
-  const readyOwed = shown.draft && book.drafted;
+  const readyOwed = shown.draftBy === "tend" && book.drafted;
   const onOwed = book.requeue && !shown.autoMerge;
   const unkept = onOwed && book.requeueMethod === null;
   const readyGoes = readyMayGo(book, [], shown, stops);
@@ -225,7 +225,8 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
     ...(unkept ? [UNKEPT_METHOD] : []),
     ...standingNo(book, shown.head).map(answeredWords),
   ];
-  const readiedByHand = book.drafted && !shown.draft;
+  // Nothing holds it any more: only a draft of Tend's own, or one nobody can tell yet, is still Tend's to end.
+  const stillTends = shown.draftBy === "tend" || shown.draftBy === "unread";
   const onByHand = book.requeue && shown.autoMerge;
   const next = (now: Blocked, done: Done): Blocked | null => {
     const took = (write: Write): boolean => done.accepted.includes(write);
@@ -243,8 +244,7 @@ const releaseOwed = (book: Blocked, shown: Shown, stops: Stops): Owed => {
       ...now,
       unmet: [],
       judgedAt: shown.head,
-      drafted:
-        took("draft") || (now.drafted && !took("ready") && !readiedByHand),
+      drafted: took("draft") || (now.drafted && !took("ready") && stillTends),
       requeue,
       requeueMethod: requeue
         ? requeueMethodOf(shown, done, now.requeueMethod)
@@ -262,12 +262,8 @@ export const owedOf = (
   stops: Stops,
 ): Owed => {
   const unmet = unmetOf(judged);
-  const claimed = (kept: Blocked): Blocked =>
-    shown.draft && !shown.tends ? { ...kept, drafted: false } : kept;
-  const kept = claimed(book ?? NOT_BLOCKED);
-  const owed =
-    unmet.length > 0 || stops.own.length > 0
-      ? waitOwed(kept, unmet, shown, stops)
-      : releaseOwed(kept, shown, stops);
-  return { ...owed, next: (now, done) => owed.next(claimed(now), done) };
+  const kept = book ?? NOT_BLOCKED;
+  return unmet.length > 0 || stops.own.length > 0
+    ? waitOwed(kept, unmet, shown, stops)
+    : releaseOwed(kept, shown, stops);
 };

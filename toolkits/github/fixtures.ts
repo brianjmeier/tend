@@ -295,9 +295,7 @@ export const detailIn = (
         defaultBranchRef: { name: "main" },
         pullRequest: isRecord(shown)
           ? {
-              drafts: draftsOf(
-                shown.isDraft === true ? ["ConvertToDraft"] : [],
-              ),
+              drafts: draftsOf([]),
               ...shown,
             }
           : shown,

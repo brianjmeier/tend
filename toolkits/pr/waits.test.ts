@@ -45,7 +45,7 @@ const looking = (
   bot: botLookAt(facts, record, RABBIT, asks, NOW, AFTER, resolve),
   asked,
   own: [],
-  tendsDraft: false,
+  draftBy: "none",
 });
 
 const sentAt = (head: string, times: number): Asks => ({
@@ -316,7 +316,7 @@ describe("what a pull request waits on, at its head", () => {
   test("with no bot ask set, no bot wait is invented", () => {
     const facts = handFacts({});
     expect(
-      shorts(facts, { bot: null, asked: NONE, own: [], tendsDraft: false }),
+      shorts(facts, { bot: null, asked: NONE, own: [], draftBy: "none" }),
     ).toEqual(["ready to merge"]);
   });
 
@@ -381,7 +381,7 @@ describe("what a pull request waits on, at its head", () => {
     expect(
       shorts(
         facts,
-        { bot: null, asked: NONE, own: [], tendsDraft: false },
+        { bot: null, asked: NONE, own: [], draftBy: "none" },
         blockedBy({ kind: "approvals", count: 9 }),
       ),
     ).toEqual(["needs 9 approvals"]);
