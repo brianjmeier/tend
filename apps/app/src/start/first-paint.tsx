@@ -9,7 +9,7 @@ import {
   TroublesIn,
 } from "../descriptions/could-not-draw";
 import { Icon } from "../kit/icons";
-import { WAITS_HERE } from "./opening";
+import type { Waits } from "./opening";
 import { WindowShows, WindowWaits } from "./opening-view";
 import { Loader } from "../kit/loader";
 import { Press } from "../kit/primitives";
@@ -18,6 +18,7 @@ import { TimersContext, type Timers } from "../kit/timers";
 export type StartPorts = {
   readonly clock: Timers;
   readonly limitMs: number;
+  readonly waits: Waits;
   readonly said: (line: string, error: Error) => void;
   readonly draw: (page: ReactElement) => void;
 };
@@ -86,12 +87,14 @@ function Starting<R>({
   attempts,
   first,
   limitMs,
+  waits,
   clock,
   app,
 }: {
   readonly attempts: Attempts<R>;
   readonly first: Attempt<R>;
   readonly limitMs: number;
+  readonly waits: Waits;
   readonly clock: Timers;
   readonly app: (ready: R) => ReactElement;
 }) {
@@ -130,7 +133,7 @@ function Starting<R>({
   if (reached.kind === "reaching")
     return (
       <div data-first-paint="reaching" className={ROOT_FRAME}>
-        <WindowWaits waits={WAITS_HERE}>
+        <WindowWaits waits={waits}>
           <p className="flex items-center gap-2 text-body text-muted">
             <Loader />
             {REACHING_WORDS}
@@ -180,6 +183,7 @@ export const startDrawn = <R,>(
             attempts={attempts}
             first={first}
             limitMs={ports.limitMs}
+            waits={ports.waits}
             clock={ports.clock}
             app={app}
           />

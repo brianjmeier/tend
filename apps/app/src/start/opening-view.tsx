@@ -65,7 +65,7 @@ export function WindowWaits({
   const opening = useContext(Opens);
   const over = useSyncExternalStore(
     opening?.watch ?? NEVER,
-    () => opening === null || opening.now().kind === "over",
+    () => opening === null || opening.now().kind !== "opening",
   );
   const screen = useMemo<Screen>(() => ({ kind: "waiting", waits }), [waits]);
   useJoined(useCallback((opens) => opens.shows(screen), [screen]));
@@ -219,7 +219,12 @@ function Standing({
   );
 }
 
-function Cover({ cover }: { readonly cover: Open["cover"] }) {
+type Covers = Open["cover"] | { readonly kind: "shields" };
+
+const SHIELDS: Covers = { kind: "shields" };
+
+// One element throughout: a finger that went down on it stays on it.
+function Cover({ cover }: { readonly cover: Covers }) {
   const at = useRef<HTMLSpanElement | null>(null);
   const lifts = cover.kind === "lifts" ? cover.at : null;
   useLayoutEffect(() => {
@@ -240,8 +245,11 @@ function Cover({ cover }: { readonly cover: Open["cover"] }) {
   return cover.kind === "off" ? null : (
     <span
       ref={at}
-      data-cover=""
-      className="pointer-events-auto absolute inset-0 bg-paper"
+      data-cover={cover.kind}
+      className={cx(
+        "pointer-events-auto absolute inset-0 bg-paper",
+        cover.kind === "shields" && "opacity-0",
+      )}
     />
   );
 }
@@ -330,24 +338,9 @@ function Says({ shown }: { readonly shown: Open }) {
   );
 }
 
-function Drawn({
-  opening,
-  shown,
-}: {
-  readonly opening: Opening;
-  readonly shown: Open;
-}) {
-  useEffect(() => {
-    const ends = new AbortController();
-    const heard = { capture: true, signal: ends.signal };
-    window.addEventListener("keydown", opening.hurry, heard);
-    window.addEventListener("pointerdown", opening.hurry, heard);
-    window.addEventListener("resize", opening.resized, heard);
-    return () => ends.abort();
-  }, [opening]);
+function Drawn({ shown }: { readonly shown: Open }) {
   return (
     <>
-      <Cover cover={shown.cover} />
       <Says shown={shown} />
       {shown.tendy.kind === "stands" ? (
         <Standing
@@ -362,6 +355,20 @@ function Drawn({
   );
 }
 
+const useHeard = (opening: Opening, over: boolean): void =>
+  useEffect(() => {
+    if (over) return;
+    const ends = new AbortController();
+    const heard = { capture: true, signal: ends.signal };
+    window.addEventListener("keydown", opening.hurry, heard);
+    window.addEventListener("pointerdown", opening.press, heard);
+    window.addEventListener("pointerup", opening.lift, heard);
+    window.addEventListener("pointercancel", opening.release, heard);
+    window.addEventListener("click", opening.release, heard);
+    window.addEventListener("resize", opening.resized, heard);
+    return () => ends.abort();
+  }, [opening, over]);
+
 /** Tendy's way in, drawn over every screen the window goes through to open. */
 export function OpeningOver({
   opening,
@@ -372,6 +379,7 @@ export function OpeningOver({
 }) {
   const shown = useSyncExternalStore(opening.watch, opening.now);
   const layer = useRef<HTMLDivElement | null>(null);
+  useHeard(opening, shown.kind === "over");
   useLayoutEffect(() => {
     const on = layer.current;
     if (on !== null)
@@ -390,7 +398,8 @@ export function OpeningOver({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-[60] overflow-clip select-none"
         >
-          <Drawn opening={opening} shown={shown} />
+          <Cover cover={shown.kind === "opening" ? shown.cover : SHIELDS} />
+          {shown.kind === "opening" ? <Drawn shown={shown} /> : null}
         </div>
       )}
     </Opens.Provider>

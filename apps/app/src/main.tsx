@@ -104,7 +104,12 @@ import {
 } from "./descriptions/arriving";
 import { SHEETS } from "./face/sprite";
 import { PEEK } from "./spawn/spawn";
-import { openingOn } from "./start/opening";
+import {
+  openingOn,
+  WAITS_HERE,
+  WAITS_THERE,
+  type Waits,
+} from "./start/opening";
 import { OpeningOver } from "./start/opening-view";
 import { screensOf, type Screens } from "./screen/screen";
 import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen";
@@ -411,6 +416,7 @@ const litIn = (shell: Shell | null): Lit => {
 const startPorts: StartPorts = {
   clock,
   limitMs: START_LIMIT_MS,
+  waits: WAITS_HERE,
   said: (line, error) => console.error(line, error),
   draw: drawn,
 };
@@ -421,7 +427,7 @@ const OPENED_KEY = "tend.opened";
 
 const STOOD_KEY = "tend.tendy.stood";
 
-const openedOver = (claims: Claims): StartPorts => {
+const openedOver = (claims: Claims, waits: Waits): StartPorts => {
   const opening = openingOn({
     clock,
     still: () => reducedMotion.matches,
@@ -440,6 +446,7 @@ const openedOver = (claims: Claims): StartPorts => {
   });
   return {
     ...startPorts,
+    waits,
     draw: (page) => drawn(<OpeningOver opening={opening}>{page}</OpeningOver>),
   };
 };
@@ -453,7 +460,7 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const main = shell !== null && primary;
   const updates = commands === null || !main ? null : updatesPortOf(commands);
   startDrawn(
-    openedOver(primary ? claimWhileOpen : NEVER_FIRST),
+    openedOver(primary ? claimWhileOpen : NEVER_FIRST, WAITS_HERE),
     async (signal) => {
       const appearance = await keptAppearance({
         ...appearanceKept(bindings.client.call),
@@ -557,7 +564,7 @@ const startPhone = (links: Links): void => {
   const opening = openingFor(browserWindows);
   const screens = screensUnder(UNLIT);
   startDrawn(
-    openedOver(claimWhileOpen),
+    openedOver(claimWhileOpen, WAITS_THERE),
     async (signal) => {
       const [
         appearance,

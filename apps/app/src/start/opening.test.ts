@@ -6,6 +6,7 @@ import { poseAt } from "../face/rappel";
 import { ROOT, SPRITE } from "../face/rider";
 import type { Place } from "../shell/tabs";
 import {
+  DRAWN_LIMIT_MS,
   LOWERS_MS,
   openingOn,
   PATIENCE_MS,
@@ -60,6 +61,7 @@ const FIRST = (): Window => ({
 const opened = async (
   window: Window,
   painted: (then: () => void) => void = (then) => then(),
+  drawn: () => Promise<void> = async () => {},
 ) => {
   const clock = manualClock(0);
   const opening = openingOn({
@@ -69,7 +71,7 @@ const opened = async (
     entrances: entrancesAt(window.session, async (claim) =>
       window.alone ? claim() : false,
     ),
-    drawn: async () => {},
+    drawn,
     painted,
   });
   const passes = async (ms: number) => {
@@ -98,7 +100,7 @@ const opened = async (
 };
 
 const open = (shown: Shown) => {
-  if (shown.kind === "over") throw new Error("The opening is over.");
+  if (shown.kind !== "opening") throw new Error("The opening is over.");
   return shown;
 };
 
@@ -220,7 +222,7 @@ test("of several gardens side by side, Tendy lands in the one nearest the bottom
   expect([opening.holds(CORNER), opening.holds(left)]).toEqual([true, false]);
 });
 
-test("a press or a key while Tendy lands ends the opening there and then, and does nothing while the garden is not there", async () => {
+test("a key while Tendy lands ends the opening there and then, and does nothing while the garden is not there", async () => {
   const { opening, passes, gardenFrom, connecting } = await opened(FIRST());
   opening.hurry();
   expect(opening.now().kind).toBe("opening");
@@ -321,4 +323,75 @@ test("a corner drawn anew before it is measured is looked for again, and one tha
   again();
   await settled();
   expect(opening.now()).toEqual({ kind: "over" });
+});
+
+test("drawings that never come leave the page its own words after a second, instead of an empty window", async () => {
+  const { opening, passes } = await opened(
+    FIRST(),
+    (then) => then(),
+    () => new Promise(() => {}),
+  );
+  await passes(DRAWN_LIMIT_MS - 1);
+  expect(opening.now().kind).toBe("opening");
+  await passes(1);
+  expect(opening.now()).toEqual({ kind: "over" });
+});
+
+test("a corner that goes before it is measured, with none in its place, sends Tendy back up", async () => {
+  const paints: (() => void)[] = [];
+  const { opening, connecting, passes } = await opened(FIRST(), (then) =>
+    paints.push(then),
+  );
+  connecting();
+  opening.shows(GARDEN);
+  let there = true;
+  const gone = opening.stands({
+    ...CORNER,
+    box: () => {
+      if (!there) throw new Error("This corner is gone.");
+      return CORNER.box();
+    },
+  });
+  await settled();
+  there = false;
+  gone();
+  await settled();
+  paints.forEach((paint) => paint());
+  opening.resized();
+  expect(open(opening.now()).corner).toBeNull();
+  await passes(200);
+  expect(legIn(opening.now()).leg.poses.at(-1)!.root.y).toBeLessThan(0);
+});
+
+test("a press that ends the opening is kept from the page until it clicks, is cancelled, or never comes to a click", async () => {
+  for (const ends of ["click", "cancel", "nothing"] as const) {
+    const { opening, passes, gardenFrom, connecting } = await opened(FIRST());
+    await gardenFrom(connecting, CORNER);
+    opening.press();
+    expect(opening.now()).toEqual({ kind: "shielding" });
+    expect(opening.holds(CORNER)).toBe(false);
+    await passes(5_000);
+    expect(opening.now()).toEqual({ kind: "shielding" });
+    if (ends !== "cancel") opening.lift();
+    if (ends === "nothing") await passes(400);
+    else opening.release();
+    expect(opening.now()).toEqual({ kind: "over" });
+  }
+});
+
+test("a finger already down when the drop ends by itself is kept from the page too, and one that lifted long ago is not", async () => {
+  const held = await opened(FIRST());
+  held.opening.press();
+  await held.gardenFrom(held.connecting, CORNER);
+  await held.passes(2_000);
+  expect(held.opening.now()).toEqual({ kind: "shielding" });
+  held.opening.release();
+  expect(held.opening.now()).toEqual({ kind: "over" });
+  const lifted = await opened(FIRST());
+  lifted.opening.press();
+  lifted.opening.lift();
+  await lifted.passes(400);
+  await lifted.gardenFrom(lifted.connecting, CORNER);
+  await lifted.passes(2_000);
+  expect(lifted.opening.now()).toEqual({ kind: "over" });
 });

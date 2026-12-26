@@ -12,6 +12,7 @@ import {
 
 import { manualClock } from "../../../../packages/world/src/fake";
 import { startDrawn, type StartPorts } from "./first-paint";
+import { WAITS_HERE } from "./opening";
 
 afterEach(cleanup);
 
@@ -50,6 +51,7 @@ const started = <R,>(
   const ports: StartPorts = {
     clock,
     limitMs: LIMIT_MS,
+    waits: WAITS_HERE,
     said: (line) => said.push(line),
     draw: (page) => {
       draws += 1;

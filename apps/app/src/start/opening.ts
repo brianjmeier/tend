@@ -44,6 +44,8 @@ export type Cover =
 
 export type Shown =
   | { readonly kind: "over" }
+  /** Nothing is drawn any more, and the press that ended it is still kept from the page. */
+  | { readonly kind: "shielding" }
   | {
       readonly kind: "opening";
       readonly tendy: Tendy;
@@ -72,6 +74,9 @@ export type Opening = {
   readonly stands: (corner: Corner) => () => void;
   readonly holds: (corner: Corner) => boolean;
   readonly hurry: () => void;
+  readonly press: () => void;
+  readonly lift: () => void;
+  readonly release: () => void;
   readonly resized: () => void;
 };
 
@@ -84,16 +89,20 @@ export const WAITS_THERE: Waits = {
   says: "I'm waiting for the computer to answer",
 };
 
+export const DRAWN_LIMIT_MS = 1_000;
 export const LOWERS_MS = 800;
 export const PATIENCE_MS = 3_000;
 export const REVEAL_MS = 280;
 const CLIMBS_MS = 260;
 const FINDS_MS = 150;
+// A click comes this soon after the finger lifts, or not at all.
+const CLICKS_MS = 400;
 const HANGS_AT = 0.3;
 const ABOVE_PX = SPRITE.height;
 const KNOT_ASIDE = SPRITE.width * 0.36;
 
 const OVER: Shown = { kind: "over" };
+const SHIELDING: Shown = { kind: "shielding" };
 
 type Stood = {
   readonly right: number;
@@ -150,6 +159,8 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   let begun = false;
   let leaving = false;
   let patient = false;
+  let pressed = false;
+  let clicking: unknown = null;
   let shown: Shown = {
     kind: "opening",
     tendy: { kind: "away" },
@@ -160,21 +171,29 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   };
 
   const changes = (change: Partial<Open>): void => {
-    if (shown.kind === "over") return;
+    if (shown.kind !== "opening") return;
     shown = { ...shown, ...change };
     watchers.forEach((changed) => changed());
   };
   const after = (ms: number, act: () => void): void => {
     const timer = clock.setTimeout(() => {
       timers.delete(timer);
-      if (shown.kind !== "over") act();
+      if (shown.kind === "opening") act();
     }, ms);
     timers.add(timer);
   };
   const over = (): void => {
-    if (shown.kind === "over") return;
+    if (shown.kind !== "opening") return;
     timers.forEach((timer) => clock.clearTimeout(timer));
     timers.clear();
+    shown = pressed ? SHIELDING : OVER;
+    watchers.forEach((changed) => changed());
+  };
+  const release = (): void => {
+    pressed = false;
+    if (clicking !== null) clock.clearTimeout(clicking);
+    clicking = null;
+    if (shown.kind !== "shielding") return;
     shown = OVER;
     watchers.forEach((changed) => changed());
   };
@@ -213,7 +232,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   };
   const goes = (): void => {
     leaving = true;
-    if (shown.kind === "over") return;
+    if (shown.kind !== "opening") return;
     if (shown.tendy.kind === "rope") {
       const { leg, since } = shown.tendy;
       const from = ropeAt(leg, clock.monotonic() - since);
@@ -226,7 +245,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     leaving = true;
     changes({ corner });
     painted(() => {
-      if (shown.kind === "over" || roomNow === null) return;
+      if (shown.kind !== "opening" || roomNow === null) return;
       if (shown.corner !== corner) return;
       const box = corner.box();
       const room = roomNow();
@@ -256,10 +275,11 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   };
   // The corner Tendy is on its way to can be drawn anew, or go.
   const moved = (): boolean => {
-    if (shown.kind === "over" || roomNow === null) return false;
+    if (shown.kind !== "opening" || roomNow === null) return false;
     if (shown.corner === null || corners.has(shown.corner)) return false;
     if (target === null) {
       leaving = false;
+      changes({ corner: null });
       return true;
     }
     const next = nearest(roomNow());
@@ -268,7 +288,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     return false;
   };
   const looks = (): void => {
-    if (shown.kind === "over" || roomNow === null) return;
+    if (shown.kind !== "opening" || roomNow === null) return;
     if (leaving && !moved()) return;
     const now = screen();
     if (now?.kind === "waiting") return waits(now.waits);
@@ -304,7 +324,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     };
 
   const begins = (full: boolean): void => {
-    if (shown.kind === "over" || roomNow === null) return;
+    if (shown.kind !== "opening" || roomNow === null) return;
     begun = true;
     const room = roomNow();
     if (full) {
@@ -336,14 +356,14 @@ export const openingOn = (ports: OpeningPorts): Opening => {
         looks();
       });
       look();
+      after(DRAWN_LIMIT_MS, () => {
+        if (!begun) over();
+      });
       const planned = entrances.next("pointer", still());
       void Promise.all([
         entrances.confirmed(planned),
         drawn(last.palette),
-      ]).then(
-        ([entrance]) => begins(entrance === "rappel"),
-        () => begins(false),
-      );
+      ]).then(([entrance]) => begins(entrance === "rappel"), over);
     },
     shows: joins(screens),
     stands: joins(corners),
@@ -354,8 +374,16 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     hurry: () => {
       if (leaving) over();
     },
+    press: () => {
+      pressed = true;
+      if (leaving) over();
+    },
+    lift: () => {
+      if (pressed) clicking ??= clock.setTimeout(release, CLICKS_MS);
+    },
+    release,
     resized: () => {
-      if (shown.kind === "over") return;
+      if (shown.kind !== "opening") return;
       if (leaving) {
         const { corner } = shown;
         if (corner === null || target === null || !corners.has(corner)) return;
