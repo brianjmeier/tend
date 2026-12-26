@@ -36,6 +36,7 @@ import {
   dropped,
   failureOf,
   goingIn,
+  isGoing,
   keepSends,
   keptCount,
   keptKeysIn,
@@ -149,12 +150,6 @@ export const outboxOf = ({
   const stopping = new Map<string, AbortController>();
   const watchers = new Set<() => void>();
   const openAt = stashes(sendsOpenKey(from));
-  /** What the phone was last told is on its way, and which failures it has heard of. */
-  let toldGoing: string | null = null;
-  /** Whether the person pressed Send or Retry for what is on its way, or it went on by itself when Tend was opened. */
-  let pressed = false;
-  const toldOf = new Set<SayId>();
-  let halting = false;
   let version = 0;
   let life = new AbortController();
   let sending = new AbortController();
@@ -163,22 +158,44 @@ export const outboxOf = ({
   const notify = (): void => {
     version += 1;
     for (const seen of [...watchers]) seen();
-    tellPhone();
   };
 
-  const tellPhone = (): void => {
-    if (phone === null || halting || (pausedByPhone && !pressed)) return;
+  const toldOf = new Set<SayId>();
+  let session: "paused" | "idle" | { pressed: boolean; key: string | null } =
+    "idle";
+
+  const report = (
+    event:
+      | "start"
+      | "change"
+      | "press"
+      | "pressedRetry"
+      | "stop"
+      | "pause"
+      | "resume",
+  ): void => {
+    if (phone === null || life.signal.aborted) return;
+    if (event === "pause") {
+      session = "paused";
+      return phone.done(null);
+    }
+    if (event === "resume" || (event === "start" && session === "idle"))
+      session = { pressed: false, key: null };
+    const byPress =
+      event === "press" || (event === "pressedRetry" && session === "paused");
+    if (session === "paused" && !byPress) return;
+    const last = typeof session === "object" ? session : null;
     const sends = [...lanes.values()].map((lane) => lane.sends);
     const now = goingIn(sends);
     if (now !== null) {
-      const said = JSON.stringify({ ...now, pressed });
-      if (said === toldGoing) return;
-      toldGoing = said;
+      const pressed = byPress || last?.pressed === true;
+      const key = JSON.stringify({ ...now, pressed });
+      if (event !== "stop" && last?.key === key) return;
+      session = { pressed, key };
       return phone.going({ ...now.going, pressed });
     }
-    if (toldGoing === null || stopping.size > 0) return;
-    toldGoing = null;
-    pressed = false;
+    if (last === null || stopping.size > 0) return;
+    session = "idle";
     const failed = sends.flat().flatMap((send) => {
       const why = failureOf(send);
       const isNews =
@@ -284,7 +301,10 @@ export const outboxOf = ({
       timers,
       slot.key,
       slot.picked,
-      (sent) => slotIs({ ...slot, ...sent }),
+      (sent) => {
+        slotIs({ ...slot, ...sent });
+        report("change");
+      },
       signal,
     );
     if (signal.aborted || carried.kind === "stopped") return null;
@@ -313,7 +333,7 @@ export const outboxOf = ({
       AbortSignal.any([life.signal, mine.signal]),
     ).then(() => {
       if (stopping.get(key) === mine) stopping.delete(key);
-      tellPhone();
+      report("change");
     });
   };
 
@@ -324,7 +344,6 @@ export const outboxOf = ({
 
   /** The phone hears of it once all of them have stopped, and then also what Stop could not reach. */
   const halt = (): void => {
-    halting = true;
     for (const [tendy, lane] of [...lanes]) {
       for (const send of lane.sends.filter(canStop)) {
         for (const { key, picked } of send.slots)
@@ -337,11 +356,9 @@ export const outboxOf = ({
           }),
         );
       }
-      pump(tendy);
+      pumpLane(tendy, null);
     }
-    halting = false;
-    toldGoing = "";
-    tellPhone();
+    report("stop");
   };
 
   const say = (
@@ -380,7 +397,11 @@ export const outboxOf = ({
     change(tendy, dropped(id));
   };
 
-  const handOver = async (tendy: TendyId, id: SayId): Promise<void> => {
+  const handOver = async (
+    tendy: TendyId,
+    id: SayId,
+    byPress: boolean,
+  ): Promise<void> => {
     const { signal } = life;
     const retry = AbortSignal.any([signal, sending.signal]);
     change(tendy, changed(id, { travel: { kind: "sending" }, handed: true }));
@@ -415,33 +436,50 @@ export const outboxOf = ({
       if (retry.aborted || aheadOf(laneOf(tendy).sends, id) !== null)
         return change(tendy, travelling(id, { kind: "held" }));
       change(tendy, travelling(id, { kind: "retrying", holdup: heard.holdup }));
+      report(byPress ? "pressedRetry" : "change");
       await sleep(timers, retryIn(tries), retry).catch(() => undefined);
       if (retry.aborted) return;
     }
   };
 
-  const pump = (tendy: TendyId): void => {
+  const pumpLane = (tendy: TendyId, started: Set<SayId> | null): void => {
     while (!life.signal.aborted) {
       const next = readyIn(laneOf(tendy).sends);
       if (next === null) return;
-      void handOver(tendy, next.id).then(() => pump(tendy));
+      started?.add(next.id);
+      void handOver(tendy, next.id, started !== null).then(() => pump(tendy));
     }
   };
 
+  const pump = (tendy: TendyId): void => {
+    pumpLane(tendy, null);
+    report("change");
+  };
+
   const syncUploads = (tendy: TendyId, send: Send): void => {
-    if (send.travel.kind !== "held") return;
+    if (life.signal.aborted || send.travel.kind !== "held") return;
     for (const slot of send.slots)
       if (slot.kind === "attaching" && !moving.has(slot.key))
         void move(tendy, send.way, slot);
   };
 
+  const pressedSend = (tendy: TendyId, id: SayId): void => {
+    const held = find(tendy, id);
+    if (held !== null) syncUploads(tendy, held);
+    const started = new Set([id]);
+    pumpLane(tendy, started);
+    const { sends } = laneOf(tendy);
+    const active = sends.some(
+      (send) => started.has(send.id) && isGoing(sends, send),
+    );
+    report(active ? "press" : "change");
+  };
+
   const pause = (): void => {
     if (life.signal.aborted) return;
     pausedByPhone = true;
-    halting = true;
     sending.abort();
     sending = new AbortController();
-    pressed = false;
     for (const [tendy, lane] of lanes) {
       for (const { id, travel, slots } of lane.sends) {
         const uploading =
@@ -455,15 +493,12 @@ export const outboxOf = ({
         change(tendy, travelling(id, { kind: "paused" }));
       }
     }
-    halting = false;
-    toldGoing = null;
-    phone?.done(null);
+    report("pause");
   };
 
   const resume = (): void => {
     if (life.signal.aborted || !pausedByPhone) return;
     pausedByPhone = false;
-    toldGoing ??= "";
     for (const [tendy, lane] of lanes) {
       for (const send of lane.sends) {
         if (send.travel.kind !== "paused") continue;
@@ -471,9 +506,9 @@ export const outboxOf = ({
         change(tendy, travelling(send.id, { kind: "held" }));
         syncUploads(tendy, find(tendy, send.id)!);
       }
-      pump(tendy);
+      pumpLane(tendy, null);
     }
-    tellPhone();
+    report("resume");
   };
 
   const bringBack = (tendy: TendyId, lane: Lane): void => {
@@ -485,7 +520,7 @@ export const outboxOf = ({
       );
       commit(tendy, lane, [...fresh, ...lane.sends]);
       for (const send of fresh) syncUploads(tendy, send);
-      pump(tendy);
+      pumpLane(tendy, null);
     };
     for (const send of back) if (send.way === "share") phone?.sending(send.id);
     const failed = back.filter((send) => send.travel.kind === "failed");
@@ -497,7 +532,10 @@ export const outboxOf = ({
       own.map(async (send) =>
         (await files.kept.claim(send.id)) ? [send] : [],
       ),
-    ).then((mine) => returned(mine.flat()));
+    ).then((mine) => {
+      returned(mine.flat());
+      report("change");
+    });
   };
 
   return {
@@ -514,14 +552,14 @@ export const outboxOf = ({
               onItsWay(send) ? { ...send, travel: { kind: "held" } } : send,
             ),
           );
-          pump(tendy);
+          pumpLane(tendy, null);
         }
       }
       for (const tendy of openTendies()) laneOf(tendy);
       void files.kept.dropAllBut(new Set(everyKeptKey(stashes)));
       const mine = life;
       const deaf = phone?.onSending({ stop: halt, pause, resume });
-      if (toldGoing === null) phone?.done(null);
+      report("start");
       return () => {
         deaf?.();
         mine.abort();
@@ -538,7 +576,6 @@ export const outboxOf = ({
     attach: (tendy, slot) => move(tendy, "talk", slot),
     unattach: (tendy, slot) => drop(tendy, "talk", UploadId.spelled(slot.key)),
     send: (tendy, send) => {
-      pressed = true;
       const now = send.slots.map((slot) => slots.get(slot.key) ?? slot);
       if (send.way === "share") phone?.sending(send.id);
       void files.kept.claim(send.id);
@@ -546,8 +583,7 @@ export const outboxOf = ({
       for (const { key, picked } of now)
         if (picked !== null && picked.blob !== null)
           void files.kept.keep(UploadId.spelled(key), picked.blob);
-      syncUploads(tendy, find(tendy, send.id)!);
-      pump(tendy);
+      pressedSend(tendy, send.id);
     },
     settle: (tendy, by) => {
       change(tendy, by);
@@ -555,18 +591,16 @@ export const outboxOf = ({
     },
     sendNow: (tendy, id) => {
       change(tendy, changed(id, { first: true }));
-      pump(tendy);
+      pressedSend(tendy, id);
     },
     retry: (tendy, id) => {
       const send = find(tendy, id);
       if (send === null) return;
-      pressed = true;
       handing.delete(id);
       toldOf.delete(id);
       const again = send.slots.map(slotAgain);
       change(tendy, changed(id, { slots: again, travel: { kind: "held" } }));
-      syncUploads(tendy, find(tendy, id)!);
-      pump(tendy);
+      pressedSend(tendy, id);
     },
     sendWithout: (tendy, id) => {
       const send = find(tendy, id);
@@ -574,7 +608,7 @@ export const outboxOf = ({
       change(tendy, without(id));
       for (const slot of send.slots)
         if (slot.kind === "failed") drop(tendy, send.way, slot.key);
-      pump(tendy);
+      pressedSend(tendy, id);
     },
     takeBack: (tendy, id) => {
       const send = find(tendy, id);
@@ -584,7 +618,7 @@ export const outboxOf = ({
       for (const slot of send.slots)
         if (way === "share" || slot.kind === "failed")
           drop(tendy, way, UploadId.spelled(slot.key));
-      pump(tendy);
+      pressedSend(tendy, id);
       if (way === "talk") return { words, slots: withoutFailed(send.slots) };
       phone?.back(
         id,
