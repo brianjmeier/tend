@@ -178,7 +178,7 @@ import {
   scratch,
   send,
   settingsIn,
-  shaping,
+  startHeld,
   socketOf,
   socketPipe,
   standInSignIn,
@@ -5822,29 +5822,13 @@ describe("the composed daemon and the machines Home links", () => {
   test("a daemon on a linked machine still starting says over its link which build it runs, and refuses every other call there until it has started", async () => {
     const under = await scratch();
     const credential = mintLinkCredential(realWorld());
-    const reached = Promise.withResolvers<void>();
-    const held = Promise.withResolvers<void>();
-    shaping.world = (world, machine) => {
-      if (machine.kind !== "linked") return world;
-      const writePrivate = async (
-        path: string,
-        bytes: Uint8Array,
-      ): Promise<void> => {
-        if (path.endsWith("/credentials/app")) {
-          reached.resolve();
-          await held.promise;
-        }
-        return world.files.writePrivate(path, bytes);
-      };
-      return { ...world, files: { ...world.files, writePrivate } };
-    };
-    try {
+    await startHeld(async ({ reached, letGo }) => {
       const starting = composedAs(
         linkedAs(credential, () => {}),
         under,
         [],
       );
-      await reached.promise;
+      await reached;
       const life = new AbortController();
       const near = link(
         DEVBOX,
@@ -5869,7 +5853,7 @@ describe("the composed daemon and the machines Home links", () => {
         null,
       );
       life.abort();
-      held.resolve();
+      letGo();
       await (await starting).runtime.dispose();
       expect([
         asked.kind === "fault" ? asked.fault.reason : asked.value,
@@ -5878,10 +5862,7 @@ describe("the composed daemon and the machines Home links", () => {
         BUILD,
         "tendies.list did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet",
       ]);
-    } finally {
-      held.resolve();
-      shaping.world = (world) => world;
-    }
+    });
   });
 
   test("a daemon handed a credential takes its folder over from the daemon holding it, asking that one's process to stop; Home on a held folder is refused, naming the holder", async () => {

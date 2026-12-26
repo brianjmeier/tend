@@ -256,17 +256,10 @@ const landsOnce = (name: ProcedureName, input: Json): boolean => {
   return read.kind === "decoded" && read.value.key !== null;
 };
 
-const notTaken = (
-  name: ProcedureName,
-  refusing: Refusal,
-  there: MachineId,
-  here: MachineId,
-): boolean =>
+const refusedThereIn = (refusing: Refusal, why: string): boolean =>
   refusing.kind.kind === "machine" &&
   refusing.kind.fault.reason.kind === "refused" &&
-  [unreadWords(there, here), startingWords(name)].includes(
-    refusing.kind.fault.reason.why,
-  );
+  refusing.kind.fault.reason.why === why;
 
 const refusedIn = (read: Read<unknown>): boolean =>
   read.kind === "refused" ||
@@ -326,11 +319,14 @@ const tried = async (
     { clock: options.clock, limitMs: LIMITED[handler.name] ?? null },
   );
   if (sent.kind === "answered") return { kind: "answered", read: sent.value };
-  if (
-    landsOnce(handler.name, input as Json) &&
-    notTaken(handler.name, sent.refusal, target.machine, options.machine)
-  )
+  const starting = refusedThereIn(sent.refusal, startingWords(handler.name));
+  const unread = refusedThereIn(
+    sent.refusal,
+    unreadWords(target.machine, options.machine),
+  );
+  if ((starting || unread) && landsOnce(handler.name, input as Json))
     return { kind: "notTaken", refusal: sent.refusal };
+  if (starting) return { kind: "starting", refusal: sent.refusal };
   return reached !== null && unanswered(sent.refusal)
     ? { kind: "silent", refusal: sent.refusal }
     : answeredAs(handler.name, sent.refusal);
@@ -517,6 +513,7 @@ const keptOrTried = async (
   const answer = await asked;
   await onceListed(name, target, input, answer, as, signal, options);
   if (answer.kind === "answered") return answer.read;
+  if (answer.kind === "starting") return refusedAs(name, answer.refusal);
   const next = answer.kind === "notTaken" ? options.ids.mint() : id;
   return target.kind === "away"
     ? kept(name, next, input, as, target.machine, target.about, secret, options)

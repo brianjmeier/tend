@@ -1814,6 +1814,36 @@ export const shaping: {
   world: (world: World, machine: ThisMachine) => World;
   secrets: (machine: ThisMachine) => SecretStore;
 } = { world: (world) => world, secrets: () => fakeSecretStore() };
+/** Holds a linked machine's daemon in its start, with its link already served, until it is let go. */
+export const startHeld = async (
+  work: (held: {
+    readonly reached: Promise<void>;
+    letGo(): void;
+  }) => Promise<void>,
+): Promise<void> => {
+  const reached = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  shaping.world = (world, machine) => {
+    if (machine.kind !== "linked") return world;
+    const writePrivate = async (
+      path: string,
+      bytes: Uint8Array,
+    ): Promise<void> => {
+      if (path.endsWith("/credentials/app")) {
+        reached.resolve();
+        await held.promise;
+      }
+      return world.files.writePrivate(path, bytes);
+    };
+    return { ...world, files: { ...world.files, writePrivate } };
+  };
+  try {
+    await work({ reached: reached.promise, letGo: held.resolve });
+  } finally {
+    held.resolve();
+    shaping.world = (world) => world;
+  }
+};
 export const composedWith = async (
   code: string,
   build: (under: string) => Build,
