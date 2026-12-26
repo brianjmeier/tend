@@ -80,7 +80,7 @@ test("a part sends what a press does as the app's own act", () => {
   ]);
 });
 
-test("what waits on the person in a Need, a Plot and a Decision is drawn in the waits colour, and none of it in amber", () => {
+test("what waits on the person in a Need, a Plot and a Decision carries the waits mark on plain ground, and none of it wears the colour of a caution", () => {
   const text =
     'root = Stack("stack", [Need("ask-cap"), Plot("t-moss", []), Decision("ask-cap", [])])';
   const { view } = drawnLiveAt(text, wrenHelpsMoss(fixture()), MOSS_GARDEN);
@@ -88,10 +88,9 @@ test("what waits on the person in a Need, a Plot and a Decision is drawn in the 
     (element) => element.getAttribute("class") ?? "",
   );
   expect([
-    classes.some((name) => name.includes("text-waits-text")),
-    classes.some((name) => name.includes("bg-waits-wash")),
+    classes.some((name) => name.includes("bg-waits")),
     classes.filter((name) => name.includes("amber")),
-  ]).toEqual([true, true, []]);
+  ]).toEqual([true, []]);
 });
 
 test("a reading part drawn where no live data reaches it is a fault in the code that draws it, and says so", () => {

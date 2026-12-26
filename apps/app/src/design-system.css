@@ -556,9 +556,9 @@
   --color-toast-high: #2a4a3c;
   --color-toast-focus: #87dfb9;
   --color-ground: var(--color-paper);
-  --color-waits: #c8451f;
-  --color-waits-text: #9f3514;
-  --color-waits-wash: #fae4d9;
+  --color-waits: #9a6100;
+  --color-waits-text: #7f5000;
+  --color-changed: #366494;
 
   --z-menu: 20;
   --z-dialog: 60;
@@ -757,9 +757,9 @@
   --color-toast-raised: #d5dfd8;
   --color-toast-high: #b6c9bd;
   --color-toast-focus: #14694d;
-  --color-waits: #ef7a52;
-  --color-waits-text: #ffb69c;
-  --color-waits-wash: #3d2219;
+  --color-waits: #f0b94a;
+  --color-waits-text: #f6cf83;
+  --color-changed: #93bdf0;
   --shadow-card:
     0 1px 2px rgb(0 0 0 / 35%), 0 4px 14px rgb(0 0 0 / 22%),
     0 0 0 1px rgb(237 246 239 / 5%);

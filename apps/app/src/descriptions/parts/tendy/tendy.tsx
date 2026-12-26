@@ -74,6 +74,7 @@ import { GlyphPress } from "../../../kit/glyph-press";
 import { ArrivingTendy } from "../../arriving";
 import { StandsHere } from "../../../start/opening-view";
 import { TendyArrival } from "./rappelling";
+import { WAITS } from "../../../kit/waits";
 
 type Dragging = {
   readonly grip: Grip;
@@ -620,7 +621,10 @@ export const Corner = memo(function Corner({
                 <span
                   data-waits-dot=""
                   aria-hidden="true"
-                  className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-waits ring-2 ring-surface transition-opacity duration-(--duration-fade) peer-data-held:opacity-0"
+                  className={cx(
+                    "absolute top-0.5 right-0.5 size-2.5 rounded-full ring-2 ring-surface transition-opacity duration-(--duration-fade) peer-data-held:opacity-0",
+                    WAITS.dot,
+                  )}
                 />
               ) : null}
             </button>

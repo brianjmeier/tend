@@ -45,6 +45,7 @@ import { CommentInput, SendComments, ThreadAction } from "./input";
 import { unmarked } from "../../../../packages/protocol/src/markdown-blocks";
 import { ThreadShown, timeOf, whoSaid } from "./thread";
 import { glyphPressClass } from "../kit/glyph-press";
+import { WAITS } from "../kit/waits";
 
 export const DOCK_WIDTH = 352;
 
@@ -122,9 +123,12 @@ function LastReply({
         ) : (
           <span
             data-panel-unread=""
-            className="inline-flex items-center gap-1.5 font-medium text-waits-text"
+            className="inline-flex items-center gap-1.5 font-medium text-ink"
           >
-            <span aria-hidden="true" className="size-2 rounded-full bg-waits" />
+            <span
+              aria-hidden="true"
+              className={cx("size-2 rounded-full", WAITS.dot)}
+            />
             {newWords(count)}
           </span>
         )}
@@ -1044,8 +1048,11 @@ export function CommentBar({
                 data-count={fresh}
                 className={
                   compact
-                    ? "absolute top-0 right-0 min-w-4 rounded-full bg-waits-wash px-1 text-center text-fact leading-4 font-semibold text-waits-text tabular-nums after:content-[attr(data-count)]"
-                    : "size-2 flex-none rounded-full bg-waits"
+                    ? cx(
+                        "absolute top-0 right-0 min-w-4 rounded-full px-1 text-center text-fact leading-4 font-semibold tabular-nums after:content-[attr(data-count)]",
+                        WAITS.count,
+                      )
+                    : cx("size-2 flex-none rounded-full", WAITS.dot)
                 }
               />
             ) : null}
