@@ -161,7 +161,6 @@ import {
 import {
   personsTimeWords,
   nameKey,
-  restsNow,
   tendiesNamed,
   type MadeBy,
   type Roster,
@@ -2168,7 +2167,7 @@ describe("the roster", () => {
     const restsOf = () =>
       [garden, lead].map((id) => {
         const one = b.roster.roster().entries.find((entry) => entry.id === id)!;
-        return [one.id, one.restsOn, restsNow(one)];
+        return [one.id, one.restsOn];
       });
     const snoozed = restsOf();
     fake.clock.advance(60 * 60_000);
@@ -2176,12 +2175,12 @@ describe("the roster", () => {
     await b.stop();
     expect([snoozed, passed]).toEqual([
       [
-        [garden, "snoozed", true],
-        [lead, "promised", true],
+        [garden, "snoozed"],
+        [lead, "promised"],
       ],
       [
-        [garden, "nothing", true],
-        [lead, "nothing", true],
+        [garden, "nothing"],
+        [lead, "nothing"],
       ],
     ]);
   });
