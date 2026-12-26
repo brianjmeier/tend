@@ -9,7 +9,7 @@ probes="ca-certificates curl unzip jq procps gcc libc6-dev python3-dev x11-utils
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-atspi-2.0 python3-pyqt6 libnss3 libgbm1 libxss1 xterm xdg-desktop-portal-gtk"
 case "$machine" in
   debian-xfce) desktop="xfce4 lightdm libasound2t64" ;;
-  ubuntu-openbox) desktop="openbox picom python3-xdg sddm xserver-xorg at-spi2-core libasound2t64" ;;
+  ubuntu-openbox) desktop="openbox picom python3-xdg sddm sddm-theme-maya xserver-xorg at-spi2-core libasound2t64" ;;
   arch-hyprland) desktop= ;;
   *) echo "machine.sh does not know $machine" >&2 && exit 2 ;;
 esac
@@ -57,8 +57,10 @@ case "$machine" in
     ;;
 esac
 if [ "$machine" = ubuntu-openbox ]; then
-  mkdir -p /var/lib/sddm
-  printf '[Last]\nUser=person\nSession=/usr/share/xsessions/openbox.desktop\n' >/var/lib/sddm/state.conf
+  # The sign-in uses Maya's two fields, with Tab between them.
+  mkdir -p /var/lib/sddm /etc/sddm.conf.d
+  printf '[Theme]\nCurrent=maya\n' >/etc/sddm.conf.d/90-openbox.conf
+  printf '[Last]\nSession=/usr/share/xsessions/openbox.desktop\n' >/var/lib/sddm/state.conf
   chown -R sddm:sddm /var/lib/sddm
 fi
 chown -R person:person /home/person

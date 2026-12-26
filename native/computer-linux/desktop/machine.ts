@@ -18,10 +18,10 @@ type Machine = {
   /** Who the image lets in at first. */
   readonly admin: string;
   readonly expects: readonly ["supported"] | readonly ["refused", string];
-  /** What the person types to sign in, once this command succeeds. */
+  /** When the login screen is ready and how to reach the password field. */
   readonly signsIn: {
     readonly once: string;
-    readonly types: readonly string[];
+    readonly afterName: "tab" | "return";
   };
 };
 
@@ -39,7 +39,7 @@ const MACHINES: Readonly<Record<string, Machine>> = {
     // Debian's login screen hides who has an account.
     signsIn: {
       once: "pgrep -f [l]ightdm-gtk-greeter",
-      types: ["person", PASSWORD],
+      afterName: "return",
     },
   },
   "ubuntu-openbox": {
@@ -51,7 +51,9 @@ const MACHINES: Readonly<Record<string, Machine>> = {
     ],
     admin: "ubuntu",
     expects: ["supported"],
-    signsIn: { once: "pgrep -f [s]ddm-greeter", types: [PASSWORD] },
+    // SDDM's Maya theme starts on an empty username and uses Tab to
+    // reach the password on the same form, even with a last user on disk.
+    signsIn: { once: "pgrep -f [s]ddm-greeter", afterName: "tab" },
   },
   "arch-hyprland": {
     image:
@@ -64,7 +66,7 @@ const MACHINES: Readonly<Record<string, Machine>> = {
     expects: ["refused", "runs on Wayland"],
     signsIn: {
       once: "systemctl is-active getty@tty1",
-      types: ["person", PASSWORD],
+      afterName: "return",
     },
   },
 };
@@ -224,10 +226,11 @@ await until("It started again by itself.", 180, async () => {
 await until("Its login screen waits.", 120, () => root(machine.signsIn.once));
 await Bun.sleep(8000);
 await picture("login");
-for (const words of machine.signsIn.types) {
-  await hand("type", words, "key", "0xff0d");
-  await Bun.sleep(2500);
-}
+const afterName = machine.signsIn.afterName === "tab" ? "0xff09" : "0xff0d";
+await hand("type", "person", "key", afterName);
+await Bun.sleep(2500);
+await hand("type", PASSWORD, "key", "0xff0d");
+await Bun.sleep(2500);
 await until("The person is signed in, and their desktop is up.", 90, () =>
   root("test -s /tmp/desktop.env"),
 );
