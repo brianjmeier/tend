@@ -17,8 +17,7 @@ function Alternatives({
     <div
       className={cx(
         "flex min-w-0 flex-col gap-2",
-        depth > 0 && "border-l border-line-strong pl-2",
-        depth > 0 && depth < 4 && "ml-2",
+        depth > 0 && depth < 4 && "ml-4",
       )}
     >
       <span className="text-meta text-muted">
@@ -81,7 +80,7 @@ export function BranchPreview({
         role="dialog"
         aria-modal="true"
         aria-label="Branch preview"
-        className="flex max-h-[85dvh] w-[min(92vw,530px)] min-w-0 flex-col rounded-card border border-line bg-surface text-ink shadow-pop touch:w-full"
+        className="flex max-h-[85dvh] w-[min(92vw,530px)] min-w-0 flex-col rounded-card text-ink floating touch:w-full"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-2">

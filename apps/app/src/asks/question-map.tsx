@@ -216,8 +216,8 @@ function Branch({
           selected
             ? "border-accent bg-surface text-ink ring-2 ring-accent/25"
             : open
-              ? "border-line-strong bg-card text-ink shadow-card"
-              : "border-dashed border-line-strong bg-paper text-muted",
+              ? "border-line-strong bg-card text-ink"
+              : "border-line bg-paper text-muted",
           FOCUS_RING,
         )}
       >
