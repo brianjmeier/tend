@@ -359,6 +359,15 @@ fn window_root<T>(roots: impl IntoIterator<Item = T>, children: impl Fn(&T) -> O
     found
 }
 
+/// A background write may go on when the app offers no accessibility at all. A provider that stopped answering still guards it.
+fn secret_from<T>(roots: Option<Vec<T>>, read: impl FnOnce(Vec<T>) -> Option<Secret>) -> Secret {
+    match roots {
+        Some(roots) if roots.is_empty() => Secret::Untold,
+        Some(roots) => read(roots).unwrap_or(Secret::Silent),
+        None => Secret::Silent,
+    }
+}
+
 impl Tree {
     pub fn open() -> Option<Self> {
         let session = bus_get_sync(BusType::Session, Cancellable::NONE).ok()?;
@@ -442,9 +451,19 @@ impl Tree {
     }
 
     /// The app of a process, by the process the accessibility bus itself saw connect.
-    fn apps(&self, pid: u32) -> Vec<Node> {
+    fn registered(&self, pid: u32) -> Option<Vec<Node>> {
         let desk = Node { app: REGISTRY.to_owned(), path: ROOT.to_owned() };
-        self.children(&desk).unwrap_or_default().into_iter().filter(|one| self.pid(&one.app) == Some(pid)).collect()
+        let mut roots = Vec::new();
+        for one in self.children(&desk)? {
+            if self.pid(&one.app)? == pid {
+                roots.push(one);
+            }
+        }
+        Some(roots)
+    }
+
+    fn apps(&self, pid: u32) -> Vec<Node> {
+        self.registered(pid).unwrap_or_default()
     }
 
     /// Asks the app itself for what matches, in one call. Not every toolkit answers.
@@ -481,7 +500,11 @@ impl Tree {
     /// What this very process says is in this very window, or None when it says nothing of it or two of its windows could be meant.
     /// The driver then takes the window of another program with the same name, or all of the app's, so it is asked nothing about that one.
     pub fn own(&self, desk: &Desk, window: Window, pid: u32) -> Option<Own> {
-        let (app, told) = window_root(self.apps(pid), |root| self.children(root))?;
+        self.own_from(desk, window, pid, self.registered(pid)?)
+    }
+
+    fn own_from(&self, desk: &Desk, window: Window, pid: u32, roots: Vec<Node>) -> Option<Own> {
+        let (app, told) = window_root(roots, |root| self.children(root))?;
         let toolkit = self.toolkit_of(&app)?;
         let tells_letters = toolkit == GTK4;
         let open = desk.frames(window, pid)?;
@@ -584,7 +607,7 @@ impl Tree {
     /// Whether another window of the app covers this one, so that nobody can say which of them the app tells of.
     pub fn is_covered(&self, desk: &Desk, window: Window, pid: u32) -> bool {
         let is_at_its_place = |open: Vec<Frame>| open[1..].iter().any(|one| one.is_near(open[0]));
-        !self.apps(pid).is_empty() && !desk.is_front(window) && desk.frames(window, pid).is_some_and(is_at_its_place)
+        self.registered(pid).is_none_or(|roots| !roots.is_empty()) && !desk.is_front(window) && desk.frames(window, pid).is_some_and(is_at_its_place)
     }
 
     fn property(&self, node: &Node, interface: &str, name: &str) -> Option<Variant> {
@@ -1504,7 +1527,13 @@ fn secret(kinds: &[Option<Kind>]) -> Secret {
 
 impl App<'_> {
     pub fn secret(&self) -> Secret {
-        let Some(own) = self.tree.own(self.desk, self.window, self.pid).map(|own| own.node) else { return Secret::Untold };
+        secret_from(self.tree.registered(self.pid), |roots| {
+            let own = self.tree.own_from(self.desk, self.window, self.pid, roots)?;
+            Some(self.secret_in(own.node))
+        })
+    }
+
+    fn secret_in(&self, own: Node) -> Secret {
         let is_so = |one: &Node| self.tree.has(one, FOCUSED) == Some(true) && self.tree.is_inside(one, &own);
         // The app says by itself when its cursor moves, so its window is searched only when that does not hold.
         if let Some(one) = self.tree.last_said(&own.app, || None).filter(is_so) {
@@ -1593,6 +1622,23 @@ mod tests {
         }
         assert_eq!(window_root(roots, |_| Some(vec!["one"])), None);
         assert_eq!(window_root(roots, |_| Some(vec![])), None);
+    }
+
+    #[test]
+    fn only_an_app_without_a_provider_can_leave_a_background_write_unguarded() {
+        let guarded = |roots: Option<Vec<&str>>, theme: Option<Vec<&str>>| {
+            secret_from(roots, |apps| {
+                let _window = window_root(apps, |root| if *root == "Qt" { Some(vec!["Password"]) } else { theme.clone() })?;
+                Some(secret(&[Some(Kind::Password)]))
+            })
+        };
+        for roots in [vec!["gtk", "Qt"], vec!["Qt", "gtk"]] {
+            assert_eq!(guarded(Some(roots.clone()), Some(vec![])), Secret::Yes);
+            assert_eq!(guarded(Some(roots.clone()), None), Secret::Silent);
+            assert_eq!(guarded(Some(roots), Some(vec!["Another"])), Secret::Silent);
+        }
+        assert_eq!(guarded(None, None), Secret::Silent);
+        assert_eq!(guarded(Some(vec![]), None), Secret::Untold);
     }
 
     #[test]
