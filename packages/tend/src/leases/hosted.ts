@@ -133,6 +133,7 @@ const caller = (tend: Tend) =>
 const settled: Outcome = { kind: "settled" };
 const LEASE = LEASE_PROMISE;
 const PROMISED = "promised.";
+const NOTICE = "notice.";
 const unpromised = async (
   tend: Tend,
   owner: string,
@@ -180,7 +181,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
   const toolkitId = ToolkitId.spelled(id);
   const promised = async (tend: Tend, owner: string): Promise<void> => {
     await tend.store.put(PROMISED + owner, true);
-    await tend.store.remove("notice." + owner);
+    await tend.store.remove(NOTICE + owner);
     const made = await tend.promise(
       owner as TendyId,
       LEASE,
@@ -298,6 +299,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
           { owner, temporary },
         );
         if (!temporary) await unpromised(tend, owner, null);
+        if (caller(tend) === owner) await tend.store.remove(NOTICE + owner);
         return done(
           "released",
           Array.isArray(leases) ? leases.length > 0 : leases !== null,
@@ -346,6 +348,9 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
             { owner, temporary, launch: may.launch, limit: limit(tend) },
           ),
         );
+        const told = await tend.store.get(NOTICE + owner);
+        if (told !== null && told !== given.id + ".ready")
+          await tend.store.remove(NOTICE + owner);
         const next = project(
           against(tend, owner, given, may.leases),
           temporary,
@@ -513,12 +518,16 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
     if (!Array.isArray(rows)) return null;
     const summary = rows.find((row) => isRecord(row) && row.owner === owner);
     const one = summary ? view(summary) : null;
-    if (!one || one.state === "released")
-      return (await tend.store.get(PROMISED + owner)) === null
-        ? null
-        : { kind: "lost" as const, owner };
+    if (!one || one.state === "released") {
+      if ((await tend.store.get(PROMISED + owner)) !== null)
+        return { kind: "lost" as const, owner };
+      const told = await tend.store.get(NOTICE + owner);
+      return typeof told === "string" && told.endsWith(".ready")
+        ? { kind: "ended" as const, owner, told }
+        : null;
+    }
     if (!["ready", "failed", "stopped"].includes(one.state)) return null;
-    const key = "notice." + owner;
+    const key = NOTICE + owner;
     const version = one.id + "." + one.state;
     return (await tend.store.get(key)) === version
       ? null
@@ -539,6 +548,21 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
       return dropped.kind === "refused"
         ? { kind: "failed", refusal: dropped.refusal }
         : settled;
+    }
+    if (notice.kind === "ended") {
+      const { owner, told } = notice;
+      // The holder may have given it back or asked for a new one since the look.
+      return oneAtATime(owner, async () => {
+        if ((await tend.store.get(NOTICE + owner)) !== told) return settled;
+        const said = await tend.fyi(
+          owner as TendyId,
+          `Your ${singular} has ended. Do not use its saved address: another Tendy can be given it. Once you need one again, ask with ${id}.lease.`,
+        );
+        if (said.kind === "refused")
+          return { kind: "failed", refusal: said.refusal };
+        await tend.store.remove(NOTICE + owner);
+        return settled;
+      });
     }
     const { owner, body, key, version } = notice;
     if ((await tend.store.get(key)) === version) return settled;
@@ -805,7 +829,7 @@ export function clientPool<I extends ToolInputSchema>(options: Options<I>) {
         await oneAtATime(tendy, () =>
           resources("release", { all: true }, { owner: tendy }),
         );
-      await tend.store.remove("notice." + tendy);
+      await tend.store.remove(NOTICE + tendy);
       await tend.store.remove(PROMISED + tendy);
     },
   });

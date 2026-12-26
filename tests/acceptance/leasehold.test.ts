@@ -104,6 +104,8 @@ for (const [id, toolkit, variant, input] of [
       let newer: Json[] = [];
       let reading = (): void => {};
       let alsoReads: Record<string, Json> = {};
+      let looked = async (): Promise<void> => {};
+      let reached = async (_name: string): Promise<void> => {};
       const record = () => ({
         id: "l-11223344",
         owner,
@@ -134,7 +136,12 @@ for (const [id, toolkit, variant, input] of [
             : [];
         }
         calls.push({ name, args, context });
-        if (name === "held") return active ? [record()] : [];
+        if (name === "held") {
+          const rows = active ? [record()] : [];
+          if (context.summary === true) await looked();
+          return rows;
+        }
+        await reached(name);
         if (name === "release") {
           active = false;
           return [];
@@ -171,6 +178,29 @@ for (const [id, toolkit, variant, input] of [
         },
         reads: (fields: Record<string, Json>) => {
           alsoReads = fields;
+        },
+        ends: () => {
+          active = false;
+        },
+        // Makes the call while Tend looks, and lets it finish only once Tend has what it would say.
+        whileLooking: async (name: string, call: () => Promise<Answer>) => {
+          const arrived = Promise.withResolvers<void>();
+          const goesOn = Promise.withResolvers<void>();
+          let made: Promise<Answer> | null = null;
+          reached = async (asked) => {
+            if (asked !== name) return;
+            arrived.resolve();
+            await goesOn.promise;
+          };
+          looked = async () => {
+            made ??= call();
+            await arrived.promise;
+          };
+          await g.advance(5000);
+          await g.settle();
+          goesOn.resolve();
+          await made;
+          await g.acted();
         },
         meanwhile: (work: () => void) => {
           reading = work;
@@ -813,6 +843,89 @@ for (const [id, toolkit, variant, input] of [
             mail.body.includes("Do not use the saved address"),
           ),
       ).toHaveLength(1);
+    });
+
+    describe("a lease that ended", () => {
+      const singular = id.slice(0, -1);
+      const ENDED = `Your ${singular} has ended. Do not use its saved address: another Tendy can be given it. Once you need one again, ask with ${id}.lease.`;
+      const seen = (g: ReturnType<typeof fixture>["g"]) => ({
+        fyis: g.record().fyis.map((one) => [one.to, one.body]),
+        mails: g.record().mails.length,
+      });
+      const looks = async (g: ReturnType<typeof fixture>["g"], times = 1) => {
+        for (let i = 0; i < times; i++) {
+          await g.advance(5000);
+          await g.acted();
+        }
+      };
+
+      test("is told to its holder once, as an fyi that wakes nobody, and again for the next one", async () => {
+        const { g, w, owner, ends } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        const before = seen(g);
+        ends();
+        await looks(g, 3);
+        const once = seen(g);
+        await w.call(id + ".lease", input);
+        await looks(g);
+        ends();
+        await looks(g, 3);
+        expect([before, once, seen(g)]).toEqual([
+          { fyis: [], mails: 1 },
+          { fyis: [[owner, ENDED]], mails: 1 },
+          {
+            fyis: [
+              [owner, ENDED],
+              [owner, ENDED],
+            ],
+            mails: 2,
+          },
+        ]);
+      });
+      test("is not told to a holder that gave it back itself, also when it does so between Tend's look and its words", async () => {
+        const plain = fixture();
+        await plain.w.call(id + ".lease", input);
+        await looks(plain.g);
+        await plain.w.call(id + ".release", {});
+        await looks(plain.g, 3);
+        const raced = fixture();
+        await raced.w.call(id + ".lease", input);
+        await looks(raced.g);
+        raced.ends();
+        await raced.whileLooking("release", () =>
+          raced.w.call(id + ".release", {}),
+        );
+        expect([seen(plain.g).fyis, seen(raced.g).fyis]).toEqual([[], []]);
+      });
+      test("is not told to a holder that asks for a new one between Tend's look and its words", async () => {
+        const { g, w, ends, reads, whileLooking } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        ends();
+        reads({ id: "l-99887766" });
+        await whileLooking("lease", () => w.call(id + ".lease", input));
+        expect(seen(g).fyis).toEqual([]);
+      });
+      test("is told to its holder when the person released it", async () => {
+        const { g, w, owner } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        const { kind } = await g
+          .press(g.home)
+          .call(id + ".releaseFor", { tendy: owner });
+        await looks(g);
+        expect([kind, seen(g).fyis]).toEqual(["done", [[owner, ENDED]]]);
+      });
+      test("stays untold while automations are off", async () => {
+        const { g, w, ends } = fixture();
+        await w.call(id + ".lease", input);
+        await looks(g);
+        g.choose("automations", "off");
+        ends();
+        await looks(g, 3);
+        expect(seen(g)).toEqual({ fyis: [], mails: 1 });
+      });
     });
 
     test("exit releases only this owner’s pool", async () => {
