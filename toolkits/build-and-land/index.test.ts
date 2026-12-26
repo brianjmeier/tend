@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   actsFor,
   questionsOf,
+  refused,
   defineRole,
   defineToolkit,
   done,
@@ -534,10 +535,12 @@ const loopGarden = () => {
     reviewer: TendyId,
     builder: TendyId,
     verdict: "approve" | "changes",
+    round?: number,
   ): Promise<Answer> => {
     const posting = () =>
       g.tendOf(reviewer).call("review.post", {
         head: heads.get(builder)!,
+        ...(round === undefined ? {} : { round }),
         verdict,
         summary: "Ran the shelf tests.",
         findings: verdict === "approve" ? [] : [FINDING],
@@ -2150,7 +2153,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
         one.body.includes("> Build the shelf."),
         one.body.includes("src/shelf.ts:4: It drops the lid."),
       ]);
-    await post(reviewer, built, "approve");
+    await post(reviewer, built, "approve", 2);
     shows(built);
     await look();
     expect([letter, g.standsAt(reviewer), entry(built)?.role]).toEqual([
@@ -3506,7 +3509,7 @@ describe("one way to land, whoever built it", () => {
     await loop.post(reviewer, built, "approve");
     loop.shows(built);
     await loop.look();
-    await loop.post(reviewer, built, "approve");
+    await loop.post(reviewer, built, "approve", 2);
     loop.shows(built);
     await loop.look();
     return built;
@@ -7018,6 +7021,264 @@ describe("the flow on the head's board", () => {
       }),
     );
 
+  const interruptions = {
+    "assignment reply lost": {
+      tool: "review.assign",
+      before: false,
+      reason: "unreachable",
+    },
+    "assignment refused after delivery": {
+      tool: "review.assign",
+      before: false,
+      reason: "invalid",
+    },
+    "recording refused": {
+      tool: "pr.ourReview",
+      before: true,
+      reason: "invalid",
+    },
+    "recording reply lost": {
+      tool: "pr.ourReview",
+      before: false,
+      reason: "unreachable",
+    },
+  } as const;
+
+  type Interruption = keyof typeof interruptions;
+
+  const interruptedLook = async (
+    loop: ReturnType<typeof loopGarden>,
+    loss: Interruption,
+  ) => {
+    let interrupted = false;
+    const { tool, before, reason } = interruptions[loss];
+    const connection = (tend: Tend): Tend => ({
+      ...tend,
+      call: async (name, input) => {
+        if (
+          interrupted ||
+          name !== tool ||
+          (name === "pr.ourReview" &&
+            (!isRecord(input) || input.kind !== "asked"))
+        )
+          return tend.call(name, input);
+        interrupted = true;
+        if (!before) doneOf(await tend.call(name, input));
+        return refused(reason, "No answer from the toolkit");
+      },
+    });
+    const listens = buildAndLand.listens.map((listener) => ({
+      ...listener,
+      then: (tend: Tend, seen: Parameters<typeof listener.then>[1]) =>
+        listener.then(connection(tend), seen),
+    }));
+    loop.g.swap({ kind: "toolkit", toolkit: { ...EARLIER, listens } });
+    await loop.look();
+    loop.g.swap({ kind: "toolkit", toolkit: EARLIER });
+    expect(interrupted).toBe(true);
+    loop.g.restart();
+  };
+
+  const interruptedRound = async (
+    prior: "approve" | "changes",
+    loss: Interruption,
+  ) => {
+    const taken = await takenForReview();
+    const { loop, reviewer, fixer, head } = taken;
+    doneOf(await loop.post(reviewer, fixer, prior));
+    if (prior === "changes") await loop.look();
+    const second = "check the upper shelf";
+    await changeTerms(loop, fixer, second);
+    await showTerms(loop, fixer, head, second);
+    await interruptedLook(loop, loss);
+    const rounds = (what: string) =>
+      mailedTo(loop, reviewer).filter((one) => one.includes(what));
+    expect(rounds(second)).toHaveLength(1);
+    return { ...taken, rounds, second };
+  };
+
+  for (const prior of ["changes", "approve"] as const) {
+    for (const loss of Object.keys(interruptions) as Interruption[]) {
+      test(`after ${prior}, ${loss}: the verdict stays with the assigned terms`, async () => {
+        const { loop, fixer, head, reviewer, rounds, second } =
+          await interruptedRound(prior, loss);
+        const third = "check the lower shelf";
+        await changeTerms(loop, fixer, third);
+        await showTerms(loop, fixer, head, third);
+        if (loss !== "recording refused") await loop.look();
+        doneOf(await loop.post(reviewer, fixer, "approve", 2));
+        mutated(loop);
+        for (let i = 0; i < 3; i++) await loop.look();
+        expect([loop.readies(), merges(loop).length]).toEqual([0, 0]);
+        expect(rounds(second)).toHaveLength(1);
+        expect(rounds(third)).toHaveLength(1);
+        expect(rounds(third)[0]).toContain("Round 3");
+        expect((await loop.post(reviewer, fixer, "approve", 2)).kind).toBe(
+          "refused",
+        );
+        expect((await loop.post(reviewer, fixer, "approve")).kind).toBe(
+          "refused",
+        );
+        await loop.look();
+        expect(loop.readies()).toBe(0);
+        expect(doneOf(await pressed(loop, "pr.gates", ONE))).toMatchObject({
+          lands: false,
+          holds: [{ who: "ourReviewer" }],
+        });
+        doneOf(await loop.post(reviewer, fixer, "approve", 3));
+        await loop.look();
+        expect(loop.readies()).toBe(1);
+      });
+    }
+  }
+
+  test("an identical retry of the first assignment after restart owes only one review", async () => {
+    const loop = loopGarden();
+    const { fixer, head, show } = await proofRequested(loop);
+    await loop.provesAt(fixer, head);
+    show(true);
+    await interruptedLook(loop, "assignment reply lost");
+    const reviewer = loop.reviewers()[0]!;
+    await loop.look();
+    expect(mailedTo(loop, reviewer)).toEqual([]);
+    doneOf(await loop.post(reviewer, fixer, "approve", 1));
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+  });
+
+  test("an unchanged assignment retries once across a missing recording and an ended Reviewer", async () => {
+    const { loop, fixer, reviewer, second } = await interruptedRound(
+      "changes",
+      "recording refused",
+    );
+    await loop.g.leave(reviewer, { kind: "person" });
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toHaveLength(2);
+    const next = loop.reviewers()[1]!;
+    expect(
+      loop.g.record().starts.find((one) => one.tendy === next)?.brief,
+    ).toContain(second);
+    expect(mailedTo(loop, next)).toEqual([]);
+    doneOf(await loop.post(next, fixer, "approve", 2));
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+  });
+
+  test("a replacement Reviewer gets the interrupted round as assigned before considering newer terms", async () => {
+    const { loop, fixer, head, reviewer, second } = await interruptedRound(
+      "approve",
+      "assignment reply lost",
+    );
+    const third = "inspect each hinge";
+    await changeTerms(loop, fixer, third);
+    await showTerms(loop, fixer, head, third);
+    await loop.g.leave(reviewer, { kind: "person" });
+    await loop.look();
+    const replacement = loop.reviewers()[1]!;
+    const brief = loop.g
+      .record()
+      .starts.find((one) => one.tendy === replacement)?.brief;
+    expect(brief).toContain(second);
+    expect(brief).not.toContain(third);
+    doneOf(await loop.post(replacement, fixer, "approve", 2));
+    await loop.look();
+    expect(loop.readies()).toBe(0);
+    expect(
+      mailedTo(loop, replacement).filter((one) => one.includes(third)),
+    ).toHaveLength(1);
+    doneOf(await loop.post(replacement, fixer, "approve", 3));
+    mutated(loop);
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+  });
+
+  test("a takeover during an interrupted review stays manual until hand-back", async () => {
+    const { loop, fixer, reviewer, rounds, second } = await interruptedRound(
+      "changes",
+      "recording reply lost",
+    );
+    doneOf(await pressed(loop, "pr.draft", ONE));
+    doneOf(await loop.post(reviewer, fixer, "approve", 2));
+    await loop.look();
+    expect(doneOf(await pressed(loop, "pr.gates", ONE))).toMatchObject({
+      manual: true,
+      lands: false,
+    });
+    expect(loop.readies()).toBe(0);
+    doneOf(await pressed(loop, "pr.handBack", ONE));
+    mutated(loop);
+    await loop.look();
+    await loop.look();
+    expect(rounds(second)).toHaveLength(1);
+    expect(loop.readies()).toBe(1);
+  });
+
+  test("a changed agreement names the missing proof to its Fixer once without starting review", async () => {
+    const { loop, fixer, reviewer } = await takenWithFindings();
+    const proof = "both shelf heights";
+    await changeTerms(loop, fixer, proof);
+    await loop.look();
+    loop.g.restart();
+    await loop.look();
+    expect(
+      mailedTo(loop, reviewer).filter((one) => one.includes(proof)),
+    ).toHaveLength(0);
+    expect(
+      mailedTo(loop, fixer).filter(
+        (one) => one.includes(proof) && one.includes("pr.proved"),
+      ),
+    ).toHaveLength(1);
+  });
+
+  for (const mismatch of ["head", "round"] as const) {
+    test(`a request for changes from a different ${mismatch} cannot trigger a follow-up at this commit`, async () => {
+      const { loop, fixer, reviewer, head } = await takenWithFindings();
+      const key = branchKey("o", "r", fixer);
+      const { value } = doneOf(
+        await loop.lead.call("seam.ask", { call: "pr.peek", input: { key } }),
+      );
+      if (!isRecord(value) || !isRecord(value.review))
+        throw new Error("No earlier findings");
+      const other = mismatch === "head" ? { head: BASE } : { round: 7 };
+      doneOf(
+        await loop.lead.call("seam.ask", {
+          call: "pr.plant",
+          input: {
+            key,
+            value: JSON.stringify({
+              ...value,
+              review: { ...value.review, ...other },
+            }),
+          },
+        }),
+      );
+      const proof = "the weight of the lid";
+      await changeTerms(loop, fixer, proof);
+      await showTerms(loop, fixer, head, proof);
+      await loop.look();
+      expect(mailedTo(loop, reviewer).some((one) => one.includes(proof))).toBe(
+        false,
+      );
+      expect(loop.readies()).toBe(0);
+    });
+  }
+
+  test("restoring the original terms before proof leaves the original findings in force", async () => {
+    const { loop, fixer, reviewer } = await takenWithFindings();
+    const before = mailedTo(loop, reviewer);
+    await changeTerms(loop, fixer, "a stricter proof");
+    await loop.look();
+    await changeTerms(loop, fixer, PROOF);
+    await loop.look();
+    expect(mailedTo(loop, reviewer)).toEqual(before);
+    expect(doneOf(await pressed(loop, "pr.gates", ONE))).toMatchObject({
+      holds: [{ who: "tender" }],
+    });
+  });
+
   test("a taken change gets one new review of changed terms once proved at the same head", async () => {
     const { loop, fixer, head, reviewer } = await takenWithFindings();
     const letters = () => mailedTo(loop, reviewer);
@@ -7040,7 +7301,7 @@ describe("the flow on the head's board", () => {
     expect(loop.reviewers()).toEqual([reviewer]);
     expect(loop.readies()).toBe(0);
     expect(merges(loop)).toHaveLength(0);
-    doneOf(await loop.post(reviewer, fixer, "approve"));
+    doneOf(await loop.post(reviewer, fixer, "approve", 2));
     mutated(loop);
     await loop.look();
     expect(loop.readies()).toBe(1);

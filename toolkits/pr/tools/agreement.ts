@@ -126,7 +126,7 @@ export const agreementTools = {
         type: "schema",
         schema: { type: ["string", "null"] },
         description:
-          "The terms supplied with this assignment, or null for a verdict.",
+          "The verification terms recorded on this review round, or null if unknown. Unknown terms authorize nothing.",
       },
       by: {
         type: "schema",

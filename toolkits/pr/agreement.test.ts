@@ -80,10 +80,14 @@ const review = (
 });
 
 const asked = (agreement: Agreement, head: string): Agreement =>
-  ourReview(agreement, review("asked", head));
+  ourReview(agreement, review("asked", head), termsId(agreement.terms));
 
 const accepted = (agreement: Agreement, head: string): Agreement =>
-  ourReview(asked(agreement, head), review("accepted", head));
+  ourReview(
+    asked(agreement, head),
+    review("accepted", head),
+    termsId(agreement.terms),
+  );
 
 const NAMED = agreed(NO_AGREEMENT, TERMS);
 
@@ -160,7 +164,11 @@ describe("who has a change, and what it waits for", () => {
     [
       "our Reviewer asked for changes, so its tender has it",
       judging(
-        ourReview(asked(shown(NAMED, HEAD), HEAD), review("changes", HEAD)),
+        ourReview(
+          asked(shown(NAMED, HEAD), HEAD),
+          review("changes", HEAD),
+          termsId(TERMS),
+        ),
         GREEN,
       ),
       ["tender", "changes asked, round 1"],
@@ -354,8 +362,13 @@ describe("an acceptance is of terms at a head", () => {
       ...TERMS,
       proof: [DEMO],
     });
-    const late = ourReview(changed, review("accepted", HEAD));
+    const late = ourReview(changed, review("accepted", HEAD), termsId(TERMS));
     expect(leavesDraft(judging(late, GREEN))).toBe(false);
+  });
+
+  test("an older round without recorded terms cannot authorize the current agreement", () => {
+    const unverified = ourReview(PROVED, review("accepted", HEAD), null);
+    expect(leavesDraft(judging(unverified, GREEN))).toBe(false);
   });
 
   test("a push ends it", () => {

@@ -6,6 +6,7 @@ import {
   decodeWith,
   defineToolkit,
   done,
+  filledSince,
   getTendy,
   isRecord,
   json,
@@ -73,6 +74,7 @@ export const RECEIVER_SHAPE =
   '{ kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives it as { key, change, round, review }';
 
 type Round = {
+  readonly revision: string | null;
   readonly head: string;
   readonly round: number;
   readonly review: Review | null;
@@ -123,21 +125,22 @@ const changeCodec = struct<Change>({
   from: fromCodec,
 });
 
-const roundCodec = struct<Round>({
+const roundFields = {
+  revision: nullable(text),
   head: text,
   round: whole,
   review: nullable(reviewCodec),
-  answered: json,
-});
+};
+
+const roundCodec = filledSince(
+  { revision: null },
+  struct<Round>({ ...roundFields, answered: json }),
+);
 
 export type Reviewed = {
   readonly reviewer: string | null;
   readonly change: Change;
-  readonly rounds: readonly {
-    readonly head: string;
-    readonly round: number;
-    readonly review: Review | null;
-  }[];
+  readonly rounds: readonly Omit<Round, "answered">[];
 };
 
 export const reviewedCodec = nullable(
@@ -145,11 +148,10 @@ export const reviewedCodec = nullable(
     reviewer: nullable(text),
     change: changeCodec,
     rounds: list(
-      struct<Reviewed["rounds"][number]>({
-        head: text,
-        round: whole,
-        review: nullable(reviewCodec),
-      }),
+      filledSince(
+        { revision: null },
+        struct<Reviewed["rounds"][number]>(roundFields),
+      ),
     ),
   }),
 );
@@ -270,12 +272,18 @@ const earlierWords = (findings: readonly Finding[]): readonly string[] =>
         ...findingLines(findings).map(quoted),
       ];
 
+const postWords = (kept: Kept): string => {
+  const newest = kept.rounds.at(-1)!;
+  const round = newest.revision === null ? "" : ` and round ${newest.round}`;
+  return `Leave your review with ${POST}, naming the head ${kept.change.head}${round}.`;
+};
+
 const briefOf = (kept: Kept, earlier: readonly Finding[]): string =>
   [
     `Review ${kept.key}. Your checkout stands at its head, ${kept.change.head}, and holds its base, ${kept.change.base}. Read the change with \`git diff ${kept.change.base}...HEAD\` and \`git log ${kept.change.base}..HEAD\`, read the code around it, and run its tests.`,
     `It is for: ${kept.against}`,
     ...earlierWords(earlier),
-    `Leave your review with ${POST}, naming the head ${kept.change.head}.`,
+    postWords(kept),
   ].join("\n\n");
 
 const checkoutWords = (moves: boolean, head: string): string =>
@@ -293,7 +301,7 @@ const againWords = (
     `Round ${round}: review ${kept.key} at its head ${kept.change.head}, against its base ${kept.change.base}. ${checkoutWords(moves, kept.change.head)}`,
     `It is for: ${kept.against}`,
     ...earlierWords(earlier),
-    `Leave your review with ${POST}, naming the head ${kept.change.head}.`,
+    postWords(kept),
   ].join("\n\n");
 
 const posts = (tend: Tend, role: string): boolean =>
@@ -341,6 +349,7 @@ type Claimed =
   | { readonly kind: "starting" };
 
 type Asked = {
+  readonly revision: string | null;
   readonly key: string;
   readonly role: string;
   readonly change: Change;
@@ -363,6 +372,7 @@ const fresh = (asked: Asked): Kept => ({
 });
 
 const opened = (asked: Asked): Round => ({
+  revision: asked.revision,
   head: asked.change.head,
   round: asked.round,
   review: null,
@@ -408,21 +418,17 @@ const claimedOf = (
       ? now.starting
       : null;
   if (held !== null && held.by !== by) return { kind: "starting" };
-  const rounds = [
-    ...now.rounds.filter(
-      (one) =>
-        one.review !== null || !sameRound(one, asked.change.head, asked.round),
-    ),
-    opened(asked),
-  ];
+  const resuming = reopens && last.revision !== null;
   return {
     kind: "start",
     kept: {
-      ...updated,
+      ...(resuming ? now : updated),
       role: asked.role,
       starts: held === null ? now.starts + 1 : now.starts,
       starting: { by, at: held?.at ?? at },
-      rounds,
+      rounds: resuming
+        ? now.rounds
+        : [...(reopens ? now.rounds.slice(0, -1) : now.rounds), opened(asked)],
     },
     earlier,
   };
@@ -433,7 +439,9 @@ const claim = async (tend: Tend, asked: Asked): Promise<Claimed | null> => {
   const at = tend.world.clock.now();
   const seen: { claimed: Claimed | null } = { claimed: null };
   const written = await tend.store.update(assignedKey(asked.key), (raw) => {
-    const claimed = claimedOf(tend, keptIn(raw) ?? fresh(asked), asked, by, at);
+    const now = raw === null ? fresh(asked) : keptIn(raw);
+    if (now === null) return raw;
+    const claimed = claimedOf(tend, now, asked, by, at);
     seen.claimed = claimed;
     return claimed.kind === "again" || claimed.kind === "start"
       ? (claimed.kept as unknown as Json)
@@ -574,6 +582,7 @@ const assign = async (
   input: {
     readonly key: string;
     readonly role: string;
+    readonly revision?: string;
     readonly change: Json;
     readonly round: number;
     readonly against: string;
@@ -603,6 +612,7 @@ const assign = async (
   if (!posts(tend, input.role))
     return refused("invalid", roleWords(input.role));
   const claimed = await claim(tend, {
+    revision: input.revision ?? null,
     key: input.key,
     role: input.role,
     change: change.value,
@@ -789,6 +799,7 @@ const post = async (
   tend: Tend,
   input: {
     readonly head: string;
+    readonly round?: number;
     readonly verdict: string;
     readonly summary: string;
     readonly findings: Json;
@@ -819,6 +830,16 @@ const post = async (
     stands.commit !== newest.head
   )
     return toNewest(tend, me, kept, input.head);
+  const repeated =
+    newest.revision !== null &&
+    kept.rounds.some(
+      (one) => one.head === newest.head && one.round !== newest.round,
+    );
+  if ((repeated || input.round !== undefined) && input.round !== newest.round)
+    return refused(
+      "invalid",
+      `Nothing was kept: read the assignment for round ${newest.round} at ${newest.head} and post naming that round.`,
+    );
   const claimed = await claimReceipt(
     tend,
     kept.key,
@@ -905,13 +926,14 @@ const pause = async (tend: Tend, why: string): Promise<Answer> => {
 
 const reviewed = async (tend: Tend, key: string): Promise<Answer> => {
   const kept = await keptAt(tend, key);
-  const read: Reviewed | null =
+  const read =
     kept === null
       ? null
       : {
           reviewer: kept.reviewer,
           change: kept.change,
           rounds: kept.rounds.map((one) => ({
+            ...(one.revision === null ? {} : { revision: one.revision }),
             head: one.head,
             round: one.round,
             review: one.review,
@@ -930,7 +952,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     assign: {
-      says: 'Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change\'s head with its base beside it. The same key, head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden\'s own repository, two commits, and from { kind: "clone" } or { kind: "remote", refs }. against says what the change is for. then is { kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives each review as { key, change, round, review }. Its answer names the Reviewer.',
+      says: 'Gives a change to a Reviewer under a key. The first assign starts one Reviewer in the role named, under you, telling nobody, its checkout at the change\'s head with its base beside it. The same key, head and round again answer the same Reviewer; a new head or a higher round goes to that Reviewer, with its earlier findings, and its checkout moves to the head when it is idle, or when it next posts naming that head. change is { repository, base, head, from }: the garden\'s own repository, two commits, and from { kind: "clone" } or { kind: "remote", refs }. against says what the change is for. revision identifies the exact requirements for this round, when versioned. A retry keeps the original revision. then is { kind: "keep" } to only keep each review, or { kind: "tool", tool } for the tool that receives each review as { key, change, round, review }. Its answer names the Reviewer.',
       input: {
         key: "string",
         role: "string",
@@ -941,6 +963,7 @@ export default defineToolkit({
             '{ repository, base, head, from: { kind: "clone" } or { kind: "remote", refs } }',
         },
         round: "number",
+        revision: { type: "string", optional: true },
         against: "string",
         then: {
           type: "schema",
@@ -953,9 +976,10 @@ export default defineToolkit({
       call: assign,
     },
     post: {
-      says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. A finding is one example of a kind of mistake: ask what made it possible, and name in its body that kind and every place in the change where it holds. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',
+      says: 'Leaves your review of the change you were assigned: head is the commit your checkout stands at, round is the number your assignment names when given, verdict "approve" or "changes", summary what you checked and found, findings [{ path, line, body }], each a file, a line on the new side and what goes wrong. A finding is one example of a kind of mistake: ask what made it possible, and name in its body that kind and every place in the change where it holds. "changes" needs a finding. This is your result: nothing else leaves it. Its answer says what received it.',
       input: {
         head: "string",
+        round: { type: "number", optional: true },
         verdict: { type: "string", enum: VERDICTS },
         summary: "string",
         findings: {
@@ -976,7 +1000,7 @@ export default defineToolkit({
       call: (tend, input) => pause(tend, input.why),
     },
     reviewed: {
-      says: "The reviews kept under a key, in order: { reviewer, change, rounds: [{ head, round, review }] }, review null while it waits, or null for a key never assigned. They are kept after the Reviewer ends.",
+      says: "The reviews kept under a key, in order: { reviewer, change, rounds: [{ head, round, review }] }, each round also gives its revision when assigned one, review null while it waits, or null for a key never assigned. They are kept after the Reviewer ends.",
       input: { key: "string" },
       onlyReads: true,
       calledBy: "anyone",

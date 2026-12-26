@@ -356,10 +356,7 @@ export const keepOurReview = async (
   const changed = await changeAgreement(
     tend,
     branchKey(at.owner, at.repo, at.branch),
-    (kept) =>
-      review.kind === "asked" && assignedTerms !== null
-        ? { ...kept, review: { ...review, garden, terms: assignedTerms } }
-        : ourReview(kept, { ...review, garden }),
+    (kept) => ourReview(kept, { ...review, garden }, assignedTerms),
   );
   return changed.kind === "refused" ? changed : wrote({ kept: review.kind });
 };
