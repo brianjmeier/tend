@@ -64,13 +64,21 @@ browserTest(
         ${before}
       })()`);
       const first = await view.evaluate(LAST_WORDS);
-      await view.cdp("Input.synthesizeScrollGesture", {
-        x: width / 2,
-        y: height / 2,
-        yDistance: -4 * height,
-        speed: 20_000,
-        gestureSourceType: "touch",
-      });
+      // Chrome on Linux can acknowledge a synthesized scroll with only
+      // touchstart and touchend. Send the intervening moves explicitly.
+      const touch = (type: string, y: number) =>
+        view.cdp("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x: width / 2, y, id: 1 }],
+        });
+      const start = height / 2;
+      await touch("touchStart", start);
+      for (const distance of [0.25, 1, 2, 4])
+        await touch("touchMove", start - distance * height);
+      await touch("touchEnd", 0);
+      await view.evaluate(
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+      );
       return [first, await view.evaluate(LAST_WORDS)];
     };
     try {
