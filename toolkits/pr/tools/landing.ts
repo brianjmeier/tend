@@ -36,7 +36,7 @@ const HEAD = {
 
 export const landingTools = {
   waitFor: defineTool({
-    says: `Say what a pull request you tend, or one kept in the garden you head, waits for: on is a ticket like GAR-12, until it closes, a pull request like #41, until it merges, review: <login>, until that person, already asked for a review, approves it or asks for changes, approvals: <n>, until it has that many at its head, check: <check>, until it passes there, or until <time in UTC>, such as its turn at a review bot that reads only so often. A comment of theirs ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. A pull request merges by itself once nothing holds it, a review still asked for or not: told to wait for someone's review, or for another change to go first, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. A time also excuses what it owes you until it comes, and a ticket or pull request for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. A review, approvals or a check excuses your rest for ${WAIT_LASTS_WORDS} but not what it owes you, and saying it again renews it too. The ticket its own branch names is refused, as it closes only when this pull request merges. What proves the change, and what needs the person's yes, is said with pr.agree, never held here. Stop waiting with pr.unblock.`,
+    says: `Say what a pull request you tend, or one kept in the garden you head, waits for: on is a ticket like GAR-12, until it closes, a pull request like #41, until it merges, review: <login>, until that person, already asked for a review, approves it or asks for changes, approvals: <n>, until it has that many at its head, check: <check>, until it passes there, or until <time in UTC>, such as its turn at a review bot that reads only so often. A comment of theirs ends nothing: you are told of it once, and lift the wait with pr.unblock only if a comment was all you were told to wait for. An agreed change can merge once nothing holds it, a review still asked for or not: told to wait for someone's review, or for another change to go first, call this, as saying so holds nothing. While it waits it is out of the merge queue, open for a review and a draft for anything else, and you are mailed when the wait ends. A time also excuses what it owes you until it comes, and a ticket or pull request for ${WAIT_LASTS_WORDS}; then that comes back, and saying the wait again renews it. A review, approvals or a check excuses your rest for ${WAIT_LASTS_WORDS} but not what it owes you, and saying it again renews it too. The ticket its own branch names is refused, as it closes only when this pull request merges. What proves the change, and what needs the person's yes, is said with pr.agree, never held here. Stop waiting with pr.unblock.`,
     input: {
       ...PR,
       on: {
@@ -80,7 +80,7 @@ export const landingTools = {
     },
   }),
   merge: defineTool({
-    says: "Merge a pull request at head, by squash, merge or rebase, or queue where its base branch takes a merge queue; refused when GitHub shows another head now. Only its tender (pr.tended), a listener of the Tendy that started its tender, Build and land's own look, or the person's own press merges it. Refused while a gate GitHub judges is unmet or anything blocks it at that head: a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing. While it rides a merge train, only the person merges it. A change that needs the person (pr.agree, a hazard in its files, an ADR) is refused until they said yes to it themselves. Where its base branch takes a merge queue, it joins the queue at that head instead and answers queued with its position: the queue lands it with its own method, so that is done. When GitHub answers no, the refusal is denied in GitHub's words.",
+    says: "The person merges at a head or joins the queue. Only Tend's own looks can do so automatically, after the agreed verification, review, any required yes, waits and GitHub gates pass at that head. A manual change is the person's alone: a change request GitHub still shows holds it, the person's press included; a review still asked of someone holds nothing.",
     input: {
       ...PR,
       how: { type: "string", enum: MERGE_WAYS },
@@ -92,7 +92,7 @@ export const landingTools = {
       answered(await merge(tend, refOf(input), input.how, input.head)),
   }),
   ready: defineTool({
-    says: "Mark a draft pull request ready for review. Refused while CI is not green, it is stacked, it waits for anything but a review, its agreed proof is not in at its head, or the garden's own Reviewer has not accepted that head. What needs the person's yes never keeps it a draft. While its auto-merge is on or it is still in the merge queue it is also refused to one that waits for a review, for the person's yes, or over a change request that stands.",
+    says: "The person marks a manual change ready for review or takes over an agreed change. Only Tend's own look can ready one automatically, after its verification, review and any required yes, never over a wait that keeps it a draft.",
     input: PR,
     onlyReads: false,
     calledBy: "anyone",
@@ -106,7 +106,7 @@ export const landingTools = {
     call: async (tend, input) => answered(await draft(tend, refOf(input))),
   }),
   autoMerge: defineTool({
-    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Turning it on is their yes to a change that needs one. Refused to anyone but the person, and turning on is refused to a draft or one anything blocks.",
+    says: "The person's Auto merge press: GitHub merges the pull request once it may, or no longer does. Either press takes the change over. Refused to anyone but the person, and turning on is refused to a draft or one anything blocks.",
     input: { ...PR, on: "boolean" },
     onlyReads: false,
     calledBy: "anyone",

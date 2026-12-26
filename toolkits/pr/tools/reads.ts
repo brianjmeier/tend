@@ -428,7 +428,7 @@ export const readTools = {
       ),
   }),
   gates: defineTool({
-    says: "Whether a pull request may land, judged at the head GitHub shows now: each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; stand, who has it now and what it waits for, or null once it may merge; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and keepsDraft, false when it stays open while it waits. draftBy says whose a draft is: tend, a tendy's, by hand (the person's), opened as one, unread when GitHub's log does not tell yet, or none. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
+    says: "Whether a pull request may land at its head: manual means only the person may ready or merge it; each gate, whether it passes, and one sentence why (lands and each gate's passes are true or false); holds, what its agreement still holds (pr.agree): its proof, the garden's own Reviewer, or the person's yes, each with who has it, a line, and holds: draft when it may not be marked ready yet, merge when only the merge waits; stand, who has it now and what it waits for, or null once it may merge; reviewers, the logins whose change request still stands (changes) and the people a review is still asked of (waiting); and blocked: each thing that blocks it at its head, with who set it, when, what ends it, and keepsDraft, false when it stays open while it waits. draftBy says whose a draft is: tend, a tendy's, by hand (the person's), opened as one, unread when GitHub's log does not tell yet, or none. mergesByItself says why GitHub could merge it without another press, its auto-merge or its place in the merge queue, or is null.",
     input: PR,
     onlyReads: true,
     calledBy: "anyone",
@@ -447,6 +447,7 @@ export const readTools = {
           return doneAll({
             number: found.facts.number,
             head: found.facts.head,
+            manual: judging.manual,
             lands: report.lands && own.length === 0,
             holds: own,
             stand: standing(judging),

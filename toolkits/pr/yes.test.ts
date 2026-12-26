@@ -15,7 +15,7 @@ import branch from "../branch/index";
 import github from "../github/index";
 import {
   answer,
-  armsOf,
+  draftsOf,
   detailOf,
   filesOf,
   GRAPHQL,
@@ -67,15 +67,17 @@ const EARLIER = {
       onlyReads: false,
       calledBy: "anyone",
       call: async (tend: Tend, input: { readonly set: string }) => {
-        const set = JSON.parse(input.set) as Json;
+        const sets = JSON.parse(input.set) as Json[];
         await tend.store.update(keyOf(ONE), (raw) =>
           isRecord(raw)
             ? {
                 ...raw,
                 blocked: {
-                  blocks: [set],
+                  blocks: sets,
                   proofs: [],
-                  unmet: [isRecord(set) ? (set.block ?? null) : null],
+                  unmet: sets.map((set) =>
+                    isRecord(set) ? (set.block ?? null) : null,
+                  ),
                   judgedAt: null,
                   drafted: false,
                   requeue: false,
@@ -162,14 +164,14 @@ type Shows = {
   readonly draft?: boolean;
   readonly closed?: boolean;
   readonly approved?: boolean;
+  readonly ci?: "SUCCESS" | "PENDING";
   readonly autoMerge?: boolean;
   readonly requested?: readonly string[];
   readonly files?: readonly string[];
   readonly more?: boolean;
   readonly renamed?: boolean;
   readonly queue?: "open" | "joined";
-  /** What GitHub logged of its arming so far, oldest first. */
-  readonly arms?: readonly string[];
+  readonly drafts?: readonly ("ConvertToDraft" | "ReadyForReview")[];
   readonly labels?: readonly string[];
 };
 
@@ -223,10 +225,15 @@ const planted = async (
         headRefName: me,
         isDraft: now.draft ?? false,
         state: now.closed === true ? "CLOSED" : "OPEN",
+        commits: {
+          nodes: [
+            { commit: { statusCheckRollup: { state: now.ci ?? "SUCCESS" } } },
+          ],
+        },
         labels: {
           nodes: (now.labels ?? []).map((name) => ({ name })),
         },
-        arms: armsOf(now.arms ?? []),
+        drafts: draftsOf(now.drafts ?? []),
         files: filesOf(
           now.files ?? ["src/shelf.ts"],
           now.more,
@@ -293,29 +300,46 @@ const planted = async (
   );
   shows();
   doneOf(await fixer.call("pr.take", ONE));
-  const proves = async (): Promise<void> => {
+  const reviewedAs = async (kind: "asked" | "accepted"): Promise<void> => {
     doneOf(
-      await fixer.call("pr.agree", {
-        proof: [{ kind: "shown", what: PROOF }],
-        needsYou: needsYou as Json,
-        safe: [],
+      await g.press(g.home).call("pr.plantReview", {
+        branch: me,
+        head: at.head,
+        kind,
       }),
     );
+  };
+  const agrees = async (what = PROOF, safe: readonly Json[] = []) =>
+    doneOf(
+      await fixer.call("pr.agree", {
+        proof: [{ kind: "shown", what }],
+        needsYou: needsYou ?? [],
+        safe,
+      }),
+    );
+  const showsProof = async (what = PROOF) => {
     doneOf(
       await fixer.call("pr.proved", {
-        what: PROOF,
+        what,
         head: at.head,
         evidence: "12 pass",
       }),
     );
   };
-  if (needsYou !== null) await proves();
+  const proves = async (what = PROOF): Promise<void> => {
+    await showsProof(what);
+    await reviewedAs("asked");
+    await reviewedAs("accepted");
+  };
+  if (needsYou !== null) {
+    await agrees();
+    await proves();
+  }
   const look = async (now: Shows = {}): Promise<void> => {
     shows(now);
     await g.advance(WATCH_LOOK_MS);
     await g.acted();
   };
-  const answered = new Set<string>();
   // Those open now, whoever closed the others: Tend, or the person by a press elsewhere.
   const cards = () => {
     const open = g.tendOf(g.home).openAsks();
@@ -326,9 +350,7 @@ const planted = async (
   };
   const says = async (label: string): Promise<void> => {
     const card = cards()[0]!;
-    shows();
     await g.answer(card.id, label);
-    answered.add(card.id);
   };
   // GitHub lists a file by the id of its content, which a rebase keeps and an edit changes.
   const lists = (id: string, sql = "drop table shelf;"): void => {
@@ -352,22 +374,29 @@ const planted = async (
       ]),
     );
   };
-  const reviewedAs = async (kind: "asked" | "accepted"): Promise<void> => {
-    doneOf(
-      await g.press(g.home).call("pr.plantReview", {
-        branch: me,
+  const gates = async (now: Shows = showing.now) => {
+    shows(now);
+    return doneOf(await fixer.call("pr.gates", ONE));
+  };
+  const merge = async (now: Shows = {}, manual = false) => {
+    expect(await gates(now)).toMatchObject(
+      manual
+        ? { manual: true, blocked: [], holds: [{ who: "person" }] }
+        : { manual: false, lands: true, holds: [] },
+    );
+    g.world.http.respond(
+      "PUT",
+      `${REST}/pulls/1/merge`,
+      ok({ merged: true, sha: at.head }),
+    );
+    const merged = doneOf(
+      await g.press(g.home).call("pr.merge", {
+        ...ONE,
+        how: "squash",
         head: at.head,
-        kind,
       }),
     );
-  };
-  const merging = async (tend: Tend, now: Shows = {}) => {
-    shows(now);
-    return tend.call("pr.merge", {
-      ...ONE,
-      how: "squash",
-      head: at.head,
-    });
+    expect(merged).toMatchObject({ merged: ONE.number, head: at.head });
   };
   const pushes = (): void => {
     at.head = g.commitIn(me);
@@ -385,7 +414,10 @@ const planted = async (
     lists,
     shows,
     reviewedAs,
-    merging,
+    gates,
+    merge,
+    agrees,
+    showsProof,
     pushes,
     proves,
   };
@@ -400,65 +432,82 @@ const mutations = (g: Parameters<typeof allSent>[0]): readonly string[] =>
     return [
       "convertPullRequestToDraft",
       "markPullRequestReadyForReview",
+      "enablePullRequestAutoMerge",
       "disablePullRequestAutoMerge",
+      "enqueuePullRequest",
       "dequeuePullRequest",
     ].filter((name) => query.includes(name));
   });
 
+const takes = (g: Garden): void =>
+  answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
+
+const tick = async (g: Garden): Promise<void> => {
+  await g.advance(AFTERS_LOOK_MS);
+  await g.acted();
+};
+
+const DRAFT = "convertPullRequestToDraft";
+const READY = "markPullRequestReadyForReview";
+const OFF = "disablePullRequestAutoMerge";
+
 describe("a change that needs the person's yes", () => {
-  test("stays ready for the people asked to review it while the yes is open: the yes never makes it a draft", async () => {
-    const { g, look, cards } = await planted([LOOK]);
-    await look({ approved: false, requested: ["kim"] });
-    await look({ approved: false, requested: ["kim"] });
-    expect([mutations(g), cards().length]).toEqual([[], 1]);
+  test("a ready change goes back to draft before the people on GitHub approve it", async () => {
+    const { g, shows } = await planted([LOOK]);
+    shows({ approved: false, requested: ["kim"] });
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toContain(DRAFT);
   });
 
-  test("never merges without the yes, whoever but the person asks, and merges after it", async () => {
-    const { g, fixer, look, cards, says, merging, at } = await planted([LOOK]);
-    const refused = await merging(fixer);
-    await look();
-    await says(YES);
-    g.world.http.respond(
-      "PUT",
-      `${REST}/pulls/1/merge`,
-      ok({ merged: true, sha: at.head }),
-    );
-    expect([
-      why(refused),
-      kindOf(await merging(fixer)),
-      cards().length,
-    ]).toEqual([
-      "#1 does not land yet: your yes: a new look for the shelf",
-      "done",
-      0,
-    ]);
-  });
-
-  test("its card says what to look at and what proves it, and is raised only once it is no draft", async () => {
-    const { look, cards } = await planted([LOOK]);
+  test("a draft asks nothing while its checks or our review are outstanding", async () => {
+    const { look, cards, reviewedAs } = await planted([LOOK]);
+    await look({ draft: true, ci: "PENDING" });
+    expect(cards()).toHaveLength(0);
+    await reviewedAs("asked");
     await look({ draft: true });
-    const early = cards().length;
-    await look();
-    const [card] = cards();
-    expect([
-      early,
-      card?.wants.kind === "answer" ? card.wants.questions[0]?.question : null,
-      card?.context.includes(
-        "- a new look for the shelf. Look at the demo at the top of the pull request.",
-      ),
-      card?.context.includes(`- ${PROOF}: 12 pass`),
-    ]).toEqual([0, "May “Teach the shelf to sing” (o/r#1) land?", true, true]);
+    expect(cards()).toHaveLength(0);
+    await reviewedAs("accepted");
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+  });
+
+  test("asks for the yes while a draft and only then marks it ready for GitHub review", async () => {
+    const { g, look, cards, says, gates, merge } = await planted([LOOK]);
+    const draft = { draft: true, approved: false };
+    await look(draft);
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.context).toContain(LOOK.what);
+    expect(cards()[0]?.context).toContain(LOOK.look);
+    expect(cards()[0]?.context).toContain(`${PROOF}: 12 pass`);
+    expect(await gates()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "person", holds: "draft" }],
+    });
+    expect(mutations(g)).not.toContain(READY);
+    await says(YES);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toContain(READY);
+    expect(cards()).toHaveLength(0);
+    expect(await gates({ approved: false })).toMatchObject({
+      lands: false,
+      holds: [],
+    });
+    await merge();
   });
 
   test("not yet tells its tender, asks nothing more at that head, and asks again at the next", async () => {
     const { g, me, look, cards, says, pushes, proves } = await planted([LOOK]);
-    await look();
+    await look({ draft: true });
     await says(NOT_YET);
-    await look();
+    await look({ draft: true });
+    expect(mutations(g)).not.toContain(READY);
     const same = cards().length;
     pushes();
     await proves();
-    await look();
+    await look({ draft: true });
     expect([
       g
         .record()
@@ -471,7 +520,7 @@ describe("a change that needs the person's yes", () => {
   });
 
   test("a yes to a choice is to the files it is in: a push that leaves them alone asks nothing, one that changes them asks again", async () => {
-    const shelf = { files: ["src/shelf.ts", "src/lid.ts"] };
+    const shelf = { draft: true, files: ["src/shelf.ts", "src/lid.ts"] };
     const { g, look, cards, says, pushes, proves } = await planted([
       { ...LOOK, files: ["src/shelf.ts"] },
     ]);
@@ -505,408 +554,37 @@ describe("a change that needs the person's yes", () => {
     expect([elsewhere, cards().length]).toEqual([0, 1]);
   });
 
-  test("a bot that turns auto-merge on while the yes is open is undone within five minutes, each time", async () => {
-    const { g, look, shows } = await planted([LOOK]);
-    await look();
-    const before = mutations(g).length;
-    const undone = (): number => mutations(g).length - before;
-    const seen: number[] = [];
-    for (const _ of [1, 2]) {
-      shows({ autoMerge: true });
-      answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-      await g.advance(AFTERS_LOOK_MS);
-      await g.acted();
-      seen.push(undone());
-    }
-    expect(seen).toEqual([1, 2]);
-  });
-
-  test("a bot's auto-merge is undone as soon while few calls are left, though the looks that only tell wait", async () => {
+  test("a bot's auto-merge is undone each time it returns, even when few calls are left", async () => {
     const { g, look, shows, leaves } = await planted([LOOK]);
-    await look();
-    const before = mutations(g).length;
-    leaves(450, g.clock.now() + 45 * 60_000);
-    await g.press(g.home).call("pr.view", { ...ONE, reading: "whole" });
-    shows({ autoMerge: true });
-    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-    await g.advance(AFTERS_LOOK_MS);
-    await g.acted();
-    expect(mutations(g).slice(before)).toEqual(["disablePullRequestAutoMerge"]);
+    await look({ draft: true });
+    for (const remaining of [3_999, 450]) {
+      leaves(remaining, g.clock.now() + 45 * 60_000);
+      doneOf(
+        await g.press(g.home).call("pr.view", { ...ONE, reading: "whole" }),
+      );
+      shows({ autoMerge: true });
+      const before = mutations(g).length;
+      takes(g);
+      takes(g);
+      await tick(g);
+      expect(mutations(g).slice(before)).toContain(OFF);
+    }
   });
 
-  test("an ADR that waits for the yes, with nothing agreed on it, has auto-merge turned off within five minutes", async () => {
-    const { g, fixer, look, shows } = await planted(null);
-    const adr = { labels: ["adr"] };
-    await look(adr);
-    shows({ ...adr, autoMerge: true });
-    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-    await g.advance(AFTERS_LOOK_MS);
-    await g.acted();
-    expect([mutations(g), fixer.caller.kind]).toEqual([
-      ["disablePullRequestAutoMerge"],
-      "tendy",
-    ]);
-  });
-
-  test("once its Tendy ended, the head of its garden's clock turns auto-merge off while the yes is open", async () => {
+  test("once its Tendy ended, its garden still takes auto-merge off while the yes is open", async () => {
     const { g, me, look, shows } = await planted([LOOK], {}, true);
-    await look();
+    await look({ draft: true });
     await g.leave(me, { kind: "person" });
-    // The look for pull requests nobody tends reads it once, too.
     shows({ autoMerge: true });
-    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-    await g.advance(AFTERS_LOOK_MS);
-    await g.acted();
-    expect(mutations(g)).toEqual(["disablePullRequestAutoMerge"]);
-  });
-
-  test("what the person merges themselves stays in the merge queue: their press is their yes, and passes our Reviewer at that head", async () => {
-    const { g, look, shows, reviewedAs, at } = await planted([LOOK]);
-    await reviewedAs("asked");
-    await look();
-    shows({ queue: "open" });
-    answer(
-      g.world.http,
-      graphqlOk({ enqueuePullRequest: { mergeQueueEntry: { position: 1 } } }),
-    );
-    const joined = await g.press(g.home).call("pr.merge", {
-      ...ONE,
-      how: "queue",
-      head: at.head,
-    });
-    shows({ queue: "joined" });
-    await g.advance(AFTERS_LOOK_MS);
-    await g.acted();
-    expect([kindOf(joined), mutations(g)]).toEqual(["done", []]);
-  });
-
-  const ON = "AutoMergeEnabled";
-
-  const OFF = "AutoMergeDisabled";
-
-  const HELD_AGAIN =
-    "#1 does not land yet: round 1; your yes: a new look for the shelf";
-
-  // GitHub takes the next write.
-  const takes = ({ g }: Awaited<ReturnType<typeof planted>>) => {
-    answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-  };
-
-  const pressing = async (
-    made: Awaited<ReturnType<typeof planted>>,
-    on: boolean,
-    now: Shows,
-  ): Promise<void> => {
-    made.shows(now);
-    takes(made);
-    doneOf(
-      await made.g.press(made.g.home).call("pr.autoMerge", { ...ONE, on }),
-    );
-  };
-
-  // The person turns auto-merge on in Tend while our Reviewer reads and the yes is open.
-  const pressedOn = async () => {
-    const made = await planted([LOOK]);
-    await made.reviewedAs("asked");
-    await made.look();
-    await pressing(made, true, {});
-    return made;
-  };
-
-  test.each([
-    ["auto-merge", { autoMerge: true, arms: [ON] }],
-    [
-      "a place in the merge queue it became",
-      { queue: "joined", arms: [ON, "AddedToMergeQueue"] },
-    ],
-  ] as const)(
-    "while GitHub holds the person's own arming as %s, Tend leaves it on",
-    async (_name, now) => {
-      const { g, look } = await pressedOn();
-      const before = mutations(g).length;
-      await look(now);
-      expect(mutations(g).slice(before)).toEqual([]);
-    },
-  );
-
-  test("a press made after an earlier arming ended is known by the arming that came after it", async () => {
-    const made = await planted([LOOK]);
-    const { g, look, reviewedAs } = made;
-    await reviewedAs("asked");
-    await look({ arms: [ON, OFF] });
-    await pressing(made, true, { arms: [ON, OFF] });
-    const before = mutations(g).length;
-    await look({ autoMerge: true, arms: [ON, OFF, ON] });
-    expect(mutations(g).slice(before)).toEqual([]);
-  });
-
-  test("turned off in Tend, the change is held as before", async () => {
-    const made = await pressedOn();
-    await pressing(made, false, { autoMerge: true, arms: [ON] });
-    expect(why(await made.merging(made.fixer, { arms: [ON, OFF] }))).toBe(
-      HELD_AGAIN,
-    );
-  });
-
-  test("turned off in Tend once it has joined the merge queue, the change leaves the queue and is held as before", async () => {
-    const made = await pressedOn();
-    const { g, fixer, merging } = made;
-    const before = mutations(g).length;
-    const joined = [ON, "AddedToMergeQueue"];
-    await pressing(made, false, { queue: "joined", arms: joined });
-    expect([
-      mutations(g).slice(before),
-      why(
-        await merging(fixer, {
-          queue: "open",
-          arms: [...joined, "RemovedFromMergeQueue"],
-        }),
-      ),
-    ]).toEqual([["dequeuePullRequest"], HELD_AGAIN]);
-  });
-
-  // GitHub logs nothing of a press it did not carry out, so the log alone would leave it standing.
-  const refusesPress = async (
-    { g, shows }: Awaited<ReturnType<typeof planted>>,
-    tool: "pr.autoMerge" | "pr.draft",
-    now: Shows,
-  ): Promise<void> => {
-    shows(now);
-    answer(
-      g.world.http,
-      ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
-    );
-    const said = await g
-      .press(g.home)
-      .call(tool, tool === "pr.draft" ? ONE : { ...ONE, on: false });
-    expect(said.kind).toBe("refused");
-  };
-
-  test.each(["pr.autoMerge", "pr.draft"] as const)(
-    "when GitHub refuses the person's own way out by %s, the clock takes auto-merge off within five minutes",
-    async (tool) => {
-      const made = await pressedOn();
-      const { g, shows } = made;
-      const armed = { autoMerge: true, arms: [ON] };
-      await refusesPress(made, tool, armed);
-      const before = mutations(g).length;
-      shows(armed);
-      takes(made);
-      await g.advance(AFTERS_LOOK_MS);
-      await g.acted();
-      expect(mutations(g).slice(before)).toEqual([
-        "disablePullRequestAutoMerge",
-      ]);
-    },
-  );
-
-  // The person pressed on, and then the agreement was written by a later version.
-  const unreadable = async () => {
-    const made = await pressedOn();
-    doneOf(
-      await made.g
-        .press(made.g.home)
-        .call("pr.plantNewer", { branch: made.me }),
-    );
-    return made;
-  };
-
-  const WAYS_OUT = [
-    ["pr.autoMerge", { ...ONE, on: false }],
-    ["pr.draft", ONE],
-  ] as const;
-
-  test.each([
-    ["pr.autoMerge", { autoMerge: true }, "disablePullRequestAutoMerge"],
-    ["pr.draft", { autoMerge: true }, "convertPullRequestToDraft"],
-    ["pr.autoMerge", { queue: "joined" }, "dequeuePullRequest"],
-  ] as const)(
-    "the person's own way out by %s from %p reaches GitHub though what was agreed cannot be read",
-    async (tool, now, sent) => {
-      const made = await unreadable();
-      const { g, shows } = made;
-      const before = mutations(g).length;
-      shows({ ...now, arms: [ON] });
-      takes(made);
-      const input = WAYS_OUT.find(([name]) => name === tool)![1];
-      const said = await g.press(g.home).call(tool, input);
-      expect([said.kind, mutations(g).slice(before)]).toEqual(["done", [sent]]);
-    },
-  );
-
-  test("auto-merge is not turned on over an agreement that cannot be read, even where GitHub has it on", async () => {
-    const { g, shows } = await unreadable();
-    shows({ autoMerge: true, arms: [ON] });
-    const said = await g
-      .press(g.home)
-      .call("pr.autoMerge", { ...ONE, on: true });
-    expect(why(said)).toContain("does not read as this version's agreement");
-  });
-
-  test.each(WAYS_OUT)(
-    "with nothing to end on GitHub, %s says that what was agreed cannot be read, as the press may still stand",
-    async (tool, input) => {
-      const { g, shows } = await unreadable();
-      shows({ draft: true });
-      const said = await g.press(g.home).call(tool, input);
-      expect(why(said)).toContain("does not read as this version's agreement");
-    },
-  );
-
-  test("a press GitHub never heard of, turned off again, leaves nothing for a later arming to pass on", async () => {
-    const made = await pressedOn();
-    const { g, fixer, shows, merging } = made;
-    shows({});
-    doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }));
-    expect(why(await merging(fixer, { autoMerge: true, arms: [ON] }))).toBe(
-      HELD_AGAIN,
-    );
-  });
-
-  test("turning auto-merge off on a change with nothing agreed keeps nothing of it, so the clock does not start to read it", async () => {
-    const { g, shows } = await planted(null);
-    shows();
-    doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: false }));
-    const before = allSent(g).length;
-    await g.advance(AFTERS_LOOK_MS);
-    await g.acted();
-    expect(allSent(g).length).toBe(before);
-  });
-
-  test("a merge into the queue GitHub refuses leaves the person's auto-merge as they set it", async () => {
-    const made = await pressedOn();
-    const { g, at, shows, look } = made;
-    const armed = { autoMerge: true, arms: [ON] };
-    shows({ ...armed, queue: "open" });
-    answer(
-      g.world.http,
-      ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
-    );
-    const merged = await g
-      .press(g.home)
-      .call("pr.merge", { ...ONE, how: "queue", head: at.head });
-    const before = mutations(g).length;
-    await look(armed);
-    expect([merged.kind, mutations(g).slice(before)]).toEqual(["refused", []]);
-  });
-
-  test("turned off on GitHub, the change is held as before and the card comes back", async () => {
-    const { look, cards, fixer, merging } = await pressedOn();
-    const gone = { arms: [ON, OFF] };
-    await look({ autoMerge: true, arms: [ON] });
-    const during = cards().length;
-    await look(gone);
-    expect([during, cards().length, why(await merging(fixer, gone))]).toEqual([
-      0,
-      1,
-      HELD_AGAIN,
-    ]);
-  });
-
-  test.each([
-    ["turned off on GitHub", [ON, OFF, ON]],
-    ["made a draft", [ON, "ConvertToDraft", ON]],
-    ["closed and opened again", [ON, "Closed", ON]],
-    [
-      "out of the merge queue",
-      [ON, "AddedToMergeQueue", "RemovedFromMergeQueue", ON],
-    ],
-  ])(
-    "once %s, another arming at the same head is not the person's: it is undone, and nothing merges",
-    async (_name, arms) => {
-      const { g, fixer, shows, merging } = await pressedOn();
-      const before = mutations(g).length;
-      shows({ autoMerge: true, arms });
-      answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-      await g.advance(AFTERS_LOOK_MS);
-      await g.acted();
-      expect([
-        mutations(g).slice(before),
-        why(await merging(fixer, { autoMerge: true, arms })),
-      ]).toEqual([["disablePullRequestAutoMerge"], HELD_AGAIN]);
-    },
-  );
-
-  test("on, off after a push, on and off again: no yes is left behind, even once our Reviewer accepts", async () => {
-    const made = await planted([]);
-    const { fixer, look, merging, lists, pushes, proves, reviewedAs } = made;
-    const files = [MIGRATION];
-    await reviewedAs("asked");
-    lists("a1");
-    await look({ files });
-    await pressing(made, true, { files });
-    pushes();
-    await proves();
-    lists("a1");
-    await look({ files, arms: [ON, OFF] });
-    await pressing(made, true, { files, arms: [ON, OFF] });
-    const on = [ON, OFF, ON];
-    await pressing(made, false, { files, autoMerge: true, arms: on });
-    await reviewedAs("asked");
-    await reviewedAs("accepted");
-    expect(why(await merging(fixer, { files, arms: [...on, OFF] }))).toBe(
-      `#1 does not land yet: your yes: it changes ${MIGRATION}`,
-    );
-  });
-
-  test("a yes given on the card outlives a press that is taken back", async () => {
-    const made = await planted([LOOK]);
-    await made.look();
-    await made.says(YES);
-    await made.reviewedAs("asked");
-    await pressing(made, true, {});
-    expect(why(await made.merging(made.fixer, { arms: [ON, OFF] }))).toBe(
-      "#1 does not land yet: round 1",
-    );
-  });
-
-  test("a press GitHub refused is no press: a later arming is not taken for it", async () => {
-    const { g, fixer, look, reviewedAs, shows, merging } = await planted([
-      LOOK,
-    ]);
-    await reviewedAs("asked");
-    await look();
-    shows();
-    answer(
-      g.world.http,
-      ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
-    );
-    const pressed = await g
-      .press(g.home)
-      .call("pr.autoMerge", { ...ONE, on: true });
-    expect([
-      pressed.kind,
-      why(await merging(fixer, { autoMerge: true, arms: [ON] })),
-    ]).toEqual(["refused", HELD_AGAIN]);
-  });
-
-  test("our Reviewer holds nothing once the garden that asked it has ended", async () => {
-    const { g, fixer, merging, at, me } = await planted([]);
-    const other = g.wear("fixer");
-    doneOf(
-      await other.call("pr.plantReview", {
-        branch: me,
-        head: at.head,
-        kind: "asked",
-      }),
-    );
-    const during = why(await merging(fixer));
-    if (other.caller.who.kind !== "tendy") throw new Error("not a Tendy");
-    await g.leave(other.caller.who.tendy, { kind: "person" });
-    g.world.http.respond(
-      "PUT",
-      `${REST}/pulls/1/merge`,
-      ok({ merged: true, sha: at.head }),
-    );
-    expect([during, kindOf(await merging(fixer))]).toEqual([
-      "#1 does not land yet: round 1",
-      "done",
-    ]);
+    takes(g);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toContain(OFF);
   });
 
   test("not yet, once nobody is on the change, goes to the head of its garden", async () => {
     const { g, me, look, says } = await planted([LOOK]);
-    await look();
+    await look({ draft: true });
     await g.leave(me, { kind: "person" });
     await says(NOT_YET);
     expect(
@@ -929,7 +607,7 @@ describe("a change that needs the person's yes", () => {
 
   test("a change whose terms no longer need them closes the card by itself", async () => {
     const { fixer, look, cards } = await planted([LOOK]);
-    await look();
+    await look({ draft: true });
     const before = cards().length;
     doneOf(
       await fixer.call("pr.agree", {
@@ -938,75 +616,333 @@ describe("a change that needs the person's yes", () => {
         safe: [],
       }),
     );
-    await look();
+    await look({ draft: true });
     expect([before, cards().length]).toEqual([1, 0]);
   });
 });
 
-test("a change that needs nobody's yes asks nothing and merges once it is proved", async () => {
-  const { g, fixer, look, cards, merging, at } = await planted([]);
-  await look();
-  g.world.http.respond(
-    "PUT",
-    `${REST}/pulls/1/merge`,
-    ok({ merged: true, sha: at.head }),
+describe("who can ready or merge a change", () => {
+  test("even its Fixer cannot mark it ready or merge it after the person said yes", async () => {
+    const { fixer, at, fails, shows, look, says, merge } = await planted([
+      LOOK,
+    ]);
+    await look({ draft: true });
+    await says(YES);
+    fails(true);
+    expect(kindOf(await fixer.call("pr.ready", ONE))).toBe("denied");
+    shows();
+    const merged = await fixer.call("pr.merge", {
+      ...ONE,
+      how: "squash",
+      head: at.head,
+    });
+    expect(kindOf(merged)).toBe("denied");
+    fails(false);
+    await merge();
+  });
+
+  test("proof needs our Reviewer's acceptance at this head and on these terms", async () => {
+    const { agrees, showsProof, reviewedAs, gates, pushes, proves, merge } =
+      await planted(null);
+    const waiting = {
+      manual: false,
+      lands: false,
+      holds: [{ who: "ourReviewer", holds: "draft" }],
+    };
+    await agrees();
+    await showsProof();
+    expect(await gates()).toMatchObject(waiting);
+    await reviewedAs("accepted");
+    expect((await gates()).lands).toBe(true);
+    pushes();
+    await showsProof();
+    expect(await gates()).toMatchObject(waiting);
+    await reviewedAs("asked");
+    await agrees("a preview round");
+    await showsProof("a preview round");
+    await reviewedAs("accepted");
+    expect(await gates()).toMatchObject(waiting);
+    await proves("a preview round");
+    await merge();
+  });
+
+  test("a push after ready goes back to draft until the new head is proved and reviewed", async () => {
+    const { g, pushes, shows, showsProof, reviewedAs, gates } = await planted(
+      [],
+    );
+    expect((await gates()).lands).toBe(true);
+    pushes();
+    shows({ autoMerge: true });
+    takes(g);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toContain(OFF);
+    expect(mutations(g)).toContain(DRAFT);
+    shows({ draft: true, drafts: ["ConvertToDraft"] });
+    expect(await gates()).toMatchObject({
+      manual: false,
+      holds: [{ who: "tender", holds: "draft" }],
+    });
+    await showsProof();
+    await tick(g);
+    expect(mutations(g)).not.toContain(READY);
+    await reviewedAs("accepted");
+    takes(g);
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toContain(READY);
+  });
+
+  test("ending the garden that asked for review does not substitute for acceptance", async () => {
+    const { g, gates, at, me, reviewedAs, merge } = await planted([]);
+    const other = g.wear("fixer");
+    doneOf(
+      await other.call("pr.plantReview", {
+        branch: me,
+        head: at.head,
+        kind: "asked",
+      }),
+    );
+    if (other.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    await g.leave(other.caller.who.tendy, { kind: "person" });
+    expect(await gates()).toMatchObject({
+      lands: false,
+      holds: [{ who: "ourReviewer" }],
+    });
+    await reviewedAs("accepted");
+    await merge();
+  });
+});
+
+describe("manual changes", () => {
+  test("without terms even an ADR with a migration neither asks nor undoes a bot's auto-merge", async () => {
+    const { g, look, cards, gates, lists } = await planted(null, {
+      "pr.nothingWithoutYou": "always",
+    });
+    lists("a1");
+    await look({ labels: ["adr"], files: [MIGRATION], autoMerge: true });
+    expect(await gates()).toMatchObject({ manual: true, lands: false });
+    expect(cards()).toHaveLength(0);
+    expect(mutations(g)).toEqual([]);
+    expect(kindOf(await g.press(g.home).call("pr.handBack", ONE))).toBe(
+      "invalid",
+    );
+  });
+
+  test.each([
+    ["pr.draft", {}, DRAFT],
+    ["pr.ready", { draft: true }, READY],
+    ["pr.autoMerge", {}, "enablePullRequestAutoMerge"],
+    ["pr.autoMerge", { autoMerge: true }, OFF],
+    ["pr.merge", { queue: "open" }, "enqueuePullRequest"],
+  ] as const)(
+    "the person's %s (%s) takes over through pushes and bot changes",
+    async (tool, now, mutation) => {
+      const { g, at, look, cards, shows, gates, pushes, proves } =
+        await planted([LOOK]);
+      await look({ draft: true });
+      expect(cards()).toHaveLength(1);
+      shows(now);
+      if (tool === "pr.merge") {
+        answer(
+          g.world.http,
+          graphqlOk({
+            enqueuePullRequest: { mergeQueueEntry: { position: 1 } },
+          }),
+        );
+      } else takes(g);
+      const input =
+        tool === "pr.merge"
+          ? { ...ONE, how: "queue", head: at.head }
+          : tool === "pr.autoMerge"
+            ? { ...ONE, on: mutation !== OFF }
+            : ONE;
+      doneOf(await g.press(g.home).call(tool, input));
+      expect(mutations(g)).toContain(mutation);
+      expect((await gates()).manual).toBe(true);
+      const before = mutations(g).length;
+      await look(tool === "pr.merge" ? { queue: "joined" } : { draft: true });
+      expect(cards()).toHaveLength(0);
+      pushes();
+      await proves();
+      await look({ autoMerge: true });
+      expect((await gates()).manual).toBe(true);
+      expect(cards()).toHaveLength(0);
+      expect(mutations(g).slice(before)).toEqual([]);
+    },
   );
-  expect([cards().length, kindOf(await merging(fixer))]).toEqual([0, "done"]);
+
+  test("a draft made on GitHub stays manual even after ready and a push; only the person can hand it back", async () => {
+    const { g, fixer, look, gates, cards, pushes, proves } = await planted([
+      LOOK,
+    ]);
+    await look({ draft: true, drafts: ["ConvertToDraft"] });
+    expect((await gates()).manual).toBe(true);
+    pushes();
+    await proves();
+    const now = { drafts: ["ConvertToDraft", "ReadyForReview"] } as const;
+    await look(now);
+    expect(cards()).toHaveLength(0);
+    expect(mutations(g)).toEqual([]);
+    expect(kindOf(await fixer.call("pr.handBack", ONE))).toBe("denied");
+    expect((await gates()).manual).toBe(true);
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    expect(await gates()).toMatchObject({
+      manual: false,
+      lands: false,
+      holds: [{ who: "person" }],
+    });
+    takes(g);
+    await tick(g);
+    expect(mutations(g)).toContain(DRAFT);
+  });
+
+  test("a Tendy drafting a change the person took over on GitHub cannot hand it back", async () => {
+    const { g, fixer, gates, shows } = await planted([]);
+    const ready = { drafts: ["ConvertToDraft", "ReadyForReview"] } as const;
+    shows(ready);
+    takes(g);
+    doneOf(await fixer.call("pr.draft", ONE));
+    g.restart();
+    expect(
+      (
+        await gates({
+          draft: true,
+          drafts: [...ready.drafts, "ConvertToDraft"],
+        })
+      ).manual,
+    ).toBe(true);
+  });
+
+  test("a hand-back while ready does not claim the person's next draft", async () => {
+    const { g, shows, gates } = await planted([]);
+    const ready = { drafts: ["ReadyForReview"] } as const;
+    shows(ready);
+    doneOf(await g.press(g.home).call("pr.ready", ONE));
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    expect((await gates(ready)).manual).toBe(false);
+    expect(
+      (
+        await gates({
+          draft: true,
+          drafts: ["ReadyForReview", "ConvertToDraft"],
+        })
+      ).manual,
+    ).toBe(true);
+  });
+
+  test("handing back a taken-over change restores what it still needs, not a yes from the press", async () => {
+    const { g, look, cards, gates } = await planted([LOOK]);
+    takes(g);
+    doneOf(await g.press(g.home).call("pr.autoMerge", { ...ONE, on: true }));
+    await look({ autoMerge: true });
+    expect(cards()).toHaveLength(0);
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    await look({ draft: true });
+    expect((await gates()).manual).toBe(false);
+    expect(cards()).toHaveLength(1);
+  });
+
+  test("a press GitHub refuses leaves the change agreed", async () => {
+    const { g, gates } = await planted([LOOK]);
+    answer(
+      g.world.http,
+      ok({ errors: [{ type: "UNPROCESSABLE", message: "not now" }] }),
+    );
+    const pressed = await g
+      .press(g.home)
+      .call("pr.autoMerge", { ...ONE, on: true });
+    expect(pressed.kind).toBe("refused");
+    expect(await gates()).toMatchObject({
+      manual: false,
+      holds: [{ who: "person" }],
+    });
+  });
+
+  test.each([
+    ["pr.autoMerge", { autoMerge: true }, OFF],
+    ["pr.draft", { autoMerge: true }, DRAFT],
+    ["pr.autoMerge", { queue: "joined" }, "dequeuePullRequest"],
+  ] as const)(
+    "the person's %s can still stop %p when the agreement cannot be read",
+    async (tool, now, sent) => {
+      const { g, me, shows } = await planted([]);
+      doneOf(await g.press(g.home).call("pr.plantNewer", { branch: me }));
+      shows(now);
+      takes(g);
+      doneOf(
+        await g
+          .press(g.home)
+          .call(tool, tool === "pr.draft" ? ONE : { ...ONE, on: false }),
+      );
+      expect(mutations(g)).toContain(sent);
+    },
+  );
 });
 
 describe("a hazard code spots in the files", () => {
   const HELD = { files: ["src/shelf.ts", MIGRATION] };
 
   test("a later push that adds a migration to a change that needed nobody holds its merge and asks", async () => {
-    const { fixer, look, cards, merging, pushes, proves, lists } =
-      await planted([]);
+    const { look, cards, gates, pushes, proves, lists } = await planted([]);
     await look();
     const before = cards().length;
     pushes();
     await proves();
     lists("a1");
-    await look(HELD);
-    expect([before, cards().length, why(await merging(fixer, HELD))]).toEqual([
-      0,
-      1,
-      `#1 does not land yet: your yes: it changes ${MIGRATION}`,
-    ]);
+    await look({ ...HELD, draft: true });
+    expect([before, cards().length]).toEqual([0, 1]);
+    expect(await gates()).toMatchObject({
+      lands: false,
+      holds: [
+        {
+          who: "person",
+          holds: "draft",
+          line: expect.stringContaining(MIGRATION),
+        },
+      ],
+    });
   });
 
   test("a yes covers the file as it was seen: a rebase asks nothing, an edit asks again", async () => {
     const { look, cards, says, pushes, proves, lists } = await planted([]);
     lists("a1");
-    await look(HELD);
+    await look({ ...HELD, draft: true });
     await says(YES);
     pushes();
     await proves();
     lists("a1");
-    await look(HELD);
+    await look({ ...HELD, draft: true });
     const rebased = cards().length;
     pushes();
     await proves();
     lists("b2");
-    await look(HELD);
+    await look({ ...HELD, draft: true });
     expect([rebased, cards().length]).toEqual([0, 1]);
   });
 
   test("while its files cannot be read nothing merges, and nobody is asked about what is not known", async () => {
-    const { fixer, look, cards, merging } = await planted([]);
-    await look(HELD);
-    expect([cards().length, why(await merging(fixer, HELD))]).toEqual([
-      0,
-      expect.stringContaining(
-        "#1 does not land yet: its changed files could not be read",
-      ),
-    ]);
+    const { g, look, cards, gates } = await planted([]);
+    await look({ ...HELD, draft: true });
+    expect(cards()).toHaveLength(0);
+    expect(mutations(g)).not.toContain(READY);
+    expect(await gates(HELD)).toMatchObject({
+      lands: false,
+      holds: [
+        {
+          who: "tend",
+          holds: "draft",
+          line: expect.stringContaining("could not be read"),
+        },
+      ],
+    });
   });
 
   const ADDS = "alter table shelf add column lid text;";
 
   const WHY = "the column may be empty, and nothing reads it yet";
 
-  // One look after the change gave its reason and our Reviewer accepted it, then a merge.
-  const landsWith = async (
+  const migration = async (
     sql: string,
     how: {
       readonly reason: boolean;
@@ -1014,53 +950,39 @@ describe("a hazard code spots in the files", () => {
       readonly setting: boolean;
     },
   ) => {
-    const made = await planted([], {
+    const made = await planted(null, {
       "pr.reviewerClearsAddOnly": how.setting,
     });
-    const { g, fixer, look, cards, lists, reviewedAs, merging, at } = made;
-    doneOf(
-      await fixer.call("pr.agree", {
-        proof: [{ kind: "shown", what: PROOF }],
-        needsYou: [],
-        safe: how.reason ? [{ path: MIGRATION, why: WHY }] : [],
-      }),
-    );
-    if (how.reviewed) await reviewedAs("accepted");
-    lists("a1", sql);
-    await look(HELD);
-    g.world.http.respond(
-      "PUT",
-      `${REST}/pulls/1/merge`,
-      ok({ merged: true, sha: at.head }),
-    );
-    return {
-      ...made,
-      asked: cards().map((one) => one.context),
-      merged: kindOf(await merging(fixer, HELD)),
-    };
+    await made.agrees(PROOF, how.reason ? [{ path: MIGRATION, why: WHY }] : []);
+    if (how.reviewed) await made.proves();
+    else await made.showsProof();
+    made.lists("a1", sql);
+    await made.look({ ...HELD, draft: true });
+    return made;
   };
 
   const CLEARED = { reason: true, reviewed: true, setting: true } as const;
 
   test("a migration that only adds lands on our Reviewer's word, and its reason stands on the change", async () => {
-    const { asked, merged } = await landsWith(ADDS, CLEARED);
-    expect([asked, merged]).toEqual([[], "done"]);
-    const { g, fixer, look, lists, reviewedAs, shows } = await planted([]);
-    doneOf(
-      await fixer.call("pr.agree", {
-        proof: [{ kind: "shown", what: PROOF }],
-        needsYou: [],
-        safe: [{ path: MIGRATION, why: WHY }],
-      }),
-    );
-    await reviewedAs("accepted");
-    lists("a1", ADDS);
-    await look(HELD);
-    shows(HELD);
+    const { g, cards, merge } = await migration(ADDS, CLEARED);
+    expect(cards()).toHaveLength(0);
     const card = await g.wordDetail(g.home, LINK);
-    expect(JSON.stringify(card)).toContain(
-      `${MIGRATION} only adds, so our Reviewer clears it: ${WHY}`,
-    );
+    expect(JSON.stringify(card)).toContain(WHY);
+    await merge(HELD);
+  });
+
+  test("an add-only migration without our Reviewer's acceptance stays a draft without asking yet", async () => {
+    const { gates, cards } = await migration(ADDS, {
+      ...CLEARED,
+      reviewed: false,
+    });
+    expect(cards()).toHaveLength(0);
+    expect(await gates()).toMatchObject({
+      lands: false,
+      holds: expect.arrayContaining([
+        expect.objectContaining({ who: "ourReviewer", holds: "draft" }),
+      ]),
+    });
   });
 
   test.each([
@@ -1072,11 +994,6 @@ describe("a hazard code spots in the files", () => {
     ],
     ["one that only adds, with no reason", ADDS, { ...CLEARED, reason: false }],
     [
-      "one that only adds, which none of our Reviewers read",
-      ADDS,
-      { ...CLEARED, reviewed: false },
-    ],
-    [
       "any at all, where the person wants to see each",
       ADDS,
       { ...CLEARED, setting: false },
@@ -1084,16 +1001,18 @@ describe("a hazard code spots in the files", () => {
   ])(
     "%s asks for the yes and does not merge without it",
     async (_name, sql, how) => {
-      const { asked, merged } = await landsWith(sql, how);
-      expect([asked.length, merged]).toEqual([1, "denied"]);
+      const { cards, gates } = await migration(sql, how);
+      expect(cards()).toHaveLength(1);
+      expect(await gates()).toMatchObject({
+        lands: false,
+        holds: [{ who: "person", holds: "draft" }],
+      });
     },
   );
 
   test("the card names the first statement that does more than add", async () => {
-    const { asked } = await landsWith(`${ADDS}\ndrop table lids;`, CLEARED);
-    expect(asked[0]).toContain(
-      `what ${MIGRATION} does when it is deployed, first of all: drop table lids`,
-    );
+    const { cards } = await migration(`${ADDS}\ndrop table lids;`, CLEARED);
+    expect(cards()[0]?.context).toContain("drop table lids");
   });
 
   const listing = (g: Garden, files: readonly Json[]): void =>
@@ -1118,33 +1037,34 @@ describe("a hazard code spots in the files", () => {
   ])(
     "a file moved out of a watched path, to %s, asks for the yes and does not merge without it",
     async (now, was) => {
-      const { g, fixer, look, cards, merging } = await planted([]);
-      const moved = { files: [now], renamed: true };
+      const { g, look, cards, gates } = await planted([]);
+      const moved = { draft: true, files: [now], renamed: true };
       listing(g, [movedTo(now, was)]);
       await look(moved);
-      expect([
-        cards().map((one) => one.context.includes(`it moves ${was} to ${now}`)),
-        kindOf(await merging(fixer, moved)),
-      ]).toEqual([[true], "denied"]);
+      expect(cards()[0]?.context).toContain(`it moves ${was} to ${now}`);
+      expect(await gates()).toMatchObject({
+        lands: false,
+        holds: [{ who: "person", holds: "draft" }],
+      });
     },
   );
 
   test("a yes to a file does not cover the same content once it is moved", async () => {
     const { g, look, cards, says, pushes, proves, lists } = await planted([]);
     lists("a1");
-    await look(HELD);
+    await look({ ...HELD, draft: true });
     await says(YES);
     pushes();
     await proves();
     const now = "db/old/7-shelves.sql";
     listing(g, [movedTo(now, MIGRATION)]);
-    await look({ files: [now], renamed: true });
+    await look({ draft: true, files: [now], renamed: true });
     expect(cards()).toHaveLength(1);
   });
 
   test("a yes to a change GitHub lists only in part is to that head alone", async () => {
     const { g, look, cards, says, pushes, proves } = await planted([]);
-    const cut = { files: ["src/shelf.ts"], more: true };
+    const cut = { draft: true, files: ["src/shelf.ts"], more: true };
     const lists300Pages = (): void => {
       const page = Array.from({ length: 100 }, (_, at) => ({
         filename: `src/${at}.ts`,
@@ -1171,15 +1091,16 @@ describe("a hazard code spots in the files", () => {
   });
 
   test("a file GitHub names as changed and then does not list is not taken for no hazard", async () => {
-    const { g, fixer, merging } = await planted([]);
+    const { g, gates } = await planted([]);
     g.world.http.respond(
       "GET",
       `${REST}/pulls/1/files?per_page=100&page=1`,
       ok([]),
     );
-    expect(why(await merging(fixer, HELD))).toBe(
-      `#1 does not land yet: ${unreadWords(LISTED_SHORT)}`,
-    );
+    expect(await gates(HELD)).toMatchObject({
+      lands: false,
+      holds: [{ who: "tend", holds: "draft", line: unreadWords(LISTED_SHORT) }],
+    });
   });
 });
 
@@ -1191,192 +1112,212 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     reasons: [{ kind: "hand", by, at: 1 }],
   });
 
-  // The change agreed its terms, and its record still keeps what an earlier version held it for.
   const holding = async (
-    setOf: (fern: TendyId, fixer: TendyId) => Json,
+    setOf: (fern: TendyId, fixer: TendyId) => readonly Json[],
     terms: readonly Json[] | null = [],
   ) => {
     const all = await planted(terms);
-    const { g, fixer, me, at } = all;
+    const { g, fixer, me } = all;
     const fern = await startedBy(g, fixer);
     if (fern.caller.who.kind !== "tendy") throw new Error("not a Tendy");
-    await g.press(g.home).call("pr.plantHold", {
-      set: JSON.stringify(setOf(fern.caller.who.tendy, me)),
-    });
-    const lands = async (): Promise<string> => {
-      g.world.http.respond(
-        "PUT",
-        `${REST}/pulls/1/merge`,
-        ok({ merged: true, sha: at.head }),
-      );
-      const answered = await all.merging(fixer);
-      return answered.kind === "done" ? "lands" : why(answered);
-    };
+    doneOf(
+      await g.press(g.home).call("pr.plantHold", {
+        set: JSON.stringify(setOf(fern.caller.who.tendy, me)),
+      }),
+    );
     const lifts = (tend: Tend, by: string) =>
       tend.call("pr.unblock", { ...ONE, by });
-    const agrees = async (proof: string) =>
-      doneOf(
-        await fixer.call("pr.agree", {
-          proof: [{ kind: "shown", what: proof }],
-          needsYou: [],
-          safe: [],
-        }),
-      );
-    return { ...all, fern, lands, lifts, agrees };
+    return { ...all, fern, lifts };
   };
 
-  test("one for the person holds the merge, not the draft, and their yes ends it", async () => {
-    const { g, look, cards, says, lands } = await holding(() =>
-      doneBy("person", "legal agrees", "tendy:t-gone"),
-    );
-    await look();
-    const waiting = [await lands(), cards().length, mutations(g)];
-    await says(YES);
-    expect([waiting, await lands()]).toEqual([
-      ["#1 does not land yet: your yes: legal agrees", 1, []],
-      "lands",
-    ]);
-  });
+  for (const mode of ["agreed", "manual"] as const) {
+    const manual = mode === "manual";
+    const terms = manual ? null : [];
 
-  test("one another Tendy was to clear is ended by no agreement, only by that Tendy", async () => {
-    const { fixer, fern, lands, lifts } = await holding((one) =>
-      doneBy(`tendy:${one}`, PASSES_ON, "tendy:t-gone"),
+    test.each(["person", "tendy:t-gone"])(
+      `${mode}: a hold for %s asks the person and ends on their yes`,
+      async (doer) => {
+        const { look, gates, cards, says, merge } = await holding(
+          () => [doneBy(doer, "legal agrees", "tendy:t-gone")],
+          terms,
+        );
+        await look({ draft: true });
+        expect(await gates()).toMatchObject({
+          manual,
+          lands: false,
+          holds: expect.arrayContaining([
+            expect.objectContaining({
+              who: "person",
+              holds: "draft",
+              line: expect.stringContaining("legal agrees"),
+            }),
+          ]),
+        });
+        expect(cards()).toHaveLength(1);
+        expect(cards()[0]?.context).toContain("legal agrees");
+        if (doer !== "person") expect(cards()[0]?.context).toContain("ended");
+        await says(YES);
+        await merge({}, manual);
+      },
     );
-    const held = `Fern: ${PASSES_ON}`;
-    const before = await lands();
-    const byTheChange = kindOf(await lifts(fixer, held));
-    const still = await lands();
-    const byFern = kindOf(await lifts(fern, held));
-    expect([before, byTheChange, still, byFern, await lands()]).toEqual([
-      `#1 does not land yet: after ${held}`,
-      "denied",
-      `#1 does not land yet: after ${held}`,
-      "done",
-      "lands",
-    ]);
-  });
 
-  test("the person lifts one another Tendy was to clear", async () => {
-    const { g, lands, lifts } = await holding((one) =>
-      doneBy(`tendy:${one}`, PASSES_ON, "tendy:t-gone"),
-    );
-    const lifted = kindOf(await lifts(g.press(g.home), `Fern: ${PASSES_ON}`));
-    expect([lifted, await lands()]).toEqual(["done", "lands"]);
-  });
+    test(`${mode}: an older hold must be cleared before any landing press`, async () => {
+      const { g, at, shows } = await holding(
+        (one) => [doneBy(`tendy:${one}`, PASSES_ON, "person")],
+        terms,
+      );
+      const person = g.press(g.home);
+      shows({ draft: true });
+      const ready = await person.call("pr.ready", ONE);
+      shows();
+      const merge = await person.call("pr.merge", {
+        ...ONE,
+        head: at.head,
+        how: "squash",
+      });
+      const auto = await person.call("pr.autoMerge", { ...ONE, on: true });
+      expect([kindOf(ready), kindOf(merge), kindOf(auto)]).toEqual([
+        "denied",
+        "denied",
+        "denied",
+      ]);
+      expect(mutations(g)).toEqual([]);
+    });
+
+    test(`${mode}: the named Tendy and the person lift holds independently`, async () => {
+      const { g, fixer, fern, gates, merge, lifts, cards, look } =
+        await holding(
+          (one) => [
+            doneBy(`tendy:${one}`, PASSES_ON, "tendy:t-gone"),
+            doneBy(`tendy:${one}`, "checks the notice", "person"),
+          ],
+          terms,
+        );
+      const first = `Fern: ${PASSES_ON}`;
+      const second = "Fern: checks the notice";
+      await look({ draft: true });
+      expect(cards()).toHaveLength(0);
+      expect(kindOf(await lifts(fixer, first))).toBe("denied");
+      expect(await gates()).toMatchObject({
+        manual,
+        lands: false,
+        blocked: [{ by: first }, { by: second }],
+      });
+      doneOf(await lifts(fern, first));
+      expect(await gates()).toMatchObject({
+        manual,
+        lands: false,
+        blocked: [{ by: second }],
+        holds: expect.arrayContaining([
+          expect.objectContaining({
+            who: "turn",
+            holds: "draft",
+            line: expect.stringContaining(second),
+          }),
+        ]),
+      });
+      expect(mutations(g)).not.toContain(READY);
+      if (!manual) takes(g);
+      doneOf(await lifts(g.press(g.home), second));
+      expect(mutations(g).includes(READY)).toBe(!manual);
+      await merge({}, manual);
+    });
+  }
 
   test("one the change's own Tendy was to clear outlives its agreement too, until that Tendy lifts it", async () => {
-    const { g, fixer, me, lands, lifts } = await holding((_, own) =>
+    const { g, fixer, me, gates, merge, lifts } = await holding((_, own) => [
       doneBy(`tendy:${own}`, PASSES_ON, `tendy:${own}`),
-    );
+    ]);
     const named = `${
       g
         .tendOf(g.home)
         .roster()
         .entries.find((one) => one.id === me)?.name
     }: ${PASSES_ON}`;
-    const before = await lands();
-    const lifted = kindOf(await lifts(fixer, named));
-    expect([before, lifted, await lands()]).toEqual([
-      `#1 does not land yet: after ${named}`,
-      "done",
-      "lands",
-    ]);
-  });
-
-  test("one whose Tendy has ended asks for the person's yes, which ends it", async () => {
-    const { look, cards, says, lands } = await holding(() =>
-      doneBy("tendy:t-gone", PASSES_ON, "tendy:t-gone"),
-    );
-    await look();
-    const waiting = [await lands(), cards().length];
-    await says(YES);
-    expect([waiting, await lands()]).toEqual([
-      [
-        `#1 does not land yet: your yes: ${PASSES_ON}, which a Tendy that has ended was to clear`,
-        1,
-      ],
-      "lands",
-    ]);
-  });
-
-  test("a proof it waited for is owed until it is shown at the head by that name, or whoever set it lifts it", async () => {
-    const preview = (by: string): Json => ({
-      block: { kind: "preview" },
-      reasons: [{ kind: "hand", by, at: 1 }],
+    expect(await gates()).toMatchObject({
+      lands: false,
+      blocked: [{ by: named }],
     });
-    const shown = await holding(() => preview("person"));
-    const owed = await shown.lands();
-    const barred = kindOf(await shown.lifts(shown.fixer, "a preview round"));
-    await shown.agrees("a preview round");
-    doneOf(
-      await shown.fixer.call("pr.proved", {
-        what: "a preview round",
-        head: shown.at.head,
-        evidence: "12 pass",
-      }),
-    );
-    const set = await holding((_, own) => preview(`tendy:${own}`));
-    const own = kindOf(await set.lifts(set.fixer, "a preview round"));
-    expect([owed, barred, await shown.lands(), own, await set.lands()]).toEqual(
-      [
-        "#1 does not land yet: owes its proof: a preview round",
-        "denied",
-        "lands",
-        "done",
-        "lands",
-      ],
-    );
+    doneOf(await lifts(fixer, named));
+    await merge();
   });
 
-  test("one outlives a close by the change's own Tendy, so a reopened change is held as before", async () => {
-    const { g, fixer, lands, agrees } = await holding((one) =>
+  const PREVIEW = "a preview round";
+  const preview = (...by: string[]): Json => ({
+    block: { kind: "preview" },
+    reasons: by.map((hand, index) => ({
+      kind: "hand",
+      by: hand,
+      at: index + 1,
+    })),
+  });
+
+  test("an older proof is owed until shown at the head by that name and reviewed", async () => {
+    const { fixer, gates, lifts, agrees, proves, merge } = await holding(() => [
+      preview("person"),
+    ]);
+    expect(kindOf(await lifts(fixer, PREVIEW))).toBe("denied");
+    expect(await gates()).toMatchObject({
+      lands: false,
+      holds: [
+        {
+          who: "tender",
+          holds: "draft",
+          line: expect.stringContaining(PREVIEW),
+        },
+      ],
+    });
+    await agrees(PREVIEW);
+    await proves(PREVIEW);
+    await merge();
+  });
+
+  test("a Tendy that asked for a proof alone can lift it", async () => {
+    const { fixer, lifts, merge } = await holding((_, own) => [
+      preview(`tendy:${own}`),
+    ]);
+    doneOf(await lifts(fixer, PREVIEW));
+    await merge();
+  });
+
+  test("a hold outlives a close by the change's own Tendy and a new agreement", async () => {
+    const { g, fixer, gates, agrees } = await holding((one) => [
       doneBy(`tendy:${one}`, PASSES_ON, "person"),
-    );
+    ]);
     g.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: LINK }));
     doneOf(await fixer.call("pr.close", { ...ONE, comment: null }));
     doneOf(await fixer.call("pr.take", ONE));
-    await agrees(PROOF);
-    expect(await lands()).toBe(
-      `#1 does not land yet: after Fern: ${PASSES_ON}`,
-    );
+    await agrees();
+    expect(await gates()).toMatchObject({
+      lands: false,
+      holds: [{ who: "turn", line: expect.stringContaining(PASSES_ON) }],
+    });
   });
 
   test("a proof several asked for is not one of theirs to lift alone, only the person's", async () => {
-    const { g, fixer, lands, lifts } = await holding((_, own) => ({
-      block: { kind: "preview" },
-      reasons: [
-        { kind: "hand", by: `tendy:${own}`, at: 1 },
-        { kind: "hand", by: "person", at: 2 },
-      ],
-    }));
-    const byOne = kindOf(await lifts(fixer, "a preview round"));
-    const still = await lands();
-    const byPerson = kindOf(await lifts(g.press(g.home), "a preview round"));
-    expect([byOne, still, byPerson, await lands()]).toEqual([
-      "denied",
-      "#1 does not land yet: owes its proof: a preview round",
-      "done",
-      "lands",
+    const { g, fixer, gates, lifts, merge } = await holding((_, own) => [
+      preview(`tendy:${own}`, "person"),
     ]);
+    expect(kindOf(await lifts(fixer, PREVIEW))).toBe("denied");
+    expect(await gates()).toMatchObject({
+      lands: false,
+      blocked: [{ by: PREVIEW }],
+    });
+    doneOf(await lifts(g.press(g.home), PREVIEW));
+    await merge();
   });
 
   test("a proof shown and then left out of the terms is owed again, as no Reviewer would read it", async () => {
-    const { fixer, at, lands, agrees } = await holding(() => ({
-      block: { kind: "preview" },
-      reasons: [{ kind: "hand", by: "person", at: 1 }],
-    }));
-    await agrees("a preview round");
-    doneOf(
-      await fixer.call("pr.proved", {
-        what: "a preview round",
-        head: at.head,
-        evidence: "seen",
-      }),
-    );
-    await agrees(PROOF);
-    expect(await lands()).toBe(
-      "#1 does not land yet: owes its proof: a preview round",
-    );
+    const { proves, gates, agrees } = await holding(() => [preview("person")]);
+    await agrees(PREVIEW);
+    await proves(PREVIEW);
+    expect((await gates()).lands).toBe(true);
+    await agrees();
+    await proves();
+    expect(await gates()).toMatchObject({
+      lands: false,
+      holds: [{ who: "tender", line: expect.stringContaining(PREVIEW) }],
+    });
   });
 
   test.each([
@@ -1395,17 +1336,15 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
       const keeper = g.wear("fixer");
       if (keeper.caller.who.kind !== "tendy") throw new Error("not a Tendy");
       await g.press(g.home).call("pr.plantHold", {
-        set: JSON.stringify(setOf(keeper.caller.who.tendy)),
+        set: JSON.stringify([setOf(keeper.caller.who.tendy)]),
       });
       await g.leave(me, { kind: "person" });
       const before = mutations(g).length;
       shows({ autoMerge: true });
-      answer(g.world.http, graphqlOk({ done: { clientMutationId: null } }));
-      await g.advance(AFTERS_LOOK_MS);
-      await g.acted();
-      expect(mutations(g).slice(before)).toEqual([
-        "disablePullRequestAutoMerge",
-      ]);
+      takes(g);
+      takes(g);
+      await tick(g);
+      expect(mutations(g).slice(before)).toContain(OFF);
     },
   );
 
@@ -1424,9 +1363,9 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
   };
 
   test("a closed one is read whole once an hour, not at each look, and at once when it is open again", async () => {
-    const { g, shows } = await holding((one) =>
+    const { g, shows } = await holding((one) => [
       doneBy(`tendy:${one}`, PASSES_ON, "person"),
-    );
+    ]);
     const reads = async (looks: number): Promise<number> => {
       const wholes = (): number =>
         readsSent(g.world).filter(
@@ -1456,10 +1395,10 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     const { who } = g.wear("reader").caller;
     if (who.kind !== "tendy") throw new Error("not a Tendy");
     await g.press(g.home).call("pr.plantHold", {
-      set: JSON.stringify(doneBy(`tendy:${who.tendy}`, PASSES_ON, "person")),
+      set: JSON.stringify([doneBy(`tendy:${who.tendy}`, PASSES_ON, "person")]),
     });
     await g.leave(me, { kind: "person" });
-    expect(await armedByABot(all, 1)).toEqual(["disablePullRequestAutoMerge"]);
+    expect(await armedByABot(all, 1)).toContain(OFF);
   });
 
   test("with everyone it names ended, whoever reads the repository's open pull requests looks after it", async () => {
@@ -1467,76 +1406,72 @@ describe("a hold an earlier version kept stands beside what the change agrees", 
     const { g, me } = all;
     g.wear("fixer");
     await g.press(g.home).call("pr.plantHold", {
-      set: JSON.stringify(doneBy("tendy:t-gone", PASSES_ON, "tendy:t-gone")),
+      set: JSON.stringify([doneBy("tendy:t-gone", PASSES_ON, "tendy:t-gone")]),
     });
     await g.leave(me, { kind: "person" });
     listsOpen(g.world.http, [pull(1, 1)]);
     await g.advance(OPEN_PULLS_LOOK_MS);
     await g.acted();
-    expect(await armedByABot(all, 1)).toEqual(["disablePullRequestAutoMerge"]);
+    expect(await armedByABot(all, 1)).toContain(OFF);
   });
 
   test("pr.agree names each that still stands on its pull request and what ends it, and pr.view lists it as pr.unblock takes it", async () => {
     const { fixer, agrees } = await holding(
-      (one) => doneBy(`tendy:${one}`, PASSES_ON, "person"),
+      (one) => [doneBy(`tendy:${one}`, PASSES_ON, "person")],
       null,
     );
-    const stands = {
-      by: `Fern: ${PASSES_ON}`,
-      ends: "Fern lifts it with pr.unblock once it is done, or the person does",
-    };
+    const by = `Fern: ${PASSES_ON}`;
     const viewed = doneOf(
       await fixer.call("pr.view", { ...ONE, reading: "whole" }),
     );
-    expect([(await agrees(PROOF)).olderHolds, viewed.blocked]).toEqual([
-      [{ on: "o/r#1", ...stands }],
-      [
-        {
-          ...stands,
-          setBy: "the person",
-          reasons: ["the person set it"],
-          at: "1970-01-01T00:00:00.001Z",
-          keepsDraft: true,
-        },
-      ],
-    ] as never);
+    const ends = expect.stringContaining("pr.unblock");
+    expect((await agrees()).olderHolds).toMatchObject([
+      { on: "o/r#1", by, ends },
+    ]);
+    expect(viewed.blocked).toMatchObject([
+      { by, ends, setBy: "the person", keepsDraft: true },
+    ]);
   });
 });
 
-test("a merge reads the files itself where no look has, so a migration is never merged unseen", async () => {
-  const { fixer, merging, lists } = await planted([]);
+test("the landing gates read the files even before the first look, so a migration is never cleared unseen", async () => {
+  const { gates, lists } = await planted([]);
   lists("a1");
-  expect(why(await merging(fixer, { files: [MIGRATION] }))).toBe(
-    `#1 does not land yet: your yes: it changes ${MIGRATION}`,
-  );
+  expect(await gates({ files: [MIGRATION] })).toMatchObject({
+    lands: false,
+    holds: [
+      {
+        who: "person",
+        holds: "draft",
+        line: expect.stringContaining(MIGRATION),
+      },
+    ],
+  });
 });
 
-test("a merged change leaves no agreement: the next one on its branch names its own proof", async () => {
-  const { g, fixer, merging, at } = await planted([]);
-  g.world.http.respond(
-    "PUT",
-    `${REST}/pulls/1/merge`,
-    ok({ merged: true, sha: at.head }),
-  );
-  const merged = await merging(fixer);
+test("a proved, accepted change needing no yes merges and leaves no agreement for the next one on the branch", async () => {
+  const { fixer, merge, look, cards, at } = await planted([]);
+  await look();
+  expect(cards()).toHaveLength(0);
+  await merge();
   const proved = await fixer.call("pr.proved", {
     what: PROOF,
     head: at.head,
     evidence: "12 pass",
   });
-  expect([kindOf(merged), kindOf(proved)]).toEqual(["done", "invalid"]);
+  expect(kindOf(proved)).toBe("invalid");
 });
 
 test("an ADR asks for the yes at each head, whatever case its label is in, and an empty label asks for none", async () => {
   const adr: Shows = { labels: ["ADR"] };
   const { look, cards, says, pushes, proves } = await planted([]);
-  await look(adr);
+  await look({ ...adr, draft: true });
   await says(YES);
   await look(adr);
   const answered = cards().length;
   pushes();
   await proves();
-  await look(adr);
+  await look({ ...adr, draft: true });
   const moved = cards().length;
   const off = await planted([], { "pr.adrLabel": "" });
   await off.look(adr);
@@ -1591,7 +1526,7 @@ describe("nothing without me", () => {
     const { look, cards, says, pushes, proves } = await planted([], {
       "pr.nothingWithoutYou": "always",
     });
-    await look();
+    await look({ draft: true });
     const first = cards().length;
     await says(YES);
     pushes();
@@ -1604,7 +1539,7 @@ describe("nothing without me", () => {
     const { look, cards } = await planted([], {
       "pr.nothingWithoutYou": "until 2026-01-05T09:20:00Z",
     });
-    await look();
+    await look({ draft: true });
     const during = cards().length;
     await look();
     expect([during, cards().length]).toEqual([1, 0]);

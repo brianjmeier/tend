@@ -24,6 +24,7 @@ import {
   type PrRef,
 } from "./reads";
 import type { PrRecord } from "./record";
+import { manualCard } from "./manual";
 import { gardenRepository } from "./reviewing";
 import { canKeep, lookerOf } from "./tender";
 
@@ -181,7 +182,7 @@ const readOpen = async (
     })),
     more: listed.more + Math.max(pulls.length - FIND_LIMIT, 0),
   });
-  return SETTLED;
+  return manualCard(tend, { owner, repo }, pulls, listed.more);
 };
 
 export const readingOpen: ListenerDeclaration<Due> = {

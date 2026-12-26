@@ -33,7 +33,7 @@ import type { PrRecord, SetBlock } from "./record";
 import { sameReviewer } from "./reviewers";
 import type { Rulings } from "./rulings";
 import { tenderOf } from "./tender";
-import { agreementHolds, type Hold } from "./agreement";
+import { agreementHolds, MANUAL, type Hold } from "./agreement";
 import { draftByNow, type DraftBy } from "./drafts";
 import { judgingNow } from "./yes";
 import type { WaitTone, Who } from "./wait-tones";
@@ -277,10 +277,9 @@ export const CHECKING: ReadonlySet<GateName> = new Set([
 ]);
 
 export const TENDS_DRAFT =
-  "Tend made it a draft, and marks it ready once nothing holds it. Nothing is asked of anyone until then.";
+  "Tend marks it ready once the agreed verification and any required yes are in.";
 
-export const DRAFT_BY_HAND =
-  "It stays one until whoever works on it or the person marks it ready. Nothing is asked of anyone until then.";
+export const DRAFT_BY_HAND = "Only you can mark it ready.";
 
 const draftWaits = (
   facts: PrFacts,
@@ -293,7 +292,11 @@ const draftWaits = (
     "plain",
     "draft",
     "It is a draft.",
-    by === "tend" ? TENDS_DRAFT : DRAFT_BY_HAND,
+    by === "unread"
+      ? "Tend will check the draft history again."
+      : by === "hand"
+        ? DRAFT_BY_HAND
+        : TENDS_DRAFT,
   ),
   ...gates(facts, rulings, now).gates.flatMap((one) =>
     !one.passes && one.gate !== "ready" && CHECKING.has(one.gate)
@@ -307,7 +310,7 @@ export const READY: Wait = wait(
   "waits",
   "ready to merge",
   "Nothing it waits on is left.",
-  "Merge it.",
+  "Tend can land the verified change.",
 );
 
 const blockWait = (set: SetBlock, names: Names): Wait => {
@@ -340,14 +343,24 @@ const OWN_THEN: { readonly [W in Hold["who"]]: string | null } = {
   tend: null,
 };
 
-const ownWait = ({ who, line }: Hold): Wait =>
-  wait(
+const ownWait = (hold: Hold): Wait => {
+  if (hold === MANUAL)
+    return wait(
+      "person",
+      "waits",
+      "Manual",
+      MANUAL.line,
+      "To let Tend land it, agree how to verify it and hand it back if you took it over.",
+    );
+  const { who, line } = hold;
+  return wait(
     OWN_WHO[who],
     who === "person" ? "waits" : "plain",
     line,
     `It waits: ${line}.`,
     OWN_THEN[who],
   );
+};
 
 export const waitsOf = (
   facts: PrFacts,
@@ -364,7 +377,15 @@ export const waitsOf = (
     ...looks.own.map(ownWait),
   ];
   if (facts.draft)
-    return [...blocked, ...draftWaits(facts, rulings, now, looks.draftBy)];
+    return [
+      ...blocked,
+      ...draftWaits(
+        facts,
+        rulings,
+        now,
+        looks.own.includes(MANUAL) ? "hand" : looks.draftBy,
+      ),
+    ];
   if (facts.queuePosition !== null)
     return [
       ...blocked,

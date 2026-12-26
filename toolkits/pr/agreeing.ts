@@ -29,6 +29,7 @@ import {
   type Safe,
 } from "./agreement";
 import { invalid, repositoryIn, type PrRef, type Refused } from "./reads";
+import { manualOf, manualKey, draftKey, draftMark } from "./drafts";
 import { olderOf } from "./older";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
@@ -323,6 +324,11 @@ export const agreedOn = async (
     ...older.flatMap(olderProof),
   ];
   return wrote({
+    manual: manualOf(
+      kept,
+      await tend.store.get(manualKey(at)),
+      draftMark(await tend.store.get(draftKey(at))),
+    ),
     named: kept.terms !== null,
     owes: [...new Set(owes)],
     words: agreementWords(kept, at.head),
@@ -359,9 +365,15 @@ export const endReviews = async (
   );
   for (const key of keys) {
     const read = await readAgreement(tend, key);
-    if (read.kind === "kept" && read.agreement.review?.garden === garden)
+    if (
+      read.kind === "kept" &&
+      read.agreement.review?.garden === garden &&
+      read.agreement.review.kind !== "accepted"
+    )
       await changeAgreement(tend, key, (kept) =>
-        kept.review?.garden === garden ? { ...kept, review: null } : kept,
+        kept.review?.garden === garden && kept.review.kind !== "accepted"
+          ? { ...kept, review: null }
+          : kept,
       );
   }
 };

@@ -40,7 +40,13 @@ import {
   status,
   TEND,
 } from "../../toolkits/github/fixtures";
-import { missingPull, proves, scriptOpen } from "../../toolkits/pr/fixtures";
+import {
+  keeping,
+  plantAccepted,
+  missingPull,
+  proves,
+  scriptOpen,
+} from "../../toolkits/pr/fixtures";
 import { pipelineOf } from "../../toolkits/pr/pipeline";
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch";
 import pr from "../../toolkits/pr/index";
@@ -542,7 +548,7 @@ const owedGardenOf = (
   const g = garden({
     toolkits: [
       github,
-      pr,
+      keeping,
       reading,
       tendyToolkit,
       messagesToolkit,
@@ -741,14 +747,11 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     ]);
   });
 
-  test("a pull request that owes nothing sends no debt, its follow-ups included: only its approval and, once, that every gate to land it passes", async () => {
+  test("a manual pull request that owes nothing sends only its approval and no landing notice", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer");
     await tend.call("pr.take", ONE_PR);
     await look([clean(), clean()]);
-    expect([letters(), asked().length]).toEqual([
-      [APPROVED_LETTER, LANDS_LETTER(AT)],
-      2,
-    ]);
+    expect([letters(), asked().length]).toEqual([[APPROVED_LETTER], 2]);
   });
 
   test("that it can land is told once per head, by a letter alone: nothing is merged, readied or dismissed", async () => {
@@ -771,7 +774,10 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
         },
         { login: TEND },
       );
-    await look([clean(), clean(), moved(), moved()]);
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
+    await look([clean(), clean()]);
+    await plantAccepted(g, head(1, 2), "robin/pr-1");
+    await look([moved(), moved()]);
     const writes = g.world.http
       .sent()
       .filter(
@@ -794,6 +800,7 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
   test("when an older change request is all that stands, it is told once, naming it and who decides, and Tend dismisses nothing", async () => {
     const { g, tend, look, letters } = owedGarden("fixer");
     await tend.call("pr.take", ONE_PR);
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const asked = {
       id: "R2",
       author: { __typename: "User", login: "kim" },
@@ -2161,7 +2168,7 @@ describe("a Fixer is told when a person approves or dismisses at its pull reques
       approvedAt(1, 1, "ana"),
       approvedAt(1, 1, "ana"),
     ]);
-    expect(letters()).toEqual([APPROVED_LETTER, LANDS_LETTER(AT)]);
+    expect(letters()).toEqual([APPROVED_LETTER]);
   });
 
   test("a new head after an approval is told once, and the head moving again sends none", async () => {
@@ -2175,7 +2182,6 @@ describe("a Fixer is told when a person approves or dismisses at its pull reques
     ]);
     expect(letters()).toEqual([
       APPROVED_LETTER,
-      LANDS_LETTER(AT),
       `@ana approved ${LINK} at ${AT}, and its head has moved since.`,
     ]);
   });
@@ -2196,7 +2202,7 @@ describe("a Fixer is told when a person approves or dismisses at its pull reques
     ]);
     const moved = `@ana approved ${LINK} at ${AT}, and its head has moved since.`;
     expect([pushedPast.letters(), toldMovedFirst.letters()]).toEqual([
-      [APPROVED_LETTER, LANDS_LETTER(AT), moved],
+      [APPROVED_LETTER, moved],
       [moved],
     ]);
   });

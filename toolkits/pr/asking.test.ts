@@ -520,11 +520,16 @@ describe("Tend asks again, from GitHub's facts alone, whoever reviewed an older 
       ).map((one) => `${one.who}: ${one.short}`);
     };
     const all = [
+      "person: Manual",
       "ci: CI red",
       "you: nettle-dev: ask yourself",
       "reviewer: fern-dev requested",
     ];
-    const rest = ["ci: CI red", "reviewer: fern-dev requested"];
+    const rest = [
+      "person: Manual",
+      "ci: CI red",
+      "reviewer: fern-dev requested",
+    ];
     expect([
       await whos(holder, "pr.view"),
       await whos(holder, "pr.owes"),

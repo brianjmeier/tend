@@ -75,6 +75,8 @@ type Row = {
   readonly isDraft: boolean;
   readonly reviewDecision: string | null;
   readonly headRefOid: string;
+  readonly headRefName: string;
+  readonly isCrossRepository: boolean;
   readonly baseRefName: string;
   readonly baseRef: { readonly target: { readonly oid: string } | null } | null;
   readonly mergeable: Mergeable;
@@ -91,6 +93,8 @@ const row = shape<Row>({
   isDraft: absentOr(flag, false),
   reviewDecision: absentOr(text, null),
   headRefOid: text,
+  headRefName: absentOr(text, ""),
+  isCrossRepository: absentOr(flag, false),
   baseRefName: absentOr(text, ""),
   baseRef: absentOr(
     shape({ target: absentOr(shape({ oid: text }), null) }),
@@ -591,6 +595,7 @@ export const look = (
   });
 
 export type OpenPull = {
+  readonly headRef: string;
   readonly number: number;
   readonly title: string;
   readonly draft: boolean;
@@ -635,6 +640,7 @@ export const openPullsOf = (
       title: one.title,
       draft: one.isDraft,
       head: one.headRefOid,
+      headRef: one.isCrossRepository ? "" : one.headRefName,
       ours:
         viewer !== null &&
         one.author !== null &&

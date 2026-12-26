@@ -5,6 +5,7 @@ import type { Garden } from "tend/testing";
 import {
   answer,
   detailOf,
+  showsPull,
   drive,
   GRAPHQL,
   handFacts,
@@ -34,7 +35,7 @@ import {
   pipelineOf,
 } from "./pipeline";
 import { hasNow, standOf } from "./stand";
-import { ONE, planted, REST } from "./fixtures";
+import { ONE, plantAccepted, planted, REST } from "./fixtures";
 import pr from "./index";
 import { EMPTY, NOT_BLOCKED, setOf, type Block, type PrRecord } from "./record";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -46,12 +47,14 @@ const NAMES: Names = (hand) => (hand === "person" ? "the person" : hand);
 
 const holding = async (): Promise<Garden> => {
   const g = planted("t0ken");
+  await plantAccepted(g, head(1, 1), "robin/pr-1");
   await g.wear("fixer").call("pr.take", { owner: "o", repo: "r", number: 1 });
   return g;
 };
 
 const look = async (g: Garden, shown: Pull): Promise<Json> => {
-  answer(g.world.http, detailOf(shown, { login: TEND }));
+  await plantAccepted(g, String(shown.headRefOid), String(shown.headRefName));
+  showsPull(g.world.http, () => detailOf(shown, { login: TEND }));
   await g.advance(WATCH_LOOK_MS);
   await g.acted();
   await g.advance(60_000);
@@ -277,6 +280,27 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
     await g.acted();
     await g.advance(PIPELINE_EVERY_MS);
   };
+
+  test("one card lists manual changes together, and the next look does not repeat it", async () => {
+    const g = inRepository();
+    const who = g.wear("fixer");
+    await who.call("pr.take", ONE);
+    listsOpen(g.world.http, [
+      node(1, "Close the lid", true),
+      node(2, "Open the drawer", false),
+    ]);
+    await looked(g);
+    await looked(g);
+    const cards = g
+      .record()
+      .asks.filter((one) => one.context.includes("Close the lid"));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.context).toContain("Open the drawer");
+    await g.answer(cards[0]!.id, "Ask for proof");
+    expect(g.record().mails.some((one) => one.body.includes("pr.agree"))).toBe(
+      true,
+    );
+  });
 
   test("a draft nobody tends is listed by its title among those between Tendies, and one that is ready among those people can look at", async () => {
     const g = inRepository();
@@ -638,8 +662,7 @@ describe("the saved ready-to-land column", () => {
     const g = await holding();
     await column(g);
     await look(g, pull(1, 1));
-    answer(
-      g.world.http,
+    showsPull(g.world.http, () =>
       detailOf({ ...pull(1, 1), isDraft: true, id: "PR1" }, { login: TEND }),
     );
     g.world.http.respond(

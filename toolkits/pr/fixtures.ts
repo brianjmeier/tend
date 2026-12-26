@@ -31,6 +31,13 @@ import {
   readsSent,
   isListing,
 } from "../github/fixtures";
+import {
+  agreed,
+  branchKey,
+  NO_AGREEMENT,
+  ourReview,
+  shownAt,
+} from "./agreement";
 import { PIPELINE } from "./pipeline";
 import pr from "./index";
 import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left";
@@ -167,7 +174,7 @@ const plant = (
   supervising: readonly Toolkit[],
 ): Garden => {
   const g = garden({
-    toolkits: [github, pr, ...supervising],
+    toolkits: [github, keeping, ...supervising],
     roles: [role("fixer"), role("reviewer")],
   });
   if (token !== null) onGitHub(g.world, token);
@@ -193,6 +200,45 @@ export const doneOf = (
 };
 
 export const PROOF = "the tests pass at the head";
+
+export const acceptedAt = (head: string, garden: string, at: number) => {
+  const by = "tendy:t-builder";
+  const terms = agreed(NO_AGREEMENT, {
+    proof: [{ kind: "shown", what: PROOF }],
+    needsYou: [],
+    safe: [],
+    by,
+    at,
+  });
+  const proved = shownAt(terms, {
+    what: PROOF,
+    head,
+    by,
+    at,
+    evidence: "12 pass",
+  });
+  return ourReview(proved, {
+    kind: "accepted",
+    head,
+    round: 1,
+    garden,
+    by: "t-reviewer",
+  });
+};
+
+export const plantAccepted = async (
+  g: Garden,
+  head: string,
+  branch: string,
+): Promise<void> => {
+  const accepted = acceptedAt(head, g.home, g.clock.now());
+  doneOf(
+    await g.press(g.home).call("pr.plant", {
+      key: branchKey("o", "r", branch),
+      value: JSON.stringify(accepted),
+    }),
+  );
+};
 
 /** Names one proof for the change on a Tendy's branch and records it at a head, as a Builder does before it hands in. */
 export const proves = async (

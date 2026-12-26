@@ -30,6 +30,7 @@ import { withDismissals } from "./dismissals";
 import {
   actingHand,
   actingOf,
+  byBuildAndLand,
   byWatch,
   entryOf,
   namesOf,
@@ -134,7 +135,13 @@ import {
   wroteRefusal,
   type Wrote,
 } from "./send";
-import { agreementHolds, agreementKey, type Hold as Held } from "./agreement";
+import {
+  agreementHolds,
+  agreementKey,
+  decodeAgreement,
+  MANUAL,
+  type Hold as Held,
+} from "./agreement";
 import type { OlderOn, OnPull } from "./agreeing";
 import {
   carriedBy,
@@ -154,8 +161,7 @@ import {
   judgingOf,
   unreadWords,
   asksNow,
-  pressOff,
-  pressOn,
+  takeOver,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
 import {
@@ -855,7 +861,8 @@ export const planned = (
     {
       stacked: blocks.some((one) => one.gate === "unstacked"),
       changes: changesStand(facts, rulings),
-      own: own.map((one) => one.line),
+      manual: own.includes(MANUAL),
+      own: own.filter((one) => one !== MANUAL).map((one) => one.line),
       draftBlocks: [
         ...blocks.map((one) => one.why),
         ...own.filter((one) => one.holds === "draft").map((one) => one.line),
@@ -893,6 +900,21 @@ const ownAt = (
   return "kind" in judging
     ? [{ who: "tend", line: judging.why, holds: "draft" }]
     : agreementHolds(judging);
+};
+
+const olderRefusal = (
+  tend: Tend,
+  local: Local,
+  facts: PrFacts,
+): Refused | null => {
+  if (local.record.carried.length === 0) return null;
+  const key = agreementKey(changeOf(local.pull, facts));
+  const read = decodeAgreement(key, local.kept(key));
+  if (read.kind === "refused") return read;
+  const older = olderOf(tend, local.record.carried, read.agreement, facts.head);
+  return older.length === 0
+    ? null
+    : denied(older.map((one) => `${one.by}: ${one.ends}`).join("; "));
 };
 
 const stillOwed = (
@@ -1011,7 +1033,7 @@ const written = async (
       });
     if (sent !== null && sent.kind === "read") {
       accepted.push(write);
-      if (write === "draft") await markDraft(tend, ref, facts.drafts, "tend");
+      if (write === "draft") await markDraft(tend, ref, facts, "tend");
       const pressed =
         write === "autoMergeOn" && stood !== null
           ? await pressedOffSince(tend, github, ref, facts, stood)
@@ -1877,6 +1899,7 @@ export const merge = async (
   head: string,
 ): Promise<Wrote> => {
   if (byWatch(tend)) return watchMerge(tend, ref, how, head);
+  if (!thePerson(tend) && !byBuildAndLand(tend)) return denied(ONLY_LANDING);
   const who = await actRefusal(tend, ref, "merges");
   if (who !== null) return who;
   const ruled = rulingsOf(tend);
@@ -1914,6 +1937,7 @@ export const merge = async (
     );
     return (
       actorRefusal(tend, ref, local.record.tending, "merges") ??
+      (person ? olderRefusal(tend, local, facts) : null) ??
       (waits === null ? null : denied(waits)) ??
       (gated === null ? null : denied(gated)) ??
       (held === null ? null : denied(held)) ??
@@ -1926,19 +1950,17 @@ export const merge = async (
     );
   });
   if (cleared.kind === "refused") return cleared;
-  if (facts.queuePosition !== null)
+  if (facts.queuePosition !== null) {
+    if (person) await takeOver(tend, ref);
     return wrote({
       queued: ref.number,
       head: facts.head,
       position: facts.queuePosition,
     });
+  }
   if (facts.mergeQueue) {
-    if (!person) return enqueued(tend, github, ref, facts);
-    const press = await pressOn(tend, ref, facts);
-    if (press.kind === "refused") return press;
     const joined = await enqueued(tend, github, ref, facts);
-    if (joined.kind === "refused")
-      await pressOff(tend, ref, facts, press.before);
+    if (person && joined.kind === "done") await takeOver(tend, ref);
     return joined;
   }
   if (how === "queue") return invalid(noQueueWords(ref.number));
@@ -2017,7 +2039,11 @@ export const close = async (
   return wrote({ closed: true, url, comment: urlOf(said.value), ...troubles });
 };
 
+export const ONLY_LANDING =
+  "Only the person or Tend’s own look marks a pull request ready or merges it. A Tendy shows the agreed proof with pr.proved.";
+
 export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
+  if (!thePerson(tend) && !byBuildAndLand(tend)) return denied(ONLY_LANDING);
   const ruled = rulingsOf(tend);
   if (ruled.kind === "refused") return invalid(ruled.refusal.why);
   const github = client(tend);
@@ -2026,15 +2052,19 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const facts = found.facts;
   const closed = notOpen(ref, facts.state, "it is not marked ready");
   if (closed !== null) return closed;
-  if (!facts.draft)
+  if (!facts.draft) {
+    if (thePerson(tend)) await takeOver(tend, ref);
     return wrote({
       ready: ref.number,
       sent: false,
       why: `#${ref.number} is not a draft; nothing was sent`,
     });
+  }
   const cleared = await atWrite(tend, ref, (local) => {
     const now = rulingsOf(tend);
     if (now.kind === "refused") return invalid(now.refusal.why);
+    const older = thePerson(tend) ? olderRefusal(tend, local, facts) : null;
+    if (older !== null) return older;
     const own = thePerson(tend) ? [] : ownAt(tend, local, facts, now.rulings);
     const gated = blocksRefusal(ref, "leave draft, so it stays one", [
       ...draftBlocks(facts, now.rulings).map((one) => one.why),
@@ -2054,7 +2084,6 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
             itself,
             open.length > 0,
             !thePerson(tend) && changesStand(facts, now.rulings),
-            own.some((one) => one.holds === "merge"),
           )
         : null;
     const refusal = gated ?? held;
@@ -2064,6 +2093,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const sent = await sendWrite(tend, github, facts, "ready", PRESS_METHOD);
   if (sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, "marking it ready");
+  if (thePerson(tend)) await takeOver(tend, ref);
   return wrote({ ready: ref.number, sent: true });
 };
 
@@ -2072,13 +2102,10 @@ const mergesTooSoon = (
   itself: string,
   awaitsReview: boolean,
   awaitsAnswer: boolean,
-  awaitsYes: boolean,
 ): string | null => {
   const stays = `#${number} stays a draft: ${itself}, so GitHub could merge it`;
   if (awaitsReview)
     return `${stays} before the review it waits for: it is marked ready once that is over or the review is in`;
-  if (awaitsYes)
-    return `${stays} before the person says yes to it: they say it on their card, or end that on GitHub`;
   return awaitsAnswer
     ? `${stays} over the change request that stands: answer that first, or the person marks it ready`
     : null;
@@ -2110,11 +2137,6 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
   const github = client(tend);
   const found = await fresh(tend, ref, "all", github);
   if (found.kind !== "found") return found;
-  const press = thePerson(tend)
-    ? await pressOff(tend, ref, found.facts, null)
-    : null;
-  // What GitHub ends it logs, and that ends the press too, kept or not.
-  if (press?.kind === "refused" && found.facts.draft) return press;
   const stuck = await outOfQueue(tend, github, ref, found.facts);
   if (stuck !== null) return stuck;
   const sent = found.facts.draft
@@ -2124,8 +2146,9 @@ const drafting = async (tend: Tend, ref: PrRef): Promise<Drafting> => {
     return wroteRefusal(sent.fault, ref, "the move to draft");
   // Whoever made a draft first still has it, but the person's press makes any draft theirs.
   const by = thePerson(tend) ? "person" : "tendy";
+  if (by === "person") await takeOver(tend, ref);
   if (sent !== null || by === "person")
-    await markDraft(tend, ref, found.facts.drafts, by);
+    await markDraft(tend, ref, found.facts, by);
   return {
     kind: "drafted",
     sent: sent !== null,
@@ -2158,6 +2181,8 @@ export const autoMerge = async (
     return denied(`#${ref.number} is a draft: mark it ready first`);
   const cleared = await atWrite(tend, ref, (local) => {
     const book = local.record.blocked;
+    const older = on ? olderRefusal(tend, local, facts) : null;
+    if (older !== null) return older;
     const held = on ? blockedRefusal(ref.number, book, facts.head) : null;
     if (held !== null) return denied(held);
     const pressed = new Map<string, Json | null>([
@@ -2176,11 +2201,6 @@ export const autoMerge = async (
     return { ...unedited(null), records, others: pressed };
   });
   if (cleared.kind === "refused") return cleared;
-  const press = on
-    ? await pressOn(tend, ref, facts)
-    : await pressOff(tend, ref, facts, null);
-  const ends = !on && (facts.autoMerge || facts.queuePosition !== null);
-  if (press.kind === "refused" && !ends) return press;
   const stuck = on ? null : await outOfQueue(tend, github, ref, facts);
   if (stuck !== null) return stuck;
   const write: Write = on ? "autoMergeOn" : "autoMergeOff";
@@ -2188,11 +2208,9 @@ export const autoMerge = async (
     facts.autoMerge === on
       ? null
       : await sendWrite(tend, github, facts, write, PRESS_METHOD);
-  if (sent !== null && sent.kind === "fault") {
-    if (on && press.kind === "kept")
-      await pressOff(tend, ref, facts, press.before);
+  if (sent !== null && sent.kind === "fault")
     return wroteRefusal(sent.fault, ref, WRITE_WORDS[write]);
-  }
+  await takeOver(tend, ref);
   const changed = on
     ? await change(tend, ref, (now) => ({
         record: {

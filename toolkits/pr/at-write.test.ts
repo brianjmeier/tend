@@ -21,7 +21,15 @@ import {
   TEND,
   type Pull,
 } from "../github/fixtures";
-import { allSent, doneOf, graphqlOk, ONE, waits } from "./fixtures";
+import {
+  allSent,
+  doneOf,
+  graphqlOk,
+  keeping as plantable,
+  ONE,
+  plantAccepted,
+  waits,
+} from "./fixtures";
 import pr from "./index";
 import { outvotedChangeRequests } from "./outvoted";
 import { DEFAULT_RULINGS } from "./rulings";
@@ -162,8 +170,8 @@ const gatedTool = (
     return tool.call({ ...tend, world: { ...tend.world, http } }, input);
   };
   return {
-    ...pr,
-    tools: { ...pr.tools, [name]: { ...tool, call } },
+    ...plantable,
+    tools: { ...plantable.tools, [name]: { ...tool, call } },
   } as typeof pr;
 };
 
@@ -180,7 +188,7 @@ const reached = async (
 };
 
 describe("the hold keeper's writes are judged again at the write", () => {
-  test("the person's Auto merge off committed while the keep reads GitHub is not undone by the keep", async () => {
+  test("the person takes over with Auto merge off while the keep reads GitHub: neither ready nor auto-merge goes out", async () => {
     const gate = newGate();
     const g = garden({
       toolkits: [
@@ -190,6 +198,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
       roles: [role("fixer")],
     });
     onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
@@ -211,16 +220,13 @@ describe("the hold keeper's writes are judged again at the write", () => {
     comments(g, 2);
     gate.resume.resolve();
     await keeping;
-    expect(
-      did(g)
-        .slice(4)
-        .filter((one) => one !== "comment"),
-    ).toEqual(["ready"]);
+    expect(writes(g).slice(2)).toEqual([]);
   });
 
   test("a pull request on a merge train that waits for the person does not get auto-merge back from a Tendy's keep", async () => {
-    const g = garden({ toolkits: [github, pr], roles: [role("fixer")] });
+    const g = garden({ toolkits: [github, plantable], roles: [role("fixer")] });
     onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     doneOf(await fixer.call("pr.take", ONE));
     shows(g, AUTO);
@@ -250,6 +256,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
       roles: [role("fixer")],
     });
     onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     doneOf(await fixer.call("pr.take", ONE));
     shows(g, AUTO);
@@ -291,6 +298,7 @@ describe("the hold keeper's writes are judged again at the write", () => {
       roles: [role("fixer")],
     });
     onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
@@ -350,7 +358,7 @@ const firstGraphql = (): ((url: string) => boolean) => {
 
 describe("the keeper plans each write again from the rules and the record at the write", () => {
   for (const relabel of [false, true]) {
-    test(`the ADR label ruling turned on during the keep's read stops its auto-merge on (${relabel ? "race" : "control"})`, async () => {
+    test(`the ADR label ruling turned on during the keep's read stops both ready and auto-merge (${relabel ? "race" : "control"})`, async () => {
       const gate = newGate();
       const g = garden({
         toolkits: [
@@ -360,6 +368,7 @@ describe("the keeper plans each write again from the rules and the record at the
         roles: [role("fixer")],
       });
       onGitHub(g.world, "t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       g.choose("pr.adrLabel", "decision");
       const fixer = g.wear("fixer");
       shows(g, ADR, AUTO);
@@ -379,7 +388,7 @@ describe("the keeper plans each write again from the rules and the record at the
       gate.resume.resolve();
       await keeping;
       expect(writes(g).slice(2)).toEqual(
-        relabel ? ["ready"] : ["ready", "autoMergeOn"],
+        relabel ? [] : ["ready", "autoMergeOn"],
       );
     });
   }
@@ -440,6 +449,7 @@ describe("the keeper plans each write again from the rules and the record at the
         roles: [role("fixer")],
       });
       onGitHub(g.world, "t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       const fixer = g.wear("fixer");
       shows(g, AUTO);
       mutates(g, 2);
@@ -491,6 +501,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
         roles: [role("fixer")],
       });
       onGitHub(g.world, "t0ken");
+      await plantAccepted(g, head(1, 1), "robin/pr-1");
       const fixer = g.wear("fixer");
       const person = g.press(g.home);
       shows(g, AUTO);
@@ -551,6 +562,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       roles: [role("fixer")],
     });
     onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     const person = g.press(g.home);
     const free = approvedAt(head(1, 1), "ana", "kim");
@@ -602,6 +614,7 @@ describe("Tend undoes its auto-merge on only for the person's own Auto merge off
       roles: [role("fixer")],
     });
     onGitHub(g.world, "t0ken");
+    await plantAccepted(g, head(1, 1), "robin/pr-1");
     const fixer = g.wear("fixer");
     shows(g, AUTO);
     mutates(g, 2);
