@@ -224,9 +224,9 @@ const useCompanion = (
         client.call,
         clock,
         visibility,
-        () => {
+        (of) => {
           void companion.reread();
-          void captures.read();
+          if (of === "captures") void captures.read();
         },
         letsGo,
         draws,

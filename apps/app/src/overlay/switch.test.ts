@@ -321,7 +321,7 @@ describe("the daemon keeps the switch and the keys as two settings of this machi
                 : [
                     listedOf(
                       "overlay.outOfCaptures",
-                      "Keep Home's Tendy out of screen recordings and screens you share",
+                      "Keep Tend over your other apps out of screen recordings and screens you share",
                       out,
                       { kind: "toggle" },
                     ),

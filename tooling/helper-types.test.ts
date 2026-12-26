@@ -77,3 +77,13 @@ test("a Swift that lets the expression through that is slow on purpose fails the
   expect(code).not.toBe(0);
   expect(said).toContain("slow on purpose went through");
 });
+
+test("a failure to check the slow fixture reports the compiler error", () => {
+  const { code, said } = checked(
+    ["types"],
+    ["*fixtures/Slow.swift*) echo 'error: SDK not found' >&2; exit 1 ;;"],
+  );
+  expect(code).not.toBe(0);
+  expect(said).toContain("SDK not found");
+  expect(said).not.toContain("slow on purpose went through");
+});

@@ -140,18 +140,6 @@ const isSameClick = (one: Click | null, other: Click | null): boolean =>
   one.place.window === other.place.window &&
   Math.hypot(one.place.x - other.place.x, one.place.y - other.place.y) <=
     SAME_PLACE;
-/** How the driver says that it sent nothing and clicks there only with the real pointer. The second is for a dropdown of a web page. */
-const ONLY_BY_POINTER: readonly unknown[] = [
-  "background_unavailable",
-  "select_menu_would_raise_window",
-];
-const needsPointer = (told: Told, isUnread: boolean): boolean =>
-  told.kind === "refused" &&
-  // It says so only as long as nothing was sent.
-  told.facts.effect === "refused" &&
-  (ONLY_BY_POINTER.includes(told.facts.code) ||
-    // It compares what is at a point with the look, which had no rows of that page.
-    (isUnread && told.facts.reason === "hit_mismatch"));
 
 const BY_TAKING_OVER =
   "Take over with computer.takeOver and do it again, or leave it to the person.";
@@ -443,7 +431,6 @@ const acted = async (
   const to = isRowTwice ? seen.inPicture(aim) : aim;
   if (isRowTwice && to === null) return refused("invalid", NOT_IN_PICTURE);
   const at = typeof to === "string" ? { element_token: to } : to;
-  const isUnread = typeof aim !== "string" && seen.isMissingRows;
   const points = aims.flatMap(seen.pointsAt);
   const click: Click | null =
     name === "click" && mac.isFront(tendy) && points[0] !== undefined
@@ -461,19 +448,19 @@ const acted = async (
     last?.rows != null &&
     (last.rows.size === 0 ||
       (await changeByThemselves(doing, target, last.rows)));
-  if (!isSecond) mac.clicked(tendy, null);
-  let isByPointer = isSecond;
-  const inFront: Front | null = mac.isFront(tendy)
-    ? {
-        needsPointer:
-          name === "click" && !isSecond
-            ? (told) => {
-                isByPointer = needsPointer(told, isUnread);
-                return isByPointer;
-              }
-            : null,
-      }
-    : null;
+  // Decide how to send it once, before asking the driver. A refusal never
+  // becomes permission to bypass its check with the person's pointer.
+  mac.clicked(tendy, null);
+  const inFront: Front | null = !mac.isFront(tendy)
+    ? null
+    : name !== "click" || isSecond || (aim !== null && seen.isWebDropdown(aim))
+      ? "pointer"
+      : "app";
+  const checkRow =
+    isRowTwice ||
+    (name === "click" && inFront === "pointer" && typeof aim === "string");
+  if (checkRow && seen.inPicture(aim) === null)
+    return refused("invalid", OUT_OF_SIGHT);
   const send = async (
     tool: string,
     fields: Fields,
@@ -490,7 +477,11 @@ const acted = async (
         target,
         tool,
         fields,
-        { points, row: isRowTwice ? seen.fieldOf(aim) : null },
+        {
+          points,
+          row: checkRow ? seen.fieldOf(aim) : null,
+          was: name === "click" && aim !== null ? seen.thingAt(aim) : null,
+        },
         front,
       ),
     );
@@ -534,7 +525,7 @@ const acted = async (
           ? [await readBack(doing, target, aim, input.value as string)]
           : []),
         ...(words === null ? [] : [words]),
-        ...(click !== null && !isSeen && !isByPointer
+        ...(click !== null && !isSeen && front === "app"
           ? [ONLY_REAL_POINTER]
           : []),
       ].join("\n\n"),

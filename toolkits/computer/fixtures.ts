@@ -10,6 +10,7 @@ import {
   type Tend,
 } from "tend";
 import type { Garden } from "tend/testing";
+import { OUT_OF_CAPTURES } from "./bar";
 import { eachLine, saidIn } from "./driver";
 import type { AppHere } from "./allow";
 
@@ -360,7 +361,7 @@ type Now = {
   readonly persons: boolean;
   /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
   readonly keys: "here" | "over" | "away" | "unknown";
-  /** Whether the field a text goes into still has the cursor. */
+  /** Where the cursor is: in the field a text goes into, in another one, or that this cannot be read or told. */
   readonly cursor: Json;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
@@ -368,6 +369,10 @@ type Now = {
   readonly lands: boolean;
   /** Whether Home's own window beside Tendy would catch it. */
   readonly home: boolean;
+  /** Whether the app said in time what lies at a place. */
+  readonly isTold: boolean | null;
+  /** Whether what the look showed at a place can still be there. */
+  readonly isThere: boolean | null;
   /** Whether a row shows at its middle, and nothing over it. */
   readonly row: boolean;
 };
@@ -395,6 +400,8 @@ export type PlayedMac = {
   /** What the driver would not take, in its words. */
   readonly misfits: string[];
   readonly rows: Json[];
+  /** Whether each line of rows or of acting told the bar to keep its windows out of screen recordings. */
+  readonly keptOut: Json[];
   /** Where the bar was told the Tendy acts. */
   readonly acts: Json[];
   /** What the bar was asked about the Mac. */
@@ -461,6 +468,8 @@ export const playMac = (
     front: true,
     lands: true,
     home: false,
+    isTold: true,
+    isThere: true,
     row: true,
   };
   const panels = new Set<Json>();
@@ -567,8 +576,10 @@ export const playMac = (
                   home: now.home,
                 },
               }),
+          ...(told.asks === undefined ? {} : { isTold: now.isTold }),
+          ...(told.was === undefined ? {} : { isThere: now.isThere }),
           ...(told.row === undefined ? {} : { row: now.row }),
-          ...(told.begun === true ? { cursor: now.cursor } : {}),
+          ...(told.cursor === true ? { cursor: now.cursor } : {}),
           ...(told.reads === true ? { holds: fieldReads() } : {}),
           ...(isRecord(told.field)
             ? {
@@ -612,6 +623,7 @@ export const playMac = (
   const after: Asked[] = [];
   const misfits: string[] = [];
   const rows: Json[] = [];
+  const keptOut: Json[] = [];
   const acts: Json[] = [];
   const questions: Json[] = [];
   let holding: (() => void)[] | null = null;
@@ -663,8 +675,11 @@ export const playMac = (
         );
       if (holding === null) answer();
       else holding.push(answer);
-    } else if (told.rows !== undefined) rows.push(told.rows as Json);
-    else acts.push(told.act as Json);
+    } else {
+      keptOut.push((told.outOfCaptures ?? null) as Json);
+      if (told.rows !== undefined) rows.push(told.rows as Json);
+      else acts.push(told.act as Json);
+    }
   };
 
   const driverHears = (program: PipedProgram, line: string): void => {
@@ -754,6 +769,7 @@ export const playMac = (
     after,
     misfits,
     rows,
+    keptOut,
     acts,
     questions,
     atQuestion: (later, then) => {
@@ -839,8 +855,11 @@ export const role = (id: string, carries: readonly string[]) =>
     offeredFirst: false,
   });
 
-/** Stands in for Tend's own settings of the apps the person leaves out and allows. */
-export const personsSettings = (leavesOut: string) =>
+/** Stands in for Tend's own settings of the apps the person leaves out and allows, and of keeping Tend out of screen recordings, which Tend lists only where macOS keeps such windows out. */
+export const personsSettings = (
+  leavesOut: string,
+  outOfCaptures: boolean | "not listed",
+) =>
   defineToolkit({
     id: "overlay",
     name: "Overlay",
@@ -887,6 +906,21 @@ export const personsSettings = (leavesOut: string) =>
         },
         refuses: () => null,
       },
+      ...(outOfCaptures === "not listed"
+        ? []
+        : [
+            {
+              id: OUT_OF_CAPTURES,
+              job: "overlay.look",
+              critical: null,
+              shownOn: "page" as const,
+              label:
+                "Keep Tend over your other apps out of screen recordings and screens you share",
+              default: outOfCaptures,
+              control: { kind: "toggle" as const },
+              refuses: () => null,
+            },
+          ]),
     ],
     secrets: [],
     tools: {},

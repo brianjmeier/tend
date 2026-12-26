@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   done,
   getTendy,
+  isRecord,
   MCP_PROXY_RESULT,
   refused,
   type Answer,
@@ -38,7 +39,7 @@ const ready = (
   allowed: Parameters<PlayedMac["allow"]>[0] = YES,
 ) => {
   const planted = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"]), role("watcher", [])],
   });
   const g: Garden = {
@@ -182,7 +183,7 @@ describe("a page whose rows come late", () => {
     };
   };
   const MISSING =
-    "The page's own rows are missing, so only the app's around it are listed. Text cannot be typed into a page without rows, and a click by a point of the picture may be refused. If it is, take over with computer.takeOver, which brings the window to the front, and click there. What has to be typed there is left to the person: tell them.";
+    "The page's own rows are missing, so only the app's around it are listed. Text cannot be typed into a page without rows, and a click by a point of the picture may be refused. If it is, ask the person to click it. What has to be typed there is left to the person: tell them.";
 
   test("is read once more within the same look when the driver says it is late", async () => {
     const { looks } = browsing({ lateUntil: 2_000 });
@@ -251,7 +252,7 @@ describe("a page whose rows come late", () => {
     const at = { window: 7, x: 10, y: 20 };
     const refusal = why(await tend.call("computer.click", at));
     expect(refusal).toContain("nothing was done");
-    expect(refusal).toContain("computer.takeOver");
+    expect(refusal).toContain("Look again");
     expect(refusal).not.toMatch(/hit_mismatch|token|AXWindow/);
     for (const [name, more, tool] of [
       ["key", { window: 7, keys: ["return"] }, "press_key"],
@@ -270,12 +271,12 @@ describe("a page whose rows come late", () => {
       expect(said).not.toContain('AXButton \\"Add');
     }
     await tend.call("computer.takeOver", { why: "moving a card" });
-    expect((await tend.call("computer.click", at)).kind).toBe("done");
+    expect(why(await tend.call("computer.click", at))).toContain("Look again");
     expect(
       mac.asked
         .filter(({ tool }) => tool === "click")
         .map(({ input }) => input.delivery_mode ?? "background"),
-    ).toEqual(["background", "background", "foreground"]);
+    ).toEqual(["background", "background"]);
     const drag = { ...at, toX: 30, toY: 40 };
     expect((await tend.call("computer.drag", drag)).kind).toBe("done");
     expect(mac.asked.at(-1)).toMatchObject({
@@ -500,6 +501,33 @@ describe("the person's Mac", () => {
       `${name} is working in Notes in the background`,
     ]);
     expect(mac.asked.at(-1)!.input).not.toHaveProperty("delivery_mode");
+  });
+
+  test("the bar is told to keep its windows out of screen recordings with every line, where Tend lists that setting and it is on, and to let them show where it is off or not listed", async () => {
+    const told = [];
+    for (const outOfCaptures of [true, false, "not listed"] as const) {
+      const planted = garden({
+        toolkits: [computer, personsSettings("", outOfCaptures)],
+        roles: [role("driver", ["computer"])],
+      });
+      const tend = planted.wear("driver");
+      allows(planted, tend, ["Notes", "Notes\nTend"]);
+      const mac = playMac(planted.world.processes, "/opt/tend", YES, calmMac);
+      played.push(mac);
+      await tend.call("computer.look", { window: 7 });
+      await tend.call("computer.takeOver", { why: "sorting the list" });
+      await tend.call("computer.click", click);
+      told.push([
+        outOfCaptures,
+        [...new Set(mac.keptOut)],
+        mac.acts.length > 0,
+      ]);
+    }
+    expect(told).toEqual([
+      [true, [true], true],
+      [false, [false], true],
+      ["not listed", [false], true],
+    ]);
   });
 
   test("taking over changes the bar and puts every action in front until it is given back", async () => {
@@ -1277,6 +1305,105 @@ describe("the person's Mac", () => {
     },
   );
 
+  test.each([
+    ["a double click on a row", { ...click, count: 2 }],
+    ["a click at a place", { window: 7, x: 240, y: 120 }],
+    ["a double click at a place", { window: 7, x: 240, y: 120, count: 2 }],
+  ] as const)(
+    "%s is refused while the app does not say what lies there, and the Tendy hears to look again or leave it to the person",
+    async (_what, input) => {
+      for (const isFront of [false, true]) {
+        const { tend, mac } = ready();
+        await look(tend);
+        if (isFront) await tend.call("computer.takeOver", { why: "sorting" });
+        // Without its word a row is not known to show either.
+        mac.now({ isTold: false, row: false });
+        const words = why(await tend.call("computer.click", input));
+        expect(words).toContain("did not say in time what lies at that place");
+        expect(words).toContain("ten seconds");
+        expect(words).toContain("nothing was done");
+        expect(words).toContain("Look again");
+        expect(words).toContain("leave it to the person");
+        expect(mac.asked.map(({ tool }) => tool)).not.toContain("click");
+        // The driver presses a row by itself, wherever it lies.
+        expect((await tend.call("computer.click", click)).kind).toBe("done");
+        mac.now({ isTold: true, row: true });
+        expect((await tend.call("computer.click", input)).kind).toBe("done");
+      }
+    },
+  );
+
+  test("a missing answer from the helper never confirms a click at a place", async () => {
+    for (const missing of [{ isTold: null }, { isThere: null }]) {
+      const { tend, mac } = ready();
+      await look(tend);
+      mac.now(missing);
+      const answer = await tend.call("computer.click", {
+        window: 7,
+        x: 240,
+        y: 120,
+      });
+      expect(why(answer)).toContain("nothing was done");
+      expect(mac.asked.map(({ tool }) => tool)).not.toContain("click");
+    }
+  });
+
+  test("a click at a place asks after the smallest thing the look showed there, and is refused once that is gone", async () => {
+    const box = (
+      element: number,
+      role: string,
+      title: string,
+      [x, y, w, h]: readonly [number, number, number, number],
+    ) => ({
+      element_token: `s00000001:${element}`,
+      ...{ role, title, frame: { x, y, w, h } },
+    });
+    const elements = [
+      box(1, "AXWebArea", "Trip", [100, 50, 640, 400]),
+      box(2, "AXRow", "Lisbon", [120, 90, 400, 40]),
+      box(3, "AXButton", "Book", [200, 100, 40, 20]),
+      box(4, "AXButton", "Cancel", [300, 100, 40, 20]),
+    ];
+    const { tend, mac } = ready((asked) => {
+      const played = calmMac(asked);
+      return asked.tool === "get_window_state" && played !== "never"
+        ? {
+            ...played,
+            structuredContent: {
+              ...(played.structuredContent as object),
+              elements,
+            },
+          }
+        : played;
+    });
+    const asked = () =>
+      mac.questions.flatMap((one) =>
+        isRecord(one) && one.asks === true ? [one.was ?? null] : [],
+      );
+    await look(tend);
+    // The picture has two points for each of the window's.
+    const clicks = (x: number, y: number) =>
+      tend.call("computer.click", { window: 7, x, y });
+    await clicks(240, 120);
+    await clicks(340, 90);
+    await clicks(20, 700);
+    await clicks(-1, 20);
+    expect(asked()).toEqual([
+      { role: "AXButton", name: "Book", x: 120, y: 60 },
+      { role: "AXRow", name: "Lisbon", x: 220, y: 60 },
+      // The bare page stays there.
+      null,
+    ]);
+    mac.now({ isThere: false });
+    const before = mac.asked.length;
+    const words = why(await clicks(240, 120));
+    expect(words).toContain("moved, changed or went away since your look");
+    expect(words).toContain("nothing was done");
+    expect(mac.asked.slice(before).map(({ tool }) => tool)).not.toContain(
+      "click",
+    );
+  });
+
   test("the app is asked first for a click with the person's own pointer too, and never for a scroll or a drag", async () => {
     const { tend, mac } = ready();
     await look(tend);
@@ -2049,7 +2176,7 @@ describe("the person's Mac", () => {
   });
 
   test("when the list of apps left out cannot be read, nothing is seen and the person is to look at it", async () => {
-    const settings = personsSettings("");
+    const settings = personsSettings("", "not listed");
     const [excluded, allowed] = settings.settings;
     const g = garden({
       toolkits: [
@@ -2312,7 +2439,7 @@ describe("the person's Mac", () => {
     expect((await tend.call("computer.click", click)).kind).toBe("done");
     expect(
       mac.questions.filter((one) => "points" in (one as object)),
-    ).toMatchObject([{ raise: true, points: [] }]);
+    ).toMatchObject([{ tendy: own(tend), raise: true, points: [] }]);
   });
 
   describe("a click while taking over", () => {
@@ -2384,27 +2511,62 @@ describe("the person's Mac", () => {
         },
       ],
     ])(
-      "is sent once more with the real pointer when %s",
+      "does not retry a refused click with the person's pointer when %s",
       async (_when, answer) => {
         const { tend, mac } = await takingOver(answer, calmMac);
-        expect((await tend.call("computer.click", place)).kind).toBe("done");
-        expect(clicks(mac)).toEqual(["background", "foreground"]);
+        for (const at of [place, place, click, { ...click, count: 2 }])
+          expect((await tend.call("computer.click", at)).kind).toBe("refused");
+        expect(clicks(mac)).toEqual(Array(4).fill("background"));
       },
     );
 
-    test("with the real pointer it is not sent where another window would catch it", async () => {
-      const { tend, mac } = await takingOver(POINTER_READER, calmMac);
-      mac.now({ lands: false });
-      expect(why(await tend.call("computer.click", place))).toContain(
+    test("a web dropdown uses the pointer once and only if its row is still there", async () => {
+      const { tend, mac } = ready((asked) => {
+        const seen = calmMac(asked);
+        if (asked.tool !== "get_window_state" || seen === "never") return seen;
+        return {
+          ...seen,
+          structuredContent: {
+            ...(seen.structuredContent as object),
+            elements: [
+              {
+                element_token: click.element,
+                role: "AXPopUpButton",
+                in_web_content: true,
+                frame: { x: 200, y: 100, w: 40, h: 20 },
+              },
+            ],
+          },
+        };
+      });
+      await look(tend);
+      await tend.call("computer.takeOver", { why: "choosing an option" });
+      mac.now({ row: false });
+      expect(why(await tend.call("computer.click", click))).toContain("row");
+      mac.now({ row: true, lands: false });
+      expect(why(await tend.call("computer.click", click))).toContain(
         "catch the pointer",
       );
-      expect(clicks(mac)).toEqual(["background"]);
+      expect(clicks(mac)).toEqual([]);
+      mac.now({ lands: true });
+      expect((await tend.call("computer.click", click)).kind).toBe("done");
+      expect(clicks(mac)).toEqual(["foreground"]);
+    });
+
+    test("a second click checks the row again and forgets the first after a refusal", async () => {
+      const { tend, mac } = await takingOver(null, calmMac);
+      expect((await tend.call("computer.click", click)).kind).toBe("done");
+      mac.now({ row: false });
+      expect(why(await tend.call("computer.click", click))).toContain("row");
+      mac.now({ row: true });
+      expect((await tend.call("computer.click", click)).kind).toBe("done");
+      expect(clicks(mac)).toEqual(["background", "background"]);
     });
 
     test("nothing more is sent when the person takes the computer back in between", async () => {
-      const { tend, mac } = await takingOver(POINTER_READER, calmMac);
-      // Who acts there is asked first, then before each of the two clicks.
-      mac.atQuestion(4, () => void mac.press(own(tend) as string));
+      const { tend, mac } = await takingOver(null, calmMac);
+      await tend.call("computer.click", place);
+      mac.atQuestion(2, () => void mac.press(own(tend) as string));
       expect(why(await tend.call("computer.click", place))).toContain(
         "pressed Stop",
       );
@@ -2448,8 +2610,9 @@ describe("the person's Mac", () => {
     });
 
     test("nothing more is sent when the person closes the app in between", async () => {
-      const { g, tend, mac } = await takingOver(POINTER_READER, calmMac);
-      mac.atQuestion(4, () => g.choose("overlay.allowed", []));
+      const { g, tend, mac } = await takingOver(null, calmMac);
+      await tend.call("computer.click", place);
+      mac.atQuestion(2, () => g.choose("overlay.allowed", []));
       expect((await tend.call("computer.click", place)).kind).toBe("refused");
       expect(clicks(mac)).toEqual(["background"]);
     });
@@ -2461,15 +2624,9 @@ describe("the person's Mac", () => {
     ] as const)(
       "the real pointer waits for the overlay's chat as the first click does, when the chat %s",
       async (_how, keyboard, sent) => {
-        const { g, tend, mac } = ready((asked) => {
-          if (asked.tool !== "click") return calmMac(asked);
-          if (asked.input.delivery_mode === "foreground") return calmMac(asked);
-          // It takes the keyboard after the first click.
-          mac.now({ front: false, keys: "over" });
-          return POINTER_READER as ReturnType<typeof text>;
-        });
-        await look(tend);
-        await tend.call("computer.takeOver", { why: "sorting" });
+        const { g, tend, mac } = await takingOver(null, calmMac);
+        await tend.call("computer.click", place);
+        mac.now({ front: false, keys: "over" });
         g.chat(() => {
           mac.now(keyboard === "let-go" ? { front: true, keys: "here" } : {});
           return keyboard;
@@ -2482,13 +2639,9 @@ describe("the person's Mac", () => {
     );
 
     test("a Stop while the chat is asked ends it before the real pointer is used", async () => {
-      const { g, tend, mac } = ready((asked) => {
-        if (asked.tool !== "click") return calmMac(asked);
-        mac.now({ front: false, keys: "over" });
-        return POINTER_READER as ReturnType<typeof text>;
-      });
-      await look(tend);
-      await tend.call("computer.takeOver", { why: "sorting" });
+      const { g, tend, mac } = await takingOver(null, calmMac);
+      await tend.call("computer.click", place);
+      mac.now({ front: false, keys: "over" });
       g.chat(async () => {
         await mac.press(String(own(tend)));
         await g.settle();
@@ -2507,8 +2660,8 @@ describe("the person's Mac", () => {
       expect(inFront).not.toContain("takeOver");
 
       await tend.call("computer.giveBack", {});
-      expect(why(await tend.call("computer.click", place))).toContain(
-        "take over with computer.takeOver",
+      expect(why(await tend.call("computer.click", place))).not.toContain(
+        "computer.takeOver",
       );
     });
   });

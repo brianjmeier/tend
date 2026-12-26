@@ -5,6 +5,7 @@ import Foundation
 import ImageIO
 import LightweightCodeRequirements
 import NaturalLanguage
+import os
 import Security
 import UniformTypeIdentifiers
 
@@ -336,6 +337,12 @@ struct FieldName: Equatable {
 
     /// One part of a window as a field, when it is of the same kind as the one looked for or takes a password. Nil stands for a part that cannot be read.
     static func of(_ wanted: FieldName, _ read: (Words) throws -> String?) -> [FieldName?] {
+        identify(like: wanted, read)
+    }
+
+    /// Read the role and subrole just once, even if only one identifies a password.
+    /// Without a target row we need the cursor's kind, but its label is optional.
+    private static func identify(like wanted: FieldName?, _ read: (Words) throws -> String?) -> [FieldName?] {
         let (role, subrole) = (Result { try read(.role) ?? "" }, Result { try read(.subrole) })
         func name() throws -> String {
             // In the order the rows of a look take them.
@@ -351,9 +358,20 @@ struct FieldName: Equatable {
         }
         do {
             let role = try role.get()
+            guard let wanted else {
+                let kind = role.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !kind.isEmpty, kind != kAXUnknownRole else { return [nil] }
+                _ = try subrole.get()
+                return [FieldName(role: kind, name: (try? name()) ?? "", isSecure: false)]
+            }
             if role == wanted.role || TEXTS.contains(role) { _ = try subrole.get() }
             return role == wanted.role ? [FieldName(role: role, name: try name(), isSecure: false)] : []
         } catch { return [nil] }
+    }
+
+    /// What has the cursor, or nil when nobody can read what kind it is. Its name is only for the Tendy.
+    static func withCursor(_ read: (Words) throws -> String?) -> FieldName? {
+        identify(like: nil, read).first ?? nil
     }
 }
 
@@ -444,6 +462,35 @@ struct Fields<Part> {
 
 func isAt(_ place: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -1, dy: -1).contains(place) }
 
+/// Stop retires the permission held by workers for this row. Never hold the lock
+/// over an accessibility call: an app that stops answering cannot hold up Stop.
+final class WindowUse: Sendable {
+    private let ended = OSAllocatedUnfairLock(initialState: false)
+    var stopped: Bool { ended.withLock { $0 } }
+    func stop() { ended.withLock { $0 = true } }
+
+    func raise(_ window: () -> Void, front: () -> Void) {
+        guard !stopped else { return }
+        window()
+        if !stopped { front() }
+    }
+}
+
+/// The bar can show the same Tendy again after Stop. Old workers keep the retired use.
+struct WindowUses {
+    private var active: [String: WindowUse] = [:]
+
+    subscript(_ tendy: String?) -> WindowUse? { tendy.flatMap { active[$0] } }
+
+    mutating func show(_ tendies: [String]) {
+        for (id, use) in active where !tendies.contains(id) {
+            use.stop()
+            active[id] = nil
+        }
+        for id in tendies where active[id] == nil { active[id] = WindowUse() }
+    }
+}
+
 /// A field of a page right before its value is set.
 struct Focused {
     /// Whether it has the keyboard of its page, or `front` where its window has to come to the front first.
@@ -453,12 +500,12 @@ struct Focused {
     let keyboard: Keyboard
 
     /// Chrome's pages give a field the keyboard wherever their window is. Others bring their app to the front for it, so there it is only given in front.
-    init(_ field: FieldNow, isChrome: Bool, isFront: () -> Bool, isSecure: () -> Bool, isPersons: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
+    init(_ field: FieldNow, use: WindowUse, isChrome: Bool, isFront: () -> Bool, isSecure: () -> Bool, isPersons: () -> Bool, has: () -> Bool, gives: () -> Void, waits: () -> Void, again: () -> FieldNow) {
         guard field == .same, isChrome || isFront() else {
             (self.field, keyboard) = (field, field == .same ? .front : .none)
             return
         }
-        guard !isSecure(), !isPersons(), takesKeyboard(has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
+        guard !isSecure(), !isPersons(), takesKeyboard(use: use, has: has, gives: gives, waits: waits) else { (self.field, keyboard) = (field, .none); return }
         // A page can change a field once it has the keyboard, or take the keyboard on to another.
         self.field = again()
         keyboard = has() ? .has : .none
@@ -530,10 +577,12 @@ struct Begun<Part> {
 }
 
 /// Gives a field the keyboard of its page, unless it has it, and says whether it has it then.
-func takesKeyboard(has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Bool {
-    if has() { return true }
+func takesKeyboard(use: WindowUse, has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Bool {
+    if has() { return !use.stopped }
+    guard !use.stopped else { return false }
     gives()
     for _ in 0..<30 {
+        if use.stopped { return false }
         if has() { return true }
         waits()
     }
@@ -542,14 +591,17 @@ func takesKeyboard(has: () -> Bool, gives: () -> Void, waits: () -> Void) -> Boo
 
 /// Whether the field a text goes into still has the cursor, which a page can move after any letter.
 enum TextCursor: Equatable, Encodable {
-    case there, unknown
+    case there, unread
+    /// The app identifies a non-password field, but its location cannot be compared.
+    case plain
     case moved(FieldName)
 
-    init(isIn: Bool, now: FieldName?, isSeen: Bool) {
-        if isIn && now?.isSecure != true { self = .there; return }
+    /// `isIn` says whether the field that is typed into has it, and is nil without such a field. `now` is nil when what has it cannot be read.
+    init(isIn: Bool?, now: FieldName?, isSeen: Bool) {
+        guard let now else { self = .unread; return }
         // A page that nobody sees can say late where its cursor is, and a password field is not risked for that.
-        guard let now, isSeen || now.isSecure else { self = .unknown; return }
-        self = .moved(now)
+        if now.isSecure || (isIn == false && isSeen) { self = .moved(now) }
+        else { self = isIn == true ? .there : .plain }
     }
 
     private enum Key: CodingKey { case `is`, role, name, isPassword }
@@ -557,7 +609,8 @@ enum TextCursor: Equatable, Encodable {
         var said = encoder.container(keyedBy: Key.self)
         switch self {
         case .there: try said.encode("there", forKey: .is)
-        case .unknown: try said.encode("unknown", forKey: .is)
+        case .plain: try said.encode("plain", forKey: .is)
+        case .unread: try said.encode("unread", forKey: .is)
         case .moved(let now):
             try said.encode("moved", forKey: .is)
             try said.encode(now.role, forKey: .role)
@@ -585,21 +638,197 @@ func showsRow<Part>(_ row: FieldName, at place: CGPoint, _ shown: [Part], read: 
     }
 }
 
-/// Chrome can stay with an answer from before for up to this long, on a page that nobody sees.
-let UNSEEN_HOLDS_MS = 250
+/// A comparison needs a place outside the target. Try the side margins
+/// before the corners, where sticky headers and footers often cover the page.
+/// A new attempt may try another edge. Never mix replies from two edges in one check.
+func otherPlaces(in page: CGRect, around part: CGRect?) -> [CGPoint] {
+    let inner = page.insetBy(dx: 3, dy: 3)
+    guard !inner.isNull, !inner.isEmpty else { return [] }
+    let edges = [
+        CGPoint(x: inner.maxX, y: inner.midY), CGPoint(x: inner.minX, y: inner.midY),
+        CGPoint(x: inner.maxX, y: inner.maxY), CGPoint(x: inner.minX, y: inner.minY),
+    ]
+    return edges.filter { part?.contains($0) != true }
+}
 
-/// Asks what lies at a place until the answer holds. Chrome works that out only once it is asked, later for a page that nobody sees, and can answer from before meanwhile.
-/// So a part of its page counts once it is named twice in a row, and in a page that nobody sees once that has held for a while. The bare page may be all there is, so that is asked for only so long.
-func asksUntilSure<Part>(_ ask: () -> Part?, isWeb: (Part) -> Bool, isPage: (Part) -> Bool, same: (Part, Part) -> Bool, isSeen: Bool, atMost: Int, now: () -> Int, waits: () -> Void) {
-    let began = now()
-    var last: (part: Part, since: Int)?
-    while true {
-        guard let part = ask(), isWeb(part), now() - began < atMost else { return }
-        if let last, same(last.part, part) {
-            if !isPage(part), isSeen || now() - last.since >= UNSEEN_HOLDS_MS { return }
-        } else { last = (part, now()) }
-        waits()
+/// How long a page may take to say by itself what lies at a place.
+let WORD_WITHIN_MS = 5_000
+/// A stalled renderer can take another turn for each hit test already in its queue.
+private let PAGE_TURN_MS = 600
+/// Once the comparison has arrived, do not accept a much later change of the cache.
+private let TARGET_WITHIN_MS = 1_500
+
+/// Each asynchronous hit test can still be waiting when its caller returns.
+/// Serialize probes per app and count time spent doing other work as idle time.
+/// No window contents or element references are kept between calls.
+final class PageChecks: Sendable {
+    struct Turn {
+        let delay: Int
+        let retry: Bool
+        let edge: Int
     }
+    private struct Slot {
+        let available: Int
+        let retryUntil: Int
+        let quiet: Bool
+        let edge: Int
+    }
+    private let slots = OSAllocatedUnfairLock(initialState: [pid_t: Slot]())
+    private let longestWait = 6 * PAGE_TURN_MS
+    private let quiet = 2 * WORD_WITHIN_MS
+
+    /// Give a new request the rest of the previous quiet interval. Nothing
+    /// is probed while waiting. Only begin can reserve a fresh check.
+    func settled(_ pid: pid_t, use: WindowUse, now: () -> Int, waits: (Int) -> Void) -> Bool {
+        let until = slots.withLock { slots -> Int? in
+            guard let last = slots[pid], last.quiet else { return nil }
+            return last.available
+        }
+        if let until {
+            while !use.stopped {
+                let left = until - now()
+                if left <= 0 { break }
+                waits(min(50, left))
+            }
+        }
+        return !use.stopped
+    }
+
+    func begin(_ pid: pid_t, at now: Int) -> Turn? {
+        slots.withLock { slots in
+            // Retain only the side to try, for one interval beyond the retry.
+            slots = slots.filter { $0.value.available > now || $0.value.retryUntil > now - quiet }
+            let previous = slots[pid]
+            let delay = max(0, (previous?.available ?? now) - now)
+            // A check in progress, or still cooling down. Asking again cannot
+            // extend that interval indefinitely.
+            guard delay <= longestWait, delay == 0 || previous?.quiet != true else { return nil }
+            slots[pid] = Slot(available: Int.max, retryUntil: 0, quiet: false, edge: 0)
+            let retry = previous.map { $0.retryUntil > now } ?? false
+            return Turn(delay: delay, retry: retry, edge: previous?.edge ?? 0)
+        }
+    }
+
+    func end(_ pid: pid_t, at now: Int, web: Bool, confirmed: Bool, turn: Turn, unresolved: Bool = false) {
+        // A nested frame or a comparison we never saw can answer out of
+        // order. A normal hit leaves up to five samples plus the driver's
+        // own check. Count failures after the wait as well as during it.
+        let hold = unresolved || (!confirmed && turn.retry)
+        let interval = hold ? quiet : longestWait
+        let retryUntil = confirmed ? now : now + interval + quiet
+        let edge = confirmed ? turn.edge : turn.edge + 1
+        slots.withLock { $0[pid] = web ? Slot(available: now + interval, retryUntil: retryUntil, quiet: hold, edge: edge) : nil }
+    }
+}
+
+/// Chrome answers from its cache while the page processes a hit test. Find a part
+/// spanning both places and wait for it to appear at the target. A timeout,
+/// or the spanning part itself, never confirms a hit.
+func pagesWord<Place, Part>(at target: Place, for pid: pid_t, checks: PageChecks, others: (Part) -> [Place], ask: (Place) -> Part?, isWeb: (Part) -> Bool?, isPage: (Part) -> Bool, spans: (Part) -> Bool, same: (Part, Part) -> Bool, now: () -> Int, waits: (Int) -> Void, nested: () -> Bool = { false }, covered: Bool = false) -> Part? {
+    guard let turn = checks.begin(pid, at: now()) else { return nil }
+    if turn.delay > 0 { waits(turn.delay) }
+    // A hit test may still be queued when its first answer is unreadable.
+    // Only a known native control can skip the quiet interval.
+    var (isPageCheck, confirmed) = (true, false)
+    var unresolved = false
+    defer { checks.end(pid, at: now(), web: isPageCheck, confirmed: confirmed, turn: turn, unresolved: nested() || unresolved) }
+    let limit = now() + WORD_WITHIN_MS
+    var deadline = limit
+    var probes = 0
+    func read(_ place: Place, after delay: Int = 0) -> Part? {
+        // Allow two final cross-checks without waiting once out of probes.
+        guard probes < 11, now() + delay < deadline else { return nil }
+        if delay > 0 { waits(delay) }
+        probes += 1
+        guard now() < deadline, let part = ask(place), now() < deadline else { return nil }
+        return part
+    }
+    guard var here = read(target), let web = isWeb(here) else { return nil }
+    isPageCheck = web
+    guard web else { return here }
+
+    // If the whole page is already cached, we cannot see it arrive.
+    while isPage(here) {
+        guard probes < 3, let next = read(target, after: PAGE_TURN_MS) else { return nil }
+        here = next
+    }
+
+    // A reply from a rejected edge can evict the comparison after it was
+    // seen. Chrome would then give the target by geometry alone. Change
+    // edges only on a fresh attempt, after the pending replies have drained.
+    let places = others(here)
+    guard !places.isEmpty else { return nil }
+    unresolved = true
+    let other = places[turn.edge % places.count]
+    // A cold accessibility tree can miss one edge reading. Ask that same
+    // place once more within both limits. Never retry a mismatch or a click.
+    var missedEdge = false
+    func edge(after delay: Int) -> Part? {
+        let before = probes
+        if let answer = read(other, after: delay) { return answer }
+        guard !missedEdge, probes > before else { return nil }
+        missedEdge = true
+        return read(other)
+    }
+    // Leave a little more than a full turn at the edge. A late comparison
+    // may be a reply still queued from the last check.
+    guard let first = edge(after: PAGE_TURN_MS), !same(first, here), spans(first),
+          let mark = edge(after: 700), !same(mark, here), spans(mark),
+          // A covered renderer can take a quarter second to publish the edge.
+          let arrived = read(target, after: covered ? PAGE_TURN_MS / 2 : 0),
+          same(arrived, mark) else { return nil }
+    unresolved = false
+    deadline = min(deadline, now() + TARGET_WITHIN_MS)
+    var waited = false
+    while let next = read(target, after: PAGE_TURN_MS) {
+        if same(next, mark) {
+            waited = true
+            continue
+        }
+        guard isWeb(next) == true, now() < deadline else { return nil }
+        // A stalled renderer can keep returning the old target indefinitely.
+        // Ask about the same edge again, then require it to appear at the
+        // target before the target can confirm itself a second time.
+        deadline = limit
+        unresolved = true
+        func atEdge(after ms: Int) -> Bool {
+            guard let answer = read(other, after: ms) else { return false }
+            return same(answer, mark) || (isPage(next) && same(answer, next))
+        }
+        // Check immediately: a sidebar can be in the cache only briefly.
+        guard atEdge(after: 0) else { return nil }
+        // A covered renderer can coalesce the immediate probe with the last
+        // target read. Ask again in a separate turn and allow time for both
+        // the marker and the fresh target to reach the accessibility cache.
+        let throttled = covered && waited
+        let settle: Int
+        if throttled {
+            guard atEdge(after: PAGE_TURN_MS / 2) else { return nil }
+            settle = PAGE_TURN_MS / 2
+        } else if waited {
+            // Leave a turn and 150 ms for the final answer.
+            settle = max(0, limit - now() - PAGE_TURN_MS - 150)
+        } else {
+            guard atEdge(after: 700) else { return nil }
+            settle = PAGE_TURN_MS
+        }
+        guard let displaced = read(target, after: settle) else { return nil }
+        if !same(displaced, mark) {
+            // An immediate target answer can already have replaced the marker.
+            // Try to observe it once more, never accepting the target alone.
+            guard !covered, !waited, same(displaced, next), atEdge(after: 0),
+                  let fast = read(target, after: 15), same(fast, mark) else { return nil }
+        }
+        unresolved = false
+        guard let final = read(target, after: PAGE_TURN_MS) else { return nil }
+        if throttled {
+            guard same(final, next) || same(final, mark),
+                  let late = read(target, after: PAGE_TURN_MS / 2), same(late, next) else { return nil }
+        } else if !same(final, next) { return nil }
+        confirmed = true
+        return next
+    }
+    return nil
 }
 
 /// Whether any of a window shows. Only windows of apps cover one: what the bar, the driver and macOS draw over everything lets it show.
@@ -641,6 +870,10 @@ struct Standing: Encodable {
     let panel: Over
     /// Read only when points were asked about.
     let pointer: Pointer?
+    /// Whether the app said what lies at the points, where it was asked for that. A page can fail to say it in time.
+    let isTold: Bool?
+    /// Whether what a look showed at a place can still be there. Read only when that was asked about.
+    let isThere: Bool?
     /// Whether a row still shows where it was in the look. Read only when one was asked about.
     let row: Bool?
     /// Read only when a field was asked about.
@@ -1146,23 +1379,27 @@ struct Act: Decodable, Equatable {
     let at: Spot?
 }
 
+/// What the daemon sends the bar. Each line says too whether its windows are kept out of screen recordings and shares.
 struct Sent: Decodable {
     let rows: [Row]?
     let act: Act?
+    let outOfCaptures: Bool?
 }
 
 /// What the daemon asks the bar about the Mac. The number it asked with comes back with the answer.
 struct Question: Decodable {
     enum Action: String, Decodable { case menus, owners, window, app, release, arrived }
     let ask: Int
+    let tendy: String?
     let action: Action
     private let fields: KeyedDecodingContainer<Field>
 
-    private enum Field: CodingKey { case ask, action, exclude, pid, app, raise, window, windows, points, asks, row, field, begun, gives, sure, reads }
+    private enum Field: CodingKey { case ask, action, tendy, exclude, pid, app, raise, window, windows, points, asks, was, row, field, begun, gives, sure, reads, cursor }
 
     init(from decoder: Decoder) throws {
         fields = try decoder.container(keyedBy: Field.self)
         ask = try fields.decode(Int.self, forKey: .ask)
+        tendy = try fields.decodeIfPresent(String.self, forKey: .tendy)
         action = try fields.decode(Action.self, forKey: .action)
     }
 
@@ -1173,6 +1410,8 @@ struct Question: Decodable {
     func points() throws -> [CGPoint]? { try fields.decodeIfPresent([Act.Spot].self, forKey: .points)?.map { CGPoint(x: $0.x, y: $0.y) } }
     /// Whether the app is to say first what lies at those points, since the driver goes by that.
     func asks() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .asks) ?? false }
+    /// What a look showed at the first of those points.
+    func was() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .was) }
     /// A row that has to show at its middle.
     func row() throws -> Looked? { try fields.decodeIfPresent(Looked.self, forKey: .row) }
     /// A field by its row in a look, with its middle from the corner of the window.
@@ -1191,6 +1430,8 @@ struct Question: Decodable {
     func sure() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .sure) ?? false }
     /// Whether a text has begun in that field already.
     func begun() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .begun) ?? false }
+    /// Whether to read what has the cursor, since letters go there.
+    func cursor() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .cursor) ?? false }
     /// Whether to read what the field holds.
     func reads() throws -> Bool { try fields.decodeIfPresent(Bool.self, forKey: .reads) ?? false }
     func windows() throws -> [UInt32] { try fields.decode([UInt32].self, forKey: .windows) }

@@ -380,12 +380,15 @@ enum Mac {
     }
 
     /// Brings a window to the front and waits until it has the keyboard. The caller is told which window does, never that this worked.
-    nonisolated static func raise(_ window: CGWindowID, of pid: pid_t, _ app: AXUIElement) {
+    nonisolated static func raise(_ window: CGWindowID, of pid: pid_t, _ app: AXUIElement, use: WindowUse) {
         guard let one = found(window, in: attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) else { return }
-        AXUIElementPerformAction(one, kAXRaiseAction as CFString)
-        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        use.raise({
+            AXUIElementPerformAction(one, kAXRaiseAction as CFString)
+        }, front: {
+            AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        })
         let until = ProcessInfo.processInfo.systemUptime + 0.5
-        while ProcessInfo.processInfo.systemUptime < until, keyWindow(of: pid, app) != window {
+        while !use.stopped, ProcessInfo.processInfo.systemUptime < until, keyWindow(of: pid, app) != window {
             usleep(10_000)
         }
     }
@@ -429,30 +432,36 @@ enum Mac {
     }
 
     /// The front is read last, since raising takes a moment, and whose the window is after that.
-    nonisolated static func ready(_ question: Question) throws -> Standing {
+    nonisolated static func ready(_ question: Question, use: WindowUse) throws -> Standing {
         let window = try question.window()
         let pid = try owner(window)
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1)
-        if try question.raise(), keyWindow(of: pid, app) != window { raise(window, of: pid, app) }
+        if try question.raise(), keyWindow(of: pid, app) != window { raise(window, of: pid, app, use: use) }
         let points = try question.points()
-        let asked = try question.asks() ? points ?? [] : []
+        let asks = try question.asks()
+        var checkedFrame: CGRect?
+        var hit: AXUIElement?
         let around = try Around(window, of: pid, asks: {
-            guard !asked.isEmpty, let frame = row(window).flatMap(bounds) else { return }
-            let isSeen = onScreen().map { shows(window, in: panes($0)) } ?? false
-            for point in asked { settles(app, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y), isSeen: isSeen) }
+            guard asks, let point = points?.first, let frame = row(window).flatMap(bounds) else { return }
+            checkedFrame = frame
+            guard pageChecks.settled(pid, use: use, now: { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) },
+                                     waits: { ms in Thread.sleep(forTimeInterval: Double(ms) / 1_000) }),
+                  (try? owner(window)) == pid, row(window).flatMap(bounds) == frame else { return }
+            let visible = onScreen().map { shows(window, in: panes($0)) } ?? false
+            hit = word(of: app, pid: pid, use: use, covered: !visible, at: CGPoint(x: frame.minX + point.x, y: frame.minY + point.y))
         }, shown: {
             guard let rows = onScreen() else { throw Failure("The Mac could not list its windows.") }
             return panes(rows)
         }, frame: { row(window).flatMap(bounds) }, every: { panes(everyWindow()) }, marks: { marks(app) })
         let (shown, frame, panel) = (around.shown, around.frame, around.panel)
-        let (isBegun, reads) = (try question.begun(), try question.reads())
+        let (isBegun, reads, asksCursor) = (try question.begun(), try question.reads(), try question.cursor())
         let field = try question.field().map { Self.field($0, isBegun: isBegun, in: window, at: frame, of: app) }
         let step = try question.gives()
         let mayGive = try panel == .none || (panel == .unsure && question.sure())
-        let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0) : nil } } }
+        let focused = try question.field().flatMap { looked in field.flatMap { field in step.flatMap { mayGive ? focus(field, looked, in: window, at: frame, of: app, pid, $0, use: use) : nil } } }
         let typed = Typed(holds: { reads ? field?.part.flatMap { heldText(attribute($0, kAXValueAttribute)) } : nil },
-                          cursor: { isBegun ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil })
+                          cursor: { asksCursor ? cursor(in: field?.part, of: app, isSeen: shows(window, in: shown)) : nil })
         func met(at places: [CGPoint]) -> Pointer {
             let caught: UInt32? = catcher(of: places, in: window, at: frame, ours: drawings(shown), taking: takesPointer)
             let isHome: Bool = caught.map { (one: UInt32) -> Bool in isHomes(one, among: shown, beside: folder()) } ?? false
@@ -460,7 +469,9 @@ enum Mac {
         }
         return Standing(pid: pid, app: identity(of: try owner(window), leaving: try question.excluded()), secure: secure(app, of: pid), panel: panel,
                      pointer: points.map(met),
-                     row: try question.row().map { looked in frame.map { isOpen(looked, at: $0, of: app) } ?? false },
+                     isTold: asks ? hit != nil && frame == checkedFrame : nil,
+                     isThere: try question.was().map { was in frame.map { isThere(was, at: $0, by: hit) } ?? false },
+                     row: try question.row().map { looked in frame.map { isOpen(looked, at: $0, by: hit) } ?? false },
                      field: focused?.field ?? field?.is,
                      persons: isPersons(pid),
                      keys: keys(of: pid),
@@ -468,14 +479,41 @@ enum Mac {
                      cursor: typed.cursor, holds: typed.holds)
     }
 
-    nonisolated static func settles(_ app: AXUIElement, at place: CGPoint, isSeen: Bool) {
-        asksUntilSure({ part(of: app, at: place) }, isWeb: isChrome, isPage: { attribute($0, kAXRoleAttribute) as? String == "AXWebArea" }, same: { CFEqual($0, $1) },
-                      isSeen: isSeen, atMost: 500, now: { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }, waits: { usleep(20_000) })
+    private nonisolated static let pageChecks = PageChecks()
+
+    nonisolated static func word(of app: AXUIElement, pid: pid_t, use: WindowUse, covered: Bool, at place: CGPoint) -> AXUIElement? {
+        func isPage(_ part: AXUIElement) -> Bool { attribute(part, kAXRoleAttribute) as? String == "AXWebArea" }
+        var nested = false
+        /// The page around a part, past the pages inside it.
+        func page(_ part: AXUIElement) -> AXUIElement? {
+            var (one, last) = (part, isPage(part) ? part : nil)
+            for _ in 0..<200 {
+                guard let around = element(attribute(one, kAXParentAttribute)) else { break }
+                one = around
+                if isPage(one) {
+                    if last != nil { nested = true }
+                    last = one
+                }
+            }
+            return last
+        }
+        return pagesWord(at: place, for: pid, checks: pageChecks, others: { (here: AXUIElement) -> [CGPoint] in page(here).flatMap(placeOf).map { otherPlaces(in: $0, around: isPage(here) ? nil : placeOf(here)) } ?? [] },
+                         ask: { (at: CGPoint) -> AXUIElement? in use.stopped ? nil : part(of: app, at: at) }, isWeb: chromeNode, isPage: isPage,
+                         spans: { (one: AXUIElement) -> Bool in placeOf(one)?.contains(place) == true }, same: { (a: AXUIElement, b: AXUIElement) -> Bool in CFEqual(a, b) },
+                         now: { Int(DispatchTime.now().uptimeNanoseconds / 1_000_000) }, waits: { (ms: Int) in Thread.sleep(forTimeInterval: Double(ms) / 1_000) },
+                         nested: { nested }, covered: covered)
     }
 
-    nonisolated static func isOpen(_ row: Question.Looked, at frame: CGRect, of app: AXUIElement) -> Bool {
+    /// A banner can cover a control even when the browser window itself is fully visible.
+    nonisolated static func isThere(_ was: Question.Looked, at frame: CGRect, by hit: AXUIElement?) -> Bool {
+        guard let hit, let chrome = chromeNode(hit) else { return false }
+        return !chrome || isOpen(was, at: frame, by: hit)
+    }
+
+    nonisolated static func isOpen(_ row: Question.Looked, at frame: CGRect, by told: AXUIElement?) -> Bool {
+        guard let hit = told else { return false }
         let place = CGPoint(x: frame.minX + row.x, y: frame.minY + row.y)
-        return showsRow(FieldName(row), at: place, shownAt(place, of: app, most: 10) { placeOf($0).map { near($0, frame) } ?? false },
+        return showsRow(FieldName(row), at: place, holding(hit, most: 10) { placeOf($0).map { near($0, frame) } ?? false },
                         read: { part in FieldName.of(FieldName(row)) { try words($0, of: part) } }, frame: placeOf)
     }
 
@@ -485,7 +523,9 @@ enum Mac {
     }
 
     /// Only the engine of Chrome, and of the apps built on it, has this attribute.
-    nonisolated static func isChrome(_ part: AXUIElement) -> Bool { attribute(part, "ChromeAXNodeId") != nil }
+    nonisolated static func chromeNode(_ part: AXUIElement) -> Bool? {
+        try? answered(part, "ChromeAXNodeId") != nil
+    }
 
     /// Whether what the person types now may go to that app.
     nonisolated static func isPersons(_ pid: pid_t) -> Bool {
@@ -496,21 +536,24 @@ enum Mac {
     nonisolated static func keys(of pid: pid_t) -> Keys { Keys(of: pid, named: frontApp(), front: inFront()) }
 
     nonisolated static func cursor(in part: AXUIElement?, of app: AXUIElement, isSeen: Bool) -> TextCursor {
-        guard let part, let now = element(attribute(app, kAXFocusedUIElementAttribute)) else { return .unknown }
-        let role = attribute(now, kAXRoleAttribute) as? String ?? ""
-        let named = FieldName.of(FieldName(role: role, name: "", isSecure: false)) { try words($0, of: now) }.first ?? nil
-        return TextCursor(isIn: isInside(part, now, same: CFEqual) { element(attribute($0, kAXParentAttribute)) }, now: named, isSeen: isSeen)
+        settled({
+            do {
+                guard let now = element(try answered(app, kAXFocusedUIElementAttribute)) else { return .unread }
+                let isIn = part.map { (part: AXUIElement) -> Bool in isInside(part, now, same: CFEqual) { element(attribute($0, kAXParentAttribute)) } }
+                return TextCursor(isIn: isIn, now: FieldName.withCursor { try words($0, of: now) }, isSeen: isSeen)
+            } catch { return .unread }
+        }, isUnread: { $0 == .unread })
     }
 
     nonisolated static let MOST_PARTS = 4_000
 
     /// Gives a field the keyboard of its page while it is the one of the look. Its app stays in front or behind, as it was.
-    nonisolated static func focus(_ found: (is: FieldNow, part: AXUIElement?), _ looked: Question.Looked, in window: CGWindowID, at frame: CGRect?, of app: AXUIElement, _ pid: pid_t, _ step: Question.Step) -> Focused? {
+    nonisolated static func focus(_ found: (is: FieldNow, part: AXUIElement?), _ looked: Question.Looked, in window: CGWindowID, at frame: CGRect?, of app: AXUIElement, _ pid: pid_t, _ step: Question.Step, use: WindowUse) -> Focused? {
         guard let frame else { return nil }
         // Without the same field nothing is given, so the app stands in for it.
         let part = found.part ?? app
         // A page can have a password field ready once its window comes to the front, and another field ends that.
-        return Focused(found.is, isChrome: isChrome(part), isFront: { keyWindow(of: pid, app) == window }, isSecure: { step != .raised && IsSecureEventInputEnabled() },
+        return Focused(found.is, use: use, isChrome: chromeNode(part) == true, isFront: { keyWindow(of: pid, app) == window }, isSecure: { step != .raised && IsSecureEventInputEnabled() },
                        isPersons: { isInTheWay(persons: isPersons(pid), keys(of: pid), step) }, has: {
             // A page that nobody sees tells what changed in it once it is asked what lies somewhere in it.
             _ = Self.part(of: app, at: CGPoint(x: frame.midX, y: frame.midY))
@@ -589,10 +632,14 @@ enum Mac {
 
     /// What the app shows at a place, with what holds it.
     nonisolated static func shownAt(_ place: CGPoint, of app: AXUIElement, most: Int, _ isHere: (AXUIElement) -> Bool) -> [AXUIElement] {
-        guard let hit = part(of: app, at: place),
-              // A sheet's own parts name the window under it, and the sheet as what they stand on.
-              [kAXWindowAttribute, kAXTopLevelUIElementAttribute].contains(where: { element(attribute(hit, $0)).map(isHere) == true }) else { return [] }
-        var parts = [hit]
+        part(of: app, at: place).map { holding($0, most: most, isHere) } ?? []
+    }
+
+    /// A part with what holds it, where that is in the window it is asked for.
+    nonisolated static func holding(_ part: AXUIElement, most: Int, _ isHere: (AXUIElement) -> Bool) -> [AXUIElement] {
+        // A sheet's own parts name the window under it, and the sheet as what they stand on.
+        guard [kAXWindowAttribute, kAXTopLevelUIElementAttribute].contains(where: { element(attribute(part, $0)).map(isHere) == true }) else { return [] }
+        var parts = [part]
         while parts.count < most, let around = element(attribute(parts.last!, kAXParentAttribute)) { parts.append(around) }
         return parts
     }
@@ -665,12 +712,14 @@ enum Mac {
     }
 
     /// Reads the Mac afresh for each question. One it cannot answer gets a line with no answer in it.
-    nonisolated static func answer(_ question: Question) -> Data {
+    nonisolated static func answer(_ question: Question, use: WindowUse?) -> Data {
         let answered: Data?
         switch question.action {
         case .menus: answered = try? answerLine(question.ask, menus(of: question.pid()))
         case .owners: answered = try? answerLine(question.ask, owners(question))
-        case .window: answered = try? answerLine(question.ask, ready(question))
+        case .window:
+            guard let use, !use.stopped else { return noAnswerLine(question.ask) }
+            answered = try? answerLine(question.ask, ready(question, use: use))
         case .app: answered = try? answerLine(question.ask, found(question.app(), leaving: question.excluded()))
         // The bar answers those itself: it alone heard who pressed, and knows where its Tendy goes.
         case .release, .arrived: answered = nil

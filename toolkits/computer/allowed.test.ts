@@ -60,7 +60,7 @@ afterEach(() => {
 
 const ready = (front: number | null) => {
   const g = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const mac = playMac(

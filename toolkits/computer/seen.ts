@@ -89,6 +89,8 @@ export type Seen = {
   at(aim: Aim): Spot | null;
   /** That element as its app named it, to hold it against what is there later. */
   fieldOf(aim: Aim): Looked | null;
+  /** The smallest thing the look showed at that point, or null for an element and for a bare place. */
+  thingAt(aim: Aim): Looked | null;
   /** Whether that is a dropdown of a web page. */
   isWebDropdown(aim: Aim): boolean;
   /** Whether that is a field of a web page that needs the keyboard of its page to be set. */
@@ -133,6 +135,12 @@ const nameOf = (one: { readonly [key: string]: unknown }): string =>
     (name): name is string => typeof name === "string" && name.trim() !== "",
   ) ?? "";
 
+/** What only holds other things, and is there wherever nothing else is. */
+const BARE = ["AXWindow", "AXWebArea", "AXScrollArea", "AXGroup"];
+
+const holds = ({ x, y, w, h }: Frame, spot: Spot): boolean =>
+  spot.x >= x && spot.x <= x + w && spot.y >= y && spot.y <= y + h;
+
 const numberOf = (element: unknown): number =>
   Number(/:(\d+)$/.exec(String(element))?.[1] ?? -1);
 
@@ -157,6 +165,7 @@ export const seenIn = (
   const elements = new Map<string, Spot>();
   const secrets = secretsIn(facts.elements);
   const secure = new Map<string, Frame>();
+  const things: { readonly frame: Frame; readonly is: Looked }[] = [];
   const areas = new Set<Aim>();
   const fields = new Map<Aim, Looked>();
   const dropdowns = new Set<Aim>();
@@ -175,12 +184,15 @@ export const seenIn = (
       elements.set(one.element_token, { x, y });
       // Chrome has a row that is scrolled out of the window as a line at its edge.
       if (frame.w <= 1 || frame.h <= 1) lines.add(one.element_token);
-      fields.set(one.element_token, {
+      const is = {
         role: String(one.role),
         name: nameOf(one).trim(),
         x: x - bounds.x,
         y: y - bounds.y,
-      });
+      };
+      fields.set(one.element_token, is);
+      if (frame.w > 1 && frame.h > 1 && !BARE.includes(is.role))
+        things.push({ frame, is });
       if (one.role === "AXPopUpButton" && one.in_web_content === true)
         dropdowns.add(one.element_token);
       if (
@@ -219,6 +231,19 @@ export const seenIn = (
     elements,
     at,
     fieldOf: (aim) => fields.get(aim) ?? null,
+    thingAt: (aim) => {
+      const spot = typeof aim === "string" ? null : at(aim);
+      if (spot === null) return null;
+      let smallest: Looked | null = null;
+      let area = Infinity;
+      for (const { frame, is } of things) {
+        if (frame.w * frame.h < area && holds(frame, spot)) {
+          smallest = is;
+          area = frame.w * frame.h;
+        }
+      }
+      return smallest;
+    },
     isWebDropdown: (aim) => dropdowns.has(aim),
     needsKeyboard: (aim) => forKeyboard.has(aim),
     isTextArea: (aim) => areas.has(aim),
@@ -250,10 +275,7 @@ export const seenIn = (
       const spot = at(aim);
       return (
         spot !== null &&
-        [...secure.values()].some(
-          ({ x, y, w, h }) =>
-            spot.x >= x && spot.x <= x + w && spot.y >= y && spot.y <= y + h,
-        )
+        [...secure.values()].some((frame) => holds(frame, spot))
       );
     },
   };

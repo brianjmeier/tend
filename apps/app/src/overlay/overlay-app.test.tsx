@@ -1960,15 +1960,18 @@ describe("Home's Tendy in screen recordings and shares", () => {
       { kind: "toggle" },
       true,
     );
-  /** The overlay over a daemon that lists the setting so, or not at all as on older macOS, and tells the page of a change only when the test says. */
+  /** The overlay over a daemon that lists the setting so, or not at all as on older macOS, and answers the page's wait only once a setting changes, saying whether the screen recording setting did. */
   const over = (
     listed: boolean | "not listed",
     data: Data,
     paced: (client: Client) => Client = (client) => client,
   ) => {
     let value = listed;
-    let changes: number | null = null;
     let lists = true;
+    let counted = { changes: 1, captures: 1 };
+    let told: typeof counted | null = null;
+    let wakes = Promise.withResolvers<void>();
+    let heres = 0;
     const client = clientOf(data, {
       "settings.listHere": () =>
         lists
@@ -1977,26 +1980,43 @@ describe("Home's Tendy in screen recordings and shares", () => {
               ...(value === "not listed" ? [] : [OUT_OF_CAPTURES(value)]),
             ])
           : failed(503, "unreachable", "Tend's daemon is not answering"),
-      "overlay.here": () => {
-        const now = changes;
-        changes = null;
-        return now === null
-          ? failed(503, "unreachable", "Tend's daemon is not answering")
-          : answered({ changes: now });
-      },
+      "overlay.here": () => answered(counted),
     });
+    const waits = (client: Client): Client => ({
+      ...client,
+      call: (async (name: string, input: unknown) => {
+        if (name === "overlay.here") {
+          heres += 1;
+          while (told === counted) await wakes.promise;
+          told = counted;
+        }
+        return client.call(name as never, input as never);
+      }) as Client["call"],
+    });
+    const changes = (captures: boolean) => {
+      counted = {
+        changes: counted.changes + 1,
+        captures: counted.captures + (captures ? 1 : 0),
+      };
+      wakes.resolve();
+      wakes = Promise.withResolvers<void>();
+    };
     const clock = manualClock(FIXTURE_NOW);
-    const shown = renderOverlay(paced(client), clock, () => NOWHERE);
+    const shown = renderOverlay(paced(waits(client)), clock, () => NOWHERE);
     return {
       ...shown,
       client,
       captures: () =>
         shown.asked.filter((one) => one.startsWith("out of captures")),
+      /** Whether the page waits for its next change. */
+      waits: () => heres >= 2,
       turns: async (now: boolean) => {
         value = now;
-        changes = 7;
+        changes(true);
         await act(async () => clock.advance(HERE_AGAIN_MS));
       },
+      /** The person allows an app, which is a setting of the overlay too. */
+      allows: () => act(async () => changes(false)),
       /** From now the daemon answers no reading of its settings, or answers again. */
       lists: (now: boolean) => {
         lists = now;
@@ -2112,6 +2132,27 @@ describe("Home's Tendy in screen recordings and shares", () => {
       expect([listed, card()]).toEqual([listed, expect.anything()]);
       cleanup();
     }
+  });
+
+  test("allowing an app while the setting is off is no change of it, so the chat stays up", async () => {
+    let hangs = false;
+    const scene = over(false, withCard(), (client) => ({
+      ...client,
+      call: (async (name: string, input: unknown) => {
+        if (name === "settings.listHere" && hangs) await new Promise(() => {});
+        return client.call(name as never, input as never);
+      }) as Client["call"],
+    }));
+    scene.told({ kind: "open", left: true, up: true });
+    await body().findByRole("radio", { name: "Save" });
+    await waitFor(() => expect(scene.waits()).toBe(true));
+    hangs = true;
+    await scene.allows();
+    await scene.later();
+    expect([card(), body().queryByText(CAPTURES_UNREAD)]).toEqual([
+      expect.anything(),
+      null,
+    ]);
   });
 
   test("when the shell cannot keep the window out, nothing Home says and no card shows, the chat says why, and once a later try keeps it out they show", async () => {

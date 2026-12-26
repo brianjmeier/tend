@@ -62,12 +62,13 @@ const faultsOf = async (
 };
 /** A guard that lets an expression through that is slow on purpose guards nothing. */
 const faultsOfTheGuard = async (): Promise<readonly string[]> => {
-  const { said } = await swift(["fixtures/Slow.swift"], null);
-  return slowIn(said).some((one) => one.includes("fixtures/Slow.swift:2"))
-    ? []
-    : [
-        `An expression that is slow on purpose went through. Swift said:\n${said}`,
-      ];
+  const { isFine, said } = await swift(["fixtures/Slow.swift"], null);
+  if (slowIn(said).some((one) => one.includes("fixtures/Slow.swift:2 ")))
+    return [];
+  if (!isFine) return [`Swift could not check fixtures/Slow.swift.\n${said}`];
+  return [
+    `An expression that is slow on purpose went through. Swift said:\n${said}`,
+  ];
 };
 if (!isTypesOnly) mkdirSync(out, { recursive: true });
 const faults = (

@@ -49,7 +49,7 @@ const writes = async (
   }) => void = () => {},
 ) => {
   const g = garden({
-    toolkits: [computer, personsSettings("")],
+    toolkits: [computer, personsSettings("", "not listed")],
     roles: [role("driver", ["computer"])],
   });
   const mac = playMac(
@@ -358,6 +358,22 @@ describe("after the driver stopped in the middle of a text", () => {
     const { words } = await types("bdfhjkmp", 2, 0, "aab", "aabdb");
     expect(words).toContain("not known how many of the 8 characters");
     expect(words).toContain('holds 5 characters now: "aabdb"');
+  });
+
+  test.each(["aa", "xaa", "🙂🙂", "x🙂🙂"])(
+    "a delayed letter and a repeated prefix can both explain %s at the same position",
+    async (held) => {
+      const letter = held.includes("🙂") ? "🙂" : "a";
+      const { words } = await types(letter + letter + "b", 2, 0, "", held);
+      expect(words).toContain("not known how many of the 3 characters");
+      expect(words).not.toContain("Still missing");
+    },
+  );
+
+  test("a whole text inserted before existing words has no missing tail", async () => {
+    const { words } = await types("sea", 2, 0, " the", "sea the");
+    expect(words).toContain("the field holds the whole text");
+    expect(words).not.toContain("Still missing");
   });
 
   test("letters that are new in the field and are not the ones that were sent prove no number", async () => {

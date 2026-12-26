@@ -778,8 +778,27 @@ export const playDesk = (
     );
     const stands = there === undefined ? "changed" : "same";
     const row = asked.row as typeof field;
+    const was = asked.was as typeof field;
     const points = asked.points as
       readonly { readonly x: number; readonly y: number }[] | undefined;
+    const point = points?.[0];
+    const hit = point === undefined ? null : aimedAt(app, point);
+    const matches = (target: NonNullable<typeof field>) =>
+      hit?.kind === "part" &&
+      hit.part.role === target.role &&
+      hit.part.name === target.name;
+    const current = focused(app);
+    const cursor = () => {
+      if (current === undefined) return { is: "plain" };
+      if (current.secure !== true && current.id === there?.id)
+        return { is: "there" };
+      return {
+        is: "moved",
+        role: current.role,
+        name: current.name,
+        isPassword: current.secure === true,
+      };
+    };
     return {
       pid: app.pid,
       app: identity(app.app),
@@ -797,13 +816,10 @@ export const playDesk = (
               : { keyboard: stands === "same" ? "has" : "none" }),
             ...(asked.reads === true ? { holds: there?.value ?? "" } : {}),
           }),
-      ...(row === undefined
-        ? {}
-        : {
-            row: partsOf(app).some(
-              (one) => one.role === row.role && one.name === row.name,
-            ),
-          }),
+      ...(asked.cursor === true ? { cursor: cursor() } : {}),
+      ...(asked.asks === true ? { isTold: hit?.kind === "part" } : {}),
+      ...(was === undefined ? {} : { isThere: matches(was) }),
+      ...(row === undefined ? {} : { row: matches(row) }),
       ...(points === undefined
         ? {}
         : {

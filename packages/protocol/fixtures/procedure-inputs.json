@@ -719,6 +719,7 @@
   "overlay.here": {
     "changes": 2,
     "shown": true,
+    "captures": 1,
     "letGo": { "n": 4, "keyboard": "let-go" },
     "tendy": { "n": 4, "stands": { "x": 1356, "y": 960 } }
   },
