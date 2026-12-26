@@ -342,7 +342,10 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
               className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 touch:col-start-1 touch:grid touch:min-w-0 touch:grid-cols-[auto_minmax(0,1fr)] touch:items-center tablet:gap-x-3 touch:gap-y-0.5"
             >
               {who === null ? null : (
-                <span className="hidden touch:block touch:row-span-2 touch:keyboard:hidden">
+                <span
+                  data-head-face=""
+                  className="hidden touch:block touch:row-span-2 touch:keyboard:hidden"
+                >
                   <Sprite
                     palette={who.palette}
                     size="mark"
@@ -360,7 +363,11 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
                   : line.name}
               </h1>
               <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted phone:gap-y-0 [overflow-wrap:anywhere]">
-                {isName ? null : named(tendy.name)}
+                {isName ? null : (
+                  <span data-head-tendy="" className="contents">
+                    {named(tendy.name)}
+                  </span>
+                )}
                 {who === null || isHelper(tendy) ? null : (
                   <RoleChip role={who.role} palette={who.palette} />
                 )}

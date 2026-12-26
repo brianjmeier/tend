@@ -5,7 +5,9 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  useId,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { ModalLayer } from "../kit/modal-layer";
 import type {
@@ -40,7 +42,15 @@ import {
 import type { Layout } from "../screen/screen";
 import type { IconName } from "../kit/icons";
 import { canAssist, ReachContext } from "../kit/offered";
-import { LabelText, Palette } from "../kit/palette";
+import {
+  activeIn,
+  LabelText,
+  Palette,
+  PaletteField,
+  PaletteList,
+  type PaletteSection as DrawnSection,
+} from "../kit/palette";
+import { GlyphPress } from "../kit/glyph-press";
 import { facedKey, facedParts } from "../shell/key-face";
 import { Kbd } from "../kit/primitives";
 import { usePointerMoves } from "../kit/use-pointer-moves";
@@ -91,9 +101,16 @@ const PANE_ONLY: ReadonlySet<ShellCommand["kind"]> = new Set([
   "tab",
 ]);
 
+const WITHOUT_KEYS: ReadonlySet<ShellCommand["kind"]> = new Set([
+  "settings",
+  "kit",
+  "reload",
+]);
+
 const ACTIONS_ONLY = ">";
 
 export type ShellRowScope = {
+  readonly keys: "pressed" | "none";
   readonly layout: Layout;
   readonly offered: Offered;
   readonly draftingGarden: boolean;
@@ -104,6 +121,7 @@ const allowedCommand = (
   scope: ShellRowScope,
 ): boolean => {
   if (!OFFERED.has(command.kind)) return false;
+  if (scope.keys === "none" && !WITHOUT_KEYS.has(command.kind)) return false;
   if (
     scope.draftingGarden &&
     !["split", "sidebar", "settings", "start", "close-tab", "out"].includes(
@@ -322,7 +340,65 @@ type Entry =
   | { readonly kind: "row"; readonly row: PaletteRow }
   | { readonly kind: "command"; readonly row: CommandRow };
 
+const FIND = "Find a garden, a Tendy or a setting";
+
+/** A phone finds in the gardens' own screen: the field stands at its head, and what was found takes the gardens' place. */
+function Finding({
+  slot,
+  query,
+  onQuery,
+  onKeyDown,
+  onClose,
+  sections,
+}: {
+  readonly slot: HTMLElement;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+  readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  readonly onClose: () => void;
+  readonly sections: readonly DrawnSection[];
+}) {
+  const listId = useId();
+  return createPortal(
+    <>
+      <div className="flex min-w-0 flex-none items-center gap-1 pr-2">
+        <GlyphPress
+          glyph="chevron_l"
+          words="Back"
+          keys={null}
+          look="square"
+          current={false}
+          disabled={false}
+          onPress={onClose}
+        />
+        <PaletteField
+          title={FIND}
+          placeholder={FIND}
+          query={query}
+          onQuery={onQuery}
+          onKeyDown={onKeyDown}
+          listId={listId}
+          activeId={query === "" ? undefined : activeIn(sections)}
+          className="min-h-11 flex-1 rounded-card border bg-paper"
+        />
+      </div>
+      {query === "" ? null : (
+        <div data-found="" className="contents">
+          <PaletteList
+            title={FIND}
+            listId={listId}
+            sections={sections}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 pr-2"
+          />
+        </div>
+      )}
+    </>,
+    slot,
+  );
+}
+
 export function JumpPalette({
+  find,
   draftingGarden,
   platform,
   layout,
@@ -334,6 +410,8 @@ export function JumpPalette({
   onCommand,
   onClose,
 }: {
+  /** On a phone, where the Find screen holds its field. */
+  readonly find: HTMLElement | null;
   readonly draftingGarden: boolean;
   readonly platform: Platform;
   readonly layout: Layout;
@@ -359,9 +437,12 @@ export function JumpPalette({
   const actions = new Set(
     ordered.flatMap((section) => section.rows.map((row) => row.label)),
   );
-  const commands = shellRows(query, { layout, offered, draftingGarden }).filter(
-    (row) => !actions.has(row.label),
-  );
+  const commands = shellRows(query, {
+    keys: find === null ? "pressed" : "none",
+    layout,
+    offered,
+    draftingGarden,
+  }).filter((row) => !actions.has(row.label));
   const flat: readonly Entry[] = [
     ...ordered.flatMap((section) =>
       section.rows.map((row): Entry => ({ kind: "row", row })),
@@ -454,6 +535,21 @@ export function JumpPalette({
       })),
     },
   ];
+  const typed = (next: string): void => {
+    setCursor(null);
+    onQuery(next);
+  };
+  if (find !== null)
+    return (
+      <Finding
+        slot={find}
+        query={query}
+        onQuery={typed}
+        onKeyDown={onKeyDown}
+        onClose={onClose}
+        sections={sections}
+      />
+    );
   return (
     <ModalLayer
       over="window"
@@ -472,10 +568,7 @@ export function JumpPalette({
           title={view.title}
           placeholder={view.placeholder}
           query={query}
-          onQuery={(next) => {
-            setCursor(null);
-            onQuery(next);
-          }}
+          onQuery={typed}
           onKeyDown={onKeyDown}
           onClose={layout !== "panes" ? onClose : null}
           sections={sections}

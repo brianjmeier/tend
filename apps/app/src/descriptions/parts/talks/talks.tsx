@@ -74,7 +74,10 @@ function Needs({ live }: { readonly live: Live }) {
                 size="mark"
               />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-ui font-medium wrap-anywhere">
+                <span
+                  data-preview=""
+                  className="line-clamp-2 text-ui font-medium wrap-anywhere"
+                >
                   {ask.title}
                 </span>
                 <span className="text-meta text-muted wrap-anywhere">
@@ -173,17 +176,19 @@ function HomeBar({
   readonly live: Live;
   readonly home: Tendy;
 }) {
-  const { open } = useTalksHeld();
+  const { open, under } = useTalksHeld();
   const { beside } = useSeats();
   const { drawn: drawnBeside } = beside;
   useLayoutEffect(
     () =>
-      drawnBeside(
-        home.id,
-        { open: () => open(home.id, true), fold: null },
-        null,
-      ),
-    [drawnBeside, home.id, open],
+      under
+        ? undefined
+        : drawnBeside(
+            home.id,
+            { open: () => open(home.id, true), fold: null },
+            null,
+          ),
+    [drawnBeside, home.id, open, under],
   );
   const who = whoIn(live.data, home.id);
   const words = `Message ${shownNameOf(live.data, home)}`;
@@ -203,7 +208,7 @@ function HomeBar({
           <span className="wrap-anywhere">{words}</span>
         </span>
         <span className="flex size-14 flex-none items-center justify-center">
-          <StandsHere palette={who.palette} here hidden={false}>
+          <StandsHere palette={who.palette} here={!under} hidden={false}>
             <TalkFace live={live} tendy={home.id} size="garden" />
           </StandsHere>
         </span>

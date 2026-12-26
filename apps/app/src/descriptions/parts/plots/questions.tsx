@@ -28,6 +28,7 @@ import { FOCUS_RING } from "../../../kit/primitives";
 import { Segmented } from "../../../kit/segmented";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useSheetBack } from "../../../screen/back";
+import { useOnPhone } from "../../../screen/on-screen";
 import { askIn, type Live } from "../../live";
 import type { Grown } from "../plot/plot";
 import { linksByName } from "../../../../../../packages/protocol/src/index";
@@ -65,6 +66,7 @@ function Asked({
   readonly locked: boolean;
   readonly onOpen: () => void;
 }) {
+  const onPhone = useOnPhone();
   return (
     <li className="min-w-0">
       <button
@@ -104,7 +106,13 @@ function Asked({
               {view.at}
             </span>
           </span>
-          <span className="min-w-0 text-ui text-ink wrap-anywhere">
+          <span
+            data-preview={onPhone ? "" : undefined}
+            className={cx(
+              "min-w-0 text-ui text-ink wrap-anywhere",
+              onPhone && "line-clamp-2",
+            )}
+          >
             {draft ? (
               <span className="text-muted">{`${WORDS.draft} · `}</span>
             ) : null}

@@ -27,7 +27,7 @@ Two movements, each with one meaning. Going deeper comes in from the side. A que
 
 **On a phone a question lives on its own sheet, everywhere.** On an iPad the same sheet stands in the middle, and a computer's window answers as it does today. The conversation shows it as one line above the message field, and that line opens the sheet. The answer is then kept in the conversation. The message field only ever sends messages, so "Answer, or steer…" goes away. After an answer the next question comes up, until none is left or you close it.
 
-**A board is a column.** Cards take the full width, one under another, in reading order, with no zoom. A kanban's columns stack, with the finished one folded. A table's row becomes two lines. A graph or a placed drawing is shown whole on its card and opens alone.
+**A board is a column.** Its head stays on top with the way out, then how the work stands, in full. Cards take the full width, one under another, in reading order, with no zoom. A question on it is one short line that opens the question. A kanban's columns stack, and one whose every row is finished is folded. A table's row is its first words, with the rest under them. A graph, a diagram or a page of words wider than the screen is shown whole on its card and opens alone, to pinch and move.
 
 **The top bar never grows.** It holds a name and one or two words. The full standing is on the garden's screen, and with the model, context and allowance on the sheet behind the name.
 
@@ -103,12 +103,10 @@ One point is not taken: removing Home's message bar from the list. Tendy stands 
 
 With the keyboard up, the faces become a slim row of names and the board's line steps aside. Before, about four lines of the conversation were left.
 
-**Built so far.** The list, the pages, the faces, the swipe, the board's line, and every question on its sheet, on a phone and an iPad. Four things differ from the prototype for now:
+**Built.** All of it, on a phone, with every question on its sheet on an iPad too. Two things differ from the prototype:
 
-- The list keeps the press for the sheet of gardens beside the wordmark. Settings, the archive and the Backyard are in it until Find replaces it.
 - The message field keeps its own presses: a file, the microphone and the program. Tendy stands at the end of the list's message bar, not of a page's.
-- The board's sheet draws the board as it was, with its zoom, until it becomes a column.
-- The list does not fly into the faces yet, and new words get no line of their own in the talk.
+- An iPhone can keep a pinned Tendy at the edge of the screen. It is off until the person turns it on, and is the only thing that floats over a screen.
 
 **Not settled:**
 
@@ -132,8 +130,8 @@ Slice 4 touches none of the others and can go at any time.
 
 ## Not known yet
 
-- **Swiping back on an iPhone.** Nothing in the native shell turns it on. The page can follow the finger itself, as the prototype does, or the shell can switch on the system's. To be tried on a simulator in slice 6. Android's own gesture already walks the page's history.
-- **A page an agent designed at a fixed width** may still be wider than a phone. It is treated as a wide drawing: shown whole, opened alone.
+- **Swiping on a real iPhone.** The page follows the finger itself, on both systems, and the browser leaves it a sideways drag because whatever scrolls inside a page is marked as up and down only. Tried with a browser's own touches, in Chromium. Android's own gesture walks the page's history as well.
+- **A page with scripts of its own that is wider than a phone** still scrolls sideways on its card. Shrunk, its presses would be too small, and a finger on it belongs to the page, not to pinching.
 
 ## Looked at elsewhere
 

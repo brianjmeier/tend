@@ -39,6 +39,7 @@ const cellOf = (cell: Cell): TableCell => ({
         {cell.words}
       </span>
     ),
+  blank: cell.words.trim() === "",
   look: WRAPS,
 });
 
@@ -52,7 +53,11 @@ function Cells({
   const drawnIn = useDrawnIn();
   return (
     <TableFace
-      head={columns.map((heading) => ({ shown: heading, look: WRAPS }))}
+      head={columns.map((heading) => ({
+        shown: heading,
+        blank: heading === "",
+        look: WRAPS,
+      }))}
       rows={rows.map((row) => row.cells.map(cellOf))}
       drawnIn={drawnIn}
     />

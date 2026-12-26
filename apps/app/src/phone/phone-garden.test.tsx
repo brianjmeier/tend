@@ -846,26 +846,22 @@ describe("the garden through the phone's door", () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true });
       await frame();
     });
-    const palette = within(
-      body().getByRole("dialog", {
-        name: "Jump to a garden, a Tendy or a setting",
-      }),
-    );
+    const palette = within(body().getByRole("navigation", { name: "Gardens" }));
     expect(
-      ["Split right", "Open in its own window"].filter((action) =>
-        palette
+      ["Split right", "Open in its own window"].filter((action) => {
+        fireEvent.change(palette.getByRole("combobox"), {
+          target: { value: action },
+        });
+        return palette
           .queryAllByRole("option")
-          .some((option) => option.textContent?.startsWith(action)),
-      ),
+          .some((option) => option.textContent?.startsWith(action));
+      }),
     ).toEqual([]);
     await act(
       async () =>
-        void fireEvent.change(
-          palette.getByRole("combobox", {
-            name: "Jump to a garden, a Tendy or a setting",
-          }),
-          { target: { value: "kit" } },
-        ),
+        void fireEvent.change(palette.getByRole("combobox"), {
+          target: { value: "kit" },
+        }),
     );
     expect(
       palette
@@ -913,17 +909,16 @@ describe("the garden through the phone's door", () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true });
       await frame();
     });
-    const palette = within(
-      body().getByRole("dialog", {
-        name: "Jump to a garden, a Tendy or a setting",
-      }),
-    );
+    const palette = within(body().getByRole("navigation", { name: "Gardens" }));
     expect(
-      ["New Tendy", "Archive", "Health"].filter((action) =>
-        palette
+      ["New Tendy", "Archive", "Health"].filter((action) => {
+        fireEvent.change(palette.getByRole("combobox"), {
+          target: { value: action },
+        });
+        return palette
           .queryAllByRole("option")
-          .some((option) => option.textContent?.startsWith(action)),
-      ),
+          .some((option) => option.textContent?.startsWith(action));
+      }),
     ).toEqual([]);
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "Escape" });
@@ -1085,7 +1080,7 @@ describe("the garden through the phone's door", () => {
     expect(seen).toEqual([[], [], [], [], [], []]);
   });
 
-  test("from any depth on a phone the list is one press away, and Home in the sheet of gardens is the list too", async () => {
+  test("from any depth on a phone the list is one press away, and Home on the Find screen is the list too", async () => {
     mountedAs({ ...ON_A_PHONE, data: templated(fixture()) });
     await waitFor(() =>
       expect(document.querySelector("[data-shell]")).not.toBeNull(),
@@ -1109,7 +1104,7 @@ describe("the garden through the phone's door", () => {
     fireEvent.click(
       within(
         document.querySelector<HTMLElement>("[data-shell-top]")!,
-      ).getByRole("button", { name: "Gardens" }),
+      ).getByRole("button", { name: "Find" }),
     );
     fireEvent.click(
       within(body().getByRole("navigation", { name: "Gardens" })).getByRole(
@@ -1126,7 +1121,7 @@ describe("the garden through the phone's door", () => {
     ]).toEqual([true, true, null, "by width"]);
   });
 
-  test("on a phone the Backyard shelf folds without putting the sheet away, offers no menu, and its one press opens the Backyard and puts the sheet away", async () => {
+  test("on a phone the Backyard shelf folds without leaving the Find screen, offers no menu, and its one press opens the Backyard", async () => {
     mountedAs({ ...ON_A_PHONE, data: templated(snoozedFixture()) });
     await waitFor(() =>
       expect(document.querySelector("[data-shell]")).not.toBeNull(),
@@ -1135,7 +1130,7 @@ describe("the garden through the phone's door", () => {
     fireEvent.click(
       within(
         document.querySelector<HTMLElement>("[data-shell-top]")!,
-      ).getByRole("button", { name: "Gardens" }),
+      ).getByRole("button", { name: "Find" }),
     );
     const side = () => document.querySelector<HTMLElement>("[data-side]")!;
     const shelf = () =>
@@ -1343,7 +1338,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     ]).toEqual([[], [], true]);
   });
 
-  test("the phone's sheet of gardens offers no Theme press, since the phone follows its own light and dark", async () => {
+  test("the phone's Find screen offers no Theme press, since the phone follows its own light and dark", async () => {
     mountedOnPhone(fixture());
     await waitFor(() =>
       expect(
@@ -1353,7 +1348,9 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     await act(
       async () =>
         void fireEvent.click(
-          document.querySelector<HTMLElement>("[data-side-folded] button")!,
+          within(
+            document.querySelector<HTMLElement>("[data-side-folded]")!,
+          ).getByRole("button", { name: "Find" }),
         ),
     );
     await settled();
@@ -1690,9 +1687,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       fireEvent.keyDown(document.body, { key: "k", metaKey: true });
       await frame();
     });
-    const palette = body().getByRole("dialog", {
-      name: "Jump to a garden, a Tendy or a setting",
-    });
+    const palette = body().getByRole("navigation", { name: "Gardens" });
     fireEvent.change(within(palette).getByRole("combobox"), {
       target: { value: "term" },
     });
@@ -1973,10 +1968,8 @@ test("the phone bar reserves one row of finger-sized presses", async () => {
   const top = document.querySelector<HTMLElement>("[data-shell-top]")!;
   const height = (element: HTMLElement) => boxHeightPx(element, PHONE_LIGHT);
   expect(
-    ["Gardens", "Jump"].map((name) =>
-      height(within(top).getByRole("button", { name })),
-    ),
-  ).toEqual([44, 44]);
+    ["Find"].map((name) => height(within(top).getByRole("button", { name }))),
+  ).toEqual([44]);
   expect(height(top)).toBe(44);
 });
 
@@ -1996,7 +1989,7 @@ test("a persistent tablet sidebar continues its own background under both system
   expect(nav.className).toContain("before:bg-inherit");
 });
 
-test("the phone bar keeps the garden switcher, wordmark and Jump together, and the drawer shows the same Home face and activity sprouts as the desktop", async () => {
+test("the phone bar keeps the wordmark and Find together, and Find shows the same Home face and activity sprouts as the desktop", async () => {
   mountedOnPhone(templated(fixture()));
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
   await settled();
@@ -2004,8 +1997,8 @@ test("the phone bar keeps the garden switcher, wordmark and Jump together, and t
   expect(bar.querySelector("[data-wordmark]")?.textContent).toContain("Tend");
   expect(bar.querySelector("[data-pane-steps]")).not.toBeNull();
   const actions = within(bar);
-  expect(actions.getByRole("button", { name: "Jump" })).toBeDefined();
-  fireEvent.click(actions.getByRole("button", { name: "Gardens" }));
+  expect(actions.queryByRole("button", { name: "Gardens" })).toBeNull();
+  fireEvent.click(actions.getByRole("button", { name: "Find" }));
   await settled();
   const drawer = document.querySelector<HTMLElement>("[data-shell-side]")!;
   expect(
@@ -2037,11 +2030,13 @@ test("the phone bar keeps the garden switcher, wordmark and Jump together, and t
   expect(body().getByRole("tabpanel", { name: "Moss" })).toBeDefined();
 });
 
-test("the phone keeps board tools in reach without a row of zoom buttons over the work", async () => {
-  mountedOnPhone(templated(fixture()));
+test("an iPad keeps board tools in reach without a row of zoom buttons over the work", async () => {
+  mountedOnIpad(templated(fixture()));
   await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull());
   fireEvent.click(gardenLine(MOSS)!);
-  await boardShown();
+  await waitFor(() =>
+    expect(document.querySelector("[data-zoom]")).not.toBeNull(),
+  );
   const tools = within(document.querySelector<HTMLElement>("[data-zoom]")!);
   expect(tools.queryByRole("button", { name: /^Zoom out/ })).toBeNull();
   openMenu(tools.getByRole("button", { name: /^Board zoom/ }));

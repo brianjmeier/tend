@@ -425,6 +425,7 @@ export function GraphShown({
     >
       {head}
       <DrawingRoom
+        name={name}
         look=""
         room={room}
         marks={{ "data-graph-room": "", "data-direction": fit.direction }}

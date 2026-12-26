@@ -416,8 +416,17 @@
   }
 }
 
+@utility flies {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-drag);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
 @utility slides-in {
-  transition-property: translate;
+  transition-property: translate, transform;
   transition-duration: var(--duration-sheet);
   transition-timing-function: var(--ease-drawer);
   @starting-style {
@@ -1050,11 +1059,18 @@
   }
 }
 
+[data-goes-back],
+[data-goes-back] .overflow-y-auto {
+  touch-action: pan-y;
+}
+
 [data-board-column] [data-scroll-x] {
   touch-action: none;
 }
 
-[data-board-column] [data-scroll-x]:is([data-more-before], [data-more-after]) {
+:root:not([data-phone])
+  [data-board-column]
+  [data-scroll-x]:is([data-more-before], [data-more-after]) {
   touch-action: pan-x;
 }
 

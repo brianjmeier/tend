@@ -71,9 +71,12 @@ const OWN_TOUCH =
 const canStartPan = ({
   pointerType,
   target,
-}: PointerEvent<HTMLDivElement>): boolean =>
-  !(target instanceof Element) ||
-  target.closest(pointerType === "touch" ? OWN_TOUCH : CONTROLS) === null;
+  currentTarget,
+}: PointerEvent<HTMLDivElement>): boolean => {
+  if (!(target instanceof Element)) return true;
+  const own = target.closest(pointerType === "touch" ? OWN_TOUCH : CONTROLS);
+  return own === null || own.contains(currentTarget);
+};
 
 const scrollsAcross = (
   event: PointerEvent<HTMLDivElement>,

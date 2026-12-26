@@ -890,11 +890,7 @@ describe("alerts on this phone", () => {
       async () =>
         void fireEvent.keyDown(document.body, { key: "k", metaKey: true }),
     );
-    const palette = within(
-      body().getByRole("dialog", {
-        name: "Jump to a garden, a Tendy or a setting",
-      }),
-    );
+    const palette = within(body().getByRole("navigation", { name: "Gardens" }));
     const found = (query: string): readonly string[] => {
       fireEvent.change(palette.getByRole("combobox"), {
         target: { value: query },
