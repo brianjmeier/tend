@@ -155,14 +155,19 @@ const servedBy = (
     if (how === "refuse") return REFUSED;
     if (how === "unread")
       return { kind: "failed", why: unreadWords(devbox, home) };
-    if (how === "starting") return { kind: "failed", why: startingWords(name) };
+    if (how === "starting") return { kind: "notRun", why: startingWords(name) };
     if (how === "fail")
       return {
         kind: "failed",
         why: `local spoke in the hand of ${FERN}, which runs on devbox`,
       };
     return new Promise((resolve) => {
-      held.push(() => resolve(plan.shift() === "refuse" ? REFUSED : MAILED));
+      held.push(() => {
+        const then = plan.shift();
+        if (then === "starting")
+          return resolve({ kind: "notRun", why: startingWords(name) });
+        resolve(then === "refuse" ? REFUSED : MAILED);
+      });
       signal.addEventListener(
         "abort",
         () => {
@@ -199,6 +204,7 @@ type Bench = {
     body: string,
     about: MailAbout,
   ): Promise<unknown>;
+  mailUnkeyed(to: TendyId, body: string): Promise<unknown>;
   say(to: TendyId, words: string): Promise<unknown>;
   stop(to: TendyId): Promise<unknown>;
   follow(): void;
@@ -302,6 +308,26 @@ const bench = async (
     copied: async () => null,
     life: life.signal,
   });
+  const mailed = (
+    by: Hand,
+    to: TendyId,
+    body: string,
+    about: MailAbout,
+    key: string | null,
+  ): Promise<unknown> =>
+    route(table, options())
+      .find((one) => one.name === "mail.deliver")!
+      .run(
+        { to, from: "quiet fern", body, key, about },
+        {
+          kind: "runtime",
+          hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }>,
+          made: { kind: "asked" },
+          claim: null,
+          from: "here",
+        },
+        life.signal,
+      );
   let following: AbortController | null = null;
   const b: Bench = {
     w,
@@ -318,22 +344,9 @@ const bench = async (
     writer: opened.writer,
     mail: (to, body) =>
       b.mailAs({ kind: "tendy", tendy: FERN }, to, body, ABOUT_NOTHING),
-    mailAs: (by, to, body, about) => {
-      const handler = route(table, options()).find(
-        (one) => one.name === "mail.deliver",
-      )!;
-      return handler.run(
-        { to, from: "quiet fern", body, key: `key-${body}`, about },
-        {
-          kind: "runtime",
-          hand: by as Extract<Hand, { readonly kind: "tendy" | "tend" }>,
-          made: { kind: "asked" },
-          claim: null,
-          from: "here",
-        },
-        life.signal,
-      );
-    },
+    mailAs: (by, to, body, about) => mailed(by, to, body, about, `key-${body}`),
+    mailUnkeyed: (to, body) =>
+      mailed({ kind: "tendy", tendy: FERN }, to, body, ABOUT_NOTHING, null),
     say: (to, words) =>
       route(table, options())
         .find((one) => one.name === "tendies.say")!
@@ -1154,7 +1167,7 @@ describe("mail with a key that the machine says it did not take, which can land 
     expect(said[0]).toContain(unreadWords(devbox, home));
   });
 
-  test("words, which have no key, are refused as the machine answers and never sent twice", async () => {
+  test("words, which have no key, are refused as the machine answers when it had not read what changed before them, and never sent twice", async () => {
     const b = await bench("up");
     b.follow();
     b.plan.push("unread");
@@ -1162,6 +1175,157 @@ describe("mail with a key that the machine says it did not take, which can land 
     await tick(b);
     expect([refusalOf(said as Read<unknown>)?.why, b.heard.length]).toEqual([
       expect.stringContaining(unreadWords(devbox, home)),
+      1,
+    ]);
+    expect(b.kept()).toEqual([]);
+  });
+});
+
+describe("a kept call that a machine still starting refuses before any of it ran", () => {
+  const tick = async (b: Bench): Promise<void> => {
+    b.w.clock.advance(ASK_AGAIN_MS);
+    await settle();
+  };
+
+  const starting = (times: number): readonly How[] =>
+    Array.from({ length: times }, () => "starting" as const);
+
+  const standing = (b: Bench) =>
+    b.waits.listed().map((one) => [one.id, one.refused?.why ?? null]);
+
+  test("words wait in their place under their own id, then each goes once and in order when the machine has started", async () => {
+    const b = await bench("down");
+    await b.say(FAR, "first");
+    await b.say(FAR, "second");
+    b.follow();
+    b.plan.push(...starting(2));
+    await mend(b);
+    const third = await b.say(FAR, "third");
+    const atOnce = standing(b);
+    await tick(b);
+    const later = standing(b);
+    const before = b.heard.map((one) => [one.id, one.body]);
+    await tick(b);
+    const all = ["id-1", "id-2", "id-3"].map((id) => [id, null]);
+    expect([third, atOnce, later]).toEqual([waitsUnder("id-3"), all, all]);
+    expect(before).toEqual([
+      ["id-1", "first"],
+      ["id-1", "first"],
+    ]);
+    expect([
+      b.heard.slice(before.length).map((one) => [one.id, one.body]),
+      b.kept(),
+    ]).toEqual([
+      [
+        ["id-1", "first"],
+        ["id-2", "second"],
+        ["id-3", "third"],
+      ],
+      [],
+    ]);
+  });
+
+  test("mail without a key waits the same way", async () => {
+    const b = await bench("down");
+    await b.mailUnkeyed(FAR, "first");
+    b.follow();
+    b.plan.push("starting");
+    await mend(b);
+    const between = standing(b);
+    await tick(b);
+    expect([between, b.heard.map((one) => one.id), b.kept(), b.told]).toEqual([
+      [["id-1", null]],
+      ["id-1", "id-1"],
+      [],
+      [],
+    ]);
+  });
+
+  test("words the machine was slow to refuse while it started wait too", async () => {
+    const b = await bench("up");
+    b.follow();
+    b.plan.push("hang");
+    const saying = b.say(FAR, "first");
+    await settle();
+    b.w.clock.advance(FAR_READ_MS);
+    await settle();
+    const said = await saying;
+    b.plan.push("starting");
+    b.held.splice(0).forEach((release) => release());
+    await settle();
+    const between = standing(b);
+    await tick(b);
+    expect([said, between, b.heard.map((one) => one.id), b.kept()]).toEqual([
+      waitsUnder("id-1"),
+      [["id-1", null]],
+      ["id-1", "id-1"],
+      [],
+    ]);
+  });
+
+  test("words sent straight to a starting machine are answered with its refusal and not kept, since whoever sent them holds them", async () => {
+    const b = await bench("up");
+    b.follow();
+    b.plan.push("starting");
+    const said = await b.say(FAR, "first");
+    await tick(b);
+    expect([refusalOf(said as Read<unknown>)?.why, b.heard.length]).toEqual([
+      expect.stringContaining(startingWords("tendies.say")),
+      1,
+    ]);
+    expect(b.kept()).toEqual([]);
+  });
+
+  test("a machine that never finishes starting ends each an hour after it could first have gone, with the machine's reason, and the hour is not counted again for the one behind", async () => {
+    const b = await bench("down");
+    await b.say(FAR, "first");
+    await b.say(FAR, "second");
+    b.w.clock.advance(GIVEN_UP_AFTER_MS);
+    b.follow();
+    const steps = GIVEN_UP_AFTER_MS / PING_AFTER_MS;
+    b.plan.push(...starting(4 * steps));
+    await mend(b);
+    const step = async (): Promise<void> => {
+      b.w.clock.advance(PING_AFTER_MS);
+      await settle();
+    };
+    for (let at = 1; at < steps; at += 1) await step();
+    await b.say(FAR, "third");
+    const before = standing(b);
+    await step();
+    await step();
+    const why = expect.stringContaining(startingWords("tendies.say"));
+    expect([before, standing(b)]).toEqual([
+      [
+        ["id-1", null],
+        ["id-2", null],
+        ["id-3", null],
+      ],
+      [
+        ["id-1", why],
+        ["id-2", why],
+        ["id-3", null],
+      ],
+    ]);
+  });
+
+  test("time the machine was gone does not count: back again and still starting, the words wait on", async () => {
+    const b = await bench("down");
+    await b.say(FAR, "first");
+    b.follow();
+    b.plan.push("starting");
+    await mend(b);
+    b.pipe.refuse(devbox, { kind: "unreachable" });
+    b.pipe.cut(devbox);
+    await settle();
+    b.w.clock.advance(GIVEN_UP_AFTER_MS);
+    b.plan.push("starting");
+    await mend(b);
+    const between = standing(b);
+    await tick(b);
+    await tick(b);
+    expect([between, new Set(b.heard.map((one) => one.id)).size]).toEqual([
+      [["id-1", null]],
       1,
     ]);
     expect(b.kept()).toEqual([]);
