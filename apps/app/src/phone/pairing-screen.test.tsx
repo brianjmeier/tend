@@ -463,6 +463,36 @@ describe("finding the computer on the Wi-Fi", () => {
     ).toEqual(["Scan the code", "Type a code"]);
   });
 
+  test("a search that fails is said with why, and never as a computer that is not there", async () => {
+    const fake = fakeWorld(FAKE_START);
+    mount(
+      fake,
+      memoryKeep(),
+      {
+        ...nearbySurface(searching()),
+        nearby: () => Promise.reject(new Error("the list could not be read")),
+      },
+      NO_CAMERA,
+    );
+    await waitFor(() =>
+      expect(heading()).toBe("I couldn't look for your computer."),
+    );
+    await act(async () => fake.clock.advance(NONE_FOUND_MS));
+    expect([
+      heading(),
+      body().queryByText(
+        "The list could not be read. Scan the code or type it instead.",
+      ) !== null,
+      body()
+        .getAllByRole("button")
+        .map((press) => press.textContent),
+    ]).toEqual([
+      "I couldn't look for your computer.",
+      true,
+      ["Scan the code", "Type a code"],
+    ]);
+  });
+
   test("the search stops when the screen goes", async () => {
     const fake = fakeWorld(FAKE_START);
     const surface = nearbySurface(searching());
@@ -676,6 +706,30 @@ describe("scanning the code on the computer", () => {
     await act(async () => fake.clock.advance(PAIRED_BEAT_MS));
     await waitFor(() => expect(gardenShown()).toBe(true));
     expect([pairedTo(keep), fake.lines.dialed().length]).toEqual(["d-2", 1]);
+  });
+
+  test("a code that cannot be read at all is said, and the scanner does not go on in silence", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const camera = fedCamera();
+    mount(fake, memoryKeep(), nearbySurface(searching()), camera);
+    await act(async () => {
+      fireEvent.click(body().getByRole("button", { name: "Scan" }));
+    });
+    const canParse = Object.getOwnPropertyDescriptor(URL, "canParse")!;
+    Reflect.deleteProperty(URL, "canParse");
+    try {
+      await scanned(
+        fake,
+        camera,
+        "tend://pair?relay=https%3A%2F%2Frelay.test&route=r&code=ABCD2345&seal=s",
+      );
+    } finally {
+      Object.defineProperty(URL, "canParse", canParse);
+    }
+    expect(body().getByRole("alert").textContent).toStartWith(
+      "This phone could not read that link: ",
+    );
+    expect(fake.lines.dialed()).toEqual([]);
   });
 
   test("a refused camera is said plainly and offers typing the code instead", async () => {

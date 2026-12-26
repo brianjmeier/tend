@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Shell } from "../shell-bridge";
 import { TendyId } from "../../../../packages/protocol/src/ids";
+import { thrownWords } from "../../../../packages/world/src/index";
 import {
   NO_SURFACE,
   shellSurface,
@@ -78,7 +79,7 @@ test("everything the page asks of the phone is on the list its shell can read", 
   await host.surface
     .piece({ id: SHARE, index: 0, offset: 0, length: 3 })
     .catch(() => null);
-  await host.surface.nearby();
+  await host.surface.nearby().catch(() => null);
   for (const ask of Object.values(ASKS)) await host.surface.ask(ask);
   await host.surface.ask({
     kind: "sending",
@@ -134,22 +135,33 @@ describe("the computers the phone finds on the Wi-Fi", () => {
     expect(shown).toEqual({ kind: "searching", computers: [DESK, LAPTOP] });
   });
 
-  test("an answer that is not what the app promised, or a refused ask, is no list at all", async () => {
-    const odd = [
-      await found([{ ...DESK, extra: true }]),
-      await found([{ ...DESK, code: "1" }]),
-      await answering(() => ({
+  test("an answer that is not what the app promised, or a refused ask, fails with why, and a page with no phone's app has no list", async () => {
+    const asked = [
+      found([{ ...DESK, extra: true }]),
+      found([{ ...DESK, code: "1" }]),
+      answering(() => ({
         kind: "searching",
         computers: [DESK],
         more: 1,
       })).surface.nearby(),
-      await answering(() => ({ kind: "blocked" })).surface.nearby(),
-      await answering(() => {
+      answering(() => ({ kind: "blocked" })).surface.nearby(),
+      answering(() => {
         throw new Error("nearby is not a kind the surface answers");
       }).surface.nearby(),
-      await NO_SURFACE.nearby(),
     ];
-    expect(odd).toEqual([null, null, null, null, null, null]);
+    const why = await Promise.all(
+      asked.map((one) =>
+        one.then(
+          () => "a list",
+          (error: unknown) => thrownWords(error),
+        ),
+      ),
+    );
+    expect(why).toEqual([
+      ...Array(4).fill(expect.stringMatching(/^the phone's app answered ./)),
+      "nearby is not a kind the surface answers",
+    ]);
+    expect(await NO_SURFACE.nearby()).toBeNull();
   });
 
   test("stopping the search is an ask that is done on an empty answer", async () => {
