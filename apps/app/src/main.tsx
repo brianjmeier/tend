@@ -35,6 +35,8 @@ import type { Stashes } from "./composer/stash";
 import { storedOver, type Stored } from "./stored/stored";
 import { reportActivity } from "./asks/activity";
 import { QUIET_NOTIFIER, type Alerts, type WindowFocus } from "./asks/alerts";
+import { systemNotesOf } from "./asks/system-notes";
+import { SystemNotesGiven } from "./asks/system-notes-view";
 import { GardenApp } from "./garden-app";
 import { Press } from "./kit/primitives";
 import { FirstWindow } from "./first-home";
@@ -427,6 +429,8 @@ const OPENED_KEY = "tend.opened";
 
 const STOOD_KEY = "tend.tendy.stood";
 
+const NOTES_TOLD_KEY = "tend.notifications.blocked";
+
 const openedOver = (claims: Claims, waits: Waits): StartPorts => {
   const opening = openingOn({
     clock,
@@ -459,6 +463,12 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const primary = boardOfQuery(window.location.search) === null;
   const main = shell !== null && primary;
   const updates = commands === null || !main ? null : updatesPortOf(commands);
+  const notes =
+    shell === null || !main || platform !== "mac"
+      ? null
+      : systemNotesOf(shell.invoke, keptAt(NOTES_TOLD_KEY), (why, error) =>
+          console.error(why, error),
+        );
   startDrawn(
     openedOver(primary ? claimWhileOpen : NEVER_FIRST, WAITS_HERE),
     async (signal) => {
@@ -492,20 +502,34 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
               onShown: (shown) =>
                 heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)),
             });
+      if (notes !== null) {
+        void notes.look();
+        heldWhile(signal, () => {
+          const look = (): void => void notes.look();
+          window.addEventListener("focus", look);
+          return () => window.removeEventListener("focus", look);
+        });
+      }
       return { appearance, overlay, starts: await startsKept };
     },
     ({ appearance, overlay, starts }) => (
       <FirstWindow.Provider value={primary ? "main" : "board"}>
-        {garden(
-          { ...bindings, client: hearing(bindings.client, appearance) },
-          openingFor(bindings.windows),
-          appearance,
-          starts,
-          updates,
-          overlay,
-          reach,
-          screensUnder(litIn(shell)),
-        )}
+        <SystemNotesGiven.Provider value={notes}>
+          {garden(
+            {
+              ...bindings,
+              notifier: notes?.over(bindings.notifier) ?? bindings.notifier,
+              client: hearing(bindings.client, appearance),
+            },
+            openingFor(bindings.windows),
+            appearance,
+            starts,
+            updates,
+            overlay,
+            reach,
+            screensUnder(litIn(shell)),
+          )}
+        </SystemNotesGiven.Provider>
       </FirstWindow.Provider>
     ),
   );

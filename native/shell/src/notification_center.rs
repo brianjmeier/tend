@@ -1,4 +1,12 @@
-use std::sync::Mutex;
+#![allow(clippy::let_underscore_must_use, reason = "tauri::command's async return-type check expands to a module-level non-binding let")]
+
+use std::{
+    ptr::NonNull,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use block2::{DynBlock, RcBlock};
 use objc2::{
@@ -8,12 +16,33 @@ use objc2::{
 };
 use objc2_foundation::{NSError, NSString, NSUUID};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationPresentationOptions, UNNotificationRequest, UNUserNotificationCenter,
-    UNUserNotificationCenterDelegate,
+    UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification, UNNotificationPresentationOptions, UNNotificationRequest,
+    UNNotificationSettings, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
+use serde::Serialize;
+use tauri::AppHandle;
 use tokio::sync::oneshot;
 
-use crate::{notify::Note, update_stager::Shape};
+use crate::{notify::Note, outside::open_detached, update_stager::Shape};
+
+static ASKING: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Stand {
+    Allowed,
+    Asking,
+    Blocked,
+}
+
+// macOS already says denied while its question is still open.
+fn stand_of(status: UNAuthorizationStatus, asking: bool) -> Stand {
+    match status {
+        UNAuthorizationStatus::Authorized | UNAuthorizationStatus::Provisional => Stand::Allowed,
+        _ if asking => Stand::Asking,
+        _ => Stand::Blocked,
+    }
+}
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements, and Presenter does not implement Drop.
@@ -59,13 +88,41 @@ pub fn ask() -> Result<(), String> {
     let presenter: &'static Presenter = Box::leak(Box::new(Presenter::new()));
     center.setDelegate(Some(ProtocolObject::from_ref(presenter)));
     let answered = RcBlock::new(|allowed: Bool, error: *mut NSError| {
+        ASKING.store(false, Ordering::Relaxed);
         if !allowed.as_bool() {
             let why = refusal(error).unwrap_or_else(|| "they are turned off for Tend".to_owned());
             eprintln!("[tend] macOS does not let Tend send notifications: {why}");
         }
     });
+    ASKING.store(true, Ordering::Relaxed);
     center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &answered);
     Ok(())
+}
+
+/// A completion handler macOS calls once, and what it was told.
+fn once<T: 'static>() -> (impl Fn(T), oneshot::Receiver<T>) {
+    let (tell, told) = oneshot::channel();
+    let tell = Mutex::new(Some(tell));
+    let heard = move |answer| {
+        if let Some(tell) = tell.lock().ok().and_then(|mut held| held.take()) {
+            drop(tell.send(answer));
+        }
+    };
+    (heard, told)
+}
+
+fn read_status() -> Result<oneshot::Receiver<UNAuthorizationStatus>, String> {
+    let center = center()?;
+    let (tell, told) = once();
+    // SAFETY: macOS hands the handler settings that live through the call.
+    let read = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| tell(unsafe { settings.as_ref() }.authorizationStatus()));
+    center.getNotificationSettingsWithCompletionHandler(&read);
+    Ok(told)
+}
+
+async fn stand() -> Result<Stand, String> {
+    let status = autoreleasepool(|_| read_status())?.await.map_err(|_| "macOS did not say whether Tend may send notifications".to_owned())?;
+    Ok(stand_of(status, ASKING.load(Ordering::Relaxed)))
 }
 
 fn add(note: &Note) -> Result<oneshot::Receiver<Option<String>>, String> {
@@ -74,23 +131,35 @@ fn add(note: &Note) -> Result<oneshot::Receiver<Option<String>>, String> {
     content.setTitle(&NSString::from_str(&note.title));
     content.setBody(&NSString::from_str(&note.body));
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSUUID::UUID().UUIDString(), &content, None);
-    let (tell, told) = oneshot::channel();
-    let tell = Mutex::new(Some(tell));
-    let added = RcBlock::new(move |error: *mut NSError| {
-        if let Some(tell) = tell.lock().ok().and_then(|mut held| held.take()) {
-            drop(tell.send(refusal(error)));
-        }
-    });
+    let (tell, told) = once();
+    let added = RcBlock::new(move |error: *mut NSError| tell(refusal(error)));
     center.addNotificationRequest_withCompletionHandler(&request, Some(&added));
     Ok(told)
 }
 
+// macOS takes a note it will not show without a word, so whether it may be shown is read first.
 pub async fn post(note: &Note) -> Result<(), String> {
+    match stand().await? {
+        Stand::Allowed => {}
+        Stand::Asking => return Err("macOS is still asking whether Tend may send notifications".to_owned()),
+        Stand::Blocked => return Err("macOS blocks Tend's notifications".to_owned()),
+    }
     match autoreleasepool(|_| add(note))?.await {
         Ok(None) => Ok(()),
         Ok(Some(why)) => Err(format!("the notification could not be shown: {why}")),
         Err(_) => Err("macOS did not say whether the notification was shown".to_owned()),
     }
+}
+
+#[tauri::command]
+pub(crate) async fn notifications_stand() -> Result<Stand, String> {
+    stand().await
+}
+
+#[tauri::command]
+pub(crate) fn notifications_settings(app: AppHandle) -> Result<(), String> {
+    let page = format!("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={}", app.config().identifier);
+    open_detached(page.as_ref(), |error| format!("System Settings could not be opened: {error}"))
 }
 
 #[cfg(test)]
@@ -101,5 +170,28 @@ mod tests {
     fn outside_an_app_asking_is_refused_in_words_and_the_program_goes_on() {
         assert!(ask().is_err());
         assert!(add(&Note { title: "Fixer".to_owned(), body: "Which branch?".to_owned() }).is_err());
+        assert!(read_status().is_err());
+    }
+
+    #[test]
+    fn a_denial_counts_as_blocked_only_once_the_question_is_answered() {
+        assert_eq!(stand_of(UNAuthorizationStatus::Denied, true), Stand::Asking);
+        assert_eq!(stand_of(UNAuthorizationStatus::NotDetermined, true), Stand::Asking);
+        assert_eq!(stand_of(UNAuthorizationStatus::Denied, false), Stand::Blocked);
+        assert_eq!(stand_of(UNAuthorizationStatus::NotDetermined, false), Stand::Blocked);
+        for asking in [true, false] {
+            assert_eq!(stand_of(UNAuthorizationStatus::Authorized, asking), Stand::Allowed);
+        }
+    }
+
+    #[test]
+    fn a_handler_called_again_is_heard_once_and_one_never_called_is_an_error() {
+        let (tell, mut told) = once();
+        tell(1);
+        tell(2);
+        assert_eq!(told.try_recv(), Ok(1));
+        let (dropped, never) = once::<u8>();
+        drop(dropped);
+        assert!(never.blocking_recv().is_err());
     }
 }

@@ -91,6 +91,8 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
         window::own_window,
         window::reveal_download,
         window::notify,
+        notification_center::notifications_stand,
+        notification_center::notifications_settings,
         updates::native_builds,
         updates::native_restart,
         updates::native_update_state,

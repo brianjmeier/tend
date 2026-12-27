@@ -1,0 +1,7 @@
+{
+  "identifier": "notifications",
+  "description": "Only the main window asks whether macOS lets Tend send notifications, and opens the page of System Settings where the person changes that.",
+  "windows": ["main"],
+  "permissions": ["allow-notifications-stand", "allow-notifications-settings"],
+  "platforms": ["macOS"]
+}
