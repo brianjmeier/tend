@@ -82,7 +82,7 @@ export type RouteOptions = {
     machine: MachineId,
     home: TendyId,
     receipt: unknown,
-  ) => boolean;
+  ) => Promise<boolean>;
   readonly readAfter: (
     machine: MachineId,
     signal: AbortSignal,
@@ -615,7 +615,11 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
         const accepted =
           as.kind === "app" &&
           target.about.tendy === options.root() &&
-          options.savedHome?.(target.machine, target.about.tendy, savedHome);
+          (await options.savedHome?.(
+            target.machine,
+            target.about.tendy,
+            savedHome,
+          ));
         if (!accepted)
           await onceListed(
             handler.name,
