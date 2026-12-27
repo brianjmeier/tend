@@ -7,6 +7,7 @@ import {
   phraseText,
   REPLACES,
   type Held,
+  type LineWordShown,
   type PairingEnded,
   type Route,
 } from "./phone-line";
@@ -15,6 +16,7 @@ const PHONE = phoneWordsFor("phone");
 const {
   unconfirmed: UNCONFIRMED,
   line: lineShown,
+  lineWord,
   offer: offerShown,
   outdated: outdatedWords,
   pairing: pairingShown,
@@ -419,7 +421,7 @@ test("a line that is up shows nothing; one that is down says why, what the app i
     {
       title: "Reaching the computer again",
       words: "The line to the computer is being opened again.",
-      doing: "Try 3.",
+      doing: null,
       press: null,
     },
     {
@@ -437,6 +439,100 @@ test("a line that is up shows nothing; one that is down says why, what the app i
       press: "try",
     },
   ]);
+});
+
+test("a line coming back is one short word for a bar, never on the first try, with the title and sentence of its state and no count of tries", () => {
+  const waiting = (
+    down: Extract<RelayState, { readonly kind: "waiting" }>["down"],
+  ) =>
+    lineWord({ kind: "waiting", down, attempt: 3, again: AT + 8_000 }, false);
+  expect([
+    lineWord({ kind: "up", computer: "0.0.1" }, false),
+    lineWord({ kind: "dialling", attempt: 1 }, false),
+    lineWord({ kind: "stopped" }, false),
+    lineWord({ kind: "unpaired", why: "revoked" }, false),
+    lineWord(
+      {
+        kind: "outdated",
+        met: {
+          kind: "differs",
+          behind: "daemon",
+          ours: "0.1.4",
+          theirs: "0.1.1",
+        },
+      },
+      false,
+    ),
+  ]).toEqual([null, null, null, null, null]);
+  expect([
+    lineWord({ kind: "dialling", attempt: 2 }, false),
+    lineWord({ kind: "sealing", attempt: 3 }, false),
+    lineWord({ kind: "proving", attempt: 4 }, false),
+  ]).toEqual(
+    Array(3).fill({
+      kind: "reconnecting",
+      word: "Reconnecting…",
+      title: "Reaching the computer again",
+      words: "The line to the computer is being opened again.",
+    }),
+  );
+  expect([
+    waiting({ kind: "no-relay" }),
+    waiting({ kind: "away" }),
+    waiting({ kind: "dropped" }),
+    waiting({ kind: "refused", refusal: "closed" }),
+  ]).toEqual([
+    {
+      kind: "offline",
+      word: "Offline",
+      title: "The relay cannot be reached",
+      words: "This phone cannot reach the relay. Check it is online.",
+    },
+    {
+      kind: "offline",
+      word: "Offline",
+      title: "The computer is not on the relay",
+      words:
+        "The relay answers, but Tend on the computer is not there: it may be asleep or stopped, or have the phone turned off.",
+    },
+    {
+      kind: "offline",
+      word: "Offline",
+      title: "The line to the computer dropped",
+      words:
+        "The line to the computer closed. The garden shows what it last had until the line is back.",
+    },
+    {
+      kind: "offline",
+      word: "Offline",
+      title: "The line to the computer was refused",
+      words: "The line closed before the computer sealed it.",
+    },
+  ]);
+  expect([PHONE.asOf("17:21"), PHONE.messagesWait]).toEqual([
+    "as of 17:21",
+    "Messages you write now wait on this phone and go once the line is back.",
+  ]);
+});
+
+test("gardens kept from before say they are catching up until the computer's own arrive, unless the line has a word of its own or turned the phone away", () => {
+  const behind: LineWordShown = {
+    kind: "behind",
+    word: "Catching up",
+    title: "Catching up with the computer",
+    words: "This is what this phone saw last. What is new is on its way.",
+  };
+  expect([
+    lineWord({ kind: "up", computer: "0.0.1" }, true),
+    lineWord({ kind: "dialling", attempt: 1 }, true),
+    lineWord({ kind: "stopped" }, true),
+    lineWord({ kind: "dialling", attempt: 2 }, true)?.kind,
+    lineWord(
+      { kind: "waiting", down: { kind: "dropped" }, attempt: 2, again: AT },
+      true,
+    )?.kind,
+    lineWord({ kind: "unpaired", why: "revoked" }, true),
+  ]).toEqual([behind, behind, behind, "reconnecting", "offline", null]);
 });
 
 test("the time before the next dial is said in whole seconds and never below one", () => {

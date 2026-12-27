@@ -23,6 +23,7 @@ import { FOCUS_RING } from "../../../kit/primitives";
 import { useCover } from "../../../kit/use-overlay-focus";
 import { useTalksHeld, useUnsent } from "../../../talks/held";
 import { besideOf, Pages } from "../../../talks/pages";
+import { LineWord } from "../../../phone/line-word";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import { saidNew } from "../../../talks/talks";
@@ -171,6 +172,9 @@ function Faces({
         onPress={leave}
       />
       <FaceHere live={live} tendy={tendy} />
+      <span data-talk-line="" className="contents">
+        <LineWord />
+      </span>
       {others.length === 0 ? null : (
         <nav
           aria-label={CONVERSATIONS}

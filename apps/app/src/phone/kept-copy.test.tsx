@@ -250,6 +250,9 @@ const opened = async ({
     notes,
     rests,
     banner: () => document.querySelector("[data-phone-line]"),
+    word: () =>
+      document.querySelector("[data-line-word]")?.getAttribute("aria-label") ??
+      null,
     late: async () => {
       for (let second = 0; second < 6; second += 1)
         await act(async () => {
@@ -311,13 +314,16 @@ test.each([
     await phone.rests(120_000);
     await phone.late();
     expect(phone.calls().filter((name) => !(name in GOES_EARLY))).toEqual([]);
-    expect(phone.banner()?.textContent).toContain("Catching up");
+    expect([phone.banner(), phone.word()]).toEqual([
+      null,
+      expect.stringMatching(/^Catching up as of /),
+    ]);
     await phone.gardens();
     await waitFor(() =>
       expect(body().queryByRole("dialog", { name: "Question" })).not.toBeNull(),
     );
     await waitFor(() => expect(box()?.value).toBe(DRAFT));
-    expect(phone.banner()).toBeNull();
+    expect([phone.banner(), phone.word()]).toEqual([null, null]);
     const once = (call: string): number =>
       phone.calls().filter((name) => name === call).length;
     expect([once("tendies.heldDraft"), once("/v1/live")]).toEqual([1, 1]);
@@ -419,7 +425,11 @@ test("a chat that waits shows what the person wrote for it that has not gone yet
     "Is this shelf level?Comment not sent yet",
   ]);
   await phone.late();
-  expect(phone.banner()?.textContent).toContain("The relay cannot be reached");
+  expect([
+    phone.banner(),
+    phone.word(),
+    document.querySelectorAll("[data-faces] [data-line-word]").length,
+  ]).toEqual([null, expect.stringMatching(/^Offline as of /), 1]);
   await phone.lineUp();
   for (let turn = 0; turn < 40 && phone.calls().length === 0; turn += 1)
     await phone.rests(5_000);

@@ -69,6 +69,7 @@ import { heldArrivals, type HeldArrivals } from "./arrivals";
 import { backAtOnce, comesBack, onLineBack } from "./line-back";
 import type { KeptOnPhone, PairingKeeps } from "./kept";
 import { remembering } from "./last-seen";
+import { LineSheet, LineWordGiven } from "./line-word";
 import type { Visibility } from "../transcript/visibility";
 import { Errands } from "./errand";
 import { Sharing } from "./share";
@@ -223,6 +224,18 @@ const useLineNotice = (
   return words.line(state, clock.now()) ?? (behind ? words.behind : null);
 };
 
+const useLeftAt = (client: RelayClient, clock: Clock): number | null => {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    let was = client.state().kind;
+    return client.watch((next) => {
+      if (was === "up" && next.kind !== "up") setLeft(clock.now());
+      was = next.kind;
+    });
+  }, [client, clock]);
+  return left;
+};
+
 const turnedAway = ({ kind }: RelayState): boolean =>
   kind === "unpaired" || kind === "outdated";
 
@@ -299,12 +312,22 @@ function Paired(props: PairedProps) {
     [here, computer, outdated],
   );
   const update = outdated ? downloadFor(versions) : null;
-  const shown = useLineNotice(
-    state,
-    seen,
-    last !== null && !props.fresh,
-    props,
-  );
+  const behind = last !== null && !props.fresh;
+  const shown = useLineNotice(state, seen, behind, props);
+  const word = shown === null ? null : words.lineWord(state, behind);
+  const since = useLeftAt(client, clock);
+  const [asking, setAsking] = useState(false);
+  if (word === null && asking) setAsking(false);
+  const line =
+    word === null
+      ? null
+      : {
+          shown: word,
+          since,
+          now: clock.now(),
+          asOf: words.asOf,
+          open: () => setAsking(true),
+        };
   const onBack = useMemo(() => onLineBack(client), [client]);
   const read = native.kind === "native" ? native.read : null;
   const keyOf = useCallback(
@@ -379,7 +402,7 @@ function Paired(props: PairedProps) {
         onBack={onBack}
         later={setLater}
       >
-        {garden(client, reach, keeps)}
+        <LineWordGiven held={line}>{garden(client, reach, keeps)}</LineWordGiven>
       </Sharing>
       <Talking
         talk={read === null ? null : read.talk}
@@ -403,7 +426,15 @@ function Paired(props: PairedProps) {
           onOpen={() => arrivals.hand(pinnedArrival(pin))}
         />
       ) : null}
-      {shown === null ? null : (
+      {line !== null && asking ? (
+        <LineSheet
+          shown={line.shown}
+          waits={words.messagesWait}
+          onTry={client.again}
+          onClose={() => setAsking(false)}
+        />
+      ) : null}
+      {shown === null || word !== null ? null : (
         <section
           data-phone-line=""
           aria-label={shown.title}

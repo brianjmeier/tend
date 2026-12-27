@@ -671,6 +671,8 @@ describe("the phone with no pairing", () => {
 
 describe("the phone with a pairing", () => {
   const banner = () => document.querySelector<HTMLElement>("[data-phone-line]");
+  const lineWord = () =>
+    document.querySelector<HTMLButtonElement>("[data-line-word]");
 
   const drop = async (fake: FakeWorld) => {
     act(() => void fake.lines.drop());
@@ -688,7 +690,7 @@ describe("the phone with a pairing", () => {
   const NAMED_BEFORE = "Named before the phone slept";
   const seenBy = (device: string): Seen => ({
     device,
-    at: 1,
+    at: FAKE_START - 60 * 60 * 1_000,
     data: {
       ...fixture(),
       tendies: fixture().tendies.map((tendy) =>
@@ -720,19 +722,29 @@ describe("the phone with a pairing", () => {
     ).toBe(false);
   });
 
-  test("says it is catching up when the computer takes long, and stops once it has", async () => {
+  test("says beside Find that it is catching up, with the time of the gardens it shows, when the computer takes long, and stops once it has", async () => {
     const { fake, daemon } = await openedOn(memoryLast(seenBy("d-1")), true);
     daemon.quiet("proof");
     await waitFor(() => expect(gardenShown()).toBe(true));
     await waitFor(() => expect(daemon.held()).toBe(1));
     act(() => fake.clock.advance(4_999));
-    expect(banner()).toBeNull();
+    expect(lineWord()).toBeNull();
     act(() => fake.clock.advance(1));
-    expect(within(banner()!).getByRole("heading").textContent).toBe(
-      PHONE_WORDS.behind.title,
-    );
+    expect([banner(), lineWord()?.getAttribute("aria-label")]).toEqual([
+      null,
+      "Catching up as of 8:00 AM",
+    ]);
+    fireEvent.click(lineWord()!);
+    const sheet = within(body().getByRole("dialog"));
+    expect([
+      sheet.getByRole("heading").textContent,
+      sheet.queryByText(PHONE_WORDS.behind.words) !== null,
+      sheet.queryByRole("button", { name: "Try now" }),
+    ]).toEqual([PHONE_WORDS.behind.title, true, null]);
     act(() => daemon.quiet(null));
-    await waitFor(() => expect(banner()).toBeNull());
+    await waitFor(() =>
+      expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
+    );
   });
 
   test("while its stream is cut again and again before any garden comes, the phone stays on what it saw, says it is catching up, and is current with the first gardens", async () => {
@@ -754,17 +766,19 @@ describe("the phone with a pairing", () => {
     for (const [cut, wait] of [1_000, 2_000, 3_000].entries()) {
       act(() => daemon.finish());
       await waitFor(() => expect(asleep.pending()).toContain(wait));
-      expect([gardenShown(), old(), streams()]).toEqual([true, true, cut + 1]);
-      expect(within(banner()!).getByRole("heading").textContent).toBe(
-        PHONE_WORDS.behind.title,
-      );
+      expect([
+        gardenShown(),
+        old(),
+        streams(),
+        lineWord()?.getAttribute("aria-label"),
+      ]).toEqual([true, true, cut + 1, "Catching up as of 8:00 AM"]);
       act(() => asleep.advance(wait));
       await waitFor(() => expect(streams()).toBe(cut + 2));
     }
     act(() => daemon.tell(`${wireLines([fixture()])[0]!}\n`));
     await waitFor(() => expect(old()).toBe(false));
     act(() => asleep.advance(10_000));
-    expect([gardenShown(), banner(), streams()]).toEqual([true, null, 4]);
+    expect([gardenShown(), lineWord(), streams()]).toEqual([true, null, 4]);
   });
 
   test("pairing with another computer never shows what the phone saw at the one before", async () => {
@@ -1029,7 +1043,7 @@ describe("the phone with a pairing", () => {
     expect(banner()).toBeNull();
   });
 
-  test("five seconds down across retries shows the current countdown and Try now over the garden", async () => {
+  test("five seconds down across retries leaves the screen free and says Offline with the time of the last good data beside Find; pressing it says why and Try now dials", async () => {
     const { fake, daemon } = await mounted(true);
     await waitFor(() => expect(gardenShown()).toBe(true));
     daemon.answering(false);
@@ -1037,47 +1051,62 @@ describe("the phone with a pairing", () => {
     await missRetry(fake, 1);
     await missRetry(fake, 2);
     act(() => fake.clock.advance(1_999));
-    expect(banner()).toBeNull();
+    expect(lineWord()).toBeNull();
     act(() => fake.clock.advance(1));
-    const sheet = within(banner()!);
+    expect([
+      banner(),
+      lineWord()?.getAttribute("aria-label"),
+      lineWord()?.closest("[data-side-folded]") !== null,
+      gardenShown(),
+      document.querySelector("[data-board-lost]"),
+    ]).toEqual([null, "Offline as of 9:00 AM", true, true, null]);
+    fireEvent.click(lineWord()!);
+    const sheet = within(body().getByRole("dialog"));
     expect([
       sheet.getByRole("heading").textContent,
-      sheet.getByRole("status").textContent,
-      gardenShown(),
-    ]).toEqual([
-      "The relay cannot be reached",
-      "Dialling again in 2 seconds.",
-      true,
-    ]);
-    expect([
-      document.querySelector("[data-board-lost]"),
-      body().queryByText("Reconnecting"),
-    ]).toEqual([null, null]);
+      sheet.queryByText(
+        "This phone cannot reach the relay. Check it is online.",
+      ) !== null,
+      sheet.queryByText(PHONE_WORDS.messagesWait) !== null,
+      sheet.queryByText(/Try \d/) === null,
+    ]).toEqual(["The relay cannot be reached", true, true, true]);
     const dialled = fake.lines.dialed().length;
     daemon.answering(true);
     fireEvent.click(sheet.getByRole("button", { name: "Try now" }));
     await waitFor(() => expect(fake.lines.dialed().length).toBe(dialled + 1));
-    await waitFor(() => expect(banner()).toBeNull());
+    await waitFor(() =>
+      expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
+    );
   });
 
-  test("coming back to the front tries at once and gives even the sixth try time to finish quietly", async () => {
+  test("coming back to the front tries at once and gives even the sixth try time to finish quietly, then says Reconnecting beside Find, never a count of tries", async () => {
     const { fake, daemon, links } = await mounted(true);
     await waitFor(() => expect(gardenShown()).toBe(true));
     daemon.answering(false);
     await drop(fake);
     for (let attempt = 1; attempt <= 4; attempt += 1)
       await missRetry(fake, attempt);
-    expect(banner()).not.toBeNull();
+    expect(lineWord()?.getAttribute("aria-label")).toStartWith("Offline");
     daemon.answering(true);
     daemon.quiet("proof");
     act(() => links.front());
     await waitFor(() => expect(daemon.held()).toBe(1));
     act(() => fake.clock.advance(4_999));
-    expect(banner()).toBeNull();
+    expect(lineWord()).toBeNull();
     act(() => fake.clock.advance(1));
-    expect(within(banner()!).getByRole("status").textContent).toBe("Try 6.");
+    expect([
+      banner(),
+      lineWord()?.getAttribute("aria-label"),
+      lineWord()?.querySelector("[data-loader]") !== null,
+    ]).toEqual([null, "Reconnecting…", true]);
+    fireEvent.click(lineWord()!);
+    expect(
+      within(body().getByRole("dialog")).getByRole("heading").textContent,
+    ).toBe("Reaching the computer again");
     act(() => daemon.quiet(null));
-    await waitFor(() => expect(banner()).toBeNull());
+    await waitFor(() =>
+      expect([lineWord(), body().queryByRole("dialog")]).toEqual([null, null]),
+    );
   });
 
   test("the garden and an open conversation are asked for again as soon as the line is back, without waiting for their own next try", async () => {

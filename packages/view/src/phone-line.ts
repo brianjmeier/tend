@@ -144,6 +144,18 @@ export type LineShown = {
   readonly press: LinePress | null;
 };
 
+type Said = { readonly title: string; readonly words: string };
+
+export type LineWordShown = Said & {
+  readonly kind: "reconnecting" | "offline" | "behind";
+  readonly word: string;
+};
+
+const RECONNECTING: Said = {
+  title: "Reaching the computer again",
+  words: "The line to the computer is being opened again.",
+};
+
 const secondsWords = (left: number): string => {
   const seconds = Math.ceil(left / 1_000);
   if (seconds <= 0) return "Dialling again now.";
@@ -204,6 +216,9 @@ export type PhoneWords = {
   readonly offer: (offer: Offer, held: Held) => OfferShown;
   readonly line: (state: RelayState, now: number) => LineShown | null;
   readonly behind: LineShown;
+  readonly lineWord: (state: RelayState, kept: boolean) => LineWordShown | null;
+  readonly asOf: (time: string) => string;
+  readonly messagesWait: string;
   readonly notCrossed: string;
   readonly scriptsHeld: string;
 };
@@ -386,38 +401,31 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     };
   };
 
-  const waitingShown = (state: Waiting, now: number): LineShown => {
-    const doing = secondsWords(state.again - now);
-    const { down } = state;
+  const waitingWords = ({ down }: Waiting): Said => {
     if (down.kind === "no-relay")
       return {
         title: "The relay cannot be reached",
         words: `${UNREACHED} Check it is online.`,
-        doing,
-        press: "try",
       };
     if (down.kind === "away")
       return {
         title: "The computer is not on the relay",
         words:
           "The relay answers, but Tend on the computer is not there: it may be asleep or stopped, or have the phone turned off.",
-        doing,
-        press: "try",
       };
     if (down.kind === "dropped")
-      return {
-        title: "The line to the computer dropped",
-        words: DROPPED,
-        doing,
-        press: "try",
-      };
+      return { title: "The line to the computer dropped", words: DROPPED };
     return {
       title: "The line to the computer was refused",
       words: REFUSAL_WORDS[down.refusal],
-      doing,
-      press: "try",
     };
   };
+
+  const waitingShown = (state: Waiting, now: number): LineShown => ({
+    ...waitingWords(state),
+    doing: secondsWords(state.again - now),
+    press: "try",
+  });
 
   const line = (state: RelayState, now: number): LineShown | null => {
     if (state.kind === "up" || state.kind === "stopped") return null;
@@ -437,12 +445,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
         press: "try",
       };
     if (state.attempt <= 1) return null;
-    return {
-      title: "Reaching the computer again",
-      words: "The line to the computer is being opened again.",
-      doing: `Try ${state.attempt}.`,
-      press: null,
-    };
+    return { ...RECONNECTING, doing: null, press: null };
   };
 
   const behind: LineShown = {
@@ -450,6 +453,21 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     words: `This is what ${it} saw last. What is new is on its way.`,
     doing: null,
     press: null,
+  };
+
+  const lineWord = (state: RelayState, kept: boolean): LineWordShown | null => {
+    if (state.kind === "unpaired" || state.kind === "outdated") return null;
+    if (state.kind === "waiting")
+      return { kind: "offline", word: "Offline", ...waitingWords(state) };
+    if (state.kind !== "up" && state.kind !== "stopped" && state.attempt > 1)
+      return { kind: "reconnecting", word: "Reconnecting…", ...RECONNECTING };
+    if (!kept) return null;
+    return {
+      kind: "behind",
+      word: "Catching up",
+      title: behind.title,
+      words: behind.words,
+    };
   };
 
   const itMatches = "Yes";
@@ -528,6 +546,9 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     offer,
     line,
     behind,
+    lineWord,
+    asOf: (time) => `as of ${time}`,
+    messagesWait: `Messages you write now wait on ${it} and go once the line is back.`,
     notCrossed: `This page is drawn on the computer only: it runs a script, and scripts do not run on ${it}.`,
     scriptsHeld: `Its scripts run only where Tend can keep them sealed, and it cannot on ${it}, so it shows as it first draws and does not click through.`,
   };
