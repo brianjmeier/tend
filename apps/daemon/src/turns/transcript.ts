@@ -311,12 +311,27 @@ export const transcript = (
   const stands = (n: number): boolean =>
     !cuts.some((cut) => cut.from <= n && n < cut.to);
 
-  const stoodAt = (point: number): number[] => {
-    const then = cuts.filter((cut) => cut.to < point);
-    return Array.from(
-      { length: Math.min(point, lines.length) },
-      (_, n) => n,
-    ).filter((n) => !then.some((cut) => cut.from <= n && n < cut.to));
+  const stoodAt = (
+    point: number,
+    before = point,
+    limit = lines.length,
+  ): number[] => {
+    const numbers: number[] = [];
+    let end = Math.min(lines.length, Math.floor(point), Math.ceil(before));
+    // Cuts are in marker order. Walk backwards so each cut can skip straight
+    // to its start, even if a later cut already hid the marker itself.
+    let i = cuts.length - 1;
+    while (end > 0 && numbers.length < limit) {
+      const cut = cuts[i];
+      if (cut === undefined || cut.to < end) {
+        end -= 1;
+        numbers.push(end);
+      } else {
+        i -= 1;
+        if (cut.to < point && cut.from < end) end = Math.ceil(cut.from);
+      }
+    }
+    return numbers.reverse();
   };
 
   const numbersStanding = (): readonly number[] => {
@@ -532,7 +547,7 @@ export const transcript = (
     before: number,
   ): Promise<TranscriptPage> => {
     await load();
-    const numbers = stoodAt(point).filter((n) => n < before);
+    const numbers = stoodAt(point, before, PAGE + 1);
     const rows = numbers.slice(-PAGE).map(rowAt);
     const first = rows[0];
     return {
