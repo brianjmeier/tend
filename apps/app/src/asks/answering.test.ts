@@ -605,7 +605,7 @@ test("a screen keeping a private note cannot claim to have adopted a different s
 
 // Simulate a line that can lose a notification or a receipt independently.
 // Use the same comparison as a write within the daemon's writer batch.
-const paired = (count = 2) => {
+const paired = (count = 2, several = false) => {
   const facts = fakeStored();
   let lost = false;
   const store: Stored = {
@@ -630,7 +630,7 @@ const paired = (count = 2) => {
     ...view,
     questions: view.questions
       .slice(0, count)
-      .map((q) => ({ ...q, when: undefined })),
+      .map((q) => ({ ...q, several, when: undefined })),
   };
   let offline = false;
   const phone = device(
@@ -765,4 +765,40 @@ test("losing a receipt cannot replay a pick over a later confirmed change to the
   expect(writes).toBe(1);
   expect(phone.result.current.localOnly).toBeTrue();
   expect([...phone.acts, ...mac.acts]).toEqual([]);
+});
+
+test("two offline changes to the same question still merge with an edit to a different question", async () => {
+  const { mac, phone, disconnect } = paired(3);
+  await act(async () => mac.result.current.choose(0, "Per plan"));
+  disconnect(true);
+  await act(async () => phone.result.current.choose(1, "Per plan"));
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  await act(async () => mac.result.current.choose(0, "Per endpoint"));
+  disconnect(false);
+  await act(async () => phone.result.current.choose(2, "Per plan"));
+  expect(phone.result.current.localOnly).toBeFalse();
+  expect(mac.result.current.chosen.map((q) => q.picked)).toEqual([
+    ["Per endpoint"],
+    ["Per endpoint"],
+    ["Per plan"],
+  ]);
+  expect(phone.result.current.replies).toEqual(mac.result.current.replies);
+});
+
+test("multiple offline toggles after a lost receipt keep the last selection when another question changes", async () => {
+  const { phone, mac, lose, disconnect } = paired(2, true);
+  disconnect(true);
+  lose();
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () => phone.result.current.choose(0, "Per endpoint"));
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () => mac.result.current.choose(1, "Per endpoint"));
+  disconnect(false);
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  expect(phone.result.current.localOnly).toBeFalse();
+  expect(mac.result.current.chosen.map((q) => q.picked)).toEqual([
+    ["Per endpoint"],
+    ["Per endpoint"],
+  ]);
+  expect([...phone.acts, ...mac.acts]).toHaveLength(0);
 });

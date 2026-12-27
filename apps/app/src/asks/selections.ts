@@ -74,7 +74,7 @@ export const selectionsOver = (stored: Stored) => {
   type Progress = {
     revision: number | string;
     saved?: Indexes;
-    edits: Map<number, readonly number[]>;
+    edits: Map<number, Set<string>>;
   };
   const cards = new Map<string, Progress>();
   const progressFor = (key: string, revision: number | string): Progress => {
@@ -164,10 +164,13 @@ export const selectionsOver = (stored: Stored) => {
       };
       const reapply = (latest: Indexes) => {
         const next = [...latest];
-        for (const [i, start] of card.edits) {
+        for (const [i, tried] of card.edits) {
           // The receipt may have been lost *after* another device changed
           // this very question. A retry cannot decide between two people.
-          if (!sameJson(start, latest[i]!) && !sameJson(picks[i]!, latest[i]!))
+          if (
+            !tried.has(JSON.stringify(latest[i])) &&
+            !sameJson(picks[i]!, latest[i]!)
+          )
             return "A different choice was saved.";
           next[i] = picks[i]!;
         }
@@ -179,7 +182,12 @@ export const selectionsOver = (stored: Stored) => {
       };
       const write = async (prior?: string | null) => {
         initial.forEach((row, i) => {
-          if (!sameJson(row, picks[i]!)) card.edits.set(i, row);
+          if (sameJson(row, picks[i]!)) return;
+          // Any of these edits could have reached the daemon without
+          // a receipt. Only remember option numbers until confirmation.
+          const tried = card.edits.get(i) ?? new Set<string>();
+          tried.add(JSON.stringify(row));
+          card.edits.set(i, tried);
         });
         const previous = card.saved;
         // The preceding queued edit may have adopted changes that were
@@ -190,7 +198,7 @@ export const selectionsOver = (stored: Stored) => {
         if (problem === null) return null;
 
         // One read distinguishes a lost receipt from an edit on another screen.
-        // Retry once, carrying over only the questions the person just changed.
+        // Retry once with all of this screen’s unconfirmed edits.
         const read = await stored.read(at.key);
         if (read.kind !== "read") return problem;
         if (read.value === null) return previous ? attempt(picks) : problem;
