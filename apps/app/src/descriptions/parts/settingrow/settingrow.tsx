@@ -201,7 +201,11 @@ export const useRouted = (
           programItems(state.listing),
         )
       : [],
-    state.listing,
+    // Filtering by section creates a new wrapper on every render. The
+    // listed rows retain their identity until the next daemon answer.
+    state.listing.kind === "read"
+      ? state.listing.listed.find(routesPicks)
+      : state.listing,
   );
 
 export type Held = {

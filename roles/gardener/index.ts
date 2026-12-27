@@ -26,6 +26,8 @@ export default defineRole({
     "pr.trainOff",
     "pr.assignReview",
     "tendy.standing",
+    "tendy.options",
+    "tendy.pick",
     "settings.read",
     "settings.change",
     "settings.carry",
