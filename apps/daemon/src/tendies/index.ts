@@ -5640,7 +5640,27 @@ const roster = (
 
   const overNow = async (entry: Live, by: Hand): Promise<Answer> => {
     await relaunched(entry.id);
-    await conversations.of(entry.id)?.rest(by);
+    const before = runs.live(entry.id);
+    try {
+      await conversations.of(entry.id)?.rest(by);
+    } catch (error) {
+      // A final write can fail after the conversation has retired. Its
+      // orphaned run would block the next launch even after storage recovers.
+      if (
+        before !== null &&
+        runs.live(entry.id)?.id === before.id &&
+        conversations.of(entry.id) === null
+      )
+        await runs
+          .end(entry.id, by)
+          .catch((failure: unknown) =>
+            report(
+              `ending ${entry.name}'s run after Start Over failed`,
+              failure,
+            ),
+          );
+      throw error;
+    }
     const run = runs.live(entry.id);
     await runs.end(entry.id, by);
     await following.drain();

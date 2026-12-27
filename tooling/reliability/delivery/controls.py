@@ -35,7 +35,8 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
-    "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval|cannot revive an old draft", 4),
+    "rest": (src / "compose-shares.test.ts", "during Start Over accepts fresh input", 6),
+    "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval|cannot revive an old draft|a late reader cannot post", 5),
     "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs", 2),
     "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes", 5),
     "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer", 1),
@@ -54,7 +55,13 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
       for (const result of writes)
         if (result.status === "rejected") throw result.reason;'''
 faults = {
+    "rest": [
+        ("strand-run", roster, "runs.live(entry.id)?.id === before.id", "false",
+         "Resume after a failed held write during Start Over accepts fresh input"),
+    ],
     "draft": [
+        ("post-late-draft", kits / "reviewers/index.ts",
+         "!currentDraft(found.kept, mine.draft)", "false", "a late reader cannot post"),
         ("retain-old-draft", kits / "reviewers/index.ts",
          'if (draft?.checking.kind === "held") changes.set(name, null);', "",
          "after a different head cannot revive an old draft"),
@@ -67,7 +74,7 @@ faults = {
          "const held = { ...was, id: tend.world.ids.mint(), words: said };",
          'const held = { ...was, id: "shared", words: said };', "a replaced approval at the same commit"),
         ("carry-stale-approval", kits / "reviewers/index.ts",
-         "next = { ...next, hold: { ...next.hold, words: null } };", "return next;",
+         "next = { ...next, hold: { ...next.hold, words: null } };", "void next;",
          "a new round at the same commit needs fresh approval words"),
     ],
     "launch": [

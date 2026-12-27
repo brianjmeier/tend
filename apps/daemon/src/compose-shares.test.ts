@@ -211,6 +211,7 @@ const homeAtWork = async (
       };
     },
     stops: () => call("tendies.stop", { tendy: home }),
+    resume: () => call("tendies.resume", { tendy: home }),
     startOver: () => call("tendies.startOver", { tendy: home }),
     idle: () =>
       until(
@@ -641,9 +642,16 @@ test("a share begun before launch waits for fresh input after Stop", async () =>
   }
 });
 
-test.each(["warning", "held"])(
-  "retrying Start Over after a failed %s write never repeats an unconfirmed steer",
-  async (cut) => {
+test.each([
+  ["Start Over", "warning"],
+  ["Start Over", "held"],
+  ["Stop", "warning"],
+  ["Stop", "held"],
+  ["Resume", "warning"],
+  ["Resume", "held"],
+] as const)(
+  "%s after a failed %s write during Start Over accepts fresh input without replaying a steer",
+  async (next, cut) => {
     let failing = false;
     const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
       ...world,
@@ -672,7 +680,8 @@ test.each(["warning", "held"])(
       await m.types("second", "now");
       expect(m.given().map(({ mode }) => mode)).toEqual(["prompt", "steer"]);
       failing = true;
-      for (let attempt = 0; attempt < 2; attempt++)
+      const attempts = next === "Start Over" ? 2 : 1;
+      for (let attempt = 0; attempt < attempts; attempt++)
         expect(await m.startOver()).toMatchObject({
           kind: "refused",
           refusal: {
@@ -681,9 +690,16 @@ test.each(["warning", "held"])(
           },
         });
       failing = false;
-      expect((await m.startOver()).kind).toBe("done");
-      await m.types("fresh", "now");
+      if (next === "Start Over")
+        expect((await m.startOver()).kind).toBe("done");
+      if (next === "Stop") expect((await m.stops()).kind).toBe("stopped");
+      if (next === "Resume") expect((await m.resume()).kind).toBe("done");
+      expect((await m.types("fresh", "now")).kind).toBe("done");
       await m.idle();
+      expect(await m.types("second", "now")).toMatchObject({
+        kind: "refused",
+        refusal: { why: expect.stringContaining("Delivery unconfirmed.") },
+      });
       expect(m.given().map(({ text }) => text)).toEqual([
         "open",
         "second",

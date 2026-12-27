@@ -583,6 +583,19 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(reviewsSent(g)).toEqual([]);
   });
 
+  test("a late reader cannot post an earlier round's draft when both review reads lag", async () => {
+    const { g, as, lookStarting } = await ready();
+    await drafting(g, as, "changes", `First.\n${FINDING}`);
+    const reader = lastReader(g);
+    const pull = shownWith(opened(7, 1, KIM), askedAgain(g, 1));
+    await lookStarting([pull], [pull]);
+    expect(await judgeAll(g, ["needs-change"])).toEqual(["kept"]);
+    await checkedPosts(g);
+    expect(reviewsSent(g)).toEqual([]);
+    expect(await memoriesOf(as)).toEqual([]);
+    expect(getTendy(g.roster.roster(), reader)).toBeNull();
+  });
+
   test("a checked draft retries a failed preflight without discarding the review", async () => {
     const { g, as, reviewer } = await ready();
     await drafting(g, as, "changes", `abc1234\n${FINDING}`);

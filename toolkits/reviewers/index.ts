@@ -3567,6 +3567,13 @@ const postChecked = async (
     return found.kept.posting?.id === null
       ? outcomeOf(await identifyOlderClaim(tend, found))
       : SETTLED;
+  // A reader can finish after a new round starts at the same commit.
+  // A lagging review list cannot authorize its draft for that round.
+  if (
+    found.key !== recordOfDraft(mine.key) ||
+    !currentDraft(found.kept, mine.draft)
+  )
+    return draftDropped(tend, mine);
   const view = await viewBeforePosting(
     tend,
     found,
