@@ -6,6 +6,7 @@ import {
   type Processes,
 } from "../packages/world/src/index";
 import { realWorld } from "../packages/world/src/real";
+import schema from "./check-words.schema.json";
 import { isShipped } from "./shipped";
 
 export type Added = {
@@ -138,7 +139,7 @@ export const checkWords = async (
   )
     return {
       kind: "unchecked",
-      why: "Codex returned an invalid privacy report.",
+      why: "Opus returned an invalid privacy report.",
     };
   return found.length === 0
     ? { kind: "clean", lines: added.length }
@@ -165,11 +166,26 @@ export const shippingDiff = [
 
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
-const schema = fileURLToPath(
-  new URL("./check-words.schema.json", import.meta.url),
-);
+const verdictIn = (stdout: string): string => {
+  try {
+    const said = JSON.parse(stdout) as {
+      readonly is_error?: unknown;
+      readonly modelUsage?: unknown;
+      readonly structured_output?: unknown;
+    } | null;
+    // Settings can point the name "opus" at another model.
+    const models = Object.keys(said?.modelUsage ?? {});
+    return said?.is_error === false &&
+      models.length > 0 &&
+      models.every((model) => model.includes("claude-opus"))
+      ? JSON.stringify(said.structured_output ?? null)
+      : "";
+  } catch {
+    return "";
+  }
+};
 
-export const codexJudge =
+export const opusJudge =
   (
     processes: Pick<Processes, "run">,
     cwd: string,
@@ -177,61 +193,50 @@ export const codexJudge =
     deadline: () => AbortSignal,
   ): Judge =>
   async (prompt) => {
-    // Keep source off the process command line. Codex's stderr may echo
-    // the entire prompt, including the identifiers this check protects.
+    // Keep source off the process command line, and Claude's own output out
+    // of the logs: it may echo the identifiers this check protects.
     const signal = deadline();
     try {
       const asked = await processes.run(
         {
           ...command(
-            "codex",
+            "claude",
             [
-              "-a",
-              "never",
-              "exec",
-              "--sandbox",
-              "read-only",
-              "--ephemeral",
-              "--skip-git-repo-check",
-              "--ignore-user-config",
-              "-c",
-              "project_doc_max_bytes=0",
-              "-c",
-              'web_search="disabled"',
-              ...[
-                "shell_tool",
-                "unified_exec",
-                "apps",
-                "plugins",
-                "hooks",
-                "multi_agent",
-                "browser_use",
-                "image_generation",
-                "view_image",
-              ].flatMap((name) => ["--disable", name]),
-              "--color",
-              "never",
-              "--output-schema",
-              schema,
-              "-",
+              "-p",
+              "--model",
+              "opus",
+              "--effort",
+              "high",
+              "--safe-mode",
+              "--tools",
+              "",
+              "--strict-mcp-config",
+              "--disable-slash-commands",
+              "--no-session-persistence",
+              "--output-format",
+              "json",
+              "--json-schema",
+              JSON.stringify(schema),
             ],
             cwd,
           ),
-          env,
+          // Claude Code reads a file mentioned with @ into the request itself,
+          // whatever tools it is given.
+          env: [...env, ["CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"]],
           stdin: new TextEncoder().encode(prompt),
         },
         signal,
       );
       if (!signal.aborted && succeeded(asked))
-        return { kind: "answered", text: decoded(asked.stdout) };
+        return { kind: "answered", text: verdictIn(decoded(asked.stdout)) };
     } catch {
       // Failed launches and cancellations leave the verdict unknown.
     }
     return {
       kind: "unreachable",
       why: signal.aborted
-        ? "Codex timed out."
-        : "Codex did not return a verdict. Check codex login status and the installed CLI version.",
+        ? "Opus timed out."
+        : "Opus did not return a verdict. Check that claude is signed in, and the installed CLI version.",
     };
   };
 
@@ -266,7 +271,7 @@ if (import.meta.main) {
   const check = succeeded(diffed)
     ? await checkWords(
         decoded(diffed.stdout),
-        codexJudge(world.processes, tmpdir(), env, () =>
+        opusJudge(world.processes, tmpdir(), env, () =>
           AbortSignal.timeout(JUDGE_MS),
         ),
       )
