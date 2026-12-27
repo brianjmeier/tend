@@ -1108,3 +1108,35 @@ for (const at of [
     }
   });
 }
+
+test("an uncertain handoff revokes pending admissions and leaves concurrent work for a fresh decision", async () => {
+  const gate = blocked();
+  let failed = false;
+  const b = await owner(undefined, undefined, undefined, async () => {
+    if (failed) return;
+    failed = true;
+    await gate.wait();
+    throw Error("Missing reply");
+  });
+  const permitted = b.talks.programAdmission(id);
+  const before = b.talks.stops(id);
+  expect(permitted()).toBeTrue();
+  const sending = b.c.deliver(prompt);
+  await gate.entered;
+  const later = { ...prompt, id: SayId.spelled("say-later"), words: "later" };
+  const waiting = b.c.deliver(later);
+  gate.release();
+  try {
+    expect((await sending).kind).toBe("refused");
+    expect((await waiting).kind).toBe("held");
+    await b.c.resumeSent(before);
+    expect(b.paused()).toBeTrue();
+    expect(b.entries).toEqual([prompt.words]);
+    await b.c.resume(PERSON);
+    expect(b.entries).toEqual([prompt.words, later.words]);
+    expect(b.paused()).toBeFalse();
+    expect(permitted()).toBeFalse();
+  } finally {
+    await b.close();
+  }
+});

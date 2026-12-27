@@ -33,7 +33,7 @@ roster = src / "tendies/index.ts"
 suites = {
     "approval": (src / "runtime/call.test.ts", "program requests crossing", 26),
     "handoff": (src / "turns/index.test.ts", "bounded handoff schedules", 1),
-    "restart": (src / "turns/restart.test.ts", ".", 37),
+    "restart": (src / "turns/restart.test.ts", ".", 38),
     "revival": (src / "tendies/index.test.ts", "Stop before revival", 4),
 }
 tool = '    if (permitted && !permitted()) return answered(refused("denied", paused));\n'
@@ -79,6 +79,8 @@ faults = {
         ("lost-append", turns, "if (!saidAlready(recent, delivery.id)) {", "if (false) {", "transcript failure after handoff"),
         ("lost-steered-append", turns, "await recordTaken([next]);", "await write(said(next));",
          "failed mid-turn receipt at steered-in"),
+        ("stale-share", turns, "owner.stops += 1;\n    if (stops === stoppedThrough)",
+         "if (stops === stoppedThrough)", "an uncertain handoff revokes pending admissions"),
         ("forget-failed-append", turns, "fenced(unread);", "dispatchFence(snapshot(), unread);", "persistent transcript failure after handoff"),
         ("premature-repair", recover, "await save(dispatchFence(held, pending));",
          "void 0;", "a second crash at selected prefixes"),

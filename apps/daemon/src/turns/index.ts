@@ -1554,6 +1554,13 @@ const owned = ({
     // A batch can tear between people. Pin every ID before touching either
     // file. The restart reader reconciles any complete prefix by ID.
     stopped = true;
+    // Revoke earlier tool admissions, sends and pending share completions.
+    // A Stop already in the serial queue owns its generation until it runs.
+    owner.stops += 1;
+    if (stops === stoppedThrough) {
+      stops += 1;
+      stoppedThrough = stops;
+    }
     for (const giving of deliveries) {
       unrecorded.set(giving.id, giving);
       queue = queue.filter((w) => !isSay(giving.id)(w));
@@ -2106,7 +2113,7 @@ const owned = ({
       queue.push(delivery);
       return held("switching");
     }
-    if (turn === null && stopped && !before) {
+    if (turn === null && stopped) {
       queue.push(delivery);
       return held("stopped");
     }
