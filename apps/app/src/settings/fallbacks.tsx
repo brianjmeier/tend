@@ -550,16 +550,18 @@ export function FallbackMaps({
       if (read.kind === "refused")
         return { tone: "error", words: capital(read.why) };
     }
-    // A failed rename can still restore its old name.
-    const reserved = [...renaming.values()];
-    const dup = duplicatePool(reserved, next);
+    const dup = duplicatePool([], next);
     if (dup !== null)
-      return {
-        tone: "error",
-        words: reserved.includes(dup.existing)
-          ? `${dup.existing.name} is being renamed. Wait for it to finish and try again.`
-          : capital(duplicatePoolWords(dup, "two")),
-      };
+      return { tone: "error", words: capital(duplicatePoolWords(dup, "two")) };
+    // A failed rename can still restore its old name.
+    for (const [name, prior] of renaming) {
+      const others = next.filter((pool) => pool.name !== name);
+      if (duplicatePool([prior], others) !== null)
+        return {
+          tone: "error",
+          words: `${prior.name} is being renamed. Wait for it to finish and try again.`,
+        };
+    }
     const clash = poolAppliesClash(next, appliesNamer);
     if (clash !== null) return { tone: "error", words: capital(clash) };
     const values = next as unknown as readonly Json[];

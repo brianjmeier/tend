@@ -1085,6 +1085,59 @@ describe("Settings › Fallbacks", () => {
     }
   });
 
+  test("another card still saves while a rename that only changes spacing is being saved", async () => {
+    const other = { ...AGENTS, name: "other", serves: ["gardener"] };
+    const shown = daemon(
+      { programs: [CLAUDE, PI], ladders: [AGENTS, other] },
+      () => null,
+    );
+    await opened(shown.client);
+    const click = async (card: string, name: string) =>
+      press(within(poolRow(card)).getByRole("button", { name }));
+    const resume = shown.client.holds();
+    await click("agents", "Edit");
+    fireEvent.change(
+      within(poolRow("agents")).getByRole("textbox", {
+        name: "Edit defaults name",
+      }),
+      { target: { value: "agen ts" } },
+    );
+    await click("agents", "Save");
+    await click("other", "Accounts");
+    await click("other", "Move Pi up");
+    await click("other", "Save");
+    expect(within(poolRow("other")).queryByRole("alert")).toBeNull();
+    await act(async () => resume());
+    expect(written(shown).map((pool) => pool.name)).toEqual([
+      "agen ts",
+      "other",
+    ]);
+  });
+
+  test("Escape in the name field leaves the open panel and the typed name alone", async () => {
+    const shown = daemon(
+      { programs: [CLAUDE, PI], ladders: [AGENTS] },
+      () => null,
+    );
+    await opened(shown.client);
+    const card = within(poolRow("agents"));
+    await press(card.getByRole("button", { name: "Accounts" }));
+    await press(card.getByRole("button", { name: "Edit" }));
+    const field = card.getByRole("textbox", {
+      name: "Edit defaults name",
+    }) as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: "Studio" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect([document.activeElement === field, field.value]).toEqual([
+      true,
+      "Studio",
+    ]);
+    const move = card.getByRole("button", { name: "Move Pi up" });
+    fireEvent.keyDown(move, { key: "Escape" });
+    expect(card.queryByRole("button", { name: "Move Pi up" })).toBeNull();
+  });
+
   test("a kept ladder draws as a fallback pool with its ordered accounts and models", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY);
     await opened(shown.client);
