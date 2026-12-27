@@ -19,6 +19,7 @@ test("caption times retain hours and round to milliseconds", () => {
 
 test("each tour has media, ordered chapters and captions ending at its own address", async () => {
   for (const release of releases) {
+    if (!release.tour) continue;
     const source = new URL("./media/" + release.version, import.meta.url).href;
     for (const ext of ["mp4", "jpg", "vtt"])
       expect(Bun.file(new URL(source + "." + ext)).size).toBeGreaterThan(0);

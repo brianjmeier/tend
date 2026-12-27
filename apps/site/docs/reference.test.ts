@@ -186,7 +186,7 @@ test("the listener guides link to a playable listener demo in the public build",
   }
 });
 
-test("the homepage opens the release hub and each tour is in the public build", async () => {
+test("the homepage opens the release hub and only published media reaches the public build", async () => {
   const read = (name: string) =>
     new browser.DOMParser().parseFromString(files.get(name)!, "text/html");
   expect(
@@ -194,7 +194,7 @@ test("the homepage opens the release hub and each tour is in the public build", 
       ?.textContent,
   ).toContain("Releases");
   const hub = read("releases/index.html");
-  for (const { version, sections } of releases) {
+  for (const { version, sections, tour } of releases) {
     expect(hub.querySelector(`a[href="/releases/${version}"]`)).not.toBeNull();
     const note = read(`releases/${version}/index.html`);
     expect(
@@ -202,6 +202,10 @@ test("the homepage opens the release hub and each tour is in the public build", 
     ).toEqual(sections.map((s) => s.title));
     for (const ext of ["mp4", "jpg", "vtt"]) {
       const path = `releases/media/${version}.${ext}`;
+      if (!tour && ext !== "jpg") {
+        expect(COPIED).not.toContain(path);
+        continue;
+      }
       expect(COPIED).toContain(path);
       const asset = Bun.file(new URL("../" + path, import.meta.url));
       expect(asset.size).toBeGreaterThan(0);

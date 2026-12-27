@@ -2,141 +2,171 @@ export const releases = [
   {
     version: "0.1.0",
     stage: "Alpha",
-    title: "One decision, two screens",
+    title: "Start on your Mac. Answer on your phone.",
     summary:
-      "Start on your Mac and answer on your phone. In this Alpha preview, Tendy shows you shared decisions, chat search and interactive boards, then explains how Tend handles a missing reply.",
+      "Heading out while a Tendy is waiting for a decision? Pick an answer on your phone and your Mac shows it too. You can change your mind on either screen until you send it.",
+    tour: false,
+    cover:
+      "The same Night Market poster open on a Mac and an iPhone simulator, with Saturday selected on both.",
     sections: [
       {
-        title: "See who needs you",
-        at: 29,
+        title: "Make a decision across two screens",
+        highlight: "Finish an answer on either screen",
         paragraphs: [
-          "Tend opens on your conversations on the phone. Each Tendy has a conversation of its own, with a link to its board. Amber means someone is waiting for you. Red means something went wrong.",
-          "Open a question straight from Needs you. Skip for now leaves it waiting. Clear closes it. To find a different garden, open Find and swipe back from the edge when you’re done.",
+          "Imagine you’re making a poster for a night market. You need a venue and a color. The venue determines which colors are available, so a Tendy can put both questions on one decision map.",
+          "Choose Botanic Garden on your phone. The Mac shows the garden choices, Indigo and Jade, and rules out South Pier. Try Jade, then switch to Indigo. Both screens show your latest pick. Press Answer map when you’re ready to send both answers together.",
+          "This works for decision maps, groups of questions and questions with several possible selections. Unsent text, private notes and tentative permission choices stay on the device where you entered them.",
+          "If you change an earlier answer, Tend flags any choices you need to review. If a new Tendy joins the map and would see a previous answer, you decide whether to share it.",
         ],
       },
       {
-        title: "See where each answer leads",
-        at: 37,
+        title: "Find a conversation or an old message",
+        highlight: "Search older messages without scrolling",
         paragraphs: [
-          "Tendies can put related questions on one decision map. In the tour, Botanic Garden opens the Indigo and Jade palettes. The colors for South Pier drop out of the decision.",
-          "You can go back and change the venue. If that reopens a branch you answered earlier, Tend asks you to review the old answer. If another Tendy joins the map and would see an earlier answer, you get to confirm sharing first.",
+          "On your phone, Tend now opens to your conversations. Amber means a Tendy needs you. Red means something went wrong. Open a question from Needs you, or choose Skip for now to leave it waiting.",
+          "Forgot which color you picked? Press ⌘F on your Mac or type /find in the message box. Search reaches older messages before you scroll back to them. If there’s no exact match, it looks for similar wording.",
         ],
       },
       {
-        title: "Change your mind before you send",
-        at: 42,
+        title: "Try a design before you keep it",
+        highlight: "Try interactive designs on your board",
         paragraphs: [
-          "Tap Indigo on the phone and the Mac checks Indigo too. Try Jade and watch both checkmarks move. Your Tendy keeps waiting until you press Answer map.",
-          "Tend saves picks for decision maps, sets of questions and questions where you can choose several options. You can reopen the card on a paired screen and continue. Unsent text and notes stay on your device. A tentative choice on a permission prompt or a one-click action stays local too.",
-          "If two screens change different questions while disconnected, Tend tries to keep both edits. When it can’t safely combine them, it keeps your local choice visible and tells you it couldn’t save it.",
+          "You can try an HTML design right on the board. In the night market poster, switching from Friday to Saturday changes the sky and the lineup. A tap changes just that preview. Leave Friday open on one screen to compare the two days side by side.",
+          "You can preview the design before you give it a permanent place on your board. A Tendy can suggest a section for it. Choose Add to keep it or Drop to remove it, then send your answer. You can pin a comment directly to the design to ask for changes.",
+          "On phones, the board fits in a single column. Open a wide design on its own to move around it. Interactive previews work on iPhone, iPad and Android.",
         ],
       },
       {
-        title: "Stop a pending tool call",
-        at: 68,
+        title: "Pick a model and its backups",
+        highlight: "Set backups for model and account limits",
         paragraphs: [
-          "Press Stop while a tool is waiting for permission and a late approval can’t start it. That still holds after Resume. An action that already started may finish.",
-          "Stop also covers a draft, recording or upload that was still being prepared. If two windows can’t agree on which one sent a message, Tend keeps it paused for you to check.",
+          "An account can run out of quota halfway through a job. You can now choose a model and its backups in Settings or in a conversation. Set your account order once. Tend tries the other eligible accounts for that model before switching to a backup.",
+          "If none can continue, Tend alerts you and your Gardener. The Gardener can switch that Tendy among the choices you approved. Settings keeps your place when you edit a list, and Home keeps confirmed settings through reconnects.",
         ],
       },
       {
-        title: "Find the decision later",
-        at: 74,
+        title: "Use Tend over another Mac app",
+        highlight: "See progress over your Mac apps",
         paragraphs: [
-          "Press ⌘F on the Mac or type /find in the message box. Search reaches older messages even before you scroll back to them. If there’s no exact match, Tend looks for similar wording.",
-        ],
-      },
-      {
-        title: "Decide what stays on your board",
-        at: 79,
-        paragraphs: [
-          "A Tendy can propose a section and show you what belongs there. In the tour, you can see the finished poster before you choose Add. Drop removes the proposed section.",
-        ],
-      },
-      {
-        title: "Try a working design",
-        at: 87,
-        paragraphs: [
-          "Boards fit into one column on a phone. Open a wide drawing on its own to move around it. Tendies can also put an interactive HTML design on the board, including on iPhone, iPad and Android.",
-          "Try Saturday in the poster. The sky changes and the food stalls give way to tea tasting. Each preview keeps its own state. To ask your Tendy for a change, pin a comment to the design.",
-        ],
-      },
-      {
-        title: "Spend fewer requests on quiet pull requests",
-        at: 117,
-        paragraphs: [
-          "Fixers watching pull requests in the same repository can share a GitHub listing for a minute. A listing lets them spot changes without fetching the details of every draft again. A write still checks GitHub.",
-          "In a simulated GitHub test, 26 Fixers watched 26 unchanged drafts on one account. After warm-up, they needed zero full rereads over 20 simulated minutes. When one of eight drafts changed in a separate test, only that one needed a full reread.",
-        ],
-        source: {
-          label: "Read the GitHub request tests",
-          path: "5a3eba6b7a726b7a63057f65ea286909a091fa30/roles/fixer/allowance.test.ts",
-        },
-      },
-      {
-        title: "Remember which review already ran",
-        at: 132,
-        paragraphs: [
-          "Imagine an open pull request moves from commit A to B, then back to A. Tend keeps the last completed review round for each commit. Returning to A won’t send that review again, and a genuinely new round can still start.",
-          "A model checker explored 493 states and 1,848 transitions using the same receipt code Tend runs. The model covered three commits and two rounds. That checks the local rule. Only GitHub can tell us what actually reached it, so Tend asks you before retrying a review when the result is uncertain.",
-        ],
-        source: {
-          label: "See what the model checked",
-          path: "5a3eba6b7a726b7a63057f65ea286909a091fa30/docs/agents/formal-reliability.md",
-        },
-      },
-      {
-        title: "Recover after an interruption",
-        at: 156,
-        paragraphs: [
-          "A crash can happen after an agent takes your message but before Tend records the reply. If Tend can’t tell whether that message got through, it flags the uncertainty and holds the next messages back. Check the conversation before choosing Retry.",
-          "The restart tests covered 2,320 interruption schedules from 186 starting states. A separate test checked 2,401 short sequences of messages, retries, Stop, restarts and temporary gaps in the list of Tendies.",
-        ],
-        source: {
-          label: "Read how recovery works",
-          path: "5a3eba6b7a726b7a63057f65ea286909a091fa30/docs/agents/reliability.md",
-        },
-      },
-      {
-        title: "Work over another app on Mac",
-        paragraphs: [
-          "Home can show updates and questions beside Tendy while you work in another app. You can follow a link from a card without opening the main Tend window.",
-          "You choose which apps a Tendy can see and use. Tend checks the app and the intended click again before acting. Stop on Home also stops screen access. The Linux builds don’t include computer use.",
+          "While you work in another app, Home can show progress and questions beside Tendy. You can open a link from a card without bringing up the main Tend window.",
+          "You choose which apps a Tendy can see and use. Tend checks the app and the intended click again before acting. Stop on Home also stops screen access. Computer use is available on Mac. The Linux builds leave it out.",
+          "On macOS 27 and later, the setting to keep Home’s overlay out of screen recordings and screen shares is on by default. Turn it off in Settings to record the overlay.",
         ],
       },
       {
         title: "Know which computer you’re approving",
         paragraphs: [
-          "When Home runs on a linked machine, the computer you’re sitting at still controls access to its own apps and files. Its Safety rules apply there. Settings shows which rules carry over and which ones you need to set on that computer.",
-          "A Safety card shows the call that Always allow would cover. You can review that specific call before saving a rule.",
+          "If Home runs on another computer, the machine in front of you still controls access to its apps and files. Settings shows which Safety rules carry over and which ones you need to set locally.",
+          "Before you choose Always allow, the Safety card shows the specific call the new rule would cover. If you press Stop while a tool is waiting, a late approval can’t start it, even after Resume. An action already underway may finish.",
         ],
       },
       {
-        title: "Keep work moving through interruptions",
+        title: "Recover an interrupted message",
+        highlight: "Check delivery after a crash",
         paragraphs: [
-          "Sent messages appear in the conversation right away. If a transfer breaks, Tend can resume sending files. A paused message on your phone leaves other conversations free to send, and a background reply stays unread until you return.",
-          "Tend holds messages while a linked machine starts. If a connection drops during a handoff, it checks what the other machine received before trying again.",
+          "Suppose a Tendy receives a message just before Tend crashes. After restarting, Tend may be unable to tell whether it arrived. Sending it again could start the same job twice. Tend pauses and flags the message so you can check the conversation first.",
+          "On your phone, one paused message leaves other conversations free to send. A reply that arrives in the background stays unread until you return.",
+          "The restart tests covered 2,320 interruption schedules from 186 starting states. Another test tried 2,401 short sequences after a message and Stop, including retries, restarts and gaps in the list of Tendies.",
         ],
+        source: {
+          label: "Read how recovery works",
+          path: "blob/d42ab35a363d3e145a05285d0714f2375675ef10/docs/agents/formal-reliability.md",
+        },
       },
       {
-        title: "Review the current change",
+        title: "Avoid duplicate code reviews",
+        highlight: "Avoid duplicate GitHub reviews",
         paragraphs: [
-          "For pull requests, you can agree up front on the checks a change needs. A draft you opened yourself stays under your control. When new commits arrive, Tend checks which approvals and review decisions still apply.",
-          "When a check fails, a Tendy can look for the same failure on the default branch and other pull requests, then read the relevant lines of the job log.",
+          "Say Tend reviews your code on GitHub. You try an edit, then undo it by returning the pull request to the exact commit Tend reviewed. While the pull request is open, Tend remembers the last completed review round for that commit and skips the duplicate. You can still ask for a new round.",
+          "A model checker explored 493 states and 1,848 transitions using the same code that tracks completed reviews in Tend. The model covered three commits and two review rounds. It checked which reviews Tend should repeat. When Tend can’t tell whether GitHub received a review, it asks you before trying again.",
         ],
+        source: {
+          label: "See what the model checked",
+          path: "blob/d42ab35a363d3e145a05285d0714f2375675ef10/docs/agents/formal-reliability.md",
+        },
       },
       {
-        title: "Restart a stopped database",
+        title: "Spend fewer GitHub requests on unchanged drafts",
         paragraphs: [
-          "The Resources card shows when a leased database stopped and how much disk space it uses. Choose Start again to reopen it with its data. Earlier builds could delete that data after a day of inactivity.",
-          "For toolkit authors, the SDK no longer exports defineLeasePool. Tend uses Leasehold for browsers, databases and development servers. Machines providing those resources need Node.js 22.18 or later.",
+          "Tendies watching pull requests in one repository can share a list for a minute. When one draft changes, only that draft needs another detailed read. Before writing, Tend still checks GitHub.",
+          "In a simulated GitHub test, 26 Fixers watched 26 unchanged drafts on one account. After warm-up, they needed zero full rereads over 20 simulated minutes. In a second test, one of eight drafts changed and only that draft needed a full reread.",
+          "You can agree up front on the checks a change needs. A draft you opened stays under your control. When new commits arrive, Tend checks which approvals and review decisions still apply.",
+        ],
+        source: {
+          label: "Read the GitHub request tests",
+          path: "blob/d42ab35a363d3e145a05285d0714f2375675ef10/roles/fixer/allowance.test.ts",
+        },
+      },
+      {
+        title: "Load a busy Home faster",
+        highlight: "See what got faster in large gardens",
+        paragraphs: [
+          "A large garden sends the desktop window a lot of data when you open Home. The window used to scan the same data again as each piece arrived. It now reads each piece once.",
+          "In a local test with 2,500 extra Tendies, the median time to receive a 7.1 MB snapshot fell from 888 ms to 14 ms. The timer started with the daemon already running and stopped before the window drew anything.",
+          "The measurements here and below cover individual operations. The time you save depends on your garden, device and connection.",
+        ],
+        source: {
+          label: "See the Home benchmark",
+          path: "pull/501",
+        },
+      },
+      {
+        title: "Switch between phone chats without getting stuck",
+        paragraphs: [
+          "Opening lots of chats in a few minutes could leave your next request waiting behind conversations you’d already left. Tend now keeps up to eight recent chats ready alongside the one you’re reading.",
+          "On a local relay, we reproduced the stall after leaving 15 chats. With the fix, the next request went through even after 55. We simulated the phone’s requests for this test.",
+          "The tradeoff is that an older conversation can reopen at its latest 50 entries. If you were reading further back, you may need to scroll up again.",
+        ],
+        source: {
+          label: "See how we tested the phone relay",
+          path: "pull/526",
+        },
+      },
+      {
+        title: "Refresh a graph without rearranging it",
+        paragraphs: [
+          "When one status changes on a board, the graph can keep its layout if the boxes and connections still fit. In a WebKit test with 40 boxes, the median update took 1 ms instead of 24 ms once sizes settled. We measured the update through layout, before painting the screen.",
+        ],
+        source: {
+          label: "See the board layout measurements",
+          path: "pull/506",
+        },
+      },
+      {
+        title: "Find live previews in large gardens",
+        paragraphs: [
+          "Tend used to walk the same branches repeatedly to find live previews. It now checks the garden once per lookup.",
+          "In a local test with 1,000 simulated workers, a Home lookup fell from 478 ms to 3 ms. In a five-worker test, a lookup in a branch with no children took slightly longer. These times cover the lookup alone.",
+        ],
+        source: {
+          label: "See the preview measurements",
+          path: "pull/496",
+        },
+      },
+      {
+        title: "Send a file to a linked computer",
+        paragraphs: [
+          "Large uploads travel in pieces. Tend can send the next piece over the same connection while keeping other requests separate.",
+          "A 16 MiB test upload opened one connection for the file instead of 64. Median transfer time fell from 1,508 ms to 71 ms over local sockets with a stand-in for SSH. A real network adds its own delays.",
+          "If a linked computer disconnects, Tend retries immediately. If the connection keeps failing straight away, Tend waits a second between attempts. During a handoff, Tend checks what the other computer received before trying again.",
+        ],
+        source: {
+          label: "See the upload benchmark",
+          path: "pull/509",
+        },
+      },
+      {
+        title: "Keep a stopped database",
+        paragraphs: [
+          "Previously, a day of inactivity could erase data in a leased database. The Resources card now shows when the database stopped and how much space it uses. Choose Start again to reopen it with its data.",
+          "For toolkit authors, the SDK no longer exports defineLeasePool. Tend uses Leasehold for browsers, databases and development servers. Computers providing those resources need Node.js 22.18 or later.",
         ],
       },
       {
         title: "Choose when to update",
         paragraphs: [
-          "The desktop app can download, verify and prepare an update while you work. A dot appears when it’s ready. Choose Refresh when you want to switch.",
-          "This tour covers the changes since 0.0.25. If you’re on that version, install your first tester candidate manually. After that, you can choose a channel for each computer. Test with the matching build on your paired phone.",
+          "The desktop app can download, verify and prepare an update while you work. A dot appears when it’s ready. Choose Refresh to switch versions.",
+          "These notes cover the changes since 0.0.25. If you’re testing the Alpha from 0.0.25, install your first tester candidate manually. After that, you can choose a channel for each computer. Use the matching build on your paired phone.",
         ],
       },
     ],

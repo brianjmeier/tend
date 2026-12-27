@@ -47,26 +47,28 @@ at its source. Personal roles, live settings and garden data stay local.
 Each version has a permanent page, for example
 [0.1.0](https://tend.brianmeier.dev/releases/0.1.0). The homepage and
 docs link to [all releases](https://tend.brianmeier.dev/releases/).
-To publish another tour, work in `apps/site/releases/`.
+A written release can go live on its own. To add one, work in
+`apps/site/releases/`.
 
 1. Add an entry at the top of `notes.ts`. Give it a unique three-part
    `version` without a leading v, a `stage` of Alpha, Beta or Stable,
-   a title, a summary and the sections in reading order. Use plain text.
-   Describe what changed and who can use it. Keep older entries in place.
-2. Give each section a title and a list of paragraphs. For a section
-   demonstrated in the video, set `at` to the elapsed whole seconds
-   where that moment starts. Omit it for text-only sections. An optional
-   `source` can link to the implementation or evidence. Give it a `label`
-   and a `path` starting with the reviewed commit SHA and a slash.
-3. Put the matching `<version>.mp4`, `<version>.jpg` poster and English
-   `<version>.vtt` captions in `media/`. Use the same frame for the
-   video and poster (2130 × 1050 for the first tour). Review every frame
-   and caption for private information before publishing.
-4. From the repository root run `bun test ./apps/site`, then
+   a title and a summary. Keep older entries in place.
+2. Put a screenshot in `media/<version>.jpg`, describe it in `cover`
+   and set `tour` to false. The same image appears in the index.
+3. Give each section a title and a list of paragraphs. Start with a
+   problem a person would recognize. Explain what they can do now.
+   For the most useful changes, add a short `highlight` to link from
+   What’s new. An optional `source` carries a label and a repository
+   path such as `pull/501` or `blob/<commit>/<file>`.
+4. When a video is ready, add its MP4, JPG and English VTT files as
+   described below. Set `tour` to true. For each section demonstrated,
+   set `at` to the elapsed whole seconds where that moment starts.
+   Review every frame and caption for private information.
+5. From the repository root run `bun test ./apps/site`, then
    `bun run build:scenes && bun apps/site/docs/reference.ts`.
    Serve `apps/site/dist/` with a static server that handles directory
-   indexes. Test the new link from `/releases/`, the clean version URL,
-   the captions and each play time on a phone and a wide screen.
+   indexes. Check the index, clean version URL and highlight links on
+   a phone and wide screen. For a tour also check captions and chapters.
 
 The build writes `releases/index.html` and
 `releases/<version>/index.html` in `dist/`. Do not hand-edit them.
@@ -76,14 +78,15 @@ working recordings and unlisted media stay out of the deployed pages.
 ### Finish a tour with Tendy
 
 Open with Tendy alone. Bring in the real screens as Tendy names the
-changes the tour will cover. Walk through one task in a disposable
+changes the tour will cover. Give each change a reason to matter
+before showing the action and the result. Walk through one task in a disposable
 garden. Show the person’s request and give the result room to breathe.
 Explain the engineering behind the changes with a concrete example.
 Verify the script against the commits in this version. State what a test
 measured and distinguish a simulated workload from a live deployment.
 Let Tendy point at one feature at a time. Use short, timed captions for
-the same words, and leave a beat after the farewell. The first tour
-uses a silent, 30 fps H.264 recording with a 2130 × 1050 frame.
+the same words, and leave a beat after the farewell. Use a silent,
+30 fps H.264 recording with a 2130 × 1050 frame.
 
 Once the entry is in `notes.ts`, run the following from the repository
 root on a Mac with Bun, FFmpeg and ffprobe. Give it the version, the

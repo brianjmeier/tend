@@ -1,11 +1,14 @@
 type Section = {
   readonly title: string;
   readonly paragraphs: readonly string[];
+  readonly highlight?: string;
   readonly at?: number;
   readonly source?: { readonly label: string; readonly path: string };
 };
 
 type Release = {
+  readonly tour: boolean;
+  readonly cover: string;
   readonly version: string;
   readonly stage: "Alpha" | "Beta" | "Stable";
   readonly title: string;
@@ -31,7 +34,7 @@ const page = (release: Release, content: string, hub = false) => {
   const name = hub ? "Releases · Tend" : `${title} · Tend ${version} ${stage}`;
   const url = hub ? site + "/releases/" : releaseURL(version);
   const description = hub
-    ? "Watch the tours and read what changed in each version of Tend."
+    ? "Read what changed in each version of Tend."
     : summary;
   return `<!doctype html>
 <html lang="en">
@@ -54,7 +57,7 @@ const page = (release: Release, content: string, hub = false) => {
   <link rel="stylesheet" href="/docs/docs.css">
   <link rel="stylesheet" href="/releases/releases.css">
   <script src="/theme-toggle.js"></script>
-  ${hub ? "" : '<script defer src="/releases/player.js"></script>'}
+  ${hub || !release.tour ? "" : '<script defer src="/releases/player.js"></script>'}
 </head>
 <body>
   <header class="site-head">
@@ -91,7 +94,7 @@ const index = (releases: readonly Release[]) =>
         ${tag(release)}
         <h2>${text(release.title)}</h2>
         <p>${text(release.summary)}</p>
-        <span class="open">Watch the tour and read the notes ${arrow}</span>
+        <span class="open">${release.tour ? "Watch the tour and read the notes" : "Read the release notes"} ${arrow}</span>
       </div>
     </a></li>`,
     )
@@ -107,13 +110,29 @@ const jump = (media: string, at: number, title: string) => {
 const detail = (release: Release) => {
   const { version, title, summary, sections } = release;
   const media = `/releases/media/${version}`;
+  const highlights = sections.flatMap(({ highlight }, i) =>
+    highlight
+      ? [`<li><a href="#note-${i + 1}">${text(highlight)} ${arrow}</a></li>`]
+      : [],
+  );
   return `<article>
     <header class="lead">
+      <div>
       ${tag(release)}
       <h1>${text(title)}</h1>
       <p id="summary">${text(summary)}</p>
+      </div>
+      ${
+        release.tour
+          ? ""
+          : `<a class="cover" href="${media}.jpg">
+        <img src="${media}.jpg" alt="${text(release.cover)}" width="2130" height="1050">
+      </a>`
+      }
     </header>
-    <figure>
+    ${
+      release.tour
+        ? `<figure>
       <video id="tour" src="${media}.mp4" poster="${media}.jpg"
         width="2130" height="1050" controls playsinline preload="none"
         aria-label="Tend ${version} tour" aria-describedby="summary">
@@ -124,7 +143,17 @@ const detail = (release: Release) => {
         <a href="${media}.mp4">Open video (MP4)</a>
         <a href="${media}.vtt">English captions (VTT)</a>
       </figcaption>
-    </figure>
+    </figure>`
+        : ""
+    }
+    ${
+      highlights.length
+        ? `<nav class="highlights" aria-label="Release highlights">
+      <h2>What’s new</h2>
+      <ul>${highlights.join("")}</ul>
+    </nav>`
+        : ""
+    }
     <div class="notes">
       <nav aria-label="In this release">
         <h2>In this release</h2>
@@ -142,7 +171,7 @@ const detail = (release: Release) => {
         <section id="note-${i + 1}">
           <header><h2>${text(title)}</h2>${at === undefined ? "" : jump(media, at, title)}</header>
           ${paragraphs.map((p) => `<p>${text(p)}</p>`).join("\n          ")}
-          ${source ? `<p><a href="https://github.com/brianjmeier/tend/blob/${text(source.path)}">${text(source.label)}</a></p>` : ""}
+          ${source ? `<p><a href="https://github.com/brianjmeier/tend/${text(source.path)}">${text(source.label)}</a></p>` : ""}
         </section>`,
         )
         .join("")}
@@ -159,8 +188,13 @@ export const releasePages = (notes: readonly Release[]) => {
     if (!["Alpha", "Beta", "Stable"].includes(release.stage))
       throw Error(`Unknown release stage for ${version}`);
     for (const { at } of release.sections)
-      if (at !== undefined && (!Number.isSafeInteger(at) || at < 0))
-        throw Error(`Expected a chapter in whole seconds for ${version}`);
+      if (
+        at !== undefined &&
+        (!release.tour || !Number.isSafeInteger(at) || at < 0)
+      )
+        throw Error(
+          `Expected a tour and a chapter in whole seconds for ${version}`,
+        );
     const path = pathOf(version).slice(1) + "/index.html";
     if (pages.has(path)) throw Error(`Duplicate Tend release ${version}`);
     pages.set(path, page(release, detail(release)));
@@ -169,3 +203,12 @@ export const releasePages = (notes: readonly Release[]) => {
     pages.set("releases/index.html", page(notes[0], index(notes), true));
   return pages;
 };
+
+export const releaseAssets = (notes: readonly Release[]) => [
+  ...(notes.some((note) => note.tour) ? ["releases/player.js"] : []),
+  ...notes.flatMap(({ version, tour }) =>
+    (tour ? ["jpg", "mp4", "vtt"] : ["jpg"]).map(
+      (ext) => `releases/media/${version}.${ext}`,
+    ),
+  ),
+];

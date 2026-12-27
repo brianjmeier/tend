@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { releasePages, releaseURL } from "./pages";
+import { releaseAssets, releasePages, releaseURL } from "./pages";
 
 const first = {
   version: "1.2.0",
   stage: "Beta",
+  tour: true,
+  cover: "A place for <two>",
   title: 'A <meeting> & "notes"',
   summary: 'One page <script>alert(1)</script> with "friends".',
   sections: [
@@ -86,18 +88,21 @@ test("a release link and the end of its tour require the same three-part version
   expect(() => releaseURL("../notes")).toThrow();
 });
 
-test("a technical note can link to the code used for that release", () => {
-  const source = {
-    label: "See the <test>",
-    path: "5a3eba6b7a/roles/fixer/allowance.test.ts",
-  };
-  const note = { ...first, sections: [{ ...first.sections[0], source }] };
-  const html = releasePages([note]).get("releases/1.2.0/index.html")!;
-  expect(html).toContain(
-    'href="https://github.com/brianjmeier/tend/blob/' + source.path + '"',
-  );
-  expect(html).toContain("See the &lt;test&gt;");
+test("notes can link to the exact code or a benchmark on the project’s GitHub", () => {
+  for (const path of [
+    "blob/5a3eba6b7a/roles/fixer/allowance.test.ts",
+    "pull/501",
+  ]) {
+    const source = { label: "See the <test>", path };
+    const note = { ...first, sections: [{ ...first.sections[0], source }] };
+    const html = releasePages([note]).get("releases/1.2.0/index.html")!;
+    expect(html).toContain(
+      `href="https://github.com/brianjmeier/tend/${path}"`,
+    );
+    expect(html).toContain("See the &lt;test&gt;");
+  }
 });
+
 test("bad chapter positions or stages cannot appear on a release", () => {
   expect(() =>
     releasePages([{ ...first, stage: "unknown" as never }]),
@@ -106,4 +111,40 @@ test("bad chapter positions or stages cannot appear on a release", () => {
     expect(() =>
       releasePages([{ ...first, sections: [{ ...first.sections[0], at }] }]),
     ).toThrow();
+});
+
+test("a written release shares the hub with a tour without linking its own player or draft media", () => {
+  const written = {
+    ...previous,
+    tour: false,
+    sections: [
+      {
+        title: "Read this first",
+        paragraphs: ["New."],
+        highlight: "Start on either screen",
+      },
+    ],
+  };
+  const both = releasePages([written, first]);
+  const note = both.get("releases/1.1.0/index.html")!;
+  const hub = both.get("releases/index.html")!;
+  expect(note).toContain('src="/releases/media/1.1.0.jpg"');
+  expect(note).toContain('alt="A place for &lt;two&gt;"');
+  expect(note).toContain('href="#note-1"');
+  expect(note).toContain("Start on either screen");
+  expect(note).not.toMatch(/<video|player[.]js|data-at|[.](mp4|vtt)/);
+  expect(hub.split("</li>")[0]).not.toContain("Watch");
+  expect(hub).toContain("Watch the tour");
+  expect(both.get("releases/1.2.0/index.html")).toContain("player.js");
+  expect(releaseAssets([written])).toEqual(["releases/media/1.1.0.jpg"]);
+  const assets = releaseAssets([written, first]);
+  expect(assets).toContain("releases/player.js");
+  expect(assets).toContain("releases/media/1.2.0.mp4");
+  expect(assets).toContain("releases/media/1.2.0.vtt");
+  expect(assets).not.toContain("releases/media/1.1.0.mp4");
+  expect(assets).not.toContain("releases/media/1.1.0.vtt");
+});
+
+test("a release without a tour cannot have video timestamps", () => {
+  expect(() => releasePages([{ ...first, tour: false }])).toThrow();
 });

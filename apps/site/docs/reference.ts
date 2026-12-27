@@ -8,7 +8,7 @@ import { qrCodeOf, qrPathOf, qrSideOf } from "../../../packages/view/src/qr";
 import { WORDS } from "../../../toolkits/garden/words";
 import { shipped } from "../../../tooling/guidance";
 import { releases } from "../releases/notes";
-import { releasePages } from "../releases/pages";
+import { releaseAssets, releasePages } from "../releases/pages";
 
 type Registry = Awaited<ReturnType<typeof shipped>>;
 
@@ -172,10 +172,7 @@ export const COPIED = [
   "phone",
   "demos",
   "releases/releases.css",
-  "releases/player.js",
-  ...releases.flatMap(({ version }) =>
-    ["mp4", "jpg", "vtt"].map((ext) => `releases/media/${version}.${ext}`),
-  ),
+  ...releaseAssets(releases),
 ];
 
 if (import.meta.main) {
