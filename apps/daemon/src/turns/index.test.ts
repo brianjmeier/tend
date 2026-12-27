@@ -7443,6 +7443,50 @@ test("a reopened program cannot call tools before the saved pause has loaded", a
   await b.shutdown();
 });
 
+test.each(["check", "deliver"] as const)(
+  "a failed initial read can recover on %s without forgetting a Stop or a failed delivery",
+  async (next) => {
+    const { files } = fakeWorld(FAKE_START);
+    let failing = true;
+    const b = bench(NONE, {
+      ...files,
+      read: async (path) => {
+        if (failing && path.endsWith("/held.json")) throw Error("offline");
+        return files.read(path);
+      },
+    });
+    try {
+      const { conversation } = await b.open(b.program);
+      const denied = b.kept.programAdmission(BUILDER);
+      expect(denied()).toBeFalse();
+      const fresh = say("fresh", "say-fresh");
+      await expect(conversation.deliver(fresh)).rejects.toThrow("offline");
+      await expect(conversation.stop(PERSON)).rejects.toThrow("offline");
+      failing = false;
+      if (next === "check")
+        expect(await conversation.knowsSay(fresh.id!)).toBeFalse();
+      expect(await conversation.deliver(mail("waiting"))).toEqual({
+        kind: "held",
+        why: "stopped",
+      });
+      expect(b.kept.programAdmission(BUILDER)()).toBeFalse();
+      expect(b.program.deliveries()).toEqual([]);
+      await conversation.resume(PERSON);
+      await settle();
+      expect(conversation.settled()).toBeTrue();
+      expect(b.kept.programAdmission(BUILDER)()).toBeTrue();
+      expect(denied()).toBeFalse();
+      expect((await conversation.deliver(fresh)).kind).toBe("started");
+      expect(modes(b.program)).toEqual([
+        ["prompt", "waiting"],
+        ["prompt", "fresh"],
+      ]);
+    } finally {
+      await b.shutdown();
+    }
+  },
+);
+
 // The program sees the queue notice and the prompt together. The
 // transcript keeps the notice as its own mail row.
 const sentWords = ({ text, waiting }: { text: string; waiting: number }) =>

@@ -4192,7 +4192,10 @@ const roster = (
     const shared = "shared" in saying;
     const speaksNow = saying.goes === "now" && !shared;
     if (speaksNow) owed.delete(entry.id);
-    const woken = await wake(entry.id);
+    const woken = await wake(entry.id).catch((error: unknown): Woken => ({
+      kind: "asleep",
+      why: `Tend could not open ${entry.name}'s conversation (${thrownWords(error)})`,
+    }));
     if (stopped()) return said(interruptedRequest());
     if (woken.kind === "asleep") return said(refused("unreachable", woken.why));
     const still = live(saying.tendy);
@@ -4204,13 +4207,18 @@ const roster = (
       );
     // A retry can arrive after the program has asked a question about
     // these very words. Let delivery reconcile it without answering for the person.
-    if (
-      speaksNow &&
-      from === "here" &&
-      !(await conversation.knowsSay(saying.id)) &&
-      !stopped()
-    )
-      await dismissAsks(entry.id);
+    if (speaksNow && from === "here") {
+      const known = await conversation
+        .knowsSay(saying.id)
+        .catch((error: unknown) =>
+          refusedWith(
+            "unreachable",
+            `Tend could not check ${entry.name}'s conversation (${thrownWords(error)})`,
+          ),
+        );
+      if (typeof known !== "boolean") return said(known);
+      if (!known && !stopped()) await dismissAsks(entry.id);
+    }
     const run = runs.live(entry.id);
     const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;

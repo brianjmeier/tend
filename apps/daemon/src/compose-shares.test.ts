@@ -689,6 +689,19 @@ test.each([
             why: expect.stringContaining(`lost ${cut}`),
           },
         });
+      if (next === "Start Over") {
+        // Let the replacement fail both as it opens and when a retry
+        // asks the same owner whether the message has already arrived.
+        for (let attempt = 0; attempt < 2; attempt++)
+          expect(await m.types("blocked", "now")).toMatchObject({
+            kind: "refused",
+            refusal: {
+              kind: { kind: "unreachable" },
+              why: expect.stringContaining(`lost ${cut}`),
+            },
+          });
+        expect(m.program.launches()).toHaveLength(2);
+      }
       failing = false;
       if (next === "Start Over")
         expect((await m.startOver()).kind).toBe("done");
@@ -705,6 +718,13 @@ test.each([
         "second",
         "fresh",
       ]);
+      expect(
+        (await m.rows()).flatMap((row) =>
+          row.kind === "note" && row.words.startsWith("Delivery unconfirmed.")
+            ? [row.detail]
+            : [],
+        ),
+      ).toEqual([{ deliveryUnconfirmed: sayOf("second") }]);
     } finally {
       await m.end();
     }

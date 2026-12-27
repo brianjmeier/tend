@@ -1184,11 +1184,17 @@ const owned = ({
     if (answer.kind !== "taken") toldOf = before;
   };
 
-  const job = <T>(work: () => Promise<T>): Promise<T> =>
+  const job = <T>(work: () => Promise<T>, stopping?: number): Promise<T> =>
     run(async () => {
       // A failed recovery must not let the next job run against an empty
       // queue and overwrite the only remaining evidence of a handoff.
-      await loading;
+      try {
+        await loadOnce();
+      } finally {
+        // A failed read still ends this Stop's place in the serial queue.
+        // The next successful read respects the person's pause.
+        if (stopping !== undefined) stoppedThrough = stopping;
+      }
       const answer = await work();
       await steerWaitingWords();
       await keep();
@@ -2575,7 +2581,7 @@ const owned = ({
       await job(() => read({ kind: "exited", code: null })).catch(noted);
   };
 
-  const loading = run(async () => {
+  const load = async (): Promise<void> => {
     const read = await readPending();
     forStorage = read.forStorage;
     if (read.kind === "unreadable")
@@ -2585,6 +2591,7 @@ const owned = ({
     continuing = restoredContinuation(queue);
     fyis = [...taken.fyis];
     stopped = taken.stopped;
+    if (lastPersonStop > 0 && lastPersonStop <= stoppedThrough) stopped = true;
     notice = taken.notice;
     putBack = taken.putBack;
     unseen = taken.unseen;
@@ -2594,8 +2601,17 @@ const owned = ({
     loaded = true;
     showQueue();
     if (!stopped) heldForSignIn();
-  });
-  const initialRead = loading.catch(noted);
+  };
+  // Only the owner queue starts a read. A failed read can be retried on
+  // the next job. A successful one stays final, including when shutdown
+  // disables writes by clearing loaded during a handoff.
+  let loading: Promise<void> | null = null;
+  const loadOnce = () =>
+    (loading ??= load().catch((error: unknown) => {
+      loading = null;
+      throw error;
+    }));
+  const initialRead = run(loadOnce).catch(noted);
   void listening().catch(programError);
   life.addEventListener(
     "abort",
@@ -2620,7 +2636,7 @@ const owned = ({
   const conversation: Conversation = {
     initialRead,
     knowsSay: async (id) => {
-      await loading;
+      await (loading ?? run(loadOnce));
       return owner.says.has(id) || (await alreadyHere(id)) !== null;
     },
     answer: (id, answer) =>
@@ -2637,12 +2653,10 @@ const owned = ({
       const since = stops;
       delivering += 1;
       const answer = job(async () => {
-        try {
-          const already = id === null ? null : await alreadyHere(id);
-          return already ?? (await delivered(delivery, since));
-        } finally {
-          delivering -= 1;
-        }
+        const already = id === null ? null : await alreadyHere(id);
+        return already ?? (await delivered(delivery, since));
+      }).finally(() => {
+        delivering -= 1;
       });
       if (id !== null) remembered(owner.says, id, answer);
       return answer;
@@ -2677,14 +2691,13 @@ const owned = ({
         )
           continuing = restoredContinuation(queue);
         const closeCut = by.kind === "person" && turn === null && hasOpening();
-        stoppedThrough = generation;
         const stopping = stopNow(by);
         if (closeCut) await write([edgeOf("stopped")]);
         if (turn === null && (by.kind !== "person" || retiring || switching))
           await dispatch();
         else await restIfStoppedAndOver();
         return stopping;
-      });
+      }, generation);
       return { withdrawn: [...answer.now.withdrawn, ...(await answer.back)] };
     },
     resume: () =>
