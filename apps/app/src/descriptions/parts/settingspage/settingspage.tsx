@@ -39,7 +39,6 @@ import { navRowClass } from "../../../kit/primitives";
 import { useShowsMore } from "../../../kit/shows-more";
 import { SearchBox } from "../../../kit/search-box";
 import { useTimers, type Timers } from "../../../kit/timers";
-import { FallbackView } from "../../../settings/fallbacks";
 import {
   FindingContext,
   useFindingScope,
@@ -91,10 +90,7 @@ import {
   useJobsKnown,
 } from "../jobsection/jobsection";
 import { FromLive, Refused, type SettingsAt } from "../settingrow/settingrow";
-import {
-  ReadAgainRefused,
-  ReadingHome,
-} from "../gardensettings/gardensettings";
+import { ReadAgainRefused } from "../gardensettings/gardensettings";
 import {
   Elsewhere,
   HomeHeard,
@@ -349,6 +345,7 @@ type Watch = {
 };
 
 function SettingsHead({
+  reading,
   title,
   sub,
   find,
@@ -356,15 +353,26 @@ function SettingsHead({
   readonly title: string;
   readonly sub: string | null;
   readonly find: ReactNode;
+  readonly reading: boolean;
 }) {
   return (
     <header className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-3">
-      <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
+      <div className="grid min-w-0 flex-[1_1_16rem] grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
         <h1 className="m-0 min-w-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
           {title}
         </h1>
         {sub === null ? null : (
-          <p className="m-0 text-meta text-muted">{sub}</p>
+          <p className="col-span-full row-start-2 m-0 text-meta text-muted">
+            {sub}
+          </p>
+        )}
+        {reading && (
+          <span
+            role="status"
+            className="col-start-2 row-start-1 min-w-0 truncate text-meta text-muted"
+          >
+            Reading Home's settings.
+          </span>
         )}
       </div>
       {find}
@@ -454,6 +462,7 @@ function KeptBy({
 }
 
 function SettingsFrame({
+  reading = false,
   title,
   sub,
   rail,
@@ -465,6 +474,7 @@ function SettingsFrame({
   readonly title: string;
   readonly sub: string | null;
   readonly rail: ReactNode;
+  readonly reading?: boolean;
   readonly watch: Watch | null;
   readonly find: Find | null;
   readonly seat: Seat | null;
@@ -475,7 +485,7 @@ function SettingsFrame({
     <div
       ref={watch?.page}
       data-settings=""
-      className="relative min-h-0 w-full flex-1 overflow-y-auto px-5 py-6 @container/settings finds-settings"
+      className="relative min-h-0 w-full flex-1 overflow-y-auto [overflow-anchor:none] px-5 py-6 @container/settings finds-settings"
       onScroll={watch?.onScroll}
       onWheel={touched}
       onTouchStart={touched}
@@ -491,6 +501,7 @@ function SettingsFrame({
       >
         <div className="min-w-0 [grid-area:head]">
           <SettingsHead
+            reading={reading}
             title={title}
             sub={sub}
             find={find === null ? null : <FindField {...find} />}
@@ -501,9 +512,7 @@ function SettingsFrame({
           data-settings-measure=""
           className="flex min-w-0 flex-col gap-5 [grid-area:body]"
         >
-          <FallbackView.Provider value="order">
-            {children}
-          </FallbackView.Provider>
+          {children}
         </div>
       </div>
     </div>
@@ -615,16 +624,18 @@ const shownRow = (scroll: Scroll, row: HTMLElement): boolean =>
 const keptAt = (scroll: Scroll, page: HTMLElement): Kept | null => {
   const at = scroll.position(page);
   if (at <= 0) return null;
-  // Keep the heading when it is in view. A warning between the heading
-  // and the first setting may disappear when that setting changes.
-  const row = [
-    ...page.querySelectorAll<HTMLElement>(
-      "[data-settings-section], [data-setting]",
-    ),
-  ].find((one) => shownRow(scroll, one) && scroll.box(one, page).y >= at);
-  return row === undefined
-    ? null
-    : { row, offset: scroll.box(row, page).y - at };
+  // Anchor the setting the person is editing, even if its top is offscreen.
+  // Anchoring the next row instead moves the page by the height of every
+  // control that opens or closes inside the editor.
+  for (const row of page.querySelectorAll<HTMLElement>(
+    "[data-settings-section], [data-setting]",
+  )) {
+    if (!shownRow(scroll, row)) continue;
+    const { y, height } = scroll.box(row, page);
+    if (y >= at || (row.hasAttribute("data-setting") && y + height > at))
+      return { row, offset: y - at };
+  }
+  return null;
 };
 
 type Held =
@@ -641,7 +652,7 @@ function SectionedPage({
   first,
   lands,
   asked,
-  home,
+  at,
   onShown,
   seats,
   onYou,
@@ -652,7 +663,7 @@ function SectionedPage({
   readonly first: OpensAt;
   readonly lands: SettingId | null;
   readonly asked: number;
-  readonly home: TendyId;
+  readonly at: SettingsAt;
   readonly onShown: (shown: OpensAt) => void;
   readonly seats: Keepers;
   readonly onYou: ReactNode;
@@ -660,6 +671,15 @@ function SectionedPage({
 }) {
   const live = useLive();
   const phone = usePairedApp();
+  const home = at.facts.home;
+  const { listing, again } = useHomeListing(at);
+  const read = at.places.rowAtOf(at.facts.home).garden.readPicks;
+  const machines = at.facts.machines;
+  useLayoutEffect(() => {
+    if (phone || listing.kind !== "reading") return;
+    for (const machine of machines) read.preload?.(machine.value);
+  }, [phone, listing.kind, read, machines]);
+
   const keepers = useMemo(
     () => keepersOf(live.data, phone),
     [live.data, phone],
@@ -781,8 +801,10 @@ function SectionedPage({
       if (held.current !== null) return reveal("jump");
       const page = pageRef.current;
       const was = kept.current;
-      if (page !== null && was !== null && shownRow(scroll, was.row))
-        scroll.move(page, scroll.box(was.row, page).y - was.offset);
+      if (page !== null && was !== null && shownRow(scroll, was.row)) {
+        const top = scroll.box(was.row, page).y - was.offset;
+        scroll.move(page, top);
+      }
     };
     hold();
     return measure === null ? undefined : scroll.resized(measure, hold);
@@ -798,20 +820,23 @@ function SectionedPage({
   };
   const scrolled = (): void => {
     const page = pageRef.current;
-    if (page === null) return;
+    // A rail press already reported its destination. Scrolling past a
+    // section on the way there must not reopen it or refresh its catalog.
+    if (page === null || held.current !== null) return;
     kept.current = keptAt(scroll, page);
     const key = inView(scroll, page, keys);
     if (key === null) return;
-    if (held.current === null) {
-      setCurrent(key);
-      seat(key, "settled");
-    }
+    setCurrent(key);
+    seat(key, "settled");
     report(shownOf(key, opened.current, home));
   };
   const watch: Watch = {
     page: pageRef,
     onScroll: scrolled,
-    onTouched: () => void (held.current = null),
+    onTouched: () => {
+      held.current = null;
+      if (pageRef.current) kept.current = keptAt(scroll, pageRef.current);
+    },
   };
   const tally = useFindingTally(found);
   const keeper = searching && shared !== null ? shared : keepers.at(seated);
@@ -839,6 +864,7 @@ function SectionedPage({
   const seating = seats.kind === "none" ? null : seats;
   return (
     <SettingsFrame
+      reading={listing.kind === "reading"}
       title={title}
       sub={SETTINGS_SUB}
       rail={
@@ -869,7 +895,14 @@ function SectionedPage({
       ) : null}
       <FindingContext.Provider value={tally.within}>
         <WaitsAt.Provider value={seating === null ? null : waitsAt}>
-          <div className={GROUPS}>{children}</div>
+          <div className={GROUPS}>
+            <HomeHeard />
+            {listing.kind === "refused" ? <Refused why={listing.why} /> : null}
+            <ReadAgainRefused name={HOME_NAME} why={again} />
+            <HomeShownBy.Provider value="by the page">
+              {children}
+            </HomeShownBy.Provider>
+          </div>
         </WaitsAt.Provider>
       </FindingContext.Provider>
     </SettingsFrame>
@@ -912,39 +945,16 @@ function PhoneSettings({
           }
           lands={port.lands}
           asked={port.asked}
-          home={home.id}
+          at={at}
           onShown={port.onShown}
           seats={port.keepers}
           onYou={onYou}
         >
-          <HomeShownOnce at={at}>
-            <ThisPhoneGroup phone={phone} lands={port.lands} />
-            {children}
-          </HomeShownOnce>
+          <ThisPhoneGroup phone={phone} lands={port.lands} />
+          {children}
         </SectionedPage>
       )}
     </FromLive>
-  );
-}
-
-function HomeShownOnce({
-  at,
-  children,
-}: {
-  readonly at: SettingsAt;
-  readonly children: ReactNode;
-}) {
-  const { listing, again } = useHomeListing(at);
-  return (
-    <>
-      <HomeHeard />
-      {listing.kind === "reading" ? <ReadingHome name={HOME_NAME} /> : null}
-      {listing.kind === "refused" ? <Refused why={listing.why} /> : null}
-      <ReadAgainRefused name={HOME_NAME} why={again} />
-      <HomeShownBy.Provider value="by the page">
-        {children}
-      </HomeShownBy.Provider>
-    </>
   );
 }
 
@@ -993,12 +1003,12 @@ function ListedPage({
       first={port.opensAt}
       lands={port.lands}
       asked={port.asked}
-      home={at.facts.home}
+      at={at}
       onShown={port.onShown}
       seats={port.keepers}
       onYou={onYou}
     >
-      <HomeShownOnce at={at}>{only("every")}</HomeShownOnce>
+      {only("every")}
     </SectionedPage>
   );
 }

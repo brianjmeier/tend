@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  choiceKey,
   answersOf,
   ARGUMENT_WITHOUT_PAGE,
   LOOK_NEVER_OPENS,
@@ -33,6 +34,7 @@ import {
   type Wait,
   statedQuestion,
 } from "../../../../packages/protocol/src/index";
+import { storedOn } from "../stored/index";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
   askedId,
@@ -79,6 +81,7 @@ import {
   LOOK_UNANSWERED,
   SHOWN_CHANGED,
   openAsks,
+  openQuestionsIn,
   PAST_DEADLINE,
   SAID_INSTEAD,
   SIGN_IN_STARTED_AGAIN,
@@ -465,6 +468,164 @@ describe("a question map shared by Tendies", () => {
     };
     return { b, mail, first, second, submit, moss, fern };
   };
+
+  test("revising a later map member invalidates the root draft", async () => {
+    const { b, first, submit, moss } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], [1]],
+    };
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect((await store.write(key, value)).kind).toBe("done");
+    const changed = b.asks.revise(handOf(MOSS), {
+      ...moss,
+      change: "Changed scheduling options",
+      questions: [
+        { ...moss.questions[0]!, question: "When should we open this time?" },
+      ],
+    });
+    await Promise.resolve();
+    const late = store.write(key, value);
+    expect((await changed).kind).not.toBe("refused");
+    expect((await late).kind).toBe("refused");
+    await settle();
+    expect((await store.write(key, value)).kind).toBe("refused");
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
+
+  test("removing a later member invalidates the root draft", async () => {
+    const { b, first, second, submit } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], [1]],
+    };
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect((await store.write(key, value)).kind).toBe("done");
+    await b.asks.withdraw(handOf(MOSS), second, "Removed");
+    await settle();
+    expect((await store.write(key, value)).kind).toBe("refused");
+    expect(b.asks.open().length).toBe(1);
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
+
+  test("a transfer does not leave the earlier holder with a stale draft", async () => {
+    const { b, first, submit } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], [1]],
+    };
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect((await store.write(key, value)).kind).toBe("done");
+    await b.writer.commit(
+      () => new Map(b.asks.keysOf(FERN.id).map((key) => [key, null])),
+    );
+    b.asks.gave(FERN.id);
+    await settle();
+    expect(partOf(b.writer, first)).toBeNull();
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
+
+  test("a screen that missed a pick cannot roll the map back on its next edit", async () => {
+    const { b, first, submit } = await together();
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    const key = choiceKey(first);
+    const revision = JSON.stringify(submit.together);
+    const initial = { revision, picks: [[0], []] };
+    expect((await store.write(key, initial)).kind).toBe("done");
+    const changed = { revision, picks: [[1], []] };
+    // Both screens worked from the first choice. Only the first of these
+    // competing writes can still be based on what the person saw.
+    const [desktop, phone] = await Promise.all([
+      store.write(key, { ...changed, previous: initial.picks }),
+      store.write(key, {
+        revision,
+        picks: [[0], [1]],
+        previous: initial.picks,
+      }),
+    ]);
+    expect([desktop.kind, phone.kind]).toEqual(["done", "refused"]);
+    expect(store.read(key)).toEqual({
+      kind: "read",
+      answer: { value: changed },
+    });
+    expect((await store.write(key, initial)).kind).toBe("refused");
+    expect(b.asks.answered()).toEqual([]);
+  });
+
+  test("a second confirmation of the same choices succeeds even if the screen missed the first", async () => {
+    const { b, first, submit } = await together();
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], []],
+    };
+    expect((await store.write(key, value)).kind).toBe("done");
+    expect((await store.write(key, value)).kind).toBe("done");
+    expect((await store.write(key, null)).kind).toBe("refused");
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value } });
+    expect(b.asks.answered()).toEqual([]);
+  });
+  test("a board pick survives a restart without answering and is removed when the map closes", async () => {
+    const { b, first, submit, mail } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], []],
+    };
+    const storage = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect((await storage.write(key, value)).kind).toBe("done");
+    expect(b.asks.answered()).toEqual([]);
+    expect(mail.sent).toEqual([]);
+    await b.asks.stop();
+    await b.writer.close();
+    const again = await opened(b.fake, b.roster, mail.send);
+    const saved = storedOn(again.writer, again.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect(saved.read(key)).toEqual({ kind: "read", answer: { value } });
+    expect(again.asks.open()).toHaveLength(2);
+    expect((await again.asks.answer(submit, "here")).kind).toBe("answered");
+    expect(saved.read(key)).toEqual({ kind: "read", answer: { value: null } });
+    expect((await saved.write(key, value)).kind).toBe("refused");
+  });
+
+  test("a board pick must match the live questions and cannot store a note or an invented option", async () => {
+    const { b, first, submit } = await together();
+    const saved = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    const key = choiceKey(first);
+    const good = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], []],
+    };
+    for (const bad of [
+      { ...good, picks: [[500], []] },
+      { ...good, picks: [[0, 0], []] },
+      { ...good, picks: [[0]] },
+      { ...good, revision: 1 },
+      { ...good, words: "private" },
+    ]) {
+      expect((await saved.write(key, bad)).kind).toBe("refused");
+    }
+    expect(saved.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
 
   test("every answer in a shared submission survives a mail outage and restart, even beyond the visible history limit", async () => {
     const fake = fakeWorld(FAKE_START);
@@ -2765,6 +2926,22 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
       second.picked,
       mailer.sent.map((one) => one.to),
     ]).toEqual(expected as never);
+  });
+
+  test("a toolkit action without a default option cannot be saved as a draft", async () => {
+    const b = await bench(recording().send);
+    const id = idOf(
+      await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"),
+    );
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    const result = await store.write(choiceKey(id), {
+      revision: 1,
+      picks: [[0]],
+    });
+    expect(result.kind).toBe("refused");
+    expect(b.picked).toEqual([]);
   });
 
   const leavable = (): Trouble => {

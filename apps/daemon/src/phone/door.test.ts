@@ -50,6 +50,8 @@ test("a paired phone can operate OpenUI cards and change a Tendy's program witho
   for (const name of [
     "gardens.press",
     "tendies.hosting",
+    "tendy.options",
+    "tendy.pick",
     "tendies.picks",
     "tendies.pin",
     "tendies.unpin",
@@ -113,6 +115,8 @@ const BEFORE_HOME_SETTINGS = [
   "stored.write",
   "stored.next",
   "tendies.hosting",
+  "tendy.options",
+  "tendy.pick",
   "tendies.picks",
   "tendies.pin",
   "tendies.unpin",
@@ -695,8 +699,22 @@ const pairedAtTheDoor = async (reach: PhoneReach) => {
     });
     return [asked.status, JSON.parse(new TextDecoder().decode(asked.body))];
   };
-  return { change, served, stop: () => link.stop() };
+  return { change, served, client, stop: () => link.stop() };
 };
+
+test("a Tendy pick cannot change shared defaults from the phone", async () => {
+  const door = await pairedAtTheDoor(HOME_REACHED);
+  try {
+    const asked = await door.client.request("POST", "/v1/rpc/tendy.pick", {
+      tendy: HOME,
+      change: { kind: "defaults", was: null, value: [] },
+    });
+    expect(asked.status).toBe(403);
+    expect(door.served).toHaveLength(0);
+  } finally {
+    door.stop();
+  }
+});
 
 test("a phone's change of Home's Safety passes the door with the words typed for it and reaches the daemon; a setting of a job the phone does not reach, another garden, or a set mixing both is refused whole in words and reaches nothing", async () => {
   const door = await pairedAtTheDoor(HOME_REACHED);
@@ -712,9 +730,9 @@ test("a phone's change of Home's Safety passes the door with the words typed for
   expect([answers, door.served]).toEqual([
     [
       [200, { kind: "done" }],
-      refused(onTheComputer("Fallbacks")),
+      refused(onTheComputer("Model defaults")),
       refused(NOT_HOME_FROM_A_PHONE),
-      refused(onTheComputer("Fallbacks")),
+      refused(onTheComputer("Model defaults")),
       refused(undeclaredFromAPhone("made.up")),
     ],
     [

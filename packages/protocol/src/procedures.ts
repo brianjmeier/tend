@@ -1,3 +1,4 @@
+import { optionsAsked, pickAsked } from "./model-choice";
 import {
   DO_SAYS,
   errandAsked,
@@ -181,6 +182,7 @@ import {
   pickable,
   pickedCredential,
   picksOf,
+  hostingPin,
   pinnedOn,
   recentModel,
   startsAsked,
@@ -188,6 +190,7 @@ import {
   type ModelsAskedAgain,
   type Picked,
   type PicksOf,
+  type HostingPin,
   type PinnedOn,
 } from "./picks";
 import {
@@ -435,7 +438,7 @@ export type TendyHosting = {
   readonly displayName: string;
   readonly alive: boolean;
   readonly role: RoleId;
-  readonly pinned: PinnedOn | null;
+  readonly pinned: HostingPin | null;
   readonly ladders: readonly LadderName[];
   readonly steps: readonly LadderStep[];
   readonly worktree: boolean;
@@ -456,7 +459,7 @@ const hostingNow = filledSince(
     displayName: text,
     alive: flag,
     role: RoleId,
-    pinned: nullable(pinnedOn),
+    pinned: nullable(hostingPin),
     ladders: list(LadderName),
     steps: list(ladderStep),
     worktree: flag,
@@ -1837,6 +1840,26 @@ export const PROCEDURES = {
   ),
   "tendies.goBack": unreadNext(
     procedure("theirMachine", goingBack, answer, itsTendy, unkept),
+  ),
+  "tendy.options": withTool(
+    "anyMachine",
+    optionsAsked,
+    answer,
+    ({ of }) => picksAddress(of),
+    unkept,
+    {
+      calls: ["tendy.options"],
+      onlyReads: true,
+      says: "Shows what a Tendy runs on, its inherited and chosen model and account order, what is available on its machine, limits and any current issue. Give the Tendy id from garden.peers. Reading never changes its choice.",
+    },
+  ),
+  "tendy.pick": unreadNext(
+    withTool("picksWhatIsOffered", pickAsked, answer, itsTendy, unkept, {
+      calls: ["tendy.pick"],
+      onlyReads: false,
+      reachesTendies: true,
+      says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Use approved when present, otherwise order. Choose a ready account there and, when specific models are configured, a model from that list. Omit unchanged fields. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore the original choice. Only the person can remove their own choice. Shared changes use settings.change and wait for the person.",
+    }),
   ),
   "tendies.pin": unreadNext(
     procedure("picksWhatIsOffered", pinning, answer, itsTendy, "kept"),

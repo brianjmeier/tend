@@ -65,6 +65,7 @@ test("with Home on a linked machine and the link cut, a share and a message with
       going: () => {},
       done: () => {},
       onSending: () => () => {},
+      onBack: () => () => {},
     },
   });
   outbox.start();

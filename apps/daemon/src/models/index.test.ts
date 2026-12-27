@@ -28,6 +28,7 @@ import {
 } from "../../../../packages/programs/src/index";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { UNSAID } from "../../../../packages/programs/src/models";
+import { selection } from "./choice";
 import type { Listing } from "../catalogs/index";
 import { partKey } from "../runtime/stores";
 import { openWriter, type Writer } from "../state/index";
@@ -277,7 +278,7 @@ describe("spawn resolution", () => {
       refusal: { kind: { kind: "invalid" }, why: NO_PROGRAM_CHOSEN },
     });
     expect(NO_PROGRAM_CHOSEN).toBe(
-      "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and put it on an Accounts map under Fallbacks, in the garden's settings.",
+      "No program is chosen for this garden. Pick one when starting the Tendy or add an account under Model defaults in Settings.",
     );
   });
 
@@ -347,7 +348,7 @@ describe("spawn resolution", () => {
     setup.ladders = [ladder("main", [first], [BUILDER])];
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null);
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(
-      "The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.",
+      "The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.",
     );
   });
 
@@ -360,7 +361,7 @@ describe("spawn resolution", () => {
     setup.ladders = [ladder("main", [first], [BUILDER])];
     const { models } = await bench(setup);
     const map =
-      "The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.";
+      "The Accounts map main has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.";
     const fitting =
       ' To start it anyway, give garden.start a route: a program kept and turned on in this garden that fits the role builder, with the credential {"kind":"own"} for its own sign-in, and model and effort null for the program\'s own.';
     expect([
@@ -411,7 +412,7 @@ describe("spawn resolution", () => {
     });
     const { models } = await bench(setup);
     const pool =
-      "The fallback pool shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.";
+      "shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.";
     expect([
       whyOf(
         models().startSpawn(GARDEN, BUILDER, null, {
@@ -623,7 +624,7 @@ describe("spawn resolution", () => {
     const { models } = await bench({ ...standard(), ladders: [empty] });
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null);
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(
-      "The Accounts map main has no card yet: add an account to it under Fallbacks.",
+      "The Accounts map main has no card yet: add an account to it under Model defaults.",
     );
   });
 
@@ -637,7 +638,7 @@ describe("spawn resolution", () => {
     const { models } = await bench(setup);
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null);
     const why =
-      "Every card of the Accounts map main is refused on this machine for the role builder: the role's fence refuses them. Change the map under Fallbacks, or the fence.";
+      "Every card of the Accounts map main is refused on this machine for the role builder: the role's fence refuses them. Change the map under Model defaults, or the fence.";
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(why);
     expect(models().held(GARDEN, BUILDER)).toBe(why);
     expect(models().held(GARDEN, REVIEWER)).toBeNull();
@@ -738,7 +739,7 @@ describe("what a role starts on where the Fallbacks give it an account", () => {
       banned: ["*" as ModelId],
     });
     const why =
-      "Every model the fallback pool shared runs the role reviewer on here is banned: change Banned models, or the pool under Fallbacks, in Settings.";
+      "Every model shared runs the role reviewer on here is banned: change Banned models, or the choices under Model defaults, in Settings.";
     expect([
       models().startsOn(GARDEN, REVIEWER),
       whyOf(models().resolveSpawn(GARDEN, REVIEWER, null)),
@@ -830,9 +831,9 @@ describe("a start on each machine an Accounts map's cards run on", () => {
     );
     const unfitWhy = `No card of the Accounts map shared can run the role builder: ${why}.`;
     const fencedWhy =
-      "Every card of the Accounts map shared is refused on this machine for the role builder: the role's fence refuses them. Change the map under Fallbacks, or the fence.";
+      "Every card of the Accounts map shared is refused on this machine for the role builder: the role's fence refuses them. Change the map under Model defaults, or the fence.";
     const elsewhereWhy =
-      "The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.";
+      "The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.";
     expect(both).toEqual([
       [
         unfitWhy,
@@ -859,7 +860,7 @@ describe("a start on each machine an Accounts map's cards run on", () => {
       [ALDER, "oakbank"],
     ]);
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(
-      "The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.",
+      "The Accounts map shared has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.",
     );
   });
 });
@@ -1078,7 +1079,7 @@ describe("a start no card can take names its real cause", () => {
       ],
     });
     expect(why).toBe(
-      'No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Tick Luna Large under "Models served…" on the card pi · key tag two, or change the Models map, under Fallbacks.',
+      'No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Tick Luna Large under "Models served…" on the card pi · key tag two, or change the Models map, under Model defaults.',
     );
   });
 
@@ -1108,7 +1109,7 @@ describe("a start no card can take names its real cause", () => {
       ]),
     });
     expect(why).toBe(
-      'Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role\'s fence refuses the card claude-code · account one. Tick Luna Large under "Models served…" on the card pi · key tag two, or change the Models map, under Fallbacks, or change the fence.',
+      'Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role\'s fence refuses the card claude-code · account one. Tick Luna Large under "Models served…" on the card pi · key tag two, or change the Models map, under Model defaults, or change the fence.',
     );
   });
 
@@ -1132,7 +1133,7 @@ describe("a start no card can take names its real cause", () => {
       ]),
     });
     expect(why).toBe(
-      "Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role's fence refuses the card pi · key tag two. Change which models a card serves, or the Models map, under Fallbacks, and change the fence too.",
+      "Every card of the Accounts map main is refused on this machine for the role builder: the card pi · key tag two does not serve Luna Large, the model the Models map main asks for, and the role's fence refuses the card pi · key tag two. Change which models a card serves, or the Models map, under Model defaults, and change the fence too.",
     );
   });
 
@@ -1159,7 +1160,7 @@ describe("a start no card can take names its real cause", () => {
       ],
     });
     expect(why).toBe(
-      'No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Tick Luna Large under "Models served…" on the card claude-code · account one, or change the Models map, under Fallbacks.',
+      'No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Tick Luna Large under "Models served…" on the card claude-code · account one, or change the Models map, under Model defaults.',
     );
   });
 
@@ -1180,7 +1181,7 @@ describe("a start no card can take names its real cause", () => {
       ],
     });
     expect(why).toBe(
-      "No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Change which models a card serves, or the Models map, under Fallbacks.",
+      "No card of the Accounts map main serves Luna Large, the model the Models map main asks for, so the role builder cannot start. Change which models a card serves, or the Models map, under Model defaults.",
     );
   });
 
@@ -1207,7 +1208,7 @@ describe("a start no card can take names its real cause", () => {
         ],
       });
       expect(why).toBe(
-        "No card of the Accounts map main serves acme/luna, the model the Models map main asks for, which no program lists now, so the role builder cannot start. Change which models a card serves, or the Models map, under Fallbacks.",
+        "No card of the Accounts map main serves acme/luna, the model the Models map main asks for, which no program lists now, so the role builder cannot start. Change which models a card serves, or the Models map, under Model defaults.",
       );
     },
   );
@@ -1229,7 +1230,7 @@ describe("a start no card can take names its real cause", () => {
     });
     const spawn = models().resolveSpawn(GARDEN, BUILDER, null);
     expect(spawn.kind === "refused" && spawn.refusal.why).toBe(
-      "No card of the Accounts map main serves acme/luna, the model the Models map main asks for, which no program lists now, so the role builder cannot start. Change which models a card serves, or the Models map, under Fallbacks.",
+      "No card of the Accounts map main serves acme/luna, the model the Models map main asks for, which no program lists now, so the role builder cannot start. Change which models a card serves, or the Models map, under Model defaults.",
     );
   });
 
@@ -1248,7 +1249,7 @@ describe("a start no card can take names its real cause", () => {
       ]),
     });
     expect(why).toBe(
-      "Every card of the Accounts map main is refused on this machine for the role builder: the role's fence refuses them. Change the map under Fallbacks, or the fence.",
+      "Every card of the Accounts map main is refused on this machine for the role builder: the role's fence refuses them. Change the map under Model defaults, or the fence.",
     );
   });
 });
@@ -2112,7 +2113,7 @@ describe("pins", () => {
       refused.kind === "refused" && [refused.refusal.kind, refused.refusal.why],
     ).toEqual([
       { kind: "invalid" },
-      "builder-1 stays pinned: no fallback pool in this garden serves the role builder, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.",
+      "builder-1 stays pinned: no defaults in this garden serve the role builder, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.",
     ]);
     expect(models().pinned(builder)?.on).toEqual(picked(PI, null));
   });
@@ -2780,5 +2781,318 @@ describe("forget", () => {
       kind: "ladder",
       ladder: LadderName.spelled("us-only"),
     });
+  });
+});
+
+test("a Tendy's model-only choice keeps the account order and a temporary choice restores the previous one", async () => {
+  const { models, restart } = await bench(standard());
+  const id = tendy("builder-1");
+  const on = {
+    kind: "order",
+    accounts: null,
+    models: [{ model: ModelId.spelled("big"), effort: null }],
+  } as const;
+  expect((await models().pin(id, BUILDER, on, PERSON)).kind).toBe("done");
+  await restart();
+  const picks = models().pinned(id);
+  expect(picks?.on).toEqual(on);
+  expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, picks))).toEqual(first);
+  const limited = models().decide(
+    id,
+    BUILDER,
+    { route: first, startedHere: true },
+    { kind: "refused", refusal: spentAt(null) },
+  );
+  expect(limited).toMatchObject({
+    kind: "move",
+    to: { program: PI, credential: tag("two"), model: "big" },
+  });
+  const next = {
+    kind: "order",
+    accounts: [{ program: PI, credential: tag("two") }],
+    models: [{ model: ModelId.spelled("acme/large"), effort: null }],
+  } as const;
+  expect((await models().forTurn(id, BUILDER, next, PERSON)).kind).toBe("done");
+  expect(models().pinned(id)?.on).toEqual(next);
+  await models().finishTurn(id);
+  expect(models().pinned(id)).toEqual(picks);
+});
+
+test("role model choices use the accounts inherited from older garden settings", async () => {
+  const { models } = await bench({
+    ...standard(),
+    pools: [
+      {
+        kind: "fallbacks",
+        name: LadderName.spelled("Writer"),
+        applies: { kind: "roles", roles: [BUILDER] },
+        accounts: [],
+        models: [
+          {
+            target: { kind: "model", model: ModelId.spelled("selected") },
+            effort: null,
+          },
+        ],
+      },
+    ],
+  });
+  expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual({
+    ...first,
+    model: ModelId.spelled("selected"),
+  });
+});
+
+test("a disabled program cannot win against an enabled account in the picker or at launch", async () => {
+  const settings = standard();
+  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.ladders = [];
+  settings.refusing.set(CLAUDE, { kind: "refused", why: "Turned off" });
+  const { models } = await bench(settings);
+  const options = models().options(GARDEN, null, BUILDER, {
+    banned: [],
+    maps: [],
+    ladders: [],
+    entries: [CLAUDE, PI].map((name) => ({
+      name,
+      kind: "pi",
+      shown: name,
+      on: name === PI,
+      models: null,
+      accounts: [],
+    })),
+  });
+  expect(options.available[0]?.reason).toBe("Turned off");
+  expect(options.next?.program).toBe(PI);
+  expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null)).program).toBe(
+    PI,
+  );
+});
+
+test("an eligible Gardener choice can skip an unavailable backup program", async () => {
+  const settings = standard();
+  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.ladders = [];
+  settings.refusing.set(CLAUDE, { kind: "refused", why: "Turned off" });
+  const { models } = await bench(settings);
+  const id = tendy("builder-1");
+  const catalog = {
+    banned: [],
+    maps: [],
+    ladders: [],
+    entries: [CLAUDE, PI].map((name) => ({
+      name,
+      kind: "pi",
+      shown: name,
+      on: name === PI,
+      models: null,
+      accounts: name === PI ? [tag("two"), tag("three")] : [home("one")],
+    })),
+  };
+  const v = {
+    ...models().options(GARDEN, id, BUILDER, catalog),
+    catalog,
+    current: null,
+    machine: "local",
+    custom: false,
+    temporary: false,
+    issue: null,
+  };
+  expect(v.next?.program).toBe(PI);
+  const chosen = selection(
+    {
+      kind: "select",
+      duration: "turn",
+      program: PI,
+      account: "three",
+      effort: null,
+      model: null,
+    },
+    v,
+  );
+  expect(chosen).not.toBeNull();
+  const saved = await models().forTurn(id, BUILDER, chosen!, PERSON);
+  expect(saved).toMatchObject({ kind: "done" });
+  expect(
+    routeOf(models().resolveSpawn(GARDEN, BUILDER, models().pinned(id)))
+      .credential,
+  ).toEqual(tag("three"));
+});
+
+test("promoting a model at high effort retains its low-effort fallback", async () => {
+  const settings = standard(),
+    id = tendy("builder-1");
+  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.ladders = [];
+  const { models } = await bench(settings);
+  const catalog = {
+    banned: [],
+    maps: [],
+    ladders: [],
+    entries: [CLAUDE, PI].map((name) => ({
+      name,
+      kind: "pi",
+      shown: name,
+      on: true,
+      models: null,
+      accounts: name === PI ? [tag("two"), tag("three")] : [home("one")],
+    })),
+  };
+  const v = {
+    ...models().options(GARDEN, id, BUILDER, catalog),
+    catalog,
+    current: null,
+    machine: "local",
+    custom: false,
+    temporary: false,
+    issue: null,
+  };
+  const foo = ModelId.spelled("foo"),
+    bar = ModelId.spelled("bar");
+  const order = {
+    accounts: v.order.accounts,
+    models: [
+      { model: bar, effort: null },
+      { model: foo, effort: Effort.spelled("high") },
+      { model: foo, effort: Effort.spelled("low") },
+    ],
+  };
+  const chosen = selection(
+    {
+      kind: "select",
+      duration: "turn",
+      program: null,
+      account: null,
+      effort: null,
+      model: foo,
+    },
+    { ...v, order, inherited: order },
+  );
+  expect(chosen?.models?.map((x) => x.effort)).toEqual([
+    Effort.spelled("high"),
+    null,
+    Effort.spelled("low"),
+  ]);
+});
+
+for (const why of ["content-refused", "rate-limited"] as const)
+  test("a late " + why + " move cannot override a newer pick", async () => {
+    const settings = standard();
+    settings.pools = poolsOfMaps(itemsIn(settings));
+    settings.ladders = [];
+    const { models } = await bench(settings);
+    const id = tendy("builder-1");
+    const order = (names: string[]) => ({
+      kind: "order" as const,
+      accounts: null,
+      models: names.map((name) => ({
+        model: ModelId.spelled(name),
+        effort: null,
+      })),
+    });
+    const first = order(["a", "b"]),
+      replacement = order(["c", "a", "b"]);
+    expect((await models().pin(id, BUILDER, first, PERSON)).kind).toBe("done");
+    const route = routeOf(
+      models().resolveSpawn(GARDEN, BUILDER, models().pinned(id)),
+    );
+    const refusal: ModelRefusal =
+      why === "content-refused" ? { kind: why } : { kind: why, resets: null };
+    const picked = models().pinned(id);
+    const move = models().decide(
+      id,
+      BUILDER,
+      { route, startedHere: true },
+      { kind: "refused", refusal },
+    );
+    expect(move.kind).toBe("move");
+    if (move.kind !== "move") throw Error("no move");
+    expect((await models().pin(id, BUILDER, replacement, PERSON)).kind).toBe(
+      "done",
+    );
+    await models().moved(id, route, move.to, move.why, move.wanted, picked);
+    expect(
+      models().decide(
+        id,
+        BUILDER,
+        { route: move.to, startedHere: false },
+        { kind: "pinned" },
+      ),
+    ).toMatchObject({ kind: "move", to: { model: "c" } });
+  });
+
+describe("a linked machine can start the previous daemon after an order was saved", () => {
+  const id = tendy("t-rolling");
+  const key = partKey(["models", "tendies", id]);
+  const extra = partKey(["models", "tendies", id, "choices"]);
+  const firstOrder = {
+    kind: "order",
+    accounts: [accountOf(first)],
+    models: [{ model: first.model, effort: null }],
+  } as const;
+  const nextOrder = {
+    kind: "order",
+    accounts: [accountOf(second)],
+    models: [{ model: second.model, effort: null }],
+  } as const;
+  const oldRow = (route: Route | null, at = "2026-01-05T09:00:00.000Z") => ({
+    pin:
+      route === null
+        ? null
+        : {
+            on: { kind: "route" as const, route },
+            by: PERSON,
+            at,
+          },
+    retry: null,
+    over: null,
+    landing: null,
+    warnedOff: null,
+    wanted: null,
+  });
+  test("old rows stay readable, a one-turn choice never becomes permanent, and restart keeps the entire order", async () => {
+    const { models, writer, restart } = await bench(standard());
+    const stored = () => writer().doc().part(key);
+    await models().pin(id, BUILDER, { kind: "route", route: first }, PERSON);
+    expect(stored()).toEqual(oldRow(first));
+    expect(writer().doc().part(extra)).toBeNull();
+    await models().pin(id, BUILDER, firstOrder, PERSON);
+    expect(stored()).toEqual(oldRow(first));
+    await models().forTurn(id, BUILDER, nextOrder, PERSON);
+    expect(stored()).toEqual(oldRow(first));
+    await restart();
+    expect(models().temporary(id)).toBe(true);
+    expect(models().pinned(id)?.on).toEqual(nextOrder);
+    await models().finishTurn(id);
+    expect(models().pinned(id)?.on).toEqual(firstOrder);
+    await models().layOver(id, BUILDER, nextOrder, PERSON);
+    expect(stored()).toEqual({
+      ...oldRow(second),
+      over: { pin: oldRow(first).pin },
+    });
+    await restart();
+    await models().takeOff(id, BUILDER, PERSON);
+    expect(models().pinned(id)?.on).toEqual(firstOrder);
+    await models().forget(id);
+    expect([stored(), writer().doc().part(extra)]).toEqual([null, null]);
+  });
+  test.each([
+    ["a replaced route", oldRow(third)],
+    [
+      "reselecting the same route later",
+      oldRow(first, "2026-01-05T09:10:00.000Z"),
+    ],
+    ["an unpin", oldRow(null)],
+    ["forgetting", null],
+  ] as const)("a previous daemon's edit wins after %s", async (_what, row) => {
+    const { models, writer, restart } = await bench(standard());
+    await models().pin(id, BUILDER, firstOrder, PERSON);
+    await models().forTurn(id, BUILDER, nextOrder, PERSON);
+    expect(writer().doc().part(extra)).not.toBeNull();
+    await writer().commit(() => new Map([[key, row]]));
+    await restart();
+    expect(models().temporary(id)).toBe(false);
+    expect(models().pinned(id)).toEqual(row?.pin ?? null);
+    await models().startedAnew(id);
+    expect(writer().doc().part(extra)).toBeNull();
   });
 });
