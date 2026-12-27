@@ -48,6 +48,7 @@ import { FindBar } from "./find-bar";
 import { FinderContext, type Hit } from "./finding";
 import { entryOf, rangesIn, useFoundMarks } from "./found-marks";
 import { useScroll, type Anchor, type ScrollAnchor } from "./scroll";
+import { Steady } from "./steady";
 import { useWhenShownAgain } from "./visibility";
 import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading";
 import type { Place } from "../shell/tabs";
@@ -918,6 +919,7 @@ export const TranscriptView = memo(function TranscriptView({
         </div>
         <Quoting log={scroller} />
       </div>
+      <Steady log={scroller} />
       {fresh.below ? <ToNewWords onPress={latest} /> : null}
     </>
   );

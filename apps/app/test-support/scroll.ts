@@ -175,3 +175,34 @@ export const reachEarlier = (scroll: FakeScroll): void => {
   };
   scroll.moveView();
 };
+
+// WebKit can lower the position while it lays out new words, though the end stays put.
+export const loweringScroll = (by: number): FakeScroll => {
+  const scroll = fakeScroll();
+  let laid: string | null = null;
+  const layOut = (log: HTMLElement): void => {
+    if (laid !== null && laid !== log.textContent) scroll.top -= by;
+    laid = log.textContent;
+  };
+  const { position, near, bottom, move } = scroll;
+  return Object.assign(scroll, {
+    position: (log: HTMLElement) => {
+      layOut(log);
+      return position(log);
+    },
+    near: (log: HTMLElement, within: number) => {
+      layOut(log);
+      return near(log, within);
+    },
+    bottom: (log: HTMLElement) => {
+      layOut(log);
+      bottom(log);
+      scroll.top = scroll.foot;
+    },
+    move: (log: HTMLElement, to: number) => {
+      layOut(log);
+      move(log, to);
+      scroll.top = Math.min(to, scroll.foot);
+    },
+  });
+};
