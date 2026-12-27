@@ -12,7 +12,7 @@ export const releases = [
       {
         id: "mobile",
         title: "Mobile",
-        summary: "Shared answers and phone conversations",
+        summary: "Shared answers, attachments and voice messages",
         changes: [
           {
             title: "Pick up a decision where you left it",
@@ -125,6 +125,98 @@ export const releases = [
                     caption: "The agenda opens above the conversation.",
                     width: 780,
                     height: 1688,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            title: "Send a file and carry on",
+            paragraphs: [
+              "The agenda for Thursday is ready. On your phone, you share the PDF with Tend, ask for a quick check and press Send. The message moves into the conversation right away and shows how much of the file has gone. You can start writing the next one.",
+              "Then your train goes into a tunnel. In 0.0.25, the upload stopped, your draft came back with an error, and trying again sent the file from the beginning. Now the message waits for the connection and continues from the last piece that arrived. That also works if you close Tend and open it again. Your computer keeps an unfinished file for up to a day.",
+              "Spotted a mistake? Take back lets you edit the message and its files. You’ll see it until your computer may already have the message.",
+            ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              phone: true,
+              pairs: [
+                {
+                  key: "sending",
+                  title: "Sending",
+                  before: {
+                    caption:
+                      "The message box stays full until the file has gone.",
+                    width: 780,
+                    height: 1688,
+                  },
+                  after: {
+                    caption:
+                      "The file sends from the conversation. The message box is free.",
+                    width: 780,
+                    height: 1688,
+                  },
+                },
+                {
+                  key: "connection",
+                  title: "Connection lost",
+                  before: {
+                    caption: "Sending stops, and it’s up to you to try again.",
+                    width: 780,
+                    height: 1688,
+                  },
+                  after: {
+                    caption: "The message keeps its place and waits.",
+                    width: 780,
+                    height: 1688,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            title: "Switch apps while a file sends",
+            paragraphs: [
+              "You’ve pressed Send on a few photos and want to check the map. Previously, sending stopped soon after you left Tend.",
+              "On Android, it now carries on while you use another app or lock your phone. A notification shows the progress and lets you stop it. On iPhone and iPad, sending continues for about half a minute. From iOS and iPadOS 26, Tend also asks for more time, and the system decides how much to give.",
+              "If sending pauses, open Tend to finish the rest. We tested this on Android emulators with files up to 50 MB. We haven’t timed it on a physical iPhone or iPad yet.",
+            ],
+            source: {
+              label: "See what we tested on Android",
+              path: "pull/439",
+            },
+            flow: {
+              title: "When you leave Tend",
+              steps: [
+                "A file is still sending",
+                "Your phone lets Tend continue",
+                "If time runs out, open Tend to finish",
+              ],
+            },
+          },
+          {
+            title: "Say it from your home screen",
+            paragraphs: [
+              "You’re out walking when you remember the café needs a head count. On Android, tap the new Talk to your Tendy widget and say what you need. The words appear as you speak. When you stop, Tend opens and sends them to Home, or to the Tendy you chose in Settings. Cancel sends nothing.",
+              "If your computer is offline, your words wait on the phone. After five minutes, Tend asks before sending them. The card also tells you whether your phone recognizes speech by itself or uses a voice service that may send the sound elsewhere.",
+              "On Android 13 or later, you can also choose Tend as your phone’s assistant and open the same card from any app. The widget that opens your Tendy is still available on Android, iPhone and iPad.",
+            ],
+            comparison: {
+              labels: ["0.0.25", "0.1.0 Alpha"],
+              phone: true,
+              pairs: [
+                {
+                  key: "widget",
+                  title: "Android widgets",
+                  before: {
+                    caption: "One widget opens your Tendy.",
+                    width: 1080,
+                    height: 1220,
+                  },
+                  after: {
+                    caption: "A second widget listens for what you need.",
+                    width: 1080,
+                    height: 1220,
                   },
                 },
               ],
