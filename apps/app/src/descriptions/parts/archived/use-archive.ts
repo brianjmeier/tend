@@ -5,6 +5,7 @@ import type {
   TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import type { Data } from "../../../../../../packages/view/src/index";
+import { useQuietLine } from "../../../quiet-lines";
 import type { ArchivedAnswer, Ask } from "../../acts";
 
 export type Busy =
@@ -94,6 +95,7 @@ export const useArchive = (
     });
   }, []);
   useEffect(read, [read, data]);
+  useQuietLine(read);
   const act = (
     busy: Busy,
     send: () => Promise<string | null>,

@@ -18,13 +18,19 @@ const propertiesOf = (schema: Json): Readonly<Record<string, Json>> =>
   (schema as { readonly properties: Readonly<Record<string, Json>> })
     .properties;
 
-export const toolSchemaOf = (input: Schemed<unknown>): ToolInputSchema =>
-  Object.fromEntries(
+export const toolSchemaOf = (input: Schemed<unknown>): ToolInputSchema => {
+  const { required } = input.schema as { required?: readonly string[] };
+  return Object.fromEntries(
     Object.entries(propertiesOf(input.schema)).map(([key, field]) => [
       key,
-      { type: "schema", schema: field },
+      {
+        type: "schema",
+        schema: field,
+        ...(required && !required.includes(key) ? { optional: true } : {}),
+      },
     ]),
   );
+};
 
 const keyWords = (
   why: string,
