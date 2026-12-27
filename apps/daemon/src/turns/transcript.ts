@@ -727,6 +727,7 @@ export const transcript = (
   const release = (): void => {
     if (uses > 0 || uncertain) return;
     loaded = null;
+    held = null;
     show([]);
   };
 

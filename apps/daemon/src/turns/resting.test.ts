@@ -398,6 +398,24 @@ describe("a conversation whose rows were let go", () => {
     });
   }
 
+  test("a file removed at rest can reuse row numbers without counting an old whole text against the new ones", async () => {
+    const files = memFiles();
+    const clock = manualClock(FAKE_START);
+    const size = KEPT_BYTES + 1;
+    const store = transcript(files, clock, PATH, 2 * size);
+    await store.keep([cutTool("a".repeat(size))]);
+    store.release();
+    await files.remove(PATH);
+
+    const first = "b".repeat(size);
+    await store.keep([cutTool(first)]);
+    await store.keep([cutTool("c".repeat(size))]);
+    expect(await store.whole(0, "output", 0)).toEqual({
+      kind: "read",
+      segment: { text: first, next: null },
+    });
+  });
+
   test("a file that cannot be read after a rest refuses that use alone: the next one reads it, and no row is lost", async () => {
     const files = memFiles();
     await files.writePrivate(PATH, bytesOf(linesOf(0, 3)));
