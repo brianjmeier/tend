@@ -55,7 +55,10 @@ import {
   seqIds,
   type FakeWorld,
 } from "../../../../packages/world/src/fake";
-import type { Clock, Lines } from "../../../../packages/world/src/index";
+import type {
+  Clock,
+  StoppableLines,
+} from "../../../../packages/world/src/index";
 import { NO_ALERTS } from "../asks/alerts";
 import { draftsKey, type Stashes } from "../composer/stash";
 import type { Outbox } from "../conversation/outbox";
@@ -609,7 +612,7 @@ describe("the phone with no pairing", () => {
         keep={memoryKeep()}
         last={memoryLast(null)}
         reach={{
-          lines: { dial: () => new Promise(() => {}) },
+          lines: { dialUntil: () => new Promise(() => {}) },
           crypto: fake.world.crypto,
           clock: fake.clock,
         }}
@@ -1944,10 +1947,10 @@ describe("the page in the phone app's shell", () => {
       [],
     );
     const refusedHttp: string[] = [];
-    const lines: Lines = {
-      dial: (url, heard) =>
+    const lines: StoppableLines = {
+      dialUntil: (url, heard, stop) =>
         /^wss?:\/\//.test(url)
-          ? fake.lines.dial(url, heard)
+          ? fake.lines.dialUntil(url, heard, stop)
           : Promise.resolve({ kind: "unreachable", why: `${url} is refused` }),
     };
     const fetched = globalThis.fetch;

@@ -39,6 +39,7 @@ import {
   type LineDialed,
   type LineHeard,
   type Lines,
+  type StoppableLines,
   keptErrors,
   nameOf,
 } from "./index";
@@ -1545,13 +1546,14 @@ export type FarHeard = LineHeard;
 
 export type Answering = (url: string, far: FarEnd) => FarHeard;
 
-export type FakeLines = Lines & {
-  answer(origin: string, answering: Answering): void;
-  stopAnswering(origin: string): void;
-  drop(): number;
-  dialed(): readonly string[];
-  open(): number;
-};
+export type FakeLines = Lines &
+  StoppableLines & {
+    answer(origin: string, answering: Answering): void;
+    stopAnswering(origin: string): void;
+    drop(): number;
+    dialed(): readonly string[];
+    open(): number;
+  };
 
 export const LINE_DROPPED_CODE = 1006;
 
@@ -1629,6 +1631,10 @@ export const fakeLines = (): FakeLines => {
 
   return {
     dial,
+    dialUntil: async (url, near, stop) =>
+      stop.aborted
+        ? { kind: "unreachable", why: `the dial of ${url} was stopped` }
+        : dial(url, near),
     answer: (origin, answer) => {
       answering.set(origin, answer);
     },
