@@ -49,7 +49,7 @@ const earlyRequest = timeline({
   title: "The author returns to A and asks for another look",
   lanes: [
     {
-      label: "Before",
+      label: "With only the first fix",
       moments: [
         {
           commit: "A",
@@ -99,10 +99,10 @@ const outcomes = [
   "Marked as posted",
   "Refused",
   "Retry allowed",
-  "No answer",
+  "Unclear",
 ];
 const histories = `<figure class="histories">
-  <figcaption>25 histories on the code just before the fix, and the four that sent A’s review twice</figcaption>
+  <figcaption>What happened to A’s review in 25 histories, on the code just before the fix</figcaption>
   <table>
     <thead><tr><td></td>${outcomes.map((b) => `<th scope="col"><span>B: ${b.toLowerCase()}</span></th>`).join("")}</tr></thead>
     <tbody>${outcomes
@@ -111,8 +111,10 @@ const histories = `<figure class="histories">
           `<tr><th scope="row">A: ${a.toLowerCase()}</th>${outcomes
             .map((_, column) =>
               row < 2 && column < 2
-                ? '<td class="wrong">A twice</td>'
-                : '<td><span class="sr-only">No duplicate</span></td>',
+                ? '<td class="wrong">Repeat</td>'
+                : row === 2 || row === 3
+                  ? '<td class="again">Retry</td>'
+                  : "<td>Once</td>",
             )
             .join("")}</tr>`,
       )
@@ -175,8 +177,8 @@ export const body = `
 
 <h2>It started as a rewrite</h2>
 <p>We weren’t looking for duplicate reviews. We were asking whether to rewrite Tend’s daemon, the process that keeps your agents running, in a different programming language.</p>
-<p>We built enough of it to find out. The new version ran a real agent through the existing app. Whether it was faster depended on the workload, and keeping two runtimes in step meant describing the same rules twice. We stopped, and kept the daemon we had.</p>
-<p>What we took from it was a better way to look for bugs. Running the two versions side by side showed us things our tests had missed. In one experiment we cut a saved conversation off at each of 394 positions and restarted. The version we were shipping lost the next entry at 388 of them, while all 32 of the tests we had for that file passed. The repair was small, and it didn’t need a new language.</p>
+<p>We built enough of it to find out. The new version ran a real agent through the existing app. Whether it was faster depended on the workload, and keeping two runtimes in step meant describing the same rules twice. We paused there, and kept the daemon we had.</p>
+<p>What we took from it was a better way to look for bugs. Running the two versions side by side showed us things our tests had missed. In one experiment we interrupted two writes to a saved conversation at every byte, 394 positions in all, and opened it again. Our existing code lost the next entry at 388 of them, while all 32 tests we had for it passed. The repair was small, and it didn’t need a new language.</p>
 <p>So we changed the question. Instead of “which language is safer?”, we asked “how do we check the code we already have?”</p>
 
 <h2>What a model checker does</h2>
@@ -190,7 +192,7 @@ export const body = `
 </ul>
 
 <h2>A, then B, then A again</h2>
-<p>By then we had a large set of fixes ready to land, and every check was green. But reviewers kept finding bugs just outside the models. So before landing, we stopped to ask which promises nothing had checked yet, and gave that question to a fresh set of agents whose job was to prove us wrong.</p>
+<p>By then we had a large set of fixes ready to land, and every check we had run was green. But reviewers kept finding bugs just outside the models. So before landing, we stopped to ask which promises nothing had checked yet, and gave that question to a fresh set of agents whose job was to prove us wrong.</p>
 <p>One of the promises was simple. Each commit gets one review, unless you ask for another. The first scenario they wrote against it went like this. A review of commit A goes out. The pull request moves to B, and B gets a review. Then the branch moves back to A. We expected Tend to send two reviews. It sent three.</p>
 <p>Two details make this possible. First, it has to be the same commit, for example after a force push. A revert makes a new commit, and that should get a fresh look. Second, Tend also reads GitHub’s list of reviews, and normally that shows A is done. In this scenario, the list doesn’t show A’s review when the branch comes back. We simulated that gap. We haven’t measured how often it happens on GitHub.</p>
 ${thereAndBack}
@@ -199,12 +201,12 @@ ${thereAndBack}
 <li>GitHub <strong>accepts</strong> it.</li>
 <li>Tend loses track of it, and a person checks GitHub and <strong>marks it as posted</strong>.</li>
 <li>GitHub <strong>refuses</strong> it.</li>
-<li>The answer never arrives, and a person <strong>allows a retry</strong>.</li>
-<li>The answer never arrives, and <strong>nobody has decided</strong> yet.</li>
+<li>GitHub answers with a server error, so we can’t tell whether the review was saved, and a person <strong>allows a retry</strong>.</li>
+<li>The same error, but nobody has decided yet, so it’s still <strong>unclear</strong>.</li>
 </ul>
 <p>Five ways for A and five for B make 25 histories. Each one ends by going back to A. We ran them on the code we were about to ship, which still had the single memory of 0.0.25, with a simulated GitHub that counts the requests. We didn’t run all 25 on 0.0.25 itself, because it had no way to mark a review as posted or allow a retry. We did run the plain A, B, A case there, and it sent A’s review twice.</p>
 ${histories}
-<p>Four of the 25 sent A’s review twice, and they sit together in one corner. They are the cases where <em>both</em> reviews were settled. If B’s review was refused or left in doubt, A was still remembered. It took a finished review of B to make Tend forget A.</p>
+<p>Sending A again isn’t always wrong. If GitHub refused it, or you allowed a retry, a second try is what you want. But in four of the 25, Tend repeated a review that was already done. They sit together in one corner, where <em>both</em> reviews were settled. If B’s review was refused or left in doubt, A was still remembered. It took a finished review of B to make Tend forget A.</p>
 
 <h2>One slot, then one per commit</h2>
 <p>That corner points straight at the cause. Tend kept a single “last review posted” for each pull request, and asked whether it matched.</p>
@@ -214,7 +216,7 @@ ${code(
   return refused("invalid", ALREADY_POSTED);`,
 )}
 <p>Here <code>head</code> is the commit. The <code>round</code> is how many of Tend’s own reviews GitHub already shows for that commit. The first review is round 0. When you ask for another look after that review is visible, you’re asking for round 1. When B’s review was posted, it replaced A’s in <code>was.posted</code>, and A looked new.</p>
-<p>Now Tend keeps a receipt for each commit until the pull request closes. The newest one stays where it was, and the others move to a list. A finished round also closes every round below it.</p>
+<p>Now Tend keeps a receipt for each commit until the pull request closes. The newest one stays where it was, and the others move to a list. A finished round also closes every round below it. In the code, <code>receiptAt</code> finds the receipt for a commit.</p>
 ${code(
   `From ${source("toolkits/reviewers/receipts.ts", "receipts.ts")}`,
   `export const settled = (was: Settlements, head: string, round: number) =>
@@ -258,12 +260,13 @@ export const retained = () =>
   correct("B", b, markedB) &&
   correct("C", c, markedC);`,
 )}
-<p>Each action calls the production <code>recordPost</code>. It also updates a tally of its own, <code>a</code>, <code>b</code> and <code>c</code>, which holds the highest round finished for each commit. The tally is so simple that you can check it by reading it.</p>
+<p>Each action goes through a small helper, <code>finish</code>. It asks Tend’s <code>settled</code> whether that round is already done, and if it isn’t, calls Tend’s <code>recordPost</code>. The model does that asking itself. Whether the rest of Tend always asks first is a question for the tests.</p>
+<p>The helper also updates a tally of its own, <code>a</code>, <code>b</code> and <code>c</code>, which holds the highest round finished for each commit. The tally is so simple that you can check it by reading it.</p>
 <p><code>retained</code> is the rule that must always hold. It asks Tend’s functions about every commit and compares the answers with the tally. Finished rounds must be closed, the next round must be open, and the receipt must still say who confirmed it.</p>
 
 <h2>What 493 and 1,848 mean</h2>
 <p>The checker reports 493 states and 1,848 transitions. Those numbers sound like a score, but they only tell you how big this model is.</p>
-<p>A <strong>state</strong> is everything the model remembers at one moment: which commits have been reviewed, in what order, up to which round, and who confirmed each one. A reviewed commit can be in one of four conditions, because there are two rounds and two ways to confirm. You can count the rest by hand.</p>
+<p>A <strong>state</strong> is everything the model remembers at one moment: which commits have been reviewed, in what order they were last settled, up to which round, and who confirmed each one. A reviewed commit can be in one of four conditions, because there are two rounds and two ways to confirm. You can count the rest by hand.</p>
 ${states}
 <p>A <strong>transition</strong> is one thing happening that changes the state. Of the 1,848, 492 review a commit for the first time and 1,356 move a reviewed commit on to its next round.</p>
 <p>The number we care about most is zero. That’s how many states were still waiting to be explored when the checker finished. Within this model, there’s no order of events left to try.</p>
@@ -294,7 +297,7 @@ ${trace}
 <p>It also shows a gap in our tests. The model needs a separate tool, so it doesn’t run with every change. A test with three commits would.</p>
 
 <h2>What the model couldn’t see</h2>
-<p>With the small model passing, one of the reviewing agents read the code around it and found a second failure.</p>
+<p>With the small model passing, one of the reviewing agents read the code around it and found a second failure. This one was in our unfinished fix and never in a release. The old code would have sent A’s review again instead.</p>
 <p>This time the author goes back to A and <em>does</em> want another look. They ask for one, but GitHub’s list still doesn’t show A’s first review. Tend counts zero reviews, so it takes the request to be about round 0. That round is already finished. The request is used up, and when the first review finally appears, nothing is left to start round 1.</p>
 ${earlyRequest}
 <p>The first bug sent a review nobody asked for. This one would have dropped a review somebody did ask for. The model can’t see it, because the model has no requests in it. It begins after Tend has decided which review it’s dealing with.</p>
@@ -312,9 +315,9 @@ ${earlyRequest}
 <p>The last row isn’t a gap we can close with more states. If Tend stops just before a review is sent, or just after GitHub accepts it, what’s saved on your machine looks the same. So Tend doesn’t guess. It shows the review as unconfirmed, and you choose <strong>Mark as posted</strong> or <strong>Allow retry</strong> once you’ve looked at GitHub. If you allow a retry and the first one did arrive, there can still be two.</p>
 
 <h2>Where it ended</h2>
-<p>We began by asking for a safer language and ended with a 47-line TypeScript file, a model you can read in a few minutes, and a longer list of things we know we haven’t proved. The fix went in with <a href="${repository}/pull/466">pull request 466</a> and is part of <a href="/releases/0.1.0">Tend 0.1.0 Alpha</a>.</p>
-<p>We don’t plan to model everything. We’ll reach for a model when a rule is small, when a few things can happen to it in many orders, and when getting it wrong would bother someone. And we’ll keep the tests next to it, because each one has caught something the other missed.</p>
+<p>We began by asking for a safer language and ended with a 47-line TypeScript file, a model you can read in a few minutes, and a longer list of things we know we haven’t proved. The fix is <a href="${repository}/pull/467">pull request 467</a>. It reached our main branch inside a larger one, <a href="${repository}/pull/466">466</a>, and is part of <a href="/releases/0.1.0">Tend 0.1.0 Alpha</a>.</p>
+<p>We don’t plan to model everything. We’ll reach for a model when a rule is small, when a few things can happen to it in many orders, and when getting it wrong would bother someone. And we’ll keep the tests next to it, because the tests found the real bugs, and the model caught a planted one they missed.</p>
 <p>To run the checks yourself, start with the histories:</p>
-${code("In a clone of Tend, with Bun 1.5.0", "bun test ./tooling/reliability/formal/reviews.test.ts")}
-<p>The model needs tla-ts 0.0.26, installed somewhere outside the repository. ${source("docs/agents/formal-reliability.md", "Our notes on formal verification")} explain how, and list the bounds of every check we run this way.</p>
+${code("In a clone of Tend, with Bun 1.5.0", "bun install --frozen-lockfile\nbun test ./tooling/reliability/formal/reviews.test.ts")}
+<p>The model needs tla-ts 0.0.26, installed somewhere outside the repository. ${source("docs/agents/formal-reliability.md", "Our notes on formal verification")} explain how to run it, and list the bounds of every check we run this way.</p>
 `;

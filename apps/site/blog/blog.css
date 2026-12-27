@@ -123,15 +123,20 @@
   padding: 2px;
   border-radius: 8px;
   background: var(--paper-deep);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.2;
   text-align: center;
   vertical-align: middle;
+}
+.histories tbody .again {
+  background: var(--accent-wash);
+  color: var(--accent-text);
 }
 .histories tbody .wrong {
   background: var(--wrong-wash);
   color: var(--wrong);
-  font-size: 14px;
   font-weight: 600;
-  line-height: 1.2;
 }
 
 .states ol {
@@ -236,10 +241,14 @@
     text-align: left;
   }
   .histories tr > :first-child {
-    width: 28%;
+    width: 25%;
+  }
+  .histories tbody td {
+    padding: 0;
+    overflow-wrap: normal;
   }
   .histories th,
-  .histories tbody .wrong {
+  .histories tbody td {
     font-size: 12px;
   }
   .histories table {
