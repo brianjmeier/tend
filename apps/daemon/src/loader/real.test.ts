@@ -1036,7 +1036,7 @@ describe("the real build", () => {
       typed = "mine",
     ) => {
       const root = await scratch();
-      for (const folder of ["code/roles", "mine/toolkits", "mine/lib"])
+      for (const folder of ["code/roles", "mine/toolkits/fan", "mine/lib"])
         await mkdir(join(root, folder), { recursive: true });
       await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL);
       await writeFile(join(root, "code/lib/says.ts"), helper("Counts."));
@@ -1143,6 +1143,56 @@ describe("the real build", () => {
         refused: [
           { name: "toolkits/breeze.ts", why },
           { name: "toolkits/fan.ts", why },
+        ],
+        toolkits: ["shelf"],
+      });
+    }, 2_000);
+
+    test("is refused alone when it is a second name for a toolkit already in the folder, which still loads with what imports it", async () => {
+      expect(
+        await loadedWith(
+          {
+            "mine/toolkits/fan.ts": kit("fan", "export const speed = 3"),
+            "mine/toolkits/lamp.ts": kit(
+              "lamp",
+              `export { speed } from "./fan"`,
+            ),
+          },
+          { "mine/toolkits/breeze.ts": "fan.ts" },
+        ),
+      ).toEqual({
+        refused: [
+          {
+            name: "toolkits/breeze.ts",
+            why: "is a link to toolkits/fan.ts, which Tend already reads: remove the link",
+          },
+        ],
+        toolkits: ["fan", "lamp", "shelf"],
+      });
+    }, 2_000);
+
+    test("is refused naming the refused sibling that files under its own name import", async () => {
+      const { refused, toolkits } = await loadedWith(
+        {
+          "mine/toolkits/broken.ts": "export const asked = true\n",
+          "mine/toolkits/fan/helper.ts": `export { asked } from "../broken"\n`,
+          "mine/lib/fan.ts": kit(
+            "fan",
+            `export { asked } from "../toolkits/fan/helper"`,
+          ),
+        },
+        { "mine/toolkits/fan.ts": "../lib/fan.ts" },
+      );
+      expect({ refused, toolkits }).toEqual({
+        refused: [
+          {
+            name: "toolkits/broken.ts",
+            why: "does not default-export a toolkit made by defineToolkit",
+          },
+          {
+            name: "toolkits/fan.ts",
+            why: "imports toolkits/broken.ts, which is refused",
+          },
         ],
         toolkits: ["shelf"],
       });

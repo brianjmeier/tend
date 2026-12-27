@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from "node:path";
 
 import { isRecord } from "../../../../packages/protocol/src/index";
 import { thrownWords } from "../../../../packages/world/src/index";
+import { entryName } from "../registry/index";
 import { goneMethodNotes } from "../settings/old-calls";
 import type { Build, BuiltEntry } from "./index";
 import type { Point } from "./sdk";
@@ -68,6 +69,10 @@ const there = (path: string): Promise<boolean> =>
     () => true,
     () => false,
   );
+
+// A dangling link has no real file: the build refuses it by its own name.
+const physicalOf = (path: string): Promise<string> =>
+  realpath(path).catch(() => path);
 
 const pruned = async (
   outdir: string,
@@ -246,10 +251,6 @@ const pluginOf = (
   },
 });
 
-// A dangling link has no real file: the build refuses it by its own name.
-const physicalOf = (path: string): Promise<string> =>
-  realpath(path).catch(() => path);
-
 type Bundled = {
   readonly entries: readonly string[];
   readonly built: Bun.BuildOutput;
@@ -317,8 +318,14 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       const link = childIn(within, entry);
       const file = childIn(within, path);
       if (link !== null && file !== null && link !== file)
-        imports.set(link, new Set([file]));
+        imports.set(link, new Set([...(imports.get(link) ?? []), file]));
     }
+    const plain = new Map(
+      entries.flatMap((entry) => {
+        const file = join(within[1]!, relative(root, entry));
+        return physical.get(entry) === file ? [[file, entry] as const] : [];
+      }),
+    );
     const needs = needsOf(imports, within, entries);
     const found = new Map<string, BuiltEntry>();
     const gone: string[] = [];
@@ -347,6 +354,15 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         for (const entry of built.filter(
           (asked) => physical.get(asked) === origin,
         )) {
+          const same = plain.get(physical.get(entry)!);
+          if (same !== undefined && same !== entry) {
+            found.set(entry, {
+              kind: "refused",
+              why: `is a link to ${entryName(root, same)}, which Tend already reads: remove the link`,
+              needs: [],
+            });
+            continue;
+          }
           const read = await imported(one.path, needs(entry));
           found.set(entry, read);
           if (folder.kind === "yours" && read.kind === "built")
