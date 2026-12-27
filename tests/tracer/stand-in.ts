@@ -308,6 +308,7 @@ const judged = async (
   tool: string,
   input: Fields,
 ): Promise<Judged> => {
+  const served = /^mcp__(.+?)__/.exec(tool)?.[1];
   const stdin = JSON.stringify({
     session_id: conversation,
     transcript_path: "/stand-in/transcript.jsonl",
@@ -316,6 +317,9 @@ const judged = async (
     hook_event_name: "PreToolUse",
     tool_name: tool,
     tool_input: input,
+    ...(served === undefined
+      ? {}
+      : { mcp_server: { name: served, source: "dynamic" } }),
   });
   for (const hook of hooks.filter((one) => one.matcher.test(tool))) {
     const one = await ranHook(hook, stdin);

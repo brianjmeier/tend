@@ -49,6 +49,7 @@ import {
   type ProgramEvent,
   type Route,
 } from "../../../packages/programs/src/index";
+import { TOKEN_VARIABLE } from "./runs/index";
 import { UNSAID } from "../../../packages/programs/src/models";
 import { fakePipe } from "../../../packages/pipe/src/fake";
 import { fakeRepo } from "../../../packages/repo/src/fake";
@@ -923,6 +924,63 @@ describe("the composed daemon, over its socket", () => {
       "mcp_proxy_describe",
       "mcp_proxy_call",
     ]);
+  });
+
+  test("two new Tendies of a role start with the same tools, skills and guidance, their briefs aside", async () => {
+    const daemon = await startedOn(
+      helperStandIn(realWorld()),
+      ACCEPTANCE,
+      () => imported,
+      { ...NONE, tellsServer: true, holdsNone: true },
+      "yolo",
+    );
+    const home = await homeOf(daemon);
+    const prefixOf = async (role: string, brief: string) => {
+      const before = daemon.program.launches().length;
+      const answer = await rpc(daemon, "tendies.start", daemon.app, {
+        name: null,
+        role,
+        parent: home,
+        brief,
+        machine: "local",
+        route: null,
+        works: { kind: "garden" },
+        once: null,
+        reads: { kind: "tip" },
+        tells: "nobody",
+        reach: "all",
+      });
+      expect(startedBy(answer.body as Answer)).not.toBeNull();
+      const plan = daemon.program.launches()[before]!;
+      const listed = await send(
+        daemon,
+        "POST",
+        "/v1/mcp",
+        plan.mcp.env[TOKEN_VARIABLE]!,
+        { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      );
+      return JSON.stringify([
+        listed.body,
+        plan.skills,
+        plan.guidance,
+        plan.server,
+        plan.programTools,
+      ]).replaceAll(brief, "the brief");
+    };
+    const roles = ["builder", "gardener", "reviewer"];
+    const seen: (readonly [string, string])[] = [];
+    for (const role of roles)
+      seen.push([
+        await prefixOf(role, "add the missing test"),
+        await prefixOf(role, "fix the typo in the footer"),
+      ]);
+    await daemon.stop();
+    expect(seen.map(([, second]) => second)).toEqual(
+      seen.map(([first]) => first),
+    );
+    expect(seen.map(([first]) => first.includes("the brief"))).toEqual(
+      roles.map(() => true),
+    );
   });
 
   test("stopping the daemon stops the run, so its credential opens nothing, and removes the socket", async () => {

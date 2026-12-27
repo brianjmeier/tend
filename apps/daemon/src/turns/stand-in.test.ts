@@ -72,6 +72,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       programTools: "all",
     };
     await world.files.createDirAll(plan.cwd);
+    await world.files.createDirAll(plan.folder);
     const program = ADAPTERS["claude-code"].make(
       { world, homes: `${folder}/homes`, spent: NO_SIGNS, judge: noJudge },
       {

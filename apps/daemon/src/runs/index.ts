@@ -203,6 +203,7 @@ const owedOf = (
 export const TOKEN_VARIABLE = "TEND_TENDY_TOKEN";
 
 const CREDENTIAL_BYTES = 32;
+const SERVER_NAME_MS = 60 * 60_000;
 
 const briefed = (brief: string): readonly string[] =>
   brief.trim() === "" ? [] : [`Your brief: ${brief}`];
@@ -325,10 +326,30 @@ export const runs = (options: RunsOptions): Runs => {
     return folder;
   };
 
-  const serverOf = (going: Continuing): string =>
+  const drawn = new Map<
+    string,
+    { readonly name: string; readonly until: number }
+  >();
+
+  // Its tools' names carry the server's, and a model provider reuses a prompt only while they are the same.
+  const newServer = (program: Program, tools: readonly string[]): string => {
+    if (!program.can().tellsServer) return serverName(world.random);
+    const now = world.clock.now();
+    for (const [key, { until }] of drawn) if (until <= now) drawn.delete(key);
+    const key = JSON.stringify([program.name, tools]);
+    const name = drawn.get(key)?.name ?? serverName(world.random);
+    if (!drawn.has(key)) drawn.set(key, { name, until: now + SERVER_NAME_MS });
+    return name;
+  };
+
+  const serverOf = (
+    going: Continuing,
+    program: Program,
+    tools: readonly string[],
+  ): string =>
     going.kind === "continue" && going.server !== null
       ? going.server
-      : serverName(world.random);
+      : newServer(program, tools);
 
   const planFor = async (
     run: RunId,
@@ -435,7 +456,7 @@ export const runs = (options: RunsOptions): Runs => {
         program,
         launching,
         plannedOf(launching.history, going),
-        serverOf(going),
+        serverOf(going, program, launching.tools),
         token,
         sameRoute(launching.route, launching.home) ? null : launching.home,
         owedOf(launching.history, going, launching.route.program),
@@ -487,7 +508,7 @@ export const runs = (options: RunsOptions): Runs => {
         program,
         { ...was.built, route: to },
         resumeOf(going),
-        serverOf(going),
+        serverOf(going, program, was.built.tools),
         token,
         sameRoute(to, was.built.home) ? null : was.plan.route,
         whyOf(going),
@@ -557,7 +578,7 @@ export const runs = (options: RunsOptions): Runs => {
       program,
       built,
       null,
-      serverName(world.random),
+      newServer(program, built.tools),
       credential(),
       leftFrom,
       { kind: "unreopened", on, why },

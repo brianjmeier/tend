@@ -902,6 +902,62 @@ describe("runs", () => {
     await runtime.dispose();
   });
 
+  const namesDrawn = async (
+    tellsServer: boolean,
+    launches: readonly {
+      readonly tools: readonly string[];
+      readonly after: number;
+    }[],
+  ): Promise<readonly string[]> => {
+    const fake = fakeWorld(FAKE_START);
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("stand-in"),
+      { ...NONE, tellsServer },
+      fake.world,
+    );
+    const { runtime, kept } = composed(fake.world, program, true);
+    for (const [at, { tools, after }] of launches.entries()) {
+      fake.clock.advance(after);
+      const launched = await kept.launch({
+        tendy: BUILDER,
+        tools,
+        worktree: null,
+        skills: [],
+        brief: `job ${at}`,
+        route: ONE,
+        home: ONE,
+        resume: null,
+        history: "new",
+      });
+      expect(launched.kind).toBe("launched");
+      await kept.end(BUILDER, { kind: "tend" });
+    }
+    const names = program.launches().map((plan) => plan.server);
+    await runtime.dispose();
+    expect(names.every((name) => DRAWN.test(name))).toBe(true);
+    return names;
+  };
+
+  test("new conversations with the same tools share one name for Tend's server for an hour, and others draw their own", async () => {
+    const [first, second, other, late, later] = await namesDrawn(true, [
+      { tools: ["files.give"], after: 0 },
+      { tools: ["files.give"], after: 60_000 },
+      { tools: ["files.give", "files.list"], after: 0 },
+      { tools: ["files.give"], after: 60 * 60_000 - 60_001 },
+      { tools: ["files.give"], after: 1 },
+    ]);
+    expect(second).toBe(first!);
+    expect(late).toBe(first!);
+    expect(new Set([first, other, later]).size).toBe(3);
+  });
+
+  test("a program without that gets a new name each time", async () => {
+    const same = { tools: ["files.give"], after: 0 };
+    const names = await namesDrawn(false, [same, same]);
+    expect(new Set(names).size).toBe(2);
+  });
+
   test("a conversation held with no name for Tend's server, kept before Tend kept one, is resumed under a newly drawn one", async () => {
     const fake = fakeWorld(FAKE_START);
     const program = fakeProgram(

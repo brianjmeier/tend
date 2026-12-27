@@ -23,6 +23,7 @@ export type HookJob = {
   readonly socket: string;
   readonly token: string | null;
   readonly door: HookDoor;
+  readonly server: string | null;
   readonly stdin: string;
 };
 
@@ -102,8 +103,9 @@ const asked = async (
 
 export const hook = async (job: HookJob): Promise<HookSaid> => {
   const { door } = job;
-  const read = door.call(job.stdin);
+  const read = door.call(job.stdin, job.server);
   if (read.kind === "unread") return door.blocked(read.why);
+  if (read.kind === "ours") return door.answer({ kind: "allow" });
   if (job.token === null || job.token === "")
     return door.blocked(
       "the hook has no Tendy credential (TEND_TENDY_TOKEN), so it speaks for no one",

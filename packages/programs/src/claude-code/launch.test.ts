@@ -87,7 +87,7 @@ describe("a launch's argument list", () => {
     expect(args[9]).toContain(toolsAt(SERVER));
     expect(args.slice(10)).toEqual([
       "--mcp-config",
-      mcpConfig(SERVER, plan({}).mcp),
+      mcpConfig(SERVER, plan({}).mcp, plan({})),
       "--allowedTools",
       `mcp__${SERVER}`,
       "--permission-prompt-tool",
@@ -211,9 +211,12 @@ describe("the hook a launch names", () => {
     });
   });
 
-  test("is one PreToolUse command in exec form, command and args, that starts the helper in the run's own folder and blocks the call when it fails or times out", () => {
-    const [entry] = settings.hooks.PreToolUse;
-    expect(settings.hooks.PreToolUse).toHaveLength(1);
+  test("is a PreToolUse command in exec form, command and args, that starts the helper in the run's own folder and blocks the call when it fails or times out", () => {
+    const [entry, claiming] = settings.hooks.PreToolUse;
+    expect(settings.hooks.PreToolUse).toHaveLength(2);
+    expect(claiming?.hooks).toEqual([
+      expect.objectContaining({ timeout: 150, onFailure: "block" }),
+    ]);
     expect(entry?.hooks).toEqual([
       {
         type: "command",
@@ -314,8 +317,94 @@ describe("the hook a launch names", () => {
     }
   });
 
-  test("skips exactly the tools of Tend's own server for this launch, and no other tend-named server", () => {
-    const matcher = new RegExp(settings.hooks.PreToolUse[0]!.matcher);
+  test("runs Tend's own tools unasked and hands the helper any other call whole, in the run's own folder", async () => {
+    const world = realWorld();
+    const run = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-claude-own-${world.ids.mint()}`;
+    const valuesAt = `${run}.env`;
+    const values = helperEnv({ ONE: "1" });
+    await world.files.createDirAll(run);
+    await world.files.writeAtomic(valuesAt, new TextEncoder().encode(values));
+    const [, claiming] = (
+      JSON.parse(
+        gateSettings(
+          SERVER,
+          {
+            command: "/bin/sh",
+            args: [
+              "-c",
+              `basename "$(pwd -P)"; echo "$@"; ${PRINTS_ENV}; /bin/cat; exit 7`,
+              "helper",
+            ],
+            env: {},
+          },
+          { folder: run, valuesAt },
+          [],
+          [],
+        ),
+      ) as {
+        hooks: {
+          PreToolUse: { hooks: { command: string; args: string[] }[] }[];
+        };
+      }
+    ).hooks.PreToolUse;
+    const [entry] = claiming!.hooks;
+    const ran = async (call: object): Promise<string | null> => {
+      const stdin = JSON.stringify(call);
+      const out = await world.processes.run(
+        {
+          program: entry!.command,
+          args: entry!.args,
+          cwd: "/",
+          env: [
+            ["PATH", "/usr/bin:/bin"],
+            ["ONE", "another"],
+            ["THREE", "3"],
+          ],
+          stdin: new TextEncoder().encode(stdin),
+        },
+        null,
+      );
+      const said = new TextDecoder().decode(out.stdout);
+      if (out.exit.kind === "code" && out.exit.code === 0) return said;
+      const [, folder, told, printed, input] =
+        /^(.*)\n(.*)\n([^]*)\n\n([^]*)$/.exec(said) ?? [];
+      expect([out.exit, folder, told, valuesIn(printed ?? ""), input]).toEqual([
+        { kind: "code", code: 7 },
+        run.split("/").at(-1),
+        `--server ${SERVER}`,
+        { ONE: "1" },
+        stdin,
+      ]);
+      return null;
+    };
+    const ours = { name: SERVER, source: "dynamic" };
+    const call = (tool_input: object, mcp_server?: object) => ({
+      tool_name: `mcp__${SERVER}__shelf_put`,
+      tool_input,
+      ...(mcp_server === undefined ? {} : { mcp_server }),
+    });
+    try {
+      expect(
+        await Promise.all(
+          [
+            call({}, ours),
+            call({ item: 'a "jam"\n%s \\ $HOME é' }, ours),
+            call({}, { ...ours, source: "user" }),
+            call({}, { ...ours, name: "another" }),
+            call({ mcp_server: ours }),
+          ].map(ran),
+        ),
+      ).toEqual(["", "", null, null, null]);
+    } finally {
+      await world.files.remove(run);
+      await world.files.remove(valuesAt);
+    }
+  });
+
+  test("judges every call by one of its two hooks: the tools named like Tend's for this launch by the second, and all others by the first", () => {
+    const [matcher, claiming] = settings.hooks.PreToolUse.map(
+      (one) => new RegExp(one.matcher),
+    ) as [RegExp, RegExp];
     const judged = [
       "Bash",
       "Edit",
@@ -326,7 +415,14 @@ describe("the hook a launch names", () => {
       `xmcp__${SERVER}__shelf_put`,
     ];
     expect(judged.filter((tool) => !matcher.test(tool))).toEqual([]);
-    expect(matcher.test(`mcp__${SERVER}__shelf_put`)).toBe(false);
+    expect(judged.filter((tool) => claiming.test(tool))).toEqual([]);
+    const named = [`mcp__${SERVER}__shelf_put`, `mcp__${SERVER}__y__shelf_put`];
+    expect(
+      named.map((tool) => [matcher.test(tool), claiming.test(tool)]),
+    ).toEqual([
+      [false, true],
+      [false, true],
+    ]);
   });
 });
 
@@ -347,19 +443,16 @@ describe("the version a gated launch needs", () => {
 });
 
 describe("the MCP config", () => {
-  test("names the helper as one stdio server that is always loaded, its variables by reference", () => {
-    expect(JSON.parse(mcpConfig(SERVER, plan({}).mcp))).toEqual({
+  test("names the helper as one stdio server that is always loaded, started as the hook's is", () => {
+    const start = JSON.parse(
+      gateSettings(SERVER, plan({}).mcp, plan({}), [], []),
+    ).hooks.PreToolUse[0].hooks[0];
+    expect(JSON.parse(mcpConfig(SERVER, plan({}).mcp, plan({})))).toEqual({
       mcpServers: {
         [SERVER]: {
           type: "stdio",
-          command: "/usr/local/bin/bun",
-          args: [
-            "/tend/helper/main.ts",
-            "mcp",
-            "--socket",
-            installUnder("/under").socket,
-          ],
-          env: { TEND_TENDY_TOKEN: "${TEND_TENDY_TOKEN}" },
+          command: start.command,
+          args: start.args,
           alwaysLoad: true,
         },
       },
@@ -465,7 +558,7 @@ test("Claude Code blocks the approved host for this launch, including plugin ser
   );
   const settings = JSON.parse(flag(args, "--settings")[0]!);
   expect(settings.disabledMcpjsonServers).toEqual(["other"]);
-  expect(settings.hooks.PreToolUse).toHaveLength(1);
+  expect(settings.hooks.PreToolUse).toHaveLength(2);
   expect(settings.deniedMcpServers).toEqual([
     { serverName: "plugin:kit:alias" },
   ]);
