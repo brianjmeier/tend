@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use block2::{DynBlock, RcBlock};
 use objc2::{
     AnyThread, define_class, msg_send,
-    rc::Retained,
+    rc::{Retained, autoreleasepool},
     runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject},
 };
 use objc2_foundation::{NSError, NSString, NSUUID};
@@ -58,8 +58,9 @@ pub fn ask() -> Result<(), String> {
     // The center holds its delegate weakly, so this one is kept for as long as Tend runs.
     let presenter: &'static Presenter = Box::leak(Box::new(Presenter::new()));
     center.setDelegate(Some(ProtocolObject::from_ref(presenter)));
-    let answered = RcBlock::new(|_allowed: Bool, error: *mut NSError| {
-        if let Some(why) = refusal(error) {
+    let answered = RcBlock::new(|allowed: Bool, error: *mut NSError| {
+        if !allowed.as_bool() {
+            let why = refusal(error).unwrap_or_else(|| "they are turned off for Tend".to_owned());
             eprintln!("[tend] macOS does not let Tend send notifications: {why}");
         }
     });
@@ -85,7 +86,7 @@ fn add(note: &Note) -> Result<oneshot::Receiver<Option<String>>, String> {
 }
 
 pub async fn post(note: &Note) -> Result<(), String> {
-    match add(note)?.await {
+    match autoreleasepool(|_| add(note))?.await {
         Ok(None) => Ok(()),
         Ok(Some(why)) => Err(format!("the notification could not be shown: {why}")),
         Err(_) => Err("macOS did not say whether the notification was shown".to_owned()),
