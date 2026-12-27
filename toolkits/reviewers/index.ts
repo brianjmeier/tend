@@ -834,13 +834,12 @@ const claiming = async (
       return changes;
     }
     // Older versions could save both a held approval and a newer draft.
-    if (
-      review.by === "person" &&
-      !review.draft &&
-      currentDraft(was, draftIn(stored.get(partKey("draft", key))))
-    ) {
-      result.answer = refused("gone", NOTHING_HELD);
-      return changes;
+    if (review.by === "person" && !review.draft) {
+      const draft = draftIn(stored.get(partKey("draft", key)));
+      if (currentDraft(was, draft) || legacyConflict(was, draft)) {
+        result.answer = refused("gone", NOTHING_HELD);
+        return changes;
+      }
     }
     const refusal =
       mayPost(was, stored.get(authorsKey(lookoutOfKey(key)))) ??
@@ -2399,12 +2398,26 @@ const SETTLED_BY: Readonly<Record<Verdict, Settled>> = {
 
 // Drafts can outlive their assignment when a new round starts at the same
 // commit. Only the current, unsettled draft can offer or accept a press.
-const currentDraft = (was: Kept, draft: Draft | null): draft is Draft =>
+const assignedDraft = (was: Kept, draft: Draft | null): draft is Draft =>
   draft !== null &&
-  draft.checking.kind !== "closing" &&
   was.review?.tendy === draft.reviewer &&
   isAt(was.review, draft.head, draft.round) &&
   !settled(was, draft.head, draft.round);
+
+const currentDraft = (was: Kept, draft: Draft | null): draft is Draft =>
+  assignedDraft(was, draft) && draft.checking.kind !== "closing";
+
+// A changes draft still supersedes the old approval if the earlier build
+// saved it as closing after reader cleanup failed.
+const legacyConflict = (was: Kept, draft: Draft | null) =>
+  assignedDraft(was, draft) &&
+  draft.id === "legacy" &&
+  draft.verdict === "changes" &&
+  isHeld(was.hold) &&
+  was.hold.id === "legacy" &&
+  was.hold.head === draft.head
+    ? was.hold
+    : null;
 
 const heldDraftOf = (was: Kept, draft: Draft | null): HeldDraft | null =>
   currentDraft(was, draft) && draft.checking.kind === "held"
@@ -3717,15 +3730,9 @@ const checkedThen = async (
     const repaired = await tend.store.transact((stored) => {
       const changes = new Map<string, Json>();
       const now = keptIn(stored.get(record));
-      if (
-        now &&
-        isHeld(now.hold) &&
-        now.hold.id === "legacy" &&
-        now.hold.head === draft.head &&
-        currentDraft(now, draft) &&
-        draftIn(stored.get(key))?.id === draft.id
-      )
-        changes.set(record, { ...now, hold: { ...now.hold, words: null } });
+      if (!now) return changes;
+      const hold = legacyConflict(now, draftIn(stored.get(key)));
+      if (hold) changes.set(record, { ...now, hold: { ...hold, words: null } });
       return changes;
     });
     if (repaired.kind !== "written")

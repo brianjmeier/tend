@@ -886,10 +886,10 @@ test("a changes draft supersedes the approval question and keeps its own Post it
   expect(reviewsSent(g)).toEqual([["REQUEST_CHANGES", headOf(g, 7, 1), text]]);
 });
 
-for (const version of ["current", "upgraded"] as const)
+for (const version of ["current", "upgraded", "closing"] as const)
   test(`dropping all findings cannot restore the superseded approval: ${version}`, async () => {
     const { g, as, reviewer, head: lead } = await held();
-    if (version === "upgraded") {
+    if (version !== "current") {
       // The earlier build saved the approval beside its replacement.
       // Neither the hold nor the draft had an ID.
       const key = idOf(lead) + "/o/r#7";
@@ -917,7 +917,9 @@ for (const version of ["current", "upgraded"] as const)
                 await tend.store.update("draft " + key, (raw) => {
                   if (!isRecord(raw)) throw Error("No draft");
                   const { id: _id, ...draft } = raw;
-                  return draft;
+                  return version === "closing"
+                    ? { ...draft, checking: { kind: "closing" } }
+                    : draft;
                 });
                 return result;
               },
@@ -936,16 +938,18 @@ for (const version of ["current", "upgraded"] as const)
         )
       ).kind,
     ).toBe("done");
-    if (version === "upgraded") {
+    if (version !== "current") {
       g.swap({ kind: "toolkit", toolkit: reviewers });
       g.restart();
     }
-    expect(await judgeAll(g, ["nothing"])).toEqual(["kept"]);
+    if (version !== "closing")
+      expect(await judgeAll(g, ["nothing"])).toEqual(["kept"]);
     shownAt(g, 1, "OPEN");
     await g.advance(CHECKED_MS);
     await g.acted();
     expect((await heldRows(g, reviewer)).some((one) => one.press)).toBe(false);
     expect(reviewsSent(g)).toEqual([]);
+    if (version === "closing") return;
     keeping(g);
     expect((await leave(g, as, 1, "approve", "Updated review.")).kind).toBe(
       "done",
