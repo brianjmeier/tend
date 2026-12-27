@@ -92,25 +92,32 @@ test("each garden is read once per live snapshot after the previous read finishe
   ]);
 });
 
-test("live updates during a slow read show its answer and request just one refresh", async () => {
-  const { asked, readers } = asking();
-  const source = readers.sourceOf(HOME);
-  const listed = settingsFixture("home");
-  for (let move = 0; move < 20; move++) readers.store.readFor(source, move);
-  expect(asked).toHaveLength(1);
-  asked[0]!.answer({ kind: "read", listed });
-  await settled();
-  expect(readers.store.held(HOME.id).listing).toEqual({ kind: "read", listed });
-  expect(asked).toHaveLength(2);
-  const fresh = withSound(listed, true);
-  asked[1]!.answer({ kind: "read", listed: fresh });
-  await settled();
-  readers.store.readFor(source, 19);
-  expect([asked.length, readers.store.held(HOME.id).listing]).toEqual([
-    2,
-    { kind: "read", listed: fresh },
-  ]);
-});
+test.each(["readFor", "readOnLine"] as const)(
+  "%s during a slow read shows its answer and requests just one refresh",
+  async (update) => {
+    const { asked, readers } = asking();
+    const source = readers.sourceOf(HOME);
+    const listed = settingsFixture("home");
+    readers.store.readFor(source, 0);
+    for (let move = 1; move < 20; move++) readers.store[update](source, move);
+    expect(asked).toHaveLength(1);
+    asked[0]!.answer({ kind: "read", listed });
+    await settled();
+    expect(readers.store.held(HOME.id).listing).toEqual({
+      kind: "read",
+      listed,
+    });
+    expect(asked).toHaveLength(2);
+    const fresh = withSound(listed, true);
+    asked[1]!.answer({ kind: "read", listed: fresh });
+    await settled();
+    readers.store[update](source, 19);
+    expect([asked.length, readers.store.held(HOME.id).listing]).toEqual([
+      2,
+      { kind: "read", listed: fresh },
+    ]);
+  },
+);
 
 test("a save refreshes immediately over a slow read and is not held up by more live updates", async () => {
   const { asked, readers } = asking();
@@ -135,6 +142,7 @@ test("a save refreshes immediately over a slow read and is not held up by more l
   await settled();
   expect(asked[3]!.question.kind).toBe("readSettings");
   store.readFor(source, 3);
+  store.readOnLine(source, 1);
   expect(asked).toHaveLength(4);
   const fresh = withSound(listed, true);
   asked[3]!.answer({ kind: "read", listed: fresh });

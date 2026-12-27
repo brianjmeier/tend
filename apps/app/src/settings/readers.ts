@@ -221,6 +221,10 @@ export const settingsStore = (): SettingsStore => {
     reader.latest = readNow(source, reader);
     return reader.latest;
   };
+  const refresh = (source: SettingsSource, reader: Reader): void => {
+    if (reader.latest !== null) reader.refresh = source;
+    else void read(source);
+  };
   const readNow = async (
     source: SettingsSource,
     reader: Reader,
@@ -383,14 +387,14 @@ export const settingsStore = (): SettingsStore => {
       if (reader.moved !== null && reader.moved.by === moved) return;
       const opening = reader.moved === null;
       reader.moved = { by: moved };
-      if (!opening && reader.latest !== null) reader.refresh = source;
-      else void read(source);
+      if (opening) void read(source);
+      else refresh(source, reader);
     },
     readOnLine: (source, line) => {
       const reader = readerOf(source.key);
       if (reader.line === line) return;
       reader.line = line;
-      void read(source);
+      refresh(source, reader);
     },
     read,
     note,
