@@ -90,7 +90,7 @@ export const releases = [
         at: 156,
         paragraphs: [
           "A crash can happen after an agent takes your message but before Tend records the reply. If Tend can’t tell whether that message got through, it flags the uncertainty and holds the next messages back. Check the conversation before choosing Retry.",
-          "The restart tests covered 2,320 interruption schedules from 186 starting states. A separate set of tests checked the order of writing, pressing Stop and resuming across 2,401 short histories.",
+          "The restart tests covered 2,320 interruption schedules from 186 starting states. A separate test checked 2,401 short sequences of messages, retries, Stop, restarts and temporary gaps in the list of Tendies.",
         ],
         source: {
           label: "Read how recovery works",
