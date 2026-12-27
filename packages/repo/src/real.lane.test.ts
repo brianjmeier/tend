@@ -2436,6 +2436,16 @@ describe("the git repo", () => {
     );
   });
 
+  test("never says that a folder reads nothing while a record of its machine does not read", async () => {
+    const { repo, remote, bench } = await ready();
+    const dir = await ensured(repo, remote);
+    const free = join(bench.base, "free");
+    expect(await repo.readsNothing(free)).toBe(true);
+    await writeFile(`${dir.path.slice(0, -".git".length)}.json`, "{}");
+
+    expect(await repo.readsNothing(free)).toBe(false);
+  });
+
   test("a read that emptied the folder and then could not make the checkout answers emptied, with git's reason", async () => {
     const served = await serve();
     const failing: Processes = {

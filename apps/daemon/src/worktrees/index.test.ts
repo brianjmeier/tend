@@ -1360,6 +1360,77 @@ describe("a reader of code", () => {
     expect(repo.reading(`${ROOT}/${birch}`)).toBeNull();
     expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar]);
   });
+
+  for (const [what, on] of [
+    ["a repository", remote],
+    ["no repository", null],
+  ] as const)
+    test(`that ends behind a read of ${what} that breaks stays gone, since the read makes its folder in its own turn`, async () => {
+      const repo = served();
+      const files = memFiles();
+      const steps: string[] = [];
+      const kept = overIn(
+        {
+          ...repo,
+          ensure: () => Promise.reject(new Error("too many open files")),
+          readsNothing: async () => false,
+          unread: async (path, signal) => {
+            steps.push("unread");
+            if (steps.length === 1 && on === null)
+              throw new Error("too many open files");
+            return repo.unread(path, signal);
+          },
+        },
+        {
+          ...files,
+          createDirAll: async (path) => {
+            await new Promise((resolve) => setImmediate(resolve));
+            await files.createDirAll(path);
+            steps.push("folder made");
+          },
+        },
+      );
+
+      const broken = kept.read(ash, on, TIP, null);
+      const ended = kept.unread(ash);
+
+      expect([await broken, await ended]).toEqual([
+        { kind: "kept", at, why: "too many open files" },
+        { kind: "unread" },
+      ]);
+      expect(steps.slice(-2)).toEqual(["folder made", "unread"]);
+      expect((await files.kind(at)).kind).toBe("missing");
+    });
+
+  test("hands the end of its turn to the clearing of its checkout, which lets the next turn go", async () => {
+    const repo = served();
+    const begun = Promise.withResolvers<AbortSignal | null>();
+    const release = Promise.withResolvers<never>();
+    let isClearing = true;
+    const kept = over({
+      ...repo,
+      unread: (path, signal) => {
+        if (!isClearing) return repo.unread(path, signal);
+        isClearing = false;
+        signal?.addEventListener("abort", () => release.reject(signal.reason));
+        begun.resolve(signal);
+        return release.promise;
+      },
+    });
+    await kept.read(ash, remote, TIP, null);
+    const limit = new AbortController();
+    const clearing = kept.read(ash, null, TIP, limit.signal);
+    const handed = await begun.promise;
+    limit.abort(new Error("it took longer than 60 seconds"));
+
+    expect(handed?.aborted).toBe(true);
+    expect(await clearing).toEqual({
+      kind: "kept",
+      at,
+      why: "it took longer than 60 seconds",
+    });
+    expect(await kept.unread(ash)).toEqual({ kind: "unread" });
+  });
 });
 
 describe("giving up a worktree answers what happened, one reason for each way it ends", () => {
