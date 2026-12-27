@@ -35,6 +35,6 @@ export const withShipped = (files: Files, load: Build): Build => {
     for (const [path, take] of imports) {
       modules.set(path, { kind: "built", module: await take(), needs: [] });
     }
-    return { kind: "built", entries: modules, notes: [] };
+    return { kind: "built", entries: modules, reads: [], notes: [] };
   };
 };
