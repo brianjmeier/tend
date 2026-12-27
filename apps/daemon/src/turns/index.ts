@@ -132,6 +132,7 @@ import {
   unscreenedIn,
 } from "./unscreened";
 import { liveHub, type LiveNext } from "./live";
+import { resting } from "./resting";
 import { NOTHING_WAITS, waitingWords, type Waiting } from "./waiting";
 import { keptWidget } from "./widgets";
 import {
@@ -3072,6 +3073,7 @@ export const conversations = (
 ): Conversations => {
   const listeners = new Set<Listener>();
   const owners = new Map<TendyId, Owner>();
+  const rest = resting(world.clock, life);
   const spoken = new Map<TendyId, string>();
   let heldLast = 0;
   const heldNext = (): number => (heldLast += 1);
@@ -3157,6 +3159,7 @@ export const conversations = (
         rowsAt(tendy),
         WHOLES_BYTES,
         report,
+        rest,
       ),
       says: new Map(),
       drafts: serially(),
@@ -3703,8 +3706,10 @@ export const conversations = (
       ),
     forget: async (tendy) => {
       const owner = owners.get(tendy);
-      if (owner !== undefined)
+      if (owner !== undefined) {
         await Promise.all([owner.run.drain(), owner.drafts.drain()]);
+        rest.forget(owner.transcript);
+      }
       owners.delete(tendy);
       spoken.delete(tendy);
       edges.delete(tendy);
