@@ -120,8 +120,10 @@ faults = {
          "refusedDuringLaunch.get(tend.world)?.add(key);", "", "Not now for Notes"),
     ],
     "launch": [
-        ("stale-app", kits / "computer/mac.ts", "const still = await judged(doing, current);",
+        ("stale-app", kits / "computer/mac.ts", 'const still = await judged(doing, current, "recheck");',
          "const still = () => true;", "last check changes: removed"),
+        ("repeat-permission-card", kits / "computer/mac.ts", 'if (purpose === "recheck") throw held("denied", CHANGED);',
+         "", "last check changes: removed"),
         ("late-removal", kits / "computer/mac.ts", "!still() || leftOutOn(doing.tend).join() !== exclude.join()",
          "leftOutOn(doing.tend).join() !== exclude.join()", "at launch when permission changes for Notes"),
     ],

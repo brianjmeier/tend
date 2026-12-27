@@ -212,7 +212,7 @@ describe("with Notes allowed, and Mail open in front of it", () => {
       const answer = await tend.call("computer.open", { app: "Notes" });
       expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
       expect(answer.kind).toBe("refused");
-      if (change !== "removed") expect(g.record().asks).toHaveLength(cards);
+      expect(g.record().asks).toHaveLength(cards);
     });
 
   for (const revoked of [true, false])

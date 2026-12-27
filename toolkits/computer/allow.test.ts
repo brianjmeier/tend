@@ -779,6 +779,42 @@ describe("the card that asks for an app", () => {
     expect(computer.tools["ask"]!.changesOutsideTend).toBeUndefined();
   });
 
+  test("an app excluded during the final permission read raises no card", async () => {
+    const { g, tend, mac } = ready();
+    allows(g, tend, ["Notes"]);
+    const open = computer.tools.open;
+    let last = false;
+    let excluded = false;
+    mac.atQuestion(2, () => {
+      g.choose("overlay.allowed", []);
+      last = true;
+    });
+    const call = (actual: Tend, input: Parameters<typeof open.call>[1]) => {
+      const get = async (key: string) => {
+        const read = await actual.store.get(key);
+        if (last && key.startsWith("not-now allow ")) {
+          last = false;
+          g.choose("overlay.excluded", "Notes");
+          excluded = true;
+        }
+        return read;
+      };
+      return open.call({ ...actual, store: { ...actual.store, get } }, input);
+    };
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...computer,
+        tools: { ...computer.tools, open: { ...open, call } },
+      },
+    });
+    const answer = await tend.call("computer.open", { app: "Notes" });
+    expect(excluded).toBe(true);
+    expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+    expect(answer.kind).toBe("refused");
+    expect(cards(g)).toHaveLength(0);
+  });
+
   test("removing and excluding an app during launch raises no card", async () => {
     const { g, tend, mac } = ready();
     allows(g, tend, ["Notes"]);

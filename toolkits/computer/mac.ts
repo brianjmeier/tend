@@ -778,11 +778,14 @@ const macOn = (tend: Tend): Mac => {
   const judged = async (
     { tend, who, mayRaise }: Doing,
     app: AppHere,
+    purpose: "ask" | "recheck" = "ask",
   ): Promise<() => boolean> => {
     const never = neverUsed(app);
     if (never !== null) throw never;
     const said = await saidOf(tend, who.tendy, app);
     if (said.answer === "allowed") return said.still;
+    // Only the initial request may raise a card. Revocation ends this launch.
+    if (purpose === "recheck") throw held("denied", CHANGED);
     const asked = asking.then(() => askFor(tend, who, app, mayRaise));
     asking = asked.catch(() => null);
     throw new Held(await asked);
@@ -1505,7 +1508,7 @@ const macOn = (tend: Tend): Mac => {
               said?.path !== path
             )
               throw held("invalid", NO_APP);
-            const still = await judged(doing, current);
+            const still = await judged(doing, current, "recheck");
             const now = {
               secure: "off" as const,
               persons: said?.persons !== false,
