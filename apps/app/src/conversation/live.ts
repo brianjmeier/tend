@@ -246,7 +246,9 @@ export const following = (
       }, delay);
       publish("more");
     };
-    client.live({ tendy, since }, mine.signal, heard).then(
+    // A resumed line with nothing new says nothing, so a lost one asks where it stands.
+    const from = lost ? null : since;
+    client.live({ tendy, since: from }, mine.signal, heard).then(
       () => ended(null),
       (error: unknown) => ended(error),
     );

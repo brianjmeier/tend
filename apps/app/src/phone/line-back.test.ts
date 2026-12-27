@@ -10,7 +10,9 @@ import { sceneDaemon } from "../../../../packages/client/test-support/relay-scen
 import { isRefused } from "../../../../packages/client/src/index";
 import {
   TendyId,
+  type LiveAsk,
   type LiveLine,
+  type Since,
 } from "../../../../packages/protocol/src/index";
 import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone";
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
@@ -187,14 +189,15 @@ const reading = (client: RelayClient, side: Side) => {
 };
 
 describe("the phone's line, back after a drop", () => {
-  test("a quiet conversation and the board are asked for the moment the line is up, once each, however many drops came before", async () => {
+  test("a quiet conversation and the board are asked for the moment the line is up, once each, however many drops came before, and the conversation asks where it stands only when marked lost, which clears the mark", async () => {
     const side = await paired();
     const board = reading(side.client, side);
     const held = holdLive(side.client, MOSS, side.fake.clock);
     await until(() => board.seen.length === 1);
     await turn();
-    side.live.length = 0;
     const asked: number[][] = [];
+    const marked: boolean[] = [];
+    const sinces: (Since | null)[] = [];
     for (let drop = 0; drop < 12; drop += 1) {
       await side.gone();
       side.fake.clock.advance(20_000 + drop * 1_700);
@@ -203,15 +206,20 @@ describe("the phone's line, back after a drop", () => {
         side.askedFor("/v1/live").length,
         side.askedFor("/v1/data/stream").length,
       ];
+      marked.push(held.live.view().lost);
       await side.back();
+      expect(held.live.view().lost).toBe(false);
+      const lives = side.askedFor("/v1/live");
       asked.push([
-        side.askedFor("/v1/live").length - before[0]!,
+        lives.length - before[0]!,
         side.askedFor("/v1/data/stream").length - before[1]!,
       ]);
+      sinces.push((JSON.parse(lives.at(-1)!) as LiveAsk).since);
     }
     expect(asked).toEqual(Array.from({ length: 12 }, () => [1, 1]));
-    expect(new Set(side.askedFor("/v1/live").slice(1))).toEqual(
-      new Set([JSON.stringify({ tendy: MOSS, since: { epoch: "e-1", n: 4 } })]),
+    expect(new Set(marked)).toEqual(new Set([false, true]));
+    expect(sinces).toEqual(
+      marked.map((lost) => (lost ? null : { epoch: "e-1", n: 4 })),
     );
     expect(board.seen).toHaveLength(13);
     board.stop();
