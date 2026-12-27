@@ -25,6 +25,7 @@ import {
   type ModelOrder,
   type ModelOptions,
   COMPACTING,
+  factsOf,
   isCompacting,
   isImage,
   OWN_SIGN_IN,
@@ -318,13 +319,15 @@ export const restored = (held: Held): Held => ({
 
 const shownSlot = (slot: Slot): SlotShown => ({
   key: slot.key,
-  name: slotName(slot),
-  label: slot.kind === "attached" ? attachmentLabel(slot.file) : slotName(slot),
-  state: slot.kind,
-  part:
+  ...factsOf(slot.kind === "attached" ? slot.file : slot.picked),
+  state:
     slot.kind === "attaching"
-      ? Math.floor((100 * slot.sent) / slot.picked.sizeBytes)
-      : null,
+      ? {
+          kind: "attaching",
+          part: Math.floor((100 * slot.sent) / slot.picked.sizeBytes),
+          stalled: slot.stalled,
+        }
+      : { kind: slot.kind },
 });
 
 const carriedOf = (slots: readonly Slot[]): Carried => ({
@@ -332,23 +335,8 @@ const carriedOf = (slots: readonly Slot[]): Carried => ({
   slots: slots.map(shownSlot),
 });
 
-/** A message that did not go shows the files it holds, none of them on its way. */
-const carriedBy = ({ slots, travel }: Send): Carried =>
-  travel.kind !== "failed"
-    ? carriedOf(slots)
-    : {
-        kind: "slots",
-        slots: slots.map((slot) =>
-          slot.kind === "attaching"
-            ? {
-                ...shownSlot(slot),
-                label: attachmentLabel(slot.picked),
-                state: "attached",
-                part: null,
-              }
-            : shownSlot(slot),
-        ),
-      };
+const takenLabel = (slot: Slot): string =>
+  slot.kind === "attached" ? attachmentLabel(slot.file) : slotName(slot);
 
 const sameKeys = (left: readonly Slot[], right: readonly Slot[]): boolean =>
   left.length === right.length &&
@@ -656,14 +644,9 @@ function TakenBack({
       </div>
       {taken.slots.length === 0 ? null : (
         <div className="flex flex-wrap gap-1" data-taken-files="">
-          {taken.slots.map(shownSlot).map((slot) => (
-            <FileChip
-              key={slot.key}
-              icon="paperclip"
-              tone="plain"
-              label={slot.label}
-            >
-              {slot.label}
+          {taken.slots.map((slot) => (
+            <FileChip key={slot.key} icon="paperclip" label={takenLabel(slot)}>
+              {takenLabel(slot)}
             </FileChip>
           ))}
         </div>
@@ -1313,7 +1296,15 @@ export function Talk({
 
   const mineRef = useRef({ queuedMine, captionOf });
   mineRef.current = { queuedMine, captionOf };
-  const waitingGoing = going?.waiting;
+  const sentMeanwhile = going?.waiting;
+  const waitingGoing = useMemo(
+    () =>
+      sentMeanwhile?.map((one) => ({
+        ...one,
+        slots: one.slots.map(outbox.slotNow),
+      })),
+    [sentMeanwhile, outbox, version],
+  );
   const mine: readonly Mine[] = useMemo(
     () => [
       ...inLine(queued).map((one) => mineRef.current.queuedMine(one)),
@@ -1321,7 +1312,7 @@ export function Talk({
         kind: "words",
         key: one.id,
         words: one.words,
-        carried: carriedBy(one),
+        carried: carriedOf(one.slots),
         pointed: [],
         caption: mineRef.current.captionOf(one),
       })),

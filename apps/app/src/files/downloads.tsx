@@ -6,7 +6,7 @@ import type {
   GiveReceipt,
   TendyId,
 } from "../../../../packages/protocol/src/index";
-import { cx, Icon } from "../kit/icons";
+import { FileRow, type FileStanding } from "../kit/file-row";
 import {
   ALWAYS_RETURNS_FOCUS,
   useOverlayFocus,
@@ -54,10 +54,10 @@ export const downloadsOf = (
 
 export const sizeWords = (bytes: number): string => {
   if (bytes < 1024) return `${String(bytes)} bytes`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024) return `${Number((bytes / 1024).toFixed(1))} KB`;
   if (bytes < 1024 * 1024 * 1024)
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`;
+  return `${Number((bytes / (1024 * 1024 * 1024)).toFixed(2))} GB`;
 };
 
 const folderNameOf = (path: string): string => nameOf(folderOf(path));
@@ -69,34 +69,17 @@ const stateWords = (record: Download): string => {
   return `${sizeWords(record.doneBytes)} of ${sizeWords(record.bytes)}`;
 };
 
-const shareOf = (
-  record: Extract<Download, { readonly kind: "downloading" }>,
-): number =>
-  record.bytes === 0 ? 1 : Math.min(1, record.doneBytes / record.bytes);
-
-function Progress({
-  record,
-}: {
-  readonly record: Extract<Download, { readonly kind: "downloading" }>;
-}) {
-  const percent = Math.round(shareOf(record) * 100);
-  return (
-    <div
-      role="progressbar"
-      aria-label={`Downloading ${record.name}`}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      aria-valuetext={stateWords(record)}
-      className="mt-1 h-1 w-full overflow-hidden rounded-full bg-line"
-    >
-      <div
-        className="h-full bg-accent"
-        style={{ width: `${String(percent)}%` }}
-      />
-    </div>
-  );
-}
+const standingOf = (record: Download): FileStanding => {
+  if (record.kind === "failed") return { kind: "failed", aloud: true };
+  if (record.kind === "done") return { kind: "here" };
+  const share =
+    record.bytes === 0 ? 1 : Math.min(1, record.doneBytes / record.bytes);
+  return {
+    kind: "going",
+    part: Math.round(share * 100),
+    doing: `Downloading ${record.name}`,
+  };
+};
 
 function Presses({
   record,
@@ -126,25 +109,7 @@ function Presses({
   );
 }
 
-function Heading({
-  name,
-  label,
-}: {
-  readonly name: string;
-  readonly label: string | null;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Icon name="file" size={14} />
-      <span className="min-w-0 max-w-full shrink-0 truncate font-medium text-ink">
-        {name}
-      </span>
-      {label === null ? null : (
-        <span className="min-w-0 truncate text-meta text-muted">{label}</span>
-      )}
-    </div>
-  );
-}
+const CARD = "my-1 rounded-card border border-line bg-surface px-3 py-2";
 
 export function FileCard({
   record,
@@ -154,20 +119,16 @@ export function FileCard({
   readonly view: DownloadsView;
 }) {
   return (
-    <div
-      data-download={record.kind}
-      className="my-1 rounded-card border border-line bg-surface px-3 py-2"
-    >
-      <Heading name={record.name} label={record.label} />
-      <p
-        className={cx(
-          "mb-0 mt-0.5 font-mono text-fact [overflow-wrap:anywhere]",
-          record.kind === "failed" ? "text-red" : "text-faint",
-        )}
-      >
-        {stateWords(record)}
-      </p>
-      {record.kind === "downloading" ? <Progress record={record} /> : null}
+    <div data-download={record.kind} className={CARD}>
+      <FileRow
+        name={record.name}
+        label={record.label}
+        picture={false}
+        facts={stateWords(record)}
+        why={null}
+        standing={standingOf(record)}
+        on="card"
+      />
       <Presses record={record} view={view} />
     </div>
   );
@@ -178,14 +139,16 @@ export function GivenFileCard({ receipt }: { readonly receipt: GiveReceipt }) {
   const record = view?.records.filter((one) => one.give === receipt.id).at(-1);
   if (view === null || record === undefined)
     return (
-      <div
-        data-download="unknown"
-        className="my-1 rounded-card border border-line bg-surface px-3 py-2"
-      >
-        <Heading name={receipt.name} label={null} />
-        <p className="mb-0 mt-0.5 font-mono text-fact text-faint">
-          {sizeWords(receipt.bytes)}
-        </p>
+      <div data-download="unknown" className={CARD}>
+        <FileRow
+          name={receipt.name}
+          label={null}
+          picture={false}
+          facts={sizeWords(receipt.bytes)}
+          why={null}
+          standing={{ kind: "here" }}
+          on="card"
+        />
       </div>
     );
   return <FileCard record={record} view={view} />;

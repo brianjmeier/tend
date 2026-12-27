@@ -46,7 +46,7 @@ export const keptFile = message({
   sizeBytes: whole,
 });
 
-export const factsOf = (file: KeptFile): FileFacts => ({
+export const factsOf = (file: FileFacts): FileFacts => ({
   name: file.name,
   mimeType: file.mimeType,
   sizeBytes: file.sizeBytes,
