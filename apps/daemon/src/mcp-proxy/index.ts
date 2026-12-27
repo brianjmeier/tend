@@ -39,6 +39,7 @@ import {
   type Http,
   type Method,
 } from "../../../../packages/world/src/index";
+import { serially } from "../scope/serial";
 import type { SecretStore } from "../settings/index";
 
 export const MCP_PROXY_SEARCH_AT_MOST = 50;
@@ -816,6 +817,10 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     return split;
   };
 
+  // A listing can refresh a single-use token. Each search needs its own turn
+  // on that server, with the settings in effect when the turn starts.
+  const searchOn = serially<string>().on;
+
   const search = async (query: string): Promise<McpProxySearch> => {
     const terms = query
       .toLowerCase()
@@ -828,7 +833,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     const servers = initial.map((one) => one.name).sort();
     const read = async (server: string) => ({
       server,
-      tools: await caught(() => serverTools(server)),
+      tools: await searchOn(server, () => caught(() => serverTools(server))),
     });
     let at = 0;
     while (at < servers.length) {

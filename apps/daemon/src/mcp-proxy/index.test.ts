@@ -331,8 +331,13 @@ const heldRefreshWorld = () => {
   const secrets = keptSecrets();
   const arrived = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
+  let dropping = false;
   let holding = false;
   const fetch: FetchLike = async (input, init) => {
+    if (dropping) {
+      dropping = false;
+      throw new Error("dropped");
+    }
     const request = new Request(input, init);
     const body = await request.clone().text();
     if (holding && body.includes("grant_type=refresh_token")) {
@@ -343,11 +348,12 @@ const heldRefreshWorld = () => {
     return remote.serve(request);
   };
   let keys = 0;
+  let servers: readonly McpProxyServer[] = [
+    { name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS },
+  ];
   const proxying = mcpProxy({
     machine: MACHINE,
-    servers: () => [
-      { name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS },
-    ],
+    servers: () => servers,
     secrets: secrets.store,
     fetch,
     secretCarrier: NO_SECRET_CARRIED,
@@ -367,7 +373,18 @@ const heldRefreshWorld = () => {
     holding = true;
     return { arrived: arrived.promise, release: () => release.resolve() };
   };
-  return { remote, proxying, signIn, kept, holdNextRefresh };
+  const dropNext = () => {
+    dropping = true;
+  };
+  return {
+    remote,
+    proxying,
+    signIn,
+    kept,
+    holdNextRefresh,
+    dropNext,
+    setServers: (next: readonly McpProxyServer[]) => (servers = next),
+  };
 };
 
 test("a refresh under way when the person finishes a new sign-in keeps nothing of the old sign-in when it lands", async () => {
@@ -408,6 +425,65 @@ test("a refresh under way that the server refuses for an unknown client, after t
     signedIn,
     true,
   ]);
+});
+
+test("overlapping searches after a dropped request refresh the sign-in once and each read a fresh listing", async () => {
+  const { remote, proxying, signIn, dropNext } = heldRefreshWorld();
+  await signIn();
+  remote.expireAccessTokens();
+  dropNext();
+  expect(
+    answered(await proxying.search("query")).unavailable[0]!.reason,
+  ).toContain("dropped");
+  const results = await Promise.all(
+    ["query", "query", "boards"].map(async (query) =>
+      answered(await proxying.search(query)),
+    ),
+  );
+  const match = {
+    tools: [{ name: "notes.run_query", description: runQuery.description }],
+    more: 0,
+    unavailable: [],
+  };
+  expect(results).toEqual([
+    match,
+    match,
+    { tools: [], more: 0, unavailable: [] },
+  ]);
+  expect(answered(await proxying.rows())[0]!.signedIn).toBe(true);
+  expect(remote.counts).toEqual({
+    refreshes: 1,
+    registrations: 1,
+    calls: 0,
+    pages: 3,
+  });
+});
+
+test("a queued search checks the server still exists while another host can proceed", async () => {
+  const { remote, proxying, signIn, holdNextRefresh, setServers } =
+    heldRefreshWorld();
+  await signIn();
+  remote.expireAccessTokens();
+  const held = holdNextRefresh();
+  const first = proxying.search("query");
+  await held.arrived;
+  const queued = proxying.search("query");
+  setServers([
+    {
+      name: "other",
+      url: "https://other.example/mcp",
+      pinned: [],
+      signIn: REGISTERS,
+    },
+  ]);
+  const other = answered(await proxying.search("query"));
+  held.release();
+  await first;
+  expect(other.unavailable.map((one) => one.server)).toEqual(["other"]);
+  expect(answered(await queued).unavailable[0]!.reason).toContain(
+    'No MCP server is named "notes"',
+  );
+  expect(remote.counts.refreshes).toBe(1);
 });
 
 test("search starts four servers at most, separates shared hosts and checks settings again for queued names", async () => {
