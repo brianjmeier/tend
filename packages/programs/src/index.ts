@@ -137,6 +137,8 @@ export type LaunchPlan = {
   readonly withoutMcp: readonly NativeMcp[];
   readonly cwd: string;
   readonly folder: string;
+  /** The private file that holds the values the run's helpers start with, for as long as the run. */
+  readonly valuesAt: string;
   readonly guidance: Guidance;
   readonly skills: readonly Skill[];
   readonly route: Route;

@@ -930,6 +930,117 @@ describe("runs", () => {
     await runtime.dispose();
   });
 
+  test("what a run's helpers start with stands with Tend's secrets, and what earlier runs left there goes when the daemon starts", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const { files } = fake.world;
+    const left = ["run-old.env", ".run-old.env.7.1.tmp", "686f757273"];
+    for (const name of left)
+      await files.writePrivate(`/under/secrets/${name}`, new Uint8Array([1]));
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("stand-in"),
+      NONE,
+      fake.world,
+    );
+    const written = Promise.withResolvers<void>();
+    const slow = {
+      ...files,
+      list: async (path: string) => {
+        await written.promise;
+        return files.list(path);
+      },
+    };
+    const { runtime, kept } = composed(
+      { ...fake.world, files: slow },
+      {
+        ...program,
+        launch: async (plan, signal) => {
+          await files.writePrivate(plan.valuesAt, new Uint8Array([2]));
+          written.resolve();
+          return program.launch(plan, signal);
+        },
+      },
+      true,
+    );
+    const launched = await kept.launch({
+      tendy: BUILDER,
+      tools: [],
+      worktree: null,
+      skills: [],
+      brief: "",
+      route: ONE,
+      home: ONE,
+      resume: null,
+      history: "new",
+    });
+    if (launched.kind !== "launched") throw new Error(launched.why);
+    const gone = async () =>
+      (await files.kind("/under/secrets/run-old.env")).kind === "missing";
+    for (let turn = 0; turn < 200 && !(await gone()); turn += 1)
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    expect([...(await files.list("/under/secrets"))].sort()).toEqual([
+      "/under/secrets/686f757273",
+      `/under/secrets/${launched.run}.env`,
+    ]);
+    await runtime.dispose();
+  });
+
+  test("what a run's helpers start with goes when the run ends, when its program does not start and when the daemon stops", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const program = fakeProgram(
+      "claude-code",
+      ProgramName.spelled("stand-in"),
+      NONE,
+      fake.world,
+    );
+    const files = fake.world.files;
+    const kept = new Set<string>();
+    const starts = { it: true };
+    const { runtime, kept: made } = composed(
+      fake.world,
+      {
+        ...program,
+        launch: async (plan, signal) => {
+          const at = plan.valuesAt;
+          await files.writePrivate(at, new TextEncoder().encode("ONE=1\n"));
+          kept.add(at);
+          return starts.it
+            ? program.launch(plan, signal)
+            : { kind: "missing", why: "not there" };
+        },
+      },
+      true,
+    );
+    const there = async (): Promise<readonly boolean[]> =>
+      Promise.all(
+        [...kept].map(async (at) => (await files.kind(at)).kind === "file"),
+      );
+    const launch = (tendy: TendyId) =>
+      made.launch({
+        tendy,
+        tools: [],
+        worktree: null,
+        skills: [],
+        brief: "",
+        route: ONE,
+        home: ONE,
+        resume: null,
+        history: "new",
+      });
+    await launch(BUILDER);
+    expect(await there()).toEqual([true]);
+    await made.end(BUILDER, { kind: "tend" });
+    expect(await there()).toEqual([false]);
+    starts.it = false;
+    expect((await launch(BUILDER)).kind).toBe("refused");
+    expect(await there()).toEqual([false, false]);
+    starts.it = true;
+    await launch(OTHER);
+    expect(await there()).toEqual([false, false, true]);
+    await runtime.dispose();
+    expect(await there()).toEqual([false, false, false]);
+  });
+
   test("ending a Tendy's run stops it by the hand that ended it, answers once it has ended, and its credential opens nothing", async () => {
     const fake = fakeWorld(FAKE_START);
     const program = fakeProgram(

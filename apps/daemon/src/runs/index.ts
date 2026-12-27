@@ -45,9 +45,15 @@ import { isOpening, skillText } from "../../../../packages/tend/src/role";
 import {
   nowAt,
   tokenOf,
+  nameOf,
   type Files,
   type World,
 } from "../../../../packages/world/src/index";
+import {
+  isRunValues,
+  runValues,
+  secretsDir,
+} from "../../../../packages/world/src/install";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import { ownTask, type Report } from "../scope/task";
 import type { HandOffWhy, WatchedProgram } from "../turns/index";
@@ -346,6 +352,7 @@ export const runs = (options: RunsOptions): Runs => {
         account,
       }),
       folder: await folderOf(run),
+      valuesAt: valuesOf(run),
       guidance: launchGuidance(launching, programTools),
       skills: programTools === "none" ? [] : launching.skills,
       route: launching.route,
@@ -365,6 +372,30 @@ export const runs = (options: RunsOptions): Runs => {
         : record,
     );
   };
+
+  const valuesGone = (path: string): Promise<void> =>
+    world.files
+      .remove(path)
+      .catch((error: unknown) => report(`removing ${path}`, error));
+
+  const mine = new Set<string>();
+
+  const valuesOf = (run: RunId): string => {
+    const path = runValues(under, run);
+    mine.add(path);
+    return path;
+  };
+
+  ownTask(scope, "removing what earlier runs left", report, async () => {
+    const folder = secretsDir(under);
+    if ((await world.files.kind(folder)).kind === "missing") return;
+    const left = (await world.files.list(folder)).filter(
+      (path) =>
+        isRunValues(path) &&
+        ![...mine].some((own) => path.includes(nameOf(own))),
+    );
+    await Promise.all(left.map(valuesGone));
+  });
 
   const held = async (
     tendy: TendyId,
@@ -579,6 +610,7 @@ export const runs = (options: RunsOptions): Runs => {
         );
       if (launched.kind !== "running") {
         credentials.delete(token);
+        await valuesGone(plan.valuesAt);
         outcome.resolve({ kind: "not-started", why: launched.why });
         return;
       }
@@ -671,6 +703,7 @@ export const runs = (options: RunsOptions): Runs => {
           token,
           signal.aborted ? { kind: "stopped", by: { kind: "tend" } } : exit,
         );
+        await valuesGone(plan.valuesAt);
         finished.resolve();
       }
       if (reopens())

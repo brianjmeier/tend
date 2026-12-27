@@ -14,6 +14,7 @@ import { FOUR_IMAGES } from "../attachments";
 import { ownCall } from "./hook";
 import { personalHome, prepareHome, type Home } from "../home";
 import {
+  helperEnv,
   HOME,
   launchArgs,
   launchEnv,
@@ -91,6 +92,24 @@ const skillsWritten = async (
   return null;
 };
 
+const helperEnvWritten = async (
+  world: World,
+  { valuesAt, hook }: LaunchPlan,
+): Promise<LaunchRefusal | null> => {
+  try {
+    await world.files.writePrivate(
+      valuesAt,
+      new TextEncoder().encode(helperEnv(hook?.env ?? {})),
+    );
+    return null;
+  } catch (error) {
+    return {
+      kind: "missing",
+      why: `the values Tend's helper starts with could not be written to ${valuesAt}: ${thrownWords(error)}`,
+    };
+  }
+};
+
 const projectServersOff = async (
   world: World,
   plan: LaunchPlan,
@@ -138,6 +157,8 @@ export const claudeCode = (
     if (refused !== null) return refused;
     const unapproved = await projectServersOff(world, plan);
     if (unapproved.kind !== "read") return unapproved;
+    const unwritten = await helperEnvWritten(world, plan);
+    if (unwritten !== null) return unwritten;
     const server = plan.server;
     const started = await world.processes.pipe({
       program: options.executable,

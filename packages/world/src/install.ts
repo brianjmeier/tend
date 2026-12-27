@@ -135,6 +135,15 @@ export const stateDir = (install: Install): string =>
 export const appCredential = (install: Install): string =>
   `${install.dataDir}/${CREDENTIAL}`;
 
+const RUN_VALUES = /\/\.?run-[^/]+\.env(?:\.[^/]+)?$/;
+
+export const secretsDir = (dataDir: string): string => `${dataDir}/secrets`;
+
+export const runValues = (dataDir: string, run: string): string =>
+  `${secretsDir(dataDir)}/${run}.env`;
+
+export const isRunValues = (path: string): boolean => RUN_VALUES.test(path);
+
 export type DaemonPlace = {
   readonly data: string;
   readonly socket: string;

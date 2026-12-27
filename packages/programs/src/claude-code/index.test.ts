@@ -77,6 +77,7 @@ const plan = (): LaunchPlan => ({
   resume: null,
   server: "tend_0123456789abcdef",
   withoutMcp: [],
+  valuesAt: "/secrets/run-1.env",
   programTools: "all",
 });
 
@@ -840,6 +841,65 @@ describe("Claude Code launched through the world", () => {
         .find((one) => one.args[0] === "-p")!
         .args.includes("--plugin-dir"),
     ]).toEqual([[], false]);
+  });
+
+  test("a launch writes its helper's values privately before the program starts and names no value in its arguments", async () => {
+    const w = fakeWorld(FAKE_START);
+    w.processes.script(EXECUTABLE, { kind: "runs" });
+    printing(w, "2.1.300");
+    const seen: string[] = [];
+    const { launch } = claudeCode(
+      {
+        ...w.world,
+        files: {
+          ...w.world.files,
+          writePrivate: async (path, bytes) => {
+            seen.push(`wrote ${path}`);
+            await w.world.files.writePrivate(path, bytes);
+          },
+        },
+        processes: {
+          ...w.world.processes,
+          pipe: async (cmd) => {
+            seen.push("started");
+            return w.world.processes.pipe(cmd);
+          },
+        },
+      },
+      {
+        name: CLAUDE_CODE,
+        executable: EXECUTABLE,
+        homes: "/homes",
+        spent: NO_SIGNS,
+      },
+    );
+    const at = "/secrets/run-1.env";
+    expect((await launch(plan(), new AbortController().signal)).kind).toBe(
+      "running",
+    );
+    const held = new TextDecoder().decode(await w.files.read(at));
+    const args = w.processes.ran().at(-1)!.args.join("\n");
+    expect([held, args.includes(SECRET), seen]).toEqual([
+      `TEND_TENDY_TOKEN=${SECRET}\n`,
+      false,
+      [`wrote ${at}`, "started"],
+    ]);
+  });
+
+  test("helper's values that cannot be written refuse the launch, and the program never starts", async () => {
+    const w = fakeWorld(FAKE_START);
+    w.processes.script(EXECUTABLE, { kind: "runs" });
+    printing(w, "2.1.300");
+    await w.files.writeAtomic("/secrets", new TextEncoder().encode("x"));
+    const launch = await claudeCode(w.world, {
+      name: CLAUDE_CODE,
+      executable: EXECUTABLE,
+      homes: "/homes",
+      spent: NO_SIGNS,
+    }).launch(plan(), new AbortController().signal);
+    expect(launch.kind).toBe("missing");
+    expect(JSON.stringify(launch)).not.toContain(SECRET);
+    expect(w.processes.ran().some((one) => one.args[0] === "-p")).toBe(false);
   });
 
   test("skills that cannot be written refuse the launch, naming the file, and the program never starts", async () => {
@@ -2308,6 +2368,7 @@ const onStandIn = async (): Promise<{
     ...plan(),
     cwd: root,
     folder: run,
+    valuesAt: `${root}/secrets/run-1.env`,
     mcp: {
       command: "/nonexistent/tend-asks-mcp",
       args: [],

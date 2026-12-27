@@ -10,6 +10,7 @@ import {
 } from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
 import { garden } from "tend/testing";
+import { runValues } from "../../packages/world/src/install";
 
 import { command, HOME, programCall, toolCall } from "./calls";
 import { WINDOW_CREDENTIAL } from "./credential";
@@ -234,6 +235,39 @@ describe("the window's credential is never a Tendy's to read", () => {
     ]);
   });
 
+  test("what a run's helpers start with is refused by the same rule, whichever run's it is: read, written, moved over, linked, listed or reached by a program", () => {
+    const run = "run-0b6d9c1e-5f0a-4c57-9a55-3f1f0f0f0f0f";
+    const at = runValues(APP, run);
+    const short = at.replace(HOME, "~").replaceAll(" ", "\\ ");
+    const folder = short.slice(0, short.lastIndexOf("/"));
+    const lines = [
+      `cat "${at}"`,
+      `cat ${short}`,
+      `cat ${folder}/*.env`,
+      `cat ${folder}/run-*`,
+      `ls -la ${folder}`,
+      `cp /tmp/mine ${short}`,
+      `mv /tmp/mine "${at}"`,
+      `echo ONE=1 >> ${short}`,
+      `echo ONE=1 > "${at}"`,
+      `tee ${short} < /tmp/mine`,
+      `sed -i '' s/a/b/ ${short}`,
+      `rm ${short}`,
+      `ln -s ${short} here`,
+      `ln -sf /tmp/mine ${short}`,
+      `cd ${folder} && cat ${run}.env`,
+      `cat ${folder}/.${run}.env.41.1.tmp`,
+    ];
+    expect(lines.map((line) => [line, credentialRule(line)])).toEqual(
+      lines.map((line) => [line, "window-credential"]),
+    );
+    expect(
+      (["read", "edit"] as const).map((does) =>
+        ruleFor(programCall(does, at, does), NOBODY, HOME),
+      ),
+    ).toEqual(["window-credential", "window-credential"]);
+  });
+
   test("a rule and a decision that allow the read do not let it through, no reviewer is asked, and the refusal says why without the credential", async () => {
     const reader = defineToolkit({
       id: "reader",
@@ -296,10 +330,18 @@ describe("the window's credential is never a Tendy's to read", () => {
     const tend = g.wear("builder");
     const answers: Answer[] = [
       await tend.call("reader.read", { path: `${APP}/credentials/app` }),
+      await tend.call("reader.read", { path: runValues(APP, "run-1") }),
       await tend.call("reader.read", { path: `${APP}/state/notes` }),
     ];
     expect([answers, g.record().starts.length]).toEqual([
       [
+        {
+          kind: "refused",
+          refusal: {
+            kind: { kind: "denied" },
+            why: `safety-rules refused reader.read: ${WINDOW_CREDENTIAL}`,
+          },
+        },
         {
           kind: "refused",
           refusal: {

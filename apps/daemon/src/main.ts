@@ -57,6 +57,7 @@ import { realBuild } from "./loader/real";
 import { withShipped } from "./loader/shipped";
 import { pointsAt, type HeldSdk } from "./loader/sdk";
 import { fileSecretStore } from "./settings/real";
+import { secretsDir } from "../../../packages/world/src/install";
 import {
   createDaemonRuntime,
   DaemonStartupInterrupted,
@@ -420,10 +421,7 @@ export const runDaemon = async (
         sdk: held.root,
         home: launchWorld.env.var("HOME") ?? "/",
         models: NO_MODEL_SETTINGS,
-        secrets: fileSecretStore(
-          world.files,
-          `${resolve(flags.under)}/secrets`,
-        ),
+        secrets: fileSecretStore(world.files, secretsDir(resolve(flags.under))),
         buildId: flags.build,
         builtFrom: builtFromOf(itself),
         diagnostics: diagnosing,
