@@ -4,6 +4,7 @@ import {
   actsFor,
   defineRole,
   done,
+  getTendy,
   isRecord,
   type Json,
   type Tend,
@@ -53,6 +54,7 @@ import { keepOurReview } from "./agreeing";
 import { LISTED_SHORT } from "./hazards";
 import { MOST_FILE_PAGES } from "./reads";
 import {
+  askYesOn,
   NOT_YET,
   notYetWords,
   ONLY_THE_PERSON,
@@ -112,6 +114,49 @@ const EARLIER = {
         });
         return done("kept", true);
       },
+    },
+    askAsHead: {
+      says: "Asks for the person's yes, as Build and land does at the head of a garden.",
+      input: {},
+      onlyReads: false,
+      calledBy: "anyone",
+      call: (tend: Tend) => askYesOn(tend, ONE),
+    },
+    plantCard: {
+      says: "Raises the card in the garden its caller stands in, as an earlier version did, or in its own.",
+      input: { own: "boolean" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: (tend: Tend, input: { readonly own: boolean }) =>
+        (input.own ? tend.trouble : tend.gardenTrouble)({
+          key: yesKey(ONE),
+          holdsUp: null,
+          context: "An earlier version asks.",
+          questions: [
+            {
+              question: "May it land?",
+              options: [
+                {
+                  label: YES,
+                  consequence: "It lands.",
+                  lean: false,
+                  whole: null,
+                  call: null,
+                },
+                {
+                  label: NOT_YET,
+                  consequence: "It waits.",
+                  lean: false,
+                  whole: null,
+                  call: null,
+                },
+              ],
+              several: false,
+            },
+          ],
+          wait: { kind: "blocks" },
+          answerBy: "2030-01-01T00:00:00.000Z",
+        }),
     },
     plantReview: {
       says: "Says where the garden's own Reviewer stands, as Build and land does.",
@@ -951,6 +996,149 @@ describe("a change that needs the person's yes", () => {
     );
     await look({ draft: true });
     expect([before, cards().length]).toEqual([1, 0]);
+  });
+});
+
+describe("a change tended in a garden inside another", () => {
+  const nested = async () => {
+    const all = await planted([LOOK], {}, true);
+    const { g, me } = all;
+    const garden = getTendy(g.roster.roster(), me)!.parent!;
+    const head = g.tendOf(garden);
+    const openIn = (tendy: TendyId) => {
+      const read = g.tendOf(tendy).openAsks();
+      return read.kind === "asks"
+        ? read.asks.filter(({ key }) => key === yesKey(ONE))
+        : [];
+    };
+    // Every garden with a card open, once for each card.
+    const from = () =>
+      g.roster.roster().entries.flatMap(({ id }) => openIn(id).map(() => id));
+    all.shows({ draft: true });
+    return { ...all, head, garden, from, openIn };
+  };
+
+  test("its garden's head looking first asks in that garden, and no later look asks again", async () => {
+    const { head, garden, from, look, openIn } = await nested();
+    await head.call("pr.askAsHead", {});
+    const first = openIn(garden);
+    await look({ draft: true });
+    await head.call("pr.askAsHead", {});
+    expect(from()).toEqual([garden]);
+    expect(openIn(garden)).toEqual(first);
+  });
+
+  test.each(["its tender", "its garden's head"])(
+    "a card an earlier version left in the garden above moves down when %s looks",
+    async (looker) => {
+      const { g, head, garden, from, look } = await nested();
+      await head.call("pr.plantCard", { own: false });
+      expect(from()).toEqual([g.home]);
+      if (looker === "its tender") await look({ draft: true });
+      else await head.call("pr.askAsHead", {});
+      expect(from()).toEqual([garden]);
+    },
+  );
+
+  test("two cards raised at once in its garden are one after the next look", async () => {
+    const { head, garden, from } = await nested();
+    await head.call("pr.plantCard", { own: true });
+    await head.call("pr.plantCard", { own: true });
+    expect(from()).toEqual([garden, garden]);
+    await head.call("pr.askAsHead", {});
+    expect(from()).toEqual([garden]);
+  });
+
+  test("two looks of its garden's head at once leave one card", async () => {
+    const { head, garden, from } = await nested();
+    await Promise.all([
+      head.call("pr.askAsHead", {}),
+      head.call("pr.askAsHead", {}),
+    ]);
+    expect(from()).toEqual([garden]);
+  });
+
+  test("a look while the person answers a card in another garden raises no second", async () => {
+    const { g, me, head, garden, openIn } = await nested();
+    await head.call("pr.askAsHead", {});
+    const { who } = g.wear("fixer").caller;
+    if (who.kind !== "tendy") throw new Error("not a Tendy");
+    g.roster.put({ ...getTendy(g.roster.roster(), me)!, parent: who.tendy });
+    const [card] = openIn(garden);
+    const answers: Promise<unknown>[] = [];
+    // The person answers once the look has begun to read GitHub.
+    g.world.http.respondAlways(() => {
+      if (answers.length === 0) answers.push(g.answer(card!.ask, YES));
+      return null;
+    });
+    await g.tendOf(who.tendy).call("pr.askAsHead", {});
+    expect(answers).toHaveLength(1);
+    await Promise.all(answers);
+    expect(
+      g.record().asks.filter((one) => one.key === yesKey(ONE)),
+    ).toHaveLength(1);
+  });
+
+  test("two gardens that are not its own do not take the card from each other", async () => {
+    const { g, me, openIn, from } = await nested();
+    await g.leave(me, { kind: "person" });
+    const [one, other] = [g.wear("fixer"), g.wear("fixer")];
+    if (one.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    const { tendy } = one.caller.who;
+    await one.call("pr.askAsHead", {});
+    const first = openIn(tendy);
+    await other.call("pr.askAsHead", {});
+    await one.call("pr.askAsHead", {});
+    expect(from()).toEqual([tendy]);
+    expect(openIn(tendy)).toEqual(first);
+  });
+
+  test("a tender that moved to another garden takes the card with it", async () => {
+    const { g, me, head, from, look } = await nested();
+    await head.call("pr.askAsHead", {});
+    const { who } = g.wear("fixer").caller;
+    if (who.kind !== "tendy") throw new Error("not a Tendy");
+    g.roster.put({ ...getTendy(g.roster.roster(), me)!, parent: who.tendy });
+    await look({ draft: true });
+    expect(from()).toEqual([who.tendy]);
+    await head.call("pr.askAsHead", {});
+    expect(from()).toEqual([who.tendy]);
+  });
+
+  test("with nobody on it and its garden not looking, the garden that looks asks, once", async () => {
+    const { g, me, head, garden, from, openIn } = await nested();
+    await g.leave(me, { kind: "person" });
+    const other = g.wear("fixer");
+    if (other.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    const { tendy } = other.caller.who;
+    await other.call("pr.askAsHead", {});
+    const first = openIn(tendy);
+    await other.call("pr.askAsHead", {});
+    expect(from()).toEqual([tendy]);
+    expect(openIn(tendy)).toEqual(first);
+    await head.call("pr.askAsHead", {});
+    await other.call("pr.askAsHead", {});
+    expect(from()).toEqual([garden]);
+  });
+
+  test("after its tender ended, the head keeps the one card there, and the person's yes there closes it", async () => {
+    const { g, me, head, garden, from, openIn } = await nested();
+    await head.call("pr.askAsHead", {});
+    await g.leave(me, { kind: "person" });
+    await head.call("pr.askAsHead", {});
+    expect(from()).toEqual([garden]);
+    await g.answer(openIn(garden)[0]!.ask, YES);
+    await head.call("pr.askAsHead", {});
+    expect(from()).toEqual([]);
+    expect(doneOf(await head.call("pr.gates", ONE)).holds).toEqual([]);
+  });
+
+  test("once nothing is asked, cards in both gardens close", async () => {
+    const { head, from, look, shows } = await nested();
+    await head.call("pr.plantCard", { own: false });
+    shows({ draft: true, ci: "PENDING" });
+    await look({ draft: true, ci: "PENDING" });
+    expect(from()).toEqual([]);
   });
 });
 

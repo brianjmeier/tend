@@ -3519,10 +3519,16 @@ describe("one way to land, whoever built it", () => {
     expect([
       loop.readies(),
       merges(loop),
-      yesCards(loop).length,
+      yesCards(loop).map((one) => one.from),
       loop.standOf(await loop.flow(), "shelf")?.slice(0, 2),
       landsAsked(loop),
-    ]).toEqual([0, [], 1, ["you", `draft · your yes: ${LOOK}`], []] as never);
+    ]).toEqual([
+      0,
+      [],
+      [loop.head],
+      ["you", `draft · your yes: ${LOOK}`],
+      [],
+    ] as never);
     loop.shows(built, draft);
     doneOf(await loop.g.answer(yesCards(loop)[0]!.id, YES));
     shownTo(loop, built, draft, 3);
