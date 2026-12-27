@@ -11,6 +11,14 @@ export const accountKey = ({ program, credential }: MapCard): string =>
   "/" +
   (credential.kind === "own" ? "own" : credential.kind + ":" + credential.name);
 
+type Detail = "all" | "summary";
+
+export function accountSummary<T>(accounts: readonly T[], show: Detail) {
+  const first = show === "all" ? accounts : accounts.slice(0, 3);
+  const rest = accounts.length - first.length;
+  return { first, more: rest ? ` and ${rest} more` : "" };
+}
+
 export function accountPreview(
   entries: readonly PickEntry[],
   available: readonly ModelAccount[],
@@ -46,12 +54,11 @@ export function accountPreview(
     }
     return { group, label: accountText(a) };
   });
-  const through = (model: ModelPreference) => {
+  const through = (model: ModelPreference, show: Detail = "all") => {
     const eligible = checks.map((check) => check(model));
-    return paths
-      .filter((p) => eligible[p.group])
-      .map((p) => p.label)
-      .join(" → ");
+    const matches = paths.filter((p) => eligible[p.group]);
+    const { first, more } = accountSummary(matches, show);
+    return first.map((p) => p.label).join(" → ") + more;
   };
   return { program, title, accountText, live, through };
 }
