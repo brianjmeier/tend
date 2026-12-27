@@ -12,8 +12,6 @@ export const TERMINAL_MOST_SIDE = 1000;
 
 export const TERMINAL_SIZE_WORDS = `Terminal rows and columns must be integers from 1 to ${TERMINAL_MOST_SIDE}.`;
 
-export const TERMINAL_STOPPED_READING = "The terminal viewer stopped reading.";
-
 export type TerminalLease = { readonly tendy: TendyId; readonly lease: string };
 export const terminalLease = struct<TerminalLease>({
   tendy: TendyId,
