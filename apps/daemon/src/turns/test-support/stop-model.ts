@@ -99,7 +99,7 @@ export const step = (state: State, input: Input, at: number) => {
 
 // Ignore identities and output history for counting only. Never merge paths
 // in the search: the implementation could remember more than the model.
-export const shape = (state: State) =>
+const shape = (state: State) =>
   JSON.stringify([
     state.paused,
     state.turn === "idle" || state.turn === "draining"
@@ -115,3 +115,24 @@ export const enabled = (state: State) =>
       return state.paused && state.turn === "idle" && state.waiting.length > 0;
     return true;
   });
+
+// Every trace that starts with `opening`, up to `bound` inputs, depth first.
+export const explore = (opening: readonly Input[], bound: number) => {
+  const traces: (readonly Input[])[] = [];
+  const shapes = new Set<string>();
+  const transitions = new Set<string>();
+  const visit = (trace: readonly Input[]) => {
+    const state = initial();
+    trace.forEach((input, index) => step(state, input, index + 1));
+    const here = shape(state);
+    traces.push(trace);
+    shapes.add(here);
+    if (trace.length === bound) return;
+    for (const input of enabled(state)) {
+      transitions.add(`${here} ${input}`);
+      visit([...trace, input]);
+    }
+  };
+  visit(opening);
+  return { traces, shapes, transitions };
+};

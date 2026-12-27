@@ -61,8 +61,8 @@ import {
 } from "./test-support/handoff";
 import {
   enabled,
+  explore,
   initial,
-  shape,
   step,
   type Input,
 } from "./test-support/stop-model";
@@ -7499,10 +7499,9 @@ const sentWords = ({ text, waiting }: { text: string; waiting: number }) =>
       ]
     : [text];
 
-test("all bounded Stop and delivery traces match the serial turn model", async () => {
-  const shapes = new Set<string>();
-  const transitions = new Set<string>();
-  const replay = async (trace: Input[]) => {
+describe("bounded Stop and delivery traces", () => {
+  const BOUND = 5;
+  const replay = async (trace: readonly Input[], checked: Set<string>) => {
     const model = initial();
     const b = bench(NONE, null);
     const fed = fedRunning();
@@ -7564,6 +7563,9 @@ test("all bounded Stop and delivery traces match the serial turn model", async (
         await settle();
         await b.kept.drain();
         permits.push(admission());
+        const steps = trace.slice(0, at).join(" → ");
+        if (checked.has(steps)) continue;
+        checked.add(steps);
         const held = await readHeld(
           b.w.world.files,
           `${UNDER}/${BUILDER}/held.json`,
@@ -7598,7 +7600,6 @@ test("all bounded Stop and delivery traces match the serial turn model", async (
           errors: [],
         });
       }
-      return model;
     } catch (error) {
       throw Error(`Replay ${trace.slice(0, at).join(" → ")}`, { cause: error });
     } finally {
@@ -7606,32 +7607,33 @@ test("all bounded Stop and delivery traces match the serial turn model", async (
     }
   };
 
-  let layer: Input[][] = [[]];
-  const counts: number[] = [];
-  const bound = 5;
-  for (let depth = 0; depth <= bound; depth++) {
-    counts.push(layer.length);
-    const next: Input[][] = [];
-    for (const trace of layer) {
-      const state = await replay(trace);
-      shapes.add(shape(state));
-      if (depth < bound)
-        for (const input of enabled(state)) {
-          transitions.add(`${shape(state)} ${input}`);
-          next.push([...trace, input]);
-        }
-    }
-    layer = next;
-  }
-  expect({
-    counts,
-    shapes: shapes.size,
-    transitions: transitions.size,
-  }).toEqual({
-    counts: [1, 5, 27, 151, 863, 4993],
-    shapes: 86,
-    transitions: 262,
+  test("reach every shape and transition of the serial turn model", () => {
+    const { traces, shapes, transitions } = explore([], BOUND);
+    const counts = Array<number>(BOUND + 1).fill(0);
+    for (const trace of traces) counts[trace.length]! += 1;
+    expect({
+      counts,
+      shapes: shapes.size,
+      transitions: transitions.size,
+    }).toEqual({
+      counts: [1, 5, 27, 151, 863, 4993],
+      shapes: 86,
+      transitions: 262,
+    });
   });
+
+  // A full-length trace passes through every shorter one it extends, so
+  // only those are replayed and each distinct step is compared once.
+  test.each(enabled(initial()))(
+    "that open with %s match the serial turn model",
+    async (opening) => {
+      const { traces } = explore([opening], BOUND);
+      const checked = new Set<string>();
+      for (const trace of traces)
+        if (trace.length === BOUND) await replay(trace, checked);
+      expect(checked.size).toBe(traces.length);
+    },
+  );
 });
 
 test("bounded handoff schedules preserve Stop, drafts and mail around adapter receipt", async () => {
