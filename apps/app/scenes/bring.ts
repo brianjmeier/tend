@@ -18,7 +18,7 @@ import { NO_PALETTE_HISTORY } from "../../../packages/protocol/src/palette-histo
 import { FIXTURE_NOW } from "../../../packages/view/src/fake";
 import { stampOf } from "../../../packages/world/src/index";
 import { openingOf } from "../src/shell/tabs";
-import { dataOf, HOME, heardFrom, type Said } from "./decide";
+import { sceneOptions, dataOf, HOME, heardFrom, type Said } from "./decide";
 import type { Scene } from "./timeline";
 
 export const PROGRAMS_TAB = TEND_JOBS.models.name;
@@ -228,13 +228,8 @@ export const BRING: Scene = {
           programs = change.value;
         return answered({ kind: "done", done: { written: "programs" } });
       },
-      "tendies.picks": () =>
-        answered({
-          entries: added().map(({ program, on }) => pickOf(program, on)),
-          ladders: [],
-          maps: [],
-          banned: [],
-        }),
+      "tendy.options": () =>
+        sceneOptions(added().map(({ program, on }) => pickOf(program, on))),
       "machines.programs": () =>
         answered(
           FOUND.map((program) => ({

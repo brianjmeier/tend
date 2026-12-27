@@ -1,4 +1,6 @@
 import {
+  CHOICE_PREFIX,
+  type Call,
   STORED_FACT_BYTES,
   STORED_FACTS,
   STORED_FOLLOWER_BYTES,
@@ -13,9 +15,10 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { done, refused } from "../../../../packages/tend/src/answers";
 import { thrownWords, type Timers } from "../../../../packages/world/src/index";
-import { partKey } from "../runtime/stores";
+import { choicesToStore } from "./choices";
+import { partOf, STORED } from "./parts";
 import type { Read } from "../serve/index";
-import type { Doc, PartKey, Writer } from "../state/index";
+import type { Doc, Writer } from "../state/index";
 
 export type Stored = {
   read(key: string): Read<StoredFact>;
@@ -26,10 +29,6 @@ export type Stored = {
     signal: AbortSignal,
   ): Promise<Read<StoredChange>>;
 };
-
-const SCOPE = "stored";
-
-export const STORED = `${SCOPE}/`;
 
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
 
@@ -60,8 +59,6 @@ const waitRefusal = (
     held.map((one) => nameRefusal(one.key)).find((why) => why !== null) ?? null
   );
 };
-
-const partOf = (key: string): PartKey => partKey([SCOPE, key]);
 
 const valueIn = (doc: Doc, key: string): Json | null => doc.part(partOf(key));
 
@@ -115,7 +112,11 @@ type Made =
     }
   | { readonly kind: "refused"; readonly answer: Answer };
 
-export const storedOn = (writer: Writer, timers: Timers): Stored => {
+export const storedOn = (
+  writer: Writer,
+  timers: Timers,
+  questions: (doc: Doc) => readonly (readonly Call[])[],
+): Stored => {
   const committed = async (
     key: string,
     change: (doc: Doc) => Made,
@@ -179,6 +180,8 @@ export const storedOn = (writer: Writer, timers: Timers): Stored => {
     write: async (key, value) => {
       const why = nameRefusal(key);
       if (why !== null) return refused("invalid", why);
+      if (value === null && key.startsWith(CHOICE_PREFIX))
+        return refused("invalid", "The open question owns its saved choices.");
       if (value === null)
         return committed(key, () => ({
           kind: "written",
@@ -191,11 +194,23 @@ export const storedOn = (writer: Writer, timers: Timers): Stored => {
           "invalid",
           `A stored fact holds at most ${STORED_FACT_BYTES} bytes, and this one is ${bytes} bytes: store less under one name.`,
         );
-      return committed(key, (doc) =>
-        valueIn(doc, key) === null && countIn(doc) >= STORED_FACTS
+      return committed(key, (doc) => {
+        const current = valueIn(doc, key);
+        const next = key.startsWith(CHOICE_PREFIX)
+          ? choicesToStore(key, value, current, questions(doc))
+          : value;
+        if (next === null)
+          return {
+            kind: "refused",
+            answer: refused(
+              "invalid",
+              "The questions or their saved picks have changed.",
+            ),
+          };
+        return current === null && countIn(doc) >= STORED_FACTS
           ? { kind: "refused", answer: refused("invalid", FULL) }
-          : { kind: "written", answer: done("stored", key), value },
-      );
+          : { kind: "written", answer: done("stored", key), value: next };
+      });
     },
     next: (follower, held, signal) => {
       const why = waitRefusal(follower, held);

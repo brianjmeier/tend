@@ -64,11 +64,16 @@ export const lookedAt = (looked: Looked, tendy: Tendy): Looked => {
 };
 
 /** Tendies met for the first time are nothing new: only what they say after that is. */
-export const metIn = (looked: Looked, data: Data): Looked =>
-  data.tendies.reduce(
-    (all, one) => (all[one.id] === undefined ? lookedAt(all, one) : all),
-    looked,
-  );
+export const metIn = (looked: Looked, data: Data): Looked => {
+  let met: Record<string, string> | null = null;
+  for (const one of data.tendies) {
+    const { id } = one;
+    if ((met ?? looked)[id] !== undefined) continue;
+    met ??= { ...looked };
+    met[id] = markOf(one.line);
+  }
+  return met ?? looked;
+};
 
 const markOf = (words: string): string => {
   let mark = 5381;
