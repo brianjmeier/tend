@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { Json, Tend } from "tend";
 import { garden } from "tend/testing";
 import {
+  appNamed,
   calmMac,
   personsSettings,
   playMac,
@@ -183,6 +184,34 @@ describe("with Notes allowed, and Mail open in front of it", () => {
         new Set([NOTES.pid]),
       );
       expect(sent[0]!.input.delivery_mode ?? "background").toBe("background");
+    });
+
+  for (const change of ["removed", "excluded", "bundle", "team", "path"])
+    test(`Notes is not opened when its last check changes: ${change}`, async () => {
+      const played = ready(null);
+      await allowed(played, NOTES);
+      const { g, mac, tend } = played;
+      const cards = g.record().asks.length;
+      mac.atQuestion(2, () => {
+        if (change === "removed") g.choose("overlay.allowed", []);
+        else if (change === "excluded") g.choose("overlay.excluded", "Notes");
+        else if (change === "path")
+          mac.helpedBy(({ action }) =>
+            action === "app"
+              ? {
+                  app: appNamed("Notes"),
+                  path: "/Other/Notes.app",
+                  persons: false,
+                  keys: "here",
+                }
+              : undefined,
+          );
+        else mac.app("Notes", { [change]: "other" });
+      });
+      const answer = await tend.call("computer.open", { app: "Notes" });
+      expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+      expect(answer.kind).toBe("refused");
+      if (change !== "removed") expect(g.record().asks).toHaveLength(cards);
     });
 
   test("Mail is not opened", async () => {

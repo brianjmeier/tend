@@ -1464,11 +1464,12 @@ const macOn = (tend: Tend): Mac => {
     },
     opens: async (doing, wanted) => {
       const { tendy } = doing.who;
+      const exclude = leftOutOn(doing.tend);
       const read = async () =>
         bar?.ask({
           action: "app",
           app: wanted,
-          exclude: leftOutOn(doing.tend),
+          exclude,
         });
       const said = await read();
       const app = appIn(said?.app);
@@ -1489,6 +1490,15 @@ const macOn = (tend: Tend): Mac => {
           ({ persons }) => persons,
           async () => {
             const said = await read();
+            const current = appIn(said?.app);
+            if (
+              current === null ||
+              current.bundle !== app.bundle ||
+              current.team !== app.team ||
+              said?.path !== path
+            )
+              throw held("invalid", NO_APP);
+            await judged(doing, current);
             const now = {
               secure: "off" as const,
               persons: said?.persons !== false,
@@ -1498,6 +1508,8 @@ const macOn = (tend: Tend): Mac => {
             return now;
           },
         );
+        if (leftOutOn(doing.tend).join() !== exclude.join())
+          throw held("denied", `${CHANGED}, so nothing was sent.`);
         return call(doing, tendy, "launch_app", { name: path });
       });
     },
