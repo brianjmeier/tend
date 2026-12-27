@@ -45,6 +45,7 @@ import {
   readyIn,
   slotted,
   STOPPED_HERE,
+  stopClaiming,
   travelling,
   without,
   type Change,
@@ -100,6 +101,8 @@ export type Outbox = {
   readonly attach: (tendy: TendyId, slot: Attaching) => Promise<Slot | null>;
   readonly unattach: (tendy: TendyId, slot: Slot) => void;
   readonly send: (tendy: TendyId, send: Outgoing) => void;
+  /** Covers send preparation that has not reached the lane yet. */
+  readonly untilStop: (tendy: TendyId) => AbortSignal;
   /** Park pending personal messages on this page when the person stops a turn. */
   readonly stop: (tendy: TendyId) => void;
   readonly settle: (tendy: TendyId, change: Change) => void;
@@ -574,15 +577,35 @@ export const outboxOf = ({
     for (const send of back) if (send.way === "share") phone?.sending(send.id);
     const failed = back.filter((send) => send.travel.kind === "failed");
     for (const { id } of failed) toldOf.add(id);
-    returned(failed);
-    const own = back.filter((send) => send.travel.kind === "held");
+    // A stopped draft may still belong to another window. Only its owner can
+    // offer Take back, even when there is nothing left to upload.
+    const needsClaim = (send: Send) =>
+      send.travel.kind === "held" || (send.way === "talk" && !send.handed);
+    returned(failed.filter((send) => !needsClaim(send)));
+    const own = back.filter(needsClaim);
     if (own.length === 0) return;
+    const place = placeOf(tendy);
+    let restore: ((mine: ReadonlySet<SayId>) => void) | undefined;
+    const stop = () => {
+      restore = stopClaiming(place, new Set(own.map((send) => send.id)));
+    };
+    attempts.addEventListener("abort", stop, { once: true });
     void Promise.all(
       own.map(async (send) =>
-        (await files.kept.claim(send.id)) ? [send] : [],
+        (await files.kept.claim(send.id)) ? [send.id] : [],
       ),
-    ).then((mine) => {
-      returned(attempts.aborted ? mine.flat().map(parked) : mine.flat());
+    ).then((claims) => {
+      attempts.removeEventListener("abort", stop);
+      if (life.signal.aborted) return;
+      const mine = new Set(claims.flat());
+      restore?.(mine);
+      // Another window may have changed or removed a send before we got it.
+      const current = keptSendsIn(place, pickedAgain).filter((send) =>
+        mine.has(send.id),
+      );
+      returned(attempts.aborted ? current.map(parked) : current);
+      for (const id of mine)
+        if (!lane.sends.some((send) => send.id === id)) files.kept.release(id);
       report("change");
     });
   };
@@ -634,6 +657,7 @@ export const outboxOf = ({
           void files.kept.keep(UploadId.spelled(key), picked.blob);
       pressedSend(tendy, send.id);
     },
+    untilStop: (tendy) => laneOf(tendy).attempts.signal,
     stop: (tendy) => {
       // A Stop reply contains words and files, never the ID. A page that
       // missed the queue update must not wake a retry after withdrawal.

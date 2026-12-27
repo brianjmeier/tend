@@ -15,7 +15,7 @@ import { manualClock } from "../../../../packages/world/src/fake";
 import { memorySends, readFile } from "../../test-support/files";
 import { NO_ROOM_ON_MACHINE, uploadsKeeper } from "../../test-support/uploads";
 import { attaching, base64Of, pickedOf } from "../composer/attachments";
-import type { Stashes } from "../composer/stash";
+import { sendsKey, type Stashes } from "../composer/stash";
 import { outboxOf, shareKey, type Outbox, type PhonePort } from "./outbox";
 import {
   aheadOf,
@@ -668,6 +668,72 @@ describe("words their machine may have already", () => {
     expect(calls().at(-1)).toBe("second");
     expect(at.arrived.filter((x) => x.id === "second")).toHaveLength(1);
   });
+  test("Stop followed by immediate reload parks the unclaimed message, leaving a share alone", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.up = false;
+    first.outbox.send(HOME, said("mine", "my file", [movie()]));
+    shared(first.outbox, pickedShare);
+    await settle();
+    first.close();
+
+    const opening = at.opened();
+    opening.outbox.stop(HOME);
+    opening.close();
+    at.line.up = true;
+    const next = at.opened();
+    await settle();
+    next.clock.advance(60_000);
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+    expect(next.outbox.lane(HOME)[0]).toMatchObject({
+      handed: false,
+      travel: { kind: "failed" },
+    });
+    next.outbox.retry(HOME, SayId.spelled("mine"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual([
+      "Look at this",
+      "my file",
+    ]);
+  });
+
+  test("a pending claim cannot revive or keep a lock on a message already removed", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.up = false;
+    first.outbox.send(MOSS, said("gone", "old file", [movie()]));
+    await settle();
+    first.close();
+    at.line.up = true;
+    const opening = at.opened();
+    // Another page removed the send between the first read and the lock.
+    at.kept.delete(sendsKey(MOSS, "window"));
+    await settle();
+    expect(at.arrived).toEqual([]);
+    expect(opening.outbox.lane(MOSS)).toEqual([]);
+    expect(await at.sends.page().claim("gone")).toBe(true);
+  });
+
+  test("Stop during a competing claim leaves the owning window's message alone", async () => {
+    const at = scene();
+    const owner = at.opened();
+    at.line.up = false;
+    owner.outbox.send(MOSS, said("theirs", "their file", [movie()]));
+    await settle();
+    const other = at.opened();
+    other.outbox.stop(MOSS);
+    await settle();
+    expect(other.outbox.lane(MOSS)).toEqual([]);
+    expect(owner.outbox.lane(MOSS)[0]?.travel.kind).toBe("held");
+    other.close();
+    owner.close();
+    at.line.up = true;
+    at.opened();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["their file"]);
+  });
+
   test("Stop prevents automatic retries on a file and delayed claim before the lane has loaded", async () => {
     const at = scene();
     const page = at.opened();

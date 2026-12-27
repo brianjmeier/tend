@@ -1006,43 +1006,68 @@ describe("the conversation region", () => {
     expect(body().queryByText("Waits for the turn to end")).toBeNull();
   });
 
-  test("a talk press in Tend's own window sends the sentence alone: Tend is in front there, so the screen is neither read nor asked for, and nothing is said about it", async () => {
-    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
-    const { client, notices } = talking(
+  const talkScript: Script = {
+    "settings.listHere": () => answered([]),
+    "overlay.allow": () =>
+      answered({
+        screen: false,
+        accessibility: false,
+        microphone: true,
+        speech: true,
+      }),
+    "overlay.listen": () =>
+      answered({ kind: "done", done: { listening: true } }),
+    "overlay.heard": () =>
+      answered({
+        kind: "heard",
+        lines: [
+          {
+            kind: "said",
+            n: 1,
+            said: "Why does this fail?",
+            at: "2999-01-01T00:00:00.000Z",
+          },
+        ],
+        started: true,
+        ready: true,
+        level: 0,
+      }),
+    "overlay.glance": () =>
+      failed(400, "invalid", "The Mac needs Screen Recording."),
+    "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+  };
+
+  test("Stop while a Talk reply is pending prevents the delayed words from starting a turn", async () => {
+    const heard = Promise.withResolvers<void>();
+    const { client } = talkingThrough(
       {
-        "settings.listHere": () => answered([]),
-        "overlay.allow": () =>
-          answered({
-            screen: false,
-            accessibility: false,
-            microphone: true,
-            speech: true,
-          }),
-        "overlay.listen": () =>
-          answered({ kind: "done", done: { listening: true } }),
-        "overlay.heard": () =>
-          answered({
-            kind: "heard",
-            lines: [
-              {
-                kind: "said",
-                n: 1,
-                said: "Why does this fail?",
-                at: "2999-01-01T00:00:00.000Z",
-              },
-            ],
-            started: true,
-            ready: true,
-            level: 0,
-          }),
-        "overlay.glance": () =>
-          failed(400, "invalid", "The Mac needs Screen Recording."),
-        "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+        ...talkScript,
+        "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
       },
-      home.id,
+      (call) => async (name, input) => {
+        const answer = await call(name, input);
+        if (name === "overlay.heard") await heard.promise;
+        return answer;
+      },
+      MOSS,
       fixture(),
       [],
+      [],
+      NOWHERE,
     );
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
+    await waitFor(() => expect(callsOf(client.calls, "overlay.heard")).toBe(1));
+    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }));
+    await waitFor(() => expect(callsOf(client.calls, "tendies.stop")).toBe(1));
+    await act(async () => heard.resolve());
+    expect(callsOf(client.calls, "tendies.say")).toBe(0);
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
+    await waitFor(() => expect(callsOf(client.calls, "tendies.say")).toBe(1));
+  });
+
+  test("a talk press in Tend's own window sends the sentence alone: Tend is in front there, so the screen is neither read nor asked for, and nothing is said about it", async () => {
+    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
+    const { client, notices } = talking(talkScript, home.id, fixture(), []);
     fireEvent.click(await body().findByRole("button", { name: "Talk" }));
     await waitFor(() => expect(callsOf(client.calls, "tendies.say")).toBe(1));
     expect([

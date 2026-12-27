@@ -372,6 +372,40 @@ const keptIn = (place: Place): readonly Kept[] => {
   });
 };
 
+/** A page can close before its file claims finish. Keep Stop synchronous, and
+ * undo only our provisional reason when another window owns the message. */
+export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
+  const why = "You pressed Stop while Tend was reopening this message.";
+  const marked = new Set<SayId>();
+  const next = keptIn(place).map((one) => {
+    if (
+      !("kind" in one) ||
+      one.way !== "talk" ||
+      one.why !== null ||
+      one.handed ||
+      !ids.has(one.id)
+    )
+      return one;
+    marked.add(one.id);
+    return { ...one, why };
+  });
+  if (marked.size > 0) writeKept(place, next);
+  return (mine: ReadonlySet<SayId>): void => {
+    if (marked.size === 0) return;
+    const kept = keptIn(place);
+    const restored = kept.map((one) =>
+      "kind" in one &&
+      marked.has(one.id) &&
+      !mine.has(one.id) &&
+      one.why === why
+        ? { ...one, why: null }
+        : one,
+    );
+    if (restored.some((one, at) => one !== kept[at]))
+      writeKept(place, restored);
+  };
+};
+
 /** How many messages every window together keeps for one Tendy. */
 export const keptCount = (place: Place): number => keptIn(place).length;
 
