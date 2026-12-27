@@ -69,6 +69,7 @@ export type Transcript = Releasable & {
   append(rows: readonly TurnRow[]): Promise<readonly Row[]>;
   appendAt(at: At, rows: readonly TurnRow[]): Promise<readonly Row[]>;
   every(): Promise<readonly Row[]>;
+  answersAndMarks(): Promise<readonly Row[]>;
   keep(rows: readonly Kept[]): Promise<readonly Row[]>;
   whole(n: number, part: WholePart, from: number): Promise<WholeRead>;
   dropWholes(): Promise<void>;
@@ -231,6 +232,8 @@ export const transcript = (
   const unreadable = new Map<number, At>();
   let held: Held[] | null = null;
   const cuts: Span[] = [];
+  const replay: Row[] = [];
+  let checked = 0;
   let standingNs: number[] | null = null;
   let loaded: Promise<void> | null = null;
   const write = serially();
@@ -258,6 +261,8 @@ export const transcript = (
   const show = (read: string[]): void => {
     lines = read;
     cuts.length = 0;
+    replay.length = 0;
+    checked = 0;
     decoded.clear();
     standingNs = null;
     index = makeIndex();
@@ -473,6 +478,33 @@ export const transcript = (
     return lines.map((_, n) => rowAt(n));
   };
 
+  const answersAndMarks = async (): Promise<readonly Row[]> => {
+    await load();
+    // Even rows hidden by going back count for replay. Scan new lines only.
+    // Both "answer" and the older "answered" begin alike. JSON can spell
+    // any letter with a Unicode escape, so always decode those lines too.
+    for (; checked < lines.length; checked += 1) {
+      const line = lines[checked]!;
+      if (
+        !line.includes('"answer') &&
+        !line.includes(MARKER) &&
+        !line.includes('"startedOver"') &&
+        !line.includes("\\u")
+      )
+        continue;
+      const one = rowAt(checked);
+      const { row } = one;
+      if (
+        row.kind === "answer" ||
+        row.kind === "wentBack" ||
+        row.kind === "startedOver" ||
+        (row.kind === "person" && row.how.kind === "answered")
+      )
+        replay.push(one);
+    }
+    return replay.slice();
+  };
+
   const whole = async (
     n: number,
     part: WholePart,
@@ -646,6 +678,7 @@ export const transcript = (
     append: using(append),
     appendAt: using(appendAt),
     every: using(every),
+    answersAndMarks: using(answersAndMarks),
     keep: using(keep),
     whole: using(whole),
     dropWholes: using(dropWholes),

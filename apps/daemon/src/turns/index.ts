@@ -3574,7 +3574,7 @@ export const conversations = (
     },
     picked: (tendy, picks, at) =>
       written(tendy, async (kept) =>
-        (await kept.every()).some(
+        (await kept.answersAndMarks()).some(
           (one) =>
             picks.some((pick) => answers(one.row, pick.how.ask)) ||
             isMarkAfter(one, at),

@@ -74,6 +74,36 @@ describe("a transcript", () => {
     expect(reads.length).toBe(1);
   });
 
+  test("answer replay reads only answers and marks, including those no longer standing", async () => {
+    const files = await seeded(100);
+    const clock = manualClock(FAKE_START);
+    const kept = transcript(files, clock, PATH, WHOLES_BYTES);
+    await files.appendPrivate(PATH, new TextEncoder().encode("broken\n"));
+    expect(await kept.answersAndMarks()).toEqual([]);
+    // An unrelated damaged row is first decoded on demand. Its fallback
+    // timestamp stays fixed across subsequent reads, including after release.
+    clock.advance(1000);
+    const damaged = (await kept.every())[100];
+    expect(damaged?.at).toBe(new Date(FAKE_START + 1000).toISOString());
+    clock.advance(1000);
+    const marks = await kept.append([
+      { kind: "startedOver" },
+      { kind: "wentBack", before: 0 },
+    ]);
+    expect(await kept.answersAndMarks()).toEqual(marks);
+    kept.release();
+    expect(await kept.answersAndMarks()).toEqual(marks);
+    expect((await kept.every())[100]).toEqual(damaged);
+    kept.release();
+    await files.writePrivate(
+      PATH,
+      new TextEncoder().encode(rowLine(AT, { kind: "answer", picks: [] })),
+    );
+    expect(await kept.answersAndMarks()).toEqual([
+      { n: 0, at: AT, row: { kind: "answer", picks: [] } },
+    ]);
+  });
+
   test("the oldest page says so", async () => {
     const kept = transcript(
       await seeded(PAGE + 3),
@@ -1136,6 +1166,36 @@ describe("interrupted transcript writes", () => {
     expect(
       await transcript(files, manualClock(0), PATH, WHOLES_BYTES).every(),
     ).toEqual(await store.every());
+  });
+
+  test("answer replay sees a mark only after its append is published or reread", async () => {
+    const files = memFiles();
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const kept = transcript(
+      {
+        ...files,
+        appendPrivate: async (path, bytes) => {
+          await files.appendPrivate(path, bytes);
+          entered.resolve();
+          await finish.promise;
+          throw Error("sync failed");
+        },
+      },
+      manualClock(FAKE_START),
+      PATH,
+      WHOLES_BYTES,
+    );
+    const mark = { kind: "startedOver" } as const;
+    const writing = kept.append([mark]);
+    await entered.promise;
+    try {
+      expect(await kept.answersAndMarks()).toEqual([]);
+    } finally {
+      finish.resolve();
+    }
+    await expect(writing).rejects.toThrow("sync failed");
+    expect(await kept.answersAndMarks()).toEqual([{ n: 0, at: AT, row: mark }]);
   });
 
   test("a failed write before any bytes does not allocate a phantom number", async () => {
