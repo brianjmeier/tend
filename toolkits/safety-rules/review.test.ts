@@ -308,6 +308,20 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"));
   });
 
+  test("a verdict answers the call at once, with no wait for the next look", async () => {
+    const { g, planner } = bench();
+    const { answer, check, reviewer } = await checking(g, planner, "cup");
+    const seen: { answer: Answer | null } = { answer: null };
+    void answer.then((one) => {
+      seen.answer = one;
+    });
+    await settle(() => false);
+    await verdict(g, reviewer, allow(check, []));
+    await settle(() => seen.answer !== null);
+
+    expect(seen.answer).toEqual(done("shelved", "cup"));
+  });
+
   test("a refuse is the ruling, in the reviewer's reason", async () => {
     const { g, planner } = bench();
     const { answer, check, reviewer } = await checking(g, planner, "cup");
@@ -521,8 +535,35 @@ describe("the reviewer's verdict", () => {
           presses: [],
         }),
       ),
-    ).toBe(`${check} has its verdict already`);
+    ).toBe(`no check ${check} waits for your verdict`);
   });
+
+  test.each(["allow", "refuse"] as const)(
+    "of two verdicts sent together only the first counts, here to %s",
+    async (first) => {
+      const { g, planner } = bench();
+      const { answer, check, reviewer } = await checking(g, planner, "cup");
+      const refusing = {
+        check,
+        verdict: "refuse",
+        reason: "changed my mind",
+        words: [],
+        presses: [],
+      } as const;
+      const both =
+        first === "allow"
+          ? [allow(check, []), refusing]
+          : [refusing, allow(check, [])];
+      const [kept, late] = await Promise.all(
+        both.map((one) => verdict(g, reviewer, one)),
+      );
+      expect(kept).toEqual(done("kept", check));
+      expect(late!.kind).toBe("refused");
+      const ruled = await polled(g, answer, 4);
+      if (first === "allow") expect(ruled).toEqual(done("shelved", "cup"));
+      else expect(ruled.kind).toBe("refused");
+    },
+  );
 
   test("an allow without words where the check needs them is refused in words that show what to send, and the reviewer answers again", async () => {
     const { g, planner, id } = bench();
