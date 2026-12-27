@@ -67,6 +67,7 @@ import buildAndLand, {
   landedLetter,
   leftOutName,
   LOOK_MS,
+  NEWS_MS,
   MOVED_SINCE_ASKED,
   notBelowWords,
   notMergedLetter,
@@ -230,6 +231,12 @@ const EARLIER = {
   },
 } as typeof buildAndLand;
 
+// The look its clock takes alone, which must do all of it by itself: a look at once may never come.
+const BY_ITS_CLOCK = {
+  ...EARLIER,
+  listens: EARLIER.listens.filter((one) => String(one.id) === "look"),
+} as typeof buildAndLand;
+
 const role = (
   id: string,
   tools: readonly string[],
@@ -307,10 +314,10 @@ type Shown = {
   readonly more?: { readonly [field: string]: Json };
 };
 
-const loopGarden = () => {
+const gardenOf = (loop: typeof buildAndLand, pulls: typeof keeping) => {
   receipts.length = 0;
   const g = garden({
-    toolkits: [EARLIER, github, keeping, build, review, SEAM],
+    toolkits: [loop, github, pulls, build, review, SEAM],
     roles: ROLES,
   });
   onGitHub(g.world, "t0ken");
@@ -629,13 +636,14 @@ const loopGarden = () => {
   };
 };
 
+const loopGarden = () => gardenOf(BY_ITS_CLOCK, keeping);
+
 const firstRound = async (
   loop: ReturnType<typeof loopGarden>,
   builder: TendyId,
   shown: Shown = {},
 ): Promise<TendyId> => {
   await loop.handIn(builder, "Build the shelf");
-  loop.found(builder);
   loop.shows(builder, shown);
   await loop.look();
   return loop.reviewers().at(-1)!;
@@ -679,53 +687,46 @@ test("a review look reads the head and checks without the pull request conversat
   expect(snapshot).not.toContain("comments(");
 });
 
-test.each(["search", "head"])(
-  "a slow %s stays pending without a failed look and retries behind another ticket",
-  async (step) => {
-    const loop = loopGarden();
-    const first = await loop.start("shelf", "Build the shelf.");
-    const next = await loop.start("desk", "Build the desk.");
-    await loop.handIn(first, "Shelf");
-    await loop.handIn(next, "Desk");
-    const { g } = loop;
-    const before = (await g.acted()).length;
-    if (step === "head") loop.found(first);
-    g.world.http.respondNever("POST", GRAPHQL);
-    await g.advance(LOOK_MS);
-    const { waited } = await drive(g, g.acted(), 500, 35_000);
-    expect(
-      (await g.acted())
-        .slice(before)
-        .filter((one) => one.outcome.kind !== "settled"),
-    ).toEqual([]);
-    expect(loop.reviewers()).toHaveLength(0);
-    expect(JSON.stringify(loop.standOf(await loop.flow(), "shelf"))).toContain(
-      "GitHub",
-    );
-    loop.found(next);
-    loop.shows(next);
-    if (step === "head") loop.found(first);
-    g.world.http.respondNever("POST", GRAPHQL);
-    await g.advance(LOOK_MS - waited);
-    const second = await drive(g, g.acted(), 500, 35_000);
-    expect(loop.reviewers()).toHaveLength(1);
-    loop.found(first);
-    loop.shows(first);
-    loop.shows(next);
-    await g.advance(LOOK_MS - second.waited);
-    await g.acted();
-    expect(loop.reviewers()).toHaveLength(2);
-    expect(
-      JSON.stringify(loop.standOf(await loop.flow(), "shelf")),
-    ).not.toContain("GitHub");
-    expect(
-      (await g.acted())
-        .slice(before)
-        .filter((one) => one.outcome.kind !== "settled"),
-    ).toEqual([]);
-    expect(loop.toHead()).toEqual([]);
-  },
-);
+test("a slow head stays pending without a failed look and retries behind another ticket", async () => {
+  const loop = loopGarden();
+  const first = await loop.start("shelf", "Build the shelf.");
+  const next = await loop.start("desk", "Build the desk.");
+  await loop.handIn(first, "Shelf");
+  await loop.handIn(next, "Desk");
+  const { g } = loop;
+  const before = (await g.acted()).length;
+  g.world.http.respondNever("POST", GRAPHQL);
+  await g.advance(LOOK_MS);
+  const { waited } = await drive(g, g.acted(), 500, 35_000);
+  expect(
+    (await g.acted())
+      .slice(before)
+      .filter((one) => one.outcome.kind !== "settled"),
+  ).toEqual([]);
+  expect(loop.reviewers()).toHaveLength(0);
+  expect(JSON.stringify(loop.standOf(await loop.flow(), "shelf"))).toContain(
+    "GitHub",
+  );
+  loop.shows(next);
+  g.world.http.respondNever("POST", GRAPHQL);
+  await g.advance(LOOK_MS - waited);
+  const second = await drive(g, g.acted(), 500, 35_000);
+  expect(loop.reviewers()).toHaveLength(1);
+  loop.shows(first);
+  loop.shows(next);
+  await g.advance(LOOK_MS - second.waited);
+  await g.acted();
+  expect(loop.reviewers()).toHaveLength(2);
+  expect(
+    JSON.stringify(loop.standOf(await loop.flow(), "shelf")),
+  ).not.toContain("GitHub");
+  expect(
+    (await g.acted())
+      .slice(before)
+      .filter((one) => one.outcome.kind !== "settled"),
+  ).toEqual([]);
+  expect(loop.toHead()).toEqual([]);
+});
 
 test("a slow review look continues with the next pull instead of spending a minute on the first ones", async () => {
   const loop = loopGarden();
@@ -734,7 +735,6 @@ test("a slow review look continues with the next pull instead of spending a minu
   await loop.handIn(first, "Build the shelf");
   await loop.handIn(next, "Build the desk");
   for (const builder of [first, next]) {
-    loop.found(builder);
     loop.shows(builder);
   }
   await loop.look();
@@ -1027,7 +1027,6 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     ];
     g.restart();
     const again = await sameHandIn(loop, built);
-    loop.found(built);
     loop.shows(built);
     await look();
     expect([
@@ -1053,7 +1052,6 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const built = await start("shelf", "Build the shelf.");
     g.breakOnce("leaveResult", 0);
     const unreleased = await loop.handIn(built, "Build the shelf");
-    loop.found(built);
     loop.shows(built);
     await look();
     const meanwhile = [
@@ -1208,7 +1206,6 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     const lost = await loop.handIn(built, "Build the shelf");
     const old = heads.get(built)!;
     const moved = await loop.handIn(built, "Build the shelf");
-    loop.found(built);
     shows(built);
     await look();
     expect([
@@ -1556,7 +1553,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
       (await lead.call("seam.ask", { call: "build-and-land.limit", input: {} }))
         .kind,
     ).toBe("queued");
-    g.swap({ kind: "toolkit", toolkit: buildAndLand });
+    g.swap({ kind: "toolkit", toolkit: BY_ITS_CLOCK });
     return { loop, built, reviewer, ask: loop.asked(key)[0]! };
   };
 
@@ -1622,7 +1619,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     }));
     g.swap({ kind: "toolkit", toolkit: { ...buildAndLand, listens } });
     await loop.look();
-    g.swap({ kind: "toolkit", toolkit: buildAndLand });
+    g.swap({ kind: "toolkit", toolkit: BY_ITS_CLOCK });
     loop.shows(built);
     await loop.look();
     expect(answers.map((answer) => answer.kind)).toEqual(["done"]);
@@ -2556,7 +2553,6 @@ test("a new round names a protected human request and open threads without treat
   loop.g.choose("pr.protectedReviewers", "Kim");
   const builder = await loop.start("shelf", "Build the shelf.");
   await loop.handIn(builder, "Done with build.handIn.");
-  loop.found(builder);
   const head = loop.heads.get(builder)!;
   const held = { ...heldOnGitHub(head), reviewDecision: "CHANGES_REQUESTED" };
   loop.shows(builder, { more: held });
@@ -2578,7 +2574,6 @@ test("a push during the read of human change requests cannot assign the wrong co
   const loop = loopGarden();
   const builder = await loop.start("shelf", "Build the shelf.");
   await loop.handIn(builder, "Ready.");
-  loop.found(builder);
   loop.shows(builder, { more: heldOnGitHub(loop.heads.get(builder)!) });
   loop.shows(builder, { more: { headRefOid: loop.g.commitIn(builder) } });
   await loop.look();
@@ -4280,7 +4275,7 @@ describe("the plan says what waits on what", () => {
     });
     g.swap({ kind: "toolkit", toolkit: earlier });
     await lead.call("seam.ask", { call: "build-and-land.keep", input: {} });
-    g.swap({ kind: "toolkit", toolkit: buildAndLand });
+    g.swap({ kind: "toolkit", toolkit: BY_ITS_CLOCK });
     await look();
     await look();
     const kept = [
@@ -4739,7 +4734,7 @@ describe("the plan says what waits on what", () => {
     "a ticket dropped while a look reads what it waits on, which shows %s, is not started, and the ask that look raised about it closes",
     async (state) => {
       const loop = loopGarden();
-      const { g, lead, start, look, found, shows, asked, flow, stepOf } = loop;
+      const { g, lead, start, look, shows, asked, flow, stepOf } = loop;
       const first = await start("shelf", "Build the shelf.");
       doneOf(
         await lead.call("build-and-land.start", {
@@ -4750,7 +4745,6 @@ describe("the plan says what waits on what", () => {
       );
       doneOf(await loop.handIn(first, "Build the shelf"));
       await g.leave(first, { kind: "person" });
-      found(first);
       shows(first, { state });
       const drops: Answer[] = [];
       const send = g.world.http.send;
@@ -5375,7 +5369,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const keys = doneOf(
       await lead.call("seam.ask", { call: "build-and-land.older", input: {} }),
     ).kept;
-    g.swap({ kind: "toolkit", toolkit: buildAndLand });
+    g.swap({ kind: "toolkit", toolkit: BY_ITS_CLOCK });
     const first = reviewers()[0]!;
     const again = await tendsAndTaken(loop, fixer, 1);
     const next = await tendsAndTaken(loop, fixer, 2);
@@ -6001,10 +5995,9 @@ describe("build-and-land.take puts work already in progress in", () => {
 
   test("a Builder put in with build-and-land.take after its hand-in, before a look found its pull request, keeps one record: one Reviewer and one change for that pull request", async () => {
     const loop = loopGarden();
-    const { lead, start, handIn, found, shows, look, reviewers, flow } = loop;
+    const { lead, start, handIn, shows, look, reviewers, flow } = loop;
     const built = await start("shelf", "Build the shelf.");
     doneOf(await handIn(built, "Build the shelf"));
-    found(built);
     shows(built);
     const taken = await lead.call("build-and-land.take", {
       owner: "o",
@@ -6282,7 +6275,6 @@ describe("the flow on the head's board", () => {
     await now();
     await loop.handIn(built, "Build the shelf");
     await now();
-    loop.found(built);
     shows(built);
     await look();
     await now();
@@ -6550,7 +6542,6 @@ describe("the flow on the head's board", () => {
       role: role("reviewer", ["pr.view"], "reading", "board.garden", []),
     });
     await loop.handIn(built, "Build the shelf");
-    loop.found(built);
     shows(built);
     await look();
     const stuck = standOf(await flow(), "shelf");
@@ -6602,7 +6593,6 @@ describe("the flow on the head's board", () => {
       role: role("reviewer", ["pr.view"], "reading", "board.garden", []),
     });
     await loop.handIn(built, "Build the shelf");
-    loop.found(built);
     shows(built);
     await look();
     g.restart();
@@ -7109,14 +7099,14 @@ describe("the flow on the head's board", () => {
         return refused(reason, "No answer from the toolkit");
       },
     });
-    const listens = buildAndLand.listens.map((listener) => ({
+    const listens = BY_ITS_CLOCK.listens.map((listener) => ({
       ...listener,
       then: (tend: Tend, seen: Parameters<typeof listener.then>[1]) =>
         listener.then(connection(tend), seen),
     }));
     loop.g.swap({ kind: "toolkit", toolkit: { ...EARLIER, listens } });
     await loop.look();
-    loop.g.swap({ kind: "toolkit", toolkit: EARLIER });
+    loop.g.swap({ kind: "toolkit", toolkit: BY_ITS_CLOCK });
     expect(interrupted).toBe(true);
     loop.g.restart();
   };
@@ -7878,8 +7868,655 @@ describe("the flow on the head's board", () => {
   });
 });
 
-test("Build and land's look is every two minutes and is the toolkit's one listener", () => {
+test("Build and land looks at every change each two minutes, and each five seconds only at whether a Tendy left something new", () => {
   expect(buildAndLand.listens.map((one) => [one.id, one.every])).toEqual([
-    ["look", LOOK_MS],
+    ["look", 120_000],
+    ["news", 5_000],
   ] as never);
+});
+
+describe("Build and land looks at once at what its own Tendies just did", () => {
+  type Kept = {
+    readonly number: number;
+    head: string;
+    shown: Shown;
+    open: boolean;
+    readiedAt: number | null;
+    readonly merged: { readonly at: number; readonly ci: Shown["ci"] }[];
+  };
+
+  // GitHub as it goes on by itself: it answers every read from what each change is now.
+  const living = (kit: typeof buildAndLand) => {
+    let looking = 0;
+    let most = 0;
+    // Every look reads its changes one by one with pr.view, so two reads at a time are two looks at a time.
+    const view = keeping.tools["view"]!;
+    const pulls = {
+      ...keeping,
+      tools: {
+        ...keeping.tools,
+        view: {
+          ...view,
+          call: async (...asked: Parameters<typeof view.call>) => {
+            looking += 1;
+            most = Math.max(most, looking);
+            try {
+              return await view.call(...asked);
+            } finally {
+              looking -= 1;
+            }
+          },
+        },
+      },
+    } as typeof keeping;
+    const loop = gardenOf(kit, pulls);
+    const { g } = loop;
+    const kept = new Map<string, Kept>();
+    const now = () => g.clock.now();
+    let down: Answered | null = null;
+    let held: ReturnType<typeof Promise.withResolvers<void>> | null = null;
+    let slow = 0;
+    const byNumber = (number: number): readonly [string, Kept] =>
+      [...kept].find(([, one]) => one.number === number)!;
+    const send = g.world.http.send;
+    Object.assign(g.world.http, {
+      // A look's own reads, apart from what a hand-in asks inside its call.
+      send: async (...asked: Parameters<typeof send>) => {
+        const [{ url, body }] = asked;
+        if (
+          url !== GRAPHQL ||
+          new TextDecoder().decode(body).includes("headRefName: $head")
+        )
+          return send(...asked);
+        await held?.promise;
+        if (slow > 0)
+          await new Promise<void>((go) => g.clock.setTimeout(go, slow));
+        return send(...asked);
+      },
+    });
+    g.world.http.respondAlways((request) => {
+      if (down !== null) return down;
+      const body = new TextDecoder().decode(request.body);
+      const merging = /\/pulls\/(\d+)\/merge$/.exec(request.url);
+      if (merging !== null) {
+        const [, one] = byNumber(Number(merging[1]));
+        one.merged.push({ at: now(), ci: one.shown.ci });
+        one.shown = { ...one.shown, state: "MERGED" };
+        return ok({ merged: true, sha: one.head });
+      }
+      if (request.url === PULLS) {
+        const one = kept.get(JSON.parse(body).head)!;
+        one.open = true;
+        return ok({
+          number: one.number,
+          html_url: `https://github.com/o/r/pull/${one.number}`,
+          head: { sha: one.head },
+        });
+      }
+      if (request.url !== GRAPHQL) return null;
+      const { variables } = JSON.parse(body);
+      if (body.includes("markPullRequestReadyForReview")) {
+        const [, one] = byNumber(
+          Number(/PR(\d+)/.exec(JSON.stringify(variables))![1]),
+        );
+        one.shown = { ...one.shown, isDraft: false };
+        one.readiedAt = now();
+        return ok({ data: { done: { pullRequest: { isDraft: false } } } });
+      }
+      if (body.includes("headRefName: $head")) {
+        const one = kept.get(variables.head)!;
+        const nodes = one.open
+          ? [
+              {
+                number: one.number,
+                url: `https://github.com/o/r/pull/${one.number}`,
+                isCrossRepository: false,
+              },
+            ]
+          : [];
+        return ok({
+          data: {
+            repository: {
+              defaultBranchRef: { name: "main" },
+              branch: { target: { oid: one.head } },
+              head: { name: variables.head },
+              base: { name: "main" },
+              pullRequests: { nodes },
+            },
+          },
+        });
+      }
+      if (typeof variables?.number !== "number") return null;
+      const [branch, one] = byNumber(variables.number);
+      return loop.shownAt(one.number, one.head, branch, one.shown);
+    });
+    const starts = async (key: string): Promise<TendyId> => {
+      const builder = await loop.start(key, `Build the ${key}.`);
+      kept.set(builder, {
+        number: kept.size + 1,
+        head: "",
+        shown: { isDraft: true, ci: "SUCCESS", approved: true },
+        open: false,
+        readiedAt: null,
+        merged: [],
+      });
+      return builder;
+    };
+    const again = (builder: TendyId): Promise<Answer> =>
+      g.tendOf(builder).call("build.handIn", {
+        branch: builder,
+        head: loop.heads.get(builder)!,
+        why: "Silent.",
+        summary: "Build it",
+      });
+    const handsIn = async (builder: TendyId): Promise<void> => {
+      const at = g.commitIn(builder);
+      loop.heads.set(builder, at);
+      kept.get(builder)!.head = at;
+      await loop.provesAt(builder, at);
+      doneOf(await again(builder));
+    };
+    const told = (tendy: TendyId): number =>
+      g.record().mails.filter((one) => one.to === tendy).length;
+    // Each look ends before the clock goes on to the next one.
+    const passes = async (ms: number): Promise<void> => {
+      for (let left = ms; left > 0; left -= NEWS_MS) {
+        await g.advance(Math.min(NEWS_MS, left));
+        await g.acted();
+      }
+    };
+    return {
+      ...loop,
+      kept,
+      now,
+      starts,
+      again,
+      handsIn,
+      told,
+      passes,
+      soon: () => passes(NEWS_MS),
+      sent: () => g.world.http.sent().length,
+      // Which changes GitHub was asked about, in order, since that many requests.
+      readSince: (before: number): readonly number[] =>
+        g.world.http
+          .sent()
+          .slice(before)
+          .filter((one) => one.url === GRAPHQL)
+          .map((one) => JSON.parse(new TextDecoder().decode(one.body)))
+          .flatMap(({ variables }) => variables.number ?? []),
+      most: () => most,
+      holds: () => {
+        held = Promise.withResolvers();
+      },
+      takes: (ms: number) => {
+        slow = ms;
+      },
+      goesOn: () => {
+        held?.resolve();
+        held = null;
+      },
+      fails: (answer: Answered | null) => {
+        down = answer;
+      },
+    };
+  };
+
+  const SECOND = 1_000;
+
+  const approvedAfterChanges = async (
+    loop: ReturnType<typeof living>,
+    step: () => Promise<unknown>,
+  ): Promise<{ readonly built: TendyId; readonly reviewer: TendyId }> => {
+    const built = await loop.starts("shelf");
+    await loop.handsIn(built);
+    await step();
+    const reviewer = loop.reviewers()[0]!;
+    doneOf(await loop.post(reviewer, built, "changes"));
+    await step();
+    await loop.handsIn(built);
+    await step();
+    doneOf(await loop.post(reviewer, built, "approve"));
+    await step();
+    return { built, reviewer };
+  };
+
+  test("a hand-in, findings and the next hand-in each go on in seconds; the approval waits for the clock, and nothing is done twice", async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    await loop.handsIn(built);
+    await loop.soon();
+    const [reviewer] = loop.reviewers();
+    expect(loop.reviewers()).toHaveLength(1);
+    const before = [loop.told(built), loop.told(reviewer!)];
+    doneOf(await loop.post(reviewer!, built, "changes"));
+    await loop.soon();
+    expect(loop.told(built)).toBe(before[0]! + 1);
+    await loop.handsIn(built);
+    await loop.soon();
+    expect(loop.told(reviewer!)).toBe(before[1]! + 1);
+    doneOf(await loop.post(reviewer!, built, "approve"));
+    await loop.soon();
+    const change = loop.kept.get(built)!;
+    expect([loop.entry(built)?.role, change.shown.isDraft]).toEqual([
+      "builder",
+      true,
+    ] as never);
+    await loop.passes(4 * LOOK_MS);
+    expect([
+      loop.reviewers().length,
+      loop.told(built),
+      loop.told(reviewer!),
+      loop.readies(),
+      change.merged.length,
+      loop.toHead(),
+    ]).toEqual([1, before[0]! + 1, before[1]! + 1, 1, 1, [landedLetter(LINK)]]);
+  });
+
+  type Course = {
+    readonly phase: number;
+    readonly draft: boolean;
+    readonly approves: number;
+    readonly ci: (after: number) => Shown["ci"];
+  };
+
+  // One change, handed in some seconds after the clock looked and approved some seconds after its Reviewer started.
+  const landed = async (
+    kit: typeof buildAndLand,
+    { phase, draft, approves, ci }: Course,
+  ) => {
+    const loop = living(kit);
+    const began = loop.now();
+    const built = await loop.starts("shelf");
+    const change = loop.kept.get(built)!;
+    change.shown = { ...change.shown, isDraft: draft };
+    await loop.passes(LOOK_MS + phase * SECOND);
+    await loop.handsIn(built);
+    const handed = loop.now();
+    let started: number | null = null;
+    let approved = false;
+    for (let after = 0; after < 720; after += 5) {
+      change.shown = { ...change.shown, ci: ci(after) };
+      await loop.soon();
+      const [reviewer] = loop.reviewers();
+      if (reviewer !== undefined) started ??= loop.now();
+      if (
+        !approved &&
+        started !== null &&
+        loop.now() - started >= approves * SECOND
+      ) {
+        doneOf(await loop.post(reviewer!, built, "approve"));
+        approved = true;
+      }
+    }
+    const looksSince = (at: number): number =>
+      Math.floor((at - began) / LOOK_MS) -
+      Math.floor((handed - began) / LOOK_MS);
+    return {
+      merged: change.merged.map((one) => (one.at - handed) / SECOND),
+      looks: change.merged.map((one) => looksSince(one.at)),
+      readied: change.readiedAt === null ? null : looksSince(change.readiedAt),
+    };
+  };
+
+  test.each([5, 60, 90, 105, 115])(
+    "handed in %i s after the clock looked and approved at once, a change out of draft never merges on an early green check, as on the clock alone",
+    async (phase) => {
+      const course: Course = {
+        phase,
+        draft: false,
+        approves: 0,
+        ci: (after) => (after < 60 ? "SUCCESS" : "PENDING"),
+      };
+      expect((await landed(BY_ITS_CLOCK, course)).merged).toEqual([]);
+      expect((await landed(buildAndLand, course)).merged).toEqual([]);
+    },
+  );
+
+  test.each([
+    [5, 0],
+    [60, 0],
+    [60, 100],
+    [105, 0],
+    [105, 130],
+    [115, 5],
+  ])(
+    "handed in %i s after the clock looked and approved %i s after the review began, a change merges at the clock's second look since, or later, and never later than on the clock alone",
+    async (phase, approves) => {
+      for (const draft of [false, true]) {
+        const course: Course = { phase, draft, approves, ci: () => "SUCCESS" };
+        const now = await landed(buildAndLand, course);
+        const clock = await landed(BY_ITS_CLOCK, course);
+        expect([now.merged.length, clock.merged.length]).toEqual([1, 1]);
+        expect(now.looks[0]!).toBeGreaterThanOrEqual(draft ? 3 : 2);
+        expect(now.merged[0]!).toBeLessThanOrEqual(clock.merged[0]!);
+        if (draft) expect(now.readied!).toBeGreaterThanOrEqual(2);
+      }
+    },
+  );
+
+  test("a head GitHub shows seconds late is looked at once more, and one it never shows is left to the clock", async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    await loop.handsIn(built);
+    await loop.soon();
+    const [reviewer] = loop.reviewers();
+    doneOf(await loop.post(reviewer!, built, "changes"));
+    await loop.soon();
+    const change = loop.kept.get(built)!;
+    const old = change.head;
+    await loop.handsIn(built);
+    const late = change.head;
+    const told = loop.told(reviewer!);
+    change.head = old;
+    await loop.soon();
+    change.head = late;
+    await loop.soon();
+    expect(loop.told(reviewer!)).toBe(told + 1);
+    doneOf(await loop.post(reviewer!, built, "changes"));
+    await loop.soon();
+    await loop.handsIn(built);
+    change.head = old;
+    const before = loop.sent();
+    await loop.passes(8 * NEWS_MS);
+    expect(loop.readSince(before)).toEqual([1, 1]);
+  });
+
+  test("a change that needs the person's yes is asked about by the clock alone, once, and leaves draft only after it", async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    await loop.handsIn(built);
+    doneOf(
+      await loop.g.tendOf(built).call("seam.ask", {
+        call: "pr.agree",
+        input: {
+          proof: [{ kind: "shown", what: PROOF }],
+          needsYou: [
+            {
+              why: "choice",
+              what: "the lid",
+              look: "the demo",
+              files: ["docs/**"],
+            },
+          ],
+          safe: [],
+        },
+      }),
+    );
+    await loop.soon();
+    await loop.post(loop.reviewers()[0]!, built, "approve");
+    const cards = () =>
+      loop.g.record().asks.filter((one) => one.key === yesKey(ONE));
+    await loop.passes(LOOK_MS - 2 * NEWS_MS);
+    expect([cards().length, loop.readies()]).toEqual([0, 0]);
+    await loop.passes(3 * LOOK_MS);
+    expect([cards().map((one) => one.from), loop.readies()]).toEqual([
+      [loop.head],
+      0,
+    ]);
+    doneOf(await loop.g.answer(cards()[0]!.id, YES));
+    await loop.passes(LOOK_MS);
+    expect([cards().length, loop.readies()]).toEqual([1, 1]);
+  });
+
+  test("a hand-in the clock finds first is not read again for having just come", async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    await loop.passes(LOOK_MS - NEWS_MS);
+    await loop.handsIn(built);
+    const before = loop.sent();
+    await loop.soon();
+    const once = loop.sent();
+    await loop.passes(4 * NEWS_MS);
+    expect([once > before, loop.sent()]).toEqual([true, once]);
+    expect(loop.reviewers()).toHaveLength(1);
+  });
+
+  test("a look at once reads the one change its Tendy moved, once, and no other", async () => {
+    const loop = living(buildAndLand);
+    const [shelf, desk] = [
+      await loop.starts("shelf"),
+      await loop.starts("desk"),
+    ];
+    const spends = async (what: () => Promise<unknown>) => {
+      await what();
+      const before = loop.sent();
+      await loop.soon();
+      return loop.readSince(before);
+    };
+    expect(await spends(() => loop.handsIn(shelf))).toEqual([1]);
+    expect(await spends(() => loop.handsIn(desk))).toEqual([2]);
+    const [reviewer] = loop.reviewers();
+    expect(await spends(() => loop.post(reviewer!, shelf, "changes"))).toEqual([
+      1,
+    ]);
+    expect(await spends(() => loop.handsIn(shelf))).toEqual([1]);
+    expect(await spends(async () => {})).toEqual([]);
+  });
+
+  test("a hand-in repeated costs GitHub nothing, and an idle garden no more than on the clock alone", async () => {
+    const idle = async (kit: typeof buildAndLand) => {
+      const loop = living(kit);
+      const built = await loop.starts("shelf");
+      await loop.handsIn(built);
+      await loop.passes(LOOK_MS);
+      const before = loop.sent();
+      for (let more = 0; more < 5; more += 1) {
+        doneOf(await loop.again(built));
+        await loop.soon();
+      }
+      expect(loop.sent()).toBe(before);
+      await loop.passes(5 * LOOK_MS);
+      return loop.sent() - before;
+    };
+    expect(await idle(buildAndLand)).toBeLessThanOrEqual(
+      await idle(BY_ITS_CLOCK),
+    );
+  });
+
+  test("twenty hand-ins at once are looked at one after another, each once", async () => {
+    const loop = living(buildAndLand);
+    const builders: TendyId[] = [];
+    for (let n = 0; n < 20; n += 1) builders.push(await loop.starts(`t${n}`));
+    for (const one of builders) await loop.handsIn(one);
+    const before = loop.sent();
+    await loop.soon();
+    const looked = loop.sent() - before;
+    expect([loop.reviewers().length, loop.most()]).toEqual([20, 1]);
+    const alone = living(buildAndLand);
+    await alone.handsIn(await alone.starts("t0"));
+    const first = alone.sent();
+    await alone.soon();
+    expect(looked).toBeLessThanOrEqual(20 * (alone.sent() - first));
+  });
+
+  const slowDown: Answered = {
+    kind: "response",
+    status: 403,
+    headers: [["retry-after", "30"]],
+    body: new TextEncoder().encode('{"message":"secondary rate limit"}'),
+  };
+
+  test.each([
+    ["cannot be reached", { kind: "unreachable", why: "no route" }],
+    ["asks Tend to slow down", slowDown],
+  ] as readonly (readonly [string, Answered])[])(
+    "while GitHub %s a look at once does nothing and tells nobody, and the clock goes on once it answers",
+    async (_, answer) => {
+      const loop = living(buildAndLand);
+      const built = await loop.starts("shelf");
+      await loop.handsIn(built);
+      loop.fails(answer);
+      await loop.soon();
+      expect([loop.reviewers(), loop.toHead()]).toEqual([[], []]);
+      loop.fails(null);
+      await loop.passes(LOOK_MS);
+      expect([loop.reviewers().length, loop.toHead()]).toEqual([1, []]);
+    },
+  );
+
+  test.each([
+    ["the first hand-in", 0],
+    ["the findings", 1],
+    ["the next hand-in", 2],
+    ["the approval", 3],
+  ])(
+    "a look at once at %s, cut short at any save, leaves the clock to finish it, and nothing is done twice",
+    async (_, at) => {
+      for (let saves = 0; saves < 6; saves += 1) {
+        const loop = living(buildAndLand);
+        await loop.passes(LOOK_MS / 2);
+        let step = 0;
+        const { built, reviewer } = await approvedAfterChanges(
+          loop,
+          async () => {
+            if (step === at)
+              loop.g.breakOnce({ keep: "build-and-land" }, saves);
+            await loop.soon();
+            if (step >= at) await loop.passes(LOOK_MS);
+            step += 1;
+          },
+        );
+        await loop.passes(3 * LOOK_MS);
+        const { merged, readiedAt } = loop.kept.get(built)!;
+        expect([
+          saves,
+          loop.reviewers(),
+          loop
+            .byHead()
+            .filter(
+              (one) => one.to === built && one.body.includes(FINDING.body),
+            ).length,
+          loop.readies(),
+          merged.length,
+          loop.toHead(),
+          merged[0]!.at - readiedAt! >= LOOK_MS,
+        ]).toEqual([
+          saves,
+          [reviewer],
+          1,
+          1,
+          1,
+          [landedLetter(LINK)],
+          true,
+        ] as never);
+      }
+    },
+  );
+
+  test("with Automations off nothing is looked at, and the clock finds it once they are on", async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    loop.g.automate(loop.lead.caller.garden, "off");
+    await loop.handsIn(built);
+    await loop.passes(2 * LOOK_MS);
+    expect(loop.reviewers()).toEqual([]);
+    loop.g.automate(loop.lead.caller.garden, "on");
+    await loop.passes(LOOK_MS);
+    expect(loop.reviewers()).toHaveLength(1);
+  });
+
+  test.each(["news", "clock"])(
+    "what Tendies do during a %s look waits for it, is looked at once after it, and the two never run together",
+    async (during) => {
+      const loop = living(buildAndLand);
+      const [shelf, desk, lamp] = [
+        await loop.starts("shelf"),
+        await loop.starts("desk"),
+        await loop.starts("lamp"),
+      ];
+      await loop.handsIn(shelf);
+      if (during === "clock") {
+        await loop.soon();
+        await loop.g.advance(LOOK_MS - 2 * NEWS_MS);
+      }
+      loop.holds();
+      await loop.g.advance(NEWS_MS);
+      await loop.handsIn(desk);
+      await loop.handsIn(lamp);
+      await loop.g.advance(NEWS_MS);
+      expect(loop.reviewers()).toHaveLength(during === "clock" ? 1 : 0);
+      const before = loop.sent();
+      loop.goesOn();
+      await loop.g.acted();
+      await loop.soon();
+      expect([loop.reviewers().length, loop.most()]).toEqual([3, 1]);
+      expect(loop.readSince(before).filter((number) => number !== 1)).toEqual([
+        2, 3,
+      ]);
+      const after = loop.sent();
+      await loop.g.advance(4 * NEWS_MS);
+      expect(loop.sent()).toBe(after);
+    },
+  );
+
+  test("its clock coming due during a look at once waits for it, and still looks at every change", async () => {
+    const loop = living(buildAndLand);
+    const [shelf, desk] = [
+      await loop.starts("shelf"),
+      await loop.starts("desk"),
+    ];
+    await loop.handsIn(desk);
+    await loop.passes(LOOK_MS - 2 * NEWS_MS);
+    await loop.handsIn(shelf);
+    loop.takes(4 * SECOND);
+    await loop.g.advance(NEWS_MS);
+    const before = loop.sent();
+    await loop.g.advance(NEWS_MS);
+    await drive(loop.g, loop.g.acted(), 500, LOOK_MS);
+    expect([
+      loop.most(),
+      loop.readSince(before).includes(2),
+      loop.reviewers().length,
+    ]).toEqual([1, true, 2]);
+  });
+
+  test("while GitHub is slow, what a look at once has no time left for is looked at by the next one, before the clock's", async () => {
+    const loop = living(buildAndLand);
+    const builders = [
+      await loop.starts("shelf"),
+      await loop.starts("desk"),
+      await loop.starts("lamp"),
+    ];
+    for (const one of builders) await loop.handsIn(one);
+    loop.takes(10 * SECOND);
+    const began = loop.now();
+    while (loop.reviewers().length < 3 && loop.now() - began < LOOK_MS) {
+      await loop.g.advance(NEWS_MS);
+      await drive(loop.g, loop.g.acted(), 500, LOOK_MS);
+    }
+    expect([loop.reviewers().length, loop.most()]).toEqual([3, 1]);
+    expect(loop.now() - began).toBeLessThan(LOOK_MS);
+  });
+
+  test("a change GitHub keeps failing on is tried once for each thing its Tendies do, then only on the clock", async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    await loop.handsIn(built);
+    loop.fails({ kind: "unreachable", why: "no route" });
+    await loop.soon();
+    const once = loop.sent();
+    await loop.passes(LOOK_MS - 2 * NEWS_MS);
+    expect(loop.sent()).toBe(once);
+    await loop.passes(NEWS_MS);
+    expect(loop.sent()).toBeGreaterThan(once);
+  });
+
+  test("a hand-in whose address build did not keep is found by GitHub's search, as before", async () => {
+    const loop = living(buildAndLand);
+    const built = await loop.starts("shelf");
+    loop.g.world.http.respondAlways((request) =>
+      request.url === PULLS
+        ? ok({
+            number: 1,
+            html_url: "https://github.com/O/r/pull/1",
+            head: { sha: loop.heads.get(built)! },
+          })
+        : null,
+    );
+    await loop.handsIn(built);
+    loop.numbers.set(built, 1);
+    loop.found(built);
+    await loop.soon();
+    expect(loop.reviewers()).toHaveLength(1);
+  });
 });

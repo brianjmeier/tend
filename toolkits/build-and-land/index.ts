@@ -40,6 +40,7 @@ import {
   type Json,
   type Outcome,
   type Region,
+  type ResultId,
   type Roster,
   type RosterEntry,
   type Tend,
@@ -196,6 +197,9 @@ export {
 
 export const LOOK_MS = 120_000;
 
+/** How often it checks, in memory, whether a Tendy of its garden left something new. */
+export const NEWS_MS = 5_000;
+
 export const FLOW_EVERY_MS = 60_000;
 
 export const BUILDER_ROLE = "builder";
@@ -213,6 +217,34 @@ const HEAD = [
   'talk = Conversation("Talk", [asks, flow, page])',
   'page = Page("canvas")',
 ].join("\n");
+
+// The clock's look does everything. One for news passes work on: to a Reviewer, or back to whoever fixes it.
+type Looking = "clock" | "news";
+
+// In memory alone, for the daemon that runs now.
+type Watched = {
+  /** The result of each Tendy that was last looked at, or is looked at once more. */
+  readonly results: Map<TendyId, string>;
+  /** The round of each change the clock looked at. */
+  readonly rounds: Map<string, string>;
+  /** The look each garden is in, whichever listener it comes from. */
+  readonly turns: Map<TendyId, Promise<unknown>>;
+};
+
+const watching = new WeakMap<Tend["world"], Watched>();
+
+const watchedOf = ({ world }: Pick<Tend, "world">): Watched => {
+  const watched = watching.get(world) ?? {
+    results: new Map(),
+    rounds: new Map(),
+    turns: new Map(),
+  };
+  watching.set(world, watched);
+  return watched;
+};
+
+const roundOf = ({ handedIn, round }: Loop): string =>
+  `${round} ${handedIn?.head ?? ""}`;
 
 type Assigned =
   | {
@@ -692,6 +724,17 @@ const handOf = async (
 const isDelayed = (answer: Answer): boolean =>
   answer.kind === "done" && answer.done.delayed === true;
 
+const numberIn = (
+  { owner, repo }: Where,
+  url: string | null,
+): Pick<Pull, "number" | "url"> | null => {
+  const at = `https://github.com/${owner}/${repo}/pull/`;
+  const number = url?.startsWith(at) ? url.slice(at.length) : "";
+  return url !== null && /^[1-9]\d*$/.test(number)
+    ? { number: Number(number), url }
+    : null;
+};
+
 const pullOf = async (
   tend: Tend,
   loop: Loop,
@@ -701,6 +744,20 @@ const pullOf = async (
     return { kind: "pull", pull: loop.pull };
   const where = await whereOf(tend);
   if (where.kind !== "where") return where;
+  // GitHub's search may find a new pull request only later.
+  const opened = numberIn(where, await ownPullOf(tend, loop));
+  if (opened !== null)
+    return {
+      kind: "pull",
+      pull: {
+        owner: where.owner,
+        repo: where.repo,
+        ...opened,
+        state: "open",
+        title: null,
+        draft: null,
+      },
+    };
   const search = await tend.call("pr.find", {
     owner: where.owner,
     repo: where.repo,
@@ -1062,6 +1119,7 @@ const reviewing = async (
     assigned.round.revision,
   );
   if (asked.kind !== "done") return asked;
+  watchedOf(tend).rounds.set(key, roundOf(pending));
   return written(tend, key, {
     ...pending,
     reviewer: reviewer.value,
@@ -1681,6 +1739,13 @@ const landing = async (
 ): Promise<Answer> => {
   if (pull.state === "queued" || before.handedIn?.head !== facts.head)
     return LOOKED;
+  // An approval takes effect a whole look after its round was first looked at, so the checks of its head had that long to show.
+  const { rounds } = watchedOf(tend);
+  const round = roundOf(before);
+  if (rounds.get(key) !== round) {
+    rounds.set(key, round);
+    return LOOKED;
+  }
   const stands = await reviewStands(tend, key, before, pull, facts);
   if (stands.kind !== "stands") return stands;
   const was = stands.loop;
@@ -1807,6 +1872,7 @@ const lookAt = async (
   tend: Tend,
   head: TendyId,
   key: string,
+  looking: Looking,
 ): Promise<Answer> => {
   const saved = await loopAt(tend, key);
   if (saved === null) return LOOKED;
@@ -1888,6 +1954,7 @@ const lookAt = async (
     facts,
     handed.hand,
     builds,
+    looking,
   );
 };
 
@@ -1932,6 +1999,7 @@ const lookedOpen = async (
   facts: Facts,
   hand: Hand | null,
   builds: boolean,
+  looking: Looking,
 ): Promise<Answer> => {
   if (loop.asked) return LOOKED;
   const next = builds ? hand : pushedOn(loop, facts);
@@ -1981,8 +2049,13 @@ const lookedOpen = async (
   // A review is of the head it was asked for, so it is read wherever the branch stands; nothing else is done at a head nobody handed in.
   if (verdict.kind !== "done" || elsewhere) return verdict;
   const now = await loopAt(tend, key);
-  if (now === null || now.pull === null || now.verdict === null) return LOOKED;
-  if (now.verdict === "changes" && builds) return LOOKED;
+  if (now === null || now.pull === null) return LOOKED;
+  if (now.verdict === null) {
+    if (looking === "clock") watchedOf(tend).rounds.set(key, roundOf(now));
+    return LOOKED;
+  }
+  if ((now.verdict === "changes" && builds) || looking === "news")
+    return LOOKED;
   return landing(tend, head, key, now, now.pull, facts);
 };
 
@@ -1991,6 +2064,12 @@ const loopKeysOf = async (
   head: TendyId,
 ): Promise<readonly string[]> =>
   (await tend.store.keys()).filter((key) => key.startsWith(`${head}/`));
+
+type News = {
+  readonly key: string;
+  readonly by: TendyId;
+  readonly result: ResultId;
+};
 
 type Look = {
   readonly keys: readonly string[];
@@ -2027,6 +2106,95 @@ const recordsOf = async (tend: Tend): Promise<Look | null> => {
       ? []
       : await uncovered(tend, await loopsOf(tend, head), waiting);
   return keys.length === 0 && entering.length === 0 ? null : { keys, entering };
+};
+
+const inTurn = async <T>(
+  tend: Tend,
+  head: TendyId,
+  look: () => Promise<T>,
+): Promise<T> => {
+  const { turns } = watchedOf(tend);
+  while (turns.has(head)) await turns.get(head);
+  const turn = look();
+  turns.set(
+    head,
+    turn.then(
+      () => turns.delete(head),
+      () => turns.delete(head),
+    ),
+  );
+  return turn;
+};
+
+/** Whether a Tendy left a hand-in, or a review that asks for changes, that its change does not know yet. */
+const movedBy = async (
+  tend: Tend,
+  loop: Loop,
+  by: TendyId,
+): Promise<boolean> => {
+  if (loop.reviewer === by)
+    return loop.verdict === null && (await verdictOf(tend, loop)) === "changes";
+  if (loop.tendy !== by || !handsIn(tend, loop)) return false;
+  const handed = await handOf(tend, loop, true);
+  return handed.kind === "hand" && handed.hand !== null;
+};
+
+const newsOf = async (tend: Tend): Promise<readonly News[] | null> => {
+  const head = callerOf(tend);
+  const { results } = watchedOf(tend);
+  const left = tend
+    .roster()
+    .entries.flatMap(({ id, parent, result }) =>
+      parent === head && result !== null && results.get(id) !== result.id
+        ? [{ by: id, result: result.id }]
+        : [],
+    );
+  if (head === null || left.length === 0) return null;
+  const loops = await Promise.all(
+    (await loopKeysOf(tend, head)).map(async (key) => ({
+      key,
+      loop: await loopAt(tend, key),
+    })),
+  );
+  const news: News[] = [];
+  for (const { by, result } of left) {
+    const before = news.length;
+    for (const { key, loop } of loops)
+      if (loop !== null && (await movedBy(tend, loop, by)))
+        news.push({ key, by, result });
+    if (news.length === before) results.set(by, result);
+  }
+  return news.length === 0 ? null : news;
+};
+
+const newsThen = async (
+  tend: Tend,
+  news: readonly News[],
+): Promise<Outcome> => {
+  const head = actsFor(tend.caller);
+  const { results, rounds } = watchedOf(tend);
+  const answers: Answer[] = [];
+  const started = tend.world.clock.now();
+  for (const { key, by, result } of news) {
+    if (tend.world.clock.now() - started >= LOOKS_FOR_MS) break;
+    const isNews = async () => {
+      const loop = await loopAt(tend, key);
+      return loop !== null && (await movedBy(tend, loop, by));
+    };
+    const again = `again ${result}`;
+    const next = results.get(by) === again ? result : again;
+    results.set(by, result);
+    if (!(await isNews())) continue;
+    try {
+      const answer = await lookAt(tend, head, key, "news");
+      answers.push(answer);
+      // GitHub may show a new head seconds after it was handed in.
+      if (answer === LOOKED && (await isNews())) results.set(by, next);
+    } finally {
+      rounds.delete(key);
+    }
+  }
+  return outcomeOf(answers.find((one) => one.kind !== "done") ?? LOOKED);
 };
 
 const waitKeyOf = (head: TendyId, key: string): string => `wait/${head}/${key}`;
@@ -2523,6 +2691,8 @@ const reportDelay = async (
   return saved.kind === "written" ? answer : KEPT_NOTHING;
 };
 
+const LOOKS_FOR_MS = 12_000;
+
 const looked = async (
   tend: Tend,
   { keys, entering }: Look,
@@ -2544,14 +2714,17 @@ const looked = async (
   let left: string | null = null;
   const ending: string[] = [];
   for (const key of order) {
-    if (answers.length > 0 && tend.world.clock.now() - started >= 12_000) {
+    if (
+      answers.length > 0 &&
+      tend.world.clock.now() - started >= LOOKS_FOR_MS
+    ) {
       left = key;
       break;
     }
     const intake = first.get(key);
     const answer =
       intake === undefined
-        ? await lookAt(tend, head, key)
+        ? await lookAt(tend, head, key, "clock")
         : await take(tend, intake);
     if (answer.kind === "done" && !isDelayed(answer)) ending.push(key);
     answers.push(
@@ -2885,7 +3058,7 @@ const take = async (
     if (kept.kind !== "done") return kept;
     await placeFlow(tend, head);
   }
-  const assigned = await lookAt(tend, head, key);
+  const assigned = await lookAt(tend, head, key, "clock");
   if (
     assigned.kind === "refused" &&
     enters &&
@@ -3713,7 +3886,22 @@ export default defineToolkit({
       },
     },
   },
-  listens: [{ id: "look", every: LOOK_MS, when: recordsOf, then: looked }],
+  listens: [
+    {
+      id: "look",
+      every: LOOK_MS,
+      when: recordsOf,
+      then: (tend: Tend, look: Look) =>
+        inTurn(tend, actsFor(tend.caller), () => looked(tend, look)),
+    },
+    {
+      id: "news",
+      every: NEWS_MS,
+      when: newsOf,
+      then: (tend: Tend, news: readonly News[]) =>
+        inTurn(tend, actsFor(tend.caller), () => newsThen(tend, news)),
+    },
+  ],
   words: {},
   publishes: {
     flow: {
