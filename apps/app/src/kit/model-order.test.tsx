@@ -15,6 +15,7 @@ import {
   type PickEntry,
   type ModelOffer,
 } from "../../../../packages/protocol/src/index";
+import { focusAskedWhile, noneScrolled } from "../../test-support/focus";
 import { Timed } from "../../test-support/descriptions/seen";
 import { ModelOrderEditor } from "./model-order";
 afterEach(cleanup);
@@ -268,6 +269,64 @@ test("a model from another program leads straight to the eligible accounts and d
       "studio",
     ),
   ).toBeTruthy();
+});
+
+test.each([
+  ["Model", "opus", "Model order"],
+  ["Model", "gpt", "Accounts for every model"],
+  ["Try next", "opus", "Model order"],
+] as const)(
+  "%s returns focus to Back after choosing %s for %s",
+  async (opener, name, panel) => {
+    const view = render(
+      <ModelOrderEditor
+        entries={entries}
+        order={{
+          models: order.models!.slice(0, 1),
+          accounts: order.accounts!.slice(0, 1),
+        }}
+        available={[]}
+        save={async () => null}
+      />,
+      { wrapper: Timed },
+    );
+    const button = (name: string) => view.getByRole("button", { name });
+    const from = button(opener);
+    from.focus();
+    fireEvent.click(from);
+    if (opener === "Try next") fireEvent.click(button("Add backup"));
+    const field = view.getByRole("searchbox");
+    expect(document.activeElement === field).toBe(true);
+    fireEvent.change(field, { target: { value: name } });
+    const asked = await focusAskedWhile(() =>
+      fireEvent.keyDown(field, { key: "Enter" }),
+    );
+    expect(noneScrolled(asked)).toBe(true);
+    expect(view.getByText(panel)).toBeTruthy();
+    expect(document.activeElement === button("Back")).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(view.queryByText(panel)).toBeNull();
+    expect(document.activeElement === from).toBe(true);
+    expect(button("Save")).toBeTruthy();
+  },
+);
+
+test("switching panels with a summary button leaves focus on that button", () => {
+  const view = render(
+    <ModelOrderEditor
+      entries={entries}
+      order={order}
+      available={[]}
+      save={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  const button = (name: string) => view.getByRole("button", { name });
+  fireEvent.click(button("Model"));
+  const accounts = button("Accounts");
+  accounts.focus();
+  fireEvent.click(accounts);
+  expect(document.activeElement === accounts).toBe(true);
 });
 
 test("large catalogs keep search across every program without rendering every match", () => {
