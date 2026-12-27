@@ -657,3 +657,14 @@ export const asksForChanges = async (
   await checkedPosts(g);
   return asked;
 };
+
+export const heldInput = (g: Garden, reviewer: string): Json => {
+  const read = g.reading(reviewer as TendyId, "reviewers.held", {});
+  if (read?.kind !== "read") throw Error("No Reviewer board");
+  const board = read.value as unknown as {
+    items: { press: { input: Json } | null }[];
+  };
+  const input = board.items[0]?.press?.input;
+  if (!input) throw Error("No held review button");
+  return input;
+};

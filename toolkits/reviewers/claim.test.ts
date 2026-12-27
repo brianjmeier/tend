@@ -39,6 +39,7 @@ import {
   shownAtWith,
   SIGNED_IN,
   shownWith,
+  heldInput,
 } from "./fixtures";
 
 const HELD = RegionId.spelled("held");
@@ -144,7 +145,7 @@ describe("a post's claim and the hold it posts", () => {
             at: 0,
             label: "Approve it",
             tool: "reviewers.approve",
-            input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+            input: heldInput(g, reviewer),
           })
         ).kind,
       );

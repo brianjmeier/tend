@@ -128,33 +128,72 @@ const waits = async (
   });
 };
 
-type Said = {
-  readonly answer: "allowed" | "notNow" | "unasked";
-  /** The garden to ask for again, in place of the one it stands in: they wrote after its Not now, and a yes further out does not open the app there by itself. */
-  readonly again: TendyId | null;
+// The driver handles one launch at a time. A nearer garden can answer
+// Not now after we read its entry and before the driver gets the request.
+const refusedDuringLaunch = new WeakMap<Tend["world"], Set<string>>();
+
+export const duringLaunch = async <T>(
+  tend: Tend,
+  launch: () => Promise<T>,
+): Promise<T> => {
+  refusedDuringLaunch.set(tend.world, new Set());
+  try {
+    return await launch();
+  } finally {
+    refusedDuringLaunch.delete(tend.world);
+  }
+};
+
+type Said =
+  | {
+      readonly answer: "allowed";
+      readonly again: null;
+      readonly still: () => boolean;
+    }
+  | {
+      readonly answer: "notNow" | "unasked";
+      /** The garden to ask for again, in place of the one it stands in: they wrote after its Not now, and a yes further out does not open the app there by itself. */
+      readonly again: TendyId | null;
+    };
+
+const choicesFor = (tend: Tend, tendy: TendyId, app: AppHere) => {
+  const roster = tend.roster();
+  const read = tend.setting(ALLOWED_APPS, allowedApps);
+  if (app.team === "" || read.kind === "refused") return null;
+  const yes = appsFor(roster, read.value, tendy).filter(
+    (one) => one.bundle === app.bundle && one.team === app.team,
+  );
+  return { over: gardensOver(roster, tendy), yes };
 };
 
 /** What the person said about an app for this Tendy, read afresh: the answer for the nearest garden it stands in. Nothing is allowed while their list cannot be read. */
-const saidOf = async (
+export const saidOf = async (
   tend: Tend,
   tendy: TendyId,
   app: AppHere,
 ): Promise<Said> => {
-  const roster = tend.roster();
-  const read = tend.setting(ALLOWED_APPS, allowedApps);
-  if (app.team === "" || read.kind === "refused")
-    return { answer: "unasked", again: null };
-  const yes = appsFor(roster, read.value, tendy).filter(
-    (one) => one.bundle === app.bundle && one.team === app.team,
-  );
+  const choices = choicesFor(tend, tendy, app);
+  if (choices === null) return { answer: "unasked", again: null };
+  const { over, yes } = choices;
   let wrote = "";
   let lapsed: TendyId | null = null;
-  for (const garden of gardensOver(roster, tendy)) {
-    if (yes.some((one) => one.garden === garden))
-      return {
-        answer: lapsed === null ? "allowed" : "unasked",
-        again: lapsed,
+  for (const [index, garden] of over.entries()) {
+    if (yes.some((one) => one.garden === garden)) {
+      if (lapsed !== null) return { answer: "unasked", again: lapsed };
+      // The permission and the path through the gardens we checked must
+      // still hold when the driver is called, after the last await.
+      const still = () => {
+        const now = choicesFor(tend, tendy, app);
+        const refused = refusedDuringLaunch.get(tend.world);
+        return (
+          now !== null &&
+          now.yes.some((one) => one.garden === garden) &&
+          over.slice(0, index + 1).every((one, at) => now.over[at] === one) &&
+          !over.slice(0, index).some((one) => refused?.has(keyOf(one, app)))
+        );
       };
+      return { answer: "allowed", again: null, still };
+    }
     const at = tend.lastWrote(garden);
     if (at > wrote) wrote = at;
     const said = await tend.store.get(notNowAt(keyOf(garden, app)));
@@ -427,7 +466,11 @@ export const allow = answers(
 export const notNow = answers(
   "The person's own Not now on the card that asks for an app. It is theirs alone.",
   async (tend, one, key) => {
-    await tend.store.put(notNowAt(key), nowAt(tend.world.clock));
+    const at = nowAt(tend.world.clock);
+    await tend.store.update(notNowAt(key), () => {
+      refusedDuringLaunch.get(tend.world)?.add(key);
+      return at;
+    });
     return done("notNow", one.app);
   },
   notNowWords,

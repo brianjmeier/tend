@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { type Answer, type Json, type Tend, type View } from "tend";
+import { isRecord, type Answer, type Json, type Tend, type View } from "tend";
 import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
@@ -8,7 +8,8 @@ import { RegionId } from "../../packages/protocol/src/index";
 import { submittedReview, head, ok, status } from "../github/fixtures";
 import { commented } from "../garden/voice";
 import { heldCard } from "./hold";
-import {
+import reviewers, {
+  CHECKED_MS,
   ALREADY_POSTED,
   APPROVAL_KEPT,
   BEING_POSTED,
@@ -27,6 +28,9 @@ import {
 } from "./index";
 import { otherReviewWords } from "../review/index";
 import {
+  drafting,
+  lastReader,
+  judgeAll,
   leave,
   lettersTo,
   roundLetter,
@@ -35,6 +39,7 @@ import {
   COMMENTS,
   failing,
   headOf,
+  idOf,
   KIM,
   LINK,
   LOOKED,
@@ -47,6 +52,7 @@ import {
   shownAt,
   shownAtWith,
   shownWith,
+  heldInput,
 } from "./fixtures";
 
 const CANVAS = RegionId.spelled("canvas");
@@ -168,7 +174,7 @@ const approveIt = async (g: Garden, reviewer: string): Promise<Answer> => {
     at: 0,
     label: "Approve it",
     tool: "reviewers.approve",
-    input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+    input: heldInput(g, reviewer),
   });
 };
 
@@ -306,11 +312,20 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
         {
           label: "Approve it",
           tool: "reviewers.approve",
-          input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+          input: {
+            pullRequest: LINK,
+            head: headOf(g, 7, 1),
+            hold: expect.any(String),
+          },
           open: [],
           glyph: "play",
         },
-        POST_ASKS,
+        {
+          ...POST_ASKS,
+          says:
+            POST_ASKS.says +
+            "\n\nRan the refund tests; totals match on the three fixtures.",
+        },
       ],
     ] as never);
   });
@@ -417,6 +432,8 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
     g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    await heldRows(g, reviewer);
+    const original = heldInput(g, reviewer);
     expect(refusal(await approveIt(g, reviewer))).toStartWith("unreachable:");
     expect(reviewsSent(g)).toHaveLength(1);
     const pending = await heldRows(g, reviewer);
@@ -433,7 +450,13 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       REVIEWS,
       submittedReview("APPROVED", 41, `${LINK}#pullrequestreview-41`),
     );
-    const retry = await approveIt(g, reviewer);
+    const retry = await g.pressOn(reviewer, {
+      region: HELD,
+      at: 0,
+      label: "Approve it",
+      tool: "reviewers.approve",
+      input: original,
+    });
     expect({
       credited: [...pending, ...later].some(
         (row) =>
@@ -474,7 +497,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
         at: 0,
         label: "Approve it",
         tool: "reviewers.approve",
-        input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+        input: heldInput(g, reviewer),
       });
     const both = await Promise.all([press(), press()]);
     expect([
@@ -505,7 +528,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
         at: 0,
         label: "Approve it",
         tool: "reviewers.approve",
-        input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+        input: heldInput(g, reviewer),
       }),
       as.call("review-approval.hold", {
         reasons: ["critical code"],
@@ -523,10 +546,12 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const sent = g.world.http.sent().length;
     const tries = await Promise.all([
       asTendy(as, "reviewers.approve", {
+        hold: "test",
         pullRequest: LINK,
         head: headOf(g, 7, 1),
       }),
       asTendy(lead, "reviewers.approve", {
+        hold: "test",
         pullRequest: LINK,
         head: headOf(g, 7, 1),
       }),
@@ -548,6 +573,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       title: "[Approve here](https://example.com/x) `rm`",
     };
     const card = heldCard(pull, {
+      id: "one",
       head: head(7, 1),
       reasons: ["critical code"],
       spots: [],
@@ -616,6 +642,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const card = heldCard(
       { link: LINK, title: "Round refunds after summing" },
       {
+        id: "one",
         head: head(7, 1),
         reasons: ["critical code"],
         spots: ["The refund path rounds first."],
@@ -642,6 +669,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const card = heldCard(
       { link: LINK, title: "T" },
       {
+        id: "one",
         head: head(7, 1),
         reasons: ["critical code"],
         spots: ["1. See [here](https://example.com/x) **now**", "Twice"],
@@ -701,3 +729,231 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     ] as never);
   });
 });
+
+test("a replaced approval at the same commit cannot be posted from an older board or question", async () => {
+  const { g, reviewer, as } = await held();
+  const [before] = await heldRows(g, reviewer);
+  const old = before!.press as { label: string; tool: string; input: Json };
+  const first = g.record().asks.at(-1)!;
+  expect(first.context).toContain("Ran the refund tests");
+  await as.call("review-approval.hold", {
+    reasons: ["critical code"],
+    weakSpots: ["New risk."],
+  });
+  keeping(g);
+  expect((await leave(g, as, 1, "approve", "Replacement approval.")).kind).toBe(
+    "done",
+  );
+  posting(g);
+  const click = () => g.pressOn(reviewer, { region: HELD, at: 0, ...old });
+  // The old button can still be drawn while the board refresh is pending.
+  expect((await click()).kind).toBe("refused");
+  const [current] = await heldRows(g, reviewer);
+  expect(current!.asks).toMatchObject({
+    says: POST_ASKS.says + "\n\nReplacement approval.",
+  });
+  expect((await click()).kind).toBe("refused");
+  expect((await g.answer(first.id, "Approve on GitHub")).kind).toBe("refused");
+  expect(reviewsSent(g)).toHaveLength(0);
+  const fresh = g.record().asks.at(-1)!;
+  expect(fresh.context).toContain("Replacement approval.");
+  expect((await g.answer(fresh.id, "Approve on GitHub")).kind).toBe("done");
+  expect(reviewsSent(g)).toEqual([
+    ["APPROVE", headOf(g, 7, 1), "Replacement approval."],
+  ]);
+});
+
+test("a new round at the same commit needs fresh approval words", async () => {
+  const { g, reviewer, lookStarting } = await held();
+  const [before] = await heldRows(g, reviewer);
+  const old = before!.press as { label: string; tool: string; input: Json };
+  const again = askedAgain(g, 1);
+  const pull = shownWith(opened(7, 1, KIM), again);
+  await lookStarting([pull], [pull]);
+  const after = await heldRows(g, reviewer);
+  shownAtWith(g, 1, again);
+  shownAtWith(g, 1, again);
+  g.world.http.respond("POST", REVIEWS, submittedReview("APPROVED", 41, LINK));
+  const press = await g.pressOn(reviewer, { region: HELD, at: 0, ...old });
+  expect([press.kind, reviewsSent(g)]).toEqual(["refused", []]);
+  expect(after.some((one) => one.group === "Approval held for you")).toBe(
+    false,
+  );
+});
+
+test("an earlier build's question cannot authorize a hold, but a refreshed board still can", async () => {
+  const { g, head: lead, reviewer, as } = await reviewerOn();
+  const key = idOf(lead) + "/o/r#7";
+  const oldInput = { pullRequest: LINK, head: headOf(g, 7, 1) };
+  const oldKey = "held-approval-7-" + oldInput.head + "-0";
+  const reviewed = reviewers.tools.reviewed;
+  // Recreate both persisted sides of an older approval without the new ID.
+  g.swap({
+    kind: "toolkit",
+    toolkit: {
+      ...reviewers,
+      tools: {
+        ...reviewers.tools,
+        reviewed: {
+          ...reviewed,
+          call: async (
+            tend: Tend,
+            input: Parameters<typeof reviewed.call>[1],
+          ) => {
+            const answer = await reviewed.call(
+              {
+                ...tend,
+                trouble: (question) =>
+                  tend.trouble({
+                    ...question,
+                    key: oldKey,
+                    questions: question.questions.map((q) => ({
+                      ...q,
+                      options: q.options.map((o) => ({
+                        ...o,
+                        call: o.call && { ...o.call, input: oldInput },
+                      })),
+                    })),
+                  }),
+              },
+              input,
+            );
+            await tend.store.update(key, (raw) => {
+              if (!isRecord(raw) || !isRecord(raw.hold)) throw Error("No hold");
+              const { id: _id, ...hold } = raw.hold;
+              return { ...raw, hold };
+            });
+            await tend.store.update("decision " + key, (raw) =>
+              isRecord(raw) ? { ...raw, key: oldKey } : raw,
+            );
+            return answer;
+          },
+        },
+      },
+    },
+  });
+  await as.call("review-approval.hold", {
+    reasons: ["critical code"],
+    weakSpots: [],
+  });
+  keeping(g);
+  expect((await leave(g, as, 1, "approve", "Older approval.")).kind).toBe(
+    "done",
+  );
+  const old = g.record().asks.at(-1)!;
+  expect(old.key).toBe(oldKey);
+  g.swap({ kind: "toolkit", toolkit: reviewers });
+  posting(g);
+  expect((await g.answer(old.id, "Approve on GitHub")).kind).toBe("refused");
+  expect(reviewsSent(g)).toHaveLength(0);
+  g.restart();
+  await heldRows(g, reviewer);
+  expect(heldInput(g, reviewer)).toEqual({ ...oldInput, hold: "legacy" });
+  expect((await approveIt(g, reviewer)).kind).toBe("done");
+  expect(reviewsSent(g)).toEqual([
+    ["APPROVE", oldInput.head, "Older approval."],
+  ]);
+});
+
+test("a changes draft supersedes the approval question and keeps its own Post it action", async () => {
+  const { g, as, reviewer } = await held();
+  const old = g.record().asks.at(-1)!;
+  const text = "Now request changes.\nsrc/kettle.ts:1 Too hot.";
+  expect((await drafting(g, as, "changes", text)).kind).toBe("done");
+  await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
+  await g.advance(CHECKED_MS);
+  await g.acted();
+  const [row] = await heldRows(g, reviewer);
+  expect(row!.press).toMatchObject({ tool: "reviewers.postHeld" });
+  shownAt(g, 1, "OPEN");
+  shownAt(g, 1, "OPEN");
+  g.world.http.respond(
+    "POST",
+    REVIEWS,
+    submittedReview("CHANGES_REQUESTED", 44, LINK),
+  );
+  const answer = await g.answer(old.id, "Approve on GitHub");
+  expect(reviewsSent(g)).toEqual([]);
+  expect(answer.kind).toBe("refused");
+  const fresh = await g.pressOn(reviewer, {
+    region: HELD,
+    at: 0,
+    label: "Post it",
+    tool: "reviewers.postHeld",
+    input: heldInput(g, reviewer),
+  });
+  expect(fresh.kind).toBe("done");
+  expect(reviewsSent(g)).toEqual([["REQUEST_CHANGES", headOf(g, 7, 1), text]]);
+});
+
+for (const version of ["current", "upgraded", "closing"] as const)
+  test(`dropping all findings cannot restore the superseded approval: ${version}`, async () => {
+    const { g, as, reviewer, head: lead } = await held();
+    if (version !== "current") {
+      // The earlier build saved the approval beside its replacement.
+      // Neither the hold nor the draft had an ID.
+      const key = idOf(lead) + "/o/r#7";
+      const reviewed = reviewers.tools.reviewed;
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...reviewers,
+          tools: {
+            ...reviewers.tools,
+            reviewed: {
+              ...reviewed,
+              call: async (
+                tend: Tend,
+                input: Parameters<typeof reviewed.call>[1],
+              ) => {
+                const old = await tend.store.get(key);
+                if (!isRecord(old) || !isRecord(old.hold))
+                  throw Error("No approval");
+                const { id: _old, ...hold } = old.hold;
+                const result = await reviewed.call(tend, input);
+                await tend.store.update(key, (raw) =>
+                  isRecord(raw) ? { ...raw, hold } : raw,
+                );
+                await tend.store.update("draft " + key, (raw) => {
+                  if (!isRecord(raw)) throw Error("No draft");
+                  const { id: _id, ...draft } = raw;
+                  return version === "closing"
+                    ? { ...draft, checking: { kind: "closing" } }
+                    : draft;
+                });
+                return result;
+              },
+            },
+          },
+        },
+      });
+    }
+    expect(
+      (
+        await drafting(
+          g,
+          as,
+          "changes",
+          "New concern.\nsrc/kettle.ts:1 Too hot.",
+        )
+      ).kind,
+    ).toBe("done");
+    if (version !== "current") {
+      g.swap({ kind: "toolkit", toolkit: reviewers });
+      g.restart();
+    }
+    if (version !== "closing")
+      expect(await judgeAll(g, ["nothing"])).toEqual(["kept"]);
+    shownAt(g, 1, "OPEN");
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect((await heldRows(g, reviewer)).some((one) => one.press)).toBe(false);
+    expect(reviewsSent(g)).toEqual([]);
+    if (version === "closing") return;
+    keeping(g);
+    expect((await leave(g, as, 1, "approve", "Updated review.")).kind).toBe(
+      "done",
+    );
+    expect(reviewsSent(g)).toEqual([]);
+    expect(g.record().asks.at(-1)?.context).toContain("Updated review.");
+  });

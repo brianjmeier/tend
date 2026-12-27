@@ -41,7 +41,7 @@ export function Confirm({
         role="alertdialog"
         aria-modal="true"
         aria-label={title}
-        className="covers-in w-[360px] max-w-[calc(100vw-32px)] rounded-palette p-4 floating"
+        className="covers-in flex max-h-[calc(100dvh-32px)] w-[360px] max-w-[calc(100vw-32px)] flex-col rounded-palette p-4 floating"
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
@@ -49,7 +49,9 @@ export function Confirm({
         }}
       >
         <div className="text-pane-title font-semibold text-ink">{title}</div>
-        <div className="mt-1 text-ui text-muted">{children}</div>
+        <div className="mt-1 min-h-0 overflow-y-auto text-ui text-muted [overflow-wrap:anywhere]">
+          {children}
+        </div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Press kind="quiet" icon="x" onClick={onCancel}>
             Cancel

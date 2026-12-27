@@ -19,8 +19,10 @@ import {
   appIn,
   askFor,
   CARD_NEEDED,
+  duringLaunch,
   listUnread,
   onlyOurs,
+  saidOf,
   type AppHere,
 } from "./allow";
 import {
@@ -234,6 +236,11 @@ const leftOutOn = (tend: Tend): readonly string[] => {
     throw held("unreachable", listUnread("leaves out"));
   // The set of apps matters when a setting changes during a window read.
   return [...new Set(listedWords(read.value))].sort();
+};
+
+const checkExclusions = (tend: Tend, exclude: readonly string[]): void => {
+  if (leftOutOn(tend).join() !== exclude.join())
+    throw held("denied", `${CHANGED}, so nothing was sent.`);
 };
 
 const KEYS = ["here", "over", "away", "unknown"] as const;
@@ -771,10 +778,14 @@ const macOn = (tend: Tend): Mac => {
   const judged = async (
     { tend, who, mayRaise }: Doing,
     app: AppHere,
-  ): Promise<void> => {
+    purpose: "ask" | "recheck" = "ask",
+  ): Promise<() => boolean> => {
     const never = neverUsed(app);
     if (never !== null) throw never;
-    if ((await answerFor(tend, who.tendy, app)) === "allowed") return;
+    const said = await saidOf(tend, who.tendy, app);
+    if (said.answer === "allowed") return said.still;
+    // Only the initial request may raise a card. Revocation ends this launch.
+    if (purpose === "recheck") throw held("denied", CHANGED);
     const asked = asking.then(() => askFor(tend, who, app, mayRaise));
     asking = asked.catch(() => null);
     throw new Held(await asked);
@@ -819,10 +830,6 @@ const macOn = (tend: Tend): Mac => {
     if (more.gives !== undefined && last !== undefined)
       await judged(doing, last);
     const exclude = leftOutOn(doing.tend);
-    const checkExclusions = () => {
-      if (leftOutOn(doing.tend).join() !== exclude.join())
-        throw held("denied", `${CHANGED}, so nothing was sent.`);
-    };
     const said = await bar?.ask({
       action: "window",
       tendy: doing.who.tendy,
@@ -833,9 +840,9 @@ const macOn = (tend: Tend): Mac => {
     const now = standingIn(said ?? null);
     if (now === null) throw held("unreachable", UNREAD_APPS);
     if (now.pid !== target.pid) throw held("gone", NO_WINDOW);
-    checkExclusions();
+    checkExclusions(doing.tend, exclude);
     await judged(doing, now.app);
-    checkExclusions();
+    checkExclusions(doing.tend, exclude);
     // Its files are no part of the app, whoever's program draws it.
     if (now.panel === "up") throw held("denied", PANEL);
     if (more.asks === true && !now.isTold) throw held("unreachable", NOT_TOLD);
@@ -1464,12 +1471,16 @@ const macOn = (tend: Tend): Mac => {
     },
     opens: async (doing, wanted) => {
       const { tendy } = doing.who;
-      const read = async () =>
-        bar?.ask({
+      const exclude = leftOutOn(doing.tend);
+      const read = async () => {
+        const said = await bar?.ask({
           action: "app",
           app: wanted,
-          exclude: leftOutOn(doing.tend),
+          exclude,
         });
+        checkExclusions(doing.tend, exclude);
+        return said;
+      };
       const said = await read();
       const app = appIn(said?.app);
       const path = said?.path;
@@ -1483,23 +1494,35 @@ const macOn = (tend: Tend): Mac => {
         window: null,
       });
       doing.signal.throwIfAborted();
-      return windowsNow(doing, async () => {
-        await withKeyboard(
+      const launch = async () => {
+        const { still } = await withKeyboard(
           doing,
           ({ persons }) => persons,
           async () => {
             const said = await read();
+            const current = appIn(said?.app);
+            if (
+              current === null ||
+              current.bundle !== app.bundle ||
+              current.team !== app.team ||
+              said?.path !== path
+            )
+              throw held("invalid", NO_APP);
+            const still = await judged(doing, current, "recheck");
             const now = {
               secure: "off" as const,
               persons: said?.persons !== false,
               keys: keysIn(said?.keys),
             };
             staysOutOfTheWay("launch_app", now, tendy);
-            return now;
+            return { ...now, still };
           },
         );
+        if (!still() || leftOutOn(doing.tend).join() !== exclude.join())
+          throw held("denied", `${CHANGED}, so nothing was sent.`);
         return call(doing, tendy, "launch_app", { name: path });
-      });
+      };
+      return windowsNow(doing, () => duringLaunch(doing.tend, launch));
     },
     giveBack: (tendy) => {
       acts(tendy);

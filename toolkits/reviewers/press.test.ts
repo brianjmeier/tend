@@ -29,6 +29,7 @@ const CANVAS = RegionId.spelled("canvas");
 const approving = (g: Garden): Json => ({
   pullRequest: LINK,
   head: headOf(g, 7, 1),
+  hold: "test",
 });
 
 const pressOf = (label: string, tool: string, input: Json) =>

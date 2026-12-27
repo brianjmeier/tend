@@ -75,7 +75,7 @@ import {
   STOP_GRACE_MS,
 } from "../../../../packages/programs/src/index";
 import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports";
-import type { World } from "../../../../packages/world/src/index";
+import { thrownWords, type World } from "../../../../packages/world/src/index";
 import type { Attached } from "../attached/index";
 import type { Report } from "../scope/task";
 import { accountOf } from "../models/ledger";
@@ -382,7 +382,7 @@ export type Conversations = {
     on: Route,
   ): Conversation;
   of(tendy: TendyId): Conversation | null;
-  stopPending(tendy: TendyId, launching: boolean): Promise<Stopped>;
+  stopPending(tendy: TendyId): Promise<Stopped>;
   resume(tendy: TendyId, by: Hand): Promise<void>;
   /** How often the person has pressed Stop on it, to know later whether what they sent came before one. */
   stops(tendy: TendyId): number;
@@ -455,10 +455,29 @@ const STEERED: Delivered = { kind: "steered" };
 
 const held = (why: HeldWhy): Delivered => ({ kind: "held", why });
 
-const refused = (kind: RefusalKind, why: string): Delivered => ({
+const refused = (
+  kind: RefusalKind,
+  why: string,
+): Extract<Delivered, { kind: "refused" }> => ({
   kind: "refused",
   refusal: { kind, why },
 });
+
+// Recovery and changes while resting happen before a program handoff.
+// A live owner's later writes may follow a handoff and must stay distinct.
+class RecoveryFailed extends Error {}
+
+const failedRecovery = (cause: unknown): never => {
+  throw new RecoveryFailed(thrownWords(cause), { cause });
+};
+
+export const recoveryRefusal = (error: unknown) => {
+  if (!(error instanceof RecoveryFailed)) throw error;
+  return refused(
+    { kind: "unreachable" },
+    `Tend could not recover the conversation (${error.message})`,
+  );
+};
 
 const faultWords = (fault: DeliveryFault): string => {
   if (fault.kind === "busy") return "its program was still busy";
@@ -1184,11 +1203,17 @@ const owned = ({
     if (answer.kind !== "taken") toldOf = before;
   };
 
-  const job = <T>(work: () => Promise<T>): Promise<T> =>
+  const job = <T>(work: () => Promise<T>, stopping?: number): Promise<T> =>
     run(async () => {
       // A failed recovery must not let the next job run against an empty
       // queue and overwrite the only remaining evidence of a handoff.
-      await loading;
+      try {
+        await loadOnce();
+      } finally {
+        // A failed read still ends this Stop's place in the serial queue.
+        // The next successful read respects the person's pause.
+        if (stopping !== undefined) stoppedThrough = stopping;
+      }
       const answer = await work();
       await steerWaitingWords();
       await keep();
@@ -1355,14 +1380,15 @@ const owned = ({
     const cutForMove = live?.cut === true && !live.interrupted && !gone;
     if (cutForMove) continuing = tellToCarryOn(CARRY_ON_AFTER_MOVE);
     const verdictOwed = live?.aborted === true && live.interrupted && !gone;
-    // An exit does not say whether a pipe write was consumed. Keep a
-    // person's unanswered handoffs out of both automatic retry paths.
+    // Neither exit nor interruption proves that a steer was unread.
+    // A person's Stop has its own drain and returns unanswered drafts.
+    const interrupted = !verdictOwed && (live?.aborted === true || gone);
     const unstarted =
       live !== null && gone && !live.seen && !live.aborted ? live.given : null;
     const lostWords = unstarted?.delivery ?? null;
-    const pending = gone ? unread.filter(identified) : [];
+    const pending = interrupted ? unread.filter(identified) : [];
     if (pending.length) unread = unread.filter((one) => !identified(one));
-    if (!verdictOwed && (live?.aborted === true || gone)) unreadBack();
+    if (interrupted) unreadBack();
     const uncertain = lostWords !== null && identified(lostWords);
     if (uncertain) pending.unshift(lostWords);
     const waits = lostWords !== null && !uncertain && fromSomeone(lostWords);
@@ -2574,32 +2600,17 @@ const owned = ({
       await job(() => read({ kind: "exited", code: null })).catch(noted);
   };
 
-  const loading = run(async () => {
+  const load = async (): Promise<void> => {
     const read = await readPending();
     forStorage = read.forStorage;
     if (read.kind === "unreadable")
       await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }]);
-    let taken = read.kind === "read" ? read.held : NOTHING_HELD;
-    // A replacement in the same daemon does not pass through readEdges.
-    // An exit may have failed to save the pause itself, leaving only
-    // the open turn and its unseen prompt. Repair it before fresh input.
-    if (taken.unseen && (taken.stopped || hasOpening()))
-      await recoverDispatch(
-        taken,
-        hasOpening(),
-        () => owner.transcript,
-        async (next) => {
-          await writeHeld(files, heldAt, next);
-          taken = next;
-        },
-        said,
-        edgeOf("stopped"),
-        write,
-      );
+    const taken = read.kind === "read" ? read.held : NOTHING_HELD;
     queue = [...taken.words];
     continuing = restoredContinuation(queue);
     fyis = [...taken.fyis];
     stopped = taken.stopped;
+    if (lastPersonStop > 0 && lastPersonStop <= stoppedThrough) stopped = true;
     notice = taken.notice;
     putBack = taken.putBack;
     unseen = taken.unseen;
@@ -2609,8 +2620,17 @@ const owned = ({
     loaded = true;
     showQueue();
     if (!stopped) heldForSignIn();
-  });
-  const initialRead = loading.catch(noted);
+  };
+  // Only the owner queue starts a read. A failed read can be retried on
+  // the next job. A successful one stays final, including when shutdown
+  // disables writes by clearing loaded during a handoff.
+  let loading: Promise<void> | null = null;
+  const loadOnce = () =>
+    (loading ??= load().catch((error: unknown) => {
+      loading = null;
+      return failedRecovery(error);
+    }));
+  const initialRead = run(loadOnce).catch(noted);
   void listening().catch(programError);
   life.addEventListener(
     "abort",
@@ -2635,7 +2655,7 @@ const owned = ({
   const conversation: Conversation = {
     initialRead,
     knowsSay: async (id) => {
-      await loading;
+      await (loading ?? run(loadOnce));
       return owner.says.has(id) || (await alreadyHere(id)) !== null;
     },
     answer: (id, answer) =>
@@ -2652,12 +2672,10 @@ const owned = ({
       const since = stops;
       delivering += 1;
       const answer = job(async () => {
-        try {
-          const already = id === null ? null : await alreadyHere(id);
-          return already ?? (await delivered(delivery, since));
-        } finally {
-          delivering -= 1;
-        }
+        const already = id === null ? null : await alreadyHere(id);
+        return already ?? (await delivered(delivery, since));
+      }).finally(() => {
+        delivering -= 1;
       });
       if (id !== null) remembered(owner.says, id, answer);
       return answer;
@@ -2692,14 +2710,13 @@ const owned = ({
         )
           continuing = restoredContinuation(queue);
         const closeCut = by.kind === "person" && turn === null && hasOpening();
-        stoppedThrough = generation;
         const stopping = stopNow(by);
         if (closeCut) await write([edgeOf("stopped")]);
         if (turn === null && (by.kind !== "person" || retiring || switching))
           await dispatch();
         else await restIfStoppedAndOver();
         return stopping;
-      });
+      }, generation);
       return { withdrawn: [...answer.now.withdrawn, ...(await answer.back)] };
     },
     resume: () =>
@@ -2751,7 +2768,8 @@ const owned = ({
     rest: (by) =>
       job(async () => {
         if (rested) return [];
-        settleStop();
+        // Let restTurn reconcile any unconfirmed steers before Start Over.
+        if (turn === null || owed !== null) settleStop();
         if (switching !== null && !switching.begun)
           switching.answer({
             kind: { kind: "gone" },
@@ -3188,6 +3206,36 @@ export const conversations = (
     });
   };
 
+  // An owner may have stopped before its final write succeeded. Recover
+  // attempted deliveries before a replacement, Stop, Resume or Start Over
+  // can treat them as waiting words or clear the evidence of handoff.
+  // Each caller holds the owner's serial queue.
+  const readForChange = async (tendy: TendyId): Promise<PendingHeld> => {
+    const read = await pendingOf(tendy);
+    if (read.kind !== "read") return read;
+    let taken = read.held;
+    const opened = edges.get(tendy)?.edge === "opened";
+    if (taken.unseen && (taken.stopped || opened)) {
+      const owner = ownerOf(tendy);
+      await recoverDispatch(
+        taken,
+        opened,
+        () => owner.transcript,
+        async (next) => {
+          await savePending(tendy, next);
+          taken = next;
+        },
+        said,
+        edgeOf("stopped"),
+        async (rows) => {
+          const made = await owner.transcript.append(rows);
+          appended(tendy, made, nothingClosed(made));
+        },
+      );
+    }
+    return { ...read, held: taken };
+  };
+
   const heldWhileResting = <T>(
     tendy: TendyId,
     change: (was: Held) => {
@@ -3198,16 +3246,16 @@ export const conversations = (
   ): Promise<T> => {
     const owner = ownerOf(tendy);
     return owner.run(async () => {
-      const read = await pendingOf(tendy);
+      const read = await readForChange(tendy).catch(failedRecovery);
       const was = read.kind === "read" ? read.held : NOTHING_HELD;
       const changed = change(was);
       if (changed.close !== undefined && read.kind === "unreadable")
-        throw Error(read.why);
+        throw new RecoveryFailed(read.why);
       if (changed.held !== was)
         await savePending(
           tendy,
           read.forStorage?.(changed.held) ?? changed.held,
-        );
+        ).catch(failedRecovery);
       if (changed.close) {
         const rows = await owner.transcript.append([edgeOf("stopped")]);
         appended(tendy, rows, [null]);
@@ -3226,7 +3274,7 @@ export const conversations = (
   };
 
   const forgetCarried = async (tendy: TendyId): Promise<void> => {
-    const read = await pendingOf(tendy);
+    const read = await readForChange(tendy);
     if (
       read.kind === "read" &&
       (read.held.keep !== null ||
@@ -3423,7 +3471,7 @@ export const conversations = (
         life,
         owner,
         heldAt: heldAt(tendy),
-        readPending: () => pendingOf(tendy),
+        readPending: () => readForChange(tendy),
         tell,
         touched,
         appended,
@@ -3442,13 +3490,12 @@ export const conversations = (
     of,
     // A restart may be waiting for automation settings or a program launch.
     // Use the same serial queue as open so it cannot load a pre-Stop snapshot.
-    stopPending: (tendy, launching) =>
-      heldWhileResting<Stopped>(tendy, (was) => {
+    stopPending: (tendy) => {
+      // A share can be in flight before the first launch or queue entry.
+      // Pause the next program and keep that share from lifting the pause.
+      ownerOf(tendy).stops += 1;
+      return heldWhileResting<Stopped>(tendy, (was) => {
         const close = edges.get(tendy)?.edge === "opened";
-        // An incoming program will read the pause even if its first
-        // message hasn't reached the conversation yet.
-        if (!launching && !close && !was.words.length)
-          return { held: was, answer: { withdrawn: [] } };
         const { taken, queue } = withdrawQueued(
           [...was.words],
           true,
@@ -3467,7 +3514,8 @@ export const conversations = (
           },
           answer: { withdrawn: taken.map(returnedOf) },
         };
-      }),
+      });
+    },
     resume: (tendy, by) =>
       of(tendy)?.resume(by) ??
       heldWhileResting(tendy, (was) => ({

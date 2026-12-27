@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { getTendy, isRecord, type Json, type Tend, type TendyId } from "tend";
+import {
+  done,
+  getTendy,
+  isRecord,
+  type Json,
+  type Tend,
+  type TendyId,
+} from "tend";
 
 import readerRole from "../../roles/reader/index";
 import {
@@ -18,6 +25,7 @@ import reviewers, { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index";
 import { STEPS } from "./progress";
 import { CHECKED_WITHIN_MS } from "./checking";
 import {
+  askedAgain,
   leave,
   COMMENTS,
   drafting,
@@ -29,6 +37,7 @@ import {
   judgeAll,
   KIM,
   lastReader,
+  leadOn,
   LINK,
   LOOKED,
   opened,
@@ -41,6 +50,8 @@ import {
   checkedPosts,
   shownAt,
   shownAtWith,
+  shownWith,
+  heldInput,
 } from "./fixtures";
 import {
   allDroppedLetter,
@@ -579,6 +590,104 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(reviewsSent(g)).toEqual([]);
   });
 
+  test("returning to the original head cannot revive an unanswered draft", async () => {
+    const { g, as, lookStarting } = await ready();
+    await drafting(g, as, "changes", `First.\n${FINDING}`);
+    const reader = lastReader(g);
+    for (const version of [2, 1]) {
+      const pull = opened(7, version, KIM);
+      await lookStarting([pull], [pull]);
+    }
+    if (getTendy(g.roster.roster(), reader))
+      await judgeAll(g, ["needs-change"]);
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 44, LINK),
+    );
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect(reviewsSent(g)).toEqual([]);
+    expect(await memoriesOf(as)).toEqual([]);
+    expect(getTendy(g.roster.roster(), reader)).toBeNull();
+    expect((await leave(g, as, 1, "approve", "Fresh.")).kind).toBe("done");
+    expect(reviewsSent(g)).toEqual([["APPROVE", headOf(g, 7, 1), "Fresh."]]);
+  });
+
+  test("a fresh draft can replace an unanswered one before reader cleanup on a return to the same head", async () => {
+    const { g, as, lookStarting } = await ready();
+    await drafting(g, as, "changes", `First.\n${FINDING}`);
+    const reader = lastReader(g);
+    const check = reviewers.tools.finishCheck;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        tools: {
+          ...reviewers.tools,
+          finishCheck: { ...check, call: async () => done("waiting", true) },
+        },
+      },
+    });
+    for (const version of [2, 1]) {
+      const pull = opened(7, version, KIM);
+      await lookStarting([pull], [pull]);
+    }
+    expect(getTendy(g.roster.roster(), reader)).not.toBeNull();
+    g.swap({ kind: "toolkit", toolkit: reviewers });
+    shownAt(g, 1, "OPEN");
+    filesAt(g);
+    const fresh = await leave(g, as, 1, "changes", `Fresh.\n${OTHER}`);
+    expect(fresh.kind).toBe("done");
+    expect(getTendy(g.roster.roster(), reader)).toBeNull();
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
+  for (const verdict of ["needs-change", "nothing"] as const)
+    test(`a late reader cannot post or reassign an earlier draft after a round change: ${verdict}`, async () => {
+      const { g, as, head, reviewer } = await ready();
+      await drafting(g, as, "changes", `First.\n${FINDING}`);
+      const reader = lastReader(g);
+      expect(await judgeAll(g, [verdict])).toEqual(["kept"]);
+      const check = reviewers.tools.finishCheck;
+      let changed = false;
+      const call = async (
+        tend: Tend,
+        input: Parameters<typeof check.call>[1],
+      ) => {
+        const intercept: Tend["call"] = async (tool, args) => {
+          const result = await tend.call(tool, args);
+          if (tool === "reading.reader")
+            await tend.store.update(idOf(head) + "/o/r#7", (raw) => {
+              if (!isRecord(raw) || !isRecord(raw.review))
+                throw Error("Missing assignment");
+              changed = true;
+              return {
+                ...raw,
+                review: { ...raw.review, assigned: 2, round: 1 },
+              };
+            });
+          return result;
+        };
+        return check.call({ ...tend, call: intercept }, input);
+      };
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...reviewers,
+          tools: { ...reviewers.tools, finishCheck: { ...check, call } },
+        },
+      });
+      await checkedPosts(g);
+      expect(changed).toBe(true);
+      expect(lettersTo(g, reviewer)).toEqual([]);
+      expect(reviewsSent(g)).toEqual([]);
+      expect(await memoriesOf(as)).toEqual([]);
+      expect(getTendy(g.roster.roster(), reader)).toBeNull();
+    });
+
   test("a checked draft retries a failed preflight without discarding the review", async () => {
     const { g, as, reviewer } = await ready();
     await drafting(g, as, "changes", `abc1234\n${FINDING}`);
@@ -1002,6 +1111,129 @@ describe("a reader that fails holds the draft for the person, never posting it u
     );
   });
 
+  const withHeldDraft = async () => {
+    const on = await ready();
+    const { g, as, reviewer } = on;
+    await drafting(g, as, "changes", `Fix it.\n${FINDING}`);
+    await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
+    toldAuthor(g);
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect((await heldRow(g, reviewer)).press?.tool).toBe("reviewers.postHeld");
+    const old = heldInput(g, reviewer);
+    const press = () =>
+      g.pressOn(reviewer, {
+        region: RegionId.spelled("held"),
+        at: 0,
+        label: "Post it",
+        tool: "reviewers.postHeld",
+        input: old,
+      });
+    return { ...on, old, press };
+  };
+
+  for (const change of ["a later round", "a different head"])
+    test(`a return to the original round after ${change} cannot revive an old draft`, async () => {
+      const { g, as, reviewer, lookStarting, press } = await withHeldDraft();
+      const again = askedAgain(g, 1);
+      const later = change === "a later round";
+      const pull = later
+        ? shownWith(opened(7, 1, KIM), again)
+        : opened(7, 2, KIM);
+      await lookStarting([pull], [pull]);
+      if (later) {
+        await as.call("review-approval.hold", {
+          reasons: ["critical code"],
+          weakSpots: [],
+        });
+        shownAtWith(g, 1, again);
+        shownAtWith(g, 1, again);
+        expect((await leave(g, as, 1, "approve", "Fresh approval.")).kind).toBe(
+          "done",
+        );
+      }
+      // The listing and both posting reads can all omit the newer review.
+      const original = opened(7, 1, KIM);
+      await lookStarting([original], [original]);
+      const row = await heldRow(g, reviewer);
+      shownAt(g, 1, "OPEN");
+      shownAt(g, 1, "OPEN");
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview("CHANGES_REQUESTED", 44, LINK),
+      );
+      const stale = await press();
+      expect([stale.kind, reviewsSent(g)]).toEqual(["refused", []]);
+      expect(row.press?.tool).toBe(later ? "reviewers.approve" : undefined);
+    });
+
+  for (const choice of ["Keep on hold", "Approve on GitHub"])
+    test(`a previous round's draft cannot hide a fresh approval after ${choice}`, async () => {
+      const { g, as, reviewer, head, lookStarting, old, press } =
+        await withHeldDraft();
+      g.swap({ kind: "role", role: leadOn("reviewers.desk") });
+      const desk = () => g.reading(idOf(head), "reviewers.pulls", {});
+      const again = askedAgain(g, 1);
+      const pull = shownWith(opened(7, 1, KIM), again);
+      await lookStarting([pull], [pull]);
+      const before = g.world.http.sent().length;
+      const stale = await press();
+      expect(stale.kind).toBe("refused");
+      expect(g.world.http.sent()).toHaveLength(before);
+      await as.call("review-approval.hold", {
+        reasons: ["critical code"],
+        weakSpots: [],
+      });
+      for (let i = 0; i < 5; i++) shownAtWith(g, 1, again);
+      expect((await leave(g, as, 1, "approve", "Fresh approval.")).kind).toBe(
+        "done",
+      );
+      const fresh = g.record().asks.at(-1)!;
+      expect(fresh.context).toContain("Fresh approval.");
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview("APPROVED", 43, LINK),
+      );
+      expect((await g.answer(fresh.id, choice)).kind).toBe("done");
+      g.restart();
+      await g.advance(CHECKED_MS);
+      await g.acted();
+      if (choice === "Keep on hold") {
+        expect(reviewsSent(g)).toEqual([]);
+        expect((await heldRow(g, reviewer)).press?.tool).toBe(
+          "reviewers.approve",
+        );
+        expect(desk()).toMatchObject({
+          value: {
+            items: [{ group: "Held for you", word: null, opens: reviewer }],
+          },
+        });
+        const input = heldInput(g, reviewer);
+        expect(input).not.toEqual(old);
+        const pressed = await g.pressOn(reviewer, {
+          region: RegionId.spelled("held"),
+          at: 0,
+          label: "Approve it",
+          tool: "reviewers.approve",
+          input,
+        });
+        expect(pressed.kind).toBe("done");
+      }
+      expect(reviewsSent(g)).toEqual([
+        ["APPROVE", headOf(g, 7, 1), "Fresh approval."],
+      ]);
+      expect(await heldRow(g, reviewer)).toMatchObject({
+        group: "Approved",
+        press: null,
+      });
+      expect(desk()).toMatchObject({
+        value: { items: [{ word: "Approved by you." }] },
+      });
+      expect(cardOf(g, reviewer)).not.toContain("Fresh approval.");
+    });
+
   test("confirming a held draft clears its old card without another submission or memory", async () => {
     const { g, as, reviewer } = await ready();
     await drafting(g, as, "changes", `abc1234\n${FINDING}`);
@@ -1019,7 +1251,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
       at: 0,
       label: "Post it",
       tool: "reviewers.postHeld",
-      input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+      input: heldInput(g, reviewer),
     });
     expect(refusal(result)).toStartWith("unreachable:");
     await g.advance(LOOKED);
@@ -1047,6 +1279,10 @@ describe("a reader that fails holds the draft for the person, never posting it u
     await g.advance(30_000);
     await g.acted();
     await heldRow(g, reviewer);
+    const original = heldInput(g, reviewer);
+    g.restart();
+    await heldRow(g, reviewer);
+    expect(heldInput(g, reviewer)).toEqual(original);
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
     g.world.http.respond(
@@ -1059,11 +1295,11 @@ describe("a reader that fails holds the draft for the person, never posting it u
       at: 0,
       label: "Post it",
       tool: "reviewers.postHeld",
-      input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+      input: heldInput(g, reviewer),
     });
     const called = await g
       .tendOf(reviewer as TendyId)
-      .call("reviewers.postHeld", { pullRequest: LINK, head: headOf(g, 7, 1) });
+      .call("reviewers.postHeld", original);
     expect([refusal(pressed), called.kind, reviewsSent(g)]).toEqual([
       "done",
       "refused",

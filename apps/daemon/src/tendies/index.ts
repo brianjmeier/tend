@@ -254,6 +254,7 @@ import { RevisedMap, RevisedSet, revision } from "./revised";
 import {
   CONTINUE_WORDS,
   ranOn,
+  recoveryRefusal,
   type RouteNames,
   UNSETTLED_COMPACT,
   UNSETTLED_CONTINUE,
@@ -263,6 +264,7 @@ import {
   type Delivery,
   type HeldWhy,
   type Offers,
+  type Stopped,
 } from "../turns/index";
 import {
   changesWords,
@@ -4112,13 +4114,13 @@ const roster = (
     tendy: TendyId | null,
     work: (stopped: () => boolean) => Promise<Answer>,
   ): Promise<Answer> => {
-    if (tendy === null) return work(() => false);
+    if (tendy === null) return work(() => false).catch(recoveryRefusal);
     const group = submitting.get(tendy) ?? { count: 0 };
     submitting.set(tendy, group);
     group.count++;
     const stopped = () => submitting.get(tendy) !== group;
     try {
-      return await work(stopped);
+      return await work(stopped).catch(recoveryRefusal);
     } finally {
       group.count--;
       if (group.count === 0 && !stopped()) submitting.delete(tendy);
@@ -4192,7 +4194,10 @@ const roster = (
     const shared = "shared" in saying;
     const speaksNow = saying.goes === "now" && !shared;
     if (speaksNow) owed.delete(entry.id);
-    const woken = await wake(entry.id);
+    const woken = await wake(entry.id).catch((error: unknown): Woken => ({
+      kind: "asleep",
+      why: `Tend could not open ${entry.name}'s conversation (${thrownWords(error)})`,
+    }));
     if (stopped()) return said(interruptedRequest());
     if (woken.kind === "asleep") return said(refused("unreachable", woken.why));
     const still = live(saying.tendy);
@@ -4204,13 +4209,18 @@ const roster = (
       );
     // A retry can arrive after the program has asked a question about
     // these very words. Let delivery reconcile it without answering for the person.
-    if (
-      speaksNow &&
-      from === "here" &&
-      !(await conversation.knowsSay(saying.id)) &&
-      !stopped()
-    )
-      await dismissAsks(entry.id);
+    if (speaksNow && from === "here") {
+      const known = await conversation
+        .knowsSay(saying.id)
+        .catch((error: unknown) =>
+          refusedWith(
+            "unreachable",
+            `Tend could not check ${entry.name}'s conversation (${thrownWords(error)})`,
+          ),
+        );
+      if (typeof known !== "boolean") return said(known);
+      if (!known && !stopped()) await dismissAsks(entry.id);
+    }
     const run = runs.live(entry.id);
     const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;
@@ -5640,7 +5650,27 @@ const roster = (
 
   const overNow = async (entry: Live, by: Hand): Promise<Answer> => {
     await relaunched(entry.id);
-    await conversations.of(entry.id)?.rest(by);
+    const before = runs.live(entry.id);
+    try {
+      await conversations.of(entry.id)?.rest(by);
+    } catch (error) {
+      // A final write can fail after the conversation has retired. Its
+      // orphaned run would block the next launch even after storage recovers.
+      if (
+        before !== null &&
+        runs.live(entry.id)?.id === before.id &&
+        conversations.of(entry.id) === null
+      )
+        await runs
+          .end(entry.id, by)
+          .catch((failure: unknown) =>
+            report(
+              `ending ${entry.name}'s run after Start Over failed`,
+              failure,
+            ),
+          );
+      throw error;
+    }
     const run = runs.live(entry.id);
     await runs.end(entry.id, by);
     await following.drain();
@@ -5676,7 +5706,14 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: start it over once it has started`,
       );
-    return startingOver.run(tendy, () => overNow(entry, by));
+    return startingOver.run(tendy, () =>
+      overNow(entry, by).catch((error: unknown) =>
+        refused(
+          "unreachable",
+          `Start Over for ${entry.name} could not finish (${thrownWords(error)})`,
+        ),
+      ),
+    );
   };
 
   const backNow = async (
@@ -6317,21 +6354,22 @@ const roster = (
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
     const owner = conversations.of(tendy);
-    const interrupted = by.kind === "person" && submitting.delete(tendy);
     if (by.kind === "person") {
+      submitting.delete(tendy);
       // A launch already in flight must not inject its automatic Continue.
       owed.delete(tendy);
       unrevived.delete(tendy);
     }
-    if (owner) return { kind: "stopped", ...(await owner.stop(by)) };
+    const stopped = (result: Stopped): Stopping => ({
+      kind: "stopped",
+      ...result,
+    });
+    if (owner) return owner.stop(by).then(stopped, recoveryRefusal);
     if (by.kind !== "person" || entry.machine !== machine)
       return { kind: "stopped", withdrawn: [] };
     const pending = conversations
-      .stopPending(tendy, interrupted || runs.launching(tendy) !== null)
-      .then((result): Stopping => ({
-        kind: "stopped",
-        ...result,
-      }));
+      .stopPending(tendy)
+      .then(stopped, recoveryRefusal);
     stoppingBeforeLaunch.set(tendy, pending);
     try {
       return await pending;
@@ -6423,8 +6461,9 @@ const roster = (
   const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    await conversations.resume(entry.id, by);
-    return done("resumed", entry.id);
+    return conversations
+      .resume(entry.id, by)
+      .then(() => done("resumed", entry.id), recoveryRefusal);
   };
 
   const continues = (entry: Live): boolean => {

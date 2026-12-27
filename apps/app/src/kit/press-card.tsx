@@ -218,6 +218,7 @@ function OpenInputs({
 }
 
 type Pressing = {
+  readonly on: PressedOn;
   readonly press: PressShown;
   readonly glyph: IconName;
   readonly fields: Fields;
@@ -259,6 +260,7 @@ const usePressing = (press: PressShown, on: PressedOn): Pressing => {
   };
   return {
     press,
+    on,
     glyph: press.glyph === null ? "send" : GLYPH[press.glyph],
     fields,
     typed,
@@ -287,24 +289,30 @@ function Ran({ outcome }: { readonly outcome: Outcome }) {
 }
 
 function useConfirmation(pressing: Pressing, asks: RowAsks | null) {
-  const [asking, setAsking] = useState(false);
-  const { press, glyph } = pressing;
+  const [asking, setAsking] = useState<string | null>(null);
+  const { press, glyph, on, typed } = pressing;
+  // A live list can replace the action without replacing its row.
+  const proposal = () => JSON.stringify([on, press, typed, asks]);
+  const changed = asking !== null && asking !== proposal();
+  useLayoutEffect(() => {
+    if (changed) setAsking(null);
+  }, [changed]);
   const proceed = () =>
-    asks === null ? void pressing.send() : setAsking(true);
+    asks === null ? void pressing.send() : setAsking(proposal());
   const confirm =
-    asking && asks !== null ? (
+    asking !== null && !changed && asks !== null ? (
       <Confirm
         title={asks.question}
         verb={press.label}
         icon={glyph}
         press="danger"
-        onCancel={() => setAsking(false)}
+        onCancel={() => setAsking(null)}
         onConfirm={() => {
-          setAsking(false);
+          setAsking(null);
           void pressing.send();
         }}
       >
-        {asks.says}
+        <span className="whitespace-pre-wrap">{asks.says}</span>
       </Confirm>
     ) : null;
   return { proceed, confirm };

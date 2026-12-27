@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { Json, Tend } from "tend";
 import { garden } from "tend/testing";
 import {
+  allows,
+  appNamed,
   calmMac,
   personsSettings,
   playMac,
@@ -183,6 +185,79 @@ describe("with Notes allowed, and Mail open in front of it", () => {
         new Set([NOTES.pid]),
       );
       expect(sent[0]!.input.delivery_mode ?? "background").toBe("background");
+    });
+
+  for (const change of ["removed", "excluded", "bundle", "team", "path"])
+    test(`Notes is not opened when its last check changes: ${change}`, async () => {
+      const played = ready(null);
+      await allowed(played, NOTES);
+      const { g, mac, tend } = played;
+      const cards = g.record().asks.length;
+      mac.atQuestion(2, () => {
+        if (change === "removed") g.choose("overlay.allowed", []);
+        else if (change === "excluded") g.choose("overlay.excluded", "Notes");
+        else if (change === "path")
+          mac.helpedBy(({ action }) =>
+            action === "app"
+              ? {
+                  app: appNamed("Notes"),
+                  path: "/Other/Notes.app",
+                  persons: false,
+                  keys: "here",
+                }
+              : undefined,
+          );
+        else mac.app("Notes", { [change]: "other" });
+      });
+      const answer = await tend.call("computer.open", { app: "Notes" });
+      expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+      expect(answer.kind).toBe("refused");
+      expect(g.record().asks).toHaveLength(cards);
+    });
+
+  for (const revoked of [true, false])
+    test(`Notes is checked again at launch when permission changes for ${revoked ? "Notes" : "Mail"}`, async () => {
+      const played = ready(null);
+      await allowed(played, NOTES);
+      const { g, mac, tend } = played;
+      const act = computer.tools.act;
+      let last = false;
+      let changed = false;
+      mac.atQuestion(2, () => {
+        last = true;
+      });
+      // Change the setting while the final permission check is awaiting
+      // its answer, before the request is sent to the driver.
+      const call = (actual: Tend, input: Parameters<typeof act.call>[1]) => {
+        const setting: Tend["setting"] = (key, shape) => {
+          const read = actual.setting(key, shape);
+          if (last && key === "overlay.allowed") {
+            last = false;
+            queueMicrotask(() => {
+              if (revoked) g.choose("overlay.allowed", []);
+              else allows(g, tend, ["Mail"]);
+              changed = true;
+            });
+          }
+          return read;
+        };
+        return act.call({ ...actual, setting }, input);
+      };
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...computer,
+          tools: { ...computer.tools, act: { ...act, call } },
+        },
+      });
+      const answer = await tend.call("computer.open", { app: "Notes" });
+      expect(changed).toBe(true);
+      expect(
+        mac.asked
+          .filter((one) => one.tool === "launch_app")
+          .map((one) => one.input.name),
+      ).toEqual(revoked ? [] : ["/Applications/Notes.app"]);
+      expect(answer.kind).toBe(revoked ? "refused" : "done");
     });
 
   test("Mail is not opened", async () => {

@@ -27,6 +27,7 @@ const drafted = (
   findings: readonly Checked[],
   checking: Checking,
 ): Draft => ({
+  id: "one",
   link: "https://github.com/o/r/pull/7",
   reviewer: "t-reviewer",
   head: "abc",

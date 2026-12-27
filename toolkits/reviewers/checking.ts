@@ -1,5 +1,14 @@
 import { FINDING_VERDICTS, type FindingVerdict } from "../pr/record";
-import { list, nullable, struct, text, union, whole, words } from "tend";
+import {
+  filledSince,
+  list,
+  nullable,
+  struct,
+  text,
+  union,
+  whole,
+  words,
+} from "tend";
 
 import {
   commentsOf,
@@ -43,6 +52,7 @@ export type Checking =
   | { readonly kind: "held"; readonly why: string };
 
 export type Draft = {
+  readonly id: string;
   readonly link: string;
   readonly reviewer: string;
   readonly head: string;
@@ -53,30 +63,34 @@ export type Draft = {
   readonly checking: Checking;
 };
 
-export const draft = struct<Draft>({
-  link: text,
-  reviewer: text,
-  head: text,
-  round: whole,
-  verdict: words<Verdict>(VERDICTS),
-  summary: text,
-  findings: list(
-    struct<Checked>({
-      words: text,
-      path: text,
-      line: whole,
-      lines: text,
-      judged: nullable(judgment),
+export const draft = filledSince(
+  { id: "legacy" },
+  struct<Draft>({
+    id: text,
+    link: text,
+    reviewer: text,
+    head: text,
+    round: whole,
+    verdict: words<Verdict>(VERDICTS),
+    summary: text,
+    findings: list(
+      struct<Checked>({
+        words: text,
+        path: text,
+        line: whole,
+        lines: text,
+        judged: nullable(judgment),
+      }),
+    ),
+    checking: union<Checking>({
+      holding: { why: text },
+      closing: {},
+      starting: { since: whole },
+      reading: { reader: text, since: whole },
+      held: { why: text },
     }),
-  ),
-  checking: union<Checking>({
-    holding: { why: text },
-    closing: {},
-    starting: { since: whole },
-    reading: { reader: text, since: whole },
-    held: { why: text },
   }),
-});
+);
 
 export const CHECKED_WITHIN_MS = 15 * 60_000;
 

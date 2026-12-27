@@ -211,6 +211,8 @@ const homeAtWork = async (
       };
     },
     stops: () => call("tendies.stop", { tendy: home }),
+    resume: () => call("tendies.resume", { tendy: home }),
+    startOver: () => call("tendies.startOver", { tendy: home }),
     idle: () =>
       until(
         () => call("tendies.state", { tendy: home }),
@@ -564,3 +566,228 @@ test("a share answers nothing for the person: a question Home asked stays open u
     await m.end();
   }
 });
+
+test("Start Over never delivers a steer twice when the program took it without a receipt", async () => {
+  const m = await homeAtWork(STEERS);
+  try {
+    m.program.play([{ kind: "pause" }]);
+    await m.types("open", "now");
+    await m.givenOnce(1);
+    await m.types("second", "now");
+    expect(m.given().map(({ mode }) => mode)).toEqual(["prompt", "steer"]);
+    expect((await m.startOver()).kind).toBe("done");
+    await m.types("fresh", "now");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      "open",
+      "second",
+      "fresh",
+    ]);
+  } finally {
+    await m.end();
+  }
+});
+
+test("a share begun before Stop during launch cannot restart Home after the launch", async () => {
+  const m = await homeAtWork(STEERS);
+  const reached = Promise.withResolvers<void>();
+  const go = Promise.withResolvers<void>();
+  try {
+    expect((await m.startOver()).kind).toBe("done");
+    const launch = m.program.launch;
+    m.program.launch = async (plan, signal) => {
+      reached.resolve();
+      await go.promise;
+      return launch(plan, signal);
+    };
+    const upload = await m.begin(PICTURE);
+    const launching = m.types("old", "now");
+    await reached.promise;
+    expect((await m.stops()).kind).toBe("stopped");
+    go.resolve();
+    expect((await launching).kind).toBe("refused");
+    const files = [await m.finish(upload, PICTURE)];
+    expect((await m.shareFiles("share-1", "Wait.", files)).kind).toBe("done");
+    await m.idle();
+    expect(m.given()).toHaveLength(0);
+    expect((await m.shareWords("share-2", "Go.")).kind).toBe("done");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      expect.stringContaining("Wait."),
+      expect.stringContaining("Go."),
+    ]);
+  } finally {
+    go.resolve();
+    await m.end();
+  }
+});
+
+test("a share begun before launch waits for fresh input after Stop", async () => {
+  const m = await homeAtWork(STEERS);
+  try {
+    const upload = await m.begin(PICTURE);
+    expect((await m.stops()).kind).toBe("stopped");
+    const files = [await m.finish(upload, PICTURE)];
+    expect((await m.shareFiles("share-1", "Wait.", files)).kind).toBe("done");
+    await m.idle();
+    expect(m.given()).toHaveLength(0);
+    expect((await m.shareWords("share-2", "Go.")).kind).toBe("done");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      expect.stringContaining("Wait."),
+      expect.stringContaining("Go."),
+    ]);
+  } finally {
+    await m.end();
+  }
+});
+
+test("an idle Stop that cannot save its pause is refused and a retry holds the upload until Resume", async () => {
+  let failing = false;
+  const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
+    ...world,
+    files: {
+      ...world.files,
+      writePrivate: async (path, bytes) => {
+        if (failing && path.endsWith("/held.json")) throw Error("lost pause");
+        await world.files.writePrivate(path, bytes);
+      },
+    },
+  }));
+  try {
+    const upload = await m.begin(PICTURE);
+    failing = true;
+    expect(await m.stops()).toMatchObject({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "unreachable" },
+        why: expect.stringContaining("lost pause"),
+      },
+    });
+    failing = false;
+    expect((await m.stops()).kind).toBe("stopped");
+    const files = [await m.finish(upload, PICTURE)];
+    expect((await m.shareFiles("share-1", "Wait.", files)).kind).toBe("done");
+    await m.idle();
+    expect(m.given()).toHaveLength(0);
+    expect((await m.resume()).kind).toBe("done");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      expect.stringContaining("Wait."),
+    ]);
+  } finally {
+    failing = false;
+    await m.end();
+  }
+});
+
+test.each([
+  ["Start Over", "warning"],
+  ["Start Over", "held"],
+  ["Stop", "warning"],
+  ["Stop", "held"],
+  ["Resume", "warning"],
+  ["Resume", "held"],
+] as const)(
+  "%s after a failed %s write during Start Over accepts fresh input without replaying a steer",
+  async (next, cut) => {
+    let failing = false;
+    const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
+      ...world,
+      files: {
+        ...world.files,
+        appendPrivate: async (path, bytes) => {
+          if (
+            failing &&
+            cut === "warning" &&
+            new TextDecoder().decode(bytes).includes("deliveryUnconfirmed")
+          )
+            throw Error("lost warning");
+          await world.files.appendPrivate(path, bytes);
+        },
+        writePrivate: async (path, bytes) => {
+          if (failing && cut === "held" && path.endsWith("/held.json"))
+            throw Error("lost held");
+          await world.files.writePrivate(path, bytes);
+        },
+      },
+    }));
+    try {
+      m.program.play([{ kind: "pause" }]);
+      await m.types("open", "now");
+      await m.givenOnce(1);
+      await m.types("second", "now");
+      expect(m.given().map(({ mode }) => mode)).toEqual(["prompt", "steer"]);
+      failing = true;
+      const why = expect.stringContaining(`lost ${cut}`);
+      const blocked = {
+        kind: "refused",
+        refusal: { kind: { kind: "unreachable" }, why },
+      };
+      expect(await m.startOver()).toMatchObject(blocked);
+      const files: string[] = [];
+      if (next === "Start Over") {
+        // A caller can reach the saved handoff before a replacement opens.
+        expect(await m.stops()).toMatchObject(blocked);
+        expect(await m.resume()).toMatchObject(blocked);
+        expect(await m.startOver()).toMatchObject(blocked);
+        // Let the replacement fail both as it opens and when a retry
+        // asks the same owner whether the message has already arrived.
+        for (const goes of ["now", "now", "after"] as const)
+          expect(await m.types("blocked", goes)).toMatchObject(blocked);
+        expect(await m.stops()).toMatchObject(blocked);
+        expect(await m.resume()).toMatchObject(blocked);
+        // Text goes through keyed mail, media goes through the sender.
+        files.push(await m.finish(await m.begin(PICTURE), PICTURE));
+        const rejected = { kind: "refused", refusal: { why } };
+        expect(await m.shareWords("share-1", "Go.")).toMatchObject(rejected);
+        expect(await m.shareFiles("share-2", "Look.", files)).toMatchObject(
+          rejected,
+        );
+        expect(m.program.launches()).toHaveLength(2);
+      }
+      failing = false;
+      if (next === "Start Over")
+        expect((await m.startOver()).kind).toBe("done");
+      if (next === "Stop") expect((await m.stops()).kind).toBe("stopped");
+      if (next === "Resume") expect((await m.resume()).kind).toBe("done");
+      expect((await m.types("fresh", "now")).kind).toBe("done");
+      await m.idle();
+      expect(await m.types("second", "now")).toMatchObject({
+        kind: "refused",
+        refusal: { why: expect.stringContaining("Delivery unconfirmed.") },
+      });
+      expect(m.given().map(({ text }) => text)).toEqual([
+        "open",
+        "second",
+        "fresh",
+      ]);
+      expect(
+        (await m.rows()).flatMap((row) =>
+          row.kind === "note" && row.words.startsWith("Delivery unconfirmed.")
+            ? [row.detail]
+            : [],
+        ),
+      ).toEqual([{ deliveryUnconfirmed: sayOf("second") }]);
+      if (next === "Start Over") {
+        expect((await m.shareWords("share-1", "Go.")).kind).toBe("done");
+        await m.idle();
+        expect((await m.shareFiles("share-2", "Look.", files)).kind).toBe(
+          "done",
+        );
+        await m.idle();
+        expect(
+          m
+            .given()
+            .slice(3)
+            .map(({ text }) => text),
+        ).toEqual([
+          expect.stringContaining("Go."),
+          expect.stringContaining("Look."),
+        ]);
+      }
+    } finally {
+      await m.end();
+    }
+  },
+);

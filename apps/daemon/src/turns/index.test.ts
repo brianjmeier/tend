@@ -3680,7 +3680,7 @@ describe("a message steered into a live run", () => {
     about: { kind: "nothing" },
   } as const;
 
-  const steeredInto = async () => {
+  const steeredInto = async (steer = say("and the pears", "say-pears")) => {
     const b = bench(STEERS, null);
     const fed = fedRunning();
     const conversation = b.kept.open(
@@ -3698,9 +3698,7 @@ describe("a message steered into a live run", () => {
     ).toEqual({ kind: "started" });
     fed.feed({ kind: "turn-started" });
     await settle();
-    expect(
-      await conversation.deliver(say("and the pears", "say-pears")),
-    ).toEqual({ kind: "steered" });
+    expect(await conversation.deliver(steer)).toEqual({ kind: "steered" });
     await settle();
     return { b, fed, conversation, seen, stop };
   };
@@ -3773,8 +3771,10 @@ describe("a message steered into a live run", () => {
     expect(conversation.state()).toEqual({ kind: "idle" });
   });
 
-  test("a stop by Tend puts what the program had not read first in line for the next turn", async () => {
-    const { b, fed, conversation, stop } = await steeredInto();
+  test("a stop by Tend puts words without an ID first in line for the next turn", async () => {
+    const { b, fed, conversation, stop } = await steeredInto(
+      person("and the pears"),
+    );
     for (const event of tool("item-1")) fed.feed(event);
     await settle();
     await conversation.stop(TEND_HAND);
@@ -3792,6 +3792,27 @@ describe("a message steered into a live run", () => {
       verb: "working",
       silentFor: null,
     });
+  });
+
+  test("a stop by Tend cannot retry an identified steer without a receipt", async () => {
+    const { b, fed, conversation, stop } = await steeredInto();
+    await b.kept.events.stop(BUILDER, TEND_HAND);
+    fed.feed({ kind: "turn-ended" });
+    await settle();
+    await b.kept.drain();
+    stop.abort();
+    expect(await b.edges()).toEqual(["opened", "stopped"]);
+    expect(await b.rows()).toContainEqual({
+      kind: "note",
+      words: expect.stringContaining("Delivery unconfirmed."),
+      detail: { deliveryUnconfirmed: "say-pears" },
+    });
+    expect(
+      (await conversation.deliver(say("and the pears", "say-pears"))).kind,
+    ).toBe("refused");
+    expect((await conversation.deliver(say("fresh", "say-fresh"))).kind).toBe(
+      "started",
+    );
   });
 
   test("an exit before the steer receipt records the message and leaves only fresh words for a replacement program", async () => {
@@ -7421,6 +7442,50 @@ test("a reopened program cannot call tools before the saved pause has loaded", a
   expect(during()).toBe(false);
   await b.shutdown();
 });
+
+test.each(["check", "deliver"] as const)(
+  "a failed initial read can recover on %s without forgetting a Stop or a failed delivery",
+  async (next) => {
+    const { files } = fakeWorld(FAKE_START);
+    let failing = true;
+    const b = bench(NONE, {
+      ...files,
+      read: async (path) => {
+        if (failing && path.endsWith("/held.json")) throw Error("offline");
+        return files.read(path);
+      },
+    });
+    try {
+      const { conversation } = await b.open(b.program);
+      const denied = b.kept.programAdmission(BUILDER);
+      expect(denied()).toBeFalse();
+      const fresh = say("fresh", "say-fresh");
+      await expect(conversation.deliver(fresh)).rejects.toThrow("offline");
+      await expect(conversation.stop(PERSON)).rejects.toThrow("offline");
+      failing = false;
+      if (next === "check")
+        expect(await conversation.knowsSay(fresh.id!)).toBeFalse();
+      expect(await conversation.deliver(mail("waiting"))).toEqual({
+        kind: "held",
+        why: "stopped",
+      });
+      expect(b.kept.programAdmission(BUILDER)()).toBeFalse();
+      expect(b.program.deliveries()).toEqual([]);
+      await conversation.resume(PERSON);
+      await settle();
+      expect(conversation.settled()).toBeTrue();
+      expect(b.kept.programAdmission(BUILDER)()).toBeTrue();
+      expect(denied()).toBeFalse();
+      expect((await conversation.deliver(fresh)).kind).toBe("started");
+      expect(modes(b.program)).toEqual([
+        ["prompt", "waiting"],
+        ["prompt", "fresh"],
+      ]);
+    } finally {
+      await b.shutdown();
+    }
+  },
+);
 
 // The program sees the queue notice and the prompt together. The
 // transcript keeps the notice as its own mail row.

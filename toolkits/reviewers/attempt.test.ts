@@ -3,9 +3,16 @@ import { isRecord, type Json, type Store, type Tend } from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
 import { ok, submittedReview, status } from "../github/fixtures";
 import { activeAttempts } from "./attempt";
-import reviewers, { BEING_POSTED } from "./index";
+import reviewers, { BEING_POSTED, LOOK_MS } from "./index";
 import {
   COMMENTS,
+  askedAgain,
+  KIM,
+  opened,
+  shownWith,
+  shownAtWith,
+  lettersTo,
+  roundLetter,
   drafting,
   filesAt,
   headOf,
@@ -19,6 +26,7 @@ import {
   REVIEWS,
   reviewsSent,
   shownAt,
+  heldInput,
 } from "./fixtures";
 
 const sent = submittedReview("APPROVED", 40, LINK);
@@ -317,7 +325,9 @@ test("acceptance of an older head cannot clear a newer assignment's approval hol
   expect(await c.g.keys("memory")).toEqual([]);
 });
 
-async function approveDuring(when: "preflight" | "reply") {
+async function approveDuring(
+  when: "preflight" | "reply" | "replace" | "legacy draft",
+) {
   const { g, reviewer, as, head } = await reviewerOn();
   const key = idOf(head) + "/o/r#7";
   await as.call("review-approval.hold", {
@@ -369,6 +379,41 @@ async function approveDuring(when: "preflight" | "reply") {
                 },
                 call: async (tool, args) => {
                   const result = await tend.call(tool, args);
+                  if (when === "legacy draft" && tool === "pr.view") {
+                    // Before approval IDs, both records could survive a restart.
+                    await tend.store.put("draft " + key, {
+                      link: LINK,
+                      reviewer,
+                      head: headOf(g, 7, 1),
+                      round: 0,
+                      verdict: "changes",
+                      summary: "Changes needed.",
+                      findings: [
+                        {
+                          words: "Fix this.",
+                          path: "src/kettle.ts",
+                          line: 1,
+                          lines: "boil()",
+                          judged: null,
+                        },
+                      ],
+                      checking: { kind: "held", why: "The reader ended." },
+                    });
+                  }
+                  if (when === "replace" && tool === "pr.view") {
+                    await tend.store.update(key, (raw) => {
+                      if (!isRecord(raw) || !isRecord(raw.hold))
+                        throw Error("Missing hold");
+                      return {
+                        ...raw,
+                        hold: {
+                          ...raw.hold,
+                          id: "replacement",
+                          words: "New approval.",
+                        },
+                      };
+                    });
+                  }
                   if (when === "reply" && tool === "pr.review") {
                     const first = await claim(tend.store, key);
                     attempts.push(first);
@@ -399,12 +444,23 @@ async function approveDuring(when: "preflight" | "reply") {
     at: 0,
     label: "Approve it",
     tool: "reviewers.approve",
-    input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+    input: heldInput(g, reviewer),
   });
   expect(reply.kind).toBe("refused");
-  expect(attempts[0]).toMatchObject({ by: "person", reviewer, memory: null });
+  if (when === "preflight" || when === "reply")
+    expect(attempts[0]).toMatchObject({ by: "person", reviewer, memory: null });
   return { g, saved };
 }
+
+test("replacing the approval during pr.view cannot claim the new hold", async () => {
+  const { g, saved } = await approveDuring("replace");
+  expect(reviewsSent(g)).toHaveLength(0);
+  expect(saved).toMatchObject({
+    hold: { id: "replacement", words: "New approval." },
+    posting: null,
+    lastSubmission: null,
+  });
+});
 
 test("a held approval reply cannot settle a replacement claim with the same head and round", async () => {
   const { g, saved } = await approveDuring("reply");
@@ -420,6 +476,34 @@ test("a reassignment during the final checklist read prevents a stale person's a
     posting: null,
     posted: null,
   });
+});
+
+test("a reassignment during pr.diff cannot save a draft for the earlier assignment", async () => {
+  const c = await gardenWith((tend) => ({
+    ...tend,
+    call: async (tool, args) => {
+      const result = await tend.call(tool, args);
+      if (tool === "pr.diff")
+        await tend.store.update(c.key, (raw) => {
+          if (!isRecord(raw) || !isRecord(raw.review))
+            throw Error("Missing assignment");
+          return { ...raw, review: { ...raw.review, assigned: 3 } };
+        });
+      return result;
+    },
+  }));
+  shownAt(c.g, 1, "OPEN");
+  filesAt(c.g);
+  const reply = await leave(
+    c.g,
+    c.as,
+    1,
+    "changes",
+    "First.\nsrc/kettle.ts:1 Too hot.",
+  );
+  expect(await c.pull()).toMatchObject({ review: { assigned: 3 } });
+  expect(reply.kind).toBe("refused");
+  expect(await c.g.keys("reviewers")).not.toContain("draft " + c.key);
 });
 
 test("a held draft press overtaken during pr.view cannot displace another head's pending attempt", async () => {
@@ -503,7 +587,7 @@ test("a held draft press overtaken during pr.view cannot displace another head's
     at: 0,
     label: "Post it",
     tool: "reviewers.postHeld",
-    input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+    input: heldInput(g, reviewer),
   });
   expect(pressed.kind).toBe("refused");
   expect(reviewsSent(g)).toHaveLength(0);
@@ -512,4 +596,121 @@ test("a held draft press overtaken during pr.view cannot displace another head's
     posting: pending,
     lastSubmission: null,
   });
+});
+
+test("a delayed review cannot post under a later assignment at the same commit", async () => {
+  const { g, as, reviewer, queue, detailed } = await reviewerOn();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  g.swap({
+    kind: "toolkit",
+    toolkit: {
+      ...reviewers,
+      tools: {
+        ...reviewers.tools,
+        reviewed: {
+          ...reviewed,
+          call: async (tend: Tend, input: Input) => {
+            entered.resolve();
+            await release.promise;
+            return reviewed.call(tend, input);
+          },
+        },
+      },
+    },
+  });
+  // Enter the callback just before the next scheduled look.
+  await g.advance(LOOK_MS - 30_000);
+  await g.acted();
+  const first = leave(g, as, 1, "approve", "Earlier review.");
+  await entered.promise;
+  const again = askedAgain(g, 1);
+  const pull = shownWith(opened(7, 1, KIM), again);
+  queue([pull]);
+  detailed(pull);
+  await g.advance(30_000);
+  await g.acted();
+  shownAtWith(g, 1, again);
+  shownAtWith(g, 1, again);
+  g.world.http.respond("POST", REVIEWS, sent);
+  release.resolve();
+  const result = await first;
+  expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 1)]);
+  expect(reviewsSent(g)).toEqual([]);
+  expect(result.kind).toBe("refused");
+  expect((await leave(g, as, 1, "approve", "Current review.")).kind).toBe(
+    "done",
+  );
+  expect(reviewsSent(g)).toEqual([
+    ["APPROVE", headOf(g, 7, 1), "Current review."],
+  ]);
+});
+
+for (const cut of [
+  "before claim",
+  "before dispatch",
+  "replacing a hold",
+  "author before claim",
+  "author before dispatch",
+] as const)
+  test(`a new hold takes precedence over approval ${cut}`, async () => {
+    let changed = false;
+    const hold = async (why: string) => {
+      const answer = await c.as.call("review-approval.hold", {
+        reasons: ["critical code"],
+        weakSpots: [why],
+      });
+      expect(answer.kind).toBe("done");
+    };
+    const replace = async () => {
+      changed = true;
+      if (cut.startsWith("author")) {
+        const answer = await c.head.call("reviewers.addAuthor", {
+          author: KIM.login,
+        });
+        expect(answer).toMatchObject({
+          kind: "done",
+          done: { added: KIM.login },
+        });
+      } else await hold("New risk.");
+    };
+    const c = await gardenWith((tend) => ({
+      ...tend,
+      call: async (name, args) => {
+        const result = await tend.call(name, args);
+        if (!changed && name === "pr.diff" && !cut.endsWith("before dispatch"))
+          await replace();
+        return result;
+      },
+      store: {
+        ...tend.store,
+        get: async (name) => {
+          if (
+            !changed &&
+            name === "comment " + c.key &&
+            cut.endsWith("before dispatch")
+          )
+            await replace();
+          return tend.store.get(name);
+        },
+      },
+    }));
+    if (cut === "replacing a hold") await hold("Earlier risk.");
+    c.prepare(sent);
+    const answer = await c.submit();
+    expect(changed).toBe(true);
+    expect(reviewsSent(c.g)).toEqual([]);
+    expect(await c.pull()).toMatchObject({
+      posting: null,
+      hold: cut.startsWith("author")
+        ? null
+        : { spots: ["New risk."], words: null },
+    });
+    expect(answer.kind).toBe("refused");
+  });
+
+test("a previously stored changes draft also blocks the older approval at claim", async () => {
+  const { g, saved } = await approveDuring("legacy draft");
+  expect(reviewsSent(g)).toEqual([]);
+  expect(saved).toMatchObject({ posting: null, lastSubmission: null });
 });

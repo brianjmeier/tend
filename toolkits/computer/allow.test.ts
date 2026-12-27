@@ -302,6 +302,52 @@ describe("the card that asks for an app", () => {
       return { g, mac, shop, desk, clerk };
     };
 
+    for (const app of ["Notes", "Mail"])
+      test(`opening Notes with an outer Allow while the inner garden answers Not now for ${app}`, async () => {
+        const { g, mac, tend: shop } = ready();
+        const [desk, clerk] = [g.wear("driver"), g.wear("driver")];
+        under(g, desk, shop);
+        under(g, clerk, desk);
+        await look(desk);
+        await clerk.call("computer.open", { app });
+        const [outer, inner] = cards(g);
+        await g.answer(outer!.id, "Allow");
+        const open = computer.tools.open;
+        let last = false;
+        let answered = false;
+        mac.atQuestion(2, () => {
+          last = true;
+        });
+        // The inner garden answers after the last read took its snapshot.
+        const call = (actual: Tend, input: Parameters<typeof open.call>[1]) => {
+          const get = async (key: string) => {
+            const read = await actual.store.get(key);
+            if (last && key.startsWith(`not-now allow ${own(desk)} `)) {
+              last = false;
+              answered = (await g.answer(inner!.id, "Not now")).kind === "done";
+            }
+            return read;
+          };
+          return open.call(
+            { ...actual, store: { ...actual.store, get } },
+            input,
+          );
+        };
+        g.swap({
+          kind: "toolkit",
+          toolkit: {
+            ...computer,
+            tools: { ...computer.tools, open: { ...open, call } },
+          },
+        });
+        const answer = await clerk.call("computer.open", { app: "Notes" });
+        expect(answered).toBe(true);
+        expect(
+          mac.asked.filter((one) => one.tool === "launch_app"),
+        ).toHaveLength(app === "Notes" ? 0 : 1);
+        expect(answer.kind).toBe(app === "Notes" ? "refused" : "done");
+      });
+
     test("Not now on the inner one closes the app there, though the outer one is allowed, until the person writes", async () => {
       const { g, mac, shop, desk, clerk } = await answered("Allow", "Not now");
       expect((await look(shop)).kind).toBe("done");
@@ -731,6 +777,55 @@ describe("the card that asks for an app", () => {
     expect(ran().slice(3)).toEqual(["computer.read", "computer.act"]);
     expect(computer.tools["act"]).toMatchObject({ changesOutsideTend: true });
     expect(computer.tools["ask"]!.changesOutsideTend).toBeUndefined();
+  });
+
+  test("an app excluded during the final permission read raises no card", async () => {
+    const { g, tend, mac } = ready();
+    allows(g, tend, ["Notes"]);
+    const open = computer.tools.open;
+    let last = false;
+    let excluded = false;
+    mac.atQuestion(2, () => {
+      g.choose("overlay.allowed", []);
+      last = true;
+    });
+    const call = (actual: Tend, input: Parameters<typeof open.call>[1]) => {
+      const get = async (key: string) => {
+        const read = await actual.store.get(key);
+        if (last && key.startsWith("not-now allow ")) {
+          last = false;
+          g.choose("overlay.excluded", "Notes");
+          excluded = true;
+        }
+        return read;
+      };
+      return open.call({ ...actual, store: { ...actual.store, get } }, input);
+    };
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...computer,
+        tools: { ...computer.tools, open: { ...open, call } },
+      },
+    });
+    const answer = await tend.call("computer.open", { app: "Notes" });
+    expect(excluded).toBe(true);
+    expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+    expect(answer.kind).toBe("refused");
+    expect(cards(g)).toHaveLength(0);
+  });
+
+  test("removing and excluding an app during launch raises no card", async () => {
+    const { g, tend, mac } = ready();
+    allows(g, tend, ["Notes"]);
+    mac.atQuestion(2, () => {
+      g.choose("overlay.allowed", []);
+      g.choose("overlay.excluded", "Notes");
+    });
+    const answer = await tend.call("computer.open", { app: "Notes" });
+    expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+    expect(answer.kind).toBe("refused");
+    expect(cards(g)).toHaveLength(0);
   });
 
   test("an app with the same name and bundle id from another developer is another app", async () => {
