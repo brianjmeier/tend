@@ -1,3 +1,5 @@
+import { ModelOrderEditor } from "./model-order";
+import type { Notice } from "./refusal";
 import { Drawer } from "@base-ui/react/drawer";
 import { Popover } from "@base-ui/react/popover";
 import {
@@ -31,6 +33,8 @@ import {
   type ModelId,
   type ModelOffer,
   type Pickable,
+  type ModelOptions,
+  type ModelOrder,
   type Picked,
   type PickedCredential,
   type PickEntry,
@@ -79,6 +83,7 @@ export type Picks =
   | {
       readonly kind: "read";
       readonly pickable: Pickable;
+      readonly options?: ModelOptions;
       readonly readFor: ReadonlyMap<ProgramName, PicksOf>;
     }
   | { readonly kind: "refused"; readonly why: string };
@@ -142,7 +147,12 @@ export type Ladder = {
 
 export const NO_LADDER: Ladder = { steps: [], when: (at) => at };
 
+type ApplyOrder = (
+  order: ModelOrder | null,
+  options: ModelOptions,
+) => Promise<Notice | null>;
 export type RoutePickerProps = {
+  readonly onOrder?: ApplyOrder;
   readonly title: string;
   readonly titleRow: TitleRow;
   readonly from: DropdownFrom;
@@ -1250,6 +1260,124 @@ export function PickerPress({
   );
 }
 
+function OrderedPicker({
+  options,
+  picks,
+  apply,
+  sheet,
+  onClose,
+  host,
+  title,
+  onSettings,
+  opens,
+}: {
+  readonly options: ModelOptions;
+  readonly picks: Extract<Picks, { kind: "read" }>;
+  readonly apply: ApplyOrder;
+  readonly sheet: boolean;
+  readonly onClose: () => void;
+  readonly host: PickerHost;
+  readonly title: string;
+  readonly onSettings: (() => void) | null;
+  readonly opens: PickerOpens;
+}) {
+  const root = useRef<HTMLDivElement | null>(null);
+  const trap = useOverlayFocus(
+    root,
+    opens.kind === "effort"
+      ? '[aria-pressed="true"]'
+      : '[data-order-panel="model"]',
+    RETURNED_BY_THE_DROPDOWN,
+  );
+  const Popup = sheet ? Drawer.Popup : Popover.Popup;
+  const Body = sheet ? Drawer.Content : "div";
+  return (
+    <Popup
+      ref={root}
+      tabIndex={-1}
+      aria-modal={sheet || undefined}
+      onKeyDown={trap}
+      aria-label={title}
+      data-route-picker=""
+      initialFocus={false}
+      finalFocus={false}
+      className={cx(
+        "flex min-h-0 flex-col overflow-hidden floating outline-none",
+        sheet
+          ? "bottom-sheet max-h-[90dvh] tablet:max-w-[640px]"
+          : "pops-in max-h-[min(540px,var(--available-height))] w-[460px] max-w-[calc(100vw-16px)] rounded-palette",
+      )}
+    >
+      <div className="flex min-h-11 items-center gap-3 border-b border-line px-3 text-ui font-semibold text-ink">
+        {sheet ? (
+          <>
+            <SheetHandle />
+            <Drawer.Title className="m-0 min-w-0 flex-1 truncate text-ui">
+              {title}
+            </Drawer.Title>
+          </>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+        )}
+        <GlyphPress
+          glyph="x"
+          words="Close"
+          keys="Esc"
+          look="square"
+          current={false}
+          disabled={false}
+          onPress={onClose}
+        />
+      </div>
+      <Body className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain p-3">
+        {options.current && (
+          <p className="m-0 break-words text-meta text-muted">
+            {options.temporary ? "This turn" : "Running"} ·{" "}
+            {[
+              shownIn(options.catalog.entries, options.current.program),
+              options.current.credential &&
+                accountNamed(options.current.credential),
+              options.current.modelShown ?? options.current.model,
+              options.current.effort,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
+        {options.issue && (
+          <p role="status" className="m-0 text-meta text-amber">
+            {options.issue}
+          </p>
+        )}
+        <ModelOrderEditor
+          entries={options.catalog.entries}
+          available={options.available}
+          order={options.order}
+          opening={opens.kind === "effort" ? "effort" : undefined}
+          effort={opens.kind === "effort" ? opens : null}
+          inherit={options.custom ? () => apply(null, options) : null}
+          save={(value) => apply(value, options)}
+          close={onClose}
+          refresh={async (entry) => {
+            const of = picks.readFor.get(entry.name);
+            if (!of) return "Reopen the picker to refresh this program.";
+            return (await host.askAgain(of, entry.name)).notice;
+          }}
+        />
+        {onSettings && (
+          <button
+            type="button"
+            className={labelledPress("ghost")}
+            onClick={onSettings}
+          >
+            Open the garden’s settings
+          </button>
+        )}
+      </Body>
+    </Popup>
+  );
+}
+
 export function RoutePicker({
   from,
   open,
@@ -1258,14 +1386,28 @@ export function RoutePicker({
 }: RoutePickerProps) {
   return (
     <Dropdown from={from} open={open} onOpenChange={onOpenChange}>
-      {(settled, sheet) => (
-        <Picker
-          {...props}
-          sheet={sheet}
-          onClose={() => onOpenChange(false)}
-          settled={settled}
-        />
-      )}
+      {(settled, sheet) =>
+        props.onOrder && props.picks.kind === "read" && props.picks.options ? (
+          <OrderedPicker
+            options={props.picks.options}
+            picks={props.picks}
+            title={props.title}
+            sheet={sheet}
+            apply={props.onOrder}
+            host={props.host}
+            opens={props.opens}
+            onSettings={props.onSettings}
+            onClose={() => onOpenChange(false)}
+          />
+        ) : (
+          <Picker
+            {...props}
+            sheet={sheet}
+            onClose={() => onOpenChange(false)}
+            settled={settled}
+          />
+        )
+      }
     </Dropdown>
   );
 }
