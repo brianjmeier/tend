@@ -14,7 +14,6 @@ import type { Client } from "../../../packages/client/src/index";
 import { bridgeClient } from "../../../packages/client/src/bridge";
 import { hotBridge, type HotLink } from "../../../packages/client/src/hot";
 import { realClient } from "../../../packages/client/src/real";
-import { WIRE_MARK } from "../../../packages/protocol/src/wire";
 import { PERSON_ZONE } from "../../../packages/protocol/src/snooze";
 import { zoneTeller } from "./zone";
 import {
@@ -570,6 +569,7 @@ const startPhone = (links: Links): void => {
       const [
         appearance,
         starts,
+        { WIRE_MARK },
         { PhoneApp },
         { PAIRING_KEY, storageKeep },
         { systemCryptography },
@@ -581,6 +581,7 @@ const startPhone = (links: Links): void => {
           ...paintedWhile(signal),
         }),
         startsKept,
+        import("../../../packages/protocol/src/wire"),
         import("./phone/phone-app"),
         import("./phone/keep"),
         import("../../../packages/world/src/post-quantum"),
@@ -589,6 +590,7 @@ const startPhone = (links: Links): void => {
       return {
         appearance,
         starts,
+        WIRE_MARK,
         PhoneApp,
         PAIRING_KEY,
         storageKeep,
@@ -599,6 +601,7 @@ const startPhone = (links: Links): void => {
     ({
       appearance,
       starts,
+      WIRE_MARK,
       PhoneApp,
       PAIRING_KEY,
       storageKeep,
