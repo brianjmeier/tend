@@ -104,7 +104,9 @@ const prepare = async (
     !Number.isFinite(duration) ||
     poster < 0 ||
     poster >= duration ||
-    note.sections.some((s) => "at" in s && s.at >= duration)
+    note.sections.some(({ changes }) =>
+      changes.some((s) => "at" in s && s.at >= duration),
+    )
   )
     throw Error("Choose a poster and chapters inside the recording.");
   const folder = await mkdtemp(join(tmpdir(), "tend-tour-"));

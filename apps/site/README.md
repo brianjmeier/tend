@@ -55,19 +55,19 @@ A written release can go live on its own. To add one, work in
    a title and a summary. Keep older entries in place.
 2. Put a screenshot in `media/<version>.jpg`, describe it in `cover`
    and set `tour` to false. The same image appears in the index.
-3. Give each section a title and a list of paragraphs. Start with a
-   problem a person would recognize. Explain what they can do now.
-   For the most useful changes, add a short `highlight` to link from
-   What’s new. An optional `source` carries a label and a repository
-   path such as `pull/501` or `blob/<commit>/<file>`.
+3. Group changes by category in `sections`. Each category has a stable
+   lowercase `id` for its link, a `title`, a short `summary` and a list of
+   `changes`. For each change, give a title and paragraphs explaining the
+   problem and what people can do now. An optional `source` carries a
+   label and a repository path such as `pull/501` or `blob/<commit>/<file>`.
 4. When a video is ready, add its MP4, JPG and English VTT files as
-   described below. Set `tour` to true. For each section demonstrated,
+   described below. Set `tour` to true. For each change demonstrated,
    set `at` to the elapsed whole seconds where that moment starts.
    Review every frame and caption for private information.
 5. From the repository root run `bun test ./apps/site`, then
    `bun run build:scenes && bun apps/site/docs/reference.ts`.
    Serve `apps/site/dist/` with a static server that handles directory
-   indexes. Check the index, clean version URL and highlight links on
+   indexes. Check the index, clean version URL and category links on
    a phone and wide screen. For a tour also check captions and chapters.
 
 The build writes `releases/index.html` and

@@ -1,9 +1,15 @@
-type Section = {
+type Change = {
   readonly title: string;
   readonly paragraphs: readonly string[];
-  readonly highlight?: string;
   readonly at?: number;
   readonly source?: { readonly label: string; readonly path: string };
+};
+
+type Section = {
+  readonly id: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly changes: readonly Change[];
 };
 
 type Release = {
@@ -110,11 +116,6 @@ const jump = (media: string, at: number, title: string) => {
 const detail = (release: Release) => {
   const { version, title, summary, sections } = release;
   const media = `/releases/media/${version}`;
-  const highlights = sections.flatMap(({ highlight }, i) =>
-    highlight
-      ? [`<li><a href="#note-${i + 1}">${text(highlight)} ${arrow}</a></li>`]
-      : [],
-  );
   return `<article>
     <header class="lead">
       <div>
@@ -146,38 +147,37 @@ const detail = (release: Release) => {
     </figure>`
         : ""
     }
-    ${
-      highlights.length
-        ? `<nav class="highlights" aria-label="Release highlights">
-      <h2>What’s new</h2>
-      <ul>${highlights.join("")}</ul>
-    </nav>`
-        : ""
-    }
-    <div class="notes">
-      <nav aria-label="In this release">
-        <h2>In this release</h2>
-        <ol>${sections
-          .map(
-            (section, i) => `
-          <li><a href="#note-${i + 1}">${text(section.title)}</a></li>`,
-          )
-          .join("")}
-        </ol>
-      </nav>
-      <div>${sections
+    <nav id="changes" class="categories" aria-labelledby="category-heading">
+      <h2 id="category-heading">What’s new</h2>
+      <ul>${sections
         .map(
-          ({ title, paragraphs, at, source }, i) => `
-        <section id="note-${i + 1}">
-          <header><h2>${text(title)}</h2>${at === undefined ? "" : jump(media, at, title)}</header>
-          ${paragraphs.map((p) => `<p>${text(p)}</p>`).join("\n          ")}
-          ${source ? `<p><a href="https://github.com/brianjmeier/tend/${text(source.path)}">${text(source.label)}</a></p>` : ""}
-        </section>`,
+          ({ id, title, summary }) =>
+            `<li><a href="#${id}"><span><strong>${text(title)}</strong>${text(summary)}</span>${arrow}</a></li>`,
         )
-        .join("")}
-        <a class="back" href="/releases/">${arrow} All releases</a>
-      </div>
-    </div>
+        .join("")}</ul>
+    </nav>
+    ${sections
+      .map(
+        ({ id, title, changes }) => `
+      <section id="${id}" aria-labelledby="${id}-heading">
+        <div class="topic">
+          <h2 id="${id}-heading">${text(title)}</h2>
+          <a href="#changes">${arrow} All categories</a>
+        </div>
+        <div>${changes
+          .map(
+            ({ title, paragraphs, at, source }) => `
+          <div class="change">
+            <header><h3>${text(title)}</h3>${at === undefined ? "" : jump(media, at, title)}</header>
+            ${paragraphs.map((p) => `<p>${text(p)}</p>`).join("\n")}
+            ${source ? `<p><a href="https://github.com/brianjmeier/tend/${text(source.path)}">${text(source.label)}</a></p>` : ""}
+          </div>`,
+          )
+          .join("")}</div>
+      </section>`,
+      )
+      .join("")}
+    <a class="back" href="/releases/">${arrow} All releases</a>
   </article>`;
 };
 
@@ -187,14 +187,26 @@ export const releasePages = (notes: readonly Release[]) => {
     const { version } = release;
     if (!["Alpha", "Beta", "Stable"].includes(release.stage))
       throw Error(`Unknown release stage for ${version}`);
-    for (const { at } of release.sections)
+    const ids = new Set(["changes", "summary", "tour", "category-heading"]);
+    for (const { id, changes } of release.sections) {
       if (
-        at !== undefined &&
-        (!release.tour || !Number.isSafeInteger(at) || at < 0)
+        !/^[a-z][a-z0-9-]*$/.test(id) ||
+        ids.has(id) ||
+        ids.has(id + "-heading") ||
+        !changes.length
       )
-        throw Error(
-          `Expected a tour and a chapter in whole seconds for ${version}`,
-        );
+        throw Error(`Invalid or duplicate release category ${id}`);
+      ids.add(id);
+      ids.add(id + "-heading");
+      for (const { at } of changes)
+        if (
+          at !== undefined &&
+          (!release.tour || !Number.isSafeInteger(at) || at < 0)
+        )
+          throw Error(
+            `Expected a tour and a chapter in whole seconds for ${version}`,
+          );
+    }
     const path = pathOf(version).slice(1) + "/index.html";
     if (pages.has(path)) throw Error(`Duplicate Tend release ${version}`);
     pages.set(path, page(release, detail(release)));

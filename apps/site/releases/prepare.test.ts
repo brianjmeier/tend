@@ -28,8 +28,8 @@ test("each tour has media, ordered chapters and captions ending at its own addre
     expect(subtitles.trimEnd()).toEndWith(
       releaseURL(release.version).replace("https://", ""),
     );
-    const chapters = release.sections.flatMap((section) =>
-      "at" in section ? [section.at] : [],
+    const chapters = release.sections.flatMap(({ changes }) =>
+      changes.flatMap((change) => ("at" in change ? [change.at] : [])),
     );
     for (let i = 0; i < chapters.length; i++)
       expect(chapters[i]!).toBeGreaterThan(chapters[i - 1] ?? -1);

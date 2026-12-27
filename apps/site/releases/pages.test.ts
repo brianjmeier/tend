@@ -10,9 +10,16 @@ const first = {
   title: 'A <meeting> & "notes"',
   summary: 'One page <script>alert(1)</script> with "friends".',
   sections: [
-    { title: "Write", paragraphs: ["Choose a topic."], at: 0 },
-    { title: "Review", paragraphs: ["Check <everything>."], at: 72 },
-    { title: "Finish", paragraphs: ["Save."] },
+    {
+      id: "ui",
+      title: "UI",
+      summary: "An <example>",
+      changes: [
+        { title: "Write", paragraphs: ["Choose a topic."], at: 0 },
+        { title: "Review", paragraphs: ["Check <everything>."], at: 72 },
+        { title: "Finish", paragraphs: ["Save."] },
+      ],
+    },
   ],
 } as const;
 const previous = { ...first, version: "1.1.0", stage: "Alpha" } as const;
@@ -94,7 +101,15 @@ test("notes can link to the exact code or a benchmark on the project’s GitHub"
     "pull/501",
   ]) {
     const source = { label: "See the <test>", path };
-    const note = { ...first, sections: [{ ...first.sections[0], source }] };
+    const note = {
+      ...first,
+      sections: [
+        {
+          ...first.sections[0],
+          changes: [{ ...first.sections[0].changes[0], source }],
+        },
+      ],
+    };
     const html = releasePages([note]).get("releases/1.2.0/index.html")!;
     expect(html).toContain(
       `href="https://github.com/brianjmeier/tend/${path}"`,
@@ -109,7 +124,17 @@ test("bad chapter positions or stages cannot appear on a release", () => {
   ).toThrow();
   for (const at of [-1, 2.5, NaN])
     expect(() =>
-      releasePages([{ ...first, sections: [{ ...first.sections[0], at }] }]),
+      releasePages([
+        {
+          ...first,
+          sections: [
+            {
+              ...first.sections[0],
+              changes: [{ ...first.sections[0].changes[0], at }],
+            },
+          ],
+        },
+      ]),
     ).toThrow();
 });
 
@@ -119,9 +144,10 @@ test("a written release shares the hub with a tour without linking its own playe
     tour: false,
     sections: [
       {
-        title: "Read this first",
-        paragraphs: ["New."],
-        highlight: "Start on either screen",
+        id: "mobile",
+        title: "Mobile",
+        summary: "Start on either screen",
+        changes: [{ title: "Read this first", paragraphs: ["New."] }],
       },
     ],
   };
@@ -130,7 +156,7 @@ test("a written release shares the hub with a tour without linking its own playe
   const hub = both.get("releases/index.html")!;
   expect(note).toContain('src="/releases/media/1.1.0.jpg"');
   expect(note).toContain('alt="A place for &lt;two&gt;"');
-  expect(note).toContain('href="#note-1"');
+  expect(note).toContain('href="#mobile"');
   expect(note).toContain("Start on either screen");
   expect(note).not.toMatch(/<video|player[.]js|data-at|[.](mp4|vtt)/);
   expect(hub.split("</li>")[0]).not.toContain("Watch");
@@ -147,4 +173,48 @@ test("a written release shares the hub with a tour without linking its own playe
 
 test("a release without a tour cannot have video timestamps", () => {
   expect(() => releasePages([{ ...first, tour: false }])).toThrow();
+});
+
+test("every category links to its own changes and keeps its title if the order changes", () => {
+  const topics = [
+    {
+      id: "quality-of-life",
+      title: "Quality of life",
+      summary: "Small conveniences",
+      changes: [{ title: "Find words", paragraphs: ["Use search."] }],
+    },
+    {
+      id: "quality",
+      title: "Quality",
+      summary: "Model checking",
+      changes: [
+        { title: "Review checks", paragraphs: ["Return to a commit."] },
+      ],
+    },
+  ];
+  for (const sections of [topics, topics.toReversed()]) {
+    const html = releasePages([{ ...first, sections }]).get(
+      "releases/1.2.0/index.html",
+    )!;
+    const doc = new browser.DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelectorAll(".categories a")).toHaveLength(2);
+    for (const topic of topics) {
+      const link = doc.querySelector(`.categories a[href="#${topic.id}"]`);
+      expect(link?.querySelector("strong")?.textContent).toBe(topic.title);
+      expect(link?.textContent).toContain(topic.summary);
+      const group = doc.getElementById(topic.id)!;
+      expect(group.querySelector("h2")?.textContent).toBe(topic.title);
+      expect(group.querySelector("h3")?.textContent).toBe(
+        topic.changes[0]!.title,
+      );
+      expect(group.querySelector('a[href="#changes"]')).not.toBeNull();
+    }
+  }
+  for (const id of ["quality", "changes", "tour", "../bad", "two words", ""]) {
+    expect(() =>
+      releasePages([
+        { ...first, sections: [{ ...topics[0]!, id }, topics[1]!] },
+      ]),
+    ).toThrow();
+  }
 });

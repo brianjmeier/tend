@@ -200,6 +200,13 @@ test("the homepage opens the release hub and only published media reaches the pu
     expect(
       [...note.querySelectorAll("section h2")].map((h) => h.textContent),
     ).toEqual(sections.map((s) => s.title));
+    for (const { id, changes } of sections) {
+      const group = note.getElementById(id)!;
+      expect(
+        [...group.querySelectorAll("h3")].map((h) => h.textContent),
+      ).toEqual(changes.map((c) => c.title));
+      expect(note.querySelector(`.categories a[href="#${id}"]`)).not.toBeNull();
+    }
     for (const ext of ["mp4", "jpg", "vtt"]) {
       const path = `releases/media/${version}.${ext}`;
       if (!tour && ext !== "jpg") {
