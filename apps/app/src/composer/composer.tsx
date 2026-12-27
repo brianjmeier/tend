@@ -42,7 +42,8 @@ import {
   slashQueryOf,
   type CommandRow,
 } from "./commands";
-import { composerCommandOf, type ComposerCommand } from "./keys";
+import { composerCommandOf, returnKeyOn, type ComposerCommand } from "./keys";
+import { useTouched } from "../screen/on-screen";
 import { useScroll } from "../transcript/scroll";
 import { quotePrefix } from "./quotes";
 import {
@@ -897,6 +898,8 @@ export function Composer(props: ComposerProps) {
   const draft = message.slice(prefix.length);
   const onDraft = (words: string): void => editMessage(prefix + words);
   const continues = shared === null && continueShows(carryOn, message, files);
+  const returnKey = returnKeyOn(useTouched());
+  const ready = message.trim() !== "" || files.length > 0;
   const locked = shared !== null && shared.busy;
   const field = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<Caret | null>(null);
@@ -1043,6 +1046,7 @@ export function Composer(props: ComposerProps) {
         composing: event.nativeEvent.isComposing,
       },
       {
+        returnKey,
         running: working,
         draft,
         caretAtStart: collapsed && box.selectionStart === 0,
@@ -1088,8 +1092,8 @@ export function Composer(props: ComposerProps) {
     <GlyphPress
       glyph="up"
       words={SEND}
-      keys={printedForBox("send")}
-      look="filled"
+      keys={returnKey === "send" ? printedForBox("send") : null}
+      look={ready ? "filled" : "resting"}
       current={false}
       disabled={shared?.busy === true}
       onPress={() => onSend("now")}
@@ -1161,7 +1165,7 @@ export function Composer(props: ComposerProps) {
                 ref={field}
                 aria-label="Message"
                 readOnly={locked}
-                enterKeyHint="send"
+                enterKeyHint={returnKey}
                 autoCapitalize="sentences"
                 rows={1}
                 placeholder={reply === null ? placeholder : "Reply…"}

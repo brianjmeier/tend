@@ -12,6 +12,8 @@ import {
 import { manualClock } from "../../../../packages/world/src/fake";
 import { TimersContext } from "../kit/timers";
 import { ScrollContext } from "../transcript/scroll";
+import { ScreenContext } from "../screen/on-screen";
+import { DESKTOP, type Screen } from "../screen/screen";
 import { fakeScroll } from "../../test-support/scroll";
 import type { Slot } from "./attachments";
 import { TEND_COMMANDS, type CommandRow } from "./commands";
@@ -73,6 +75,7 @@ const composing = (
   fallen: Fallen = NOT_FALLEN,
   routeRefusal: string | null = null,
   talk: TalkPress | null = null,
+  screen: Screen = DESKTOP,
 ) => {
   const sent: string[] = [];
   const attaches: string[] = [];
@@ -123,7 +126,12 @@ const composing = (
       />
     );
   };
-  const view = render(<Held />, { wrapper: Timed });
+  const view = render(
+    <ScreenContext.Provider value={screen}>
+      <Held />
+    </ScreenContext.Provider>,
+    { wrapper: Timed },
+  );
   return {
     view,
     sent,
@@ -336,6 +344,36 @@ describe("the composer box", () => {
     ]).toEqual(["send", "sentences"]);
   });
 
+  test("under a finger the return key starts a new line and says so, and only the Send press sends", () => {
+    const keyedOn = (screen: Screen) => {
+      const { view, sent, field } = composing(
+        false,
+        NO_ROUTE,
+        NOT_STOPPING,
+        NO_FILES,
+        NO_PRINT_LINE,
+        NOT_FALLEN,
+        null,
+        null,
+        screen,
+      );
+      fireEvent.change(field, { target: { value: "first line" } });
+      const kept = fireEvent.keyDown(field, { key: "Enter" });
+      const hint = field.getAttribute("enterkeyhint");
+      const byKey = [...sent];
+      fireEvent.click(view.getByRole("button", { name: "Send" }));
+      cleanup();
+      return [hint, kept, byKey, sent];
+    };
+    expect([
+      keyedOn({ kind: "phone", layout: "one" }),
+      keyedOn({ kind: "tablet", layout: "one" }),
+    ]).toEqual([
+      ["enter", true, [], ["first line"]],
+      ["enter", true, [], ["first line"]],
+    ]);
+  });
+
   test("what it runs on is named whole by the press, and its tooltip says just the route", async () => {
     const { view } = composing(
       false,
@@ -397,11 +435,33 @@ describe("the composer box", () => {
         .querySelector("[data-glyph]")
         ?.getAttribute("data-glyph"),
     ).toBe("up");
-    expect(
-      presses
+    const filled = () =>
+      [...row.querySelectorAll("button")]
         .filter((button) => button.classList.contains("bg-accent"))
-        .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Send"]);
+        .map((button) => button.getAttribute("aria-label"));
+    const resting = filled();
+    fireEvent.change(field, { target: { value: "jam" } });
+    expect([resting, filled()]).toEqual([[], ["Send"]]);
+  });
+
+  test("Send rests unlit while there is nothing to send, and stays a press you can reach and press", () => {
+    const { view, sent, field } = composing(false);
+    const send = view.getByRole("button", { name: "Send" });
+    const looked = () => [
+      send.classList.contains("bg-accent"),
+      send.getAttribute("aria-disabled"),
+    ];
+    const empty = looked();
+    fireEvent.change(field, { target: { value: "   " } });
+    const blank = looked();
+    fireEvent.click(send);
+    fireEvent.change(field, { target: { value: "jam" } });
+    expect([empty, blank, looked(), sent]).toEqual([
+      [false, "false"],
+      [false, "false"],
+      [true, "false"],
+      ["   "],
+    ]);
   });
 
   test("the box holds no Tend, Move or New Tendy press and no key glyph: those live in the keys and the palette", () => {
@@ -1032,7 +1092,11 @@ describe("files in the box", () => {
     const { view } = composing(true, NO_ROUTE, NOT_STOPPING, [
       kept("f-1.md", "plan.md", 2048),
     ]);
-    expect(view.getByRole("button", { name: "Send" })).toBeTruthy();
+    expect(
+      view
+        .getByRole("button", { name: "Send" })
+        .classList.contains("bg-accent"),
+    ).toBe(true);
   });
 
   test("a draft too long to send as words says it will be sent as an attachment while it is typed, and stops saying so once short again", () => {

@@ -1590,7 +1590,7 @@ const sent = async (talk: HTMLElement, words: string): Promise<void> => {
   const box = await messageIn(talk);
   await act(async () => {
     fireEvent.change(box, { target: { value: words } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(within(talk).getByRole("button", { name: "Send" }));
   });
 };
 

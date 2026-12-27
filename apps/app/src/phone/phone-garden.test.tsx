@@ -904,7 +904,7 @@ describe("the garden through the phone's door", () => {
     const box = within(talk).getByRole("textbox", { name: "Message" });
     fireEvent.change(box, { target: { value: "carry on with the limits" } });
     await act(async () => {
-      fireEvent.keyDown(box, { key: "Enter" });
+      fireEvent.click(within(talk).getByRole("button", { name: "Send" }));
       await frame();
     });
     await boardShown();
@@ -1314,7 +1314,7 @@ const typed = async (talk: HTMLElement, words: string): Promise<void> => {
   const box = within(talk).getByRole("textbox", { name: "Message" });
   fireEvent.change(box, { target: { value: `${words} ` } });
   await act(async () => {
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.click(within(talk).getByRole("button", { name: "Send" }));
     await frame();
   });
 };
