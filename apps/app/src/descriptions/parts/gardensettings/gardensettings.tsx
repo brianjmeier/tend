@@ -112,16 +112,19 @@ function Listed({
       ? []
       : foundIn(finding, listing.listed);
   useFoundHere(listing.kind === "reading" ? "reading" : found.length);
-  if (finding !== "") return found.length === 0 ? null : children(found);
+  const searching = finding !== "";
+  if (searching && (listing.kind !== "read" || !listing.listed.length))
+    return null;
   const onThePage =
     unlisted.kind === "home's" && unlisted.shown === "by the page";
   if (listing.kind === "reading")
     return onThePage ? null : <ReadingHome name={name} />;
   if (listing.kind === "refused")
     return onThePage ? null : <Refused why={listing.why} />;
-  const again = onThePage ? null : (
-    <ReadAgainRefused name={name} why={settings.again} />
-  );
+  const again =
+    onThePage || searching ? null : (
+      <ReadAgainRefused name={name} why={settings.again} />
+    );
   if (listing.listed.length === 0)
     return unlisted.kind === "home's" ? (
       unlisted.empty
@@ -131,7 +134,7 @@ function Listed({
   return (
     <>
       {again}
-      {children(listing.listed)}
+      {children(searching ? found : listing.listed)}
     </>
   );
 }
@@ -234,10 +237,15 @@ function SettingGroups({
   readonly frame: Frame;
   readonly unlisted: Unlisted;
 }) {
+  // The model defaults group owns unfinished choices. Filtering only hides
+  // it, while changes to the actual listing still remove the editor.
+  const { listing } = settings;
+  const apart =
+    listing.kind === "read" ? listing.listed.filter(standsApart) : [];
   return (
     <Listed settings={settings} name={name} unlisted={unlisted}>
       {(listed) => (
-        <div className={GROUPS}>
+        <div hidden={listed.length === 0} className={GROUPS}>
           {listed.some((one) => !standsApart(one)) ? (
             <GroupedRows
               listed={listed}
@@ -246,9 +254,10 @@ function SettingGroups({
               frame={frame}
             />
           ) : null}
-          {listed.filter(standsApart).map((one) => (
+          {apart.map((one) => (
             <Group
               key={one.setting.id}
+              hidden={!listed.includes(one)}
               level="h4"
               name={one.setting.label}
               note={null}
