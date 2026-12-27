@@ -38,8 +38,6 @@ const NO_EXPORT = new RegExp(
   `^No matching export in "${NAMESPACE}:[^"]+" for import "([^"]+)"$`,
 );
 
-const HASHED = /-[a-z0-9]+\.js$/;
-
 const messageOf = (log: BuildMessage | ResolveMessage): string => {
   const at =
     log.position === null ? "" : `${log.position.file}:${log.position.line}: `;
@@ -248,6 +246,10 @@ const pluginOf = (
   },
 });
 
+// A dangling link has no real file: the build refuses it by its own name.
+const physicalOf = (path: string): Promise<string> =>
+  realpath(path).catch(() => path);
+
 type Bundled = {
   readonly entries: readonly string[];
   readonly built: Bun.BuildOutput;
@@ -285,7 +287,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         root,
         // Let Bun resolve imports relative to the physical source. The metadata
         // maps each emitted file back to the entry registered by the loader.
-        metafile: folder.kind === "shipped",
+        metafile: true,
         outdir: into,
         naming: "[dir]/[name]-[hash].[ext]",
         target: "bun",
@@ -306,19 +308,20 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       : await aloneEach(bundled, entries);
     if (signal.aborted)
       return { kind: "refused", why: "the build was cancelled" };
+    const physical = new Map(
+      await Promise.all(
+        entries.map(async (entry) => [entry, await physicalOf(entry)] as const),
+      ),
+    );
+    for (const [entry, path] of physical) {
+      const link = childIn(within, entry);
+      const file = childIn(within, path);
+      if (link !== null && file !== null && link !== file)
+        imports.set(link, new Set([file]));
+    }
     const needs = needsOf(imports, within, entries);
     const found = new Map<string, BuiltEntry>();
     const gone: string[] = [];
-    const aliases = new Map<string, string[]>();
-    if (folder.kind === "shipped") {
-      const physical = await Promise.all(
-        entries.map((entry) => realpath(entry)),
-      );
-      entries.forEach((entry, i) => {
-        const path = physical[i]!;
-        aliases.set(path, [...(aliases.get(path) ?? []), entry]);
-      });
-    }
     for (const { entries: built, built: output } of builds) {
       if (!output.success)
         for (const entry of built)
@@ -331,18 +334,19 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       if (output.metafile) {
         for (const [file, info] of Object.entries(output.metafile.outputs)) {
           if (info.entryPoint)
-            origins.set(resolve(into, file), resolve(info.entryPoint));
+            origins.set(
+              resolve(into, file),
+              await physicalOf(resolve(info.entryPoint)),
+            );
         }
       }
       for (const one of output.outputs.filter(
         (artifact) => artifact.kind === "entry-point",
       )) {
         const origin = origins.get(one.path);
-        const logical = origin ? aliases.get(origin) : undefined;
-        const paths = logical ?? [
-          join(root, relative(into, one.path).replace(HASHED, ".ts")),
-        ];
-        for (const entry of paths) {
+        for (const entry of built.filter(
+          (asked) => physical.get(asked) === origin,
+        )) {
           const read = await imported(one.path, needs(entry));
           found.set(entry, read);
           if (folder.kind === "yours" && read.kind === "built")

@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -1023,6 +1024,151 @@ describe("the real build", () => {
       ],
       ["lamp", "shelf"],
     ] as never);
+  });
+
+  describe("a toolkit of yours that is a link to a file elsewhere", () => {
+    const kit = (id: string, head: string) =>
+      `import { defineToolkit, done } from "tend"\n${head}\nexport default defineToolkit({ id: "${id}", name: "${id}", needs: "Needs nothing beside it.", jobs: [], settings: [], secrets: [], tools: { ask: { says: "Asks.", input: {}, onlyReads: true, calledBy: "anyone", call: async () => done("asked", true) } }, listens: [], words: {}, publishes: {}, base: false, supervises: null, skills: [], components: {}, results: [], ended: async () => {} })\n`;
+
+    const loadedWith = async (
+      written: Readonly<Record<string, string>>,
+      links: Readonly<Record<string, string>>,
+      typed = "mine",
+    ) => {
+      const root = await scratch();
+      for (const folder of ["code/roles", "mine/toolkits", "mine/lib"])
+        await mkdir(join(root, folder), { recursive: true });
+      await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL);
+      await writeFile(join(root, "code/lib/says.ts"), helper("Counts."));
+      await writeFile(join(root, "code/roles/gardener.ts"), GARDENER_ROLE);
+      for (const [path, text] of Object.entries(written))
+        await writeFile(join(root, path), text);
+      for (const [path, target] of Object.entries(links))
+        await symlink(target, join(root, path));
+      const stop = new AbortController();
+      const loaded = await loadCode(
+        { files: realWorld().files, clock: fakeWorld(FAKE_START).clock },
+        realBuild(join(root, "builds"), { ...SDK, point: async () => [] }),
+        async () => [join(root, "code"), join(root, typed)],
+        [],
+        stop.signal,
+      );
+      stop.abort();
+      if (loaded.kind === "refused") throw new Error(loaded.why);
+      const line = loaded.code.state().folders[1];
+      return {
+        refused: line?.kind === "current" ? line.refused : line?.why,
+        toolkits: loaded.code
+          .now()
+          .toolkits()
+          .map((toolkit): string => toolkit.id),
+      };
+    };
+
+    test("loads under the link's own name, with what it imports beside the real file", async () => {
+      expect(
+        await loadedWith(
+          {
+            "mine/lib/speed.ts": "export const speed = 3\n",
+            "mine/lib/fan.ts": kit("fan", `export { speed } from "./speed"`),
+          },
+          { "mine/toolkits/fan.ts": "../lib/fan.ts" },
+        ),
+      ).toEqual({ refused: [], toolkits: ["fan", "shelf"] });
+    }, 2_000);
+
+    test.skipIf(!existsSync(import.meta.dir.toUpperCase()))(
+      "loads, as the toolkit beside it does, when your folder's path is typed in another case",
+      async () => {
+        expect(
+          await loadedWith(
+            {
+              "mine/lib/fan.ts": kit("fan", ""),
+              "mine/toolkits/vase.ts": kit("vase", ""),
+            },
+            { "mine/toolkits/fan.ts": "../lib/fan.ts" },
+            "MINE",
+          ),
+        ).toEqual({ refused: [], toolkits: ["fan", "shelf", "vase"] });
+      },
+      2_000,
+    );
+
+    test("is refused naming the refused sibling it imports, and so is a toolkit that imports the link", async () => {
+      const { refused, toolkits } = await loadedWith(
+        {
+          "mine/toolkits/broken.ts": "export const asked = true\n",
+          "mine/lib/fan.ts": kit(
+            "fan",
+            `import { asked } from "../toolkits/broken"\nexport const again = asked`,
+          ),
+          "mine/toolkits/lamp.ts": kit("lamp", `export { again } from "./fan"`),
+          "mine/toolkits/vase.ts": kit("vase", ""),
+        },
+        { "mine/toolkits/fan.ts": "../lib/fan.ts" },
+      );
+      expect({ refused, toolkits }).toEqual({
+        refused: [
+          {
+            name: "toolkits/broken.ts",
+            why: "does not default-export a toolkit made by defineToolkit",
+          },
+          {
+            name: "toolkits/fan.ts",
+            why: "imports toolkits/broken.ts, which is refused",
+          },
+          {
+            name: "toolkits/lamp.ts",
+            why: expect.stringMatching(
+              /^imports toolkits\/(broken|fan)\.ts, which is refused$/,
+            ),
+          },
+        ],
+        toolkits: ["shelf", "vase"],
+      });
+    }, 2_000);
+
+    test("is refused with the toolkit it repeats when two links reach one file", async () => {
+      const why =
+        "toolkits/breeze.ts and toolkits/fan.ts both have the id fan: give each an id of its own";
+      expect(
+        await loadedWith(
+          { "mine/lib/fan.ts": kit("fan", "") },
+          {
+            "mine/toolkits/breeze.ts": "../lib/fan.ts",
+            "mine/toolkits/fan.ts": "../lib/fan.ts",
+          },
+        ),
+      ).toEqual({
+        refused: [
+          { name: "toolkits/breeze.ts", why },
+          { name: "toolkits/fan.ts", why },
+        ],
+        toolkits: ["shelf"],
+      });
+    }, 2_000);
+
+    test("is refused alone when the file it points to is gone, and the toolkits beside it load", async () => {
+      const { refused, toolkits } = await loadedWith(
+        {
+          "mine/lib/fan.ts": kit("fan", ""),
+          "mine/toolkits/vase.ts": kit("vase", ""),
+        },
+        {
+          "mine/toolkits/fan.ts": "../lib/fan.ts",
+          "mine/toolkits/gone.ts": "../lib/gone.ts",
+        },
+      );
+      expect({ refused, toolkits }).toEqual({
+        refused: [
+          {
+            name: "toolkits/gone.ts",
+            why: expect.stringContaining("gone.ts"),
+          },
+        ],
+        toolkits: ["fan", "shelf", "vase"],
+      });
+    }, 2_000);
   });
 
   test("your folder beside the shipped one: with one entry broken, the shipped code and the entry beside it load and the refusal names the file and line; built, each folder keeps its own output", async () => {
