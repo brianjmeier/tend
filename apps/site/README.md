@@ -84,7 +84,10 @@ screenshots at their native size and record the pixel dimensions with
 each caption so the browser can reserve space before loading the image.
 For each pair, put `<key>-before.webp` and `<key>-after.webp` under
 `media/<version>/`. Keys are unique within the release. Several pairs
-give readers a choice of views. Set `phone` for portrait phone captures.
+give readers a choice of views. Phone and desktop pairs can sit together.
+
+Use `screens` for two or more captioned screenshots that follow one task
+from start to finish. Each needs its own `<key>.webp` and a short label.
 
 A `measurement` draws before and after times in milliseconds on one
 scale. Describe the tested workload and link to its evidence. Use a
