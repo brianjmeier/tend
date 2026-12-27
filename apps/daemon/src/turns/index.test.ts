@@ -6076,6 +6076,42 @@ describe("what the person sent, for ↑", () => {
     expect(await b.again().sent(BUILDER)).toEqual(["first", "second", "third"]);
   });
 
+  test("stops decoding older rows as soon as the count or byte limit is reached", async () => {
+    const many = Array.from({ length: SENT_KEPT }, (_, n) => `line ${n}`);
+    const full = "🌱".repeat(SENT_BYTES / 4);
+    for (const [lines, expected] of [
+      [many, many],
+      [[`  ${full}  `], [full]],
+      [[`${full}x`], []],
+      [[full, "latest"], ["latest"]],
+    ] as const) {
+      const b = bench(NONE, null);
+      const rows = lines.map((words) =>
+        rowLine(new Date(FAKE_START).toISOString(), {
+          kind: "person",
+          words,
+          id: null,
+          files: [],
+          pointed: [],
+          how: { kind: "typed", from: "here" },
+        }),
+      );
+      // An unreadable row gets its timestamp when it is first decoded.
+      await b.w.files.writePrivate(
+        `${UNDER}/${BUILDER}/rows.ndjson`,
+        new TextEncoder().encode(`not json\n${rows.join("")}`),
+      );
+      expect(await b.kept.sent(BUILDER)).toEqual(expected);
+      b.w.clock.advance(1000);
+      const oldest = await b.kept
+        .pages(BUILDER)
+        .page({ kind: "before", row: 1 });
+      expect(oldest.rows[0]?.at).toBe(
+        new Date(FAKE_START + 1000).toISOString(),
+      );
+    }
+  });
+
   test(`keeps the newest ${SENT_KEPT} and no more than ${SENT_BYTES} bytes, dropping the oldest`, async () => {
     const many = Array.from(
       { length: SENT_KEPT + 3 },
