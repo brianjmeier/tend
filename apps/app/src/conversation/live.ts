@@ -55,6 +55,8 @@ export type Live = {
   readonly view: () => LiveView;
   readonly heard: (listener: () => void) => () => void;
   readonly redial: () => void;
+  /** Dials now if it was waiting to dial again; a line on its way is left alone. */
+  readonly wake: () => void;
   readonly earlier: () => Promise<void>;
   readonly read: (at: Cursor) => Promise<void>;
   readonly pin: (seen: readonly number[]) => void;
@@ -255,6 +257,13 @@ export const following = (
       });
   };
 
+  const redial = (): void => {
+    if (stopped) return;
+    if (waiting !== null) timers.clearTimeout(waiting);
+    waiting = null;
+    dial(at);
+  };
+
   dial(null);
 
   return {
@@ -263,11 +272,9 @@ export const following = (
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    redial: () => {
-      if (stopped) return;
-      if (waiting !== null) timers.clearTimeout(waiting);
-      waiting = null;
-      dial(at);
+    redial,
+    wake: () => {
+      if (waiting !== null) redial();
     },
     earlier: async () => {
       const cursor = held.navigation().earlier;
