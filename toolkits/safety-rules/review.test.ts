@@ -43,6 +43,10 @@ const asked = { needsWords: false };
 
 const ruled: Ruling[] = [];
 
+const nothing = async (): Promise<void> => {};
+
+const beforeKept = { run: nothing };
+
 const asSwept = (call: GatedCall): GatedCall =>
   call.gated.kind === "tool" && call.gated.call === "shelf.sweep"
     ? {
@@ -51,8 +55,30 @@ const asSwept = (call: GatedCall): GatedCall =>
       }
     : call;
 
+const { verdict: verdictTool } = safetyRulesToolkit.tools;
+
 const reviewing = {
   ...safetyRulesToolkit,
+  tools: {
+    ...safetyRulesToolkit.tools,
+    verdict: {
+      ...verdictTool,
+      call: (tend, input) =>
+        verdictTool.call(
+          {
+            ...tend,
+            store: {
+              ...tend.store,
+              update: async (key, change) => {
+                await beforeKept.run();
+                return tend.store.update(key, change);
+              },
+            },
+          },
+          input,
+        ),
+    } satisfies typeof verdictTool,
+  },
   supervises: {
     covers: "owner",
     supervisors: [
@@ -159,6 +185,7 @@ type Bench = {
 
 const bench = (): Bench => {
   asked.needsWords = false;
+  beforeKept.run = nothing;
   ruled.splice(0, ruled.length);
   const g = garden({
     toolkits: [reviewing, shelf],
@@ -350,6 +377,31 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
       done("kept", second.check),
     );
     expect(await polled(g, second.answer, 4)).toEqual(done("shelved", "plate"));
+  });
+
+  test("an allow that a newer check overtakes before it is kept is refused, and does not allow the newer check", async () => {
+    const { g, planner } = bench();
+    const older = await checking(g, planner, "cup");
+    const overtaking = Promise.withResolvers<Checking>();
+    beforeKept.run = async () => {
+      beforeKept.run = nothing;
+      overtaking.resolve(await checking(g, planner, "plate"));
+    };
+    const late = await verdict(g, older.reviewer, allow(older.check, []));
+    const newer = await overtaking.promise;
+    expect(why(late)).toBe(`no check ${older.check} waits for your verdict`);
+    expect(
+      await verdict(g, newer.reviewer, {
+        check: newer.check,
+        verdict: "refuse",
+        reason: "nobody asked for a plate",
+        words: [],
+        presses: [],
+      }),
+    ).toEqual(done("kept", newer.check));
+    expect(why(await polled(g, newer.answer, 4))).toContain(
+      "nobody asked for a plate",
+    );
   });
 
   test("no verdict within 40 s is a refusal that says the reviewer did not answer, and the check is gone from the store", async () => {
