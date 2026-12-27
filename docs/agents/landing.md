@@ -17,18 +17,26 @@ that repository before enabling any automatic landing.
    log under `.cache/tend/verify/latest/` and reports `HEAD`, `END` and the
    state of the tree.
    When the commit changes shipped code in `roles/` or `toolkits/`, it also
-   runs `check words`, which asks Opus, through a signed-in `claude`, whether a line added
-   since `origin/main` names a real person, a login or a private repository.
+   runs `check words`, which asks Opus, through a signed-in `claude`,
+   whether a line added since `origin/main` names a real person, a login or
+   a private repository.
    It sends only the added shipping lines selected from committed changes
    to an unsaved Claude Code session with no tools. A missing or malformed
-   verdict fails the check. Run `claude auth status` to verify the CLI sign-in.
-   An agent whose `claude` is not signed in stops
-   there: it does not count the check as passed or leave it out. It names the
-   commit and asks the person to run `bun run check words` on it, from a
-   terminal where `claude` is signed in.
+   verdict fails the check, and so does an answer from another model. It uses
+   the sign-in `claude` has on the machine. An agent program can replace that
+   sign-in in the shells it starts, so an agent runs the check in a clean
+   environment:
+
+       env -i HOME="$HOME" USER="$USER" PATH="$PATH" bun run check words
+
+   An agent whose `claude` is still not signed in stops there: it does not
+   count the check as passed or leave it out, and it does not copy a key out
+   of the person's settings. It names the commit and asks the person to run
+   `bun run check words` on it, from a terminal where `claude` is signed in.
    While editing, use `bun run check`, `bun run verify --changed` or
    `bun run verify --fast`. If a check fails,
    reproduce and fix the cause, then repeat the checks.
+
 5. Push the branch and hand the tested commit to the reviewer. Resolve
    findings on the same branch. Record the accepted commit in the ticket
    and update the index after review.

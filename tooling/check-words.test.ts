@@ -154,8 +154,8 @@ test("a judge that cannot be reached, or answers in no shape the check reads, le
   ]);
 });
 
-const envelope = (verdict: string) =>
-  `{"type":"result","is_error":false,"structured_output":${verdict}}`;
+const envelope = (verdict: string, usage = '{"claude-opus-5-6":{}}') =>
+  `{"type":"result","is_error":false,"modelUsage":${usage},"structured_output":${verdict}}`;
 
 const cli = (code: number, output: string) => {
   const calls: Command[] = [];
@@ -173,7 +173,10 @@ const cli = (code: number, output: string) => {
       },
     },
     "/temporary-review",
-    [["PATH", "/bin"]],
+    [
+      ["PATH", "/bin"],
+      ["CLAUDE_CODE_DISABLE_ATTACHMENTS", "0"],
+    ],
     () => signal,
   );
   return { calls, judge };
@@ -200,6 +203,27 @@ test("Opus checks the diff on stdin with no tools, no personal setup and no save
   expect(new TextDecoder().decode(call.stdin)).toContain("Dana Whitfield");
 });
 
+test("a line that mentions a file with @ cannot make Claude read that file into the request", async () => {
+  const { calls, judge } = cli(0, envelope('{"named":[]}'));
+  await checkWords(DIFF, judge);
+  expect(Object.fromEntries(calls[0]!.env ?? [])).toEqual({
+    PATH: "/bin",
+    CLAUDE_CODE_DISABLE_ATTACHMENTS: "1",
+  });
+});
+
+test("a verdict from another model, or from none that is named, does not pass", async () => {
+  for (const usage of [
+    '{"claude-haiku-5-5":{}}',
+    '{"claude-opus-5-6":{},"claude-haiku-5-5":{}}',
+    "{}",
+    "null",
+  ]) {
+    const { judge } = cli(0, envelope('{"named":[]}', usage));
+    expect((await checkWords(DIFF, judge)).kind).toBe("unchecked");
+  }
+});
+
 test("a clean verdict passes", async () => {
   const { judge } = cli(0, envelope('{"named":[]}'));
   expect(await checkWords(DIFF, judge)).toEqual({ kind: "clean", lines: 2 });
@@ -219,9 +243,9 @@ test("garbled, partial or failed verdicts do not pass", async () => {
     envelope("{}"),
     envelope("null"),
     '{"named":[]}',
-    '{"is_error":false,"result":"{\\"named\\":[]}"}',
-    '{"is_error":true,"structured_output":{"named":[]}}',
-    '{"structured_output":{"named":[]}}',
+    envelope('{"named":[]}').replace("structured_output", "result"),
+    envelope('{"named":[]}').replace('"is_error":false', '"is_error":true'),
+    envelope('{"named":[]}').replace('"is_error":false,', ""),
     "null",
     "",
   ]) {

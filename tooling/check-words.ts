@@ -170,9 +170,14 @@ const verdictIn = (stdout: string): string => {
   try {
     const said = JSON.parse(stdout) as {
       readonly is_error?: unknown;
+      readonly modelUsage?: unknown;
       readonly structured_output?: unknown;
     } | null;
-    return said?.is_error === false
+    // Settings can point the name "opus" at another model.
+    const models = Object.keys(said?.modelUsage ?? {});
+    return said?.is_error === false &&
+      models.length > 0 &&
+      models.every((model) => model.includes("claude-opus"))
       ? JSON.stringify(said.structured_output ?? null)
       : "";
   } catch {
@@ -215,7 +220,9 @@ export const opusJudge =
             ],
             cwd,
           ),
-          env,
+          // Claude Code reads a file mentioned with @ into the request itself,
+          // whatever tools it is given.
+          env: [...env, ["CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"]],
           stdin: new TextEncoder().encode(prompt),
         },
         signal,
@@ -229,7 +236,7 @@ export const opusJudge =
       kind: "unreachable",
       why: signal.aborted
         ? "Opus timed out."
-        : "Opus did not return a verdict. Check claude auth status and the installed CLI version.",
+        : "Opus did not return a verdict. Check that claude is signed in, and the installed CLI version.",
     };
   };
 
