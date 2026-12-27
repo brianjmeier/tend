@@ -1,5 +1,44 @@
+import { type AskVersion, type Question } from "./ask";
+import type { CallId } from "./ids";
 import { message, variants, type MessageOf } from "./message";
 import { json, list, nullable, struct, text, type Json } from "./decode";
+
+/** The app's unfinished choices belong to the open question, never its answer history. */
+export const CHOICE_PREFIX = "board-picks.";
+export const choiceKey = (ask: CallId): string => CHOICE_PREFIX + ask;
+export const choiceRevision = (
+  version: number,
+  group?: readonly AskVersion[],
+): number | string =>
+  group === undefined
+    ? version
+    : JSON.stringify(group.map(({ ask, version }) => ({ ask, version })));
+
+type Prompt = Pick<Question, "several" | "ownWords" | "settings"> & {
+  readonly options: readonly unknown[];
+};
+export const canKeepChoices = (questions: readonly Prompt[]): boolean =>
+  questions.every((q) => q.ownWords !== "masked" && q.settings === null) &&
+  questions.some((q) => q.options.length > 0);
+
+export const validChoices = (
+  questions: readonly Prompt[],
+  picks: unknown,
+): picks is readonly (readonly number[])[] =>
+  Array.isArray(picks) &&
+  picks.length === questions.length &&
+  questions.every((q, i) => {
+    const selected: unknown = picks[i];
+    return (
+      Array.isArray(selected) &&
+      (q.several || selected.length <= 1) &&
+      selected.length <= q.options.length &&
+      new Set(selected).size === selected.length &&
+      selected.every(
+        (n) => Number.isSafeInteger(n) && n >= 0 && n < q.options.length,
+      )
+    );
+  });
 
 export const STORED_NAME_BYTES = 200;
 

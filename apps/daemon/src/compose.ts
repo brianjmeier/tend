@@ -1551,7 +1551,10 @@ const composeIn = async (
   const exportsFolder = `${under}/board-exports`;
   const handed = attached(world, `${under}/conversations`);
   const given = gives({ world, under: `${under}/conversations`, writer });
-  const stored = storedOn(writer, world.clock);
+  const stored = storedOn(writer, world.clock, () => [
+    ...(asking?.open() ?? []),
+    ...farListings.asks(),
+  ]);
   const personZone = (): string => {
     const told = stored.read(PERSON_ZONE);
     return zoneOr(

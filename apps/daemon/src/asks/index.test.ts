@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+  choiceKey,
   answersOf,
   ARGUMENT_WITHOUT_PAGE,
   LOOK_NEVER_OPENS,
@@ -33,6 +34,7 @@ import {
   type Wait,
   statedQuestion,
 } from "../../../../packages/protocol/src/index";
+import { storedOn } from "../stored/index";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
   askedId,
@@ -465,6 +467,48 @@ describe("a question map shared by Tendies", () => {
     };
     return { b, mail, first, second, submit, moss, fern };
   };
+
+  test("a board pick survives a restart without answering and is removed when the map closes", async () => {
+    const { b, first, submit, mail } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], []],
+    };
+    const storage = storedOn(b.writer, b.fake.clock, b.asks.open);
+    expect((await storage.write(key, value)).kind).toBe("done");
+    expect(b.asks.answered()).toEqual([]);
+    expect(mail.sent).toEqual([]);
+    await b.asks.stop();
+    await b.writer.close();
+    const again = await opened(b.fake, b.roster, mail.send);
+    const saved = storedOn(again.writer, again.fake.clock, again.asks.open);
+    expect(saved.read(key)).toEqual({ kind: "read", answer: { value } });
+    expect(again.asks.open()).toHaveLength(2);
+    expect((await again.asks.answer(submit, "here")).kind).toBe("answered");
+    expect(saved.read(key)).toEqual({ kind: "read", answer: { value: null } });
+    expect((await saved.write(key, value)).kind).toBe("refused");
+  });
+
+  test("a board pick must match the live questions and cannot store a note or an invented option", async () => {
+    const { b, first, submit } = await together();
+    const saved = storedOn(b.writer, b.fake.clock, b.asks.open);
+    const key = choiceKey(first);
+    const good = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], []],
+    };
+    for (const bad of [
+      { ...good, picks: [[500], []] },
+      { ...good, picks: [[0, 0], []] },
+      { ...good, picks: [[0]] },
+      { ...good, revision: 1 },
+      { ...good, words: "private" },
+    ]) {
+      expect((await saved.write(key, bad)).kind).toBe("refused");
+    }
+    expect(saved.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
 
   test("every answer in a shared submission survives a mail outage and restart, even beyond the visible history limit", async () => {
     const fake = fakeWorld(FAKE_START);

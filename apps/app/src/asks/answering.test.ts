@@ -1,6 +1,7 @@
 import "../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
+import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
 
 import {
@@ -11,7 +12,9 @@ import {
 import { askViewOf } from "../../../../packages/view/src/asks";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Act, AskView } from "../../../../packages/view/src/index";
-import { useAnswering } from "./answering";
+import { draftsOf, KeptDrafts, useAnswering } from "./answering";
+import { fakeStored } from "../stored/fake";
+import type { Stored } from "../stored/stored";
 
 afterEach(cleanup);
 
@@ -317,4 +320,93 @@ test("when a question joins a card Tend raised, a pick stands on each question t
     ]),
   });
   expect(picks()).toEqual([["Keep"], [], []]);
+});
+
+const decision = (): AskView => {
+  const view = capView();
+  const first = view.questions[0]!;
+  return {
+    ...view,
+    sendsOnPick: false,
+    questions: [
+      first,
+      { ...first, key: "second", when: { question: 1, option: "Per plan" } },
+      { ...first, key: "third", when: { question: 1, option: "Per endpoint" } },
+    ],
+  };
+};
+
+const device = (store: Stored, view = decision()) => {
+  const actions = acting();
+  const drafts = draftsOf(store);
+  return {
+    ...actions,
+    ...renderHook(({ ask }) => useAnswering(ask, actions.act), {
+      initialProps: { ask: view },
+      wrapper: ({ children }: { children: ReactNode }) =>
+        createElement(KeptDrafts.Provider, { value: drafts }, children),
+    }),
+  };
+};
+
+test("the board follows the phone's unfinished picks and the phone follows the board, without sending", async () => {
+  const store = fakeStored();
+  const phone = device(store);
+  const mac = device(store);
+  await act(async () => phone.result.current.pick(0, "Per plan"));
+  expect(mac.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  expect(mac.result.current.editing).toBe(1);
+  expect(mac.result.current.left).toBe(1);
+  await act(async () => mac.result.current.pick(1, "Per endpoint"));
+  expect(phone.result.current.left).toBe(0);
+  expect(phone.result.current.replies).toEqual(mac.result.current.replies);
+  const reopened = device(store);
+  expect(reopened.result.current.replies).toEqual(mac.result.current.replies);
+  expect([...phone.acts, ...mac.acts, ...reopened.acts]).toEqual([]);
+  act(() => phone.result.current.send());
+  expect(phone.acts).toHaveLength(1);
+  expect(mac.acts).toHaveLength(0);
+});
+
+test("reconnecting restores picks without copying notes, secrets or approvals", async () => {
+  const facts = fakeStored();
+  const sent: unknown[] = [];
+  const store: Stored = {
+    ...facts,
+    write: async (key, value) => {
+      sent.push(value);
+      return facts.write(key, value);
+    },
+  };
+  const phone = device(store);
+  const mac = device(store);
+  facts.cut();
+  await act(async () => phone.result.current.pick(0, "Per plan"));
+  expect(mac.result.current.chosen[0]?.picked).toEqual([]);
+  await act(async () =>
+    phone.result.current.writeUnder(0, "Per plan", "my private note"),
+  );
+  await act(async () => facts.mend());
+  expect(mac.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  expect(mac.result.current.chosen[0]?.underOptions).toEqual({});
+  expect(JSON.stringify(sent)).not.toContain("my private note");
+  const count = sent.length;
+  const view = decision();
+  for (const unsafe of [
+    { ...view, raisedBy: "tend" as const },
+    {
+      ...view,
+      questions: view.questions.map((q) => ({
+        ...q,
+        ownWords: "masked" as const,
+      })),
+    },
+  ]) {
+    const local = device(store, unsafe);
+    expect(local.result.current.chosen[0]?.picked).toEqual([]);
+    await act(async () => local.result.current.pick(0, "Per plan"));
+  }
+  expect(sent).toHaveLength(count);
+  const next = device(store, { ...view, version: view.version + 1 });
+  expect(next.result.current.chosen[0]?.picked).toEqual([]);
 });

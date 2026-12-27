@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +36,8 @@ import type {
   AskQuestionView,
   AskView,
 } from "../../../../packages/view/src/index";
+import type { Stored } from "../stored/stored";
+import { selectionsOver } from "./selections";
 import { useSavedFirst } from "./saved-first";
 import { useWaitEnds } from "./wait-ends";
 
@@ -151,19 +154,36 @@ export type Draft = {
 
 // The one owner of what is picked and written on each question. Every copy of a card shows it, and only a person's own act writes it.
 export type Drafts = {
+  readonly follow: (view: AskView) => (() => void) | undefined;
   readonly get: (key: string) => Draft | null;
   readonly set: (key: string, draft: Draft) => void;
   readonly watch: (changed: () => void) => () => void;
 };
 
-export const draftsOf = (): Drafts => {
+export const draftsOf = (stored?: Stored): Drafts => {
   const kept = new Map<string, Draft>();
   const watchers = new Set<() => void>();
+  const put = (key: string, draft: Draft) => {
+    kept.set(key, draft);
+    watchers.forEach((changed) => changed());
+  };
+  const selections = stored && selectionsOver(stored);
   return {
     get: (key) => kept.get(key) ?? null,
+    follow: (view) => {
+      const key = draftKey(view);
+      return selections?.follow(view, (update) => {
+        const latest = kept.get(key) ?? null;
+        const before = chosenIn(latest, view);
+        const chosen = update(before);
+        if (chosen !== before)
+          put(key, { seen: view, mode: latest?.mode, chosen });
+      });
+    },
     set: (key, draft) => {
-      kept.set(key, draft);
-      watchers.forEach((changed) => changed());
+      const before = kept.get(key) ?? null;
+      put(key, draft);
+      selections?.save(draft.seen, chosenIn(before, draft.seen), draft.chosen);
     },
     watch: (changed) => {
       watchers.add(changed);
@@ -223,11 +243,12 @@ type Choosing = (next: (was: readonly Chosen[]) => readonly Chosen[]) => void;
 
 const useDraft = (ask: AskView) => {
   const shared = useContext(KeptDrafts);
-  const [own] = useState(draftsOf);
+  const [own] = useState(() => draftsOf());
   const drafts = shared === null || isHidden(ask) ? own : shared;
   const key = draftKey(ask);
   const draft = useSyncExternalStore(drafts.watch, () => drafts.get(key));
   const revision = revisionOf(ask);
+  useEffect(() => drafts.follow(ask), [drafts, key, revision]);
   const chosen = useMemo(() => chosenIn(draft, ask), [draft, key, revision]);
   const setChosen: Choosing = (next) => {
     const latest = drafts.get(key);

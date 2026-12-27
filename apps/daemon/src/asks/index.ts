@@ -1,5 +1,6 @@
 import {
   type AskHeld,
+  choiceKey,
   TEND_HAND,
   ABOUT_ANSWER,
   mailAbout,
@@ -89,6 +90,7 @@ import {
   type Wants,
   type SignInLink,
 } from "../../../../packages/protocol/src/index";
+import { storedPartKey } from "../stored/index";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
   drawnBy,
@@ -1444,6 +1446,15 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const dropped = settled
       .slice(ASKS_KEPT)
       .filter((part) => letterOf(part)?.handed !== false);
+    const clearPicks = changed.flatMap(({ ask, state }) => {
+      const previous = parts.get(ask.id)?.ask;
+      if (
+        !previous ||
+        (state.kind === "open" && previous.version === ask.version)
+      )
+        return [];
+      return [[storedPartKey(choiceKey(ask.id)), null] as const];
+    });
     const unseen = [
       ...changed.filter((part) => part.state.kind !== "open"),
       ...dropped,
@@ -1456,6 +1467,7 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
           ...changed.map((part) => [keyOf(part.ask.id), asJson(part)] as const),
           ...dropped.map((part) => [keyOf(part.ask.id), null] as const),
           ...unseen,
+          ...clearPicks,
         ]),
     );
     updateParts(changed, dropped);

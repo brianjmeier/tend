@@ -1,4 +1,14 @@
 import {
+  CHOICE_PREFIX,
+  choiceKey,
+  choiceRevision,
+  canKeepChoices,
+  validChoices,
+  questionsOf,
+  sharedQuestions,
+  raisedInName,
+  isRecord,
+  type Call,
   STORED_FACT_BYTES,
   STORED_FACTS,
   STORED_FOLLOWER_BYTES,
@@ -61,9 +71,32 @@ const waitRefusal = (
   );
 };
 
-const partOf = (key: string): PartKey => partKey([SCOPE, key]);
+export const storedPartKey = (key: string): PartKey => partKey([SCOPE, key]);
 
-const valueIn = (doc: Doc, key: string): Json | null => doc.part(partOf(key));
+// Draft picks travel through the app-only store, separate from anything the
+// asker can read. Never attach a late write to a revised or closed question.
+const matches = (key: string, value: Json, open: readonly Call[]): boolean => {
+  const call = open.find((one) => choiceKey(one.id) === key);
+  if (
+    !call ||
+    call.wants.kind !== "answer" ||
+    raisedInName(call.askedBy) !== null ||
+    !isRecord(value) ||
+    Object.keys(value).length !== 2
+  )
+    return false;
+  const group = call.map ? sharedQuestions(call.map, open) : null;
+  if (call.map && group?.together[0]?.ask !== call.id) return false;
+  const questions = group?.questions ?? questionsOf(call);
+  return (
+    value.revision === choiceRevision(call.version, group?.together) &&
+    canKeepChoices(questions) &&
+    validChoices(questions, value.picks)
+  );
+};
+
+const valueIn = (doc: Doc, key: string): Json | null =>
+  doc.part(storedPartKey(key));
 
 const countIn = (doc: Doc): number =>
   doc.keys().filter((part) => part.startsWith(STORED)).length;
@@ -115,7 +148,11 @@ type Made =
     }
   | { readonly kind: "refused"; readonly answer: Answer };
 
-export const storedOn = (writer: Writer, timers: Timers): Stored => {
+export const storedOn = (
+  writer: Writer,
+  timers: Timers,
+  questions: () => readonly Call[] = () => [],
+): Stored => {
   const committed = async (
     key: string,
     change: (doc: Doc) => Made,
@@ -127,7 +164,7 @@ export const storedOn = (writer: Writer, timers: Timers): Stored => {
         answer = made.answer;
         return made.kind === "refused"
           ? new Map()
-          : new Map([[partOf(key), made.value]]);
+          : new Map([[storedPartKey(key), made.value]]);
       });
       return answer;
     } catch (error) {
@@ -191,11 +228,19 @@ export const storedOn = (writer: Writer, timers: Timers): Stored => {
           "invalid",
           `A stored fact holds at most ${STORED_FACT_BYTES} bytes, and this one is ${bytes} bytes: store less under one name.`,
         );
-      return committed(key, (doc) =>
-        valueIn(doc, key) === null && countIn(doc) >= STORED_FACTS
+      return committed(key, (doc) => {
+        if (key.startsWith(CHOICE_PREFIX) && !matches(key, value, questions()))
+          return {
+            kind: "refused",
+            answer: refused(
+              "invalid",
+              "The choices no longer match the open questions.",
+            ),
+          };
+        return valueIn(doc, key) === null && countIn(doc) >= STORED_FACTS
           ? { kind: "refused", answer: refused("invalid", FULL) }
-          : { kind: "written", answer: done("stored", key), value },
-      );
+          : { kind: "written", answer: done("stored", key), value };
+      });
     },
     next: (follower, held, signal) => {
       const why = waitRefusal(follower, held);
