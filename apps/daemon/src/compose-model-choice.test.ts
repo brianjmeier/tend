@@ -12,6 +12,7 @@ import {
   SDK,
   FAKE_REPO,
   callerIn,
+  type Restarting,
   startUnder,
   homeOf,
   listedOn,
@@ -109,74 +110,84 @@ test("Settings and the Gardener see the same eligible account and a pick works w
   }
 });
 
-test("a program exiting in mid-turn sends one reminder and tells the nearest Gardener which Tendy needs help", async () => {
-  const { daemon, call } = await homeCallerOn(
-    await realRolesCode(),
-    fakeSecretStore(),
-  );
-  try {
-    const tendy = daemon.builder;
-    const words = "build the shelf";
-    daemon.program.play([
-      { kind: "say", text: "starting" },
-      { kind: "exit", code: 1 },
-    ]);
-    await rpcAnswer(daemon, "tendies.say", daemon.app, {
-      tendy,
-      words,
-      id: sayOf(words),
-      goes: "now",
-      files: [],
-      pointed: [],
-    });
-    const notices = await until(
-      async () =>
-        (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
+test.each(["on the same daemon", "after restart"] as const)(
+  "a program exit tells the Gardener once and its reminder agrees with tendy.options %s",
+  async (when) => {
+    const { daemon, call } = await homeCallerOn(
+      await realRolesCode(),
+      fakeSecretStore(),
+    );
+    let active: Restarting = daemon;
+    try {
+      const tendy = daemon.builder;
+      const reminders = async () =>
+        (await rpcAnswer(active, "asks.list", active.app, {})).filter(
           (a) => a.key === "model-choice/" + tendy,
-        ),
-      (a) => a.length > 0,
-    );
-    expect(notices).toHaveLength(1);
-    expect(await call("tendy.options", { tendy })).toMatchObject({
-      done: { options: { issue: expect.stringContaining("program exited") } },
-    });
-    const messages = await until(
-      async () =>
-        daemon.program
-          .deliveries()
-          .filter((m) => m.text.includes("tendy.pick")),
-      (a) => a.length > 0,
-    );
-    expect(messages).toHaveLength(1);
-    expect(messages[0]?.text).toContain(tendy);
-    daemon.program.play([{ kind: "say", text: "finished" }]);
-    await rpcAnswer(daemon, "tendies.say", daemon.app, {
-      tendy,
-      words: "continue",
-      id: sayOf("continue"),
-      goes: "now",
-      files: [],
-      pointed: [],
-    });
-    await until(
-      async () =>
-        (await rpcAnswer(daemon, "asks.list", daemon.app, {})).filter(
-          (a) => a.key === "model-choice/" + tendy,
-        ),
-      (a) => a.length === 0,
-    );
-    const recovered = await until(
-      () => call("tendy.options", { tendy }),
-      (answer) =>
-        answer.kind === "done" &&
-        isRecord(answer.done.options) &&
-        answer.done.options.issue === null,
-    );
-    expect(recovered).toMatchObject({ done: { options: { issue: null } } });
-  } finally {
-    await daemon.stop();
-  }
-});
+        );
+      const words = "build the shelf";
+      daemon.program.play([
+        { kind: "say", text: "starting" },
+        { kind: "exit", code: 1 },
+      ]);
+      await rpcAnswer(daemon, "tendies.say", daemon.app, {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      const notices = await until(reminders, (a) => a.length > 0);
+      expect(notices).toHaveLength(1);
+      expect(await call("tendy.options", { tendy })).toMatchObject({
+        done: { options: { issue: expect.stringContaining("program exited") } },
+      });
+      const messages = await until(
+        async () =>
+          daemon.program
+            .deliveries()
+            .filter((m) => m.text.includes("tendy.pick")),
+        (a) => a.length > 0,
+      );
+      expect(messages).toHaveLength(1);
+      expect(messages[0]?.text).toContain(tendy);
+      let inspect = call;
+      if (when === "after restart") {
+        active = await daemon.restart();
+        inspect = await callerIn(active, daemon.home);
+        expect(await reminders()).toEqual(notices);
+        expect(await inspect("tendy.options", { tendy })).toMatchObject({
+          done: { options: { issue: notices[0]!.context } },
+        });
+        expect(
+          active.program
+            .deliveries()
+            .filter((m) => m.text.includes("tendy.pick")),
+        ).toHaveLength(0);
+      }
+      active.program.play([{ kind: "say", text: "finished" }]);
+      await rpcAnswer(active, "tendies.say", active.app, {
+        tendy,
+        words: "continue",
+        id: sayOf("continue"),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+      await until(reminders, (a) => a.length === 0);
+      const recovered = await until(
+        () => inspect("tendy.options", { tendy }),
+        (answer) =>
+          answer.kind === "done" &&
+          isRecord(answer.done.options) &&
+          answer.done.options.issue === null,
+      );
+      expect(recovered).toMatchObject({ done: { options: { issue: null } } });
+    } finally {
+      await active.stop();
+    }
+  },
+);
 
 test("Home reads and changes a Tendy on devbox through the same two procedures", async () => {
   const pair = await linkedPairOn(
@@ -450,5 +461,39 @@ test("the legacy hosting answer projects a custom order to a route while a resti
     });
   } finally {
     await pair.stop();
+  }
+});
+
+test("a Tendy's own notice cannot create a program issue on restart by using the same key", async () => {
+  const { daemon, call } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  let active: Restarting = daemon;
+  try {
+    const tendy = daemon.home;
+    const key = "model-choice/" + tendy;
+    expect(
+      (
+        await call("messages.show", {
+          key,
+          what: "Another notice",
+          at: { kind: "none" },
+        })
+      ).kind,
+    ).toBe("done");
+    active = await daemon.restart();
+    expect(
+      (await rpcAnswer(active, "asks.list", active.app, {})).find(
+        (a) => a.key === key,
+      )?.askedBy,
+    ).toBe("tendy");
+    expect(
+      await rpcAnswer(active, "tendy.options", active.app, {
+        of: { kind: "tendy", tendy },
+      }),
+    ).toMatchObject({ done: { options: { issue: null } } });
+  } finally {
+    await active.stop();
   }
 });

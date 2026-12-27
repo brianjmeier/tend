@@ -63,6 +63,7 @@ export type RoutingOptions = {
   readonly turns: TurnEvents;
   readonly runs: Pick<Runs, "live">;
   readonly conversations: Pick<Conversations, "of" | "warning">;
+  readonly initialIssues?: ReadonlyMap<TendyId, string>;
   readonly onIssue?: (tendy: TendyId, why: string | null) => void;
   readonly roleOf: (tendy: TendyId) => RoleId | null;
   readonly touched: () => void;
@@ -150,7 +151,7 @@ export const routing = (options: RoutingOptions): Routing => {
     report,
     names,
   } = options;
-  const issues = new Map<TendyId, string>();
+  const issues = new Map(options.initialIssues);
   const problem = (tendy: TendyId, why: string) => {
     if (issues.has(tendy)) return;
     issues.set(tendy, why);

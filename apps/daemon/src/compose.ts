@@ -1,4 +1,4 @@
-import { serially } from "./scope/serial";
+import { modelIssues } from "./models/issues";
 import { modelChoices } from "./models/choice";
 import { ToolkitId } from "../../../packages/tend/src/ids";
 import { toldSince } from "./settings/since";
@@ -8,7 +8,6 @@ import { writtenForIn } from "./runtime/written";
 import {
   DIALING_MACHINE,
   doneWith,
-  plainShowing,
   movedSinceRead,
   GATE_SAFETY,
   pageFileGone,
@@ -2468,55 +2467,26 @@ const composeIn = async (
     report,
   });
   const paletteRuns = openPaletteRuns(writer, world.clock);
-  const modelNotices = serially<TendyId>();
   const following = routing({
-    onIssue: (tendy, why) => {
-      const key = "model-choice/" + tendy;
-      const name = getTendy(showing.roster(), tendy)?.name ?? tendy;
-      const title = `${name} needs help with its program on ${machine}`;
-      ownTask(runtime.scope("runs"), "reporting a program issue", report, () =>
-        modelNotices.on(tendy, async () => {
-          if (why === null)
-            return asks.stateAs(tendy, key, () => null, "reminder", "keep");
-          const shown = await asks.showAs(
-            tendy,
-            plainShowing(key, title, why),
-            "reminder",
+    ...modelIssues({
+      asks,
+      machine,
+      ids: world.ids,
+      scope: runtime.scope("runs"),
+      report,
+      nameOf: tendyNamed,
+      helperOf: (tendy) => {
+        const entries = showing.roster();
+        return showing.grownAbove(tendy).find((id) => {
+          const entry = getTendy(entries, id);
+          return (
+            entry !== null &&
+            held.holds(entry).tools.some((t) => t.call === "tendy.pick")
           );
-          if (shown.kind === "refused")
-            report("showing a program issue", new Error(shown.refusal.why));
-        }),
-      );
-      if (why === null) return;
-      const entries = showing.roster();
-      const above = showing.grownAbove(tendy).find((id) => {
-        const entry = getTendy(entries, id);
-        return (
-          entry !== null &&
-          held.holds(entry).tools.some((t) => t.call === "tendy.pick")
-        );
-      });
-      if (above !== undefined)
-        ownTask(
-          runtime.scope("runs"),
-          "telling the garden about a program issue",
-          report,
-          async () => {
-            const sent = await letters.send(
-              TEND_HAND,
-              above,
-              `${title} (id ${tendy}). ${why} Read tendy.options to check what can run. Use tendy.pick for this turn if appropriate. The person has been alerted.`,
-              key + "/" + world.ids.mint(),
-              ABOUT_NOTHING,
-            );
-            if (sent.kind === "refused")
-              report(
-                "telling the garden about a program issue",
-                new Error(sent.refusal.why),
-              );
-          },
-        );
-    },
+        });
+      },
+      tell,
+    }),
     world,
     models: choices,
     turns: talks.events,
