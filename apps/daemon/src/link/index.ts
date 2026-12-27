@@ -569,6 +569,8 @@ export const linkServing = (
   let lostSince: number | null = null;
   let lastWhy = "";
   let tries = 0;
+  let connectedAt = 0;
+  let brief = 0;
 
   const become = (next: LinkState): void => {
     current = next;
@@ -581,6 +583,7 @@ export const linkServing = (
   };
 
   const arm = (atMs: number, fire: () => void): void => {
+    if (life.aborted) return;
     disarm();
     tick = clock.setTimeout(() => {
       tick = null;
@@ -767,6 +770,7 @@ export const linkServing = (
 
   const connected = (on: Wire): void => {
     on.spoke = true;
+    connectedAt = clock.monotonic();
     void pushFrames(on).catch(
       owned(report, `sending what changed to ${machine} failed`),
     );
@@ -984,8 +988,13 @@ export const linkServing = (
     wire = null;
     unanswered = [];
     disarm();
-    lostSince ??= clock.now();
-    redialNow();
+    const now = clock.now();
+    lostSince ??= now;
+    const early = clock.monotonic() - connectedAt < redialAfter(0);
+    brief = early ? brief + 1 : 0;
+    if (brief < 2) return redialNow();
+    arm(now + redialAfter(0), redialNow);
+    become({ kind: "dialing", since: stampOf(now) });
   };
 
   const listen = async (on: Wire): Promise<void> => {
@@ -1276,6 +1285,7 @@ export const linkServing = (
         const reader = channel.incoming.getReader();
         const onAbort = (): void =>
           letGo(channel, reader, report, `a lane to ${machine}`);
+        if (both.aborted) return onAbort();
         both.addEventListener("abort", onAbort, { once: true });
         try {
           await channel.outgoing.send(proof);
@@ -1728,6 +1738,8 @@ const answering = (
 
   const answerLane = async ({ lane, channel }: FarEnd): Promise<void> => {
     const reader = channel.incoming.getReader();
+    if (life.aborted)
+      return letGo(channel, reader, report, `a ${lane} lane from ${from}`);
     const end = (): void => {
       void reader
         .cancel()
@@ -1742,6 +1754,7 @@ const answering = (
     let proved = false;
     let streamed = false;
     const take = (line: string): boolean => {
+      if (life.aborted) return false;
       if (!proved) {
         proved = credential.proves(encoder.encode(line));
         clock.clearTimeout(proving);

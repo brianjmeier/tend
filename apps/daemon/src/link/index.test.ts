@@ -1339,6 +1339,149 @@ describe("a fault", () => {
   });
 });
 
+describe("a line that connects and drops", () => {
+  test.each(["down", "signed-out"])(
+    "stopping when the link goes %s leaves no retry",
+    async (kind) => {
+      const { clock, fake, life, near, served } = await up();
+      near.watch((state) => {
+        if (state.kind === kind) life.abort();
+      }, life.signal);
+      fake.refuse(
+        devbox,
+        kind === "down"
+          ? { kind: "unreachable" }
+          : { kind: "signed-out", cure: CLOUD_SIGN_IN },
+      );
+      fake.cut(devbox);
+      await settle();
+      expect(life.signal.aborted).toBe(true);
+      expect((await settled(served)).kind).toBe("settled");
+      expect(clock.pending()).toEqual([]);
+    },
+  );
+
+  test("a reader stopped while its lane opens finishes without waiting for the link to stop", async () => {
+    const { life, near } = await up();
+    const reader = new AbortController();
+    const frames = near.frames(0, reader.signal)[Symbol.asyncIterator]();
+    const first = frames.next();
+    reader.abort();
+    await settle();
+    const result = await settled(first);
+    life.abort();
+    expect(result.kind).toBe("settled");
+    expect((await first).done).toBe(true);
+  });
+
+  test("stopping during simultaneous retries leaves no reader or timer behind", async () => {
+    // Stop at each turn of the opening handshake on both lanes.
+    for (let offset = 0; offset <= 30; offset++) {
+      const { clock, fake, life, near, served, far: peer } = await up();
+      const frames = (async () => {
+        for await (const frame of near.frames(0, life.signal))
+          expect(frame.revision).toBeGreaterThan(0);
+      })();
+      await settle();
+      for (const revision of [1, 2]) {
+        peer.show({ revision, body: null });
+        await settle();
+        fake.cut(devbox);
+        await settle();
+      }
+      clock.advance(1_000);
+      for (let i = 0; i < offset; i++) await Promise.resolve();
+      life.abort();
+      await settle();
+      expect((await settled(served)).kind).toBe("settled");
+      expect((await settled(frames)).kind).toBe("settled");
+      expect(clock.pending()).toEqual([]);
+    }
+  });
+
+  test("stopping as the second quick drop is reported clears the retry timer", async () => {
+    const { fake, near, life, served, clock } = await up();
+    fake.cut(devbox);
+    await settle();
+    near.watch((state) => {
+      if (state.kind === "dialing") life.abort();
+    }, life.signal);
+    fake.cut(devbox);
+    await settle();
+    expect(life.signal.aborted).toBe(true);
+    expect((await settled(served)).kind).toBe("settled");
+    expect(clock.pending()).toEqual([]);
+  });
+
+  test("is dialed at once after one drop, then once a second while it keeps dropping early", async () => {
+    const { clock, life, near, pipe } = await bench((fake) => {
+      let lanes = 0;
+      void (async () => {
+        for await (const { lane, channel } of fake.serve(devbox)) {
+          if (lane !== "control") continue;
+          lanes += 1;
+          await channel.outgoing.send(encoder.encode('{"kind":"pong"}\n'));
+          // Holding the last lane lets a link that never waits fail its count instead of spinning.
+          if (lanes < 40) await channel.outgoing.close();
+        }
+      })();
+    });
+    expect(pipe.opens("control")).toBe(2);
+    expect(near.state().kind).toBe("dialing");
+    for (let second = 1; second <= 10; second += 1) {
+      await pass(clock, 999);
+      expect(pipe.opens("control")).toBe(second + 1);
+      await pass(clock, 1);
+      expect(pipe.opens("control")).toBe(second + 2);
+    }
+    const armed = clock.pending();
+    expect(armed).toContain(1_000);
+    life.abort();
+    expect(clock.pending()).toEqual(armed.filter((ms) => ms !== 1_000));
+  });
+
+  test("answers what was asked while it waits once it is back, and runs it once", async () => {
+    const { clock, fake, far: farEnd, life, near, pipe } = await up();
+    fake.cut(devbox);
+    await settle();
+    expect(pipe.opens("control")).toBe(2);
+    fake.cut(devbox);
+    await settle();
+    expect(pipe.opens("control")).toBe(2);
+    const asked = near.request(nextId(), tendy, "echo", "hello", null);
+    expect((await settled(asked)).kind).toBe("waiting");
+    await pass(clock, 1_000);
+    expect(near.state().kind).toBe("connected");
+    expect(await asked).toEqual(answered("hello"));
+    expect(farEnd.heard.map((one) => one.procedure)).toEqual(["echo"]);
+    life.abort();
+  });
+
+  test("a press dials at once while it waits", async () => {
+    const { fake, life, near, pipe } = await up();
+    fake.cut(devbox);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    near.redial();
+    await settle();
+    expect(pipe.opens("control")).toBe(3);
+    expect(near.state().kind).toBe("connected");
+    life.abort();
+  });
+
+  test("one that stood a second is dialed at once again, however it dropped before", async () => {
+    const { clock, fake, life, pipe } = await up();
+    for (let cut = 2; cut <= 6; cut += 1) {
+      await pass(clock, 1_000);
+      fake.cut(devbox);
+      await settle();
+      expect(pipe.opens("control")).toBe(cut);
+    }
+    life.abort();
+  });
+});
+
 describe("the stream", () => {
   test("resumes from a revision after a drop: no frame is missed and none is repeated", async () => {
     const { fake, near, far: farEnd, pipe, life } = await up();
