@@ -627,9 +627,11 @@ export function FallbackMaps({
         aria-label="Model defaults"
         className="m-0 flex list-none flex-col p-0"
       >
-        {shown.map((row) => (
+        {shown.map((row, index) => (
           <PoolCard
-            key={`${row.pool.name}-${row.ownIndex ?? "above"}`}
+            key={
+              row.ownIndex === null ? `above-${index}` : `here-${row.pool.name}`
+            }
             row={row}
             offers={offers}
             entries={entries}

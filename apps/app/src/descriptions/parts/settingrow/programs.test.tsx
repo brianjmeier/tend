@@ -995,6 +995,54 @@ describe("Settings › Fallbacks", () => {
     );
   });
 
+  test.each(["accepted", "refused"])(
+    "a draft keeps its model and account order when removing earlier defaults is %s",
+    async (result) => {
+      const first = { ...AGENTS, name: "other", serves: ["gardener"] };
+      const shown = daemon(
+        { programs: [CLAUDE, PI], ladders: [first, AGENTS] },
+        () => (result === "refused" ? "Home is busy" : null),
+      );
+      await opened(shown.client);
+      const edit = (name: string | RegExp) =>
+        press(within(poolRow("agents")).getByRole("button", { name }));
+      await edit("Model");
+      await edit(/^Haiku X/);
+      await edit("Try next");
+      await edit("Add backup");
+      await edit(/^Opus X/);
+      await edit("low");
+      await edit("Accounts");
+      await edit("Move Pi up");
+      const resume = shown.client.holds();
+      await press(
+        within(poolRow("other")).getByRole("button", { name: "Remove" }),
+      );
+      const waiting = poolRow("agents").textContent;
+      await act(async () => resume());
+      for (const text of [waiting, poolRow("agents").textContent]) {
+        expect(text).toContain("Haiku X");
+        expect(text).toContain("Opus X · low");
+        expect(text).toContain("Pi → Claude Code · work");
+      }
+      expect(
+        shown.client.calls.filter((c) => c.name === "tendy.pick"),
+      ).toHaveLength(1);
+      await edit("Save");
+      expect(written(shown).map((one) => one["name"])).toEqual(
+        result === "refused" ? ["other", "agents"] : ["agents"],
+      );
+      expect(written(shown).at(-1)).toMatchObject({
+        accounts: [{ program: "work-pi" }, { program: "claude" }],
+        models: [
+          { target: { model: "haiku-x" } },
+          { effort: null },
+          { target: { model: "opus-x" }, effort: "low" },
+        ],
+      });
+    },
+  );
+
   test("Add model defaults writes a new pool beside what is kept", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY);
     const view = await opened(shown.client);
