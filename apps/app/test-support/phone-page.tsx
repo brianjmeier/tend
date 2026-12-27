@@ -17,6 +17,7 @@ import { UNLIT, windowScreenOf } from "../src/screen/window-screen";
 import { memoryNotes } from "./starts";
 
 const moss = TendyId.spelled("t-moss");
+const juniper = TendyId.spelled("t-juniper");
 const drawings = [1, 2, 3, 4, 5, 6];
 const route = (lines: number) =>
   [
@@ -40,6 +41,14 @@ const scene = {
   first: data(0),
   heard: heardFrom(
     new Map([
+      [
+        juniper,
+        Array.from({ length: 12 }, (_, n) =>
+          agent(
+            `Reply ${n + 1}. ${"The path along the cliff is open again. ".repeat(8)}`,
+          ),
+        ),
+      ],
       [
         moss,
         [

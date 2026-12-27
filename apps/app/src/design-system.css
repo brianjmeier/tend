@@ -1038,7 +1038,7 @@
   position: fixed;
   inset-inline: 0;
   top: var(--screen-top);
-  height: var(--screen-height);
+  height: min(var(--screen-height), 100%);
   min-height: 0;
   overflow: hidden;
 }

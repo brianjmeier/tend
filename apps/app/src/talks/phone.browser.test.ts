@@ -482,3 +482,35 @@ browserTest(
       ).toBe(true);
     }),
 );
+
+browserTest(
+  "a keyboard the page has not measured yet hides neither the message field nor the end of the conversation",
+  () =>
+    phone(async (view) => {
+      const { tap } = finger(view);
+      await tap("[data-home-bar]");
+      await view.evaluate(`phone.ready('[data-talk-page] [data-transcript]')`);
+      await view.cdp("Emulation.setDeviceMetricsOverride", {
+        width: 390,
+        height: 544,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+      expect(
+        await view.evaluate(`(async () => {
+          await phone.until(() => innerHeight === 544);
+          document.getElementById("root").style.setProperty("--screen-height", "844px");
+          await phone.frame();
+          await phone.frame();
+          const log = document.querySelector("[data-talk-page] [data-transcript]");
+          const field = document.querySelector("[data-talk-page] [data-composer] textarea");
+          return {
+            written: document.activeElement === field,
+            field: field.getBoundingClientRect().bottom <= 544,
+            end: log.getBoundingClientRect().bottom <= 544,
+            atEnd: log.scrollHeight - log.clientHeight - log.scrollTop < 2,
+          };
+        })()`),
+      ).toEqual({ written: true, field: true, end: true, atEnd: true });
+    }),
+);
