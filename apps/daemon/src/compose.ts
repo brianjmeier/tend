@@ -138,7 +138,7 @@ import {
   type SettingDecl,
 } from "../../../packages/tend/src/declare";
 import {
-  gardenHolds,
+  gardenMembers,
   getTendy,
   standsIn,
   type Gated,
@@ -2924,11 +2924,8 @@ const composeIn = async (
   const wordsFor = (garden: TendyId): Words => ({
     timers: world.clock,
     toolkits: () => {
-      const now = roster.roster();
-      if (getTendy(now, garden) === null) return [];
-      const members = now.entries.filter(
-        (entry) => entry.id === garden || gardenHolds(now, garden, entry.id),
-      );
+      const members = gardenMembers(roster.roster(), garden);
+      if (members.length === 0) return [];
       return toolkitsInUse(registry(), held, members).flatMap(
         (id) => registry().toolkit(id) ?? [],
       );
