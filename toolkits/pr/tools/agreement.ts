@@ -2,7 +2,7 @@ import { decodeWith, defineTool, refused, type Answer } from "tend";
 
 import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
-import { requestAgreement } from "../manual";
+import { letTendLand, requestAgreement, whoLands } from "../manual-list";
 import { olderOnBranch } from "../landing";
 import { handBack, askYesOn, sayNotYet, sayYes } from "../yes";
 import { answered, PR } from "./answers";
@@ -11,6 +11,12 @@ const SAID = {
   ...PR,
   head: "string",
   covers: { type: "array", items: "string" },
+} as const;
+
+const NUMBERS = {
+  owner: "string",
+  repo: "string",
+  numbers: { type: "array", items: "number" },
 } as const;
 
 const misread = (field: string, why: string): Answer =>
@@ -90,17 +96,27 @@ export const agreementTools = {
   }),
   requestAgreement: defineTool({
     says: "The person asks the Tendies on manual pull requests to name the proof for each. A change they took over stays theirs until they hand it back.",
-    input: {
-      owner: "string",
-      repo: "string",
-      numbers: { type: "array", items: "number" },
-    },
+    input: NUMBERS,
     onlyReads: false,
     calledBy: "anyone",
     call: (tend, input) => requestAgreement(tend, input),
   }),
+  whoLands: defineTool({
+    says: "The person says who lands the manual pull requests their card lists. tend hands each back, and asks the Tendy on one with nothing agreed to name its proof; one they took over since stays theirs. person keeps each manual until they hand it back.",
+    input: { ...NUMBERS, who: { type: "string", enum: ["tend", "person"] } },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: (tend, input) => whoLands(tend, input),
+  }),
+  letTendLand: defineTool({
+    says: "The person lets Tend land one manual pull request with nothing agreed yet: its Tendy is asked to name the proof first.",
+    input: PR,
+    onlyReads: false,
+    calledBy: "anyone",
+    call: (tend, input) => letTendLand(tend, input),
+  }),
   askYes: defineTool({
-    says: "Raises the one card that asks the person's yes to a change that needs it, before it leaves draft, and closes it once nothing is asked.",
+    says: "Raises the one card that asks the person about a change: their yes before it leaves draft where it needs one, or, on a manual change that is ready to land, whether to merge it or hand it back. Closes it once it is not theirs to answer.",
     input: PR,
     onlyReads: false,
     calledBy: "toolkit:build-and-land",

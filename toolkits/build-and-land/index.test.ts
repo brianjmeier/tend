@@ -52,7 +52,7 @@ import {
   PROOF,
   proves,
 } from "../pr/fixtures";
-import { NOT_YET, YES, yesKey } from "../pr/yes";
+import { mergePrefix, NOT_YET, YES, yesKey } from "../pr/yes";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
 import review from "../review/index";
@@ -6396,6 +6396,28 @@ describe("the flow on the head's board", () => {
     ]).toEqual([["you", "you"], ["you", "you"], []] as never);
   });
 
+  test("a change that turns manual while it could land asks the person at that look, on one card in its garden", async () => {
+    const loop = loopGarden();
+    const { g } = loop;
+    const alder = await gardenUnder(loop, "Alder");
+    const built = await startIn(loop, alder, "shelf");
+    const reviewer = await firstRound(loop, built);
+    await loop.post(reviewer, built, "approve");
+    loop.shows(built, LANDABLE);
+    await loop.look();
+    loop.shows(built, HELD);
+    mutated(loop);
+    doneOf(await pressed(loop, "pr.ready", ONE));
+    for (let look = 0; look < 3; look += 1) {
+      Array.from({ length: 4 }).forEach(() => loop.shows(built, LANDABLE));
+      await loop.look();
+    }
+    const cards = g
+      .record()
+      .asks.filter((one) => one.key?.startsWith(mergePrefix(ONE)));
+    expect(cards.map((one) => one.from)).toEqual([alder]);
+  });
+
   test("a Reviewer gone reads waits on you with why, and once the person answers the ask a ticket waited on that closed raised, the step no longer waits on them", async () => {
     const gone = loopGarden();
     const built = await gone.start("shelf", "Build the shelf.");
@@ -6927,7 +6949,7 @@ describe("the flow on the head's board", () => {
       .record()
       .asks.find((one) => one.context.includes("Kettle"));
     expect(card).toBeDefined();
-    doneOf(await loop.g.answer(card!.id, "Ask for proof"));
+    doneOf(await loop.g.answer(card!.id, "Tend"));
     loop.g.swap({ kind: "role", role: LEAD });
     expect(
       mailedTo(loop, fixer).some((letter) => letter.includes("pr.agree")),

@@ -217,6 +217,8 @@ describe("the pr toolkit", () => {
       "sayNotYet",
       "handBack",
       "requestAgreement",
+      "whoLands",
+      "letTendLand",
       "askYes",
       "agreed",
       "ourReview",

@@ -219,7 +219,7 @@ query($q: String!, $first: Int!) {
   rateLimit { cost remaining resetAt }
   search(query: $q, type: ISSUE, first: $first) {
     issueCount
-    nodes { ... on PullRequest { number title url author { login } isDraft headRefName baseRefName headRefOid updatedAt labels(first: 20) { nodes { name } } } }
+    nodes { ... on PullRequest { number title url author { login } isDraft isCrossRepository headRefName baseRefName headRefOid updatedAt labels(first: 20) { nodes { name } } } }
   }
 }`;
 
@@ -229,6 +229,7 @@ export type Row = {
   readonly url: string;
   readonly author: string;
   readonly draft: boolean;
+  readonly fork: boolean;
   readonly headRef: string;
   readonly baseRef: string;
   readonly head: string;
@@ -238,10 +239,11 @@ export type Row = {
 
 type RawRow = Omit<
   Row,
-  "author" | "draft" | "headRef" | "baseRef" | "head" | "labels"
+  "author" | "draft" | "fork" | "headRef" | "baseRef" | "head" | "labels"
 > & {
   readonly author: { readonly login: string } | null;
   readonly isDraft: boolean;
+  readonly isCrossRepository: boolean;
   readonly headRefName: string;
   readonly baseRefName: string;
   readonly headRefOid: string;
@@ -256,6 +258,7 @@ const rawRow = shape<RawRow>({
   url: text,
   author: absentOr(shape({ login: text }), null),
   isDraft: flag,
+  isCrossRepository: absentOr(flag, false),
   headRefName: text,
   baseRefName: text,
   headRefOid: text,
@@ -354,6 +357,7 @@ export const find = async (
     url: raw.url,
     author: raw.author?.login ?? "ghost",
     draft: raw.isDraft,
+    fork: raw.isCrossRepository,
     headRef: raw.headRefName,
     baseRef: raw.baseRefName,
     head: raw.headRefOid,
