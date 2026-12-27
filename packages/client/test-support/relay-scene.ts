@@ -79,7 +79,13 @@ const linesSince = (
 ): readonly LiveLine[] => {
   const stand = live.find((line) => line.kind === "stand");
   if (since === null || stand === undefined) return live;
-  if (since.epoch !== stand.epoch || since.n < stand.n) return live;
+  const newest = Math.max(
+    ...live.flatMap((line) =>
+      line.kind === "stand" || line.kind === "change" ? [line.n] : [],
+    ),
+  );
+  if (since.epoch !== stand.epoch || since.n < stand.n || since.n > newest)
+    return live;
   return live.filter((line) => line.kind === "change" && line.n > since.n);
 };
 
