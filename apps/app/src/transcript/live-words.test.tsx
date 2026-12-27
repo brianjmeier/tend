@@ -258,6 +258,77 @@ describe("a word a garden's toolkits say more about is a live chip", () => {
     expect(calls).toEqual(["openWord", "pressWord", "openWord"]);
   });
 
+  test("only a change to the words publishes a new snapshot, once per reply", async () => {
+    const clock = manualClock(0);
+    let answer: WordsFound | null = found();
+    const words = liveWordsOf(async () => answer, clock);
+    let notices = 0;
+    words.listen(() => notices++);
+    words.see("See #12 and #13");
+    const empty = words.heard();
+    clock.advance(GATHER_MS);
+    await Promise.resolve();
+    expect(notices).toBe(0);
+    expect(words.heard()).toBe(empty);
+
+    const refresh = async (reply: WordsFound | null, expected: 0 | 1) => {
+      const before = words.heard();
+      const count = notices;
+      answer = reply;
+      clock.advance(AGAIN_MS);
+      await Promise.resolve();
+      expect(notices - count).toBe(expected);
+      if (expected === 0) expect(words.heard()).toBe(before);
+      else expect(words.heard()).not.toBe(before);
+    };
+    const draft = twelve("draft");
+    const other = { ...draft, said: "#13" };
+    await refresh(found(draft, other), 1);
+    const first = words.heard();
+    expect(first.size).toBe(2);
+    await refresh(found(), 0);
+    await refresh(found(twelve("draft"), { ...other }), 0);
+    await refresh(null, 0);
+
+    const card = { ...draft, card: "new card" };
+    const linked = { ...card, url: "https://example.test/12" };
+    const ok: FoundWord = { ...linked, chip: { ...linked.chip, tone: "ok" } };
+    const ready = { ...ok, chip: { ...ok.chip, words: "ready" } };
+    for (const changed of [card, linked, ok, ready]) {
+      await refresh(found(changed), 1);
+      expect(words.heard().get("#12")).toEqual(changed);
+    }
+    await refresh({ found: [], plain: ["#12", "#13"] }, 1);
+    expect(words.heard().size).toBe(0);
+    expect(first.get("#12")).toEqual(draft);
+    words.stop();
+  });
+
+  test("a word already plain stays plain when an older lookup finds it", async () => {
+    const clock = manualClock(0);
+    const slow = Promise.withResolvers<WordsFound>();
+    const words = liveWordsOf(
+      (texts) =>
+        texts[0] === "#12"
+          ? Promise.resolve({ found: [], plain: ["#12"] })
+          : slow.promise,
+      clock,
+    );
+    let notices = 0;
+    words.listen(() => notices++);
+    const empty = words.heard();
+    words.see("See #12");
+    clock.advance(GATHER_MS);
+    words.refresh("#12");
+    await Promise.resolve();
+    slow.resolve(found(twelve("draft")));
+    await slow.promise;
+    expect(words.heard().has("#12")).toBe(false);
+    expect(notices).toBe(0);
+    expect(words.heard()).toBe(empty);
+    words.stop();
+  });
+
   test("a slow background answer cannot roll a chip back after its card was refreshed", async () => {
     const clock = manualClock(0);
     const slow = Promise.withResolvers<WordsFound>();

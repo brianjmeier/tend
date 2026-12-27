@@ -617,7 +617,13 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
           backyard:
             snoozeOf(data, tendy.id) === null ? yardOn(tendy.machine) : null,
         }
-      : { kind: "snoozed", until, wakesInto: choicesFor(tendy) };
+      : {
+          kind: "snoozed",
+          until,
+          get wakesInto() {
+            return choicesFor(tendy);
+          },
+        };
   };
   const nameOf = (tendy: Tendy): string => {
     const machine = yards.get(tendy.id);
@@ -696,10 +702,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     const cached = index.stepsCache.get(tendy.id);
     if (cached !== undefined) return cached;
     const beside =
-      tendy.parent === null ||
-      home === null ||
-      tendy.machine !== home.machine ||
-      stays(tendy)
+      tendy.parent === null || home === null || tendy.machine !== home.machine
         ? []
         : startedOf(tendy.parent).map((one) => one.id);
     const at = beside.indexOf(tendy.id);
@@ -747,10 +750,13 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const movesOf = (tendy: Tendy): Moves => {
     const parent = tendy.parent ?? owner.id;
     const waits = { moving: movingOf(tendy), asked: movesAskedOf(tendy) };
-    if (tendy.helping !== null)
+    const helper = tendy.helping !== null;
+    const roles =
+      helper || yards.has(tendy.id) ? [] : offeredFor(tendy.machine).roles;
+    if (helper || stays(tendy))
       return {
         role: tendy.role,
-        roles: [],
+        roles,
         parent,
         parents: [],
         up: null,
@@ -758,14 +764,24 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
         beside: [],
         ...waits,
       };
-    const roles = yards.has(tendy.id) ? [] : offeredFor(tendy.machine).roles;
-    const parents = stays(tendy) ? [] : choicesFor(tendy);
+    // Keep the other gardens out of the cost of displaying a row. The
+    // snapshot's caches share each lookup across menu and drag reads.
     return {
       role: tendy.role,
       roles,
       parent,
-      parents,
-      ...stepsOf(tendy),
+      get parents() {
+        return choicesFor(tendy);
+      },
+      get up() {
+        return stepsOf(tendy).up;
+      },
+      get down() {
+        return stepsOf(tendy).down;
+      },
+      get beside() {
+        return stepsOf(tendy).beside;
+      },
       ...waits,
     };
   };
