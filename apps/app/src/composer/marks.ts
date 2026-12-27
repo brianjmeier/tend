@@ -141,20 +141,34 @@ const lineSpans = (line: string): readonly Span[] => {
   ];
 };
 
+const unstyled = (span: Span): boolean =>
+  span.look === "plain" && !span.heading && span.emphasis.length === 0;
+
 export const markdownSpans = (text: string): readonly Span[] => {
   const spans: Span[] = [];
+  // Parse line by line and draw each run of unstyled text in one span.
+  const append = (span: Span): void => {
+    if (span.text === "") return;
+    const previous = spans.at(-1);
+    if (previous && unstyled(previous) && unstyled(span)) {
+      spans[spans.length - 1] = {
+        ...previous,
+        text: previous.text + span.text,
+      };
+    } else spans.push(span);
+  };
   let fenced = false;
   text.split("\n").forEach((line, at) => {
     if (at > 0)
-      spans.push({ text: "\n", look: "plain", heading: false, emphasis: [] });
+      append({ text: "\n", look: "plain", heading: false, emphasis: [] });
     if (FENCE.test(line)) {
       fenced = !fenced;
-      spans.push({ text: line, look: "marker", heading: false, emphasis: [] });
+      append({ text: line, look: "marker", heading: false, emphasis: [] });
       return;
     }
     if (fenced)
-      spans.push({ text: line, look: "code", heading: false, emphasis: [] });
-    else spans.push(...lineSpans(line));
+      append({ text: line, look: "code", heading: false, emphasis: [] });
+    else lineSpans(line).forEach(append);
   });
-  return spans.filter((span) => span.text !== "");
+  return spans;
 };
