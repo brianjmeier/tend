@@ -4,6 +4,12 @@ import type {
   RelayClient,
   RelayState,
 } from "../../../../packages/client/src/relay";
+import { isRefused, refusal } from "../../../../packages/client/src/index";
+import {
+  TendyId,
+  type ProcedureName,
+} from "../../../../packages/protocol/src/index";
+import { PHONE_CALLS } from "../../../../packages/protocol/src/phone";
 import type { Data } from "../../../../packages/view/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
 import { fakeClient } from "../../../../packages/client/src/fake";
@@ -18,6 +24,11 @@ import {
 } from "./last-seen";
 
 const AT = 1_000;
+const MOSS = TendyId.spelled("t-moss");
+
+const settled = async () => {
+  for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+};
 
 const lineSaying = () => {
   const watchers = new Set<(state: RelayState) => void>();
@@ -41,6 +52,26 @@ const lineSaying = () => {
     says: (data: Data) => says(data),
     becomes: (state: RelayState) => watchers.forEach((seen) => seen(state)),
   };
+};
+
+const asking = () => {
+  const went: ProcedureName[] = [];
+  const { line, says } = lineSaying();
+  const { client, stop } = remembering(
+    {
+      ...line,
+      call: async (name) => {
+        went.push(name);
+        return refusal("unreachable", "no answer is needed here");
+      },
+    },
+    "d-1",
+    memoryLast(null),
+    manualClock(AT),
+    fakeVisibility(),
+    () => {},
+  );
+  return { client, says, went, stop };
 };
 
 const remembered = (first: Seen | null) => {
@@ -102,4 +133,37 @@ test("once stopped it keeps nothing more, and a computer that no longer knows th
   revoked.becomes({ kind: "unpaired", why: "revoked" });
   revoked.clock.advance(KEEPS_EVERY_MS);
   expect(revoked.last.held()).toBeNull();
+});
+
+test("until the first gardens are here, every call a phone may make waits, but for those that take nothing from the gardens", async () => {
+  const { client, says, went, stop } = asking();
+  void client.data(new AbortController().signal, () => {});
+  const calls = [...PHONE_CALLS].map((name) => client.call(name, {} as never));
+  await settled();
+  expect([...went].sort()).toEqual([
+    "person.activity",
+    "phone.errandEnded",
+    "phone.errands",
+    "phone.push",
+    "phone.say",
+    "phone.unpair",
+    "shares.append",
+    "shares.begin",
+    "shares.complete",
+    "shares.media",
+    "shares.receive",
+    "shares.stop",
+    "tendies.say",
+  ]);
+  says(fixture());
+  await Promise.all(calls);
+  expect(went).toHaveLength(PHONE_CALLS.size);
+  stop();
+});
+
+test("a call that waited when the pairing ends is refused, and never goes", async () => {
+  const { client, went, stop } = asking();
+  const waited = client.call("tendies.draft", { tendy: MOSS });
+  stop();
+  expect([isRefused(await waited), went]).toEqual([true, []]);
 });

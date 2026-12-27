@@ -593,8 +593,10 @@ describe("an alert the phone was opened by", () => {
     await waitFor(() =>
       expect(daemon.asked.map(({ path }) => path)).toContain("/v1/data/stream"),
     );
-    act(() => fake.clock.advance(KEEPS_AFTER_MS));
-    await waitFor(() => expect(last.held()?.at).toBeGreaterThan(1));
+    await waitFor(() => {
+      act(() => fake.clock.advance(KEEPS_AFTER_MS));
+      expect(last.held()?.at).toBeGreaterThan(1);
+    });
     expect(tabShown("Moss")).toBe(false);
   });
 

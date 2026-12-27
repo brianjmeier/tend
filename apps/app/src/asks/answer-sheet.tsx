@@ -56,6 +56,7 @@ import {
   type Draft,
   type Drafts,
 } from "./answering";
+import { Current } from "../reach/when-current";
 import { useClearOne } from "./clear-all";
 import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
 import { Opens, Questions } from "./question-map";
@@ -759,7 +760,8 @@ export function AnswerSheetHost({
   const wide = useOnTablet();
   const [locked, setLocked] = useState(false);
   const [drawing, setDrawing] = useState(0);
-  const { opened, drafts, carried, show, close } = sheet;
+  const { drafts, carried, show, close } = sheet;
+  const opened = useContext(Current).kind === "current" ? sheet.opened : null;
   const timers = useTimers();
   const [onItsWay, setOnItsWay] = useState<ReadonlySet<CallId>>(new Set());
   const [justUp, setJustUp] = useState<CallId | null>(null);

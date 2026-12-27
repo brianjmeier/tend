@@ -760,6 +760,39 @@ describe("the phone with a pairing", () => {
     expect([gardenShown(), banner(), streams()]).toEqual([true, null, 4]);
   });
 
+  test("pairing with another computer never shows what the phone saw at the one before", async () => {
+    const drawn: string[] = [];
+    const last = memoryLast(seenBy("d-1"));
+    const { daemon, links } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      (client, reach) => {
+        drawn.push(
+          `${client === null ? "" : reach.settings.kind} ${reach.last === null ? "nothing kept" : "a kept copy"}`,
+        );
+        return null;
+      },
+      last,
+      true,
+      [],
+    );
+    await waitFor(() => expect(drawn).toContain("own a kept copy"));
+    links.hand(daemon.link);
+    act(() => links.front());
+    await waitFor(() => expect(offer()).not.toBeNull());
+    const before = drawn.length;
+    fireEvent.click(
+      offer()!.getByRole("button", { name: "Pair with this instead" }),
+    );
+    await waitFor(() => expect(last.held()).toBeNull());
+    await waitFor(() => expect(drawn.at(-1)).toBe("own nothing kept"));
+    const after = drawn.slice(before);
+    expect(after.slice(after.indexOf("own nothing kept"))).not.toContain(
+      "own a kept copy",
+    );
+  });
+
   test("never opens on what another pairing saw, and lets go of it", async () => {
     const last = memoryLast(seenBy("d-another"));
     await openedOn(last, false);
@@ -891,12 +924,12 @@ describe("the phone with a pairing", () => {
     await waitFor(() =>
       expect(daemon.asked.map(({ path }) => path)).toContain("/v1/data/stream"),
     );
-    act(() => fake.clock.advance(KEEPS_AFTER_MS));
-    await waitFor(() =>
+    await waitFor(() => {
+      act(() => fake.clock.advance(KEEPS_AFTER_MS));
       expect(last.held()?.data.tendies.some(({ id }) => id === REED)).toBe(
         true,
-      ),
-    );
+      );
+    });
     expect(JSON.parse(text)).toEqual(JSON.parse(drafts));
   });
 
@@ -1085,6 +1118,7 @@ describe("the phone with a pairing", () => {
       daemon.asked.filter((one) => one.path === "/v1/rpc/tendies.say").length;
     await waitFor(() => expect(outbox).not.toBeNull());
     const client: Client = given!;
+    void client.data(new AbortController().signal, () => {}).catch(() => {});
     expect(await act(async () => client.call("palette.history", {}))).toEqual(
       paletteHistoryOf([]),
     );

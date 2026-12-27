@@ -6364,9 +6364,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       const { client, scroll } = openedOn(home);
       await wide(scroll);
       await waitFor(() =>
-        expect(
-          within(main()).queryByRole("button", { name: "Back to 100 %" }),
-        ).not.toBeNull(),
+        expect(document.querySelector("[data-waits-here]")).not.toBeNull(),
       );
       await act(async () =>
         client.show({
@@ -6380,6 +6378,11 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
             },
           ],
         }),
+      );
+      await waitFor(() =>
+        expect(
+          within(main()).queryByRole("button", { name: "Back to 100 %" }),
+        ).not.toBeNull(),
       );
       expect(
         within(main()).getByRole("button", { name: "Back to 100 %" })

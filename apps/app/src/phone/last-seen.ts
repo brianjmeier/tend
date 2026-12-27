@@ -1,5 +1,7 @@
-import { data } from "../../../../packages/client/src/index";
+import { data, refusal } from "../../../../packages/client/src/index";
 import type { RelayClient } from "../../../../packages/client/src/relay";
+import { LINE_DOWN } from "../../../../packages/client/src/sealed";
+import type { ProcedureName } from "../../../../packages/protocol/src/index";
 import {
   decodeWith,
   struct,
@@ -119,12 +121,32 @@ export const lastSeenIn = async (
 export const KEEPS_AFTER_MS = 2_000;
 export const KEEPS_EVERY_MS = 30_000;
 
+const WRITTEN_BEFORE = "the person wrote it before the gardens were asked for";
+const PHONES_OWN = "it is about this phone, not about any garden";
+
+/** The calls that go before the gardens are here, each because it takes nothing from them. Every other call waits. */
+export const GOES_EARLY: Readonly<Partial<Record<ProcedureName, string>>> = {
+  "tendies.say": WRITTEN_BEFORE,
+  "shares.begin": WRITTEN_BEFORE,
+  "shares.append": WRITTEN_BEFORE,
+  "shares.complete": WRITTEN_BEFORE,
+  "shares.stop": WRITTEN_BEFORE,
+  "shares.receive": WRITTEN_BEFORE,
+  "shares.media": WRITTEN_BEFORE,
+  "phone.say": WRITTEN_BEFORE,
+  "phone.push": PHONES_OWN,
+  "phone.errands": PHONES_OWN,
+  "phone.errandEnded": PHONES_OWN,
+  "phone.unpair": PHONES_OWN,
+  "person.activity": PHONES_OWN,
+};
+
 export type Remembering = {
   readonly client: RelayClient;
   readonly stop: () => void;
 };
 
-/** Keeps what the computer says as it changes, and at once when the phone is put away. */
+/** Keeps what the computer says as it changes, and at once when the phone is put away. Until it has said anything, only what takes nothing from the gardens goes to it. */
 export const remembering = (
   line: RelayClient,
   device: string,
@@ -136,6 +158,7 @@ export const remembering = (
   let unkept: Data | null = null;
   let timer: unknown = null;
   let wait = KEEPS_AFTER_MS;
+  const { promise: here, resolve: settles } = Promise.withResolvers<boolean>();
   const rest = (): void => {
     if (timer !== null) clock.clearTimeout(timer);
     timer = null;
@@ -156,6 +179,7 @@ export const remembering = (
     seen === "hidden" ? keep() : undefined,
   );
   const stop = (): void => {
+    settles(false);
     unkept = null;
     rest();
     unwatch();
@@ -169,8 +193,17 @@ export const remembering = (
   return {
     client: {
       ...line,
+      call: async (name, input) =>
+        name in GOES_EARLY || (await here)
+          ? line.call(name, input)
+          : refusal("unreachable", LINE_DOWN),
+      live: async (ask, signal, seen) => {
+        if (!(await here)) throw new Error(LINE_DOWN);
+        return line.live(ask, signal, seen);
+      },
       data: (signal, seen) =>
         line.data(signal, (now) => {
+          settles(true);
           saw(now);
           heard();
           seen(now);
