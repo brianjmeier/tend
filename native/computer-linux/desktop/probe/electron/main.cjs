@@ -282,6 +282,23 @@ app.whenReady().then(() => {
     const now = existsSync(DO) ? readFileSync(DO, "utf8").trim() : "";
     if (now === word) return;
     word = now;
+    if (now.startsWith("rewind ")) {
+      const target = JSON.stringify(now.slice("rewind ".length));
+      window.webContents
+        .executeJavaScript(
+          `new Promise(resolve => {
+            const list = document.querySelector("#rows");
+            list.scrollTop = 0;
+            requestAnimationFrame(() => {
+              const row = [...list.children].find(one => one.textContent === ${target});
+              const below = row?.getBoundingClientRect().top >= list.getBoundingClientRect().bottom;
+              resolve({ to: list.scrollTop, below });
+            });
+          })`,
+        )
+        .then((place) => log("rewound", place));
+      return;
+    }
     // The app puts its own cursor in a field, as many do after a click or a while.
     if (now.startsWith("jump ")) {
       const [, to, after] = now.split(" ");

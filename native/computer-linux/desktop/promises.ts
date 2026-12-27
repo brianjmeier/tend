@@ -1090,6 +1090,17 @@ await check("in front too, no tool reaches Probe secret", async () => {
 await check(
   "a row that is scrolled away is not clicked where it is not",
   async () => {
+    // Earlier pointer races can leave Row 40 in view. The parts window
+    // reports scrolls to the same log, so ask the main list itself.
+    const before = logged("electron").length;
+    writeFileSync("/tmp/log/electron.do", "rewind Row 40");
+    const ready = await arrives(
+      "electron",
+      before,
+      ({ what, to, below }) => what === "rewound" && to === 0 && below === true,
+    );
+    if (!ready)
+      return "the main list did not put Row 40 below its visible rows";
     const from = logged("electron").length;
     const seen = await look(one, windows.electron);
     const answer = await call(one, "click", {
@@ -1104,8 +1115,8 @@ await check(
     )
       return true;
     await picture("row-40");
-    const scrolled = logged("electron").filter(
-      ({ what }) => what === "scrolled",
+    const scrolled = logged("electron", before).filter(
+      ({ what }) => what === "scrolled" || what === "rewound",
     );
     const at = String(windows.electron);
     return [
