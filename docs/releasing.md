@@ -16,8 +16,8 @@ Each desktop runner builds `tend-daemon` with `bun compile` on its own
 architecture. The daemon and the local relay share the executable and run
 as separate processes. The daemon uses its compiled roles and toolkits
 when the shipped source matches its build. Edits to that folder switch it
-to the live loader until the original files return. Personal roles and
-toolkits always use the live loader.
+to the live loader, within about ten seconds, until the original files
+return. Personal roles and toolkits always use the live loader.
 
 The signing job takes each architecture's native daemon, `tend-runtime`
 and code from the tested desktop. It creates all three linked-machine

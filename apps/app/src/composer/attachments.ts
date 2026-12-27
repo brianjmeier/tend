@@ -3,6 +3,9 @@ import {
   type KeptFile,
   UploadId,
 } from "../../../../packages/protocol/src/index";
+import { base64Of } from "../base64";
+
+export { base64Of };
 
 export const MAX_ATTACHED_IMAGES = 4;
 export const MAX_ATTACHED_FILES = 8;
@@ -102,15 +105,6 @@ export const attaching = (key: UploadId, picked: Picked): Attaching => ({
   sent: 0,
   stalled: null,
 });
-
-const CHUNK = 0x8000;
-
-export const base64Of = (bytes: Uint8Array): string => {
-  const parts: string[] = [];
-  for (let at = 0; at < bytes.byteLength; at += CHUNK)
-    parts.push(String.fromCharCode(...bytes.subarray(at, at + CHUNK)));
-  return btoa(parts.join(""));
-};
 
 export const pickedOf = (
   file: File,

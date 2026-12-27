@@ -186,7 +186,7 @@ export function BannedModelsEditor({
       if (parsed.kind === "refused") {
         setNotice({
           tone: "error",
-          words: "Choose or type a valid pool name (for example, API).",
+          words: "Choose a set of model defaults.",
         });
         return;
       }
@@ -239,8 +239,8 @@ export function BannedModelsEditor({
     <div data-banned-models="" className="flex flex-col gap-2 py-2 row-inset">
       {rows.length === 0 ? (
         <p className="m-0 text-meta text-muted">
-          No models banned. Ban a model everywhere (e.g. glm-*) or on a specific
-          pool, program, or account (e.g. opus on API).
+          No models banned. Ban a model everywhere or for specific defaults,
+          programs or accounts.
         </p>
       ) : (
         <ul
@@ -316,7 +316,7 @@ export function BannedModelsEditor({
             value={scopeKind}
             options={[
               { value: "everywhere", label: "Everywhere" },
-              { value: "pool", label: "Pool" },
+              { value: "pool", label: "Defaults" },
               { value: "program", label: "Program" },
               { value: "account", label: "Account" },
             ]}
@@ -343,8 +343,8 @@ export function BannedModelsEditor({
             ) : (
               <input
                 type="text"
-                aria-label="Pool name"
-                placeholder="Pool name (e.g. API)"
+                aria-label="Defaults name"
+                placeholder="Defaults name (e.g. API)"
                 className={FIELD}
                 value={poolName}
                 onChange={(event) => setPoolName(event.target.value)}

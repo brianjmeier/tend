@@ -249,6 +249,7 @@ const changedOf = <D extends Lists>(
   parts: readonly PartChange[],
   decoders: Parts<D>,
 ): D => {
+  if (parts.length === 0) return held;
   const out: Record<string, readonly unknown[]> = {};
   for (const part in held) {
     if (Object.hasOwn(held, part)) setOwn(out, part, held[part]!);
