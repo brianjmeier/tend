@@ -1014,6 +1014,26 @@ const onlySaidBefore = (chain: Chain): boolean => {
   return origins.includes("unknown") && !origins.includes("here");
 };
 
+// The calls waiting here, by their check. A verdict no call hears lands at the next look.
+const waiting = new WeakMap<Tend["world"], Map<string, () => void>>();
+
+const untilVerdict = async (tend: Tend, check: string): Promise<void> => {
+  const { world, signal } = tend;
+  const calls = waiting.get(world) ?? new Map<string, () => void>();
+  waiting.set(world, calls);
+  const looking = new AbortController();
+  calls.set(check, () => looking.abort());
+  try {
+    await sleep(
+      world.clock,
+      POLL_MS,
+      AbortSignal.any([signal, looking.signal]),
+    ).catch(() => signal.throwIfAborted());
+  } finally {
+    calls.delete(check);
+  }
+};
+
 const waited = async (
   tend: Tend,
   { check, madeBy }: GatedCall,
@@ -1044,7 +1064,7 @@ const waited = async (
         ? unjudged(reason)
         : settled({ kind: "refuse", reason });
     }
-    await sleep(clock, POLL_MS, tend.signal);
+    await untilVerdict(tend, check);
   }
   return unjudged(
     `${said} did not answer within ${WAIT_MS / 1000} s, so the call is refused.`,
@@ -1351,6 +1371,7 @@ export const verdictCall = async (
     outcome.kept = true;
     return heldJson({ ...still, verdict });
   });
+  if (outcome.kept) waiting.get(tend.world)?.get(input.check)?.();
   return outcome.kept
     ? done("kept", input.check)
     : refused(
