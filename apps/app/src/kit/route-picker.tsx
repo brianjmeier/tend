@@ -1283,12 +1283,6 @@ function OrderedPicker({
 }) {
   const Popup = sheet ? Drawer.Popup : Popover.Popup;
   const Body = sheet ? Drawer.Content : "div";
-  const offer =
-    opens.kind === "effort"
-      ? options.catalog.entries
-          .find((e) => e.name === opens.program)
-          ?.models?.listed?.models.find((o) => o.id === opens.model)
-      : null;
   return (
     <Popup
       aria-label={title}
@@ -1347,8 +1341,8 @@ function OrderedPicker({
           entries={options.catalog.entries}
           available={options.available}
           order={options.order}
-          opening={offer ? "effort" : undefined}
-          effort={offer}
+          opening={opens.kind === "effort" ? "effort" : undefined}
+          effort={opens.kind === "effort" ? opens : null}
           inherit={options.custom ? () => apply(null, options) : null}
           save={(value) => apply(value, options)}
           close={onClose}

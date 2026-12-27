@@ -4396,6 +4396,72 @@ describe("Tend's commands typed in the box", () => {
     );
   });
 
+  for (const trigger of ["/effort", "the effort shortcut"] as const) {
+    test(`${trigger} edits the running backup in place, preserving the alias and other efforts`, async () => {
+      const order = {
+        accounts: [{ program: "claude-code", credential: { kind: "own" } }],
+        models: [
+          { model: "plain-x", effort: null },
+          { model: "OPUS-X", effort: null },
+          { model: "OPUS-X", effort: "high" },
+        ],
+      };
+      const writes: unknown[] = [];
+      talking(
+        {
+          ...hostingScript(ON_OPUS),
+          "tendy.options": () =>
+            answered({
+              kind: "done",
+              done: {
+                options: {
+                  catalog: PICKS,
+                  order,
+                  inherited: order,
+                  current: ON_OPUS.runsOn,
+                  available: [],
+                  next: null,
+                  issue: null,
+                  temporary: false,
+                  custom: false,
+                  machine: "local",
+                },
+              },
+            }),
+          "tendy.pick": (input) => {
+            writes.push(input);
+            return answered({ kind: "done", done: { changed: true } });
+          },
+        },
+        REED,
+        fixture(),
+        [],
+      );
+      await body().findByRole("button", {
+        name: /Choose the program and model.*opus-x/,
+      });
+      if (trigger === "/effort") {
+        await sentAs("/effort");
+        const dlg = within(
+          await body().findByRole("dialog", { name: "What Thistle runs on" }),
+        );
+        fireEvent.click(await dlg.findByRole("button", { name: "low" }));
+        fireEvent.click(dlg.getByRole("button", { name: "Save" }));
+      } else fireEvent.keyDown(await box(), { key: "ArrowDown", altKey: true });
+      await waitFor(() => expect(writes).toHaveLength(1));
+      expect(writes[0]).toMatchObject({
+        change: {
+          kind: "order",
+          accounts: null,
+          models: [
+            ...order.models.slice(0, 2),
+            { model: "OPUS-X", effort: "low" },
+          ],
+        },
+      });
+    });
+  }
+
   test("/effort opens the picker on the levels of the model in use with its level under the cursor; with none described it is refused in the old words", async () => {
     talking(
       { ...hostingScript(ON_OPUS), "tendies.picks": () => answered(PICKS) },

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   canonicalModel,
+  matchModelOffer,
+  targetOf,
+  type Effort,
+  type ModelId,
+  type ProgramName,
   credentialWords,
   offersChoice,
   OWN_SIGN_IN,
@@ -44,6 +49,45 @@ const LINK =
   "min-h-8 rounded-press px-2 text-meta font-medium text-accent-text hover:bg-hover touch:min-h-11";
 const PAGE_SIZE = 40;
 const AUTO: Model = { model: null, effort: null };
+
+type EffortTarget = {
+  readonly program: ProgramName;
+  readonly model: ModelId;
+  readonly effort: string | null;
+};
+
+// The current model may be a backup, and different programs may list an
+// alias under a different ID. Keep the user's spelling and order intact.
+export function withEffort(
+  order: Order,
+  entries: readonly PickEntry[],
+  target: EffortTarget,
+  effort: Effort | null,
+): Order | string {
+  const listed =
+    entries.find((entry) => entry.name === target.program)?.models?.listed
+      ?.models ?? [];
+  const models = order.models?.length
+    ? order.models
+    : [{ model: target.model, effort: null }];
+  const matches = models.filter(
+    (step) =>
+      matchModelOffer(targetOf(step.model), step.effort, listed)?.offer?.id ===
+      target.model,
+  );
+  const current =
+    matches.find((step) => step.effort === target.effort) ??
+    (matches.length === 1 ? matches[0] : undefined);
+  if (!current)
+    return "The running model changed. Reopen the picker to adjust its effort.";
+  const next = { ...current, effort };
+  if (models.some((step) => step !== current && sameModel(step, next)))
+    return "That model and effort are already in the order.";
+  return {
+    ...order,
+    models: models.map((step) => (step === current ? next : step)),
+  };
+}
 
 function Moves({
   name,
@@ -93,14 +137,14 @@ export function ModelOrderEditor({
   inherit,
   close,
   refresh,
-  effort,
+  effort: target,
   cancelCreate,
 }: {
   readonly order: Order;
   readonly entries: readonly PickEntry[];
   readonly available: readonly ModelAccount[];
   readonly save: ((order: Order) => Promise<Notice | null>) | null;
-  readonly effort?: ModelOffer | null;
+  readonly effort?: EffortTarget | null;
   readonly opening?: Panel;
   readonly inherit?: (() => Promise<Notice | null>) | null;
   readonly close?: () => void;
@@ -111,7 +155,14 @@ export function ModelOrderEditor({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [query, search] = useState("");
   const [limit, show] = useState(PAGE_SIZE);
-  const [effortFor, setEffortFor] = useState<ModelOffer | null>(effort ?? null);
+  const [effortFor, setEffortFor] = useState<ModelOffer | null>(() =>
+    target
+      ? (entries
+          .find((entry) => entry.name === target.program)
+          ?.models?.listed?.models.find((one) => one.id === target.model) ??
+        null)
+      : null,
+  );
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -405,15 +456,16 @@ export function ModelOrderEditor({
                 <button
                   type="button"
                   key={effort ?? ""}
+                  aria-pressed={
+                    panel === "effort" ? effort === target?.effort : undefined
+                  }
                   className={navRowClass("page")}
                   onClick={() => {
-                    if (panel === "effort") {
-                      edit({
-                        models: [
-                          { model: effortFor.id, effort },
-                          ...models.slice(1),
-                        ],
-                      });
+                    if (panel === "effort" && target) {
+                      const next = withEffort(value, entries, target, effort);
+                      if (typeof next === "string")
+                        return say({ tone: "error", words: next });
+                      edit(next);
                       open(null);
                     } else choose({ model: effortFor.id, effort });
                     setEffortFor(null);

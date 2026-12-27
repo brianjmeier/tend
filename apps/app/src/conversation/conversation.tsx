@@ -1,3 +1,4 @@
+import { withEffort } from "../kit/model-order";
 import { shownNameOf } from "../../../../packages/view/src/index";
 import { answersHere } from "../asks/answer-sheet";
 import { useOnPhone, useTouched } from "../screen/on-screen";
@@ -1402,7 +1403,10 @@ export function Talk({
     });
     const told = toldOf(result, "Changing what " + tendy.name + " runs on");
     if (told !== null) return told;
-    if (order?.models?.[0]?.model) {
+    if (
+      order?.models?.[0]?.model &&
+      order.models[0].model !== options.order.models?.[0]?.model
+    ) {
       const model = order.models[0].model;
       const entry = options.catalog.entries.find((e) =>
         e.models?.listed?.models.some((m) => m.id === model),
@@ -1429,39 +1433,42 @@ export function Talk({
     if (next === null) return;
     setStepped({ on: runsOn, effort: next });
     setRouteRefusal(null);
-    const told = toldOf(
-      picks.options
-        ? await pickModel(client.call, {
-            tendy: tendy.id,
-            change: {
-              kind: "select",
-              program: null,
-              account: null,
-              model: offer.id,
-              effort: next,
-              duration: "tendy",
-            },
-          })
-        : await client.call("tendies.pin", {
-            tendy: tendy.id,
-            on: {
-              kind: "route",
-              route: {
-                program: runsOn.program,
-                credential: pinnedCredential(hosting, runsOn),
-                model: offer.id,
-                effort: next,
+    const nextOrder =
+      picks.options &&
+      withEffort(
+        picks.options.order,
+        picks.pickable.entries,
+        { program: runsOn.program, model: offer.id, effort: route.effort },
+        next,
+      );
+    if (typeof nextOrder === "string") {
+      setStepped(null);
+      return setRouteRefusal(nextOrder);
+    }
+    const told =
+      picks.options && nextOrder
+        ? await applyOrder(nextOrder, picks.options)
+        : toldOf(
+            await client.call("tendies.pin", {
+              tendy: tendy.id,
+              on: {
+                kind: "route",
+                route: {
+                  program: runsOn.program,
+                  credential: pinnedCredential(hosting, runsOn),
+                  model: offer.id,
+                  effort: next,
+                },
               },
-            },
-          }),
-      procedureWords("tendies.pin", tendy.name),
-    );
+            }),
+            procedureWords("tendies.pin", tendy.name),
+          );
     if (told !== null && told.tone === "error") {
       setStepped(null);
       return setRouteRefusal(told.words);
     }
     if (told !== null) notice(told);
-    hostAgain();
+    if (!picks.options) hostAgain();
   };
 
   const openEffort = async (): Promise<void> => {
