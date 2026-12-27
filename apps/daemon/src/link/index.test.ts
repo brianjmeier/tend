@@ -3093,3 +3093,178 @@ describe("a machine on main's wire and one on this branch", () => {
     ]);
   });
 });
+
+describe("a file piece sent to Home", () => {
+  const piece = { kind: "read", answer: { data: "YQ==" } };
+  const read = (id: string) => ({
+    kind: "call",
+    id,
+    procedure: "files.read",
+    input: null,
+    by: TEND_HAND,
+    listed: SAID,
+  });
+
+  test("replays a lost answer on reconnect, then keeps the id without the bytes once Home confirms receipt", async () => {
+    const { fake, near, far, life } = await up();
+    const id = nextId();
+    const asked = near.request(id, TEND_HAND, "files.read", null, null);
+    await settle();
+    fake.stall(devbox);
+    far.release("files.read", piece);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    fake.flow(devbox);
+    expect(await asked).toEqual(answered(piece));
+    expect(
+      await near.request(id, TEND_HAND, "files.read", null, null),
+    ).toMatchObject({
+      kind: "fault",
+      fault: { reason: "This file piece was received. Request a fresh one." },
+    });
+    expect((await near.request(id, person, "echo", "other", null)).kind).toBe(
+      "fault",
+    );
+    expect(far.heard).toHaveLength(1);
+    life.abort();
+  });
+
+  test("an old Home can repeat the same read, and only a matching receipt replaces the kept answer", async () => {
+    const b = await up();
+    const id = nextId();
+    const call = read(id);
+    await said(b, call);
+    b.far.release("files.read", piece);
+    const reply = await said(b, call);
+    const receipt = { kind: "pieceReceived", id, number: 1 };
+    expect(reply).toEqual([
+      { kind: "piece", id, number: 1 },
+      { kind: "answer", id, value: piece },
+    ]);
+    for (const message of [
+      { ...receipt, number: 2 },
+      { ...receipt, number: "1" },
+      { ...receipt, extra: true },
+      { ...receipt, id: nextId() },
+    ])
+      await said(b, message);
+    const stale = await b.fake.open(devbox, "control", null);
+    const bulk = await b.fake.open(devbox, "bulk", null);
+    if (stale.kind !== "opened" || bulk.kind !== "opened")
+      throw new Error("no lane");
+    await stale.channel.outgoing.send(
+      encoder.encode(`${b.credential.line()}\n`),
+    );
+    expect(await said(b, call)).toEqual(reply);
+    await stale.channel.outgoing.send(
+      encoder.encode(`${JSON.stringify(receipt)}\n`),
+    );
+    await bulk.channel.outgoing.send(
+      encoder.encode(`${b.credential.line()}\n${JSON.stringify(receipt)}\n`),
+    );
+    expect(await said(b, call)).toEqual(reply);
+    await said(b, receipt);
+    await said(b, receipt);
+    expect(await said(b, call)).toEqual([
+      {
+        kind: "failed",
+        id,
+        why: "This file piece was received. Request a fresh one.",
+      },
+    ]);
+    expect(b.far.heard).toHaveLength(1);
+    b.life.abort();
+  });
+
+  test("a receipt cannot replace another procedure's answer or a refused read", async () => {
+    const b = await up();
+    const id = nextId();
+    const refused = { kind: "refused", error: "invalid", why: "gone" };
+    const first = b.near.request(id, TEND_HAND, "files.read", null, null);
+    await settle();
+    b.far.release("files.read", refused);
+    expect(await first).toEqual(answered(refused));
+    const other = nextId();
+    expect(await b.near.request(other, person, "echo", piece, null)).toEqual(
+      answered(piece),
+    );
+    for (const key of [id, other])
+      await said(b, { kind: "pieceReceived", id: key, number: 1 });
+    expect(
+      await b.near.request(id, TEND_HAND, "files.read", null, null),
+    ).toEqual(answered(refused));
+    expect(await b.near.request(other, person, "echo", null, null)).toEqual(
+      answered(piece),
+    );
+    expect(b.far.heard).toHaveLength(2);
+    b.life.abort();
+  });
+
+  test("receipt keeps the same place in the last 4096 replies and a stale receipt cannot retire a new piece", async () => {
+    const b = await up();
+    const id = nextId();
+    const call = read(id);
+    const asked = b.near.request(id, TEND_HAND, "files.read", null, null);
+    await settle();
+    b.far.release("files.read", piece);
+    expect(await asked).toEqual(answered(piece));
+    for (let i = 0; i < 4095; i += 1)
+      await b.near.request(nextId(), person, "echo", null, null);
+    expect((await b.near.request(id, person, "echo", null, null)).kind).toBe(
+      "fault",
+    );
+    await b.near.request(nextId(), person, "echo", null, null);
+    await said(b, call);
+    b.far.release("files.read", piece);
+    const reply = await said(b, call);
+    expect(reply).toContainEqual({ kind: "answer", id, value: piece });
+    await said(b, { kind: "pieceReceived", id, number: 1 });
+    expect(await said(b, call)).toEqual(reply);
+    expect(b.far.heard.filter((each) => each.id === id)).toHaveLength(2);
+    b.life.abort();
+  });
+
+  test("an old machine's reply still settles and a cancelled or unrelated request never confirms a piece", async () => {
+    const fake = fakePipe();
+    const stub = rawFar(fake);
+    const life = new AbortController();
+    const near = link(
+      devbox,
+      fake,
+      mintLinkCredential({ random: seededRandom(7n) }),
+      { clock: manualClock(FAKE_START) },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    const id = nextId();
+    const old = near.request(id, TEND_HAND, "files.read", null, null);
+    await stub.send({ kind: "answer", id, value: piece });
+    expect(await old).toEqual(answered(piece));
+    const stop = new AbortController();
+    const cancelled = nextId();
+    const dropped = near.request(
+      cancelled,
+      TEND_HAND,
+      "files.read",
+      null,
+      stop.signal,
+    );
+    await stub.send({ kind: "piece", id: cancelled, number: 1 });
+    stop.abort();
+    expect(await settled(dropped)).toEqual({ kind: "rejected" });
+    await stub.send({ kind: "answer", id: cancelled, value: piece });
+    const other = nextId();
+    const asked = near.request(other, person, "echo", null, null);
+    await stub.send({ kind: "piece", id: other, number: 2 });
+    await stub.send({ kind: "answer", id: other, value: piece });
+    expect(await asked).toEqual(answered(piece));
+    expect(
+      stub.heard.filter((line) =>
+        JSON.stringify(line).includes("pieceReceived"),
+      ),
+    ).toEqual([]);
+    life.abort();
+  });
+});
