@@ -174,6 +174,8 @@ export function ModelOrderEditor({
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const choicesPanel = useRef<HTMLDivElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
   const firstEffort = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const primary = useRef<HTMLButtonElement | null>(null);
@@ -222,6 +224,12 @@ export function ModelOrderEditor({
     [entries, available, preview],
   );
   const open = (next: Panel | null) => {
+    // Hand focus to the one control that survives the change of panel.
+    if (
+      (next === "order" || next === "accounts") &&
+      choicesPanel.current?.contains(document.activeElement)
+    )
+      focusKept(backButton.current);
     go(next);
     show(PAGE_SIZE);
     if (next !== "effort") setEffortFor(null);
@@ -315,7 +323,7 @@ export function ModelOrderEditor({
       : [];
   const selected = accountSummary(accounts, readOnly ? "all" : "summary");
   const modelList = (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div ref={choicesPanel} className="flex min-w-0 flex-col gap-2">
       <input
         ref={input}
         type="search"
@@ -482,13 +490,18 @@ export function ModelOrderEditor({
                       ? "Add backup"
                       : "Choose a model"}
             </strong>
-            <button type="button" className={LINK} onClick={back}>
+            <button
+              ref={backButton}
+              type="button"
+              className={LINK}
+              onClick={back}
+            >
               Back
             </button>
           </div>
           {panel === "backup" && feedback}
           {effortFor ? (
-            <div className={BOX}>
+            <div ref={choicesPanel} className={BOX}>
               {[null, ...effortFor.efforts].map((effort) => (
                 <button
                   type="button"
