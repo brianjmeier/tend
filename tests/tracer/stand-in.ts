@@ -132,6 +132,7 @@ const WORKED =
   "The step is on the shelf, and the next one is the writer, which I read now before I change anything in it.";
 const MCP_PROXY_SEARCH = /^search the MCP tools for "([^"]*)"$/i;
 const MCP_PROXY_CALL = /^call the MCP tool (\S+) with (\{.*\})$/i;
+const NOTICE = "FYI from Tend, to know and consider:";
 const TEND_CALL = /^call the Tend tool (\S+) with (\{.*\})$/i;
 const SCRIPTED =
   /^draw the scripted page (\S+) in (\S+), whose press "([^"]+)" mails (\S+) "([^"]+)"$/i;
@@ -167,6 +168,14 @@ const SUMMARY =
 const refuse = (why: string): never => {
   process.stderr.write(`stand-in: ${why}\n`);
   process.exit(2);
+};
+
+/** What the person asked for: the last paragraph, when Tend put a notice of its own ahead of it. */
+const requestIn = (text: string): string => {
+  const whole = text.trim();
+  return whole.startsWith(NOTICE)
+    ? whole.slice(whole.lastIndexOf("\n\n") + 2)
+    : whole;
 };
 
 const isFields = (value: unknown): value is Fields =>
@@ -1041,6 +1050,7 @@ const main = async (): Promise<void> => {
 
   const replyTo = async (
     text: string,
+    request: string,
     thing: string | null,
     line: string | null,
     question: string | null,
@@ -1049,20 +1059,20 @@ const main = async (): Promise<void> => {
     if (check !== null) return judgedCheck(check, text);
     const heard = HEARD.exec(text)?.[1] ?? null;
     if (heard !== null) return `I heard the answer: ${heard}.`;
-    const throughTend = THROUGH_TEND.exec(text.trim())?.[1] ?? null;
+    const throughTend = THROUGH_TEND.exec(request)?.[1] ?? null;
     if (throughTend !== null) return askedThroughTend(throughTend);
-    const mcpProxySearch = MCP_PROXY_SEARCH.exec(text.trim());
+    const mcpProxySearch = MCP_PROXY_SEARCH.exec(request);
     if (mcpProxySearch !== null) return searchedMcpProxy(mcpProxySearch[1]!);
-    const mcpProxyCall = MCP_PROXY_CALL.exec(text.trim());
+    const mcpProxyCall = MCP_PROXY_CALL.exec(request);
     if (mcpProxyCall !== null)
       return calledMcpProxy(mcpProxyCall[1]!, mcpProxyCall[2]!);
-    const tendCall = TEND_CALL.exec(text.trim());
+    const tendCall = TEND_CALL.exec(request);
     if (tendCall !== null) return calledTend(tendCall[1]!, tendCall[2]!);
-    const give = GIVE.exec(text.trim());
+    const give = GIVE.exec(request);
     if (give !== null) return gave(give[1]!, give[2]!);
-    const scripted = SCRIPTED.exec(text.trim());
+    const scripted = SCRIPTED.exec(request);
     if (scripted !== null) return drewScripted(scripted);
-    const skill = SKILL_ASKED.exec(text.trim())?.[1] ?? null;
+    const skill = SKILL_ASKED.exec(request)?.[1] ?? null;
     if (skill !== null)
       return skillSaid(
         skill,
@@ -1073,8 +1083,8 @@ const main = async (): Promise<void> => {
             : null,
         ),
       );
-    const offered = flags.builtIn || UNOFFERED.test(text.trim());
-    const edit = EDIT.exec(text.trim().replace(UNOFFERED, ""));
+    const offered = flags.builtIn || UNOFFERED.test(request);
+    const edit = EDIT.exec(request.replace(UNOFFERED, ""));
     if (edit !== null)
       return offered
         ? edited(edit[1]!, edit[2]!, edit[3]!)
@@ -1085,7 +1095,7 @@ const main = async (): Promise<void> => {
         ? ran(line)
         : `I hold no tool that runs commands, so I did not run \`${line}\`.`;
     if (question !== null) return asked(question, text);
-    if (PLAN.test(text.trim())) return planned();
+    if (PLAN.test(request)) return planned();
     if (ASKS.test(text)) return asked("Go on?", text);
     return `I heard: ${text}`;
   };
@@ -1134,6 +1144,7 @@ const main = async (): Promise<void> => {
 
   const turn = async (frame: Fields): Promise<void> => {
     const text = textOf(frame);
+    const request = requestIn(text);
     if (record)
       appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`);
     if (ASKED_COMPACTION.test(text.trim())) return compacted();
@@ -1145,7 +1156,7 @@ const main = async (): Promise<void> => {
         isReplay: true,
       }),
     );
-    if (COMPACT.test(text.trim())) {
+    if (COMPACT.test(request)) {
       say(tagged({ type: "system", subtype: "status", status: "compacting" }));
       say(
         tagged({
@@ -1181,7 +1192,7 @@ const main = async (): Promise<void> => {
       });
       return;
     }
-    if (USAGE.test(text.trim())) {
+    if (USAGE.test(request)) {
       streamed({
         type: "message_start",
         message: {
@@ -1212,17 +1223,17 @@ const main = async (): Promise<void> => {
       });
       return;
     }
-    if (WAIT_SILENT.test(text.trim())) {
+    if (WAIT_SILENT.test(request)) {
       waiting = true;
       return;
     }
-    if (WAIT.test(text.trim())) {
+    if (WAIT.test(request)) {
       waiting = true;
       begun();
       await opening("thinking", "Waiting to be stopped.", 0);
       return;
     }
-    const work = WORK.exec(text.trim());
+    const work = WORK.exec(request);
     if (work !== null) {
       const rounds = Number(work[1]);
       for (let round = 1; round <= rounds; round += 1) {
@@ -1243,13 +1254,13 @@ const main = async (): Promise<void> => {
     }
     await written(
       "thinking",
-      `Reading what was asked: ${text.trim().split("\n")[0]!.slice(0, 60)}`,
+      `Reading what was asked: ${request.split("\n")[0]!.slice(0, 60)}`,
       0,
     );
-    const thing = SHELF.exec(text.trim())?.[1] ?? null;
+    const thing = SHELF.exec(request)?.[1] ?? null;
     const line = COMMAND.exec(text)?.[1] ?? null;
-    const question = ASK.exec(text.trim())?.[1] ?? null;
-    const answered = await replyTo(text, thing, line, question);
+    const question = ASK.exec(request)?.[1] ?? null;
+    const answered = await replyTo(text, request, thing, line, question);
     const steered =
       line === null && question === null && !ASKS.test(text) ? null : takenIn();
     const reply =
