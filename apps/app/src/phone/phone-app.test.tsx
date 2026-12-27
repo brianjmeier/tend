@@ -15,6 +15,7 @@ import {
 import {
   answered,
   failed,
+  wireLines,
   type Script,
 } from "../../../../packages/client/src/fake";
 import type { Client } from "../../../../packages/client/src/index";
@@ -54,7 +55,7 @@ import {
   seqIds,
   type FakeWorld,
 } from "../../../../packages/world/src/fake";
-import type { Lines } from "../../../../packages/world/src/index";
+import type { Clock, Lines } from "../../../../packages/world/src/index";
 import { NO_ALERTS } from "../asks/alerts";
 import { draftsKey, type Stashes } from "../composer/stash";
 import type { Outbox } from "../conversation/outbox";
@@ -177,14 +178,15 @@ const PHONE_LINKS: Links = {
 };
 
 const gardenKeeping =
-  (stashes: Stashes) => (client: Client, reach: GardenReach) => (
+  (stashes: Stashes, clock: () => Clock = () => manualClock(FIXTURE_NOW)) =>
+  (client: Client, reach: GardenReach) => (
     <GardenApp
       practice={null}
       stashes={stashes}
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
-      clock={manualClock(FIXTURE_NOW)}
+      clock={clock()}
       every={() => () => {}}
       opening={HOME_OPENING}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
@@ -226,11 +228,12 @@ const mounted = async (
   drawn: (client: Client, reach: GardenReach) => ReactNode = garden,
   last: LastSeen = memoryLast(null),
   answering = true,
+  stream: readonly Data[] = [fixture()],
 ): Promise<Mounted> => {
   const fake = fakeWorld(FAKE_START);
   const daemon = await sceneDaemon(
     fake,
-    { reachable: answering, script: SCRIPT, stream: [fixture()], live: [] },
+    { reachable: answering, script: SCRIPT, stream, live: [] },
     [],
   );
   const keep = memoryKeep();
@@ -723,6 +726,38 @@ describe("the phone with a pairing", () => {
     );
     act(() => daemon.quiet(null));
     await waitFor(() => expect(banner()).toBeNull());
+  });
+
+  test("while its stream is cut again and again before any garden comes, the phone stays on what it saw, says it is catching up, and is current with the first gardens", async () => {
+    const asleep = manualClock(FIXTURE_NOW);
+    const { fake, daemon } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      gardenKeeping(nowhere, () => asleep),
+      memoryLast(seenBy("d-1")),
+      true,
+      [],
+    );
+    const streams = (): number =>
+      daemon.asked.filter(({ path }) => path === "/v1/data/stream").length;
+    const old = (): boolean => body().queryAllByText(NAMED_BEFORE).length > 0;
+    await waitFor(() => expect(streams()).toBe(1));
+    act(() => fake.clock.advance(5_000));
+    for (const [cut, wait] of [1_000, 2_000, 3_000].entries()) {
+      act(() => daemon.finish());
+      await waitFor(() => expect(asleep.pending()).toContain(wait));
+      expect([gardenShown(), old(), streams()]).toEqual([true, true, cut + 1]);
+      expect(within(banner()!).getByRole("heading").textContent).toBe(
+        PHONE_WORDS.behind.title,
+      );
+      act(() => asleep.advance(wait));
+      await waitFor(() => expect(streams()).toBe(cut + 2));
+    }
+    act(() => daemon.tell(`${wireLines([fixture()])[0]!}\n`));
+    await waitFor(() => expect(old()).toBe(false));
+    act(() => asleep.advance(10_000));
+    expect([gardenShown(), banner(), streams()]).toEqual([true, null, 4]);
   });
 
   test("never opens on what another pairing saw, and lets go of it", async () => {
