@@ -175,13 +175,18 @@ test("a page that opens on gardens it kept stays on them through a long outage, 
 });
 
 test("gardens that arrive for a moment do not earn an early try, and a page that opened on older ones never goes back to them", async () => {
-  const last: LastData = { data: fixture(), at: -5_000 };
+  const last: LastData = { data: { ...fixture(), tendies: [] }, at: -5_000 };
   const side = paged(last);
-  const newer = side.page.result.current.daemon;
   await side.drops();
   expect(side.clock.pending()).toEqual([1_000]);
-  expect(side.drawn.map((one) => one.kind)).toEqual(["lost", "ready", "lost"]);
-  expect(newer.kind === "ready" && side.drawn.at(-1)).toMatchObject({
-    data: newer.kind === "ready" ? newer.data : null,
-  });
+  expect(side.drawn.map(({ kind }) => kind)).toEqual(["lost", "ready", "lost"]);
+  const lost = side.page.result.current.daemon;
+  expect(lost.kind === "lost" && lost.data.tendies.length > 0).toBe(true);
+});
+
+test("asked for by hand while a stream stands, the old stream is let go before the new one opens", async () => {
+  const side = paged();
+  await side.passes(1_000);
+  await act(async () => side.page.result.current.redial());
+  expect([side.asked.length, side.mostOpen()]).toEqual([2, 1]);
 });
