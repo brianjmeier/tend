@@ -138,6 +138,7 @@ import {
 import {
   agreementHolds,
   agreementKey,
+  changeOf,
   decodeAgreement,
   isManualHold,
   type Hold as Held,
@@ -155,13 +156,13 @@ import { watcherOf } from "./open-pulls";
 import { promiseWaits } from "./upstream";
 import { actorRefusal, actRefusal, forTender, looksAfter } from "./tender";
 import {
-  changeOf,
   forgetChange,
   judgingNow,
   judgingOf,
   unreadWords,
   asksNow,
   closeCards,
+  YOU_TOOK_IT,
 } from "./yes";
 import { closedOf, howOf, type Closed } from "./tickets";
 import {
@@ -174,7 +175,6 @@ import {
   manualKey,
   rememberReady,
   type DraftHistory,
-  type DraftMark,
 } from "./drafts";
 
 const MUTATION: { readonly [W in Write]: string } = {
@@ -830,12 +830,12 @@ const notOpenKeep = async (
 
 const shownOf = (
   facts: PrFacts,
-  made: DraftMark | null,
   drafted: boolean,
+  { made, seen, wasReady }: DraftHistory,
 ): Shown => ({
   head: facts.head,
   draft: facts.draft,
-  draftBy: draftBy(facts, made, drafted),
+  draftBy: draftBy(facts, made, drafted, seen, wasReady),
   queued: facts.queuePosition !== null,
   autoMerge: facts.autoMerge,
   autoMergeMethod: facts.autoMergeMethod,
@@ -862,7 +862,7 @@ export const planned = (
   const owed = owedOf(
     book,
     judged,
-    shownOf(facts, history.made, book?.drafted === true),
+    shownOf(facts, book?.drafted === true, history),
     {
       stacked: blocks.some((one) => one.gate === "unstacked"),
       changes: changesStand(facts, rulings),
@@ -1811,13 +1811,15 @@ const personalPress = (tend: Tend, ref: PrRef) => {
     if (token === null) return;
     const refused = sent?.kind === "fault" && isAnsweredNo(sent.fault);
     await tend.store.update(key, (now) => {
-      if (!Array.isArray(now) || !now.includes(token)) return now;
-      if (!refused) return true;
+      if (now === null || (Array.isArray(now) && !now.includes(token)))
+        return now;
+      if (!refused) return "person";
+      if (!Array.isArray(now)) return now;
       const remaining = now.filter((one) => one !== token);
       return remaining.length === 0 ? null : remaining;
     });
     if (!refused && (await tend.store.get(key)) !== null)
-      await closeCards(tend, ref);
+      await closeCards(tend, ref, YOU_TOOK_IT);
   };
   return { key, start, finish };
 };

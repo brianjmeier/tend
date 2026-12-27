@@ -25,9 +25,10 @@ import {
   type PrRef,
 } from "./reads";
 import type { PrRecord } from "./record";
-import { manualCard } from "./manual";
+import { sameRepository } from "./depends";
+import { askUntended, manualCard } from "./manual-list";
 import { gardenRepository } from "./reviewing";
-import { canKeep, lookerOf } from "./tender";
+import { canKeep, known, lookerOf } from "./tender";
 
 export const OPEN_PULLS = "open";
 
@@ -201,7 +202,19 @@ const readOpen = async (
     })),
     more: listed.more + Math.max(pulls.length - FIND_LIMIT, 0),
   }));
-  return manualCard(tend, { owner, repo }, pulls, listed.more);
+  // Whoever opened one a Tendy took up, the person is asked about it all the same.
+  const tended = new Set(
+    (await known(tend)).flatMap(({ tending: { pull } }) =>
+      sameRepository(pull, { ...pull, owner, repo }) ? [pull.number] : [],
+    ),
+  );
+  const asks = [
+    ...pulls,
+    ...open.value.pulls.filter((one) => !one.ours && tended.has(one.number)),
+  ];
+  const card = await manualCard(tend, { owner, repo }, asks, listed.more);
+  const asked = await askUntended(tend, { owner, repo }, asks);
+  return card.kind === "settled" ? asked : card;
 };
 
 export const readingOpen: ListenerDeclaration<Due> = {

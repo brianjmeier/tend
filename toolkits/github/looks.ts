@@ -596,6 +596,7 @@ export const look = (
 
 export type OpenPull = {
   readonly headRef: string;
+  readonly fork: boolean;
   readonly number: number;
   readonly title: string;
   readonly draft: boolean;
@@ -640,7 +641,8 @@ export const openPullsOf = (
       title: one.title,
       draft: one.isDraft,
       head: one.headRefOid,
-      headRef: one.isCrossRepository ? "" : one.headRefName,
+      headRef: one.headRefName,
+      fork: one.isCrossRepository,
       ours:
         viewer !== null &&
         one.author !== null &&

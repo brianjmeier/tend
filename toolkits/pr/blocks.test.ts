@@ -482,6 +482,10 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       readied.next(made, took("ready"))?.requeue,
       writes(made, shown({ draft: true }), { ...OPEN, draftBlocks: ["red"] }),
       writes(open, shown({ draft: true, draftBy: "hand" }), OPEN),
+      (["hand", "unknown", "unread", "tend"] as const).map(
+        (draftBy) =>
+          owed(made, [], shown({ draft: true, draftBy }), OPEN).writes[0],
+      ),
     ]).toEqual([
       ["dequeue", "autoMergeOff"],
       ["autoMergeOff"],
@@ -490,6 +494,7 @@ describe("what a keep owes (581a0e2bda, eeb329f39, PULL-10)", () => {
       true,
       [],
       [],
+      [undefined, undefined, undefined, "ready"],
     ]);
   });
 

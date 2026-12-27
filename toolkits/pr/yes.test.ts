@@ -47,7 +47,7 @@ import {
 import pr from "./index";
 import { keyOf } from "./record";
 import { WATCH_LOOK_MS } from "./watch";
-import { branchKey, decodeAgreement, termsId } from "./agreement";
+import { agreementKey, branchKey, decodeAgreement, termsId } from "./agreement";
 import { OPEN_PULLS_LOOK_MS } from "./open-pulls";
 import { AFTERS_LOOK_MS } from "./until";
 import { keepOurReview } from "./agreeing";
@@ -236,6 +236,8 @@ type Shows = {
   readonly queue?: "open" | "joined";
   readonly drafts?: readonly ("ConvertToDraft" | "ReadyForReview")[];
   readonly labels?: readonly string[];
+  /** A reviewer holds the head for a look of their own. */
+  readonly held?: boolean;
 };
 
 const MIGRATION = "db/migrations/7-shelves.sql";
@@ -323,6 +325,21 @@ const planted = async (
           nodes: (now.labels ?? []).map((name) => ({ name })),
         },
         drafts: draftsOf(now.drafts ?? []),
+        ...(now.held === true
+          ? {
+              comments: {
+                nodes: [
+                  {
+                    id: "C9",
+                    author: { __typename: "User", login: "kim" },
+                    authorAssociation: "MEMBER",
+                    body: `<!-- review:held head=${at.head} -->\nLet me look.`,
+                    createdAt: "2026-01-05T09:00:00Z",
+                  },
+                ],
+              },
+            }
+          : {}),
         files: filesOf(
           now.files ?? ["src/shelf.ts"],
           now.more,
@@ -770,9 +787,9 @@ test("an agreement requested on the proof card waits visibly for review and lets
   await g.acted();
   const card = g
     .record()
-    .asks.find((one) => one.context.includes("No verification was agreed"));
+    .asks.find((one) => one.context.includes("Nobody agreed how"));
   expect(card).toBeDefined();
-  doneOf(await g.answer(card!.id, "Ask for proof"));
+  doneOf(await g.answer(card!.id, "Let Tend land it"));
   await agrees();
   await showsProof();
   takes(g);
@@ -981,6 +998,51 @@ describe("a change that needs the person's yes", () => {
       covers: ["choice:a new look for the shelf"],
     });
     expect([kindOf(said), why(said)]).toEqual(["denied", ONLY_THE_PERSON]);
+  });
+
+  test("a change that comes to need the yes after its Tendy ended is asked about too", async () => {
+    const { g, me, at, cards, reviewedAs, shows } = await planted([LOOK], {
+      repository: REMOTE,
+    });
+    await g.leave(me, { kind: "person" });
+    g.wear("fixer");
+    shows({ draft: true });
+    const sweeps = async (head: string) => {
+      listsOpen(g.world.http, [
+        {
+          ...pull(1, 1),
+          isDraft: true,
+          headRefOid: head,
+          headRefName: me,
+          author: { login: TEND },
+          updatedAt: "2026-01-04T00:00:00Z",
+        },
+      ]);
+      await g.advance(OPEN_PULLS_LOOK_MS);
+      await g.acted();
+    };
+    await sweeps("0".repeat(39) + "f");
+    expect(cards()).toEqual([]);
+    await reviewedAs("accepted");
+    await sweeps(at.head);
+    expect(cards()).toHaveLength(1);
+  });
+
+  test("a card for a yes closes once its change ended, though its Tendy ended before", async () => {
+    const { g, me, look, cards, shows } = await planted([LOOK], {
+      repository: REMOTE,
+    });
+    await look({ draft: true });
+    expect(cards()).toHaveLength(1);
+    await g.leave(me, { kind: "person" });
+    g.wear("fixer");
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    expect(cards()).toHaveLength(1);
+    shows({ closed: true });
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    expect(cards()).toEqual([]);
   });
 
   test("a change whose terms no longer need them closes the card by itself", async () => {
@@ -1471,6 +1533,674 @@ describe("manual changes", () => {
       expect(mutations(g)).toContain(sent);
     },
   );
+});
+
+describe("a manual change that only the person can land", () => {
+  const MERGE = "Merge it";
+  const HAND_BACK = "Hand back to Tend";
+
+  const taken = async (
+    needsYou: readonly Json[] | null = [],
+    headed = false,
+  ) => {
+    const all = await planted(needsYou, {}, headed);
+    const { g, me } = all;
+    const openIn = (tendy: TendyId) => {
+      const read = g.tendOf(tendy).openAsks();
+      const ids = read.kind === "asks" ? read.asks.map((one) => one.ask) : [];
+      return g
+        .record()
+        .asks.filter(
+          (one) =>
+            ids.includes(one.id) &&
+            one.wants.kind === "answer" &&
+            one.wants.questions[0]?.question.startsWith("Merge ") === true,
+        );
+    };
+    const yours = () =>
+      g.roster.roster().entries.flatMap(({ id }) => openIn(id));
+    const options = () =>
+      yours().flatMap(({ wants }) =>
+        wants.kind === "answer"
+          ? wants.questions[0]!.options.map((one) => one.label)
+          : [],
+      );
+    // By the person's Ready press, as on the pull request's own card.
+    const takesOver = async (): Promise<void> => {
+      all.shows({ draft: true });
+      takes(g);
+      doneOf(await g.press(g.home).call("pr.ready", ONE));
+    };
+    const letters = () => g.record().mails.filter((one) => one.to === me);
+    return { ...all, yours, options, takesOver, openIn, letters };
+  };
+
+  test("the card for a yes closes with a true reason and one card offers the merge or a hand-back", async () => {
+    const { g, look, cards, yours, options, takesOver } = await taken([LOOK]);
+    await look({ draft: true });
+    const asked = cards()[0]!.id;
+    await takesOver();
+    await look();
+    await look();
+    expect(cards()).toEqual([]);
+    expect(yours()).toHaveLength(1);
+    expect(options()).toEqual([MERGE, HAND_BACK, NOT_YET]);
+    const closed = g.record().closes.find((one) => one.ask === asked);
+    expect(closed?.why ?? "").not.toContain("nothing is asked");
+  });
+
+  test("Merge it merges the commit the card shows", async () => {
+    const { g, at, look, yours, takesOver } = await taken();
+    await takesOver();
+    await look();
+    g.world.http.respond(
+      "PUT",
+      `${REST}/pulls/1/merge`,
+      ok({ merged: true, sha: at.head }),
+    );
+    doneOf(await g.answer(yours()[0]!.id, MERGE));
+    expect(
+      allSent(g).filter((one) => one.url.endsWith("/pulls/1/merge")),
+    ).toMatchObject([{ body: { sha: at.head, merge_method: "squash" } }]);
+    expect(yours()).toEqual([]);
+  });
+
+  test("Hand back to Tend gives it back, and nothing more is asked", async () => {
+    const { g, look, yours, gates, takesOver } = await taken();
+    await takesOver();
+    await look();
+    doneOf(await g.answer(yours()[0]!.id, HAND_BACK));
+    expect(await gates()).toMatchObject({ manual: false, lands: true });
+    await look();
+    expect(yours()).toEqual([]);
+  });
+
+  test("a hand-back from the pull request itself leaves no card behind", async () => {
+    const { g, look, yours, takesOver } = await taken();
+    await takesOver();
+    await look();
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    await look();
+    expect(yours()).toEqual([]);
+  });
+
+  test("Not yet tells nobody and asks again at the next commit", async () => {
+    const { g, look, yours, takesOver, pushes, letters } = await taken();
+    await takesOver();
+    await look();
+    const told = letters().length;
+    doneOf(await g.answer(yours()[0]!.id, NOT_YET));
+    await look();
+    expect(yours()).toEqual([]);
+    expect(letters()).toHaveLength(told);
+    pushes();
+    await look();
+    expect(yours()).toHaveLength(1);
+  });
+
+  test("a push replaces the card, so it always offers the commit it shows", async () => {
+    const { at, look, yours, takesOver, pushes } = await taken();
+    await takesOver();
+    await look();
+    const [first] = yours();
+    pushes();
+    await look();
+    expect(yours()).toHaveLength(1);
+    expect(yours()[0]?.id).not.toBe(first!.id);
+    expect(JSON.stringify(yours()[0]?.wants)).toContain(at.head.slice(0, 7));
+  });
+
+  test("checks that run again leave the card as it is", async () => {
+    const { look, yours, takesOver } = await taken();
+    await takesOver();
+    await look();
+    const [first] = yours();
+    await look({ ci: "PENDING" });
+    await look();
+    expect(yours()).toEqual([first!]);
+  });
+
+  test.each([
+    ["a draft", { draft: true }],
+    ["its checks run", { ci: "PENDING" }],
+    ["no approval", { approved: false }],
+    ["in the merge queue", { queue: "joined" }],
+    ["merging by itself", { autoMerge: true }],
+  ] as const)("asks nothing while not ready: %s", async (_name, now) => {
+    const { look, yours, gates, takesOver } = await taken();
+    await takesOver();
+    await look(now);
+    expect((await gates()).manual).toBe(true);
+    expect(yours()).toEqual([]);
+  });
+
+  test("once it is a draft again the card closes, saying who lands it", async () => {
+    const { g, look, yours, takesOver } = await taken();
+    await takesOver();
+    await look();
+    const card = yours()[0]!.id;
+    await look({ draft: true });
+    expect(yours()).toEqual([]);
+    const why = g.record().closes.find((one) => one.ask === card)?.why ?? "";
+    expect(why).toContain("only you");
+    expect(why).not.toContain("nothing is asked");
+  });
+
+  test("with nothing agreed, letting Tend land it asks its Tendy for the proof, and the person no more", async () => {
+    const { g, look, yours, options, letters } = await taken(null);
+    await look();
+    expect(options()).toEqual([MERGE, "Let Tend land it", NOT_YET]);
+    doneOf(await g.answer(yours()[0]!.id, "Let Tend land it"));
+    expect(letters().at(-1)?.body).toContain("pr.agree");
+    await look();
+    expect(yours()).toEqual([]);
+  });
+
+  test("Not yet to the merge is no answer to the yes, nor the other way round, and a hand-back ends it", async () => {
+    const { g, look, cards, yours, takesOver } = await taken([LOOK]);
+    await look({ draft: true });
+    doneOf(await g.answer(cards()[0]!.id, NOT_YET));
+    await takesOver();
+    await look();
+    expect(yours()).toHaveLength(1);
+    doneOf(await g.answer(yours()[0]!.id, NOT_YET));
+    await look();
+    expect(yours()).toEqual([]);
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    await takesOver();
+    await look();
+    expect(yours()).toHaveLength(1);
+  });
+
+  test("after its Tendy ended, whoever reads the open pull requests asks, and closes the card once the change ended", async () => {
+    const { g, me, shows, yours, takesOver } = await taken();
+    g.choose("repository", REMOTE);
+    await takesOver();
+    await g.leave(me, { kind: "person" });
+    g.wear("fixer");
+    listsOpen(g.world.http, [
+      {
+        ...pull(1, 1),
+        headRefName: me,
+        author: { login: TEND },
+        updatedAt: "2026-01-04T00:00:00Z",
+      },
+    ]);
+    shows();
+    for (const _ of [1, 2]) {
+      await g.advance(OPEN_PULLS_LOOK_MS);
+      await g.acted();
+    }
+    expect(yours()).toHaveLength(1);
+    // Closed on GitHub, it is on no list of open ones any more.
+    shows({ closed: true });
+    listsOpen(g.world.http, []);
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    expect(yours()).toEqual([]);
+  });
+
+  test("it stands in the garden the change is in, once", async () => {
+    const { g, me, look, yours, openIn, takesOver } = await taken([], true);
+    const garden = getTendy(g.roster.roster(), me)!.parent!;
+    await takesOver();
+    await look();
+    await g.tendOf(garden).call("pr.askAsHead", {});
+    expect(openIn(garden)).toHaveLength(1);
+    expect(yours()).toHaveLength(1);
+  });
+
+  test("a Tendy that ends before it agreed a proof leaves the change to the person again", async () => {
+    const { g, me, look, yours, options } = await taken(null);
+    await look();
+    doneOf(await g.answer(yours()[0]!.id, "Let Tend land it"));
+    await look();
+    expect(yours()).toEqual([]);
+    await g.leave(me, { kind: "person" });
+    await g.wear("fixer").call("pr.askAsHead", {});
+    expect(options()).toEqual([MERGE, NOT_YET]);
+  });
+
+  test("a change that ended closes its card though what tended it is forgotten", async () => {
+    const { g, me, look, shows, yours, takesOver } = await taken();
+    g.choose("repository", REMOTE);
+    await takesOver();
+    await look();
+    expect(yours()).toHaveLength(1);
+    await g.leave(me, { kind: "person" });
+    g.wear("fixer");
+    const kept = doneOf(
+      await g.press(g.home).call("pr.peek", { key: keyOf(ONE) }),
+    ).value as { readonly [field: string]: Json };
+    doneOf(
+      await g.press(g.home).call("pr.plant", {
+        key: keyOf(ONE),
+        value: JSON.stringify({ ...kept, tending: null }),
+      }),
+    );
+    shows({ closed: true });
+    listsOpen(g.world.http, []);
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    expect(yours()).toEqual([]);
+  });
+
+  test("with nothing agreed and no Tendy to agree it, the person is not offered to let Tend land it", async () => {
+    const { g, me, options } = await taken(null);
+    await g.leave(me, { kind: "person" });
+    await g.wear("fixer").call("pr.askAsHead", {});
+    expect(options()).toEqual([MERGE, NOT_YET]);
+  });
+
+  test("while a reviewer holds the commit no card offers the merge, and one open closes with why", async () => {
+    const { g, look, yours, takesOver } = await taken();
+    g.choose("pr.holdMarker", "review:held");
+    await takesOver();
+    await look({ held: true });
+    expect(yours()).toEqual([]);
+    await look();
+    const card = yours()[0]!.id;
+    await look({ held: true });
+    expect(yours()).toEqual([]);
+    expect(g.record().closes.find((one) => one.ask === card)?.why).toContain(
+      "a reviewer holds",
+    );
+  });
+
+  test("one that waits for another pull request raises no card until that is over", async () => {
+    const { g, fixer, look, yours, shows, takesOver } = await taken();
+    await takesOver();
+    shows();
+    for (const _ of [1, 2, 3])
+      g.world.http.respond(
+        "POST",
+        `${REST}/issues/1/comments`,
+        ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
+      );
+    takes(g);
+    doneOf(await fixer.call("pr.waitFor", { ...ONE, on: "approvals: 2" }));
+    await look();
+    expect(yours()).toEqual([]);
+    doneOf(await fixer.call("pr.unblock", { ...ONE, by: "approvals: 2" }));
+    await look();
+    expect(yours()).toHaveLength(1);
+  });
+
+  test("a garden that writes the repository's name in another case finds the same card", async () => {
+    const { g, me, shows, yours, takesOver, look } = await taken();
+    g.choose("repository", REMOTE.replace("o/r", "O/R"));
+    await takesOver();
+    await look();
+    const first = yours();
+    expect(first).toHaveLength(1);
+    await g.leave(me, { kind: "person" });
+    g.wear("fixer");
+    shows();
+    listsOpen(g.world.http, [
+      {
+        ...pull(1, 1),
+        headRefName: me,
+        author: { login: TEND },
+        updatedAt: "2026-01-04T00:00:00Z",
+      },
+    ]);
+    await g.advance(OPEN_PULLS_LOOK_MS);
+    await g.acted();
+    expect(yours()).toEqual(first);
+  });
+
+  test("two looks at once, and one after, leave the same one card", async () => {
+    const { g, me, yours, openIn, shows, takesOver } = await taken([], true);
+    const garden = getTendy(g.roster.roster(), me)!.parent!;
+    await takesOver();
+    shows();
+    const head = g.tendOf(garden);
+    await Promise.all([
+      head.call("pr.askAsHead", {}),
+      head.call("pr.askAsHead", {}),
+    ]);
+    const first = openIn(garden);
+    await head.call("pr.askAsHead", {});
+    expect(yours()).toHaveLength(1);
+    expect(yours()).toEqual(first);
+  });
+
+  test("one whose taker is not known is asked about on the list alone", async () => {
+    const { g, look, yours, gates } = await taken();
+    await g.press(g.home).call("pr.plant", {
+      key: `manual:${keyOf(ONE)}`,
+      value: JSON.stringify("unknown"),
+    });
+    await look();
+    expect((await gates()).manual).toBe(true);
+    expect(yours()).toEqual([]);
+  });
+});
+
+describe("a draft from a version that did not note who made it", () => {
+  const TITLE = "Teach the shelf to sing";
+  const LIST_KEY = "manual-list:o/r";
+  const DRAFTED = { draft: true, drafts: ["ConvertToDraft"] } as const;
+  const AGAIN = { drafts: ["ConvertToDraft", "ReadyForReview"] } as const;
+
+  // As the store of an earlier version is found: no word on who made a draft, and whether that version took it for the person's.
+  const updated = async (guessed: boolean, needsYou: readonly Json[] = []) => {
+    const all = await planted(needsYou, { repository: REMOTE });
+    const { g, me } = all;
+    const keeps = async (key: string, value: Json) =>
+      doneOf(
+        await g
+          .press(g.home)
+          .call("pr.plant", { key, value: JSON.stringify(value) }),
+      );
+    await keeps(`tends-draft:${keyOf(ONE)}`, null);
+    await keeps(`draft-seen:${keyOf(ONE)}`, null);
+    await keeps(`manual:${keyOf(ONE)}`, guessed ? true : null);
+    await keeps(LIST_KEY, true);
+    g.wear("fixer");
+    const sweeps = async (
+      more: readonly number[] = [],
+      author = TEND,
+    ): Promise<void> => {
+      listsOpen(
+        g.world.http,
+        [1, ...more].map((n) => ({
+          ...pull(n, 1),
+          title: n === 1 ? TITLE : `Oil lid ${n}`,
+          headRefName: n === 1 ? me : `robin/pr-${n}`,
+          isCrossRepository: n === 4,
+          author: { login: author },
+          updatedAt: "2026-01-04T00:00:00Z",
+        })),
+      );
+      await g.advance(OPEN_PULLS_LOOK_MS);
+      await g.acted();
+    };
+    const raised = () =>
+      g
+        .record()
+        .asks.filter((one) => one.key?.startsWith("manual-list:") === true);
+    // Those still open, as every other one was answered or closed for one that says more.
+    const listed = () => {
+      const open = g.tendOf(g.home).openAsks();
+      const ids = open.kind === "asks" ? open.asks.map((one) => one.ask) : [];
+      return raised().filter((one) => ids.includes(one.id));
+    };
+    const manual = async () => (await all.gates()).manual;
+    return { ...all, keeps, sweeps, raised, listed, manual };
+  };
+
+  test.each([
+    ["still a draft, and nothing was kept", false, DRAFTED],
+    ["still a draft, and kept as the person's", true, DRAFTED],
+    ["ready again, and kept as the person's", true, AGAIN],
+  ] as const)(
+    "%s: it stays manual and the person is asked once, and Tend goes on when told to",
+    async (_name, guessed, now) => {
+      const { g, look, sweeps, raised, listed, manual } =
+        await updated(guessed);
+      await look(now);
+      expect(await manual()).toBe(true);
+      expect(mutations(g)).toEqual([]);
+      await sweeps();
+      await sweeps();
+      expect(raised()).toHaveLength(1);
+      expect(listed()[0]?.context).toContain(TITLE);
+      doneOf(await g.answer(listed()[0]!.id, "Tend"));
+      expect(await manual()).toBe(false);
+      await sweeps();
+      expect(raised()).toHaveLength(1);
+    },
+  );
+
+  test("one card asks about all of them, and a later one asks only about what is new", async () => {
+    const { g, look, keeps, sweeps, listed } = await updated(true);
+    const agreedOn = async (n: number) => {
+      await keeps(
+        branchKey("o", "r", `robin/pr-${n}`),
+        acceptedAt("a", g.home, 0) as unknown as Json,
+      );
+      await keeps(`manual:${keyOf({ ...ONE, number: n })}`, "unknown");
+    };
+    await look(DRAFTED);
+    await agreedOn(2);
+    await sweeps([2]);
+    expect(listed()).toHaveLength(1);
+    expect(listed()[0]?.context).toContain("Oil lid 2");
+    expect(listed()[0]?.context).toContain(TITLE);
+    doneOf(await g.answer(listed()[0]!.id, "I do"));
+    await agreedOn(3);
+    await sweeps([2, 3]);
+    expect(listed()).toHaveLength(1);
+    expect(listed()[0]?.context).toContain("Oil lid 3");
+    expect(listed()[0]?.context).not.toContain(TITLE);
+  });
+
+  test("once the person says they land it, it stays theirs through a restart", async () => {
+    const { g, look, sweeps, raised, listed, manual } = await updated(true);
+    await look(DRAFTED);
+    await sweeps();
+    doneOf(await g.answer(listed()[0]!.id, "I do"));
+    g.restart();
+    await look(AGAIN);
+    await sweeps();
+    expect(await manual()).toBe(true);
+    expect(raised()).toHaveLength(1);
+    expect(mutations(g)).toEqual([]);
+  });
+
+  test("a draft made on GitHub after Tend looked is the person's, and nobody is asked whose it is", async () => {
+    const { look, sweeps, raised, manual } = await updated(false);
+    await look();
+    await look(DRAFTED);
+    await sweeps();
+    expect(await manual()).toBe(true);
+    expect(raised()).toEqual([]);
+  });
+
+  test("a change the person took over by a press stays theirs, though an earlier version kept only that", async () => {
+    const { keeps, look, sweeps, raised, manual } = await updated(true);
+    await keeps(`tends-draft:${keyOf(ONE)}`, { after: null, by: "person" });
+    await look(DRAFTED);
+    await sweeps();
+    expect(await manual()).toBe(true);
+    expect(raised()).toEqual([]);
+  });
+
+  test("the person's own draft press on one not known makes it theirs", async () => {
+    const { g, sweeps, raised, manual, shows } = await updated(true);
+    shows(DRAFTED);
+    expect(await manual()).toBe(true);
+    doneOf(await g.press(g.home).call("pr.draft", ONE));
+    await sweeps();
+    expect(await manual()).toBe(true);
+    expect(raised()).toEqual([]);
+  });
+
+  test("only the person says who lands one", async () => {
+    const { fixer, look } = await updated(true);
+    await look(DRAFTED);
+    for (const who of ["tend", "person"])
+      expect(
+        kindOf(
+          await fixer.call("pr.whoLands", {
+            owner: "o",
+            repo: "r",
+            numbers: [1],
+            who,
+          }),
+        ),
+      ).toBe("denied");
+  });
+
+  test("a card that is gone with no answer comes back, as the change still waits", async () => {
+    const { g, look, sweeps, listed } = await updated(true);
+    await look(DRAFTED);
+    await sweeps();
+    doneOf(
+      await g.wear("fixer").close(listed()[0]!.id, "its garden ended", null),
+    );
+    expect(listed()).toEqual([]);
+    await sweeps();
+    expect(listed()).toHaveLength(1);
+  });
+
+  test("Tend leaves alone a change the person took over since the card was raised", async () => {
+    const { g, look, sweeps, listed, manual, shows } = await updated(true);
+    await look(DRAFTED);
+    await sweeps();
+    shows(DRAFTED);
+    doneOf(await g.press(g.home).call("pr.draft", ONE));
+    doneOf(await g.answer(listed()[0]!.id, "Tend"));
+    expect(await manual()).toBe(true);
+    expect(mutations(g)).toEqual([]);
+  });
+
+  test("Tend leaves alone one the person made a draft on GitHub just before the answer", async () => {
+    const { g, look, sweeps, listed, manual, shows } = await updated(true);
+    await look(DRAFTED);
+    await sweeps();
+    shows({
+      draft: true,
+      drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"],
+    });
+    doneOf(await g.answer(listed()[0]!.id, "Tend"));
+    expect(await manual()).toBe(true);
+  });
+
+  test("a card takes the answer though a change on it closed since", async () => {
+    const { g, look, sweeps, listed } = await updated(true);
+    await look(DRAFTED);
+    await sweeps();
+    await look({ ...DRAFTED, closed: true });
+    doneOf(await g.answer(listed()[0]!.id, "Tend"));
+  });
+
+  test("one somebody else opened, which a Tendy took up, is on the list too", async () => {
+    const { look, sweeps, listed } = await updated(true);
+    await look(DRAFTED);
+    await sweeps([], "robin");
+    expect(listed()[0]?.context).toContain(TITLE);
+  });
+
+  test("one handed back elsewhere leaves the list", async () => {
+    const { g, look, sweeps, listed, manual } = await updated(true);
+    await look(DRAFTED);
+    await sweeps();
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    await sweeps();
+    expect(listed()).toEqual([]);
+    expect(await manual()).toBe(false);
+  });
+
+  test("one that no Tendy ever had is told apart and listed too", async () => {
+    const { g, shows, keeps, sweeps, listed } = await updated(true);
+    await keeps(
+      branchKey("o", "r", "robin/pr-2"),
+      acceptedAt("a", g.home, 0) as unknown as Json,
+    );
+    await keeps(`manual:${keyOf({ ...ONE, number: 2 })}`, true);
+    shows(DRAFTED);
+    await sweeps([2]);
+    expect(listed()[0]?.context).toContain("Oil lid 2");
+  });
+
+  test("while GitHub's log lags behind the draft it shows, nothing is concluded from it", async () => {
+    const { look, sweeps, listed, manual } = await updated(false);
+    await look({ draft: true });
+    await look(DRAFTED);
+    await sweeps();
+    expect(await manual()).toBe(true);
+    expect(listed()).toHaveLength(1);
+  });
+
+  test.each([true, false])(
+    "one GitHub shows as a draft before its log tells so stays a draft, as Tend had it out of draft (looked at since the update: %s)",
+    async (looked) => {
+      const { g, keeps, look, manual } = await updated(false);
+      if (looked) await look();
+      else await keeps(`verified:${keyOf(ONE)}`, "an earlier head");
+      await look({ draft: true });
+      await tick(g);
+      expect(mutations(g)).toEqual([]);
+      await look(DRAFTED);
+      expect(await manual()).toBe(true);
+      expect(mutations(g)).toEqual([]);
+    },
+  );
+
+  test("a hand-back while GitHub's log is behind holds once the log tells of the draft", async () => {
+    const { g, look, manual, shows } = await updated(true);
+    await look();
+    shows({ draft: true });
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    await look(DRAFTED);
+    expect(await manual()).toBe(false);
+  });
+
+  test("a look at a log older than the hand-back does not take the change over again", async () => {
+    const { g, look, manual, shows } = await updated(false);
+    shows({ drafts: ["ConvertToDraft", "ReadyForReview", "ConvertToDraft"] });
+    await manual();
+    doneOf(await g.press(g.home).call("pr.handBack", ONE));
+    await look(AGAIN);
+    expect(await manual()).toBe(false);
+  });
+
+  test("GitHub listing them in another order raises no other card", async () => {
+    const { g, keeps, look, sweeps, raised } = await updated(true);
+    await look();
+    for (const n of [2, 3]) {
+      await keeps(
+        branchKey("o", "r", `robin/pr-${n}`),
+        acceptedAt("a", g.home, 0) as unknown as Json,
+      );
+      await keeps(`manual:${keyOf({ ...ONE, number: n })}`, "unknown");
+    }
+    await sweeps([2, 3]);
+    await sweeps([3, 2]);
+    await sweeps([2, 3]);
+    expect(raised()).toHaveLength(1);
+  });
+
+  test("closing the card says as much as I do only where that is all it asks: never for a change with nothing agreed", async () => {
+    const { g, keeps, look, sweeps, listed } = await updated(true);
+    await look(DRAFTED);
+    await keeps(LIST_KEY, null);
+    await sweeps([2]);
+    const leaves = () =>
+      listed().flatMap(({ wants }) =>
+        wants.kind === "answer"
+          ? wants.questions[0]!.options.filter((one) => one.whenLeft)
+          : [],
+      );
+    expect(listed()[0]?.context).toContain("Oil lid 2");
+    expect(listed()[0]?.context).toContain(TITLE);
+    expect(leaves()).toEqual([]);
+    doneOf(
+      await g.wear("fixer").close(listed()[0]!.id, "closed on the page", null),
+    );
+    await sweeps([2]);
+    expect(listed()[0]?.context).not.toContain("Oil lid 2");
+    expect(leaves()).toMatchObject([
+      {
+        label: "I do",
+        consequence: expect.stringContaining("Closing this card says the same"),
+      },
+    ]);
+  });
+
+  test("a fork's change is known by its number", async () => {
+    const { g, look, keeps, sweeps, listed } = await updated(true);
+    await keeps(
+      agreementKey({ ...ONE, number: 4, fork: true, headRef: "" }),
+      acceptedAt("a", g.home, 0) as unknown as Json,
+    );
+    await keeps(`manual:${keyOf({ ...ONE, number: 4 })}`, "unknown");
+    await look();
+    await sweeps([4]);
+    expect(listed()[0]?.context).toContain("Oil lid 4");
+  });
 });
 
 describe("a hazard code spots in the files", () => {

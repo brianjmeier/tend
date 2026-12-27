@@ -99,10 +99,11 @@ const judging = (
   over: Partial<Judging> = {},
 ): Judging => ({
   agreement,
-  manual: agreement.terms === null ? MANUAL : null,
+  manual: agreement.terms === null ? { ...MANUAL, why: "unagreed" } : null,
   facts: handFacts(facts),
   rulings: DEFAULT_RULINGS,
   now: NOW,
+  blocked: false,
   turn: [],
   needs: [],
   cleared: [],

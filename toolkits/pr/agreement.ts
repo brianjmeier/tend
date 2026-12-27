@@ -14,6 +14,7 @@ import { sameLogin, type PrFacts } from "../github/facts";
 import {
   botLogin,
   gates,
+  landBlocks,
   standingChangeRequests,
   type Gate,
   type GateName,
@@ -112,6 +113,11 @@ export const branchKey = (
   repo: string,
   branch: string,
 ): string => `${repositoryKey(owner, repo)}:${branch}`;
+
+export const changeOf = (
+  ref: PrRef,
+  { fork, headRef }: Pick<PrFacts, "fork" | "headRef">,
+): Change => ({ ...ref, fork, headRef });
 
 // A fork's branch may share its name with one of the repository's own, so a fork's change is known by its number.
 export const agreementKey = (change: Change): string =>
@@ -269,9 +275,15 @@ export const saidNotYet = (
   at: number,
 ): Agreement => ({ ...kept, notYet: { head, at } });
 
-export type Manual = Hold & { readonly kind: "manual" };
+/** Why only the person lands a change: nothing was agreed, they took it over, or nobody can tell whether they did. */
+export type ManualWhy = "unagreed" | "taken" | "unknown";
 
-export const MANUAL: Manual = {
+export type Manual = Hold & {
+  readonly kind: "manual";
+  readonly why: ManualWhy;
+};
+
+export const MANUAL: Omit<Manual, "why"> = {
   kind: "manual",
   who: "person",
   holds: "draft",
@@ -299,6 +311,8 @@ export type Judging = {
   readonly facts: PrFacts;
   readonly rulings: Rulings;
   readonly now: number;
+  /** Whether a wait of its own stands at the head. */
+  readonly blocked: boolean;
   readonly turn: readonly string[];
   readonly needs: readonly Asking[];
   /** Migrations that only add, which our Reviewer clears with the reason the change gives. */
@@ -312,6 +326,23 @@ export const openNeeds = ({ agreement, needs }: Judging): readonly Asking[] =>
   needs.filter(
     (need) => !agreement.yes.some((yes) => need.covers === yes.covers),
   );
+
+/** The gates that keep the person's own press from merging it now, or held where something that is no gate does. */
+export const mergeWaits = (judging: Judging): readonly Gate[] | "held" => {
+  const { facts, rulings, now, blocked, older } = judging;
+  return facts.state !== "open" ||
+    facts.queuePosition !== null ||
+    blocked ||
+    older.length > 0
+    ? "held"
+    : landBlocks(facts, rulings, true, now);
+};
+
+/** Whether the person's own press merges it now. */
+export const mayMerge = (judging: Judging): boolean => {
+  const waits = mergeWaits(judging);
+  return waits !== "held" && waits.length === 0;
+};
 
 const drafts = (who: Who, line: string): Hold => ({
   who,

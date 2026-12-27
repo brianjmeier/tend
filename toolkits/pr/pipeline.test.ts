@@ -296,7 +296,7 @@ describe("every open pull request Tend opened is on the list, whoever has it", (
       .asks.filter((one) => one.context.includes("Close the lid"));
     expect(cards).toHaveLength(1);
     expect(cards[0]?.context).toContain("Open the drawer");
-    await g.answer(cards[0]!.id, "Ask for proof");
+    await g.answer(cards[0]!.id, "Tend");
     expect(g.record().mails.some((one) => one.body.includes("pr.agree"))).toBe(
       true,
     );

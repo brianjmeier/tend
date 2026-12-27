@@ -404,6 +404,13 @@ export const draftBlocks = (
 ): readonly Gate[] =>
   [ciGreen(facts), unstacked(facts, rulings)].filter((one) => !one.passes);
 
+/** Whether a reviewer holds the head for a look of their own, which the person may pass knowingly. */
+export const isHeldByReviewer = (
+  facts: PrFacts,
+  rulings: Rulings,
+  now: number,
+): boolean => !notHeld(facts, rulings, now).passes;
+
 const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notHeld"]);
 
 export const landBlocks = (
