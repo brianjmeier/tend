@@ -29,6 +29,7 @@ import {
 } from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
 import type { Report } from "../scope/task";
+import type { Releasable, Resting } from "./resting";
 import { wordIndex, type Near } from "./word-index";
 
 export type {
@@ -64,7 +65,7 @@ export type WholeRead =
   | { readonly kind: "read"; readonly segment: WholeSegment }
   | { readonly kind: "refused"; readonly why: string };
 
-export type Transcript = {
+export type Transcript = Releasable & {
   append(rows: readonly TurnRow[]): Promise<readonly Row[]>;
   appendAt(at: At, rows: readonly TurnRow[]): Promise<readonly Row[]>;
   every(): Promise<readonly Row[]>;
@@ -252,12 +253,14 @@ export const transcript = (
   path: string,
   wholesBytes: number,
   report?: Report,
+  rest?: Resting,
 ): Transcript => {
   const wholes = `${folderOf(path)}/whole`;
   const wholeAt = (n: number, part: WholePart): string =>
     `${wholes}/${n}.${part}`;
   let lines: string[] = [];
   const decoded = new Map<number, Row>();
+  const unreadable = new Map<number, At>();
   let held: Held[] | null = null;
   const cuts: Span[] = [];
   let standingNs: number[] | null = null;
@@ -266,6 +269,7 @@ export const transcript = (
   let length = 0;
   let separate = false;
   let uncertain = false;
+  let uses = 0;
   const writable = () => {
     if (uncertain)
       throw new FileError(
@@ -283,6 +287,14 @@ export const transcript = (
     );
 
   let index = makeIndex();
+  const show = (read: string[]): void => {
+    lines = read;
+    cuts.length = 0;
+    decoded.clear();
+    standingNs = null;
+    index = makeIndex();
+  };
+
   const load = (): Promise<void> => {
     loaded ??= files
       .read(path)
@@ -297,11 +309,7 @@ export const transcript = (
           // succeeds, no new row number or search entry is published.
           length = bytes.length;
           separate = length > 0 && bytes[length - 1] !== NEWLINE;
-          lines = linesOf(bytes);
-          cuts.length = 0;
-          decoded.clear();
-          standingNs = null;
-          index = makeIndex();
+          show(linesOf(bytes));
           lines.forEach((line, n) => {
             if (line.includes(MARKER)) cutBy(rowAt(n));
           });
@@ -314,6 +322,12 @@ export const transcript = (
     return loaded;
   };
 
+  const unreadableAt = (n: number): At => {
+    const at = unreadable.get(n) ?? nowAt(clock);
+    unreadable.set(n, at);
+    return at;
+  };
+
   const rowAt = (n: number): Row => {
     const known = decoded.get(n);
     if (known !== undefined) return known;
@@ -323,7 +337,7 @@ export const transcript = (
         ? { n, ...read.value }
         : {
             n,
-            at: nowAt(clock),
+            at: unreadableAt(n),
             row: {
               kind: "note",
               words: "This row could not be read.",
@@ -659,22 +673,44 @@ export const transcript = (
     return stands(n) ? { kind: "standing", row: rowAt(n) } : { kind: "cut" };
   };
 
-  return {
-    append,
-    appendAt,
-    every,
-    keep,
-    whole,
-    dropWholes,
-    page,
-    mark,
-    upTo,
-    saying,
-    near,
-    personLines,
-    standing,
-    at,
-    rows,
-    last,
+  const release = (): void => {
+    if (uses > 0 || uncertain) return;
+    loaded = null;
+    show([]);
   };
+
+  const using =
+    <Args extends readonly unknown[], T>(
+      work: (...args: Args) => Promise<T>,
+    ): ((...args: Args) => Promise<T>) =>
+    async (...args) => {
+      uses += 1;
+      try {
+        return await work(...args);
+      } finally {
+        uses -= 1;
+        rest?.used(made);
+      }
+    };
+
+  const made: Transcript = {
+    release,
+    append: using(append),
+    appendAt: using(appendAt),
+    every: using(every),
+    keep: using(keep),
+    whole: using(whole),
+    dropWholes: using(dropWholes),
+    page: using(page),
+    mark: using(mark),
+    upTo: using(upTo),
+    saying: using(saying),
+    near: using(near),
+    personLines: using(personLines),
+    standing: using(standing),
+    at: using(at),
+    rows: using(rows),
+    last: using(last),
+  };
+  return made;
 };
