@@ -35,7 +35,7 @@ export type WordsCheck =
 const FILE = /^\+\+\+ b\/(.+)$/;
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
-export const addedIn = (diff: string): readonly Added[] => {
+export const addedIn = (diff: string): readonly Added[] | null => {
   const added: Added[] = [];
   let file: string | null = null;
   let inHunk = false;
@@ -45,8 +45,10 @@ export const addedIn = (diff: string): readonly Added[] => {
       file = null;
       inHunk = false;
     } else if (!inHunk && text.startsWith("+++ ")) {
-      const named = FILE.exec(text);
-      file = named === null ? null : named[1]!;
+      // Git terminates an unquoted path containing a space with a tab.
+      const named = FILE.exec(text.replace(/\t$/, ""));
+      if (named === null && text !== "+++ /dev/null") return null;
+      file = named?.[1] ?? null;
     } else if (text.startsWith("@@")) {
       inHunk = true;
       line = Number(HUNK.exec(text)?.[1] ?? 0);
@@ -104,6 +106,11 @@ export const checkWords = async (
   judge: Judge,
 ): Promise<WordsCheck> => {
   const added = addedIn(diff);
+  if (added === null)
+    return {
+      kind: "unchecked",
+      why: "Git returned an unsupported path in the shipping diff.",
+    };
   if (added.length === 0) return { kind: "clean", lines: 0 };
   const answer = await judge(promptOf(added));
   if (answer.kind === "unreachable")
@@ -227,7 +234,14 @@ if (import.meta.main) {
       ...command(
         "git",
         [
+          "-c",
+          "core.quotePath=false",
           "diff",
+          "--src-prefix=a/",
+          "--dst-prefix=b/",
+          "--no-renames",
+          "--no-ext-diff",
+          "--no-textconv",
           "--unified=0",
           "--no-color",
           `${BASE}...HEAD`,

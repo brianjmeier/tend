@@ -228,3 +228,22 @@ test("timeout cannot turn into success even with an eventual answer", async () =
   );
   expect((await checkWords(DIFF, judge)).kind).toBe("unchecked");
 });
+
+test("a spaced filename leaves the fixture filter and reported path intact", () => {
+  const spaced = DIFF.replaceAll("news/", "éditions du jour/").replaceAll(
+    /^(\+\+\+ b\/toolkits\/.*)$/gm,
+    "$1\t",
+  );
+  expect(addedIn(spaced)?.map(({ file }) => file)).toEqual([
+    "toolkits/éditions du jour/index.ts",
+    "toolkits/éditions du jour/index.ts",
+  ]);
+});
+
+test("an unexpected path prefix cannot silently turn a privacy check green", async () => {
+  const clean = judged({ kind: "answered", text: '{"named":[]}' });
+  expect(
+    (await checkWords(DIFF.replaceAll("+++ b/", "+++ "), clean.judge)).kind,
+  ).toBe("unchecked");
+  expect(clean.asked).toEqual([]);
+});
