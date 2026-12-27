@@ -36,6 +36,7 @@ export const INLINE_IMAGE_BYTES = 8 * 1024 * 1024;
 export const INLINE_IMAGES_BYTES = 32 * 1024 * 1024;
 
 const NAME_LIMIT = 255;
+const READ_BATCH = 16;
 const FOLDER = "files";
 const SIDE = ".json";
 const PART = ".part";
@@ -253,12 +254,23 @@ export const attached = (
     let taken = 0;
     let coming = 0;
     for (const tendy of await tendies()) {
-      for (const id of await keptIds(tendy)) {
+      const ids = await keptIds(tendy);
+      const measure = async (id: string) => {
         const kept = await readSide(tendy, id);
         const here = await receivedOf(tendy, id);
         const whole = kept?.kept === "open" ? kept.sizeBytes : here;
-        taken += whole;
-        coming += whole - here;
+        return { whole, here };
+      };
+      for (let start = 0; start < ids.length; start += READ_BATCH) {
+        const batch = ids.slice(start, start + READ_BATCH);
+        // Finish all reads before the next upload, reporting errors in file order.
+        const sizes = await Promise.allSettled(batch.map(measure));
+        for (const size of sizes) {
+          if (size.status === "rejected") throw size.reason;
+          const { whole, here } = size.value;
+          taken += whole;
+          coming += whole - here;
+        }
       }
     }
     return { taken, coming };

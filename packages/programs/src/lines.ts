@@ -1,3 +1,4 @@
+import { lineSplitter } from "../../protocol/src/lines";
 import type { Input } from "../../world/src/index";
 
 const encoder = new TextEncoder();
@@ -7,28 +8,20 @@ export async function* lines(
 ): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   const reader = stream.getReader();
-  let held = "";
+  const split = lineSplitter();
   try {
     let read = await reader.read();
     while (read.done !== true) {
-      held += decoder.decode(read.value, { stream: true });
-      let start = 0;
-      let end = held.indexOf("\n", start);
-      while (end >= 0) {
-        const lineEnd =
-          end > start && held.charCodeAt(end - 1) === 13 ? end - 1 : end;
-        yield held.slice(start, lineEnd);
-        start = end + 1;
-        end = held.indexOf("\n", start);
-      }
-      if (start > 0) held = held.slice(start);
+      const text = decoder.decode(read.value, { stream: true });
+      for (const line of split.read(text))
+        yield line.endsWith("\r") ? line.slice(0, -1) : line;
       read = await reader.read();
     }
   } finally {
     reader.releaseLock();
   }
-  held += decoder.decode();
-  if (held !== "") yield held;
+  const last = split.end(decoder.decode());
+  if (last !== "") yield last;
 }
 
 export const lineBytes = (line: string): Uint8Array =>

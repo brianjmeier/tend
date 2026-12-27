@@ -82,6 +82,21 @@ describe("what the box admits", () => {
     ).toBe("picked");
   });
 
+  test("sends just the requested bytes from a binary view, including the short last piece", async () => {
+    const bytes = Uint8Array.from({ length: 65_540 }, (_, i) => i % 256);
+    const view = bytes.subarray(1, -1);
+    const picked = pickedOf(new File([view], "fern.bin"), async (blob) => {
+      const padded = new Uint8Array(blob.size + 2);
+      padded.set(await read(blob), 1);
+      return padded.subarray(1, -1);
+    });
+    if (picked.kind !== "picked") throw new Error("refused");
+    expect(await picked.picked.piece(0, 65_536)).toBe(
+      Buffer.from(view.subarray(0, 65_536)).toString("base64"),
+    );
+    expect(await picked.picked.piece(65_536, 65_536)).toBe("AQI=");
+  });
+
   test("a chip reads the file's name and its size in kilobytes, at least one", () => {
     expect(attachmentLabel({ name: "notes.md", sizeBytes: 10 })).toBe(
       "notes.md · 1kb",

@@ -8,6 +8,7 @@ import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Act } from "./acts";
 import {
   askIn,
+  callingRows,
   GARDEN_IN_VIEW,
   needsUnder,
   type Live,
@@ -67,6 +68,29 @@ test("an ask is read with its asker, and what a garden needs of you is its own a
     ["call-1", "link"],
   ]);
   expect(needsUnder(live, TendyId.spelled("t-fern"))).toEqual([]);
+});
+
+test("ask ages advance while needs and calling rows stay shared until the data changes", () => {
+  const live = liveOf([]);
+  const moss = TendyId.spelled("t-moss");
+  const wren = TendyId.spelled("t-tidal-wren");
+  const needs = needsUnder(live, moss);
+  const calling = callingRows(live);
+  const later = { ...live, now: live.now + 60_000 };
+  expect(askIn(live, "ask-cap")?.at).toBe("41m");
+  expect(askIn(later, "ask-cap")?.at).toBe("42m");
+  expect(needsUnder(later, moss)).toBe(needs);
+  expect(callingRows(later)).toBe(calling);
+  const changed = {
+    ...later,
+    data: {
+      ...live.data,
+      asks: live.data.asks.filter((ask) => ask.id !== "ask-cap"),
+    },
+  };
+  expect(needsUnder(changed, moss)).toEqual(needs.slice(1));
+  expect(calling.has(wren)).toBe(true);
+  expect(callingRows(changed).has(wren)).toBe(false);
 });
 
 test("a part sends what a press does as the app's own act", () => {

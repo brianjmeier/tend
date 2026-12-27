@@ -117,15 +117,23 @@ const readsLocalSnapshot = (
   by: Hand,
   input: Json,
   from: MachineId,
-  here: MachineId,
+  listed: ListedHere,
 ): boolean => {
-  if (
-    from !== DIALING_MACHINE ||
-    here === DIALING_MACHINE ||
-    !isRecord(input) ||
-    input.machine !== here
-  )
+  const here = listed.machine;
+  if (from !== DIALING_MACHINE || here === DIALING_MACHINE || !isRecord(input))
     return false;
+  // When this machine hosts Home, its own program catalog, account marks
+  // and defaults have no ancestor on the dialing machine. A child may.
+  if (name === "tendy.options" && by.kind === "person" && isRecord(input.of)) {
+    const root = listed.homeHere?.();
+    const of = input.of;
+    return (
+      !!root &&
+      ((of.kind === "tendy" && of.tendy === root) ||
+        (of.kind === "garden" && of.machine === here && of.garden === root))
+    );
+  }
+  if (input.machine !== here) return false;
   return (
     ((name === "daemon.report" || name === "resources.read") &&
       by.kind === "person") ||
@@ -136,6 +144,7 @@ const readsLocalSnapshot = (
 export type ListedHere = {
   readonly machine: MachineId;
   at(): ListedAt;
+  homeHere?(): TendyId | null;
   caughtUp(
     from: MachineId,
     listed: ListedAt,
@@ -207,13 +216,7 @@ export const farServed = (
       const relayed = unrelayed(door.handler.name, as);
       if (relayed !== null) return failed(relayed);
       if (
-        !readsLocalSnapshot(
-          door.handler.name,
-          by,
-          input,
-          from,
-          listed.machine,
-        ) &&
+        !readsLocalSnapshot(door.handler.name, by, input, from, listed) &&
         !(await heldUntilRead(listed, from, sent, signal))
       )
         return failed(unreadWords(listed.machine, from));
