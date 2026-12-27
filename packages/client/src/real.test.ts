@@ -115,8 +115,45 @@ describe("the stand-in daemon", () => {
   });
 });
 
-describe("the real client's data stream", () => {
+describe("the real client's streams", () => {
   const scene: Scene = { reachable: true, script: {}, stream: [], live: [] };
+
+  test("aborting at one line leaves the rest of the same response unread", async () => {
+    const first = { kind: "output", chunks: ["🌿"] };
+    const daemon = standIn(
+      () => new Response(` \n${JSON.stringify(first)}\r\n{"kind":"closed"}\n`),
+    );
+    const stop = new AbortController();
+    const seen: unknown[] = [];
+    try {
+      await realClient(daemon.origin).terminal(
+        { tendy: TendyId.spelled("t-moss"), lease: "one" },
+        stop.signal,
+        (line) => {
+          seen.push(line);
+          stop.abort();
+        },
+      );
+      expect(seen).toEqual([first]);
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("EOF does not complete a data line, even when the JSON is whole", async () => {
+    const daemon = standIn(() => new Response(wireLines([fixture()])[0]));
+    const seen: unknown[] = [];
+    try {
+      await expect(
+        realClient(daemon.origin).data(new AbortController().signal, (data) =>
+          seen.push(data),
+        ),
+      ).rejects.toThrow("the daemon ended the data stream");
+      expect(seen).toEqual([]);
+    } finally {
+      await daemon.stop();
+    }
+  });
 
   test("a line that does not decode ends the stream with why, and nothing of it is handed on", async () => {
     const good = `${wireLines([fixture()])[0]}\n`;

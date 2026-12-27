@@ -2,17 +2,22 @@ import { describe, expect, test } from "bun:test";
 
 import { lineBytes, lines } from "./lines";
 
-const streamOf = (chunks: readonly string[]): ReadableStream<Uint8Array> => {
+type Chunk = string | Uint8Array;
+
+const streamOf = (chunks: readonly Chunk[]): ReadableStream<Uint8Array> => {
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
     start: (controller) => {
-      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      for (const chunk of chunks)
+        controller.enqueue(
+          typeof chunk === "string" ? encoder.encode(chunk) : chunk,
+        );
       controller.close();
     },
   });
 };
 
-const collected = async (chunks: readonly string[]): Promise<string[]> => {
+const collected = async (chunks: readonly Chunk[]): Promise<string[]> => {
   const out: string[] = [];
   for await (const line of lines(streamOf(chunks))) out.push(line);
   return out;
@@ -24,6 +29,44 @@ describe("line splitting over byte streams", () => {
       await collected(["first\nsec", "ond\r\nthird", "\r", "\nfourth"]),
     ).toEqual(["first", "second", "third", "fourth"]);
     expect(await collected(["\n\r\nonly\n"])).toEqual(["", "", "only"]);
+  });
+
+  test("keeps split UTF-8 and flushes an incomplete character only at EOF", async () => {
+    const bytes = new TextEncoder()
+      .encode("Сад 🌿\r\n\r\nline\rinside\nlast 🌿")
+      .slice(0, -1);
+    for (let width = 1; width <= bytes.length; width++) {
+      const chunks = [];
+      for (let at = 0; at < bytes.length; at += width)
+        chunks.push(bytes.subarray(at, at + width));
+      expect(await collected(chunks)).toEqual([
+        "Сад 🌿",
+        "",
+        "line\rinside",
+        "last \ufffd",
+      ]);
+    }
+    expect(await collected(["end", "\r"])).toEqual(["end\r"]);
+  });
+
+  test("releases the reader when the caller stops inside a chunk", async () => {
+    const stream = streamOf(["fir", "st\nsecond\npartial"]);
+    const reading = lines(stream);
+    expect((await reading.next()).value).toBe("first");
+    await reading.return(undefined);
+    expect(stream.locked).toBe(false);
+    expect((await reading.next()).done).toBe(true);
+  });
+
+  test("a long fragmented line joins once at its boundary with the next line", async () => {
+    const parts = Array.from(
+      { length: 1024 },
+      (_, i) => `${i} ${"a".repeat(1024)}`,
+    );
+    expect(await collected([...parts, "\r", "\nnext\n"])).toEqual([
+      parts.join(""),
+      "next",
+    ]);
   });
 
   test("handles large multi-line chunks accurately", async () => {
