@@ -4890,7 +4890,13 @@ const composeIn = async (
             })
           : null;
       // Before it is sent, so that a Tendy that acts on the words is not held by an older Stop.
-      if (to !== null) await wrote.note(to, nowAt(world.clock));
+      if (to !== null) {
+        const id =
+          handler.name === "tendies.say" || handler.name === "overlay.say"
+            ? (input as { id: SayId }).id
+            : null;
+        await wrote.note(to, nowAt(world.clock), id);
+      }
       return handler.run(input, as, signal);
     },
   });

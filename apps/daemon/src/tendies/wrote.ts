@@ -2,6 +2,8 @@ import {
   at,
   decodeWith,
   dict,
+  list,
+  SayId,
   text,
   type Answering,
   type At,
@@ -13,8 +15,10 @@ import {
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import type { Doc, PartKey, Writer } from "../state/index";
+import { SAYS_KEPT } from "../turns/recover";
 
 const WROTE = partKey(["wrote-from-here"]);
+const messagesOf = (tendy: string) => partKey(["written-messages", tendy]);
 
 const keptIn = (doc: Doc): Readonly<Record<string, At>> => {
   const value = doc.part(WROTE);
@@ -30,7 +34,7 @@ export type Wrote = {
   /** Throws while the record does not read, which closes what asks. */
   at(tendy: TendyId): string;
   /** Never fails, since the person's words go out whatever becomes of the record. One that does not read is started anew. */
-  note(tendy: TendyId, at: At): Promise<void>;
+  note(tendy: TendyId, at: At, id?: SayId | null): Promise<void>;
 };
 
 export const wroteFromHere = (
@@ -39,7 +43,7 @@ export const wroteFromHere = (
   report: Report,
 ): Wrote => ({
   at: (tendy) => keptIn(writer.doc())[tendy] ?? "",
-  note: async (tendy, now) => {
+  note: async (tendy, now, id = null) => {
     const keptOrNone = (doc: Doc): Readonly<Record<string, At>> => {
       try {
         return keptIn(doc);
@@ -53,12 +57,25 @@ export const wroteFromHere = (
     };
     try {
       await writer.commit((doc) => {
-        const kept = Object.entries(keptOrNone(doc)).filter(([one]) =>
-          isListed(one as TendyId),
-        );
-        return new Map<PartKey, Json | null>([
-          [WROTE, { ...Object.fromEntries(kept), [tendy]: now }],
-        ]);
+        const changes = new Map<PartKey, Json | null>();
+        // This machine records words before routing, even when only a linked
+        // machine has the transcript. A retry is not new writing after Stop.
+        if (id !== null) {
+          const key = messagesOf(tendy);
+          const recent = decodeWith(list(SayId), doc.part(key) ?? []);
+          if (recent.kind === "refused")
+            throw new Error(`the part ${key} does not read: ${recent.why}`);
+          if (recent.value.includes(id)) return changes;
+          changes.set(key, [...recent.value, id].slice(-SAYS_KEPT));
+        }
+        const kept = { ...keptOrNone(doc) };
+        for (const one of Object.keys(kept)) {
+          if (one === tendy || isListed(one as TendyId)) continue;
+          delete kept[one];
+          changes.set(messagesOf(one), null);
+        }
+        changes.set(WROTE, { ...kept, [tendy]: now });
+        return changes;
       });
     } catch (error) {
       report(`when the person last wrote to ${tendy} was not kept`, error);

@@ -29,6 +29,7 @@ import {
   HELPER,
   helperStandIn,
   HOLDER,
+  homeOf,
   imported,
   ISOLATE,
   ROOT,
@@ -39,6 +40,7 @@ import {
   sayOf,
   scratch,
   startBuilder,
+  stateValuesOf,
   tendyToken,
   UNTOLD,
   until,
@@ -138,6 +140,61 @@ const daemonAt = async (
     }),
   );
 };
+
+for (const call of ["tendies.say", "overlay.say"] as const) {
+  test(`${call} retry after a lost reply preserves the time the person last wrote here`, async () => {
+    const under = await scratch();
+    const home = await scratch();
+    const start = () => daemonAt(under, home, (p) => p);
+    let daemon = await start();
+    try {
+      const tendy = await homeOf(daemon);
+      const send = (id: string) => {
+        const say = { id, words: "read the shelf", pointed: [] };
+        return call === "tendies.say"
+          ? rpcAnswer(daemon, call, daemon.app, {
+              ...say,
+              tendy,
+              goes: "now",
+              files: [],
+            })
+          : rpcAnswer(daemon, call, daemon.app, {
+              ...say,
+              seen: { app: "Notes", title: "Shelf", text: "Fern" },
+            });
+      };
+      const wrote = async () => {
+        const kept = (await stateValuesOf(daemon)).get(
+          "wrote-from-here",
+        ) as Record<string, string>;
+        return kept[tendy]!;
+      };
+      // The app loses its first reply and repeats exactly the same request.
+      const id = sayOf("first");
+      daemon.program.play([{ kind: "say", text: "Shelved." }]);
+      await send(id);
+      await until(
+        () => rowsOf(daemon, tendy),
+        (rows) => rows.some((row) => row.kind === "agent"),
+      );
+      const first = await wrote();
+      expect(first).toBeString();
+      expect((await send(id)).kind).toBe("done");
+      expect(await wrote()).toBe(first);
+      await daemon.stop();
+      daemon = await start();
+      expect((await send(id)).kind).toBe("done");
+      expect(await wrote()).toBe(first);
+      expect((await send(sayOf("second"))).kind).not.toBe("refused");
+      const latest = await wrote();
+      expect(latest > first).toBe(true);
+      expect((await send(id)).kind).toBe("done");
+      expect(await wrote()).toBe(latest);
+    } finally {
+      await daemon.stop();
+    }
+  });
+}
 
 describe("a turn cut by a restart before its program showed any sign of it", () => {
   const cutTwice = async (

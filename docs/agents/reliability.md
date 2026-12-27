@@ -21,6 +21,8 @@ A child exiting after taking a prompt or steer does not establish that it left t
 
 Stop also covers long drafts and speech still being prepared on the page. If a file claim is unresolved when a window closes, reopening can require an explicit Retry. Take back restores an editable draft.
 
+The machine where the person writes remembers the last 256 distinct chat and overlay message IDs per recipient, including messages sent to a linked machine. Retrying a remembered ID keeps the original writing time, so the retry cannot lift a later computer Stop or Not now. Earlier versions recorded only the time. An ID first sent before upgrading or outside this window can count as fresh writing.
+
 The usual duplicate check is bounded to recent IDs, the current queue and the last 256 transcript rows. A new ID is a new submission. Neither a transcript row nor a tool permission proves that an external effect happened. The handoff tests cover identified personal input before the program reports a start. Ordinary mail, later continuations, machine rollback, indefinite duplicate suppression and power-loss durability remain separate questions.
 
 ## Retrying tools
