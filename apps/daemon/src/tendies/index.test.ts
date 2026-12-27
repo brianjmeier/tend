@@ -78,6 +78,8 @@ import {
   type ProgramEvent,
   type ResumeToken,
   type Route,
+  WindowName,
+  type ModelRefusal,
 } from "../../../../packages/programs/src/index";
 import {
   fakeRepo,
@@ -141,7 +143,9 @@ import {
   routeNamesOf,
   type Conversations,
   type TurnRow,
+  PACED_ROWS_MS,
 } from "../turns/index";
+import { heldWhileBusy } from "../turns/test-support/busy";
 import { followed } from "../turns/live";
 import { rowLine, TAIL_BYTES } from "../turns/transcript";
 import {
@@ -2183,6 +2187,74 @@ describe("the roster", () => {
         [lead, "nothing"],
       ],
     ]);
+  });
+
+  test("a promise that runs out with no result owed stops showing within the span of paced rows while another Tendy works in silence", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    await b.roster.keepFinishing(lead, {
+      starter: null,
+      starterRound: null,
+      round: { n: 0, state: "closed", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [
+        {
+          toolkit: ToolkitId.spelled("shelf"),
+          key: "jam",
+          words: "the jam",
+          until: new Date(FAKE_START + 60_000).toISOString() as At,
+        },
+      ],
+    });
+    const busy = await heldWhileBusy(
+      fake.world,
+      b.touches,
+      () => b.roster.state(lead).kind,
+    );
+    fake.clock.advance(60_000);
+    await busy.works();
+    const shown = [busy.held()];
+    fake.clock.advance(PACED_ROWS_MS);
+    shown.push(busy.held());
+    busy.stop();
+    await b.stop();
+    expect(shown).toEqual(["waits", "idle"]);
+  });
+
+  test("a spent limit that frees stops showing within the span of paced rows while another Tendy works in silence", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const account = {
+      program: STAND_IN,
+      credential: { kind: "own" },
+    } as const;
+    const spent: ModelRefusal = {
+      kind: "spent",
+      window: WindowName.spelled("five_hour"),
+      resets: new Date(FAKE_START + 60_000).toISOString() as At,
+      reason: null,
+    };
+    await b.choices.mark(account, spent);
+    b.choices.refusedOn(lead, account, spent);
+    const busy = await heldWhileBusy(fake.world, b.touches, () => {
+      const hosted = b.roster.hosting(lead);
+      return hosted.kind === "hosting"
+        ? (hosted.hosting.limit?.kind ?? null)
+        : hosted.kind;
+    });
+    fake.clock.advance(60_000);
+    await busy.works();
+    const shown = [busy.held()];
+    fake.clock.advance(PACED_ROWS_MS);
+    shown.push(busy.held());
+    busy.stop();
+    await b.stop();
+    expect(shown).toEqual(["spent", null]);
   });
 
   test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {

@@ -432,6 +432,25 @@ export type Launcher = (
 
 export type Ender = (tendy: TendyId, waiting: readonly Delivery[]) => void;
 
+// The live stream carries every row at once. The lists follow a paced one within PACED_ROWS_MS, and any other at once.
+const PACED: Readonly<Record<TurnRow["kind"], boolean>> = {
+  turn: false,
+  person: false,
+  answer: false,
+  agent: false,
+  thinking: true,
+  tool: true,
+  mail: false,
+  note: false,
+  startedOver: false,
+  wentBack: false,
+  compacted: false,
+  screen: false,
+  switched: false,
+};
+
+export const PACED_ROWS_MS = 5_000;
+
 export const STALL_SILENCE_MS = 15 * 60_000;
 
 export const BACKGROUND_RECHECK_MS = 2 * 60 * 60_000;
@@ -3081,13 +3100,27 @@ export const conversations = (
   holding: Holding,
   callOf: CallOf,
   life: AbortSignal,
-  touched: () => void,
+  touch: () => void,
   launch: Launcher,
   end: Ender,
   report: Report,
   names: (tendy: TendyId) => RouteNames,
   timed: Diagnostics["held"],
 ): Conversations => {
+  let owed: unknown = null;
+  const settled = (): void => {
+    if (owed !== null) world.clock.clearTimeout(owed);
+    owed = null;
+  };
+  const touched = (): void => {
+    settled();
+    touch();
+  };
+  const touchedSoon = (): void => {
+    if (owed !== null || life.aborted) return;
+    owed = world.clock.setTimeout(touched, PACED_ROWS_MS);
+  };
+  life.addEventListener("abort", settled, { once: true });
   const listeners = new Set<Listener>();
   const owners = new Map<TendyId, Owner>();
   const rest = resting(world.clock, life);
@@ -3156,7 +3189,8 @@ export const conversations = (
             ];
       }),
     );
-    touched();
+    if (rows.every(({ row }) => PACED[row.kind])) touchedSoon();
+    else touched();
   };
 
   const nothingClosed = (rows: readonly Row[]): readonly null[] =>
