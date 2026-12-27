@@ -211,15 +211,20 @@ const resolveStepOn = (
   };
   if (one.offers.length > 0) {
     const allowedOffers = one.offers.filter(
-      (offer) => isModelBanned(walk.bans, offer.id, [offer], context) === null,
+      (offer) =>
+        isModelBanned(walk.bans, offer.id, [offer], context) === null &&
+        fencedBy(walk.fence, {
+          ...one.account,
+          model: offer.id,
+          effort: step.effort,
+        }) === null,
     );
+    if (allowedOffers.length === 0) return null;
     if (step.target.kind === "default") {
-      const preferred = one.offers.find((offer) => offer.preferred) ?? null;
-      if (
-        preferred !== null &&
-        isModelBanned(walk.bans, preferred.id, [preferred], context) !== null
-      )
-        return null;
+      // A default launch sends no model id. Check the program's actual
+      // preference before the id is lost, even if another offer is allowed.
+      const preferred = one.offers.find((offer) => offer.preferred);
+      if (preferred && !allowedOffers.includes(preferred)) return null;
     }
     const matched = matchModelOffer(step.target, step.effort, allowedOffers);
     if (matched === null) return null;
@@ -319,6 +324,18 @@ const runningAt = (walk: PoolWalk, route: Route): number | null => {
     (step) => sameTarget(step.target, target) && step.effort === route.effort,
   );
   if (exact >= 0) return exact;
+  // An alias or a translated effort may differ from the running route.
+  // Resolve against this account before guessing from the requested step.
+  const here = walk.accounts.find((one) =>
+    sameAccount(one.account, accountOf(route)),
+  );
+  if (here) {
+    const matched = walk.models.findIndex((step) => {
+      const candidate = resolveStepOn(walk, here, step);
+      return candidate !== null && sameRoute(candidate, route);
+    });
+    if (matched >= 0) return matched;
+  }
   const near = walk.models.findIndex((step) => sameTarget(step.target, target));
   return near >= 0 ? near : null;
 };

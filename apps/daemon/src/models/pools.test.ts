@@ -403,3 +403,53 @@ describe("one account order across the chosen models", () => {
     });
   });
 });
+
+test("a program default cannot select a provider the role excludes, even when that program also offers allowed models", () => {
+  const api = {
+    ...piApi,
+    offers: PI_OFFERS.map((m) => ({ ...m, preferred: m.id === PI_OPUS })),
+  };
+  const defaults = walk({
+    accounts: [api, claudeWork],
+    models: [],
+    fence: { ...ANYTHING, denyProviders: ["anthropic"] },
+  });
+  expect(orderOnPool(defaults, null)).toEqual([
+    { ...claudeWork.account, model: null, effort: null },
+  ]);
+  expect(
+    orderOnPool(
+      {
+        ...defaults,
+        models: [{ target: { kind: "model", model: PI_GPT }, effort: null }],
+      },
+      null,
+    ),
+  ).toEqual([{ ...piApi.account, model: PI_GPT, effort: null }]);
+});
+
+test("a refusal advances from the model the account actually ran when an earlier choice was unavailable and the program resolved an alias", () => {
+  const w = walk({
+    accounts: [
+      { ...piApi, offers: PI_OFFERS.filter((m) => m.id !== PI_SONNET) },
+    ],
+    models: [SONNET, OPUS, PI_GPT].map((model) => ({
+      target: { kind: "model", model },
+      effort: null,
+    })),
+  });
+  const route = orderOnPool(w, null)[0]!;
+  expect(route.model).toBe(PI_OPUS);
+  expect(
+    decideOnPool(
+      { route, wanted: null, startedHere: true, warnedOff: null },
+      { kind: "refused", refusal: { kind: "content-refused" } },
+      w,
+      ledger(),
+    ),
+  ).toMatchObject({
+    kind: "move",
+    to: { ...piApi.account, model: PI_GPT },
+    wanted: { target: { kind: "model", model: PI_GPT }, locked: true },
+  });
+});
