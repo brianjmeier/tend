@@ -225,12 +225,10 @@ test("the practice garden walks through its steps from Look and keys, never from
   const question = document.activeElement as HTMLElement;
   expect(question.getAttribute("data-need")).toBe("you");
   expect(shell.contains(question)).toBe(true);
-  await act(
-    async () =>
-      void fireEvent.click(
-        within(question).getByRole("button", { name: /Open/ }),
-      ),
+  expect(question).toBe(
+    within(shell).getByRole("button", { name: "Merge #41 now, or wait?" }),
   );
+  await act(async () => void fireEvent.click(question));
   const card = document.querySelector<HTMLElement>(
     '[data-tour] [data-ask="ask-merge-41"]',
   )!;

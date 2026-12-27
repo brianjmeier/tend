@@ -47,7 +47,7 @@ import { clearAllsOf } from "../../../../../packages/view/src/asks";
 import { RoleChip } from "../../kit/role-chip";
 import { LastHeard } from "../../kit/heard";
 import { cx, Icon } from "../../kit/icons";
-import { FOCUS_RING, pressClass, StateDot } from "../../kit/primitives";
+import { Facts, FOCUS_RING, pressClass, StateDot } from "../../kit/primitives";
 import { useSeats } from "../seats";
 import { useOffered } from "../../kit/offered";
 import { useTouched } from "../../screen/on-screen";
@@ -89,7 +89,7 @@ import { GlyphPress } from "../../kit/glyph-press";
 import { Linked } from "../../transcript/markdown";
 import { WAITS } from "../../kit/waits";
 
-const FACT = "font-mono text-fact text-muted";
+const FACT = "tabular-nums text-fact text-muted";
 
 export function RegionHeading({
   title,
@@ -149,8 +149,8 @@ function TendyHeader({ view }: { readonly view: TendyHeaderView }) {
         <RoleChip role={view.role} palette={view.palette} />
       )}
       {view.facts.length === 0 ? null : (
-        <span className="flex-none whitespace-nowrap text-meta text-muted">
-          {view.facts.join(" · ")}
+        <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted">
+          <Facts words={view.facts} />
         </span>
       )}
       <LastHeard words={view.heard} className="" />
@@ -1345,7 +1345,9 @@ function PhoneBoardStatus() {
     <div className="flex min-w-0 flex-col items-start gap-3 rounded-card border border-line bg-surface p-4 shadow-card">
       <div className="flex min-w-0 items-center gap-2 text-meta text-muted">
         <Icon name="clock" size={16} />
-        <span className="min-w-0 wrap-anywhere">{details?.state}</span>
+        <span className="flex min-w-0 flex-wrap gap-x-2">
+          <Facts words={details?.state ?? []} />
+        </span>
       </div>
       <p className="m-0 text-prose wrap-anywhere">
         {details?.standing || NOTHING_DRAWN}

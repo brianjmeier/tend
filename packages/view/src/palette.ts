@@ -166,7 +166,7 @@ const settingsGroup = (
     id: idOf(one),
     icon: "settings",
     label: one.listed.setting.label,
-    sub: `${one.listed.job.name} · ${one.where}`,
+    sub: `${one.where} (${one.listed.job.name})`,
     keywords: [],
     knownBy: [],
     identity: [],
@@ -223,7 +223,7 @@ const groupsOf = (
         id: "archive",
         icon: "archive",
         label: "Archive",
-        sub: "Restore or delete what was archived",
+        sub: "Restore or delete",
         keywords: [],
         knownBy: [],
         identity: [],
@@ -233,8 +233,8 @@ const groupsOf = (
         id: "health",
         icon: "health",
         label: "Health",
-        sub: "Each machine's build, start and what went wrong",
-        keywords: ["daemon", "log"],
+        sub: "Machine status and errors",
+        keywords: ["daemon", "log", "build", "start"],
         knownBy: [],
         identity: [],
         run: { kind: "open", subject: { kind: "health" } },
@@ -248,8 +248,8 @@ const groupsOf = (
       id: "split",
       icon: "split_right",
       label: "Split right",
-      sub: `${here.name} in a second pane`,
-      keywords: ["pane", "beside"],
+      sub: here.name,
+      keywords: ["pane", "beside", "second pane"],
       knownBy: [],
       identity: [],
       run: { kind: "split" },
@@ -258,7 +258,7 @@ const groupsOf = (
       id: "window",
       icon: "window",
       label: "Open in its own window",
-      sub: `${here.name} in a window of its own`,
+      sub: here.name,
       keywords: [],
       knownBy: [],
       identity: [],
@@ -290,7 +290,7 @@ const groupsOf = (
       id: `tendy-${tendy.id}`,
       icon: "sprout",
       label: tendy.name,
-      sub: `${roleName(tendy)} · in ${placeOf(tendy)}`,
+      sub: `${roleName(tendy)} in ${placeOf(tendy)}`,
       keywords: [tendy.id],
       knownBy: tendy.knownBy,
       identity: [tendy.name, tendy.id],
@@ -335,7 +335,7 @@ const groupsOf = (
       id: `archived-${line.id}`,
       icon: "archive",
       label: line.name,
-      sub: `Archived ${roleName(line)} · restore and open`,
+      sub: `Restore and open archived ${roleName(line)}`,
       keywords: [line.id, line.why ?? ""],
       knownBy: [],
       identity: [line.name, line.id],
@@ -607,15 +607,13 @@ type OwnDevice = Extract<DeviceSettings, { readonly kind: "own" }>;
 const offeredOn = (device: OwnDevice, row: DeviceRow): boolean =>
   row.key === "assistant" ? device.assistant : device.native || !row.native;
 
-const deviceSub = (device: OwnDevice): string => `${device.title} · Settings`;
-
 const deviceRowsFound = (
   query: string,
   device: OwnDevice,
 ): readonly { readonly row: DeviceRow; readonly match: SearchMatch }[] => {
   const score = searchScorer(query);
   return DEVICE_ROWS.filter((row) => offeredOn(device, row)).flatMap((row) => {
-    const match = score(row.label, deviceSub(device), row.keywords);
+    const match = score(row.label, device.title, [...row.keywords, "settings"]);
     return match === null ? [] : [{ row, match }];
   });
 };
@@ -639,7 +637,7 @@ const deviceSection = (query: string, device: OwnDevice): Section => {
       icon: "settings",
       label: row.label,
       parts,
-      sub: deviceSub(device),
+      sub: device.title,
       run: { kind: "setting", id: DEVICE_SETTING[row.key] },
     };
     return { match, shown };

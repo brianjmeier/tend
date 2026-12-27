@@ -1059,7 +1059,7 @@ test("the bubble opens on a line saying where its Tendy stands and how long ago,
     false,
     [
       ["stands", "Walking the beds before the frost · 3m ago", false],
-      ["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), true],
+      ["state", expect.stringMatching(/^Working .+ 5 Tendies$/), true],
     ],
   ]);
 });
@@ -1083,7 +1083,7 @@ test("a long update and the state share one age, and expanding the update keeps 
   const update = head.querySelector<HTMLElement>("[data-stands]")!;
   expect(update.textContent).toBe(message);
   expect(head.querySelector("[data-state-words]")?.textContent).toContain(
-    "Working · ",
+    "Working ",
   );
   const disclosure = within(head as HTMLElement).getByRole("button", {
     name: "Moss's update",
@@ -1101,7 +1101,7 @@ test("with no standing the bubble's first line says its Tendy's state words alon
   expect(
     wordsOf(opened(view).querySelector<HTMLElement>("[data-standing]")!),
   ).toEqual([
-    ["state", expect.stringMatching(/^Working · .+ · 5 Tendies$/), false],
+    ["state", expect.stringMatching(/^Working .+ 5 Tendies$/), false],
   ]);
 });
 
@@ -1122,7 +1122,7 @@ test("a Tendy waiting on the person says so in its bubble's first line, never an
   const { view } = drawnAt(900, data);
   expect(
     opened(view).querySelector("[data-standing]")?.textContent ?? null,
-  ).toMatch(/^Needs you · /);
+  ).toMatch(/^Needs you /);
 });
 
 test("folded, the bubble draws no standing", () => {

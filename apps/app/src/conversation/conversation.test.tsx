@@ -4651,7 +4651,7 @@ describe("Tend's commands typed in the box", () => {
       within(dialog.getByRole("listbox", { name: "Effort of Opus X" }))
         .getAllByRole("option")
         .map((one) => one.textContent),
-    ).toEqual(["the model's own", "low", "high"]);
+    ).toEqual(["Model default", "low", "high"]);
     cleanup();
     const plain = talking(
       {

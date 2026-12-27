@@ -155,13 +155,18 @@ function Lines({ plot }: { readonly plot: Plot }) {
           points={points.map((point) => `${point.x},${point.y}`).join(" ")}
           fill="none"
           strokeWidth={2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
         />
         {points.map((point, at) => (
-          <circle key={at} cx={point.x} cy={point.y} r={3} strokeWidth={0}>
+          <rect
+            key={at}
+            x={point.x - 3}
+            y={point.y - 3}
+            width={6}
+            height={6}
+            strokeWidth={0}
+          >
             <title>{plot.said[which]![at]}</title>
-          </circle>
+          </rect>
         ))}
       </g>
     );
@@ -207,7 +212,7 @@ function Key({ charted }: { readonly charted: Charted }) {
       {charted.series.map((series, which) => (
         <li key={series.name} className="flex items-center gap-1.5">
           <svg viewBox="0 0 10 10" className={`size-2.5 ${SERIES_LOOK[which]}`}>
-            <rect width={10} height={10} rx={2} strokeWidth={0} />
+            <rect width={10} height={10} strokeWidth={0} />
           </svg>
           {series.name}
         </li>

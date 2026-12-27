@@ -82,7 +82,7 @@ export function Heading({ name }: { readonly name: string }) {
   return (
     <div
       aria-hidden="true"
-      className="break-words px-[10px] pb-1 pt-1.5 text-eyebrow uppercase text-faint"
+      className="break-words px-[10px] pb-1 pt-1.5 text-group text-muted"
     >
       {name}
     </div>

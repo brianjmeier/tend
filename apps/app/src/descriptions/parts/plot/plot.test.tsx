@@ -33,16 +33,14 @@ const open = (tendy: string): Act => ({
   subject: { kind: "tendy", tendy: TendyId.spelled(tendy) },
 });
 
-test("a Plot shows its garden's Tendy, role, how long it has grown and where, and is itself the press that steps in, named by its garden, with no Step in row", () => {
+test("a Plot shows its garden's Tendy, role, how long it has grown, and is itself the press that steps in, named by its garden, with no Step in row", () => {
   const { view, seen } = drawnLive(
     'root = Stack("stack", [Plot("t-moss", [])])',
     fixture(),
   );
   const plot = within(view.getByRole("article"));
   expect(plot.getByText("Builder")).toBeTruthy();
-  expect(statusIn(view.getByRole("article"))).toBe(
-    "Working · 3 questions · 10m · this machine",
-  );
+  expect(statusIn(view.getByRole("article"))).toBe("Working 3 questions 10m");
   expect(
     view.container.querySelector('[data-sprite="role-1"][data-pose="working"]'),
   ).not.toBeNull();
@@ -139,9 +137,7 @@ test("a Plot holds its Ties, and a garden with nothing waiting has no need lines
     fixture(),
   );
   const plot = within(view.getByRole("article"));
-  expect(statusIn(view.getByRole("article"))).toBe(
-    "Working · quiet 18 min · this machine",
-  );
+  expect(statusIn(view.getByRole("article"))).toBe("Working · quiet 18 min");
   expect(plot.queryByRole("button", { name: / asks: / })).toBeNull();
   expect(
     plot.getByRole("button", { name: "Open Thistle's garden" }),
@@ -410,7 +406,7 @@ test("a Tendy that said where it stands is given its time once on its card, by t
   expect(
     [...card.querySelectorAll("p")].map((line) => line.textContent),
   ).toEqual([
-    "Working · 3 questions · this machine",
+    "Working 3 questions",
     "Walking the beds before the frost · 3m ago",
   ]);
 });
@@ -498,38 +494,28 @@ test("a card, a row and a Tendies column count their age from when the Tendy las
     seenTendies.container.querySelector('[data-column="idle"] article')!,
   );
   expect([idleCard, idleRow, workingCard, willowLine]).toEqual([
-    "Idle · 3 questions · 1m · this machine",
-    "Idle · 3 questions · 1m · this machine",
-    "Working · 3 questions · 1m · this machine",
-    "1m · this machine",
+    "Idle 3 questions 1m",
+    "Idle 3 questions 1m",
+    "Working 3 questions 1m",
+    "1m",
   ]);
 });
 
-const placeIn = (article: Element): readonly [string, boolean] => {
-  const place = article.querySelector<HTMLElement>("[data-plot-place]")!;
-  return [
-    place.textContent ?? "",
-    place.className.split(" ").includes("touch:hidden"),
-  ];
-};
-
-test("on touch a plot leaves out its machine when it runs where the garden around it runs, and keeps a machine of its own; a pointer screen always names it", () => {
+test("a plot names a different machine and omits the local machine already named on the board", () => {
   const { view } = drawnLiveAt(
     'root = Stack("stack", [Plots("Growing here", "cards")])',
     fixture(),
     TendyId.spelled("t-fern"),
   );
-  const [poppy] = view.getAllByRole("article");
+  const poppy = view.getAllByRole("article")[0]!;
+  expect(within(poppy).getByText("devbox")).toBeTruthy();
   cleanup();
   const moss = drawnLive(
     'root = Stack("stack", [Plot("t-moss", [])])',
     fixture(),
   ).view.getByRole("article");
-  expect([placeIn(poppy!), placeIn(moss), statusIn(moss)]).toEqual([
-    [" · devbox", false],
-    [" · this machine", true],
-    "Working · 3 questions · 10m · this machine",
-  ]);
+  expect(within(moss).queryByText("this machine")).toBeNull();
+  expect(statusIn(moss)).toBe("Working 3 questions 10m");
 });
 
 test("on a pointer screen a plot puts its role and full status quietly under its name, and its message press is one glyph in the corner, with no visible Say… row", () => {
@@ -547,12 +533,7 @@ test("on a pointer screen a plot puts its role and full status quietly under its
     say.textContent,
     say.className.split(" ").includes("absolute"),
     say.querySelector("svg") !== null,
-  ]).toEqual([
-    "Builder · Working · 3 questions · 10m · this machine",
-    "",
-    true,
-    true,
-  ]);
+  ]).toEqual(["Builder Working 3 questions 10m", "", true, true]);
 });
 
 test("rows on a pointer screen keep each Tendy's name in one column of the same width, so they line up down a wide board", () => {

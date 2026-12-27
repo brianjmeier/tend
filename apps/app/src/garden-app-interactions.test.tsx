@@ -2056,8 +2056,8 @@ describe("the design's keys", () => {
       read(),
       /stopping/i.test(document.body.textContent ?? ""),
     ]).toEqual([
-      ["LindenFixer", "Working · 10m"],
-      ["LindenFixer", "Idle · 10m"],
+      ["LindenFixer", "Working 10m"],
+      ["LindenFixer", "Idle 10m"],
       false,
     ]);
   });

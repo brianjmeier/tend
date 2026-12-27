@@ -142,7 +142,7 @@ test("a Menu's own name is its title, drawn unlike the headings of its groups, i
   );
   const inBox = ranks(box.getByRole("menu", { name: "Boards" }));
   expect([inWindow, inBox]).toEqual([
-    [false, true, false],
-    [false, true, false],
+    [false, false, false],
+    [false, false, false],
   ]);
 });

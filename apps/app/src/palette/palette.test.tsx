@@ -112,16 +112,16 @@ describe("the palette dialog", () => {
         .map((row) => row.textContent),
     ).toEqual([
       "New Tendyin Home",
-      "ArchiveRestore or delete what was archived",
-      "HealthEach machine's build, start and what went wrong",
-      "Split rightHome in a second pane",
-      "Open in its own windowHome in a window of its own",
+      "ArchiveRestore or delete",
+      "HealthMachine status and errors",
+      "Split rightHome",
+      "Open in its own windowHome",
     ]);
     expect(
       within(view.getByRole("group", { name: "Tendies" })).getAllByRole(
         "option",
       )[1]!.textContent,
-    ).toBe("MossBuilder · in Home");
+    ).toBe("MossBuilder in Home");
     expect((field() as HTMLInputElement).placeholder).toBe(
       "A Tendy's name, or New Tendy",
     );
@@ -145,7 +145,7 @@ describe("the palette dialog", () => {
   test("typing narrows the rows, and bolds the letters that matched", () => {
     const { field } = shown();
     fireEvent.change(field(), { target: { value: "rowa" } });
-    expect(options()).toEqual(["RowanFixer · in Moss", "MaplePlan · in Rowan"]);
+    expect(options()).toEqual(["RowanFixer in Moss", "MaplePlan in Rowan"]);
     expect(document.querySelector('[role="option"] strong')?.textContent).toBe(
       "Rowa",
     );
@@ -169,7 +169,7 @@ describe("the palette dialog", () => {
     const { field } = shown();
     expect(selectedText()).toBe("New Tendyin Home");
     fireEvent.keyDown(field(), { key: "ArrowDown" });
-    expect(selectedText()).toBe("ArchiveRestore or delete what was archived");
+    expect(selectedText()).toBe("ArchiveRestore or delete");
     fireEvent.keyDown(field(), { key: "ArrowUp" });
     fireEvent.keyDown(field(), { key: "ArrowUp" });
     expect(selectedText()).toBe(options().at(-1)!);
@@ -241,7 +241,7 @@ describe("the keyboard owns the selection until the mouse moves", () => {
     fireEvent.keyDown(field(), { key: "ArrowDown" });
     const row = document.querySelectorAll<HTMLElement>('[role="option"]')[3]!;
     fireEvent.pointerMove(row, { clientX: 10, clientY: 40 });
-    expect(selectedText()).toBe("ArchiveRestore or delete what was archived");
+    expect(selectedText()).toBe("ArchiveRestore or delete");
     fireEvent.pointerMove(row, { clientX: 12, clientY: 44 });
     expect(selectedText()).toBe(row.textContent);
   });
@@ -254,7 +254,7 @@ describe("the keyboard owns the selection until the mouse moves", () => {
     fireEvent.wheel(rows[2]!, { deltaY: 120 });
     fireEvent.pointerMove(rows[3]!, { clientX: 10, clientY: 40 });
     fireEvent.pointerMove(rows[4]!, { clientX: 10, clientY: 40 });
-    expect(selectedText()).toBe("ArchiveRestore or delete what was archived");
+    expect(selectedText()).toBe("ArchiveRestore or delete");
   });
 });
 

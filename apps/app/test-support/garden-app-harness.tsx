@@ -276,12 +276,13 @@ export const talkedTo = async (id: TendyId) => {
   );
 };
 export const cardSaid = (id: TendyId): readonly string[] =>
-  (
+  Array.from(
     body()
       .queryByRole("heading", { name: nameOf(id), level: 3 })
       ?.closest("article")
-      ?.querySelector("[data-plot-status]")?.textContent ?? ""
-  ).split(" · ");
+      ?.querySelectorAll("[data-plot-status] > span") ?? [],
+    (fact) => fact.textContent!.trim(),
+  );
 export const ageOn = (id: TendyId): string =>
   cardSaid(id).find((one) => /^\d+[smhdw]$/.test(one))!;
 export const heardOn = (id: TendyId): string | null =>

@@ -56,7 +56,7 @@ test("a block inside a garden, as Fallbacks, is named in the same eyebrow voice 
   ]);
 });
 
-test("a divider inside a card names what follows in the eyebrow voice, with no card break", () => {
+test("a divider names its group in sentence case without a card break", () => {
   const view = render(
     <SettingsCard>
       <CardDivider name="devbox" />
@@ -66,9 +66,10 @@ test("a divider inside a card names what follows in the eyebrow voice, with no c
   const divider = view.getByText("devbox");
   expect([
     divider.hasAttribute("data-card-divider"),
-    divider.className.includes("text-eyebrow"),
+    divider.className.includes("text-group"),
+    divider.className.includes("uppercase"),
     view.container.querySelectorAll("[data-settings-card]").length,
-  ]).toEqual([true, true, 1]);
+  ]).toEqual([true, true, false, 1]);
 });
 
 test("a group with no note draws its eyebrow alone", () => {

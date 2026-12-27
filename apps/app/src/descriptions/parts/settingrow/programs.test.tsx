@@ -310,10 +310,13 @@ describe("Settings › Programs", () => {
     await opened(client);
     await waitFor(() =>
       expect(programRow("far-pi").textContent).toContain(
-        "Not asked for its models yet",
+        "Models not checked yet",
       ),
     );
     expect(within(programRow("claude")).getByText("Claude Code")).toBeDefined();
+    expect(within(programRow("claude")).getByRole("status").title).toBe(
+      "Checked 5m ago",
+    );
     await waitFor(() =>
       expect(
         within(programRow("claude")).getByText("/opt/claude"),
@@ -339,9 +342,9 @@ describe("Settings › Programs", () => {
         programRow(name).querySelectorAll("[data-row-sub]").length,
       ]),
     ).toEqual([
-      ["2 models · checked 5m ago", true, 1],
-      ["Its last ask for models failed: pi is signed out", true, 1],
-      ["Not asked for its models yet", true, 1],
+      ["2 models", true, 1],
+      ["Could not load models: pi is signed out", true, 1],
+      ["Models not checked yet", true, 1],
     ]);
     expect(
       [programRow("claude"), programRow("work-pi"), programRow("far-pi")].map(
@@ -1119,7 +1122,7 @@ describe("Settings › Fallbacks", () => {
     const row = poolRow("agents");
     expect(within(row).getByText("Claude Code")).toBeTruthy();
     expect(within(row).getByText("Pi")).toBeTruthy();
-    expect(within(row).getByText("Opus X · high")).toBeTruthy();
+    expect(within(row).getByText("Opus X (high)")).toBeTruthy();
   });
 
   test("reordering accounts writes the pool in the new shape, and a daemon refusal is shown under the pool", async () => {

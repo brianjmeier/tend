@@ -16,7 +16,7 @@ import {
   type ProgramsRead,
 } from "../../../../packages/view/src/set-up";
 import { machineHeadingOf } from "../../../../packages/view/src/machines";
-import { cx, Icon } from "../kit/icons";
+import { Icon } from "../kit/icons";
 import { listedShown, ProgramMark, READING_NAME } from "../kit/program-mark";
 import { Press, pressClass } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
@@ -32,7 +32,7 @@ import { Note } from "./note";
 import { RecordLine } from "../kit/records";
 import { MenuButton } from "../kit/menu";
 import type { Mark } from "../kit/source-mark";
-import { LABEL, MARK, SUB } from "./row";
+import { LABEL, MARK } from "./row";
 import { useKept } from "./kept-entry";
 
 export const countWords = (count: number): string =>
@@ -42,28 +42,33 @@ const stateWords = (
   picks: Picks | undefined,
   name: string,
   now: number,
-): { readonly words: string; readonly failed: boolean } => {
+): {
+  readonly words: string;
+  readonly failed: boolean;
+  readonly checked?: string;
+} => {
   if (picks === undefined || picks.kind === "reading")
-    return { words: "Reading what it offers…", failed: false };
+    return { words: "Loading models…", failed: false };
   if (picks.kind === "refused")
     return {
-      words: `What it offers could not be read: ${picks.why}`,
+      words: `Could not load models: ${picks.why}`,
       failed: true,
     };
   const models =
     picks.pickable.entries.find((entry) => entry.name === name)?.models ?? null;
   if (models === null)
-    return { words: "Not asked for its models yet", failed: false };
+    return { words: "Models not checked yet", failed: false };
   if (failedLast(models) && models.failed !== null)
     return {
-      words: `Its last ask for models failed: ${models.failed.why}`,
+      words: `Could not load models: ${models.failed.why}`,
       failed: true,
     };
   const listed = models.listed;
   return listed === null
-    ? { words: "Not asked for its models yet", failed: false }
+    ? { words: "Models not checked yet", failed: false }
     : {
-        words: `${countWords(listed.models.length)} · checked ${ageOf(listed.at, now)} ago`,
+        words: countWords(listed.models.length),
+        checked: `Checked ${ageOf(listed.at, now)} ago`,
         failed: false,
       };
 };
@@ -124,15 +129,17 @@ function ProgramRow({
               {shown ?? READING_NAME}
             </span>
           </span>
-          <span data-row-sub="" className={cx(SUB, "pl-[22px]")}>
-            <span>
-              {[
-                ...(shown === called ? [] : [called]),
-                textOf(item.value, "executable"),
-              ].join(" · ")}
-            </span>
-            {" · "}
-            <span role="status" className={state.failed ? "text-red" : ""}>
+          <span
+            data-row-sub=""
+            className="flex min-w-0 flex-wrap items-baseline gap-x-3 pl-[22px] text-meta font-normal text-muted wrap-anywhere"
+          >
+            {shown === null || shown === called ? null : <span>{called}</span>}
+            <span>{textOf(item.value, "executable")}</span>
+            <span
+              role="status"
+              title={state.checked}
+              className={state.failed ? "text-red" : ""}
+            >
               {state.words}
             </span>
           </span>

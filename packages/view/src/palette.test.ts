@@ -183,19 +183,19 @@ describe("the palette's rows", () => {
         "Actions",
         [
           ["New Tendy", "in Home"],
-          ["Archive", "Restore or delete what was archived"],
-          ["Health", "Each machine's build, start and what went wrong"],
-          ["Split right", "Home in a second pane"],
-          ["Open in its own window", "Home in a window of its own"],
+          ["Archive", "Restore or delete"],
+          ["Health", "Machine status and errors"],
+          ["Split right", "Home"],
+          ["Open in its own window", "Home"],
         ],
       ],
       [
         "Tendies",
         [
           ["Home", "3 Tendies"],
-          ["Billing rewrite", "Workers · in Home"],
-          ["Billing retries", "Workers · in Home"],
-          ["Phone pairing", "Workers · in Home"],
+          ["Billing rewrite", "Workers in Home"],
+          ["Billing retries", "Workers in Home"],
+          ["Phone pairing", "Workers in Home"],
         ],
       ],
     ]);
@@ -229,7 +229,7 @@ describe("the palette's rows", () => {
     ]).toEqual([
       [
         ["Home", "3 Tendies"],
-        ["Billing rewrite", "Workers · in Home"],
+        ["Billing rewrite", "Workers in Home"],
       ],
       [],
     ]);
@@ -289,7 +289,7 @@ describe("the palette's rows", () => {
     };
     expect(
       sectionsOf("night", unlisted)[0]!.rows.map((row) => row.sub),
-    ).toEqual(["Night planner, not loaded · in Home"]);
+    ).toEqual(["Night planner, not loaded in Home"]);
   });
 
   test("a Tendy grown in another garden names that garden, and Home's own Tendy is Home, never a row of its own", () => {
@@ -306,7 +306,7 @@ describe("the palette's rows", () => {
     };
     expect(
       sectionsOf("invoice", nested)[0]!.rows.map((row) => row.sub),
-    ).toEqual(["Workers · in Billing rewrite"]);
+    ).toEqual(["Workers in Billing rewrite"]);
     expect(drawn("Juniper")).toEqual([["Tendies", ["Home"]]]);
   });
 
@@ -368,9 +368,7 @@ describe("the palette's rows", () => {
         row.sub,
         row.run,
       ]),
-    ).toEqual([
-      ["Split right", "Phone pairing in a second pane", { kind: "split" }],
-    ]);
+    ).toEqual([["Split right", "Phone pairing", { kind: "split" }]]);
     expect(
       sectionsOf("> window", onPairing)[0]!.rows.map((row) => [
         row.label,
@@ -378,11 +376,7 @@ describe("the palette's rows", () => {
         row.run,
       ]),
     ).toEqual([
-      [
-        "Open in its own window",
-        "Phone pairing in a window of its own",
-        { kind: "window" },
-      ],
+      ["Open in its own window", "Phone pairing", { kind: "window" }],
     ]);
     expect(
       drawn("> split", {
@@ -477,7 +471,7 @@ describe("the palette's rows", () => {
     expect(archived!.rows.map((row) => [row.label, row.sub, row.run])).toEqual([
       [
         "Old migration",
-        "Archived Workers · restore and open",
+        "Restore and open archived Workers",
         {
           kind: "restore",
           tendy: TendyId.spelled("t-old"),
@@ -517,11 +511,11 @@ describe("the palette's rows", () => {
 
   test("a row found by something other than its name keeps its sub line as it is, and its id is never drawn", () => {
     expect(sectionsOf("schema")[0]!.rows.map((row) => row.sub)).toEqual([
-      "Archived Workers · restore and open",
+      "Restore and open archived Workers",
     ]);
     const [found] = sectionsOf("t-pairing");
     expect(found!.rows.map((row) => [row.label, row.sub])).toEqual([
-      ["Phone pairing", "Workers · in Home"],
+      ["Phone pairing", "Workers in Home"],
     ]);
   });
 
@@ -783,7 +777,7 @@ describe("a Tendy found by what a toolkit says it is known by", () => {
   });
 
   test("a Tendy found by its own name keeps its usual line", () => {
-    expect(found("ash")).toEqual([["Ash", "Workers · in Home"]]);
+    expect(found("ash")).toEqual([["Ash", "Workers in Home"]]);
   });
 
   test("a number one digit off finds nothing", () => {
@@ -883,21 +877,21 @@ describe("settings in the palette", () => {
       [
         [
           "Errors that mean a key is spent",
-          "Models and accounts · Home",
+          "Home (Models and accounts)",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],
       [
         [
           "Errors that mean a key is spent",
-          "Models and accounts · Home",
+          "Home (Models and accounts)",
           { kind: "setting", id: SettingId.spelled("models.spent") },
         ],
       ],
       [
         [
           "Your folder of toolkits/ and roles/",
-          "Gardens and roles · This machine",
+          "This machine (Gardens and roles)",
           { kind: "setting", id: SettingId.spelled("code.own") },
         ],
       ],
@@ -942,14 +936,14 @@ describe("a phone's own settings in the palette", () => {
       [
         [
           "Alerts",
-          "This phone · Settings",
+          "This phone",
           { kind: "setting", id: DEVICE_SETTING.alerts },
         ],
       ],
       [
         [
           "Tendy the widget and bubble open",
-          "This phone · Settings",
+          "This phone",
           { kind: "setting", id: DEVICE_SETTING.opens },
         ],
       ],
@@ -973,7 +967,7 @@ describe("a phone's own settings in the palette", () => {
       [
         [
           "Pairing",
-          "This iPad · Settings",
+          "This iPad",
           { kind: "setting", id: DEVICE_SETTING.pairing },
         ],
       ],

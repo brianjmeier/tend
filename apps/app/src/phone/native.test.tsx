@@ -982,22 +982,15 @@ describe("alerts on this phone", () => {
       return palette
         .queryAllByRole("option")
         .map((option) => option.textContent ?? "")
-        .filter((row) => row.includes("This phone · Settings"));
+        .filter((row) => row.includes("This phone"));
     };
-    await waitFor(() =>
-      expect(found("alerts")).toEqual(["AlertsThis phone · Settings"]),
-    );
+    await waitFor(() => expect(found("alerts")).toEqual(["AlertsThis phone"]));
     expect([
       found("widget").length,
       found("bubble").length,
       found("pairing"),
       found("update"),
-    ]).toEqual([
-      1,
-      2,
-      ["PairingThis phone · Settings"],
-      ["VersionThis phone · Settings"],
-    ]);
+    ]).toEqual([1, 2, ["PairingThis phone"], ["VersionThis phone"]]);
     found("alerts");
     const settingsAsked = () =>
       daemon.asked

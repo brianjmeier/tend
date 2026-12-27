@@ -168,7 +168,7 @@ function GroupHeading({ group }: { readonly group: FolderGroup }) {
     return (
       <div
         aria-hidden="true"
-        className="truncate px-3 pb-1 pt-[6px] text-eyebrow uppercase text-faint"
+        className="truncate px-3 pb-1 pt-[6px] text-group text-muted"
       >
         {group.label}
       </div>

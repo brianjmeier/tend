@@ -757,7 +757,7 @@ const useRest = <T,>(
       shown,
       line: (
         <p
-          className="my-1 font-mono text-fact text-faint"
+          className="my-1 tabular-nums text-fact text-faint"
           data-cut=""
         >{`${countOf(cut)} not shown${why}`}</p>
       ),
@@ -780,7 +780,7 @@ const useRest = <T,>(
     return {
       shown,
       line: (
-        <p className="my-1 font-mono text-fact text-faint" data-cut="">
+        <p className="my-1 tabular-nums text-fact text-faint" data-cut="">
           {`${Math.round(bytes / MIB)} MB is too much for this row — `}
           <RestPress
             icon="window"
@@ -795,7 +795,7 @@ const useRest = <T,>(
   return {
     shown,
     line: (
-      <p className="my-1 font-mono text-fact text-faint" data-cut="">
+      <p className="my-1 tabular-nums text-fact text-faint" data-cut="">
         <RestPress
           icon="chevron_d"
           disabled={state.kind === "reading"}
@@ -1133,7 +1133,7 @@ export function Writing({
 }
 
 const DIVIDER =
-  "my-1 flex h-6 w-full items-center gap-2 font-mono text-fact text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line";
+  "my-1 flex h-6 w-full items-center gap-2 tabular-nums text-fact text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line";
 
 export function Divider({
   children,

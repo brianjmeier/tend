@@ -334,7 +334,7 @@ describe("the route picker's three columns", () => {
     expect(rail()).toEqual(["work-pi", "spare"]);
     expect(options("Models of work-pi")).toEqual(["Auto", "Opus X", "Haiku X"]);
     expect(options("Effort of Opus X")).toEqual([
-      "the model's own",
+      "Model default",
       "low",
       "high",
     ]);
@@ -436,7 +436,7 @@ describe("the route picker's three columns", () => {
       "none",
     );
     expect(options("Effort of Opus X")).toEqual([
-      "the model's own",
+      "Model default",
       "low",
       "high",
     ]);
@@ -446,7 +446,7 @@ describe("the route picker's three columns", () => {
       120,
     );
     expect([options("Effort of Sonnet X"), marked()]).toEqual([
-      ["the model's own", "min", "max"],
+      ["Model default", "min", "max"],
       ["work-pi", "Opus X"],
     ]);
   });
@@ -1697,7 +1697,7 @@ describe("from the keyboard", () => {
       ["Programs", "Models of work-pi", "Effort of Opus X"],
     ]);
     key("ArrowRight");
-    expect(under()).toEqual(["the model's own"]);
+    expect(under()).toEqual(["Model default"]);
     key("ArrowDown");
     key("ArrowLeft");
     expect(under()).toEqual(["Opus X"]);
@@ -1747,11 +1747,11 @@ describe("from the keyboard", () => {
     key("ArrowUp");
     expect([filled(), checked()]).toEqual([["low"], ["Opus X", "high"]]);
     pointerOnto(
-      within(dialog).getByRole("option", { name: "the model's own" }),
+      within(dialog).getByRole("option", { name: "Model default" }),
       500,
       60,
     );
-    expect(filled()).toEqual(["the model's own"]);
+    expect(filled()).toEqual(["Model default"]);
     fireEvent.mouseEnter(
       within(dialog).getByRole("option", { name: "Haiku X" }),
       { clientX: 200, clientY: 120 },
@@ -2053,7 +2053,7 @@ describe("the route picker opened by /effort", () => {
       QUIET,
     );
     expect(options("Effort of Opus X")).toEqual([
-      "the model's own",
+      "Model default",
       "low",
       "high",
     ]);
@@ -2071,7 +2071,7 @@ describe("the route picker opened by /effort", () => {
       effort: null,
     };
     expect(shownOn(READ(PICKS), null, "none", opens, QUIET).under()).toEqual([
-      "the model's own",
+      "Model default",
     ]);
   });
 });

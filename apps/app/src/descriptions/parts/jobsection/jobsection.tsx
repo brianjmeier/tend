@@ -27,7 +27,7 @@ import { Look } from "../looksection/looksection";
 import { MachineLinks } from "../machinessection/machinessection";
 import { Phones } from "../phonesection/phonesection";
 import { SafetyAround } from "../safetysection/safety";
-import { ONLY_KEPT, Secrets } from "../secretssection/secretssection";
+import { Secrets } from "../secretssection/secretssection";
 import { Refused, type SettingsAt } from "../settingrow/settingrow";
 import { InSettings, SectionHeard, type Opened } from "../settings/opened";
 import {
@@ -103,7 +103,7 @@ export const TEND_JOB_PLACES: Readonly<Record<TendJob, TendJobPlace>> = {
     placed: rowsThen((opened) => (
       <>
         <GardensOwn {...opened} between={null} />
-        <SectionGroup name="Secrets" finds={["Secrets"]} note={ONLY_KEPT}>
+        <SectionGroup name="Secrets" finds={["Secrets"]} note={null}>
           <Secrets secrets={opened.port.sections.secrets} at={opened.at} />
         </SectionGroup>
       </>

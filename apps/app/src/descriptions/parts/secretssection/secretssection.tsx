@@ -10,12 +10,9 @@ import type { SettingsAt } from "../settingrow/settingrow";
 import { InSettings, useHomeShown } from "../settings/opened";
 import { SettingsSection } from "../settingspage/settings-section";
 
-export const ONLY_KEPT = "only ones already kept";
-
 const EVERY_GARDEN_READS = "every garden reads the secrets kept here";
 
-export const NONE_KEPT =
-  "No secret is kept yet. A Tendy asks you for one when a garden needs it.";
+export const NONE_KEPT = "Tendies ask for secrets when they need them.";
 
 export function Secrets({
   secrets,
@@ -64,7 +61,7 @@ export const DrawnSecretsSection = drawn(SecretsSection, () => (
         section="secrets"
         words="Secrets"
         named="seen"
-        note={ONLY_KEPT}
+        note={null}
       >
         <Secrets secrets={port.sections.secrets} at={at} />
       </SettingsSection>

@@ -20,7 +20,7 @@ export function TurnTime({
       dateTime={at}
       data-turn-time=""
       className={cx(
-        "mt-[6px] block select-none type-mono-fact text-faint opacity-70 dark:opacity-100",
+        "mt-[6px] block select-none text-fact tabular-nums text-faint",
         side === "end" && "text-right",
       )}
     >

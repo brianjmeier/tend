@@ -174,7 +174,7 @@ function ChoiceRow({
       label={item.label}
       width={180}
       side={
-        <span className="flex-none font-mono text-fact text-faint">
+        <span className="flex-none text-meta text-muted">
           {current === undefined ? item.value : current.label}
         </span>
       }
@@ -242,7 +242,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
         if (item.kind === "group")
           return (
             <BaseMenu.Group key={index}>
-              <BaseMenu.GroupLabel className="break-words px-[10px] pb-1 pt-1.5 text-eyebrow uppercase text-faint">
+              <BaseMenu.GroupLabel className="break-words px-[10px] pb-1 pt-1.5 text-group text-muted">
                 {item.label}
               </BaseMenu.GroupLabel>
               <MenuRows items={item.items} />
@@ -308,7 +308,7 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
               className={cx(ITEM, "text-ink")}
             >
               <ItemLabel label={item.label} />
-              <span className="flex-none font-mono text-fact text-faint">
+              <span className="flex-none text-meta text-muted">
                 {item.value}
               </span>
             </BaseMenu.Item>

@@ -221,9 +221,10 @@ describe("the design system sheet", () => {
     ).toEqual(["#101915", "#edf6ef", "#bcccc2", "#304139", "#244836"]);
   });
 
-  test("the working pulse and the wash after a move rest for a person who asks for reduced motion", () => {
+  test("working indicators stay still and reduced motion also disables the highlight after a move", () => {
+    expect(stylesheet).not.toContain("tend-working");
     expect(stylesheet.replaceAll(/\s+/g, " ")).toContain(
-      "@media (prefers-reduced-motion: reduce) { :root { --animate-working: none; --animate-route-moved: none; } }",
+      "@media (prefers-reduced-motion: reduce) { :root { --animate-route-moved: none; } }",
     );
   });
 
