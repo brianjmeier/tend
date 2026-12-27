@@ -235,6 +235,8 @@ export const afterATakeover = async (
   }
 };
 
+// A look and a write in a desktop VM can take over two seconds. Keep typing at the same rate for three full cycles.
+const SAMPLE = LETTERS.repeat(4);
 const SECRET = "marigold";
 const BACKSPACE = "0xff08";
 /** While the person types into a password field of one app, what a Tendy that has not taken over does in the other ones. */
@@ -297,7 +299,7 @@ export const whileInAPassword = async (
           if (!(await cursorTo(app, "Notes")))
             return "its cursor never came to Notes";
           const from = logged(app).length;
-          const typing = hand("type", LETTERS.repeat(2));
+          const typing = hand("type", SAMPLE);
           let [ended, went] = [false, 0];
           void typing.then(() => (ended = true));
           while (!ended) {
@@ -317,13 +319,21 @@ export const whileInAPassword = async (
             else went += 1;
           }
           await Bun.sleep(300);
-          const last = logged(app, from)
+          const events = logged(app, from);
+          // Notes can still contain the last round. Count only the keys from this one.
+          const keys = events
+            .filter(({ what }) => what === "key")
+            .map(({ key }) => key)
+            .join("");
+          const last = events
             .filter(
               ({ what, field }) => what === "changed" && field === "Notes",
             )
             .at(-1)?.value;
-          if (!String(last).includes(LETTERS.repeat(2)))
-            wrong.push(`their letters came as "${String(last).slice(-70)}"`);
+          if (keys !== SAMPLE || !String(last).includes(SAMPLE))
+            wrong.push(
+              `their keys were "${keys}", and Notes ends with "${String(last).slice(-SAMPLE.length)}"`,
+            );
           if (went < 3) wrong.push(`only ${went} went into ${other}`);
         }
         await typesElsewhere();
