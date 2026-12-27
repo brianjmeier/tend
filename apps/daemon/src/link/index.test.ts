@@ -21,6 +21,7 @@ import {
 import {
   parseMachineId,
   type MachineId,
+  sleep,
 } from "../../../../packages/world/src/index";
 import {
   AWAY_AFTER_MS,
@@ -1360,6 +1361,191 @@ describe("the stream", () => {
     expect(seen).toEqual([1, 2, 3, 4, 5, 6]);
     expect(pipe.opens("streams")).toBe(2);
   });
+
+  const LANES_AT_MOST = 40;
+
+  const frameLine = (revision: number): string =>
+    `${JSON.stringify({ kind: "frame", revision, body: null })}\n`;
+
+  type LaneSays = { readonly text: string; readonly then: "drops" | "holds" };
+
+  const followed = async (says: (lane: number) => LaneSays) => {
+    const made = await bench((fake) => {
+      let lanes = 0;
+      void (async () => {
+        for await (const { lane, channel } of fake.serve(devbox)) {
+          if (lane !== "streams") continue;
+          lanes += 1;
+          const { text, then } = says(lanes);
+          await channel.outgoing.send(encoder.encode(text));
+          // Holding the last lane lets a link that never waits fail its count instead of spinning.
+          if (then === "drops" && lanes < LANES_AT_MOST)
+            await channel.outgoing.close();
+        }
+      })();
+    });
+    const armedBefore = made.clock.pending();
+    const reader = new AbortController();
+    const seen: number[] = [];
+    const ended = (async () => {
+      for await (const { revision } of made.near.frames(0, reader.signal))
+        seen.push(revision);
+    })();
+    await settle();
+    return {
+      ...made,
+      armedBefore,
+      reader,
+      seen,
+      ended,
+      opens: () => made.pipe.opens("streams"),
+    };
+  };
+
+  test.each([
+    ["words that are not JSON", "Last login: Monday\n"],
+    ["JSON that is no message", '{"kind":"weather"}\n'],
+    ["a message that is not a frame", '{"kind":"pong"}\n'],
+    ["a frame cut short of its line end", frameLine(9).trimEnd()],
+  ])(
+    "a lane that says only %s and drops is opened again at 1, 2, 4, 8, 16 and then every 30 s",
+    async (_what, text) => {
+      const { clock, life, opens, seen } = await followed(() => ({
+        text,
+        then: "drops",
+      }));
+      expect(opens()).toBe(1);
+      let expected = 1;
+      for (const wait of [...REDIAL_MS, REDIAL_MS.at(-1)!]) {
+        await pass(clock, wait - 1);
+        expect(opens()).toBe(expected);
+        await pass(clock, 1);
+        expected += 1;
+        expect(opens()).toBe(expected);
+      }
+      expect(seen).toEqual([]);
+      life.abort();
+    },
+  );
+
+  test("a lane that repeats what was already heard and drops waits longer each time", async () => {
+    const { clock, life, opens, seen } = await followed((lane) => ({
+      text: lane === 1 ? frameLine(5) : frameLine(3) + frameLine(5),
+      then: "drops",
+    }));
+    expect(opens()).toBe(2);
+    await pass(clock, 1_000);
+    expect(opens()).toBe(3);
+    await pass(clock, 1_999);
+    expect(opens()).toBe(3);
+    await pass(clock, 1);
+    expect(opens()).toBe(4);
+    await pass(clock, 4_000);
+    expect(opens()).toBe(5);
+    expect(seen).toEqual([5]);
+    life.abort();
+  });
+
+  test("lanes that each bring one newer frame and drop are opened once a second after the first retry, and every frame is given once and in order", async () => {
+    const { clock, life, opens, seen } = await followed((lane) => ({
+      text: frameLine(lane - 1) + frameLine(lane),
+      then: "drops",
+    }));
+    expect(opens()).toBe(2);
+    for (let second = 1; second <= 20; second += 1) {
+      await pass(clock, 999);
+      expect(opens()).toBe(second + 1);
+      await pass(clock, 1);
+      expect(opens()).toBe(second + 2);
+    }
+    expect(seen).toEqual([...Array(22).keys()].map((each) => each + 1));
+    life.abort();
+  });
+
+  test("a lane that lasted a second before it dropped is opened again at once, and so is the next one to drop early", async () => {
+    const { clock, fake, life, opens, seen } = await followed((lane) => ({
+      text: frameLine(lane),
+      then: lane === 1 || lane === 3 ? "drops" : "holds",
+    }));
+    expect(opens()).toBe(2);
+    await pass(clock, 1_000);
+    expect(opens()).toBe(2);
+    fake.cut(devbox);
+    await settle();
+    expect(opens()).toBe(4);
+    expect(seen).toEqual([1, 2, 3, 4]);
+    life.abort();
+  });
+
+  test("the time a lane takes to open is not counted as time it lasted", async () => {
+    const { clock, credential, fake, life } = await bench((at) => {
+      let lanes = 0;
+      void (async () => {
+        for await (const { lane, channel } of at.serve(devbox)) {
+          if (lane !== "streams") continue;
+          lanes += 1;
+          await channel.outgoing.send(encoder.encode(frameLine(lanes)));
+          await channel.outgoing.close();
+        }
+      })();
+    });
+    const slow: Pipe = {
+      ...fake,
+      open: async (machine, lane, signal) => {
+        if (lane === "streams") await sleep(clock, 1_500, signal);
+        return fake.open(machine, lane, signal);
+      },
+    };
+    const near = link(devbox, slow, credential, { clock }, report, life.signal);
+    const seen: number[] = [];
+    const ended = (async () => {
+      for await (const { revision } of near.frames(0, life.signal))
+        seen.push(revision);
+    })();
+    for (let half = 0; half < 16; half += 1) await pass(clock, 500);
+    expect(seen).toEqual([1, 2, 3, 4]);
+    life.abort();
+    await ended;
+  });
+
+  test("after a noisy spell one newer frame puts the waits back to the start", async () => {
+    const { clock, fake, life, opens, seen } = await followed((lane) =>
+      lane === 4
+        ? { text: frameLine(1), then: "holds" }
+        : { text: "noise\n", then: "drops" },
+    );
+    await pass(clock, 1_000 + 2_000 + 4_000);
+    expect(opens()).toBe(4);
+    await pass(clock, 5_000);
+    fake.cut(devbox);
+    await settle();
+    expect(opens()).toBe(5);
+    await pass(clock, 999);
+    expect(opens()).toBe(5);
+    await pass(clock, 1);
+    expect(opens()).toBe(6);
+    expect(seen).toEqual([1]);
+    life.abort();
+  });
+
+  test.each([
+    ["noise", (): string => "noise\n", 1],
+    ["a newer frame each time", frameLine, 2],
+  ])(
+    "a reader that stops while it waits after %s ends, and leaves no timer armed",
+    async (_what, text, lanes) => {
+      const { clock, armedBefore, reader, ended, life, opens } = await followed(
+        (lane) => ({ text: text(lane), then: "drops" }),
+      );
+      expect(clock.pending()).toEqual([1_000, ...armedBefore]);
+      reader.abort();
+      expect((await settled(ended)).kind).toBe("settled");
+      expect(clock.pending()).toEqual(armedBefore);
+      await pass(clock, 5_000);
+      expect(opens()).toBe(lanes);
+      life.abort();
+    },
+  );
 });
 
 describe("signed out", () => {

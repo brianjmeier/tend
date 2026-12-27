@@ -1264,11 +1264,13 @@ export const linkServing = (
     const both = AbortSignal.any([life, signal]);
     let at = from;
     let quiet = 0;
+    let brief = 0;
     while (!both.aborted) {
       const opened = await pipe
         .open(machine, "streams", both)
         .catch(() => null);
-      let heardAny = false;
+      const openedAt = clock.monotonic();
+      const before = at;
       if (opened !== null && opened.kind === "opened") {
         const { channel } = opened;
         const reader = channel.incoming.getReader();
@@ -1281,7 +1283,6 @@ export const linkServing = (
           const said = lines();
           let bytes = await readOr(reader);
           while (bytes !== null) {
-            heardAny = true;
             for (const line of said.push(bytes)) {
               const message = parsed(fromFar, line);
               if (
@@ -1300,9 +1301,14 @@ export const linkServing = (
           letGo(channel, reader, report, `a lane to ${machine}`);
         }
       }
-      quiet = heardAny ? 0 : quiet + 1;
-      if (quiet > 0)
-        await sleep(clock, redialAfter(quiet - 1), both).catch(() => undefined);
+      const newer = at > before;
+      const early = clock.monotonic() - openedAt < redialAfter(0);
+      quiet = newer ? 0 : quiet + 1;
+      brief = newer && early ? brief + 1 : 0;
+      if (quiet > 0 || brief > 1)
+        await sleep(clock, redialAfter(Math.max(quiet - 1, 0)), both).catch(
+          () => undefined,
+        );
     }
   }
 
