@@ -1,3 +1,7 @@
+import {
+  optionsForTool,
+  pickForTool,
+} from "../../../../packages/protocol/src/index";
 import type { LookAsked } from "../../../../packages/protocol/src/overlay";
 import type {
   Answer,
@@ -8,6 +12,7 @@ import type {
 } from "../../../../packages/protocol/src/index";
 import {
   derivedToolkit,
+  derivedAsking,
   type ProcedurePort,
 } from "../../../../packages/tend/src/derived";
 import { moveToolkits, type Moves } from "../../../../packages/tend/src/moves";
@@ -33,6 +38,8 @@ type Ports = {
   readonly route: (target: string) => Route;
   readonly plugins: Plugins;
   readonly start: (tend: Tend, input: TendyStart) => Promise<Answer>;
+  readonly modelOptions: ProcedurePort<"tendy.options">;
+  readonly modelPick: ProcedurePort<"tendy.pick">;
   readonly order: ProcedurePort<"tendies.order">;
   readonly snooze: ProcedurePort<"tendies.snooze">;
   readonly moves: () => Moves;
@@ -49,6 +56,30 @@ type Ports = {
   readonly phone: (tend: Tend, errand: Errand) => Promise<Answer>;
 };
 
+export const modelToolkits = (
+  ports: Pick<Ports, "modelOptions" | "modelPick">,
+): readonly Toolkit[] => [
+  derivedAsking(
+    "tendy.options",
+    "Tendy",
+    "anyRole",
+    optionsForTool,
+    (tend, { tendy }) =>
+      ports.modelOptions(tend, { of: { kind: "tendy", tendy } }),
+  ),
+  derivedAsking(
+    "tendy.pick",
+    "Tendy",
+    "anyRole",
+    pickForTool,
+    (tend, { tendy, ...selection }) =>
+      ports.modelPick(tend, {
+        tendy,
+        change: { kind: "select", ...selection },
+      }),
+  ),
+];
+
 export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   mcpProxyToolkit(ports.proxying, ports.route),
   pluginsToolkit(ports.plugins),
@@ -61,6 +92,7 @@ export const providedToolkits = (ports: Ports): readonly Toolkit[] => [
   signInToolkit(ports.signIn),
   ...worktreesToolkits(ports.strays, ports.saving, ports.naming, ports.machine),
   modelsToolkit(ports.again),
+  ...modelToolkits(ports),
   viewsToolkit(ports.views),
   lookToolkit(ports.look),
   phoneToolkit(ports.phone),
@@ -76,6 +108,8 @@ export const forInspection = (): readonly Toolkit[] =>
     route: cannotCall,
     plugins: { look: cannotCall, press: cannotCall },
     start: cannotCall,
+    modelOptions: cannotCall,
+    modelPick: cannotCall,
     order: cannotCall,
     snooze: cannotCall,
     moves: cannotCall,
