@@ -230,6 +230,7 @@ export function ModelOrderEditor({
     say(null);
   };
   const back = () => {
+    say(null);
     if (effortFor && panel !== "effort") return setEffortFor(null);
     focusKept(opener.current ?? primary.current);
     open(null);
@@ -243,15 +244,23 @@ export function ModelOrderEditor({
     say(null);
   };
   const choose = (m: Model) => {
-    const rest = (panel === "backup" ? models : models.slice(1)).filter(
-      (o) => !sameModel(m, o),
-    );
+    if (panel === "backup" && models.some((step) => sameModel(step, m))) {
+      say({
+        tone: "error",
+        words: label(m) + " is already in the model order.",
+      });
+      return;
+    }
     edit({
-      models: panel === "backup" ? [...rest, m] : [m, ...rest],
+      models:
+        panel === "backup"
+          ? [...models, m]
+          : [m, ...models.slice(1).filter((step) => !sameModel(step, m))],
     });
     open(through(m) ? "order" : "accounts");
   };
   const select = (m: ModelOffer) => {
+    say(null);
     if (m.efforts.length) setEffortFor(m);
     else choose({ model: m.id, effort: null });
   };
@@ -312,6 +321,7 @@ export function ModelOrderEditor({
         className="h-9 w-full min-w-0 rounded-press border border-line-strong bg-card px-3 text-ui text-ink touch:h-11 touch:text-touch"
         value={query}
         onChange={(e) => {
+          say(null);
           search(e.target.value);
           show(PAGE_SIZE);
         }}
@@ -396,6 +406,14 @@ export function ModelOrderEditor({
       )}
     </div>
   );
+  const feedback = notice && (
+    <p
+      className={cx(SUB, notice.tone === "error" && "text-red")}
+      role={notice.tone === "error" ? "alert" : "status"}
+    >
+      {notice.words}
+    </p>
+  );
   const changed = draft !== null && !sameJson(order, value);
   return (
     <div
@@ -454,6 +472,7 @@ export function ModelOrderEditor({
               Back
             </button>
           </div>
+          {panel === "backup" && feedback}
           {effortFor ? (
             <div className={BOX}>
               {[null, ...effortFor.efforts].map((effort) => (
@@ -473,7 +492,6 @@ export function ModelOrderEditor({
                       edit(next);
                       back();
                     } else choose({ model: effortFor.id, effort });
-                    setEffortFor(null);
                   }}
                 >
                   {effort ?? "Model default"}
@@ -581,14 +599,7 @@ export function ModelOrderEditor({
           )}
         </div>
       )}
-      {notice && (
-        <p
-          className={cx(SUB, notice.tone === "error" && "text-red")}
-          role={notice.tone === "error" ? "alert" : "status"}
-        >
-          {notice.words}
-        </p>
-      )}
+      {panel !== "backup" && feedback}
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2">
           {inherit && (
