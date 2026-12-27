@@ -255,8 +255,32 @@ pub struct Among {
     of: usize,
 }
 
-/// What an app said last that got the cursor.
-type Said = Arc<Mutex<Option<Node>>>;
+/// GTK 3 can go on reporting a field as focused indefinitely after it said that field lost focus.
+/// After such a loss a tree search alone cannot put the cursor back, even if it agrees twice.
+#[derive(Default)]
+struct Focus {
+    here: Option<Node>,
+    heard_loss: bool,
+}
+
+impl Focus {
+    fn changed(&mut self, thing: Node, has_it: bool) {
+        if has_it {
+            self.here = Some(thing);
+        } else {
+            self.heard_loss = true;
+            if self.here.as_ref() == Some(&thing) {
+                self.here = None;
+            }
+        }
+    }
+
+    fn allows(&self, thing: &Node) -> bool {
+        !self.heard_loss || self.here.as_ref() == Some(thing)
+    }
+}
+
+type Said = Arc<Mutex<Focus>>;
 
 pub struct Tree {
     bus: DBusConnection,
@@ -380,32 +404,46 @@ impl Tree {
         Some(Self { bus, heard: MainContext::new(), said: RefCell::default(), told_apart: RefCell::default(), lines: RefCell::default(), paces: RefCell::default(), since: Instant::now() })
     }
 
-    /// What an app said last that got the cursor. When it has not been listened to yet, `search` finds that once.
+    fn following(&self, app: &str, tracks_loss: bool) -> Said {
+        let mut known = self.said.borrow_mut();
+        Arc::clone(known.entry(app.to_owned()).or_insert_with(|| self.listens(app, tracks_loss)))
+    }
+
+    fn catch_up(&self) {
+        while self.heard.iteration(false) {}
+    }
+
+    /// What an app said last that got the cursor. A search may find the initial field before any changes.
     fn last_said(&self, app: &str, search: impl FnOnce() -> Option<Node>) -> Option<Node> {
         // What another process shows in its window says so by itself, and not as the app.
         if self.is_shown_by_more(app) {
             return search();
         }
-        let known = self.said.borrow().get(app).cloned();
-        let said = known.unwrap_or_else(|| {
-            let said = self.listens(app);
-            if let Some(found) = search() {
-                hold(&said).get_or_insert(found);
+        let said = self.following(app, false);
+        self.catch_up();
+        {
+            let focus = hold(&said);
+            if focus.here.is_some() || focus.heard_loss {
+                return focus.here.clone();
             }
-            self.said.borrow_mut().insert(app.to_owned(), Arc::clone(&said));
-            said
-        });
-        while self.heard.iteration(false) {}
-        hold(&said).clone()
+        }
+        let found = search();
+        self.catch_up();
+        let mut focus = hold(&said);
+        if focus.here.is_none() && !focus.heard_loss {
+            focus.here = found;
+        }
+        focus.here.clone()
     }
 
-    fn listens(&self, app: &str) -> Said {
+    fn listens(&self, app: &str, tracks_loss: bool) -> Said {
         let said = Said::default();
         let keeps = Arc::clone(&said);
         let _ = self.heard.with_thread_default(|| {
             self.bus.signal_subscribe(Some(app), Some(EVENTS), Some("StateChanged"), None, Some("focused"), DBusSignalFlags::NONE, move |_, app, path, _, _, told| {
-                if told.child_value(1).get::<i32>() == Some(1) {
-                    *hold(&keeps) = Some(Node { app: app.to_owned(), path: path.to_owned() });
+                let has_it = told.child_value(1).get::<i32>() == Some(1);
+                if has_it || tracks_loss {
+                    hold(&keeps).changed(Node { app: app.to_owned(), path: path.to_owned() }, has_it);
                 }
             })
         });
@@ -506,6 +544,10 @@ impl Tree {
     fn own_from(&self, desk: &Desk, window: Window, pid: u32, roots: Vec<Node>) -> Option<Own> {
         let (app, told) = window_root(roots, |root| self.children(root))?;
         let toolkit = self.toolkit_of(&app)?;
+        // Listen before the first field is read. Its first event can be a loss without a replacement.
+        if toolkit == "gtk" {
+            self.following(&app.app, true);
+        }
         let tells_letters = toolkit == GTK4;
         let open = desk.frames(window, pid)?;
         let is_window = |one: &Node| self.role(one).is_some_and(|role| WINDOWS.contains(&role));
@@ -1307,7 +1349,12 @@ impl App<'_> {
         let is_left_over = |one: &Node| self.is_current_row(one) && self.tree.parent(one).is_none_or(|list| !all.contains(&list));
         // A page of WebKit goes on saying it of its field once a field of the window around it has the cursor.
         let is_beside = |one: &Node| one.app != own.app && all.iter().any(|other| other.app == own.app && !self.tree.is_inside(one, other));
-        (all.iter().filter(|one| !is_left_over(one) && !is_beside(one)).cloned().collect(), is_whole)
+        let having: Vec<Node> = all.iter().filter(|one| !is_left_over(one) && !is_beside(one)).cloned().collect();
+        self.tree.catch_up();
+        let said = self.tree.said.borrow();
+        let agrees = |one: &Node| said.get(&one.app).is_none_or(|focus| hold(focus).allows(one));
+        let known = is_whole && having.iter().all(agrees);
+        (having, known)
     }
 
     /// Qt says of the current row of every list that it has the cursor. That is so only while the list has it.
@@ -1331,7 +1378,7 @@ impl App<'_> {
     }
 }
 
-fn hold(said: &Said) -> MutexGuard<'_, Option<Node>> {
+fn hold(said: &Said) -> MutexGuard<'_, Focus> {
     said.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -1621,6 +1668,30 @@ impl Says for App<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_field_that_lost_focus_cannot_claim_it_back_by_a_stale_state() {
+        let node = |path: &str| Node { app: ":1.4".to_owned(), path: path.to_owned() };
+        let (notes, name) = (node("/notes"), node("/name"));
+        let mut focus = Focus::default();
+        assert!(focus.allows(&notes));
+        // The helper first heard the loss. GTK still reports focused for Notes on every search.
+        focus.changed(notes.clone(), false);
+        assert!(!focus.allows(&notes));
+        assert!(focus.here.is_none());
+        focus.changed(name.clone(), true);
+        assert!(focus.allows(&name));
+        assert!(!focus.allows(&notes));
+        focus.changed(notes.clone(), false);
+        assert!(focus.allows(&name));
+        focus.changed(name.clone(), false);
+        assert!(!focus.allows(&notes));
+        assert!(!focus.allows(&name));
+        assert!(focus.here.is_none());
+        focus.changed(notes.clone(), true);
+        assert!(focus.allows(&notes));
+        assert!(!focus.allows(&name));
+    }
 
     #[test]
     fn a_theme_with_no_windows_leaves_the_app_that_has_them_unambiguous() {
