@@ -480,8 +480,16 @@ export function MenuPress({
   readonly children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [overDialog, setOverDialog] = useState(false);
   return (
-    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+    <BaseMenu.Root
+      open={open}
+      onOpenChange={(next, { trigger }) => {
+        if (next) setOverDialog(Boolean(trigger?.closest('[role="dialog"]')));
+        setOpen(next);
+      }}
+      modal={false}
+    >
       <BaseMenu.Trigger
         type="button"
         aria-label={label}
@@ -490,7 +498,9 @@ export function MenuPress({
       >
         {children}
       </BaseMenu.Trigger>
-      <BaseMenu.Portal>
+      <BaseMenu.Portal
+        className={overDialog ? "[--z-menu:var(--z-dialog)]" : undefined}
+      >
         <BaseMenu.Positioner
           side="bottom"
           align="start"

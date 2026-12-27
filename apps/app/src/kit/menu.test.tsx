@@ -203,3 +203,31 @@ describe("a menu's choice", () => {
     ]).toEqual([["Sifter"], 0, true]);
   });
 });
+
+describe("a menu pressed from inside a dialog", () => {
+  test.each([true, false])(
+    "is drawn on the dialog's layer only when its press is in one (%s)",
+    async (inDialog) => {
+      const menu = (
+        <PressMenu
+          kind="quiet"
+          items={ITEMS}
+          label="Add"
+          menuLabel="Add"
+          word="Add"
+          glyph={<Icon name="plus" size={14} />}
+          width={220}
+        />
+      );
+      const view = render(
+        inDialog ? <div role="dialog">{menu}</div> : <div>{menu}</div>,
+        { wrapper: Timed },
+      );
+      await opened(view.getByRole("button", { name: "Add" }));
+      const layer = view
+        .getByRole("menu", { name: "Add" })
+        .closest(".\\[--z-menu\\:var\\(--z-dialog\\)\\]");
+      expect(layer !== null).toBe(inDialog);
+    },
+  );
+});
