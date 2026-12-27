@@ -184,6 +184,7 @@ const setup = (checker: Checker, roster = fakeRoster(ENTRIES)) => {
   const turns = fakeTurnEvents();
   const settings = new Map<TendyId, Safety>();
   const asked: TendyId[] = [];
+  const ran: Gated[] = [];
   const life = new AbortController();
   const safety = (garden: TendyId): Safety => {
     asked.push(garden);
@@ -197,7 +198,9 @@ const setup = (checker: Checker, roster = fakeRoster(ENTRIES)) => {
     { clock },
     life.signal,
     () => "unasked",
-    () => {},
+    (event) => {
+      if (event.kind === "ran") ran.push(event.gated);
+    },
     { before: [], keep: () => {} },
     { before: [], keep: () => {} },
   );
@@ -211,6 +214,7 @@ const setup = (checker: Checker, roster = fakeRoster(ENTRIES)) => {
     turns,
     settings,
     asked,
+    ran,
     spoke,
     life,
     ...stopsOf(turns),
@@ -289,7 +293,7 @@ describe("gate", () => {
 
   test("a late allow of a read reaches the caller waiting for it and leaves no pass behind", async () => {
     const checker = fakeChecker.held();
-    const { kept, clock } = setup(checker);
+    const { kept, clock, ran } = setup(checker);
     const call = by(BUILDER, read("README.md"));
     const judging = kept.judge(call, null);
     await flush();
@@ -301,6 +305,8 @@ describe("gate", () => {
       kind: "allowed",
       allowed: [{ reason: "it only reads", by: SAFETY, words: null }],
     });
+    expect(kept.journal()[0]!.call.gated).not.toHaveProperty("input");
+    expect(ran).toEqual([read("README.md")]);
     void kept.judge(by(BUILDER, read("README.md")), null);
     await flush();
     expect(checker.asked()).toHaveLength(2);
@@ -1052,6 +1058,70 @@ describe("gate", () => {
     await spoke(BUILDER);
     await kept.judge(by(BUILDER, command("rm notes.txt")), null);
     expect(checker.asked()).toBe(1);
+  });
+
+  test("the journal drops allowed inputs but reports the exact calls that ran", async () => {
+    const { kept, settings, ran } = setup(refusingRm);
+    const write = {
+      kind: "program",
+      tool: "Write",
+      callKind: "edit",
+      subject: "/work/notes.md",
+      cwd: "/work",
+    } as const;
+    const program = {
+      ...write,
+      input: { file_path: write.subject, content: "notes" },
+    };
+    const ls = command("ls");
+    await kept.judge(by(BUILDER, program), null);
+    await kept.judge(by(BUILDER, ls), null);
+    settings.set(BUILDER, "yolo");
+    await kept.judge(by(BUILDER, merge), null);
+    expect(
+      kept.journal().map(({ call, decided }) => [call.gated, decided]),
+    ).toEqual([
+      [
+        {
+          kind: "tool",
+          call: CallName.spelled("holds.merge"),
+          onlyReads: false,
+        },
+        { kind: "yolo" },
+      ],
+      [ls, ALLOWED],
+      [write, ALLOWED],
+    ]);
+    expect(ran).toEqual([program, ls, merge]);
+    expect(ran[0]).toBe(program);
+    expect(program.input.content).toBe("notes");
+  });
+
+  test("a pending input survives refusal and dismissal for one exact retry", async () => {
+    const checker = fakeChecker.held();
+    const { kept, clock, ran } = setup(checker);
+    const original = by(BUILDER, merge);
+    const judging = kept.judge(original, null);
+    await flush();
+    clock.advance(CHECK_WAIT_MS);
+    expect((await judging).kind).toBe("pending");
+    expect(kept.journal()[0]!.call).toEqual(original);
+    checker.answer(original.check, REFUSED);
+    await flush();
+    expect(kept.journal()[0]!.call).toEqual(original);
+    expect(kept.dismiss(original.check, PERSON).kind).toBe("done");
+    expect(kept.journal()[0]!.call).toEqual(original);
+    expect(kept.allowOnce(original.check, PERSON).kind).toBe("done");
+    const other = by(BUILDER, { ...merge, input: { pr: 8 } });
+    const changed = kept.judge(other, null);
+    await flush();
+    checker.answer(other.check, REFUSED);
+    expect((await changed).kind).toBe("refused");
+    expect((await kept.judge(by(BUILDER, merge), null)).kind).toBe("allowed");
+    expect(kept.journal()[0]!.decided.kind).toBe("once");
+    expect(ran).toEqual([merge]);
+    expect(kept.journal()[0]!.call.gated).not.toHaveProperty("input");
+    expect(kept.allowOnce(original.check, PERSON).kind).toBe("refused");
   });
 
   test("the journal drops its oldest allow before any refusal", async () => {

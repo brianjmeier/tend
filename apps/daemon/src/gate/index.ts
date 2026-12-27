@@ -93,12 +93,35 @@ export type Decided =
       readonly by: ToolkitId | null;
     };
 
-export type Check = {
+type FullCheck = {
   readonly check: CheckId;
   readonly call: GatedCall;
   readonly decided: Decided;
   readonly at: At;
 };
+
+type Allow = Extract<Decided, { kind: "allowed" | "yolo" | "once" }>;
+
+const isAllow = (decided: Decided): decided is Allow =>
+  decided.kind === "allowed" ||
+  decided.kind === "yolo" ||
+  decided.kind === "once";
+
+// Only pending checks and refusals (even dismissed ones) need the original input again.
+const journalEntry = (check: FullCheck) => {
+  const { call, decided } = check;
+  if (!isAllow(decided) || call.gated.kind === "command") return check;
+  const { input: _, ...gated } = call.gated;
+  return { ...check, call: { ...call, gated }, decided } as const;
+};
+
+export type Check = ReturnType<typeof journalEntry>;
+
+const hasDecision = <K extends "pending" | "refused" | "dismissed">(
+  check: Check,
+  kind: K,
+): check is FullCheck & { readonly decided: Extract<Decided, { kind: K }> } =>
+  check.decided.kind === kind;
 
 export type KeptRefusal = RefusedCall & { readonly check: CheckId };
 
@@ -131,7 +154,7 @@ const callWords = ({ gated, madeBy }: GatedCall): string =>
     ? `${madeBy.label}: ${gatedWords(gated)}`
     : gatedWords(gated);
 
-const refusalOf = (check: Check): KeptRefusal | null => {
+const refusalOf = (check: FullCheck): KeptRefusal | null => {
   const judged = judgedAs(check.call.caller, check.call.madeBy);
   return check.decided.kind === "refused" && judged !== null
     ? {
@@ -155,7 +178,7 @@ const sameRefusal = (one: KeptRefusal, other: KeptRefusal | null): boolean =>
 
 const refusalsAfter = (
   refusals: readonly KeptRefusal[],
-  check: Check,
+  check: FullCheck,
 ): readonly KeptRefusal[] => {
   const refusal = refusalOf(check);
   const was = refusals.find((one) => one.check === check.check);
@@ -286,20 +309,16 @@ type Waited<T> =
   { readonly kind: "got"; readonly value: T } | { readonly kind: "late" };
 
 type Journal = {
-  put(check: Check): void;
+  put(check: FullCheck): void;
   get(id: CheckId): Check | null;
   all(): readonly Check[];
 };
 
-const isAllow = (decided: Decided): boolean =>
-  decided.kind === "allowed" ||
-  decided.kind === "yolo" ||
-  decided.kind === "once";
-
 const memJournal = (): Journal => {
   const kept: Check[] = [];
   return {
-    put: (check) => {
+    put: (full) => {
+      const check = journalEntry(full);
       const at = kept.findIndex((one) => one.check === check.check);
       if (at >= 0) {
         kept[at] = check;
@@ -393,7 +412,7 @@ export const gate = (
     return made;
   };
 
-  const record = (check: Check): void => {
+  const record = (check: FullCheck): void => {
     journal.put(check);
     const who = check.call.caller.who;
     if (
@@ -410,7 +429,8 @@ export const gate = (
   const redecide = (ids: readonly CheckId[], decided: Decided): void =>
     ids.forEach((id) => {
       const was = journal.get(id);
-      if (was !== null) record({ ...was, decided });
+      if (was !== null && hasDecision(was, "pending"))
+        record({ ...was, decided });
     });
 
   const spoke = (tendy: TendyId): void => {
@@ -963,10 +983,7 @@ export const gate = (
           { kind: "unknown", closest: [] },
           `No check ${check} is in the journal.`,
         );
-      if (
-        entry.decided.kind !== "refused" &&
-        entry.decided.kind !== "dismissed"
-      )
+      if (!hasDecision(entry, "refused") && !hasDecision(entry, "dismissed"))
         return refused("invalid", `Check ${check} was not refused.`);
       const who = entry.call.caller.who;
       if (who.kind !== "tendy")
@@ -996,7 +1013,7 @@ export const gate = (
           { kind: "unknown", closest: [] },
           `No check ${check} is in the journal.`,
         );
-      if (entry.decided.kind !== "refused")
+      if (!hasDecision(entry, "refused"))
         return refused("invalid", `Check ${check} is not a refused call.`);
       journal.put({
         ...entry,
