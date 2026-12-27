@@ -365,6 +365,10 @@ type HandedWhy = Extract<
 const isHanded = (why: HandOffWhy): why is HandedWhy =>
   why.kind === "moved" || why.kind === "written" || why.kind === "unnamed";
 
+// Tend can retire a run while work is still in flight. The program then
+// reports the same exit as it would on a crash.
+export type WatchedProgram = Running & { readonly endedByTend?: AbortSignal };
+
 export type Conversations = {
   readonly recovered: ReadonlyMap<TendyId, Edge | null>;
   /** Capture the current program's right to start a call. Check it again after the gate awaits. */
@@ -376,7 +380,7 @@ export type Conversations = {
   usage(on: Route): readonly UsageReading[];
   open(
     tendy: TendyId,
-    running: Running,
+    running: WatchedProgram,
     can: Capabilities,
     limits: TurnLimits,
     on: Route,
@@ -811,7 +815,7 @@ type Parts = {
   readonly hasOpening: () => boolean;
   readonly world: Pick<World, "files" | "clock">;
   readonly tendy: TendyId;
-  readonly running: Running;
+  readonly running: WatchedProgram;
   readonly on: Route;
   readonly can: Capabilities;
   readonly limits: TurnLimits;
@@ -1443,6 +1447,19 @@ const owned = ({
     if (live !== null && leaving !== null && !life.aborted)
       tell(tendy, {
         kind: "ended",
+        ...(gone &&
+        !running.endedByTend?.aborted &&
+        !live.aborted &&
+        live.of === "work" &&
+        (uncertain || unstarted?.again || live.seen)
+          ? {
+              programIssue: uncertain
+                ? "The program exited with delivery uncertain. Check the conversation before sending anything again."
+                : unstarted?.again
+                  ? NEVER_READ
+                  : "The program exited before the turn finished.",
+            }
+          : {}),
         of: live.of,
         how: (live.aborted && !cutForMove) || gone ? "stopped" : "itself",
         on,

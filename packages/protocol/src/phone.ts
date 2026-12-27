@@ -112,6 +112,8 @@ export const PHONE_CALLS: ReadonlySet<ProcedureName> = new Set<ProcedureName>([
   "stored.next",
   "tendies.hosting",
   "resources.read",
+  "tendy.options",
+  "tendy.pick",
   "tendies.picks",
   "tendies.pin",
   "tendies.unpin",
