@@ -219,7 +219,12 @@ import {
 import { TimersContext } from "./kit/timers";
 import { PhoneAsks, phoneMachinesOf } from "./frame/phone-ask";
 import type { Platform } from "./shell/keys";
-import { ReachContext, useReach, type GardenReach } from "./kit/offered";
+import {
+  type Arrival,
+  ReachContext,
+  useReach,
+  type GardenReach,
+} from "./kit/offered";
 import type { Appearances, Face } from "./settings/appearance";
 import {
   JumpPalette,
@@ -1347,15 +1352,24 @@ function Shell(props: ShellProps) {
     tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy });
   };
   const arrived = useSyncExternalStore(arrivals.watch, arrivals.next);
-  // What a computer has not confirmed yet cannot say that a Tendy is gone, or what it asks.
-  const needsToday =
+  const arrivedKnown =
     arrived !== null &&
     "tendy" in arrived &&
-    (arrived.kind === "question" ||
-      !data.tendies.some((one) => one.id === arrived.tendy));
-  const waitsForToday = needsToday && !caughtUp;
+    data.tendies.some((one) => one.id === arrived.tendy);
+  // What a computer has not confirmed yet cannot say that a Tendy is gone, or what it asks.
+  const waitsForToday =
+    !caughtUp &&
+    arrived !== null &&
+    "tendy" in arrived &&
+    (arrived.kind === "question" || !arrivedKnown);
+  const openedEarly = useRef<Arrival | null>(null);
   useEffect(() => {
-    if (arrived === null || waitsForToday) return;
+    if (arrived === null) return;
+    if (waitsForToday) {
+      if (!arrivedKnown || !("tendy" in arrived)) return;
+      openedEarly.current = arrived;
+      return openFromNotice(arrived.tendy, "tendy");
+    }
     arrivals.taken(arrived);
     if (arrived.kind === "share") {
       setTalkWanted(home.id);
@@ -1364,9 +1378,11 @@ function Shell(props: ShellProps) {
     if (arrived.kind === "home") return openFromNotice(home.id, "tendy");
     if (arrived.kind === "elsewhere")
       return setNotice({ words: ARRIVED_ELSEWHERE, tone: "info" });
-    if (!data.tendies.some((one) => one.id === arrived.tendy))
-      return setNotice({ words: ARRIVED_GONE, tone: "info" });
-    openFromNotice(arrived.tendy, arrived.kind);
+    if (!arrivedKnown) return setNotice({ words: ARRIVED_GONE, tone: "info" });
+    const leftSince =
+      openedEarly.current === arrived &&
+      !shownTendy(tabs.tabs.active, home.id).includes(arrived.tendy);
+    if (!leftSince) openFromNotice(arrived.tendy, arrived.kind);
   }, [arrived, waitsForToday]);
   const startingIn =
     starting === null
@@ -3509,7 +3525,12 @@ export function GardenApp(props: GardenAppProps) {
     () => props.stashes(draftsKey("window")),
     [props.stashes],
   );
-  const drafting = useDrafting(props.client.call, props.ids, data, draftsAt);
+  const drafting = useDrafting(
+    props.client.call,
+    props.ids,
+    caughtUp ? data : null,
+    draftsAt,
+  );
   const pages = usePageBook(
     props.client.call,
     props.reach.pages,

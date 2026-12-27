@@ -56,6 +56,7 @@ import {
 } from "../../../../packages/world/src/fake";
 import type { Lines } from "../../../../packages/world/src/index";
 import { NO_ALERTS } from "../asks/alerts";
+import { draftsKey, type Stashes } from "../composer/stash";
 import type { Outbox } from "../conversation/outbox";
 import { holdLive } from "../conversation/use-live";
 import { useOutbox } from "../conversation/use-outbox";
@@ -67,6 +68,7 @@ import { pickingNothing } from "../../test-support/files";
 import { answersBodies } from "../../test-support/pages";
 import { heldScreens } from "../../test-support/screens";
 import { fakeScroll } from "../../test-support/scroll";
+import { WAITS_THERE } from "../start/opening";
 import { PhoneApp, type Links } from "./phone-app";
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered";
 import { ThisPhoneSection } from "./this-phone";
@@ -174,38 +176,41 @@ const PHONE_LINKS: Links = {
   camera: NO_CAMERA,
 };
 
-const garden = (client: Client, reach: GardenReach) => (
-  <GardenApp
-    practice={null}
-    stashes={() => NOWHERE}
-    stored={fakeStored()}
-    starts={memoryNotes().notes}
-    client={client}
-    clock={manualClock(FIXTURE_NOW)}
-    every={() => () => {}}
-    opening={HOME_OPENING}
-    viewer={{ timeZone: "UTC", locale: "en-US" }}
-    outside={{
-      open: () => {},
-      copy: async () => {},
-      file: async () => ({ kind: "opened" }),
-    }}
-    leaves={{ random: () => 0, still: () => false }}
-    turn={TURNS_AT_ONCE}
-    appearance={RESTING_APPEARANCE}
-    ids={seqIds()}
-    scroll={fakeScroll()}
-    visibility={fakeVisibility()}
-    files={pickingNothing}
-    reveal={revealInBrowser}
-    alerts={NO_ALERTS}
-    updates={null}
-    overlay={null}
-    screens={heldScreens("phone", "one")}
-    reach={reach}
-    platform="other"
-  />
-);
+const gardenKeeping =
+  (stashes: Stashes) => (client: Client, reach: GardenReach) => (
+    <GardenApp
+      practice={null}
+      stashes={stashes}
+      stored={fakeStored()}
+      starts={memoryNotes().notes}
+      client={client}
+      clock={manualClock(FIXTURE_NOW)}
+      every={() => () => {}}
+      opening={HOME_OPENING}
+      viewer={{ timeZone: "UTC", locale: "en-US" }}
+      outside={{
+        open: () => {},
+        copy: async () => {},
+        file: async () => ({ kind: "opened" }),
+      }}
+      leaves={{ random: () => 0, still: () => false }}
+      turn={TURNS_AT_ONCE}
+      appearance={RESTING_APPEARANCE}
+      ids={seqIds()}
+      scroll={fakeScroll()}
+      visibility={fakeVisibility()}
+      files={pickingNothing}
+      reveal={revealInBrowser}
+      alerts={NO_ALERTS}
+      updates={null}
+      overlay={null}
+      screens={heldScreens("phone", "one")}
+      reach={reach}
+      platform="other"
+    />
+  );
+
+const garden = gardenKeeping(nowhere);
 
 type Mounted = {
   readonly fake: FakeWorld;
@@ -783,7 +788,61 @@ describe("the phone with a pairing", () => {
     daemon.quiet("health");
     act(() => links.front());
     await waitFor(() => expect(daemon.held()).toBe(1));
-    expect(gardenShown()).toBe(false);
+    expect([gardenShown(), banner()]).toEqual([false, null]);
+    expect(body().getByText(WAITS_THERE.words)).toBeDefined();
+  });
+
+  test("a comment not sent yet stays kept when only the newer gardens hold its Tendy", async () => {
+    const drafts = JSON.stringify({
+      drafts: [
+        {
+          id: "draft-1",
+          letter: {
+            kind: "comments",
+            to: REED,
+            comments: [
+              {
+                about: { kind: "board", x: 1, y: 2, on: { kind: "page" } },
+                body: "Is this shelf level?",
+              },
+            ],
+          },
+        },
+      ],
+      unsent: [],
+    });
+    let text: string | null = drafts;
+    const keeping: Stashes = (key) =>
+      key === draftsKey("window")
+        ? { read: () => text, write: (written) => void (text = written) }
+        : NOWHERE;
+    const now = fixture();
+    const last = memoryLast({
+      device: "d-1",
+      at: 1,
+      data: { ...now, tendies: now.tendies.filter(({ id }) => id !== REED) },
+    });
+    const { fake, daemon } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      gardenKeeping(keeping),
+      last,
+      false,
+    );
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
+    await waitFor(() =>
+      expect(daemon.asked.map(({ path }) => path)).toContain("/v1/data/stream"),
+    );
+    act(() => fake.clock.advance(KEEPS_AFTER_MS));
+    await waitFor(() =>
+      expect(last.held()?.data.tendies.some(({ id }) => id === REED)).toBe(
+        true,
+      ),
+    );
+    expect(JSON.parse(text)).toEqual(JSON.parse(drafts));
   });
 
   test("forgetting erases even what could not be read, and nothing seen before it is kept after", async () => {

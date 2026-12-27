@@ -93,9 +93,14 @@ const opened = async (
     };
   };
   const connecting = opening.shows(WAITS);
-  opening.opens(() => PHONE);
+  let room = PHONE;
+  opening.opens(() => room);
   await settled();
-  return { clock, opening, passes, shows, gardenFrom, connecting };
+  const resizes = (height: number): void => {
+    room = { ...PHONE, height };
+    opening.resized();
+  };
+  return { clock, opening, passes, shows, gardenFrom, connecting, resizes };
 };
 
 const open = (shown: Shown) => {
@@ -338,18 +343,32 @@ test("a new window size re-hangs Tendy while it waits, and ends a landing only w
   expect(landing.opening.now()).toEqual({ kind: "over" });
 });
 
-test("a window that changes its size while Tendy comes down does not move it, and it still ends up swaying", async () => {
-  const { clock, opening, passes } = await opened(FIRST());
-  for (const ms of [100, 400, 1_000]) {
+test("a window told of its size again moves Tendy nowhere, coming down, swaying or going up above an error", async () => {
+  const { clock, opening, passes, shows, connecting } = await opened(FIRST());
+  const staysPut = async (ms: number) => {
     await passes(ms);
     const before = rootAt(opening.now(), clock.monotonic());
     opening.resized();
-    const after = rootAt(opening.now(), clock.monotonic());
-    expect(after.y).toBeCloseTo(before.y);
-    expect(after.x).toBeCloseTo(before.x);
-  }
-  await passes(PATIENCE_MS - 1_500);
-  expect(legIn(opening.now()).leg.loops).toBe(true);
+    expect(rootAt(opening.now(), clock.monotonic())).toEqual(before);
+  };
+  await staysPut(500);
+  await staysPut(PATIENCE_MS);
+  connecting();
+  await shows(NOTICE);
+  await staysPut(250);
+});
+
+test("a window that grows shorter while Tendy comes down barely moves it, and it ends up swaying at the new height", async () => {
+  const { clock, opening, passes, resizes } = await opened(FIRST());
+  await passes(500);
+  const before = rootAt(opening.now(), clock.monotonic());
+  resizes(PHONE.height - 44);
+  const after = rootAt(opening.now(), clock.monotonic());
+  expect(Math.abs(after.y - before.y)).toBeLessThan(44 / 2);
+  await passes(PATIENCE_MS - 500);
+  const { leg } = legIn(opening.now());
+  expect(leg.loops).toBe(true);
+  expect(leg.poses[0]!.length).toBeCloseTo((PHONE.height - 44) * 0.6);
 });
 
 test("a corner drawn anew before it is measured is looked for again, and one that goes while Tendy lands ends the opening", async () => {

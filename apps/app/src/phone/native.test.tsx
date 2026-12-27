@@ -74,7 +74,7 @@ import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeVisibility } from "../../test-support/visibility";
 import type { Shell } from "../shell-bridge";
-import { memoryLast, type LastSeen } from "./last-seen";
+import { KEEPS_AFTER_MS, memoryLast, type LastSeen } from "./last-seen";
 import { NO_CAMERA } from "./camera";
 import { PhoneApp, type Links } from "./phone-app";
 import {
@@ -573,6 +573,29 @@ describe("an alert the phone was opened by", () => {
     daemon.answering(true);
     act(() => fake.clock.advance(rungOf(1)));
     await waitFor(() => expect(tabShown("Moss")).toBe(true));
+  });
+
+  test("a tap on an alert opens a Tendy the phone knows at once, and leaves the person where they went if they left before the computer answered", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const { daemon, keep } = await paired(fake, {});
+    daemon.answering(false);
+    const surface = fakeSurface({
+      open: `tend://ask?ticket=${await ticketFor(fake, keep, MOSS, "d-1")}`,
+    });
+    const last = memoryLast({ device: "d-1", at: 1, data: fixture() });
+    drawn(fake, keep, linksOver(surface), "0.1.1", undefined, last);
+    await waitFor(() => expect(tabShown("Moss")).toBe(true));
+    expect(daemon.asked).toEqual([]);
+    fireEvent.click(body().getByRole("button", { name: "Conversations" }));
+    await waitFor(() => expect(tabShown("Moss")).toBe(false));
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
+    await waitFor(() =>
+      expect(daemon.asked.map(({ path }) => path)).toContain("/v1/data/stream"),
+    );
+    act(() => fake.clock.advance(KEEPS_AFTER_MS));
+    await waitFor(() => expect(last.held()?.at).toBeGreaterThan(1));
+    expect(tabShown("Moss")).toBe(false);
   });
 
   test("a ticket sealed for another pairing opens no Tendy and says so", async () => {

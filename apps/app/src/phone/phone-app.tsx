@@ -268,7 +268,7 @@ function Paired(props: PairedProps) {
     onForget,
     onLeave,
   } = props;
-  const [last] = useState(props.last);
+  const [opened] = useState(props.last);
   const state = useSyncExternalStore(client.watch, client.state);
   const [inFront, setInFront] = useState(true);
   useEffect(
@@ -280,7 +280,8 @@ function Paired(props: PairedProps) {
   const [refused, setRefused] = useState(false);
   if (turnedAway(state) && !refused) setRefused(true);
   if (state.kind === "up" && refused) setRefused(false);
-  const seen = met || (last !== null && !refused && !turnedAway(state));
+  const last = refused ? null : opened;
+  const seen = met || last !== null;
   const theirs =
     state.kind === "up"
       ? state.computer

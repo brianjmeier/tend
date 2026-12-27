@@ -162,6 +162,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   const timers = new Set<unknown>();
   const last = stoodOf(readKept(stood));
   let roomNow: Room | null = null;
+  let sized: Size | null = null;
   let target: Box | null = null;
   let begun = false;
   let leaving = false;
@@ -379,6 +380,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     opens: (room) => {
       const first = roomNow === null;
       roomNow = room;
+      sized = room();
       if (!first) return;
       after(PATIENCE_MS, () => {
         patient = true;
@@ -412,19 +414,23 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     },
     release,
     resized: () => {
-      if (shown.kind !== "opening") return;
+      if (shown.kind !== "opening" || roomNow === null) return;
+      const was = sized;
+      const room = roomNow();
+      sized = room;
       if (leaving) {
         const { corner } = shown;
         if (corner === null || target === null || !corners.has(corner)) return;
         if (!near(corner.box(), target)) over();
         return;
       }
-      if (shown.tendy.kind === "rope" && lowering && roomNow !== null)
-        lowers(roomNow(), shown.tendy.since);
+      if (was?.width === room.width && was.height === room.height) return;
+      if (shown.tendy.kind === "rope" && lowering)
+        lowers(room, shown.tendy.since);
       else if (shown.tendy.kind === "rope") hangs();
-      else if (shown.tendy.kind === "stands" && roomNow !== null)
+      else if (shown.tendy.kind === "stands")
         changes({
-          tendy: { ...shown.tendy, box: boxFor(last, roomNow()) },
+          tendy: { ...shown.tendy, box: boxFor(last, room) },
         });
     },
   };
