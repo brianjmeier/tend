@@ -50,6 +50,7 @@ import {
   type WholePart,
 } from "../../../../packages/protocol/src/index";
 import { durationWords } from "../../../../packages/view/src/age";
+import { gistOf } from "../../../../packages/view/src/plain";
 import { cx, Icon, type IconName } from "../kit/icons";
 import type { Holdup } from "../composer/attachments";
 import { FileChip } from "../kit/file-chip";
@@ -97,28 +98,6 @@ const ASK_CALLS: readonly string[] = ["messages.ask", "asked"];
 export type NameOf = (hand: Extract<Hand, { kind: "tendy" }>) => string;
 
 export type ProgramOf = (program: string) => KeptProgram | null;
-
-const PLAIN_MARKS: readonly (readonly [RegExp, string])[] = [
-  [/^(?:#{1,6}\s+|>\s?)+/, ""],
-  [/!?\[([^\]]*)\]\([^)]*\)/g, "$1"],
-  [/`+([^`]*)`+/g, "$1"],
-  [/\*\*(.+?)\*\*/g, "$1"],
-  [/(^|[^\w*])\*(?!\s)([^*]+?)\*(?!\w)/g, "$1$2"],
-];
-
-const plainOf = (line: string): string =>
-  PLAIN_MARKS.reduce(
-    (text, [mark, kept]) => text.replace(mark, kept),
-    line,
-  ).trim();
-
-export const gistOf = (body: string): string =>
-  plainOf(
-    body
-      .split("\n")
-      .find((line) => line.trim() !== "")
-      ?.trim() ?? "",
-  );
 
 function Party({
   from,
