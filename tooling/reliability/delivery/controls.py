@@ -31,7 +31,7 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
-    "approval": (src / "runtime/call.test.ts", "program requests crossing", 35),
+    "approval": (src / "runtime/call.test.ts", "program requests crossing", 41),
     "handoff": (src / "turns/index.test.ts", "bounded handoff schedules", 1),
     "restart": (src / "turns/restart.test.ts", ".", 44),
     "revival": (src / "tendies/index.test.ts", "Stop before revival", 4),
@@ -54,6 +54,12 @@ faults = {
          "opening(caller, madeBy, toolkitStore(toolkit), toolkit),", "Stop at the nested shelf.put gate"),
         ("nested-machine", runtime, 'if (permitted && !permitted()) return refused("denied", paused);\n    return onMachine(',
          "return onMachine(", "Stop at the nested probe.who gate"),
+        ("nested-command", runtime, "ownCommand({ ...acts, beforeRun },",
+         "ownCommand(acts,", "Stop at the SDK run gate"),
+        ("nested-fetch", runtime, "ownFetch({ ...acts, beforeRun },",
+         "ownFetch(acts,", "Stop at the SDK fetch gate"),
+        ("nested-kept", runtime, "return beforeRun() ?? answer;",
+         "return answer;", "Stop at the SDK keptCommand gate"),
         ("owner-identity", permit, "current() === owner && permitted()", "permitted()",
          "replacement at the execution span"),
         ("stop-generation", permit, "state.stops === generation;", "true;",

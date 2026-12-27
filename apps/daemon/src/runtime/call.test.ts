@@ -273,6 +273,24 @@ const planted = (
           );
         },
       },
+      act: {
+        says: "Waits, then asks Safety about an SDK action.",
+        input: { action: "string" },
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend, { action }) => {
+          await c.held;
+          if (action === "run") return tend.run("git status");
+          if (action === "fetch") return tend.fetch("https://example.com/");
+          const answer = await tend.keptCommand({
+            setting: "probe.command",
+            line: "git status",
+            cwd: WORKTREE,
+          });
+          if (answer.kind === "done") c.events.push("kept command granted");
+          return answer;
+        },
+      },
       checked: {
         says: "Whether the Tend it is handed reads what allowed it.",
         input: {},
@@ -644,6 +662,7 @@ const planted = (
     "shelf.put",
     "shelf.peek",
     "probe.hold",
+    "probe.act",
     "probe.checked",
     "probe.hang",
     "probe.stall",
@@ -970,7 +989,17 @@ const benchOn = async (
     fate: (tendy) => c.fate(tendy),
     resultOf: async () =>
       refused("unreachable", "no result is read on this bench"),
-    chosen: () => null,
+    chosen: (garden, setting) => {
+      if (setting !== "probe.command") return null;
+      const at = {
+        garden,
+        setting,
+        label: "Command",
+        gardenName: "Builder",
+        why: null,
+      };
+      return { at, way: [at] };
+    },
     setting: (garden, id) =>
       id === CHOSEN
         ? { chosen: garden === HOME ? "blue" : null, default: "grey" }
@@ -3512,6 +3541,81 @@ describe("program requests crossing a real turn owner's Stop", () => {
               );
           }));
       }
+    }
+  }
+
+  for (const action of ["run", "fetch", "keptCommand"] as const) {
+    for (const waiting of ["before", "at"] as const) {
+      test(`Stop ${waiting} the SDK ${action} gate revokes the original call`, () =>
+        run(async (b, { owner }) => {
+          const accept = await owner.offer();
+          expect(await accept()).toEqual({ kind: "started" });
+          const { processes, http } = b.fake;
+          processes.scriptArgs("/bin/sh", ["-c", "git status"], {
+            kind: "ends",
+            output: {
+              exit: { kind: "code", code: 0 },
+              stdout: new Uint8Array(),
+              stderr: new Uint8Array(),
+            },
+          });
+          http.respondAlways(() => ({
+            kind: "response",
+            status: 200,
+            headers: [],
+            body: new Uint8Array(),
+          }));
+          const effects = () =>
+            processes.ran().length +
+            http.sent().length +
+            b.c.events.filter((event) => event === "kept command granted")
+              .length;
+          const entered = held();
+          const release = held();
+          let gates = 0;
+          b.c.ruling = async ({ gated }) => {
+            if (gated.kind !== "tool") {
+              gates++;
+              if (waiting === "at") {
+                entered.release();
+                await release.promise;
+              }
+            }
+            return allowed;
+          };
+          if (waiting === "before") {
+            b.c.held = release.promise;
+            b.c.beforeRun = () => entered.release();
+          }
+          const request = () => call(b, "probe.act", { action });
+          const pending = request();
+          await entered.promise;
+          await owner.conversation.stop(PERSON);
+          await owner.finish();
+          await owner.conversation.resume(PERSON);
+          release.release();
+          const answer = await pending;
+          expect(effects()).toBe(0);
+          expect(kindOf(answer)).toBe("denied");
+          expect(gates).toBe(waiting === "at" ? 1 : 0);
+          expect(kindOf(await request())).toBe("done");
+          expect(effects()).toBe(1);
+          await owner.conversation.stop(PERSON);
+          const toolkit = ToolkitId.spelled("probe");
+          const listener = b.calls.tendyHand(
+            entry(BUILDER, "builder", HOME, WORKTREE, localMachine()),
+            { kind: "toolkit", toolkit },
+            { kind: "listener", listener: ListenerId.spelled("look"), toolkit },
+          );
+          expect(
+            kindOf(
+              await withTend(listener, (tend) =>
+                tend.call("probe.act", { action }),
+              ),
+            ),
+          ).toBe("done");
+          expect(effects()).toBe(2);
+        }));
     }
   }
 

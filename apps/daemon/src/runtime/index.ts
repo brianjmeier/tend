@@ -1533,20 +1533,33 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   // already started. Carry the original permit across awaits and Resume.
   const nested = (
     permitted?: () => boolean,
-  ): Pick<Host, "call" | "onMachine"> => ({
-    call: (tend, within, call, input) =>
-      called(
-        tend.caller,
-        within,
-        call,
-        input,
-        tend.madeBy,
-        tend.signal,
-        permitted,
-      ),
-    onMachine: (tend, within, machine, call, input) =>
-      ruledOnMachine(tend, within, machine, call, input, permitted),
-  });
+  ): Pick<Host, "call" | "onMachine" | "run" | "fetch" | "keptCommand"> => {
+    const beforeRun = () =>
+      permitted && !permitted() ? refused("denied", paused) : null;
+    return {
+      call: (tend, within, call, input) =>
+        called(
+          tend.caller,
+          within,
+          call,
+          input,
+          tend.madeBy,
+          tend.signal,
+          permitted,
+        ),
+      onMachine: (tend, within, machine, call, input) =>
+        ruledOnMachine(tend, within, machine, call, input, permitted),
+      run: (tend, by, line, asked) =>
+        ownCommand({ ...acts, beforeRun }, tend, by, line, asked),
+      fetch: (tend, by, url) => ownFetch({ ...acts, beforeRun }, tend, by, url),
+      keptCommand: async (tend, toolkit, kept) => {
+        const denied = beforeRun();
+        if (denied) return denied;
+        const answer = await keptCommand(keptActs, tend, toolkit, kept);
+        return beforeRun() ?? answer;
+      },
+    };
+  };
 
   const host: Host = {
     ...nested(),
@@ -1784,10 +1797,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
-    run: (tend, by, line, asked) => ownCommand(acts, tend, by, line, asked),
-    keptCommand: (tend, toolkit, kept) =>
-      keptCommand(keptActs, tend, toolkit, kept),
-    fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     computer: options.computer,
