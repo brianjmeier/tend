@@ -242,7 +242,7 @@ export const releases = [
             title: "Tests for interruptions and Stop",
             paragraphs: [
               "An interruption can happen after a message is sent but before the confirmation is saved. We tested 2,320 interruption schedules from 186 starting states. The tests checked that Tend flagged uncertain messages, paused delivery and kept the remaining messages.",
-              "Another test tried 2,401 short sequences after a message and Stop, including retries, restarts and gaps in the list of Tendies. It checked that a stopped message stayed blocked.",
+              "Another test tried 2,401 short sequences after a message and Stop, including retries, restarts and gaps in the list of Tendies. It checked that retrying an old message couldn’t restore a Tendy’s computer access after Stop.",
             ],
             source: {
               label: "Read how recovery works",
