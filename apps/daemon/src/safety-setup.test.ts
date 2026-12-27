@@ -451,7 +451,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     const starts = await startsOnHere(daemon);
     await daemon.stop();
     const why =
-      "The Accounts map far-review has no account that runs on the machine you sit at, where this Tendy runs: add one for the machine you sit at to it under Fallbacks.";
+      "The Accounts map far-review has no account that runs on the machine you sit at, where this Tendy runs: add one for the machine you sit at to it under Model defaults.";
     expect(starts).toEqual({ kind: "refused", map: "far-review", why });
     expect(judged).toContain(REFUSED);
   });

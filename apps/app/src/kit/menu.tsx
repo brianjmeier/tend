@@ -1,6 +1,13 @@
 import { ContextMenu as BaseContextMenu } from "@base-ui/react/context-menu";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { useState, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { cx, Icon, type IconName } from "./icons";
 import { Kbd, NAV_GLYPH, pressClass, type PressKind } from "./primitives";
@@ -349,17 +356,34 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
   );
 }
 
-export function MenuButton({
-  items,
-  label,
-  width,
-  disabled,
-}: {
-  readonly items: readonly MenuEntry[];
+type MenuItems = readonly MenuEntry[] | (() => readonly MenuEntry[]);
+
+const ButtonItems = createContext<MenuItems>([]);
+
+function ButtonRows() {
+  const items = useContext(ButtonItems);
+  return <MenuRows items={typeof items === "function" ? items() : items} />;
+}
+
+type ButtonProps = {
   readonly label: string;
   readonly width: number;
   readonly disabled: boolean;
-}) {
+};
+
+export function MenuButton({
+  items,
+  ...props
+}: ButtonProps & { readonly items: MenuItems }) {
+  return (
+    <ButtonItems.Provider value={items}>
+      <Button {...props} />
+    </ButtonItems.Provider>
+  );
+}
+
+// Only the open popup needs fresh items. Closed triggers can stay in place.
+const Button = memo(function Button({ label, width, disabled }: ButtonProps) {
   const [host, setHost] = useState<HTMLElement>();
   return (
     <BaseMenu.Root
@@ -398,13 +422,13 @@ export function MenuButton({
             className={POPUP}
             style={{ width }}
           >
-            <MenuRows items={items} />
+            <ButtonRows />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
   );
-}
+});
 
 export function PressMenu({
   kind,

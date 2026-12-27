@@ -207,13 +207,20 @@ export const tendedBy = async (
 export type Tends = { readonly tendy: TendyId; readonly tended: Tended };
 
 export const allTended = async (tend: Tend): Promise<readonly Tends[]> => {
-  const all = await known(tend);
-  return tend.roster().entries.flatMap((entry) =>
-    tendedAmong(tend, all, entry.id).map((tended) => ({
-      tendy: entry.id,
-      tended,
-    })),
-  );
+  const byTendy = new Map<string, PrRef[]>();
+  for (const { tending } of await known(tend)) {
+    const { tendy, pull } = tending;
+    if (tendy === null) continue;
+    const pulls = byTendy.get(tendy);
+    if (pulls === undefined) byTendy.set(tendy, [pull]);
+    else pulls.push(pull);
+  }
+  if (byTendy.size === 0) return [];
+  const listed: Tends[] = [];
+  for (const { id } of tend.roster().entries)
+    for (const pull of byTendy.get(id) ?? [])
+      listed.push({ tendy: id, tended: tendedOf(pull) });
+  return listed;
 };
 
 export type WatchedTending = Tends & {

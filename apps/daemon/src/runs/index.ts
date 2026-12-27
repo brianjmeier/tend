@@ -30,7 +30,6 @@ import {
   type ProgramEvent,
   type ResumeToken,
   type Route,
-  type Running,
   type TurnLimits,
   type Guidance,
 } from "../../../../packages/programs/src/index";
@@ -50,7 +49,7 @@ import {
 } from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import { ownTask, type Report } from "../scope/task";
-import type { HandOffWhy } from "../turns/index";
+import type { HandOffWhy, WatchedProgram } from "../turns/index";
 import { inFlight } from "../scope/serial";
 
 export type Helper = {
@@ -77,7 +76,7 @@ export type RunsOptions = {
   readonly opened: (
     tendy: TendyId,
     run: RunId,
-    running: Running,
+    running: WatchedProgram,
     can: Capabilities,
     limits: TurnLimits,
     on: Route,
@@ -606,7 +605,8 @@ export const runs = (options: RunsOptions): Runs => {
           trackStart(tendy, reopening.promise);
       };
       const inner = launched.running;
-      const watched: Running = {
+      const watched: WatchedProgram = {
+        endedByTend: ending,
         deliver: async (delivery) => {
           const answer = await inner.deliver(delivery);
           if (answer.kind === "gone" && reopens())
