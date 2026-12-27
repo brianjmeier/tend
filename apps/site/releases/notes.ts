@@ -24,7 +24,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: false,
               pairs: [
                 {
                   key: "map",
@@ -54,7 +53,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: true,
               pairs: [
                 {
                   key: "phone",
@@ -139,7 +137,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: true,
               pairs: [
                 {
                   key: "sending",
@@ -197,27 +194,40 @@ export const releases = [
           {
             title: "Say it from your home screen",
             paragraphs: [
-              "You’re out walking when you remember the café needs a head count. On Android, tap the new Talk to your Tendy widget and say what you need. The words appear as you speak. When you stop, Tend opens and sends them to Home, or to the Tendy you chose in Settings. Cancel sends nothing.",
+              "You’re out walking when you remember that the café needs a head count. On Android, tap the new Talk to your Tendy widget and say what you need. The words appear as you speak. When you stop, Tend opens and sends them to Home, or to the Tendy you chose in Settings. Here, that’s Poppy, who found the café. Cancel sends nothing.",
               "If your computer is offline, your words wait on the phone. After five minutes, Tend asks before sending them. The card also tells you whether your phone recognizes speech by itself or uses a voice service that may send the sound elsewhere.",
-              "On Android 13 or later, you can also choose Tend as your phone’s assistant and open the same card from any app. The widget that opens your Tendy is still available on Android, iPhone and iPad.",
+              "On Android 13 or later, you can also choose Tend as your phone’s assistant and open the same card from any app.",
             ],
-            comparison: {
-              labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: true,
-              pairs: [
+            screens: {
+              title: "From the home screen to Poppy’s answer",
+              shots: [
                 {
-                  key: "widget",
-                  title: "Android widgets",
-                  before: {
-                    caption: "One widget opens your Tendy.",
-                    width: 1080,
-                    height: 1220,
-                  },
-                  after: {
-                    caption: "A second widget listens for what you need.",
-                    width: 1080,
-                    height: 1220,
-                  },
+                  key: "talk-tap",
+                  label: "Tap",
+                  caption: "The widget shows who you’ll talk to.",
+                  width: 1080,
+                  height: 2400,
+                },
+                {
+                  key: "talk-speak",
+                  label: "Speak",
+                  caption: "Your words appear as you say them.",
+                  width: 1080,
+                  height: 2400,
+                },
+                {
+                  key: "talk-sent",
+                  label: "Stop",
+                  caption: "Poppy’s chat opens with your message in it.",
+                  width: 1080,
+                  height: 2400,
+                },
+                {
+                  key: "talk-answer",
+                  label: "Read the answer",
+                  caption: "Poppy has a note ready for the café.",
+                  width: 1080,
+                  height: 2400,
                 },
               ],
             },
@@ -258,7 +268,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.1.0 · Friday", "0.1.0 · Saturday"],
-              phone: true,
               pairs: [
                 {
                   key: "weekend",
@@ -342,16 +351,15 @@ export const releases = [
           {
             title: "Find the detail you remember",
             paragraphs: [
-              "Was the meeting at ten or eleven? You remember agreeing on Thursday. Press ⌘F on your Mac or type /find in the message box, then search for “Thursday”. Tend finds the earlier message, even if you haven’t scrolled back to it.",
+              "Was the meeting at ten or eleven? You remember agreeing on Thursday. On your Mac, press ⌘F and search for “Thursday”. On your phone, type “/find Thursday” in the message box and press Send. Tend takes you to the earlier message, even if you haven’t scrolled back to it. Nothing goes to your Tendy.",
               "If there’s no exact match, Tend looks for similar wording. And when you’re reading a new reply as it comes in, the chat keeps following it through redraws. Scroll up to read at your own pace.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: false,
               pairs: [
                 {
                   key: "search",
-                  title: "Search",
+                  title: "Mac",
                   before: {
                     caption: "The latest messages are about the agenda.",
                     width: 972,
@@ -362,6 +370,20 @@ export const releases = [
                       "Searching for Thursday brings back the time and place.",
                     width: 972,
                     height: 1044,
+                  },
+                },
+                {
+                  key: "search-phone",
+                  title: "Phone",
+                  before: {
+                    caption: "“/find Thursday” goes to Moss as a message.",
+                    width: 780,
+                    height: 1688,
+                  },
+                  after: {
+                    caption: "It takes you to the time and place instead.",
+                    width: 780,
+                    height: 1688,
                   },
                 },
               ],
@@ -376,7 +398,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: false,
               pairs: [
                 {
                   key: "settings",
@@ -419,7 +440,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: false,
               pairs: [
                 {
                   key: "updates",
@@ -472,7 +492,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: false,
               pairs: [
                 {
                   key: "permission",
@@ -662,7 +681,6 @@ export const releases = [
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
-              phone: false,
               pairs: [
                 {
                   key: "database",

@@ -265,6 +265,7 @@ test("release comparisons list only their own screenshots, preserve captions and
     }
   }
   expect(html).not.toContain("<home>");
+  expect(doc.querySelector(".tall")).toBeNull();
   for (const key of ["../home", "", "home"]) {
     const pairs = [
       change.comparison.pairs[0],
@@ -277,6 +278,101 @@ test("release comparisons list only their own screenshots, preserve captions and
       ]),
     ).toThrow();
   }
+});
+
+const releaseWith = (art: object) => ({
+  ...previous,
+  tour: false,
+  sections: [
+    {
+      ...first.sections[0],
+      changes: [{ title: "Talk", paragraphs: ["Say it."], ...art }],
+    },
+  ],
+});
+
+test("a wide and a tall pair can sit in one comparison, each at its own size", () => {
+  const pair = (key: string, width: number, height: number) => {
+    const shot = { caption: key, width, height };
+    return { key, title: key, before: shot, after: shot };
+  };
+  const note = releaseWith({
+    comparison: {
+      labels: ["0.9.0", "1.0.0"],
+      pairs: [pair("mac", 972, 1044), pair("phone", 780, 1688)],
+    },
+  });
+  const html = releasePages([note]).get("releases/1.1.0/index.html")!;
+  const doc = new browser.DOMParser().parseFromString(html, "text/html");
+  expect(
+    [...doc.querySelectorAll(".pair")].map((one) => [
+      one.querySelector("img")?.getAttribute("alt"),
+      one.classList.contains("tall"),
+    ]),
+  ).toEqual([
+    ["mac", false],
+    ["phone", true],
+  ]);
+});
+
+test("a sequence shows its screens in order, each with its own words and a full-size link", () => {
+  const shot = (key: string, label: string, caption: string) => ({
+    key,
+    label,
+    caption,
+    width: 1080,
+    height: 2400,
+  });
+  const shots = [
+    shot("tap", "Tap", "The <widget>"),
+    shot("speak", "Speak", "Your words appear"),
+    shot("answer", "Read", "Poppy answers"),
+  ];
+  const screens = { title: "From <home> to an answer", shots };
+  const note = releaseWith({ screens });
+  const html = releasePages([note]).get("releases/1.1.0/index.html")!;
+  const doc = new browser.DOMParser().parseFromString(html, "text/html");
+  const list = doc.querySelector("ol.screens")!;
+  expect(list.getAttribute("aria-label")).toBe(screens.title);
+  expect(
+    [...list.querySelectorAll("li")].map((step) => {
+      const image = step.querySelector("img")!;
+      expect(step.querySelector("a")?.getAttribute("href")).toBe(
+        image.getAttribute("src"),
+      );
+      return [
+        image.getAttribute("src"),
+        image.getAttribute("alt"),
+        image.getAttribute("width"),
+        image.getAttribute("height"),
+        step.querySelector("strong")?.textContent,
+        step.querySelector("figcaption")?.textContent,
+      ];
+    }),
+  ).toEqual(
+    shots.map(({ key, label, caption }) => [
+      `/releases/media/1.1.0/${key}.webp`,
+      caption,
+      "1080",
+      "2400",
+      label,
+      `${label} ${caption}`,
+    ]),
+  );
+  expect(html).not.toContain("<widget>");
+  expect(releaseAssets([note])).toEqual([
+    ...shots.map(({ key }) => `releases/media/1.1.0/${key}.webp`),
+    "releases/media/1.1.0.jpg",
+  ]);
+  for (const bad of [
+    [],
+    shots.slice(1, 2),
+    [shots[0], shots[0]],
+    [shots[0], { ...shots[1], key: "../tap" }],
+  ])
+    expect(() =>
+      releasePages([releaseWith({ screens: { title: "Talk", shots: bad } })]),
+    ).toThrow();
 });
 
 test("diagrams keep the measurements and the safety decision readable as text", () => {

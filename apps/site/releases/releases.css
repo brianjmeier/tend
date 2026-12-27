@@ -370,6 +370,7 @@ section p {
 
 /* Comparisons use native radio groups so every view works without scripts. */
 .comparison,
+.screens,
 .measurement,
 .flow {
   margin: 22px 0 0;
@@ -420,7 +421,21 @@ section p {
 .comparison label:has(:checked) + .pair {
   display: grid;
 }
-.pair figure {
+.screens {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 26px 16px;
+  counter-reset: screen;
+}
+.screens figure {
+  display: contents;
+}
+.screens strong::before {
+  counter-increment: screen;
+  content: counter(screen) " ";
+}
+.pair figure,
+.screens li {
   margin: 0;
   display: grid;
   align-items: start;
@@ -428,12 +443,14 @@ section p {
   grid-row: span 2;
   row-gap: 12px;
 }
-.pair figcaption {
+.pair figcaption,
+.screens figcaption {
   font-size: 15px;
   color: var(--muted);
   line-height: 1.45;
 }
-.pair strong {
+.pair strong,
+.screens strong {
   display: block;
   font: 600 14px/1.5 var(--mono);
   margin-bottom: 4px;
@@ -441,13 +458,15 @@ section p {
 .pair figure:last-child strong {
   color: var(--accent-text);
 }
-.pair a {
+.pair a,
+.screens a {
   display: block;
   width: 100%;
   cursor: zoom-in;
   border-radius: 12px;
 }
-.pair img {
+.pair img,
+.screens img {
   display: block;
   width: 100%;
   height: auto;
@@ -456,11 +475,12 @@ section p {
     0 0 0 1px var(--line),
     0 4px 15px #15281d0d;
 }
-.pair a:hover {
+.pair a:hover,
+.screens a:hover {
   outline: 2px solid var(--accent);
 }
-.phone-shots .pair {
-  max-width: 560px;
+.pair.tall {
+  grid-template-columns: repeat(2, minmax(0, 268px));
   column-gap: 24px;
 }
 .measurement,
@@ -543,8 +563,14 @@ section p {
   padding-inline-start: 12px;
   border-inline-start: 3px solid light-dark(#b97636, #e5ad60);
 }
+@media (max-width: 980px) {
+  .screens {
+    max-width: 560px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 980px) and (min-width: 761px) {
-  .phone-shots .pair {
+  .pair.tall {
     column-gap: 16px;
   }
   .pair figcaption {
@@ -563,14 +589,18 @@ section p {
     grid-template-rows: auto auto;
     row-gap: 8px;
   }
-  .phone-shots .pair {
+  .pair.tall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 12px;
   }
-  .phone-shots figure {
+  .screens {
+    column-gap: 12px;
+  }
+  .pair.tall figure {
     grid-template-rows: subgrid;
   }
-  .phone-shots figcaption {
+  .pair.tall figcaption,
+  .screens figcaption {
     font-size: 14px;
   }
   .measurement > div {

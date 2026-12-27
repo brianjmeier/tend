@@ -13,8 +13,15 @@ type Pair = {
 
 type Comparison = {
   readonly labels: readonly [string, string];
-  readonly phone?: boolean;
   readonly pairs: readonly Pair[];
+};
+
+type Screens = {
+  readonly title: string;
+  readonly shots: readonly (Shot & {
+    readonly key: string;
+    readonly label: string;
+  })[];
 };
 
 type Measurement = {
@@ -31,6 +38,7 @@ type Flow = {
 
 export type Visuals = {
   readonly comparison?: Comparison;
+  readonly screens?: Screens;
   readonly measurement?: Measurement;
   readonly flow?: Flow;
 };
@@ -38,53 +46,74 @@ export type Visuals = {
 const text = (s: string) => Bun.escapeHTML(s);
 const sides = ["before", "after"] as const;
 
-const path = (version: string, key: string, side: (typeof sides)[number]) => {
-  if (!/^[a-z][a-z0-9-]*$/.test(key))
-    throw Error(`Invalid screenshot name ${key}`);
-  return `releases/media/${version}/${key}-${side}.webp`;
+const path = (version: string, name: string) => {
+  if (!/^[a-z][a-z0-9-]*$/.test(name))
+    throw Error(`Invalid screenshot name ${name}`);
+  return `releases/media/${version}/${name}.webp`;
 };
 
 export const screenshots = (version: string, changes: readonly Visuals[]) => {
-  const keys = new Set<string>();
-  return changes.flatMap(({ comparison }) => {
-    if (!comparison) return [];
-    if (!comparison.pairs.length)
+  const paths = changes.flatMap(({ comparison, screens }) => {
+    if (comparison && !comparison.pairs.length)
       throw Error("A comparison needs two screenshots");
-    return comparison.pairs.flatMap(({ key }) => {
-      if (keys.has(key)) throw Error(`Repeated screenshot ${key}`);
-      keys.add(key);
-      return sides.map((side) => path(version, key, side));
-    });
+    if (screens && screens.shots.length < 2)
+      throw Error("A sequence needs at least two screenshots");
+    return [
+      ...(comparison?.pairs ?? []).flatMap(({ key }) =>
+        sides.map((side) => path(version, `${key}-${side}`)),
+      ),
+      ...(screens?.shots ?? []).map(({ key }) => path(version, key)),
+    ];
   });
+  const repeated = paths.find((one, i) => paths.indexOf(one) !== i);
+  if (repeated) throw Error(`Repeated screenshot ${repeated}`);
+  return paths;
 };
+
+const picture = (
+  version: string,
+  name: string,
+  label: string,
+  { caption, width, height }: Shot,
+) => {
+  const url = "/" + path(version, name);
+  return `<figure>
+          <figcaption><strong>${text(label)}</strong> ${text(caption)}</figcaption>
+          <a href="${url}"><img width="${width}" height="${height}" loading="lazy" decoding="async" src="${url}" alt="${text(caption)}"></a>
+        </figure>`;
+};
+
+const isTall = ({ width, height }: Shot) => height > width * 1.5;
 
 const compare = (
   version: string,
   title: string,
-  { labels, phone, pairs }: Comparison,
+  { labels, pairs }: Comparison,
 ) => {
   const multiple = pairs.length > 1;
-  return `<div class="comparison${phone ? " phone-shots" : ""}" role="group" aria-label="${text(title)}">
+  return `<div class="comparison" role="group" aria-label="${text(title)}">
     ${pairs
       .map(
         (pair, i) => `
     ${multiple ? `<label><input type="radio" name="pair-${text(pairs[0]!.key)}"${i === 0 ? " checked" : ""}>${text(pair.title)}</label>` : ""}
-    <div class="pair">
+    <div class="pair${isTall(pair.after) ? " tall" : ""}">
       ${sides
-        .map((side, index) => {
-          const url = "/" + path(version, pair.key, side);
-          const { width, height, caption } = pair[side];
-          return `<figure>
-          <figcaption><strong>${text(labels[index]!)}</strong> ${text(caption)}</figcaption>
-          <a href="${url}"><img width="${width}" height="${height}" loading="lazy" decoding="async" src="${url}" alt="${text(caption)}"></a>
-        </figure>`;
-        })
+        .map((side, index) =>
+          picture(version, `${pair.key}-${side}`, labels[index]!, pair[side]),
+        )
         .join("")}
     </div>`,
       )
       .join("")}
   </div>`;
 };
+
+const sequence = (version: string, { title, shots }: Screens) =>
+  `<ol class="screens" aria-label="${text(title)}">
+    ${shots
+      .map((shot) => `<li>${picture(version, shot.key, shot.label, shot)}</li>`)
+      .join("")}
+  </ol>`;
 
 const plot = ({ label, before, after }: Measurement) => {
   if (![before, after].every((n) => Number.isFinite(n) && n > 0))
@@ -106,8 +135,9 @@ const diagram = ({ title, steps, stop }: Flow) => `<figure class="flow">
 export const visuals = (
   version: string,
   title: string,
-  { comparison, measurement, flow }: Visuals,
+  { comparison, screens, measurement, flow }: Visuals,
 ) =>
   (comparison ? compare(version, title, comparison) : "") +
+  (screens ? sequence(version, screens) : "") +
   (measurement ? plot(measurement) : "") +
   (flow ? diagram(flow) : "");
