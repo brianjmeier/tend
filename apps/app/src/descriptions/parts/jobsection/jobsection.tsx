@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { JobSection } from "../../../../../../packages/kit/src/parts/jobsection/jobsection";
 import {
+  APPEARANCE_CHOICES,
   idRefusalWords,
   JobId,
   TEND_JOBS,
@@ -50,10 +51,14 @@ const rowsThen =
 const SIGN_INS = ["Sign-ins", "Accounts"];
 
 const LOOKS = [
+  TEND_JOBS.look.name,
   "Appearance",
-  "Light",
-  "Dark",
-  "System",
+  // A joined alias matches "dark mode" and "darkmode" without treating
+  // "model" as a typo for "mode".
+  ...APPEARANCE_CHOICES.flatMap((choice) => [
+    `${choice} theme`,
+    `${choice}mode`,
+  ]),
   "Take the tour",
   "Keyboard shortcuts",
   "The kit",
