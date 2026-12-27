@@ -26,6 +26,7 @@ import {
   type GatedCall,
   type MadeBy,
   type Ruled,
+  type Roster,
   type RosterEntry,
 } from "../../../../packages/tend/src/ports";
 import {
@@ -178,7 +179,7 @@ const stopsOf = (turns: FakeTurnEvents): { readonly stops: () => number } => {
   return { stops: () => stops };
 };
 
-const setup = (checker: Checker) => {
+const setup = (checker: Checker, roster = fakeRoster(ENTRIES)) => {
   const clock = manualClock(FAKE_START);
   const turns = fakeTurnEvents();
   const settings = new Map<TendyId, Safety>();
@@ -191,7 +192,7 @@ const setup = (checker: Checker) => {
   const kept = gate(
     checker,
     safety,
-    fakeLookup(fakeRoster(ENTRIES)),
+    fakeLookup(roster),
     turns,
     { clock },
     life.signal,
@@ -880,6 +881,63 @@ describe("gate", () => {
     void kept.judge(by(BUILDER, command("rm -rf .")), null);
     await flush();
     expect(checker.asked()).toHaveLength(2);
+  });
+
+  test("a lone standing decision ends when its Tendy leaves the roster", async () => {
+    const roster = fakeRoster(ENTRIES);
+    const checker = counting(refusingRm);
+    const { kept } = setup(checker, roster);
+    const check = () =>
+      kept.judge(callBy(BUILDER, read("ci.json"), LISTENER), null);
+    await check();
+    roster.remove(FIXER);
+    await check();
+    expect(checker.asked()).toBe(1);
+    roster.remove(BUILDER);
+    roster.put(entry(BUILDER, "builder", HOME));
+    await check();
+    expect(checker.asked()).toBe(2);
+  });
+
+  test("a roster change reads the roster at most once and forgets decisions only for Tendies that left", async () => {
+    let changed!: (roster: Roster) => void;
+    const checked: TendyId[] = [];
+    const checker: Checker = {
+      check: (call) => {
+        if (call.caller.kind === "tendy") checked.push(call.caller.who.tendy);
+        return refusingRm.check(call);
+      },
+    };
+    const { kept } = setup(checker, {
+      ...fakeRoster(ENTRIES),
+      watch: (seen) => {
+        changed = seen;
+      },
+    });
+    const check = async (): Promise<void> => {
+      for (const { id } of ENTRIES) {
+        const gated = id === FIXER ? command("rm file") : read("ci.json");
+        await kept.judge(callBy(id, gated, LISTENER), null);
+      }
+    };
+    await check();
+    let reads = 0;
+    const remaining = ENTRIES.filter(
+      ({ id }) => id !== BUILDER && id !== FIXER,
+    ).reverse();
+    changed({
+      entries: remaining.map((one) => ({
+        ...one,
+        get id() {
+          reads += 1;
+          return one.id;
+        },
+      })),
+    });
+    expect(reads).toBeLessThanOrEqual(remaining.length);
+    changed({ entries: ENTRIES });
+    await check();
+    expect(checked).toEqual([...ENTRIES.map((one) => one.id), BUILDER, FIXER]);
   });
 
   test("a listener's exact repeat of an allowed read rides the allow; its other calls are judged, never counted or queued, and a refusal that stands is not asked again", async () => {

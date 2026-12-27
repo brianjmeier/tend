@@ -92,6 +92,7 @@ import {
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft";
 import { followed } from "./live";
 import { KEPT_BYTES } from "./caps";
+import { RESTS_AFTER_MS } from "./resting";
 import { rowLine, type WholeRead } from "./transcript";
 
 const BUILDER = TendyId.spelled("t-builder");
@@ -1574,6 +1575,79 @@ describe("pages", () => {
     if (newest.older === null) throw new Error("no older page");
     expect((await pages.page(newest.older)).rows[0]?.n).toBe(4900);
     expect(reads).toBe(1);
+  });
+
+  const seededRows = async () => {
+    const seeding = fakeWorld(FAKE_START);
+    await seeding.files.writePrivate(
+      `${UNDER}/${BUILDER}/rows.ndjson`,
+      new TextEncoder().encode(
+        rowLine(new Date(FAKE_START).toISOString(), {
+          kind: "note",
+          words: "seeded",
+          detail: null,
+        }),
+      ),
+    );
+    let reads = 0;
+    const b = bench(NONE, {
+      ...seeding.files,
+      read: (path) => {
+        if (path.endsWith("rows.ndjson")) reads += 1;
+        return seeding.files.read(path);
+      },
+    });
+    return { b, reads: () => reads };
+  };
+
+  test("rows nobody used for a while are let go and read again at the next use, and an idle daemon keeps no timer for them", async () => {
+    const { b, reads } = await seededRows();
+    const pages = b.kept.pages(BUILDER);
+    const page = await pages.page(null);
+    b.w.clock.advance(RESTS_AFTER_MS);
+    expect([b.w.clock.pending(), reads()]).toEqual([[], 1]);
+    expect(await pages.page(null)).toEqual(page);
+    expect(reads()).toBe(2);
+  });
+
+  test("a conversation written every few minutes for a day is read from its file once", async () => {
+    const { b, reads } = await seededRows();
+    const everyMs = 9 * 60_000;
+    const day = (24 * 60 * 60_000) / everyMs;
+    for (let note = 0; note < day; note += 1) {
+      await b.kept.note(BUILDER, `note ${note}`);
+      b.w.clock.advance(everyMs);
+    }
+    expect(await b.kept.pages(BUILDER).mark()).toBe(day + 1);
+    expect(reads()).toBe(1);
+  });
+
+  test("a window left open on a quiet conversation does not keep its rows, and still hears the next one", async () => {
+    const { b, reads } = await seededRows();
+    const life = new AbortController();
+    const next = b.kept.live(BUILDER);
+    const [stand] = await next(null, life.signal);
+    if (stand?.kind !== "stand") throw new Error("no stand");
+    const waiting = next({ epoch: stand.epoch, n: stand.n }, life.signal);
+    b.w.clock.advance(RESTS_AFTER_MS);
+    expect([b.w.clock.pending(), reads()]).toEqual([[], 1]);
+    await b.kept.note(BUILDER, "said later");
+    expect(await waiting).toMatchObject([
+      { kind: "change", change: { kind: "row", row: { n: 1 } } },
+    ]);
+    expect(reads()).toBe(2);
+  });
+
+  test("a forgotten conversation and a stopped daemon leave no timer behind", async () => {
+    const { b } = await seededRows();
+    await b.kept.pages(BUILDER).page(null);
+    expect(b.w.clock.pending()).toHaveLength(1);
+    await b.kept.forget(BUILDER);
+    expect(b.w.clock.pending()).toEqual([]);
+    await b.kept.note(BUILDER, "a new one");
+    expect(b.w.clock.pending()).toHaveLength(1);
+    await b.shutdown();
+    expect(b.w.clock.pending()).toEqual([]);
   });
 
   test("a page read during a burst of 1,000 rows answers without waiting for the burst", async () => {
@@ -6000,6 +6074,42 @@ describe("what the person sent, for ↑", () => {
     await settle();
     expect(await b.kept.sent(BUILDER)).toEqual(["first", "second", "third"]);
     expect(await b.again().sent(BUILDER)).toEqual(["first", "second", "third"]);
+  });
+
+  test("stops decoding older rows as soon as the count or byte limit is reached", async () => {
+    const many = Array.from({ length: SENT_KEPT }, (_, n) => `line ${n}`);
+    const full = "🌱".repeat(SENT_BYTES / 4);
+    for (const [lines, expected] of [
+      [many, many],
+      [[`  ${full}  `], [full]],
+      [[`${full}x`], []],
+      [[full, "latest"], ["latest"]],
+    ] as const) {
+      const b = bench(NONE, null);
+      const rows = lines.map((words) =>
+        rowLine(new Date(FAKE_START).toISOString(), {
+          kind: "person",
+          words,
+          id: null,
+          files: [],
+          pointed: [],
+          how: { kind: "typed", from: "here" },
+        }),
+      );
+      // An unreadable row gets its timestamp when it is first decoded.
+      await b.w.files.writePrivate(
+        `${UNDER}/${BUILDER}/rows.ndjson`,
+        new TextEncoder().encode(`not json\n${rows.join("")}`),
+      );
+      expect(await b.kept.sent(BUILDER)).toEqual(expected);
+      b.w.clock.advance(1000);
+      const oldest = await b.kept
+        .pages(BUILDER)
+        .page({ kind: "before", row: 1 });
+      expect(oldest.rows[0]?.at).toBe(
+        new Date(FAKE_START + 1000).toISOString(),
+      );
+    }
   });
 
   test(`keeps the newest ${SENT_KEPT} and no more than ${SENT_BYTES} bytes, dropping the oldest`, async () => {

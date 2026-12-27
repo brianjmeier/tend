@@ -159,6 +159,42 @@ describe("a page drawn from a file", () => {
     ]);
   });
 
+  test("refuses a malformed piece, then retries from the start even when a character spans pieces", async () => {
+    const asked: number[] = [];
+    const pieces = ["8J8=", "jLE!", "8J8=", "jLE="];
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "boards.page": () =>
+          answered({ revision: 1, body: { ...FILE_PAGE, bytes: 4 } }),
+        "boards.pageFile": (input) => {
+          asked.push((input as { at: number }).at);
+          return answered({ data: pieces.shift()!, total: 4 });
+        },
+      },
+    });
+    const book = pageBook(client.call, WHOLE_PAGES);
+    const first = settledOf(book);
+    book.want(OTTER, SOWING, 1);
+    expect(await first).toEqual({
+      kind: "refused",
+      why: "Tend could not read the page file.",
+    });
+    book.keep([{ tendy: OTTER, page: SOWING, revision: 1, format: "html" }]);
+    expect(book.shown(OTTER, SOWING).kind).toBe("refused");
+    expect(asked).toEqual([0, 2]);
+
+    const again = settledOf(book);
+    book.retry(OTTER, SOWING);
+    expect(await again).toMatchObject({
+      kind: "shown",
+      body: { kind: "file", html: "🌱" },
+    });
+    expect(asked).toEqual([0, 2, 0, 2]);
+  });
+
   test("drawn over with another file is let go, so drawn back it is fetched again", async () => {
     const OTHER = "f".repeat(64);
     const bodies = [HASH, OTHER, HASH];

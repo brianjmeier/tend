@@ -93,6 +93,8 @@ export const DRAWN_LIMIT_MS = 1_000;
 export const LOWERS_MS = 800;
 export const PATIENCE_MS = 3_000;
 export const REVEAL_MS = 280;
+// With Tendy already in its corner, only a short fade remains.
+export const STANDING_REVEAL_MS = 100;
 const CLIMBS_MS = 260;
 const FINDS_MS = 150;
 // A click comes this soon after the finger lifts, or not at all.
@@ -239,7 +241,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
       rides(upFrom(leg.knot, from, ABOVE_PX, CLIMBS_MS));
     } else if (shown.tendy.kind === "stands")
       changes({ tendy: { ...shown.tendy, leaves: true } });
-    ends(0, REVEAL_MS);
+    ends(0, shown.tendy.kind === "stands" ? STANDING_REVEAL_MS : REVEAL_MS);
   };
   const lands = (corner: Corner): void => {
     leaving = true;
@@ -260,7 +262,10 @@ export const openingOn = (ports: OpeningPorts): Opening => {
           changes({
             tendy: { ...shown.tendy, leaves: !near(shown.tendy.box, box) },
           });
-        return ends(0, REVEAL_MS);
+        return ends(
+          0,
+          shown.tendy.kind === "stands" ? STANDING_REVEAL_MS : REVEAL_MS,
+        );
       }
       const { leg, since } = shown.tendy;
       const from = ropeAt(leg, clock.monotonic() - since);

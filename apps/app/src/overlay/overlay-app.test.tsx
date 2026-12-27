@@ -19,6 +19,9 @@ import {
 import {
   ABOUT_NOTHING,
   CallId,
+  choiceKey,
+  questionsOf,
+  withQuestions,
   GATE_SAFETY,
   GATE_WORDS,
   SayId,
@@ -220,6 +223,7 @@ const renderOverlay = (
     fakeTray();
   const visibility = fakeVisibility();
   const opened: string[] = [];
+  const stored = fakeStored();
   const view = render(
     <OverlayApp
       client={client}
@@ -229,7 +233,7 @@ const renderOverlay = (
       }}
       clock={clock}
       starts={memoryNotes().notes}
-      stored={fakeStored()}
+      stored={stored}
       ids={seqIds()}
       viewer={{ timeZone: "UTC", locale: "en-US" }}
       leaves={{ random: () => 0, still: () => true }}
@@ -244,6 +248,7 @@ const renderOverlay = (
   );
   return {
     view,
+    stored,
     asked,
     told,
     has,
@@ -388,6 +393,19 @@ describe("Home's Tendy over your other windows", () => {
           ),
       ).toEqual([JUNIPER]),
     );
+  });
+
+  test("open, a line that changes nothing still reads again what Home runs on", async () => {
+    const { client, told } = mounted(fixture());
+    await sprite();
+    told({ kind: "open", left: true, up: true });
+    await body().findByRole("textbox", { name: "Message" });
+    const reads = (): number =>
+      client.calls.filter((call) => call.name === "tendies.hosting").length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    await act(async () => client.show(fixture()));
+    expect(reads()).toBe(before + 1);
   });
 
   test("a retry scheduled before closing the tray sees delivery confirmed in the reopened tray", async () => {
@@ -2719,6 +2737,43 @@ describe("a card that a Tendy in Home raises after words over your other windows
     await m.stands();
     fireEvent.click(link());
     expect(m.opened).toEqual([elsewhere]);
+  });
+
+  test("an unfinished choice survives an unchanged line and reopening the tray, and follows the other screen", async () => {
+    const card = {
+      ...FIRST,
+      wants: withQuestions(FIRST.wants, [
+        { ...questionsOf(FIRST)[0]!, several: true },
+      ]),
+    };
+    const m = await withCards([card]);
+    m.opens();
+    await m.stands();
+    const option = (name: string) => body().getByRole("checkbox", { name });
+    const picked = (name: string) => option(name).getAttribute("aria-checked");
+    fireEvent.click(option("Save"));
+    await m.show([card]);
+    expect(await m.stored.read(choiceKey(card.id))).toEqual({
+      kind: "read",
+      value: { revision: card.version, picks: [[0]] },
+    });
+    m.told({ kind: "away", left: true, up: true });
+    await act(async () => m.clock.advance(SETTLE_AFTER_MS));
+    expect(m.cards()).toEqual([]);
+    m.opens();
+    await m.stands();
+    expect(picked("Save")).toBe("true");
+    await act(async () => {
+      await m.stored.write(choiceKey(card.id), {
+        revision: card.version,
+        picks: [[1]],
+      });
+    });
+    expect([picked("Save"), picked("Drop"), m.answers()]).toEqual([
+      "false",
+      "true",
+      [],
+    ]);
   });
 
   test("a shared map anchored by another Tendy appears once when Home contributes too", async () => {
