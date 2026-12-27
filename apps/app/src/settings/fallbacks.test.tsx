@@ -327,6 +327,73 @@ describe("FallbackMaps (ordered pool editor)", () => {
     ).toEqual(["claude-code", "pi"]);
   });
 
+  test.each(["unchanged", "new scope", "new order"])(
+    "a name edit protects the original model choices on refresh (%s)",
+    async (change) => {
+      const original = {
+        kind: "fallbacks",
+        name: "Work",
+        applies: { kind: "everything" },
+        accounts: [
+          { program: "pi", credential: { kind: "tag", name: "external" } },
+          { program: "claude-code", credential: { kind: "own" } },
+        ],
+        models: [
+          { target: { kind: "default" }, effort: null },
+          { target: { kind: "model", model: "default" }, effort: null },
+          ...["low", "high"].map((effort) => ({
+            target: { kind: "model", model: "anthropic/claude-opus-4.5" },
+            effort,
+          })),
+        ],
+      } as const;
+      const writes: (readonly Json[])[] = [];
+      const draw = (value: Json) => (
+        <FallbackMaps
+          maps={[{ value, keptAbove: null }]}
+          was={null}
+          offers={OFFERS}
+          picker={PICKER}
+          measure={MEASURE}
+          write={async (next) => {
+            writes.push(next);
+            return null;
+          }}
+        />
+      );
+      const view = render(draw(original), { wrapper: Timed });
+      const press = (name: string) =>
+        act(
+          async () => void fireEvent.click(view.getByRole("button", { name })),
+        );
+      await press("Edit");
+      fireEvent.change(
+        view.getByRole("textbox", { name: "Edit defaults name" }),
+        { target: { value: "Studio" } },
+      );
+      view.rerender(
+        draw(
+          change === "new scope"
+            ? { ...original, applies: { kind: "roles", roles: ["builder"] } }
+            : change === "new order"
+              ? { ...original, models: original.models.slice().reverse() }
+              : { ...original },
+        ),
+      );
+      await press("Save");
+      if (change === "unchanged") {
+        expect(writes).toEqual([[{ ...original, name: "Studio" }]]);
+      } else {
+        expect(writes).toHaveLength(0);
+        expect(view.getByRole("alert").textContent).toContain(
+          "changed elsewhere",
+        );
+        await press("Cancel");
+        expect(view.getByText("Work")).toBeTruthy();
+      }
+    },
+  );
+
   const pool = (name: string, scope: Json): Json => ({
     kind: "fallbacks",
     name,
