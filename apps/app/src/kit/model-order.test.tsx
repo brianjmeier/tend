@@ -1,4 +1,4 @@
-import "../../test-support/dom";
+import { frame, openMenu } from "../../test-support/dom";
 import { afterEach, expect, test } from "bun:test";
 import {
   act,
@@ -57,6 +57,59 @@ const order: ModelOrder = {
     effort: null,
   })),
 };
+test("choose the first of many accounts without changing the rest or saving early", async () => {
+  const credentials = Array.from({ length: 30 }, (_, i) => ({
+    kind: "home" as const,
+    name: "desk-" + (i + 1),
+  }));
+  const work = { ...entries[0]!, accounts: credentials };
+  const accounts = credentials.map((credential) => ({
+    program: work.name,
+    credential,
+  }));
+  const writes: ModelOrder[] = [];
+  const view = render(
+    <ModelOrderEditor
+      entries={[work]}
+      order={{ ...order, accounts }}
+      available={[
+        {
+          account: accounts[1]!,
+          reason: "Limited until noon",
+          until: null,
+          models: [],
+        },
+      ]}
+      save={async (next) => {
+        writes.push(next);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  const button = (name: string) => view.getByRole("button", { name });
+  fireEvent.click(button("Accounts"));
+  await act(async () => {
+    openMenu(button("Choose first account"));
+    await frame();
+  });
+  expect(
+    view.getByRole("menuitem", { name: /desk-2 · Limited until noon/ }),
+  ).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(view.getByRole("menuitem", { name: "work · desk-30" }));
+    await frame();
+  });
+  expect((button("Move work · desk-30 up") as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  expect(writes).toHaveLength(0);
+  await act(async () => void fireEvent.click(button("Save")));
+  expect(writes).toEqual([
+    { ...order, accounts: [accounts[29]!, ...accounts.slice(0, 29)] },
+  ]);
+});
+
 test("one account reorder affects the preview for every model and writes once on Save", async () => {
   const writes: ModelOrder[] = [];
   const view = render(
@@ -74,6 +127,9 @@ test("one account reorder affects the preview for every model and writes once on
   const press = (name: string) =>
     act(async () => void fireEvent.click(view.getByRole("button", { name })));
   await press("Accounts");
+  expect(
+    view.queryByRole("button", { name: "Choose first account" }),
+  ).toBeNull();
   await press("Move team up");
   await press("Move team up");
   expect(writes).toHaveLength(0);
