@@ -119,7 +119,7 @@ const PICKER: PickerHost = {
 };
 
 describe("FallbackMaps (ordered pool editor)", () => {
-  test("Add model opens the picker from its own press, where a click gives the press no focus, and adds the model picked", async () => {
+  test("choosing a model and effort makes a draft until Save", async () => {
     const written: (readonly Json[])[] = [];
     const view = render(
       <TimersContext value={manualClock(0)}>
@@ -147,17 +147,11 @@ describe("FallbackMaps (ordered pool editor)", () => {
         />
       </TimersContext>,
     );
-    const press = view.getByRole("button", { name: "Add model" });
-    expect(document.activeElement).toBe(document.body);
-    fireEvent.click(press);
-    const dialog = await view.findByRole("dialog", {
-      name: "Add model to Shared",
-    });
-    expect(press.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(
-      within(dialog).getAllByRole("option", { name: /Sonnet/ })[0]!,
-    );
-    fireEvent.click(within(dialog).getByRole("option", { name: /^high/i }));
+    fireEvent.click(view.getByRole("button", { name: "Model" }));
+    fireEvent.click(view.getByRole("button", { name: /^Claude Sonnet/ }));
+    fireEvent.click(view.getByRole("button", { name: "high" }));
+    expect(written).toHaveLength(0);
+    fireEvent.click(view.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]).toEqual([
       {
@@ -216,7 +210,10 @@ describe("FallbackMaps (ordered pool editor)", () => {
     expect(within(card).getByText("Everything")).toBeTruthy();
     expect(within(card).getByText("Claude Opus")).toBeTruthy();
 
+    fireEvent.click(within(card).getByRole("button", { name: "Accounts" }));
     fireEvent.click(within(card).getByRole("button", { name: "Move Pi up" }));
+    expect(written).toHaveLength(0);
+    fireEvent.click(within(card).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(written.length).toBe(1));
     expect(
       (
@@ -243,15 +240,19 @@ describe("FallbackMaps (ordered pool editor)", () => {
     );
 
     fireEvent.click(
-      within(document.body).getByRole("button", { name: /Add fallback pool/i }),
+      within(document.body).getByRole("button", {
+        name: /Add model defaults/i,
+      }),
     );
     fireEvent.change(
-      within(document.body).getByRole("textbox", { name: "Pool name" }),
+      within(document.body).getByRole("textbox", { name: "Defaults name" }),
       { target: { value: "API" } },
     );
-    fireEvent.click(
-      within(document.body).getByRole("button", { name: "Create pool" }),
-    );
+    const page = within(document.body);
+    fireEvent.click(page.getByRole("button", { name: "Accounts" }));
+    fireEvent.click(page.getByRole("button", { name: /Pi · key tag api-key/ }));
+    expect(written).toHaveLength(0);
+    fireEvent.click(page.getByRole("button", { name: "Create defaults" }));
 
     await waitFor(() => expect(written.length).toBe(1));
     expect(written[0]).toEqual([
@@ -259,7 +260,9 @@ describe("FallbackMaps (ordered pool editor)", () => {
         kind: "fallbacks",
         name: LadderName.spelled("API"),
         applies: { kind: "everything" },
-        accounts: [],
+        accounts: [
+          { program: "pi", credential: { kind: "tag", name: "api-key" } },
+        ],
         models: [],
       },
     ]);
@@ -304,17 +307,18 @@ describe("FallbackMaps (ordered pool editor)", () => {
     ) as HTMLElement;
     fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
     fireEvent.change(
-      within(card).getByRole("textbox", { name: "Edit pool name" }),
+      within(card).getByRole("textbox", { name: "Edit defaults name" }),
       { target: { value: "API" } },
     );
     fireEvent.click(within(card).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(written.length).toBe(1));
     expect((written[0]![0] as { name: string }).name).toBe("API");
 
-    fireEvent.click(within(card).getByRole("button", { name: "Add account" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Accounts" }));
     fireEvent.click(
       within(card).getByRole("button", { name: /Pi · key tag api-key/i }),
     );
+    fireEvent.click(within(card).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(written.length).toBe(2));
     expect(
       (
@@ -360,7 +364,7 @@ describe("FallbackMaps (ordered pool editor)", () => {
   }
 
   test.each([
-    ["Remove Claude Code", [3, 2, 3]],
+    [/^Remove Claude Code ·/, [3, 2, 3]],
     ["Remove model 1", [3, 3, 2]],
     ["Remove", [2, 3, 3]],
   ] as const)(
@@ -378,8 +382,16 @@ describe("FallbackMaps (ordered pool editor)", () => {
               { detail: 1, clientX: 40, clientY: 40 },
             ),
         );
+      const button = (label: string) =>
+        within(document.body).getAllByRole("button", { name: label })[0]!;
+      if (name !== "Remove")
+        fireEvent.click(
+          button(name === "Remove model 1" ? "Try next" : "Accounts"),
+        );
       await press();
       await press();
+      if (name !== "Remove")
+        await act(async () => void fireEvent.click(button("Save")));
       const now = written.at(-1)!;
       expect([
         written.length,
@@ -496,7 +508,9 @@ describe("FallbackMaps (ordered pool editor)", () => {
       );
     await press("Remove");
     const first = view.queryByText("It moved") !== null;
+    await press("Try next");
     await press("Move model 1 down");
+    await press("Save");
     const then = view.queryByText("It moved") !== null;
     await press("Remove");
     expect([first, then, view.queryByText("Nothing was changed.")]).toEqual([
@@ -504,5 +518,54 @@ describe("FallbackMaps (ordered pool editor)", () => {
       false,
       null,
     ]);
+  });
+});
+
+test("adding a role's model needs no new name or copy of the shared accounts", async () => {
+  const written: (readonly Json[])[] = [];
+  const view = render(
+    <FallbackMaps
+      maps={[
+        {
+          keptAbove: null,
+          value: {
+            kind: "fallbacks",
+            name: "Default",
+            applies: { kind: "everything" },
+            accounts: [{ program: CLAUDE, credential: { kind: "own" } }],
+            models: [],
+          },
+        },
+      ]}
+      was={null}
+      offers={OFFERS}
+      picker={PICKER}
+      measure={MEASURE}
+      write={async (next) => {
+        written.push(next);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  fireEvent.click(view.getByRole("button", { name: "Add model defaults" }));
+  const form = within(
+    view.container.querySelector("[data-map-adds]") as HTMLElement,
+  );
+  fireEvent.click(form.getByRole("button", { name: "Builder" }));
+  fireEvent.click(form.getByRole("button", { name: "Model" }));
+  fireEvent.click(form.getByRole("button", { name: /^Claude Sonnet/ }));
+  fireEvent.click(form.getByRole("button", { name: "high" }));
+  await act(
+    async () =>
+      void fireEvent.click(
+        form.getByRole("button", { name: "Create defaults" }),
+      ),
+  );
+  expect(written[0]?.[1]).toMatchObject({
+    name: "Builder",
+    applies: { kind: "roles", roles: ["builder"] },
+    accounts: [],
+    models: [{ target: { kind: "model", model: "sonnet" }, effort: "high" }],
   });
 });

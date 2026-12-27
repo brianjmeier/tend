@@ -938,6 +938,7 @@ export const fakeRepo = (): FakeRepo => {
           .map(([at]) => at),
       };
     },
+    readsNothing: async (at) => !readings.has(at),
     unread: async (at, signal) => {
       signal?.throwIfAborted();
       return readings.delete(at)

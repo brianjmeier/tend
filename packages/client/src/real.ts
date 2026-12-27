@@ -1,4 +1,5 @@
 import type { ProcedureName } from "../../protocol/src/index";
+import { lineSplitter } from "../../protocol/src/lines";
 import {
   answerOf,
   parsedJson,
@@ -24,29 +25,23 @@ const follow = async (
 ): Promise<void> => {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  let held = "";
+  const split = lineSplitter();
   try {
     while (true) {
       const chunk = await reader.read();
-      if (chunk.done) {
+      if (signal.aborted) return;
+      if (chunk.done) throw new Error(`the daemon ended ${what}`);
+      const text = decoder.decode(chunk.value, { stream: true });
+      for (const segment of split.read(text)) {
+        if (segment.trim().length === 0) continue;
+        const line = read(segment);
+        if (line.kind === "broken") throw line.error;
         if (signal.aborted) return;
-        throw new Error(`the daemon ended ${what}`);
       }
-      const text = held + decoder.decode(chunk.value, { stream: true });
-      let start = 0;
-      let end = text.indexOf("\n", start);
-      while (end >= 0) {
-        const segment = text.slice(start, end);
-        if (segment.trim().length > 0) {
-          const line = read(segment);
-          if (line.kind === "broken") throw line.error;
-        }
-        start = end + 1;
-        end = text.indexOf("\n", start);
-      }
-      held = start === 0 ? text : text.slice(start);
     }
   } finally {
+    // A malformed line can end our read while the daemon is still streaming.
+    void reader.cancel().catch(() => null);
     reader.releaseLock();
   }
 };

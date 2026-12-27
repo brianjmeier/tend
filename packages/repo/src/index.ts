@@ -443,6 +443,8 @@ export type Repo = {
     | { readonly kind: "readings"; readonly readings: readonly string[] }
     | RepoFault
   >;
+  // Answers without waiting for other git work; false too when a record cannot say.
+  readsNothing(at: string): Promise<boolean>;
   unread(
     at: string,
     signal: AbortSignal | null,

@@ -1640,9 +1640,7 @@ const daemon = async (
         ? done("locked", tendy)
         : refused("invalid", changed.reasons.join(" "));
     },
-    proposedName: (tendy) =>
-      up.roster.namesProposed().find((one) => one.tendy === tendy)?.proposed ??
-      null,
+    proposedName: (tendy) => up.roster.nameProposed(tendy)?.proposed ?? null,
     comment: (letter, key) => up.commenting.deliver(PERSON, letter, key),
     letters: async (tendy) =>
       sent
