@@ -982,3 +982,129 @@ for (const failure of ["once", "persistent", "partial"]) {
     }
   });
 }
+
+for (const at of [
+  "steered-in",
+  "overlap",
+  "Stop",
+  "closing",
+  "queue",
+  "partial",
+  "persistent",
+]) {
+  test(`a failed mid-turn receipt at ${at} cannot lose or resend accepted words`, async () => {
+    const second = {
+      ...prompt,
+      id: SayId.spelled("say-second"),
+      words: "second",
+    };
+    const third = { ...prompt, id: SayId.spelled("say-third"), words: "third" };
+    const tail = {
+      ...prompt,
+      id: SayId.spelled("say-tail"),
+      words: "later",
+      goes: "after" as const,
+    };
+    const accepted =
+      at === "closing" || at === "partial" || at === "overlap"
+        ? [second, third]
+        : [second];
+    let failed = false;
+    const b = await owner(
+      undefined,
+      (files) => ({
+        ...files,
+        appendPrivate: async (path, bytes) => {
+          if (
+            path.endsWith("rows.ndjson") &&
+            (failed
+              ? at === "persistent"
+              : new TextDecoder().decode(bytes).includes(second.id))
+          ) {
+            failed = true;
+            if (at === "partial") {
+              // A whole person row and a torn following row in the same batch.
+              const newline = bytes.indexOf(10);
+              await files.appendPrivate(path, bytes.slice(0, newline + 4));
+            }
+            throw Error("Mid-turn append failed");
+          }
+          await files.appendPrivate(path, bytes);
+        },
+      }),
+      undefined,
+      undefined,
+      { ...NONE, steer: at !== "queue", queue: at === "queue" },
+    );
+    const flush = async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      await b.talks.drain();
+    };
+    await b.c.deliver(prompt);
+    b.events.push({ kind: "turn-started" });
+    await flush();
+    for (const delivery of accepted) {
+      const answer = await b.c.deliver(delivery);
+      expect(answer.kind).toBe(at === "queue" ? "refused" : "steered");
+    }
+    if (accepted.length === 2)
+      expect((await b.c.deliver(tail)).kind).toBe("queued");
+    const stopping = at === "Stop" ? b.c.stop(PERSON) : null;
+    if (stopping) await flush();
+    if (
+      at === "steered-in" ||
+      at === "Stop" ||
+      at === "persistent" ||
+      at === "overlap"
+    ) {
+      b.events.push({ kind: "steered-in" });
+      await flush();
+    }
+    b.events.push({ kind: "turn-ended" });
+    await flush();
+    if (stopping)
+      expect((await stopping).withdrawn.map((w) => w.words)).not.toContain(
+        second.words,
+      );
+    expect(failed).toBeTrue();
+    for (const delivery of accepted) {
+      expect(await b.c.deliver(delivery)).toMatchObject({
+        kind: "refused",
+        refusal: { kind: { kind: "unreachable" } },
+      });
+      expect(
+        b.entries.filter((words) => words === delivery.words),
+      ).toHaveLength(1);
+    }
+    await b.c.carry();
+    const cut = await b.snapshot();
+    await b.close();
+    const next = await owner(cut);
+    try {
+      await next.c.carry();
+      for (const delivery of accepted) {
+        expect(await next.c.deliver(delivery)).toMatchObject({
+          kind: "refused",
+          refusal: { kind: { kind: "unreachable" } },
+        });
+      }
+      expect(next.entries).toEqual([]);
+      expect(next.paused()).toBeTrue();
+      expect(
+        (await next.c.page(null)).rows.flatMap(({ row }) =>
+          row.kind === "turn" ? [row.edge] : [],
+        ),
+      ).toEqual(["opened", "stopped"]);
+      expect(await next.rows()).toEqual([
+        prompt.id,
+        ...accepted.map((w) => w.id),
+      ]);
+      if (accepted.length === 2) {
+        await next.c.resume(PERSON);
+        expect(next.entries).toEqual([tail.words]);
+      }
+    } finally {
+      await next.close();
+    }
+  });
+}

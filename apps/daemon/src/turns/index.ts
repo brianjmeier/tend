@@ -1364,7 +1364,8 @@ const owned = ({
       if (unstarted !== null && waits) unseen = unstarted.before;
       if (live.aborted || !gone) unseen = null;
     }
-    if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread();
+    if (!verdictOwed && live?.aborted !== true && !gone)
+      await writeUnread(live);
     const leaving = live === null ? null : leaveTurn(live);
     quiet();
     stalled = false;
@@ -1541,33 +1542,67 @@ const owned = ({
     listenFrom(heard);
   };
 
-  const uncertainHandoff = async (giving: Delivery & { id: SayId }) => {
-    // Remove the uncertain entry before another job can carry it.
-    // The disk fence protects a crash during this append.
+  const uncertainHandoff = async (
+    affected: readonly (Delivery & { id: SayId })[],
+    ending: Live | null = null,
+  ) => {
+    // Interrupting a live program must not requeue its other pending
+    // steers for automatic replay. A person's Stop already owns its drain.
+    const deliveries =
+      turn === null ? affected : [...affected, ...unread.filter(identified)];
+    if (turn !== null) unread = unread.filter((one) => !identified(one));
+    // A batch can tear between people. Pin every ID before touching either
+    // file. The restart reader reconciles any complete prefix by ID.
     stopped = true;
-    unrecorded.set(giving.id, giving);
-    queue = queue.filter((w) => !isSay(giving.id)(w));
-    if (putBack?.words.id === giving.id) putBack = null;
-    owner.says.set(
-      giving.id,
-      Promise.resolve(refused({ kind: "unreachable" }, LOST_RECEIPT)),
-    );
+    for (const giving of deliveries) {
+      unrecorded.set(giving.id, giving);
+      queue = queue.filter((w) => !isSay(giving.id)(w));
+      if (putBack?.words.id === giving.id) putBack = null;
+      owner.says.set(
+        giving.id,
+        Promise.resolve(refused({ kind: "unreachable" }, LOST_RECEIPT)),
+      );
+    }
     if (turn !== null) interrupt(turn, true);
-    const already = saidAlready(
-      await owner.transcript.last(SAYS_KEPT),
-      giving.id,
-    );
-    await write([
-      ...(already ? [] : said(giving)),
-      {
-        kind: "note",
-        words: LOST_RECEIPT,
-        detail: { deliveryUnconfirmed: giving.id },
-      },
-      ...(turn === null ? [edgeOf("stopped")] : []),
-    ]);
-    await restIfStoppedAndOver();
-    unrecorded.delete(giving.id);
+    if (ending !== null) {
+      // restTurn owns the terminal edge even if the last batch failed.
+      ending.aborted = true;
+      ending.interrupted = true;
+    }
+    try {
+      const recent = await owner.transcript.last(SAYS_KEPT);
+      await write([
+        ...deliveries.flatMap((giving): TurnRow[] => [
+          ...(saidAlready(recent, giving.id) ? [] : said(giving)),
+          {
+            kind: "note",
+            words: LOST_RECEIPT,
+            detail: { deliveryUnconfirmed: giving.id },
+          },
+        ]),
+        ...(turn === null && ending === null && draining === null
+          ? [edgeOf("stopped")]
+          : []),
+      ]);
+    } finally {
+      await restIfStoppedAndOver();
+    }
+    for (const giving of deliveries) unrecorded.delete(giving.id);
+  };
+
+  const recordTaken = async (
+    taken: readonly Delivery[],
+    ending: Live | null = null,
+  ): Promise<boolean> => {
+    try {
+      await write(taken.flatMap(said));
+      return true;
+    } catch (error) {
+      const people = taken.filter(identified);
+      if (!people.length) throw error;
+      await uncertainHandoff(people, ending);
+      return false;
+    }
   };
 
   const given = async (
@@ -1612,7 +1647,7 @@ const owned = ({
       if (!identified(giving)) throw error;
     }
     if (!life.aborted) {
-      await uncertainHandoff(giving);
+      await uncertainHandoff([giving]);
       return { kind: "uncertain" };
     }
     // Shutdown raced the adapter. Leave the durable handoff in place
@@ -1637,7 +1672,7 @@ const owned = ({
     took(delivery, mode);
     if (mode === "steer") unread.push(delivery);
     if (mode === "steer") showQueue();
-    else await write(said(delivery));
+    else if (!(await recordTaken([delivery]))) return { kind: "uncertain" };
     return answer;
   };
 
@@ -1647,16 +1682,16 @@ const owned = ({
     if (next === undefined) return;
     if (steered !== undefined) asked(steered);
     showQueue();
-    await write(said(next));
+    await recordTaken([next]);
   };
 
-  const writeUnread = async (): Promise<void> => {
+  const writeUnread = async (ending: Live | null): Promise<void> => {
     const left = unread;
     unread = [];
     if (left.length === 0) return;
     left.forEach(asked);
     showQueue();
-    await write(left.flatMap(said));
+    await recordTaken(left, ending);
   };
 
   const unreadBack = (): void => {
@@ -1936,7 +1971,7 @@ const owned = ({
       if (identified(delivery) && !life.aborted) {
         const recent = await owner.transcript.last(SAYS_KEPT).catch(() => []);
         if (!saidAlready(recent, delivery.id)) {
-          await uncertainHandoff(delivery);
+          await uncertainHandoff([delivery]);
           await keep();
         }
       }
@@ -2483,6 +2518,8 @@ const owned = ({
   };
 
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
+    if (unrecorded.has(id))
+      return refused({ kind: "unreachable" }, LOST_RECEIPT);
     if (unread.some(isSay(id))) return STEERED;
     if (queue.some(isSay(id))) return QUEUED;
     const recent = await owner.transcript.last(SAYS_KEPT);
