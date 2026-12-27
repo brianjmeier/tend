@@ -416,7 +416,8 @@ export type Files = {
   isProgram(path: string): Promise<boolean>;
   createDirAll(path: string): Promise<void>;
   symlink(original: string, link: string): Promise<void>;
-  list(path: string): Promise<string[]>;
+  // Optional hints from this listing only. Recheck before acting on an entry.
+  list(path: string, regularFiles?: Set<string>): Promise<string[]>;
   rename(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   kind(path: string): Promise<FileKind>;

@@ -654,6 +654,26 @@ export const filesContract = (
       ]);
     });
 
+    test("listing can report regular files without following links or dropping other entries", async () => {
+      const { files, root } = await make();
+      const folder = `${root}/folder`;
+      await files.writeAtomic(`${folder}/note`, bytes("one"));
+      await files.writeProgram(`${folder}/run`, bytes("two"));
+      await files.createDirAll(`${folder}/child`);
+      await files.symlink("note", `${folder}/link`);
+      const regular = new Set<string>();
+      expect(await files.list(folder, regular)).toEqual([
+        `${folder}/child`,
+        `${folder}/link`,
+        `${folder}/note`,
+        `${folder}/run`,
+      ]);
+      expect([...regular].sort()).toEqual([`${folder}/note`, `${folder}/run`]);
+      expect(await refusedAs(files.list(`${root}/missing`, regular))).toBe(
+        "missing",
+      );
+    });
+
     test("a folder renamed takes its contents with it, and renaming what is not there is refused as missing", async () => {
       const { files, root } = await make();
       await files.writeAtomic(`${root}/a/b/note.txt`, bytes("two"));
