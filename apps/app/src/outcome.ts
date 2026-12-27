@@ -1,15 +1,20 @@
 import {
   isRefused,
+  refusal,
   isWaits,
   type Call,
   type Refused,
   type Waits,
 } from "../../../packages/client/src/index";
 import { UNREACHABLE } from "../../../packages/client/src/real";
-import type {
-  Answer,
-  Pickable,
-  PicksOf,
+import {
+  decodeWith,
+  modelOptions,
+  type ModelOptions,
+  type PickAsked,
+  type Answer,
+  type Pickable,
+  type PicksOf,
 } from "../../../packages/protocol/src/index";
 import { waitsWords } from "../../../packages/view/src/waiting";
 import { refusalShown } from "../../../packages/view/src/offered";
@@ -100,15 +105,50 @@ export const toldOf = (
   return why === null ? null : { words: why, tone: "error" };
 };
 
+type Choices = Pickable & { readonly options?: ModelOptions };
+
+// Older machines serve the previous catalog call. Never retry a denial or an
+// uncertain write via another procedure.
+export const notServed = (
+  result: unknown,
+  name: "tendy.options" | "tendy.pick",
+) =>
+  isRefused(result) &&
+  ((result.kind === "unknown" &&
+    (result.why === `no procedure ${name}` ||
+      result.why === `no procedure is called ${name}`)) ||
+    (result.kind === "unwired" &&
+      result.why === `${name} is not served by the daemon yet`));
+export const readModelOptions = async (
+  call: Call,
+  of: PicksOf,
+): Promise<Choices | Refused | Waits> => {
+  const reply = await call("tendy.options", { of });
+  if (notServed(reply, "tendy.options")) return call("tendies.picks", of);
+  if (isRefused(reply) || isWaits(reply)) return reply;
+  if (reply.kind !== "done")
+    return refusal(
+      "invalid",
+      noticeOf(reply) ?? "The model choices could not be read.",
+    );
+  const decoded = decodeWith(modelOptions, reply.done.options);
+  if (decoded.kind === "refused") return refusal("undecodable", decoded.why);
+  return { ...decoded.value.catalog, options: decoded.value };
+};
+
+export const pickModel = (call: Call, change: PickAsked) =>
+  call("tendy.pick", change);
+
 export const picksOf = (
-  called: Pickable | Refused | Waits,
+  called: Choices | Refused | Waits,
   of: PicksOf,
 ): Picks => {
   const outcome = outcomeOf(called);
   return outcome.kind === "answer"
     ? {
         kind: "read",
-        pickable: outcome.answer,
+        pickable: outcome.answer.options?.catalog ?? outcome.answer,
+        options: outcome.answer.options,
         readFor: new Map(
           outcome.answer.entries.map((entry) => [entry.name, of]),
         ),
@@ -117,7 +157,7 @@ export const picksOf = (
 };
 
 export const readPicks = async (call: Call, of: PicksOf): Promise<Picks> =>
-  picksOf(await call("tendies.picks", of), of);
+  picksOf(await readModelOptions(call, of), of);
 
 const askedNotice = (asked: Outcome<Answer>): string | null => {
   if (asked.kind !== "answer") return asked.why;

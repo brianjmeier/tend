@@ -32,10 +32,16 @@ import {
   type LandingReason,
   modelTarget,
   OWN_SIGN_IN,
+  REST,
   Effort,
   type ModelBan,
   type ModelChoice,
   type ModelId,
+  type ModelOrder,
+  type ModelAccount,
+  type Pickable,
+  targetOf,
+  sameCredential as samePickedCredential,
   type ModelTarget,
   type Picked,
   type PickedCredential,
@@ -237,7 +243,7 @@ const bannedWords = (model: string, named: boolean, where: string): string =>
     : `Picking the program's default was refused: its default is ${model}, which is listed under ${BANNED_MODELS_TITLE}${where}. Name another model.`;
 
 export const NO_PROGRAM_CHOSEN =
-  "No program is chosen for this garden: pick a program when starting the Tendy, or list one under Programs and put it on an Accounts map under Fallbacks, in the garden's settings.";
+  "No program is chosen for this garden. Pick one when starting the Tendy or add an account under Model defaults in Settings.";
 
 const pickedCredential = (credential: PickedCredential): Credential =>
   credential.kind === "own"
@@ -281,6 +287,25 @@ export type Models = {
   steps(tendy: TendyId, role: RoleId, on: Route | null): readonly Rung[];
   mark(account: Account, refusal: ModelRefusal): Promise<void>;
   freeAt(account: Account): Free | null;
+  forTurn(
+    tendy: TendyId,
+    role: RoleId,
+    on: PinnedOn,
+    by: Hand,
+  ): Promise<Answer>;
+  finishTurn(tendy: TendyId): Promise<boolean>;
+  temporary(tendy: TendyId): boolean;
+  options(
+    garden: TendyId,
+    tendy: TendyId | null,
+    role: RoleId | null,
+    catalog: Pickable,
+  ): {
+    readonly order: ModelOrder;
+    readonly inherited: ModelOrder;
+    readonly available: readonly ModelAccount[];
+    readonly next: Picked | null;
+  };
   pin(tendy: TendyId, role: RoleId, on: PinnedOn, by: Hand): Promise<Answer>;
   unpin(tendy: TendyId, role: RoleId, by: Hand): Promise<Answer>;
   layOver(
@@ -389,6 +414,7 @@ const warnedOff = struct<WarnedOff>({ account, at });
 type LaidOver = { readonly pin: Pinned | null };
 
 type KeptTendy = {
+  readonly turn: Pinned | null;
   readonly pin: Pinned | null;
   readonly over: LaidOver | null;
   readonly retry: RetryRecord | null;
@@ -405,8 +431,9 @@ const wantedCodec = struct<Wanted>({
 });
 
 const keptTendy: Decoder<KeptTendy> = filledSince(
-  { wanted: null, over: null },
+  { wanted: null, over: null, turn: null },
   struct<KeptTendy>({
+    turn: nullable(pinned),
     pin: nullable(pinned),
     over: nullable(struct<LaidOver>({ pin: nullable(pinned) })),
     retry: nullable(retryRecord),
@@ -417,6 +444,7 @@ const keptTendy: Decoder<KeptTendy> = filledSince(
 );
 
 const NOTHING_KEPT: KeptTendy = {
+  turn: null,
   pin: null,
   over: null,
   retry: null,
@@ -581,6 +609,10 @@ export const models = (options: ModelsOptions): Models => {
   const added = (): readonly CredentialSetup[] => accountsIn(doc());
   const kept = (tendy: TendyId): KeptTendy =>
     read(doc(), tendyKey(tendy), keptTendy, NOTHING_KEPT);
+  const activePin = (tendy: TendyId): Pinned | null => {
+    const state = kept(tendy);
+    return state.turn ?? state.pin;
+  };
   const ledger = (): Ledger => ({ at: now(), marks: marks() });
 
   const setups = (): readonly CredentialSetup[] => {
@@ -598,6 +630,7 @@ export const models = (options: ModelsOptions): Models => {
   const settingsOf = (garden: TendyId, role: RoleId): string =>
     JSON.stringify({
       ladders: maps(garden),
+      pools: poolsOf(garden),
       fence: fenceOf(role),
       setups: setups(),
     });
@@ -610,6 +643,7 @@ export const models = (options: ModelsOptions): Models => {
     await writer.commit((now) => {
       const next = change(read(now, key, keptTendy, NOTHING_KEPT));
       const empty =
+        next.turn === null &&
         next.pin === null &&
         next.retry === null &&
         next.landing === null &&
@@ -748,7 +782,7 @@ export const models = (options: ModelsOptions): Models => {
       (card) => !served.some((route) => sameAccount(accountOf(route), card)),
     );
     if (servesNone.length === 0)
-      return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`;
+      return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Model defaults, or the fence.`;
     const fenced = pair.accounts.cards.filter(
       (card) =>
         !servesNone.includes(card) ||
@@ -798,8 +832,8 @@ export const models = (options: ModelsOptions): Models => {
     )[0];
     const step =
       tick === undefined
-        ? "Change which models a card serves, or the Models map, under Fallbacks"
-        : `Tick ${targetWords(tick.target)} under "Models served…" on ${cardsWords([tick.card], (program) => words.program(garden, program))}, or change the Models map, under Fallbacks`;
+        ? "Change which models a card serves, or the Models map, under Model defaults"
+        : `Tick ${targetWords(tick.target)} under "Models served…" on ${cardsWords([tick.card], (program) => words.program(garden, program))}, or change the Models map, under Model defaults`;
     if (fenced.length === 0)
       return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${step}.`;
     const facts = `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${cardsWords(servesNone, (program) => words.program(garden, program))} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenced, (program) => words.program(garden, program))}.`;
@@ -838,7 +872,7 @@ export const models = (options: ModelsOptions): Models => {
       return {
         kind: "empty",
         map,
-        why: `The Accounts map ${map} has no card yet: add an account to it under Fallbacks.`,
+        why: `The Accounts map ${map} has no card yet: add an account to it under Model defaults.`,
       };
     const fenced = orderOf(
       walkOf(pair, fence, () => true),
@@ -862,7 +896,7 @@ export const models = (options: ModelsOptions): Models => {
       return {
         kind: "none",
         map,
-        why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.`,
+        why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Model defaults.`,
       };
     const fits = firstForStart(
       here.filter((rung) => toolsRefusal(garden, role, rung.program) === null),
@@ -878,28 +912,46 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "runs", map, route: fits };
   };
 
+  // A catalog read, a new pick and the live fallback walk must agree about
+  // the same program, account and role on this machine.
+  const accountRestriction = (
+    garden: TendyId,
+    role: RoleId | null,
+    account: Account,
+    fence: Fence,
+  ) => {
+    const use = usable(garden, account.program);
+    if (use.kind !== "here") return { kind: "invalid" as const, why: use.why };
+    if (!has(account))
+      return {
+        kind: "denied" as const,
+        why: "This account is no longer available.",
+      };
+    const why =
+      role === null ? null : toolsRefusal(garden, role, account.program);
+    if (why !== null) return { kind: "denied" as const, why };
+    if (fencedBy(fence, { ...account, model: null, effort: null }))
+      return { kind: "denied" as const, why: "Not available to this role." };
+    return null;
+  };
   const poolWalkFor = (
     garden: TendyId,
     around: readonly TendyId[],
-    role: RoleId,
+    role: RoleId | null,
     on: PinnedOn | null,
   ): PoolWalk | null => {
-    const fence = fenceOf(role);
+    const fence = fenceOf(role ?? REST);
     const bans = allBans(garden);
+    const live = (account: Account): PoolAccountLive => ({
+      account,
+      usable: accountRestriction(garden, role, account, fence) === null,
+      offers: offered(garden, account.program),
+    });
     if (on !== null && on.kind === "route") {
       const route = pickedRoute(on.route);
-      const acct = accountOf(route);
-      const live: PoolAccountLive = {
-        account: acct,
-        usable:
-          runsHere(garden)({ program: route.program }) &&
-          has(acct) &&
-          toolsRefusal(garden, role, route.program) === null,
-        offers: offered(garden, route.program),
-      };
       return {
         name: null,
-        accounts: [live],
+        accounts: [live(accountOf(route))],
         models: [],
         pinnedModel:
           route.model === null
@@ -913,32 +965,37 @@ export const models = (options: ModelsOptions): Models => {
       };
     }
     const pools = poolsOf(garden);
-    const serving = servingPoolsOf(pools, role, around, fence);
+    const serving = servingPoolsOf(pools, role ?? REST, around, fence);
     const namedPool =
-      on !== null && (on.kind === "ladder" ? on.ladder : on.pool);
-    const accountsPool = namedPool
-      ? (pools.find((one) => one.name === namedPool) ?? null)
-      : serving.accounts;
-    if (accountsPool === null) return null;
-    const modelsPool =
-      (accountsPool.models.length > 0 ? accountsPool : null) ?? serving.models;
-    const liveAccounts: readonly PoolAccountLive[] = accountsPool.accounts.map(
-      (step) => {
-        const acct = poolAccountOf(step);
-        return {
-          account: acct,
-          usable:
-            runsHere(garden)(step) &&
-            has(acct) &&
-            toolsRefusal(garden, role, step.program) === null,
-          offers: offered(garden, step.program),
-        };
-      },
-    );
+      on?.kind === "model" ? on.pool : on?.kind === "ladder" ? on.ladder : null;
+    const accountsPool =
+      namedPool === null
+        ? serving.accounts
+        : (pools.find((p) => p.name === namedPool) ?? null);
+    const custom = on?.kind === "order" ? on : null;
+    if (!accountsPool && !custom?.accounts) return null;
+    const sequence =
+      custom?.accounts?.map((card) => ({
+        program: card.program,
+        credential: pickedCredential(card.credential),
+      })) ??
+      accountsPool?.accounts ??
+      [];
+    const liveAccounts = sequence.map((step) => live(poolAccountOf(step)));
+    const defaults =
+      namedPool !== null && accountsPool?.models.length
+        ? accountsPool.models
+        : serving.models?.models;
     return {
-      name: accountsPool.name,
+      name: accountsPool?.name ?? LadderName.spelled("Personal"),
       accounts: liveAccounts,
-      models: modelsPool?.models ?? [],
+      models:
+        custom?.models?.map((step) => ({
+          target: targetOf(step.model),
+          effort: step.effort,
+        })) ??
+        defaults ??
+        [],
       pinnedModel:
         on !== null && on.kind === "model"
           ? { target: { kind: "model", model: on.model }, effort: on.effort }
@@ -948,29 +1005,108 @@ export const models = (options: ModelsOptions): Models => {
     };
   };
 
+  const choicesFor: Models["options"] = (garden, tendy, role, catalog) => {
+    const around = tendy === null ? gardensAround(garden) : aroundOf(tendy);
+    const base = poolWalkFor(garden, around, role, null);
+    const pin = tendy === null ? null : activePin(tendy);
+    const selected = pin ? poolWalkFor(garden, around, role, pin.on) : base;
+    const orderOfWalk = (walk: PoolWalk | null): ModelOrder => ({
+      accounts:
+        walk?.accounts
+          .filter((a) =>
+            catalog.entries.some((e) => e.name === a.account.program),
+          )
+          .map((a) => a.account) ?? [],
+      models: (walk?.pinnedModel
+        ? [walk.pinnedModel]
+        : (walk?.models ?? [])
+      ).map((step) => ({
+        model: modelOfTarget(step.target),
+        effort: step.effort,
+      })),
+    });
+    const now = ledger(),
+      fence = fenceOf(role ?? REST),
+      bans = allBans(garden);
+    const available = catalog.entries.flatMap((entry) =>
+      [OWN_SIGN_IN, ...entry.accounts].map((c): ModelAccount => {
+        const account = {
+          program: entry.name,
+          credential: pickedCredential(c),
+        };
+        const restriction =
+          accountRestriction(garden, role, account, fence)?.why ?? null;
+        const reason =
+          restriction ??
+          (isFree(now, account)
+            ? null
+            : marksOf(account).some((mark) => mark.window === SIGNED_OUT)
+              ? "Signed out"
+              : "Account limit");
+        const offers = offered(garden, entry.name);
+        return {
+          account,
+          reason,
+          until: isFree(now, account) ? null : knownEnd(freeAt(now, account)),
+          models: restriction
+            ? []
+            : offers
+                .filter(
+                  (m) =>
+                    !fencedBy(fence, {
+                      ...account,
+                      model: m.id,
+                      effort: null,
+                    }) &&
+                    !isModelBanned(bans, m.id, [m], {
+                      ...account,
+                      pool: selected?.name ?? null,
+                    }),
+                )
+                .map((m) => m.id),
+        };
+      }),
+    );
+    return {
+      inherited: orderOfWalk(base),
+      order: orderOfWalk(selected),
+      available,
+      next: selected
+        ? (orderOnPool(
+            selected,
+            tendy === null ? null : kept(tendy).wanted,
+          ).find((r) => isFree(now, accountOf(r))) ?? null)
+        : null,
+    };
+  };
   const unstartedOnPool = (
     garden: TendyId,
     walk: PoolWalk,
     role: RoleId,
   ): string => {
     if (!walk.accounts.some((one) => runsHere(garden)(one.account)))
-      return `The fallback pool ${walk.name} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.`;
+      return `${walk.name} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Model defaults.`;
     return orderOnPool({ ...walk, bans: [] }, null).length > 0
-      ? `Every model the fallback pool ${walk.name} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the pool under Fallbacks, in Settings.`
-      : `No account in the fallback pool ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
+      ? `Every model ${walk.name} runs ${words.role(role)} on here is banned: change ${BANNED_MODELS_TITLE}, or the choices under Model defaults, in Settings.`
+      : `No account in ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
   };
 
-  const usesPools = (garden: TendyId): boolean =>
-    maps(garden).length === 0 && poolsOf(garden).length > 0;
+  // Older gardens can still supply the other half of a model or account order.
+  const usesPools = (garden: TendyId): boolean => {
+    const legacy = maps(garden);
+    return poolsOf(garden).some(
+      (p) => !legacy.some((item) => item.name === p.name),
+    );
+  };
 
   const resolveModelPinSpawn = (
     garden: TendyId,
     role: RoleId,
-    pin: Extract<PinnedOn, { readonly kind: "model" }>,
+    pin: Extract<PinnedOn, { readonly kind: "model" | "order" }>,
   ): Spawn => {
     const walk = poolWalkFor(garden, gardensAround(garden), role, pin);
     if (walk === null) {
-      return pin.pool !== null
+      return pin.kind === "model" && pin.pool !== null
         ? {
             kind: "refused",
             refusal: refusal(
@@ -981,17 +1117,25 @@ export const models = (options: ModelsOptions): Models => {
                   poolsOf(garden).map((one) => one.name),
                 ),
               },
-              `There is no fallback pool named ${pin.pool}.`,
+              `There are no model defaults named ${pin.pool}.`,
             ),
           }
         : { kind: "refused", refusal: refusal("invalid", NO_PROGRAM_CHOSEN) };
     }
     const first = firstForStart(orderOnPool(walk, null));
     if (first !== undefined) return { kind: "route", route: first };
+    if (pin.kind === "order")
+      return {
+        kind: "refused",
+        refusal: refusal(
+          "denied",
+          "None of the chosen accounts can run these models here. Check the program, sign-in and model restrictions.",
+        ),
+      };
     const poolLabel =
       walk.name !== null
-        ? `the fallback pool ${walk.name}`
-        : "this garden's fallback pool";
+        ? `the defaults for ${walk.name}`
+        : "this garden's defaults";
     return {
       kind: "refused",
       refusal: refusal(
@@ -1037,7 +1181,10 @@ export const models = (options: ModelsOptions): Models => {
         ? { kind: "route", route: pickedRoute(chosen.on.route) }
         : { kind: "refused", refusal: refusing };
     }
-    if (chosen !== null && chosen.on.kind === "model") {
+    if (
+      chosen !== null &&
+      (chosen.on.kind === "model" || chosen.on.kind === "order")
+    ) {
       return resolveModelPinSpawn(garden, role, chosen.on);
     }
     if (usesPools(garden)) {
@@ -1053,7 +1200,7 @@ export const models = (options: ModelsOptions): Models => {
         return hold(
           garden,
           role,
-          `The fallback pool ${walk.name} has no accounts yet: add an account to it under Fallbacks.`,
+          `${walk.name} has no accounts yet. Add one under Model defaults.`,
         );
       const first = firstForStart(orderOnPool(walk, null));
       if (first !== undefined) return { kind: "route", route: first };
@@ -1155,8 +1302,9 @@ export const models = (options: ModelsOptions): Models => {
   const walkFor = (tendy: TendyId, role: RoleId): Walk => {
     const fence = fenceOf(role);
     const garden = gardenOf(tendy);
-    const on = kept(tendy).pin?.on ?? null;
-    if (on !== null && on.kind === "model") return NOWHERE(fence);
+    const on = activePin(tendy)?.on ?? null;
+    if (on !== null && (on.kind === "model" || on.kind === "order"))
+      return NOWHERE(fence);
     const map =
       on !== null && on.kind === "route"
         ? oneRung(on.route)
@@ -1172,9 +1320,14 @@ export const models = (options: ModelsOptions): Models => {
     standing: Placed,
     event: RoutingEvent,
   ): Decision => {
-    const { pin, warnedOff: warned, wanted } = kept(tendy);
+    const { pin: base, turn, warnedOff: warned, wanted } = kept(tendy);
+    const pin = turn ?? base;
     const garden = gardenOf(tendy);
-    if (pin?.on.kind === "model" || usesPools(garden)) {
+    if (
+      pin?.on.kind === "model" ||
+      pin?.on.kind === "order" ||
+      usesPools(garden)
+    ) {
       const poolWalk = poolWalkFor(
         garden,
         aroundOf(tendy),
@@ -1233,7 +1386,7 @@ export const models = (options: ModelsOptions): Models => {
     on: Route,
   ): readonly HeldOn[] => {
     const garden = gardenOf(tendy);
-    const pin = kept(tendy).pin?.on ?? null;
+    const pin = activePin(tendy)?.on ?? null;
     const now = ledger();
     const limited = (account: Account): Unfree => ({
       kind: "limited",
@@ -1243,7 +1396,7 @@ export const models = (options: ModelsOptions): Models => {
         accountShown(account, (program) => words.program(garden, program)),
       ),
     });
-    if (pin?.kind === "model" || usesPools(garden)) {
+    if (pin?.kind === "model" || pin?.kind === "order" || usesPools(garden)) {
       const poolWalk = poolWalkFor(garden, aroundOf(tendy), role, pin);
       if (poolWalk === null)
         return [{ route: on, why: limited(accountOf(on)) }];
@@ -1301,7 +1454,15 @@ export const models = (options: ModelsOptions): Models => {
   ): readonly Rung[] => {
     const walk = walkFor(tendy, role);
     const now = ledger();
-    const ordered = orderOf(walk, kept(tendy).wanted);
+    const pin = activePin(tendy)?.on ?? null;
+    const garden = gardenOf(tendy);
+    const chosen =
+      pin?.kind === "order" || pin?.kind === "model" || usesPools(garden)
+        ? poolWalkFor(garden, aroundOf(tendy), role, pin)
+        : null;
+    const ordered = chosen
+      ? orderOnPool(chosen, kept(tendy).wanted)
+      : orderOf(walk, kept(tendy).wanted);
     const nowAt =
       on === null
         ? -1
@@ -1383,12 +1544,12 @@ export const models = (options: ModelsOptions): Models => {
               all.map((one) => one.name),
             ),
           },
-          `There is no fallback pool named ${name}.`,
+          `There are no model defaults named ${name}.`,
         );
       return poolCrossesFence(found, fenceOf(role))
         ? refused(
             "denied",
-            `The fallback pool ${name} crosses the fence of ${words.role(role)}.`,
+            `The choice ${name} crosses the fence of ${words.role(role)}.`,
           )
         : null;
     }
@@ -1434,12 +1595,78 @@ export const models = (options: ModelsOptions): Models => {
     return refusing === null ? null : { kind: "refused", refusal: refusing };
   };
 
+  const orderRefusal = (
+    tendy: TendyId,
+    role: RoleId,
+    on: Extract<PinnedOn, { kind: "order" }>,
+  ): Answer | null => {
+    const garden = gardenOf(tendy);
+    if (
+      (on.accounts === null && on.models === null) ||
+      on.accounts?.length === 0 ||
+      on.models?.length === 0
+    )
+      return refused(
+        "invalid",
+        "Choose at least one account and a model, or inherit.",
+      );
+    for (const [i, a] of (on.accounts ?? []).entries()) {
+      if (
+        a.credential.kind !== "own" &&
+        CredentialName.parse(a.credential.name).kind !== "id"
+      )
+        return refused("invalid", "Choose a listed account.");
+      if (
+        on.accounts
+          ?.slice(0, i)
+          .some(
+            (b) =>
+              a.program === b.program &&
+              samePickedCredential(a.credential, b.credential),
+          )
+      )
+        return refused("invalid", "Choose each account once.");
+      const account = {
+        program: a.program,
+        credential: pickedCredential(a.credential),
+      };
+      const blocked = accountRestriction(garden, role, account, fenceOf(role));
+      if (blocked) return refused(blocked.kind, blocked.why);
+    }
+    const walk = poolWalkFor(garden, aroundOf(tendy), role, on);
+    if (!walk) return refused("invalid", NO_PROGRAM_CHOSEN);
+    for (const [i, step] of (on.models ?? []).entries()) {
+      if (
+        on.models
+          ?.slice(0, i)
+          .some((m) => m.model === step.model && m.effort === step.effort)
+      )
+        return refused("invalid", "Choose each model and effort once.");
+      const fits = orderOnPool(
+        {
+          ...walk,
+          pinnedModel: { target: targetOf(step.model), effort: step.effort },
+        },
+        null,
+      );
+      if (!fits.length)
+        return refused(
+          "denied",
+          `No chosen account can run ${step.model ?? "the default model"} for this role.`,
+        );
+    }
+    return orderOnPool(walk, null).length
+      ? null
+      : refused("denied", "No chosen account can run this model.");
+  };
   const pinWords = (on: PinnedOn): Json =>
-    on.kind === "ladder"
-      ? on.ladder
-      : on.kind === "model"
-        ? on.model
-        : on.route.program;
+    on.kind === "order"
+      ? "model and account order"
+      : on.kind === "ladder"
+        ? on.ladder
+        : on.kind === "model"
+          ? on.model
+          : on.route.program;
 
   const pinOver = async (
     tendy: TendyId,
@@ -1447,21 +1674,29 @@ export const models = (options: ModelsOptions): Models => {
     on: PinnedOn,
     by: Hand,
     over: (was: KeptTendy) => LaidOver | null,
+    temporary = false,
   ): Promise<Answer> => {
     const refusing =
-      on.kind === "ladder"
-        ? ladderRefusal(tendy, role, on.ladder)
-        : on.kind === "model"
-          ? modelPinRefusal(tendy, role, on)
-          : routeRefusal(tendy, role, on.route, by);
+      on.kind === "order"
+        ? orderRefusal(tendy, role, on)
+        : on.kind === "ladder"
+          ? ladderRefusal(tendy, role, on.ladder)
+          : on.kind === "model"
+            ? modelPinRefusal(tendy, role, on)
+            : routeRefusal(tendy, role, on.route, by);
     if (refusing !== null) return refusing;
     const at = now();
-    await keep(tendy, (was) => ({
-      ...was,
-      pin: { on, by, at },
-      over: over(was),
-      wanted: null,
-    }));
+    await keep(tendy, (was) =>
+      temporary
+        ? { ...was, turn: { on, by, at }, wanted: null }
+        : {
+            ...was,
+            turn: null,
+            pin: { on, by, at },
+            over: over(was),
+            wanted: null,
+          },
+    );
     return doneAll({ pinned: pinWords(on), at });
   };
 
@@ -1485,7 +1720,7 @@ export const models = (options: ModelsOptions): Models => {
     role: RoleId,
     by: Hand,
   ): Promise<Answer> => {
-    const was = kept(tendy).pin;
+    const was = activePin(tendy);
     if (was === null) return refused("invalid", `${tendy} is not pinned.`);
     const garden = gardenOf(tendy);
     const hasServing = usesPools(garden)
@@ -1496,12 +1731,13 @@ export const models = (options: ModelsOptions): Models => {
     if (!hasServing) {
       return refused(
         "invalid",
-        `${tendy} stays pinned: no fallback pool in this garden serves ${words.role(role)}, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.`,
+        `${tendy} stays pinned: no defaults in this garden serve ${words.role(role)}, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.`,
       );
     }
     await keep(tendy, (kept) => ({
       ...kept,
       pin: null,
+      turn: null,
       over: null,
       wanted: null,
     }));
@@ -1649,7 +1885,14 @@ export const models = (options: ModelsOptions): Models => {
   ): Promise<void> => {
     await keep(tendy, (was) => ({
       ...was,
-      wanted,
+      // The previous pick can land after its replacement has already been saved.
+      // Its preference must not override the new order on the next decision.
+      wanted:
+        why.kind === "pinned" &&
+        (was.turn ?? was.pin)?.on.kind === "order" &&
+        !wanted?.locked
+          ? null
+          : wanted,
       landing: landingAfter(tendy, was.landing, from, to, why),
       warnedOff: warnedAfter(was.warnedOff, from, to, why),
     }));
@@ -1855,7 +2098,18 @@ export const models = (options: ModelsOptions): Models => {
     layOver,
     takeOff,
     laidOver: (tendy) => kept(tendy).over !== null,
-    pinned: (tendy) => kept(tendy).pin,
+    pinned: activePin,
+    temporary: (tendy) => kept(tendy).turn !== null,
+    forTurn: (tendy, role, on, by) =>
+      pinOver(tendy, role, on, by, () => null, true),
+    finishTurn: async (tendy) => {
+      if (!kept(tendy).turn) return false;
+      await keep(tendy, (was) =>
+        was.turn ? { ...was, turn: null, wanted: null } : was,
+      );
+      return true;
+    },
+    options: choicesFor,
     pinnable,
     serving,
     served,

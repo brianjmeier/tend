@@ -447,9 +447,12 @@ const connected = async () => {
 const withReplies =
   (script: Script): Through =>
   (call) => {
+    // A supplied legacy catalog represents a machine without tendy.options.
     const fixed = fakeClient({ reachable: true, script, live: [], stream: [] });
     return (name, input) =>
-      script[name] ? fixed.call(name, input) : call(name, input);
+      script[name] || (name === "tendy.options" && script["tendies.picks"])
+        ? fixed.call(name, input)
+        : call(name, input);
   };
 
 const sentRow = (
@@ -3101,6 +3104,58 @@ describe("the conversation region", () => {
     fireEvent.click(open.getByRole("option", { name: press }));
   };
 
+  test("the model picker searches across programs, keeps the inherited account order and submits one tendy.pick", async () => {
+    const writes: unknown[] = [];
+    const order = {
+      accounts: [{ program: "claude-code", credential: { kind: "own" } }],
+      models: [],
+    };
+    talking(
+      {
+        ...hostingScript(HOSTING),
+        "tendy.options": () =>
+          answered({
+            kind: "done",
+            done: {
+              options: {
+                catalog: PICKS,
+                available: [],
+                order,
+                inherited: order,
+                current: null,
+                custom: false,
+                temporary: false,
+                issue: null,
+                next: null,
+                machine: "local",
+              },
+            },
+          }),
+        "tendy.pick": (input) => {
+          writes.push(input);
+          return answered({ kind: "done", done: { changed: true } });
+        },
+      },
+      REED,
+      fixture(),
+      [],
+    );
+    const opened = await picker();
+    fireEvent.click(await opened.findByRole("button", { name: "Model" }));
+    fireEvent.click(opened.getByRole("button", { name: /^Opus X/ }));
+    fireEvent.click(opened.getByRole("button", { name: "high" }));
+    expect(writes).toEqual([]);
+    fireEvent.click(opened.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({
+      change: {
+        kind: "order",
+        accounts: null,
+        models: [{ model: "opus-x", effort: "high" }],
+      },
+    });
+  });
+
   test("the running fallback and its program list show the model reported to the composer", async () => {
     const route = {
       program: ProgramName.spelled("claude-code"),
@@ -3177,6 +3232,73 @@ describe("the conversation region", () => {
         effort: Effort.spelled("low"),
       },
     });
+  });
+
+  test("the model name is ready from the picker without waiting on the separate hosting read", async () => {
+    const order = { accounts: [], models: [] };
+    talkingThrough(
+      {
+        "tendy.options": () =>
+          answered({
+            kind: "done",
+            done: {
+              options: {
+                catalog: PICKS,
+                order,
+                inherited: order,
+                current: HOSTING.runsOn,
+                available: [],
+                next: null,
+                issue: null,
+                temporary: false,
+                custom: false,
+                machine: "local",
+              },
+            },
+          }),
+      },
+      (call) => (name, input) =>
+        name === "tendies.hosting" ? new Promise(() => {}) : call(name, input),
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    );
+    await act(async () => {});
+    expect(
+      body()
+        .getByRole("button", { name: /Choose the program and model/ })
+        .getAttribute("aria-label"),
+    ).toContain("Claude Opus 5");
+  });
+
+  test("returning to the same conversation keeps the model label while devbox refreshes it", async () => {
+    const refresh = Promise.withResolvers<void>();
+    let again = false;
+    const { remount } = talkingThrough(
+      picking(HOSTING),
+      (call) => async (name, input) => {
+        if (name === "tendies.hosting" && again) await refresh.promise;
+        return call(name, input);
+      },
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    );
+    const press = await body().findByRole("button", {
+      name: /Choose the program and model.*Claude Opus/,
+    });
+    const label = press.getAttribute("aria-label");
+    again = true;
+    remount();
+    const returned = body()
+      .getByRole("button", { name: /Choose the program and model/ })
+      .getAttribute("aria-label");
+    refresh.resolve();
+    expect(returned).toBe(label);
   });
 
   for (const reopen of ["the picker", "the conversation"] as const) {

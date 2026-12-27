@@ -1254,13 +1254,14 @@ export const startUnder = async (
   daemon: Daemon,
   role: string,
   parent: TendyId,
+  machine = "local",
 ): Promise<TendyId> => {
   const answer = await rpc(daemon, "tendies.start", daemon.app, {
     name: null,
     role,
     parent,
     brief: "",
-    machine: "local",
+    machine,
     route: null,
     works: { kind: "garden" },
     once: null,
@@ -3312,7 +3313,7 @@ export type HomeCaller = {
   readonly call: (name: string, input: Json) => Promise<Answer>;
 };
 export const callerIn = async (
-  daemon: Builders,
+  daemon: Daemon,
   tendy: TendyId,
 ): Promise<HomeCaller["call"]> => {
   daemon.program.play([{ kind: "say", text: "hello" }]);

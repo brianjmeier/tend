@@ -1443,6 +1443,18 @@ const owned = ({
     if (live !== null && leaving !== null && !life.aborted)
       tell(tendy, {
         kind: "ended",
+        ...(gone &&
+        !live.aborted &&
+        live.of === "work" &&
+        (uncertain || unstarted?.again || live.seen)
+          ? {
+              programIssue: uncertain
+                ? "The program exited with delivery uncertain. Check the conversation before sending anything again."
+                : unstarted?.again
+                  ? NEVER_READ
+                  : "The program exited before the turn finished.",
+            }
+          : {}),
         of: live.of,
         how: (live.aborted && !cutForMove) || gone ? "stopped" : "itself",
         on,

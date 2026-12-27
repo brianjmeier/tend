@@ -100,8 +100,27 @@ export const recentModel = message({
 
 export const RECENT_AT_MOST = 5;
 
+export type MapCard = MessageOf<typeof mapCard>;
+export const mapCard = message({
+  program: ProgramName,
+  credential: pickedCredential,
+});
+
+export const modelPreference = message({
+  model: nullable(ModelId),
+  effort: nullable(Effort),
+});
+export type ModelPreference = MessageOf<typeof modelPreference>;
+export const orderFields = {
+  accounts: nullable(list(mapCard)),
+  models: nullable(list(modelPreference)),
+};
+export const modelOrder = message(orderFields);
+export type ModelOrder = MessageOf<typeof modelOrder>;
+
 export type PinnedOn = MessageOf<typeof pinnedOn>;
 export const pinnedOn = variants({
+  order: orderFields,
   ladder: { ladder: LadderName },
   model: {
     pool: nullable(LadderName),
@@ -160,12 +179,6 @@ export const pickEntry = message({
 });
 
 export const REST: RoleId = RoleId.spelled("rest");
-
-export type MapCard = MessageOf<typeof mapCard>;
-export const mapCard = message({
-  program: ProgramName,
-  credential: pickedCredential,
-});
 
 export type PickMap = MessageOf<typeof pickMap>;
 export const pickMap = message({

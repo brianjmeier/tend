@@ -405,6 +405,7 @@ export type TendiesOptions = {
     | "resolveSpawn"
     | "startSpawn"
     | "pin"
+    | "forTurn"
     | "unpin"
     | "layOver"
     | "takeOff"
@@ -416,7 +417,7 @@ export type TendiesOptions = {
     | "startedAnew"
     | "signedOut"
   >;
-  readonly repinned: (tendy: TendyId) => void;
+  readonly repinned: (tendy: TendyId, restoreModel?: boolean) => void;
   readonly runs: Pick<
     Runs,
     | "launch"
@@ -631,7 +632,7 @@ export type Tendies = {
   move(growing: Growing): Promise<Answer>;
   order(ordering: Ordering): Promise<Answer>;
   told(tendy: TendyId): Promise<Telling>;
-  pin(pinning: Pinning, by: Hand): Promise<Answer>;
+  pin(pinning: Pinning, by: Hand, temporary?: boolean): Promise<Answer>;
   unpin(tendy: TendyId, by: Hand): Promise<Answer>;
   layOver(pinning: Pinning, by: Hand): Promise<Answer>;
   takeOff(tendy: TendyId, by: Hand): Promise<Answer>;
@@ -6084,7 +6085,7 @@ const roster = (
   const takes = (entry: Live, role: RoleId, on: PinnedOn): boolean =>
     on.kind === "ladder"
       ? models.pinnable(gardenOf(entry), role).includes(on.ladder)
-      : on.kind === "model"
+      : on.kind === "model" || on.kind === "order"
         ? models.resolveSpawn(gardenOf(entry), role, { on, by: TEND }).kind ===
           "route"
         : models.pickRefusal(gardenOf(entry), role, on.route, TEND) === null;
@@ -6092,9 +6093,11 @@ const roster = (
   const pinWords = (on: PinnedOn): string =>
     on.kind === "ladder"
       ? `the fallback pool ${on.ladder}`
-      : on.kind === "model"
-        ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}`
-        : on.route.program;
+      : on.kind === "order"
+        ? "its model and account order"
+        : on.kind === "model"
+          ? `${on.model}${on.pool === null ? "" : ` on ${on.pool}`}`
+          : on.route.program;
 
   const seatOf = (id: TendyId): Seat | null => {
     const record = find(id);
@@ -6238,10 +6241,14 @@ const roster = (
       return done("after", ordering.after);
     });
 
-  const movedNow = async (entry: Live, answer: Answer): Promise<Answer> => {
+  const movedNow = async (
+    entry: Live,
+    answer: Answer,
+    restoreModel = false,
+  ): Promise<Answer> => {
     if (answer.kind !== "done") return answer;
     if (runs.live(entry.id) !== null) {
-      repinned(entry.id);
+      repinned(entry.id, restoreModel);
       return answer;
     }
     const spawn = spawnOf(entry);
@@ -6258,19 +6265,33 @@ const roster = (
     return answer;
   };
 
-  const pin = async (pinning: Pinning, by: Hand): Promise<Answer> => {
+  const pin = async (
+    pinning: Pinning,
+    by: Hand,
+    temporary = false,
+  ): Promise<Answer> => {
     const entry = live(pinning.tendy);
     if (!isLive(entry)) return entry;
     return movedNow(
       entry,
-      await models.pin(entry.id, entry.role, pinning.on, by),
+      await (temporary ? models.forTurn : models.pin)(
+        entry.id,
+        entry.role,
+        pinning.on,
+        by,
+      ),
     );
   };
 
   const unpin = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    return movedNow(entry, await models.unpin(entry.id, entry.role, by));
+    const restoreModel = models.pinned(entry.id)?.on.kind === "order";
+    return movedNow(
+      entry,
+      await models.unpin(entry.id, entry.role, by),
+      restoreModel,
+    );
   };
 
   const layOver = async (pinning: Pinning, by: Hand): Promise<Answer> => {

@@ -1,3 +1,4 @@
+import { readPicks } from "../outcome";
 import { expect, test } from "bun:test";
 import {
   answered,
@@ -156,4 +157,76 @@ test("a closed conversation's list expires with its warm transcript unless the c
   closeAgain();
   clock.advance(KEPT_WARM_MS);
   expect(modelPicks(call, REED, clock).last().kind).toBe("reading");
+});
+
+test("the conversation and Settings read the same typed options and never silently fall back after a denial", async () => {
+  const targets: unknown[] = [];
+  const catalog = { entries: [], ladders: [], maps: [], banned: [] };
+  const order = { accounts: [], models: [] };
+  const options = {
+    catalog,
+    order,
+    inherited: order,
+    available: [],
+    machine: "devbox",
+    current: null,
+    custom: false,
+    temporary: false,
+    next: null,
+    issue: "Needs a sign-in",
+  };
+  const client = fakeClient({
+    live: [],
+    stream: [],
+    reachable: true,
+    script: {
+      "tendy.options": ({ of }) => {
+        targets.push(of);
+        return answered({ kind: "done", done: { options } });
+      },
+    },
+  });
+  const picked = await modelPicks(client.call, REED, manualClock(0)).read();
+  const scope = {
+    kind: "garden" as const,
+    garden: REED.parent,
+    machine: "devbox",
+  };
+  const settings = await readPicks(client.call, scope);
+  expect(picked).toMatchObject({ kind: "read", options });
+  expect(settings).toMatchObject({ kind: "read", options });
+  expect(targets).toEqual([{ kind: "tendy", tendy: REED.id }, scope]);
+  const denied = fakeClient({
+    live: [],
+    stream: [],
+    reachable: true,
+    script: {
+      "tendy.options": () =>
+        answered({
+          kind: "refused",
+          refusal: { kind: { kind: "denied" }, why: "not permitted" },
+        }),
+    },
+  });
+  expect(await readPicks(denied.call, scope)).toMatchObject({
+    kind: "refused",
+    why: "not permitted",
+  });
+  expect(denied.calls.map((x) => x.name)).toEqual(["tendy.options"]);
+});
+
+test("a devbox on the previous protocol can still serve its catalog", async () => {
+  const peer = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "tendy.options": () =>
+        failed(404, "unknown", "no procedure is called tendy.options"),
+      "tendies.picks": () => listed("devbox"),
+    },
+  });
+  expect(
+    await readPicks(peer.call, { kind: "tendy", tendy: REED.id }),
+  ).toMatchObject({ kind: "read", pickable: { ladders: ["devbox"] } });
 });

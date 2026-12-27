@@ -1,3 +1,5 @@
+import { serially } from "./scope/serial";
+import { modelChoices } from "./models/choice";
 import { ToolkitId } from "../../../packages/tend/src/ids";
 import { toldSince } from "./settings/since";
 import { openAllowedApps } from "./allowed-apps/index";
@@ -5,6 +7,8 @@ import { allowedApps, appsFor } from "../../../packages/tend/src/allowed-apps";
 import { writtenForIn } from "./runtime/written";
 import {
   DIALING_MACHINE,
+  doneWith,
+  plainShowing,
   movedSinceRead,
   GATE_SAFETY,
   pageFileGone,
@@ -1181,7 +1185,23 @@ const composeIn = async (
       ),
     served: pluginServed,
   });
+  const modelHand = {
+    byToolkit: "A toolkit cannot pick a program on its own.",
+    undrawn: "Only the person or a Tendy above this one can choose.",
+  };
   const provided = providedToolkits({
+    modelOptions: (tend, input) =>
+      asItsTendy(tend, modelHand, null, async (by) =>
+        linkWaited(
+          outcomeIn(await askedIn("tendy.options", input, by, tend.signal)),
+        ),
+      ),
+    modelPick: (tend, input) =>
+      asItsTendy(tend, modelHand, null, async (by) =>
+        linkWaited(
+          outcomeIn(await askedIn("tendy.pick", input, by, tend.signal)),
+        ),
+      ),
     proxying,
     route: redefined.route,
     plugins,
@@ -1757,7 +1777,7 @@ const composeIn = async (
         await world.files.remove(`${exportsFolder}/${tendy}`);
       },
     },
-    repinned: (tendy) => following.repinned(tendy),
+    repinned: (tendy, restoreModel) => following.repinned(tendy, restoreModel),
     childEnded: (starter) => finishedLater?.childEnded(starter),
     forget: async (tendy) => {
       following.forget(tendy);
@@ -2448,7 +2468,55 @@ const composeIn = async (
     report,
   });
   const paletteRuns = openPaletteRuns(writer, world.clock);
+  const modelNotices = serially<TendyId>();
   const following = routing({
+    onIssue: (tendy, why) => {
+      const key = "model-choice/" + tendy;
+      const name = getTendy(showing.roster(), tendy)?.name ?? tendy;
+      const title = `${name} needs help with its program on ${machine}`;
+      ownTask(runtime.scope("runs"), "reporting a program issue", report, () =>
+        modelNotices.on(tendy, async () => {
+          if (why === null)
+            return asks.stateAs(tendy, key, () => null, "reminder", "keep");
+          const shown = await asks.showAs(
+            tendy,
+            plainShowing(key, title, why),
+            "reminder",
+          );
+          if (shown.kind === "refused")
+            report("showing a program issue", new Error(shown.refusal.why));
+        }),
+      );
+      if (why === null) return;
+      const entries = showing.roster();
+      const above = showing.grownAbove(tendy).find((id) => {
+        const entry = getTendy(entries, id);
+        return (
+          entry !== null &&
+          held.holds(entry).tools.some((t) => t.call === "tendy.pick")
+        );
+      });
+      if (above !== undefined)
+        ownTask(
+          runtime.scope("runs"),
+          "telling the garden about a program issue",
+          report,
+          async () => {
+            const sent = await letters.send(
+              TEND_HAND,
+              above,
+              `${title} (id ${tendy}). ${why} Read tendy.options to check what can run. Use tendy.pick for this turn if appropriate. The person has been alerted.`,
+              key + "/" + world.ids.mint(),
+              ABOUT_NOTHING,
+            );
+            if (sent.kind === "refused")
+              report(
+                "telling the garden about a program issue",
+                new Error(sent.refusal.why),
+              );
+          },
+        );
+    },
     world,
     models: choices,
     turns: talks.events,
@@ -3480,6 +3548,67 @@ const composeIn = async (
       : farRead(of.machine);
   };
 
+  const readCatalog = (input: PicksOf): Answered<Pickable> => {
+    const at = gardenPicked(input);
+    if (at.kind === "refused") return at;
+    if (at.role !== null)
+      return answered(
+        picksFor(at.garden, choices.pinnable(at.garden, at.role)),
+      );
+    if (input.kind !== "start")
+      return answered(
+        picksFor(
+          at.garden,
+          laddersFor(at.garden).flatMap((ladder) =>
+            ladder.kind === "accounts" ? [ladder.name] : [],
+          ),
+        ),
+      );
+    if (registry().role(input.role) === null)
+      return {
+        kind: "refused",
+        error: "unknown",
+        why: `no role is called ${input.role}`,
+      };
+    const serving = choices.serving(at.garden, input.role);
+    return answered(picksFor(at.garden, serving === null ? [] : [serving]));
+  };
+  const picker = modelChoices({
+    machine,
+    models: choices,
+    roster,
+    standing,
+    above: (id) => showing.grownAbove(id),
+    catalog: (garden, role) =>
+      picksFor(garden, role === null ? [] : choices.pinnable(garden, role)),
+    issue: (tendy) => following.issue(tendy),
+  });
+  const changeByPerson = async (
+    input: InputOf<"settings.change">,
+    as: Caller,
+  ): Promise<Answer> => {
+    const result =
+      person.writeRefusal(as, { kind: "set", input }) ??
+      (await changing.change({ kind: "page" }, input));
+    if (
+      result.kind !== "done" ||
+      as.kind !== "app" ||
+      as.from === "here" ||
+      as.from.machine !== DIALING_MACHINE ||
+      roster.root() !== input.garden
+    )
+      return result;
+    // Return exactly the Home settings normally sent to the dialing machine.
+    // This stays on the link. The originating daemon consumes it before
+    // returning the ordinary change answer to the page.
+    return {
+      kind: "done",
+      done: doneWith(result.done, "savedHome", {
+        listed: listedAt(),
+        settings: settings.listing([input.garden])[0]!,
+      }),
+    };
+  };
   const launchOf = loginShell({
     env: world.env,
     files: world.files,
@@ -3825,12 +3954,8 @@ const composeIn = async (
     procedure("settings.read", "app", async (input) =>
       changing.read({ kind: "page" }, input),
     ),
-    procedure(
-      "settings.change",
-      "app",
-      async (input, as) =>
-        person.writeRefusal(as, { kind: "set", input }) ??
-        changing.change({ kind: "page" }, input),
+    procedure("settings.change", "app", async (input, as) =>
+      changeByPerson(input, as),
     ),
     procedure("settings.add", "runtime", async (input, as) => {
       if (
@@ -4685,31 +4810,52 @@ const composeIn = async (
         return started.kind === "done" ? lettingThrough(started) : started;
       }),
     ),
-    reading("tendies.picks", "app", async (input) => {
-      const at = gardenPicked(input);
-      if (at.kind === "refused") return at;
-      if (at.role !== null)
-        return answered(
-          picksFor(at.garden, choices.pinnable(at.garden, at.role)),
+    reading("tendies.picks", "app", async (input) => readCatalog(input)),
+    ...(["app", "runtime"] as const).flatMap((opens) => [
+      procedure("tendy.options", opens, async ({ of }, as) => {
+        const by = handOf(as);
+        if (of.kind === "tendy") return picker.options(of.tendy, by);
+        if (by.kind !== "person") return refused("denied", "Name a Tendy.");
+        const read = readCatalog(of);
+        return read.kind === "read"
+          ? done("options", {
+              catalog: read.answer,
+              machine,
+              current: null,
+              custom: false,
+              temporary: false,
+              ...choices.options(
+                of.kind === "garden" ? of.garden : of.parent,
+                null,
+                of.kind === "start" ? of.role : null,
+                read.answer,
+              ),
+              issue: null,
+            })
+          : refused(
+              "invalid",
+              read.kind === "refused" ? read.why : "Waiting on a machine.",
+            );
+      }),
+      procedure("tendy.pick", opens, async ({ tendy, change }, as) => {
+        if (change.kind !== "defaults")
+          return picker.pick(tendy, change, handOf(as));
+        if (as.kind !== "app")
+          return refused(
+            "denied",
+            "Propose shared changes through settings.change.",
+          );
+        return changeByPerson(
+          {
+            garden: tendy,
+            changes: [
+              { id: MODELS_LADDERS, was: change.was, value: change.value },
+            ],
+          },
+          as,
         );
-      if (input.kind !== "start")
-        return answered(
-          picksFor(
-            at.garden,
-            laddersFor(at.garden).flatMap((ladder) =>
-              ladder.kind === "accounts" ? [ladder.name] : [],
-            ),
-          ),
-        );
-      if (registry().role(input.role) === null)
-        return {
-          kind: "refused",
-          error: "unknown",
-          why: `no role is called ${input.role}`,
-        };
-      const serving = choices.serving(at.garden, input.role);
-      return answered(picksFor(at.garden, serving === null ? [] : [serving]));
-    }),
+      }),
+    ]),
     procedure("models.askAgain", "app", async (input) => {
       const at = gardenPicked(input.of);
       return at.kind === "garden"
@@ -4818,6 +4964,7 @@ const composeIn = async (
     waits,
     neverWritten,
     readAfter: farListings.readAfter,
+    savedHome: farListings.savedHome,
     toolChangesNoneOfIt: (call) => {
       const tool = registry().tool(call as CallName);
       return tool?.onlyReads === true || tool?.changesOutsideTend === true;
@@ -5198,7 +5345,12 @@ const composeIn = async (
       ticksOf(changes),
       showing.runsOn,
       applied,
-      { machine, at: listedAt, caughtUp: farListings.caughtUp },
+      {
+        machine,
+        at: listedAt,
+        caughtUp: farListings.caughtUp,
+        homeHere: () => (roster.homeOn() === machine ? roster.root() : null),
+      },
     ),
     () => started,
     readyAtOnce,

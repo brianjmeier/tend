@@ -699,7 +699,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
     const parent = await parentOf(pair.home, near);
     await pair.stop();
     expect(whyOfBody(held)).toContain(
-      "The reviewer needs a program and an account under Fallbacks in Settings.",
+      "The reviewer needs a program and an account under Model defaults in Settings.",
     );
     expect(kindOfBody(woke.body)).toBe("done");
     expect(parent).toBe(kitchen);
@@ -717,7 +717,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
     const parent = await parentOf(pair.home, near);
     await pair.stop();
     expect(whyOfBody(held)).toContain(
-      "The reviewer needs a program and an account under Fallbacks in Settings.",
+      "The reviewer needs a program and an account under Model defaults in Settings.",
     );
     expect([there, here].map(({ body }) => kindOfBody(body))).toEqual([
       "refused unreachable",
@@ -757,7 +757,7 @@ describe("a snoozed garden here that grew in one on the linked machine", () => {
       "stays snoozed: the garden it grew in is not listed now, and it goes back there once that garden is listed again. To put it in Home instead, choose Wake now on its row in Tend on the computer you sit at.",
     );
     expect(whyOfBody(held)).toContain(
-      "The reviewer needs a program and an account under Fallbacks in Settings.",
+      "The reviewer needs a program and an account under Model defaults in Settings.",
     );
     expect([kindOfBody(here.body), parent, kindOfBody(open)]).toEqual([
       "done",
@@ -863,7 +863,7 @@ describe("Safety for a Tendy here", () => {
       await pair.stop();
       expect(gate).toBe("reviewing");
       expect(whyOfBody(held)).toContain(
-        "The reviewer needs a program and an account under Fallbacks in Settings.",
+        "The reviewer needs a program and an account under Model defaults in Settings.",
       );
       expect(kindOfBody(open)).toBe("done");
     },
@@ -920,7 +920,7 @@ describe("Safety for a Tendy here", () => {
       );
       await pair.stop();
       expect(whyOfBody(put.body)).toContain(
-        "review has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Fallbacks.",
+        "review has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Model defaults.",
       );
     },
   );
@@ -963,7 +963,7 @@ describe("Safety for a Tendy here", () => {
     await pair.stop();
     expect(banned).toHaveLength(1);
     expect(whyOfBody(put.body)).toContain(
-      "runs the reviewer on here is banned: change Banned models, or the pool under Fallbacks, in Settings.",
+      "runs the reviewer on here is banned: change Banned models, or the choices under Model defaults, in Settings.",
     );
   });
 
@@ -1001,7 +1001,7 @@ describe("Safety for a Tendy here", () => {
     );
     await pair.stop();
     expect(whyOfBody(put.body)).toContain(
-      "The reviewer needs a program and an account under Fallbacks in Settings. Or turn Safety off for this garden, in its own settings.",
+      "The reviewer needs a program and an account under Model defaults in Settings. Or turn Safety off for this garden, in its own settings.",
     );
     expect(kindOfBody(loosened.body)).toBe("done");
   });

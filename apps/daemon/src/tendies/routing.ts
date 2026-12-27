@@ -48,6 +48,7 @@ export type RoutingOptions = {
   readonly world: Pick<World, "clock">;
   readonly models: Pick<
     Models,
+    | "finishTurn"
     | "decide"
     | "heldOn"
     | "mark"
@@ -60,6 +61,7 @@ export type RoutingOptions = {
   readonly turns: TurnEvents;
   readonly runs: Pick<Runs, "live">;
   readonly conversations: Pick<Conversations, "of" | "warning">;
+  readonly onIssue?: (tendy: TendyId, why: string | null) => void;
   readonly roleOf: (tendy: TendyId) => RoleId | null;
   readonly touched: () => void;
   readonly report: Report;
@@ -68,9 +70,10 @@ export type RoutingOptions = {
 
 export type Routing = {
   follow(signal: AbortSignal): Promise<void>;
-  repinned(tendy: TendyId): void;
+  repinned(tendy: TendyId, restoreModel?: boolean): void;
   released(): void;
   held(tendy: TendyId): Until | null;
+  issue(tendy: TendyId): string | null;
   owes(tendy: TendyId): boolean;
   forget(tendy: TendyId): void;
 };
@@ -120,7 +123,7 @@ const heldWords = (
   until: Free | null,
   names: RouteNames,
 ): string =>
-  `Tend holds this conversation: no account of its Accounts map is free. ${held.map((one) => `${routeWords(one.route, names)} ${unfreeWords(one.why)}`).join("; ")}. ${askedAgainWords(until)}`;
+  `No chosen account can continue this turn. ${held.map((one) => `${routeWords(one.route, names)} ${unfreeWords(one.why)}`).join("; ")}. ${askedAgainWords(until)}`;
 
 const IDLE: RoutingEvent = { kind: "idle" };
 
@@ -131,6 +134,7 @@ const WARNED: RoutingEvent = { kind: "warned" };
 const WAKE: RoutingEvent = { kind: "wake" };
 
 const PINNED: RoutingEvent = { kind: "pinned" };
+const RESTORED: RoutingEvent = { kind: "pinned", restoreModel: true };
 
 export const routing = (options: RoutingOptions): Routing => {
   const {
@@ -144,6 +148,18 @@ export const routing = (options: RoutingOptions): Routing => {
     report,
     names,
   } = options;
+  const issues = new Map<TendyId, string>();
+  const problem = (tendy: TendyId, why: string) => {
+    if (issues.has(tendy)) return;
+    issues.set(tendy, why);
+    options.onIssue?.(tendy, why);
+    touched();
+  };
+  const resolved = (tendy: TendyId) => {
+    if (!issues.delete(tendy)) return;
+    options.onIssue?.(tendy, null);
+    touched();
+  };
   const pending = new Set<TendyId>();
   const refusedTurn = new RevisedSet<TendyId>(touched);
   const handingOff = new RevisedSet<TendyId>(touched);
@@ -191,13 +207,13 @@ export const routing = (options: RoutingOptions): Routing => {
     const role = roleOf(tendy);
     const talk = conversations.of(tendy);
     if (role === null || talk === null) return;
-    const words = heldWords(
-      models.heldOn(tendy, role, from),
-      until,
-      names(tendy),
-    );
+    const words =
+      lastRefusal.get(tendy)?.refusal.kind === "content-refused"
+        ? "The model declined this turn and no backup model can continue."
+        : heldWords(models.heldOn(tendy, role, from), until, names(tendy));
     if (heldSaid.get(tendy) === words) return;
     heldSaid.set(tendy, words);
+    problem(tendy, words);
     void talk
       .note(words, null)
       .catch((error: unknown) =>
@@ -422,12 +438,19 @@ export const routing = (options: RoutingOptions): Routing => {
     if (decision.kind === "move" && retried >= RETRIES_PER_TURN) {
       paid(tendy);
       act(tendy, from, { kind: "stay" });
+      problem(tendy, stoppedWords(retried + 1));
       await conversations.of(tendy)?.note(stoppedWords(retried + 1), null);
       return;
     }
     if (decision.kind === "stay" && retry.kind === "at")
       ticking.at(tendy, "retry", retry.at);
-    if (decision.kind === "stay" && retry.kind === "never") paid(tendy);
+    if (decision.kind === "stay" && retry.kind === "never") {
+      paid(tendy);
+      problem(
+        tendy,
+        "The turn could not continue (" + refusal.kind + "). " + retry.why,
+      );
+    }
     act(tendy, from, decision);
   };
 
@@ -440,16 +463,34 @@ export const routing = (options: RoutingOptions): Routing => {
     if (event.kind === "model-refused")
       return refused(tendy, event.refusal, event.said, event.on);
     if (event.kind === "words-held") return heldForSignIn(tendy);
-    if (event.kind === "person-said" || event.kind === "stopped")
-      return settle(tendy);
+    if (event.kind === "stopped") {
+      settle(tendy);
+      resolved(tendy);
+      if (await models.finishTurn(tendy)) await route(tendy, RESTORED);
+      return;
+    }
+    if (event.kind === "person-said") return settle(tendy);
     if (event.kind !== "ended") return;
+    if (event.programIssue) problem(tendy, event.programIssue);
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return;
     if (event.of === "compaction" && (pending.has(tendy) || holds.has(tendy)))
       return;
     settle(tendy);
+    // A pick can arrive during work. Its switch waits for the old turn to end.
+    const expired =
+      event.of === "work" &&
+      !event.goesOn &&
+      !moving.has(tendy) &&
+      !waiting.has(tendy) &&
+      (await models.finishTurn(tendy));
     if (event.of === "work" && event.how === "itself") {
+      resolved(tendy);
       await models.answered(accountOf(event.on));
       await wakeHeld();
+    }
+    if (expired) {
+      await route(tendy, RESTORED);
+      return;
     }
     const warned =
       event.of === "work" && conversations.warning(tendy) !== null
@@ -481,13 +522,17 @@ export const routing = (options: RoutingOptions): Routing => {
         inOrder(() => heard(tendy, event));
       await serial.drain();
     },
-    repinned: (tendy) =>
-      inOrder(async () => void (await route(tendy, { kind: "pinned" }))),
+    repinned: (tendy, restoreModel) =>
+      inOrder(
+        async () => void (await route(tendy, restoreModel ? RESTORED : PINNED)),
+      ),
     released: () => inOrder(wakeHeld),
     held: (tendy) => holds.get(tendy) ?? null,
+    issue: (tendy) => issues.get(tendy) ?? null,
     owes: (tendy) =>
       pending.has(tendy) || handingOff.has(tendy) || refusedTurn.has(tendy),
     forget: (tendy) => {
+      issues.delete(tendy);
       pending.delete(tendy);
       refusedTurn.delete(tendy);
       handingOff.delete(tendy);

@@ -136,6 +136,7 @@ type Bench = {
   readonly ran: Runs;
   readonly talks: Conversations;
   readonly reported: string[];
+  readonly issues: (string | null)[];
   held(): Until | null;
   holdStore(): () => void;
   repinned(): Promise<void>;
@@ -255,7 +256,11 @@ const listing = async (
     noSignIn: async () => null,
   });
   const reported: string[] = [];
+  const issues: (string | null)[] = [];
   const routed = routing({
+    onIssue: (_, why) => {
+      issues.push(why);
+    },
     world: fake.world,
     models: choices,
     turns: talks.events,
@@ -293,6 +298,7 @@ const listing = async (
     ran,
     talks,
     reported,
+    issues,
     held: () => routed.held(TENDY),
     holdStore: store.hold,
     repinned: async () => {
@@ -725,7 +731,7 @@ describe("a move whose launch is refused", () => {
     await settle();
     expect(notes).toEqual([
       "Tend could not move this conversation to pi on the account two, so it stays where it was: the program pi is not listed: list it under Programs in the garden's settings.",
-      `Tend holds this conversation: no account of its Accounts map is free. stand-in on the account one is limited until ${stampOf(FAKE_START + HOUR_MS)}; pi on the account two is limited until ${stampOf(FAKE_START + 5 * 60_000)}. Tend asks again at ${stampOf(FAKE_START + 5 * 60_000)}.`,
+      `No chosen account can continue this turn. stand-in on the account one is limited until ${stampOf(FAKE_START + HOUR_MS)}; pi on the account two is limited until ${stampOf(FAKE_START + 5 * 60_000)}. Tend asks again at ${stampOf(FAKE_START + 5 * 60_000)}.`,
     ]);
     expect([
       routes(b.program),
@@ -2248,7 +2254,7 @@ describe("a Tendy held with no account of its map free", () => {
     expect([b.held(), notes]).toEqual([
       { kind: "at", at: ONE_FREES },
       [
-        `Tend holds this conversation: no account of its Accounts map is free. stand-in on the account one is limited until ${ONE_FREES}; stand-in on the account two is signed out. Tend asks again at ${ONE_FREES}.`,
+        `No chosen account can continue this turn. stand-in on the account one is limited until ${ONE_FREES}; stand-in on the account two is signed out. Tend asks again at ${ONE_FREES}.`,
       ],
     ]);
     await b.stop();
@@ -2389,4 +2395,65 @@ describe("a turn that answers disproves the account-wide limits on its account",
     ]);
     await b.stop();
   });
+});
+
+test("an automatic account switch is quiet. Exhaustion opens one issue until the Tendy succeeds", async () => {
+  const b = await bench(
+    [ladder("main", [ONE, TWO], [BUILDER])],
+    setups(ONE, TWO),
+  );
+  try {
+    b.program.play([refusedBy(spent)]);
+    b.program.play([{ kind: "say", text: "working" }]);
+    await b.say("first");
+    expect(b.issues).toEqual([]);
+    b.program.play([refusedBy(spent)]);
+    await b.say("second");
+    expect(b.issues).toHaveLength(1);
+    expect(b.issues[0]).toContain("account");
+    b.program.play([{ kind: "say", text: "done" }]);
+    b.fake.clock.advance(HOUR_MS + 1_000);
+    await settle();
+    expect(b.issues).toEqual([expect.any(String), null]);
+  } finally {
+    await b.stop();
+  }
+});
+
+test("finishing work on the previous model does not use up the next turn's choice while switching", async () => {
+  const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+  try {
+    b.program.play([
+      { kind: "say", text: "one moment" },
+      { kind: "pause" },
+      { kind: "say", text: "finished" },
+    ]);
+    await b.say("first");
+    const backup = ModelId.spelled("backup");
+    expect(
+      (
+        await b.choices.forTurn(
+          TENDY,
+          BUILDER,
+          {
+            kind: "order",
+            models: [{ model: backup, effort: null }],
+            accounts: null,
+          },
+          PERSON,
+        )
+      ).kind,
+    ).toBe("done");
+    await b.repinned();
+    b.program.carryOn();
+    await settle();
+    expect(b.choices.temporary(TENDY)).toBe(true);
+    expect(b.ran.live(TENDY)?.plan.route.model).toBe(backup);
+    b.program.play([{ kind: "say", text: "done on the backup" }]);
+    await b.say("next");
+    expect(b.choices.temporary(TENDY)).toBe(false);
+    expect(b.ran.live(TENDY)?.plan.route).toEqual(ONE);
+  } finally {
+    await b.stop();
+  }
 });

@@ -7300,6 +7300,48 @@
               "pinned": {
                 "nullable": {
                   "union": {
+                    "order": {
+                      "accounts": {
+                        "nullable": {
+                          "list": {
+                            "struct": {
+                              "program": {
+                                "id": "ProgramName"
+                              },
+                              "credential": {
+                                "union": {
+                                  "own": {},
+                                  "home": {
+                                    "name": "text"
+                                  },
+                                  "tag": {
+                                    "name": "text"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "models": {
+                        "nullable": {
+                          "list": {
+                            "struct": {
+                              "model": {
+                                "nullable": {
+                                  "id": "ModelId"
+                                }
+                              },
+                              "effort": {
+                                "nullable": {
+                                  "id": "Effort"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
                     "ladder": {
                       "ladder": {
                         "id": "LadderName"
@@ -8185,6 +8227,48 @@
           },
           "on": {
             "union": {
+              "order": {
+                "accounts": {
+                  "nullable": {
+                    "list": {
+                      "struct": {
+                        "program": {
+                          "id": "ProgramName"
+                        },
+                        "credential": {
+                          "union": {
+                            "own": {},
+                            "home": {
+                              "name": "text"
+                            },
+                            "tag": {
+                              "name": "text"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "models": {
+                  "nullable": {
+                    "list": {
+                      "struct": {
+                        "model": {
+                          "nullable": {
+                            "id": "ModelId"
+                          }
+                        },
+                        "effort": {
+                          "nullable": {
+                            "id": "Effort"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
               "ladder": {
                 "ladder": {
                   "id": "LadderName"
@@ -9127,6 +9211,125 @@
             }
           }
         }
+      }
+    },
+    "tendy.options": {
+      "input": {
+        "struct": {
+          "of": {
+            "union": {
+              "tendy": {
+                "tendy": {
+                  "id": "TendyId"
+                }
+              },
+              "start": {
+                "parent": {
+                  "id": "TendyId"
+                },
+                "role": {
+                  "id": "RoleId"
+                },
+                "machine": "text"
+              },
+              "garden": {
+                "garden": {
+                  "id": "TendyId"
+                },
+                "machine": "text"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
+      }
+    },
+    "tendy.pick": {
+      "input": {
+        "struct": {
+          "tendy": {
+            "id": "TendyId"
+          },
+          "change": {
+            "union": {
+              "select": {
+                "program": {
+                  "nullable": {
+                    "id": "ProgramName"
+                  }
+                },
+                "account": {
+                  "nullable": "text"
+                },
+                "model": {
+                  "nullable": {
+                    "id": "ModelId"
+                  }
+                },
+                "effort": {
+                  "nullable": {
+                    "id": "Effort"
+                  }
+                },
+                "duration": {
+                  "words": ["inherit", "tendy", "turn"]
+                }
+              },
+              "order": {
+                "accounts": {
+                  "nullable": {
+                    "list": {
+                      "struct": {
+                        "program": {
+                          "id": "ProgramName"
+                        },
+                        "credential": {
+                          "union": {
+                            "own": {},
+                            "home": {
+                              "name": "text"
+                            },
+                            "tag": {
+                              "name": "text"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "models": {
+                  "nullable": {
+                    "list": {
+                      "struct": {
+                        "model": {
+                          "nullable": {
+                            "id": "ModelId"
+                          }
+                        },
+                        "effort": {
+                          "nullable": {
+                            "id": "Effort"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "inherit": {},
+              "defaults": {
+                "value": "json",
+                "was": "json"
+              }
+            }
+          }
+        }
+      },
+      "answer": {
+        "#": "answer"
       }
     },
     "terminals.close": {

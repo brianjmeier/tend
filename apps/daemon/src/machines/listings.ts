@@ -193,6 +193,7 @@ export type Listings = Listed & {
     signal: AbortSignal,
   ): Promise<boolean>;
   readAfter(machine: MachineId, signal: AbortSignal): Promise<boolean>;
+  savedHome(machine: MachineId, home: TendyId, receipt: unknown): boolean;
   placed(machine: MachineId, root: Relayed): Promise<void>;
 };
 
@@ -294,6 +295,8 @@ const gardenValues = struct<GardenValues>({
   garden: TendyId,
   values: gardenValue,
 });
+
+const savedSettings = struct({ listed: listedAt, settings: gardenValues });
 
 const relayed = struct<Relayed>({ line: farTendy, settings: gardenValue });
 
@@ -712,6 +715,32 @@ export const listings = (options: ListingsOptions): Listings => {
   } = options;
   const onDisk = keptListings(writer, farListing, report);
   const held = new Map(onDisk.last());
+  // A successful write can arrive before the ordinary listing stream.
+  // Only the Home settings read uses this receipt. It never advances the
+  // revision of the full listing, which may still be in flight.
+  const saved = new Map<
+    MachineId,
+    { readonly listed: ListedAt; readonly settings: GardenValues }
+  >();
+  const savedHome: Listings["savedHome"] = (machine, home, receipt) => {
+    const result = decodeWith(savedSettings, receipt);
+    if (result.kind !== "decoded" || result.value.settings.garden !== home)
+      return false;
+    const current = held.get(machine);
+    const { listed } = result.value;
+    if (
+      !current ||
+      current.listed.instance !== listed.instance ||
+      !current.live.some((t) => t.id === home && t.parent === null)
+    )
+      return false;
+    const last = saved.get(machine)?.listed ?? current.listed;
+    if (last.revision < listed.revision) {
+      saved.set(machine, result.value);
+      touched();
+    }
+    return true;
+  };
   const said = new Map<MachineId, ListingHeld>();
   const toldRoots = new Set<TendyId>();
   const reads = new Map<MachineId, () => void>();
@@ -762,9 +791,19 @@ export const listings = (options: ListingsOptions): Listings => {
     listing: FarListing,
     firstRead: boolean,
   ): Promise<Landed> => {
-    const saved = await onDisk.save(machine, listing);
+    const written = await onDisk.save(machine, listing);
+    const recent = saved.get(machine);
+    if (
+      recent &&
+      (listing.listed.instance !== recent.listed.instance ||
+        listing.listed.revision >= recent.listed.revision ||
+        !listing.live.some(
+          (t) => t.id === recent.settings.garden && t.parent === null,
+        ))
+    )
+      saved.delete(machine);
     held.set(machine, listing);
-    const shown = saved === "changed" || firstRead;
+    const shown = written === "changed" || firstRead;
     if (shown) touched();
     heardUpTo();
     return { at: clock.monotonic(), shown };
@@ -1085,6 +1124,7 @@ export const listings = (options: ListingsOptions): Listings => {
     await onDisk.forget(dropped);
     dropped.forEach((machine) => {
       held.delete(machine);
+      saved.delete(machine);
       said.delete(machine);
     });
     touched();
@@ -1137,6 +1177,7 @@ export const listings = (options: ListingsOptions): Listings => {
       linkOf(machine).heard === "read" &&
       !(held.get(machine)?.live ?? []).some((one) => one.id === tendy),
     endedNamed: (ref) => tendiesNamed(ref, archived()).length > 0,
+    savedHome,
     settings: (garden) => {
       const hosting = all().filter((one) =>
         linesOf(one).some((tendy) => tendy.id === garden),
@@ -1147,10 +1188,14 @@ export const listings = (options: ListingsOptions): Listings => {
           : all().filter((one) =>
               one.settings.some((listed) => listed.garden === garden),
             );
-      return speaking.length === 1
-        ? (valuesOf(speaking[0]!).find((one) => one.garden === garden)
-            ?.values ?? null)
-        : null;
+      if (speaking.length !== 1) return null;
+      const listing = speaking[0]!;
+      for (const [machine, receipt] of saved)
+        if (receipt.settings.garden === garden && held.get(machine) === listing)
+          return receipt.settings.values;
+      return (
+        valuesOf(listing).find((one) => one.garden === garden)?.values ?? null
+      );
     },
     relayable: () =>
       all()

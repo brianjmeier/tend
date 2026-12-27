@@ -322,3 +322,84 @@ describe("decideOnPool (proxy-style fallbacks)", () => {
     });
   });
 });
+
+describe("one account order across the chosen models", () => {
+  const onlyGpt = { ...piApi, offers: [PI_OFFERS[2]!] };
+  const order = walk({
+    accounts: [claudeWork, onlyGpt, claudePersonal],
+    models: [OPUS, PI_GPT].map((model) => ({
+      target: { kind: "model", model },
+      effort: null,
+    })),
+  });
+  const active = {
+    route: { ...claudeWork.account, model: OPUS, effort: null },
+    wanted: null,
+    startedHere: true,
+    warnedOff: null,
+  };
+  test("all accounts that offer the first model precede the first account that offers only the backup", () => {
+    expect(orderOnPool(order, null).map(({ model }) => model)).toEqual([
+      OPUS,
+      OPUS,
+      PI_GPT,
+    ]);
+    expect(
+      decideOnPool(
+        active,
+        { kind: "refused", refusal: { kind: "rate-limited", resets: LATER } },
+        order,
+        ledger(spent(claudeWork.account)),
+      ),
+    ).toMatchObject({
+      kind: "move",
+      to: { ...claudePersonal.account, model: OPUS },
+    });
+  });
+  test("a model change starts at the first eligible account even when the current one could run it", () => {
+    const both = walk({
+      models: [OPUS, SONNET].map((model) => ({
+        target: { kind: "model", model },
+        effort: null,
+      })),
+    });
+    expect(
+      decideOnPool(
+        { ...active, route: { ...active.route, ...claudePersonal.account } },
+        { kind: "refused", refusal: { kind: "content-refused" } },
+        both,
+        ledger(),
+      ),
+    ).toMatchObject({
+      kind: "move",
+      to: { ...claudeWork.account, model: SONNET },
+    });
+  });
+  test("a refusal on the last model does not retry it under another account", () => {
+    expect(
+      decideOnPool(
+        active,
+        { kind: "refused", refusal: { kind: "content-refused" } },
+        { ...order, models: order.models.slice(0, 1) },
+        ledger(),
+      ),
+    ).toMatchObject({ kind: "hold" });
+  });
+  test("idle returns to a higher priority model even when its account comes later", () => {
+    expect(
+      decideOnPool(
+        {
+          ...active,
+          startedHere: false,
+          route: { ...onlyGpt.account, model: PI_GPT, effort: null },
+        },
+        { kind: "idle" },
+        order,
+        ledger(spent(claudeWork.account)),
+      ),
+    ).toMatchObject({
+      kind: "move",
+      to: { ...claudePersonal.account, model: OPUS },
+    });
+  });
+});

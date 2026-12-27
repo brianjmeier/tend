@@ -1,3 +1,4 @@
+import { optionsAsked, pickAsked } from "./model-choice";
 import {
   DO_SAYS,
   errandAsked,
@@ -1837,6 +1838,26 @@ export const PROCEDURES = {
   ),
   "tendies.goBack": unreadNext(
     procedure("theirMachine", goingBack, answer, itsTendy, unkept),
+  ),
+  "tendy.options": withTool(
+    "anyMachine",
+    optionsAsked,
+    answer,
+    ({ of }) => picksAddress(of),
+    unkept,
+    {
+      calls: ["tendy.options"],
+      onlyReads: true,
+      says: "Shows what a Tendy runs on, its inherited and chosen model and account order, what is available on its machine, limits and any current issue. Give the Tendy id from garden.peers. Reading never changes its choice.",
+    },
+  ),
+  "tendy.pick": unreadNext(
+    withTool("picksWhatIsOffered", pickAsked, answer, itsTendy, unkept, {
+      calls: ["tendy.pick"],
+      onlyReads: false,
+      reachesTendies: true,
+      says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Choose a ready account from order.accounts and, when specific models are configured, a model from order.models. Omit unchanged fields. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore garden defaults. Shared changes use settings.change and wait for the person.",
+    }),
   ),
   "tendies.pin": unreadNext(
     procedure("picksWhatIsOffered", pinning, answer, itsTendy, "kept"),
