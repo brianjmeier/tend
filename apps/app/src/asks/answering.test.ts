@@ -8,6 +8,8 @@ import {
   CallId,
   TendyId,
   isKept,
+  isRecord,
+  basedOnChoices,
   type KeptCall,
 } from "../../../../packages/protocol/src/index";
 import { askViewOf } from "../../../../packages/view/src/asks";
@@ -599,4 +601,92 @@ test("a screen keeping a private note cannot claim to have adopted a different s
   await act(async () => phone.result.current.choose(1, "Per endpoint"));
   expect(sent.at(-1)).toMatchObject({ previous: [[1], [], []] });
   expect(JSON.stringify(sent)).not.toContain("for this plan");
+});
+
+// Simulate a line that can lose a notification or a receipt independently.
+// Use the same comparison as a write within the daemon's writer batch.
+const paired = () => {
+  const facts = fakeStored();
+  let lost = false;
+  const store: Stored = {
+    ...facts,
+    write: async (key, request) => {
+      const read = await facts.read(key);
+      if (read.kind !== "read" || !isRecord(request))
+        throw Error("expected a draft");
+      const { previous, ...value } = request;
+      if (!basedOnChoices(read.value, value, previous))
+        return "choices changed";
+      await facts.write(key, value);
+      if (lost) {
+        lost = false;
+        return "no reply";
+      }
+      return null;
+    },
+  };
+  const view = decision();
+  const independent = {
+    ...view,
+    questions: view.questions
+      .slice(0, 2)
+      .map((q) => ({ ...q, when: undefined })),
+  };
+  const phone = device(store, independent);
+  const mac = device(store, independent);
+  return {
+    facts,
+    phone,
+    mac,
+    lose: () => {
+      lost = true;
+    },
+  };
+};
+test("a lost receipt does not prevent further saves", async () => {
+  const { facts, phone, mac, lose } = paired();
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  facts.cut();
+  lose();
+  await act(async () => phone.result.current.choose(1, "Per plan"));
+  await act(async () => facts.mend());
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  expect(phone.result.current.localOnly).toBeFalse();
+  expect(mac.result.current.chosen[1]?.picked).toEqual(["Per endpoint"]);
+  expect([...phone.acts, ...mac.acts]).toEqual([]);
+});
+test("when screens edit different questions before hearing each other, both picks survive and keep syncing", async () => {
+  const { facts, phone, mac } = paired();
+  await act(async () => mac.result.current.choose(0, "Per plan"));
+  facts.cut();
+  await act(async () => mac.result.current.choose(0, "Per endpoint"));
+  await act(async () => phone.result.current.choose(1, "Per plan"));
+  await act(async () => facts.mend());
+  expect(phone.result.current.localOnly).toBeFalse();
+  expect(phone.result.current.chosen.map((q) => q.picked)).toEqual([
+    ["Per endpoint"],
+    ["Per plan"],
+  ]);
+  expect(mac.result.current.replies).toEqual(phone.result.current.replies);
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  expect(mac.result.current.chosen[1]?.picked).toEqual(["Per endpoint"]);
+  expect([...phone.acts, ...mac.acts]).toEqual([]);
+});
+
+test("a queued edit preserves the other screen's pick adopted by the previous write", async () => {
+  const { facts, phone, mac } = paired();
+  await act(async () => mac.result.current.choose(0, "Per plan"));
+  facts.cut();
+  await act(async () => mac.result.current.choose(0, "Per endpoint"));
+  await act(async () => {
+    phone.result.current.choose(1, "Per plan");
+    phone.result.current.choose(1, "Per endpoint");
+  });
+  await act(async () => facts.mend());
+  expect(phone.result.current.chosen.map((q) => q.picked)).toEqual([
+    ["Per endpoint"],
+    ["Per endpoint"],
+  ]);
+  expect(phone.result.current.localOnly).toBeFalse();
+  expect(mac.result.current.replies).toEqual(phone.result.current.replies);
 });

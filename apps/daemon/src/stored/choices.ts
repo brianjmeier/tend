@@ -6,7 +6,7 @@ import {
   questionsOf,
   sharedQuestions,
   isRecord,
-  sameJson,
+  basedOnChoices,
   type Call,
   type Json,
 } from "../../../../packages/protocol/src/index";
@@ -55,14 +55,5 @@ export const choicesToStore = (
   if (!isRecord(request)) return null;
   const { previous, ...value } = request;
   if (!machines.some((open) => matches(key, value, open))) return null;
-  if (current === null) return previous === undefined ? value : null;
-  if (
-    !isRecord(current) ||
-    current.revision !== value.revision ||
-    current.picks === undefined ||
-    previous === undefined ||
-    !sameJson(previous, current.picks)
-  )
-    return null;
-  return value;
+  return basedOnChoices(current, value, previous) ? value : null;
 };

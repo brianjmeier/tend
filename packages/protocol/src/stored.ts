@@ -1,7 +1,16 @@
 import { type AskVersion, type Call, type Question, questionsOf } from "./ask";
 import type { CallId } from "./ids";
 import { message, variants, type MessageOf } from "./message";
-import { json, list, nullable, struct, text, type Json } from "./decode";
+import {
+  sameJson,
+  isRecord,
+  json,
+  list,
+  nullable,
+  struct,
+  text,
+  type Json,
+} from "./decode";
 
 /** The app's unfinished choices belong to the open question, never its answer history. */
 export const CHOICE_PREFIX = "board-picks.";
@@ -106,3 +115,20 @@ export const storedChange = variants({
   unchanged: {},
   replaced: {},
 });
+
+// Another screen can confirm the very same picks, or a receipt can be lost.
+// Only a change needs to prove that it started from the current draft.
+export const basedOnChoices = (
+  current: Json | null,
+  value: Json,
+  previous: Json | undefined,
+): boolean =>
+  current === null
+    ? previous === undefined
+    : sameJson(current, value) ||
+      (isRecord(value) &&
+        isRecord(current) &&
+        current.revision === value.revision &&
+        current.picks !== undefined &&
+        previous !== undefined &&
+        sameJson(previous, current.picks));

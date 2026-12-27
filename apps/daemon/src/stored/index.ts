@@ -180,6 +180,8 @@ export const storedOn = (
     write: async (key, value) => {
       const why = nameRefusal(key);
       if (why !== null) return refused("invalid", why);
+      if (value === null && key.startsWith(CHOICE_PREFIX))
+        return refused("invalid", "The open question owns its saved choices.");
       if (value === null)
         return committed(key, () => ({
           kind: "written",

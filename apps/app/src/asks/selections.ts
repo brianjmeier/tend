@@ -15,7 +15,8 @@ import type { AskView } from "../../../../packages/view/src/index";
 import type { Stored, StoredRead } from "../stored/stored";
 
 type Picks = readonly Chosen[];
-type Update = (before: Picks) => Picks;
+type Indexes = readonly (readonly number[])[];
+type Update = (before: Picks, localOnly: boolean) => Picks | null;
 
 export const revisionOf = (view: AskView): number | string =>
   choiceRevision(view.version, view.shared?.together);
@@ -44,11 +45,7 @@ const marks = (view: AskView, chosen: Picks) => {
   );
 };
 
-const apply = (
-  view: AskView,
-  raw: readonly (readonly number[])[],
-  before: Picks,
-): Picks => {
+const apply = (view: AskView, raw: Indexes, before: Picks): Picks => {
   const { reviews } = answerPlanOf(view, before);
   const next = [...before];
   let changed = false;
@@ -74,7 +71,10 @@ const apply = (
 export const selectionsOver = (stored: Stored) => {
   // A missed update must never let this screen roll back another screen's
   // choices. Only a read or a successful write advances our saved copy.
-  const saved = new Map<string, { revision: number | string; picks: Json }>();
+  const saved = new Map<
+    string,
+    { revision: number | string; picks: Indexes }
+  >();
   // Keep local gestures immediate, but write them in order. An earlier
   // echo must not undo a second pick while it is still on its way.
   const writes = new Map<
@@ -95,7 +95,9 @@ export const selectionsOver = (stored: Stored) => {
         )
           return;
         const { picks } = value;
-        receive((before) => {
+        receive((before, localOnly) => {
+          // A late receipt can confirm our draft, never undo a failed edit.
+          if (localOnly && !sameJson(marks(view, before), picks)) return null;
           const chosen = apply(view, picks, before);
           // If a local note or pending review kept a different choice,
           // an edit elsewhere cannot silently replace the remote one.
@@ -128,30 +130,79 @@ export const selectionsOver = (stored: Stored) => {
       view: AskView,
       before: Picks,
       chosen: Picks,
-      local: (failed: boolean) => void,
+      local: (failed: boolean, merged?: (current: Picks) => Picks) => void,
     ) {
       const at = address(view);
       if (!at) return;
       const picks = marks(view, chosen);
-      if (sameJson(picks, marks(view, before))) return;
+      const initial = marks(view, before);
+      if (sameJson(picks, initial)) return;
       const value = { revision: at.revision, picks };
-      const write = async () => {
-        const was = saved.get(at.key);
+      let merged: Indexes | undefined;
+      const attempt = async (next: Indexes, previous?: Indexes) => {
+        const changed = { revision: at.revision, picks: next };
         const problem = await stored.write(
           at.key,
-          was?.revision === at.revision
-            ? { ...value, previous: was.picks }
-            : value,
+          previous ? { ...changed, previous } : changed,
         );
-        if (problem === null) saved.set(at.key, value);
+        if (problem === null) saved.set(at.key, changed);
         return problem;
       };
-      const done = (writes.get(at.key)?.done ?? Promise.resolve()).then(write);
+      const reapply = (latest: Indexes) => {
+        const next = latest.map((row, i) =>
+          sameJson(initial[i]!, picks[i]!) ? row : picks[i]!,
+        );
+        // Never replay an edit onto an inactive branch or erase a private note.
+        if (!sameJson(marks(view, apply(view, next, chosen)), next))
+          return "The branch changed.";
+        merged = next;
+        return attempt(next, latest);
+      };
+      const write = async (prior?: string | null) => {
+        const was = saved.get(at.key);
+        const previous = was?.revision === at.revision ? was.picks : undefined;
+        // The preceding queued edit may have adopted changes that were
+        // still in flight when this gesture happened.
+        if (prior === null && previous && !sameJson(previous, initial))
+          return reapply(previous);
+        const problem = await attempt(picks, previous);
+        if (problem === null) return null;
+
+        // One read distinguishes a lost receipt from an edit on another screen.
+        // Retry once, carrying over only the questions the person just changed.
+        const read = await stored.read(at.key);
+        if (read.kind !== "read") return problem;
+        if (read.value === null) return previous ? attempt(picks) : problem;
+        const current = read.value;
+        if (
+          !isRecord(current) ||
+          current.revision !== at.revision ||
+          !validChoices(view.questions, current.picks)
+        )
+          return problem;
+        const latest = current.picks;
+        if (sameJson(latest, picks)) {
+          saved.set(at.key, value);
+          return null;
+        }
+        if (previous && sameJson(latest, previous)) return problem;
+        return reapply(latest);
+      };
+      const ahead = writes.get(at.key);
+      const done = ahead
+        ? ahead.done.then(write)
+        : Promise.resolve().then(() => write());
       writes.set(at.key, { value, done });
       void done.then((problem) => {
         if (writes.get(at.key)?.done !== done) return;
         writes.delete(at.key);
-        local(problem !== null);
+        const adopted = merged;
+        local(
+          problem !== null,
+          problem === null && adopted
+            ? (current) => apply(view, adopted, current)
+            : undefined,
+        );
       });
     },
   };

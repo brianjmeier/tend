@@ -179,12 +179,10 @@ export const draftsOf = (stored?: Stored): Drafts => {
       const key = draftKey(view);
       return selections?.follow(view, (update) => {
         const latest = kept.get(key) ?? null;
-        // A failed edit is still the person's draft. Reconnecting or reopening
-        // the card can replay the previous saved value after the failure.
-        if (localOnlyFor(latest, view)) return;
         const before = chosenIn(latest, view);
-        const chosen = update(before);
-        if (chosen !== before)
+        const localOnly = localOnlyFor(latest, view);
+        const chosen = update(before, localOnly);
+        if (chosen !== null && (chosen !== before || localOnly))
           put(key, { seen: view, mode: latest?.mode, chosen });
       });
     },
@@ -195,14 +193,13 @@ export const draftsOf = (stored?: Stored): Drafts => {
         draft.seen,
         chosenIn(before, draft.seen),
         draft.chosen,
-        (failed) => {
+        (failed, merge) => {
           const latest = kept.get(key);
-          if (
-            latest &&
-            revisionOf(latest.seen) === revisionOf(draft.seen) &&
-            Boolean(latest.localOnly) !== failed
-          )
-            put(key, { ...latest, localOnly: failed });
+          if (!latest || revisionOf(latest.seen) !== revisionOf(draft.seen))
+            return;
+          const chosen = merge ? merge(latest.chosen) : latest.chosen;
+          if (chosen !== latest.chosen || Boolean(latest.localOnly) !== failed)
+            put(key, { ...latest, chosen, localOnly: failed });
         },
       );
     },

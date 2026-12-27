@@ -563,6 +563,22 @@ describe("a question map shared by Tendies", () => {
     expect(b.asks.answered()).toEqual([]);
   });
 
+  test("a second confirmation of the same choices succeeds even if the screen missed the first", async () => {
+    const { b, first, submit } = await together();
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], []],
+    };
+    expect((await store.write(key, value)).kind).toBe("done");
+    expect((await store.write(key, value)).kind).toBe("done");
+    expect((await store.write(key, null)).kind).toBe("refused");
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value } });
+    expect(b.asks.answered()).toEqual([]);
+  });
   test("a board pick survives a restart without answering and is removed when the map closes", async () => {
     const { b, first, submit, mail } = await together();
     const key = choiceKey(first);
