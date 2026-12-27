@@ -56,7 +56,9 @@ import {
 } from "../../../../packages/world/src/fake";
 import type { Lines } from "../../../../packages/world/src/index";
 import { NO_ALERTS } from "../asks/alerts";
+import type { Outbox } from "../conversation/outbox";
 import { holdLive } from "../conversation/use-live";
+import { useOutbox } from "../conversation/use-outbox";
 import { revealInBrowser } from "../files/downloads";
 import { GardenApp, HOME_OPENING } from "../garden-app";
 import { NOWHERE } from "../shell/tabs";
@@ -74,7 +76,11 @@ import {
 } from "../../test-support/settings-page";
 import { AT_THE_TOP } from "../descriptions/settings-port";
 import { fakeClient } from "../../../../packages/client/src/fake";
-import { isRecord, TendyId } from "../../../../packages/protocol/src/index";
+import {
+  isRecord,
+  SayId,
+  TendyId,
+} from "../../../../packages/protocol/src/index";
 import { PHONE_REVOKED } from "../../../../packages/protocol/src/phone";
 import type { Data } from "../../../../packages/view/src/index";
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./start";
@@ -103,6 +109,7 @@ const SCRIPT: Script = {
   "boards.page": answersBodies(fixtureBodies()),
   "tendies.picks": () => answered({ entries: [], ladders: ["agents"] }),
   "palette.history": () => answered(paletteHistoryOf([])),
+  "tendies.say": () => answered({ kind: "done", done: { said: true } }),
   "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }),
 };
 
@@ -151,6 +158,8 @@ const androidSurface = (
     return answer;
   },
 });
+
+const nowhere = () => NOWHERE;
 
 const PHONE_LINKS: Links = {
   take: async () => null,
@@ -747,6 +756,50 @@ describe("the phone with a pairing", () => {
     await waitFor(() => expect(both()).toEqual([2, 2]));
     stop.abort();
     talk.live.stop();
+  });
+
+  test("a message typed with no line goes as soon as the line is back, once, without waiting for its own next try", async () => {
+    const asleep = manualClock(FIXTURE_NOW);
+    let outbox: Outbox | null = null;
+    const Typed = ({ client }: { readonly client: Client }) => {
+      outbox = useOutbox({
+        call: client.call,
+        timers: asleep,
+        stashes: nowhere,
+        from: "window",
+        files: pickingNothing,
+      });
+      return null;
+    };
+    const { fake, daemon } = await mounted(true, OURS, NO_SURFACE, (client) => (
+      <Typed client={client} />
+    ));
+    const says = (): number =>
+      daemon.asked.filter((one) => one.path === "/v1/rpc/tendies.say").length;
+    await waitFor(() => expect(outbox).not.toBeNull());
+    await waitFor(() => expect(daemon.asked.length).toBeGreaterThan(0));
+    daemon.answering(false);
+    await drop(fake);
+    outbox!.send(TendyId.spelled("t-moss"), {
+      id: SayId.spelled("say-1"),
+      way: "talk",
+      words: "put jam on the shelf",
+      goes: "now",
+      pointed: [],
+      sight: null,
+      slots: [],
+    });
+    await waitFor(() => expect(asleep.pending()).toHaveLength(1));
+    expect(says()).toBe(0);
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
+    await waitFor(() => expect(says()).toBe(1));
+    await waitFor(() =>
+      expect(
+        outbox!.lane(TendyId.spelled("t-moss")).map((one) => one.travel.kind),
+      ).toEqual(["accepted"]),
+    );
+    expect(says()).toBe(1);
   });
 
   test("a version mismatch on reconnect still says what to update immediately", async () => {

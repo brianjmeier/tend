@@ -72,8 +72,15 @@ const scene = () => {
     pause: () => {},
     resume: () => {},
   };
+  const waking = new Set<() => void>();
   const line = {
     up: true,
+    /** The line is up again, and says so to whoever waits for it. */
+    back: () => {
+      line.up = true;
+      for (const again of [...waking]) again();
+    },
+    waiting: () => waking.size,
     /** What the machine answers to a message instead of taking it. */
     said: null as Answer | null,
     /** Sees each call before it is made; answers whether it and its answer get through. */
@@ -159,6 +166,10 @@ const scene = () => {
         phone.pause = () => {};
         phone.resume = () => {};
       };
+    },
+    onBack: (again) => {
+      waking.add(again);
+      return () => waking.delete(again);
     },
   };
   const opened = (beforeClaim?: Promise<void>) => {
@@ -1781,4 +1792,274 @@ describe("Stop across two pages claiming a single personal upload", () => {
       reopened.close();
     });
   }
+});
+
+describe("a message waiting for the line, once the line is back", () => {
+  const says = (at: ReturnType<typeof scene>): readonly string[] =>
+    at.asked.flatMap((one) =>
+      one.name === "tendies.say" ? [(one.input as { id: string }).id] : [],
+    );
+
+  const offline = async (tries: number) => {
+    const at = scene();
+    const page = at.opened();
+    at.line.up = false;
+    for (const id of ["one", "two", "three"])
+      page.outbox.send(MOSS, said(id, id));
+    page.outbox.send(HOME, said("four", "four"));
+    await settle();
+    for (let tried = 0; tried < tries; tried += 1) {
+      page.clock.advance(15_000);
+      await settle();
+    }
+    return { at, ...page };
+  };
+
+  test("goes at once and once, with what waited behind it in order, without waiting for its own next try", async () => {
+    const { at, outbox } = await offline(6);
+    expect([says(at), at.line.waiting()]).toEqual([[], 2]);
+    at.line.back();
+    await settle();
+    expect(says(at)).toEqual(["one", "four", "two", "three"]);
+    expect(at.line.waiting()).toBe(0);
+    expect(outbox.lane(MOSS).map((send) => send.travel.kind)).toEqual([
+      "accepted",
+      "accepted",
+      "accepted",
+    ]);
+  });
+
+  test("a line back again and again while nothing waits sends nothing more", async () => {
+    const { at, clock } = await offline(2);
+    for (let again = 0; again < 5; again += 1) {
+      at.line.back();
+      await settle();
+      clock.advance(20_000);
+      await settle();
+    }
+    expect(says(at)).toHaveLength(4);
+  });
+
+  test("a line that is back and gone before the message got through leaves it waiting for the next time", async () => {
+    const { at, clock } = await offline(1);
+    at.line.back();
+    at.line.up = false;
+    await settle();
+    expect([says(at), at.line.waiting()]).toEqual([[], 2]);
+    clock.advance(500);
+    at.line.back();
+    await settle();
+    expect(says(at)).toEqual(["one", "four", "two", "three"]);
+  });
+
+  for (const order of ["before the line is back", "just after it"] as const)
+    test(`Stop pressed ${order} keeps every message of that Tendy here, and leaves the other's to go`, async () => {
+      const { at, outbox, clock } = await offline(3);
+      if (order === "just after it") at.line.back();
+      outbox.stop(MOSS);
+      if (order === "before the line is back") at.line.back();
+      await settle();
+      clock.advance(60_000);
+      at.line.back();
+      await settle();
+      expect(says(at)).toEqual(["four"]);
+      expect(outbox.lane(MOSS).map((send) => send.travel.kind)).toEqual([
+        "failed",
+        "failed",
+        "failed",
+      ]);
+    });
+
+  test("a pause holds it through the line's return, and it goes once on resuming", async () => {
+    const { at, clock } = await offline(3);
+    at.phone.pause();
+    at.line.back();
+    await settle();
+    clock.advance(60_000);
+    at.line.back();
+    await settle();
+    expect([says(at), at.line.waiting()]).toEqual([[], 0]);
+    at.phone.resume();
+    await settle();
+    expect(says(at)).toEqual(["one", "two", "three", "four"]);
+  });
+
+  test("a closed page sends nothing when the line is back", async () => {
+    const { at, close } = await offline(3);
+    close();
+    at.line.back();
+    await settle();
+    expect([says(at), at.line.waiting()]).toEqual([[], 0]);
+  });
+
+  test("a message whose answer was lost goes again under its own id, arrives once, and still cannot be taken back", async () => {
+    const at = scene();
+    const { outbox } = at.opened();
+    at.line.cut = () => "answer";
+    outbox.send(MOSS, said("one", "put jam on the shelf"));
+    await settle();
+    at.line.up = false;
+    at.line.cut = () => "through";
+    expect(outbox.takeBack(MOSS, SayId.spelled("one"))).toBeNull();
+    at.line.back();
+    await settle();
+    expect([says(at), at.arrived.map((one) => one.id)]).toEqual([
+      ["one", "one"],
+      ["one"],
+    ]);
+    expect(outbox.takeBack(MOSS, SayId.spelled("one"))).toBeNull();
+  });
+
+  const ACTS = [
+    "send",
+    "send",
+    "send",
+    "drop",
+    "back",
+    "back",
+    "flap",
+    "lose answers",
+    "wait",
+    "pause",
+    "resume",
+    "stop",
+  ] as const;
+
+  const drawn = (seed: number): (() => number) => {
+    let state = seed;
+    return () => {
+      state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return state / 2_147_483_648;
+    };
+  };
+
+  const played = async (seed: number, woken: boolean, stops: boolean) => {
+    const at = scene();
+    const { outbox, clock } = at.opened();
+    const random = drawn(seed);
+    const sent = { [MOSS]: [] as string[], [HOME]: [] as string[] };
+    const parked = new Map<string, number>();
+    const trouble: string[] = [];
+    const flying = new Map<string, number>();
+    const answeredOnce = new Set<string>();
+    let losing = false;
+    let made = 0;
+    at.line.cut = (name) => {
+      if (name !== "tendies.say") return "through";
+      return losing ? "answer" : "through";
+    };
+    const back = (): void => {
+      if (woken) at.line.back();
+      else at.line.up = true;
+    };
+    const look = (): void => {
+      const asked = says(at);
+      for (const [id, before] of parked)
+        if (asked.filter((one) => one === id).length > before)
+          trouble.push(`${id} went after Stop`);
+      for (const id of answeredOnce)
+        if (asked.filter((one) => one === id).length > flying.get(id)!)
+          trouble.push(`${id} went again after it was taken`);
+      for (const tendy of [MOSS, HOME])
+        for (const send of outbox.lane(tendy))
+          if (send.travel.kind === "accepted" && !answeredOnce.has(send.id)) {
+            answeredOnce.add(send.id);
+            flying.set(send.id, asked.filter((one) => one === send.id).length);
+          }
+    };
+    for (let step = 0; step < 30; step += 1) {
+      const act = ACTS[Math.floor(random() * ACTS.length)]!;
+      const tendy = random() < 0.7 ? MOSS : HOME;
+      if (act === "send") {
+        const id = `m-${(made += 1)}`;
+        sent[tendy]!.push(id);
+        outbox.send(tendy, said(id, id));
+      }
+      if (act === "drop") at.line.up = false;
+      if (act === "back") back();
+      if (act === "flap") {
+        back();
+        if (random() < 0.5) await settle();
+        at.line.up = false;
+      }
+      if (act === "lose answers") losing = !losing;
+      if (act === "pause") at.phone.pause();
+      if (act === "resume") at.phone.resume();
+      if (act === "stop" && stops) {
+        outbox.stop(tendy);
+        const asked = says(at);
+        for (const send of outbox.lane(tendy))
+          if (send.travel.kind === "failed")
+            parked.set(send.id, asked.filter((one) => one === send.id).length);
+      }
+      if (random() < 0.7) await settle();
+      if (act === "wait") clock.advance(Math.floor(random() * 6_000));
+      if (random() < 0.7) await settle();
+      look();
+    }
+    losing = false;
+    at.phone.resume();
+    back();
+    for (let tried = 0; tried < 12; tried += 1) {
+      clock.advance(15_000);
+      await settle();
+      look();
+    }
+    const arrivedFor = (tendy: string): readonly string[] =>
+      at.arrived.map((one) => one.id).filter((id) => sent[tendy]!.includes(id));
+    return {
+      trouble,
+      parked: [...parked.keys()],
+      sent,
+      arrived: { [MOSS]: arrivedFor(MOSS), [HOME]: arrivedFor(HOME) },
+      left: [MOSS, HOME].flatMap((tendy) =>
+        outbox
+          .lane(tendy)
+          .filter((send) => send.travel.kind !== "accepted")
+          .map((send): string => send.id),
+      ),
+      waiting: at.line.waiting(),
+    };
+  };
+
+  test("over generated drops, pauses and sends, every message arrives once and in order, as it did before", async () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const after = await played(seed, true, false);
+      expect([seed, after.trouble, after.left, after.waiting]).toEqual([
+        seed,
+        [],
+        [],
+        0,
+      ]);
+      expect([seed, after.arrived]).toEqual([seed, after.sent]);
+      const before = await played(seed, false, false);
+      expect([seed, after.arrived]).toEqual([seed, before.arrived]);
+    }
+  });
+
+  test("over generated drops, pauses, sends and Stops, nothing goes after its Stop, and the rest arrives once and in order", async () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const { trouble, parked, sent, arrived, left } = await played(
+        seed,
+        true,
+        true,
+      );
+      expect([seed, trouble]).toEqual([seed, []]);
+      for (const tendy of [MOSS, HOME]) {
+        const mine = arrived[tendy]!;
+        expect([seed, mine]).toEqual([
+          seed,
+          sent[tendy]!.filter((id) => mine.includes(id)),
+        ]);
+        expect([
+          seed,
+          sent[tendy]!.filter((id) => !mine.includes(id) && !left.includes(id)),
+        ]).toEqual([seed, []]);
+      }
+      expect([seed, left.filter((id) => !parked.includes(id))]).toEqual([
+        seed,
+        [],
+      ]);
+    }
+  });
 });
