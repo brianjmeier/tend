@@ -1,5 +1,72 @@
+import { type AskVersion, type Call, type Question, questionsOf } from "./ask";
+import type { CallId } from "./ids";
 import { message, variants, type MessageOf } from "./message";
-import { json, list, nullable, struct, text, type Json } from "./decode";
+import {
+  sameJson,
+  isRecord,
+  json,
+  list,
+  nullable,
+  struct,
+  text,
+  type Json,
+} from "./decode";
+
+/** The app's unfinished choices belong to the open question, never its answer history. */
+export const CHOICE_PREFIX = "board-picks.";
+export const choiceKey = (ask: CallId): string => CHOICE_PREFIX + ask;
+export const choiceRevision = (
+  version: number,
+  group?: readonly AskVersion[],
+): number | string =>
+  group === undefined
+    ? version
+    : JSON.stringify(group.map(({ ask, version }) => ({ ask, version })));
+
+type Prompt = Pick<Question, "several" | "ownWords" | "settings"> & {
+  readonly options: readonly unknown[];
+};
+// A toolkit action looks like a one-click question on the wire. Only
+// decisions with a separate Answer step on every screen can share picks.
+export const canKeepChoices = (
+  call: Call,
+  map?: readonly Question[],
+): boolean => {
+  const questions = map ?? questionsOf(call);
+  return (
+    call.askedBy === "tendy" &&
+    call.wants.kind === "answer" &&
+    (map !== undefined ||
+      (call.map === undefined &&
+        (questions.length > 1 || questions[0]?.several === true))) &&
+    questions.every(
+      (q) =>
+        q.ownWords !== "masked" &&
+        q.settings === null &&
+        !q.options.some((o) => o.whenLeft),
+    ) &&
+    questions.some((q) => q.options.length > 0)
+  );
+};
+
+export const validChoices = (
+  questions: readonly Prompt[],
+  picks: unknown,
+): picks is readonly (readonly number[])[] =>
+  Array.isArray(picks) &&
+  picks.length === questions.length &&
+  questions.every((q, i) => {
+    const selected: unknown = picks[i];
+    return (
+      Array.isArray(selected) &&
+      (q.several || selected.length <= 1) &&
+      selected.length <= q.options.length &&
+      new Set(selected).size === selected.length &&
+      selected.every(
+        (n) => Number.isSafeInteger(n) && n >= 0 && n < q.options.length,
+      )
+    );
+  });
 
 export const STORED_NAME_BYTES = 200;
 
@@ -48,3 +115,20 @@ export const storedChange = variants({
   unchanged: {},
   replaced: {},
 });
+
+// Another screen can confirm the very same picks, or a receipt can be lost.
+// Only a change needs to prove that it started from the current draft.
+export const basedOnChoices = (
+  current: Json | null,
+  value: Json,
+  previous: Json | undefined,
+): boolean =>
+  current === null
+    ? previous === undefined
+    : sameJson(current, value) ||
+      (isRecord(value) &&
+        isRecord(current) &&
+        current.revision === value.revision &&
+        current.picks !== undefined &&
+        previous !== undefined &&
+        sameJson(previous, current.picks));
