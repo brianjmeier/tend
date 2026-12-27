@@ -20,8 +20,8 @@ none. When the Fixer looked first, the card was in the right place.
   nobody on the change, the garden the change is kept in. It does not
   matter who looks first.
 - A look that finds the card in another garden closes it there and asks in
-  the right one. Two looks at once leave one card. A card being answered
-  stays, and no second is raised.
+  the right one. Two looks at once leave one card, also when they come
+  from two gardens. A card being answered stays, and no second is raised.
 - A garden that cannot ask there leaves a card open elsewhere alone, and
   with none open asks in its own, so a change that waits for the person
   always has a card.
@@ -36,3 +36,5 @@ none. When the Fixer looked first, the card was in the right place.
 - End the Fixer: the card stays, and the person's yes closes it.
 - Move the Fixer to another garden: the card goes with it.
 - Checks start again: the cards in both gardens close.
+- Look from two gardens at once, either first: one card, in the change's
+  own garden when it is one of the two.

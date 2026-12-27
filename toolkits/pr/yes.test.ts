@@ -1058,6 +1058,63 @@ describe("a change tended in a garden inside another", () => {
     expect(from()).toEqual([garden]);
   });
 
+  // Two looks that start this many turns of the event queue apart, with no card open yet.
+  const RACES = [0, 1, 2];
+
+  const ORDERS = RACES.flatMap((apart) => [
+    [apart, "its own"] as const,
+    [apart, "the other"] as const,
+  ]);
+
+  const race = async (first: Tend, second: Tend, apart: number) => {
+    const looks = [first.call("pr.askAsHead", {})];
+    for (let turn = 0; turn < apart; turn += 1) await Promise.resolve();
+    looks.push(second.call("pr.askAsHead", {}));
+    await Promise.all(looks);
+  };
+
+  const outsider = (g: Garden) => {
+    const tend = g.wear("fixer");
+    if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    return { tend, tendy: tend.caller.who.tendy };
+  };
+
+  test.each(ORDERS)(
+    "the garden its tender moved to and the one it left, looking %s apart with %s first, leave one card in the new one",
+    async (apart, first) => {
+      const { g, me, head, from } = await nested();
+      const { tend, tendy } = outsider(g);
+      g.roster.put({ ...getTendy(g.roster.roster(), me)!, parent: tendy });
+      await (first === "its own"
+        ? race(tend, head, apart)
+        : race(head, tend, apart));
+      expect(from()).toEqual([tendy]);
+    },
+  );
+
+  test.each(ORDERS)(
+    "with nobody on it, its garden and another, looking %s apart with %s first, leave one card in its own",
+    async (apart, first) => {
+      const { g, me, head, garden, from } = await nested();
+      await g.leave(me, { kind: "person" });
+      const { tend } = outsider(g);
+      await (first === "its own"
+        ? race(head, tend, apart)
+        : race(tend, head, apart));
+      expect(from()).toEqual([garden]);
+    },
+  );
+
+  test.each(RACES)(
+    "two gardens that are not its own, looking %s apart, leave one card",
+    async (apart) => {
+      const { g, me, from } = await nested();
+      await g.leave(me, { kind: "person" });
+      await race(outsider(g).tend, outsider(g).tend, apart);
+      expect(from()).toHaveLength(1);
+    },
+  );
+
   test("a look while the person answers a card in another garden raises no second", async () => {
     const { g, me, head, garden, openIn } = await nested();
     await head.call("pr.askAsHead", {});

@@ -213,14 +213,18 @@ const gardenOf = (tend: Tend, tending: Tending | null): TendyId | null => {
     : standsIn(entry);
 };
 
-const asksIn = (tend: Tend, garden: TendyId | null): boolean =>
-  garden === tend.caller.garden || garden === callerOf(tend);
-
-/** The garden a change is asked about in: its own, or, while the caller cannot ask there, wherever a card is open, or the caller's. */
+/** The garden a change is asked about in: its own, or, while the caller cannot ask there and it has no card, wherever one is open, or the caller's. */
 const askedIn = (tend: Tend, ref: PrRef, tending: Tending | null): TendyId => {
   const own = gardenOf(tend, tending);
-  if (own !== null && asksIn(tend, own)) return own;
-  return openCards(tend, ref)[0]?.from ?? actsFor(tend.caller);
+  const open = openCards(tend, ref);
+  if (
+    own !== null &&
+    (own === tend.caller.garden ||
+      own === callerOf(tend) ||
+      open.some((one) => one.from === own))
+  )
+    return own;
+  return open[0]?.from ?? actsFor(tend.caller);
 };
 
 /** Closes every card but one in the garden given, and says whether any is still open: one being answered stays. */
@@ -356,8 +360,8 @@ export const askYes = async (
   const raised = await (garden === tend.caller.garden
     ? tend.gardenTrouble(trouble)
     : tend.trouble(trouble));
-  // Another look may have raised one meanwhile.
-  await oneCardIn(tend, ref, garden);
+  // Another look may have raised one meanwhile, here or in another garden, and both must keep the same one.
+  await oneCardIn(tend, ref, askedIn(tend, ref, tending));
   return raised;
 };
 
