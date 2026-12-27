@@ -2,6 +2,7 @@ import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
 import { afterEach, describe, expect, test } from "bun:test";
+import type { ReactNode } from "react";
 import {
   act,
   cleanup,
@@ -55,6 +56,7 @@ import {
 } from "../../../../packages/world/src/fake";
 import type { Lines } from "../../../../packages/world/src/index";
 import { NO_ALERTS } from "../asks/alerts";
+import { holdLive } from "../conversation/use-live";
 import { revealInBrowser } from "../files/downloads";
 import { GardenApp, HOME_OPENING } from "../garden-app";
 import { NOWHERE } from "../shell/tabs";
@@ -201,6 +203,7 @@ const mounted = async (
   paired: boolean,
   ours: WireOurs = OURS,
   surface: Surface = NO_SURFACE,
+  drawn: (client: Client, reach: GardenReach) => ReactNode = garden,
 ): Promise<Mounted> => {
   const fake = fakeWorld(FAKE_START);
   const daemon = await sceneDaemon(
@@ -226,7 +229,7 @@ const mounted = async (
       links={links}
       clock={fake.clock}
       every={() => () => {}}
-      garden={garden}
+      garden={drawn}
     />,
   );
   return { fake, daemon, keep, links };
@@ -717,6 +720,33 @@ describe("the phone with a pairing", () => {
     expect(within(banner()!).getByRole("status").textContent).toBe("Try 6.");
     act(() => daemon.quiet(null));
     await waitFor(() => expect(banner()).toBeNull());
+  });
+
+  test("the garden and an open conversation are asked for again as soon as the line is back, without waiting for their own next try", async () => {
+    let given: Client | null = null;
+    const { fake, daemon } = await mounted(true, OURS, NO_SURFACE, (client) => {
+      given = client;
+      return null;
+    });
+    const askedFor = (path: string): number =>
+      daemon.asked.filter((one) => one.path === path).length;
+    const both = () => [askedFor("/v1/live"), askedFor("/v1/data/stream")];
+    await waitFor(() => expect(given).not.toBeNull());
+    const client: Client = given!;
+    const stop = new AbortController();
+    const asleep = manualClock(FIXTURE_NOW);
+    const talk = holdLive(client, TendyId.spelled("t-moss"), asleep);
+    void client.data(stop.signal, () => {}).catch(() => {});
+    await waitFor(() => expect(both()).toEqual([1, 1]));
+    daemon.answering(false);
+    await drop(fake);
+    await waitFor(() => expect(asleep.pending()).toHaveLength(1));
+    void client.data(stop.signal, () => {}).catch(() => {});
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
+    await waitFor(() => expect(both()).toEqual([2, 2]));
+    stop.abort();
+    talk.live.stop();
   });
 
   test("a version mismatch on reconnect still says what to update immediately", async () => {

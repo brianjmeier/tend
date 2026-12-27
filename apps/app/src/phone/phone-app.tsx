@@ -67,6 +67,7 @@ import {
   type NativePhone,
 } from "../kit/offered";
 import { heldArrivals, type HeldArrivals } from "./arrivals";
+import { backAtOnce, comesBack } from "./line-back";
 import type { Visibility } from "../transcript/visibility";
 import { Errands } from "./errand";
 import { Sharing } from "./share";
@@ -188,12 +189,7 @@ const useLineNotice = (
   seen: boolean,
   { clock, every, onShown, words }: PairedProps,
 ): LineShown | null => {
-  const reconnecting =
-    seen &&
-    (state.kind === "waiting" ||
-      state.kind === "dialling" ||
-      state.kind === "sealing" ||
-      state.kind === "proving");
+  const reconnecting = seen && comesBack(state);
   const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
     if (!reconnecting) return setElapsed(false);
@@ -920,7 +916,7 @@ export function PhoneApp({
       words.tooBig,
       held !== null && held.pairing === pairing ? held.line : null,
     );
-    setClient(made);
+    setClient(backAtOnce(made));
     return () => {
       made.stop();
       setClient(null);
