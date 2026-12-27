@@ -91,6 +91,48 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
     ]);
   });
 
+  test("model defaults can be found by their picker controls and earlier fallback terms in Settings, Jump and settings.read", () => {
+    const defaults = listed(
+      "models.ladders",
+      "Model defaults",
+      "Tend",
+      "models",
+      {
+        kind: "fallbacks",
+        list: {
+          kind: "list",
+          titledBy: "name",
+          shows: [],
+          starts: { name: "" },
+          fields: [
+            {
+              path: ["accounts"],
+              label: "Accounts",
+              control: { kind: "json" },
+              when: null,
+            },
+          ],
+        },
+      },
+    );
+    const queries = [
+      "fallback",
+      "fallbacks",
+      "fallback pools",
+      "backup model",
+      "try next",
+      "effort",
+      "model order",
+      "accounts",
+    ];
+    for (const by of ["owner", "job"] as const) {
+      const setting = findableSetting(defaults, by);
+      expect(queries.filter((q) => findScorer(q)(setting) === null)).toEqual(
+        [],
+      );
+    }
+  });
+
   test("every word must be found somewhere in the setting, and a word found nowhere finds nothing", () => {
     expect([found("spent safety"), found("budget")]).toEqual([[], []]);
   });
