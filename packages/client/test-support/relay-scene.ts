@@ -1,3 +1,4 @@
+import type { LiveAsk, LiveLine, Since } from "../../protocol/src/index";
 import { base64UrlOf, fromBase64Url } from "../../protocol/src/keys";
 import {
   cpaceGenerator,
@@ -69,6 +70,23 @@ const bodyOf = (
       body: { waits: { id: frame.id, machine: frame.machine } },
     };
   return { status: 200, body: frame.body };
+};
+
+/** As the daemon does: where things stand, or only what is new since, which may be nothing. */
+const linesSince = (
+  live: readonly LiveLine[],
+  since: Since | null,
+): readonly LiveLine[] => {
+  const stand = live.find((line) => line.kind === "stand");
+  if (since === null || stand === undefined) return live;
+  const newest = Math.max(
+    ...live.flatMap((line) =>
+      line.kind === "stand" || line.kind === "change" ? [line.n] : [],
+    ),
+  );
+  if (since.epoch !== stand.epoch || since.n < stand.n || since.n > newest)
+    return live;
+  return live.filter((line) => line.kind === "change" && line.n > since.n);
 };
 
 type Filling = {
@@ -169,7 +187,9 @@ export const sceneDaemon = async (
         return reply(
           request.id,
           200,
-          scene.live.map((line) => `${JSON.stringify(line)}\n`),
+          linesSince(scene.live, (JSON.parse(body) as LiveAsk).since).map(
+            (line) => `${JSON.stringify(line)}\n`,
+          ),
           false,
         );
       const name = request.path.slice("/v1/rpc/".length);

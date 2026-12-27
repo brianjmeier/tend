@@ -1,6 +1,6 @@
 import "../../test-support/dom";
 
-import { connectedApp } from "../../test-support/connected-app";
+import { connectedApp, cuttable } from "../../test-support/connected-app";
 import {
   callAs,
   eventually,
@@ -76,6 +76,7 @@ import {
   type Held,
   ANSWER_TAKES_WORDS,
 } from "./conversation";
+import { DRAFT_SAVE_MS } from "./draft";
 import { LOST_AFTER_MS } from "./live";
 import { stopsOf } from "./stop";
 import { ScrollContext } from "../transcript/scroll";
@@ -4216,6 +4217,34 @@ describe("the conversation region", () => {
     );
     await waitFor(() => expect(body().queryByText(LOST_WORDS)).toBeNull());
     expect(client.follows.length).toBe(dials + 1);
+  });
+
+  test("in a quiet conversation back from two minutes away, the notice goes and words typed then are kept as its draft", async () => {
+    const app = await connected();
+    const line = cuttable(app.client);
+    const { clock } = drawTalk(
+      line.client,
+      app.tendy,
+      await app.daemon.data(),
+      NOWHERE,
+      seqIds(),
+      NOT_POINTING,
+    );
+    const draft = () =>
+      app.daemon.call("tendies.draft", { tendy: app.tendy }, PERSON);
+    await box();
+    await act(async () => line.cut());
+    while (clock.now() < LOST_AFTER_MS)
+      await act(async () => clock.advance(clock.pending()[0]!));
+    expect(body().queryByText(LOST_WORDS)).not.toBeNull();
+    line.mend();
+    await act(async () => clock.advance(clock.pending()[0]!));
+    await typed("then the honey");
+    await act(async () => clock.advance(DRAFT_SAVE_MS));
+    expect(await eventually(app.daemons, draft, (kept) => kept !== "")).toBe(
+      "then the honey",
+    );
+    expect(body().queryByText(LOST_WORDS)).toBeNull();
   });
 
   test("a line that cannot be followed before anything stands says why", async () => {

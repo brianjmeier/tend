@@ -1,4 +1,6 @@
 import { bridgeClient } from "../../../packages/client/src/bridge";
+import type { Client } from "../../../packages/client/src/index";
+import { UNREACHABLE } from "../../../packages/client/src/real";
 import { appDaemon } from "../../../tests/acceptance/daemon";
 import { askedOf } from "../hot-door";
 
@@ -41,4 +43,21 @@ export const connectedApp = async () => {
     },
   });
   return { client, daemons };
+};
+
+export const cuttable = (client: Client) => {
+  let line = new AbortController();
+  return {
+    client: {
+      ...client,
+      live: async (ask, signal, seen) => {
+        if (line.signal.aborted) throw new Error(UNREACHABLE);
+        await client.live(ask, AbortSignal.any([signal, line.signal]), seen);
+      },
+    } satisfies Client,
+    cut: () => line.abort(),
+    mend: () => {
+      line = new AbortController();
+    },
+  };
 };

@@ -3,9 +3,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Builder, RunEvent, Runtime, WebviewWindowBuilder, Window, Wry};
+use tauri_plugin_notification::NotificationExt;
 
 use crate::daemon_start::{Stopped, data_ahead};
 use crate::daemon_start::systemd::{self, Environment, Facts};
+use crate::notify::Note;
 use crate::place::{PLACE_FILE, Place};
 use crate::update_stager::{DAEMON_PATH, HEALTH_BOUND, Layout, Run, Shape, build_document, copy_tree, process_executable, run_bounded, running_build_id, user_install};
 use crate::updates;
@@ -87,7 +89,7 @@ pub fn style_titled<'app>(builder: WebviewWindowBuilder<'app, Wry, AppHandle>, _
 }
 
 pub fn configure_builder(builder: Builder<Wry>, _data: &Path) -> Builder<Wry> {
-    builder
+    builder.plugin(tauri_plugin_notification::init())
 }
 
 #[tauri::command]
@@ -119,6 +121,14 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
         updates::native_update_switch_now,
         overlay_set
     ])
+}
+
+pub fn ask_to_notify() -> Result<(), String> {
+    Ok(())
+}
+
+pub async fn post(app: &AppHandle, note: &Note) -> Result<(), String> {
+    app.notification().builder().title(&note.title).body(&note.body).show().map_err(|error| format!("the notification could not be shown: {error}"))
 }
 
 pub fn on_window_destroyed(_app: &AppHandle, _label: &str) {}
