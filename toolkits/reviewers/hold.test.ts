@@ -5,7 +5,7 @@ import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
 
-import { head, ok, status } from "../github/fixtures";
+import { submittedReview, head, ok, status } from "../github/fixtures";
 import { commented } from "../garden/voice";
 import { heldCard } from "./hold";
 import {
@@ -94,7 +94,7 @@ const posting = (g: Garden): void => {
   g.world.http.respond(
     "POST",
     REVIEWS,
-    ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
   );
 };
 
@@ -431,7 +431,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }),
+      submittedReview("APPROVED", 41, `${LINK}#pullrequestreview-41`),
     );
     const retry = await approveIt(g, reviewer);
     expect({
@@ -587,7 +587,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const pressed = await approveIt(g, reviewer);
     expect([pressed.kind, reviewsSent(g).map(([event]) => event)]).toEqual([
@@ -679,7 +679,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     await leave(g, as, 2, "approve", "Fine.");
     expect([

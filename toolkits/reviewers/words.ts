@@ -156,6 +156,9 @@ export const STOPPED =
 export const REPOSITORY_MOVED =
   "this garden now looks at another repository than this pull request's, so this is not posted";
 
+export const PRIVATE_REVIEW =
+  "This review stayed in Tend. Nothing was posted on GitHub.";
+
 export const BEING_POSTED =
   "Review submission unconfirmed. Check GitHub before taking further action.";
 

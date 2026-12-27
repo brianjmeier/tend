@@ -12,6 +12,7 @@ import type { Attempt, AttemptKey } from "./attempt";
 import {
   ASK_INSTEAD,
   BEING_POSTED,
+  PRIVATE_REVIEW,
   DRAFT_HELD_GROUP,
   POST_ASKS,
   POST_DRAFT_ASKS,
@@ -109,9 +110,11 @@ export const draftCard = (link: string, why: string, words: string): View => ({
   ],
 });
 
-export type Settled = "confirmed" | "approved" | "changes asked" | "moved";
+export type Settled =
+  "private" | "confirmed" | "approved" | "changes asked" | "moved";
 
 const SETTLED_HEADINGS: Readonly<Record<Settled, string>> = {
+  private: "Private review",
   confirmed: "Marked as posted",
   approved: "Approved",
   "changes asked": "Changes asked",
@@ -119,11 +122,13 @@ const SETTLED_HEADINGS: Readonly<Record<Settled, string>> = {
 };
 
 const settledWords = (what: Settled): string =>
-  what === "confirmed"
-    ? "You confirmed this submission. Tend did not verify it on GitHub."
-    : what === "moved"
-      ? "New commits came in after the review, so its Reviewer reads it again."
-      : "Posted on GitHub under your name.";
+  what === "private"
+    ? PRIVATE_REVIEW
+    : what === "confirmed"
+      ? "You confirmed this submission. Tend did not verify it on GitHub."
+      : what === "moved"
+        ? "New commits came in after the review, so its Reviewer reads it again."
+        : "Posted on GitHub under your name.";
 
 export const CLEARED: View = { kind: "stack", items: [] };
 

@@ -19,6 +19,7 @@ import gardenToolkit from "../garden/index";
 import messagesToolkit from "../messages/index";
 import github from "../github/index";
 import {
+  submittedReview,
   answer,
   detailOf,
   ends,
@@ -26,7 +27,6 @@ import {
   status,
   head,
   kindOf,
-  ok,
   older,
   pageBefore,
   startOf,
@@ -256,10 +256,11 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({
-        id: 40,
-        html_url: "https://github.com/o/r/pull/1#pullrequestreview-40",
-      }),
+      submittedReview(
+        "CHANGES_REQUESTED",
+        40,
+        "https://github.com/o/r/pull/1#pullrequestreview-40",
+      ),
     );
     const reviewed = await as.call(
       "pr.review",
@@ -284,7 +285,11 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
   test("on a pull request the signed-in account opened, its verdict is posted as a comment that says it, and the answer says why", async () => {
     const { g, as, commit } = await onPull();
     answer(g.world.http, shownAt(commit, "OPEN", "Olive", "olive"));
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }));
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("COMMENTED", 40, "u"),
+    );
     const approved = await as.call(
       "pr.review",
       reviewOf(commit, "approve", "Ran the kettle tests."),
@@ -335,10 +340,11 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({
-        id: 41,
-        html_url: "https://github.com/o/r/pull/1#pullrequestreview-41",
-      }),
+      submittedReview(
+        "APPROVED",
+        41,
+        "https://github.com/o/r/pull/1#pullrequestreview-41",
+      ),
     );
     const reviewed = await as.call(
       "pr.review",
@@ -457,7 +463,11 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
       .call("pr.review", reviewOf(head(1, 1), "comment", "Looks right."));
     const unassignedSent = bare.world.http.sent().length;
     answer(bare.world.http, at(head(1, 1)));
-    bare.world.http.respond("POST", REVIEWS, ok({ id: 43, html_url: "u" }));
+    bare.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("COMMENTED", 43, "u"),
+    );
     const pressed = await bare
       .press(bare.home)
       .call("pr.review", reviewOf(head(1, 1), "comment", "Looks right."));
@@ -486,10 +496,11 @@ describe("a Reviewer pr.assignReview gave a pull request reads it in its own che
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({
-        id: 40,
-        html_url: "https://github.com/o/r/pull/1#pullrequestreview-40",
-      }),
+      submittedReview(
+        "CHANGES_REQUESTED",
+        40,
+        "https://github.com/o/r/pull/1#pullrequestreview-40",
+      ),
     );
     const posted = await as.call(
       "pr.review",
@@ -798,7 +809,7 @@ for (const route of ["person", "reviewer", "receiver"] as const)
       if (decision === "redirect")
         answer(http, status(307, [["location", GRAPHQL]], ""));
       answer(http, older("reviews", startOf([])));
-      http.respond("POST", REVIEWS, ok({ id: 40 }));
+      http.respond("POST", REVIEWS, submittedReview("APPROVED", 40));
       const result =
         route === "receiver"
           ? await postAt(as!, commit, "approve", [])
@@ -837,7 +848,7 @@ for (const route of ["person", "reviewer", "receiver"] as const)
       processes.scriptOnce("gh", ["auth", "token"], ends(0, "checked"));
       signedIn(processes, "replacement");
       answer(http, at(commit));
-      http.respond("POST", REVIEWS, ok({ id: 40 }));
+      http.respond("POST", REVIEWS, submittedReview("APPROVED", 40));
       const posted =
         route === "receiver"
           ? await postAt(as!, commit, "approve", [])
@@ -956,7 +967,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const first = await postAt(as!, commit, "approve", []);
     g.clock.advance(TOOL_DEADLINE_MS);
@@ -1038,7 +1049,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const approved = await postAt(as!, commit, "approve", []);
     expect([
@@ -1064,7 +1075,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }),
+      submittedReview("APPROVED", 41, `${LINK}#pullrequestreview-41`),
     );
     expect((await postAt(g.tendOf(theirs), commit, "approve", [])).kind).toBe(
       "done",
@@ -1110,7 +1121,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const approved = await postAt(
       g.tendOf(assignedOf(again)),
@@ -1181,7 +1192,7 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("CHANGES_REQUESTED", 40, `${LINK}#pullrequestreview-40`),
     );
     const asked = await postAt(as!, commit, "changes", [FINDING]);
     const comments = posts(g).map(
@@ -1210,7 +1221,11 @@ describe("pr.assignReview gives a pull request's change to a Reviewer, and pr.re
       shownAt(commit, "OPEN", "Olive", "olive"),
     );
     answer(g.world.http, shownAt(commit, "OPEN", "Olive", "olive"));
-    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "u" }));
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("COMMENTED", 40, "u"),
+    );
     const approved = await postAt(as!, commit, "approve", []);
     expect([
       approved.kind === "done"

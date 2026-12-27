@@ -47,6 +47,7 @@ export const postOn = async (
     ...ref,
     commit,
     verdict,
+    requireVerdict: true,
     body: summary,
     comments: [...comments],
   };

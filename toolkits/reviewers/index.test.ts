@@ -5,10 +5,10 @@ import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
 import {
+  submittedReview,
   answer,
   drive,
   ends,
-  ok,
   signedIn,
   status,
   TEND,
@@ -148,7 +148,11 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     await g.advance(LOOK_MS);
     await g.acted();
     for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN");
-    g.world.http.respond("POST", REVIEWS, ok({ id: 91, html_url: LINK }));
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 91, LINK),
+    );
     const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.");
     expect(reviewsSent(g)).toEqual([]);
     expect(refusal(posted)).toStartWith("invalid:");
@@ -357,7 +361,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     expect(
       (await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")).kind,
@@ -407,7 +411,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
@@ -459,7 +463,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
@@ -488,7 +492,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
@@ -582,7 +586,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     expect((await leave(g, g.tendOf(first), 1, "approve", "Fine.")).kind).toBe(
       "done",

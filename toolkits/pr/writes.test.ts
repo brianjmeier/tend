@@ -12,6 +12,7 @@ import type { Garden } from "tend/testing";
 import { WRITE_STALL_MS } from "../github/client";
 import type { PrFacts } from "../github/facts";
 import {
+  submittedReview,
   answer,
   detail,
   detailOf,
@@ -2584,7 +2585,7 @@ describe("text limits", () => {
     g.world.http.respond(
       "POST",
       `${PULL}/reviews`,
-      ok({ id: 3, html_url: "https://github.com/o/r/pull/1#r3" }),
+      submittedReview("COMMENTED", 3, "https://github.com/o/r/pull/1#r3"),
     );
     const finding = `${"x".repeat(BODY_LIMIT - 2)}🌱 and more`;
     await call(g.press(g.home), "pr.review", {

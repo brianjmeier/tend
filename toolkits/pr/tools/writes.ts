@@ -174,6 +174,12 @@ export const writeTools = {
       ...PR,
       commit: "string",
       verdict: { type: "string", enum: VERDICTS },
+      requireVerdict: {
+        type: "boolean",
+        optional: true,
+        description:
+          "Refuse if the signed-in account would post a comment instead of the requested approval or change request.",
+      },
       body: "string",
       comments: {
         type: "array",
@@ -194,6 +200,7 @@ export const writeTools = {
           input.body,
           input.comments,
           input.commit,
+          input.requireVerdict,
         ),
       ),
   }),

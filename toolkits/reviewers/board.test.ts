@@ -252,6 +252,23 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
     ]);
   });
 
+  test("a private handoff never reads as a public approval", () => {
+    const row = one(
+      true,
+      standing({
+        posted: {
+          head: HEAD,
+          verdict: "approve",
+          by: "reviewer",
+          handedTo: "t-7",
+        },
+      }),
+    );
+    expect(row.word).toBe(
+      "This review stayed in Tend. Nothing was posted on GitHub.",
+    );
+  });
+
   test("with Auto Review off, a wanted pull request not started offers Start its review; one in the way says why and offers none", () => {
     const wanted = one(false, standing({}));
     const conflicts = one(

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ok } from "../github/fixtures";
+import { submittedReview } from "../github/fixtures";
 import { commented } from "../garden/voice";
 import type { Json } from "tend";
 
@@ -67,7 +67,7 @@ const posting = (g: Parameters<typeof shownAt>[0]): void => {
   g.world.http.respond(
     "POST",
     REVIEWS,
-    ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
   );
 };
 
@@ -324,7 +324,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }),
+      submittedReview("APPROVED", 41, `${LINK}#pullrequestreview-41`),
     );
     const again = await leave(g, as, 1, "approve", "Still fine.");
     expect([
@@ -384,7 +384,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const posted = await leave(g, as, 2, "approve", "Fine.");
     expect([
@@ -409,7 +409,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     await leave(g, as, 1, "approve", "Fine.");
     await look([shownWith(opened(7, 1, KIM), askedAgain(g, 1))]);
@@ -442,7 +442,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }),
+      submittedReview("CHANGES_REQUESTED", 41, `${LINK}#pullrequestreview-41`),
     );
     await g.advance(CHECKED_MS);
     await g.acted();

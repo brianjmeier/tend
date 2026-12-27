@@ -349,7 +349,10 @@ type Reviewing = {
   readonly waits: string | null;
 };
 
-type PostedAt = Posted & { readonly round: number };
+type PostedAt = Posted & {
+  readonly round: number;
+  readonly handedTo: string | null;
+};
 
 type Kept = Pull & {
   readonly review: Reviewing | null;
@@ -359,13 +362,14 @@ type Kept = Pull & {
   readonly hold: Hold | null;
   readonly pressed: At | null;
   readonly posting: Attempt | null;
+  readonly otherHeads: readonly Attempt[];
   // Provenance follows the posted review even after a different attempt fails.
   readonly confirmedAttempt: string | null;
   readonly lastSubmission: Submission | null;
 };
 
 const kept = filledSince(
-  { lastSubmission: null, confirmedAttempt: null },
+  { otherHeads: [], lastSubmission: null, confirmedAttempt: null },
   struct<Kept>({
     owner: text,
     repo: text,
@@ -381,18 +385,23 @@ const kept = filledSince(
       }),
     ),
     posted: nullable(
-      struct<PostedAt>({
-        head: text,
-        round: whole,
-        verdict: words<Verdict>(VERDICTS),
-        by: words<Posted["by"]>(["reviewer", "person"]),
-      }),
+      filledSince(
+        { handedTo: null },
+        struct<PostedAt>({
+          head: text,
+          round: whole,
+          verdict: words<Verdict>(VERDICTS),
+          by: words<Posted["by"]>(["reviewer", "person"]),
+          handedTo: nullable(text),
+        }),
+      ),
     ),
     told: list(text),
     asks: list(text),
     hold: nullable(hold),
     pressed: nullable(struct<At>({ head: text, round: whole })),
     posting: nullable(attempt),
+    otherHeads: list(attempt),
     confirmedAttempt: nullable(text),
     lastSubmission: nullable(submission),
   }),
@@ -689,6 +698,27 @@ const lookoutOf = async (
   return { auto: allowed(repository), repository };
 };
 
+// Switching commits must not erase an uncertain submission. Keep one
+// per head for the lifetime of this pull record. Stop new submissions
+// rather than silently evicting an unanswered one.
+const MAX_PENDING = 16;
+
+const pendingAt = (was: Kept, head: string) =>
+  was.posting?.head === head
+    ? was.posting
+    : (was.otherHeads.find((one) => one.head === head) ?? null);
+
+const forHead = (was: Kept, head: string): Kept => {
+  const posting = pendingAt(was, head);
+  if (posting === was.posting) return was;
+  const others = was.otherHeads.filter((one) => one.head !== head);
+  return {
+    ...was,
+    posting,
+    otherHeads: was.posting ? [...others, was.posting] : others,
+  };
+};
+
 type Step = (now: Kept) => Kept;
 
 const keepingFrom = async (
@@ -702,7 +732,18 @@ const keepingFrom = async (
   const written = await tend.store.update(key, (now) => {
     const was = keptIn(now) ?? first;
     seen.kept = was !== null;
-    return was === null ? now : step(was);
+    if (was === null) return now;
+    const next = step(was);
+    if (!next.review || next.review.head === was.review?.head) return next;
+    const assigned = forHead(next, next.review.head);
+    // A later look can see an additional review under a shared login.
+    // An outstanding claim always belongs to the original round.
+    return assigned.posting
+      ? {
+          ...assigned,
+          review: { ...next.review, round: assigned.posting.round },
+        }
+      : assigned;
   });
   if (written.kind !== "written") return refused("unreachable", UNKEPT);
   return seen.kept ? answer : refused("gone", RECORD_GONE);
@@ -761,7 +802,7 @@ const claiming = async (
       reviewer: was.review.tendy,
       memory: review.by === "reviewer" ? review.memory : null,
     };
-    return { ...was, posting };
+    return { ...forHead(was, at.head), posting };
   });
   return written.kind === "written"
     ? result.answer
@@ -774,7 +815,12 @@ const isAt = (one: At | null, head: string, round: number): boolean =>
 const claimRefusal = (was: Kept, at: At): Answer | null => {
   // A shared account can advance the observed round without resolving
   // the previous attempt. Do not bind its approval to the newer ordinal.
-  if (was.posting?.head === at.head) return refused("invalid", BEING_POSTED);
+  if (pendingAt(was, at.head)) return refused("invalid", BEING_POSTED);
+  if (was.otherHeads.length + Number(was.posting !== null) >= MAX_PENDING)
+    return refused(
+      "invalid",
+      "Too many unresolved submissions on this pull request. Check GitHub before continuing.",
+    );
   if (isAt(was.posted, at.head, at.round))
     return refused("invalid", ALREADY_POSTED);
   return null;
@@ -842,6 +888,7 @@ const postedAs = (
   now: Kept,
   at: AttemptKey,
   review: Sending,
+  handedTo: string | null,
 ): Kept | null =>
   matchesAttempt(now.posting, at) && assignedToAttempt(now, now.posting)
     ? {
@@ -851,6 +898,7 @@ const postedAs = (
           round: at.round,
           verdict: review.verdict,
           by: review.by,
+          handedTo,
         },
         hold: now.hold?.head === at.head ? null : now.hold,
         posting: null,
@@ -1547,6 +1595,7 @@ const firstSight = (pull: Pull, one: Facts): Kept => ({
   hold: null,
   pressed: null,
   posting: null,
+  otherHeads: [],
   confirmedAttempt: null,
   lastSubmission: null,
 });
@@ -1660,7 +1709,25 @@ const taken = async (
   // Observing a review can prevent a post, but cannot confirm this claim.
   const was = await recordOf(tend, key, pull, one);
   if (!isKept(was)) return was;
-  if (was.posting?.head === one.head) return done("unconfirmed", one.url);
+  const pending = pendingAt(was, one.head);
+  if (pending) {
+    const reviewer = was.review;
+    if (
+      reviewer &&
+      reviewer.head !== one.head &&
+      (pending.reviewer === null || pending.reviewer === reviewer.tendy) &&
+      alive(tend, reviewer.tendy) &&
+      (auto || isAt(was.pressed, one.head, pending.round))
+    )
+      return moved(tend, key, was, reviewer, {
+        head: one.head,
+        round: pending.round,
+        asks: [],
+        closer: isListed(look.authors, one.author.login),
+        from: headOf(one),
+      });
+    return done("unconfirmed", one.url);
+  }
   const intake = intakeOf(one, was.asks);
   const round = roundAt(one);
   if (!auto && !isAt(was.pressed, one.head, round))
@@ -2284,8 +2351,14 @@ const standingHere = (
   now: Facts,
   drafted: HeldDraft | null,
 ): HeldStanding => {
-  if (was.posting?.head === now.head)
-    return { kind: "unconfirmed", choice: resolvable(was, review.tendy, time) };
+  if (pendingAt(was, now.head))
+    return {
+      kind: "unconfirmed",
+      choice:
+        was.posting?.head === now.head
+          ? resolvable(was, review.tendy, time)
+          : null,
+    };
   if (drafted !== null && drafted.head === now.head)
     return { kind: "drafted", draft: drafted };
   const held = was.hold;
@@ -2296,9 +2369,11 @@ const standingHere = (
   if (posted !== null && isAt(posted, review.head, review.round))
     return {
       kind: "settled",
-      what: confirmedByPerson(was, posted)
-        ? "confirmed"
-        : SETTLED_BY[posted.verdict],
+      what: posted.handedTo
+        ? "private"
+        : confirmedByPerson(was, posted)
+          ? "confirmed"
+          : SETTLED_BY[posted.verdict],
     };
   return { kind: "none" };
 };
@@ -2424,7 +2499,7 @@ const resolveSubmission = async (
         return changes;
       changes.set(key, {
         ...next,
-        posted: { head, round, by, verdict },
+        posted: { head, round, by, verdict, handedTo: null },
         confirmedAttempt: pending.id,
         hold: was.hold?.head === head ? null : was.hold,
       });
@@ -2537,7 +2612,11 @@ const sendClaimed = async (
     ),
   );
   if (sent.kind !== "done") return sent;
-  const answer = done("posted", review.verdict);
+  // pr.review can deliver to a Tendy without posting anything on GitHub.
+  // Preserve that distinction through a restart and on both boards.
+  const handedTo =
+    typeof sent.done.handedTo === "string" ? sent.done.handedTo : null;
+  const answer = handedTo ? sent : done("posted", review.verdict);
   if (review.by === "person") {
     // Another attempt can reuse this head and round.
     let current = false;
@@ -2545,7 +2624,7 @@ const sendClaimed = async (
       tend,
       key,
       (now) => {
-        const posted = postedAs(tend, now, at, review);
+        const posted = postedAs(tend, now, at, review, handedTo);
         current = posted !== null;
         return posted ?? now;
       },
@@ -2564,7 +2643,7 @@ const sendClaimed = async (
     key,
     (raw) => {
       const now = keptIn(raw);
-      return now === null ? null : postedAs(tend, now, at, review);
+      return now === null ? null : postedAs(tend, now, at, review, handedTo);
     },
     review.memory,
     answer,
@@ -2573,7 +2652,7 @@ const sendClaimed = async (
   // Close just the old draft. Never report failure or clear newer controls.
   if (saved.kind === "refused" && saved.refusal.kind.kind === "gone")
     return doneAll({
-      posted: review.verdict,
+      ...(handedTo ? sent.done : { posted: review.verdict }),
       left: "The review was accepted after the assignment changed. No review memory was saved.",
     });
   return saved;
@@ -2742,7 +2821,7 @@ const postableAt = async (
   if (view.kind !== "facts") return view;
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN);
   if (view.facts.head !== at.head) return moved(view.facts);
-  if (kept.posting?.head === at.head)
+  if (pendingAt(kept, at.head))
     return passed(refused("invalid", BEING_POSTED), false);
   if (postedAlready(kept, at.round, view.facts))
     return passed(refused("invalid", ALREADY_POSTED), false);
@@ -3340,8 +3419,8 @@ const postChecked = async (
   if (confirmedByPerson(found.kept, mine.draft)) return SETTLED;
   // A listener tick is not a new decision. Retain this draft and avoid
   // telling the Reviewer that an uncertain submission failed.
-  if (found.kept.posting?.head === mine.draft.head)
-    return found.kept.posting.id === null
+  if (pendingAt(found.kept, mine.draft.head))
+    return found.kept.posting?.id === null
       ? outcomeOf(await identifyOlderClaim(tend, found))
       : SETTLED;
   const view = await viewBeforePosting(
@@ -3761,7 +3840,7 @@ const standingOf = async (
     reviewer,
     progress,
     posted: was.posted,
-    unconfirmed: was.posting?.head === one.head,
+    unconfirmed: pendingAt(was, one.head) !== null,
     confirmed: was.posted !== null && confirmedByPerson(was, was.posted),
     told: was.told.includes(`${intake.kind} at ${one.head}`),
     hold: was.hold,

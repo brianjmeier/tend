@@ -9,7 +9,7 @@ import {
   RegionId,
   rowsOf,
 } from "../../packages/protocol/src/index";
-import { answer, ok, status } from "../github/fixtures";
+import { submittedReview, answer, ok, status } from "../github/fixtures";
 import { CHANGES_NEED_FINDINGS, otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
 import { answeredTwice } from "../reading/fixtures";
@@ -229,7 +229,7 @@ describe("code refuses a finding off the changed lines, in the review.post that 
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const approved = await leave(
       g,
@@ -415,6 +415,19 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(handed).toHaveLength(1);
     expect(handed[0]).toContain("hot is never cooled.");
     expect(handed[0]).not.toContain("the old value is lost.");
+    await g.advance(LOOKED);
+    await g.acted();
+    expect(g.reading(idOf(as), "reviewers.held", {})).toMatchObject({
+      kind: "read",
+      value: {
+        items: [
+          {
+            group: "Private review",
+            word: "This review stayed in Tend. Nothing was posted on GitHub.",
+          },
+        ],
+      },
+    });
   });
 
   test("after the last judgment the kept findings post under the Reviewer's verdict, the dropped one left out, and the Reviewer then ends its checker", async () => {
@@ -1039,7 +1052,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 43, html_url: `${LINK}#pullrequestreview-43` }),
+      submittedReview("CHANGES_REQUESTED", 43, `${LINK}#pullrequestreview-43`),
     );
     const pressed = await g.pressOn(reviewer as TendyId, {
       region: RegionId.spelled("held"),

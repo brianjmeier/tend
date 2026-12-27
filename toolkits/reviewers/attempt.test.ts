@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isRecord, type Json, type Store, type Tend } from "tend";
 import { RegionId } from "../../packages/protocol/src/index";
-import { ok, status } from "../github/fixtures";
+import { ok, submittedReview, status } from "../github/fixtures";
 import { activeAttempts } from "./attempt";
 import reviewers, { BEING_POSTED } from "./index";
 import {
@@ -21,7 +21,7 @@ import {
   shownAt,
 } from "./fixtures";
 
-const sent = ok({ id: 40, html_url: LINK });
+const sent = submittedReview("APPROVED", 40, LINK);
 const lost = status(503, [], "{}");
 const rejected = status(422, [], '{"message":"Validation Failed"}');
 const reviewed = reviewers.tools.reviewed;
@@ -124,6 +124,7 @@ test("an older posting claim still blocks this head after reload", async () => {
   const old = { head: headOf(c.g, 7, 1), round: 0 };
   const legacy = { ...raw, posting: old };
   Reflect.deleteProperty(legacy, "lastSubmission");
+  Reflect.deleteProperty(legacy, "otherHeads");
   c.reload(legacy);
   shownAt(c.g, 1, "OPEN");
   expect(refusal(await c.submit())).toBe("invalid: " + BEING_POSTED);
@@ -323,7 +324,7 @@ async function approveDuring(when: "preflight" | "reply") {
     weakSpots: [],
   });
   for (let i = 0; i < 3; i++) shownAt(g, 1, "OPEN");
-  g.world.http.respond("POST", COMMENTS, sent);
+  g.world.http.respond("POST", COMMENTS, ok({ id: 40, html_url: LINK }));
   expect((await leave(g, as, 1, "approve", "Reviewed.")).kind).toBe("done");
   const approve = reviewers.tools.approve;
   let saved: Json = null;
@@ -430,7 +431,7 @@ test("a held draft press overtaken during pr.view cannot displace another head's
   );
   await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
   shownAt(g, 1, "OPEN");
-  g.world.http.respond("POST", COMMENTS, sent);
+  g.world.http.respond("POST", COMMENTS, ok({ id: 40, html_url: LINK }));
   await g.advance(30_000);
   await g.acted();
   const key = idOf(head) + "/o/r#7";

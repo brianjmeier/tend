@@ -7,6 +7,7 @@ import { POSTING } from "./manual";
 import type { Facts, Intake } from "./intake";
 import {
   BEING_POSTED,
+  PRIVATE_REVIEW,
   askedWords,
   guardsWords,
   hereWords,
@@ -30,6 +31,7 @@ export type Posted = {
   readonly head: string;
   readonly verdict: Verdict;
   readonly by: "reviewer" | "person";
+  readonly handedTo?: string | null;
 };
 
 export type Standing = {
@@ -192,10 +194,16 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
   if (it.posted !== null)
     return {
       group: GROUPS.posted,
-      word: it.confirmed
-        ? "You marked this review as posted."
-        : `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`,
-      tone: it.posted.verdict === "approve" ? "ok" : "warn",
+      word: it.posted.handedTo
+        ? PRIVATE_REVIEW
+        : it.confirmed
+          ? "You marked this review as posted."
+          : `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`,
+      tone: it.posted.handedTo
+        ? "plain"
+        : it.posted.verdict === "approve"
+          ? "ok"
+          : "warn",
       tags: [],
       pressing: repeat(it),
       opens: it.reviewer,

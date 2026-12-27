@@ -1,4 +1,4 @@
-import type { Tend } from "tend";
+import { isRecord, type Tend } from "tend";
 
 import type { Client } from "../github/client";
 import type { PrRef, Refused } from "./reads";
@@ -20,7 +20,7 @@ import {
   answeredRefusal,
   denied,
   wroteRefusal,
-  urlOf,
+  postedOf,
   type Wrote,
 } from "./send";
 
@@ -32,6 +32,12 @@ const EVENT: { readonly [V in Verdict]: string } = {
   approve: "APPROVE",
   comment: "COMMENT",
   "request-changes": "REQUEST_CHANGES",
+};
+
+const SUBMITTED: Record<Verdict, string> = {
+  approve: "APPROVED",
+  comment: "COMMENTED",
+  "request-changes": "CHANGES_REQUESTED",
 };
 
 export type LineComment = {
@@ -118,6 +124,27 @@ export const review = async (
     return sent.fault.kind === "status" && sent.fault.status === 422
       ? answeredRefusal(sent.fault, ref, "the review")
       : wroteRefusal(sent.fault, ref, "the review");
+  // A draft can also have an ID. Require the submitted verdict in the
+  // direct response before recording success or retiring progress.
+  const receipt = postedOf(sent.value);
+  const reply = sent.value;
+  if (
+    !receipt ||
+    receipt.id <= 0 ||
+    !Number.isSafeInteger(receipt.id) ||
+    !isRecord(reply) ||
+    reply.state !== SUBMITTED[verdict] ||
+    ("commit_id" in reply && reply.commit_id !== commit) ||
+    ("submitted_at" in reply &&
+      (typeof reply.submitted_at !== "string" ||
+        !Number.isFinite(Date.parse(reply.submitted_at))))
+  )
+    return {
+      kind: "refused",
+      missingPull: false,
+      refusing: "unreachable",
+      why: "GitHub did not confirm the submitted review. Check the pull request before trying again.",
+    };
   const progress = await retire(
     tend,
     github,
@@ -125,5 +152,5 @@ export const review = async (
     standing.by,
     standing.progress,
   );
-  return wrote({ reviewed: verdict, url: urlOf(sent.value), progress });
+  return wrote({ reviewed: verdict, url: receipt.url, progress });
 };

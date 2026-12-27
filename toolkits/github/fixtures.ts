@@ -71,6 +71,13 @@ export const ok = (body: Json): Answered => ({
   body: bytes(JSON.stringify(body)),
 });
 
+export const submittedReview = (
+  state: "APPROVED" | "COMMENTED" | "CHANGES_REQUESTED",
+  id: number,
+  html_url = "",
+): Answered =>
+  ok({ id, state, html_url, submitted_at: "2026-01-05T09:00:00Z" });
+
 export const status = (
   code: number,
   headers: readonly (readonly [string, string])[],

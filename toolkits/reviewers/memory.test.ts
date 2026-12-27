@@ -9,7 +9,7 @@ import {
   type Tend,
 } from "tend";
 import memory from "../memory";
-import { ok, startOf, TEND } from "../github/fixtures";
+import { submittedReview, ok, startOf, TEND } from "../github/fixtures";
 import pr from "../pr";
 import reviewers, { CHECKED_MS, LOOK_MS } from "./index";
 import {
@@ -150,7 +150,9 @@ for (const fault of Object.keys(cuts) as (keyof typeof cuts)[])
     g.world.http.respond(
       "POST",
       held ? COMMENTS : REVIEWS,
-      ok({ id: 40, html_url: LINK }),
+      held
+        ? ok({ id: 40, html_url: LINK })
+        : submittedReview("APPROVED", 40, LINK),
     );
     const posted = await leave(g, as, 1, "approve", summary);
     expect(posted.kind).toBe("done");
@@ -253,7 +255,7 @@ test("a long diff path cannot strand the Reviewer's memory stream", async () => 
       ...KETTLE_FILES,
     ]),
   );
-  g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: LINK }));
+  g.world.http.respond("POST", REVIEWS, submittedReview("APPROVED", 40, LINK));
   expect((await leave(g, as, 1, "approve", summary)).kind).toBe("done");
   const [first] = calls;
   expect(first?.answer.kind).toBe("done");
@@ -297,7 +299,7 @@ test("the Lookout sees our post before the Reviewer's successful reply arrives",
   shownAt(g, 1, "OPEN");
   shownAt(g, 1, "OPEN");
   filesAt(g);
-  g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: LINK }));
+  g.world.http.respond("POST", REVIEWS, submittedReview("APPROVED", 40, LINK));
   const pending = leave(g, as, 1, "approve", summary);
   try {
     await posted.promise;
@@ -379,7 +381,7 @@ test("a changed assignment during the memory diff prevents a stale post and memo
   shownAt(g, 1, "OPEN");
   shownAt(g, 1, "OPEN");
   filesAt(g);
-  g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: LINK }));
+  g.world.http.respond("POST", REVIEWS, submittedReview("APPROVED", 40, LINK));
   const answer = await leave(g, as, 1, "approve", summary);
   expect(await pull()).toMatchObject({ review: { head, assigned: 2 } });
   expect([answer.kind, writes().length, calls.length, await queue()]).toEqual([

@@ -390,3 +390,76 @@ test("a later refused attempt does not turn human confirmation into a direct rec
     lastSubmission: { decision: "refused" },
   });
 });
+
+for (const next of ["unsent", "accepted", "unconfirmed"])
+  test(
+    "returning to a previous commit restores its original unresolved attempt after another head was " +
+      next,
+    async () => {
+      const f = await fixture();
+      const original = (await f.refresh())[0]!.press!;
+      const move = async (version: number) => {
+        const head = opened(7, version, KIM);
+        await f.lookStarting([head], [head]);
+      };
+      await move(2);
+      if (next !== "unsent") {
+        shownAt(f.g, 2, "OPEN");
+        shownAt(f.g, 2, "OPEN");
+        f.g.world.http.respond(
+          "POST",
+          REVIEWS,
+          next === "accepted"
+            ? ok({ id: 42, state: "APPROVED", commit_id: headOf(f.g, 7, 2) })
+            : status(503, [], "{}"),
+        );
+        const reply = await leave(f.g, f.as, 2, "approve", "Second.");
+        expect(reply.kind).toBe(next === "accepted" ? "done" : "refused");
+      }
+      const second = (await f.refresh())[0]?.press;
+      await move(1);
+      const [yes, no] = await f.refresh();
+      expect(yes?.press).toEqual(original);
+      expect(no?.press?.label).toBe("Allow retry");
+      shownAt(f.g, 1, "OPEN");
+      const retried = await leave(f.g, f.as, 1, "approve", "Original words.");
+      expect(refusal(retried)).toContain("unconfirmed");
+      expect(
+        reviewsSent(f.g).filter(([, head]) => head === headOf(f.g, 7, 1)),
+      ).toHaveLength(1);
+      expect((await f.press(0, yes!)).kind).toBe("done");
+      expect(await f.queue()).toMatchObject({
+        pending: [{ words: "Original words." }],
+      });
+      if (next === "unconfirmed") {
+        await move(2);
+        const [again, retry] = await f.refresh();
+        expect(again?.press).toEqual(second!);
+        expect((await f.press(1, retry!)).kind).toBe("done");
+        expect(reviewsSent(f.g)).toHaveLength(2);
+      }
+    },
+  );
+
+test("at the pending limit, another submission is refused without losing the first choice", async () => {
+  const f = await fixture();
+  const [first] = await f.refresh();
+  const move = async (version: number) => {
+    const head = opened(7, version, KIM);
+    await f.lookStarting([head], [head]);
+  };
+  for (let i = 2; i <= 17; i++) {
+    await move(i);
+    shownAt(f.g, i, "OPEN");
+    if (i < 17) shownAt(f.g, i, "OPEN");
+    f.g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    const reply = await leave(f.g, f.as, i, "approve", "Reviewed.");
+    expect(refusal(reply)).toContain(
+      i === 17 ? "Too many unresolved submissions" : "unreachable:",
+    );
+  }
+  expect(reviewsSent(f.g)).toHaveLength(16);
+  f.g.restart();
+  await move(1);
+  expect((await f.refresh())[0]?.press).toEqual(first!.press);
+});

@@ -5,6 +5,7 @@ import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
 import {
+  submittedReview,
   answer,
   drive,
   flush,
@@ -36,6 +37,7 @@ import {
   reviewsSent,
   shownAt,
   shownAtWith,
+  SIGNED_IN,
   shownWith,
 } from "./fixtures";
 
@@ -74,7 +76,7 @@ const posting = (g: Garden, version = 1): void => {
   g.world.http.respond(
     "POST",
     REVIEWS,
-    ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
   );
 };
 
@@ -182,7 +184,7 @@ describe("a post's claim and the hold it posts", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const work = leave(g, as, 1, "approve", "Fine.");
     const { answer, waited } = await drive(
@@ -332,4 +334,58 @@ describe("a post's claim and the hold it posts", () => {
       [`invalid: ${waitsWords(ADR_WHY)}`, "done", 1] as never,
     );
   });
+});
+
+for (const [name, code, body] of [
+  ["empty", 204, ""],
+  ["missing a review", 202, "{}"],
+  ["pending", 201, '{"id":40,"state":"PENDING"}'],
+  ["a comment", 201, '{"id":40,"state":"COMMENTED"}'],
+  ["at another head", 200, '{"id":40,"state":"APPROVED","commit_id":"other"}'],
+  [
+    "missing a submission time",
+    200,
+    '{"id":40,"state":"APPROVED","submitted_at":null}',
+  ],
+] as const)
+  test(
+    "a successful HTTP reply that is " +
+      name +
+      " cannot confirm an approval or authorize a retry",
+    async () => {
+      const { g, as } = await reviewerOn();
+      shownAt(g, 1, "OPEN");
+      shownAt(g, 1, "OPEN");
+      g.world.http.respond("POST", REVIEWS, status(code, [], body));
+      const first = await leave(g, as, 1, "approve", "Reviewed.");
+      expect(refusal(first)).toStartWith("unreachable:");
+      expect(await g.keys("memory")).toEqual([]);
+      posting(g);
+      expect(refusal(await leave(g, as, 1, "approve", "Reviewed."))).toContain(
+        "unconfirmed",
+      );
+      expect(reviewsSent(g)).toHaveLength(1);
+    },
+  );
+
+test("a review id alone cannot confirm an approval", async () => {
+  const { g, as } = await reviewerOn();
+  shownAt(g, 1, "OPEN");
+  shownAt(g, 1, "OPEN");
+  g.world.http.respond("POST", REVIEWS, ok({ id: 42, html_url: LINK }));
+  expect(refusal(await leave(g, as, 1, "approve", "Reviewed."))).toStartWith(
+    "unreachable:",
+  );
+  expect(await g.keys("memory")).toEqual([]);
+});
+
+test("an approval cannot silently become a comment if the posting account owns this pull", async () => {
+  const { g, as } = await reviewerOn();
+  shownAt(g, 1, "OPEN");
+  shownAtWith(g, 1, { author: SIGNED_IN });
+  g.world.http.respond("POST", REVIEWS, submittedReview("COMMENTED", 40, LINK));
+  const posted = await leave(g, as, 1, "approve", "Reviewed.");
+  expect(reviewsSent(g)).toEqual([]);
+  expect(refusal(posted)).toContain("own pull request");
+  expect(await g.keys("memory")).toEqual([]);
 });
