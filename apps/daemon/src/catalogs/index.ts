@@ -1,5 +1,6 @@
 import {
   decodedOr,
+  isRecord,
   keptModels,
   type At,
   type Json,
@@ -83,6 +84,13 @@ const keptAfter = (
 const jsonOf = (kept: KeptModels): Json =>
   JSON.parse(JSON.stringify(kept)) as Json;
 
+// Only the decoded copy is shared. Freeze it down to each offer's efforts and price.
+const freezeAnswer = (value: Json): void => {
+  if (value === null || typeof value !== "object") return;
+  for (const field of Object.values(value)) freezeAnswer(field);
+  Object.freeze(value);
+};
+
 type Watch = { timer: unknown };
 
 const unasked = (why: string): AskedAgain => ({ kind: "unasked", why });
@@ -107,8 +115,18 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
   let listed: ReadonlyMap<string, ProgramEntry> = new Map();
   let active: ReadonlyMap<string, ProgramEntry> = new Map();
 
-  const read = (key: string): KeptModels | null =>
-    decodedOr(keptModels, writer.doc().part(partOf(key)), null);
+  // The writer replaces a changed part and preserves all untouched parts.
+  const decoded = new WeakMap<object, KeptModels | null>();
+  const read = (key: string): KeptModels | null => {
+    const part = writer.doc().part(partOf(key));
+    if (!isRecord(part)) return null;
+    const known = decoded.get(part);
+    if (known !== undefined) return known;
+    const models = decodedOr(keptModels, part, null);
+    freezeAnswer(models);
+    decoded.set(part, models);
+    return models;
+  };
 
   const kept = async (key: string, answer: ModelsAnswer): Promise<void> => {
     const stamp = nowAt(clock);

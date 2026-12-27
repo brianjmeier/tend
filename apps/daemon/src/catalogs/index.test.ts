@@ -21,7 +21,7 @@ import {
   parseMachineId,
   type MachineId,
 } from "../../../../packages/world/src/index";
-import { openWriter, type Writer } from "../state/index";
+import { openWriter, type PartKey, type Writer } from "../state/index";
 import {
   ANSWERED_AGAIN_MS,
   catalogs,
@@ -168,7 +168,7 @@ const answered = async (
   await until(() => b.fake.clock.pending().length > timers);
 };
 
-const catalogKeys = (b: Bench): readonly string[] =>
+const catalogKeys = (b: Bench): readonly PartKey[] =>
   b
     .writer()
     .doc()
@@ -351,6 +351,44 @@ describe("the kept models of each listed program", () => {
     expect(kept[0]).toEqual(kept[1]!);
     expect(b.made().kept(OTHER, ProgramName.spelled("mine"))).toEqual(kept[0]!);
     expect(catalogKeys(b)).toHaveLength(1);
+  });
+
+  test("readers share one immutable list while another program updates", async () => {
+    const b = await bench([[HOME, [claude("claude-code"), piEntry("pi")]]]);
+    const name = ProgramName.spelled("claude-code");
+    b.made().start();
+    const offer = { ...LARGE[0]!, price: { input: 1, output: 2 } };
+    await answered(b, 0, { kind: "listed", models: [offer] });
+    const first = b.made().kept(HOME, name)!;
+    const models = first.listed!.models;
+    expect(models).toEqual([offer]);
+    await answered(b, 1, RELISTED);
+    expect(b.made().kept(HOME, name)).toBe(first);
+    expect(b.made().listings(HOME)[0]!.models).toBe(models);
+    expect(Reflect.set(first, "listed", null)).toBe(false);
+    expect(Reflect.set(first.listed!, "models", [])).toBe(false);
+    expect(Reflect.set(models, "length", 0)).toBe(false);
+    expect(Reflect.set(models[0]!, "name", "changed")).toBe(false);
+    expect(Reflect.set(models[0]!.efforts, "length", 0)).toBe(false);
+    expect(Reflect.set(models[0]!.price!, "input", 0)).toBe(false);
+    expect(b.made().kept(HOME, name)?.listed?.models).toEqual([offer]);
+  });
+
+  test("a replaced, unreadable or removed part never serves the earlier list", async () => {
+    const b = await bench([[HOME, [piEntry("pi")]]]);
+    const name = ProgramName.spelled("pi");
+    b.made().start();
+    await answered(b, 0, LISTED);
+    expect(b.made().kept(HOME, name)?.listed?.models).toEqual(LARGE);
+    const key = catalogKeys(b)[0]!;
+    for (const value of [{ listed: {}, failed: null }, false, null]) {
+      await b.writer().commit(() => new Map([[key, value]]));
+      expect(b.made().kept(HOME, name)).toBeNull();
+      expect(b.made().listings(HOME)).toEqual([]);
+      b.fake.clock.advance(HOUR);
+      await answered(b, b.asks.length - 1, RELISTED);
+      expect(b.made().kept(HOME, name)?.listed?.models[0]?.name).toBe("Small");
+    }
   });
 
   test("a program listed for another machine is not asked here", async () => {
