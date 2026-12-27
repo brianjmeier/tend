@@ -5,6 +5,8 @@ import { attached } from "../attached/index";
 
 import {
   TEND_HAND,
+  CallId,
+  type AnswerPick,
   ModelId,
   ProgramName,
   RegionId,
@@ -1537,6 +1539,89 @@ describe("notices, wakes and notes", () => {
       [4, "turn"],
       [5, "note"],
     ]);
+  });
+});
+
+describe("replaying answers", () => {
+  const PATH = `${UNDER}/${BUILDER}/rows.ndjson`;
+  const at = new Date(FAKE_START).toISOString();
+  const earlier = new Date(FAKE_START - 1).toISOString();
+  const pick = (ask: string): AnswerPick => ({
+    line: "yes",
+    how: {
+      kind: "answered",
+      from: "here",
+      ask: CallId.spelled(ask),
+      context: "Review",
+      question: "Ready?",
+      options: [],
+      picked: ["yes"],
+      words: "",
+      page: { kind: "none" },
+    },
+  });
+
+  test("a hidden answer to any one question still covers the whole group, even on older person rows", async () => {
+    const b = bench(NONE, null);
+    const first = pick("ask-1");
+    const second = pick("ask-2");
+    const fresh = pick("ask-3");
+    const old = rowLine(at, {
+      kind: "person",
+      words: first.line,
+      id: null,
+      files: [],
+      pointed: [],
+      how: first.how,
+    }).replace('"answered"', '"\\u0061nswered"');
+    const answer = rowLine(at, { kind: "answer", picks: [second] });
+    const back = rowLine(at, { kind: "wentBack", before: 0 });
+    await b.w.files.writePrivate(
+      PATH,
+      new TextEncoder().encode(old + answer + back),
+    );
+    const pages = b.kept.pages(BUILDER);
+    await b.kept.picked(BUILDER, [fresh, first], at);
+    await b.kept.picked(BUILDER, [fresh, second], at);
+    await b.kept.picked(BUILDER, [fresh], earlier);
+    expect(await pages.mark()).toBe(3);
+    await Promise.all([
+      b.kept.picked(BUILDER, [fresh], at),
+      b.kept.picked(BUILDER, [fresh], at),
+    ]);
+    b.w.clock.advance(RESTS_AFTER_MS);
+    await b.kept.picked(BUILDER, [fresh], at);
+    await b.again().picked(BUILDER, [fresh], at);
+    expect(new TextDecoder().decode(await b.w.files.read(PATH))).toBe(
+      old + answer + back + rowLine(at, { kind: "answer", picks: [fresh] }),
+    );
+  });
+
+  test("only a valid, strictly newer mark prevents a fresh answer", async () => {
+    for (const mark of ["wentBack", "startedOver"] as const) {
+      const b = bench(NONE, null);
+      const saved = rowLine(
+        at,
+        mark === "wentBack" ? { kind: mark, before: 0 } : { kind: mark },
+      ).replace('"kind":', '"kind" : ');
+      const escaped = saved.replace(mark, mark.replace("t", "\\u0074"));
+      await b.w.files.writePrivate(
+        PATH,
+        new TextEncoder().encode(
+          escaped +
+            rowLine("invalid", { kind: "startedOver" }) +
+            rowLine(new Date(FAKE_START + 1).toISOString(), {
+              kind: "note",
+              words: '"startedOver"',
+              detail: { kind: "wentBack" },
+            }),
+        ),
+      );
+      await b.kept.picked(BUILDER, [pick("ask-1")], earlier);
+      expect(await b.kept.pages(BUILDER).mark()).toBe(3);
+      await b.kept.picked(BUILDER, [pick("ask-2")], at);
+      expect(await b.kept.pages(BUILDER).mark()).toBe(4);
+    }
   });
 });
 
