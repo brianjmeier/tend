@@ -410,6 +410,131 @@ test("a refresh under way that the server refuses for an unknown client, after t
   ]);
 });
 
+test("search starts four servers at most, separates shared hosts and checks settings again for queued names", async () => {
+  const names = ["a", "b", "c", "d", "e", "f", "g"];
+  let servers = names.map((name) => ({
+    name,
+    url: `https://${name}.example/mcp`,
+    pinned: [],
+    signIn: REGISTERS,
+  }));
+  const overlap: number[] = [];
+  let reading = 0;
+  const release = Promise.withResolvers<void>();
+  const proxying = mcpProxy({
+    machine: MACHINE,
+    servers: () => servers,
+    secrets: {
+      ...keptSecrets().store,
+      read: async () => {
+        overlap.push(++reading);
+        await release.promise;
+        reading--;
+        return null;
+      },
+    },
+    fetch: NO_SECRET_CARRIED,
+    secretCarrier: NO_SECRET_CARRIED,
+    randomKey: () => "k",
+    redirectUrl: MCP_PROXY_REDIRECT_URL,
+    clientVersion: "test",
+    shown: SHOWN,
+  });
+  const searching = proxying.search("");
+  // Older settings can contain two server names on one host.
+  servers = servers
+    .filter((one) => one.name !== "e")
+    .map((one) =>
+      one.name === "g" ? { ...one, url: "https://f.example/other" } : one,
+    );
+  release.resolve();
+  const found = answered(await searching);
+  expect(overlap).toEqual([1, 2, 3, 4, 1, 1]);
+  expect(found.unavailable.map((one) => one.server)).toEqual(names);
+  expect(found.unavailable[4]!.reason).toContain('No MCP server is named "e"');
+});
+
+test("search keeps server order and the limit when a slow server finishes after a refresh and another drops", async () => {
+  const routes = ["fast", "drop", "alpha"].map((name) => {
+    const origin = `https://${name}.example`;
+    const remote = fakeOAuthMcpServer({
+      origin,
+      tools:
+        name === "fast"
+          ? Array.from({ length: MCP_PROXY_SEARCH_AT_MOST }, (_, i) => ({
+              ...listBoards,
+              name: `list_${i}`,
+            }))
+          : [listBoards],
+      paging: { kind: "one page" },
+      clients: { kind: "registered" },
+    });
+    return {
+      name,
+      origin,
+      remote,
+      url: remote.mcpUrl,
+      pinned: [],
+      signIn: REGISTERS,
+    };
+  });
+  const [fast, drop, alpha] = routes;
+  const refreshed = Promise.withResolvers<void>();
+  let keys = 0;
+  let searching = false;
+  const proxying = mcpProxy({
+    machine: MACHINE,
+    servers: () => routes,
+    secrets: keptSecrets().store,
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const origin = new URL(request.url).origin;
+      const route = routes.find((one) => one.origin === origin)!;
+      if (searching && route === drop) throw new Error("dropped");
+      if (searching && route === alpha) await refreshed.promise;
+      return route.remote.serve(request);
+    },
+    secretCarrier: NO_SECRET_CARRIED,
+    randomKey: () => `key-${String(++keys)}`,
+    redirectUrl: MCP_PROXY_REDIRECT_URL,
+    clientVersion: "test",
+    shown: (server, tools) => {
+      if (server.name === "fast") refreshed.resolve();
+      return SHOWN(server, tools);
+    },
+  });
+  for (const { name, remote } of routes) {
+    const started = answered(await proxying.beginSignIn(name));
+    answered(
+      await proxying.completeSignIn(started.key, remote.approve(started.url)),
+    );
+  }
+  fast!.remote.expireAccessTokens();
+  searching = true;
+  const found = answered(await proxying.search("list"));
+  expect(found.tools.map((one) => one.name)).toEqual([
+    "alpha.list_boards",
+    ...Array.from(
+      { length: MCP_PROXY_SEARCH_AT_MOST - 1 },
+      (_, i) => `fast.list_${i}`,
+    ),
+  ]);
+  expect(found.more).toBe(1);
+  expect(found.unavailable.map((one) => one.server)).toEqual(["drop"]);
+  expect(found.unavailable[0]!.reason).toContain("dropped");
+  expect(
+    routes.map(({ remote }) => [
+      remote.counts.pages,
+      remote.counts.refreshes,
+      remote.counts.calls,
+    ]),
+  ).toEqual([
+    [1, 1, 0],
+    [0, 0, 0],
+    [1, 0, 0],
+  ]);
+});
+
 test("a search with more matches than it answers says how many it left out", async () => {
   const many: readonly FakeTool[] = Array.from(
     { length: MCP_PROXY_SEARCH_AT_MOST + 3 },
