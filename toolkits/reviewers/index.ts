@@ -754,11 +754,13 @@ const keepingFrom = async (
     if (tendy !== was.review?.tendy || !isAt(was.review, head, round)) {
       if (isHeld(next.hold) && head === next.hold.head)
         next = { ...next, hold: { ...next.hold, words: null } };
-      // A held draft's reader is already closed. Retire the draft with the
-      // assignment so a return to the same head and round cannot revive it.
+      // A held draft's reader is already closed. Leave other readers for
+      // cleanup without allowing a return to this head to revive the draft.
       const name = partKey("draft", key);
       const draft = draftIn(stored.get(name));
       if (draft?.checking.kind === "held") changes.set(name, null);
+      else if (draft)
+        changes.set(name, { ...draft, checking: { kind: "closing" } });
     }
     if (head === was.review?.head) return changes.set(key, next);
     const assigned = forHead(next, head);
@@ -2386,6 +2388,7 @@ const SETTLED_BY: Readonly<Record<Verdict, Settled>> = {
 // commit. Only the current, unsettled draft can offer or accept a press.
 const currentDraft = (was: Kept, draft: Draft | null): draft is Draft =>
   draft !== null &&
+  draft.checking.kind !== "closing" &&
   was.review?.tendy === draft.reviewer &&
   isAt(was.review, draft.head, draft.round) &&
   !settled(was, draft.head, draft.round);
@@ -3253,6 +3256,7 @@ const retire = async (
     if (
       expected !== null &&
       (draft === null ||
+        draft.id !== expected.id ||
         draft.reviewer !== expected.reviewer ||
         !isAt(draft, expected.head, expected.round))
     )
@@ -3339,6 +3343,7 @@ const heldDraft = async (
     draft.checking.kind === "holding"
       ? draft
       : await draftChanged(tend, key, (was) =>
+          was.id === draft.id &&
           was.checking.kind === draft.checking.kind &&
           was.reviewer === draft.reviewer &&
           isAt(was, draft.head, draft.round)
@@ -3357,6 +3362,7 @@ const heldDraft = async (
   const told = await waitingComment(tend, found, found.kept, before.head);
   if (told.kind === "refused") return told;
   const held = await draftChanged(tend, key, (was) =>
+    was.id === before.id &&
     was.checking.kind === "holding" &&
     was.reviewer === before.reviewer &&
     isAt(was, before.head, before.round)
@@ -3391,7 +3397,14 @@ const drafted = async (
   };
   const previous = await draftOf(tend, found.key);
   if (previous !== null) {
-    if (isAt(previous, fresh.head, fresh.round))
+    // A late patch must not close the next assignment's reader.
+    const latest = await keptOf(tend, found.key);
+    if (!latest || !stillAssigned(latest, found, fresh.head))
+      return refused("gone", NOTHING_HANDED);
+    if (
+      previous.checking.kind !== "closing" &&
+      isAt(previous, fresh.head, fresh.round)
+    )
       return refused("invalid", BEING_CHECKED);
     if (previous.reviewer !== fresh.reviewer) {
       await retire(tend, key, previous);
@@ -3400,18 +3413,22 @@ const drafted = async (
     const closed = await assignDraft(tend, { key, draft: previous }, []);
     if (closed.kind !== "done") return closed;
   }
-  const kept = await changedAt(tend, key, draftShape, (was) =>
-    was === null ||
-    (previous !== null &&
-      was.reviewer === previous.reviewer &&
-      isAt(was, previous.head, previous.round) &&
-      was.checking.kind !== "closing")
-      ? fresh
-      : null,
-  );
-  if (kept.kind === "unkept") return refused("unreachable", UNKEPT);
-  if (kept.kind === "lost") return refused("invalid", BEING_CHECKED);
-  return done("kept", CHECKED_FIRST);
+  // Reading the patch or closing a reader can span a reassignment, even
+  // one that returns to this head and round. Check it at the draft write.
+  let answer: Answer = refused("gone", NOTHING_HANDED);
+  const written = await tend.store.transact((stored) => {
+    const changes = new Map<string, Json>();
+    const now = keptIn(stored.get(found.key));
+    if (!now || !stillAssigned(now, found, fresh.head)) return changes;
+    const was = draftIn(stored.get(key));
+    if (was && was.id !== previous?.id) {
+      answer = refused("invalid", BEING_CHECKED);
+      return changes;
+    }
+    answer = done("kept", CHECKED_FIRST);
+    return changes.set(key, fresh);
+  });
+  return written.kind === "written" ? answer : refused("unreachable", UNKEPT);
 };
 
 const checked = async (
@@ -3569,9 +3586,11 @@ const postChecked = async (
       : SETTLED;
   // A reader can finish after a new round starts at the same commit.
   // A lagging review list cannot authorize its draft for that round.
+  const current = await draftOf(tend, found.key);
   if (
     found.key !== recordOfDraft(mine.key) ||
-    !currentDraft(found.kept, mine.draft)
+    !currentDraft(found.kept, current) ||
+    current.id !== mine.draft.id
   )
     return draftDropped(tend, mine);
   const view = await viewBeforePosting(
@@ -3663,6 +3682,7 @@ const checkedThen = async (
   const reader = valueOf(started, "reader", text);
   if (reader.kind !== "value") return SETTLED;
   const reading = await draftChanged(tend, key, (was) =>
+    was.id === draft.id &&
     was.checking.kind === "starting" &&
     was.reviewer === draft.reviewer &&
     isAt(was, draft.head, draft.round)

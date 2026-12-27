@@ -448,6 +448,34 @@ test("a reassignment during the final checklist read prevents a stale person's a
   });
 });
 
+test("a reassignment during pr.diff cannot save a draft for the earlier assignment", async () => {
+  const c = await gardenWith((tend) => ({
+    ...tend,
+    call: async (tool, args) => {
+      const result = await tend.call(tool, args);
+      if (tool === "pr.diff")
+        await tend.store.update(c.key, (raw) => {
+          if (!isRecord(raw) || !isRecord(raw.review))
+            throw Error("Missing assignment");
+          return { ...raw, review: { ...raw.review, assigned: 3 } };
+        });
+      return result;
+    },
+  }));
+  shownAt(c.g, 1, "OPEN");
+  filesAt(c.g);
+  const reply = await leave(
+    c.g,
+    c.as,
+    1,
+    "changes",
+    "First.\nsrc/kettle.ts:1 Too hot.",
+  );
+  expect(await c.pull()).toMatchObject({ review: { assigned: 3 } });
+  expect(reply.kind).toBe("refused");
+  expect(await c.g.keys("reviewers")).not.toContain("draft " + c.key);
+});
+
 test("a held draft press overtaken during pr.view cannot displace another head's pending attempt", async () => {
   const { g, reviewer, as, head } = await reviewerOn();
   await drafting(

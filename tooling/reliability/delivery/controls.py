@@ -35,8 +35,9 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
+    "saving": (kits / "reviewers/attempt.test.ts", "a reassignment during pr.diff cannot save", 1),
     "rest": (src / "compose-shares.test.ts", "during Start Over accepts fresh input", 6),
-    "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval|cannot revive an old draft|a late reader cannot post", 5),
+    "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval|cannot revive an old draft|a late reader cannot post|cannot revive an unanswered draft|before reader cleanup", 7),
     "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs", 2),
     "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes", 5),
     "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer", 1),
@@ -55,15 +56,23 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
       for (const result of writes)
         if (result.status === "rejected") throw result.reason;'''
 faults = {
+    "saving": [
+        ("save-overtaken-draft", kits / "reviewers/index.ts",
+         "if (!now || !stillAssigned(now, found, fresh.head)) return changes;", "",
+         "a reassignment during pr.diff cannot save"),
+    ],
     "rest": [
         ("strand-run", roster, "runs.live(entry.id)?.id === before.id", "false",
          "Resume after a failed held write during Start Over accepts fresh input"),
     ],
     "draft": [
+        ("restore-unanswered-draft", kits / "reviewers/index.ts",
+         'else if (draft)\n        changes.set(name, { ...draft, checking: { kind: "closing" } });',
+         "", "cannot revive an unanswered draft"),
         ("post-late-draft", kits / "reviewers/index.ts",
-         "!currentDraft(found.kept, mine.draft)", "false", "a late reader cannot post"),
+         "!currentDraft(found.kept, current) ||\n    current.id !== mine.draft.id", "false", "a late reader cannot post"),
         ("retain-old-draft", kits / "reviewers/index.ts",
-         'if (draft?.checking.kind === "held") changes.set(name, null);', "",
+         'if (draft?.checking.kind === "held") changes.set(name, null);', 'if (draft?.checking.kind === "held") void draft;',
          "after a different head cannot revive an old draft"),
         ("rewind-active-round", kits / "reviewers/index.ts",
          "if (review?.head === at.head && review.round > at.round)", "if (false)",

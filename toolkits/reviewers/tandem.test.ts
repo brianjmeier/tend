@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { getTendy, isRecord, type Json, type Tend, type TendyId } from "tend";
+import {
+  done,
+  getTendy,
+  isRecord,
+  type Json,
+  type Tend,
+  type TendyId,
+} from "tend";
 
 import readerRole from "../../roles/reader/index";
 import {
@@ -583,14 +590,97 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(reviewsSent(g)).toEqual([]);
   });
 
-  test("a late reader cannot post an earlier round's draft when both review reads lag", async () => {
+  test("returning to the original head cannot revive an unanswered draft", async () => {
     const { g, as, lookStarting } = await ready();
     await drafting(g, as, "changes", `First.\n${FINDING}`);
     const reader = lastReader(g);
-    const pull = shownWith(opened(7, 1, KIM), askedAgain(g, 1));
-    await lookStarting([pull], [pull]);
+    for (const version of [2, 1]) {
+      const pull = opened(7, version, KIM);
+      await lookStarting([pull], [pull]);
+    }
+    if (getTendy(g.roster.roster(), reader))
+      await judgeAll(g, ["needs-change"]);
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 44, LINK),
+    );
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect(reviewsSent(g)).toEqual([]);
+    expect(await memoriesOf(as)).toEqual([]);
+    expect(getTendy(g.roster.roster(), reader)).toBeNull();
+    expect((await leave(g, as, 1, "approve", "Fresh.")).kind).toBe("done");
+    expect(reviewsSent(g)).toEqual([["APPROVE", headOf(g, 7, 1), "Fresh."]]);
+  });
+
+  test("a fresh draft can replace an unanswered one before reader cleanup on a return to the same head", async () => {
+    const { g, as, lookStarting } = await ready();
+    await drafting(g, as, "changes", `First.\n${FINDING}`);
+    const reader = lastReader(g);
+    const check = reviewers.tools.finishCheck;
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        tools: {
+          ...reviewers.tools,
+          finishCheck: { ...check, call: async () => done("waiting", true) },
+        },
+      },
+    });
+    for (const version of [2, 1]) {
+      const pull = opened(7, version, KIM);
+      await lookStarting([pull], [pull]);
+    }
+    expect(getTendy(g.roster.roster(), reader)).not.toBeNull();
+    g.swap({ kind: "toolkit", toolkit: reviewers });
+    shownAt(g, 1, "OPEN");
+    filesAt(g);
+    const fresh = await leave(g, as, 1, "changes", `Fresh.\n${OTHER}`);
+    expect(fresh.kind).toBe("done");
+    expect(getTendy(g.roster.roster(), reader)).toBeNull();
+    expect(reviewsSent(g)).toEqual([]);
+  });
+
+  test("a late reader cannot post an earlier round's draft when both review reads lag", async () => {
+    const { g, as, head } = await ready();
+    await drafting(g, as, "changes", `First.\n${FINDING}`);
+    const reader = lastReader(g);
     expect(await judgeAll(g, ["needs-change"])).toEqual(["kept"]);
+    const check = reviewers.tools.finishCheck;
+    let changed = false;
+    const call = async (
+      tend: Tend,
+      input: Parameters<typeof check.call>[1],
+    ) => {
+      const intercept: Tend["call"] = async (tool, args) => {
+        const result = await tend.call(tool, args);
+        if (tool === "reading.reader")
+          await tend.store.update(idOf(head) + "/o/r#7", (raw) => {
+            if (!isRecord(raw) || !isRecord(raw.review))
+              throw Error("Missing assignment");
+            changed = true;
+            return {
+              ...raw,
+              review: { ...raw.review, assigned: 2, round: 1 },
+            };
+          });
+        return result;
+      };
+      return check.call({ ...tend, call: intercept }, input);
+    };
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        tools: { ...reviewers.tools, finishCheck: { ...check, call } },
+      },
+    });
     await checkedPosts(g);
+    expect(changed).toBe(true);
     expect(reviewsSent(g)).toEqual([]);
     expect(await memoriesOf(as)).toEqual([]);
     expect(getTendy(g.roster.roster(), reader)).toBeNull();
