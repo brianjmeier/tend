@@ -7,7 +7,6 @@ import {
   type ModelId,
   type ProgramName,
   credentialWords,
-  offersChoice,
   OWN_SIGN_IN,
   sameModelAccount as same,
   sameJson,
@@ -18,6 +17,7 @@ import {
   type ModelOffer,
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
+import { accountKey, accountPreview } from "./account-preview";
 import { cx, Icon } from "./icons";
 import { ProgramMark } from "./program-mark";
 import { labelledPress, navRowClass } from "./primitives";
@@ -49,6 +49,7 @@ const ACTION = cx(labelledPress("ghost"), "shrink-0");
 const LINK =
   "min-h-8 rounded-press px-2 text-meta font-medium text-accent-text hover:bg-hover touch:min-h-11";
 const PAGE_SIZE = 40;
+const NO_ACCOUNTS: readonly MapCard[] = [];
 const AUTO: Model = { model: null, effort: null };
 
 type EffortTarget = {
@@ -174,13 +175,6 @@ export function ModelOrderEditor({
   const value = draft?.value ?? order;
   const models = value.models ?? [],
     accounts = value.accounts ?? [];
-  const program = (a: MapCard) => entries.find((e) => e.name === a.program);
-  const title = (a: MapCard) => program(a)?.shown ?? a.program;
-  const accountText = (a: MapCard) =>
-    a.credential.kind === "own"
-      ? title(a)
-      : title(a) + " · " + a.credential.name;
-  const live = (a: MapCard) => available.find((one) => same(a, one.account));
   const { active, choices, offers, catalog } = useMemo(() => {
     const active = entries.filter((e) => e.on);
     const choices = active
@@ -215,13 +209,11 @@ export function ModelOrderEditor({
     ]
       .filter(Boolean)
       .join(" · ");
-  const compatible = (m: Model, a: MapCard) =>
-    offersChoice(program(a), live(a), m);
-  const through = (m: Model, all = accounts) =>
-    all
-      .filter((a) => compatible(m, a))
-      .map(accountText)
-      .join(" → ");
+  const preview = !panel ? NO_ACCOUNTS : accounts.length ? accounts : choices;
+  const { program, title, accountText, live, through } = useMemo(
+    () => accountPreview(entries, available, preview),
+    [entries, available, preview],
+  );
   const open = (next: Panel | null) => {
     go(next);
     show(PAGE_SIZE);
@@ -249,7 +241,7 @@ export function ModelOrderEditor({
     edit({
       models: panel === "backup" ? [...rest, m] : [m, ...rest],
     });
-    open(through(m) ? "order" : "accounts");
+    open(accounts.length && through(m) ? "order" : "accounts");
   };
   const select = (m: ModelOffer) => {
     if (m.efforts.length) setEffortFor(m);
@@ -337,10 +329,7 @@ export function ModelOrderEditor({
           </button>
         )}
         {filtered.slice(0, limit).map(({ offer: m }) => {
-          const run = through(
-            { model: m.id, effort: null },
-            accounts.length ? accounts : choices,
-          );
+          const run = through({ model: m.id, effort: null });
           return (
             <button
               key={m.id}
@@ -489,7 +478,7 @@ export function ModelOrderEditor({
               </p>
               <div className={BOX}>
                 {accounts.map((a, i) => (
-                  <div className={ROW} key={JSON.stringify(a)}>
+                  <div className={ROW} key={accountKey(a)}>
                     <span className="min-w-0 flex-1 break-words">
                       {i + 1}. {accountText(a)}
                       <span className={cx(SUB, "block")}>
@@ -516,7 +505,7 @@ export function ModelOrderEditor({
                   .map((a) => (
                     <button
                       type="button"
-                      key={JSON.stringify(a)}
+                      key={accountKey(a)}
                       className={cx(ROW, "hover:bg-hover")}
                       onClick={() => edit({ accounts: [...accounts, a] })}
                     >
