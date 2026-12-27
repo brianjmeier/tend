@@ -5186,8 +5186,21 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
 });
 
 describe("the person renames a Tendy and starts one over, through the daemon's socket", () => {
-  const openedOn = async (under: string): Promise<Daemon> => {
-    const world = helperStandIn(realWorld());
+  const openedOn = async (
+    under: string,
+    beforeHeld?: () => Promise<void>,
+  ): Promise<Daemon> => {
+    const real = helperStandIn(realWorld());
+    const world = {
+      ...real,
+      files: {
+        ...real.files,
+        read: async (path: string) => {
+          if (beforeHeld && path.endsWith("/held.json")) await beforeHeld();
+          return real.files.read(path);
+        },
+      },
+    };
     const runtime = createDaemonRuntime();
     const program = fakeProgram(
       "claude-code",
@@ -5243,6 +5256,46 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
       ? [answer.refusal.kind.kind, answer.refusal.why]
       : [answer.kind];
   };
+
+  test("a start with no brief waits for its conversation to load, without admitting earlier tools", async () => {
+    const reading = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let hold = false;
+    const daemon = await openedOn(await scratch(), async () => {
+      if (!hold) return;
+      hold = false;
+      reading.resolve();
+      await release.promise;
+    });
+    const before = await namesOf(daemon);
+    hold = true;
+    let answered = false;
+    const starting = startBuilder(daemon).then((id) => {
+      answered = true;
+      return id;
+    });
+    try {
+      await reading.promise;
+      await until(
+        () => namesOf(daemon),
+        (names) => names.length > before.length,
+      );
+      const put = (item: string) =>
+        rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), {
+          call: "shelf.put",
+          input: { item },
+        });
+      expect((await put("early")).kind).toBe("refused");
+      expect(answered).toBe(false);
+      release.resolve();
+      await starting;
+      expect(await put("ready")).toEqual(done("items", ["ready"]));
+    } finally {
+      release.resolve();
+      await starting.catch(() => {});
+      await daemon.stop();
+    }
+  });
 
   for (const paused of [true, false])
     test(`a local program still launching after restart cannot use tools or command approval, with ${paused ? "a saved pause" : "no prior turn"}`, async () => {

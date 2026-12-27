@@ -247,6 +247,10 @@ export type Written =
   | { readonly kind: "unasked"; readonly why: string };
 
 export type Conversation = {
+  /** Settles after the initial read or its error report. A failed read keeps program admission closed. */
+  readonly initialRead: Promise<void>;
+  /** Whether this message has already reached the owner, including before a restart. */
+  knowsSay(id: SayId): Promise<boolean>;
   deliver(delivery: Delivery): Promise<Delivered>;
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>;
   stop(by: Hand): Promise<Stopped>;
@@ -2606,7 +2610,7 @@ const owned = ({
     showQueue();
     if (!stopped) heldForSignIn();
   });
-  void loading.catch(noted);
+  const initialRead = loading.catch(noted);
   void listening().catch(programError);
   life.addEventListener(
     "abort",
@@ -2629,6 +2633,11 @@ const owned = ({
   );
 
   const conversation: Conversation = {
+    initialRead,
+    knowsSay: async (id) => {
+      await loading;
+      return owner.says.has(id) || (await alreadyHere(id)) !== null;
+    },
     answer: (id, answer) =>
       rested || gone
         ? Promise.resolve(noLongerAsked(tendy, id))

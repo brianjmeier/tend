@@ -243,7 +243,7 @@ test("a held approval and later changes at the same commit are distinct operatio
   );
 });
 
-test("a long diff path cannot strand the Reviewer's memory stream", async () => {
+test("invalid diff paths cannot strand the Reviewer's memory stream", async () => {
   const { g, as, calls, tick, queue, writes } = await setup("none");
   shownAt(g, 1, "OPEN");
   shownAt(g, 1, "OPEN");
@@ -252,6 +252,7 @@ test("a long diff path cannot strand the Reviewer's memory stream", async () => 
     FILES,
     ok([
       { ...KETTLE_FILES[0], filename: "segment/".repeat(25) + "x.ts" },
+      { ...KETTLE_FILES[0], filename: " /archive/file" },
       ...KETTLE_FILES,
     ]),
   );

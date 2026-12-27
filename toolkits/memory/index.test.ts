@@ -351,6 +351,30 @@ describe("memory.keep with a caller's operation ID", () => {
     ).toEqual([keptId(first)]);
   });
 
+  test("a path must stay relative after trimming before an operation can be kept", async () => {
+    const { g, lead } = await tree();
+    const send = (paths: string[]) =>
+      lead.call("memory.keep", { ...request, paths });
+    for (const path of [
+      "/archive/file",
+      " ",
+      "src/\nfile",
+      " /archive/file",
+      "\t/archive/file",
+    ]) {
+      expect(whyOf(await send([path]))).toStartWith("invalid:");
+    }
+    expect(await g.keys("memory")).toEqual([]);
+
+    const kept = await send([" src/notes.ts ", "\tdocs\t"]);
+    const paths = ["src/notes.ts", "docs"];
+    expect(kept.kind).toBe("done");
+    expect(await send(paths)).toEqual(kept);
+    expect(
+      listOf(await read(lead), "inFull").map((one) => field(one, "paths")),
+    ).toEqual([paths]);
+  });
+
   test("a conflicting request cannot change the memory or steal its receipt", async () => {
     const { g, lead } = await tree();
     const first = await lead.call("memory.keep", request);

@@ -27,7 +27,6 @@ import {
   type PlayedMac,
 } from "./fixtures";
 import computer from "./index";
-import { systemOf } from "./system";
 
 const played: PlayedMac[] = [];
 afterEach(() => {
@@ -199,7 +198,6 @@ describe("the card that asks for an app", () => {
     const raising = async (
       tend: Tend,
       trouble: (card: { readonly answerBy: string }) => Answer,
-      desktop: "x11" | null = null,
     ) =>
       askFor(
         Object.create(tend, {
@@ -209,7 +207,6 @@ describe("the card that asks for an app", () => {
         { tendy: own(tend) },
         appNamed("Notes"),
         true,
-        systemOf(tend.world, { desktop }),
       );
 
     test("a card is to be answered within a day", async () => {
@@ -220,27 +217,6 @@ describe("the card that asks for an app", () => {
         return done("raised", true);
       });
       expect(Date.parse(answerBy) - g.clock.now()).toBe(24 * 60 * 60 * 1000);
-    });
-
-    test("Home's card speaks of watching only where Home can watch", async () => {
-      const { g } = ready();
-      const home = g.tendOf(g.home);
-      const said = async (desktop: "x11" | null): Promise<string> => {
-        let words = "";
-        await raising(
-          home,
-          (card) => {
-            words = JSON.stringify(card);
-            return done("raised", true);
-          },
-          desktop,
-        );
-        return words;
-      };
-      expect(await said(null)).toContain("also while watching is on");
-      const onLinux = await said("x11");
-      expect(onLinux).toContain("They see its windows and act in it as you");
-      expect(onLinux).not.toContain("watching");
     });
 
     test("one that cannot be raised says why, and nobody waits for it", async () => {

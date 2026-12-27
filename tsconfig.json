@@ -28,8 +28,7 @@
     "tests/**/*.ts",
     "tests/**/*.tsx",
     "tooling/**/*.ts",
-    "native/shell/tests/**/*.ts",
-    "native/computer-linux/desktop/*.ts"
+    "native/shell/tests/**/*.ts"
   ],
   "exclude": ["apps/site"]
 }

@@ -10,4 +10,4 @@ const fits = (value: string, limit: number): boolean =>
 export const validTopic = (topic: string): boolean =>
   fits(topic, ABOUT_AT_MOST);
 export const validPath = (path: string): boolean =>
-  fits(path, PATH_AT_MOST) && !path.startsWith("/");
+  fits(path, PATH_AT_MOST) && !path.trim().startsWith("/");

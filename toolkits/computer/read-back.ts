@@ -2,11 +2,8 @@ import { macOf, SHOWS_WITHIN_MS, type Doing } from "./mac";
 import type { Window } from "./seen";
 import { shown } from "./words";
 
-/** What holds a text letter by letter, by the words of a Mac and of a Linux app. Anything else can write a number or the name of an option in its own way. */
-const TEXTS = [
-  ...["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"],
-  ...["text", "entry", "text box", "search box"],
-];
+/** What holds a text letter by letter. Anything else can write a number or the name of an option in its own way. */
+const TEXTS = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
 
 const HOLDS_IT = "Read back, the field holds it as you set it.";
 const NOT_READ_BACK =

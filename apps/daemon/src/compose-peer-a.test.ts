@@ -246,6 +246,47 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(pair.reports).toEqual([]);
   });
 
+  test.each(["here", "devbox"] as const)(
+    "retrying a message to a Tendy running %s leaves its program question open until the person says something new",
+    async (where) => {
+      const pair = await keptPair();
+      try {
+        const here = where === "here";
+        const tendy = here
+          ? (await atHome(pair)).near
+          : (await farBuilder(pair, "yolo")).far;
+        const owner = here ? pair.home : pair.far();
+        const send = (words: string) =>
+          rpc(pair.home, "tendies.say", pair.home.app, {
+            tendy,
+            words,
+            id: sayOf(words),
+            goes: "now",
+            files: [],
+            pointed: [],
+          });
+        const words = "ask the person whether to go on";
+        const sent = await send(words);
+        const { asks } = await dataUntil(
+          here ? pair.far() : pair.home,
+          (data) => data.asks.some((one) => one.askedBy === "program"),
+        );
+        const question = asks.find((one) => one.askedBy === "program")!;
+        // The page lost the first reply and sent exactly the same request.
+        expect((await send(words)).body).toEqual(sent.body);
+        expect((await firstData(owner)).data.asks).toContainEqual(question);
+        expect(owner.program.answers()).toEqual([]);
+        await send("never mind the question");
+        expect(owner.program.answers().map((one) => one.answer)).toEqual([
+          { kind: "dismissed" },
+        ]);
+        expect((await firstData(owner)).data.asks).not.toContainEqual(question);
+      } finally {
+        await pair.stop();
+      }
+    },
+  );
+
   test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered, dismissed or talked over on devbox it stays open, answered at Home the answer reaches the program and never goes by mail, and a second one dismissed at Home reaches it as a dismissal", async () => {
     const pair = await keptPair();
     const { near } = await atHome(pair);

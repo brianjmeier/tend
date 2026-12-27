@@ -2207,9 +2207,7 @@ describe("the person's Mac", () => {
       ["computer.look", { window: 7 }],
       ["computer.click", click],
     ] as const)
-      expect(why(await tend.call(call, input))).toContain(
-        "the system itself draws",
-      );
+      expect(why(await tend.call(call, input))).toContain("macOS itself draws");
     expect(mac.asked).toHaveLength(before);
     expect(await tend.call("computer.windows", {})).toEqual(
       done("windows", []),

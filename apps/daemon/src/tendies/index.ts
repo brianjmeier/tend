@@ -2741,8 +2741,14 @@ const roster = (
     entry: Live,
     pressed: Pressed | null,
   ): Promise<void> => {
-    if (entry.brief.trim() === "" || entry.helping !== null) return;
+    if (entry.helping !== null) return;
     const conversation = conversations.of(entry.id);
+    // Delivering a brief already waits for the initial read. An empty start
+    // must not report success earlier while its first tool would be refused.
+    if (entry.brief.trim() === "") {
+      await conversation?.initialRead;
+      return;
+    }
     const delivered =
       conversation === null
         ? refusedWith("gone", "its program ended before its brief reached it")
@@ -4196,7 +4202,15 @@ const roster = (
       return said(
         refused("gone", `${entry.name}'s run ended before it heard you`),
       );
-    if (speaksNow && from === "here") await dismissAsks(entry.id);
+    // A retry can arrive after the program has asked a question about
+    // these very words. Let delivery reconcile it without answering for the person.
+    if (
+      speaksNow &&
+      from === "here" &&
+      !(await conversation.knowsSay(saying.id)) &&
+      !stopped()
+    )
+      await dismissAsks(entry.id);
     const run = runs.live(entry.id);
     const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;

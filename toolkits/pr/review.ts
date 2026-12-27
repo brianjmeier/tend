@@ -1,3 +1,4 @@
+/// <reference lib="esnext.temporal" />
 import { isRecord, type Tend } from "tend";
 
 import type { Client } from "../github/client";
@@ -38,6 +39,20 @@ const SUBMITTED: Record<Verdict, string> = {
   approve: "APPROVED",
   comment: "COMMENTED",
   "request-changes": "CHANGES_REQUESTED",
+};
+
+// Require a complete, zoned timestamp. Date.parse can silently carry a
+// nonexistent day into the next month and accepts local dates.
+const SUBMITTED_AT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
+const submittedAt = (value: unknown): boolean => {
+  if (typeof value !== "string" || !SUBMITTED_AT.test(value)) return false;
+  try {
+    Temporal.Instant.from(value);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export type LineComment = {
@@ -135,9 +150,7 @@ export const review = async (
     !isRecord(reply) ||
     reply.state !== SUBMITTED[verdict] ||
     ("commit_id" in reply && reply.commit_id !== commit) ||
-    ("submitted_at" in reply &&
-      (typeof reply.submitted_at !== "string" ||
-        !Number.isFinite(Date.parse(reply.submitted_at))))
+    ("submitted_at" in reply && !submittedAt(reply.submitted_at))
   )
     return {
       kind: "refused",

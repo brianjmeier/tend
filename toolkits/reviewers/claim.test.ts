@@ -336,7 +336,41 @@ describe("a post's claim and the hold it posts", () => {
   });
 });
 
+test.each([
+  undefined,
+  "2024-02-29T23:59:59Z",
+  "2026-01-01T00:00:00.123456+05:30",
+  "2026-12-31T23:59:59-03:00",
+])(
+  "an approval receipt can omit its timestamp or specify an instant (%s)",
+  async (submitted_at) => {
+    const { g, as } = await reviewerOn();
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    const body = JSON.stringify({ id: 40, state: "APPROVED", submitted_at });
+    g.world.http.respond("POST", REVIEWS, status(201, [], body));
+    expect((await leave(g, as, 1, "approve", "Reviewed.")).kind).toBe("done");
+    expect(reviewsSent(g)).toHaveLength(1);
+  },
+);
+
 for (const [name, code, body] of [
+  ...[
+    "1",
+    "2026-01-01",
+    "2026-01-01T12:00:00",
+    "2026-02-29T12:00:00Z",
+    "2026-02-31T12:00:00-03:00",
+    "2026-01-01T24:00:00Z",
+    "2026-01-01T00:00:00+24:00",
+  ].map(
+    (submitted_at) =>
+      [
+        `dated ${submitted_at}`,
+        201,
+        JSON.stringify({ id: 40, state: "APPROVED", submitted_at }),
+      ] as const,
+  ),
   ["empty", 204, ""],
   ["missing a review", 202, "{}"],
   ["pending", 201, '{"id":40,"state":"PENDING"}'],
