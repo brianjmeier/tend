@@ -598,6 +598,31 @@ describe("an alert the phone was opened by", () => {
     expect(tabShown("Moss")).toBe(false);
   });
 
+  test("a tap on an alert shows the question once the computer has said what it is", async () => {
+    const now = fixture();
+    const asker = now.asks.find(
+      ({ from }) => now.asks.filter((one) => one.from === from).length === 1,
+    )!;
+    const fake = fakeWorld(FAKE_START);
+    const { daemon, keep } = await paired(fake, {});
+    daemon.answering(false);
+    const surface = fakeSurface({
+      open: `tend://ask?ticket=${await ticketFor(fake, keep, asker.from, "d-1")}`,
+    });
+    const last = memoryLast({
+      device: "d-1",
+      at: 1,
+      data: { ...now, asks: [] },
+    });
+    drawn(fake, keep, linksOver(surface), "0.1.1", undefined, last);
+    await waitFor(() => expect(gardenShown()).toBe(false));
+    const question = () => body().queryByRole("dialog", { name: "Question" });
+    expect(question()).toBeNull();
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
+    await waitFor(() => expect(question()).not.toBeNull());
+  });
+
   test("a ticket sealed for another pairing opens no Tendy and says so", async () => {
     const { fake, keep, links, surface } = await mounted({});
     surface.open(

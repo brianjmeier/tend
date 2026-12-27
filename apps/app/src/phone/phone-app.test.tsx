@@ -26,7 +26,7 @@ import {
   UNPAIR_MS,
   type MemoryKeep,
 } from "../../../../packages/client/src/pairing";
-import { rungOf } from "../../../../packages/client/src/relay";
+import { rungOf, STEADY_MS } from "../../../../packages/client/src/relay";
 import {
   CODE,
   sceneDaemon,
@@ -790,6 +790,26 @@ describe("the phone with a pairing", () => {
     await waitFor(() => expect(daemon.held()).toBe(1));
     expect([gardenShown(), banner()]).toEqual([false, null]);
     expect(body().getByText(WAITS_THERE.words)).toBeDefined();
+  });
+
+  test("once refused, a phone whose computer was updated never says it shows what it saw", async () => {
+    const ours: WireOurs = { wire: "aaaaaaaaaaaaa", version: "0.1.0" };
+    const { fake, daemon, links } = await mounted(
+      true,
+      ours,
+      NO_SURFACE,
+      () => <p>The garden waits</p>,
+      memoryLast(seenBy("d-1")),
+    );
+    await waitFor(() => expect(pairingHeading()).not.toBeNull());
+    daemon.wire(ours.wire);
+    act(() => links.front());
+    await waitFor(() => expect(fake.clock.pending()).toContain(STEADY_MS));
+    act(() => fake.clock.advance(5_000));
+    expect([
+      body().queryByText("The garden waits") !== null,
+      body().queryByText(PHONE_WORDS.behind.title),
+    ]).toEqual([true, null]);
   });
 
   test("a comment not sent yet stays kept when only the newer gardens hold its Tendy", async () => {

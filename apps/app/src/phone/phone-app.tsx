@@ -279,7 +279,6 @@ function Paired(props: PairedProps) {
   if (state.kind === "up" && !met) setMet(true);
   const [refused, setRefused] = useState(false);
   if (turnedAway(state) && !refused) setRefused(true);
-  if (state.kind === "up" && refused) setRefused(false);
   const last = refused ? null : opened;
   const seen = met || last !== null;
   const theirs =
