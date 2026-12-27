@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import type { Acts, AskView } from "../../../../packages/view/src/index";
-import { revisionOf } from "../asks/answering";
+import { revisionOf } from "../asks/selections";
 import { CallCard } from "../asks/call-card";
 import { SaidSettings } from "../asks/said-settings";
 import { Skipping } from "../asks/skip";

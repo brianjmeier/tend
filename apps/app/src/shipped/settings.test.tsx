@@ -446,6 +446,7 @@ describe("Settings opened from the frame", () => {
     const release = client.holds();
     await settingsFromTheFoot();
     const reading = within(panel()).getAllByText("Reading Home's settings.");
+    expect(reading[0]!.closest("header")).not.toBeNull();
     const readingFirst =
       reading.length === 1 &&
       (reading[0]!.compareDocumentPosition(job("models")) &
@@ -897,6 +898,7 @@ const OPENING_CALLS = [
   "settings.list",
   "tendies.hosting",
   "tendies.picks",
+  "tendy.options",
 ];
 
 const IPHONE_WORDS = phoneWordsFor("phone");

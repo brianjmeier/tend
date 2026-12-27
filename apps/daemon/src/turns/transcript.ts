@@ -139,13 +139,45 @@ const startsCharacter = (bytes: Uint8Array, at: number): boolean =>
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const segmentOf = (bytes: Uint8Array, from: number): WholeSegment => {
-  let end = Math.min(bytes.length, from + SEGMENT_BYTES);
-  while (end > from && !startsCharacter(bytes, end)) end -= 1;
-  return {
-    text: decoder.decode(bytes.subarray(from, end)),
-    next: end < bytes.length ? end : null,
-  };
+// Look one byte past the segment to tell EOF from a character crossing
+// the boundary. A short read alone need not mean EOF.
+const segmentBytes = async (
+  files: Files,
+  path: string,
+  from: number,
+): Promise<Uint8Array | null> => {
+  if (!Number.isSafeInteger(from) || from < 0) return null;
+  const limit = SEGMENT_BYTES + 1;
+  const first = await files.readRange(path, from, limit);
+  if (first.length === limit) return first;
+  const size = await files.size(path);
+  if (size === null) throw new FileError("missing", path, "no longer kept");
+  if (from > size) return null;
+  const length = Math.min(limit, size - from);
+  if (first.length >= length) return first;
+  const bytes = new Uint8Array(length);
+  bytes.set(first);
+  let read = first.length;
+  while (read < length) {
+    const chunk = await files.readRange(path, from + read, length - read);
+    if (chunk.length === 0)
+      throw new FileError("other", path, "unexpected end of whole text");
+    bytes.set(chunk, read);
+    read += chunk.length;
+  }
+  return bytes;
+};
+
+const segmentOf = (bytes: Uint8Array, from: number): WholeSegment | null => {
+  if (bytes.length <= SEGMENT_BYTES)
+    return { text: decoder.decode(bytes), next: null };
+  // UTF-8 has at most three continuation bytes. Never back up to the same offset.
+  for (let back = 0; back <= 3; back += 1) {
+    const end = SEGMENT_BYTES - back;
+    if (startsCharacter(bytes, end))
+      return { text: decoder.decode(bytes.subarray(0, end)), next: from + end };
+  }
+  return null;
 };
 
 const linesOf = (bytes: Uint8Array): string[] =>
@@ -494,21 +526,26 @@ export const transcript = (
         kind: "refused",
         why: `row ${n}'s ${part} was cut for good: ${cut.rest.why}`,
       };
-    const bytes = await files.read(wholeAt(n, part)).catch((error: unknown) => {
-      if (error instanceof FileError && error.kind === "missing") return null;
-      throw error;
-    });
-    if (bytes === null)
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await segmentBytes(files, wholeAt(n, part), from);
+    } catch (error) {
+      if (!(error instanceof FileError && error.kind === "missing"))
+        throw error;
       return {
         kind: "refused",
         why: `the whole of row ${n}'s ${part} is no longer kept: Tend lets the oldest go when a conversation holds more than it keeps of them, and all of them when it is started over`,
       };
-    if (from > bytes.length || !startsCharacter(bytes, from))
+    }
+    if (bytes === null || !startsCharacter(bytes, 0))
       return {
         kind: "refused",
         why: `byte ${from} is not where a character of row ${n}'s ${part} starts`,
       };
-    return { kind: "read", segment: segmentOf(bytes, from) };
+    const segment = segmentOf(bytes, from);
+    return segment === null
+      ? { kind: "refused", why: `row ${n}'s ${part} contains invalid UTF-8` }
+      : { kind: "read", segment };
   };
 
   const dropWholes = (): Promise<void> =>
