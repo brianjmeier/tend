@@ -642,6 +642,45 @@ test("a share begun before launch waits for fresh input after Stop", async () =>
   }
 });
 
+test("an idle Stop that cannot save its pause is refused and a retry holds the upload until Resume", async () => {
+  let failing = false;
+  const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
+    ...world,
+    files: {
+      ...world.files,
+      writePrivate: async (path, bytes) => {
+        if (failing && path.endsWith("/held.json")) throw Error("lost pause");
+        await world.files.writePrivate(path, bytes);
+      },
+    },
+  }));
+  try {
+    const upload = await m.begin(PICTURE);
+    failing = true;
+    expect(await m.stops()).toMatchObject({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "unreachable" },
+        why: expect.stringContaining("lost pause"),
+      },
+    });
+    failing = false;
+    expect((await m.stops()).kind).toBe("stopped");
+    const files = [await m.finish(upload, PICTURE)];
+    expect((await m.shareFiles("share-1", "Wait.", files)).kind).toBe("done");
+    await m.idle();
+    expect(m.given()).toHaveLength(0);
+    expect((await m.resume()).kind).toBe("done");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      expect.stringContaining("Wait."),
+    ]);
+  } finally {
+    failing = false;
+    await m.end();
+  }
+});
+
 test.each([
   ["Start Over", "warning"],
   ["Start Over", "held"],

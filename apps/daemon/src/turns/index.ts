@@ -463,8 +463,8 @@ const refused = (
   refusal: { kind, why },
 });
 
-// Only a failure before the owner's job began is safe to answer as a
-// recovery refusal. A later write may follow an actual program handoff.
+// Recovery and changes while resting happen before a program handoff.
+// A live owner's later writes may follow a handoff and must stay distinct.
 class RecoveryFailed extends Error {}
 
 const failedRecovery = (cause: unknown): never => {
@@ -3255,7 +3255,7 @@ export const conversations = (
         await savePending(
           tendy,
           read.forStorage?.(changed.held) ?? changed.held,
-        );
+        ).catch(failedRecovery);
       if (changed.close) {
         const rows = await owner.transcript.append([edgeOf("stopped")]);
         appended(tendy, rows, [null]);
