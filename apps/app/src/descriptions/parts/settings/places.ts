@@ -22,7 +22,7 @@ import {
 import type { PickerHost, Picks } from "../../../kit/route-picker";
 import { outcomeOf, pickerHostOf, readPicks } from "../../../outcome";
 import type { ReadCarried } from "../../../settings/carrying";
-import { aroundIn, type Garden } from "../../../settings/gardens";
+import type { Garden } from "../../../settings/gardens";
 import type { GardenRowAt, ReadHomeRules } from "../../../settings/row-at";
 import {
   retainPicks,
@@ -159,15 +159,19 @@ export const gardenPlaces = (
   readers: SettingsReaders,
   stashes: Stashes,
 ): GardenPlaces => {
+  const byId = new Map<TendyId, Garden>();
+  const choices = [{ value: facts.home, label: HOME_NAME }];
+  for (const garden of facts.gardens) {
+    if (!byId.has(garden.id)) byId.set(garden.id, garden);
+    choices.push({ value: garden.id, label: garden.name });
+  }
   const nameOf = (at: TendyId): string =>
-    at === facts.home
-      ? HOME_NAME
-      : (facts.gardens.find((garden) => garden.id === at)?.name ?? at);
+    at === facts.home ? HOME_NAME : (byId.get(at)?.name ?? at);
   const atOf = (garden: TendyId): GardenAt => ({
     id: garden,
     name: nameOf(garden),
     home: garden === facts.home,
-    around: aroundIn(facts.gardens, garden),
+    around: byId.get(garden)?.around ?? [garden],
   });
   const keep = async (picked: Picked): Promise<string | null> => {
     const listing = readers.store.held(facts.home).listing;
@@ -190,19 +194,11 @@ export const gardenPlaces = (
     );
     return told?.words ?? null;
   };
-  const choices = [
-    { value: facts.home, label: HOME_NAME },
-    ...facts.gardens.map((garden) => ({
-      value: garden.id,
-      label: garden.name,
-    })),
-  ];
   const rowAtOf = (garden: TendyId): GardenRowAt => {
     const home = garden === facts.home;
     const machine = home
       ? facts.homeOn
-      : (facts.gardens.find((one) => one.id === garden)?.machine ??
-        facts.homeOn);
+      : (byId.get(garden)?.machine ?? facts.homeOn);
     return {
       here: { kind: "chosen", at: garden },
       name: nameOf(garden),
