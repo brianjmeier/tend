@@ -955,6 +955,7 @@ const NATIVE_IPHONE = nativeReach(
     ask: async () => ({ kind: "done" }),
   },
   NO_ARRIVALS,
+  null,
 );
 
 const phoneShown = (kind: string): boolean =>

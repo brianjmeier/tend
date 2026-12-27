@@ -37,8 +37,19 @@ export type Dialing = {
   readonly quiet: QuietLines;
 };
 
-export const useDaemon = (client: Client, clock: Clock): Dialing => {
-  const [daemon, setDaemon] = useState<Daemon>({ kind: "connecting" });
+export type LastData = { readonly data: Data; readonly at: number };
+
+const openingOn = (last: LastData | null): Daemon =>
+  last === null
+    ? { kind: "connecting" }
+    : { kind: "lost", data: last.data, since: last.at };
+
+export const useDaemon = (
+  client: Client,
+  clock: Clock,
+  last: LastData | null,
+): Dialing => {
+  const [daemon, setDaemon] = useState<Daemon>(() => openingOn(last));
   const [dial, setDial] = useState(0);
   const [older, setOlder] = useState(0);
   const [quiet] = useState(quietLines);

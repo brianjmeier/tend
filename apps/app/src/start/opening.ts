@@ -3,6 +3,7 @@ import type { Clock } from "../../../../packages/world/src/index";
 import type { Entrances } from "../descriptions/arriving";
 import {
   downTo,
+  hungAt,
   loweredTo,
   ropeAt,
   swayingAt,
@@ -63,7 +64,7 @@ export type OpeningPorts = {
   readonly entrances: Entrances;
   readonly stood: Place;
   readonly drawn: (palette: Palette) => Promise<void>;
-  readonly painted: (then: () => void) => void;
+  readonly steady: (then: () => void) => void;
 };
 
 export type Opening = {
@@ -90,16 +91,20 @@ export const WAITS_THERE: Waits = {
 };
 
 export const DRAWN_LIMIT_MS = 1_000;
-export const LOWERS_MS = 800;
 export const PATIENCE_MS = 3_000;
+// Tendy is on its way down for as long as it keeps quiet.
+const LOWERS_MS = PATIENCE_MS;
 export const REVEAL_MS = 280;
 // With Tendy already in its corner, only a short fade remains.
 export const STANDING_REVEAL_MS = 100;
 const CLIMBS_MS = 260;
+const RETREATS_MS = 500;
 const FINDS_MS = 150;
 // A click comes this soon after the finger lifts, or not at all.
 const CLICKS_MS = 400;
-const HANGS_AT = 0.3;
+const LOWERS_TO = 0.6;
+// Above the words of a page that tells what went wrong.
+const NOTICES_AT = 0.3;
 const ABOVE_PX = SPRITE.height;
 const KNOT_ASIDE = SPRITE.width * 0.36;
 
@@ -147,19 +152,22 @@ const near = (one: Box, two: Box): boolean =>
   Math.abs(one.x - two.x) < 1 && Math.abs(one.y - two.y) < 1;
 
 const landsIn = (from: Rope, knot: Point, to: Point): number =>
-  clamp(140 + (Math.hypot(to.x - knot.x, to.y) - from.length) * 0.32, 240, 400);
+  clamp(180 + (Math.hypot(to.x - knot.x, to.y) - from.length) * 0.45, 280, 520);
 
 export const openingOn = (ports: OpeningPorts): Opening => {
-  const { clock, still, entrances, stood, drawn, painted } = ports;
+  const { clock, still, entrances, stood, drawn, steady } = ports;
   const watchers = new Set<() => void>();
   const screens = new Set<Screen>();
   const corners = new Set<Corner>();
   const timers = new Set<unknown>();
   const last = stoodOf(readKept(stood));
   let roomNow: Room | null = null;
+  let sized: Size | null = null;
   let target: Box | null = null;
   let begun = false;
   let leaving = false;
+  let hangsAt = LOWERS_TO;
+  let lowering = false;
   let patient = false;
   let pressed = false;
   let clicking: unknown = null;
@@ -211,9 +219,33 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   const rides = (leg: Leg): void =>
     changes({ tendy: { kind: "rope", leg, since: clock.monotonic() } });
   const hangs = (): void => {
+    lowering = false;
     if (roomNow === null) return;
     const room = roomNow();
-    rides(swayingAt(knotIn(room), room.height * HANGS_AT));
+    rides(swayingAt(knotIn(room), room.height * hangsAt));
+  };
+  const rideFrom = (leg: Leg, since: number): void => {
+    changes({ tendy: { kind: "rope", leg, since } });
+    after(since + leg.ms - clock.monotonic(), () => {
+      if (leaving || shown.kind !== "opening") return;
+      if (shown.tendy.kind === "rope" && shown.tendy.leg === leg) hangs();
+    });
+  };
+  const lowers = (room: Size, since: number): void => {
+    const hang = room.height * hangsAt;
+    rideFrom(loweredTo(knotIn(room), ABOVE_PX, hang, LOWERS_MS), since);
+    lowering = true;
+  };
+  const retreats = (): void => {
+    if (hangsAt === NOTICES_AT) return;
+    hangsAt = NOTICES_AT;
+    if (roomNow === null || shown.kind !== "opening") return;
+    if (shown.tendy.kind !== "rope") return;
+    const { leg, since } = shown.tendy;
+    const from = ropeAt(leg, clock.monotonic() - since);
+    const length = roomNow().height * NOTICES_AT;
+    lowering = false;
+    rideFrom(hungAt(leg.knot, from, length, RETREATS_MS), clock.monotonic());
   };
   const nearest = (room: Size): Corner | null => {
     let found: Corner | null = null;
@@ -225,12 +257,9 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     }
     return found;
   };
-  const ends = (cover: number, takes: number): void => {
-    changes({
-      cover: { kind: "lifts", at: clock.monotonic() + cover },
-      says: null,
-    });
-    after(cover + takes, over);
+  const ends = (takes: number): void => {
+    changes({ cover: { kind: "lifts", at: clock.monotonic() }, says: null });
+    after(takes, over);
   };
   const goes = (): void => {
     leaving = true;
@@ -241,12 +270,12 @@ export const openingOn = (ports: OpeningPorts): Opening => {
       rides(upFrom(leg.knot, from, ABOVE_PX, CLIMBS_MS));
     } else if (shown.tendy.kind === "stands")
       changes({ tendy: { ...shown.tendy, leaves: true } });
-    ends(0, shown.tendy.kind === "stands" ? STANDING_REVEAL_MS : REVEAL_MS);
+    ends(shown.tendy.kind === "stands" ? STANDING_REVEAL_MS : REVEAL_MS);
   };
   const lands = (corner: Corner): void => {
     leaving = true;
     changes({ corner });
-    painted(() => {
+    steady(() => {
       if (shown.kind !== "opening" || roomNow === null) return;
       if (shown.corner !== corner) return;
       const box = corner.box();
@@ -263,7 +292,6 @@ export const openingOn = (ports: OpeningPorts): Opening => {
             tendy: { ...shown.tendy, leaves: !near(shown.tendy.box, box) },
           });
         return ends(
-          0,
           shown.tendy.kind === "stands" ? STANDING_REVEAL_MS : REVEAL_MS,
         );
       }
@@ -272,7 +300,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
       const spot = rootOf(box);
       const ms = landsIn(from, leg.knot, spot);
       rides(downTo(leg.knot, from, spot, ms));
-      ends(ms, REVEAL_MS);
+      ends(ms + REVEAL_MS);
     });
   };
   const waits = ({ says }: Waits): void => {
@@ -297,8 +325,10 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     if (leaving && !moved()) return;
     const now = screen();
     if (now?.kind === "waiting") return waits(now.waits);
-    if (now?.kind === "notice")
-      return changes({ says: null, cover: { kind: "off" } });
+    if (now?.kind === "notice") {
+      changes({ says: null, cover: { kind: "off" } });
+      return retreats();
+    }
     changes({ says: null, cover: { kind: "on" } });
     if (!begun) return after(FINDS_MS, () => (begun ? undefined : over()));
     if (now === null) return goes();
@@ -333,12 +363,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     begun = true;
     const room = roomNow();
     if (full) {
-      const hang = room.height * HANGS_AT;
-      const leg = loweredTo(knotIn(room), ABOVE_PX, hang, LOWERS_MS);
-      rides(leg);
-      after(LOWERS_MS, () => {
-        if (!leaving) hangs();
-      });
+      lowers(room, clock.monotonic());
     } else
       changes({
         tendy: { kind: "stands", box: boxFor(last, room), leaves: false },
@@ -355,6 +380,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     opens: (room) => {
       const first = roomNow === null;
       roomNow = room;
+      sized = room();
       if (!first) return;
       after(PATIENCE_MS, () => {
         patient = true;
@@ -388,17 +414,23 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     },
     release,
     resized: () => {
-      if (shown.kind !== "opening") return;
+      if (shown.kind !== "opening" || roomNow === null) return;
+      const was = sized;
+      const room = roomNow();
+      sized = room;
       if (leaving) {
         const { corner } = shown;
         if (corner === null || target === null || !corners.has(corner)) return;
         if (!near(corner.box(), target)) over();
         return;
       }
-      if (shown.tendy.kind === "rope") hangs();
-      else if (shown.tendy.kind === "stands" && roomNow !== null)
+      if (was?.width === room.width && was.height === room.height) return;
+      if (shown.tendy.kind === "rope" && lowering)
+        lowers(room, shown.tendy.since);
+      else if (shown.tendy.kind === "rope") hangs();
+      else if (shown.tendy.kind === "stands")
         changes({
-          tendy: { ...shown.tendy, box: boxFor(last, roomNow()) },
+          tendy: { ...shown.tendy, box: boxFor(last, room) },
         });
     },
   };
