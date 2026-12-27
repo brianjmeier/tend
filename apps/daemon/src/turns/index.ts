@@ -1355,14 +1355,15 @@ const owned = ({
     const cutForMove = live?.cut === true && !live.interrupted && !gone;
     if (cutForMove) continuing = tellToCarryOn(CARRY_ON_AFTER_MOVE);
     const verdictOwed = live?.aborted === true && live.interrupted && !gone;
-    // An exit does not say whether a pipe write was consumed. Keep a
-    // person's unanswered handoffs out of both automatic retry paths.
+    // Neither exit nor interruption proves that a steer was unread.
+    // A person's Stop has its own drain and returns unanswered drafts.
+    const interrupted = !verdictOwed && (live?.aborted === true || gone);
     const unstarted =
       live !== null && gone && !live.seen && !live.aborted ? live.given : null;
     const lostWords = unstarted?.delivery ?? null;
-    const pending = gone ? unread.filter(identified) : [];
+    const pending = interrupted ? unread.filter(identified) : [];
     if (pending.length) unread = unread.filter((one) => !identified(one));
-    if (!verdictOwed && (live?.aborted === true || gone)) unreadBack();
+    if (interrupted) unreadBack();
     const uncertain = lostWords !== null && identified(lostWords);
     if (uncertain) pending.unshift(lostWords);
     const waits = lostWords !== null && !uncertain && fromSomeone(lostWords);
@@ -2751,7 +2752,8 @@ const owned = ({
     rest: (by) =>
       job(async () => {
         if (rested) return [];
-        settleStop();
+        // Let restTurn reconcile any unconfirmed steers before Start Over.
+        if (turn === null || owed !== null) settleStop();
         if (switching !== null && !switching.begun)
           switching.answer({
             kind: { kind: "gone" },
@@ -3442,8 +3444,10 @@ export const conversations = (
     of,
     // A restart may be waiting for automation settings or a program launch.
     // Use the same serial queue as open so it cannot load a pre-Stop snapshot.
-    stopPending: (tendy, launching) =>
-      heldWhileResting<Stopped>(tendy, (was) => {
+    stopPending: (tendy, launching) => {
+      // A share can predate the program that will read this pause.
+      ownerOf(tendy).stops += 1;
+      return heldWhileResting<Stopped>(tendy, (was) => {
         const close = edges.get(tendy)?.edge === "opened";
         // An incoming program will read the pause even if its first
         // message hasn't reached the conversation yet.
@@ -3467,7 +3471,8 @@ export const conversations = (
           },
           answer: { withdrawn: taken.map(returnedOf) },
         };
-      }),
+      });
+    },
     resume: (tendy, by) =>
       of(tendy)?.resume(by) ??
       heldWhileResting(tendy, (was) => ({

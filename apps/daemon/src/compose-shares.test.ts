@@ -211,6 +211,7 @@ const homeAtWork = async (
       };
     },
     stops: () => call("tendies.stop", { tendy: home }),
+    startOver: () => call("tendies.startOver", { tendy: home }),
     idle: () =>
       until(
         () => call("tendies.state", { tendy: home }),
@@ -561,6 +562,61 @@ test("a share answers nothing for the person: a question Home asked stays open u
     await m.types("Never mind.", "now");
     expect(await m.asks()).toBe(0);
   } finally {
+    await m.end();
+  }
+});
+
+test("Start Over never delivers a steer twice when the program took it without a receipt", async () => {
+  const m = await homeAtWork(STEERS);
+  try {
+    m.program.play([{ kind: "pause" }]);
+    await m.types("open", "now");
+    await m.givenOnce(1);
+    await m.types("second", "now");
+    expect(m.given().map(({ mode }) => mode)).toEqual(["prompt", "steer"]);
+    expect((await m.startOver()).kind).toBe("done");
+    await m.types("fresh", "now");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      "open",
+      "second",
+      "fresh",
+    ]);
+  } finally {
+    await m.end();
+  }
+});
+
+test("a share begun before Stop during launch cannot restart Home after the launch", async () => {
+  const m = await homeAtWork(STEERS);
+  const reached = Promise.withResolvers<void>();
+  const go = Promise.withResolvers<void>();
+  try {
+    expect((await m.startOver()).kind).toBe("done");
+    const launch = m.program.launch;
+    m.program.launch = async (plan, signal) => {
+      reached.resolve();
+      await go.promise;
+      return launch(plan, signal);
+    };
+    const upload = await m.begin(PICTURE);
+    const launching = m.types("old", "now");
+    await reached.promise;
+    expect((await m.stops()).kind).toBe("stopped");
+    go.resolve();
+    expect((await launching).kind).toBe("refused");
+    const files = [await m.finish(upload, PICTURE)];
+    expect((await m.shareFiles("share-1", "Wait.", files)).kind).toBe("done");
+    await m.idle();
+    expect(m.given()).toHaveLength(0);
+    expect((await m.shareWords("share-2", "Go.")).kind).toBe("done");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      expect.stringContaining("Wait."),
+      expect.stringContaining("Go."),
+    ]);
+  } finally {
+    go.resolve();
     await m.end();
   }
 });
