@@ -341,6 +341,8 @@ export type OverlayHere = {
   readonly letGo?: LetGo | null;
   /** Said and left out together with letGo. */
   readonly tendy?: TendyStands | null;
+  /** The count of changes of the screen recording setting the page last read. The page of an older build says nothing of it, and is told nothing of it. */
+  readonly captures?: number | null;
 };
 
 export const NOT_ASKED: LetGo = { n: 0, keyboard: "elsewhere" };
@@ -348,10 +350,11 @@ export const NOT_ASKED: LetGo = { n: 0, keyboard: "elsewhere" };
 export const NOT_TOLD: TendyStands = { n: 0, stands: null };
 
 export const overlayHere = filledSince(
-  { letGo: null, tendy: null },
+  { letGo: null, tendy: null, captures: null },
   struct<OverlayHere>({
     changes: whole,
     shown: flag,
+    captures: nullable(whole),
     letGo: nullable(
       struct<LetGo>({
         n: whole,
@@ -373,12 +376,15 @@ export type OverlayChanges = {
   readonly letGo?: number | null;
   /** How to draw Home's Tendy, which holds until the next telling, so a page that comes later draws it so too. Left out as letGo is. */
   readonly tendy?: DrawsTendy | null;
+  /** How many times the screen recording setting has changed, of all the changes counted. Left out for a page that says nothing of it. */
+  readonly captures?: number | null;
 };
 
 export const overlayChanges = filledSince(
-  { letGo: null, tendy: null },
+  { letGo: null, tendy: null, captures: null },
   struct<OverlayChanges>({
     changes: whole,
+    captures: nullable(whole),
     letGo: nullable(whole),
     tendy: nullable(
       struct<DrawsTendy>({ n: whole, drawn: words(["shown", "hidden"]) }),

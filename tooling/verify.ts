@@ -117,15 +117,12 @@ export const changedFiles = async (
       throw new Error(
         `cannot tell what changed since ${base}, so not what to run; --all runs everything and --fast only the quick suite: ${output.trim()}`,
       );
-    return output
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line !== "");
+    return output.split("\0").filter((line) => line !== "");
   };
   const chunks = await Promise.all([
-    listed(["diff", "--name-only", `${base}...HEAD`]),
-    listed(["diff", "--name-only", "HEAD"]),
-    listed(["ls-files", "--others", "--exclude-standard"]),
+    listed(["diff", "--name-only", "-z", `${base}...HEAD`]),
+    listed(["diff", "--name-only", "-z", "HEAD"]),
+    listed(["ls-files", "-z", "--others", "--exclude-standard"]),
   ]);
   return [...new Set(chunks.flat())];
 };

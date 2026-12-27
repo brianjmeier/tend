@@ -13,6 +13,7 @@ import { controlOf, spelled, type Spelling } from "./asks";
 import type { Commands } from "./commands";
 import { compactFrame, interruptFrame, promptFrame } from "./frames";
 import { lines, lineWriter } from "../lines";
+import { MODELS_WITHIN_MS } from "../models";
 import { eventQueue } from "../queue";
 import type { SpentSigns } from "../spent";
 import {
@@ -50,12 +51,47 @@ export const runningOver = (
   let stopping = false;
   let folding = false;
   let stopAnswered = false;
-  let known = false;
   let compacting = false;
   let requests = 0;
   let reading: unknown = null;
 
-  const push = (event: ProgramEvent): void => queue.push(event);
+  // system.init can precede the initialize reply with the descriptions.
+  // Hold only that list. A program that ignores initialize can still name
+  // its commands on the first turn or at the same deadline as model discovery
+  // (which asks Claude Code for the same initialize response).
+  let commands: "waiting" | "fallback" | "known" = "waiting";
+  type List = Extract<ProgramEvent, { kind: "commands" }>;
+  let pending: { names: List; timer: unknown } | null = null;
+  const settleCommands = (next: "fallback" | "known") => {
+    commands = next;
+    if (!pending) return;
+    clock.clearTimeout(pending.timer);
+    if (next === "fallback") queue.push(pending.names);
+    pending = null;
+  };
+  const fallback = () => {
+    if (commands === "waiting") settleCommands("fallback");
+  };
+  const listed = (event: List, source: "init" | "answer" | "changed") => {
+    if (source !== "changed" && commands === "known") return;
+    if (source !== "init") settleCommands("known");
+    if (commands !== "waiting") return queue.push(event);
+    if (pending) pending.names = event;
+    else
+      pending = {
+        names: event,
+        timer: clock.setTimeout(fallback, MODELS_WITHIN_MS),
+      };
+  };
+  const push = (event: ProgramEvent): void => {
+    if (
+      event.kind === "turn-started" ||
+      event.kind === "turn-ended" ||
+      event.kind === "compacting"
+    )
+      fallback();
+    queue.push(event);
+  };
 
   const settle = (request: string, interrupt: Interrupt): void => {
     stops.get(request)?.(interrupt);
@@ -78,9 +114,6 @@ export const runningOver = (
       for (const event of asks.back(control.id, "program")) push(event);
     if (control.kind === "refuse") void send(control.frame);
   };
-
-  const fresh = (line: string, event: ProgramEvent): boolean =>
-    event.kind !== "commands" || !known || !isInit(line);
 
   const runEnded = (): readonly ProgramEvent[] => {
     open = false;
@@ -180,10 +213,13 @@ export const runningOver = (
     answered(line);
     controlled(line);
     unasked(line);
-    for (const event of [...commandsAnswer(line), ...follow(line)].filter(
-      (one) => fresh(line, one),
-    )) {
-      if (event.kind === "commands" && !isInit(line)) known = true;
+    const answer = commandsAnswer(line);
+    if (answer?.length === 0) fallback();
+    for (const event of [...(answer ?? []), ...follow(line)]) {
+      if (event.kind === "commands") {
+        listed(event, answer ? "answer" : isInit(line) ? "init" : "changed");
+        continue;
+      }
       for (const one of steered(event, line)) push(one);
     }
     awaitTheTurn();
@@ -195,6 +231,7 @@ export const runningOver = (
 
   const finish = async (): Promise<void> => {
     await readAll().catch(() => null);
+    fallback();
     gone = true;
     busy = false;
     unawaited();
@@ -202,19 +239,23 @@ export const runningOver = (
       settle(request, { kind: "nothing-running" });
     takenBack("exited");
     const exit = await piped.group.wait();
+    signal.removeEventListener("abort", end);
     push({ kind: "exited", code: exit.kind === "code" ? exit.code : null });
     queue.end();
   };
 
   const end = (): void => {
+    settleCommands("known");
     void piped.input.close().catch(() => null);
     void piped.group.kill();
   };
 
   if (signal.aborted) end();
-  signal.addEventListener("abort", end, { once: true });
+  else signal.addEventListener("abort", end, { once: true });
   void finish();
-  void send(commandsAsked());
+  void send(commandsAsked()).then((sent) => {
+    if (!sent) fallback();
+  });
 
   const steer = async (delivery: Delivery): Promise<Delivered> => {
     if (!busy || stopping || compacting) return { kind: "busy" };
@@ -228,7 +269,7 @@ export const runningOver = (
 
   return {
     deliver: async (delivery): Promise<Delivered> => {
-      if (gone) return { kind: "gone" };
+      if (gone) return { kind: "gone", beforeSend: true };
       if (delivery.mode === "steer") return steer(delivery);
       if (delivery.mode !== "prompt")
         return { kind: "unsupported", mode: delivery.mode };

@@ -708,6 +708,9 @@ export const TranscriptView = memo(function TranscriptView({
     const content = column.current;
     if (log === null || content === null || !following) return;
     const followed = (): void => {
+      // A reader can move up before the browser delivers the scroll event.
+      const was = placed.current;
+      if (was && scroll.position(log) < was.top && !scroll.near(log, 1)) return;
       scroll.bottom(log);
       placed.current = placing(log);
     };
@@ -789,10 +792,9 @@ export const TranscriptView = memo(function TranscriptView({
   });
   useFoundMarks(scroller, finding);
   const moves: Moves = {
-    reveal: (next) => {
-      setFollowing(false);
-      setReveal(next);
-    },
+    // The earlier marker may already be visible in a short conversation.
+    // Prefetching by itself says nothing about the reader's position.
+    reveal: setReveal,
     hold: () => {
       const log = scroller.current;
       if (log !== null) anchor.current = scroll.viewport(log).anchor;
@@ -815,6 +817,11 @@ export const TranscriptView = memo(function TranscriptView({
           if (restoring.current !== null) return;
           const log = event.currentTarget;
           const top = scroll.position(log);
+          // A scroll from bottom() can arrive after the next chunk but
+          // before its resize. The reader is still where we left them.
+          const was = placed.current;
+          if (following && was && top === was.top && scroll.end(log) > was.end)
+            return;
           // Going to a found message near the end is not a wish to follow the end.
           const brought = broughtTo.current === top;
           if (!brought) broughtTo.current = null;

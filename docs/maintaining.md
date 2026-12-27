@@ -26,7 +26,7 @@ bun run test ./packages/kit    # some files
 
 `verify` adds the shell, seal and Computer Use tests when the change since
 `origin/main` touches them. When it touches shipped roles or toolkits, it
-also runs `check words`, which needs a signed-in `claude`.
+also runs `check words`, which needs a signed-in `codex`.
 `bun tooling/verify-mcp.ts` checks inherited MCP servers against the agent
 programs installed on this Mac.
 

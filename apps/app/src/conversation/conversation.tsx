@@ -115,7 +115,6 @@ import {
   unseenWords,
   WENT_TO_HOME,
   type Sighting,
-  type Spoken,
 } from "../composer/talk";
 import {
   Composer,
@@ -978,10 +977,10 @@ export function Talk({
   useWhenShownAgain(listening, () =>
     notice({ words: STOPPED_HIDDEN, tone: "info" }),
   );
+  const quiet = useCallback(() => {
+    if (talking.listening()) void talking.press();
+  }, [talking]);
   useEffect(() => {
-    const quiet = (): void => {
-      if (talking.listening()) void talking.press();
-    };
     const unwatch = visibility.watch((seen) => {
       if (seen === "hidden") quiet();
     });
@@ -989,8 +988,13 @@ export function Talk({
       unwatch();
       quiet();
     };
-  }, [talking, visibility]);
-  const spoken = async (heard: Spoken): Promise<void> => {
+  }, [quiet, visibility]);
+  const speak = async (): Promise<void> => {
+    const preparing = outbox.untilStop(tendy.id);
+    preparing.addEventListener("abort", quiet, { once: true });
+    const heard = await talking.press();
+    preparing.removeEventListener("abort", quiet);
+    if (preparing.aborted) return;
     if (heard.kind === "refused") return refused(heard.why);
     if (heard.kind === "silent")
       return notice({ words: HEARD_NOTHING, tone: "info" });
@@ -998,6 +1002,7 @@ export function Talk({
       return notice({ words: WENT_TO_HOME, tone: "info" });
     if (heard.kind !== "said") return;
     const sight = sighting === null ? null : await sighting();
+    if (preparing.aborted) return;
     if (sight?.kind === "refused")
       notice({ words: unseenWords(sight.why), tone: "info" });
     sendOff(
@@ -1019,10 +1024,14 @@ export function Talk({
       files.read,
     );
     if (read.kind === "refused") return refused(MESSAGE_NOT_ATTACHED);
-    const slot = await outbox.attach(
-      tendy.id,
-      attaching(UploadId.spelled(ids.mint()), read.picked),
-    );
+    // The generated file is part of this send. Other files belong to the draft.
+    const preparing = outbox.untilStop(tendy.id);
+    const file = attaching(UploadId.spelled(ids.mint()), read.picked);
+    const cancel = () => outbox.unattach(tendy.id, file);
+    preparing.addEventListener("abort", cancel, { once: true });
+    const slot = await outbox.attach(tendy.id, file);
+    preparing.removeEventListener("abort", cancel);
+    if (preparing.aborted) return;
     if (slot?.kind !== "attached") return refused(MESSAGE_NOT_ATTACHED);
     const at = latest.current;
     const stale = staleOf(at, box, words);
@@ -1064,7 +1073,12 @@ export function Talk({
 
   const bringBack = (send: Send): void => {
     const taken = outbox.takeBack(tendy.id, send.id);
-    if (taken !== null) onHeld((was) => intoBox(was, taken));
+    if (taken === null) return;
+    onHeld((was) => intoBox(was, taken));
+    // Stop paused these uploads. Take back makes them draft files again.
+    if (send.travel.kind === "failed")
+      for (const slot of taken.slots)
+        if (slot.kind === "attaching") void attachSlot(slot);
   };
 
   const [backRefusal, setBackRefusal] = useState<string | null>(null);
@@ -1176,7 +1190,14 @@ export function Talk({
     const onDelete =
       onTakeBack === null ? () => outbox.forget(tendy.id, id) : null;
     if (travel.kind === "failed")
-      return { kind: "failed", why: travel.why, onRetry, onTakeBack, onDelete };
+      return {
+        kind: "failed",
+        why: travel.why,
+        unconfirmed: send.handed,
+        onRetry,
+        onTakeBack,
+        onDelete,
+      };
     if (travel.kind === "paused")
       return { kind: "paused", onResume: onRetry, onTakeBack };
     if (travel.kind === "sending") return { kind: "sending" };
@@ -1577,6 +1598,7 @@ export function Talk({
     client,
     tendy.id,
     turnLive,
+    outbox.stop,
     (withdrawn) => onHeld((was) => intoBox(was, together(withdrawn))),
     refused,
   );
@@ -2098,7 +2120,7 @@ export function Talk({
                 offers.listen
                   ? {
                       listening,
-                      onPress: () => void talking.press().then(spoken),
+                      onPress: () => void speak(),
                     }
                   : null
               }

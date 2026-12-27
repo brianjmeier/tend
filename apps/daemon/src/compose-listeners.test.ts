@@ -3139,10 +3139,14 @@ export default defineToolkit({
         meanwhile,
         finished.length,
         (
-          await lettersTo(
-            daemon,
-            lead,
-            finishedWords("Lid checker", "approved", "The lid holds."),
+          await until(
+            () =>
+              lettersTo(
+                daemon,
+                lead,
+                finishedWords("Lid checker", "approved", "The lid holds."),
+              ),
+            (letters) => letters.length > 0,
           )
         ).length,
         child === lead,

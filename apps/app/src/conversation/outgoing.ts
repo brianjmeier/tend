@@ -50,6 +50,7 @@ export type Travel =
       readonly call: string;
       readonly machine: string;
       readonly seen: boolean;
+      readonly earlier: boolean;
     };
 
 /** Said to a Tendy in its conversation, or shared with Home from another app. */
@@ -148,9 +149,10 @@ export const readyIn = (sends: Sends): Send | null =>
       aheadOf(sends, send.id) === null,
   ) ?? null;
 
-/** Whether a refused message surely did not arrive. A linked machine refuses in its own words, and one that failed instead may have taken it first. */
+// A daemon can lose a program's handoff receipt, and a linked machine can
+// fail after accepting the request. Neither lets us promise safe withdrawal.
 export const surelyNotDone = ({ kind }: Refusal): boolean =>
-  kind.kind !== "machine";
+  kind.kind !== "machine" && kind.kind !== "unreachable";
 
 export const STOPPED_HERE = "You stopped it on this phone.";
 
@@ -225,7 +227,7 @@ const linked = (send: Send, waiting: readonly WaitingCall[]): Send => {
   if (found !== undefined && found.refused !== null)
     return {
       ...send,
-      handed: !surelyNotDone(found.refused),
+      handed: travel.earlier || !surelyNotDone(found.refused),
       travel: { kind: "failed", why: found.refused.why },
     };
   if (found !== undefined)
@@ -370,6 +372,44 @@ const keptIn = (place: Place): readonly Kept[] => {
   });
 };
 
+const CLAIM_STOP = "You pressed Stop while Tend was reopening this message.";
+export const STOPPED_BEFORE_SEND =
+  "You pressed Stop before this message was sent.";
+
+/** A page can close before its file claims finish. Keep Stop synchronous, and
+ * undo only our provisional reason when another window owns the message. */
+export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
+  const marked = new Set<SayId>();
+  const next = keptIn(place).map((one) => {
+    if (
+      !("kind" in one) ||
+      one.way !== "talk" ||
+      (one.why !== null && one.why !== CLAIM_STOP) ||
+      one.handed ||
+      !ids.has(one.id)
+    )
+      return one;
+    marked.add(one.id);
+    // A second Stop must survive the first window losing its claim.
+    return {
+      ...one,
+      why: one.why === CLAIM_STOP ? STOPPED_BEFORE_SEND : CLAIM_STOP,
+    };
+  });
+  if (marked.size > 0) writeKept(place, next);
+  return (denied: SayId): void => {
+    if (!marked.has(denied)) return;
+    const kept = keptIn(place);
+    const restored = kept.map((one) =>
+      "kind" in one && one.id === denied && one.why === CLAIM_STOP
+        ? { ...one, why: null }
+        : one,
+    );
+    if (restored.some((one, at) => one !== kept[at]))
+      writeKept(place, restored);
+  };
+};
+
 /** How many messages every window together keeps for one Tendy. */
 export const keptCount = (place: Place): number => keptIn(place).length;
 
@@ -414,7 +454,10 @@ export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
         handed: true,
         travel: { kind: "failed", why: one.why },
       };
-    const { way, pointed, first, handed, why } = one;
+    const { way, pointed, first, handed } = one;
+    // A previous owner may have closed after Stop but before our claim.
+    // Once we take the message, any unresolved Stop needs an explicit Retry.
+    const why = one.why === CLAIM_STOP ? STOPPED_BEFORE_SEND : one.why;
     return {
       id,
       way,

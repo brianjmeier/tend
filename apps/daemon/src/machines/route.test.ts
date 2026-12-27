@@ -1488,6 +1488,7 @@ describe("what a daemon answers a peer", () => {
     "ask:ask-near": NEAR,
     "thread:th-near": NEAR,
     "ask:ask-far": FAR,
+    "ask:ask-gone": GONE,
     "thread:th-far": FAR,
     "ask:ask-root": ROOT,
     "thread:th-root": ROOT,
@@ -1510,6 +1511,7 @@ describe("what a daemon answers a peer", () => {
       "machines.press",
       "tools.call",
       "asks.answer",
+      "asks.dismiss",
       "comments.reply",
       "boards.lock",
       "tendies.start",
@@ -1526,6 +1528,7 @@ describe("what a daemon answers a peer", () => {
       ),
       {
         machine,
+        satAt: (garden) => machine === devbox && garden === FAR,
         hosts: (tendy) => tendy === NEAR || tendy === ROOT,
         root: () => ROOT,
         keptFor: (what, id) => PEER_KEPT[`${what}:${id}`] ?? null,
@@ -1623,6 +1626,61 @@ describe("what a daemon answers a peer", () => {
     });
   }
 
+  test("a delayed answer or dismissal from the person's machine does not reach a kept card after its garden left that machine", async () => {
+    const linked = peerBench(devbox);
+    const fromHome: Caller = { ...APP, from: { machine: home } };
+    const card = { ask: "ask-gone" };
+    const answer = await linked.run(
+      "asks.answer",
+      {
+        ...card,
+        version: 1,
+        replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+      },
+      fromHome,
+    );
+    const clear = await linked.run("asks.dismiss", card, fromHome);
+    expect(linked.ran).toEqual([]);
+    expect(whyOf(answer)).toContain(GONE);
+    expect(whyOf(clear)).toContain(GONE);
+  });
+
+  test("a linked machine takes an answer or a clear from the machine the person sits at for a card it keeps for a garden it does not host, and the Mac takes neither from a linked machine; a thread kept for such a garden is refused both ways", async () => {
+    const from = (machine: MachineId): Caller => ({
+      ...APP,
+      from: { machine },
+    });
+    const answer = {
+      ask: "ask-far",
+      replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+    };
+    const clear = { ask: "ask-far" };
+    const thread = { thread: "th-far", body: "The 20th." };
+    const linked = peerBench(devbox);
+    const seated = [
+      await linked.run("asks.answer", answer, from(home)),
+      await linked.run("asks.dismiss", clear, from(home)),
+    ].map((one) => one.kind);
+    const mac = peerBench(home);
+    const refusals = [
+      await mac.run("asks.answer", answer, from(devbox)),
+      await mac.run("asks.dismiss", clear, from(devbox)),
+      await mac.run("comments.reply", thread, from(devbox)),
+      await linked.run("comments.reply", thread, from(home)),
+    ].map(whyOf);
+    expect([seated, linked.ran, mac.ran]).toEqual([
+      ["read", "read"],
+      ["asks.answer", "asks.dismiss"],
+      [],
+    ]);
+    expect(refusals).toEqual([
+      `local hosts no Tendy ${FAR}, so it answers no asks.answer about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      `local hosts no Tendy ${FAR}, so it answers no asks.dismiss about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      `local hosts no Tendy ${FAR}, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+      `devbox hosts no Tendy ${FAR}, so it answers no comments.reply about it from a peer: a peer forwards only what is about a Tendy this machine hosts`,
+    ]);
+  });
+
   for (const machine of [home, devbox]) {
     test(`on ${machine}: about the root it hosts, a peer is answered as about any Tendy it hosts, its page, Home's board and a write of its settings included`, async () => {
       const b = peerBench(machine);
@@ -1664,6 +1722,7 @@ describe("what a daemon answers a peer", () => {
         ],
         {
           machine,
+          satAt: () => false,
           hosts: (tendy) => tendy === NEAR || tendy === ROOT,
           root: () => ROOT,
           keptFor: () => null,
@@ -1752,33 +1811,62 @@ describe("what a daemon answers a peer", () => {
   }
 
   for (const machine of [home, devbox]) {
-    test(`on ${machine}: a kept ask or thread is answered to a peer only when the Tendy it belongs to is one it hosts, its root's included`, async () => {
+    test(`on ${machine}: a kept ask or thread is answered to a linked machine only when the Tendy it belongs to is one it hosts, its root's included`, async () => {
       const b = peerBench(machine);
-      const answered = await b.run("asks.answer", {
-        ask: "ask-near",
-        replies: [{ kind: "picked", labels: ["yes"], words: "" }],
-      });
-      const replied = await b.run("comments.reply", {
-        thread: "th-near",
-        body: "The 20th.",
-      });
-      const ofRoot = [
-        await b.run("asks.answer", {
-          ask: "ask-root",
+      const linked: Caller = { ...APP, from: { machine: "box2" as MachineId } };
+      const answered = await b.run(
+        "asks.answer",
+        {
+          ask: "ask-near",
           replies: [{ kind: "picked", labels: ["yes"], words: "" }],
-        }),
-        await b.run("comments.reply", { thread: "th-root", body: "The 20th." }),
+        },
+        linked,
+      );
+      const replied = await b.run(
+        "comments.reply",
+        {
+          thread: "th-near",
+          body: "The 20th.",
+        },
+        linked,
+      );
+      const ofRoot = [
+        await b.run(
+          "asks.answer",
+          {
+            ask: "ask-root",
+            replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+          },
+          linked,
+        ),
+        await b.run(
+          "comments.reply",
+          { thread: "th-root", body: "The 20th." },
+          linked,
+        ),
       ].map((one) => one.kind);
       const refusals = [
-        await b.run("asks.answer", {
-          ask: "ask-far",
-          replies: [{ kind: "picked", labels: ["yes"], words: "" }],
-        }),
-        await b.run("comments.reply", { thread: "th-far", body: "The 20th." }),
-        await b.run("comments.reply", {
-          thread: "th-nowhere",
-          body: "The 20th.",
-        }),
+        await b.run(
+          "asks.answer",
+          {
+            ask: "ask-far",
+            replies: [{ kind: "picked", labels: ["yes"], words: "" }],
+          },
+          linked,
+        ),
+        await b.run(
+          "comments.reply",
+          { thread: "th-far", body: "The 20th." },
+          linked,
+        ),
+        await b.run(
+          "comments.reply",
+          {
+            thread: "th-nowhere",
+            body: "The 20th.",
+          },
+          linked,
+        ),
       ].map(whyOf);
       expect([answered.kind, replied.kind, ofRoot, b.ran]).toEqual([
         "read",
@@ -1845,6 +1933,7 @@ describe("what a daemon answers a peer", () => {
         "machines.press",
         "tools.call",
         "asks.answer",
+        "asks.dismiss",
         "comments.reply",
         "boards.lock",
         "tendies.start",
@@ -3118,6 +3207,7 @@ describe("what changes something on a linked machine answers once this machine h
       drawing: () => 0,
       stopping: life.signal,
       holdsRoot: () => false,
+      answersFor: () => false,
     });
     const options: RouteOptions = {
       jobOf: () => null,

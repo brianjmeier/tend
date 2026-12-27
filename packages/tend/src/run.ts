@@ -1,4 +1,9 @@
-import { isRecord, type Answer, type Json } from "../../protocol/src/index";
+import {
+  isRecord,
+  type Answer,
+  type Json,
+  type Refusal,
+} from "../../protocol/src/index";
 import { sleep, thrownWords as wordsOf, within } from "../../world/src/index";
 import { refusal, refused } from "./answers";
 import type { CallName } from "./ids";
@@ -14,6 +19,7 @@ export type RunWatch =
       readonly kind: "watched";
       readonly signal: AbortSignal;
       readonly stopping: AbortSignal;
+      readonly beforeRun?: () => Refusal | null;
       readonly span: <A>(name: string, work: () => A) => A;
       readonly report: (what: string, error: unknown) => void;
     };
@@ -146,8 +152,19 @@ export const settleTool = async (
   if (watch.kind === "watched" && watch.signal.aborted)
     return cancelled(watch.signal, watch.stopping);
   const opened = openTend(on);
-  const run = (): Promise<Answer> =>
-    tool.call(opened.tend, decoded.input as never);
+  const run = (): Promise<Answer> => {
+    // A watched call starts in a later microtask. Permission can change
+    // between approval and entry, so check inside the span, next to call.
+    if (watch.kind === "watched") {
+      if (watch.signal.aborted)
+        return Promise.resolve(
+          settledAnswer(cancelled(watch.signal, watch.stopping)),
+        );
+      const denied = watch.beforeRun?.();
+      if (denied) return Promise.resolve({ kind: "refused", refusal: denied });
+    }
+    return tool.call(opened.tend, decoded.input as never);
+  };
   const race =
     watch.kind === "watched"
       ? watchedRace(on, call, tool, input, run, opened.tend.signal, watch)

@@ -723,81 +723,106 @@ export const designBy = (tendyName: string): string => `Design by ${tendyName}`;
 
 type FileShown = {
   readonly title: string;
+  readonly name: string;
   readonly body: ShownFile;
   readonly tendyName: string;
 };
-
-function FileMat({
-  title,
-  body,
-  tendyName,
-  runs,
-  above,
-  onLoad,
-}: FileShown & {
-  readonly runs: string | null;
-  readonly above: ReactNode;
-  readonly onLoad: () => void;
-}) {
-  const framing = useMemo(
-    () => fileFraming(body.html, runs, new window.DOMParser()),
-    [body.html, runs],
-  );
-  return (
-    <div
-      data-page-file={body.name}
-      className="flex flex-none flex-col overflow-hidden rounded-card border border-line-strong bg-paper-deep"
-    >
-      <p className="m-0 flex flex-wrap items-baseline gap-x-2 bg-ink px-3 py-1.5 text-meta text-surface">
-        <span className="font-semibold">{designBy(tendyName)}</span>
-        <span className="font-mono">{body.name}</span>
-      </p>
-      {above === null ? null : <div className="px-3 pt-2">{above}</div>}
-      <div className="relative flex-none p-3">
-        <Marked>
-          <iframe
-            title={title}
-            sandbox={framing.sandbox}
-            srcDoc={framing.srcdoc}
-            onLoad={onLoad}
-            data-scripted=""
-            className="block flex-none border-0 bg-surface"
-            style={{ width: `${body.width}px`, height: `${body.height}px` }}
-          />
-        </Marked>
-      </div>
-    </div>
-  );
-}
 
 const saidLine = (said: string): ReactNode => (
   <p className="m-0 text-meta text-amber">{said}</p>
 );
 
+/** Mounting the frame alone or back on its card starts a new document. Each
+ * start must write its own note before the browser can run any script. */
 function FileRunning({
   start,
-  nonce,
-  ...shown
-}: FileShown & { readonly start: PageStart; readonly nonce: string }) {
+  unkept,
+  children,
+}: {
+  readonly start: PageStart;
+  readonly unkept: (why: string | null) => void;
+  readonly children: (loaded: () => void) => ReactNode;
+}) {
   const { noted, loaded } = useStarted(start);
-  if (noted.kind === "unwritten") return null;
-  return (
-    <FileMat
-      {...shown}
-      runs={nonce}
-      above={
-        noted.kind === "unkept" ? (
-          <p role="alert" className="m-0 text-meta text-amber">
-            {unkeptWords(noted.why)}
-          </p>
-        ) : null
-      }
-      onLoad={loaded}
-    />
-  );
+  useLayoutEffect(() => {
+    unkept(noted.kind === "unkept" ? noted.why : null);
+  }, [noted, unkept]);
+  return noted.kind === "unwritten" ? null : children(loaded);
 }
 
-const NOT_LOADED = (): void => {};
+function FileMat({
+  title,
+  name,
+  body,
+  tendyName,
+  runs,
+  above,
+}: FileShown & {
+  readonly runs: { readonly nonce: string; readonly start: PageStart } | null;
+  readonly above: ReactNode;
+}) {
+  const onPhone = useOnPhone();
+  const [unkept, setUnkept] = useState<string | null>(null);
+  const nonce = runs?.nonce ?? null;
+  const framing = useMemo(
+    () => fileFraming(body.html, nonce, new window.DOMParser()),
+    [body.html, nonce],
+  );
+  const credit = (
+    <>
+      <p className="m-0 flex flex-none flex-wrap items-baseline gap-x-2 bg-ink px-3 py-1.5 text-meta text-surface wrap-anywhere">
+        <span className="font-semibold">{designBy(tendyName)}</span>
+        <span className="font-mono">{body.name}</span>
+      </p>
+      {above === null ? null : <div className="px-3 pt-2">{above}</div>}
+      {unkept === null ? null : (
+        <p role="alert" className="m-0 px-3 pt-2 text-meta text-amber">
+          {unkeptWords(unkept)}
+        </p>
+      )}
+    </>
+  );
+  const frame = (onLoad?: () => void) => (
+    <iframe
+      title={title}
+      sandbox={framing.sandbox}
+      srcDoc={framing.srcdoc}
+      onLoad={onLoad}
+      data-scripted=""
+      className="block flex-none border-0 bg-surface"
+      style={boxOf(body)}
+    />
+  );
+  const page =
+    runs === null ? (
+      frame()
+    ) : (
+      <FileRunning start={runs.start} unkept={setUnkept}>
+        {frame}
+      </FileRunning>
+    );
+  return (
+    <div
+      data-page-file={body.name}
+      className="flex flex-none flex-col overflow-hidden rounded-card border border-line-strong bg-paper-deep"
+    >
+      {credit}
+      <div className="relative flex-none p-3">
+        {onPhone ? (
+          <OpensAlone
+            name={name}
+            drawing={body}
+            frame={{ credit, mark: (preview) => <Marked>{preview}</Marked> }}
+          >
+            {page}
+          </OpensAlone>
+        ) : (
+          <Marked>{page}</Marked>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function GuardedFile({
   on,
@@ -810,12 +835,12 @@ function GuardedFile({
     notes.start(timers, on, fileMarkOf(shown.body.hash)),
   );
   const [running, setRunning] = useState(() => !start.stoppedLastTime());
-  if (running) return <FileRunning {...shown} start={start} nonce={nonce} />;
+  if (running)
+    return <FileMat {...shown} runs={{ nonce, start }} above={null} />;
   return (
     <FileMat
       {...shown}
       runs={null}
-      onLoad={NOT_LOADED}
       above={
         <div data-page-stopped="" className="flex flex-wrap items-center gap-2">
           {saidLine(STOPPED_LAST_TIME)}
@@ -870,7 +895,6 @@ function FileFrame({
       <FileMat
         {...shown}
         runs={null}
-        onLoad={NOT_LOADED}
         above={
           scripts.kind === "held" ||
           (scripts.kind === "checked" && frames === "open")
@@ -880,14 +904,7 @@ function FileFrame({
       />
     );
   if (nonce === null)
-    return (
-      <FileMat
-        {...shown}
-        runs={null}
-        onLoad={NOT_LOADED}
-        above={saidLine(NO_NONCE)}
-      />
-    );
+    return <FileMat {...shown} runs={null} above={saidLine(NO_NONCE)} />;
   return (
     <GuardedFile
       key={fileMarkOf(shown.body.hash)}
@@ -916,6 +933,7 @@ export function PageFrame({
     return (
       <FileFrame
         title={title}
+        name={name}
         body={body}
         tendyName={tendyName}
         on={on}

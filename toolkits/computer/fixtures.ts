@@ -10,6 +10,7 @@ import {
   type Tend,
 } from "tend";
 import type { Garden } from "tend/testing";
+import { OUT_OF_CAPTURES } from "./bar";
 import { eachLine, saidIn } from "./driver";
 import type { AppHere } from "./allow";
 
@@ -360,12 +361,18 @@ type Now = {
   readonly persons: boolean;
   /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
   readonly keys: "here" | "over" | "away" | "unknown";
-  /** Whether the field a text goes into still has the cursor. */
+  /** Where the cursor is: in the field a text goes into, in another one, or that this cannot be read or told. */
   readonly cursor: Json;
   /** Whether an Open or Save panel of the app is up, or that the Mac cannot tell. */
   readonly panel: "none" | "up" | "unsure";
   readonly front: boolean;
   readonly lands: boolean;
+  /** Whether Home's own window beside Tendy would catch it. */
+  readonly home: boolean;
+  /** Whether the app said in time what lies at a place. */
+  readonly isTold: boolean | null;
+  /** Whether what the look showed at a place can still be there. */
+  readonly isThere: boolean | null;
   /** Whether a row shows at its middle, and nothing over it. */
   readonly row: boolean;
 };
@@ -386,6 +393,9 @@ export const appNamed = (name: string): AppHere => ({
 /** How the helper says whether a field has the keyboard of its page, or why it was not given it. */
 export type HelpersKeyboard = "has" | "none" | "front";
 
+/** A test may observe a question and let the usual Mac answer it. */
+type Helper = (asked: { readonly [key: string]: Json }) => object | undefined;
+
 export type PlayedMac = {
   readonly asked: Asked[];
   /** What it was asked after an action, to tell what changed. */
@@ -393,6 +403,8 @@ export type PlayedMac = {
   /** What the driver would not take, in its words. */
   readonly misfits: string[];
   readonly rows: Json[];
+  /** Whether each line of rows or of acting told the bar to keep its windows out of screen recordings. */
+  readonly keptOut: Json[];
   /** Where the bar was told the Tendy acts. */
   readonly acts: Json[];
   /** What the bar was asked about the Mac. */
@@ -425,7 +437,7 @@ export type PlayedMac = {
   /** What the helper says an app's menus are called, from the left. */
   menus(titles: readonly string[] | "cannot say"): void;
   /** Answers what the bar is asked by itself, over windows that hold state. */
-  helpedBy(helper: (asked: { readonly [key: string]: Json }) => object): void;
+  helpedBy(helper: Helper): void;
   /** Typing takes this long for each letter, as in a browser, and every other action touches the app so many times, as far apart. Nothing but the end of the driver stops it. */
   actsSlowly(clock: Garden["clock"], msEach: number, touches: number): void;
   /** What reached an app since actions are slow: each letter, and a dot for any other touch. */
@@ -458,6 +470,9 @@ export const playMac = (
     panel: "none",
     front: true,
     lands: true,
+    home: false,
+    isTold: true,
+    isThere: true,
     row: true,
   };
   const panels = new Set<Json>();
@@ -473,8 +488,7 @@ export const playMac = (
       .map((one) => String(one ?? ""))
       .join("");
   };
-  let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
-    null;
+  let helps: Helper | null = null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
   /** What the helper reads of an app, told with each question which ones the person leaves out. */
   const appOf = (name: string, exclude: unknown): AppHere | null => {
@@ -557,9 +571,17 @@ export const playMac = (
           panel: now.panel,
           ...(told.points === undefined
             ? {}
-            : { pointer: { front: now.front, lands: now.lands } }),
+            : {
+                pointer: {
+                  front: now.front,
+                  lands: now.lands,
+                  home: now.home,
+                },
+              }),
+          ...(told.asks === undefined ? {} : { isTold: now.isTold }),
+          ...(told.was === undefined ? {} : { isThere: now.isThere }),
           ...(told.row === undefined ? {} : { row: now.row }),
-          ...(told.begun === true ? { cursor: now.cursor } : {}),
+          ...(told.cursor === true ? { cursor: now.cursor } : {}),
           ...(told.reads === true ? { holds: fieldReads() } : {}),
           ...(isRecord(told.field)
             ? {
@@ -603,6 +625,7 @@ export const playMac = (
   const after: Asked[] = [];
   const misfits: string[] = [];
   const rows: Json[] = [];
+  const keptOut: Json[] = [];
   const acts: Json[] = [];
   const questions: Json[] = [];
   let holding: (() => void)[] | null = null;
@@ -643,8 +666,8 @@ export const playMac = (
         return [];
       });
       const said =
-        (helps?.(told as { readonly [key: string]: Json }) as Json) ??
-        readsMac(told);
+        (helps?.(told as { readonly [key: string]: Json }) as
+          Json | undefined) ?? readsMac(told);
       questions.push(told as Json);
       const answer = (): void =>
         void program.says.write(
@@ -654,8 +677,11 @@ export const playMac = (
         );
       if (holding === null) answer();
       else holding.push(answer);
-    } else if (told.rows !== undefined) rows.push(told.rows as Json);
-    else acts.push(told.act as Json);
+    } else {
+      keptOut.push((told.outOfCaptures ?? null) as Json);
+      if (told.rows !== undefined) rows.push(told.rows as Json);
+      else acts.push(told.act as Json);
+    }
   };
 
   const driverHears = (program: PipedProgram, line: string): void => {
@@ -745,6 +771,7 @@ export const playMac = (
     after,
     misfits,
     rows,
+    keptOut,
     acts,
     questions,
     atQuestion: (later, then) => {
@@ -830,8 +857,11 @@ export const role = (id: string, carries: readonly string[]) =>
     offeredFirst: false,
   });
 
-/** Stands in for Tend's own settings of the apps the person leaves out and allows. */
-export const personsSettings = (leavesOut: string) =>
+/** Stands in for Tend's own settings of the apps the person leaves out and allows, and of keeping Tend out of screen recordings, which Tend lists only where macOS keeps such windows out. */
+export const personsSettings = (
+  leavesOut: string,
+  outOfCaptures: boolean | "not listed",
+) =>
   defineToolkit({
     id: "overlay",
     name: "Overlay",
@@ -878,6 +908,21 @@ export const personsSettings = (leavesOut: string) =>
         },
         refuses: () => null,
       },
+      ...(outOfCaptures === "not listed"
+        ? []
+        : [
+            {
+              id: OUT_OF_CAPTURES,
+              job: "overlay.look",
+              critical: null,
+              shownOn: "page" as const,
+              label:
+                "Keep Tend over your other apps out of screen recordings and screens you share",
+              default: outOfCaptures,
+              control: { kind: "toggle" as const },
+              refuses: () => null,
+            },
+          ]),
     ],
     secrets: [],
     tools: {},

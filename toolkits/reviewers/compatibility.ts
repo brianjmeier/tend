@@ -3,7 +3,7 @@ import type { Ref, Snapshot } from "./checklist";
 import { legacyProgress, legacyRetire } from "./legacy-progress";
 
 const commentKey = (key: string) => `comment ${key}`;
-const priorOf = async (tend: Tend, key: string) => {
+export const priorOf = async (tend: Tend, key: string) => {
   const id = await tend.store.get(commentKey(key));
   return typeof id === "number" ? id : null;
 };
@@ -41,12 +41,13 @@ export const postOn = async (
   summary: string,
   comments: readonly Json[],
   checked: readonly string[],
+  prior: number | null,
 ) => {
-  const prior = await priorOf(tend, key);
   const review = {
     ...ref,
     commit,
     verdict,
+    requireVerdict: true,
     body: summary,
     comments: [...comments],
   };

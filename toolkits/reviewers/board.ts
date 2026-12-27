@@ -6,6 +6,7 @@ import { isHeld, reasonWords, type HeldDraft, type Hold } from "./hold";
 import { POSTING } from "./manual";
 import type { Facts, Intake } from "./intake";
 import {
+  PRIVATE_REVIEW,
   askedWords,
   guardsWords,
   hereWords,
@@ -29,6 +30,7 @@ export type Posted = {
   readonly head: string;
   readonly verdict: Verdict;
   readonly by: "reviewer" | "person";
+  readonly handedTo?: string | null;
 };
 
 export type Standing = {
@@ -38,6 +40,8 @@ export type Standing = {
   readonly reading: string | null;
   readonly reviewer: string | null;
   readonly posted: Posted | null;
+  readonly unconfirmed: boolean;
+  readonly confirmed: boolean;
   readonly told: boolean;
   readonly hold: Hold | null;
   readonly covered: boolean;
@@ -127,6 +131,18 @@ type Placed = {
 };
 
 const placed = (auto: boolean, it: Standing): Placed | null => {
+  if (it.unconfirmed)
+    return {
+      group: GROUPS.reading,
+      word:
+        it.reviewer === null
+          ? "Review submission unconfirmed. The original Reviewer is no longer available. Check GitHub. Tend will not submit another review for this commit."
+          : "Review submission unconfirmed. Open the Reviewer to resolve it after checking GitHub.",
+      tone: "warn",
+      tags: [],
+      pressing: null,
+      opens: it.reviewer,
+    };
   const blocked = blockedWords(it.intake);
   if (it.drafted !== null && it.drafted.head === it.facts.head)
     return {
@@ -177,8 +193,16 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
   if (it.posted !== null)
     return {
       group: GROUPS.posted,
-      word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`,
-      tone: it.posted.verdict === "approve" ? "ok" : "warn",
+      word: it.posted.handedTo
+        ? PRIVATE_REVIEW
+        : it.confirmed
+          ? "You marked this review as posted."
+          : `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`,
+      tone: it.posted.handedTo
+        ? "plain"
+        : it.posted.verdict === "approve"
+          ? "ok"
+          : "warn",
       tags: [],
       pressing: repeat(it),
       opens: it.reviewer,

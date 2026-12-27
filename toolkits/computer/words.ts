@@ -11,6 +11,15 @@ export const plain = (words: string, atMost: number): string => {
 export const quoted = (words: string): string =>
   `"${words.replaceAll('"', "'")}"`;
 
+const LONGEST_VALUE = 200;
+/** What a field holds, on one line and with the spaces at its ends, since one of them can be what went wrong. */
+export const shown = (held: string): string => {
+  const line = held.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ");
+  return quoted(
+    line.length > LONGEST_VALUE ? `${line.slice(0, LONGEST_VALUE)}…` : line,
+  );
+};
+
 /** What a Tendy may do while a card waits, and what it leaves after Not now. Its answers and its skill say both. */
 export const WHILE_IT_WAITS =
   "Until they answer you may test in a browser that Tend lends you, as long as you say that you have not seen their window.";
@@ -18,7 +27,7 @@ export const AFTER_NOT_NOW =
   "After Not now, do not look for another way to see that app: no other browser, no shell, no screenshot.";
 
 const BY_POINTS =
-  "Text cannot be typed into a page without rows, and a click by a point of the picture may be refused. If it is, take over with computer.takeOver, which brings the window to the front, and click there. What has to be typed there is left to the person: tell them.";
+  "Text cannot be typed into a page without rows, and a click by a point of the picture may be refused. If it is, ask the person to click it. What has to be typed there is left to the person: tell them.";
 /** What a look says when it has no rows of the page in a browser's window. */
 export const NO_PAGE = `The page's own rows are missing, so only the app's around it are listed. ${BY_POINTS}`;
 export const NONE_FOUND = `No row of the page was found. Its rows may be missing, so what you look for can still be on the page. ${BY_POINTS}`;
@@ -53,7 +62,7 @@ export const whyNoRows = (facts: {
 };
 
 const NOT_THERE =
-  "Something else is at that point than your look showed, such as another window of the app, so nothing was done. Look again. If it is refused once more, take over with computer.takeOver and click there.";
+  "Something else is at that point than your look showed, such as another window of the app, so nothing was done. Look again. If it is refused once more, leave the click to the person.";
 // By the word the driver gives as its reason, when it compared the window with the look and sent nothing.
 const WHY_REFUSED: { readonly [reason: string]: string } = {
   hit_mismatch: NOT_THERE,
@@ -70,6 +79,8 @@ const WHY_REFUSED: { readonly [reason: string]: string } = {
   not_visible:
     "That window is minimized or on another space, so nothing was done. Ask the person to bring it back.",
 };
+export const CURSOR_IN_PASSWORD =
+  "The cursor is in a password field there, and what belongs in one is left to the person, so nothing was done. To type into another field, click it with computer.click first.";
 export const PASSWORD =
   "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
 export const FIELD_UNREAD =
@@ -106,6 +117,10 @@ export const whyRefused = (facts: {
 /** What a Tendy hears when something of Tend or the Mac did not answer, and trying again may help. */
 export const tryAgain = (cause: string): string =>
   `${cause}, so nothing was done. Try again.`;
+
+export const CURSOR_UNREAD = tryAgain(
+  "Tend could not read which field has the cursor",
+);
 
 const NOTHING_DONE =
   /, so nothing [^.]*\.(?: (?:Try again|Look again, then)[^.]*\.)?/;

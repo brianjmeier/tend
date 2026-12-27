@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   actsFor,
   defineRole,
+  doneAll,
+  expandToJsonSchema,
   getTendy,
   type Answer,
   type Json,
@@ -308,6 +310,312 @@ describe("memory.keep", () => {
     expect(
       abouts(await lead.call("memory.recall", { about: "", touching: [] })),
     ).toEqual([]);
+  });
+});
+
+describe("memory.keep with a caller's operation ID", () => {
+  const input = {
+    about: "The retry",
+    words: "Keep these words.",
+    paths: ["apps", "packages"],
+  };
+  const request = { ...input, operationId: "task:2.step-3_v1" };
+  const read = (tend: Tend) =>
+    tend.call("memory.recall", { about: input.about, touching: [] });
+  const keptId = (answer: Answer) => {
+    if (answer.kind !== "done") throw Error(whyOf(answer));
+    const id = answer.done["kept"];
+    if (typeof id !== "string") throw Error("Missing memory ID");
+    return id;
+  };
+
+  test("simultaneous retries append once and a later retry returns the original receipt", async () => {
+    const { g, lead } = await tree();
+    const answers = await Promise.all(
+      Array.from({ length: 8 }, () => lead.call("memory.keep", request)),
+    );
+    const first = answers[0]!;
+    expect(first).toEqual(doneAll({ kept: keptId(first), fell: 0 }));
+    for (const answer of answers) expect(answer).toEqual(first);
+    g.clock.advance(1000);
+    await keep(lead, "Something else", []);
+    expect(
+      await lead.call("memory.keep", {
+        ...request,
+        about: " The retry ",
+        paths: [" apps ", "packages", "apps"],
+      }),
+    ).toEqual(first);
+    expect(
+      listOf(await read(lead), "inFull").map((m) => field(m, "id")),
+    ).toEqual([keptId(first)]);
+  });
+
+  test("a path must stay relative after trimming before an operation can be kept", async () => {
+    const { g, lead } = await tree();
+    const send = (paths: string[]) =>
+      lead.call("memory.keep", { ...request, paths });
+    for (const path of [
+      "/archive/file",
+      " ",
+      "src/\nfile",
+      " /archive/file",
+      "\t/archive/file",
+    ]) {
+      expect(whyOf(await send([path]))).toStartWith("invalid:");
+    }
+    expect(await g.keys("memory")).toEqual([]);
+
+    const kept = await send([" src/notes.ts ", "\tdocs\t"]);
+    const paths = ["src/notes.ts", "docs"];
+    expect(kept.kind).toBe("done");
+    expect(await send(paths)).toEqual(kept);
+    expect(
+      listOf(await read(lead), "inFull").map((one) => field(one, "paths")),
+    ).toEqual([paths]);
+  });
+
+  test("a conflicting request cannot change the memory or steal its receipt", async () => {
+    const { g, lead } = await tree();
+    const first = await lead.call("memory.keep", request);
+    expect(first.kind).toBe("done");
+    for (const patch of [
+      { about: "Another topic" },
+      { words: input.words + " " },
+      { paths: [...input.paths].reverse() },
+    ])
+      expect(
+        (await lead.call("memory.keep", { ...request, ...patch })).kind,
+      ).toBe("refused");
+    expect(
+      whyOf(await g.press(idOf(lead)).call("memory.keep", request)),
+    ).toStartWith("denied:");
+    expect(await lead.call("memory.keep", request)).toEqual(first);
+    const all = await lead.call("memory.recall", { about: "", touching: [] });
+    expect(
+      listOf(all, "inFull").map((m) => [
+        field(m, "id"),
+        field(m, "about"),
+        field(m, "words"),
+        field(m, "paths"),
+      ]),
+    ).toEqual([[keptId(first), input.about, input.words, input.paths]]);
+  });
+
+  test("a refused store change leaves no effect or reservation for the retry", async () => {
+    const { g, lead } = await tree();
+    g.breakOnce({ keep: "memory" }, 0);
+    expect((await lead.call("memory.keep", request)).kind).toBe("refused");
+    expect(abouts(await read(lead))).toEqual([]);
+    const saved = await lead.call("memory.keep", request);
+    expect(saved.kind).toBe("done");
+    expect(await lead.call("memory.keep", request)).toEqual(saved);
+    expect(abouts(await read(lead))).toEqual([input.about]);
+  });
+
+  test("the same words are new work under another operation ID, in another garden or without an ID", async () => {
+    const { lead, fern } = await tree();
+    const schema = expandToJsonSchema(memory.tools.keep.input);
+    expect(schema.required).toEqual(["about", "words", "paths"]);
+    expect(schema.properties?.["operationId"]?.type).toBe("string");
+    const answers = [
+      await lead.call("memory.keep", request),
+      await fern.call("memory.keep", request),
+      await lead.call("memory.keep", { ...request, operationId: "another" }),
+      await lead.call("memory.keep", input),
+      await lead.call("memory.keep", input),
+    ];
+    expect(new Set(answers.map(keptId)).size).toBe(5);
+    expect(await fern.call("memory.keep", request)).toEqual(answers[1]!);
+    expect(abouts(await read(lead))).toHaveLength(5);
+  });
+
+  test("invalid IDs never store a memory and both length boundaries are accepted", async () => {
+    const { lead } = await tree();
+    for (const operationId of [
+      "",
+      ".start",
+      "a b",
+      "a/b",
+      "end\n",
+      "a".repeat(129),
+    ])
+      expect(
+        whyOf(await lead.call("memory.keep", { ...input, operationId })),
+      ).toStartWith("invalid:");
+    expect(abouts(await read(lead))).toEqual([]);
+    for (const operationId of ["0", "Z".repeat(128)])
+      expect(
+        (await lead.call("memory.keep", { ...input, operationId })).kind,
+      ).toBe("done");
+    expect(abouts(await read(lead))).toHaveLength(2);
+  });
+
+  test("a rolled-back clock cannot confirm an entry that would immediately fall out of a full garden", async () => {
+    const { g, lead } = await tree();
+    g.clock.advance(1000);
+    for (let i = 0; i < KEPT_AT_MOST; i++) await keep(lead, "Other " + i, []);
+    g.clock.stepWall(-1000);
+    expect(whyOf(await lead.call("memory.keep", request))).toStartWith(
+      "invalid:",
+    );
+    expect(abouts(await read(lead))).toEqual([]);
+    g.clock.stepWall(2000);
+    const saved = await lead.call("memory.keep", request);
+    expect(saved).toEqual(doneAll({ kept: keptId(saved), fell: 1 }));
+    expect(await lead.call("memory.keep", request)).toEqual(saved);
+    expect(abouts(await read(lead))).toEqual([input.about]);
+  });
+
+  test("forgetting and eviction cannot resurrect a memory or change its eviction count on replay", async () => {
+    const { lead } = await tree();
+    const first = await lead.call("memory.keep", request);
+    const id = keptId(first);
+    for (let i = 0; i < KEPT_AT_MOST; i++) await keep(lead, "Other " + i, []);
+    expect(abouts(await read(lead))).toEqual([]);
+    expect(await lead.call("memory.keep", request)).toEqual(first);
+    expect(abouts(await read(lead))).toEqual([]);
+    const second = { ...request, operationId: "again" };
+    const saved = await lead.call("memory.keep", second);
+    const other = keptId(saved);
+    expect(other).not.toBe(id);
+    expect(saved).toEqual(doneAll({ kept: other, fell: 1 }));
+    expect((await lead.call("memory.forget", { id: other })).kind).toBe("done");
+    expect(await lead.call("memory.keep", second)).toEqual(saved);
+    expect(abouts(await read(lead))).toEqual([]);
+  });
+});
+
+describe("ordered memory.keep operations", () => {
+  const payload = { about: "A review", words: "One finding", paths: ["src"] };
+  const step = (n: number) => ({ ...payload, operationId: `seq/stable/${n}` });
+  const all = async (tend: Tend) =>
+    listOf(
+      await tend.call("memory.recall", { about: "", touching: [] }),
+      "inFull",
+    );
+
+  test("only the next number can advance a stream, and only its latest answer is replayable", async () => {
+    const { g, lead } = await tree();
+    const send = (n: number) => lead.call("memory.keep", step(n));
+    expect(whyOf(await send(2))).toStartWith("invalid:");
+    expect(await g.keys("memory")).toEqual([]);
+    const first = await send(1);
+    expect(first.kind).toBe("done");
+    expect(
+      await lead.call("memory.keep", {
+        ...step(1),
+        about: " A review ",
+        paths: ["src", " src "],
+      }),
+    ).toEqual(first);
+    expect(
+      whyOf(await lead.call("memory.keep", { ...step(1), words: "Changed" })),
+    ).toStartWith("invalid:");
+    expect(whyOf(await send(3))).toStartWith("invalid:");
+    g.breakOnce({ keep: "memory" }, 0);
+    expect((await send(2)).kind).toBe("refused");
+    expect(await send(1)).toEqual(first);
+    const replies = await Promise.all(Array.from({ length: 8 }, () => send(2)));
+    const second = replies[0]!;
+    expect(second.kind).toBe("done");
+    expect(second).not.toEqual(first);
+    for (const reply of replies) expect(reply).toEqual(second);
+    expect(whyOf(await send(1))).toStartWith("invalid:");
+    expect(await send(2)).toEqual(second);
+    expect(await all(lead)).toHaveLength(2);
+    expect(await g.keys("memory")).toHaveLength(2);
+  });
+
+  test("forgetting and eviction leave the latest receipt and cannot reopen a retired number", async () => {
+    const { g, lead } = await tree();
+    for (let i = 1; i <= KEPT_AT_MOST; i++)
+      expect((await lead.call("memory.keep", step(i))).kind).toBe("done");
+    const current = step(KEPT_AT_MOST + 1);
+    const reply = await lead.call("memory.keep", current);
+    if (reply.kind !== "done") throw Error(whyOf(reply));
+    expect(reply.done["fell"]).toBe(1);
+    expect(await g.keys("memory")).toHaveLength(2);
+    for (let i = 0; i < KEPT_AT_MOST; i++) await keep(lead, "Later " + i, []);
+    expect(await lead.call("memory.keep", current)).toEqual(reply);
+    const last = step(KEPT_AT_MOST + 2);
+    const saved = await lead.call("memory.keep", last);
+    if (saved.kind !== "done") throw Error(whyOf(saved));
+    expect(
+      (await lead.call("memory.forget", { id: saved.done["kept"]! })).kind,
+    ).toBe("done");
+    g.restart();
+    expect(await lead.call("memory.keep", last)).toEqual(saved);
+    expect(whyOf(await lead.call("memory.keep", current))).toStartWith(
+      "invalid:",
+    );
+    expect(whyOf(await lead.call("memory.keep", step(1)))).toStartWith(
+      "invalid:",
+    );
+    expect(
+      abouts(
+        await lead.call("memory.recall", { about: "review", touching: [] }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("streams are independent across gardens, names and opaque IDs", async () => {
+    const { lead, fern } = await tree();
+    const keepFor = (who: Tend, operationId: string) =>
+      who.call("memory.keep", { ...payload, operationId });
+    const replies = await Promise.all([
+      keepFor(lead, "stable"),
+      keepFor(lead, "seq/stable/1"),
+      keepFor(fern, "seq/stable/1"),
+      keepFor(lead, "seq/Stable/1"),
+      keepFor(lead, "seq/" + "A".repeat(64) + "/1"),
+    ]);
+    expect(
+      new Set(replies.map((r) => (r.kind === "done" ? r.done["kept"] : null)))
+        .size,
+    ).toBe(5);
+    expect(replies.every((r) => r.kind === "done")).toBeTrue();
+    expect(await keepFor(lead, "stable")).toEqual(replies[0]!);
+    expect(await all(lead)).toHaveLength(5);
+  });
+
+  test("malformed or non-canonical numbers never reserve a stream", async () => {
+    const { g, lead } = await tree();
+    for (const operationId of [
+      "seq//1",
+      "seq/.name/1",
+      "seq/" + "A".repeat(65) + "/1",
+      "seq/stable/1/",
+      "seq/stable/0",
+      "seq/stable/01",
+      "seq/stable/+1",
+      "seq/stable/1.0",
+      "seq/stable/1e0",
+      "seq/stable/1\n",
+      "seq/stable/9007199254740992",
+    ])
+      expect(
+        whyOf(await lead.call("memory.keep", { ...payload, operationId })),
+      ).toStartWith("invalid:");
+    expect(await g.keys("memory")).toEqual([]);
+    expect((await lead.call("memory.keep", step(1))).kind).toBe("done");
+  });
+
+  test("the sequence is bound into the digest and a damaged receipt cannot be advanced", async () => {
+    const { lead } = await tree();
+    const key = JSON.stringify(["stream", 1, idOf(lead), "stable"]);
+    const send = (n: number) => memory.tools.keep.call(lead, step(n));
+    expect((await send(1)).kind).toBe("done");
+    const first = await lead.store.get(key);
+    expect(field(first, "sequence")).toBe(1);
+    expect((await send(2)).kind).toBe("done");
+    expect(field(await lead.store.get(key), "digest")).not.toEqual(
+      field(first, "digest"),
+    );
+    const broken = { sequence: 2, digest: "broken", kept: "old", fell: 0 };
+    await lead.store.put(key, broken);
+    expect((await send(3)).kind).toBe("refused");
+    expect(await lead.store.get(key)).toEqual(broken);
   });
 });
 

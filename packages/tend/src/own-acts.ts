@@ -63,6 +63,7 @@ export type OwnJudged =
 
 export type OwnActs = {
   readonly stopped: AbortSignal;
+  readonly beforeRun?: () => Answer | null;
   entry(tendy: TendyId): RosterEntry | null;
   folder(entry: RosterEntry): Promise<string>;
   judged(
@@ -124,6 +125,8 @@ const reached = async (
     return refused("invalid", awayActWords(entry, tend.machine));
   const cwd = await acts.folder(entry);
   const signal = AbortSignal.any([acts.stopped, tend.signal]);
+  const denied = acts.beforeRun?.();
+  if (denied) return denied;
   const judged = await acts.judged(entry, gatedOf(cwd), tend.madeBy, signal);
   if (judged.kind === "refused") return refused("denied", judged.reason);
   if (judged.kind === "pending")
@@ -135,6 +138,10 @@ const reached = async (
     TOOL_DEADLINE_MS,
   );
   try {
+    // A tool can still be running after Stop. Its command or fetch
+    // needs its own permission until the instant the operation starts.
+    const revoked = acts.beforeRun?.();
+    if (revoked) return revoked;
     return await act(cwd, AbortSignal.any([signal, over.signal]));
   } catch (error) {
     if (over.signal.aborted) return refused("unreachable", pastWords);

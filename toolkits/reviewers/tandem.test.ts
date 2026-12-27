@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import { getTendy, type Json, type TendyId } from "tend";
+import { getTendy, isRecord, type Json, type Tend, type TendyId } from "tend";
 
 import readerRole from "../../roles/reader/index";
-import { RegionId } from "../../packages/protocol/src/index";
-import { ok } from "../github/fixtures";
+import {
+  decodeWith,
+  listed,
+  RegionId,
+  rowsOf,
+} from "../../packages/protocol/src/index";
+import { submittedReview, answer, ok, status } from "../github/fixtures";
 import { CHANGES_NEED_FINDINGS, otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
 import { answeredTwice } from "../reading/fixtures";
@@ -117,6 +122,27 @@ const cardOf = (
 
 const ready = reviewerOn;
 
+const resolveOnBoard = async (
+  g: Awaited<ReturnType<typeof reviewerOn>>["g"],
+  reviewer: TendyId,
+  retry: boolean,
+) => {
+  const read = g.reading(reviewer, "reviewers.held", {});
+  const at = retry ? 1 : 0;
+  if (read?.kind !== "read") throw Error("Missing review board");
+  const shown = decodeWith(listed, read.value);
+  if (shown.kind !== "decoded") throw Error(shown.why);
+  const press = rowsOf(shown.value)?.[at]?.press;
+  if (!press) throw Error("Missing resolution choice");
+  return g.pressOn(reviewer, {
+    region: RegionId.spelled("held"),
+    at,
+    tool: "reviewers.resolveSubmission",
+    label: retry ? "Allow retry" : "Mark as posted",
+    input: press.input,
+  });
+};
+
 describe("code refuses a finding off the changed lines, in the review.post that leaves it", () => {
   test.each([
     [
@@ -203,7 +229,7 @@ describe("code refuses a finding off the changed lines, in the review.post that 
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const approved = await leave(
       g,
@@ -389,6 +415,19 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(handed).toHaveLength(1);
     expect(handed[0]).toContain("hot is never cooled.");
     expect(handed[0]).not.toContain("the old value is lost.");
+    await g.advance(LOOKED);
+    await g.acted();
+    expect(g.reading(idOf(as), "reviewers.held", {})).toMatchObject({
+      kind: "read",
+      value: {
+        items: [
+          {
+            group: "Private review",
+            word: "This review stayed in Tend. Nothing was posted on GitHub.",
+          },
+        ],
+      },
+    });
   });
 
   test("after the last judgment the kept findings post under the Reviewer's verdict, the dropped one left out, and the Reviewer then ends its checker", async () => {
@@ -538,6 +577,172 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(getTendy(g.roster.roster(), previous)).toBeNull();
     expect(await judgeAll(g, ["needs-answer"])).toEqual(["kept"]);
     expect(reviewsSent(g)).toEqual([]);
+  });
+
+  test("a checked draft retries a failed preflight without discarding the review", async () => {
+    const { g, as, reviewer } = await ready();
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`);
+    await judgeAll(g, ["needs-change"]);
+    shownAt(g, 1, "OPEN");
+    answer(g.world.http, status(503, [], "{}"));
+    filesAt(g);
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect(reviewsSent(g)).toHaveLength(0);
+    expect(
+      lettersTo(g, reviewer).filter((line) => line.includes("was not posted")),
+    ).toEqual([]);
+    await checkedPosts(g);
+    expect(reviewsSent(g)).toHaveLength(1);
+    expect(await memoriesOf(as)).toHaveLength(1);
+  });
+
+  test("a checked draft with an unconfirmed post remains pending without a second post or a false failure letter", async () => {
+    const { g, as, reviewer } = await ready();
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`);
+    await judgeAll(g, ["needs-change"]);
+    const drafts = async () =>
+      (await g.keys("reviewers")).filter((key) => key.startsWith("draft "));
+    const pending = await drafts();
+    expect(pending).toHaveLength(1);
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    filesAt(g);
+    g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect(reviewsSent(g)).toHaveLength(1);
+    expect(await drafts()).toEqual(pending);
+
+    // An empty read cannot tell whether the original request landed.
+    // Supply a success too, so an unintended retry would be observable.
+    await checkedPosts(g);
+    expect({
+      posts: reviewsSent(g).length,
+      failureLetters: lettersTo(g, reviewer).filter((line) =>
+        line.includes("was not posted"),
+      ),
+      drafts: await drafts(),
+      memories: await memoriesOf(as),
+    }).toEqual({ posts: 1, failureLetters: [], drafts: pending, memories: [] });
+  });
+
+  for (const when of [
+    "confirmation",
+    "confirmation during reader lookup",
+    "retry",
+  ]) {
+    test(`an uncertain checked draft has one memory and no false failure letter after ${when}`, async () => {
+      const { g, as, reviewer } = await ready();
+      const words = `abc1234\n${FINDING}`;
+      await drafting(g, as, "changes", words);
+      await judgeAll(g, ["needs-change"]);
+      shownAt(g, 1, "OPEN");
+      shownAt(g, 1, "OPEN");
+      filesAt(g);
+      g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+      await g.advance(CHECKED_MS);
+      await g.acted();
+      await g.advance(LOOKED);
+      await g.acted();
+      expect(reviewsSent(g)).toHaveLength(1);
+      expect(await memoriesOf(as)).toEqual([]);
+      const results: string[] = [];
+      const resolve = async () => {
+        const reply = await resolveOnBoard(g, reviewer, when === "retry");
+        results.push(refusal(reply));
+      };
+      if (when === "confirmation during reader lookup") {
+        // A listener has read the original draft. The board action commits
+        // before the listener can observe the matching pull record.
+        const check = reviewers.tools.finishCheck;
+        const call = async (
+          tend: Tend,
+          args: Parameters<typeof check.call>[1],
+        ) => {
+          const intercept: Tend["call"] = async (tool, fields) => {
+            const reply = await tend.call(tool, fields);
+            if (tool === "reading.reader" && !results.length) await resolve();
+            return reply;
+          };
+          return check.call({ ...tend, call: intercept }, args);
+        };
+        g.swap({
+          kind: "toolkit",
+          toolkit: {
+            ...reviewers,
+            tools: { ...reviewers.tools, finishCheck: { ...check, call } },
+          },
+        });
+      } else await resolve();
+      expect(reviewsSent(g)).toHaveLength(1);
+      filesAt(g);
+      await checkedPosts(g);
+      await g.advance(CHECKED_MS);
+      await g.acted();
+      expect(results).toEqual(["done"]);
+      expect(reviewsSent(g)).toHaveLength(when === "retry" ? 2 : 1);
+      expect(await memoriesOf(as)).toEqual([
+        [reviewedAbout(LINK, "changes"), words],
+      ]);
+      expect(
+        (await g.keys("reviewers")).filter((key) => key.startsWith("draft ")),
+      ).toEqual([]);
+      expect(
+        lettersTo(g, reviewer).filter((line) =>
+          line.includes("was not posted"),
+        ),
+      ).toEqual([]);
+    });
+  }
+
+  test("a successful checked post overtaken by a claim on a new head sends no false failure letter", async () => {
+    const { g, as, reviewer, head } = await ready();
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`);
+    await judgeAll(g, ["needs-change"]);
+    const key = idOf(head) + "/o/r#7";
+    const next = { head: headOf(g, 7, 2), round: 0 };
+    let saved: Json = null;
+    const check = reviewers.tools.finishCheck;
+    const call = async (
+      tend: Tend,
+      input: Parameters<typeof check.call>[1],
+    ) => {
+      const intercept: Tend["call"] = async (tool, args) => {
+        const sent = await tend.call(tool, args);
+        if (tool === "pr.review" && sent.kind === "done") {
+          // The next assignment and claim commit while this success is
+          // still on its way to the listener.
+          await tend.store.update(key, (raw) => {
+            if (!isRecord(raw) || !isRecord(raw.review))
+              throw Error("Missing assignment");
+            return {
+              ...raw,
+              review: { ...raw.review, ...next, assigned: 2 },
+              posting: next,
+            };
+          });
+        }
+        return sent;
+      };
+      const answer = await check.call({ ...tend, call: intercept }, input);
+      saved = await tend.store.get(key);
+      return answer;
+    };
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        tools: { ...reviewers.tools, finishCheck: { ...check, call } },
+      },
+    });
+    await checkedPosts(g);
+    expect(reviewsSent(g)).toHaveLength(1);
+    expect(saved).toMatchObject({ posting: next, posted: null });
+    expect(await memoriesOf(as)).toEqual([]);
+    expect(
+      lettersTo(g, reviewer).filter((line) => line.includes("was not posted")),
+    ).toEqual([]);
   });
 
   test("a checked review whose head moved is dropped, and its Reviewer gets the new head as one next round, not the old head again", async () => {
@@ -797,6 +1002,42 @@ describe("a reader that fails holds the draft for the person, never posting it u
     );
   });
 
+  test("confirming a held draft clears its old card without another submission or memory", async () => {
+    const { g, as, reviewer } = await ready();
+    await drafting(g, as, "changes", `abc1234\n${FINDING}`);
+    await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
+    toldAuthor(g);
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    await heldRow(g, reviewer);
+    expect(cardOf(g, reviewer)).toContain(DRAFT_HELD_GROUP);
+    shownAt(g, 1, "OPEN");
+    shownAt(g, 1, "OPEN");
+    g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    const result = await g.pressOn(reviewer, {
+      region: RegionId.spelled("held"),
+      at: 0,
+      label: "Post it",
+      tool: "reviewers.postHeld",
+      input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+    });
+    expect(refusal(result)).toStartWith("unreachable:");
+    await g.advance(LOOKED);
+    await g.acted();
+    expect((await resolveOnBoard(g, reviewer, false)).kind).toBe("done");
+    for (let i = 0; i < 2; i++) {
+      await g.advance(CHECKED_MS);
+      await g.acted();
+    }
+    expect(reviewsSent(g)).toHaveLength(1);
+    expect(await memoriesOf(as)).toEqual([]);
+    const canvas = g
+      .record()
+      .draws.filter((one) => one.on === reviewer && one.region === "canvas")
+      .at(-1)?.view;
+    expect(canvas).toEqual({ kind: "stack", items: [] });
+  });
+
   test("Post it, pressed by the person on the Reviewer's board, posts the held draft with every finding its check did not drop", async () => {
     const { g, as, reviewer } = await ready();
     await drafting(g, as, "changes", `abc1234\n${FINDING}\n${OTHER}`);
@@ -811,7 +1052,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 43, html_url: `${LINK}#pullrequestreview-43` }),
+      submittedReview("CHANGES_REQUESTED", 43, `${LINK}#pullrequestreview-43`),
     );
     const pressed = await g.pressOn(reviewer as TendyId, {
       region: RegionId.spelled("held"),

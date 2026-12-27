@@ -205,7 +205,11 @@ function SpotBox({
         style={{
           ...placed,
           maxWidth: Math.max(0, room.width - 2 * MARGIN_PX),
-          maxHeight: Math.max(0, room.height - placed.top - MARGIN_PX),
+          // Measure at full width before choosing a side. A temporary
+          // scrollbar below the pin can wrap replies that fit above it.
+          maxHeight: roomy
+            ? Math.max(0, room.height - placed.top - MARGIN_PX)
+            : undefined,
         }}
       >
         {drawn}

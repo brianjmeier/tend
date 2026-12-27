@@ -4,7 +4,7 @@ import type { Answer, Json, Tend } from "tend";
 import type { Garden } from "tend/testing";
 
 import { RegionId } from "../../packages/protocol/src/index";
-import { ok } from "../github/fixtures";
+import { submittedReview, ok } from "../github/fixtures";
 import { GROUPS } from "./authors";
 import { ONLY_ITS_OWN_PRESS } from "./index";
 import {
@@ -53,7 +53,7 @@ const heldOn = async () => {
   on.g.world.http.respond(
     "POST",
     REVIEWS,
-    ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
   );
   return on;
 };

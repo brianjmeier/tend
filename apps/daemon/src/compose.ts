@@ -436,6 +436,7 @@ import {
   OVERLAY_EXCLUDED,
   OVERLAY_HERE,
   OVERLAY_ON,
+  OVERLAY_OUT_OF_CAPTURES,
   OVERLAY_OUT_OF_CAPTURES_DECL,
   OVERLAY_SETTINGS,
   OVERLAY_WAKE_WORDS,
@@ -1319,6 +1320,7 @@ const composeIn = async (
     stopping: unrouting.signal,
     holdsRoot: (listed) =>
       roster.homeOn() === machine && roster.root() !== listed,
+    answersFor: (garden) => here.kind === "dialing" && roster.known(garden),
   });
   const farEntries = farEntriesOf(farListings);
   const satAt = (tendy: TendyId): boolean =>
@@ -2217,7 +2219,10 @@ const composeIn = async (
   });
   const wrote = wroteFromHere(
     writer,
-    (tendy) => getTendy(lookup.now(), tendy) !== null,
+    (tendy) =>
+      roster.known(tendy) ||
+      getTendy(lookup.now(), tendy) !== null ||
+      farListings.archived().some((one) => one.id === tendy),
     report,
   );
   const apps = openAllowedApps({ lookup, settings });
@@ -2506,6 +2511,17 @@ const composeIn = async (
     lookup,
     admit: admission(showing.roster, () => held),
     turns: talks.events,
+    // A local token can outlive the owner while the last held write
+    // finishes. Only callers without a local run may have no owner.
+    programAdmission: (tendy) => {
+      const ownerless = talks.of(tendy) === null;
+      const eligible = () =>
+        ran.launching(tendy) === null &&
+        (!ownerless || ran.live(tendy) === null);
+      if (!eligible()) return () => false;
+      const permitted = talks.programAdmission(tendy);
+      return () => eligible() && permitted();
+    },
     safety: (garden) => gating.safety(garden),
     refusing: (refused) => {
       schedule?.readShown(REFUSED);
@@ -3291,7 +3307,10 @@ const composeIn = async (
     before: readonly McpProxyServer[],
   ): Promise<Answer> => {
     if (ids.includes(MCP_PROXY_SERVERS)) await proxyFollowed(before);
-    if (ids.some((id) => OVERLAY_HERE.includes(id))) overlayPage.changed();
+    if (ids.some((id) => OVERLAY_HERE.includes(id)))
+      overlayPage.changed(
+        ids.includes(OVERLAY_OUT_OF_CAPTURES) ? "captures" : "others",
+      );
     if (ids.includes(OVERLAY_ON) && valueOf(settings.here(OVERLAY_ON)) !== "on")
       await overlay.listen(false);
     if (ids.includes(OVERLAY_WAKE_WORDS)) await overlay.rehear();
@@ -4874,7 +4893,13 @@ const composeIn = async (
             })
           : null;
       // Before it is sent, so that a Tendy that acts on the words is not held by an older Stop.
-      if (to !== null) await wrote.note(to, nowAt(world.clock));
+      if (to !== null) {
+        const id =
+          handler.name === "tendies.say" || handler.name === "overlay.say"
+            ? (input as { id: SayId }).id
+            : null;
+        await wrote.note(to, nowAt(world.clock), id);
+      }
       return handler.run(input, as, signal);
     },
   });
@@ -5113,24 +5138,27 @@ const composeIn = async (
       const values = settings.listing(ids);
       const listing = listingFor(
         input,
-        listingOf({
-          live,
-          archived: roster.archived(),
-          settings: values,
-          asks: asks.open(),
-          answered: asks.answered(),
-          drawn: drawing.drawn(),
-          pages: drawing.pages(),
-          threads: commenting.shown(),
-          descriptions: describing.shown(ids),
-          views: viewing.asked(),
-          roles: registry().roles(),
-          offered: offeredIn(registry()),
-          relayed: relayedTo(from),
-          backyard: roster.backyard(),
-          snoozes: snoozesShown(roster.snoozes()),
-          listed,
-        }),
+        listingOf(
+          {
+            live,
+            archived: roster.archived(),
+            settings: values,
+            asks: asks.open(),
+            answered: asks.answered(),
+            drawn: drawing.drawn(),
+            pages: drawing.pages(),
+            threads: commenting.shown(),
+            descriptions: describing.shown(ids),
+            views: viewing.asked(),
+            roles: registry().roles(),
+            offered: offeredIn(registry()),
+            relayed: relayedTo(from),
+            backyard: roster.backyard(),
+            snoozes: snoozesShown(roster.snoozes()),
+            listed,
+          },
+          (garden) => from === DIALING_MACHINE && satAt(garden),
+        ),
       );
       return {
         kind: "snapshot",
@@ -5157,6 +5185,7 @@ const composeIn = async (
       servedBoth,
       forPeers(handlers, {
         ...peers,
+        satAt,
         keptFor: keptHere,
         helper: (tendy) =>
           (getTendy(roster.roster(), tendy)?.helping ?? null) !== null,
@@ -5382,6 +5411,8 @@ const composeIn = async (
     report,
     () => roster.sweep(),
   );
+  const recover = new Map(talks.recovered);
+  const restartedAt = nowAt(world.clock);
   ownTask(
     runtime.scope("serve"),
     "reviving the Tendies a restart cut off",
@@ -5389,8 +5420,31 @@ const composeIn = async (
     (signal) =>
       reviveHeard(
         {
-          cut: () => roster.cut(),
+          cut: () => [
+            ...roster.cut(),
+            ...Array.from(recover, ([tendy, mark]) => ({
+              tendy,
+              since: mark?.at ?? restartedAt,
+              name: tendy,
+            })),
+          ],
           revive: async (tendy) => {
+            // Respect the same automation settings and machine checks as a
+            // cut turn, but carry the actual queue without adding a wake prompt.
+            if (recover.has(tendy)) {
+              const mark = recover.get(tendy);
+              recover.delete(tendy);
+              if (
+                talks.edge(tendy) !== mark ||
+                !(await talks.wordsWaiting(tendy))
+              )
+                return { kind: "untouched" };
+              const ready = await roster.wake(tendy);
+              if (ready.kind === "asleep")
+                return { kind: "refused", why: ready.why };
+              await talks.of(tendy)?.carry();
+              return { kind: "revived" };
+            }
             const revived = await roster.revive(tendy);
             if (revived.kind === "refused") finished.unrevived(tendy);
             return revived;

@@ -52,6 +52,15 @@ export const runAgents = async (
   boards = 0,
   onWaves?: () => void,
   keepRunning?: () => boolean,
+  observations?: {
+    // A confined client cannot signal its grandchildren. Let an external
+    // process observer validate both snapshots instead.
+    readonly checkProcesses: (
+      phase: "begin" | "end",
+      pids: readonly number[],
+    ) => Promise<void>;
+    readonly latencies: (elapsed: readonly number[]) => void;
+  },
 ) => {
   const program = `${home}/stand-in`;
   await writeFile(program, PROGRAM, { mode: 0o700 });
@@ -140,7 +149,7 @@ export const runAgents = async (
       );
       if (new Set(ids).size !== count)
         throw new Error("Expected one live process per agent");
-      for (const pid of ids) process.kill(pid, 0);
+      if (!observations) for (const pid of ids) process.kill(pid, 0);
       return ids;
     };
     const roster = async () => (await rpc("tendies.list", {})) as TendyLine[];
@@ -223,6 +232,7 @@ export const runAgents = async (
       boardMs = performance.now() - preparing;
     }
     const latencies: number[] = [];
+    if (observations) await observations.checkProcesses("begin", before);
     phase = "waves";
     onWaves?.();
     const begin = performance.now();
@@ -232,6 +242,7 @@ export const runAgents = async (
     } while (waves < WAVES || keepRunning?.());
     const perSecond = (count * waves * 1000) / (performance.now() - begin);
     measuring = false;
+    if (observations) await observations.checkProcesses("end", before);
     const failure = await checks;
     if (failure) throw failure.error;
     if ((await pids()).some((p, i) => p !== before[i]))
@@ -315,6 +326,7 @@ export const runAgents = async (
       }
     }
     latencies.sort((a, b) => a - b);
+    observations?.latencies(latencies);
     return {
       waves,
       setupMs,

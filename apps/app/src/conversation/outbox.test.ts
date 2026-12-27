@@ -15,7 +15,7 @@ import { manualClock } from "../../../../packages/world/src/fake";
 import { memorySends, readFile } from "../../test-support/files";
 import { NO_ROOM_ON_MACHINE, uploadsKeeper } from "../../test-support/uploads";
 import { attaching, base64Of, pickedOf } from "../composer/attachments";
-import type { Stashes } from "../composer/stash";
+import { sendsKey, type Stashes } from "../composer/stash";
 import { outboxOf, shareKey, type Outbox, type PhonePort } from "./outbox";
 import {
   aheadOf,
@@ -161,7 +161,7 @@ const scene = () => {
       };
     },
   };
-  const opened = () => {
+  const opened = (beforeClaim?: Promise<void>) => {
     const clock = manualClock(0);
     const page = sends.page();
     const outbox = outboxOf({
@@ -169,7 +169,16 @@ const scene = () => {
       timers: clock,
       stashes,
       from: "window",
-      files: { read: readFile, kept: page },
+      files: {
+        read: readFile,
+        kept: {
+          ...page,
+          claim: (id) =>
+            beforeClaim === undefined
+              ? page.claim(id)
+              : beforeClaim.then(() => page.claim(id)),
+        },
+      },
       phone: port,
     });
     const stop = outbox.start();
@@ -619,6 +628,274 @@ describe("words their machine may have already", () => {
     );
   });
 
+  test("Stop parks an in-flight message, a paused retry and the waiting lane without changing another Tendy", async () => {
+    const at = scene();
+    const page = at.opened();
+    const { outbox, clock } = page;
+    const lost = Promise.withResolvers<"answer">();
+    at.line.cut = () => lost.promise;
+    outbox.send(MOSS, said("first", "handed"));
+    at.line.cut = () => "answer";
+    outbox.send(MOSS, said("second", "waiting"));
+    outbox.send(HOME, said("other", "other lane"));
+    await settle();
+    at.phone.pause();
+    outbox.send(MOSS, said("third", "behind the retry"));
+    await settle();
+    outbox.stop(MOSS);
+    at.line.cut = () => "through";
+    outbox.send(MOSS, said("next", "next"));
+    at.phone.resume();
+    lost.resolve("answer");
+    await settle();
+    clock.advance(60_000);
+    await settle();
+    const calls = () =>
+      at.asked
+        .filter((x) => x.name === "tendies.say")
+        .map((x) => (x.input as { id: string }).id);
+    expect(calls()).toEqual(["first", "second", "other", "next", "other"]);
+    expect(
+      outbox.lane(MOSS).map((send) => [send.travel.kind, send.handed]),
+    ).toEqual([
+      ["failed", true],
+      ["failed", true],
+      ["failed", false],
+      ["accepted", true],
+    ]);
+    page.close();
+    const again = at.opened();
+    await settle();
+    again.clock.advance(60_000);
+    await settle();
+    expect(calls()).toEqual(["first", "second", "other", "next", "other"]);
+    expect(again.outbox.takeBack(MOSS, SayId.spelled("third"))?.words).toBe(
+      "behind the retry",
+    );
+    again.outbox.retry(MOSS, SayId.spelled("second"));
+    await settle();
+    expect(calls().at(-1)).toBe("second");
+    expect(at.arrived.filter((x) => x.id === "second")).toHaveLength(1);
+  });
+  test("Stop followed by immediate reload parks the unclaimed message, leaving a share alone", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.up = false;
+    first.outbox.send(HOME, said("mine", "my file", [movie()]));
+    shared(first.outbox, pickedShare);
+    await settle();
+    first.close();
+
+    const opening = at.opened();
+    opening.outbox.stop(HOME);
+    opening.close();
+    at.line.up = true;
+    const next = at.opened();
+    await settle();
+    next.clock.advance(60_000);
+    await settle();
+    expect(at.arrived).toEqual([MEDIA]);
+    expect(next.outbox.lane(HOME)[0]).toMatchObject({
+      handed: false,
+      travel: { kind: "failed" },
+    });
+    next.outbox.retry(HOME, SayId.spelled("mine"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual([
+      "Look at this",
+      "my file",
+    ]);
+  });
+
+  test("a late claimant respects Stop by the owner that closed before it got the lock", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.up = false;
+    first.outbox.send(MOSS, said("one", "my file", [movie()]));
+    await settle();
+    first.close();
+
+    const owner = at.opened();
+    const lock = Promise.withResolvers<void>();
+    const later = at.opened(lock.promise);
+    owner.outbox.stop(MOSS);
+    owner.close();
+    at.line.up = true;
+    lock.resolve();
+    await settle();
+    expect(at.arrived).toEqual([]);
+    expect(later.outbox.lane(MOSS)[0]?.travel.kind).toBe("failed");
+    later.outbox.retry(MOSS, SayId.spelled("one"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["my file"]);
+  });
+
+  test("a denied claim can undo its own Stop even after the losing page closes", async () => {
+    const at = scene();
+    const owner = at.opened();
+    at.line.up = false;
+    owner.outbox.send(MOSS, said("theirs", "their file", [movie()]));
+    await settle();
+    const other = at.opened();
+    other.outbox.stop(MOSS);
+    other.close();
+    await settle();
+    owner.close();
+    at.line.up = true;
+    at.opened();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["their file"]);
+  });
+
+  test("a pending claim cannot revive or keep a lock on a message already removed", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.up = false;
+    first.outbox.send(MOSS, said("gone", "old file", [movie()]));
+    await settle();
+    first.close();
+    at.line.up = true;
+    const opening = at.opened();
+    // Another page removed the send between the first read and the lock.
+    at.kept.delete(sendsKey(MOSS, "window"));
+    await settle();
+    expect(at.arrived).toEqual([]);
+    expect(opening.outbox.lane(MOSS)).toEqual([]);
+    expect(await at.sends.page().claim("gone")).toBe(true);
+  });
+
+  for (const race of [
+    "only the other stops",
+    "both stop",
+    "both stop and the owner closes immediately",
+  ]) {
+    test(`two opening windows follow the claim owner's Stop when ${race}`, async () => {
+      const both = race !== "only the other stops";
+      const closed = race === "both stop and the owner closes immediately";
+      const at = scene();
+      const first = at.opened();
+      at.line.up = false;
+      first.outbox.send(MOSS, said("one", "my file", [movie()]));
+      await settle();
+      first.close();
+      at.line.up = true;
+      const owner = at.opened();
+      const other = at.opened();
+      other.outbox.stop(MOSS);
+      if (both) owner.outbox.stop(MOSS);
+      if (closed) owner.close();
+      await settle();
+      expect(other.outbox.lane(MOSS)).toEqual([]);
+      if (!closed) {
+        expect(owner.outbox.lane(MOSS)[0]?.travel.kind).toBe(
+          both ? "failed" : "accepted",
+        );
+        owner.close();
+      }
+      other.close();
+      at.opened();
+      await settle();
+      expect(at.arrived.map((one) => one.words)).toEqual(
+        both ? [] : ["my file"],
+      );
+    });
+  }
+
+  test("Stop during a competing claim leaves the owning window's message alone", async () => {
+    const at = scene();
+    const owner = at.opened();
+    at.line.up = false;
+    owner.outbox.send(MOSS, said("theirs", "their file", [movie()]));
+    await settle();
+    const other = at.opened();
+    other.outbox.stop(MOSS);
+    await settle();
+    expect(other.outbox.lane(MOSS)).toEqual([]);
+    expect(owner.outbox.lane(MOSS)[0]?.travel.kind).toBe("held");
+    other.close();
+    owner.close();
+    at.line.up = true;
+    at.opened();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["their file"]);
+  });
+
+  test("Stop prevents automatic retries on a file and delayed claim before the lane has loaded", async () => {
+    const at = scene();
+    const page = at.opened();
+    at.line.up = false;
+    page.outbox.send(MOSS, said("first", "file", [movie()]));
+    await settle();
+    page.close();
+    const again = at.opened();
+    again.outbox.stop(MOSS);
+    at.line.up = true;
+    await settle();
+    again.clock.advance(60_000);
+    await settle();
+    expect(at.arrived).toEqual([]);
+    expect(again.outbox.lane(MOSS)[0]).toMatchObject({
+      handed: false,
+      travel: { kind: "failed" },
+    });
+    again.outbox.retry(MOSS, SayId.spelled("first"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["file"]);
+  });
+
+  test("an unreachable handoff reported by the daemon is uncertain across reopen and stays out of automatic retries", async () => {
+    const at = scene();
+    const id = SayId.spelled("held");
+    at.line.said = {
+      kind: "refused",
+      refusal: {
+        kind: { kind: "unreachable" },
+        why: "The handoff reply was lost.",
+      },
+    };
+    const first = at.opened();
+    first.outbox.send(MOSS, said("held", "check delivery"));
+    await settle();
+    expect(first.outbox.lane(MOSS)[0]).toMatchObject({
+      handed: true,
+      travel: { kind: "failed" },
+    });
+    first.close();
+    const second = at.opened();
+    await settle();
+    second.clock.advance(60_000);
+    await settle();
+    expect(at.asked.filter((x) => x.name === "tendies.say")).toHaveLength(1);
+    expect(second.outbox.takeBack(MOSS, id)).toBeNull();
+  });
+
+  test("a refusal on retry cannot make an already delivered message safe to take back", async () => {
+    const at = scene();
+    const first = at.opened();
+    const id = SayId.spelled("one");
+    at.line.cut = () => "answer";
+    first.outbox.send(MOSS, said("one", "hello"));
+    await settle();
+    expect(at.arrived).toHaveLength(1);
+    at.line.cut = () => "through";
+    at.line.said = {
+      kind: "refused",
+      refusal: { kind: { kind: "gone" }, why: "ended" },
+    };
+    first.clock.advance(1_000);
+    await settle();
+    expect(first.outbox.lane(MOSS)[0]?.travel.kind).toBe("failed");
+    expect(first.outbox.takeBack(MOSS, id)).toBeNull();
+    first.close();
+    const second = at.opened();
+    await settle();
+    expect(second.outbox.lane(MOSS)[0]?.handed).toBe(true);
+    second.outbox.retry(MOSS, id);
+    await settle();
+    expect(second.outbox.takeBack(MOSS, id)).toBeNull();
+    expect(at.arrived).toHaveLength(1);
+  });
+
   test("a message a linked machine stopped in the middle of may have arrived, so it cannot be taken back", async () => {
     const at = scene();
     const { outbox } = at.opened();
@@ -671,13 +948,20 @@ describe("words their machine may have already", () => {
           ...said("one", "hello"),
           first: false,
           handed: true,
-          travel: { kind: "waits", call: "w-1", machine: "devbox", seen: true },
+          travel: {
+            kind: "waits",
+            call: "w-1",
+            machine: "devbox",
+            seen: true,
+            earlier: false,
+          },
         },
       ]).map((send) => canTakeBack(send));
     expect([
       settled({ kind: "machine", fault }),
       settled({ kind: "gone" }),
-    ]).toEqual([[false], [true]]);
+      settled({ kind: "unreachable" }),
+    ]).toEqual([[false], [true], [false]]);
   });
 
   test("a message its machine refused did not arrive, so it can be taken back", async () => {
@@ -1415,4 +1699,86 @@ describe("what comes back when a page closed", () => {
       { words: "from before", travel: { kind: "failed", why: "Gone" } },
     ]);
   });
+});
+
+describe("Stop across two pages claiming a single personal upload", () => {
+  // A acquires first. B's claim is decided on opening, after A loads the
+  // draft, or after A closes. In the middle case A must stay open to deny B.
+  function* schedules() {
+    for (const ready of [false, true])
+      for (const claim of ["denied", "late denial", "late grant"])
+        for (const immediate of [false, true])
+          for (const stops of ["", "A", "B", "AB", "BA"]) {
+            if (immediate && claim === "late denial") continue;
+            yield { ready, claim, immediate, stops };
+          }
+  }
+
+  // The fixture assumes exclusive grants, release on close, and successful
+  // serialized storage updates. It cannot model a rejected Web Lock request,
+  // a lost storage write or concurrent read-modify-write across processes.
+  for (const { ready, claim, immediate, stops } of schedules()) {
+    const when = `A ${ready ? "loaded" : "loading"}, B ${claim}`;
+    const close = immediate ? "immediate close" : "close after loading";
+    test(`${when}, ${close}, Stop ${stops || "neither"}`, async () => {
+      const at = scene();
+      // Count actual calls before the fixture deduplicates arrivals.
+      const calls = () => at.asked.filter(({ name }) => name === "tendies.say");
+      const ownerStopped =
+        stops.includes("A") || (claim === "late grant" && stops.includes("B"));
+      // A saw B's Stop before B learned that its claim was denied. A cannot
+      // distinguish this from an earlier owner's Stop. Keep it for Retry.
+      const unresolved = !ready && claim === "late denial" && stops === "B";
+      const automatic = ownerStopped || unresolved ? 0 : 1;
+
+      const seed = at.opened();
+      at.line.cut = (name) => (name === "files.begin" ? "call" : "through");
+      seed.outbox.send(MOSS, said("one", "my file", [movie()]));
+      await settle();
+      seed.close();
+
+      const a = at.opened();
+      if (ready) await settle();
+      const gate = Promise.withResolvers<void>();
+      const b = at.opened(claim === "denied" ? undefined : gate.promise);
+      for (const page of stops) (page === "A" ? a : b).outbox.stop(MOSS);
+      if (!immediate) await settle();
+      if (claim === "late denial") {
+        gate.resolve();
+        await settle();
+      }
+      at.line.cut = () => "through";
+      // For a handoff keep the upload pending until B can acquire it.
+      if (!immediate && claim !== "late grant") {
+        a.clock.advance(60_000);
+        await settle();
+      }
+      a.close();
+      if (claim === "late grant") gate.resolve();
+      await settle();
+      b.clock.advance(60_000);
+      await settle();
+      // When A closed immediately and B lost, only a reload can send.
+      const active = !immediate || claim === "late grant";
+      expect(calls()).toHaveLength(active ? automatic : 0);
+      b.close();
+
+      const reopened = at.opened();
+      await settle();
+      reopened.clock.advance(60_000);
+      await settle();
+
+      expect(calls()).toHaveLength(automatic);
+      if (ownerStopped || unresolved) {
+        expect(reopened.outbox.lane(MOSS)).toMatchObject([
+          { id: "one", handed: false, travel: { kind: "failed" } },
+        ]);
+        reopened.outbox.retry(MOSS, SayId.spelled("one"));
+        await settle();
+      }
+      expect(calls()).toHaveLength(1);
+      expect(at.arrived.map(({ id }) => id)).toEqual(["one"]);
+      reopened.close();
+    });
+  }
 });

@@ -18,6 +18,7 @@ import {
 } from "../../packages/protocol/src/index";
 import { realWorld } from "../../packages/world/src/real";
 import { readState } from "../../apps/daemon/src/state/index";
+import { heldIn } from "../../apps/daemon/src/turns/held";
 import { done } from "../../packages/tend/src/answers";
 import {
   CODE,
@@ -634,6 +635,28 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
         )
       ).kind,
     ).toBe("working");
+    // A working state precedes the program's first event. This test
+    // exercises continuation after that event. An earlier interruption
+    // must instead stay paused as an unconfirmed handoff.
+    // Persisting the receipt need not publish another board update.
+    const acknowledged = await until(
+      async () => {
+        const saved = heldIn(
+          await readFile(
+            farUnder() + "/conversations/" + farTendy + "/held.json",
+          ),
+        );
+        return (
+          saved.kind === "read" &&
+          !saved.held.stopped &&
+          saved.held.unseen === null &&
+          saved.held.words.every((word) => word.id !== "say-stop-1")
+        );
+      },
+      (ready) => ready,
+      5000,
+    );
+    expect(acknowledged).toBe(true);
     expect(await press("stop")).toEqual(done("stopped", "devbox"));
     expect([
       alive(first),

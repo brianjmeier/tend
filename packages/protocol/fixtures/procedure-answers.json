@@ -1657,6 +1657,7 @@
   },
   "overlay.here": {
     "changes": 3,
+    "captures": 2,
     "letGo": 4,
     "tendy": { "n": 5, "drawn": "hidden" }
   },

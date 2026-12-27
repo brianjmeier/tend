@@ -5,7 +5,7 @@ import { garden, type Garden } from "tend/testing";
 
 import { RegionId, startedBy } from "../../packages/protocol/src/index";
 import github from "../github/index";
-import { ok, signedIn } from "../github/fixtures";
+import { submittedReview, ok, signedIn } from "../github/fixtures";
 import memory from "../memory/index";
 import pr from "../pr/index";
 import review from "../review/index";
@@ -408,7 +408,11 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
         await g.acted();
       } else await look([opened(7, 1, KIM)]);
       for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN");
-      g.world.http.respond("POST", REVIEWS, ok({ id: 91, html_url: LINK }));
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview("APPROVED", 91, LINK),
+      );
       const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.");
       expect(reviewsSent(g)).toEqual([]);
       expect(posted.kind).toBe("refused");
@@ -484,7 +488,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     await g.advance(AGAIN_GAP_MS);
     expect(

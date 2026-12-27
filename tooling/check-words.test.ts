@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { addedIn, checkWords, type Judge } from "./check-words";
+import type { Command } from "../packages/world/src/index";
+import {
+  addedIn,
+  checkWords,
+  codexJudge,
+  shippingDiff,
+  type Judge,
+} from "./check-words";
 
 const DIFF = `diff --git a/toolkits/news/index.ts b/toolkits/news/index.ts
 --- a/toolkits/news/index.ts
@@ -83,7 +93,7 @@ test("an added line that starts like a file header is read as a line, and so is 
 });
 
 test("a planted person and employer fails the check, naming the file, the line and the words", async () => {
-  const { judge } = judged({ kind: "answered", text: `Here it is:\n${NAMED}` });
+  const { judge } = judged({ kind: "answered", text: NAMED });
   expect(await checkWords(DIFF, judge)).toEqual({
     kind: "named",
     found: [
@@ -121,7 +131,7 @@ test("lines the judge finds nothing in pass, and a diff with no shipped lines as
 });
 
 test("a judge that cannot be reached, or answers in no shape the check reads, leaves the lines unchecked, which fails", async () => {
-  const gone = judged({ kind: "unreachable", why: "claude is not installed" });
+  const gone = judged({ kind: "unreachable", why: "codex is not installed" });
   const garbled = judged({ kind: "answered", text: "Looks fine to me." });
   const wrong = judged({
     kind: "answered",
@@ -132,14 +142,176 @@ test("a judge that cannot be reached, or answers in no shape the check reads, le
     await checkWords(DIFF, garbled.judge),
     await checkWords(DIFF, wrong.judge),
   ]).toEqual([
-    { kind: "unchecked", why: "claude is not installed" },
+    { kind: "unchecked", why: "codex is not installed" },
     {
       kind: "unchecked",
-      why: "the judge answered in no shape the check reads: Looks fine to me.",
+      why: "Codex returned an invalid privacy report.",
     },
     {
       kind: "unchecked",
-      why: `the judge answered in no shape the check reads: ${JSON.stringify({ named: [{ file: "toolkits/news/index.ts" }] })}`,
+      why: "Codex returned an invalid privacy report.",
     },
   ]);
+});
+
+const cli = (code: number, output: string) => {
+  const calls: Command[] = [];
+  const signal = new AbortController().signal;
+  const judge = codexJudge(
+    {
+      run: async (request, abort) => {
+        expect(abort).toBe(signal);
+        calls.push(request);
+        return {
+          exit: { kind: "code", code },
+          stdout: new TextEncoder().encode(output),
+          stderr: new TextEncoder().encode("DO NOT ECHO THE SOURCE"),
+        };
+      },
+    },
+    "/temporary-review",
+    [["PATH", "/bin"]],
+    () => signal,
+  );
+  return { calls, judge };
+};
+
+test("Codex checks the diff on stdin with a read-only, ephemeral structured invocation", async () => {
+  const { calls, judge } = cli(0, NAMED);
+  expect((await checkWords(DIFF, judge)).kind).toBe("named");
+  expect(calls).toHaveLength(1);
+  const call = calls[0]!;
+  expect(call.program).toBe("codex");
+  expect(call.cwd).toBe("/temporary-review");
+  expect(call.args.slice(0, 3)).toEqual(["-a", "never", "exec"]);
+  expect(call.args.at(-1)).toBe("-");
+  expect(call.args).toContain("--ephemeral");
+  expect(call.args).toContain("--ignore-user-config");
+  expect(call.args[call.args.indexOf("--sandbox") + 1]).toBe("read-only");
+  expect(call.args[call.args.indexOf("--output-schema") + 1]).toEndWith(
+    "/check-words.schema.json",
+  );
+  expect(call.args).toContain("shell_tool");
+  expect(call.args).not.toContain("--json");
+  expect(call.args.join(" ")).not.toContain("Dana");
+  expect(new TextDecoder().decode(call.stdin)).toContain("Dana Whitfield");
+});
+
+test("a failed process cannot pass with clean-looking output or echo source in logs", async () => {
+  const result = await checkWords(DIFF, cli(1, '{"named":[]}').judge);
+  expect(result.kind).toBe("unchecked");
+  expect(JSON.stringify(result)).not.toContain("DO NOT ECHO");
+});
+test("garbled or partial verdicts do not pass", async () => {
+  for (const value of [
+    'prefix {"named":[]}',
+    '{"named":[]} trailing',
+    '{"named":[],"error":"failed"}',
+    '{"named":[{"file":"f","line":0,"words":"","why":""}]}',
+    "{}",
+    "",
+  ]) {
+    expect((await checkWords(DIFF, cli(0, value).judge)).kind).toBe(
+      "unchecked",
+    );
+  }
+});
+
+test("a finding must quote a supplied line", async () => {
+  const cliResult = cli(0, NAMED.replace("Dana Whitfield", "Other words"));
+  expect((await checkWords(DIFF, cliResult.judge)).kind).toBe("unchecked");
+});
+
+test("timeout cannot turn into success even with an eventual answer", async () => {
+  const judge = codexJudge(
+    {
+      run: async () => ({
+        exit: { kind: "code", code: 0 },
+        stdout: new TextEncoder().encode('{"named":[]}'),
+        stderr: new Uint8Array(),
+      }),
+    },
+    "/tmp",
+    [],
+    () => AbortSignal.abort(),
+  );
+  expect((await checkWords(DIFF, judge)).kind).toBe("unchecked");
+});
+
+test("a spaced filename leaves the fixture filter and reported path intact", () => {
+  const spaced = DIFF.replaceAll("news/", "éditions du jour/").replaceAll(
+    /^(\+\+\+ b\/toolkits\/.*)$/gm,
+    "$1\t",
+  );
+  expect(addedIn(spaced)?.map(({ file }) => file)).toEqual([
+    "toolkits/éditions du jour/index.ts",
+    "toolkits/éditions du jour/index.ts",
+  ]);
+});
+
+test("an unexpected path prefix cannot silently turn a privacy check green", async () => {
+  const clean = judged({ kind: "answered", text: '{"named":[]}' });
+  expect(
+    (await checkWords(DIFF.replaceAll("+++ b/", "+++ "), clean.judge)).kind,
+  ).toBe("unchecked");
+  expect(clean.asked).toEqual([]);
+});
+
+test("Git supplies shipped lines even when the file exceeds core.bigFileThreshold", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "tend-words-"));
+  const file = "roles/news.ts";
+  try {
+    await mkdir(join(cwd, "roles"));
+    await writeFile(join(cwd, file), "one\ntwo\n");
+    const result = Bun.spawnSync(
+      [
+        "git",
+        "-c",
+        "core.bigFileThreshold=1",
+        ...shippingDiff,
+        "--no-index",
+        "--",
+        "/dev/null",
+        file,
+      ],
+      { cwd },
+    );
+    expect(result.exitCode).toBe(1);
+    expect(addedIn(result.stdout.toString())).toEqual([
+      { file, line: 1, text: "one" },
+      { file, line: 2, text: "two" },
+    ]);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("a binary notice cannot pass as zero additions or hide behind other shipped lines", async () => {
+  const clean = judged({ kind: "answered", text: '{"named":[]}' });
+  const binary =
+    "diff --git a/roles/news.ts b/roles/news.ts\nBinary files /dev/null and b/roles/news.ts differ\n";
+  for (const diff of [
+    binary,
+    DIFF + binary,
+    binary.replace(/Binary files .+/, "GIT binary patch"),
+  ])
+    expect((await checkWords(diff, clean.judge)).kind).toBe("unchecked");
+  expect(clean.asked).toEqual([]);
+});
+
+test("NUL bytes in shipped additions stop review before any source is sent", async () => {
+  const clean = judged({ kind: "answered", text: '{"named":[]}' });
+  const nul = DIFF.replace("kept = 2", "kept = 2\0");
+  expect((await checkWords(nul, clean.judge)).kind).toBe("unchecked");
+  expect(clean.asked).toEqual([]);
+  const excluded = DIFF.replace("Fern", "F\0ern");
+  for (const diff of [
+    excluded,
+    excluded.replaceAll("index.test.ts", "fixtures.ts"),
+  ])
+    expect(await checkWords(diff, clean.judge)).toEqual({
+      kind: "clean",
+      lines: 2,
+    });
+  expect(clean.asked.join("")).not.toContain("\0");
 });

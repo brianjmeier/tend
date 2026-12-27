@@ -61,6 +61,7 @@ import {
   socketOf,
   startHeld,
   startOn,
+  stateValuesOf,
   tendyToken,
   until,
   whyOfBody,
@@ -244,6 +245,47 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     expect(pair.reports).toEqual([]);
   });
+
+  test.each(["here", "devbox"] as const)(
+    "retrying a message to a Tendy running %s leaves its program question open until the person says something new",
+    async (where) => {
+      const pair = await keptPair();
+      try {
+        const here = where === "here";
+        const tendy = here
+          ? (await atHome(pair)).near
+          : (await farBuilder(pair, "yolo")).far;
+        const owner = here ? pair.home : pair.far();
+        const send = (words: string) =>
+          rpc(pair.home, "tendies.say", pair.home.app, {
+            tendy,
+            words,
+            id: sayOf(words),
+            goes: "now",
+            files: [],
+            pointed: [],
+          });
+        const words = "ask the person whether to go on";
+        const sent = await send(words);
+        const { asks } = await dataUntil(
+          here ? pair.far() : pair.home,
+          (data) => data.asks.some((one) => one.askedBy === "program"),
+        );
+        const question = asks.find((one) => one.askedBy === "program")!;
+        // The page lost the first reply and sent exactly the same request.
+        expect((await send(words)).body).toEqual(sent.body);
+        expect((await firstData(owner)).data.asks).toContainEqual(question);
+        expect(owner.program.answers()).toEqual([]);
+        await send("never mind the question");
+        expect(owner.program.answers().map((one) => one.answer)).toEqual([
+          { kind: "dismissed" },
+        ]);
+        expect((await firstData(owner)).data.asks).not.toContainEqual(question);
+      } finally {
+        await pair.stop();
+      }
+    },
+  );
 
   test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered, dismissed or talked over on devbox it stays open, answered at Home the answer reaches the program and never goes by mail, and a second one dismissed at Home reaches it as a dismissal", async () => {
     const pair = await keptPair();
@@ -1606,6 +1648,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       value: "on",
     });
     await homeIdle(pair.home, root);
+    const writing = partKey(["written-messages", root]);
     const before = {
       parts: homePartsOf(await partsOf(pair.home), root, ask),
       settings: await homeSettingsOf(pair.home),
@@ -1684,12 +1727,18 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       farParts: homePartsOf(await partsOf(pair.far()), root, ask),
       words: personWords(await rowsOf(pair.home, root)),
     };
+    // Each machine keeps the IDs entered there, even when Home moves.
+    const writingHere = (await stateValuesOf(pair.home)).get(writing);
+    const writingThere = (await stateValuesOf(pair.far())).get(writing);
     await pair.stop();
     expect([answer.kind, roots]).toEqual([
       "done",
       [[[root, "devbox"]], [[root, "devbox"]]],
     ]);
-    expect(there).toEqual({ ...before, parts: before.parts });
+    expect(writingHere).toEqual([sayOf("hello Home, now on devbox")]);
+    expect(writingThere).toEqual([sayOf("hello Home, from devbox")]);
+    const parts = [...before.parts, writing].sort();
+    expect(there).toEqual({ ...before, parts });
     expect(left).toEqual({ parts: [], conversation: false });
     expect([nearReads, tree]).toEqual([
       ["automations", "on", false],
@@ -1709,9 +1758,9 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       [[[root, "local"]], [[root, "local"]]],
     ]);
     expect(home).toEqual({
-      parts: before.parts,
+      parts,
       settings: before.settings,
-      farParts: [],
+      farParts: [writing],
       words: [...before.words, "hello Home, now on devbox"],
     });
     expect(pair.reports).toEqual([]);

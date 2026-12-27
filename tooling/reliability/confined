@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Runs a command that can write, delete and signal only inside one new folder.
+#
+#   tooling/port/confined COMMAND [ARGS...]
+#
+# For anything that acts on drawn paths, drawn names or drawn process numbers, on either side of a
+# comparison. The command starts in the new folder, which is also its HOME and TMPDIR, may read
+# everything, and reaches only programs it started itself. The folder's path is printed first and stays.
+# On 25 December 2026 a comparison drew `..` into a recursive remove and deleted some 900 entries of
+# /private/tmp that belonged to others.
+set -euo pipefail
+[ $# -gt 0 ] || { sed -n '2,10p' "$0"; exit 2; }
+[ "$(uname)" = Darwin ] || { echo "confined: only macOS has sandbox-exec; use a container with nothing mounted" >&2; exit 2; }
+# Keep allocation separate. Bash accepts cd "" and stays in the caller's directory.
+unset CDPATH
+room=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/confined.XXXXXX")
+[ -n "$room" ] && [ -d "$room" ] || exit 2
+cd -P -- "$room"
+room=$(pwd -P)
+echo "confined to $room" >&2
+HOME="$room" TMPDIR="$room" TMP="$room" TEMP="$room" exec /usr/bin/sandbox-exec -D ROOM="$room" -p '(version 1)
+(allow default)
+(deny file-write*)
+(allow file-write* (require-all (subpath (param "ROOM")) (require-not (literal (param "ROOM")))))
+(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))
+(deny signal)
+(allow signal (target self) (target children))' "$@"

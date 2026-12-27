@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { RegionId } from "../../packages/protocol/src/index";
-import { ok } from "../github/fixtures";
+import { submittedReview } from "../github/fixtures";
 import { STEPS } from "./progress";
 import { TAKE_MS } from "./index";
 import {
@@ -50,7 +50,7 @@ const posting = (planting: ReturnType<typeof plantedOn>): void => {
   planting.g.world.http.respond(
     "POST",
     REVIEWS,
-    ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
   );
 };
 

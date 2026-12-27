@@ -734,7 +734,7 @@ describe("runs", () => {
     ]).toEqual([
       { kind: "stopped", by: { kind: "tend" } },
       null,
-      { kind: "gone" },
+      { kind: "gone", beforeSend: true },
     ]);
   });
 

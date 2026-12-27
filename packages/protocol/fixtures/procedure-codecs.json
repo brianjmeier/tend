@@ -5376,12 +5376,16 @@
       "input": {
         "filledSince": {
           "letGo": null,
-          "tendy": null
+          "tendy": null,
+          "captures": null
         },
         "of": {
           "struct": {
             "changes": "whole",
             "shown": "flag",
+            "captures": {
+              "nullable": "whole"
+            },
             "letGo": {
               "nullable": {
                 "struct": {
@@ -5413,11 +5417,15 @@
       "answer": {
         "filledSince": {
           "letGo": null,
-          "tendy": null
+          "tendy": null,
+          "captures": null
         },
         "of": {
           "struct": {
             "changes": "whole",
+            "captures": {
+              "nullable": "whole"
+            },
             "letGo": {
               "nullable": "whole"
             },

@@ -82,8 +82,13 @@ const settingAt = async (
     (await rpc(daemon, "tendies.settings", daemon.app, { tendy })).body,
   ).find(([one]) => one === id)?.[1] ?? null;
 
-const cardFrom = (daemon: Daemon, from: TendyId): Promise<Call> =>
-  until(
+const cardFrom = (
+  pair: Severable,
+  daemon: Daemon,
+  from: TendyId,
+): Promise<Call> =>
+  pair.clock.until(
+    LEAP_BUDGET * LEAP_MS,
     async () =>
       (await firstData(daemon)).data.asks.find(
         (one) => one.from === from && one.wants.kind === "answer",
@@ -240,7 +245,9 @@ test("what the person says and picks on the linked machine reaches a Tendy here,
     value: [{ kind: "tool", tier: "allow", pattern: "messages.*" }],
   });
   const near = await startOn(pair.home, root, "local", "reviewing");
-  await until(
+  // The roster and the later question can each wait through a listing rest.
+  await pair.clock.until(
+    LEAP_BUDGET * LEAP_MS,
     () => linesOf(pair.far()),
     (lines) => lines.some((one) => one.id === near),
   );
@@ -256,7 +263,7 @@ test("what the person says and picks on the linked machine reaches a Tendy here,
     });
   await says(pair.far(), "put jam on the shelf");
   await raiseAsk(pair.home, token);
-  const card = await cardFrom(pair.far(), near);
+  const card = await cardFrom(pair, pair.far(), near);
   const answered = await rpc(
     pair.far(),
     "asks.answer",
@@ -485,7 +492,7 @@ describe("a card of a Tendy on the linked machine, answered here", () => {
       },
     );
     expect(JSON.stringify(proposed.body)).toContain("proposed");
-    const card = await cardFrom(pair.home, gardener);
+    const card = await cardFrom(pair, pair.home, gardener);
     const saved = await rpc(pair.home, "asks.answer", pair.home.app, {
       ask: card.id,
       version: card.version,

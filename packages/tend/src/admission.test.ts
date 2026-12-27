@@ -671,6 +671,32 @@ describe("a tool only toolkits call", () => {
     };
   };
 
+  test("the declared caller restriction applies even when the caller is a person or has the tool", () => {
+    const { g, port } = vaulted(true);
+    for (const caller of [g.wear("keeper").caller, personCaller(g.home)]) {
+      for (const [name, origins] of [
+        ["vault.open", [null, "vault", "key", "thief"]],
+        ["vault.inside", ["vault"]],
+        ["vault.shared", ["vault", "key", "thief"]],
+        ["vault.locked", ["key"]],
+      ] as const) {
+        for (const within of [null, "vault", "key", "thief"]) {
+          const result = port.admit({
+            caller,
+            call: CallName.spelled(name),
+            within: within === null ? null : ToolkitId.spelled(within),
+            input: {},
+          });
+          expect(result.kind).toBe(
+            origins.some((origin) => origin === within)
+              ? "admitted"
+              : "refused",
+          );
+        }
+      }
+    }
+  });
+
   test("a tool shared with one or all toolkits is never admitted directly", () => {
     const { g, port } = vaulted(true);
     const caller = g.wear("keeper").caller;

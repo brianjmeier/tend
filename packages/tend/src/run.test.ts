@@ -192,6 +192,31 @@ describe("a tool's run", () => {
     ] as never);
   });
 
+  test("cancelling a watched call before its first microtask prevents tool entry", async () => {
+    const fake = fakeWorld(0);
+    const stop = new AbortController();
+    const ran: string[] = [];
+    const reported: Reported[] = [];
+    const settling = settleTool(
+      openingIn(fake),
+      CALL,
+      toolOf(async () => {
+        ran.push("ran");
+        return done("counted", "3");
+      }),
+      { shelf: "top" },
+      watching(stop.signal, reported),
+    );
+    stop.abort(new Error("dropped before it ran"));
+    expect(shown(await settling)).toBe(
+      "gone: the call was cancelled: dropped before it ran",
+    );
+    await drained();
+    expect(ran).toEqual([]);
+    expect(reported).toEqual([]);
+    expect(fake.clock.pending()).toEqual([]);
+  });
+
   test("a call already cancelled answers gone and never runs the tool", async () => {
     const fake = fakeWorld(0);
     const stop = new AbortController();

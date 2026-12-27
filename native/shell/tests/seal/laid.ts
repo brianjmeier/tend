@@ -1827,25 +1827,47 @@ const spotsFound = async (
     card.scrollIntoView({ block: "start" });
     await settledOn(holder);
   }
-  const pressComment = async (): Promise<void> => {
-    const press = holder.querySelector<HTMLElement>(
+  // The card stays put while the comment bar changes in a React effect.
+  // Quiet geometry alone cannot say which control is ready to take Escape.
+  const shown = async (selector: string): Promise<HTMLElement | null> => {
+    const find = () => holder.querySelector<HTMLElement>(selector);
+    await until(() => find() !== null, performance.now() + WAIT_MS);
+    return find();
+  };
+  const pressComment = async (): Promise<HTMLElement | null> => {
+    const press = await shown(
       '[data-card-bar] button[aria-label^="Comment on"]',
     );
-    if (press !== null) pointerClick(press, 0, 0);
+    if (press === null) return null;
+    pointerClick(press, 0, 0);
+    const layer = await shown("[data-spot-layer]");
     await settledOn(holder);
+    return layer;
   };
   pointerClick(card, boxOf(card).left + 8, boxOf(card).top + 8);
   await settledOn(holder);
   const unasked = inCard(card, drawing);
-  await pressComment();
-  holder
-    .querySelector<HTMLElement>("[data-spot-layer]")
-    ?.dispatchEvent(
+  const aiming = await pressComment();
+  if (aiming === null)
+    return {
+      ...NOTHING_HANDLED,
+      found: [
+        {
+          rule: "wholeStill",
+          said: `${where}: Comment by pointer did not ask for a spot before Escape`,
+        },
+      ],
+    };
+  const escape = (target: HTMLElement): void =>
+    void target.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
+  escape(aiming);
+  const field = '[aria-label="Comment"]';
+  const comment = await shown(field);
   await settledOn(holder);
   const escaped = inCard(card, drawing);
-  if (holder.querySelector('[aria-label="Comment"]') === null)
+  if (comment === null || !holder.contains(comment))
     found.push({
       rule: "wholeStill",
       said: `${where}: Esc while a spot was asked for opened no comment on the page as a whole`,
@@ -1855,17 +1877,15 @@ const spotsFound = async (
       rule: "wholeStill",
       said: `${where}: the drawing lay in its card at ${unasked} before asking for a spot and at ${escaped} with the comment on the page as a whole open after Esc`,
     });
-  holder
-    .querySelector<HTMLElement>('[aria-label="Comment"]')
-    ?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+  if (comment !== null) {
+    escape(comment);
+    await until(
+      () => holder.querySelector(field) === null,
+      performance.now() + WAIT_MS,
     );
+  }
   await settledOn(holder);
-  if (
-    touch &&
-    (!holder.isConnected ||
-      holder.querySelector('[aria-label="Comment"]') !== null)
-  )
+  if (!holder.isConnected || holder.querySelector(field) !== null)
     return {
       ...NOTHING_HANDLED,
       found: [
@@ -1886,8 +1906,7 @@ const spotsFound = async (
   );
   const beside = touch ? besidePins(card) : null;
   const before = inCard(card, drawing);
-  await pressComment();
-  const layer = holder.querySelector<HTMLElement>("[data-spot-layer]");
+  const layer = await pressComment();
   const during = inCard(card, drawing);
   const asking = holder.querySelector<HTMLElement>("[data-asking]");
   const paneBox = boxOf(pane);

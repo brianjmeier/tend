@@ -151,6 +151,7 @@ describe("who reaches the stored facts", () => {
       ),
       {
         machine,
+        satAt: () => false,
         hosts: () => true,
         root: () => null,
         keptFor: () => null,

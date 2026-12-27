@@ -928,7 +928,14 @@ describe("a snoozed garden's held turns as Tend starts again", () => {
           .filter((one) => one.text.endsWith("sort the jars")).length,
       (count) => count > 0,
     );
-    const rows = await rowsOf(again, g);
+    // Delivery to the program can precede the transcript write.
+    const rows = await until(
+      () => rowsOf(again, g),
+      (lines) =>
+        lines.some(
+          (row) => row.kind === "mail" && row.words === "sort the jars",
+        ),
+    );
     await again.stop();
     expect([
       started,

@@ -3,6 +3,7 @@ import type { Garden } from "tend/testing";
 
 import { problemsIn } from "../../packages/kit/src/check";
 import {
+  submittedReview,
   answer,
   detailOf,
   showsPull,
@@ -424,7 +425,7 @@ describe("the pull request card offers person actions for the current head", () 
     g.world.http.respond(
       "POST",
       REST + "/pulls/1/reviews",
-      ok({ html_url: "https://github.com/o/r/pull/1#review" }),
+      submittedReview("APPROVED", 40, "https://github.com/o/r/pull/1#review"),
     );
     expect((await g.pressWord(g.home, "#1", "Approve", null)).kind).toBe(
       "done",
@@ -449,7 +450,7 @@ describe("the pull request card offers person actions for the current head", () 
     g.world.http.respond(
       "POST",
       REST + "/pulls/1/reviews",
-      ok({ html_url: "https://github.com/o/r/pull/1#review" }),
+      submittedReview("COMMENTED", 40, "https://github.com/o/r/pull/1#review"),
     );
     expect(
       (await g.pressWord(g.home, "#1", "Comment", "Keep the label.")).kind,
