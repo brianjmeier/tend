@@ -249,4 +249,9 @@
   .trace ol {
     grid-template-columns: minmax(0, 1fr);
   }
+  .trace dl {
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 12px;
+  }
 }

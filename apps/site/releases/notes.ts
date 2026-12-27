@@ -710,21 +710,62 @@ export const releases = [
           {
             title: "Model checking for duplicate reviews",
             paragraphs: [
-              "You want to avoid duplicate feedback, but you also want a new review when you ask for one. We checked both cases, including what happens when you undo an edit.",
-              "We tested that rule with a model checker. It explored 493 states and 1,848 transitions using the code Tend runs to track completed reviews. The model covered three commits and two rounds in different orders.",
-              "That checks Tend’s local decision about whether to review again. It can’t tell us whether GitHub received a particular review.",
+              "You push commit A and a Reviewer approves it. You push B, and that gets its own review. Then you decide the first version was better and move the branch back to A. If GitHub’s list doesn’t show the first review yet, Tend has to remember that A is done.",
+              "In 0.0.25, Tend remembered only the latest review on a pull request, so B’s review replaced A’s. The unreleased code we were about to ship still did the same. We ran that code through 25 combinations of outcomes for A and B, against a simulated GitHub. In four of them, it sent A’s review a second time. Those were the four where both reviews had been settled, either by GitHub’s reply or by a person. Tend now keeps the last finished round for each commit until the pull request closes.",
+              "A round is one review of one commit. If you ask for another look once the first review is visible, that starts the next round, and it still goes through.",
+              "The new rule is three short functions. Our model imports those same functions, and a model checker tried them with three commits and two rounds in every order. It reached 493 distinct states through 1,848 transitions and had nothing left to explore. In every state, finished rounds stayed closed and the next round stayed open.",
+              "The model covers that rule. The 25 combinations run it through the actual Reviewer code. Neither can tell us whether GitHub received a review. When a reply is lost, Tend still asks you to decide.",
             ],
-            source: {
-              label: "See what the model checked",
-              path: "blob/d42ab35a363d3e145a05285d0714f2375675ef10/docs/agents/formal-reliability.md",
-            },
-            flow: {
-              title: "What the review model covered",
-              steps: [
-                "3 commits and 2 rounds",
-                "493 reachable states",
-                "1,848 transitions checked",
+            timeline: {
+              title: "One pull request goes from A to B and back to A",
+              lanes: [
+                {
+                  label: "0.0.25",
+                  moments: [
+                    {
+                      commit: "A",
+                      what: "Review sent",
+                      then: "Tend remembers A",
+                    },
+                    {
+                      commit: "B",
+                      what: "Review sent",
+                      then: "Tend remembers only B",
+                    },
+                    {
+                      commit: "A",
+                      what: "Review sent again",
+                      then: "A looks new",
+                      mark: "wrong",
+                    },
+                  ],
+                },
+                {
+                  label: "0.1.0 Alpha",
+                  moments: [
+                    {
+                      commit: "A",
+                      what: "Review sent",
+                      then: "Tend remembers A",
+                    },
+                    {
+                      commit: "B",
+                      what: "Review sent",
+                      then: "Tend remembers A and B",
+                    },
+                    {
+                      commit: "A",
+                      what: "Nothing to send",
+                      then: "A is already done",
+                      mark: "right",
+                    },
+                  ],
+                },
               ],
+            },
+            post: {
+              label: "Read how we found it, and what the model can’t see",
+              slug: "when-a-pull-request-goes-back",
             },
           },
           {

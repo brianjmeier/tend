@@ -102,7 +102,7 @@ const outcomes = [
   "No answer",
 ];
 const histories = `<figure class="histories">
-  <figcaption>25 histories under the old rule, and the four that sent A’s review twice</figcaption>
+  <figcaption>25 histories on the code just before the fix, and the four that sent A’s review twice</figcaption>
   <table>
     <thead><tr><td></td>${outcomes.map((b) => `<th scope="col"><span>B: ${b.toLowerCase()}</span></th>`).join("")}</tr></thead>
     <tbody>${outcomes
@@ -202,7 +202,7 @@ ${thereAndBack}
 <li>The answer never arrives, and a person <strong>allows a retry</strong>.</li>
 <li>The answer never arrives, and <strong>nobody has decided</strong> yet.</li>
 </ul>
-<p>Five ways for A and five for B make 25 histories. Each one ends by going back to A. We ran them through the actual Reviewer code, with a simulated GitHub that counts the requests.</p>
+<p>Five ways for A and five for B make 25 histories. Each one ends by going back to A. We ran them on the code we were about to ship, which still had the single memory of 0.0.25, with a simulated GitHub that counts the requests. We didn’t run all 25 on 0.0.25 itself, because it had no way to mark a review as posted or allow a retry. We did run the plain A, B, A case there, and it sent A’s review twice.</p>
 ${histories}
 <p>Four of the 25 sent A’s review twice, and they sit together in one corner. They are the cases where <em>both</em> reviews were settled. If B’s review was refused or left in doubt, A was still remembered. It took a finished review of B to make Tend forget A.</p>
 
