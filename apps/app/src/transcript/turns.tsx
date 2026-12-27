@@ -108,7 +108,7 @@ export const NOT_ATTACHED = "Not attached";
 export const undelivered = (unconfirmed: boolean): string =>
   unconfirmed ? "Delivery unconfirmed" : "Not delivered";
 
-function OnItsWay({
+function Pending({
   label,
   why,
 }: {
@@ -124,6 +124,23 @@ function OnItsWay({
       data-pending-mark=""
     >
       <Loader />
+    </span>
+  );
+}
+
+function OnItsWay({
+  label,
+  why,
+  words,
+}: {
+  readonly label: string;
+  readonly why: string | null;
+  readonly words: string;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <Pending label={label} why={why} />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{words}</span>
     </span>
   );
 }
@@ -166,7 +183,9 @@ function Undelivered({
           {words}
         </span>
       )}
-      <p className="m-0 whitespace-pre-line text-right">{why}</p>
+      <p className="m-0 max-w-full whitespace-pre-line text-right [overflow-wrap:anywhere]">
+        {why}
+      </p>
       <div className="flex flex-wrap items-center justify-end gap-1">
         {children}
       </div>
@@ -189,10 +208,11 @@ function TurnCaption({
       return (
         <div className={BELOW} data-retrying="">
           {told ? null : (
-            <>
-              <OnItsWay label="Sending" why={caption.holdup.why} />
-              {caption.holdup.words}
-            </>
+            <OnItsWay
+              label="Sending"
+              why={caption.holdup.why}
+              words={caption.holdup.words}
+            />
           )}
           <TakeBack onPress={caption.onTakeBack} />
         </div>
@@ -200,8 +220,7 @@ function TurnCaption({
     case "waits":
       return (
         <div className={BELOW} data-queued-caption="">
-          <OnItsWay label="Waiting" why={null} />
-          {caption.words}
+          <OnItsWay label="Waiting" why={null} words={caption.words} />
         </div>
       );
     case "failed":
@@ -221,10 +240,7 @@ function TurnCaption({
       return (
         <div className={BELOW} data-attaching-caption="">
           {told ? null : (
-            <>
-              <OnItsWay label="Sending" why={null} />
-              Sending…
-            </>
+            <OnItsWay label="Sending" why={null} words="Sending…" />
           )}
           <TakeBack onPress={caption.onTakeBack} />
         </div>
@@ -353,7 +369,7 @@ export function UserTurn({
       )}
       {caption.kind === "sending" && !told ? (
         <span className="self-end py-2">
-          <OnItsWay label="Sending" why={null} />
+          <Pending label="Sending" why={null} />
         </span>
       ) : null}
       <div className="flex min-w-0 max-w-[88%] flex-col items-end">

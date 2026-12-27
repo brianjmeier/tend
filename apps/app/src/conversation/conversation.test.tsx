@@ -13,6 +13,7 @@ import {
 import { OnTheMac } from "../../test-support/reach";
 import { LINKS_EVERY_MS } from "../use-machine-links";
 import { uploadsKeeper } from "../../test-support/uploads";
+import { SEND_PIECE_BYTES } from "./upload";
 import { outboxIn, useOutboxIn } from "../../test-support/outbox";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -5133,6 +5134,58 @@ describe("going back to an earlier message", () => {
         sentRow("and a spoon", SayId.spelled("id-4")),
       ]),
     );
+  });
+
+  test("a file sent while it goes back keeps filling its ring", async () => {
+    const back = Promise.withResolvers<void>();
+    const pieces = [1, 2].map(() => Promise.withResolvers<void>());
+    const held = [...pieces];
+    talkingThrough(
+      { "tendies.goBack": () => REFUSED, ...uploadsKeeper().script },
+      (call) => async (name, input) => {
+        if (name === "tendies.goBack") await back.promise;
+        if (name === "files.append") await held.shift()?.promise;
+        return call(name, input);
+      },
+      REED,
+      fixture(),
+      TALK,
+      [],
+      NOWHERE,
+    );
+    await waitFor(() => expect(pencils()).toEqual(["0", "3"]));
+    press("3");
+    const field = await typed("look at this");
+    fireEvent.paste(field, {
+      clipboardData: {
+        items: [
+          {
+            kind: "file",
+            getAsFile: () =>
+              new File([new Uint8Array(SEND_PIECE_BYTES * 2)], "film.mp4", {
+                type: "video/mp4",
+              }),
+          },
+        ],
+      },
+    });
+    await waitFor(() =>
+      expect(document.querySelector("[data-box-files]")).not.toBeNull(),
+    );
+    fireEvent.keyDown(field, { key: "Enter" });
+    const filled = () =>
+      body().queryByRole("progressbar")?.getAttribute("aria-valuenow");
+    await waitFor(() => expect(filled()).toBe("0"));
+    pieces[0]!.resolve();
+    await waitFor(() => expect(filled()).toBe("50"));
+    pieces[1]!.resolve();
+    await waitFor(() => expect(filled()).toBeUndefined());
+    expect([restoring(), body().queryByText("512 KB") !== null]).toEqual([
+      true,
+      true,
+    ]);
+    back.resolve();
+    await waitFor(() => expect(restoring()).toBe(false));
   });
 
   test("a refusal brings the rows back, says the daemon's words in the old place, and returns the old draft and the words sent meanwhile to the box", async () => {

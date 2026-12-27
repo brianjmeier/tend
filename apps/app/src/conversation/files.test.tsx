@@ -443,11 +443,12 @@ describe("Send while files still attach", () => {
     expect(
       [...document.querySelectorAll("[data-file]")].map((one) => [
         one.getAttribute("data-file"),
-        one.textContent,
+        one.querySelector("[data-file-facts]")?.textContent,
+        one.querySelector("[role=status]")?.textContent,
       ]),
     ).toEqual([
-      ["here", "ok.txt2 bytes"],
-      ["failed", "bad.txtNot attached"],
+      ["here", "2 bytes", undefined],
+      ["failed", "Not attached", "bad.txt: Not attached"],
     ]);
     expect(said).toEqual([]);
   });

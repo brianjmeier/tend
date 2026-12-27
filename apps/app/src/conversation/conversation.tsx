@@ -1296,7 +1296,15 @@ export function Talk({
 
   const mineRef = useRef({ queuedMine, captionOf });
   mineRef.current = { queuedMine, captionOf };
-  const waitingGoing = going?.waiting;
+  const sentMeanwhile = going?.waiting;
+  const waitingGoing = useMemo(
+    () =>
+      sentMeanwhile?.map((one) => ({
+        ...one,
+        slots: one.slots.map(outbox.slotNow),
+      })),
+    [sentMeanwhile, outbox, version],
+  );
   const mine: readonly Mine[] = useMemo(
     () => [
       ...inLine(queued).map((one) => mineRef.current.queuedMine(one)),

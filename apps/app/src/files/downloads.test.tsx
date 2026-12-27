@@ -264,9 +264,15 @@ describe("the card a give draws in the conversation", () => {
     const bar = getByRole("progressbar", { name: "Downloading a.csv" });
     expect([
       container.textContent,
+      getByRole("status").textContent,
       bar.getAttribute("aria-valuenow"),
       bar.getAttribute("aria-valuetext"),
-    ]).toEqual(["a.csvThe numbers1 KB of 2 KB", "50", "1 KB of 2 KB"]);
+    ]).toEqual([
+      "a.csvThe numbers1 KB of 2 KBDownloading a.csv",
+      "Downloading a.csv",
+      "50",
+      "1 KB of 2 KB",
+    ]);
     expect(within(container).queryAllByRole("button")).toEqual([]);
   });
 

@@ -92,11 +92,20 @@ const sent = (words: string, carried: Carried, caption: Caption) =>
     </WordsContext.Provider>,
   ).container;
 
+const saysIn = (one: Element) =>
+  one.querySelector("[role=status]")?.textContent ?? null;
 const filesIn = (root: HTMLElement) =>
   [...root.querySelectorAll("[data-file]")].map((one) => [
     one.getAttribute("data-file"),
-    one.textContent,
+    one.querySelector("[title]")?.textContent,
+    one.querySelector("[data-file-facts]")?.textContent,
+    saysIn(one),
   ]);
+/** How far each half of the ring is turned into view, in degrees. */
+const turnsIn = (root: HTMLElement) =>
+  [...root.querySelectorAll<SVGPathElement>("[role=progressbar] path")].map(
+    (half) => half.style.transform,
+  );
 const pressesIn = (root: HTMLElement) =>
   within(root)
     .queryAllByRole("button")
@@ -110,21 +119,42 @@ describe("a sent file says how it stands", () => {
       "on its way",
       slots(onItsWay(AGENDA, 50, null)),
       ATTACHING,
-      [["going", "Team agenda.pdf50% of 512 KB"]],
+      [
+        [
+          "going",
+          "Team agenda.pdf",
+          "50% of 512 KB",
+          "Sending Team agenda.pdf",
+        ],
+      ],
       ["Take back"],
     ],
     [
       "held up by the connection to a machine",
       slots(onItsWay(AGENDA, 50, DOWN)),
       RETRYING,
-      [["waits", "Team agenda.pdfWaiting for the connection to devbox"]],
+      [
+        [
+          "waits",
+          "Team agenda.pdf",
+          DOWN.words,
+          `Team agenda.pdf: ${DOWN.words}`,
+        ],
+      ],
       ["Take back"],
     ],
     [
       "paused",
       slots(onItsWay(AGENDA, 50, DOWN)),
       PAUSED,
-      [["paused", "Team agenda.pdfPaused at 50%"]],
+      [
+        [
+          "paused",
+          "Team agenda.pdf",
+          "Paused at 50%",
+          "Team agenda.pdf: Paused at 50%",
+        ],
+      ],
       ["Resume", "Take back"],
     ],
     [
@@ -132,8 +162,8 @@ describe("a sent file says how it stands", () => {
       slots(attached(AGENDA), onItsWay(PLAN, 20, null)),
       ATTACHING,
       [
-        ["here", "Team agenda.pdf512 KB"],
-        ["going", "Floor plan.png20% of 2.1 MB"],
+        ["here", "Team agenda.pdf", "512 KB", null],
+        ["going", "Floor plan.png", "20% of 2.1 MB", "Sending Floor plan.png"],
       ],
       ["Take back"],
     ],
@@ -142,8 +172,18 @@ describe("a sent file says how it stands", () => {
       slots(attached(AGENDA), onItsWay(PLAN, 20, null)),
       notDelivered(false),
       [
-        ["failed", "Team agenda.pdfNot delivered"],
-        ["failed", "Floor plan.pngNot delivered"],
+        [
+          "failed",
+          "Team agenda.pdf",
+          "Not delivered",
+          "Team agenda.pdf: Not delivered",
+        ],
+        [
+          "failed",
+          "Floor plan.png",
+          "Not delivered",
+          "Floor plan.png: Not delivered",
+        ],
       ],
       ["Retry", "Take back"],
     ],
@@ -151,7 +191,14 @@ describe("a sent file says how it stands", () => {
       "maybe delivered",
       slots(attached(AGENDA)),
       notDelivered(true),
-      [["failed", "Team agenda.pdfDelivery unconfirmed"]],
+      [
+        [
+          "failed",
+          "Team agenda.pdf",
+          "Delivery unconfirmed",
+          "Team agenda.pdf: Delivery unconfirmed",
+        ],
+      ],
       ["Retry", "Take back"],
     ],
   ] as const)("%s", (_, carried, caption, files, presses) => {
@@ -172,7 +219,21 @@ describe("a sent file says how it stands", () => {
       ring.getAttribute("aria-valuetext"),
       waits.textContent,
       waits.getAttribute("title"),
-    ]).toEqual(["50", DOWN.words, DOWN.words, DOWN.why]);
+    ]).toEqual(["50", DOWN.words, `Team agenda.pdf: ${DOWN.words}`, DOWN.why]);
+  });
+
+  test.each([
+    [0, 0, 0],
+    [20, 72, 0],
+    [50, 180, 0],
+    [75, 180, 90],
+    [100, 180, 180],
+  ])("at %d%% the ring is filled that far", (part, right, left) => {
+    const root = sent("", slots(onItsWay(AGENDA, part, null)), ATTACHING);
+    expect(turnsIn(root)).toEqual([
+      `rotate(${right}deg)`,
+      `rotate(${left}deg)`,
+    ]);
   });
 
   test("an arrived file is drawn the same before and after its message is sent", () => {
@@ -206,6 +267,14 @@ describe("a message no file speaks for", () => {
       ]).toEqual([true, DOWN.why, true, ["Take back"]]);
       cleanup();
     }
+  });
+
+  test("says it is paused, with Resume", () => {
+    const root = sent("hello", slots(), PAUSED);
+    expect([
+      within(root).getByRole("status").textContent,
+      pressesIn(root),
+    ]).toEqual(["Paused", ["Resume", "Take back"]]);
   });
 
   test("a long message, whose own file is hidden, still shows that it is on its way or not delivered", () => {

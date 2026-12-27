@@ -1261,7 +1261,7 @@ describe("a share from another app in Home’s conversation", () => {
           event.kind === "sending" && event.pressed && event.percent === 0,
       ),
     ).toHaveLength(2);
-    expect(body().queryByText("Paused at 0%")).toBeNull();
+    expect(body().queryByText(/Paused/)).toBeNull();
   });
 
   test("while a share's file is on its way the phone is told how far, and Stop on its notification removes the pieces and leaves the message to send again", async () => {
@@ -1289,9 +1289,9 @@ describe("a share from another app in Home’s conversation", () => {
     await body().findByText(/You stopped it on this phone/);
     expect(surface.reads()).toBe(reads);
     expect(document.querySelector("[data-file] [role=progressbar]")).toBe(null);
-    expect(document.querySelector("[data-file=failed]")?.textContent).toBe(
-      "Garden.pngNot delivered",
-    );
+    expect(
+      document.querySelector("[data-file=failed] [role=status]")?.textContent,
+    ).toBe("Garden.png: Not delivered");
     await waitFor(() =>
       expect([machine.held(), surface.awake.at(-1)]).toEqual([
         [],

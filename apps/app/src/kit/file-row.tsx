@@ -108,6 +108,16 @@ function Mark({
   );
 }
 
+/** What a screen reader is told as it changes: never each step of the progress. */
+const saidOf = (
+  name: string,
+  facts: string,
+  standing: FileStanding,
+): string | null => {
+  if (standing.kind === "here") return null;
+  return standing.kind === "going" ? standing.doing : `${name}: ${facts}`;
+};
+
 export function FileRow({
   name,
   label,
@@ -128,8 +138,12 @@ export function FileRow({
   readonly on: "bubble" | "card";
 }) {
   const { kind } = standing;
+  const said = saidOf(name, facts, standing);
   return (
-    <span data-file={kind} className="flex min-w-0 items-center gap-2.5">
+    <span
+      data-file={kind}
+      className="relative flex min-w-0 items-center gap-2.5"
+    >
       <Mark picture={picture} facts={facts} standing={standing} on={on} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2 text-ui leading-[1.35]">
@@ -143,7 +157,8 @@ export function FileRow({
           )}
         </span>
         <span
-          role={kind === "here" || kind === "going" ? undefined : "status"}
+          data-file-facts=""
+          aria-hidden={kind !== "here" && kind !== "going"}
           title={why ?? undefined}
           className={cx(
             "text-meta tabular-nums [overflow-wrap:anywhere]",
@@ -153,6 +168,11 @@ export function FileRow({
           {facts}
         </span>
       </span>
+      {said === null ? null : (
+        <span role="status" title={why ?? undefined} className="sr-only">
+          {said}
+        </span>
+      )}
     </span>
   );
 }
