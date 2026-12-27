@@ -132,14 +132,6 @@ describe("after a value was set", () => {
     expect(words).not.toContain("the field holds it as you set it");
   });
 
-  test.each(["AXTextField", "text", "entry", "text box", "search box"])(
-    "a text is held against it letter by letter in what an app calls %s",
-    async (role) => {
-      const { words } = await sets(["PORTO BY THE SEA"], VALUE, as(role));
-      expect(words).toContain("did not go in as you gave it");
-    },
-  );
-
   test("one that reads right a little later is no fault", async () => {
     const { words, readings } = await sets(["", "Porto", VALUE]);
     expect(words).toContain("the field holds it as you set it");

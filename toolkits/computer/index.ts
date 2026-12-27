@@ -1,7 +1,6 @@
 import {
   defineToolkit,
   done,
-  doneAll,
   getTendy,
   isRecord,
   MCP_PROXY_RESULT,
@@ -32,7 +31,6 @@ import {
   isPageMissing,
   mayBeOld,
   seenIn,
-  withCursor,
   withoutSecrets,
   type Aim,
   type Window,
@@ -47,7 +45,6 @@ import {
   type Went,
 } from "./typing";
 import {
-  doneInOurWords,
   inOurWords,
   MAY_BE_OLD,
   NO_PAGE,
@@ -102,9 +99,9 @@ type OnMac = Exclude<Name, "takeOver" | "giveBack">;
 type InWindow = Exclude<OnMac, "windows" | "look" | "open">;
 
 // The driver would have keys sent to the front, which Tend never does.
-const TO_THE_FRONT = /foreground|delivery_mode(?!=background)/i;
+const TO_THE_FRONT = /foreground|delivery_mode/i;
 /** The same, and Tend's own advice to take over, for a Tendy that has. */
-const ANY_FRONT = /foreground|delivery_mode(?!=background)|computer\.takeOver/i;
+const ANY_FRONT = /foreground|delivery_mode|computer\.takeOver/i;
 const NOT_FROM_BEHIND =
   "This app does not take that from Tend, so nothing was sent. For a field, try computer.set with its element. Otherwise tell the person what is left to do.";
 const MAY_NOT_ARRIVE =
@@ -196,15 +193,12 @@ const withoutNotes = (told: Extract<Told, { readonly kind: "told" }>) => {
 const answerOf = (told: Told): Answer =>
   told.kind === "refused"
     ? refused("invalid", inOurWords(told.why))
-    : done("said", doneInOurWords(textOf(told)));
+    : done("said", inOurWords(textOf(told)));
 
-const windowsAnswer = (
-  windows: readonly Listed[],
-  /** What else there is to say. */
-  said: string | null,
-): Answer =>
-  doneAll({
-    windows: windows.map(({ window, app, title, allowed }) =>
+const windowsAnswer = (windows: readonly Listed[]): Answer =>
+  done(
+    "windows",
+    windows.map(({ window, app, title, allowed }) =>
       allowed
         ? { window, app, title }
         : {
@@ -213,18 +207,10 @@ const windowsAnswer = (
             title: "Not allowed yet: looking asks the person",
           },
     ),
-    ...(said === null ? {} : { said }),
-  });
+  );
 
 // The driver asks an app for its page again after this long, and asking sooner puts the page off.
 const PAGE_COMES_MS = 3_000;
-
-/** What there is to say of a look's picture beside what is in it. */
-const notesIn = ({
-  notes,
-}: {
-  readonly [key: string]: unknown;
-}): readonly string[] => (Array.isArray(notes) ? notes.map(String) : []);
 
 /** Reads a window, and once more when the driver says that its page is late. */
 const readsPage = async (
@@ -293,15 +279,14 @@ const looked = async (
             : app,
           ...(missing === null ? [] : [missing]),
           ...(mayBeOld(told.facts) ? [MAY_BE_OLD] : []),
-          ...notesIn(told.facts),
           ...(truncated === true
             ? ["Some rows are missing: name what you want in find."]
             : []),
           // The rows are the app's own words. Only the driver's hint about menus is ours to change.
-          withCursor(
-            withoutSecrets(rows, told.facts.elements),
-            told.facts.cursor_row,
-          ).replaceAll("invoke_menu", "computer.menu"),
+          withoutSecrets(rows, told.facts.elements).replaceAll(
+            "invoke_menu",
+            "computer.menu",
+          ),
         ].join("\n"),
       },
       ...(image === undefined ? [] : [{ ...image }]),
@@ -365,20 +350,11 @@ const NOT_KEYS =
 const LOOK_AGAIN =
   "That is not in your latest look at this window. Look again with computer.look, and use an element or a point from it.";
 
-/** Nobody saw what a pointer would press there. */
-const RAISED =
-  "Your latest look showed no picture of this window, so nothing was pressed. The window is in front now. Look again, and go by what you see.";
-const OLD_LOOK =
-  "Nothing of this window was on the screen when you looked, so what that look says of it may be old, and nothing was done. Look again once a part of it is in sight. To bring it there yourself, take over with computer.takeOver and click: that raises the window and presses nothing.";
-
 const OUT_OF_SIGHT =
   "That row is out of sight in its window, so nothing was done. Bring it into view with computer.scroll, or open what it is in, then look again and use its new element.";
 
 const NOT_IN_PICTURE =
   "A double click goes to a row's place in your latest picture, and this row has none, so nothing was done. Bring it into view with computer.scroll, then look again and use its new element.";
-const TWICE_ONLY_IN_FRONT = `From behind a row is pressed once, so a double click needs the pointer, and nothing was done. ${BY_TAKING_OVER}`;
-const NO_ROW_THERE =
-  "From behind a click goes to a row, and your look shows none at that point, so nothing was clicked. Give the element of a row, use computer.menu, or take over with computer.takeOver and click the point there.";
 
 const APPLE =
   "That is the Apple menu, which can lock, log out, restart or shut down the person's Mac and change its settings. Only the person uses it, so nothing was chosen. Do not look for another way.";
@@ -389,7 +365,7 @@ const BY_MENU =
 const NO_MENU =
   "That app has no menu of that name, so nothing was chosen. Give the names from the menu bar down, as they are written.";
 
-const UNREAD_MENUS = tryAgain("The computer could not read that app's menus");
+const UNREAD_MENUS = tryAgain("The Mac could not read that app's menus");
 
 const menuName = (title: string): string =>
   title
@@ -432,16 +408,6 @@ const acted = async (
   if (aim === null && ["click", "scroll", "set"].includes(name))
     return refused("invalid", NOWHERE);
   if (
-    seen?.isUnseen === true &&
-    mac.isFront(tendy) &&
-    ["click", "scroll", "drag"].includes(name)
-  ) {
-    await mac.raise(doing, target);
-    return refused("invalid", RAISED);
-  }
-  if (seen?.isOld === true && aims.length > 0)
-    return refused("invalid", OLD_LOOK);
-  if (
     seen === null ||
     !aims.every((one) => seen.shows(one) || seen.isOutOfSight(one))
   )
@@ -455,33 +421,14 @@ const acted = async (
       ? keyInside(
           name,
           (name === "type" ? input.text : input.value) as string,
-          aims.some(seen.isTextArea) || mac.judgesLines(),
+          aims.some(seen.isTextArea),
         )
       : null;
   if (key !== null) return refused("invalid", key);
-  if (
-    name === "click" &&
-    input.count === 2 &&
-    !mac.isFront(tendy) &&
-    mac.clicksRows()
-  )
-    return refused("invalid", TWICE_ONLY_IN_FRONT);
-  const row =
-    aim !== null &&
-    typeof aim !== "string" &&
-    name === "click" &&
-    !mac.isFront(tendy) &&
-    mac.clicksRows()
-      ? seen.rowAt(aim)
-      : aim;
-  if (aim !== null && row === null) return refused("invalid", NO_ROW_THERE);
-  // The Mac's driver presses an element once, however many clicks it is asked for.
+  // The driver presses an element once, however many clicks it is asked for.
   const isRowTwice =
-    name === "click" &&
-    input.count === 2 &&
-    typeof row === "string" &&
-    !mac.clicksRows();
-  const to = isRowTwice ? seen.inPicture(row) : row;
+    name === "click" && input.count === 2 && typeof aim === "string";
+  const to = isRowTwice ? seen.inPicture(aim) : aim;
   if (isRowTwice && to === null) return refused("invalid", NOT_IN_PICTURE);
   const at = typeof to === "string" ? { element_token: to } : to;
   const points = aims.flatMap(seen.pointsAt);
@@ -506,16 +453,12 @@ const acted = async (
   mac.clicked(tendy, null);
   const inFront: Front | null = !mac.isFront(tendy)
     ? null
-    : name !== "click" ||
-        mac.pointerInFront() ||
-        isSecond ||
-        (aim !== null && seen.isWebDropdown(aim))
+    : name !== "click" || isSecond || (aim !== null && seen.isWebDropdown(aim))
       ? "pointer"
       : "app";
   const checkRow =
-    typeof aim === "string" &&
-    (isRowTwice ||
-      (name === "click" && inFront === "pointer" && !mac.pointerInFront()));
+    isRowTwice ||
+    (name === "click" && inFront === "pointer" && typeof aim === "string");
   if (checkRow && seen.inPicture(aim) === null)
     return refused("invalid", OUT_OF_SIGHT);
   const send = async (
@@ -568,8 +511,6 @@ const acted = async (
             : withoutFront(told, ANY_FRONT, [], []);
     if (said.kind === "refused") return answerOf(said);
     const { words, isSeen, rows } = await changedInTime(doing, target);
-    // An app can open its window a while after it was asked to, so this comes last.
-    const keyboard = await mac.keyboardAfter(tendy);
     mac.clicked(
       tendy,
       click === null
@@ -579,8 +520,7 @@ const acted = async (
     return done(
       "said",
       [
-        doneInOurWords(textOf(said)),
-        ...(keyboard === null ? [] : [keyboard]),
+        inOurWords(textOf(said)),
         ...(name === "set" && typeof aim === "string"
           ? [await readBack(doing, target, aim, input.value as string)]
           : []),
@@ -596,12 +536,6 @@ const acted = async (
     send(tool, { ...at, ...fields, post_action_wait: "none" }, inFront);
   const write = (tool: string, fields: Fields) =>
     send(tool, { ...at, ...fields, post_action_wait: "none" }, null);
-  const press = (tool: string, fields: Fields) =>
-    send(
-      tool,
-      { ...at, ...fields, post_action_wait: "none" },
-      mac.typesInFront() ? inFront : null,
-    );
   switch (name) {
     case "click":
       return point("click", {
@@ -614,13 +548,13 @@ const acted = async (
         amount: input.notches!,
       });
     case "type":
-      return press("type_text", { text: input.text!, literal: true });
+      return write("type_text", { text: input.text!, literal: true });
     case "key": {
       const chord = chordOf(input.keys as readonly string[]);
       if (chord === null) return refused("invalid", NOT_KEYS);
       return chord.held.length === 0
-        ? press("press_key", { key: chord.key })
-        : press("hotkey", { keys: [...chord.held, chord.key] });
+        ? write("press_key", { key: chord.key })
+        : write("hotkey", { keys: [...chord.held, chord.key] });
     }
     case "set":
       return write("set_value", { value: input.value! });
@@ -668,11 +602,10 @@ const ofWindow = async (
       ? { kind: "looking", at: "your windows" }
       : null,
   );
-  if (name === "windows") return windowsAnswer(await mac.windows(doing), null);
+  if (name === "windows") return windowsAnswer(await mac.windows(doing));
   if (name === "open") {
     mac.clicked(who.tendy, null);
-    const windows = await mac.opens(doing, input.app as string);
-    return windowsAnswer(windows, await mac.keyboardAfter(who.tendy));
+    return windowsAnswer(await mac.opens(doing, input.app as string));
   }
   if (mac.listed(window) === null) await mac.windows(doing);
   const target = mac.listed(window);
@@ -853,7 +786,7 @@ export default defineToolkit({
       call: onMac("type"),
     },
     key: {
-      says: 'Press one key or a shortcut in a window, such as ["return"] or ["command", "s"]. Keys go to that one app alone, so a shortcut for the whole Mac, such as locking it, does nothing there: never report it as done. On a Linux computer it needs computer.takeOver first, but for return with the element of a field.',
+      says: 'Press one key or a shortcut in a window, such as ["return"] or ["command", "s"]. Keys go to that one app alone, so a shortcut for the whole Mac, such as locking it, does nothing there: never report it as done.',
       input: {
         window,
         element: orElement,
@@ -910,7 +843,7 @@ export default defineToolkit({
       call: onMac("drag"),
     },
     takeOver: {
-      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. On a Mac, text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, an app the person is using, or a click you looked for and did not see. On a Mac such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
+      says: "Take the person's own pointer, and bring a window in front, for clicks, scrolls and drags. Text, keys, values and menus still go to the window alone. Only when the background cannot do it, such as a drag, an app the person is using, or a click you looked for and did not see. Such a click goes to the app alone first. If a look shows that nothing changed, click the same place again: that click goes with the pointer. The person sees it on every screen and can take it back at any time. It ends by itself after a minute without an action.",
       input: {
         why: {
           type: "string",

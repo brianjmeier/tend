@@ -5,16 +5,14 @@ import {
   gardenAskedFor,
   gardenStanding,
   isRecord,
-  MCP_PROXY_RESULT,
   type AllowedApp,
   type Json,
   type Tend,
 } from "tend";
-import { garden, type Garden } from "tend/testing";
+import type { Garden } from "tend/testing";
 import { OUT_OF_CAPTURES } from "./bar";
 import { eachLine, saidIn } from "./driver";
 import type { AppHere } from "./allow";
-import computer from "./index";
 
 type FakeProcesses = Garden["world"]["processes"];
 type PipedProgram = Awaited<ReturnType<FakeProcesses["piped"]>>;
@@ -346,9 +344,6 @@ export const browserMac = (
   };
 };
 
-/** The names and values that the person's session gives the programs in it. */
-type Session = { readonly [name: string]: string };
-
 type Allowed =
   | {
       readonly screen: boolean;
@@ -362,8 +357,6 @@ type Allowed =
 type Now = {
   /** Whether secure keyboard entry is on, or was only left on by the app of that window. */
   readonly secure: "off" | "left" | "on";
-  /** Why nothing may be typed then, which only Linux says. */
-  readonly waits: string | null;
   /** Whether what the person types may go to that app. */
   readonly persons: boolean;
   /** Who has the keyboard: that app, something over the app in front, the app the person went to, or nobody can tell. */
@@ -399,11 +392,6 @@ export const appNamed = (name: string): AppHere => ({
 
 /** How the helper says whether a field has the keyboard of its page, or why it was not given it. */
 export type HelpersKeyboard = "has" | "none" | "front";
-
-/** What the bar's own process answers to a question, or nothing where a test says no more than that all is well. */
-type Helper = (asked: {
-  readonly [key: string]: Json;
-}) => object | string | undefined;
 
 export type PlayedMac = {
   readonly asked: Asked[];
@@ -445,10 +433,8 @@ export type PlayedMac = {
   panelIs(window: number): void;
   /** What the helper says an app's menus are called, from the left. */
   menus(titles: readonly string[] | "cannot say"): void;
-  /** Stands on a Linux desktop of that name, whose own process sends keys. `session` is what the helper finds of the person's session. */
-  on(desktop: "x11", session: Session): void;
   /** Answers what the bar is asked by itself, over windows that hold state. */
-  helpedBy(helper: Helper): void;
+  helpedBy(helper: (asked: { readonly [key: string]: Json }) => object): void;
   /** Typing takes this long for each letter, as in a browser, and every other action touches the app so many times, as far apart. Nothing but the end of the driver stops it. */
   actsSlowly(clock: Garden["clock"], msEach: number, touches: number): void;
   /** What reached an app since actions are slow: each letter, and a dot for any other touch. */
@@ -464,14 +450,6 @@ export type PlayedMac = {
   running(): readonly ("bar" | "driver")[];
 };
 
-/** The picture a Linux helper takes of one window. */
-export const PICTURE = {
-  kind: "image/jpeg",
-  data: "V0lORE9X",
-  plain: false,
-  beside: [],
-} as const;
-
 /** Plays the bar and the driver that computer use starts, each as often as it is started. */
 export const playMac = (
   processes: FakeProcesses,
@@ -483,7 +461,6 @@ export const playMac = (
   const apps = new Map<string, Partial<AppHere> | "cannot say">();
   let now: Now = {
     secure: "off",
-    waits: null,
     persons: false,
     keys: "here",
     cursor: { is: "there" },
@@ -500,25 +477,16 @@ export const playMac = (
   let keyboardIs: Parameters<PlayedMac["keyboardIs"]>[0] = () => "has";
   const given: Json[] = [];
   let fieldReads: Parameters<PlayedMac["fieldHolds"]>[0] = () => {
-    const byDriver = asked.map(({ tool, input }) => ({
-      isSet: tool === "set_value",
-      text: tool === "type_text" ? input.text : input.value,
-    }));
-    // On Linux the helper writes, and the driver does not.
-    const byHelper = (
-      questions as readonly { readonly [key: string]: Json }[]
-    ).map(({ action, value, text }) => ({
-      isSet: action === "set",
-      text: value ?? text,
-    }));
-    const wrote = [...byDriver, ...byHelper];
-    const at = wrote.map(({ isSet }) => isSet).lastIndexOf(true);
-    return wrote
-      .slice(Math.max(at, 0))
-      .map(({ text }) => String(text ?? ""))
+    const at = asked.map(({ tool }) => tool).lastIndexOf("set_value");
+    const typed = asked
+      .slice(at + 1)
+      .filter(({ tool }) => tool === "type_text");
+    return [asked[at]?.input.value, ...typed.map(({ input }) => input.text)]
+      .map((one) => String(one ?? ""))
       .join("");
   };
-  let helps: Helper | null = null;
+  let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
+    null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
   /** What the helper reads of an app, told with each question which ones the person leaves out. */
   const appOf = (name: string, exclude: unknown): AppHere | null => {
@@ -553,19 +521,6 @@ export const playMac = (
   const readsMac = (told: { readonly [key: string]: unknown }): Json => {
     if (told.action === "arrived") return {};
     if (told.action === "menus") return menus;
-    if (told.action === "keeps") return { keeps: false };
-    if (
-      ["write", "submit", "keys", "set", "scroll"].includes(String(told.action))
-    )
-      return {
-        ...{ sent: true, words: "Typed." },
-        route: told.action === "keys" ? "keys" : "accessibility",
-      };
-    if (told.action === "act") return { goes: true };
-    if (told.action === "tells") return { goes: true, guarded: false };
-    if (told.action === "places")
-      return { goes: true, places: told.points as Json };
-    if (told.action === "picture") return PICTURE;
     if (told.action === "app") {
       const name = String(told.app).replace(/^.*\/|\.app$/g, "");
       const app = appOf(name, told.exclude);
@@ -609,7 +564,6 @@ export const playMac = (
           // Where the page's own password field had it, the other field takes the keyboard from that.
           secure:
             told.gives === "raised" && keyboard === "has" ? "off" : now.secure,
-          waits: now.waits,
           persons: now.persons,
           keys: now.keys,
           panel: now.panel,
@@ -678,7 +632,6 @@ export const playMac = (
   const up = new Map<"bar" | "driver", PipedProgram>();
   let next: "shows" | "ends" | "shows and ends" | "hangs" = "shows";
 
-  let stands: { readonly [key: string]: Json } | null = null;
   let isMute = false;
   let slow: {
     readonly clock: Garden["clock"];
@@ -702,9 +655,7 @@ export const playMac = (
       up.set("bar", program);
       isBarNext = false;
       if (next.startsWith("shows"))
-        void program.says.write(
-          bytes(`${JSON.stringify({ kind: "ready", ...stands })}\n`),
-        );
+        void program.says.write(bytes('{"kind":"ready"}\n'));
       if (next.endsWith("ends")) over("bar", program);
     } else if (typeof told.ask === "number") {
       due = due.flatMap((one) => {
@@ -713,8 +664,8 @@ export const playMac = (
         return [];
       });
       const said =
-        (helps?.(told as { readonly [key: string]: Json }) as
-          Json | undefined) ?? readsMac(told);
+        (helps?.(told as { readonly [key: string]: Json }) as Json) ??
+        readsMac(told);
       questions.push(told as Json);
       const answer = (): void =>
         void program.says.write(
@@ -752,16 +703,7 @@ export const playMac = (
       input: params!.arguments as Asked["input"],
     };
     (String(call.input.session).endsWith("-after") ? after : asked).push(call);
-    // Only the Linux driver takes a point of the screen, and a command to open an app with.
-    const {
-      coordinate_frame: _frame,
-      launch_path: _path,
-      additional_arguments: _arguments,
-      ...macs
-    } = call.input;
-    const wrong = misfit(
-      stands === null ? call : { tool: call.tool, input: macs },
-    );
+    const wrong = misfit(call);
     if (wrong !== null) {
       misfits.push(wrong);
       return reply({ ...text(wrong, { status: "refused" }), isError: true });
@@ -859,9 +801,6 @@ export const playMac = (
     },
     panelIs: (window) => {
       panels.add(window);
-    },
-    on: (desktop, session) => {
-      stands = { desktop, session };
     },
     helpedBy: (helper) => {
       helps = helper;
@@ -1020,52 +959,4 @@ export const allows = (
       return one as unknown as Json;
     }),
   ]);
-};
-
-/** A Linux desktop, and a Tendy there who may use Notes. */
-export const onLinux = (answers: Answers, helper: Helper) => {
-  const g = garden({
-    toolkits: [computer, personsSettings("", "not listed")],
-    roles: [role("driver", ["computer"])],
-  });
-  const mac = playMac(
-    g.world.processes,
-    "/opt/tend",
-    { screen: true, accessibility: true },
-    answers,
-  );
-  mac.on("x11", { DISPLAY: ":0" });
-  mac.helpedBy(helper);
-  const tend = g.wear("driver");
-  allows(g, tend, ["Notes"]);
-  const look = async () => {
-    const answer = await tend.call("computer.look", { window: 7 });
-    if (answer.kind !== "done") throw new Error(JSON.stringify(answer));
-    const { content } = answer.done[MCP_PROXY_RESULT] as unknown as {
-      readonly content: readonly {
-        readonly type: string;
-        readonly text?: string;
-        readonly data?: string;
-      }[];
-    };
-    return {
-      text: content.flatMap((one) => one.text ?? []).join("\n"),
-      pictures: content.flatMap((one) => one.data ?? []),
-    };
-  };
-  const { caller } = tend;
-  const own = caller.kind === "tendy" ? caller.who.tendy : null;
-  /** The person writes to the Tendy, which lifts their Stop. */
-  const writes = (line: string): void => {
-    g.clock.advance(1_000);
-    g.words.say(own!, {
-      line,
-      answered: null,
-      at: new Date(g.clock.now()).toISOString(),
-      how: { kind: "typed", from: "here" },
-    } as Parameters<typeof g.words.say>[1]);
-    g.clock.advance(1_000);
-  };
-  const stop = (): Promise<void> => mac.press(own!);
-  return { mac, tend, look, writes, stop, world: g.world };
 };
