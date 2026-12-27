@@ -85,3 +85,25 @@ test("a release link and the end of its tour require the same three-part version
   expect(() => releaseURL("")).toThrow();
   expect(() => releaseURL("../notes")).toThrow();
 });
+
+test("a technical note can link to the code used for that release", () => {
+  const source = {
+    label: "See the <test>",
+    path: "5a3eba6b7a/roles/fixer/allowance.test.ts",
+  };
+  const note = { ...first, sections: [{ ...first.sections[0], source }] };
+  const html = releasePages([note]).get("releases/1.2.0/index.html")!;
+  expect(html).toContain(
+    'href="https://github.com/brianjmeier/tend/blob/' + source.path + '"',
+  );
+  expect(html).toContain("See the &lt;test&gt;");
+});
+test("bad chapter positions or stages cannot appear on a release", () => {
+  expect(() =>
+    releasePages([{ ...first, stage: "unknown" as never }]),
+  ).toThrow();
+  for (const at of [-1, 2.5, NaN])
+    expect(() =>
+      releasePages([{ ...first, sections: [{ ...first.sections[0], at }] }]),
+    ).toThrow();
+});

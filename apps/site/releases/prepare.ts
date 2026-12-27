@@ -6,6 +6,8 @@ import { $ } from "bun";
 import { releases } from "./notes";
 import { releaseURL } from "./pages";
 
+const invitation = "Read the full release notes on our website.";
+const cardFrames = 210;
 const address = (version: string) =>
   releaseURL(version).replace("https://", "");
 export const clock = (seconds: number) =>
@@ -22,6 +24,11 @@ export const closingFrame = async (version: string) => {
   const sprout = await Bun.file(
     new URL("../tendy/sprout.svg", import.meta.url),
   ).text();
+  const tendy = Buffer.from(
+    await Bun.file(
+      new URL("../tendy/standing.png", import.meta.url),
+    ).arrayBuffer(),
+  ).toString("base64");
   return `<!doctype html>
 <meta charset="utf-8">
 <style>
@@ -36,14 +43,19 @@ export const closingFrame = async (version: string) => {
     background:radial-gradient(circle,#3a5848 1.55px,transparent 2.1px) center / 38px 38px;
     mask-image:radial-gradient(ellipse 70% 82% at 50% 50%,transparent 23%,rgba(0,0,0,.71) 67%,rgba(0,0,0,.3));
   }
-  main {position:relative;text-align:center;margin-top:-30px}
-  .wordmark {transform:translateX(-20px);white-space:nowrap;font:600 273px/1 Caveat;color:#b6eacb}
+  main {position:relative;text-align:center;margin-top:-12px}
+  .wordmark {transform:translateX(-20px);white-space:nowrap;font:600 236px/1 Caveat;color:#b6eacb}
   i {display:inline-block;position:relative;width:.64em;height:.85em;vertical-align:-.04em}
   svg {position:absolute;left:0;top:0;display:block;width:.78em;height:.85em;fill:currentColor}
-  p {margin:53px 0 0;color:#eef6ec;font:480 56px/1.1 Geist;letter-spacing:.006em}
+  p {margin:48px 0 0;color:#eef6ec;font:510 57px/1.1 Geist;letter-spacing:.006em}
+  aside {margin:68px auto 0; display:flex;justify-content:center;align-items:center;gap:35px}
+  aside img {display:block;width:260px;height:auto}
+  aside span {position:relative;display:block;max-width:530px;padding:24px 36px;color:#152d24;background:#fcfef5;border-radius:32px;font:600 44px/1.23 Geist;text-wrap:balance}
+  aside span::after {content:"";position:absolute;left:100%;top:44%;border:16px solid transparent;border-left:27px solid #fcfef5}
 </style>
 <main><div aria-label="Tend" class="wordmark"><i>${sprout}</i>end</div>
-<p>${Bun.escapeHTML(address(version))}</p></main>`;
+<p>${Bun.escapeHTML(address(version))}</p>
+<aside><span>${invitation}</span><img alt="Tendy" src="data:image/png;base64,${tendy}"></aside></main>`;
 };
 
 async function render(version: string, height: number) {
@@ -54,7 +66,7 @@ async function render(version: string, height: number) {
         encodeURIComponent(await closingFrame(version)),
     );
     await view.evaluate(
-      "document.fonts.ready.then(()=>new Promise(done=>requestAnimationFrame(()=>done(true))))",
+      "Promise.all([document.fonts.ready, document.querySelector('img').decode()]).then(()=>new Promise(done=>requestAnimationFrame(()=>done(true))))",
     );
     return await view.screenshot({ format: "png" });
   } finally {
@@ -112,7 +124,7 @@ const prepare = async (
       await render(version, Math.round((2130 * video.height) / video.width)),
     );
     await run`ffmpeg -nostdin -v error -i card.png -vf ${scale} -frames:v 1 -f rawvideo still.yuv`;
-    await run`ffmpeg -nostdin -v error -f rawvideo -video_size ${size} -pixel_format yuv420p -framerate 30 -i still.yuv -vf "setsar=1,loop=loop=167:size=1:start=0,setpts=N/(30*TB),fade=t=in:st=0:d=0.8" -frames:v 168 -c:v libx264 -preset veryfast -crf 16 -video_track_timescale ${video.time_base.slice(2)} card.mp4`;
+    await run`ffmpeg -nostdin -v error -f rawvideo -video_size ${size} -pixel_format yuv420p -framerate 30 -i still.yuv -vf "setsar=1,loop=loop=${cardFrames - 1}:size=1:start=0,setpts=N/(30*TB),fade=t=in:st=0:d=0.8" -frames:v ${cardFrames} -c:v libx264 -preset veryfast -crf 16 -video_track_timescale ${video.time_base.slice(2)} card.mp4`;
     await copyFile(input, join(folder, "tour.mp4"));
     await Bun.write(
       join(folder, "sequence.txt"),
@@ -125,7 +137,7 @@ const prepare = async (
     await Bun.write(
       track,
       (await track.text()).trimEnd() +
-        `\n\n${clock(duration + 0.8)} --> ${clock(duration + 5.6)}\nTend\n${address(version)}\n`,
+        `\n\n${clock(duration + 0.8)} --> ${clock(duration + cardFrames / 30)}\n${invitation}\n${address(version)}\n`,
     );
     const out = join(import.meta.dir, "media");
     await mkdir(out, { recursive: true });

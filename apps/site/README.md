@@ -55,7 +55,9 @@ To publish another tour, work in `apps/site/releases/`.
    Describe what changed and who can use it. Keep older entries in place.
 2. Give each section a title and a list of paragraphs. For a section
    demonstrated in the video, set `at` to the elapsed whole seconds
-   where that moment starts. Omit it for text-only sections.
+   where that moment starts. Omit it for text-only sections. An optional
+   `source` can link to the implementation or evidence. Give it a `label`
+   and a `path` starting with the reviewed commit SHA and a slash.
 3. Put the matching `<version>.mp4`, `<version>.jpg` poster and English
    `<version>.vtt` captions in `media/`. Use the same frame for the
    video and poster (2130 × 1050 for the first tour). Review every frame
@@ -73,8 +75,12 @@ working recordings and unlisted media stay out of the deployed pages.
 
 ### Finish a tour with Tendy
 
-Record one task in a disposable garden. Start with the person’s request,
-show the change on the real screens and leave time to see the result.
+Open with Tendy alone. Bring in the real screens as Tendy names the
+changes the tour will cover. Walk through one task in a disposable
+garden. Show the person’s request and give the result room to breathe.
+Explain the engineering behind the changes with a concrete example.
+Verify the script against the commits in this version. State what a test
+measured and distinguish a simulated workload from a live deployment.
 Let Tendy point at one feature at a time. Use short, timed captions for
 the same words, and leave a beat after the farewell. The first tour
 uses a silent, 30 fps H.264 recording with a 2130 × 1050 frame.
@@ -85,13 +91,13 @@ finished tour before the closing frame, an SRT or VTT file and the
 poster time in seconds.
 
 ```sh
-bun apps/site/releases/prepare.ts 0.1.0 ./tour.mp4 ./tour.srt 84.48
+bun apps/site/releases/prepare.ts 0.1.0 ./tour.mp4 ./tour.srt 109.45
 ```
 
 This writes or replaces the three files for that version in
 `apps/site/releases/media/`. It copies the original video stream, adds
-a 5.6-second closing frame with the wordmark and the same URL the page
-uses, adds that link to the captions and extracts the poster. Play the
+a seven-second closing frame where Tendy points to the version’s page,
+adds the same address to the captions and extracts the poster. Play the
 join and the ending before committing. The site build uses the finished
 files and needs no media tools.
 

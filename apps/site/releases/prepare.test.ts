@@ -34,3 +34,9 @@ test("each tour has media, ordered chapters and captions ending at its own addre
       expect(chapters[i]!).toBeGreaterThan(chapters[i - 1] ?? -1);
   }
 });
+
+test("Tendy stays with the address and tells viewers how to find the full notes", async () => {
+  const html = await closingFrame("0.1.0");
+  expect(html).toContain('alt="Tendy"');
+  expect(html).toContain("release notes");
+});

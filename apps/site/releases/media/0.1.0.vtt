@@ -1,84 +1,149 @@
 WEBVTT
 
-00:00.360 --> 00:04.060
-Hi, I’m Tendy! Welcome to
-Tend 0.1.0 Alpha.
+00:01.000 --> 00:04.860
+Hi, I’m Tendy!
+Welcome to Tend 0.1.0 Alpha.
 
-00:04.560 --> 00:08.360
+00:05.360 --> 00:09.060
+Let me walk you through
+the biggest changes.
+
+00:09.560 --> 00:13.760
+First, phone conversations and
+decision maps that stay in sync.
+
+00:14.260 --> 00:18.360
+Then, chat search and interactive
+previews on your board.
+
+00:18.860 --> 00:23.660
+Finally, how I save GitHub requests
+and recover after a crash.
+
+00:24.160 --> 00:28.760
 Let’s plan a night market.
 We need a venue and a poster.
 
-00:08.860 --> 00:12.160
-I’m working on it. You can
-follow along on your phone.
+00:29.260 --> 00:32.860
+On your phone, Tend now opens
+right to your conversations.
 
-00:12.660 --> 00:15.760
-Needs you means I’ve got
-a question for you.
+00:33.360 --> 00:36.860
+Amber means I need you.
+Tap Night Market.
 
-00:16.260 --> 00:20.260
-One decision map shows
-how the choices fit together.
+00:37.360 --> 00:41.660
+This decision map shows which
+choices open up next.
 
-00:20.760 --> 00:23.960
-Try Botanic Garden on the
+00:42.160 --> 00:45.760
+Pick Botanic Garden on your
 phone. Watch the Mac.
 
-00:24.460 --> 00:28.160
+00:46.260 --> 00:49.960
 Both screens open the garden
-branch. South Pier is out.
+branch. South Pier drops out.
 
-00:28.660 --> 00:32.360
-Pick Indigo on your phone.
-It’s already on the Mac.
+00:50.460 --> 00:54.460
+Pick Indigo. The Mac has it too,
+even before you send.
 
-00:32.860 --> 00:36.460
-Or Jade? Change your mind
-as often as you like.
+00:54.960 --> 00:59.760
+Or Jade? Tend saves your picks.
+Unsent notes stay on this device.
 
-00:36.960 --> 00:40.560
-Indigo wins. I get your choices
-when you tap Answer map.
+01:00.260 --> 01:03.960
+Back to Indigo. Answer map
+sends both choices to me.
 
-00:41.060 --> 00:44.460
-Now you can see both answers
-in our conversation.
+01:04.460 --> 01:07.860
+There they are, together in
+our conversation.
 
-00:44.960 --> 00:49.060
-Need that color later? ⌘F
-searches the whole chat.
+01:08.360 --> 01:13.260
+Tap Stop. A late approval can’t
+start a tool, even after Resume.
 
-00:49.560 --> 00:53.360
-I’d like to add Market posters
-to your board. You decide.
+01:13.760 --> 01:18.260
+Forgot that color? ⌘F searches
+the whole chat, even old messages.
 
-00:53.860 --> 00:57.360
-Choose Add to keep the
-section for future designs.
+01:18.760 --> 01:22.860
+I can suggest a new section
+for your board. You decide.
 
-00:57.860 --> 01:02.460
-There’s our Indigo poster.
-And it’s interactive!
+01:23.360 --> 01:26.760
+Choose Add to keep
+Market posters.
 
-01:02.960 --> 01:06.660
-On iPhone the board fits
-in one column.
+01:27.260 --> 01:31.560
+There’s the poster! It’s working
+HTML you can try right here.
 
-01:07.160 --> 01:09.760
-Tap here to open the poster.
+01:32.060 --> 01:35.660
+On your phone, the board
+fits in one column.
 
-01:10.260 --> 01:13.660
-Try Saturday. The sky and
-the lineup both change.
+01:36.160 --> 01:39.260
+Tap here to open the design
+on its own.
 
-01:14.160 --> 01:18.260
-Each preview is yours to try.
-Let’s pick Saturday here too.
+01:39.760 --> 01:43.260
+Try Saturday.
+New sky, new lineup.
 
-01:18.760 --> 01:24.400
+01:43.760 --> 01:47.860
+Each preview is independent.
+I’ll pick Saturday here too.
+
+01:48.360 --> 01:51.960
 Tea at five. Garden disco at nine.
-See you at the Night Market!
+I’ll save you a dance.
 
-00:01:29.600 --> 00:01:34.400
-Tend
+01:52.460 --> 01:56.360
+Behind the scenes, how do I know
+what’s safe to repeat?
+
+01:56.860 --> 02:01.360
+On GitHub, I share one list of pull
+requests across the team. Then
+I reread what changed.
+
+02:01.860 --> 02:06.960
+In a test, 26 Fixers watched 26 quiet
+draft PRs on one GitHub account.
+
+02:07.460 --> 02:12.060
+Over 20 simulated minutes after
+warm-up, zero full rereads.
+
+02:12.560 --> 02:17.460
+An open PR can go from commit A
+to B, then back to A.
+
+02:17.960 --> 02:23.260
+For each commit, I remember the
+last round I reviewed. No repeat
+for that round on A.
+
+02:23.760 --> 02:29.560
+A model checker explored 493 states
+using the real review receipt code.
+[1,848 transitions]
+
+02:30.060 --> 02:35.460
+If I can’t tell whether GitHub posted
+my review, I ask before retrying.
+
+02:35.960 --> 02:41.660
+After a restart, if I’m unsure your
+message got through, I pause
+and flag it for you.
+
+02:42.160 --> 02:48.040
+Separate recovery tests covered
+2,320 interruption schedules.
+
+00:02:50.200 --> 00:02:56.400
+Read the full release notes on our website.
 tend.brianmeier.dev/releases/0.1.0

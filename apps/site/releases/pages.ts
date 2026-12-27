@@ -2,6 +2,7 @@ type Section = {
   readonly title: string;
   readonly paragraphs: readonly string[];
   readonly at?: number;
+  readonly source?: { readonly label: string; readonly path: string };
 };
 
 type Release = {
@@ -137,10 +138,11 @@ const detail = (release: Release) => {
       </nav>
       <div>${sections
         .map(
-          ({ title, paragraphs, at }, i) => `
+          ({ title, paragraphs, at, source }, i) => `
         <section id="note-${i + 1}">
           <header><h2>${text(title)}</h2>${at === undefined ? "" : jump(media, at, title)}</header>
           ${paragraphs.map((p) => `<p>${text(p)}</p>`).join("\n          ")}
+          ${source ? `<p><a href="https://github.com/brianjmeier/tend/blob/${text(source.path)}">${text(source.label)}</a></p>` : ""}
         </section>`,
         )
         .join("")}
@@ -154,6 +156,11 @@ export const releasePages = (notes: readonly Release[]) => {
   const pages = new Map<string, string>();
   for (const release of notes) {
     const { version } = release;
+    if (!["Alpha", "Beta", "Stable"].includes(release.stage))
+      throw Error(`Unknown release stage for ${version}`);
+    for (const { at } of release.sections)
+      if (at !== undefined && (!Number.isSafeInteger(at) || at < 0))
+        throw Error(`Expected a chapter in whole seconds for ${version}`);
     const path = pathOf(version).slice(1) + "/index.html";
     if (pages.has(path)) throw Error(`Duplicate Tend release ${version}`);
     pages.set(path, page(release, detail(release)));

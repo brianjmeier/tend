@@ -4,11 +4,11 @@ export const releases = [
     stage: "Alpha",
     title: "One decision, two screens",
     summary:
-      "Start on your Mac and answer on your phone. In this Alpha preview, watch the board change as you choose a venue and colors for a night market poster.",
+      "Start on your Mac and answer on your phone. In this Alpha preview, Tendy shows you shared decisions, chat search and interactive boards, then explains how Tend handles a missing reply.",
     sections: [
       {
         title: "See who needs you",
-        at: 9,
+        at: 29,
         paragraphs: [
           "Tend opens on your conversations on the phone. Each Tendy has a conversation of its own, with a link to its board. Amber means someone is waiting for you. Red means something went wrong.",
           "Open a question straight from Needs you. Skip for now leaves it waiting. Clear closes it. To find a different garden, open Find and swipe back from the edge when you’re done.",
@@ -16,7 +16,7 @@ export const releases = [
       },
       {
         title: "See where each answer leads",
-        at: 16,
+        at: 37,
         paragraphs: [
           "Tendies can put related questions on one decision map. In the tour, Botanic Garden opens the Indigo and Jade palettes. The colors for South Pier drop out of the decision.",
           "You can go back and change the venue. If that reopens a branch you answered earlier, Tend asks you to review the old answer. If another Tendy joins the map and would see an earlier answer, you get to confirm sharing first.",
@@ -24,7 +24,7 @@ export const releases = [
       },
       {
         title: "Change your mind before you send",
-        at: 24,
+        at: 42,
         paragraphs: [
           "Tap Indigo on the phone and the Mac checks Indigo too. Try Jade and watch both checkmarks move. Your Tendy keeps waiting until you press Answer map.",
           "Tend saves picks for decision maps, sets of questions and questions where you can choose several options. You can reopen the card on a paired screen and continue. Unsent text and notes stay on your device. A tentative choice on a permission prompt or a one-click action stays local too.",
@@ -32,26 +32,70 @@ export const releases = [
         ],
       },
       {
+        title: "Stop a pending tool call",
+        at: 68,
+        paragraphs: [
+          "Press Stop while a tool is waiting for permission and a late approval can’t start it. That still holds after Resume. An action that already started may finish.",
+          "Stop also covers a draft, recording or upload that was still being prepared. If two windows can’t agree on which one sent a message, Tend keeps it paused for you to check.",
+        ],
+      },
+      {
         title: "Find the decision later",
-        at: 45,
+        at: 74,
         paragraphs: [
           "Press ⌘F on the Mac or type /find in the message box. Search reaches older messages even before you scroll back to them. If there’s no exact match, Tend looks for similar wording.",
         ],
       },
       {
         title: "Decide what stays on your board",
-        at: 50,
+        at: 79,
         paragraphs: [
           "A Tendy can propose a section and show you what belongs there. In the tour, you can see the finished poster before you choose Add. Drop removes the proposed section.",
         ],
       },
       {
         title: "Try a working design",
-        at: 63,
+        at: 87,
         paragraphs: [
           "Boards fit into one column on a phone. Open a wide drawing on its own to move around it. Tendies can also put an interactive HTML design on the board, including on iPhone, iPad and Android.",
           "Try Saturday in the poster. The sky changes and the food stalls give way to tea tasting. Each preview keeps its own state. To ask your Tendy for a change, pin a comment to the design.",
         ],
+      },
+      {
+        title: "Spend fewer requests on quiet pull requests",
+        at: 117,
+        paragraphs: [
+          "Fixers watching pull requests in the same repository can share a GitHub listing for a minute. A listing lets them spot changes without fetching the details of every draft again. A write still checks GitHub.",
+          "In a simulated GitHub test, 26 Fixers watched 26 unchanged drafts on one account. After warm-up, they needed zero full rereads over 20 simulated minutes. When one of eight drafts changed in a separate test, only that one needed a full reread.",
+        ],
+        source: {
+          label: "Read the GitHub request tests",
+          path: "5a3eba6b7a726b7a63057f65ea286909a091fa30/roles/fixer/allowance.test.ts",
+        },
+      },
+      {
+        title: "Remember which review already ran",
+        at: 132,
+        paragraphs: [
+          "Imagine an open pull request moves from commit A to B, then back to A. Tend keeps the last completed review round for each commit. Returning to A won’t send that review again, and a genuinely new round can still start.",
+          "A model checker explored 493 states and 1,848 transitions using the same receipt code Tend runs. The model covered three commits and two rounds. That checks the local rule. Only GitHub can tell us what actually reached it, so Tend asks you before retrying a review when the result is uncertain.",
+        ],
+        source: {
+          label: "See what the model checked",
+          path: "5a3eba6b7a726b7a63057f65ea286909a091fa30/docs/agents/formal-reliability.md",
+        },
+      },
+      {
+        title: "Recover after an interruption",
+        at: 156,
+        paragraphs: [
+          "A crash can happen after an agent takes your message but before Tend records the reply. If Tend can’t tell whether that message got through, it flags the uncertainty and holds the next messages back. Check the conversation before choosing Retry.",
+          "The restart tests covered 2,320 interruption schedules from 186 starting states. A separate set of tests checked the order of writing, pressing Stop and resuming across 2,401 short histories.",
+        ],
+        source: {
+          label: "Read how recovery works",
+          path: "5a3eba6b7a726b7a63057f65ea286909a091fa30/docs/agents/reliability.md",
+        },
       },
       {
         title: "Work over another app on Mac",
