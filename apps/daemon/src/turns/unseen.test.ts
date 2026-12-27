@@ -603,7 +603,7 @@ describe("once the person took an app back, nothing that was read of it goes out
     );
   });
 
-  test("words steered into a turn and not read yet come back without it", async () => {
+  test("a steered message left without a receipt never resends its text or screen", async () => {
     for (const ends of ["exits", "cut"] as const) {
       const b = bench(STEERS);
       const first = await b.starts();
@@ -615,8 +615,7 @@ describe("once the person took an app back, nothing that was read of it goes out
       if (ends === "exits") await first.program.feed(exits);
       await first.cut();
       const heard = await nextHears(b);
-      if (ends === "exits") expect(heard).not.toContain("why?");
-      else expect(heard).toContain("why?");
+      expect(heard).not.toContain("why?");
       expect(heard).not.toContain(SCREEN);
     }
   });

@@ -4253,7 +4253,7 @@ describe("a message steered into a live run", () => {
     expect([once, await heldWords(b)]).toEqual([["put jam on the shelf"], []]);
   });
 
-  test("kept on disk while it steers, so a daemon started anew puts it first in line and runs it first", async () => {
+  test("a replacement reconciles the on-disk steer before accepting fresh words", async () => {
     const { b, stop } = await steeredInto();
     stop.abort();
     const kept = await readHeld(
@@ -4281,11 +4281,8 @@ describe("a message steered into a live run", () => {
     await settle();
     expect([
       kept.kind === "read" ? kept.held.words.map((one) => one.words) : kept,
-      modes(later)[0],
-    ]).toEqual([
-      ["and the pears"],
-      ["prompt", `${ONE_WAITS}\n\nand the pears`],
-    ]);
+      modes(later),
+    ]).toEqual([["and the pears"], [["prompt", "and the figs"]]]);
   });
 
   test("a person's stop pressed while it is still being handed over takes its place in order: the stop gives it back once the program has stopped, and it never runs after", async () => {

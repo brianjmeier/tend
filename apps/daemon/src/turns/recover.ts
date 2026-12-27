@@ -67,6 +67,7 @@ export async function recoverDispatch(
   save: (snapshot: Held) => Promise<void>,
   said: (delivery: Delivery) => readonly TurnRow[],
   stopped: TurnRow,
+  write?: (rows: readonly TurnRow[]) => Promise<void>,
 ): Promise<boolean> {
   const people = held.unseen?.words.filter(identified) ?? [];
   if (!people.length) return false;
@@ -97,13 +98,15 @@ export async function recoverDispatch(
     if (!rows.some((r) => warnsOf(r, person.id)))
       missing.push({
         kind: "note",
-        words: UNCONFIRMED,
+        words: write ? LOST_RECEIPT : UNCONFIRMED,
         detail: { deliveryUnconfirmed: person.id },
       });
   }
   const last = rows.at(-1);
-  if (missing.length || last?.kind !== "turn" || last.edge !== "stopped")
-    await log.append([...missing, stopped]);
+  if (missing.length || last?.kind !== "turn" || last.edge !== "stopped") {
+    if (write) await write([...missing, stopped]);
+    else await log.append([...missing, stopped]);
+  }
   const rest = (one: Delivery) => !identified(one) || !ids.has(one.id);
   const unseen = held.unseen;
   await save({

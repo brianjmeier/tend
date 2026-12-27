@@ -1182,6 +1182,9 @@ const owned = ({
 
   const job = <T>(work: () => Promise<T>): Promise<T> =>
     run(async () => {
+      // A failed recovery must not let the next job run against an empty
+      // queue and overwrite the only remaining evidence of a handoff.
+      await loading;
       const answer = await work();
       await steerWaitingWords();
       await keep();
@@ -2567,12 +2570,27 @@ const owned = ({
       await job(() => read({ kind: "exited", code: null })).catch(noted);
   };
 
-  void run(async () => {
+  const loading = run(async () => {
     const read = await readPending();
     forStorage = read.forStorage;
     if (read.kind === "unreadable")
       await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }]);
-    const taken = read.kind === "read" ? read.held : NOTHING_HELD;
+    let taken = read.kind === "read" ? read.held : NOTHING_HELD;
+    // A replacement in the same daemon does not pass through readEdges.
+    // An interrupted warning may have left a dispatch fence in its queue.
+    if (taken.stopped && taken.unseen)
+      await recoverDispatch(
+        taken,
+        hasOpening(),
+        () => owner.transcript,
+        async (next) => {
+          await writeHeld(files, heldAt, next);
+          taken = next;
+        },
+        said,
+        edgeOf("stopped"),
+        write,
+      );
     queue = [...taken.words];
     continuing = restoredContinuation(queue);
     fyis = [...taken.fyis];
@@ -2586,7 +2604,8 @@ const owned = ({
     loaded = true;
     showQueue();
     if (!stopped) heldForSignIn();
-  }).catch(noted);
+  });
+  void loading.catch(noted);
   void listening().catch(programError);
   life.addEventListener(
     "abort",
@@ -3282,13 +3301,19 @@ export const conversations = (
       saved.words.some(isSay(back.words.id))
     ) {
       const before = saved.unseen;
+      const carried = new Set(before?.fyis.map((fyi) => fyi.id));
       saved = dispatchFence(
         {
           ...saved,
           putBack: null,
           unseen: {
             words: before?.words ?? [],
-            fyis: [...(before?.fyis ?? []), ...back.fyis],
+            fyis: [
+              ...(before?.fyis ?? []),
+              ...back.fyis.filter(
+                (fyi) => fyi.id === null || !carried.has(fyi.id),
+              ),
+            ],
             notice: {
               words: joined([before?.notice.words ?? null, back.notice.words]),
               handOff: back.notice.handOff ?? before?.notice.handOff ?? null,

@@ -131,6 +131,7 @@ const owner = async (
   const paused = () => !talks.programAdmission(id)();
   return {
     c,
+    running,
     edge,
     queued,
     paused,
@@ -363,8 +364,16 @@ test("the old put-back record after a bare exit keeps the person paused with not
       JSON.stringify({
         ...read.held,
         words: [prompt],
-        unseen: null,
-        putBack: { words: prompt, notice, fyis: [note] },
+        unseen: {
+          words: [],
+          fyis: [note, { ...note, id: null, words: "first anonymous" }],
+          notice: { words: null, handOff: null },
+        },
+        putBack: {
+          words: prompt,
+          notice,
+          fyis: [note, { ...note, id: null, words: "last anonymous" }],
+        },
       }),
     ),
   );
@@ -381,7 +390,9 @@ test("the old put-back record after a bare exit keeps the person paused with not
       words: "fresh",
     });
     expect(next.entries).toHaveLength(1);
-    expect(next.entries[0]).toContain("first\n\nextra\n\nfresh");
+    expect(next.entries[0]).toContain(
+      "first\n\nextra\n\nfirst anonymous\n\nlast anonymous\n\nfresh",
+    );
     expect(next.entries[0]).not.toContain(prompt.words);
   } finally {
     await next.close();
@@ -1261,3 +1272,61 @@ test("an uncertain handoff revokes pending admissions and leaves concurrent work
     await b.close();
   }
 });
+
+for (const torn of [false, true]) {
+  test(`a replacement after a ${torn ? "torn" : "refused"} exit warning cannot reissue the prompt`, async () => {
+    let failed = false;
+    const first = await owner(undefined, (files) => ({
+      ...files,
+      appendPrivate: async (path, bytes) => {
+        if (
+          !failed &&
+          new TextDecoder().decode(bytes).includes("deliveryUnconfirmed")
+        ) {
+          failed = true;
+          if (torn) await files.appendPrivate(path, bytes.slice(0, 4));
+          throw Error("cut warning");
+        }
+        await files.appendPrivate(path, bytes);
+      },
+    }));
+    await first.c.deliver(prompt);
+    await first.exit();
+    expect(failed).toBeTrue();
+    const events = eventQueue([]);
+    const fresh = { ...prompt, id: SayId.spelled("say-fresh"), words: "fresh" };
+    const replacement = first.talks.open(
+      id,
+      { ...first.running, events: events.events },
+      NONE,
+      FOUR_IMAGES,
+      {
+        program: ProgramName.spelled("fake"),
+        credential: { kind: "own" },
+        model: null,
+        effort: null,
+      },
+    );
+    try {
+      if (torn) {
+        await expect(replacement.deliver(fresh)).rejects.toThrow(
+          "uncertain append",
+        );
+        expect(first.entries).toEqual([prompt.words]);
+        const next = await owner(await first.snapshot());
+        await next.c.carry();
+        expect(next.paused()).toBeTrue();
+        expect((await next.c.deliver(prompt)).kind).toBe("refused");
+        expect(next.entries).toEqual([]);
+        await next.close();
+      } else {
+        expect((await replacement.deliver(fresh)).kind).toBe("started");
+        expect(first.entries).toEqual([prompt.words, fresh.words]);
+        expect(await first.rows()).toEqual([prompt.id, fresh.id]);
+      }
+    } finally {
+      events.end();
+      await first.close();
+    }
+  });
+}
