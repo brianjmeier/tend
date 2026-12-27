@@ -7,6 +7,8 @@ const DESKTOP: &[&str] = &[
     "open_outside",
     "open_machine_file",
     "notify",
+    "notifications_stand",
+    "notifications_settings",
     "own_window",
     "reveal_download",
     "native_builds",

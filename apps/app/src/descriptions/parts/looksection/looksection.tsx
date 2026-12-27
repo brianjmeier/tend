@@ -1,4 +1,5 @@
 import { LookSection } from "../../../../../../packages/kit/src/parts/looksection/looksection";
+import { NotificationsRow } from "../../../asks/system-notes-view";
 import type { OverlaySwitch } from "../../../overlay/switch";
 import type { Appearances } from "../../../settings/appearance";
 import { SettingsCard } from "../../../settings/group";
@@ -21,6 +22,7 @@ export function Look({
   return (
     <SettingsCard>
       <AppearanceSection appearance={appearance} />
+      <NotificationsRow />
       <KeyboardSection overlay={overlay} />
       <div className={cx(ROW, "flex-wrap")}>
         <span className={WRAPPED_LABEL}>Every part Tend draws with</span>

@@ -253,7 +253,7 @@ pub fn run() -> ExitCode {
             let main = windowed(app.handle(), &opening, MAIN, PAGE, TITLE, MAIN_SIZE)?;
             main.set_min_size(Some(LogicalSize::new(SMALLEST.0, SMALLEST.1)))?;
             main.show().and_then(|()| main.set_focus())?;
-            platform::ask_to_notify().unwrap_or_else(|why| eprintln!("[tend] {why}"));
+            platform::ask_to_notify(app.handle()).unwrap_or_else(|why| eprintln!("[tend] {why}"));
             Ok(())
         })
         .build(tauri::generate_context!());
