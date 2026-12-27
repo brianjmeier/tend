@@ -7300,48 +7300,6 @@
               "pinned": {
                 "nullable": {
                   "union": {
-                    "order": {
-                      "accounts": {
-                        "nullable": {
-                          "list": {
-                            "struct": {
-                              "program": {
-                                "id": "ProgramName"
-                              },
-                              "credential": {
-                                "union": {
-                                  "own": {},
-                                  "home": {
-                                    "name": "text"
-                                  },
-                                  "tag": {
-                                    "name": "text"
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
-                      },
-                      "models": {
-                        "nullable": {
-                          "list": {
-                            "struct": {
-                              "model": {
-                                "nullable": {
-                                  "id": "ModelId"
-                                }
-                              },
-                              "effort": {
-                                "nullable": {
-                                  "id": "Effort"
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    },
                     "ladder": {
                       "ladder": {
                         "id": "LadderName"

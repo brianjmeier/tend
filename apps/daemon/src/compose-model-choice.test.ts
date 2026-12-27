@@ -402,3 +402,53 @@ test("an older devbox reports a missing picker procedure in the answer while sti
     await pair.stop();
   }
 });
+
+test("the legacy hosting answer projects a custom order to a route while a resting Tendy keeps its one-turn choice", async () => {
+  const pair = await linkedPair("yolo");
+  try {
+    const { home } = pair;
+    const tendy = await homeOf(home);
+    const answer = await rpcAnswer(home, "tendy.pick", home.app, {
+      tendy,
+      change: {
+        kind: "select",
+        program: "stand-in",
+        account: null,
+        model: null,
+        effort: null,
+        duration: "turn",
+      },
+    });
+    expect(answer.kind).toBe("done");
+    const hosted = await rpcAnswer(home, "tendies.hosting", home.app, {
+      tendy,
+    });
+    expect(hosted.alive).toBe(false);
+    expect(hosted.pinned).toMatchObject({
+      kind: "route",
+      route: {
+        program: "stand-in",
+        credential: { kind: "own" },
+        model: null,
+        effort: null,
+      },
+    });
+    expect(
+      await rpcAnswer(home, "tendy.options", home.app, {
+        of: { kind: "tendy", tendy },
+      }),
+    ).toMatchObject({
+      done: {
+        options: {
+          custom: true,
+          temporary: true,
+          order: {
+            accounts: [{ program: "stand-in", credential: { kind: "own" } }],
+          },
+        },
+      },
+    });
+  } finally {
+    await pair.stop();
+  }
+});

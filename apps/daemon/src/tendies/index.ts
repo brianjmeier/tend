@@ -6313,6 +6313,7 @@ const roster = (
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
     const on = nextOn(entry);
+    const pin = models.pinned(entry.id)?.on ?? null;
     const offers = conversations.of(entry.id)?.offers() ?? NOTHING_OFFERED;
     const programs = options.keptPrograms(gardenOf(entry));
     const names = options.names(gardenOf(entry));
@@ -6322,7 +6323,12 @@ const roster = (
         displayName: entry.name,
         alive: runs.live(entry.id) !== null,
         role: entry.role,
-        pinned: models.pinned(entry.id)?.on ?? null,
+        pinned:
+          pin?.kind !== "order"
+            ? pin
+            : on === null
+              ? null
+              : { kind: "route", route: on },
         ladders: models.pinnable(gardenOf(entry), entry.role),
         steps: stepsOf(entry, on, programs, names),
         worktree: entry.worktree !== null,

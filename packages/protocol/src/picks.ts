@@ -118,9 +118,7 @@ export const orderFields = {
 export const modelOrder = message(orderFields);
 export type ModelOrder = MessageOf<typeof modelOrder>;
 
-export type PinnedOn = MessageOf<typeof pinnedOn>;
-export const pinnedOn = variants({
-  order: orderFields,
+const hostingPins = {
   ladder: { ladder: LadderName },
   model: {
     pool: nullable(LadderName),
@@ -128,7 +126,14 @@ export const pinnedOn = variants({
     effort: nullable(Effort),
   },
   route: { route: picked },
-});
+};
+
+// The older hosting procedure exposes only the effective route of an order.
+// The full order belongs to tendy.options and the stored pin.
+export const hostingPin = variants(hostingPins);
+export type HostingPin = MessageOf<typeof hostingPin>;
+export const pinnedOn = variants({ order: orderFields, ...hostingPins });
+export type PinnedOn = MessageOf<typeof pinnedOn>;
 
 export const pickedModelBan: Shaped<ModelBan<PickedCredential>> =
   modelBanCodec(pickedCredential);

@@ -112,7 +112,7 @@ export function modelChoices(p: ModelPorts) {
     const found = p.roster.hosting(tendy);
     if (found.kind !== "hosting")
       return { kind: "refused", refusal: found.refusal };
-    const { role, pinned, runsOn } = found.hosting;
+    const { role, runsOn } = found.hosting;
     const garden = p.standing(tendy);
     const catalog = p.catalog(garden, role);
     const options = p.models.options(garden, tendy, role, catalog);
@@ -120,7 +120,7 @@ export function modelChoices(p: ModelPorts) {
       machine: p.machine,
       catalog,
       current: runsOn,
-      custom: pinned !== null,
+      custom: p.models.pinned(tendy) !== null,
       temporary: p.models.temporary(tendy),
       ...options,
       issue: p.issue(tendy),

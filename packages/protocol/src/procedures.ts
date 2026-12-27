@@ -182,6 +182,7 @@ import {
   pickable,
   pickedCredential,
   picksOf,
+  hostingPin,
   pinnedOn,
   recentModel,
   startsAsked,
@@ -189,6 +190,7 @@ import {
   type ModelsAskedAgain,
   type Picked,
   type PicksOf,
+  type HostingPin,
   type PinnedOn,
 } from "./picks";
 import {
@@ -436,7 +438,7 @@ export type TendyHosting = {
   readonly displayName: string;
   readonly alive: boolean;
   readonly role: RoleId;
-  readonly pinned: PinnedOn | null;
+  readonly pinned: HostingPin | null;
   readonly ladders: readonly LadderName[];
   readonly steps: readonly LadderStep[];
   readonly worktree: boolean;
@@ -457,7 +459,7 @@ const hostingNow = filledSince(
     displayName: text,
     alive: flag,
     role: RoleId,
-    pinned: nullable(pinnedOn),
+    pinned: nullable(hostingPin),
     ladders: list(LadderName),
     steps: list(ladderStep),
     worktree: flag,
