@@ -2219,7 +2219,10 @@ const composeIn = async (
   });
   const wrote = wroteFromHere(
     writer,
-    (tendy) => getTendy(lookup.now(), tendy) !== null,
+    (tendy) =>
+      roster.known(tendy) ||
+      getTendy(lookup.now(), tendy) !== null ||
+      farListings.archived().some((one) => one.id === tendy),
     report,
   );
   const apps = openAllowedApps({ lookup, settings });
@@ -2508,6 +2511,17 @@ const composeIn = async (
     lookup,
     admit: admission(showing.roster, () => held),
     turns: talks.events,
+    // A local token can outlive the owner while the last held write
+    // finishes. Only callers without a local run may have no owner.
+    programAdmission: (tendy) => {
+      const ownerless = talks.of(tendy) === null;
+      const eligible = () =>
+        ran.launching(tendy) === null &&
+        (!ownerless || ran.live(tendy) === null);
+      if (!eligible()) return () => false;
+      const permitted = talks.programAdmission(tendy);
+      return () => eligible() && permitted();
+    },
     safety: (garden) => gating.safety(garden),
     refusing: (refused) => {
       schedule?.readShown(REFUSED);
@@ -4879,7 +4893,13 @@ const composeIn = async (
             })
           : null;
       // Before it is sent, so that a Tendy that acts on the words is not held by an older Stop.
-      if (to !== null) await wrote.note(to, nowAt(world.clock));
+      if (to !== null) {
+        const id =
+          handler.name === "tendies.say" || handler.name === "overlay.say"
+            ? (input as { id: SayId }).id
+            : null;
+        await wrote.note(to, nowAt(world.clock), id);
+      }
       return handler.run(input, as, signal);
     },
   });
@@ -5391,6 +5411,8 @@ const composeIn = async (
     report,
     () => roster.sweep(),
   );
+  const recover = new Map(talks.recovered);
+  const restartedAt = nowAt(world.clock);
   ownTask(
     runtime.scope("serve"),
     "reviving the Tendies a restart cut off",
@@ -5398,8 +5420,31 @@ const composeIn = async (
     (signal) =>
       reviveHeard(
         {
-          cut: () => roster.cut(),
+          cut: () => [
+            ...roster.cut(),
+            ...Array.from(recover, ([tendy, mark]) => ({
+              tendy,
+              since: mark?.at ?? restartedAt,
+              name: tendy,
+            })),
+          ],
           revive: async (tendy) => {
+            // Respect the same automation settings and machine checks as a
+            // cut turn, but carry the actual queue without adding a wake prompt.
+            if (recover.has(tendy)) {
+              const mark = recover.get(tendy);
+              recover.delete(tendy);
+              if (
+                talks.edge(tendy) !== mark ||
+                !(await talks.wordsWaiting(tendy))
+              )
+                return { kind: "untouched" };
+              const ready = await roster.wake(tendy);
+              if (ready.kind === "asleep")
+                return { kind: "refused", why: ready.why };
+              await talks.of(tendy)?.carry();
+              return { kind: "revived" };
+            }
             const revived = await roster.revive(tendy);
             if (revived.kind === "refused") finished.unrevived(tendy);
             return revived;

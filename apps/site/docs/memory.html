@@ -49,15 +49,70 @@
         <dl>
           <dt><code>memory.keep</code></dt>
           <dd>
-            Keeps a memory in the Tendy's own garden: a decision and its why, a
-            lesson, a trap.
+            Keeps a decision, lesson or warning in the Tendy's own garden.
+            Without an <code>operationId</code>, each call can add a memory. For
+            retries, save the ID and the inputs before sending. Reuse them in
+            the same garden on the same machine. Changed inputs need a new ID.
           </dd>
           <dt><code>memory.recall</code></dt>
           <dd>Reads what was kept, nearest first.</dd>
           <dt><code>memory.snapshot</code></dt>
           <dd>Who works on what now.</dd>
           <dt><code>memory.forget</code></dt>
-          <dd>Forgets a memory. You can forget any.</dd>
+          <dd>
+            Forgets a memory. You can forget any. Forgetting does not reset the
+            receipt or let a retry recreate the memory.
+          </dd>
+        </dl>
+        <h2 id="receipts">Receipts for retries</h2>
+        <p>
+          For independent writes, use a different UUID for every new memory.
+          Tend keeps each receipt without expiry. A receipt stores an ID, a
+          fingerprint of the inputs and the original result. Keep secrets out of
+          IDs.
+        </p>
+        <p>
+          For ordered writes, use
+          <code>seq/&lt;stream&gt;/&lt;number&gt;</code>. Pick a unique stream
+          name once, start at 1 and send the next number only after success.
+          Retry the current number with the same inputs to get its original
+          result. Each new success replaces the previous receipt. Tend refuses
+          retired numbers and gaps. Never reset or share a stream between
+          independent writers.
+        </p>
+        <p>
+          The Reviewer uses one ordered stream for its review memories. It saves
+          pending requests with local review decisions so it can retry a memory
+          without posting the review again.
+        </p>
+        <h2 id="unconfirmed">Resolve an unconfirmed review</h2>
+        <p>
+          If a submission loses its reply, open the Reviewer’s board. Check the
+          pull request on GitHub, including the author, commit, verdict and
+          comments. If you are unsure, leave the review unconfirmed. The choices
+          appear after the call ends and at least a minute has passed.
+        </p>
+        <p>
+          If the pull request returns to a previous commit, an unanswered
+          submission for that commit still counts. Closing and reopening the
+          pull request does not clear it. Only the original Reviewer can offer
+          the choices. If that Reviewer is gone, inspect GitHub directly. A
+          replacement Reviewer cannot confirm or retry the old submission.
+        </p>
+        <dl>
+          <dt>Mark as posted</dt>
+          <dd>
+            Records your confirmation in Tend. It sends nothing to GitHub. A
+            Reviewer’s saved memory can now be delivered. A held approval
+            already has its memory.
+          </dd>
+          <dt>Allow retry</dt>
+          <dd>
+            Allows another attempt. A checked draft can post automatically on
+            the next check. The first submission might still arrive, so this can
+            post twice. Older attempts without a saved verdict only offer this
+            choice.
+          </dd>
         </dl>
       </main>
     </div>

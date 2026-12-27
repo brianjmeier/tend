@@ -1679,6 +1679,7 @@ describe("an OpenCode that ends", () => {
     });
     expect(await bench.running.deliver(prompt("hello?"))).toEqual({
       kind: "gone",
+      beforeSend: true,
     });
     expect(await bench.running.stop()).toEqual({ kind: "nothing-running" });
   });

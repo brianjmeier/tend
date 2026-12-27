@@ -5,10 +5,10 @@ import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
 import {
+  submittedReview,
   answer,
   drive,
   ends,
-  ok,
   signedIn,
   status,
   TEND,
@@ -18,7 +18,7 @@ import review from "../review/index";
 import { otherReviewWords } from "../review/index";
 import { commented } from "../garden/voice";
 import reviewers, {
-  ALREADY_POSTED,
+  BEING_POSTED,
   AUTO_REVIEW,
   briefOf,
   CLOSED_ENDS,
@@ -28,7 +28,6 @@ import reviewers, {
   LOOK_MS,
   NOT_OPEN,
   REVIEWER_ROLE,
-  UNKEPT,
   WATCH,
 } from "./index";
 import {
@@ -149,7 +148,11 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     await g.advance(LOOK_MS);
     await g.acted();
     for (let read = 0; read < 3; read++) shownAt(g, 1, "OPEN");
-    g.world.http.respond("POST", REVIEWS, ok({ id: 91, html_url: LINK }));
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 91, LINK),
+    );
     const posted = await leave(g, as, 1, "approve", "Ran the kettle tests.");
     expect(reviewsSent(g)).toEqual([]);
     expect(refusal(posted)).toStartWith("invalid:");
@@ -358,7 +361,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     expect(
       (await leave(g, as, 1, "approve", "abc1234: ran the kettle tests.")).kind,
@@ -408,7 +411,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
@@ -460,7 +463,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
@@ -484,22 +487,24 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     ] as never);
   });
 
-  test("a post GitHub took whose record was not kept is not posted again on a retry: GitHub's own review at that commit refuses it", async () => {
+  test("a lost local receipt remains unconfirmed even when a review appears on retry", async () => {
     const { g, as } = await reviewerOn();
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
     g.breakOnce({ keep: "reviewers" }, 1);
     const first = await leave(g, as, 1, "approve", "Fine.");
+    expect(await g.keys("memory")).toEqual([]);
     oursAt(g, 1);
     const retried = await leave(g, as, 1, "approve", "Fine.");
+    expect(await g.keys("memory")).toEqual([]);
     expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([
-      `unreachable: ${UNKEPT}`,
-      `invalid: ${ALREADY_POSTED}`,
+      "unreachable: The local decision and pending memory could not be confirmed.",
+      `invalid: ${BEING_POSTED}`,
       1,
     ] as never);
   });
@@ -581,7 +586,7 @@ describe("reviewers, carried by the Lookout of a garden, reviews what others ope
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     expect((await leave(g, g.tendOf(first), 1, "approve", "Fine.")).kind).toBe(
       "done",

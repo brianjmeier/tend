@@ -44,7 +44,9 @@ import {
   keptText,
   readyIn,
   slotted,
+  STOPPED_BEFORE_SEND,
   STOPPED_HERE,
+  stopClaiming,
   travelling,
   without,
   type Change,
@@ -100,6 +102,10 @@ export type Outbox = {
   readonly attach: (tendy: TendyId, slot: Attaching) => Promise<Slot | null>;
   readonly unattach: (tendy: TendyId, slot: Slot) => void;
   readonly send: (tendy: TendyId, send: Outgoing) => void;
+  /** Covers send preparation that has not reached the lane yet. */
+  readonly untilStop: (tendy: TendyId) => AbortSignal;
+  /** Park pending personal messages on this page when the person stops a turn. */
+  readonly stop: (tendy: TendyId) => void;
   readonly settle: (tendy: TendyId, change: Change) => void;
   readonly sendNow: (tendy: TendyId, id: SayId) => void;
   readonly retry: (tendy: TendyId, id: SayId) => void;
@@ -133,7 +139,12 @@ const everyKeptKey = (stashes: Stashes): readonly string[] =>
     ),
   );
 
-type Lane = { sends: Sends; mine: ReadonlySet<SayId>; kept: string };
+type Lane = {
+  attempts: AbortController;
+  sends: Sends;
+  mine: ReadonlySet<SayId>;
+  kept: string;
+};
 
 export const outboxOf = ({
   call,
@@ -239,7 +250,12 @@ export const outboxOf = ({
   const laneOf = (tendy: TendyId): Lane => {
     const held = lanes.get(tendy);
     if (held !== undefined) return held;
-    const lane: Lane = { sends: NO_SENDS, mine: new Set(), kept: "[]" };
+    const lane: Lane = {
+      attempts: new AbortController(),
+      sends: NO_SENDS,
+      mine: new Set(),
+      kept: "[]",
+    };
     lanes.set(tendy, lane);
     bringBack(tendy, lane);
     return lane;
@@ -403,20 +419,35 @@ export const outboxOf = ({
     byPress: boolean,
   ): Promise<void> => {
     const { signal } = life;
-    const retry = AbortSignal.any([signal, sending.signal]);
+    const before = find(tendy, id);
+    if (before === null) return;
+    const attempts =
+      before.way === "talk" ? laneOf(tendy).attempts.signal : null;
+    const retry = AbortSignal.any(
+      attempts ? [signal, sending.signal, attempts] : [signal, sending.signal],
+    );
+    // A refused attempt cannot settle an earlier call whose reply was lost.
+    // The persisted handed flag covers retries after reopening or resuming.
+    const handed = before.handed;
     change(tendy, changed(id, { travel: { kind: "sending" }, handed: true }));
     for (let tries = 0; ; tries += 1) {
       const send = find(tendy, id);
       if (send === null) return;
+      const earlier = handed || tries > 0;
       handing.set(id, retry);
-      const heard = await heardOf(timers, say(tendy, send));
+      const heard = await heardOf(timers, say(tendy, send), attempts);
       if (handing.get(id) !== retry) return;
       handing.delete(id);
       if (signal.aborted || find(tendy, id) === null) return;
       if (heard.kind === "passing" && heard.kept !== null)
         return change(
           tendy,
-          travelling(id, { kind: "waits", ...heard.kept, seen: false }),
+          travelling(id, {
+            kind: "waits",
+            ...heard.kept,
+            seen: false,
+            earlier,
+          }),
         );
       if (heard.kind === "answer") {
         change(tendy, travelling(id, { kind: "accepted" }));
@@ -428,7 +459,7 @@ export const outboxOf = ({
           tendy,
           changed(id, {
             travel: { kind: "failed", why: heard.why },
-            handed: !heard.sure,
+            handed: earlier || !heard.sure,
           }),
         );
       if (retry.aborted && pausedByPhone)
@@ -511,7 +542,29 @@ export const outboxOf = ({
     report("resume");
   };
 
+  const parked = (send: Send): Send => {
+    if (
+      send.way !== "talk" ||
+      send.travel.kind === "accepted" ||
+      send.travel.kind === "failed" ||
+      send.travel.kind === "waits"
+    )
+      return send;
+    handing.delete(send.id);
+    toldOf.add(send.id);
+    for (const slot of send.slots) {
+      if (slot.kind !== "attaching") continue;
+      moving.get(slot.key)?.abort();
+      moving.delete(slot.key);
+    }
+    const why = send.handed
+      ? "You pressed Stop while this message was on its way. Check the conversation before retrying."
+      : STOPPED_BEFORE_SEND;
+    return { ...send, travel: { kind: "failed", why } };
+  };
+
   const bringBack = (tendy: TendyId, lane: Lane): void => {
+    const attempts = lane.attempts.signal;
     const back = keptSendsIn(placeOf(tendy), pickedAgain);
     const returned = (sends: Sends): void => {
       if (sends.length === 0) return;
@@ -525,15 +578,38 @@ export const outboxOf = ({
     for (const send of back) if (send.way === "share") phone?.sending(send.id);
     const failed = back.filter((send) => send.travel.kind === "failed");
     for (const { id } of failed) toldOf.add(id);
-    returned(failed);
-    const own = back.filter((send) => send.travel.kind === "held");
+    // A stopped draft may still belong to another window. Only its owner can
+    // offer Take back, even when there is nothing left to upload.
+    const needsClaim = (send: Send) =>
+      send.travel.kind === "held" || (send.way === "talk" && !send.handed);
+    returned(failed.filter((send) => !needsClaim(send)));
+    const own = back.filter(needsClaim);
     if (own.length === 0) return;
+    const place = placeOf(tendy);
+    const claiming = new Set(own.map((send) => send.id));
+    let restore: ((denied: SayId) => void) | undefined;
+    const stop = () => {
+      restore = stopClaiming(place, claiming);
+    };
+    attempts.addEventListener("abort", stop, { once: true });
     void Promise.all(
-      own.map(async (send) =>
-        (await files.kept.claim(send.id)) ? [send] : [],
-      ),
-    ).then((mine) => {
-      returned(mine.flat());
+      own.map(async ({ id }) => {
+        if (await files.kept.claim(id)) return;
+        // Another window owns this message, even if our page has since closed.
+        claiming.delete(id);
+        restore?.(id);
+      }),
+    ).then(() => {
+      attempts.removeEventListener("abort", stop);
+      if (life.signal.aborted) return;
+      const mine = claiming;
+      // Another window may have changed or removed a send before we got it.
+      const current = keptSendsIn(place, pickedAgain).filter((send) =>
+        mine.has(send.id),
+      );
+      returned(attempts.aborted ? current.map(parked) : current);
+      for (const id of mine)
+        if (!lane.sends.some((send) => send.id === id)) files.kept.release(id);
       report("change");
     });
   };
@@ -584,6 +660,16 @@ export const outboxOf = ({
         if (picked !== null && picked.blob !== null)
           void files.kept.keep(UploadId.spelled(key), picked.blob);
       pressedSend(tendy, send.id);
+    },
+    untilStop: (tendy) => laneOf(tendy).attempts.signal,
+    stop: (tendy) => {
+      // A Stop reply contains words and files, never the ID. A page that
+      // missed the queue update must not wake a retry after withdrawal.
+      const lane = laneOf(tendy);
+      lane.attempts.abort();
+      lane.attempts = new AbortController();
+      commit(tendy, lane, lane.sends.map(parked));
+      pump(tendy);
     },
     settle: (tendy, by) => {
       change(tendy, by);

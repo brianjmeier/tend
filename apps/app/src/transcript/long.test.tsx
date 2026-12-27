@@ -1110,6 +1110,8 @@ describe("a long conversation's window", () => {
           NOTHING,
         );
       const shown = render(host("draft"));
+      scroll.close = false;
+      fireEvent.scroll(shown.getByRole("log"));
       act(() => reachEarlier(scroll));
       act(() => reachEarlier(scroll));
       expect(shown.getByText("row 400")).toBeDefined();
@@ -1129,6 +1131,8 @@ describe("a long conversation's window", () => {
     const long = drawnLog(rowsOf(50, 700), { ...QUIET, earlier: true });
     const first = () => numbersIn(long.shown.container)[0];
     const earlier = () => act(() => reachEarlier(long.scroll));
+    long.scroll.close = false;
+    fireEvent.scroll(long.shown.getByRole("log"));
     earlier();
     expect(first()).toBe(300);
     earlier();
@@ -1234,6 +1238,65 @@ describe("a long conversation's window", () => {
 });
 
 describe("your place in a long conversation", () => {
+  test("prefetching earlier rows in a short compacted chat keeps following the reply", () => {
+    const scroll = fakeScroll();
+    const rows = rowsOf(
+      0,
+      3,
+      new Map([[1, { kind: "compacted", summary: { kind: "unsaid" } }]]),
+    );
+    const host = (words: string) =>
+      given(
+        view(rows, paging(QUIET, fresh()), [
+          { kind: "message", item: "answer", words },
+        ]),
+        scroll,
+        NOTHING,
+      );
+    const shown = render(host("first words"));
+    expect(shown.queryByText("row 0")).toBeNull();
+    // Both the earlier marker and the newest words fit without scrolling.
+    act(() => reachEarlier(scroll));
+    expect(shown.getByText("row 0")).toBeDefined();
+    const before = scroll.bottoms.count;
+    scroll.foot = 160;
+    shown.rerender(host("an answer that has grown past the viewport"));
+    expect(scroll.bottoms.count).toBeGreaterThan(before);
+  });
+
+  test("a delayed scroll event from following the end does not detach after the reply grows", () => {
+    const scroll = fakeScroll();
+    scroll.top = scroll.foot = 400;
+    const chat = drawnLog(rowsOf(0, 10), QUIET, scroll);
+    const log = chat.shown.getByRole("log");
+    const before = scroll.bottoms.count;
+    // The browser delivers the scroll from bottom() before the resize observer.
+    scroll.foot += 160;
+    fireEvent.scroll(log);
+    act(() =>
+      scroll.resizeWhere((element) => element.hasAttribute("data-column")),
+    );
+    expect(scroll.bottoms.count).toBeGreaterThan(before);
+    const after = scroll.bottoms.count;
+    chat.rerender(rowsOf(0, 11));
+    expect(scroll.bottoms.count).toBeGreaterThan(after);
+  });
+
+  test("a resizing reply does not swallow an upward scroll before its event arrives", () => {
+    const scroll = fakeScroll();
+    scroll.top = scroll.foot = 400;
+    const chat = drawnLog(rowsOf(0, 10), QUIET, scroll);
+    const before = scroll.bottoms.count;
+    scroll.top -= 12;
+    scroll.foot += 160;
+    act(() =>
+      scroll.resizeWhere((element) => element.hasAttribute("data-column")),
+    );
+    fireEvent.scroll(chat.shown.getByRole("log"));
+    chat.rerender(rowsOf(0, 11));
+    expect(scroll.bottoms.count).toBe(before);
+  });
+
   test("is kept on the row you were reading when rows come in above it", () => {
     const scroll = fakeScroll();
     const long = drawnLog(

@@ -16,6 +16,7 @@ import { garden, type Garden } from "tend/testing";
 import { RegionId } from "../../packages/protocol/src/index";
 import github from "../github/index";
 import {
+  submittedReview,
   answer,
   detailOf,
   listed,
@@ -634,7 +635,7 @@ export const checkedPosts = async (g: Garden): Promise<void> => {
   g.world.http.respond(
     "POST",
     REVIEWS,
-    ok({ id: 42, html_url: `${LINK}#pullrequestreview-42` }),
+    submittedReview("CHANGES_REQUESTED", 42, `${LINK}#pullrequestreview-42`),
   );
   await g.advance(CHECKED_MS);
   await g.acted();

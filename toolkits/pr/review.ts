@@ -1,7 +1,8 @@
-import type { Tend } from "tend";
+/// <reference lib="esnext.temporal" />
+import { isRecord, type Tend } from "tend";
 
-import { client } from "../github/client";
-import type { PrRef } from "./reads";
+import type { Client } from "../github/client";
+import type { PrRef, Refused } from "./reads";
 import {
   goodbyeOf,
   ownWords,
@@ -17,8 +18,10 @@ import {
   pullPath,
   sentOnce,
   wrote,
+  answeredRefusal,
+  denied,
   wroteRefusal,
-  urlOf,
+  postedOf,
   type Wrote,
 } from "./send";
 
@@ -30,6 +33,26 @@ const EVENT: { readonly [V in Verdict]: string } = {
   approve: "APPROVE",
   comment: "COMMENT",
   "request-changes": "REQUEST_CHANGES",
+};
+
+const SUBMITTED: Record<Verdict, string> = {
+  approve: "APPROVED",
+  comment: "COMMENTED",
+  "request-changes": "CHANGES_REQUESTED",
+};
+
+// Require a complete, zoned timestamp. Date.parse can silently carry a
+// nonexistent day into the next month and accepts local dates.
+const SUBMITTED_AT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
+const submittedAt = (value: unknown): boolean => {
+  if (typeof value !== "string" || !SUBMITTED_AT.test(value)) return false;
+  try {
+    Temporal.Instant.from(value);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export type LineComment = {
@@ -71,8 +94,19 @@ export const inputRefusal = (
   return null;
 };
 
+// A failed prerequisite positively rules out dispatch. A timeout from
+// the write itself has no such guarantee.
+export const REVIEW_UNCHECKED =
+  "Review not submitted. A required check failed. ";
+
+export const beforeReview = (failure: Refused): Refused =>
+  failure.refusing === "unreachable"
+    ? denied(REVIEW_UNCHECKED + failure.why)
+    : failure;
+
 export const review = async (
   tend: Tend,
+  github: Client,
   ref: PrRef,
   verdict: Verdict,
   stance: Stance,
@@ -83,8 +117,7 @@ export const review = async (
   const unfit = inputRefusal(verdict, body, comments);
   if (unfit !== null) return unfit;
   const standing = await standingOf(tend, ref);
-  if (standing.kind === "refused") return standing;
-  const github = client(tend);
+  if (standing.kind === "refused") return beforeReview(standing);
   const posted = {
     event: EVENT[verdict],
     body: said(
@@ -102,7 +135,29 @@ export const review = async (
   const sent = await sentOnce(tend, github, (within) =>
     within.rest("POST", `${pullPath(ref)}/reviews`, posted),
   );
-  if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the review");
+  if (sent.kind === "fault")
+    return sent.fault.kind === "status" && sent.fault.status === 422
+      ? answeredRefusal(sent.fault, ref, "the review")
+      : wroteRefusal(sent.fault, ref, "the review");
+  // A draft can also have an ID. Require the submitted verdict in the
+  // direct response before recording success or retiring progress.
+  const receipt = postedOf(sent.value);
+  const reply = sent.value;
+  if (
+    !receipt ||
+    receipt.id <= 0 ||
+    !Number.isSafeInteger(receipt.id) ||
+    !isRecord(reply) ||
+    reply.state !== SUBMITTED[verdict] ||
+    ("commit_id" in reply && reply.commit_id !== commit) ||
+    ("submitted_at" in reply && !submittedAt(reply.submitted_at))
+  )
+    return {
+      kind: "refused",
+      missingPull: false,
+      refusing: "unreachable",
+      why: "GitHub did not confirm the submitted review. Check the pull request before trying again.",
+    };
   const progress = await retire(
     tend,
     github,
@@ -110,5 +165,5 @@ export const review = async (
     standing.by,
     standing.progress,
   );
-  return wrote({ reviewed: verdict, url: urlOf(sent.value), progress });
+  return wrote({ reviewed: verdict, url: receipt.url, progress });
 };

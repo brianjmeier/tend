@@ -1,3 +1,5 @@
+import { approvalTurn } from "./test-support/approval";
+import { programAdmission } from "../turns/admission";
 import { actsFor } from "../../../../packages/tend/src/ports";
 import { describe, expect, test } from "bun:test";
 
@@ -93,7 +95,7 @@ import {
   type NameRefusal,
   type RefName,
 } from "../../../../packages/world/src/index";
-import { CHECK_WAIT_MS, type Safety } from "../gate/index";
+import { CHECK_WAIT_MS, STOP_AFTER, type Safety } from "../gate/index";
 import type { Registry } from "../registry/index";
 import { openWriter, type Writer } from "../state/index";
 import { ASK_AGAIN_MS } from "../machines/waiting";
@@ -126,6 +128,9 @@ const makerWords = (made: Maker): string => {
 };
 
 type Control = {
+  permit: () => () => boolean;
+  beforeRun?: (name: string) => void;
+  onApproval?: () => void;
   readonly events: string[];
   ruling: (call: GatedCall, tend: Tend) => Promise<Ruling>;
   watches: (call: GatedCall) => boolean;
@@ -142,6 +147,7 @@ type Control = {
 };
 
 const control = (): Control => ({
+  permit: () => () => true,
   events: [],
   ruling: async () => ({ kind: "allow", reason: "seen", words: null }),
   watches: () => true,
@@ -267,6 +273,24 @@ const planted = (
           );
         },
       },
+      act: {
+        says: "Waits, then asks Safety about an SDK action.",
+        input: { action: "string" },
+        onlyReads: false,
+        calledBy: "anyone",
+        call: async (tend, { action }) => {
+          await c.held;
+          if (action === "run") return tend.run("git status");
+          if (action === "fetch") return tend.fetch("https://example.com/");
+          const answer = await tend.keptCommand({
+            setting: "probe.command",
+            line: "git status",
+            cwd: WORKTREE,
+          });
+          if (answer.kind === "done") c.events.push("kept command granted");
+          return answer;
+        },
+      },
       checked: {
         says: "Whether the Tend it is handed reads what allowed it.",
         input: {},
@@ -322,8 +346,10 @@ const planted = (
         input: {},
         onlyReads: false,
         calledBy: "anyone",
-        call: async (tend) =>
-          tend.onMachine("devbox", "probe.who", { from: "far" }),
+        call: async (tend) => {
+          await c.held;
+          return tend.onMachine("devbox", "probe.who", { from: "far" });
+        },
       },
       real: {
         says: "Calls a real tool of the server probe redefines.",
@@ -636,6 +662,7 @@ const planted = (
     "shelf.put",
     "shelf.peek",
     "probe.hold",
+    "probe.act",
     "probe.checked",
     "probe.hang",
     "probe.stall",
@@ -738,7 +765,10 @@ const entry = (
   restsOn: "nothing",
 });
 
+type Approval = Awaited<ReturnType<typeof approvalTurn>>;
+
 type Shared = {
+  readonly owner?: Approval;
   readonly c: Control;
   readonly fake: FakeWorld;
   readonly roster: FakeRoster;
@@ -836,10 +866,14 @@ const benchOn = async (
       admission(roster.roster, () => holding(registry, () => [])),
       c,
     ),
-    turns: fakeTurnEvents(),
+    turns: shared.owner?.turns.events ?? fakeTurnEvents(),
+    programAdmission:
+      shared.owner?.turns.programAdmission ?? (() => c.permit()),
     safety: () => c.safety,
     refusing: () => "unasked",
-    heard: () => {},
+    heard: (event) => {
+      if (event.kind === "ran") c.onApproval?.();
+    },
     writer: opened.writer,
     fetched: async () => ({
       kind: "refused",
@@ -955,7 +989,17 @@ const benchOn = async (
     fate: (tendy) => c.fate(tendy),
     resultOf: async () =>
       refused("unreachable", "no result is read on this bench"),
-    chosen: () => null,
+    chosen: (garden, setting) => {
+      if (setting !== "probe.command") return null;
+      const at = {
+        garden,
+        setting,
+        label: "Command",
+        gardenName: "Builder",
+        why: null,
+      };
+      return { at, way: [at] };
+    },
     setting: (garden, id) =>
       id === CHOSEN
         ? { chosen: garden === HOME ? "blue" : null, default: "grey" }
@@ -1090,7 +1134,10 @@ const benchOn = async (
         },
       ],
     },
-    held: (_name, work) => work(),
+    held: (name, work) => {
+      c.beforeRun?.(name);
+      return work();
+    },
     listened: () => {},
     listening: () => [],
     automations: () => "on",
@@ -1144,7 +1191,10 @@ const benchOn = async (
 
 const asIs = (real: Admit): Admit => real;
 
-const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
+const bench = (
+  wrap: (real: Admit, c: Control) => Admit,
+  owner?: Approval,
+): Promise<Bench> => {
   const roster = fakeRoster([
     entry(HOME, GARDENER, null, null, localMachine()),
     entry(BUILDER, "builder", HOME, WORKTREE, localMachine()),
@@ -1152,7 +1202,8 @@ const bench = (wrap: (real: Admit, c: Control) => Admit): Promise<Bench> => {
   return benchOn(
     {
       c: control(),
-      fake: fakeWorld(FAKE_START),
+      ...(owner ? { owner } : {}),
+      fake: owner?.fake ?? fakeWorld(FAKE_START),
       roster,
       acted: [],
       starts: [],
@@ -2022,6 +2073,88 @@ describe("deadlines, crashes and cancels", () => {
     ]);
   });
 
+  const program = (c: Control) => {
+    const state = {
+      loaded: true,
+      aborted: false,
+      rested: false,
+      gone: false,
+      stopped: false,
+      draining: false,
+      stops: 0,
+      stoppedThrough: 0,
+    };
+    c.permit = () => programAdmission(() => ({ ...state }));
+    return state;
+  };
+
+  test("a Stop after approval prevents the deferred tool from starting", async () => {
+    const b = await bench(recording);
+    b.watch();
+    const state = program(b.c);
+    // Watched calls enter this span in the microtask after approval.
+    b.c.beforeRun = (name) => {
+      if (name !== "shelf.put") return;
+      state.stops++;
+      b.c.events.push("Stop");
+    };
+    const put = await call(b, "shelf.put", { item: "jam" });
+    expect([kindOf(put), b.c.events]).toEqual([
+      "denied",
+      ["admit shelf.put", "gate shelf.put", "Stop"],
+    ]);
+  });
+
+  for (const kind of ["tool", "command"] as const) {
+    test(
+      "a delayed " +
+        kind +
+        " approval cannot use an old permission after Stop and Resume",
+      async () => {
+        const b = await bench(recording);
+        b.watch();
+        const state = program(b.c);
+        b.c.beforeRun = (name) => b.c.events.push("start " + name);
+        const entered = held();
+        const release = held();
+        b.c.ruling = async () => {
+          entered.release();
+          await release.promise;
+          return { kind: "allow", reason: "permitted", words: null };
+        };
+        const request = async () =>
+          kind === "tool"
+            ? kindOf(await call(b, "shelf.put", { item: "jam" }))
+            : (
+                await b.calls.judge(
+                  BUILDER,
+                  { kind: "command", line: "touch kept-out", cwd: WORKTREE },
+                  null,
+                )
+              ).kind;
+        const denied = kind === "tool" ? "denied" : "refuse";
+        const pending = request();
+        await entered.promise;
+        state.stops++;
+        state.stoppedThrough++;
+        state.stopped = true;
+        expect(await request()).toBe(denied);
+        state.stopped = false;
+        release.release();
+        expect(await pending).toBe(denied);
+        expect(b.c.events).toEqual(
+          kind === "tool"
+            ? ["admit shelf.put", "gate shelf.put"]
+            : ["gate command"],
+        );
+        expect(await request()).toBe(kind === "tool" ? "done" : "allow");
+        if (kind === "tool")
+          expect(b.c.events.filter((e) => e === "tool shelf.put")).toHaveLength(
+            1,
+          );
+      },
+    );
+  }
   test("a call cancelled while the gate decides ends at once, and the verdict that comes after never runs the tool", async () => {
     const b = await bench(asIs);
     b.watch();
@@ -3221,4 +3354,428 @@ describe("a Tendy started with limited reach", () => {
       `the tend started fixer under ${BUILDER}, helping watch, with limited reach: judge what it runs`,
     ]);
   });
+});
+
+describe("program requests crossing a real turn owner's Stop", () => {
+  const allowed: Ruling = { kind: "allow", reason: "approved", words: null };
+  const heldAtGate = (b: Bench) => {
+    const entered = held();
+    const verdict = Promise.withResolvers<Ruling>();
+    b.c.ruling = () => {
+      entered.release();
+      return verdict.promise;
+    };
+    return { entered: entered.promise, finish: verdict.resolve };
+  };
+  const run = async (
+    exercise: (b: Bench, owner: Approval) => Promise<void>,
+  ) => {
+    const owner = await approvalTurn(BUILDER);
+    const b = await bench(recording, owner);
+    b.watch();
+    try {
+      await exercise(b, owner);
+      expect(b.calls.live()).toEqual([]);
+    } finally {
+      await b.calls.stop();
+      await owner.stop();
+      await b.writer.close();
+    }
+    expect([...b.reports, ...owner.reports]).toEqual([]);
+  };
+
+  for (const kind of ["tool", "command"] as const) {
+    const request = async (b: Bench, item: string) =>
+      kind === "tool"
+        ? kindOf(await call(b, "shelf.put", { item }))
+        : (
+            await b.calls.judge(
+              BUILDER,
+              { kind: "command", line: item, cwd: WORKTREE },
+              null,
+            )
+          ).kind;
+    const yes = kind === "tool" ? "done" : "allow";
+    const no = kind === "tool" ? "denied" : "refuse";
+
+    // Insert the verdict at every cut of both orderings of Resume and
+    // the program's final event. Stop starts before both in this family.
+    for (const after of [
+      ["resume", "end"],
+      ["end", "resume"],
+    ] as const) {
+      for (let cut = 0; cut <= 3; cut++) {
+        const order = ["stop", ...after];
+        order.splice(cut, 0, "verdict");
+        test(kind + " with " + order.join(" → "), () =>
+          run(async (b, { owner, turns }) => {
+            const accept = await owner.offer();
+            expect(await accept()).toEqual({ kind: "started" });
+            const spans: string[] = [];
+            b.c.beforeRun = (name) => spans.push(name);
+            const gate = heldAtGate(b);
+            const old = request(b, "old");
+            await gate.entered;
+            const seen = new Set<string>();
+            for (const step of order) {
+              if (step === "verdict") {
+                gate.finish(allowed);
+                expect(await old).toBe(seen.has("stop") ? no : yes);
+              } else if (step === "stop") await owner.conversation.stop(PERSON);
+              else if (step === "resume")
+                await owner.conversation.resume(PERSON);
+              else await owner.finish();
+              seen.add(step);
+              const ready =
+                !seen.has("stop") || (seen.has("resume") && seen.has("end"));
+              expect(turns.programAdmission(BUILDER)()).toBe(ready);
+            }
+            expect(spans).toEqual(
+              kind === "tool" && cut === 0 ? ["shelf.put"] : [],
+            );
+            expect(await request(b, "fresh")).toBe(yes);
+            expect(
+              b.calls.journal().map((check) => check.decided.kind),
+            ).toEqual(["allowed", "allowed"]);
+            if (kind === "tool") {
+              expect(await call(b, "shelf.peek", {})).toEqual(
+                done("items", cut === 0 ? ["old", "fresh"] : ["fresh"]),
+              );
+            }
+          }),
+        );
+      }
+    }
+
+    test(
+      kind + " is revoked before Stop can apply behind a blocked handoff",
+      () =>
+        run(async (b, { owner, turns }) => {
+          const accept = await owner.offer();
+          const gate = heldAtGate(b);
+          const old = request(b, "old");
+          await gate.entered;
+          const stopping = owner.conversation.stop(PERSON);
+          await owner.interrupted;
+          gate.finish(allowed);
+          expect(await old).toBe(no);
+          expect(await request(b, "pending")).toBe(no);
+          expect(b.calls.journal()).toHaveLength(1);
+          expect(await accept()).toEqual({ kind: "started" });
+          await stopping;
+          await owner.finish();
+          await owner.conversation.resume(PERSON);
+          expect(turns.programAdmission(BUILDER)()).toBe(true);
+          expect(await request(b, "fresh")).toBe(yes);
+        }),
+    );
+
+    test(kind + " cannot borrow a replacement program's eligibility", () =>
+      run(async (b, { owner, open }) => {
+        const accept = await owner.offer();
+        expect(await accept()).toEqual({ kind: "started" });
+        const gate = heldAtGate(b);
+        const old = request(b, "old");
+        await gate.entered;
+        const opening = open();
+        // Capture during initialization, before the replacement reads held state.
+        const early = request(b, "early");
+        const next = await opening;
+        gate.finish(allowed);
+        expect(await old).toBe(no);
+        expect(await early).toBe(no);
+        expect(await request(b, "fresh")).toBe(yes);
+        await next.conversation.stop(PERSON);
+        const reopened = await open();
+        expect(await request(b, "paused")).toBe(no);
+        await reopened.conversation.resume(PERSON);
+        expect(await request(b, "resumed")).toBe(yes);
+      }),
+    );
+  }
+
+  for (const remote of [false, true]) {
+    const outer = remote ? "probe.far" : "probe.hold";
+    const inner = remote ? "probe.who" : "shelf.put";
+    const request = (b: Bench) => call(b, outer, remote ? {} : { call: inner });
+    for (const waiting of ["before", "at"] as const) {
+      for (const resume of [false, true]) {
+        const action = resume ? "Stop and Resume" : "Stop";
+        test(`${action} ${waiting} the nested ${inner} gate revokes the original call`, () =>
+          run(async (b, { owner }) => {
+            const accept = await owner.offer();
+            expect(await accept()).toEqual({ kind: "started" });
+            const entered = held();
+            const release = held();
+            if (waiting === "before") {
+              b.c.held = release.promise;
+              b.c.beforeRun = (name) => {
+                if (name === outer) entered.release();
+              };
+            } else {
+              b.c.ruling = async ({ gated }) => {
+                if (gated.kind === "tool" && gated.call === inner) {
+                  entered.release();
+                  await release.promise;
+                }
+                return allowed;
+              };
+            }
+            const pending = request(b);
+            await entered.promise;
+            await owner.conversation.stop(PERSON);
+            if (resume) {
+              await owner.finish();
+              await owner.conversation.resume(PERSON);
+            }
+            release.release();
+            expect(kindOf(await pending)).toBe("denied");
+            expect(b.c.events.includes("gate " + inner)).toBe(waiting === "at");
+            expect(b.c.events.some((e) => e.startsWith("on devbox"))).toBe(
+              false,
+            );
+            expect(b.c.events).not.toContain("tool shelf.put");
+            if (resume)
+              expect(await request(b)).toEqual(
+                remote ? done("ranOn", "devbox") : done("items", ["jam"]),
+              );
+          }));
+      }
+    }
+  }
+
+  for (const action of ["run", "fetch", "keptCommand"] as const) {
+    for (const waiting of ["before", "at"] as const) {
+      test(`Stop ${waiting} the SDK ${action} gate revokes the original call`, () =>
+        run(async (b, { owner }) => {
+          const accept = await owner.offer();
+          expect(await accept()).toEqual({ kind: "started" });
+          const { processes, http } = b.fake;
+          processes.scriptArgs("/bin/sh", ["-c", "git status"], {
+            kind: "ends",
+            output: {
+              exit: { kind: "code", code: 0 },
+              stdout: new Uint8Array(),
+              stderr: new Uint8Array(),
+            },
+          });
+          http.respondAlways(() => ({
+            kind: "response",
+            status: 200,
+            headers: [],
+            body: new Uint8Array(),
+          }));
+          const effects = () =>
+            processes.ran().length +
+            http.sent().length +
+            b.c.events.filter((event) => event === "kept command granted")
+              .length;
+          const entered = held();
+          const release = held();
+          let gates = 0;
+          b.c.ruling = async ({ gated }) => {
+            if (gated.kind !== "tool") {
+              gates++;
+              if (waiting === "at") {
+                entered.release();
+                await release.promise;
+              }
+            }
+            return allowed;
+          };
+          if (waiting === "before") {
+            b.c.held = release.promise;
+            b.c.beforeRun = () => entered.release();
+          }
+          const request = () => call(b, "probe.act", { action });
+          const pending = request();
+          await entered.promise;
+          await owner.conversation.stop(PERSON);
+          await owner.finish();
+          await owner.conversation.resume(PERSON);
+          release.release();
+          const answer = await pending;
+          expect(effects()).toBe(0);
+          expect(kindOf(answer)).toBe("denied");
+          expect(gates).toBe(waiting === "at" ? 1 : 0);
+          expect(kindOf(await request())).toBe("done");
+          expect(effects()).toBe(1);
+          await owner.conversation.stop(PERSON);
+          const toolkit = ToolkitId.spelled("probe");
+          const listener = b.calls.tendyHand(
+            entry(BUILDER, "builder", HOME, WORKTREE, localMachine()),
+            { kind: "toolkit", toolkit },
+            { kind: "listener", listener: ListenerId.spelled("look"), toolkit },
+          );
+          expect(
+            kindOf(
+              await withTend(listener, (tend) =>
+                tend.call("probe.act", { action }),
+              ),
+            ),
+          ).toBe("done");
+          expect(effects()).toBe(2);
+        }));
+    }
+  }
+
+  test("a delayed nested call cannot borrow a fresh permission", () =>
+    run(async (b, { owner }) => {
+      const accept = await owner.offer();
+      expect(await accept()).toEqual({ kind: "started" });
+      const entered = held();
+      const release = held();
+      b.c.held = release.promise;
+      b.c.beforeRun = (name) => {
+        if (name === "probe.hold") entered.release();
+      };
+      const pending = call(b, "probe.hold", { call: "shelf.put" });
+      await entered.promise;
+      await owner.conversation.stop(PERSON);
+      b.c.held = Promise.resolve();
+      expect(await b.calls.press(BUILDER, "probe.relay", {}, null)).toEqual(
+        done("who", { kind: "person", garden: BUILDER }),
+      );
+      const toolkit = ToolkitId.spelled("probe");
+      const listener = b.calls.tendyHand(
+        entry(BUILDER, "builder", HOME, WORKTREE, localMachine()),
+        { kind: "toolkit", toolkit },
+        { kind: "listener", listener: ListenerId.spelled("look"), toolkit },
+      );
+      expect(
+        await withTend(listener, (tend) => tend.call("probe.relay", {})),
+      ).toEqual(done("who", { kind: "tendy", garden: HOME }));
+      await owner.finish();
+      await owner.conversation.resume(PERSON);
+      expect(await call(b, "probe.hold", { call: "shelf.put" })).toEqual(
+        done("items", ["jam"]),
+      );
+      release.release();
+      expect(kindOf(await pending)).toBe("denied");
+      expect(await call(b, "shelf.peek", {})).toEqual(done("items", ["jam"]));
+    }));
+
+  test("a command dropped at the gate decision is refused before returning to its caller", () =>
+    run(async (b, { owner }) => {
+      const accept = await owner.offer();
+      expect(await accept()).toEqual({ kind: "started" });
+      const caller = new AbortController();
+      b.c.onApproval = () => caller.abort(new Error("the caller disconnected"));
+      const answer = await b.calls.judge(
+        BUILDER,
+        { kind: "command", line: "a command", cwd: WORKTREE },
+        caller.signal,
+      );
+      expect(caller.signal.aborted).toBe(true);
+      expect(b.calls.journal().map((one) => one.decided.kind)).toEqual([
+        "allowed",
+      ]);
+      expect(answer.kind).toBe("refuse");
+      if (answer.kind === "refuse")
+        expect(answer.reason).toContain("the caller disconnected");
+    }));
+
+  test("a person stops at the execution span after approval", () =>
+    run(async (b, { owner }) => {
+      const accept = await owner.offer();
+      expect(await accept()).toEqual({ kind: "started" });
+      let stopping: Promise<unknown> | undefined;
+      b.c.beforeRun = (name) => {
+        if (name === "shelf.put") stopping = owner.conversation.stop(PERSON);
+      };
+      const answer = await call(b, "shelf.put", { item: "old" });
+      expect(stopping).toBeDefined();
+      await stopping;
+      expect(kindOf(answer)).toBe("denied");
+      expect(b.c.events).toEqual(["admit shelf.put", "gate shelf.put"]);
+      await owner.finish();
+      await owner.conversation.resume(PERSON);
+      expect(await call(b, "shelf.peek", {})).toEqual(done("items", []));
+    }));
+
+  test("replacement at the execution span revokes the old program before it rests", () =>
+    run(async (b, { owner, open }) => {
+      const accept = await owner.offer();
+      expect(await accept()).toEqual({ kind: "started" });
+      let replacement: Promise<unknown> | undefined;
+      b.c.beforeRun = (name) => {
+        if (name === "shelf.put") replacement = open();
+      };
+      const answer = await call(b, "shelf.put", { item: "old" });
+      expect(replacement).toBeDefined();
+      await replacement;
+      expect(kindOf(answer)).toBe("denied");
+      expect(await call(b, "shelf.peek", {})).toEqual(done("items", []));
+    }));
+
+  test("Stop at the first yield after entry leaves the started tool's write intact", () =>
+    run(async (b, { owner }) => {
+      const accept = await owner.offer();
+      expect(await accept()).toEqual({ kind: "started" });
+      let atStop: string[] = [];
+      let stopping: Promise<unknown> | undefined;
+      b.c.beforeRun = (name) => {
+        if (name === "shelf.put")
+          queueMicrotask(() => {
+            atStop = [...b.c.events];
+            stopping = owner.conversation.stop(PERSON);
+          });
+      };
+      const answer = await call(b, "shelf.put", { item: "old" });
+      expect(atStop).toEqual([
+        "admit shelf.put",
+        "gate shelf.put",
+        "tool shelf.put",
+      ]);
+      await stopping;
+      expect(kindOf(answer)).toBe("done");
+      await owner.finish();
+      await owner.conversation.resume(PERSON);
+      expect(await call(b, "shelf.peek", {})).toEqual(done("items", ["old"]));
+    }));
+
+  for (const before of [true, false]) {
+    test(
+      "a late refusal stops the owner " +
+        (before ? "before" : "after") +
+        " another verdict",
+      () =>
+        run(async (b, { owner, turns }) => {
+          const accept = await owner.offer();
+          expect(await accept()).toEqual({ kind: "started" });
+          const refusal: Ruling = {
+            kind: "refuse",
+            reason: "refused",
+            stands: "until the person speaks",
+          };
+          b.c.ruling = async () => refusal;
+          for (let count = 1; count < STOP_AFTER; count++) {
+            expect(
+              kindOf(await call(b, "shelf.put", { item: "refusal-" + count })),
+            ).toBe("denied");
+          }
+          const late = heldAtGate(b);
+          const waiting = call(b, "shelf.put", { item: "late" });
+          await late.entered;
+          b.fake.clock.advance(CHECK_WAIT_MS);
+          expect((await waiting).kind).toBe("queued");
+          const gate = heldAtGate(b);
+          const old = call(b, "shelf.put", { item: "old" });
+          await gate.entered;
+          const stop = async () => {
+            late.finish(refusal);
+            await owner.interrupted;
+            await turns.drain();
+          };
+          if (before) await stop();
+          gate.finish(allowed);
+          expect(kindOf(await old)).toBe(before ? "denied" : "done");
+          if (!before) await stop();
+          await owner.finish();
+          expect(await call(b, "shelf.peek", {})).toEqual(
+            done("items", before ? [] : ["old"]),
+          );
+        }),
+    );
+  }
 });

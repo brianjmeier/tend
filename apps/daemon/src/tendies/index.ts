@@ -435,6 +435,7 @@ export type TendiesOptions = {
     | "pages"
     | "edge"
     | "readEdges"
+    | "stopPending"
     | "marked"
     | "wordsWaiting"
     | "forgetScreen"
@@ -2740,8 +2741,14 @@ const roster = (
     entry: Live,
     pressed: Pressed | null,
   ): Promise<void> => {
-    if (entry.brief.trim() === "" || entry.helping !== null) return;
+    if (entry.helping !== null) return;
     const conversation = conversations.of(entry.id);
+    // Delivering a brief already waits for the initial read. An empty start
+    // must not report success earlier while its first tool would be refused.
+    if (entry.brief.trim() === "") {
+      await conversation?.initialRead;
+      return;
+    }
     const delivered =
       conversation === null
         ? refusedWith("gone", "its program ended before its brief reached it")
@@ -4097,18 +4104,50 @@ const roster = (
     return relaunch(entry, "kept");
   };
 
-  const sayAs = async (
+  // Stop must also reach requests still waiting for a program or an ask.
+  // Drop the group on Stop. Later requests get a new group even if the
+  // previous launch is still resolving. Delivery itself belongs to the owner.
+  const submitting = new Map<TendyId, { count: number }>();
+  const beforeDelivery = async (
+    tendy: TendyId | null,
+    work: (stopped: () => boolean) => Promise<Answer>,
+  ): Promise<Answer> => {
+    if (tendy === null) return work(() => false);
+    const group = submitting.get(tendy) ?? { count: 0 };
+    submitting.set(tendy, group);
+    group.count++;
+    const stopped = () => submitting.get(tendy) !== group;
+    try {
+      return await work(stopped);
+    } finally {
+      group.count--;
+      if (group.count === 0 && !stopped()) submitting.delete(tendy);
+    }
+  };
+
+  const interruptedRequest = (): Answer =>
+    refused(
+      "denied",
+      "This request was stopped before it reached the program.",
+    );
+
+  const sayAs = (
     saying: Spoken,
     files: readonly KeptFile[],
     pointed: readonly string[],
     pressed: Pressed | null,
     from: SaidFrom,
-  ): Promise<Answer> => {
-    const answer = await sayOnce(saying, files, pointed, pressed, from);
-    return answer.kind === "replaced"
-      ? (await sayOnce(saying, files, pointed, pressed, from)).answer
-      : answer.answer;
-  };
+  ): Promise<Answer> =>
+    beforeDelivery(
+      "shared" in saying || "seen" in saying ? null : saying.tendy,
+      async (stopped) => {
+        const attempt = () =>
+          sayOnce(saying, files, pointed, pressed, from, stopped);
+        const answer = await attempt();
+        if (answer.kind !== "replaced") return answer.answer;
+        return stopped() ? interruptedRequest() : (await attempt()).answer;
+      },
+    );
 
   const say = (
     saying: Spoken,
@@ -4145,6 +4184,7 @@ const roster = (
     pointed: readonly string[],
     pressed: Pressed | null,
     from: SaidFrom,
+    stopped: () => boolean,
   ): Promise<Said> => {
     const said = (answer: Answer): Said => ({ kind: "said", answer });
     const entry = live(saying.tendy);
@@ -4153,6 +4193,7 @@ const roster = (
     const speaksNow = saying.goes === "now" && !shared;
     if (speaksNow) owed.delete(entry.id);
     const woken = await wake(entry.id);
+    if (stopped()) return said(interruptedRequest());
     if (woken.kind === "asleep") return said(refused("unreachable", woken.why));
     const still = live(saying.tendy);
     if (!isLive(still)) return said(still);
@@ -4161,7 +4202,15 @@ const roster = (
       return said(
         refused("gone", `${entry.name}'s run ended before it heard you`),
       );
-    if (speaksNow && from === "here") await dismissAsks(entry.id);
+    // A retry can arrive after the program has asked a question about
+    // these very words. Let delivery reconcile it without answering for the person.
+    if (
+      speaksNow &&
+      from === "here" &&
+      !(await conversation.knowsSay(saying.id)) &&
+      !stopped()
+    )
+      await dismissAsks(entry.id);
     const run = runs.live(entry.id);
     const spokenAt = "spokenAt" in saying ? saying.spokenAt : null;
     const watched = "seen" in saying ? saying.seen : null;
@@ -4175,6 +4224,7 @@ const roster = (
           }
         : null;
     const fromPerson = !shared && watched === null;
+    if (stopped()) return said(interruptedRequest());
     const delivered = await conversation.deliver({
       by: fromPerson ? PERSON : TEND_HAND,
       words:
@@ -6262,15 +6312,34 @@ const roster = (
     return conversation === null ? noRun(entry) : work(entry, conversation);
   };
 
-  const stop = (tendy: TendyId, by: Hand): Promise<Stopping> =>
-    withRun<Stopping>(
-      tendy,
-      () => ({ kind: "stopped", withdrawn: [] }),
-      async (_entry, conversation) => ({
+  const stoppingBeforeLaunch = new Map<TendyId, Promise<Stopping>>();
+  const stop = async (tendy: TendyId, by: Hand): Promise<Stopping> => {
+    const entry = live(tendy);
+    if (!isLive(entry)) return entry;
+    const owner = conversations.of(tendy);
+    const interrupted = by.kind === "person" && submitting.delete(tendy);
+    if (by.kind === "person") {
+      // A launch already in flight must not inject its automatic Continue.
+      owed.delete(tendy);
+      unrevived.delete(tendy);
+    }
+    if (owner) return { kind: "stopped", ...(await owner.stop(by)) };
+    if (by.kind !== "person" || entry.machine !== machine)
+      return { kind: "stopped", withdrawn: [] };
+    const pending = conversations
+      .stopPending(tendy, interrupted || runs.launching(tendy) !== null)
+      .then((result): Stopping => ({
         kind: "stopped",
-        ...(await conversation.stop(by)),
-      }),
-    );
+        ...result,
+      }));
+    stoppingBeforeLaunch.set(tendy, pending);
+    try {
+      return await pending;
+    } finally {
+      if (stoppingBeforeLaunch.get(tendy) === pending)
+        stoppingBeforeLaunch.delete(tendy);
+    }
+  };
 
   const withdraw = (saying: SayOf, from: SaidFrom): Promise<TakenBack> =>
     withRun<TakenBack>(
@@ -6385,15 +6454,18 @@ const roster = (
     if (!isLive(entry)) return entry;
     const refusing = carryRefusal(entry, by);
     if (refusing !== null) return refusing;
-    const woken = await wake(entry.id);
-    if (woken.kind === "asleep") return refused("unreachable", woken.why);
-    const conversation = conversations.of(entry.id);
-    if (conversation === null)
-      return refused("gone", `${entry.name}'s run ended before it heard`);
-    const delivered = await conversation.carryOn(CONTINUE_WORDS);
-    return delivered.kind === "refused"
-      ? { kind: "refused", refusal: delivered.refusal }
-      : done("continued", entry.id);
+    return beforeDelivery(tendy, async (stopped) => {
+      const woken = await wake(entry.id);
+      if (stopped()) return interruptedRequest();
+      if (woken.kind === "asleep") return refused("unreachable", woken.why);
+      const conversation = conversations.of(entry.id);
+      if (conversation === null)
+        return refused("gone", `${entry.name}'s run ended before it heard`);
+      const delivered = await conversation.carryOn(CONTINUE_WORDS);
+      return delivered.kind === "refused"
+        ? { kind: "refused", refusal: delivered.refusal }
+        : done("continued", entry.id);
+    });
   };
 
   const follow = async (signal: AbortSignal): Promise<void> => {
@@ -6472,6 +6544,7 @@ const roster = (
     const entry = find(tendy);
     if (
       !cutHere(entry) ||
+      stoppingBeforeLaunch.has(tendy) ||
       ending.has(tendy) ||
       runs.live(tendy) !== null ||
       relaunching.has(tendy)

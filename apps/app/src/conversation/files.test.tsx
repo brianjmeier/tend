@@ -537,6 +537,30 @@ describe("Send while files still attach", () => {
     ]);
   });
 
+  test("Take back after Stop lets a pending file finish in the box and be removed before sending", async () => {
+    const { picks, said, client } = talk(MOSS, {
+      "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
+    });
+    const release = client.holds();
+    await attach(picks, [fileOf("a.txt", "text/plain", "aa")]);
+    const field = await box();
+    fireEvent.change(field, { target: { value: "read it" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await shown("[data-attaching-caption]");
+    fireEvent.keyDown(field, { key: "Escape" });
+    const row = await shown("[data-not-delivered]");
+    fireEvent.click(within(row).getByRole("button", { name: "Take back" }));
+    expect(field.value).toBe("read it");
+    release();
+    await waitFor(() => expect(boxChips()).toEqual(["a.txt · 1kb"]));
+    expect(said).toEqual([]);
+    fireEvent.click(body().getByRole("button", { name: "Remove a.txt" }));
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(said).toEqual([{ words: "read it", files: [] }]),
+    );
+  });
+
   test("a message taken back while its file is on its way goes on uploading in the box, and is sent whole from there", async () => {
     const { picks, said, client } = talk(REED);
     const release = client.holds();
@@ -693,6 +717,42 @@ describe("a sent message's files", () => {
 
 describe("a long message", () => {
   const LONG = "x".repeat(20_000);
+
+  test("Stop during a long message upload keeps the draft and its files until a fresh Send", async () => {
+    const { client, picks, said, store, notices } = talk(MOSS, {
+      "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
+    });
+    await attach(picks, [fileOf("notes.txt", "text/plain", "jam")]);
+    await waitFor(() => expect(boxChips()).toEqual(["notes.txt · 1kb"]));
+    const release = client.holds();
+    const field = await box();
+    fireEvent.change(field, { target: { value: LONG } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(
+        client.calls.filter((call) => call.name === "files.begin"),
+      ).toHaveLength(2),
+    );
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() =>
+      expect(client.calls.some((call) => call.name === "tendies.stop")).toBe(
+        true,
+      ),
+    );
+    release();
+    await settle();
+    expect([said.length, field.value === LONG, boxChips(), notices]).toEqual([
+      0,
+      true,
+      ["notes.txt · 1kb"],
+      [],
+    ]);
+    expect(store.discarded).toEqual(["message-id-2.txt"]);
+
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(said).toHaveLength(1));
+    expect(said[0]!.files).toEqual(["notes.txt", "message-id-4.txt"]);
+  });
 
   test("is uploaded first as message-<id>.txt and said as the sentence pointing at it, with the box's files", async () => {
     const { picks, said, store } = talk(REED);

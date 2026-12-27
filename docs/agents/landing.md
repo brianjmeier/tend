@@ -17,13 +17,15 @@ that repository before enabling any automatic landing.
    log under `.cache/tend/verify/latest/` and reports `HEAD`, `END` and the
    state of the tree.
    When the commit changes shipped code in `roles/` or `toolkits/`, it also
-   runs `check words`, which asks a signed-in `claude` whether a line added
+   runs `check words`, which asks a signed-in `codex` whether a line added
    since `origin/main` names a real person, a login or a private repository.
-   It reads committed lines only, and it fails when `claude` cannot answer.
-   An agent whose `claude` is not signed in stops
+   It sends only the added shipping lines selected from committed changes
+   to an ephemeral, read-only Codex session. A missing or malformed verdict
+   fails the check. Run `codex login status` to verify the CLI sign-in.
+   An agent whose `codex` is not signed in stops
    there: it does not count the check as passed or leave it out. It names the
    commit and asks the person to run `bun run check words` on it, from a
-   terminal where `claude` is signed in.
+   terminal where `codex` is signed in.
    While editing, use `bun run check`, `bun run verify --changed` or
    `bun run verify --fast`. If a check fails,
    reproduce and fix the cause, then repeat the checks.

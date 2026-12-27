@@ -313,7 +313,7 @@ export const runningOver = (
 
   return {
     deliver: async (delivery): Promise<Delivered> => {
-      if (gone) return { kind: "gone" };
+      if (gone) return { kind: "gone", beforeSend: true };
       if (delivery.mode === "queue")
         return { kind: "unsupported", mode: delivery.mode };
       const worded = wordsOf(delivery, "prompt");

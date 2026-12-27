@@ -28,11 +28,18 @@ import {
   type TendyId,
 } from "tend";
 
+import { preflightClient, type Client } from "../github/client";
 import { handedToChildren } from "../github/sign-in";
 import { sameLogin, type PrFacts } from "../github/facts";
 import { refusingOf, sameRef, tendersOf } from "./tender";
 import { fresh, repositoryIn, type PrRef, invalid } from "./reads";
-import { inputRefusal, review, type LineComment, type Verdict } from "./review";
+import {
+  beforeReview,
+  inputRefusal,
+  review,
+  type LineComment,
+  type Verdict,
+} from "./review";
 import { named, short, wrote, type Wrote } from "./send";
 import { answered, PR, refOf, refusing } from "./tools/answers";
 import { findingLines, thenSince, type Receiver } from "../review/index";
@@ -527,7 +534,8 @@ export const reviewed = defineTool({
         `${read.value.verdict} is no verdict pr posts: approve or changes`,
       );
     const ref = refOf(kept);
-    const found = await fresh(tend, ref, "review");
+    const github = preflightClient(tend);
+    const found = await fresh(tend, ref, "review", github);
     if (found.kind !== "found") return refusing(found);
     if (found.facts.head !== change.value.head)
       return moveOn(
@@ -542,6 +550,7 @@ export const reviewed = defineTool({
     return answered(
       await delivering(
         tend,
+        github,
         ref,
         verdict,
         read.value.summary,
@@ -555,18 +564,36 @@ export const reviewed = defineTool({
 const openedBySignedIn = (facts: PrFacts): boolean =>
   facts.tend !== null && sameLogin(facts.tend, facts.author.login);
 
+// The successful preflight determines whose pull this is. Reuse its
+// client so a sign-in change cannot silently move the write to another account.
 const posting = async (
   tend: Tend,
+  github: Client,
   ref: PrRef,
   verdict: Verdict,
   body: string,
   comments: readonly LineComment[],
   facts: PrFacts,
+  requireVerdict: boolean,
 ): Promise<Wrote> => {
   if (!openedBySignedIn(facts))
-    return review(tend, ref, verdict, verdict, body, comments, facts.head);
+    return review(
+      tend,
+      github,
+      ref,
+      verdict,
+      verdict,
+      body,
+      comments,
+      facts.head,
+    );
+  if (requireVerdict && verdict !== "comment")
+    return invalid(
+      "The signed-in account cannot approve or request changes on its own pull request.",
+    );
   const posted = await review(
     tend,
+    github,
     ref,
     "comment",
     verdict,
@@ -611,15 +638,26 @@ const liveTender = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =>
 
 const delivering = async (
   tend: Tend,
+  github: Client,
   ref: PrRef,
   verdict: Verdict,
   body: string,
   comments: readonly LineComment[],
   facts: PrFacts,
+  requireVerdict = false,
 ): Promise<Wrote> => {
   const tender = await liveTender(tend, ref);
   if (tender === null)
-    return posting(tend, ref, verdict, body, comments, facts);
+    return posting(
+      tend,
+      github,
+      ref,
+      verdict,
+      body,
+      comments,
+      facts,
+      requireVerdict,
+    );
   const told = await handToTender(
     tend,
     tender,
@@ -646,12 +684,23 @@ const byThePerson = async (
   body: string,
   comments: readonly LineComment[],
   commit: string,
+  requireVerdict: boolean,
 ): Promise<Wrote> => {
-  const found = await fresh(tend, ref, "review");
-  if (found.kind !== "found") return found;
+  const github = preflightClient(tend);
+  const found = await fresh(tend, ref, "review", github);
+  if (found.kind !== "found") return beforeReview(found);
   if (found.facts.head !== commit)
     return invalid(personMovedWords(ref, found.facts.head, commit));
-  return posting(tend, ref, verdict, body, comments, found.facts);
+  return posting(
+    tend,
+    github,
+    ref,
+    verdict,
+    body,
+    comments,
+    found.facts,
+    requireVerdict,
+  );
 };
 
 const byItsReviewer = async (
@@ -662,6 +711,7 @@ const byItsReviewer = async (
   body: string,
   comments: readonly LineComment[],
   commit: string,
+  requireVerdict: boolean,
 ): Promise<Wrote> => {
   if ((await assignmentOf(tend, ref, me)) === null)
     return {
@@ -673,8 +723,9 @@ const byItsReviewer = async (
   const stands = tend.readingOf(me);
   if (stands.kind === "refused") return invalid(stands.why);
   const pinned = stands.kind === "commit" && stands.commit === commit;
-  const found = await fresh(tend, ref, "review");
-  if (found.kind !== "found") return found;
+  const github = preflightClient(tend);
+  const found = await fresh(tend, ref, "review", github);
+  if (found.kind !== "found") return beforeReview(found);
   const live = found.facts.head;
   if (!pinned && live !== commit)
     return invalid(notTheCommitWords(commit, standsWords(stands)));
@@ -703,7 +754,16 @@ const byItsReviewer = async (
         : headMovedWords(ref, live),
     );
   }
-  return delivering(tend, ref, verdict, body, comments, found.facts);
+  return delivering(
+    tend,
+    github,
+    ref,
+    verdict,
+    body,
+    comments,
+    found.facts,
+    requireVerdict,
+  );
 };
 
 export const reviewOnGitHub = async (
@@ -713,11 +773,20 @@ export const reviewOnGitHub = async (
   body: string,
   comments: readonly LineComment[],
   commit: string,
+  requireVerdict = false,
 ): Promise<Wrote> => {
   const unfit = inputRefusal(verdict, body, comments);
   if (unfit !== null) return unfit;
   if (tend.caller.kind === "person")
-    return byThePerson(tend, ref, verdict, body, comments, commit);
+    return byThePerson(
+      tend,
+      ref,
+      verdict,
+      body,
+      comments,
+      commit,
+      requireVerdict,
+    );
   const me = callerOf(tend);
   if (me === null)
     return {
@@ -726,7 +795,16 @@ export const reviewOnGitHub = async (
       refusing: "denied",
       why: notYoursWords(ref),
     };
-  return byItsReviewer(tend, me, ref, verdict, body, comments, commit);
+  return byItsReviewer(
+    tend,
+    me,
+    ref,
+    verdict,
+    body,
+    comments,
+    commit,
+    requireVerdict,
+  );
 };
 
 export const endReviewing = async (

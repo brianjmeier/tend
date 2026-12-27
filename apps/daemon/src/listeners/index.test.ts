@@ -378,6 +378,7 @@ const startOn = async (
       ),
     ),
     turns: fakeTurnEvents(),
+    programAdmission: () => () => true,
     safety: setup.safety,
     refusing: () => "unasked",
     heard: () => {},

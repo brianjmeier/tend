@@ -2,11 +2,13 @@ import {
   actsFor,
   askedOn,
   decodedOr,
+  decodeWith,
   defineToolkit,
   doneAll,
   flag,
   getTendy,
   handedOn,
+  hexOf,
   list,
   refused,
   standsIn,
@@ -27,10 +29,15 @@ import {
 
 import { distanceOf } from "./focus";
 
-export const ABOUT_AT_MOST = 120;
+import {
+  ABOUT_AT_MOST,
+  PATHS_AT_MOST,
+  PATH_AT_MOST,
+  validPath,
+  validTopic,
+} from "./limits";
+export { ABOUT_AT_MOST } from "./limits";
 const WORDS_AT_MOST = 2000;
-const PATHS_AT_MOST = 50;
-const PATH_AT_MOST = 200;
 export const KEPT_AT_MOST = 100;
 export const IN_FULL = 12;
 export const LISTED_AT_MOST = 40;
@@ -120,8 +127,6 @@ const keptHere = async (tend: Tend): Promise<KeptHere> => {
 
 const lengthOf = (said: string): number => [...said].length;
 
-const isOneLine = (said: string): boolean => !/[\r\n]/.test(said);
-
 const nameIn = (roster: Roster, garden: string): string => {
   const found = getTendy(roster, garden as TendyId);
   return found === null ? garden : found.name;
@@ -135,26 +140,112 @@ const keepRefusal = (
   said: string,
   paths: readonly string[],
 ): string | null => {
-  if (
-    about.trim() === "" ||
-    !isOneLine(about) ||
-    lengthOf(about) > ABOUT_AT_MOST
-  )
+  if (!validTopic(about))
     return `about is what the memory is about, 1 to ${ABOUT_AT_MOST} characters on one line, read wherever the memory is too far to read whole`;
   if (lengthOf(said) > WORDS_AT_MOST)
     return `words are at most ${WORDS_AT_MOST} characters, and these have ${lengthOf(said)}: keep what the next reader needs`;
   if (paths.length > PATHS_AT_MOST)
     return `a memory names at most ${PATHS_AT_MOST} paths, and this one names ${paths.length}: name the folders instead`;
-  const wrong = paths.find(
-    (path) =>
-      path.trim() === "" ||
-      !isOneLine(path) ||
-      lengthOf(path) > PATH_AT_MOST ||
-      path.startsWith("/"),
-  );
+  const wrong = paths.find((path) => !validPath(path));
   return wrong === undefined
     ? null
     : `each path is a path in the repository, relative to its root, 1 to ${PATH_AT_MOST} characters on one line, and ${JSON.stringify(wrong)} is not one`;
+};
+
+// Opaque IDs retain their individual receipts. An ordered producer retains
+// just its latest answer. The number permanently retires earlier requests.
+type Receipt = {
+  readonly digest: string;
+  readonly kept: string;
+  readonly fell: number;
+};
+const fields = { digest: text, kept: text, fell: whole };
+const receipt = struct<Receipt>(fields);
+const latest = struct<Receipt & { readonly sequence: number }>({
+  ...fields,
+  sequence: whole,
+});
+
+type Operation = {
+  readonly key: string;
+  readonly sequence: number | null;
+  readonly digest: string;
+};
+
+const operationFor = async (
+  tend: Tend,
+  garden: TendyId,
+  id: string,
+  topic: string,
+  words: string,
+  paths: readonly string[],
+): Promise<Operation | null> => {
+  const ordered =
+    /^seq\/([a-zA-Z0-9][a-zA-Z0-9._:-]{0,63})\/([1-9][0-9]{0,15})$/.exec(id);
+  if (!ordered && !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(id)) return null;
+  const sequence = ordered ? Number(ordered[2]) : null;
+  if (sequence !== null && !Number.isSafeInteger(sequence)) return null;
+  const key = ordered
+    ? JSON.stringify(["stream", 1, garden, ordered[1]])
+    : JSON.stringify(["keep", 1, garden, id]);
+  // Keep the original opaque ID encoding byte-for-byte.
+  const bound = JSON.stringify(
+    sequence === null
+      ? [key, topic, words, paths]
+      : [key, sequence, topic, words, paths],
+  );
+  const digest = await tend.world.crypto.digest(
+    new TextEncoder().encode(bound),
+  );
+  return { key, sequence, digest: hexOf(digest) };
+};
+
+// Only a null answer permits an append. Decide inside the transaction so
+// concurrent callers see earlier staged changes to the same stream.
+const originalAnswer = (
+  raw: Json | null,
+  operation: Operation,
+): Answer | null => {
+  const { sequence, digest } = operation;
+  if (raw === null)
+    return sequence === null || sequence === 1
+      ? null
+      : refused("invalid", "A new memory stream must start at 1.");
+  const read = decodeWith<Receipt & { readonly sequence?: number }>(
+    sequence === null ? receipt : latest,
+    raw,
+  );
+  if (
+    read.kind === "refused" ||
+    !read.value.kept ||
+    read.value.fell > 1 ||
+    !/^[a-f0-9]{64}$/.test(read.value.digest) ||
+    (sequence !== null && !read.value.sequence)
+  )
+    return refused(
+      "invalid",
+      "The saved memory receipt is unreadable. Nothing was changed.",
+    );
+  if (sequence !== null && read.value.sequence !== undefined) {
+    const last = read.value.sequence;
+    if (sequence === last + 1) return null;
+    if (sequence < last)
+      return refused(
+        "invalid",
+        "This memory operation has been retired. Nothing was changed.",
+      );
+    if (sequence > last)
+      return refused(
+        "invalid",
+        `The next memory operation must be ${last + 1}.`,
+      );
+  }
+  if (read.value.digest !== digest)
+    return refused(
+      "invalid",
+      "This operationId was already used for different memory input in this garden. Use a new ID for a new memory.",
+    );
+  return doneAll({ kept: read.value.kept, fell: read.value.fell });
 };
 
 const keep = async (
@@ -162,34 +253,87 @@ const keep = async (
   about: string,
   said: string,
   paths: readonly string[],
+  operationId?: string,
 ): Promise<Answer> => {
   const caller = tend.caller;
   if (caller.kind !== "tendy") return refused("denied", KEPT_BY_A_TENDY);
   const wrong = keepRefusal(about, said, paths);
   if (wrong !== null) return refused("invalid", `${wrong}: nothing was kept`);
   const garden = caller.who.tendy;
-  const one: Memory = {
-    id: tend.world.ids.mint(),
-    garden,
-    keeper: nameIn(tend.roster(), garden),
-    about: about.trim(),
-    words: said,
-    paths: [...new Set(paths.map((path) => path.trim()))],
-    at: tend.world.clock.now(),
-  };
-  const fell = { count: 0 };
-  const written = await tend.store.update(keyOf(garden), (raw) => {
-    const was = memoriesIn(raw);
+  const key = keyOf(garden);
+  const topic = about.trim();
+  const touching = [...new Set(paths.map((path) => path.trim()))];
+  const operation =
+    operationId === undefined
+      ? null
+      : await operationFor(tend, garden, operationId, topic, said, touching);
+  if (operationId !== undefined && !operation)
+    return refused(
+      "invalid",
+      "Use an opaque operationId of 1 to 128 characters or seq/<stream>/<number> with a 1 to 64 character stream and a positive decimal integer without leading zeros. Names start with an ASCII letter or digit and may also contain dots, underscores, colons and hyphens.",
+    );
+  const keeper = nameIn(tend.roster(), garden);
+  const result: { answer?: Answer } = {};
+  const written = await tend.store.transact((stored) => {
+    const changes = new Map<string, Json>();
+    if (operation) {
+      const previous = originalAnswer(stored.get(operation.key), operation);
+      if (previous !== null) {
+        result.answer = previous;
+        return changes;
+      }
+    }
+
+    const raw = stored.get(key);
+    const read = raw === null ? null : decodeWith(kept, raw);
+    if (
+      read?.kind === "refused" ||
+      (read && read.value.memories.length > KEPT_AT_MOST)
+    ) {
+      result.answer = refused(
+        "invalid",
+        "The saved memories are unreadable. Nothing was changed.",
+      );
+      return changes;
+    }
+    const was = read?.value.memories ?? [];
+    const one: Memory = {
+      id: tend.world.ids.mint(),
+      garden,
+      keeper,
+      about: topic,
+      words: said,
+      paths: touching,
+      at: tend.world.clock.now(),
+    };
     const now = newestKept([...was, one]);
-    fell.count = was.length + 1 - now.length;
-    return memoriesJson(now);
+    if (!now.includes(one)) {
+      result.answer = refused(
+        "invalid",
+        "The garden already holds newer memories. Check the machine clock before retrying.",
+      );
+      return changes;
+    }
+    const fell = was.length + 1 - now.length;
+    changes.set(key, memoriesJson(now));
+    if (operation)
+      changes.set(operation.key, {
+        ...(operation.sequence === null
+          ? {}
+          : { sequence: operation.sequence }),
+        digest: operation.digest,
+        kept: one.id,
+        fell,
+      });
+    result.answer = doneAll({ kept: one.id, fell });
+    return changes;
   });
-  if (written.kind !== "written")
+  if (written.kind !== "written" || !result.answer)
     return refused(
       "gone",
-      "this call ended before the memory was kept: nothing was kept",
+      "The call ended without confirming whether the memory was kept.",
     );
-  return doneAll({ kept: one.id, fell: fell.count });
+  return result.answer;
 };
 
 const forget = async (tend: Tend, id: string): Promise<Answer> => {
@@ -804,12 +948,18 @@ export default defineToolkit({
         about: "string",
         words: "string",
         paths: { type: "array", items: "string" },
+        operationId: {
+          type: "string",
+          optional: true,
+          description:
+            "Reuse the ID and inputs for retries in this garden on this machine. An opaque ID retains its receipt after forgetting. For ordered writes use seq/<stream>/<number>, starting at 1 and increasing by one after each success. Only the latest number can be retried. Use a UUID for the ID or stream. Never include secrets.",
+        },
       },
       onlyReads: false,
       reachesTendies: true,
       calledBy: "anyone",
       call: async (tend, input) =>
-        keep(tend, input.about, input.words, input.paths),
+        keep(tend, input.about, input.words, input.paths, input.operationId),
     },
     recall: {
       says: `Before you start on something, read what was kept about it: a decision, a trap, what was tried. Reads the memories kept in every garden, nearest yours first: your own garden, then the garden you stand in and your own Tendies' gardens, then those beside you, and so on; Home's reaches every garden. The nearest ${IN_FULL} come whole; the next ${LISTED_AT_MOST} as their about line, with their id; beyond counts the rest; byGarden counts every memory that matches by the garden it is read as, nearest first. about narrows to the memories that say every word of it ("" for all); touching narrows to those about any of these paths or the folders around them ([] for all). A machine that did not answer is listed as unread.`,

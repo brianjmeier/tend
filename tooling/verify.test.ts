@@ -111,12 +111,18 @@ describe("the files verify counts as changed", () => {
       await changedFiles(
         "main",
         git({
-          "diff --name-only main...HEAD": "roles/fixer/skills.ts\nREADME.md\n",
-          "diff --name-only HEAD": "README.md\n",
-          "ls-files --others --exclude-standard": "notes.md\n",
+          "diff --name-only -z main...HEAD":
+            "roles/fixer/skills.ts\0README.md\0toolkits/été court/feed.ts\0",
+          "diff --name-only -z HEAD": "README.md\0",
+          "ls-files -z --others --exclude-standard": "notes.md\0",
         }),
       ),
-    ).toEqual(["roles/fixer/skills.ts", "README.md", "notes.md"]);
+    ).toEqual([
+      "roles/fixer/skills.ts",
+      "README.md",
+      "toolkits/été court/feed.ts",
+      "notes.md",
+    ]);
   });
 
   test("a base git cannot compare with stops the run by name, and never counts as nothing changed", async () => {
@@ -124,8 +130,8 @@ describe("the files verify counts as changed", () => {
       changedFiles(
         "origin/mian",
         git({
-          "diff --name-only HEAD": "",
-          "ls-files --others --exclude-standard": "",
+          "diff --name-only -z HEAD": "",
+          "ls-files -z --others --exclude-standard": "",
         }),
       ),
     ).rejects.toThrow("origin/mian");

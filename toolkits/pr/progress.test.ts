@@ -4,6 +4,7 @@ import { garden, type Garden } from "tend/testing";
 
 import github from "../github/index";
 import {
+  submittedReview,
   answer,
   detail,
   detailOf,
@@ -340,10 +341,11 @@ describe("a posted review", () => {
     g.world.http.respond(
       "POST",
       `${REST}/pulls/1/reviews`,
-      ok({
-        id: 40,
-        html_url: "https://github.com/o/r/pull/1#pullrequestreview-40",
-      }),
+      submittedReview(
+        "CHANGES_REQUESTED",
+        40,
+        "https://github.com/o/r/pull/1#pullrequestreview-40",
+      ),
     );
     g.world.http.respond("DELETE", comment(11), status(204, [], ""));
     opened(g, 14);
@@ -395,7 +397,7 @@ describe("a posted review", () => {
     g.world.http.respond(
       "POST",
       `${REST}/pulls/1/reviews`,
-      ok({ id: 42, html_url: "u" }),
+      submittedReview("APPROVED", 42, "u"),
     );
     await call(reviewer, "pr.review", {
       ...ONE,
@@ -430,7 +432,7 @@ describe("a posted review", () => {
     g.world.http.respond(
       "POST",
       `${REST}/pulls/1/reviews`,
-      ok({ id: 43, html_url: "u" }),
+      submittedReview("APPROVED", 43, "u"),
     );
     await call(reviewer, "pr.review", {
       ...ONE,
@@ -455,7 +457,7 @@ describe("a posted review", () => {
     g.world.http.respond(
       "POST",
       `${REST}/pulls/1/reviews`,
-      ok({ id: 41, html_url: "u" }),
+      submittedReview("APPROVED", 41, "u"),
     );
     const reviewed = doneOf(
       await call(reviewer, "pr.review", {
@@ -475,7 +477,7 @@ describe("a posted review", () => {
     g.world.http.respond(
       "POST",
       `${REST}/pulls/1/reviews`,
-      ok({ id: 41, html_url: "u" }),
+      submittedReview("APPROVED", 41, "u"),
     );
     await call(reviewer, "pr.review", {
       ...ONE,

@@ -1006,43 +1006,68 @@ describe("the conversation region", () => {
     expect(body().queryByText("Waits for the turn to end")).toBeNull();
   });
 
-  test("a talk press in Tend's own window sends the sentence alone: Tend is in front there, so the screen is neither read nor asked for, and nothing is said about it", async () => {
-    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
-    const { client, notices } = talking(
+  const talkScript: Script = {
+    "settings.listHere": () => answered([]),
+    "overlay.allow": () =>
+      answered({
+        screen: false,
+        accessibility: false,
+        microphone: true,
+        speech: true,
+      }),
+    "overlay.listen": () =>
+      answered({ kind: "done", done: { listening: true } }),
+    "overlay.heard": () =>
+      answered({
+        kind: "heard",
+        lines: [
+          {
+            kind: "said",
+            n: 1,
+            said: "Why does this fail?",
+            at: "2999-01-01T00:00:00.000Z",
+          },
+        ],
+        started: true,
+        ready: true,
+        level: 0,
+      }),
+    "overlay.glance": () =>
+      failed(400, "invalid", "The Mac needs Screen Recording."),
+    "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+  };
+
+  test("Stop while a Talk reply is pending prevents the delayed words from starting a turn", async () => {
+    const heard = Promise.withResolvers<void>();
+    const { client } = talkingThrough(
       {
-        "settings.listHere": () => answered([]),
-        "overlay.allow": () =>
-          answered({
-            screen: false,
-            accessibility: false,
-            microphone: true,
-            speech: true,
-          }),
-        "overlay.listen": () =>
-          answered({ kind: "done", done: { listening: true } }),
-        "overlay.heard": () =>
-          answered({
-            kind: "heard",
-            lines: [
-              {
-                kind: "said",
-                n: 1,
-                said: "Why does this fail?",
-                at: "2999-01-01T00:00:00.000Z",
-              },
-            ],
-            started: true,
-            ready: true,
-            level: 0,
-          }),
-        "overlay.glance": () =>
-          failed(400, "invalid", "The Mac needs Screen Recording."),
-        "tendies.say": () => answered({ kind: "done", done: { said: true } }),
+        ...talkScript,
+        "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
       },
-      home.id,
+      (call) => async (name, input) => {
+        const answer = await call(name, input);
+        if (name === "overlay.heard") await heard.promise;
+        return answer;
+      },
+      MOSS,
       fixture(),
       [],
+      [],
+      NOWHERE,
     );
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
+    await waitFor(() => expect(callsOf(client.calls, "overlay.heard")).toBe(1));
+    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }));
+    await waitFor(() => expect(callsOf(client.calls, "tendies.stop")).toBe(1));
+    await act(async () => heard.resolve());
+    expect(callsOf(client.calls, "tendies.say")).toBe(0);
+    fireEvent.click(await body().findByRole("button", { name: "Talk" }));
+    await waitFor(() => expect(callsOf(client.calls, "tendies.say")).toBe(1));
+  });
+
+  test("a talk press in Tend's own window sends the sentence alone: Tend is in front there, so the screen is neither read nor asked for, and nothing is said about it", async () => {
+    const home = fixture().tendies.find((tendy) => tendy.parent === null)!;
+    const { client, notices } = talking(talkScript, home.id, fixture(), []);
     fireEvent.click(await body().findByRole("button", { name: "Talk" }));
     await waitFor(() => expect(callsOf(client.calls, "tendies.say")).toBe(1));
     expect([
@@ -1328,7 +1353,7 @@ describe("the conversation region", () => {
 
   const JAM_ROW = sentRow("put jam on the shelf", ID_1);
 
-  test("a line still on its way when the page closes comes back after a reload as Not delivered; Retry sends it once under the same id, and once it lands it is gone for good", async () => {
+  test("an in-flight send reopens unconfirmed and retrying keeps its id until a row arrives", async () => {
     const kept = new Map<string, string>();
     const app = await connected();
     await app.open(hangingSays, NOT_POINTING, keptIn(kept));
@@ -1336,14 +1361,16 @@ describe("the conversation region", () => {
     await body().findByRole("status", { name: "Sending" });
     cleanup();
     await app.open(straight, NOT_POINTING, keptIn(kept));
-    const failed_ = (await body().findByText("Not delivered")).closest(
-      "[data-not-delivered]",
-    ) as HTMLElement;
+    const failed_ = (
+      await body().findByText(/Not delivered|Delivery unconfirmed/)
+    ).closest("[data-not-delivered]") as HTMLElement;
     expect(failed_.textContent).toBe(
-      "Not deliveredThe page closed before Tend answered.RetryDelete",
+      "Delivery unconfirmedThe page closed before Tend answered.RetryDelete",
     );
     fireEvent.click(within(failed_).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull());
+    await waitFor(() =>
+      expect(body().queryByText("Delivery unconfirmed")).toBeNull(),
+    );
     await waitFor(async () => expect(await app.people()).toEqual([JAM_ROW]));
     await waitFor(() =>
       expect(
@@ -1359,7 +1386,57 @@ describe("the conversation region", () => {
     cleanup();
     await app.open(straight, NOT_POINTING, keptIn(kept));
     await box();
+    expect(body().queryByText("Delivery unconfirmed")).toBeNull();
+  });
+
+  test("an unreadable reply leaves the send unconfirmed across reload until its matching row arrives", async () => {
+    const kept = new Map<string, string>();
+    const first = talkingThrough(
+      { "tendies.say": () => answered({ kind: "unknown" }) },
+      straight,
+      REED,
+      fixture(),
+      [],
+      [],
+      keptIn(kept),
+    );
+    fireEvent.keyDown(await typed("put jam on the shelf"), { key: "Enter" });
+    expect(
+      (await body().findByText(/Not delivered|Delivery unconfirmed/))
+        .textContent,
+    ).toBe("Delivery unconfirmed");
+    await act(async () => first.clock.advance(30_000));
+    expect(callsOf(first.client.calls, "tendies.say")).toBe(1);
     expect(body().queryByText("Not delivered")).toBeNull();
+    cleanup();
+    const back = talkingThrough(
+      {},
+      straight,
+      REED,
+      fixture(),
+      [],
+      [],
+      keptIn(kept),
+    );
+    expect(
+      (await body().findByText(/Not delivered|Delivery unconfirmed/))
+        .textContent,
+    ).toBe("Delivery unconfirmed");
+    act(() =>
+      back.client.tell({
+        kind: "change",
+        n: 1,
+        change: {
+          kind: "row",
+          row: { n: 0, at: "2026-11-11T11:31:00.000Z", row: JAM_ROW },
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(body().queryByText("Delivery unconfirmed")).toBeNull(),
+    );
+    expect(back.client.calls.some((c) => c.name === "tendies.say")).toBeFalse();
+    expect(keptWords(kept)).toEqual([]);
   });
 
   test("a kept line whose row already arrived clears by itself after a reload and is not sent again", async () => {
@@ -1492,7 +1569,7 @@ describe("the conversation region", () => {
       NOT_POINTING,
     );
     await waitFor(() =>
-      expect(body().getAllByText("Not delivered").length).toBe(2),
+      expect(body().getAllByText("Delivery unconfirmed").length).toBe(2),
     );
   });
 
@@ -1577,6 +1654,58 @@ describe("the conversation region", () => {
       )!.textContent,
     ).toBe("Not deliveredwords must not be emptyRetryTake back");
     expect(refused.clock.pending()).toEqual([]);
+  });
+
+  test("the daemon's lost handoff receipt stays unconfirmed without an automatic retry or Take back", async () => {
+    const why =
+      "The program may have already acted. Check before sending again.";
+    const { client, clock } = talking(
+      {
+        "tendies.say": () =>
+          answered({
+            kind: "refused",
+            refusal: { kind: { kind: "unreachable" }, why },
+          }),
+      },
+      REED,
+      fixture(),
+      [],
+    );
+    fireEvent.keyDown(await typed("one change"), { key: "Enter" });
+    const row = (await body().findByText(why)).closest(
+      "[data-not-delivered]",
+    ) as HTMLElement;
+    expect(within(row).getByRole("status").textContent).toBe(
+      "Delivery unconfirmed",
+    );
+    expect(within(row).queryByRole("button", { name: "Take back" })).toBeNull();
+    expect(within(row).getByRole("button", { name: "Delete" })).toBeTruthy();
+    await act(async () => clock.advance(60_000));
+    expect(callsOf(client.calls, "tendies.say")).toBe(1);
+  });
+
+  test("a refused retry does not rule out delivery on a previous attempt without a reply", async () => {
+    const { client, clock } = talking(REFUSING_SAYS, REED, fixture(), []);
+    const field = await typed("put jam on the shelf");
+    act(() => client.reaches(false));
+    fireEvent.keyDown(field, { key: "Enter" });
+    await body().findByText("Waiting for the connection");
+    act(() => {
+      client.reaches(true);
+      clock.advance(1_000);
+    });
+    await body().findByText("Thistle has ended");
+    expect(
+      body().getByText(/Not delivered|Delivery unconfirmed/).textContent,
+    ).toBe("Delivery unconfirmed");
+    fireEvent.click(body().getByRole("button", { name: "Retry" }));
+    await body().findByText("Thistle has ended");
+    expect(
+      body().getByText(/Not delivered|Delivery unconfirmed/).textContent,
+    ).toBe("Delivery unconfirmed");
+    expect(
+      client.calls.filter((one) => one.name === "tendies.say"),
+    ).toHaveLength(3);
   });
 
   test("Not delivered stands on the message's own row with why; Retry says it again under the same id and Take back returns its words to the box, and it is kept when the conversation is mounted anew", async () => {
@@ -1789,6 +1918,82 @@ describe("the conversation region", () => {
     [...document.querySelectorAll("[data-queued]")].map(
       (row) => row.textContent,
     );
+
+  for (const observed of ["queued", "held", "person", "other ID"] as const) {
+    test(`a sleeping retry respects the live send ID after seeing ${observed}`, async () => {
+      const attempts: SayId[] = [];
+      const { client, clock } = talking(
+        {
+          "tendies.say": ({ id }) => {
+            attempts.push(id);
+            return attempts.length === 1
+              ? failed(503, "unreachable", "reply lost")
+              : answered(QUEUED_ANSWER);
+          },
+        },
+        REED,
+        fixture(),
+        [],
+      );
+      const words = "and also this";
+      fireEvent.keyDown(await typed(words), { key: "Enter" });
+      await body().findByText("Waiting for the connection");
+      const id = observed === "other ID" ? ID_2 : ID_1;
+      const entry = queuedOne(
+        id,
+        words,
+        observed === "held"
+          ? { kind: "held", waitsFor: FORK_WORDS }
+          : { kind: "queued" },
+      );
+      act(() =>
+        client.tell({
+          kind: "change",
+          n: 1,
+          change:
+            observed === "person"
+              ? { kind: "row", row: rowsOf([sentRow(words, id)])[0]! }
+              : { kind: "queued", queued: [entry] },
+        }),
+      );
+      if (observed !== "other ID")
+        await waitFor(() =>
+          expect(body().queryByText("Waiting for the connection")).toBeNull(),
+        );
+      if (observed !== "person") {
+        // The person can withdraw this message before the retry wakes.
+        act(() =>
+          client.tell({
+            kind: "change",
+            n: 2,
+            change: { kind: "queued", queued: [] },
+          }),
+        );
+      }
+      await act(async () => clock.advance(1_000));
+      expect(attempts).toEqual(observed === "other ID" ? [ID_1, ID_1] : [ID_1]);
+    });
+  }
+
+  test("a sleeping retry respects confirmation observed after the conversation remounts", async () => {
+    const { client, clock, remount } = talking(
+      { "tendies.say": () => failed(503, "unreachable", "reply lost") },
+      REED,
+      fixture(),
+      [],
+    );
+    const words = "put jam on the shelf";
+    fireEvent.keyDown(await typed(words), { key: "Enter" });
+    await body().findByText("Waiting for the connection");
+    remount();
+    act(() => client.tell(standOf([JAM_ROW])));
+    await waitFor(() =>
+      expect(body().queryByText("Waiting for the connection")).toBeNull(),
+    );
+    expect(body().getByText(words).closest("[data-entry-key]")).not.toBeNull();
+    await act(async () => clock.advance(1_000));
+    expect(callsOf(client.calls, "tendies.say")).toBe(1);
+  });
 
   test("a message the daemon holds for a fork reads the hold's words whole on its queued row and offers no Steer now, whether the answer or the line comes first", async () => {
     const gate: { open: () => void } = { open: () => {} };
@@ -2336,38 +2541,49 @@ describe("the conversation region", () => {
     expect([before, asked() - after]).toEqual([0, 0]);
   });
 
-  test("words whose say was refused when it landed stand as Not delivered with the frame's why", async () => {
-    const { show } = talking(
-      { "tendies.say": () => waiting("call-1", "devbox") },
-      REED,
-      fixture(),
-      [],
-    );
-    const field = await typed("and also this");
-    fireEvent.keyDown(field, { key: "Enter" });
-    await body().findByText("Waits for the link to devbox");
-    const data = fixture();
-    show({
-      ...data,
-      waiting: data.waiting.map((call) =>
-        call.id === "call-1"
-          ? {
-              ...call,
-              refused: {
-                kind: { kind: "gone" },
-                why: "Thistle has ended on devbox",
-              },
-            }
-          : call,
-      ),
+  for (const status of ["Not delivered", "Delivery unconfirmed"] as const)
+    test(`a linked refusal after ${status === "Not delivered" ? "one attempt" : "an unanswered attempt"} shows ${status}`, async () => {
+      const { show, client, clock } = talking(
+        { "tendies.say": () => waiting("call-1", "devbox") },
+        REED,
+        fixture(),
+        [],
+      );
+      const field = await typed("and also this");
+      if (status === "Delivery unconfirmed") act(() => client.reaches(false));
+      fireEvent.keyDown(field, { key: "Enter" });
+      if (status === "Delivery unconfirmed") {
+        await body().findByText("Waiting for the connection");
+        act(() => {
+          client.reaches(true);
+          clock.advance(1_000);
+        });
+      }
+      await body().findByText("Waits for the link to devbox");
+      const data = fixture();
+      show({
+        ...data,
+        waiting: data.waiting.map((call) =>
+          call.id === "call-1"
+            ? {
+                ...call,
+                refused: {
+                  kind: { kind: "gone" },
+                  why: "Thistle has ended on devbox",
+                },
+              }
+            : call,
+        ),
+      });
+      expect(
+        (await body().findByText(/Not delivered|Delivery unconfirmed/)).closest(
+          "[data-not-delivered]",
+        )!.textContent,
+      ).toBe(
+        `${status}Thistle has ended on devboxRetry${status === "Not delivered" ? "Take back" : "Delete"}`,
+      );
+      expect(document.querySelector("[data-waiting-says]")).toBeNull();
     });
-    expect(
-      (await body().findByText("Not delivered")).closest(
-        "[data-not-delivered]",
-      )!.textContent,
-    ).toBe("Not deliveredThistle has ended on devboxRetryTake back");
-    expect(document.querySelector("[data-waiting-says]")).toBeNull();
-  });
 
   test("says that wait with no words held for them, as after a reload, are counted with the link they wait for, without the words", async () => {
     const data = fixture();
@@ -3341,6 +3557,34 @@ describe("the conversation region", () => {
     expect(
       body().queryByRole("dialog", { name: "What Thistle runs on" }),
     ).toBeNull();
+  });
+
+  test("Stop parks a sleeping retry even when the queue ID was never observed and leaves later sends alone", async () => {
+    const heard: string[] = [];
+    const { clock, client } = talking(
+      {
+        ...hostingScript(HOSTING),
+        "tendies.say": ({ words }) => {
+          heard.push(words);
+          return words === "before"
+            ? failed(503, "unreachable", "reply lost")
+            : answered(QUEUED_ANSWER);
+        },
+        "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
+      },
+      MOSS,
+      fixture(),
+      [],
+    );
+    fireEvent.keyDown(await typed("before"), { key: "Enter" });
+    await body().findByText("Waiting for the connection");
+    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }));
+    await waitFor(() => expect(callsOf(client.calls, "tendies.stop")).toBe(1));
+    await act(async () => clock.advance(1_000));
+    fireEvent.keyDown(await typed("after"), { key: "Enter" });
+    await act(async () => clock.advance(30_000));
+    expect(heard).toEqual(["before", "after"]);
+    expect(body().getByText("Delivery unconfirmed")).toBeDefined();
   });
 
   test("a Stop whose answer waits on the program shows at the press: Stop is taken at once, a second press asks nothing, the box takes words, and what the answer brings back goes above them, nothing overwritten", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ok } from "../github/fixtures";
+import { submittedReview } from "../github/fixtures";
 import { commented } from "../garden/voice";
 import type { Json } from "tend";
 
@@ -67,7 +67,7 @@ const posting = (g: Parameters<typeof shownAt>[0]): void => {
   g.world.http.respond(
     "POST",
     REVIEWS,
-    ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+    submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
   );
 };
 
@@ -324,7 +324,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }),
+      submittedReview("APPROVED", 41, `${LINK}#pullrequestreview-41`),
     );
     const again = await leave(g, as, 1, "approve", "Still fine.");
     expect([
@@ -339,6 +339,88 @@ describe("a review is posted only while one is still due", () => {
       ["APPROVE", "APPROVE"],
     ] as never);
   });
+
+  test("a manual return to a settled head offers Start only for a later round", async () => {
+    const { g, head, look, lookStarting, as, reviewer } = await pressStarted();
+    posting(g);
+    expect((await leave(g, as, 1, "approve", "Fine.")).kind).toBe("done");
+    const b = opened(7, 2, KIM);
+    await look([b]);
+    expect((await startIt(g, head)).kind).toBe("done");
+    await lookStarting([b], [b]);
+    shownAt(g, 2, "OPEN");
+    shownAt(g, 2, "OPEN");
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 41, LINK),
+    );
+    expect((await leave(g, as, 2, "approve", "Fine.")).kind).toBe("done");
+    const before = lettersTo(g, reviewer);
+    const a = opened(7, 1, KIM);
+    await look([a]);
+    expect(await deskRows(g, head)).toMatchObject([
+      { group: GROUPS.posted, word: "Approved by its Reviewer." },
+    ]);
+    expect((await startIt(g, head)).kind).toBe("refused");
+    expect(lettersTo(g, reviewer)).toEqual(before);
+
+    const next = shownWith(a, askedAgain(g, 1));
+    await look([next]);
+    expect((await startIt(g, head)).kind).toBe("done");
+    await lookStarting([next], [next]);
+    expect(lettersTo(g, reviewer).at(-1)).toBe(roundLetter(g, 3, 1));
+    expect(reviewsSent(g)).toHaveLength(2);
+  });
+
+  for (const visible of [true, false])
+    for (const first of ["look", "post"])
+      test(`an unfinished B pauses on return to settled A and resumes on B, first seen at ${first} with A’s review ${visible ? "visible" : "omitted"}`, async () => {
+        const { g, as, look, lookStarting, reviewer } = await reviewerOn();
+        const owing = () =>
+          g.roster.roster().entries.find((one) => one.id === reviewer)?.owing;
+        posting(g);
+        expect((await leave(g, as, 1, "approve", "Fine.")).kind).toBe("done");
+        const b = opened(7, 2, KIM);
+        await lookStarting([b], [b]);
+        expect(owing()).toBe("open");
+        const facts: Record<string, Json> = visible
+          ? {
+              reviews: askedAgain(g, 1).reviews!,
+              reviewRequests: { nodes: [] },
+            }
+          : {};
+        const a = shownWith(opened(7, 1, KIM), facts);
+        if (first === "look") {
+          await look([a]);
+          await g.advance(CHECKED_MS);
+          await g.acted();
+        } else {
+          shownAtWith(g, 1, facts);
+          const attempt = await leave(g, as, 2, "approve", "Fine.");
+          expect(refusal(attempt)).toContain("paused");
+        }
+        expect(owing()).toBe("nothing");
+        const before = lettersTo(g, reviewer);
+        await look([a]);
+        expect(lettersTo(g, reviewer)).toEqual(before);
+        expect(reviewsSent(g)).toHaveLength(1);
+        await look([b]);
+        expect(lettersTo(g, reviewer)).toEqual([...before, CLEAR_LETTER]);
+        expect(owing()).toBe("open");
+        shownAt(g, 2, "OPEN");
+        shownAt(g, 2, "OPEN");
+        g.world.http.respond(
+          "POST",
+          REVIEWS,
+          submittedReview("APPROVED", 41, LINK),
+        );
+        expect((await leave(g, as, 2, "approve", "Fine.")).kind).toBe("done");
+        expect(reviewsSent(g).map(([, commit]) => commit)).toEqual([
+          headOf(g, 7, 1),
+          headOf(g, 7, 2),
+        ]);
+      });
 
   test("with Auto Review off, when the head moves under a Reviewer the person started, it is told once not to post, the row offers Start again, and its post is refused in those words", async () => {
     const { g, head: lead, look, reviewer, as } = await pressStarted();
@@ -384,7 +466,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     const posted = await leave(g, as, 2, "approve", "Fine.");
     expect([
@@ -409,7 +491,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }),
+      submittedReview("APPROVED", 40, `${LINK}#pullrequestreview-40`),
     );
     await leave(g, as, 1, "approve", "Fine.");
     await look([shownWith(opened(7, 1, KIM), askedAgain(g, 1))]);
@@ -442,7 +524,7 @@ describe("a review is posted only while one is still due", () => {
     g.world.http.respond(
       "POST",
       REVIEWS,
-      ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }),
+      submittedReview("CHANGES_REQUESTED", 41, `${LINK}#pullrequestreview-41`),
     );
     await g.advance(CHECKED_MS);
     await g.acted();

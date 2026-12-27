@@ -275,6 +275,7 @@ export type RuntimeOptions = {
   readonly lookup: TendyLookup;
   readonly admit: Admit;
   readonly turns: GateTurns;
+  readonly programAdmission: (tendy: TendyId) => () => boolean;
   readonly safety: (garden: TendyId) => Safety;
   readonly refusing: (refused: Refusing) => Asking;
   readonly heard: (heard: Heard) => void;
@@ -793,8 +794,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     madeBy: MadeBy,
     store: Store,
     toolkit: ToolkitId | null,
+    permitted?: () => boolean,
   ): Opening => ({
-    host,
+    host: permitted ? { ...host, ...nested(permitted) } : host,
     caller,
     madeBy,
     machine,
@@ -949,14 +951,21 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     refusal: refusal("unreachable", why),
   });
 
-  const watched = (signal: AbortSignal): RunWatch => ({
+  const watched = (
+    signal: AbortSignal,
+    permitted?: () => boolean,
+  ): RunWatch => ({
     kind: "watched",
     signal,
     stopping: life.signal,
+    beforeRun: () =>
+      permitted && !permitted() ? refusal("denied", paused) : null,
     span: held,
     report,
   });
 
+  const paused =
+    "The program is starting, stopped, or no longer current. Wait for an active turn before making a new call.";
   const through = async (
     check: CheckId,
     claimed: Caller,
@@ -965,6 +974,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     input: Json,
     madeBy: MadeBy,
     signal: AbortSignal,
+    permitted: (() => boolean) | undefined,
   ): Promise<Settled> => {
     if (signal.aborted) return cancelled(signal, life.signal);
     const parsed = CallName.parse(name);
@@ -973,6 +983,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         refused("invalid", `${name} is not a call: name it toolkit.tool`),
       );
     const call = parsed.id;
+    if (permitted && !permitted()) return answered(refused("denied", paused));
     const admission = admit.admit({ caller: claimed, within, call, input });
     if (admission.kind === "refused")
       return answered({ kind: "refused", refusal: admission.refusal });
@@ -1008,12 +1019,13 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       signal,
     );
     if (ruled !== null) return ruled;
+    if (permitted && !permitted()) return answered(refused("denied", paused));
     return settleTool(
-      opening(caller, madeBy, toolkitStore(toolkit), toolkit),
+      opening(caller, madeBy, toolkitStore(toolkit), toolkit, permitted),
       call,
       tool,
       input,
-      watched(signal),
+      watched(signal, permitted),
     );
   };
 
@@ -1047,7 +1059,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     machine: string,
     call: CallName,
     input: Json,
+    permitted?: () => boolean,
   ): Promise<Answer> => {
+    if (permitted && !permitted()) return refused("denied", paused);
     const tool = registry().tool(call);
     if (tool === null)
       return refused(
@@ -1066,9 +1080,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       call,
       tend.signal,
     );
-    return ruled === null
-      ? onMachine(machine, within, call, input, tend.signal)
-      : settledAnswer(ruled);
+    if (ruled !== null) return settledAnswer(ruled);
+    if (permitted && !permitted()) return refused("denied", paused);
+    return onMachine(machine, within, call, input, tend.signal);
   };
 
   const called = async (
@@ -1078,6 +1092,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     input: Json,
     madeBy: MadeBy,
     from: AbortSignal | null,
+    permitted?: () => boolean,
   ): Promise<Answer> => {
     const check = CheckId.spelled(`check-${world.ids.mint()}`);
     const stop = new AbortController();
@@ -1095,6 +1110,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       input,
       madeBy,
       signal,
+      permitted,
     ).catch((error: unknown): Settled => {
       report(`${name} failed in the runtime`, error);
       return unreached(`${name} failed: ${wordsOf(error)}`);
@@ -1513,10 +1529,40 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return options.startIn(tend.caller.who, made, input, tend.signal);
   };
 
+  // Each nested tool has its own admission, even if the outer action
+  // already started. Carry the original permit across awaits and Resume.
+  const nested = (
+    permitted?: () => boolean,
+  ): Pick<Host, "call" | "onMachine" | "run" | "fetch" | "keptCommand"> => {
+    const beforeRun = () =>
+      permitted && !permitted() ? refused("denied", paused) : null;
+    return {
+      call: (tend, within, call, input) =>
+        called(
+          tend.caller,
+          within,
+          call,
+          input,
+          tend.madeBy,
+          tend.signal,
+          permitted,
+        ),
+      onMachine: (tend, within, machine, call, input) =>
+        ruledOnMachine(tend, within, machine, call, input, permitted),
+      run: (tend, by, line, asked) =>
+        ownCommand({ ...acts, beforeRun }, tend, by, line, asked),
+      fetch: (tend, by, url) => ownFetch({ ...acts, beforeRun }, tend, by, url),
+      keptCommand: async (tend, toolkit, kept) => {
+        const denied = beforeRun();
+        if (denied) return denied;
+        const answer = await keptCommand(keptActs, tend, toolkit, kept);
+        return beforeRun() ?? answer;
+      },
+    };
+  };
+
   const host: Host = {
-    call: (tend, within, call, input) =>
-      called(tend.caller, within, call, input, tend.madeBy, tend.signal),
-    onMachine: ruledOnMachine,
+    ...nested(),
     proxied: (_tend, toolkit, tool, input) =>
       options.proxied(toolkit, tool, input),
     start: startBy,
@@ -1751,10 +1797,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         },
       ),
     give: async (_tend, by, path, label) => give(by, path, label),
-    run: (tend, by, line, asked) => ownCommand(acts, tend, by, line, asked),
-    keptCommand: (tend, toolkit, kept) =>
-      keptCommand(keptActs, tend, toolkit, kept),
-    fetch: (tend, by, url) => ownFetch(acts, tend, by, url),
     step: (_tend, _name, work) => work(),
     setting: (tend, id) => setting(tend.caller.garden, id),
     computer: options.computer,
@@ -1948,14 +1990,19 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const signal = AbortSignal.any(
       from === null ? [life.signal] : [life.signal, from],
     );
+    const permitted = options.programAdmission(tendy);
+    if (!permitted()) return { kind: "refuse", reason: paused };
     const own = await ownJudged(entry, gated, { kind: "caller" }, signal);
-    if (own.kind === "allowed") return { kind: "allow" };
-    if (own.kind === "refused") return { kind: "refuse", reason: own.reason };
-    if (own.kind === "cancelled")
+    if (signal.aborted || own.kind === "cancelled")
       return {
         kind: "refuse",
-        reason: `the call was cancelled before the gate decided: ${wordsOf(signal.reason)}`,
+        reason: `the call was cancelled: ${wordsOf(signal.reason)}`,
       };
+    if (own.kind === "allowed")
+      return permitted()
+        ? { kind: "allow" }
+        : { kind: "refuse", reason: paused };
+    if (own.kind === "refused") return { kind: "refuse", reason: own.reason };
     return {
       kind: "refuse",
       reason: `the gate had not decided ${own.check} when it stopped waiting, so the call did not run. Safety keeps judging it: make the same call again to wait on that judgment. Once Safety allows it, the same call runs at once for the next ${LATE_PASS_MS / 60_000} minutes, unless the person speaks first`,
@@ -2169,7 +2216,17 @@ export const runtime = (options: RuntimeOptions): Runtime => {
               garden: tendy,
             }
           : tendyCaller(entry);
-      return called(claimed, null, call, input, { kind: "caller" }, signal);
+      // A provider can read a delivered prompt after Stop. Gate its MCP and
+      // tools.call requests independently of the person's presses and SDK work.
+      return called(
+        claimed,
+        null,
+        call,
+        input,
+        { kind: "caller" },
+        signal,
+        options.programAdmission(tendy),
+      );
     },
     press: (garden, call, input, signal) => {
       const roster = lookup.now();

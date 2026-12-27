@@ -679,6 +679,7 @@ describe("the fake program's turns", () => {
     expect((await opened.events.next()).done).toBe(true);
     expect(await opened.running.deliver(prompt("Again."))).toEqual({
       kind: "gone",
+      beforeSend: true,
     });
   });
 
@@ -697,6 +698,7 @@ describe("the fake program's turns", () => {
     expect((await opened.events.next()).done).toBe(true);
     expect(await opened.running.deliver(prompt("Hello."))).toEqual({
       kind: "gone",
+      beforeSend: true,
     });
   });
 

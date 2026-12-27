@@ -38,6 +38,8 @@ const standing = (changes: Partial<Standing>): Standing => ({
   posted: null,
   told: false,
   hold: null,
+  unconfirmed: false,
+  confirmed: false,
   covered: false,
   guard: null,
   drafted: null,
@@ -223,6 +225,17 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
     ]);
   });
 
+  test("a person's confirmation stays distinguishable from a direct reply", () => {
+    const confirmed = one(
+      true,
+      standing({
+        confirmed: true,
+        posted: { head: HEAD, verdict: "approve", by: "reviewer" },
+      }),
+    );
+    expect(confirmed.word).toBe("You marked this review as posted.");
+  });
+
   test("a posted review waits on the author, saying what was posted and by whom", () => {
     const approved = one(
       true,
@@ -237,6 +250,23 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
       "Approved by its Reviewer.",
       "Changes asked by you.",
     ]);
+  });
+
+  test("a private handoff never reads as a public approval", () => {
+    const row = one(
+      true,
+      standing({
+        posted: {
+          head: HEAD,
+          verdict: "approve",
+          by: "reviewer",
+          handedTo: "t-7",
+        },
+      }),
+    );
+    expect(row.word).toBe(
+      "This review stayed in Tend. Nothing was posted on GitHub.",
+    );
   });
 
   test("with Auto Review off, a wanted pull request not started offers Start its review; one in the way says why and offers none", () => {

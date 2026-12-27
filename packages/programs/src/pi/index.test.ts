@@ -1120,6 +1120,7 @@ describe("a Pi that ends", () => {
     await until(bench, "exited");
     expect(await bench.running.deliver(prompt("hello?"))).toEqual({
       kind: "gone",
+      beforeSend: true,
     });
     expect(await bench.running.stop()).toEqual({ kind: "nothing-running" });
   });

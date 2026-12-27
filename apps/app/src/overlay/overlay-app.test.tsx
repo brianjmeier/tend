@@ -390,6 +390,61 @@ describe("Home's Tendy over your other windows", () => {
     );
   });
 
+  test("a retry scheduled before closing the tray sees delivery confirmed in the reopened tray", async () => {
+    const sent: SayId[] = [];
+    const { client, told, clock } = mountedWith(fixture(), () => NOWHERE, {
+      "tendies.say": ({ id }) => {
+        sent.push(id);
+        return failed(503, "unreachable", "reply lost");
+      },
+    });
+    await sprite();
+    told({ kind: "open", left: true, up: true });
+    const words = "tidy the release notes";
+    const field = await body().findByRole("textbox", { name: "Message" });
+    fireEvent.change(field, { target: { value: words } });
+    fireEvent.keyDown(field, { key: "Enter", code: "Enter" });
+    await body().findByText("Waiting for the connection");
+    told({ kind: "away", left: true, up: true });
+    await act(async () => clock.advance(SETTLE_AFTER_MS));
+    expect(body().queryByRole("textbox", { name: "Message" })).toBeNull();
+    told({ kind: "open", left: true, up: true });
+    await body().findByRole("textbox", { name: "Message" });
+    act(() =>
+      client.tell({
+        kind: "stand",
+        epoch: "e-2",
+        n: 0,
+        open: [],
+        queued: [],
+        page: {
+          older: null,
+          newer: null,
+          rows: [
+            {
+              n: 0,
+              at: "2026-11-11T11:31:00.000Z",
+              row: {
+                kind: "person",
+                id: sent[0]!,
+                words,
+                files: [],
+                pointed: [],
+                how: { kind: "typed", from: "here" },
+              },
+            },
+          ],
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(body().queryByText("Waiting for the connection")).toBeNull(),
+    );
+    expect(body().getByText(words).closest("[data-entry-key]")).not.toBeNull();
+    await act(async () => clock.advance(1000));
+    expect(sent).toHaveLength(1);
+  });
+
   test("Escape asks the shell to put it away, and the shell saying away closes the tray", async () => {
     const { asked, told } = mounted(fixture());
     await sprite();
@@ -454,14 +509,16 @@ describe("Home's Tendy over your other windows", () => {
     const { told } = mountedWith(fixture(), placeOf);
     await sprite();
     told({ kind: "open", left: true, up: true });
-    const line = (await body().findByText("Not delivered")).closest(
+    const line = (await body().findByText("Delivery unconfirmed")).closest(
       "[data-not-delivered]",
     ) as HTMLElement;
-    expect(body().getAllByText("Not delivered").length).toBe(1);
+    expect(body().getAllByText("Delivery unconfirmed").length).toBe(1);
     expect(body().queryByText("sweep the porch")).toBeNull();
     expect(body().getByText("water the ferns")).toBeDefined();
     fireEvent.click(within(line).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(body().queryByText("Not delivered")).toBeNull());
+    await waitFor(() =>
+      expect(body().queryByText("Delivery unconfirmed")).toBeNull(),
+    );
     expect([
       kept.get(sendsKey(JUNIPER, "overlay")),
       kept.get(sendsKey(JUNIPER, "window")),

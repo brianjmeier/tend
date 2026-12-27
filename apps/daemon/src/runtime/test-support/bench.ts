@@ -1008,6 +1008,7 @@ const daemon = async (
       lookup,
       admit: admission(roster.roster, () => held),
       turns: talks.events,
+      programAdmission: talks.programAdmission,
       safety,
       refusing: (refused) => {
         looking.readShown(REFUSED);

@@ -132,6 +132,8 @@ export const faultWords = (fault: Fault): string => {
     case "tried":
       return `${faultWords(fault.last)}, ${fault.tries} times`;
     case "status":
+      if ([301, 302, 303, 307, 308].includes(fault.status))
+        return `GitHub returned a redirect (HTTP ${fault.status}). Check the target before trying again.`;
       return `GitHub answered HTTP ${fault.status}`;
     case "decode":
       return `GitHub's answer could not be read: ${fault.why}`;
@@ -322,10 +324,17 @@ const stringsIn = (body: Json | null): readonly string[] =>
     ? Object.values(body.variables).filter((one) => typeof one === "string")
     : [];
 
-const isWrite = (method: Method, url: string, body: Json | null): boolean =>
-  url === GRAPHQL
-    ? isRecord(body) && String(body.query).trimStart().startsWith("mutation")
-    : method !== "GET";
+const isWrite = (method: Method, url: string, body: Json | null): boolean => {
+  if (method === "GET") return false;
+  // Only recognized GraphQL queries can refresh or follow a redirect.
+  // A mutation can have leading comments or fragment definitions.
+  if (url !== GRAPHQL || !isRecord(body) || typeof body.query !== "string")
+    return true;
+  return (
+    !/^(?:query\b|\{)/.test(body.query.trimStart()) ||
+    /\bmutation\b/.test(body.query)
+  );
+};
 
 const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
   new Promise((resolve) => {
@@ -348,6 +357,9 @@ const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
 type Shared = {
   spent: number;
   signInRefused: boolean;
+  // A preflight may refresh before it learns anything about the viewer.
+  // The first successful page binds later pages, the write and readback.
+  identity: "read" | "preflight" | "pinned";
   /** Whom this client reads and writes as, from its first call to its last. */
   signIn: Promise<SignIn> | null;
   readonly asks: SignInAsk;
@@ -415,17 +427,21 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     body: Json | null,
     refusedToken: string | null,
   ): Promise<Read<Answered>> => {
+    const write = isWrite(method, url, body);
+    if (write) shared.identity = "pinned";
     const asked = await signedInAs(refusedToken);
     if (asked.kind === "fault") return asked;
+    if (shared.signInRefused)
+      return faulted({ kind: "sign-in-refused", status: 401 });
     const { login, token } = asked.value;
     const of = url === GRAPHQL ? GRAPHQL_ALLOWANCE : REST_ALLOWANCE;
     const at = now();
     const rest = login.allowances.rest(of, asking, at);
     if (rest !== null) return rested(rest);
-    const request = {
+    const request: Parameters<World["http"]["send"]>[0] = {
       method,
       url,
-      redirects: "follow" as const,
+      redirects: shared.identity === "read" ? "follow" : "answer",
       socket: null,
       headers: [
         ["authorization", `bearer ${token}`],
@@ -441,7 +457,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
         kind: "unreachable",
         why: String(error),
       }));
-    if (isWrite(method, url, body))
+    if (write)
       for (const told of login.onWrite) told([url, ...stringsIn(body)]);
     if (reach.signal.aborted) return faulted({ kind: "cancelled" });
     if (answer.kind !== "response")
@@ -449,7 +465,12 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
     const seen = seenIn(answer, of);
     const refused = refusedBy(login, answer, seen, at);
     if (refused !== null) return rested(refused);
-    if (answer.status === 401 && refusedToken !== null) {
+    // Retrying as another login could apply the write to someone else's
+    // account. A readback between write attempts must keep its login too.
+    if (
+      answer.status === 401 &&
+      (shared.identity === "pinned" || refusedToken !== null)
+    ) {
       shared.signInRefused = true;
       forgetSignIn(reach.world);
       return faulted({ kind: "sign-in-refused", status: answer.status });
@@ -461,6 +482,7 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
         status: answer.status,
         message: messageOf(answer.body),
       });
+    if (shared.identity === "preflight") shared.identity = "pinned";
     return { kind: "read", value: { login, seen, body: answer.body } };
   };
 
@@ -638,16 +660,25 @@ const clientOver = (reach: Reach, shared: Shared, asking: Asking): Client => {
   };
 };
 
-const clientFor = (reach: Reach, asking: Asking, asks: SignInAsk): Client =>
+const clientFor = (
+  reach: Reach,
+  asking: Asking,
+  asks: SignInAsk,
+  identity: "read" | "preflight" = "read",
+): Client =>
   clientOver(
     reach,
-    { spent: 0, signInRefused: false, signIn: null, asks },
+    { spent: 0, signInRefused: false, identity, signIn: null, asks },
     asking,
   );
 
 /** GitHub for what a person or a Tendy asked for, and for every write, as whoever the machine is signed in as now. */
 export const client = (reach: Reach): Client =>
   clientFor(reach, "asked", "now");
+
+/** Use one credential for all successful checks and the write they authorize. */
+export const preflightClient = (reach: Reach): Client =>
+  clientFor(reach, "asked", "now", "preflight");
 
 /** GitHub for what Tend reads by its own clock, with the sign-in kept for it. A look waits before the allowance runs out, so what is asked for still goes through; one that keeps a hold is as good as asked for. */
 export const looker = (reach: Reach, asking: Asking): Client =>
