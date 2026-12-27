@@ -68,13 +68,12 @@ export const wroteFromHere = (
           if (recent.value.includes(id)) return changes;
           changes.set(key, [...recent.value, id].slice(-SAYS_KEPT));
         }
-        const kept = { ...keptOrNone(doc) };
-        for (const one of Object.keys(kept)) {
-          if (one === tendy || isListed(one as TendyId)) continue;
-          delete kept[one];
-          changes.set(messagesOf(one), null);
-        }
-        changes.set(WROTE, { ...kept, [tendy]: now });
+        // A recipient missing from the current listing can come back.
+        // Its ID history follows the roster's forget and sweep rules.
+        const kept = Object.entries(keptOrNone(doc)).filter(([one]) =>
+          isListed(one as TendyId),
+        );
+        changes.set(WROTE, { ...Object.fromEntries(kept), [tendy]: now });
         return changes;
       });
     } catch (error) {

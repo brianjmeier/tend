@@ -196,6 +196,54 @@ for (const call of ["tendies.say", "overlay.say"] as const) {
   });
 }
 
+test("writing elsewhere while a Tendy is archived does not make a retry fresh writing after restore", async () => {
+  const daemon = await daemonAt(await scratch(), await scratch(), (p) => p);
+  try {
+    const tendy = await startBuilder(daemon);
+    const send = (to: TendyId, words: string) =>
+      rpcAnswer(daemon, "tendies.say", daemon.app, {
+        tendy: to,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+    const wrote = async () => {
+      const kept = (await stateValuesOf(daemon)).get(
+        "wrote-from-here",
+      ) as Record<string, string>;
+      return kept[tendy] ?? "";
+    };
+    const toBuilder = () => send(tendy, "read the shelf");
+    daemon.program.play([{ kind: "say", text: "Shelved." }]);
+    expect((await toBuilder()).kind).toBe("done");
+    await until(
+      () => rowsOf(daemon, tendy),
+      (rows) => rows.some((row) => row.kind === "agent"),
+    );
+    const first = await wrote();
+    expect(first).not.toBe("");
+    const ended = await rpcAnswer(daemon, "tendies.end", daemon.app, {
+      tendy,
+      why: "done",
+    });
+    expect(ended.kind).toBe("done");
+    const home = await homeOf(daemon);
+    expect((await send(home, "read the list")).kind).toBe("done");
+    expect(
+      (await rpcAnswer(daemon, "tendies.restore", daemon.app, { tendy })).kind,
+    ).toBe("done");
+    expect(await wrote()).toBe(first);
+    expect((await toBuilder()).kind).toBe("done");
+    const rows = await rowsOf(daemon, tendy);
+    expect(rows.filter((row) => row.kind === "person")).toHaveLength(1);
+    expect(await wrote()).toBe(first);
+  } finally {
+    await daemon.stop();
+  }
+});
+
 describe("a turn cut by a restart before its program showed any sign of it", () => {
   const cutTwice = async (
     begins: (daemon: Daemon, tendy: TendyId) => Promise<Answer>,

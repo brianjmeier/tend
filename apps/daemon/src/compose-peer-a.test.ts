@@ -61,6 +61,7 @@ import {
   socketOf,
   startHeld,
   startOn,
+  stateValuesOf,
   tendyToken,
   until,
   whyOfBody,
@@ -1606,6 +1607,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       value: "on",
     });
     await homeIdle(pair.home, root);
+    const writing = partKey(["written-messages", root]);
     const before = {
       parts: homePartsOf(await partsOf(pair.home), root, ask),
       settings: await homeSettingsOf(pair.home),
@@ -1684,12 +1686,18 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       farParts: homePartsOf(await partsOf(pair.far()), root, ask),
       words: personWords(await rowsOf(pair.home, root)),
     };
+    // Each machine keeps the IDs entered there, even when Home moves.
+    const writingHere = (await stateValuesOf(pair.home)).get(writing);
+    const writingThere = (await stateValuesOf(pair.far())).get(writing);
     await pair.stop();
     expect([answer.kind, roots]).toEqual([
       "done",
       [[[root, "devbox"]], [[root, "devbox"]]],
     ]);
-    expect(there).toEqual({ ...before, parts: before.parts });
+    expect(writingHere).toEqual([sayOf("hello Home, now on devbox")]);
+    expect(writingThere).toEqual([sayOf("hello Home, from devbox")]);
+    const parts = [...before.parts, writing].sort();
+    expect(there).toEqual({ ...before, parts });
     expect(left).toEqual({ parts: [], conversation: false });
     expect([nearReads, tree]).toEqual([
       ["automations", "on", false],
@@ -1709,9 +1717,9 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
       [[[root, "local"]], [[root, "local"]]],
     ]);
     expect(home).toEqual({
-      parts: before.parts,
+      parts,
       settings: before.settings,
-      farParts: [],
+      farParts: [writing],
       words: [...before.words, "hello Home, now on devbox"],
     });
     expect(pair.reports).toEqual([]);

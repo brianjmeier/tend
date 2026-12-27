@@ -304,6 +304,11 @@ test("a Stop on Home closes its own look as well, with no picture and no card, u
       expect(JSON.stringify(answer)).toContain("pressed Stop");
     }
     expect(await m.cards()).toEqual([]);
+    await m.say("Water the ferns.", null);
+    expect(JSON.stringify(await looked(m.daemon, token, "Terminal"))).toContain(
+      "pressed Stop",
+    );
+    expect(await m.cards()).toEqual([]);
     await m.say("Go on.", (await m.glance()).n);
     await looked(m.daemon, token, "Terminal");
     expect(await m.cards()).toHaveLength(1);
@@ -328,6 +333,9 @@ test("words said over an app count as writing to Home, so a card may ask again a
       version: card!.version,
       replies: [{ kind: "picked", labels: ["Not now"], words: "" }],
     });
+    await looked(m.daemon, token, "Terminal");
+    expect(await m.cards()).toEqual([]);
+    await m.say("Water the ferns.", null);
     await looked(m.daemon, token, "Terminal");
     expect(await m.cards()).toEqual([]);
     await m.say("Have a look at it now.", (await m.glance()).n);

@@ -2219,7 +2219,10 @@ const composeIn = async (
   });
   const wrote = wroteFromHere(
     writer,
-    (tendy) => getTendy(lookup.now(), tendy) !== null,
+    (tendy) =>
+      roster.known(tendy) ||
+      getTendy(lookup.now(), tendy) !== null ||
+      farListings.archived().some((one) => one.id === tendy),
     report,
   );
   const apps = openAllowedApps({ lookup, settings });

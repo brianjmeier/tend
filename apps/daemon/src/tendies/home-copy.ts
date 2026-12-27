@@ -60,6 +60,9 @@ export const crossesHome = (
     !key.startsWith("roster/") &&
     !key.startsWith("models/tendies/") &&
     !key.startsWith("moved/") &&
+    // Message receipts describe the person at this machine, even when
+    // the recipient is a garden on the other side of the link.
+    !key.startsWith("written-messages/") &&
     key.split("/").some(owns)
   );
 };
