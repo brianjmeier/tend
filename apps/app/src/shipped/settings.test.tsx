@@ -513,6 +513,33 @@ describe("Settings opened from the frame", () => {
     ]).toEqual(["safety", TEND_JOBS.safety.name]);
   });
 
+  test("searching for Try next finds the model row and Escape restores all rows with focus still in search", async () => {
+    pageOn(fixture(), SETTINGS);
+    await settingsFromTheFoot();
+    await waitFor(() => expect(row("models.ladders")).toBeDefined());
+    const field = within(panel()).getByRole("searchbox", {
+      name: "Search settings",
+    });
+    field.focus();
+    fireEvent.change(field, { target: { value: "try next" } });
+    expect(rowsIn(section(TEND_JOBS.models.name))).toEqual(["models.ladders"]);
+    await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+    expect([document.activeElement === field, rowsIn(job("models"))]).toEqual([
+      true,
+      HOME_RUNS.map((one) => one.setting.id),
+    ]);
+  });
+
+  test("Jump opens the model row by its backup action", async () => {
+    const { scroll } = pageOn(fixture(), SETTINGS);
+    await jumpedTo("backup model");
+    await waitFor(() => expect(row("models.ladders")).toBeDefined());
+    act(() => scroll.resize());
+    await waitFor(() =>
+      expect(row("models.ladders").hasAttribute("data-landed")).toBe(true),
+    );
+  });
+
   test("a press down the side scrolls to that job", async () => {
     const { scroll } = pageOn(fixture(), SETTINGS);
     await settingsFromTheFoot();

@@ -16,7 +16,20 @@ export const controlWords = (control: Control): readonly string[] => {
   if (control.kind === "select" || control.kind === "gate")
     return control.options.map((option) => option.words);
   const plain = plainOf(control);
-  return plain.kind === "list" ? plain.fields.map((field) => field.label) : [];
+  if (plain.kind !== "list") return [];
+  const words = plain.fields.map((field) => field.label);
+  // Model defaults has a picker whose actions are absent from the list fields.
+  if (control.kind === "fallbacks")
+    words.push(
+      "Fallback pools",
+      "Fallbacks",
+      "Add backup",
+      "Try next",
+      "Effort",
+      "Model order",
+      "Program default",
+    );
+  return words;
 };
 
 export const findableSetting = (
