@@ -8,12 +8,15 @@ import {
 } from "../../../../packages/client/src/fake";
 import {
   TendyId,
+  type LiveAsk,
   type LiveLine,
   type OpenItem,
   type Row,
   type TranscriptRow,
 } from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
+import { eventually, homeTendy } from "../../../../tests/acceptance/steps";
+import { connectedApp, cuttable } from "../../test-support/connected-app";
 import {
   CHANGED_WORDS,
   following,
@@ -612,6 +615,63 @@ describe("a page following a Tendy's line", () => {
       b.clock.pending(),
       b.client.follows.length,
     ]).toEqual([0, [], 1]);
+  });
+
+  test("a quiet conversation away two minutes is no longer lost once its line is up, though nothing new was written, and the next drop goes on from where it stood", async () => {
+    const { client, daemons } = await connectedApp();
+    const line = cuttable(client);
+    const asked: LiveAsk[] = [];
+    const clock = manualClock(0);
+    const tendy = await homeTendy(daemons.daemon(0));
+    const live = following(
+      {
+        ...line.client,
+        live: (ask, signal, seen) => {
+          asked.push(ask);
+          return line.client.live(ask, signal, seen);
+        },
+      },
+      tendy,
+      clock,
+    );
+    const redialled = async (): Promise<void> => {
+      clock.advance(clock.pending()[0]!);
+      await settle();
+    };
+    await eventually(
+      daemons,
+      async () => live.view().transcript.kind,
+      (kind) => kind === "read",
+    );
+    const stood = live.view();
+    line.cut();
+    await settle();
+    while (clock.now() < LOST_AFTER_MS) {
+      expect(live.view().lost).toBe(false);
+      await redialled();
+    }
+    expect(live.view().lost).toBe(true);
+    await redialled();
+    expect(live.view().lost).toBe(true);
+
+    line.mend();
+    await redialled();
+    await eventually(
+      daemons,
+      async () => live.view().lost,
+      (lost) => !lost,
+    );
+    expect(live.view()).toEqual(stood);
+
+    line.cut();
+    await settle();
+    expect(clock.pending()).toEqual([REDIAL_MS[0]!]);
+    line.mend();
+    await redialled();
+    expect(asked.at(-1)).toEqual(asked[1]!);
+    expect(asked.at(-1)!.since?.epoch).toBe(stood.epoch!);
+    live.stop();
+    await daemons.stop();
   });
 
   test("a line that cannot be followed before anything stands says why, and keeps dialling", async () => {
