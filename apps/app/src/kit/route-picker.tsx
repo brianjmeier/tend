@@ -1281,10 +1281,22 @@ function OrderedPicker({
   readonly onSettings: (() => void) | null;
   readonly opens: PickerOpens;
 }) {
+  const root = useRef<HTMLDivElement | null>(null);
+  const trap = useOverlayFocus(
+    root,
+    opens.kind === "effort"
+      ? '[aria-pressed="true"]'
+      : '[data-order-panel="model"]',
+    RETURNED_BY_THE_DROPDOWN,
+  );
   const Popup = sheet ? Drawer.Popup : Popover.Popup;
   const Body = sheet ? Drawer.Content : "div";
   return (
     <Popup
+      ref={root}
+      tabIndex={-1}
+      aria-modal={sheet || undefined}
+      onKeyDown={trap}
       aria-label={title}
       data-route-picker=""
       initialFocus={false}

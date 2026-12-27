@@ -4396,54 +4396,114 @@ describe("Tend's commands typed in the box", () => {
     );
   });
 
+  const openOrderedConversation = async () => {
+    const order = {
+      accounts: [{ program: "claude-code", credential: { kind: "own" } }],
+      models: [
+        { model: "plain-x", effort: null },
+        { model: "OPUS-X", effort: null },
+        { model: "OPUS-X", effort: "high" },
+      ],
+    };
+    const writes: unknown[] = [];
+    talking(
+      {
+        ...hostingScript(ON_OPUS),
+        "tendy.options": () =>
+          answered({
+            kind: "done",
+            done: {
+              options: {
+                catalog: PICKS,
+                order,
+                inherited: order,
+                current: ON_OPUS.runsOn,
+                available: [],
+                next: null,
+                issue: null,
+                temporary: false,
+                custom: false,
+                machine: "local",
+              },
+            },
+          }),
+        "tendy.pick": (input) => {
+          writes.push(input);
+          return answered({ kind: "done", done: { changed: true } });
+        },
+      },
+      REED,
+      fixture(),
+      [],
+    );
+    const opener = await body().findByRole("button", {
+      name: /Choose the program and model.*opus-x/,
+    });
+    return { order, writes, opener };
+  };
+
+  test("/model keeps keyboard focus in the picker until Escape returns it to the opener", async () => {
+    const { opener, writes } = await openOrderedConversation();
+    (await box()).focus();
+    await sentAs("/model");
+    const dialog = await body().findByRole("dialog", {
+      name: "What Thistle runs on",
+    });
+    const picker = within(dialog);
+    const model = picker.getByRole("button", { name: "Model" });
+    expect(document.activeElement).toBe(model);
+    const close = picker.getByRole("button", { name: "Close" });
+    close.focus();
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    const last = picker.getByRole("button", { name: /Open the garden/ });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.click(model);
+    const search = picker.getByRole("searchbox") as HTMLInputElement;
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: "opus" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(document.activeElement).toBe(
+      picker.getByRole("button", { name: "Model default" }),
+    );
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    const back = picker.getByRole("searchbox") as HTMLInputElement;
+    expect(document.activeElement).toBe(back);
+    expect(back.value).toBe("opus");
+    fireEvent.keyDown(back, { key: "Escape" });
+    expect(back.value).toBe("");
+    fireEvent.keyDown(back, { key: "Escape" });
+    expect(document.activeElement).toBe(model);
+    fireEvent.keyDown(model, { key: "Escape" });
+    expect(dialog.isConnected).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    expect(writes).toHaveLength(0);
+  });
+
+  test("Escape from the current effort lands on the Model button", async () => {
+    await openOrderedConversation();
+    await sentAs("/effort");
+    const dlg = within(
+      await body().findByRole("dialog", { name: "What Thistle runs on" }),
+    );
+    const high = dlg.getByRole("button", { name: "high", pressed: true });
+    fireEvent.keyDown(high, { key: "Escape" });
+    expect(document.activeElement).toBe(
+      dlg.getByRole("button", { name: "Model" }),
+    );
+  });
+
   for (const trigger of ["/effort", "the effort shortcut"] as const) {
     test(`${trigger} edits the running backup in place, preserving the alias and other efforts`, async () => {
-      const order = {
-        accounts: [{ program: "claude-code", credential: { kind: "own" } }],
-        models: [
-          { model: "plain-x", effort: null },
-          { model: "OPUS-X", effort: null },
-          { model: "OPUS-X", effort: "high" },
-        ],
-      };
-      const writes: unknown[] = [];
-      talking(
-        {
-          ...hostingScript(ON_OPUS),
-          "tendy.options": () =>
-            answered({
-              kind: "done",
-              done: {
-                options: {
-                  catalog: PICKS,
-                  order,
-                  inherited: order,
-                  current: ON_OPUS.runsOn,
-                  available: [],
-                  next: null,
-                  issue: null,
-                  temporary: false,
-                  custom: false,
-                  machine: "local",
-                },
-              },
-            }),
-          "tendy.pick": (input) => {
-            writes.push(input);
-            return answered({ kind: "done", done: { changed: true } });
-          },
-        },
-        REED,
-        fixture(),
-        [],
-      );
-      await body().findByRole("button", {
-        name: /Choose the program and model.*opus-x/,
-      });
+      const { order, writes } = await openOrderedConversation();
       if (trigger === "/effort") {
         await sentAs("/effort");
         const dlg = within(
           await body().findByRole("dialog", { name: "What Thistle runs on" }),
+        );
+        expect(document.activeElement).toBe(
+          dlg.getByRole("button", { name: "high", pressed: true }),
         );
         fireEvent.click(await dlg.findByRole("button", { name: "low" }));
         fireEvent.click(dlg.getByRole("button", { name: "Save" }));

@@ -21,6 +21,7 @@ import {
 import { cx, Icon } from "./icons";
 import { ProgramMark } from "./program-mark";
 import { labelledPress, navRowClass } from "./primitives";
+import { focusKept } from "./use-overlay-focus";
 import { useRemoves } from "./removes";
 import type { Notice } from "./refusal";
 
@@ -166,6 +167,9 @@ export function ModelOrderEditor({
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const firstEffort = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const primary = useRef<HTMLButtonElement | null>(null);
   const readOnly = save === null;
   const value = draft?.value ?? order;
   const models = value.models ?? [],
@@ -225,9 +229,14 @@ export function ModelOrderEditor({
     search("");
     say(null);
   };
+  const back = () => {
+    if (effortFor && panel !== "effort") return setEffortFor(null);
+    focusKept(opener.current ?? primary.current);
+    open(null);
+  };
   useEffect(() => {
-    if (!effortFor && (panel === "model" || panel === "backup"))
-      input.current?.focus({ preventScroll: true });
+    if (panel !== "model" && panel !== "backup") return;
+    focusKept(effortFor ? firstEffort.current : input.current);
   }, [panel, effortFor]);
   const edit = (part: Partial<Order>) => {
     setDraft({ before: draft?.before ?? order, value: { ...value, ...part } });
@@ -274,8 +283,13 @@ export function ModelOrderEditor({
       type="button"
       disabled={readOnly || busy}
       aria-label={name}
+      ref={to === "model" ? primary : undefined}
+      data-order-panel={to}
       className={cx(ROW, "enabled:hover:bg-hover")}
-      onClick={() => open(to)}
+      onClick={(event) => {
+        opener.current = event.currentTarget;
+        open(to);
+      }}
     >
       <span className="w-20 shrink-0 text-meta text-muted">{name}</span>
       <span className="min-w-0 flex-1 break-words font-medium">{what}</span>
@@ -390,11 +404,8 @@ export function ModelOrderEditor({
         if (event.key === "Escape" && panel) {
           event.preventDefault();
           event.stopPropagation();
-          if (effortFor) {
-            setEffortFor(null);
-            if (panel === "effort") open(null);
-          } else if (query) search("");
-          else open(null);
+          if (!effortFor && query) search("");
+          else back();
         }
       }}
     >
@@ -439,14 +450,7 @@ export function ModelOrderEditor({
                       ? "Add backup"
                       : "Choose a model"}
             </strong>
-            <button
-              type="button"
-              className={LINK}
-              onClick={() => {
-                if (effortFor) setEffortFor(null);
-                if (!effortFor || panel === "effort") open(null);
-              }}
-            >
+            <button type="button" className={LINK} onClick={back}>
               Back
             </button>
           </div>
@@ -456,6 +460,7 @@ export function ModelOrderEditor({
                 <button
                   type="button"
                   key={effort ?? ""}
+                  ref={effort === null ? firstEffort : undefined}
                   aria-pressed={
                     panel === "effort" ? effort === target?.effort : undefined
                   }
@@ -466,7 +471,7 @@ export function ModelOrderEditor({
                       if (typeof next === "string")
                         return say({ tone: "error", words: next });
                       edit(next);
-                      open(null);
+                      back();
                     } else choose({ model: effortFor.id, effort });
                     setEffortFor(null);
                   }}

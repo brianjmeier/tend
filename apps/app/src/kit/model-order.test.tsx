@@ -160,3 +160,31 @@ test("large catalogs keep search across every program without rendering every ma
   });
   expect(view.getByRole("button", { name: /^model-999/ })).toBeTruthy();
 });
+
+test("a remote order change during an edit requires a new choice and Cancel restores the latest order", async () => {
+  const writes: ModelOrder[] = [];
+  const picker = (value: ModelOrder) => (
+    <ModelOrderEditor
+      entries={entries}
+      order={value}
+      available={[]}
+      save={async (next) => {
+        writes.push(next);
+        return null;
+      }}
+    />
+  );
+  const view = render(picker(order), { wrapper: Timed });
+  const press = (name: string) =>
+    act(async () => void fireEvent.click(view.getByRole("button", { name })));
+  await press("Accounts");
+  await press("Move team up");
+  view.rerender(picker({ ...order, accounts: [...order.accounts!].reverse() }));
+  await press("Save");
+  expect(view.getByRole("alert").textContent).toContain("changed elsewhere");
+  expect(writes).toHaveLength(0);
+  await press("Cancel");
+  expect(view.getByRole("button", { name: "Accounts" }).textContent).toContain(
+    "team → studio → work",
+  );
+});
