@@ -4599,6 +4599,48 @@ describe("Build and land ships with Tend, and Fixers take pull requests, through
     ]);
   });
 
+  test("a daemon that stops right after a hand-in, before any look, finds it seconds after it starts again, and starts one Reviewer", async () => {
+    const first = await heading("yolo");
+    const { builder, commit } = await builderStarted(first, act);
+    const handed = await act(
+      first,
+      AS_BUILDER,
+      "build.handIn",
+      handOf(builder, commit),
+    );
+    const before = await reviewersOn(first);
+    await first.stop();
+    const second = {
+      ...(await openOn(
+        first.repo,
+        first.code,
+        first.under,
+        first.clock,
+        first.github,
+        NONE,
+      )),
+      clock: first.clock,
+    };
+    const started = second.clock.now();
+    const found = await stepped(
+      second.clock,
+      () => reviewersOn(second),
+      (lines) => lines.length > 0,
+      (2 * LOOP_LOOK_MS) / STEP_MS,
+    );
+    const waited = second.clock.now() - started;
+    await second.clock.passes(LOOP_LOOK_MS);
+    const reviewers = await reviewersOn(second);
+    await second.stop();
+    expect([handed.kind, before, found.length, reviewers.length]).toEqual([
+      "done",
+      [],
+      1,
+      1,
+    ]);
+    expect(waited).toBeLessThanOrEqual(REST_STEP_MS);
+  });
+
   const FINDINGS = [
     {
       path: "src/shelf.ts",
