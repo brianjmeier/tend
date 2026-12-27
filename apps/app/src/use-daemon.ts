@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { OlderPage, type Client } from "../../../packages/client/src/index";
 import type { Data } from "../../../packages/view/src/index";
 import { thrownWords, type Clock } from "../../../packages/world/src/index";
+import { quietLines, type QuietLines } from "./quiet-lines";
 
 export type Daemon =
   | { readonly kind: "connecting" }
@@ -30,17 +31,20 @@ export type Dialing = {
   readonly daemon: Daemon;
   readonly redial: () => void;
   readonly older: number;
+  readonly quiet: QuietLines;
 };
 
 export const useDaemon = (client: Client, clock: Clock): Dialing => {
   const [daemon, setDaemon] = useState<Daemon>({ kind: "connecting" });
   const [dial, setDial] = useState(0);
   const [older, setOlder] = useState(0);
+  const [quiet] = useState(quietLines);
   const missed = useRef(0);
   const redial = useCallback(() => setDial((count) => count + 1), []);
   useEffect(() => {
     const stop = new AbortController();
     let waiting: unknown = null;
+    let held: Data | null = null;
     const over = (why: string): void => {
       if (stop.signal.aborted) return;
       const at = clock.now();
@@ -51,7 +55,13 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
     client
       .data(stop.signal, (data) => {
         missed.current = 0;
-        setDaemon({ kind: "ready", data });
+        if (held === data) quiet.tell();
+        held = data;
+        setDaemon((was) =>
+          was.kind === "ready" && was.data === data
+            ? was
+            : { kind: "ready", data },
+        );
       })
       .then(
         () => over(ENDED),
@@ -65,6 +75,6 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
       stop.abort();
       if (waiting !== null) clock.clearTimeout(waiting);
     };
-  }, [client, clock, dial, redial]);
-  return { daemon, redial, older };
+  }, [client, clock, dial, redial, quiet]);
+  return { daemon, redial, older, quiet };
 };

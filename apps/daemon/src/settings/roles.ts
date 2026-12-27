@@ -907,7 +907,7 @@ export const roleRuns = (options: RunsOptions) => {
           : `fallback map ${stuck.at}, which does not read`;
       return {
         kind: "refused",
-        why: `${labelOf(first.role, first.decl.part)} cannot be set by a Tendy in ${options.named(garden)}: its Fallbacks hold ${which}, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again${NOTHING_CHANGED}`,
+        why: `${labelOf(first.role, first.decl.part)} cannot be set by a Tendy in ${options.named(garden)}: its Fallbacks hold ${which}, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Model defaults: ask them to, then set it again${NOTHING_CHANGED}`,
       };
     }
     const usesPoolShape = own.some(isFallbackPool);

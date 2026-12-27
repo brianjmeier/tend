@@ -114,6 +114,13 @@ export const machineFault = struct<MachineFault>({
 export const startingWords = (procedure: string): string =>
   `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`;
 
+/** A connected peer explicitly reported that it does not serve this procedure. */
+export const olderProcedureWords = (
+  machine: string,
+  procedure: string,
+): string =>
+  `${machine} runs an older Tend, which serves no ${procedure}: update Tend there`;
+
 export const machineFaultWords = ({
   id,
   reason,

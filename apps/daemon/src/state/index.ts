@@ -146,20 +146,14 @@ const IMPORTING = ".importing";
 const writtenAs = (writing: Writing): BuildId | null =>
   writing.kind === "build" ? writing.build : null;
 
+// Revisions with the same keys share a listing, so it must never keep a revision's values.
 type Listing = {
   known: readonly PartKey[] | null;
-  readonly list: () => readonly PartKey[];
+  readonly merge?: () => readonly PartKey[];
 };
 
-const listed = (listing: Listing): readonly PartKey[] => {
-  listing.known ??= listing.list();
-  return listing.known;
-};
-
-const sortedOf = (values: ReadonlyMap<PartKey, Json>): Listing => ({
-  known: null,
-  list: () => [...values.keys()].sort(),
-});
+const sortedKeys = (values: ReadonlyMap<PartKey, Json>): readonly PartKey[] =>
+  [...values.keys()].sort();
 
 const merged = (
   before: readonly PartKey[],
@@ -180,16 +174,15 @@ const merged = (
 };
 
 const listingAfter = (
-  held: Held,
-  values: ReadonlyMap<PartKey, Json>,
+  listing: Listing,
   added: readonly PartKey[],
   gone: ReadonlySet<PartKey>,
 ): Listing => {
-  if (added.length === 0 && gone.size === 0) return held.listing;
-  const before = held.listing.known;
+  if (added.length === 0 && gone.size === 0) return listing;
+  const before = listing.known;
   return before === null
-    ? sortedOf(values)
-    : { known: null, list: () => merged(before, added, gone) };
+    ? { known: null }
+    : { known: null, merge: () => merged(before, added, gone) };
 };
 
 const docOf = (
@@ -199,7 +192,7 @@ const docOf = (
 ): Doc => ({
   revision,
   part: (key) => values.get(key) ?? null,
-  keys: () => listed(listing),
+  keys: () => (listing.known ??= listing.merge?.() ?? sortedKeys(values)),
 });
 
 const STATE_LANDING = "the state landing";
@@ -249,7 +242,7 @@ const writerOn = (
   first: State,
   build: BuildId | null,
 ): Writer => {
-  const firstListing = sortedOf(first.values);
+  const firstListing: Listing = { known: null };
   let held: Held = {
     doc: docOf(first.revision, first.values, firstListing),
     values: first.values,
@@ -284,8 +277,7 @@ const writerOn = (
     working = {
       revision: held.doc.revision,
       part: (key) => (values ?? held.values).get(key) ?? null,
-      keys: () =>
-        values === null ? listed(held.listing) : [...values.keys()].sort(),
+      keys: () => (values === null ? held.doc.keys() : sortedKeys(values)),
     };
     for (const one of batch) {
       let staged:
@@ -347,7 +339,7 @@ const writerOn = (
     for (const key of upserts.keys()) {
       if (!held.values.has(key)) added.push(key);
     }
-    const listing = listingAfter(held, nextValues, added, deletes);
+    const listing = listingAfter(held.listing, added, deletes);
     held = {
       doc: docOf(revision, nextValues, listing),
       values: nextValues,
