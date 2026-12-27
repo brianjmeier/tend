@@ -17,7 +17,11 @@ afterEach(cleanup);
 
 const NOTE = { title: "Fixer", body: "Waiting: Which branch?" };
 
-const mac = async (first: string, kept: string | null = null) => {
+const mac = async (
+  first: string,
+  kept: string | null = null,
+  broken: { readonly listenFail?: boolean } = {},
+) => {
   const held = {
     stand: first,
     kept,
@@ -25,7 +29,9 @@ const mac = async (first: string, kept: string | null = null) => {
     settingsFail: false,
     standFail: false,
     noteFail: false,
+    listenFail: false,
     storeFail: false,
+    ...broken,
   };
   const said: string[] = [];
   const heard = new Set<() => void>();
@@ -47,6 +53,7 @@ const mac = async (first: string, kept: string | null = null) => {
       },
       listen: async (event, listener) => {
         expect(event).toBe(NOTES_ANSWERED_EVENT);
+        if (held.listenFail) throw new Error("not heard");
         const one = () => listener(null);
         heard.add(one);
         return () => heard.delete(one);
@@ -213,6 +220,50 @@ test("System Settings failing to open is said on the card, which stays, and on t
     "no System Settings",
   );
   expect(held.kept).toBeNull();
+});
+
+test("opening System Settings from the row before any note is blocked leaves the card for the first one that is", async () => {
+  for (const before of ["allowed", "asking", "blocked"]) {
+    const { held, send, card, row, press } = await mac(before);
+    await press(row(), /System Settings/);
+    held.stand = "blocked";
+    await send();
+    expect([before, card() !== null]).toEqual([before, true]);
+    cleanup();
+  }
+});
+
+test("a card opens without the reason an earlier press on the row failed", async () => {
+  const { held, send, card, row, press } = await mac("blocked");
+  held.settingsFail = true;
+  await press(row(), /System Settings/);
+  await send();
+  expect(card()?.textContent).not.toContain("no System Settings");
+});
+
+test("no card when a note fails and how macOS stands cannot be read", async () => {
+  const { held, send, card } = await mac("blocked");
+  held.standFail = true;
+  expect(await send()).toBe("Error: the note was not shown");
+  expect(card()).toBeNull();
+});
+
+test("no card when macOS allows notes again before the look after a blocked one is answered", async () => {
+  const { send, card, comesBack, slowly } = await mac("blocked");
+  const later = slowly();
+  const sent = send();
+  while (later.length < 1) await Promise.resolve();
+  await comesBack();
+  await act(async () => later[1]!("allowed"));
+  await act(async () => later[0]!("blocked"));
+  await sent;
+  expect(card()).toBeNull();
+});
+
+test("the row still says how macOS stands when its answer cannot be heard", async () => {
+  const { said, row } = await mac("blocked", null, { listenFail: true });
+  expect(row()?.textContent).toContain("Blocked by macOS");
+  expect(said).toEqual(["Could not hear when macOS is answered"]);
 });
 
 test("with storage that throws, the caller still hears why, and a dismissed card stays away while Tend runs", async () => {

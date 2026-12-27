@@ -90,7 +90,7 @@ export const systemNotesOf = (
       refused = await shell
         .invoke("notifications_settings", {})
         .then(() => null, thrownWords);
-      if (refused === null) told();
+      if (refused === null && untold) told();
       else changed();
     },
     watch: (heard) => {
@@ -125,6 +125,7 @@ export const systemNotesOf = (
             !toldBefore()
           ) {
             untold = true;
+            refused = null;
             changed();
           }
           throw error;
