@@ -373,6 +373,31 @@ test("a word that names what a job draws beside its settings, such as Phone or D
   ]);
 });
 
+test("Appearance is reachable by its section name, theme and mode words", async () => {
+  const { view, field, status } = await searched();
+  const choices = within(view.container);
+  const find = (words: string) => {
+    fireEvent.change(field, { target: { value: words } });
+    return choices.queryByRole("radiogroup", { name: "Appearance" }) !== null;
+  };
+  const terms = [
+    "theme",
+    "dark theme",
+    "light theme",
+    "system theme",
+    "dark mode",
+    "light mode",
+    "Look and keys",
+  ];
+  expect(terms.filter((words) => !find(words))).toEqual([]);
+  expect(find("model")).toBe(false);
+  expect(find("dark mode")).toBe(true);
+  expect(status()).toBeNull();
+  const dark = choices.getByRole("radio", { name: "Dark" });
+  await act(async () => void fireEvent.click(dark));
+  expect(dark.getAttribute("aria-checked")).toBe("true");
+});
+
 test("a word typed before a garden's settings arrive says nothing matches only once that garden has answered", async () => {
   const client = daemonOf({
     "settings.list": () => answered([...settingsFixture("home"), SPENT]),
