@@ -20,6 +20,7 @@ import { garden } from "../../../../packages/tend/src/testing/index";
 import * as sdk from "../../../../packages/tend/src/index";
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake";
 import { realWorld } from "../../../../packages/world/src/real";
+import { ownFoldersOf } from "../settings/tend";
 import { loadCode, type CodeState } from "./index";
 import { realBuild } from "./real";
 import { POINTER_TEXT, pointsAt, type HeldSdk } from "./sdk";
@@ -1088,4 +1089,84 @@ describe("the real build", () => {
       expect.stringMatching(/^shelf-/),
     ]);
   });
+});
+
+describe("your folder, however its path is typed", () => {
+  const placed = async (): Promise<string> => {
+    const root = await scratch();
+    for (const folder of [
+      "code/roles",
+      "mine/toolkits",
+      "mine/lib",
+      "other/deep",
+    ])
+      await mkdir(join(root, folder), { recursive: true });
+    await writeFile(join(root, "code/lib/says.ts"), helper("Counts"));
+    await writeFile(join(root, "code/toolkits/shelf.ts"), TOOL);
+    await writeFile(join(root, "code/roles/gardener.ts"), GARDENER_ROLE);
+    await writeFile(join(root, "mine/lib/says.ts"), helper("Shines"));
+    await writeFile(
+      join(root, "mine/toolkits/lamp.ts"),
+      TOOL.replace(`"shelf"`, `"lamp"`).replace(`"Shelf"`, `"Lamp"`),
+    );
+    await symlink(join(root, "mine"), join(root, "link"));
+    await symlink(join(root, "other/deep"), join(root, "away"));
+    return root;
+  };
+
+  const SHAPES = [
+    ["mine", "mine"],
+    ["mine/", "mine"],
+    ["mine//", "mine"],
+    ["/mine", "mine"],
+    ["./mine", "mine"],
+    ["mine/.", "mine"],
+    ["other/../mine", "mine"],
+    ["link", "link"],
+    ["link/", "link"],
+    ["away/../mine", "mine"],
+  ] as const;
+
+  test.each(SHAPES)(
+    "%s loads as %s at start, and again when it is chosen while the daemon runs",
+    async (typed, plain) => {
+      const root = await placed();
+      const stop = new AbortController();
+      const loadedWith = async (asking: () => readonly string[]) => {
+        const loaded = await loadCode(
+          { files: realWorld().files, clock: fakeWorld(FAKE_START).clock },
+          realBuild(join(root, "builds"), SDK),
+          async () => [join(root, "code"), ...asking()],
+          [],
+          stop.signal,
+        );
+        if (loaded.kind === "refused") throw new Error(loaded.why);
+        return loaded.code;
+      };
+      const yours = (state: CodeState) =>
+        state.folders.slice(1).map(({ folder, kind, toolkits }) => ({
+          path: folder.path,
+          kind,
+          toolkits,
+        }));
+      const chosen = ownFoldersOf(`${root}/${typed}`);
+      const atStart = await loadedWith(() => chosen);
+      let named: readonly string[] = [];
+      const later = await loadedWith(() => named);
+      named = chosen;
+      await later.reread();
+      stop.abort();
+      const loaded = [
+        {
+          path: join(root, plain),
+          kind: "current" as const,
+          toolkits: [ToolkitId.spelled("lamp")],
+        },
+      ];
+      expect([yours(atStart.state()), yours(later.state())]).toEqual([
+        loaded,
+        loaded,
+      ]);
+    },
+  );
 });

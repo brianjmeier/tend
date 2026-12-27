@@ -39,6 +39,7 @@ import {
   type TendyId,
   type ToolkitFrom,
   tendJobId,
+  folderPathOf,
 } from "../../../../packages/protocol/src/index";
 import {
   keysRefusal,
@@ -686,7 +687,9 @@ export const REBUILDABLE_SETTINGS: readonly SettingDecl[] = [
 ];
 
 export const ownFoldersOf = (chosen: Json | null): readonly string[] =>
-  typeof chosen === "string" && chosen !== "" ? [chosen] : [];
+  typeof chosen === "string" && chosen !== ""
+    ? [folderPathOf(chosen) ?? chosen]
+    : [];
 
 export const lockedIn = (value: Json | null): readonly LockedListener[] => {
   const decoded = decodeWith(lockList, value);
