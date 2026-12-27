@@ -260,15 +260,22 @@ pub struct Among {
 #[derive(Default)]
 struct Focus {
     here: Option<Node>,
-    heard_loss: bool,
+    needs_event: bool,
 }
 
 impl Focus {
+    /// Before GTK 3.24.42, the ATK focus tracker can keep a field focused from before this helper started.
+    /// Without a known fix, wait for the app to announce where the cursor went.
+    fn gtk(version: Option<&str>) -> Self {
+        let patch = version.and_then(|v| v.strip_prefix("3.24.")).and_then(|v| v.parse::<u32>().ok());
+        Self { here: None, needs_event: patch.is_none_or(|number| number < 42) }
+    }
+
     fn changed(&mut self, thing: Node, has_it: bool) {
         if has_it {
             self.here = Some(thing);
         } else {
-            self.heard_loss = true;
+            self.needs_event = true;
             if self.here.as_ref() == Some(&thing) {
                 self.here = None;
             }
@@ -276,7 +283,7 @@ impl Focus {
     }
 
     fn allows(&self, thing: &Node) -> bool {
-        !self.heard_loss || self.here.as_ref() == Some(thing)
+        !self.needs_event || self.here.as_ref() == Some(thing)
     }
 }
 
@@ -404,9 +411,9 @@ impl Tree {
         Some(Self { bus, heard: MainContext::new(), said: RefCell::default(), told_apart: RefCell::default(), lines: RefCell::default(), paces: RefCell::default(), since: Instant::now() })
     }
 
-    fn following(&self, app: &str, tracks_loss: bool) -> Said {
+    fn following(&self, app: &str, gtk: Option<&Node>) -> Said {
         let mut known = self.said.borrow_mut();
-        Arc::clone(known.entry(app.to_owned()).or_insert_with(|| self.listens(app, tracks_loss)))
+        Arc::clone(known.entry(app.to_owned()).or_insert_with(|| self.listens(app, gtk)))
     }
 
     fn catch_up(&self) {
@@ -419,25 +426,30 @@ impl Tree {
         if self.is_shown_by_more(app) {
             return search();
         }
-        let said = self.following(app, false);
+        let said = self.following(app, None);
         self.catch_up();
         {
             let focus = hold(&said);
-            if focus.here.is_some() || focus.heard_loss {
+            if focus.here.is_some() || focus.needs_event {
                 return focus.here.clone();
             }
         }
         let found = search();
         self.catch_up();
         let mut focus = hold(&said);
-        if focus.here.is_none() && !focus.heard_loss {
+        if focus.here.is_none() && !focus.needs_event {
             focus.here = found;
         }
         focus.here.clone()
     }
 
-    fn listens(&self, app: &str, tracks_loss: bool) -> Said {
-        let said = Said::default();
+    fn listens(&self, app: &str, gtk: Option<&Node>) -> Said {
+        let tracks_loss = gtk.is_some();
+        let focus = gtk.map(|root| {
+            let version = self.property(root, APPLICATION, "Version").and_then(|value| value.get::<String>());
+            Focus::gtk(version.as_deref())
+        });
+        let said = Arc::new(Mutex::new(focus.unwrap_or_default()));
         let keeps = Arc::clone(&said);
         let _ = self.heard.with_thread_default(|| {
             self.bus.signal_subscribe(Some(app), Some(EVENTS), Some("StateChanged"), None, Some("focused"), DBusSignalFlags::NONE, move |_, app, path, _, _, told| {
@@ -546,7 +558,7 @@ impl Tree {
         let toolkit = self.toolkit_of(&app)?;
         // Listen before the first field is read. Its first event can be a loss without a replacement.
         if toolkit == "gtk" {
-            self.following(&app.app, true);
+            self.following(&app.app, Some(&app));
         }
         let tells_letters = toolkit == GTK4;
         let open = desk.frames(window, pid)?;
@@ -1668,6 +1680,23 @@ impl Says for App<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_listener_cannot_trust_old_gtk_about_an_already_focused_field() {
+        let field = Node { app: ":1.4".to_owned(), path: "/notes".to_owned() };
+        for version in [None, Some(""), Some("3.24"), Some("3.24.41"), Some("3.24.bad"), Some("3.22.44")] {
+            let mut focus = Focus::gtk(version);
+            assert!(!focus.allows(&field));
+            focus.changed(field.clone(), true);
+            assert!(focus.allows(&field));
+        }
+        for version in ["3.24.42", "3.24.49"] {
+            let mut focus = Focus::gtk(Some(version));
+            assert!(focus.allows(&field));
+            focus.changed(field.clone(), false);
+            assert!(!focus.allows(&field));
+        }
+    }
 
     #[test]
     fn a_field_that_lost_focus_cannot_claim_it_back_by_a_stale_state() {
