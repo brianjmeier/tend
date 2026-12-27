@@ -44,6 +44,7 @@ import {
   keptText,
   readyIn,
   slotted,
+  STOPPED_BEFORE_SEND,
   STOPPED_HERE,
   stopClaiming,
   travelling,
@@ -558,7 +559,7 @@ export const outboxOf = ({
     }
     const why = send.handed
       ? "You pressed Stop while this message was on its way. Check the conversation before retrying."
-      : "You pressed Stop before this message was sent.";
+      : STOPPED_BEFORE_SEND;
     return { ...send, travel: { kind: "failed", why } };
   };
 
@@ -600,7 +601,7 @@ export const outboxOf = ({
       const mine = new Set(claims.flat());
       restore?.(mine);
       // Another window may have changed or removed a send before we got it.
-      const current = keptSendsIn(place, pickedAgain).filter((send) =>
+      const current = keptSendsIn(place, pickedAgain, own).filter((send) =>
         mine.has(send.id),
       );
       returned(attempts.aborted ? current.map(parked) : current);

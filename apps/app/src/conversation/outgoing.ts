@@ -372,22 +372,29 @@ const keptIn = (place: Place): readonly Kept[] => {
   });
 };
 
+const CLAIM_STOP = "You pressed Stop while Tend was reopening this message.";
+export const STOPPED_BEFORE_SEND =
+  "You pressed Stop before this message was sent.";
+
 /** A page can close before its file claims finish. Keep Stop synchronous, and
  * undo only our provisional reason when another window owns the message. */
 export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
-  const why = "You pressed Stop while Tend was reopening this message.";
   const marked = new Set<SayId>();
   const next = keptIn(place).map((one) => {
     if (
       !("kind" in one) ||
       one.way !== "talk" ||
-      one.why !== null ||
+      (one.why !== null && one.why !== CLAIM_STOP) ||
       one.handed ||
       !ids.has(one.id)
     )
       return one;
     marked.add(one.id);
-    return { ...one, why };
+    // A second Stop must survive the first window losing its claim.
+    return {
+      ...one,
+      why: one.why === CLAIM_STOP ? STOPPED_BEFORE_SEND : CLAIM_STOP,
+    };
   });
   if (marked.size > 0) writeKept(place, next);
   return (mine: ReadonlySet<SayId>): void => {
@@ -397,7 +404,7 @@ export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
       "kind" in one &&
       marked.has(one.id) &&
       !mine.has(one.id) &&
-      one.why === why
+      one.why === CLAIM_STOP
         ? { ...one, why: null }
         : one,
     );
@@ -434,7 +441,11 @@ export type PickedAgain = (
   facts: FileFacts,
 ) => Picked;
 
-export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
+export const keptSendsIn = (
+  place: Place,
+  picked: PickedAgain,
+  claiming?: Sends,
+): Sends =>
   keptIn(place).map((one): Send => {
     const { id, words, goes } = one;
     if (!("kind" in one))
@@ -450,7 +461,14 @@ export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
         handed: true,
         travel: { kind: "failed", why: one.why },
       };
-    const { way, pointed, first, handed, why } = one;
+    const { way, pointed, first, handed } = one;
+    // An owner that started claiming before the provisional mark follows its
+    // own Stop. A page opened after that mark must still honor it on reload.
+    const why =
+      one.why === CLAIM_STOP &&
+      claiming?.some((send) => send.id === id && send.travel.kind === "held")
+        ? null
+        : one.why;
     return {
       id,
       way,

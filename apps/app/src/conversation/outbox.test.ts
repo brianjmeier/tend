@@ -715,6 +715,43 @@ describe("words their machine may have already", () => {
     expect(await at.sends.page().claim("gone")).toBe(true);
   });
 
+  for (const race of [
+    "only the other stops",
+    "both stop",
+    "both stop and the owner closes immediately",
+  ]) {
+    test(`two opening windows follow the claim owner's Stop when ${race}`, async () => {
+      const both = race !== "only the other stops";
+      const closed = race === "both stop and the owner closes immediately";
+      const at = scene();
+      const first = at.opened();
+      at.line.up = false;
+      first.outbox.send(MOSS, said("one", "my file", [movie()]));
+      await settle();
+      first.close();
+      at.line.up = true;
+      const owner = at.opened();
+      const other = at.opened();
+      other.outbox.stop(MOSS);
+      if (both) owner.outbox.stop(MOSS);
+      if (closed) owner.close();
+      await settle();
+      expect(other.outbox.lane(MOSS)).toEqual([]);
+      if (!closed) {
+        expect(owner.outbox.lane(MOSS)[0]?.travel.kind).toBe(
+          both ? "failed" : "accepted",
+        );
+        owner.close();
+      }
+      other.close();
+      at.opened();
+      await settle();
+      expect(at.arrived.map((one) => one.words)).toEqual(
+        both ? [] : ["my file"],
+      );
+    });
+  }
+
   test("Stop during a competing claim leaves the owning window's message alone", async () => {
     const at = scene();
     const owner = at.opened();
