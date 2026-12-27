@@ -397,14 +397,11 @@ export const stopClaiming = (place: Place, ids: ReadonlySet<SayId>) => {
     };
   });
   if (marked.size > 0) writeKept(place, next);
-  return (mine: ReadonlySet<SayId>): void => {
-    if (marked.size === 0) return;
+  return (denied: SayId): void => {
+    if (!marked.has(denied)) return;
     const kept = keptIn(place);
     const restored = kept.map((one) =>
-      "kind" in one &&
-      marked.has(one.id) &&
-      !mine.has(one.id) &&
-      one.why === CLAIM_STOP
+      "kind" in one && one.id === denied && one.why === CLAIM_STOP
         ? { ...one, why: null }
         : one,
     );
@@ -441,11 +438,7 @@ export type PickedAgain = (
   facts: FileFacts,
 ) => Picked;
 
-export const keptSendsIn = (
-  place: Place,
-  picked: PickedAgain,
-  claiming?: Sends,
-): Sends =>
+export const keptSendsIn = (place: Place, picked: PickedAgain): Sends =>
   keptIn(place).map((one): Send => {
     const { id, words, goes } = one;
     if (!("kind" in one))
@@ -462,13 +455,9 @@ export const keptSendsIn = (
         travel: { kind: "failed", why: one.why },
       };
     const { way, pointed, first, handed } = one;
-    // An owner that started claiming before the provisional mark follows its
-    // own Stop. A page opened after that mark must still honor it on reload.
-    const why =
-      one.why === CLAIM_STOP &&
-      claiming?.some((send) => send.id === id && send.travel.kind === "held")
-        ? null
-        : one.why;
+    // A previous owner may have closed after Stop but before our claim.
+    // Once we take the message, any unresolved Stop needs an explicit Retry.
+    const why = one.why === CLAIM_STOP ? STOPPED_BEFORE_SEND : one.why;
     return {
       id,
       way,

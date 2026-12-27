@@ -586,22 +586,25 @@ export const outboxOf = ({
     const own = back.filter(needsClaim);
     if (own.length === 0) return;
     const place = placeOf(tendy);
-    let restore: ((mine: ReadonlySet<SayId>) => void) | undefined;
+    const claiming = new Set(own.map((send) => send.id));
+    let restore: ((denied: SayId) => void) | undefined;
     const stop = () => {
-      restore = stopClaiming(place, new Set(own.map((send) => send.id)));
+      restore = stopClaiming(place, claiming);
     };
     attempts.addEventListener("abort", stop, { once: true });
     void Promise.all(
-      own.map(async (send) =>
-        (await files.kept.claim(send.id)) ? [send.id] : [],
-      ),
-    ).then((claims) => {
+      own.map(async ({ id }) => {
+        if (await files.kept.claim(id)) return;
+        // Another window owns this message, even if our page has since closed.
+        claiming.delete(id);
+        restore?.(id);
+      }),
+    ).then(() => {
       attempts.removeEventListener("abort", stop);
       if (life.signal.aborted) return;
-      const mine = new Set(claims.flat());
-      restore?.(mine);
+      const mine = claiming;
       // Another window may have changed or removed a send before we got it.
-      const current = keptSendsIn(place, pickedAgain, own).filter((send) =>
+      const current = keptSendsIn(place, pickedAgain).filter((send) =>
         mine.has(send.id),
       );
       returned(attempts.aborted ? current.map(parked) : current);

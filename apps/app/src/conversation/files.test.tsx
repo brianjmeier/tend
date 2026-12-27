@@ -537,6 +537,30 @@ describe("Send while files still attach", () => {
     ]);
   });
 
+  test("Take back after Stop lets a pending file finish in the box and be removed before sending", async () => {
+    const { picks, said, client } = talk(MOSS, {
+      "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }),
+    });
+    const release = client.holds();
+    await attach(picks, [fileOf("a.txt", "text/plain", "aa")]);
+    const field = await box();
+    fireEvent.change(field, { target: { value: "read it" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await shown("[data-attaching-caption]");
+    fireEvent.keyDown(field, { key: "Escape" });
+    const row = await shown("[data-not-delivered]");
+    fireEvent.click(within(row).getByRole("button", { name: "Take back" }));
+    expect(field.value).toBe("read it");
+    release();
+    await waitFor(() => expect(boxChips()).toEqual(["a.txt · 1kb"]));
+    expect(said).toEqual([]);
+    fireEvent.click(body().getByRole("button", { name: "Remove a.txt" }));
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(said).toEqual([{ words: "read it", files: [] }]),
+    );
+  });
+
   test("a message taken back while its file is on its way goes on uploading in the box, and is sent whole from there", async () => {
     const { picks, said, client } = talk(REED);
     const release = client.holds();

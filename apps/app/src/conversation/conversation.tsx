@@ -1073,7 +1073,12 @@ export function Talk({
 
   const bringBack = (send: Send): void => {
     const taken = outbox.takeBack(tendy.id, send.id);
-    if (taken !== null) onHeld((was) => intoBox(was, taken));
+    if (taken === null) return;
+    onHeld((was) => intoBox(was, taken));
+    // Stop paused these uploads. Take back makes them draft files again.
+    if (send.travel.kind === "failed")
+      for (const slot of taken.slots)
+        if (slot.kind === "attaching") void attachSlot(slot);
   };
 
   const [backRefusal, setBackRefusal] = useState<string | null>(null);

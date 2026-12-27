@@ -161,7 +161,7 @@ const scene = () => {
       };
     },
   };
-  const opened = () => {
+  const opened = (beforeClaim?: Promise<void>) => {
     const clock = manualClock(0);
     const page = sends.page();
     const outbox = outboxOf({
@@ -169,7 +169,16 @@ const scene = () => {
       timers: clock,
       stashes,
       from: "window",
-      files: { read: readFile, kept: page },
+      files: {
+        read: readFile,
+        kept: {
+          ...page,
+          claim: (id) =>
+            beforeClaim === undefined
+              ? page.claim(id)
+              : beforeClaim.then(() => page.claim(id)),
+        },
+      },
       phone: port,
     });
     const stop = outbox.start();
@@ -696,6 +705,46 @@ describe("words their machine may have already", () => {
       "Look at this",
       "my file",
     ]);
+  });
+
+  test("a late claimant respects Stop by the owner that closed before it got the lock", async () => {
+    const at = scene();
+    const first = at.opened();
+    at.line.up = false;
+    first.outbox.send(MOSS, said("one", "my file", [movie()]));
+    await settle();
+    first.close();
+
+    const owner = at.opened();
+    const lock = Promise.withResolvers<void>();
+    const later = at.opened(lock.promise);
+    owner.outbox.stop(MOSS);
+    owner.close();
+    at.line.up = true;
+    lock.resolve();
+    await settle();
+    expect(at.arrived).toEqual([]);
+    expect(later.outbox.lane(MOSS)[0]?.travel.kind).toBe("failed");
+    later.outbox.retry(MOSS, SayId.spelled("one"));
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["my file"]);
+  });
+
+  test("a denied claim can undo its own Stop even after the losing page closes", async () => {
+    const at = scene();
+    const owner = at.opened();
+    at.line.up = false;
+    owner.outbox.send(MOSS, said("theirs", "their file", [movie()]));
+    await settle();
+    const other = at.opened();
+    other.outbox.stop(MOSS);
+    other.close();
+    await settle();
+    owner.close();
+    at.line.up = true;
+    at.opened();
+    await settle();
+    expect(at.arrived.map((one) => one.words)).toEqual(["their file"]);
   });
 
   test("a pending claim cannot revive or keep a lock on a message already removed", async () => {
