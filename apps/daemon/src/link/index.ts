@@ -1041,6 +1041,8 @@ export const linkServing = (
     line: Uint8Array,
     signal: AbortSignal | null,
     arriving: Arriving | undefined,
+    upload: Wire | null,
+    bulk: BulkLane | null,
   ): Promise<OverBulk> => {
     const both = AbortSignal.any(signal === null ? [life] : [life, signal]);
     const dropped = (): OverBulk => {
@@ -1051,13 +1053,6 @@ export const linkServing = (
         why: `the bulk connection to ${machine} dropped before ${procedure} was answered`,
       };
     };
-    const upload =
-      arriving === undefined &&
-      (procedure === "files.append" || procedure === "shares.append") &&
-      wire?.spoke
-        ? wire
-        : null;
-    let bulk = upload === null ? null : takeIdle();
     const fresh = bulk === null;
     if (bulk === null) {
       // SSH listens for abort for the life of the process. A reusable lane
@@ -1104,8 +1099,10 @@ export const linkServing = (
         await channel.outgoing.send(line);
       } else {
         for (const bytes of fresh ? [proof, line] : [line]) {
-          if (both.aborted) return dropped();
+          if (both.aborted || upload !== wire) return dropped();
           const sent = await channel.outgoing.send(bytes).catch(() => null);
+          if (sent?.kind === "signed-out" || sent?.kind === "refused")
+            return fault(procedure, whyOf(machine, sent), null);
           if (sent?.kind !== "sent") return dropped();
         }
       }
@@ -1174,14 +1171,38 @@ export const linkServing = (
       by,
       listed: served.listedAt(),
     });
-    if (line.length >= BULK_AT || arriving !== undefined)
-      return overBulk(procedure, id, line, signal, arriving).then((answer) => {
-        if (answer.kind !== "lost") return answer;
-        // The far end keeps its answer under this id, so asking again over the control lane runs nothing twice.
-        return arriving === undefined
-          ? fault(procedure, answer.why, null)
-          : request(id, by, procedure, input, signal);
-      });
+    if (line.length >= BULK_AT || arriving !== undefined) {
+      const upload =
+        arriving === undefined &&
+        (procedure === "files.append" || procedure === "shares.append") &&
+        wire?.spoke
+          ? wire
+          : null;
+      const tryLane = (bulk: BulkLane | null) =>
+        overBulk(procedure, id, line, signal, arriving, upload, bulk);
+      const borrowed = upload === null ? null : takeIdle();
+      return tryLane(borrowed)
+        .then((answer) => {
+          // An idle lane can die just as the next piece starts. Only replace a
+          // borrowed lane, once, keeping the id and exact bytes for deduplication.
+          if (
+            answer.kind === "lost" &&
+            borrowed !== null &&
+            upload === wire &&
+            !life.aborted &&
+            !signal?.aborted
+          )
+            return tryLane(null);
+          return answer;
+        })
+        .then((answer) => {
+          if (answer.kind !== "lost") return answer;
+          // The far end keeps its answer under this id, so asking again over the control lane runs nothing twice.
+          return arriving === undefined
+            ? fault(procedure, answer.why, null)
+            : request(id, by, procedure, input, signal);
+        });
+    }
     return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {
         if (!pending.delete(id)) return;

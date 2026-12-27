@@ -853,18 +853,18 @@ describe("the bulk lane for upload pieces", () => {
   };
 
   const piece = (offset: number) => ({ upload: "u-one", offset, data });
+  const requestPiece = (
+    b: Bench,
+    offset: number,
+    signal: AbortSignal | null = null,
+  ) => b.near.request(nextId(), person, "files.append", piece(offset), signal);
+
   const append = async (
     b: Bench,
     offset: number,
     signal: AbortSignal | null = null,
   ): Promise<void> => {
-    const asked = b.near.request(
-      nextId(),
-      person,
-      "files.append",
-      piece(offset),
-      signal,
-    );
+    const asked = requestPiece(b, offset, signal);
     await settle();
     const reply = { received: offset + BULK_AT };
     b.far.release("files.append", reply);
@@ -896,13 +896,7 @@ describe("the bulk lane for upload pieces", () => {
     const b = await up();
     await append(b, 0);
     const caller = new AbortController();
-    const first = b.near.request(
-      nextId(),
-      person,
-      "files.append",
-      piece(BULK_AT),
-      caller.signal,
-    );
+    const first = requestPiece(b, BULK_AT, caller.signal);
     const second = b.near.request(
       nextId(),
       person,
@@ -944,13 +938,7 @@ describe("the bulk lane for upload pieces", () => {
     await append(b, 0);
     blocked = true;
     const caller = new AbortController();
-    const lost = b.near.request(
-      nextId(),
-      person,
-      "files.append",
-      piece(BULK_AT),
-      caller.signal,
-    );
+    const lost = requestPiece(b, BULK_AT, caller.signal);
     await settle();
     caller.abort();
     expect(await settled(lost)).toEqual({ kind: "rejected" });
@@ -968,13 +956,7 @@ describe("the bulk lane for upload pieces", () => {
         return outgoing;
       }),
     );
-    const first = b.near.request(
-      nextId(),
-      person,
-      "files.append",
-      piece(0),
-      null,
-    );
+    const first = requestPiece(b, 0);
     await settle();
     await disconnect();
     await settle();
@@ -1018,64 +1000,148 @@ describe("the bulk lane for upload pieces", () => {
     },
   );
 
-  test("a lost reply leaves the caller's id safe to repeat on a fresh lane", async () => {
+  test("a failure the far end answers on a borrowed lane stands", async () => {
     const b = await up();
-    let drop = async (): Promise<void> => {};
-    intercept(b.fake, "bulk", (outgoing) => {
-      drop = outgoing.close;
-      return outgoing;
-    });
     await append(b, 0);
-    const id = nextId();
-    const ask = () =>
-      b.near.request(id, person, "files.append", piece(BULK_AT), null);
-    const lost = ask();
-    await settle();
-    await drop();
-    expect((await lost).kind).toBe("fault");
+    b.far.served.call = async () => ({ kind: "failed", why: "upload stopped" });
+    const answer = await requestPiece(b, BULK_AT);
+    expect(answer).toMatchObject({
+      kind: "fault",
+      fault: { reason: "upload stopped" },
+    });
     expect(b.pipe.opens("bulk")).toBe(1);
-    const reply = { received: 2 * BULK_AT };
-    b.far.release("files.append", reply);
-    await settle();
-    expect(await ask()).toEqual(answered(reply));
-    expect(b.far.heard.filter((call) => call.id === id)).toHaveLength(1);
-    expect(b.pipe.opens("bulk")).toBe(2);
     b.life.abort();
   });
 
-  test("a failed send is not replayed and the caller can resume at the same offset on a fresh lane", async () => {
-    const b = await up();
-    let fail = false;
-    intercept(b.fake, "bulk", (outgoing) => ({
-      ...outgoing,
-      send: async (bytes) => {
-        if (fail) return { kind: "unreachable" };
-        return outgoing.send(bytes);
-      },
-    }));
-    await append(b, 0);
-    fail = true;
-    const lost = b.near.request(
-      nextId(),
-      person,
-      "files.append",
-      piece(BULK_AT),
-      null,
-    );
-    expect(await settled(lost)).toMatchObject({
-      kind: "settled",
-      value: { kind: "fault" },
-    });
-    expect(b.pipe.opens("bulk")).toBe(1);
-    fail = false;
-    await append(b, BULK_AT);
-    expect(b.pipe.opens("bulk")).toBe(2);
-    expect(b.far.heard.map(({ input }) => input)).toEqual([
-      piece(0),
-      piece(BULK_AT),
-    ]);
-    b.life.abort();
-  });
+  test.each(["files.append", "shares.append"])(
+    "%s recovers a lost reply by joining the same call on a fresh lane",
+    async (procedure) => {
+      const b = await up();
+      let drop = async (): Promise<void> => {};
+      intercept(b.fake, "bulk", (outgoing) => {
+        drop = outgoing.close;
+        return outgoing;
+      });
+      await append(b, 0);
+      const id = nextId();
+      const asked = b.near.request(id, person, procedure, piece(BULK_AT), null);
+      await settle();
+      await drop();
+      await settle();
+      const reply = { received: 2 * BULK_AT };
+      b.far.release(procedure, reply);
+      expect(await asked).toEqual(answered(reply));
+      expect(b.far.heard.filter((call) => call.id === id)).toHaveLength(1);
+      expect(b.pipe.opens("bulk")).toBe(2);
+      b.life.abort();
+    },
+  );
+
+  test.each(["before", "after"])(
+    "a reused lane that fails %s delivery sends the identical piece on one fresh lane",
+    async (when) => {
+      const b = await up();
+      const lines: Uint8Array[] = [];
+      intercept(b.fake, "bulk", (outgoing) => ({
+        ...outgoing,
+        send: async (bytes) => {
+          if (bytes.length >= BULK_AT) {
+            lines.push(bytes.slice());
+            if (lines.length === 2) {
+              if (when === "after") {
+                await outgoing.send(bytes);
+                await settle();
+                b.far.release("files.append", { received: 2 * BULK_AT });
+                await settle();
+              }
+              return { kind: "unreachable" };
+            }
+          }
+          return outgoing.send(bytes);
+        },
+      }));
+      await append(b, 0);
+      await append(b, BULK_AT);
+      expect(lines).toHaveLength(3);
+      expect(lines[2]).toEqual(lines[1]);
+      expect(b.far.heard.map(({ input }) => input)).toEqual([
+        piece(0),
+        piece(BULK_AT),
+      ]);
+      expect(b.pipe.opens("bulk")).toBe(2);
+      b.life.abort();
+    },
+  );
+
+  test.each(["unreachable", "signed-out", "refused"])(
+    "a send marked %s stops after at most one fresh lane",
+    async (why) => {
+      const b = await up();
+      let fail = false;
+      intercept(b.fake, "bulk", (outgoing) => ({
+        ...outgoing,
+        send: async (bytes) => {
+          if (!fail) return outgoing.send(bytes);
+          if (why === "signed-out")
+            return { kind: "signed-out", cure: CLOUD_SIGN_IN };
+          if (why === "refused") return { kind: "refused", why: "refused" };
+          return { kind: "unreachable" };
+        },
+      }));
+      await append(b, 0);
+      fail = true;
+      const lost = requestPiece(b, BULK_AT);
+      expect(await settled(lost)).toMatchObject({
+        kind: "settled",
+        value: { kind: "fault" },
+      });
+      expect(b.pipe.opens("bulk")).toBe(why === "unreachable" ? 2 : 1);
+      expect(b.far.heard).toHaveLength(1);
+      b.life.abort();
+    },
+  );
+
+  test.each(["before", "during"])(
+    "a control reconnect %s the replacement open prevents resending a borrowed piece",
+    async (when) => {
+      let disconnect = async (): Promise<void> => {};
+      const b = await bench((fake) =>
+        intercept(fake, "control", (outgoing) => {
+          disconnect = outgoing.close;
+          return outgoing;
+        }),
+      );
+      let drop = async (): Promise<void> => {};
+      intercept(b.fake, "bulk", (outgoing) => {
+        drop = outgoing.close;
+        return outgoing;
+      });
+      await append(b, 0);
+      const asked = requestPiece(b, BULK_AT);
+      await settle();
+      const opening = Promise.withResolvers<void>();
+      const open = b.fake.open;
+      b.fake.open = async (machine, lane, signal) => {
+        if (lane === "bulk") await opening.promise;
+        return open(machine, lane, signal);
+      };
+      if (when === "during") {
+        await drop();
+        await settle();
+      }
+      await disconnect();
+      await settle();
+      if (when === "before") await drop();
+      opening.resolve();
+      expect(await settled(asked)).toMatchObject({
+        kind: "settled",
+        value: { kind: "fault" },
+      });
+      expect(b.pipe.opens("bulk")).toBe(when === "before" ? 1 : 2);
+      expect(b.pipe.opens("control")).toBe(2);
+      b.life.abort();
+    },
+  );
 });
 
 describe("a request whose answer may be large", () => {
