@@ -2580,23 +2580,7 @@ const owned = ({
     forStorage = read.forStorage;
     if (read.kind === "unreadable")
       await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }]);
-    let taken = read.kind === "read" ? read.held : NOTHING_HELD;
-    // A replacement in the same daemon does not pass through readEdges.
-    // An exit may have failed to save the pause itself, leaving only
-    // the open turn and its unseen prompt. Repair it before fresh input.
-    if (taken.unseen && (taken.stopped || hasOpening()))
-      await recoverDispatch(
-        taken,
-        hasOpening(),
-        () => owner.transcript,
-        async (next) => {
-          await writeHeld(files, heldAt, next);
-          taken = next;
-        },
-        said,
-        edgeOf("stopped"),
-        write,
-      );
+    const taken = read.kind === "read" ? read.held : NOTHING_HELD;
     queue = [...taken.words];
     continuing = restoredContinuation(queue);
     fyis = [...taken.fyis];
@@ -3190,6 +3174,36 @@ export const conversations = (
     });
   };
 
+  // An owner may have stopped before its final write succeeded. Recover
+  // attempted deliveries before a replacement, Stop, Resume or Start Over
+  // can treat them as waiting words or clear the evidence of handoff.
+  // Each caller holds the owner's serial queue.
+  const readForChange = async (tendy: TendyId): Promise<PendingHeld> => {
+    const read = await pendingOf(tendy);
+    if (read.kind !== "read") return read;
+    let taken = read.held;
+    const opened = edges.get(tendy)?.edge === "opened";
+    if (taken.unseen && (taken.stopped || opened)) {
+      const owner = ownerOf(tendy);
+      await recoverDispatch(
+        taken,
+        opened,
+        () => owner.transcript,
+        async (next) => {
+          await savePending(tendy, next);
+          taken = next;
+        },
+        said,
+        edgeOf("stopped"),
+        async (rows) => {
+          const made = await owner.transcript.append(rows);
+          appended(tendy, made, nothingClosed(made));
+        },
+      );
+    }
+    return { ...read, held: taken };
+  };
+
   const heldWhileResting = <T>(
     tendy: TendyId,
     change: (was: Held) => {
@@ -3200,7 +3214,7 @@ export const conversations = (
   ): Promise<T> => {
     const owner = ownerOf(tendy);
     return owner.run(async () => {
-      const read = await pendingOf(tendy);
+      const read = await readForChange(tendy);
       const was = read.kind === "read" ? read.held : NOTHING_HELD;
       const changed = change(was);
       if (changed.close !== undefined && read.kind === "unreadable")
@@ -3228,7 +3242,7 @@ export const conversations = (
   };
 
   const forgetCarried = async (tendy: TendyId): Promise<void> => {
-    const read = await pendingOf(tendy);
+    const read = await readForChange(tendy);
     if (
       read.kind === "read" &&
       (read.held.keep !== null ||
@@ -3425,7 +3439,7 @@ export const conversations = (
         life,
         owner,
         heldAt: heldAt(tendy),
-        readPending: () => pendingOf(tendy),
+        readPending: () => readForChange(tendy),
         tell,
         touched,
         appended,

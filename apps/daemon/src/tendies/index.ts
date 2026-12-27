@@ -5676,7 +5676,14 @@ const roster = (
         "invalid",
         `${entry.name} is still starting: start it over once it has started`,
       );
-    return startingOver.run(tendy, () => overNow(entry, by));
+    return startingOver.run(tendy, () =>
+      overNow(entry, by).catch((error: unknown) =>
+        refused(
+          "unreachable",
+          `Start Over for ${entry.name} could not finish (${thrownWords(error)})`,
+        ),
+      ),
+    );
   };
 
   const backNow = async (

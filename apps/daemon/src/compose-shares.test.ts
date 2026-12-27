@@ -640,3 +640,57 @@ test("a share begun before launch waits for fresh input after Stop", async () =>
     await m.end();
   }
 });
+
+test.each(["warning", "held"])(
+  "retrying Start Over after a failed %s write never repeats an unconfirmed steer",
+  async (cut) => {
+    let failing = false;
+    const m = await homeAtWork(STEERS, ACCEPTANCE, (world) => ({
+      ...world,
+      files: {
+        ...world.files,
+        appendPrivate: async (path, bytes) => {
+          if (
+            failing &&
+            cut === "warning" &&
+            new TextDecoder().decode(bytes).includes("deliveryUnconfirmed")
+          )
+            throw Error("lost warning");
+          await world.files.appendPrivate(path, bytes);
+        },
+        writePrivate: async (path, bytes) => {
+          if (failing && cut === "held" && path.endsWith("/held.json"))
+            throw Error("lost held");
+          await world.files.writePrivate(path, bytes);
+        },
+      },
+    }));
+    try {
+      m.program.play([{ kind: "pause" }]);
+      await m.types("open", "now");
+      await m.givenOnce(1);
+      await m.types("second", "now");
+      expect(m.given().map(({ mode }) => mode)).toEqual(["prompt", "steer"]);
+      failing = true;
+      for (let attempt = 0; attempt < 2; attempt++)
+        expect(await m.startOver()).toMatchObject({
+          kind: "refused",
+          refusal: {
+            kind: { kind: "unreachable" },
+            why: expect.stringContaining(`lost ${cut}`),
+          },
+        });
+      failing = false;
+      expect((await m.startOver()).kind).toBe("done");
+      await m.types("fresh", "now");
+      await m.idle();
+      expect(m.given().map(({ text }) => text)).toEqual([
+        "open",
+        "second",
+        "fresh",
+      ]);
+    } finally {
+      await m.end();
+    }
+  },
+);

@@ -1365,3 +1365,82 @@ for (const cut of [
     }
   });
 }
+
+test.each([
+  ["Start Over", "warning"],
+  ["Start Over", "held"],
+  ["Stop", "warning"],
+  ["Resume", "held"],
+] as const)(
+  "%s after a failed %s write during Start Over cannot reissue a steer",
+  async (next, cut) => {
+    let failing = false;
+    const first = await owner(
+      undefined,
+      (files) => ({
+        ...files,
+        appendPrivate: async (path, bytes) => {
+          if (
+            failing &&
+            cut === "warning" &&
+            new TextDecoder().decode(bytes).includes("deliveryUnconfirmed")
+          )
+            throw Error("lost warning");
+          await files.appendPrivate(path, bytes);
+        },
+        writePrivate: async (path, bytes) => {
+          if (failing && cut === "held" && path.endsWith("/held.json"))
+            throw Error("lost held");
+          await files.writePrivate(path, bytes);
+        },
+      }),
+      undefined,
+      undefined,
+      { ...NONE, steer: true },
+    );
+    const steer = {
+      ...prompt,
+      id: SayId.spelled("say-steer"),
+      words: "second",
+    };
+    const fresh = { ...prompt, id: SayId.spelled("say-fresh"), words: "fresh" };
+    try {
+      await first.c.deliver(prompt);
+      first.events.push({ kind: "turn-started" });
+      await first.talks.drain();
+      expect((await first.c.deliver(steer)).kind).toBe("steered");
+      failing = true;
+      await expect(first.c.rest(PERSON)).rejects.toThrow(`lost ${cut}`);
+      expect(first.talks.of(id)).toBeNull();
+      failing = false;
+      if (next === "Start Over") await first.talks.startedOver(id);
+      if (next === "Stop")
+        expect((await first.talks.stopPending(id)).withdrawn).toEqual([]);
+      if (next === "Resume") await first.talks.resume(id, PERSON);
+
+      const replacement = first.talks.open(
+        id,
+        first.running,
+        NONE,
+        FOUR_IMAGES,
+        {
+          program: ProgramName.spelled("fake"),
+          credential: { kind: "own" },
+          model: null,
+          effort: null,
+        },
+      );
+      await replacement.deliver(fresh);
+      expect(first.entries).toEqual([prompt.words, steer.words, fresh.words]);
+      expect(await first.rows()).toEqual([prompt.id, steer.id, fresh.id]);
+      const warnings = (await replacement.page(null)).rows.flatMap(({ row }) =>
+        row.kind === "note" && row.words.startsWith("Delivery unconfirmed.")
+          ? [row.detail]
+          : [],
+      );
+      expect(warnings).toEqual([{ deliveryUnconfirmed: steer.id }]);
+    } finally {
+      await first.close();
+    }
+  },
+);
