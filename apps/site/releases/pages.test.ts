@@ -218,3 +218,89 @@ test("every category links to its own changes and keeps its title if the order c
     ).toThrow();
   }
 });
+
+test("release comparisons list only their own screenshots, preserve captions and provide full-size links", () => {
+  const shot = (caption: string) => ({ caption, width: 640, height: 320 });
+  const change = {
+    title: "New view",
+    paragraphs: ["What changed."],
+    comparison: {
+      labels: ["0.9.0", "1.0.0"],
+      pairs: [
+        {
+          key: "home",
+          title: "Home",
+          before: shot("Old <home>"),
+          after: shot("New home"),
+        },
+        {
+          key: "find",
+          title: "Find",
+          before: shot("Drawer"),
+          after: shot("Search page"),
+        },
+      ],
+    },
+  } as const;
+  const note = {
+    ...previous,
+    tour: false,
+    sections: [{ ...first.sections[0], changes: [change] }],
+  };
+  const html = releasePages([note]).get("releases/1.1.0/index.html")!;
+  const doc = new browser.DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelectorAll(".comparison input:checked")).toHaveLength(1);
+  for (const { key, before, after } of change.comparison.pairs) {
+    for (const side of ["before", "after"]) {
+      const path = `releases/media/1.1.0/${key}-${side}.webp`;
+      expect(releaseAssets([note])).toContain(path);
+      const image = doc.querySelector(`a[href="/${path}"] img`)!;
+      expect(image.getAttribute("src")).toBe("/" + path);
+      expect(image.getAttribute("alt")).toBe(
+        side === "before" ? before.caption : after.caption,
+      );
+      expect(image.getAttribute("width")).toBe("640");
+      expect(image.getAttribute("height")).toBe("320");
+      expect(image.getAttribute("loading")).toBe("lazy");
+    }
+  }
+  expect(html).not.toContain("<home>");
+  for (const key of ["../home", "", "home"]) {
+    const pairs = [
+      change.comparison.pairs[0],
+      { ...change.comparison.pairs[1], key },
+    ];
+    const invalid = { ...change, comparison: { ...change.comparison, pairs } };
+    expect(() =>
+      releasePages([
+        { ...note, sections: [{ ...note.sections[0]!, changes: [invalid] }] },
+      ]),
+    ).toThrow();
+  }
+});
+
+test("diagrams keep the measurements and the safety decision readable as text", () => {
+  const example = {
+    title: "Test",
+    paragraphs: ["Scope"],
+    measurement: { label: "Reading", before: 888, after: 14 },
+    flow: {
+      title: "Before acting",
+      steps: ["Check app", "Check target", "Click"],
+      stop: "If either check fails, stop.",
+    },
+  };
+  const release = {
+    ...first,
+    sections: [{ ...first.sections[0], changes: [example] }],
+  };
+  const html = releasePages([release]).get("releases/1.2.0/index.html")!;
+  const doc = new browser.DOMParser().parseFromString(html, "text/html");
+  const chart = doc.querySelector(".measurement")!;
+  expect(chart.textContent).toContain("888 ms");
+  expect(chart.textContent).toContain("14 ms");
+  expect(doc.querySelector(".flow")?.textContent).toContain(
+    "If either check fails, stop.",
+  );
+  expect(doc.querySelectorAll(".flow li")).toHaveLength(3);
+});

@@ -75,6 +75,22 @@ The build writes `releases/index.html` and
 It copies only the declared media for listed versions. Source scripts,
 working recordings and unlisted media stay out of the deployed pages.
 
+### Illustrate a change
+
+Add a `comparison` to the change for paired screenshots. Give it two
+version labels and one or more pairs. Use the same sample data in both
+versions. Capture the actual screens in a disposable profile. Keep
+screenshots at their native size and record the pixel dimensions with
+each caption so the browser can reserve space before loading the image.
+For each pair, put `<key>-before.webp` and `<key>-after.webp` under
+`media/<version>/`. Keys are unique within the release. Several pairs
+give readers a choice of views. Set `phone` for portrait phone captures.
+
+A `measurement` draws before and after times in milliseconds on one
+scale. Describe the tested workload and link to its evidence. Use a
+`flow` to show a sequence of decisions and an optional `stop` to explain
+where it can end early.
+
 ### Finish a tour with Tendy
 
 Open with Tendy alone. Bring in the real screens as Tendy names the

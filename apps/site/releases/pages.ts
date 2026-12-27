@@ -1,4 +1,6 @@
-type Change = {
+import { screenshots, visuals, type Visuals } from "./visuals";
+
+type Change = Visuals & {
   readonly title: string;
   readonly paragraphs: readonly string[];
   readonly at?: number;
@@ -133,7 +135,7 @@ const detail = (release: Release) => {
     </header>
     ${
       release.tour
-        ? `<figure>
+        ? `<figure class="tour">
       <video id="tour" src="${media}.mp4" poster="${media}.jpg"
         width="2130" height="1050" controls playsinline preload="none"
         aria-label="Tend ${version} tour" aria-describedby="summary">
@@ -166,10 +168,11 @@ const detail = (release: Release) => {
         </div>
         <div>${changes
           .map(
-            ({ title, paragraphs, at, source }) => `
+            ({ title, paragraphs, at, source, ...art }) => `
           <div class="change">
             <header><h3>${text(title)}</h3>${at === undefined ? "" : jump(media, at, title)}</header>
             ${paragraphs.map((p) => `<p>${text(p)}</p>`).join("\n")}
+            ${visuals(version, title, art)}
             ${source ? `<p><a href="https://github.com/brianjmeier/tend/${text(source.path)}">${text(source.label)}</a></p>` : ""}
           </div>`,
           )
@@ -207,6 +210,10 @@ export const releasePages = (notes: readonly Release[]) => {
             `Expected a tour and a chapter in whole seconds for ${version}`,
           );
     }
+    screenshots(
+      version,
+      release.sections.flatMap((s) => s.changes),
+    );
     const path = pathOf(version).slice(1) + "/index.html";
     if (pages.has(path)) throw Error(`Duplicate Tend release ${version}`);
     pages.set(path, page(release, detail(release)));
@@ -218,9 +225,13 @@ export const releasePages = (notes: readonly Release[]) => {
 
 export const releaseAssets = (notes: readonly Release[]) => [
   ...(notes.some((note) => note.tour) ? ["releases/player.js"] : []),
-  ...notes.flatMap(({ version, tour }) =>
-    (tour ? ["jpg", "mp4", "vtt"] : ["jpg"]).map(
+  ...notes.flatMap(({ version, tour, sections }) => [
+    ...screenshots(
+      version,
+      sections.flatMap((s) => s.changes),
+    ),
+    ...(tour ? ["jpg", "mp4", "vtt"] : ["jpg"]).map(
       (ext) => `releases/media/${version}.${ext}`,
     ),
-  ),
+  ]),
 ];
