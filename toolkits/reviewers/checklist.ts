@@ -7,6 +7,7 @@ import {
   text,
   whole,
   type Answer,
+  type Stored,
   type Tend,
 } from "tend";
 import type { At } from "./guardians";
@@ -84,18 +85,25 @@ export const record = async (
   at: At,
   reviewer: string,
   input: Update,
+  mayRecord: (stored: Stored) => Answer | null,
 ): Promise<Answer> => {
   let result: Answer = lost();
-  const saved = await tend.store.update(keyOf(key), (raw) => {
-    const previous = read(raw, at);
+  const saved = await tend.store.transact((stored) => {
+    const changes = new Map<string, Checks>();
+    const blocked = mayRecord(stored);
+    if (blocked) {
+      result = blocked;
+      return changes;
+    }
+    const previous = read(stored.get(keyOf(key)), at);
     const before = previous?.reviewer === reviewer ? previous : null;
     const next = update(before?.run ?? EMPTY, input);
     if (typeof next === "string") {
       result = refused("invalid", next);
-      return raw;
+      return changes;
     }
     result = done("progress", tally(next));
-    return {
+    return changes.set(keyOf(key), {
       head: at.head,
       round: at.round,
       reviewer,
@@ -105,7 +113,7 @@ export const record = async (
       next: before?.next ?? 0,
       busy: before?.busy ?? 0,
       sealed: false,
-    };
+    });
   });
   return saved.kind === "written" ? result : lost();
 };

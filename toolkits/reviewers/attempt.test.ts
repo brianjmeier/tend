@@ -650,6 +650,8 @@ for (const cut of [
   "before claim",
   "before dispatch",
   "replacing a hold",
+  "author before claim",
+  "author before dispatch",
 ] as const)
   test(`a new hold takes precedence over approval ${cut}`, async () => {
     let changed = false;
@@ -662,13 +664,21 @@ for (const cut of [
     };
     const replace = async () => {
       changed = true;
-      await hold("New risk.");
+      if (cut.startsWith("author")) {
+        const answer = await c.head.call("reviewers.addAuthor", {
+          author: KIM.login,
+        });
+        expect(answer).toMatchObject({
+          kind: "done",
+          done: { added: KIM.login },
+        });
+      } else await hold("New risk.");
     };
     const c = await gardenWith((tend) => ({
       ...tend,
       call: async (name, args) => {
         const result = await tend.call(name, args);
-        if (!changed && name === "pr.diff" && cut !== "before dispatch")
+        if (!changed && name === "pr.diff" && !cut.endsWith("before dispatch"))
           await replace();
         return result;
       },
@@ -678,7 +688,7 @@ for (const cut of [
           if (
             !changed &&
             name === "comment " + c.key &&
-            cut === "before dispatch"
+            cut.endsWith("before dispatch")
           )
             await replace();
           return tend.store.get(name);
@@ -692,7 +702,9 @@ for (const cut of [
     expect(reviewsSent(c.g)).toEqual([]);
     expect(await c.pull()).toMatchObject({
       posting: null,
-      hold: { spots: ["New risk."], words: null },
+      hold: cut.startsWith("author")
+        ? null
+        : { spots: ["New risk."], words: null },
     });
     expect(answer.kind).toBe("refused");
   });

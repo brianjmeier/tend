@@ -878,22 +878,70 @@ test("a changes draft supersedes the approval question and keeps its own Post it
   expect(reviewsSent(g)).toEqual([["REQUEST_CHANGES", headOf(g, 7, 1), text]]);
 });
 
-test("dropping all findings cannot restore the superseded approval", async () => {
-  const { g, as, reviewer } = await held();
-  expect(
-    (await drafting(g, as, "changes", "New concern.\nsrc/kettle.ts:1 Too hot."))
-      .kind,
-  ).toBe("done");
-  expect(await judgeAll(g, ["nothing"])).toEqual(["kept"]);
-  shownAt(g, 1, "OPEN");
-  await g.advance(CHECKED_MS);
-  await g.acted();
-  expect((await heldRows(g, reviewer)).some((one) => one.press)).toBe(false);
-  expect(reviewsSent(g)).toEqual([]);
-  keeping(g);
-  expect((await leave(g, as, 1, "approve", "Updated review.")).kind).toBe(
-    "done",
-  );
-  expect(reviewsSent(g)).toEqual([]);
-  expect(g.record().asks.at(-1)?.context).toContain("Updated review.");
-});
+for (const version of ["current", "upgraded"] as const)
+  test(`dropping all findings cannot restore the superseded approval: ${version}`, async () => {
+    const { g, as, reviewer, head: lead } = await held();
+    if (version === "upgraded") {
+      // The earlier build saved the approval beside its replacement.
+      // Neither the hold nor the draft had an ID.
+      const key = idOf(lead) + "/o/r#7";
+      const reviewed = reviewers.tools.reviewed;
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...reviewers,
+          tools: {
+            ...reviewers.tools,
+            reviewed: {
+              ...reviewed,
+              call: async (
+                tend: Tend,
+                input: Parameters<typeof reviewed.call>[1],
+              ) => {
+                const old = await tend.store.get(key);
+                if (!isRecord(old) || !isRecord(old.hold))
+                  throw Error("No approval");
+                const { id: _old, ...hold } = old.hold;
+                const result = await reviewed.call(tend, input);
+                await tend.store.update(key, (raw) =>
+                  isRecord(raw) ? { ...raw, hold } : raw,
+                );
+                await tend.store.update("draft " + key, (raw) => {
+                  if (!isRecord(raw)) throw Error("No draft");
+                  const { id: _id, ...draft } = raw;
+                  return draft;
+                });
+                return result;
+              },
+            },
+          },
+        },
+      });
+    }
+    expect(
+      (
+        await drafting(
+          g,
+          as,
+          "changes",
+          "New concern.\nsrc/kettle.ts:1 Too hot.",
+        )
+      ).kind,
+    ).toBe("done");
+    if (version === "upgraded") {
+      g.swap({ kind: "toolkit", toolkit: reviewers });
+      g.restart();
+    }
+    expect(await judgeAll(g, ["nothing"])).toEqual(["kept"]);
+    shownAt(g, 1, "OPEN");
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect((await heldRows(g, reviewer)).some((one) => one.press)).toBe(false);
+    expect(reviewsSent(g)).toEqual([]);
+    keeping(g);
+    expect((await leave(g, as, 1, "approve", "Updated review.")).kind).toBe(
+      "done",
+    );
+    expect(reviewsSent(g)).toEqual([]);
+    expect(g.record().asks.at(-1)?.context).toContain("Updated review.");
+  });

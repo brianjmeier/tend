@@ -801,11 +801,13 @@ const ofReviewer =
 const waitsFor = (tendy: string, why: string | null): Step =>
   ofReviewer(tendy, (review) => ({ ...review, waits: why }));
 
+type MayPost = (now: Kept, rules: Json | null) => Answer | null;
+
 const claiming = async (
   tend: Tend,
   key: string,
   at: AttemptKey,
-  mayPost: (now: Kept) => Answer | null,
+  mayPost: MayPost,
   review: Sending,
 ): Promise<Answer> => {
   const result: { answer: Answer } = { answer: refused("gone", RECORD_GONE) };
@@ -840,7 +842,9 @@ const claiming = async (
       result.answer = refused("gone", NOTHING_HELD);
       return changes;
     }
-    const refusal = mayPost(was) ?? claimRefusal(was, at);
+    const refusal =
+      mayPost(was, stored.get(authorsKey(lookoutOfKey(key)))) ??
+      claimRefusal(was, at);
     result.answer = refusal ?? done("claimed", at.id);
     if (refusal !== null) return changes;
     const posting: Attempt = {
@@ -2675,7 +2679,7 @@ const reviewSent = async (
   key: string,
   pull: Pull,
   at: At,
-  mayPost: (now: Kept) => Answer | null,
+  mayPost: MayPost,
   review: Sending,
 ): Promise<Answer> => {
   const id = tend.world.ids.mint();
@@ -2695,7 +2699,7 @@ const sendClaimed = async (
   key: string,
   pull: Pull,
   at: AttemptKey,
-  mayPost: (now: Kept) => Answer | null,
+  mayPost: MayPost,
   review: Sending,
 ): Promise<Answer> => {
   const decline = (answer: Answer) => released(tend, key, at, answer);
@@ -2714,18 +2718,23 @@ const sendClaimed = async (
     return decline(refused("invalid", AUTO_OFF));
   // Do all checklist reads before the final check of this attempt.
   const prior = await priorOf(tend, key);
-  if (
-    review.by === "person" &&
-    review.draft &&
-    !sameDraft(review.draft, await tend.store.get(review.draft.key))
-  )
-    return decline(refused("gone", NOTHING_DRAFTED));
-  const latest = await keptOf(tend, key);
+  // The daemon reads the current document on entry to store.get. Start
+  // all final reads together so none waits for a previous lookup.
+  const draft = review.by === "person" ? review.draft : null;
+  const [latest, rules, raw] = await Promise.all([
+    keptOf(tend, key),
+    review.by === "reviewer" && review.verdict === "approve"
+      ? tend.store.get(authorsKey(lookoutOfKey(key)))
+      : null,
+    draft && tend.store.get(draft.key),
+  ]);
   if (!latest || !matchesAttempt(latest.posting, at))
     return refused("gone", NOTHING_HANDED);
   if (!assignedToAttempt(latest, latest.posting))
     return decline(refused("gone", NOTHING_HANDED));
-  const stale = mayPost(latest);
+  if (draft && !sameDraft(draft, raw))
+    return decline(refused("gone", NOTHING_DRAFTED));
+  const stale = mayPost(latest, rules);
   if (stale) return decline(stale);
   const sent = await sending(tend, key, at, () =>
     postOn(
@@ -2834,12 +2843,14 @@ const posted = async (
     found.key,
     found.kept,
     { head: view.head, round: found.review.round },
-    (now) => {
+    (now, current) => {
       if (!stillAssigned(now, found, view.head))
         return refused("gone", NOTHING_HANDED);
       // A hold may arrive during diff or checklist reads. Check at both
       // claim and dispatch, leaving the latest reasons for a fresh review.
-      if (verdict === "approve" && now.hold?.head === view.head)
+      if (verdict !== "approve") return null;
+      const rules = decodedOr(authors, current, NO_AUTHORS);
+      if (now.hold?.head === view.head || isListed(rules, view.author.login))
         return refused(
           "invalid",
           "A hold was added before posting. Leave the approval again for the person to review.",
@@ -3060,7 +3071,7 @@ const recordProgress = async (
 ): Promise<Answer> => {
   const found = await mineOf(tend);
   if (!isMine(found)) return found;
-  const { kept, review, me } = found;
+  const { review, me } = found;
   if (input.head !== review.head || standsAt(tend, me) !== review.head)
     return refused(
       "invalid",
@@ -3072,17 +3083,31 @@ const recordProgress = async (
     const resumed = await cleared(tend, found.key, review);
     if (resumed.kind === "refused") return resumed;
   }
-  const blocked = claimRefusal(kept, review);
-  if (blocked !== null) return blocked;
-  if (
-    (isHeld(kept.hold) && kept.hold.head === review.head) ||
-    currentDraft(kept, await draftOf(tend, found.key))
-  )
-    return refused(
-      "invalid",
-      "The review was submitted. Wait for the next assignment.",
-    );
-  const answer = await checklist.record(tend, found.key, review, me, input);
+  // One checklist per pull. A delayed report must not overwrite the next
+  // round's checks, even when the reviewer and commit stayed the same.
+  const answer = await checklist.record(
+    tend,
+    found.key,
+    review,
+    me,
+    input,
+    (stored) => {
+      const kept = keptIn(stored.get(found.key));
+      if (!kept || !stillAssigned(kept, found, review.head))
+        return refused("gone", NOTHING_HANDED);
+      const blocked = claimRefusal(kept, review);
+      if (blocked !== null) return blocked;
+      if (
+        (isHeld(kept.hold) && kept.hold.head === review.head) ||
+        currentDraft(kept, draftIn(stored.get(partKey("draft", found.key))))
+      )
+        return refused(
+          "invalid",
+          "The review was submitted. Wait for the next assignment.",
+        );
+      return null;
+    },
+  );
   if (answer.kind !== "done") return answer;
   const sent = await flushProgress(tend, found, false);
   if (sent?.kind === "refused")
@@ -3685,6 +3710,27 @@ const checkedThen = async (
   mine: Drafted,
 ): Promise<Outcome | null> => {
   const { key, draft } = mine;
+  // Upgrading can leave both records. Retire only the legacy approval
+  // before dropping the draft, even when the reader rejected every finding.
+  if (draft.id === "legacy" && draft.verdict === "changes") {
+    const record = recordOfDraft(key);
+    const repaired = await tend.store.transact((stored) => {
+      const changes = new Map<string, Json>();
+      const now = keptIn(stored.get(record));
+      if (
+        now &&
+        isHeld(now.hold) &&
+        now.hold.id === "legacy" &&
+        now.hold.head === draft.head &&
+        currentDraft(now, draft) &&
+        draftIn(stored.get(key))?.id === draft.id
+      )
+        changes.set(record, { ...now, hold: { ...now.hold, words: null } });
+      return changes;
+    });
+    if (repaired.kind !== "written")
+      return outcomeOf(refused("unreachable", UNKEPT));
+  }
   if (draft.checking.kind === "closing") return draftDropped(tend, mine);
   const status =
     draft.checking.kind === "reading"

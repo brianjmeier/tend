@@ -2,11 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { submittedReview } from "../github/fixtures";
 import { commented } from "../garden/voice";
-import type { Json } from "tend";
+import type { Json, Tend } from "tend";
 
 import { notTheNewestWords } from "../review/index";
-import {
+import reviewers, {
   CHECKED_MS,
+  LOOK_MS,
   headMovedWords,
   REPOSITORY_MOVED,
   STOPPED,
@@ -34,6 +35,7 @@ import {
   deskRows,
   filesAt,
   headOf,
+  idOf,
   judgeAll,
   startIt,
   planted,
@@ -161,10 +163,10 @@ describe("a review is posted only while one is still due", () => {
     expect(reviewsSent(g)).toEqual([]);
   });
 
-  const reporting = async () => {
+  const reporting = async (live = true) => {
     const planting = await reviewerOn();
     const { g, as, reviewer } = planting;
-    g.choose(LIVE, true);
+    g.choose(LIVE, live);
     return {
       ...planting,
       report: (step: string) =>
@@ -178,6 +180,72 @@ describe("a review is posted only while one is still due", () => {
         g.roster.roster().entries.find((one) => one.id === reviewer)?.owing,
     };
   };
+
+  test("a delayed progress report cannot erase the next round's unfinished checks", async () => {
+    const { g, as, head, report, queue, detailed, reviewer } =
+      await reporting(false);
+    const key = idOf(head) + "/o/r#7";
+    const progress = reviewers.tools.progress;
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const call = (tend: Tend, input: Parameters<typeof progress.call>[1]) =>
+      progress.call(
+        {
+          ...tend,
+          store: {
+            ...tend.store,
+            get: async (name) => {
+              const value = await tend.store.get(name);
+              if (name === key) {
+                entered.resolve();
+                await release.promise;
+              }
+              return value;
+            },
+          },
+        },
+        input,
+      );
+    g.swap({
+      kind: "toolkit",
+      toolkit: {
+        ...reviewers,
+        tools: { ...reviewers.tools, progress: { ...progress, call } },
+      },
+    });
+    await g.advance(LOOK_MS - CHECKED_MS);
+    await g.acted();
+    const delayed = report(STEPS[0]);
+    await entered.promise;
+    g.swap({ kind: "toolkit", toolkit: reviewers });
+    const again = askedAgain(g, 1);
+    const pull = shownWith(opened(7, 1, KIM), again);
+    queue([pull]);
+    detailed(pull);
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect(lettersTo(g, reviewer)).toEqual([roundLetter(g, 2, 1)]);
+    expect((await report(STEPS[1])).kind).toBe("done");
+    release.resolve();
+    const late = await delayed;
+
+    for (let i = 0; i < 3; i++) shownAtWith(g, 1, again);
+    g.world.http.respond(
+      "POST",
+      REVIEWS,
+      submittedReview("APPROVED", 41, LINK),
+    );
+    const early = await leave(g, as, 1, "approve", "Too early.");
+    expect(reviewsSent(g)).toEqual([]);
+    expect(late.kind).toBe("refused");
+    expect(refusal(early)).toContain(STEPS[0]);
+    expect(refusal(early)).not.toContain(STEPS[1]);
+    for (const step of STEPS.slice(0, -1)) {
+      if (step !== STEPS[1]) expect((await report(step)).kind).toBe("done");
+    }
+    expect((await leave(g, as, 1, "approve", "Finished.")).kind).toBe("done");
+    expect(reviewsSent(g)).toHaveLength(1);
+  });
 
   const PAUSED = `invalid: ${waitsWords(UNKNOWN_WHY)}`;
 
