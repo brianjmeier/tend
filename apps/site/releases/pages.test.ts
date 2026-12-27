@@ -400,3 +400,38 @@ test("diagrams keep the measurements and the safety decision readable as text", 
   );
   expect(doc.querySelectorAll(".flow li")).toHaveLength(3);
 });
+
+test("a change can show commits before and after as text and end with a link to its post", () => {
+  const lane = (label: string, mark: "wrong" | "right") => ({
+    label,
+    moments: [
+      { commit: "A", what: "Review sent", then: "Remembers <A>" },
+      { commit: "A", what: "Back again", then: "Done", mark },
+    ],
+  });
+  const change = {
+    title: "Reviews",
+    paragraphs: ["One each."],
+    timeline: {
+      title: "There and back",
+      lanes: [lane("Before", "wrong"), lane("After", "right")],
+    },
+    post: { label: "Read <more>", slug: "there-and-back" },
+  } as const;
+  const html = releasePages([
+    { ...first, sections: [{ ...first.sections[0], changes: [change] }] },
+  ]).get("releases/1.2.0/index.html")!;
+  const doc = new browser.DOMParser().parseFromString(html, "text/html");
+  const lanes = [...doc.querySelectorAll(".timeline .lane")];
+  expect(lanes.map((one) => one.querySelector(".name")?.textContent)).toEqual([
+    "Before",
+    "After",
+  ]);
+  expect(lanes[0]?.querySelector("li")?.textContent).toBe(
+    "Commit AReview sentRemembers <A>",
+  );
+  expect(doc.querySelectorAll(".wrong, .right")).toHaveLength(2);
+  expect(doc.querySelector(".change > p:last-child a")?.outerHTML).toBe(
+    '<a href="/blog/there-and-back">Read &lt;more&gt;</a>',
+  );
+});

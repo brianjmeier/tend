@@ -1,3 +1,5 @@
+import { text } from "../frame";
+
 type Shot = {
   readonly caption: string;
   readonly width: number;
@@ -36,14 +38,29 @@ type Flow = {
   readonly stop?: string;
 };
 
+type Moment = {
+  readonly commit: string;
+  readonly what: string;
+  readonly then: string;
+  readonly mark?: "wrong" | "right";
+};
+
+type Timeline = {
+  readonly title: string;
+  readonly lanes: readonly {
+    readonly label: string;
+    readonly moments: readonly Moment[];
+  }[];
+};
+
 export type Visuals = {
+  readonly timeline?: Timeline;
   readonly comparison?: Comparison;
   readonly screens?: Screens;
   readonly measurement?: Measurement;
   readonly flow?: Flow;
 };
 
-const text = (s: string) => Bun.escapeHTML(s);
 const sides = ["before", "after"] as const;
 
 const path = (version: string, name: string) => {
@@ -132,12 +149,33 @@ const diagram = ({ title, steps, stop }: Flow) => `<figure class="flow">
   ${stop ? `<p>${text(stop)}</p>` : ""}
 </figure>`;
 
+export const timeline = ({
+  title,
+  lanes,
+}: Timeline) => `<figure class="timeline">
+  <figcaption>${text(title)}</figcaption>
+  ${lanes
+    .map(
+      ({ label, moments }) => `<div class="lane">
+    <span class="name">${text(label)}</span>
+    <ol>${moments
+      .map(
+        ({ commit, what, then, mark }) =>
+          `<li${mark ? ` class="${mark}"` : ""}><b><span class="sr-only">Commit </span>${text(commit)}</b><strong>${text(what)}</strong><span>${text(then)}</span></li>`,
+      )
+      .join("")}</ol>
+  </div>`,
+    )
+    .join("")}
+</figure>`;
+
 export const visuals = (
   version: string,
   title: string,
-  { comparison, screens, measurement, flow }: Visuals,
+  { comparison, screens, measurement, flow, timeline: moments }: Visuals,
 ) =>
   (comparison ? compare(version, title, comparison) : "") +
   (screens ? sequence(version, screens) : "") +
   (measurement ? plot(measurement) : "") +
-  (flow ? diagram(flow) : "");
+  (flow ? diagram(flow) : "") +
+  (moments ? timeline(moments) : "");

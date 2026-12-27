@@ -1,3 +1,4 @@
+import { arrow, frame, text, urlOf } from "../frame";
 import { screenshots, visuals, type Visuals } from "./visuals";
 
 type Change = Visuals & {
@@ -5,6 +6,7 @@ type Change = Visuals & {
   readonly paragraphs: readonly string[];
   readonly at?: number;
   readonly source?: { readonly label: string; readonly path: string };
+  readonly post?: { readonly label: string; readonly slug: string };
 };
 
 type Section = {
@@ -24,65 +26,33 @@ type Release = {
   readonly sections: readonly Section[];
 };
 
-const site = "https://tend.brianmeier.dev";
 const pathOf = (version: string) => {
   if (!/^\d+\.\d+\.\d+$/.test(version))
     throw Error(`Invalid Tend release ${version}`);
   return `/releases/${version}`;
 };
-export const releaseURL = (version: string): string => site + pathOf(version);
+export const releaseURL = (version: string): string => urlOf(pathOf(version));
 
-const text = (s: string) => Bun.escapeHTML(s);
-const arrow = `<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12m-5-5 5 5-5 5"/></svg>`;
 const play = `<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8a1 1 0 0 1 1.5-.86l9 5.2a1 1 0 0 1 0 1.72l-9 5.2A1 1 0 0 1 4 13.2Z"/></svg>`;
-const wordmark = `<a class="wordmark" href="/" aria-label="Tend home"><i class="sprout-t"></i>end</a>`;
-
 const page = (release: Release, content: string, hub = false) => {
   const { version, stage, title, summary } = release;
-  const name = hub ? "Releases · Tend" : `${title} · Tend ${version} ${stage}`;
-  const url = hub ? site + "/releases/" : releaseURL(version);
-  const description = hub
-    ? "Read what changed in each version of Tend."
-    : summary;
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${text(name)}</title>
-  <meta name="description" content="${text(description)}">
-  <link rel="canonical" href="${url}">
-  <meta property="og:type" content="${hub ? "website" : "article"}">
-  <meta property="og:site_name" content="Tend">
-  <meta property="og:url" content="${url}">
-  <meta property="og:title" content="${text(name)}">
-  <meta property="og:description" content="${text(description)}">
-  <meta property="og:image" content="${site}/releases/media/${version}.jpg">
-  <meta property="og:image:alt" content="${text(title)} · Tend ${version}">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/tendy/icon.png" type="image/png">
-  <link rel="apple-touch-icon" href="/tendy/touch-icon.png">
-  <link rel="stylesheet" href="/docs/docs.css">
-  <link rel="stylesheet" href="/releases/releases.css">
-  <script src="/theme-toggle.js"></script>
-  ${hub || !release.tour ? "" : '<script defer src="/releases/player.js"></script>'}
-</head>
-<body>
-  <header class="site-head">
-    <div class="wrap">
-      ${wordmark}
-      <nav class="site-nav" aria-label="Site">
-        <a class="keep" href="/releases/" aria-current="${hub ? "page" : "location"}">Releases</a>
-        <a class="keep" href="/docs/">Docs</a>
-        <a href="https://github.com/brianjmeier/tend">Code</a>
-      </nav>
-    </div>
-  </header>
-  <main>${content}</main>
-  <footer><div class="wrap">${wordmark}<a href="/docs/">Docs</a><a href="https://github.com/brianjmeier/tend">GitHub</a></div></footer>
-</body>
-</html>
-`;
+  return frame(
+    {
+      section: "releases",
+      path: hub ? "/releases/" : pathOf(version),
+      name: hub ? "Releases · Tend" : `${title} · Tend ${version} ${stage}`,
+      description: hub ? "Read what changed in each version of Tend." : summary,
+      image: {
+        path: `/releases/media/${version}.jpg`,
+        alt: `${title} · Tend ${version}`,
+      },
+      head:
+        hub || !release.tour
+          ? ""
+          : '<script defer src="/releases/player.js"></script>',
+    },
+    content,
+  );
 };
 
 const tag = ({ version, stage }: Release) =>
@@ -168,12 +138,13 @@ const detail = (release: Release) => {
         </div>
         <div>${changes
           .map(
-            ({ title, paragraphs, at, source, ...art }) => `
+            ({ title, paragraphs, at, source, post, ...art }) => `
           <div class="change">
             <header><h3>${text(title)}</h3>${at === undefined ? "" : jump(media, at, title)}</header>
             ${paragraphs.map((p) => `<p>${text(p)}</p>`).join("\n")}
             ${visuals(version, title, art)}
             ${source ? `<p><a href="https://github.com/brianjmeier/tend/${text(source.path)}">${text(source.label)}</a></p>` : ""}
+            ${post ? `<p><a href="/blog/${text(post.slug)}">${text(post.label)}</a></p>` : ""}
           </div>`,
           )
           .join("")}</div>

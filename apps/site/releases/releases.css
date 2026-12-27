@@ -372,7 +372,8 @@ section p {
 .comparison,
 .screens,
 .measurement,
-.flow {
+.flow,
+.timeline {
   margin: 22px 0 0;
 }
 .comparison {
@@ -484,14 +485,16 @@ section p {
   column-gap: 24px;
 }
 .measurement,
-.flow {
+.flow,
+.timeline {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: clamp(15px, 2vw, 24px);
 }
 .measurement figcaption,
-.flow figcaption {
+.flow figcaption,
+.timeline figcaption {
   font-size: 16px;
   font-weight: 600;
   margin-bottom: 18px;
@@ -569,6 +572,70 @@ section p {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.timeline {
+  --wrong: light-dark(#a3372a, #f2a596);
+  --wrong-wash: light-dark(#fae5e0, #45241d);
+}
+.lane + .lane {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.lane .name {
+  display: block;
+  margin-bottom: 12px;
+  font: 600 14px/1.4 var(--mono);
+  color: var(--muted);
+}
+.lane ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.lane li {
+  position: relative;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.lane li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 17px;
+  left: 44px;
+  right: -8px;
+  border-top: 2px solid var(--line-strong);
+}
+.lane b {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background: var(--accent-wash);
+  color: var(--accent-text);
+  font: 600 16px/1 var(--mono);
+}
+.lane strong,
+.lane li > span {
+  display: block;
+}
+.lane strong {
+  font-weight: 600;
+}
+.lane li > span {
+  color: var(--muted);
+}
+.lane .wrong b {
+  background: var(--wrong-wash);
+}
+.lane .wrong b,
+.lane .wrong strong {
+  color: var(--wrong);
+}
+.lane .right strong {
+  color: var(--accent-text);
+}
 @media (max-width: 980px) and (min-width: 761px) {
   .pair.tall {
     column-gap: 16px;
@@ -622,5 +689,26 @@ section p {
     top: -27px;
     left: calc(50% - 15px);
     line-height: 26px;
+  }
+  .lane ol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .lane li {
+    padding-left: 50px;
+    min-height: 44px;
+  }
+  .lane b {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .lane li:not(:last-child)::before {
+    top: 40px;
+    bottom: -10px;
+    left: 17px;
+    right: auto;
+    border-top: 0;
+    border-left: 2px solid var(--line-strong);
   }
 }
