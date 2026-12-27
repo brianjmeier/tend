@@ -40,6 +40,7 @@ const CAN: Capabilities = {
   blockingHook: true,
   compact: true,
   holdsNone: true,
+  tellsServer: true,
 };
 
 export type ClaudeCodeOptions = {
@@ -94,12 +95,12 @@ const skillsWritten = async (
 
 const helperEnvWritten = async (
   world: World,
-  { valuesAt, hook }: LaunchPlan,
+  { valuesAt, mcp, hook }: LaunchPlan,
 ): Promise<LaunchRefusal | null> => {
   try {
     await world.files.writePrivate(
       valuesAt,
-      new TextEncoder().encode(helperEnv(hook?.env ?? {})),
+      new TextEncoder().encode(helperEnv({ ...mcp.env, ...hook?.env })),
     );
     return null;
   } catch (error) {

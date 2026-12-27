@@ -874,13 +874,15 @@ describe("Claude Code launched through the world", () => {
       },
     );
     const at = "/secrets/run-1.env";
-    expect((await launch(plan(), new AbortController().signal)).kind).toBe(
+    const { mcp, ...rest } = plan();
+    const both = { ...rest, mcp: { ...mcp, env: { ...mcp.env, SERVER: "1" } } };
+    expect((await launch(both, new AbortController().signal)).kind).toBe(
       "running",
     );
     const held = new TextDecoder().decode(await w.files.read(at));
     const args = w.processes.ran().at(-1)!.args.join("\n");
     expect([held, args.includes(SECRET), seen]).toEqual([
-      `TEND_TENDY_TOKEN=${SECRET}\n`,
+      `TEND_TENDY_TOKEN=${SECRET}\nSERVER=1\n`,
       false,
       [`wrote ${at}`, "started"],
     ]);

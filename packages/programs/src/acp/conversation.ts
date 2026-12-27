@@ -147,7 +147,7 @@ export const conversation = <S>(
   ): Promise<boolean> => {
     const answered = async (): Promise<boolean> => {
       const read = speaker.hookCall(question(asked));
-      if (read.kind === "unread" || !judgeable(read.call)) return false;
+      if (read.kind !== "call" || !judgeable(read.call)) return false;
       const said = await judge(hook, read.call, timer.signal);
       return said.kind === "allow";
     };

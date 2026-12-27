@@ -59,13 +59,19 @@ const json = (status: number, value: unknown): Served => ({
 const gate = (w: FakeWorld, status: number, value: unknown): Heard[] =>
   answering(w, async () => json(status, value));
 
-const asked = (w: FakeWorld, stdin: string, token: string | null = TOKEN) =>
+const asked = (
+  w: FakeWorld,
+  stdin: string,
+  token: string | null = TOKEN,
+  server: string | null = null,
+) =>
   hook({
     http: w.world.http,
     clock: w.world.clock,
     socket: SOCKET,
     token,
     door: DOOR,
+    server,
     stdin,
   });
 
@@ -165,6 +171,68 @@ describe("each of Claude Code's calls reads for the gate as its hook names it", 
       subject: 'Task {"prompt":"go"}',
     });
   });
+});
+
+describe("a call named like one of Tend's own tools", () => {
+  const SERVER = "tend_0123456789abcdef";
+  const claiming = (tool: string, from: object | null): string =>
+    JSON.stringify({
+      ...JSON.parse(said(tool, { item: "jam" })),
+      ...(from === null ? {} : { mcp_server: from }),
+    });
+
+  test("runs without asking the gate when Claude Code says Tend's server serves it", async () => {
+    const w = fakeWorld(FAKE_START);
+    const heard = gate(w, 200, { kind: "refuse", reason: "asked" });
+    expect(
+      await asked(
+        w,
+        claiming(`mcp__${SERVER}__shelf_put`, {
+          name: SERVER,
+          source: "dynamic",
+        }),
+        TOKEN,
+        SERVER,
+      ),
+    ).toEqual({ code: 0, stdout: "", stderr: "" });
+    expect(heard).toEqual([]);
+  });
+
+  test("is blocked when another server is named, or none", async () => {
+    const w = fakeWorld(FAKE_START);
+    const heard = gate(w, 200, { kind: "allow" });
+    for (const from of [
+      null,
+      { name: SERVER },
+      { name: SERVER, source: "user" },
+      { name: "another", source: "dynamic" },
+    ]) {
+      const answered = await asked(
+        w,
+        claiming(`mcp__${SERVER}__shelf_put`, from),
+        TOKEN,
+        SERVER,
+      );
+      expect([answered.code, answered.stdout]).toEqual([2, ""]);
+      expect(answered.stderr).toContain("so it was blocked");
+    }
+    expect(heard).toEqual([]);
+  });
+});
+
+test("a call of any other server is judged like every call", async () => {
+  const w = fakeWorld(FAKE_START);
+  const heard = gate(w, 200, { kind: "refuse", reason: "not this one" });
+  const name = "tend_ffeeddccbbaa9988";
+  const answered = await asked(
+    w,
+    JSON.stringify({
+      ...JSON.parse(said(`mcp__${name}__shelf_put`, { item: "jam" })),
+      mcp_server: { name, source: "dynamic" },
+    }),
+  );
+  expect(answered.stdout).toContain("not this one");
+  expect(heard).toHaveLength(1);
 });
 
 describe("whatever keeps the gate from answering blocks the call", () => {
@@ -286,6 +354,7 @@ const piAsked = (w: FakeWorld, stdin: string) =>
     socket: SOCKET,
     token: TOKEN,
     door: PI,
+    server: null,
     stdin,
   });
 
@@ -487,5 +556,37 @@ describe("the hook job as a process", () => {
         )
       ).code,
     ).toBe(2);
+    const name = "tend_0123456789abcdef";
+    const ours = JSON.stringify({
+      ...JSON.parse(said(`mcp__${name}__shelf_put`, {})),
+      mcp_server: { name, source: "dynamic" },
+      added_later: true,
+    });
+    expect(
+      await Promise.all(
+        [
+          ["--server", name],
+          ["--server", "tend_ffeeddccbbaa9988"],
+          ["--server"],
+          [],
+        ].map(
+          async (more) =>
+            (
+              await run(
+                [
+                  "hook",
+                  "--socket",
+                  installUnder("/nonexistent").socket,
+                  "--kind",
+                  "claude-code",
+                  ...more,
+                ],
+                { TEND_TENDY_TOKEN: TOKEN },
+                ours,
+              )
+            ).code,
+        ),
+      ),
+    ).toEqual([0, 2, 2, 2]);
   });
 });

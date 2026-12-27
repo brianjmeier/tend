@@ -53,6 +53,8 @@ export type Capabilities = {
   readonly toolsListChanged: boolean;
   readonly compact: boolean;
   readonly holdsNone: boolean;
+  /** Its hook is told which server a tool comes from, so conversations may share the server's name. */
+  readonly tellsServer: boolean;
 };
 
 export const NONE: Capabilities = {
@@ -65,6 +67,7 @@ export const NONE: Capabilities = {
   toolsListChanged: false,
   compact: false,
   holdsNone: false,
+  tellsServer: false,
 };
 
 export const holdsNoneRefusal = (program: string): string =>
@@ -755,10 +758,12 @@ export type HookSaid = {
 
 export type HookCall =
   | { readonly kind: "call"; readonly call: ProgramCall }
+  | { readonly kind: "ours" }
   | { readonly kind: "unread"; readonly why: string };
 
 export type HookDoor = {
-  readonly call: (stdin: string) => HookCall;
+  /** `server` is Tend's own for this launch, when the call is of a tool that carries its name. */
+  readonly call: (stdin: string, server: string | null) => HookCall;
   readonly answer: (answer: GateAnswer) => HookSaid;
   readonly blocked: (why: string) => HookSaid;
 };

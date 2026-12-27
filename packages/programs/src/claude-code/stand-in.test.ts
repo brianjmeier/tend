@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 import { lines } from "../lines";
 import type { LaunchPlan } from "../index";
 import { CLAUDE_CODE } from "./index";
-import { launchArgs } from "./launch";
+import { helperEnv, launchArgs } from "./launch";
 
 const STAND_IN = resolve(
   import.meta.dir,
@@ -60,7 +60,7 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
   resume: null,
   server: "tend_0123456789abcdef",
   withoutMcp: [],
-  valuesAt: `${folder}-secrets/run-1.env`,
+  valuesAt: `${folder}/run-1.env`,
   programTools: "all",
 });
 
@@ -71,12 +71,12 @@ const turnOf = async (said: string): Promise<readonly Line[]> => {
   folders.push(folder);
   const server = `${folder}/fake-mcp.ts`;
   await writeFile(server, FAKE_MCP);
+  const plan = planIn(folder, server);
+  folders.push(plan.folder);
+  await mkdir(plan.folder);
+  await writeFile(plan.valuesAt, helperEnv(plan.mcp.env));
   const child = Bun.spawn(
-    [
-      process.execPath,
-      STAND_IN,
-      ...launchArgs(planIn(folder, server), SERVER, []),
-    ],
+    [process.execPath, STAND_IN, ...launchArgs(plan, SERVER, [])],
     {
       cwd: folder,
       stdin: "pipe",

@@ -536,8 +536,12 @@ describe("the tracer: the native package runs the daemon, helper, isolated child
     );
     expect(servers).toEqual([
       expect.objectContaining({
-        command: `${seen.work}/${PROGRAM}`,
-        args: ["helper", "mcp", "--socket", expect.any(String)],
+        args: expect.arrayContaining([
+          `${seen.work}/${PROGRAM}`,
+          "helper",
+          "mcp",
+          "--socket",
+        ]),
       }),
     ]);
     expect(seen.hook).toContain(JSON.stringify(`${seen.work}/${PROGRAM}`));

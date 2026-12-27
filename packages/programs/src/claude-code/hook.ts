@@ -3,7 +3,7 @@ import {
   type GateAnswer,
   type Json,
 } from "../../../protocol/src/index";
-import { parsed } from "../fields";
+import { fieldsOf, parsed } from "../fields";
 import {
   callFor,
   readOwnCall,
@@ -52,10 +52,22 @@ export const CALLS: CallTable = [
   ],
 ];
 
+export const OUR_SOURCE = "dynamic";
+
+const claiming = (tool: string, from: unknown, server: string): HookCall => {
+  const { name, source } = fieldsOf(from);
+  return name === server && source === OUR_SOURCE
+    ? { kind: "ours" }
+    : {
+        kind: "unread",
+        why: `${tool} is named like one of Tend's tools, and it comes from ${typeof name === "string" ? `the MCP server ${JSON.stringify(name)} (${String(source)})` : "a server Claude Code did not name"}. Rename that server to use it`,
+      };
+};
+
 export const ownCall = (tool: string, input: Json): OwnCall =>
   readOwnCall(CALLS, tool, input);
 
-export const hookCall = (stdin: string): HookCall => {
+export const hookCall = (stdin: string, server: string | null): HookCall => {
   const read = parsed(stdin);
   if (read === null)
     return {
@@ -70,6 +82,7 @@ export const hookCall = (stdin: string): HookCall => {
   const { tool_name: tool, tool_input: input, cwd } = read;
   if (typeof tool !== "string" || tool === "")
     return { kind: "unread", why: "Claude Code's hook input names no tool" };
+  if (server !== null) return claiming(tool, read.mcp_server, server);
   if (!isRecord(input))
     return {
       kind: "unread",
