@@ -1,12 +1,17 @@
 import {
+  actsFor,
+  callerOf,
   done,
+  getTendy,
   refused,
   stampOf,
+  standsIn,
   titled,
   type Answer,
   type Json,
   type Tend,
   type TendyId,
+  type Trouble,
 } from "tend";
 
 import type { PrFacts } from "../github/facts";
@@ -29,7 +34,7 @@ import {
 import { fresh, invalid, type PrRef, type Refused } from "./reads";
 import { manualOf } from "./manual";
 import { olderOf } from "./older";
-import { readRecord, type PrRecord } from "./record";
+import { readRecord, type PrRecord, type Tending } from "./record";
 import { isAdr } from "./gates";
 import { asksOf, spot, spottedKey } from "./hazards";
 import { everyChangeAsks, rulingsOf, type Rulings } from "./rulings";
@@ -55,6 +60,9 @@ export const NOT_YET = "Not yet";
 
 export const ANSWERED_ELSEWHERE =
   "this change no longer waits for your yes, so nothing is asked of you here";
+
+export const ASKED_IN_ITS_GARDEN =
+  "this change is asked about once, in the garden it is worked on in";
 
 export const ONLY_THE_PERSON =
   "only the person says yes or not yet to a change, on their card or on the pull request itself; nobody's word that they agreed counts";
@@ -196,6 +204,46 @@ export const closeCards = async (tend: Tend, ref: PrRef): Promise<void> => {
       : tend.close(one.ask, ANSWERED_ELSEWHERE, null));
 };
 
+// Where its tender stands now, or, with nobody on it, where it is kept.
+const gardenOf = (tend: Tend, tending: Tending | null): TendyId | null => {
+  const tender = tenderOf(tend, tending);
+  const entry = tender === null ? null : getTendy(tend.roster(), tender);
+  return entry === null
+    ? ((tending?.garden as TendyId | undefined) ?? null)
+    : standsIn(entry);
+};
+
+/** The garden a change is asked about in: its own, or, while the caller cannot ask there and it has no card, wherever one is open, or the caller's. */
+const askedIn = (tend: Tend, ref: PrRef, tending: Tending | null): TendyId => {
+  const own = gardenOf(tend, tending);
+  const open = openCards(tend, ref);
+  if (
+    own !== null &&
+    (own === tend.caller.garden ||
+      own === callerOf(tend) ||
+      open.some((one) => one.from === own))
+  )
+    return own;
+  return open[0]?.from ?? actsFor(tend.caller);
+};
+
+/** Closes every card but one in the garden given, and says whether any is still open: one being answered stays. */
+const oneCardIn = async (
+  tend: Tend,
+  ref: PrRef,
+  garden: TendyId,
+): Promise<boolean> => {
+  const open = openCards(tend, ref);
+  const kept = open.find((one) => one.from === garden);
+  let stays = kept !== undefined;
+  for (const one of open) {
+    if (one === kept) continue;
+    const closed = await tend.close(one.ask, ASKED_IN_ITS_GARDEN, null);
+    if (closed.kind === "refused") stays = true;
+  }
+  return stays;
+};
+
 const evidenceLines = (kept: Agreement, head: string): readonly string[] =>
   kept.shown
     .filter((one) => one.head === head)
@@ -230,6 +278,7 @@ const closeOldCards = async (tend: Tend, ref: PrRef): Promise<void> => {
 export const askYes = async (
   tend: Tend,
   ref: PrRef,
+  tending: Tending | null,
   judging: Judging,
 ): Promise<Answer> => {
   const { facts, agreement } = judging;
@@ -256,7 +305,8 @@ export const askYes = async (
     await closeCards(tend, ref);
     return done("asked", "later");
   }
-  if (openCards(tend, ref).length > 0) return done("asked", "already");
+  const garden = askedIn(tend, ref, tending);
+  if (await oneCardIn(tend, ref, garden)) return done("asked", "already");
   const at = {
     owner: ref.owner,
     repo: ref.repo,
@@ -264,7 +314,7 @@ export const askYes = async (
     head: facts.head,
   };
   const title = titled(facts.title, named(ref));
-  return tend.gardenTrouble({
+  const trouble: Trouble = {
     key: yesKey(ref),
     holdsUp: judging.manual
       ? `${title} has an older hold for you`
@@ -305,7 +355,14 @@ export const askYes = async (
     ],
     wait: { kind: "blocks" },
     answerBy: stampOf(tend.world.clock.now() + DAY_MS),
-  });
+  };
+  // The head of a garden stands in the one above, so in its own it asks as itself.
+  const raised = await (garden === tend.caller.garden
+    ? tend.gardenTrouble(trouble)
+    : tend.trouble(trouble));
+  // Another look may have raised one meanwhile, here or in another garden, and both must keep the same one.
+  await oneCardIn(tend, ref, askedIn(tend, ref, tending));
+  return raised;
 };
 
 export const askYesOn = async (tend: Tend, ref: PrRef): Promise<Answer> => {
@@ -327,7 +384,7 @@ export const askYesOn = async (tend: Tend, ref: PrRef): Promise<Answer> => {
   );
   return "kind" in judging
     ? refused(judging.refusing, judging.why)
-    : askYes(tend, ref, judging);
+    : askYes(tend, ref, record.record.tending, judging);
 };
 
 export type Said = PrRef & {
