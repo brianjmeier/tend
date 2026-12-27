@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { Command } from "../packages/world/src/index";
-import { addedIn, checkWords, codexJudge, type Judge } from "./check-words";
+import {
+  addedIn,
+  checkWords,
+  codexJudge,
+  shippingDiff,
+  type Judge,
+} from "./check-words";
 
 const DIFF = `diff --git a/toolkits/news/index.ts b/toolkits/news/index.ts
 --- a/toolkits/news/index.ts
@@ -246,4 +255,63 @@ test("an unexpected path prefix cannot silently turn a privacy check green", asy
     (await checkWords(DIFF.replaceAll("+++ b/", "+++ "), clean.judge)).kind,
   ).toBe("unchecked");
   expect(clean.asked).toEqual([]);
+});
+
+test("Git supplies shipped lines even when the file exceeds core.bigFileThreshold", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "tend-words-"));
+  const file = "roles/news.ts";
+  try {
+    await mkdir(join(cwd, "roles"));
+    await writeFile(join(cwd, file), "one\ntwo\n");
+    const result = Bun.spawnSync(
+      [
+        "git",
+        "-c",
+        "core.bigFileThreshold=1",
+        ...shippingDiff,
+        "--no-index",
+        "--",
+        "/dev/null",
+        file,
+      ],
+      { cwd },
+    );
+    expect(result.exitCode).toBe(1);
+    expect(addedIn(result.stdout.toString())).toEqual([
+      { file, line: 1, text: "one" },
+      { file, line: 2, text: "two" },
+    ]);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("a binary notice cannot pass as zero additions or hide behind other shipped lines", async () => {
+  const clean = judged({ kind: "answered", text: '{"named":[]}' });
+  const binary =
+    "diff --git a/roles/news.ts b/roles/news.ts\nBinary files /dev/null and b/roles/news.ts differ\n";
+  for (const diff of [
+    binary,
+    DIFF + binary,
+    binary.replace(/Binary files .+/, "GIT binary patch"),
+  ])
+    expect((await checkWords(diff, clean.judge)).kind).toBe("unchecked");
+  expect(clean.asked).toEqual([]);
+});
+
+test("NUL bytes in shipped additions stop review before any source is sent", async () => {
+  const clean = judged({ kind: "answered", text: '{"named":[]}' });
+  const nul = DIFF.replace("kept = 2", "kept = 2\0");
+  expect((await checkWords(nul, clean.judge)).kind).toBe("unchecked");
+  expect(clean.asked).toEqual([]);
+  const excluded = DIFF.replace("Fern", "F\0ern");
+  for (const diff of [
+    excluded,
+    excluded.replaceAll("index.test.ts", "fixtures.ts"),
+  ])
+    expect(await checkWords(diff, clean.judge)).toEqual({
+      kind: "clean",
+      lines: 2,
+    });
+  expect(clean.asked.join("")).not.toContain("\0");
 });

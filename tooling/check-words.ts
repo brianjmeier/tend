@@ -44,6 +44,11 @@ export const addedIn = (diff: string): readonly Added[] | null => {
     if (text.startsWith("diff --git ")) {
       file = null;
       inHunk = false;
+    } else if (
+      text.startsWith("Binary files ") ||
+      text === "GIT binary patch"
+    ) {
+      return null;
     } else if (!inHunk && text.startsWith("+++ ")) {
       // Git terminates an unquoted path containing a space with a tab.
       const named = FILE.exec(text.replace(/\t$/, ""));
@@ -53,7 +58,10 @@ export const addedIn = (diff: string): readonly Added[] | null => {
       inHunk = true;
       line = Number(HUNK.exec(text)?.[1] ?? 0);
     } else if (inHunk && text.startsWith("+") && file !== null) {
-      if (isShipped(file)) added.push({ file, line, text: text.slice(1) });
+      if (isShipped(file)) {
+        if (text.includes("\0")) return null;
+        added.push({ file, line, text: text.slice(1) });
+      }
       line += 1;
     } else if (inHunk && text.startsWith(" ")) {
       line += 1;
@@ -109,7 +117,7 @@ export const checkWords = async (
   if (added === null)
     return {
       kind: "unchecked",
-      why: "Git returned an unsupported path in the shipping diff.",
+      why: "The shipping diff contains an unsupported path or binary data.",
     };
   if (added.length === 0) return { kind: "clean", lines: 0 };
   const answer = await judge(promptOf(added));
@@ -139,6 +147,21 @@ export const checkWords = async (
 
 const BASE = "origin/main";
 const JUDGE_MS = 180_000;
+
+export const shippingDiff = [
+  "-c",
+  "core.quotePath=false",
+  "diff",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+  "--no-renames",
+  "--no-ext-diff",
+  "--no-textconv",
+  // Even a small source file can exceed the user's core.bigFileThreshold.
+  "--text",
+  "--unified=0",
+  "--no-color",
+] as const;
 
 const decoded = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
@@ -233,22 +256,7 @@ if (import.meta.main) {
     {
       ...command(
         "git",
-        [
-          "-c",
-          "core.quotePath=false",
-          "diff",
-          "--src-prefix=a/",
-          "--dst-prefix=b/",
-          "--no-renames",
-          "--no-ext-diff",
-          "--no-textconv",
-          "--unified=0",
-          "--no-color",
-          `${BASE}...HEAD`,
-          "--",
-          "roles",
-          "toolkits",
-        ],
+        [...shippingDiff, `${BASE}...HEAD`, "--", "roles", "toolkits"],
         root,
       ),
       env,
