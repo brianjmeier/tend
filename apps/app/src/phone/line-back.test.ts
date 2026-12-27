@@ -16,9 +16,16 @@ import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import type { Data } from "../../../../packages/view/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
+import {
+  AGREE_CIPHER_BYTES,
+  AGREE_PUBLIC_BYTES,
+  SIGN_PUBLIC_BYTES,
+  SIGNATURE_BYTES,
+  type Cryptography,
+} from "../../../../packages/world/src/index";
 import { holdLive } from "../conversation/use-live";
 import { LOST_AFTER_MS } from "../conversation/live";
-import { backAtOnce, comesBack } from "./line-back";
+import { backAtOnce } from "./line-back";
 
 const MOSS = TendyId.spelled("t-moss");
 const REED = TendyId.spelled("t-reed");
@@ -33,7 +40,84 @@ const STAND: LiveLine = {
 };
 
 const turn = (): Promise<void> =>
-  new Promise<void>((resolve) => setTimeout(resolve, 0));
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
+const hashOf = (...parts: readonly Uint8Array[]): Uint8Array => {
+  const hash = new Bun.CryptoHasher("sha256");
+  for (const part of parts) hash.update(part);
+  return new Uint8Array(hash.digest());
+};
+
+const filled = (length: number, ...parts: readonly Uint8Array[]) => {
+  const out = new Uint8Array(length);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+};
+
+const ID_BYTES = 32;
+const TAG_BYTES = 16;
+
+/** Keys, seals and signatures that hold only for their owner, and never leave the page's own turn. */
+const quickCrypto = (real: Cryptography): Cryptography => {
+  let made = 0;
+  const drawn = (): Uint8Array => hashOf(Uint8Array.of(made++, made >> 8));
+  const tagged = (key: Uint8Array, nonce: Uint8Array, plain: Uint8Array) =>
+    hashOf(key, nonce, plain).subarray(0, TAG_BYTES);
+  return {
+    ...real,
+    mint: async (use) => {
+      const id = drawn();
+      const length = use === "sign" ? SIGN_PUBLIC_BYTES : AGREE_PUBLIC_BYTES;
+      return { public: filled(length, id), secret: id };
+    },
+    encapsulate: async (theirs) => {
+      const secret = drawn();
+      const to = theirs.subarray(0, ID_BYTES);
+      return { secret, cipherText: filled(AGREE_CIPHER_BYTES, secret, to) };
+    },
+    decapsulate: async (mine, cipherText) =>
+      Bun.deepEquals(cipherText.slice(ID_BYTES, 2 * ID_BYTES), mine)
+        ? cipherText.slice(0, ID_BYTES)
+        : null,
+    sign: async (mine, message) =>
+      filled(SIGNATURE_BYTES, hashOf(mine, message)),
+    verify: async (theirs, message, signature) =>
+      Bun.deepEquals(
+        signature.slice(0, ID_BYTES),
+        hashOf(theirs.subarray(0, ID_BYTES), message),
+      ),
+    digest: async (bytes) => hashOf(bytes),
+    derive: async (secret, salt, info, length) =>
+      filled(
+        length,
+        ...Array.from({ length: length / ID_BYTES }, (_, at) =>
+          hashOf(secret, salt, info, Uint8Array.of(at)),
+        ),
+      ),
+    sealer: async (keyed) => {
+      const key = keyed.slice();
+      return {
+        seal: async (nonce, plain) =>
+          filled(plain.length + TAG_BYTES, plain, tagged(key, nonce, plain)),
+        open: async (nonce, sealed) => {
+          const plain = sealed.slice(0, -TAG_BYTES);
+          return Bun.deepEquals(
+            sealed.slice(-TAG_BYTES),
+            tagged(key, nonce, plain).slice(),
+          )
+            ? plain
+            : null;
+        },
+      };
+    },
+  };
+};
 
 const until = async (read: () => boolean): Promise<void> => {
   for (let at = 0; at < 4_000 && !read(); at += 1) await turn();
@@ -44,7 +128,9 @@ const paired = async (
   known = true,
   wrapped: (line: RelayClient) => RelayClient = backAtOnce,
 ) => {
-  const fake = fakeWorld(FAKE_START);
+  const world = fakeWorld(FAKE_START);
+  const crypto = quickCrypto(world.world.crypto);
+  const fake = { ...world, world: { ...world.world, crypto } };
   const live: LiveLine[] = [STAND];
   const daemon = await sceneDaemon(
     fake,
@@ -62,29 +148,19 @@ const paired = async (
   const client = wrapped(line);
   const askedFor = (path: string): readonly string[] =>
     daemon.asked.filter((one) => one.path === path).map((one) => one.body);
-  const still = async (): Promise<void> => {
-    for (let quiet = 0, last = ""; quiet < 6;) {
-      await turn();
-      const now = `${line.state().kind} ${daemon.asked.length} ${fake.lines.dialed().length}`;
-      const onItsWay =
-        comesBack(line.state()) && line.state().kind !== "waiting";
-      quiet = now === last && !onItsWay ? quiet + 1 : 0;
-      last = now;
-    }
-  };
   const gone = async (): Promise<void> => {
     daemon.answering(false);
     fake.lines.drop();
     await until(() => line.state().kind === "waiting");
-    await still();
+    await turn();
   };
   const back = async (): Promise<void> => {
     daemon.answering(true);
     client.again();
     await until(() => line.state().kind === "up");
-    await still();
+    await turn();
   };
-  return { fake, daemon, line, client, live, askedFor, still, gone, back };
+  return { fake, daemon, line, client, live, askedFor, gone, back };
 };
 
 type Side = Awaited<ReturnType<typeof paired>>;
@@ -115,13 +191,13 @@ describe("the phone's line, back after a drop", () => {
     const board = reading(side.client, side);
     const held = holdLive(side.client, MOSS, side.fake.clock);
     await until(() => board.seen.length === 1);
-    await side.still();
+    await turn();
     side.live.length = 0;
     const asked: number[][] = [];
     for (let drop = 0; drop < 12; drop += 1) {
       await side.gone();
       side.fake.clock.advance(20_000 + drop * 1_700);
-      await side.still();
+      await turn();
       const before = [
         side.askedFor("/v1/live").length,
         side.askedFor("/v1/data/stream").length,
@@ -153,11 +229,11 @@ describe("the phone's line, back after a drop", () => {
     );
     reed.release();
     await until(() => side.askedFor("/v1/live").length === 3);
-    await side.still();
+    await turn();
     await side.gone();
     ended.live.stop();
     side.fake.clock.advance(60_000);
-    await side.still();
+    await turn();
     await side.back();
     expect(
       side
@@ -183,7 +259,7 @@ describe("the phone's line, back after a drop", () => {
       away += 250;
     }
     side.fake.clock.advance(1_000);
-    await side.still();
+    await turn();
     expect(held.live.view().lost).toBe(true);
     await side.back();
     expect(held.live.view().lost).toBe(false);
@@ -254,7 +330,7 @@ describe("the phone's line, back after a drop", () => {
     await until(() => held.live.view().epoch === "e-1");
     await side.gone();
     side.fake.clock.advance(45_000);
-    await side.still();
+    await turn();
     side.live.splice(0, 1, { ...STAND, epoch: "e-2", n: 0 });
     await side.back();
     expect(held.live.view().epoch).toBe("e-2");
@@ -267,23 +343,23 @@ describe("the phone's line, back after a drop", () => {
     const board = reading(side.client, side);
     const held = holdLive(side.client, MOSS, side.fake.clock);
     await until(() => board.seen.length === 1);
-    await side.still();
+    await turn();
     let ups = 1;
     side.client.watch((state) => {
       if (state.kind === "up") ups += 1;
     });
     for (let second = 0; second < 40; second += 1) {
       side.fake.clock.advance(500);
-      await side.still();
+      await turn();
       if (side.line.state().kind === "up") side.fake.lines.drop();
       side.fake.clock.advance(500);
-      await side.still();
+      await turn();
     }
     expect(ups).toBeLessThan(12);
     expect(side.askedFor("/v1/live").length).toBeLessThanOrEqual(ups);
     expect(side.askedFor("/v1/data/stream").length).toBeLessThanOrEqual(ups);
     side.fake.clock.advance(STEADY_MS * 4);
-    await side.still();
+    await turn();
     expect(side.line.state().kind).toBe("up");
     board.stop();
     held.live.stop();
@@ -302,6 +378,10 @@ describe("the phone's line, back after a drop", () => {
     };
   };
 
+  const hops = async (count: number): Promise<void> => {
+    for (let at = 0; at < count; at += 1) await Promise.resolve();
+  };
+
   const played = async (
     seed: number,
     wrapped: (line: RelayClient) => RelayClient,
@@ -314,6 +394,10 @@ describe("the phone's line, back after a drop", () => {
     side.client.watch((state) => {
       if (state.kind === "up") ups += 1;
     });
+    const asked = () => [
+      side.askedFor("/v1/live").length,
+      side.askedFor("/v1/data/stream").length,
+    ];
     for (let step = 0; step < 14; step += 1) {
       const act = ACTS[Math.floor(random() * ACTS.length)]!;
       if (act === "drop") {
@@ -326,18 +410,23 @@ describe("the phone's line, back after a drop", () => {
         side.live.splice(0, 1, { ...STAND, epoch: `e-${seed}-${step}` });
         side.fake.lines.drop();
       }
-      if (random() < 0.5) await side.still();
+      if (random() < 0.5) await turn();
+      else await hops(Math.floor(random() * 160));
       side.fake.clock.advance(Math.floor(random() * 9_000));
-      if (random() < 0.7) await side.still();
+      if (random() < 0.7) await turn();
+      else await hops(Math.floor(random() * 160));
     }
-    const mostlyAsked = Math.max(
-      side.askedFor("/v1/live").length,
-      side.askedFor("/v1/data/stream").length,
-    );
-    side.daemon.answering(true);
+    const mostlyAsked = Math.max(...asked());
+    const upsThen = ups;
+    await side.gone();
+    side.fake.clock.advance(1_000 + Math.floor(random() * 60_000));
+    await turn();
+    const before = asked();
+    await side.back();
+    const atOnce = asked().map((count, at) => count - before[at]!);
     for (let second = 0; second < 90; second += 1) {
       side.fake.clock.advance(1_000);
-      await side.still();
+      await turn();
     }
     const { lost, epoch, transcript } = held.live.view();
     const ended = {
@@ -350,14 +439,15 @@ describe("the phone's line, back after a drop", () => {
     board.stop();
     held.live.stop();
     side.client.stop();
-    return { ended, mostlyAsked, ups };
+    return { ended, atOnce, mostlyAsked, ups: upsThen };
   };
 
-  test("over generated drops and returns the page ends where it ended before, and never asks for a thing twice on one line", async () => {
+  test("over generated drops and returns the page ends where it ended before, asks for each thing at once when the line is back, and never twice on one line", async () => {
     for (let seed = 1; seed <= 25; seed += 1) {
       const before = await played(seed, (line) => line);
       const after = await played(seed, backAtOnce);
       expect([seed, after.ended]).toEqual([seed, before.ended]);
+      expect([seed, after.atOnce]).toEqual([seed, [1, 1]]);
       expect(after.mostlyAsked).toBeLessThanOrEqual(after.ups);
     }
   });
