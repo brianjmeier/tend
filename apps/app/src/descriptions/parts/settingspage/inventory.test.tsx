@@ -479,7 +479,7 @@ describe("every row of the inventory can be read and set on the one page", () =>
       headings: within(seat)
         .getAllByRole("heading")
         .map((one) => one.textContent),
-      adds: within(seat).getAllByRole("button", { name: "Add fallback pool" })
+      adds: within(seat).getAllByRole("button", { name: "Add model defaults" })
         .length,
       saidOnce: words.split("Fallbacks").length - 1,
       ladder: /ladder|rung/i.test(words),

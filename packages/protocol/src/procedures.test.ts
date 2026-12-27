@@ -1487,6 +1487,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.landed": tendy("t-quiet-heron"),
   "tendies.hosting": tendy("t-quiet-heron"),
   "tendies.picks": machine("mac"),
+  "tendy.options": tendy("t-quiet-heron"),
+  "tendy.pick": tendy("t-quiet-heron"),
   "models.startsOn": machine("mac"),
   "models.askAgain": machine("mac"),
   "tendies.holdings": tendy("t-quiet-heron"),
@@ -1769,6 +1771,7 @@ describe("what a call changes, by what the next call reads", () => {
         "tendies.startOver",
         "tendies.bringBack",
         "tendies.goBack",
+        "tendy.pick",
         "tendies.pin",
         "tendies.unpin",
         "tendies.stop",
@@ -1994,7 +1997,12 @@ describe("where a call in the person's hand counts from", () => {
       mailsATendy: ["mail.deliver"],
       runsAToolkitsTool: ["tools.run"],
       startsATendyHere: ["tendies.start"],
-      picksWhatIsOffered: ["tendies.pin", "tendies.unpin", "models.askAgain"],
+      picksWhatIsOffered: [
+        "tendy.pick",
+        "tendies.pin",
+        "tendies.unpin",
+        "models.askAgain",
+      ],
     });
   });
 

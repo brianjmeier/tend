@@ -2529,7 +2529,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     });
     expect(notes).toEqual([
       "Tend could not move this conversation to Claude Code on the account second, so it stays where it was: the account second holds no sign-in, so sign in to it again.",
-      `Tend holds this conversation: no account of its Accounts map is free. Claude Code on the account first is limited until ${stampOf(FAKE_START + RESET_MS)}; Claude Code on the account second is signed out. Tend asks again at ${stampOf(FAKE_START + RESET_MS)}.`,
+      `No chosen account can continue this turn. Claude Code on the account first is limited until ${stampOf(FAKE_START + RESET_MS)}; Claude Code on the account second is signed out. Tend asks again at ${stampOf(FAKE_START + RESET_MS)}.`,
     ]);
   });
 
@@ -3130,16 +3130,16 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     expect([before, listed]).toEqual([
       [
         "refused invalid",
-        "Fallbacks cannot take that value: the Accounts map stand-in has a card on the program stand-in, which is not listed under Programs for this garden: list it there first.",
+        "Model defaults cannot take that value: the Accounts map stand-in has a card on the program stand-in, which is not listed under Programs for this garden: list it there first.",
       ],
       ["done"],
     ]);
     expect(answers.map((one) => one.join(": "))).toEqual([
-      "refused invalid: Fallbacks cannot take that value: its list field cannot write it.",
-      "refused invalid: Fallbacks cannot take that value: fallback 1 is not a fallback pool or map: write each as one.",
-      "refused invalid: Fallbacks cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in starts on a card it does not have.",
-      "refused invalid: Fallbacks cannot take that value: two Accounts maps are named stand-in: give each its own name.",
-      "refused invalid: Fallbacks cannot take that value: the Accounts map stand-in has a card on the program nowhere, which is not listed under Programs for this garden: list it there first.",
+      "refused invalid: Model defaults cannot take that value: its list field cannot write it.",
+      "refused invalid: Model defaults cannot take that value: fallback 1 is not a fallback pool or map: write each as one.",
+      "refused invalid: Model defaults cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in starts on a card it does not have.",
+      "refused invalid: Model defaults cannot take that value: two Accounts maps are named stand-in: give each its own name.",
+      "refused invalid: Model defaults cannot take that value: the Accounts map stand-in has a card on the program nowhere, which is not listed under Programs for this garden: list it there first.",
       "done",
     ]);
   });
@@ -3159,7 +3159,7 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
     ]);
     await daemon.stop();
     expect(answer.join(": ")).toBe(
-      "refused invalid: Fallbacks cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in has two cards on Claude Code · The machine's own sign-in.",
+      "refused invalid: Model defaults cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in has two cards on Claude Code · The machine's own sign-in.",
     );
   });
 });
@@ -3580,7 +3580,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
       (start.body as { refusal: { why: string } }).refusal.why,
     ]).toEqual([
       "done",
-      'No card of the Accounts map stand-in serves Opus X, the model the Models map stand-in asks for, so the role builder cannot start. Tick Opus X under "Models served…" on the card Claude Code · The machine\'s own sign-in, or change the Models map, under Fallbacks.',
+      'No card of the Accounts map stand-in serves Opus X, the model the Models map stand-in asks for, so the role builder cannot start. Tick Opus X under "Models served…" on the card Claude Code · The machine\'s own sign-in, or change the Models map, under Model defaults.',
     ]);
   });
 });
