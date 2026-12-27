@@ -41,7 +41,8 @@ import {
   type KeyPair,
   type Line,
   type LineDialed,
-  type Lines,
+  type LineHeard,
+  type StoppableLines,
   type Timers,
 } from "../../world/src/index";
 import { parsedJson } from "./index";
@@ -53,7 +54,7 @@ export const UNANSWERED =
   "the computer ended an answer before it said how it went";
 
 export type Reach = {
-  readonly lines: Lines;
+  readonly lines: StoppableLines;
   readonly crypto: Cryptography;
   readonly clock: Timers;
 };
@@ -309,7 +310,11 @@ export const openLine = async (
     if (said !== null) told(said, opened);
   };
 
-  const dialled = reach.lines.dial(pipeOf(place), {
+  const dialEnds = new AbortController();
+  const endDial = (): void => dialEnds.abort();
+  if (stop.aborted) endDial();
+  stop.addEventListener("abort", endDial, { once: true });
+  const heard: LineHeard = {
     text: () => {},
     bytes: (message) => {
       reading = reading
@@ -320,8 +325,10 @@ export const openLine = async (
     closed: (code) => {
       reading = reading.then(() => over(closedDown(code, seal !== null)));
     },
-  });
+  };
+  const dialled = reach.lines.dialUntil(pipeOf(place), heard, dialEnds.signal);
   const dialing = await within(clock, DIAL_MS, dialled, (): LineDialed => {
+    endDial();
     void dialled.then((late) =>
       late.kind === "open"
         ? late.line.close(1000, "dialled too late")
@@ -329,6 +336,7 @@ export const openLine = async (
     );
     return { kind: "unreachable", why: "late" };
   });
+  stop.removeEventListener("abort", endDial);
   if (dialing.kind !== "open")
     return { kind: "down", down: { kind: "no-relay" } };
   line = dialing.line;

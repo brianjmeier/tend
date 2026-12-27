@@ -31,6 +31,7 @@ import {
   type Ids,
   type LineHeard,
   type Lines,
+  type StoppableLines,
   type Lock,
   type Piped,
   type Processes,
@@ -1390,7 +1391,7 @@ const heardAll = async (wire: Wire): Promise<string> =>
   text(await new Response(wire.incoming).bytes());
 
 export type LinesSubject = {
-  readonly lines: Lines;
+  readonly lines: Lines & StoppableLines;
   readonly echo: string;
   readonly nothing: string;
 };
@@ -1478,6 +1479,26 @@ export const linesContract = (
       dialing.line.close(1000, "done");
       await heard.ended;
       expect(dialing.line.send("late")).toBe(false);
+    });
+
+    test("a line that opened is not closed by a stop that comes after", async () => {
+      const { lines, echo } = await make();
+      const heard = hearing();
+      const stop = new AbortController();
+      const dialing = await lines.dialUntil(echo, heard, stop.signal);
+      if (dialing.kind !== "open")
+        throw new Error(`the line did not open: ${dialing.why}`);
+      stop.abort();
+      expect(dialing.line.send("still here")).toBe(true);
+      expect(await heard.heardAll(1)).toEqual(["text still here"]);
+      dialing.line.close(1000, "done");
+    });
+
+    test("a dial stopped before it is made reaches nobody", async () => {
+      const { lines, echo } = await make();
+      const heard = hearing();
+      const dialing = await lines.dialUntil(echo, heard, AbortSignal.abort());
+      expect([dialing.kind, heard.heard]).toEqual(["unreachable", []]);
     });
 
     test("an address nothing answers is unreachable", async () => {

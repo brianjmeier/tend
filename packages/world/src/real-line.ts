@@ -4,9 +4,12 @@ import {
   type LineDialed,
   type LineHeard,
   type Lines,
+  type StoppableLines,
 } from "./index";
 
 const OPEN = 1;
+
+const STOPPED = "the dial was stopped before it opened";
 
 const bytesOf = (data: unknown): Uint8Array | null => {
   if (data instanceof ArrayBuffer) return new Uint8Array(data);
@@ -34,8 +37,16 @@ const lineOf = (socket: WebSocket): Line => ({
   },
 });
 
-const dialed = (url: string, heard: LineHeard): Promise<LineDialed> =>
+const dialed = (
+  url: string,
+  heard: LineHeard,
+  stop: AbortSignal,
+): Promise<LineDialed> =>
   new Promise((resolve) => {
+    if (stop.aborted) {
+      resolve({ kind: "unreachable", why: STOPPED });
+      return;
+    }
     let socket: WebSocket;
     try {
       socket = new WebSocket(url);
@@ -45,7 +56,14 @@ const dialed = (url: string, heard: LineHeard): Promise<LineDialed> =>
     }
     socket.binaryType = "arraybuffer";
     let opened = false;
+    const stopped = (): void => {
+      resolve({ kind: "unreachable", why: STOPPED });
+      socket.close();
+    };
+    stop.addEventListener("abort", stopped, { once: true });
     socket.addEventListener("open", () => {
+      if (stop.aborted) return;
+      stop.removeEventListener("abort", stopped);
       opened = true;
       resolve({ kind: "open", line: lineOf(socket) });
     });
@@ -70,4 +88,7 @@ const dialed = (url: string, heard: LineHeard): Promise<LineDialed> =>
     });
   });
 
-export const realLines: Lines = { dial: dialed };
+export const realLines: Lines & StoppableLines = {
+  dial: (url, heard) => dialed(url, heard, new AbortController().signal),
+  dialUntil: dialed,
+};
