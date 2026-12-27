@@ -20,8 +20,10 @@ const LONG_WORD = 4;
 
 type Indexed = {
   readonly text: string;
-  readonly from: readonly number[];
-  readonly to: readonly number[];
+  readonly offsets?: {
+    readonly from: readonly number[];
+    readonly to: readonly number[];
+  };
   readonly starts: ReadonlySet<number>;
 };
 
@@ -39,11 +41,34 @@ const isUpper = (char: string): boolean =>
 const isLower = (char: string): boolean =>
   char !== char.toUpperCase() && char === char.toLowerCase();
 
+const asciiLower = (code: number): boolean => code >= 97 && code <= 122;
+const asciiLowerOrDigit = (code: number): boolean =>
+  (code >= 48 && code <= 57) || asciiLower(code);
+
 const indexed = (original: string): Indexed => {
+  // ASCII folding can remove punctuation but never expands a character.
+  // Equal lengths let us skip the per-character map back to the original.
+  if (/^\p{ASCII}*$/u.test(original)) {
+    const text = searchText(original);
+    if (text.length === original.length) {
+      const starts = new Set<number>();
+      for (let i = 0; i < text.length; i += 1) {
+        if (!asciiLowerOrDigit(text.charCodeAt(i))) continue;
+        const hump =
+          original.charCodeAt(i) !== text.charCodeAt(i) &&
+          asciiLower(original.charCodeAt(i - 1));
+        if (hump || !asciiLowerOrDigit(text.charCodeAt(i - 1))) starts.add(i);
+      }
+      return { text, starts };
+    }
+  }
+
   const units: Unit[] = [];
   let at = 0;
   for (const char of original) {
-    const pieces = searchText(char);
+    const pieces = asciiLowerOrDigit(char.charCodeAt(0))
+      ? char
+      : searchText(char);
     for (let unit = 0; unit < pieces.length; unit += 1)
       units.push({
         unit: pieces[unit]!,
@@ -64,8 +89,10 @@ const indexed = (original: string): Indexed => {
   });
   return {
     text,
-    from: units.map((unit) => unit.from),
-    to: units.map((unit) => unit.to),
+    offsets: {
+      from: units.map((unit) => unit.from),
+      to: units.map((unit) => unit.to),
+    },
     starts,
   };
 };
@@ -137,7 +164,10 @@ const originalRanges = (
 ): MatchRange[] => {
   const merged: [number, number][] = [];
   for (const [start, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
-    const range: [number, number] = [field.from[start]!, field.to[end - 1]!];
+    const range: [number, number] =
+      field.offsets === undefined
+        ? [start, end]
+        : [field.offsets.from[start]!, field.offsets.to[end - 1]!];
     const last = merged.at(-1);
     if (last !== undefined && range[0] <= last[1])
       last[1] = Math.max(last[1], range[1]);
@@ -194,6 +224,9 @@ const termHit = (sources: readonly Source[], term: string): Found | null => {
 export const searchScorer = (query: string) => {
   const needle = searchText(query).trim();
   const terms = needle.split(/\s+/);
+  // Adjacent results often share a subtitle. Keep just one per query.
+  let lastSubtitle:
+    { readonly value: string; readonly field: Indexed } | undefined;
   return (
     title: string,
     subtitle: string,
@@ -207,9 +240,11 @@ export const searchScorer = (query: string) => {
         score: tieScore(name.text, needle, terms),
         ranges: [[0, title.length]],
       };
+    if (lastSubtitle?.value !== subtitle)
+      lastSubtitle = { value: subtitle, field: indexed(subtitle) };
     const sources: readonly Source[] = [
       { titled: true, field: name, weight: 0 },
-      { titled: false, field: indexed(subtitle), weight: 1 },
+      { titled: false, field: lastSubtitle.field, weight: 1 },
       { titled: false, field: indexed(keywords.join("\n")), weight: 1 },
     ];
     const hits = terms.map((term) => termHit(sources, term));
