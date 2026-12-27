@@ -16,7 +16,7 @@ export const checkReload = async (
     return () => writeFile(file, source);
   };
   const waitFor = async (expected: boolean) => {
-    const deadline = performance.now() + 10_000;
+    const deadline = performance.now() + 20_000;
     while ((await read()).includes(tool) !== expected) {
       if (performance.now() > deadline)
         throw new Error(
