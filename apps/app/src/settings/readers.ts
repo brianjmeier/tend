@@ -16,6 +16,7 @@ import {
 } from "../../../../packages/view/src/waiting";
 import type { Ask, ChangeAnswer, SettingsAnswer } from "../descriptions/acts";
 import type { Notice } from "../kit/refusal";
+import { useQuietLine } from "../quiet-lines";
 import {
   askedIn,
   isSure,
@@ -86,6 +87,7 @@ export type SettingsStore = {
   readonly held: (key: string) => Held;
   readonly subscribe: (key: string, heard: () => void) => () => void;
   readonly readFor: (source: SettingsSource, moved: unknown) => void;
+  readonly readOnLine: (source: SettingsSource, line: number) => void;
   readonly read: (source: SettingsSource) => Promise<void>;
   readonly write: (
     source: SettingsSource,
@@ -131,6 +133,7 @@ type Reader = {
   readonly landed: WeakSet<Edit>;
   readonly refusals: WeakMap<Edit, Notice>;
   moved: { readonly by: unknown } | null;
+  line: number | null;
 };
 
 // The last change of a setting on its way: the next one waits for it, and is written over what it leaves.
@@ -200,6 +203,7 @@ export const settingsStore = (): SettingsStore => {
       landed: new WeakSet(),
       refusals: new WeakMap(),
       moved: null,
+      line: null,
     };
     readers.set(key, made);
     return made;
@@ -364,7 +368,10 @@ export const settingsStore = (): SettingsStore => {
     held: (key) => readerOf(key).held,
     subscribe: (key, heard) => {
       const reader = readerOf(key);
-      if (reader.heard.size === 0) reader.moved = null;
+      if (reader.heard.size === 0) {
+        reader.moved = null;
+        reader.line = null;
+      }
       reader.heard.add(heard);
       return () => {
         reader.heard.delete(heard);
@@ -378,6 +385,12 @@ export const settingsStore = (): SettingsStore => {
       reader.moved = { by: moved };
       if (!opening && reader.latest !== null) reader.refresh = source;
       else void read(source);
+    },
+    readOnLine: (source, line) => {
+      const reader = readerOf(source.key);
+      if (reader.line === line) return;
+      reader.line = line;
+      void read(source);
     },
     read,
     note,
@@ -517,5 +530,8 @@ export const useGardenSettings = (
   at: GardenAt,
   moved: unknown,
   secrets: SecretCalls,
-): DeclaredState =>
-  useHeld(readers.store, readers.sourceOf(at), moved, secrets, readers.asks);
+): DeclaredState => {
+  const source = readers.sourceOf(at);
+  useQuietLine((line) => readers.store.readOnLine(source, line));
+  return useHeld(readers.store, source, moved, secrets, readers.asks);
+};
