@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert";
 import { ADAPTERS } from "../packages/programs/src/adapters";
 import { KINDS } from "../packages/programs/src/entries";
 import type { AdapterKind, LaunchPlan } from "../packages/programs/src/index";
+import { noJudge } from "../packages/programs/src/fake";
 import { NO_SIGNS } from "../packages/programs/src/spent";
 import { ProgramName } from "../packages/protocol/src/index";
 import {
@@ -160,7 +161,7 @@ const verify = async (
   const adapter = ADAPTERS[kind];
   const name = ProgramName.spelled(kind);
   const program = adapter.make(
-    { world, homes: `${root}/accounts`, spent: NO_SIGNS },
+    { world, homes: `${root}/accounts`, spent: NO_SIGNS, judge: noJudge },
     { executable, name, kind, machine: localMachine(), on: true },
   );
   const duplicate = endpoint();

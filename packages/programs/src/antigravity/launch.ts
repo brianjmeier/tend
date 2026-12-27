@@ -82,9 +82,6 @@ export const launchEnv = (plan: LaunchPlan, daemon: Daemon): Vars =>
     ["AGY_CLI_DISABLE_AUTO_UPDATE", "true"],
   ]);
 
-export const hookEnv = (hook: Hook, daemon: Daemon): Vars =>
-  onDaemon(daemon, Object.entries(hook.env));
-
 export const mcpServers = (
   plan: LaunchPlan,
   server: string,

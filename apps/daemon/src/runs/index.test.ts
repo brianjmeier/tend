@@ -15,6 +15,7 @@ import {
   fakeAdapters,
   fakeEntry,
   fakeProgram,
+  noJudge,
 } from "../../../../packages/programs/src/fake";
 import {
   CONVERSATION_HANDED,
@@ -120,6 +121,7 @@ const listing = (
     under: "/under",
     socket: installUnder("/under").socket,
     helper: HELPER,
+    judge: noJudge,
     opened: (tendy, _run, running) => {
       if (tendy !== BUILDER && tendy !== OTHER)
         throw new Error(`opened for ${tendy}`);
@@ -1189,6 +1191,7 @@ describe("runs", () => {
       under: "/under",
       socket: installUnder("/under").socket,
       helper: HELPER,
+      judge: noJudge,
       opened: (_tendy, _run, running) => {
         void (async () => {
           for await (const event of running.events()) void event;
@@ -2012,6 +2015,7 @@ describe("runs", () => {
       under,
       socket: installUnder(under).socket,
       helper: HELPER,
+      judge: noJudge,
       opened: (_tendy, _run, running) => {
         void (async () => {
           for await (const event of running.events()) void event;

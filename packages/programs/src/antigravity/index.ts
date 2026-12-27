@@ -14,10 +14,10 @@ import {
 import { missing } from "../launch-refusals";
 import { got, versionOf, type Got, type Opened } from "../acp/session";
 import type { Rpc } from "../rpc";
+import type { Judge } from "../acp/hook";
 import { ownCall } from "./hook";
 import {
   admitted,
-  hookEnv,
   INITIALIZE,
   launchArgs,
   launchEnv,
@@ -46,6 +46,7 @@ export type AntigravityOptions = {
   readonly name: ProgramName;
   readonly executable: string;
   readonly homes: string;
+  readonly judge: Judge;
 };
 
 const optionValueOf = (result: Fields, configId: string): string | null => {
@@ -223,11 +224,10 @@ export const antigravity = (
       hook: admission.hook,
     };
     const asking = {
-      world,
+      clock: world.clock,
       hook: admission.hook,
-      env: hookEnv(admission.hook, daemon),
+      judge: options.judge,
       cwd: plan.cwd,
-      runFolder: plan.folder,
       server,
     };
     const talk = conversation(started.piped, launched, asking, signal);

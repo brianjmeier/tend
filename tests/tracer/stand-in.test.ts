@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { noJudge } from "../../packages/programs/src/fake";
 import { NO_SIGNS } from "../../packages/programs/src/spent";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -55,7 +56,12 @@ const planIn = (folder: string, server: string): LaunchPlan => ({
 
 const standIn = (folder: string): Program =>
   ADAPTERS["claude-code"].make(
-    { world: realWorld(), homes: `${folder}/homes`, spent: NO_SIGNS },
+    {
+      world: realWorld(),
+      homes: `${folder}/homes`,
+      spent: NO_SIGNS,
+      judge: noJudge,
+    },
     {
       name: CLAUDE_CODE,
       kind: "claude-code",

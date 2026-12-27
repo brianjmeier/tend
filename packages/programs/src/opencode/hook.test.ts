@@ -1,14 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Json } from "../../../protocol/src/index";
-import {
-  allowed,
-  hookAnswer,
-  hookBlocked,
-  hookCall,
-  ownCall,
-  question,
-} from "./hook";
+import type { Json, ProgramCall } from "../../../protocol/src/index";
+import { judgeable, LARGEST_CALL_BYTES } from "../acp/hook";
+import { hookAnswer, hookBlocked, hookCall, ownCall, question } from "./hook";
 
 const asked = (
   tool: string,
@@ -102,37 +96,21 @@ describe("the hook's door for OpenCode", () => {
   });
 
   test("the gate's answer is allow or reject with its reason, and a hook that could not judge rejects and exits 2", () => {
-    expect(
-      allowed({
-        exit: { kind: "code", code: 0 },
-        stdout: new TextEncoder().encode(hookAnswer({ kind: "allow" }).stdout),
-        stderr: new Uint8Array(),
-      }),
-    ).toBe(true);
+    expect(hookAnswer({ kind: "allow" })).toEqual({
+      code: 0,
+      stdout: '{"decision":"allow"}\n',
+      stderr: "",
+    });
     const refused = hookAnswer({ kind: "refuse", reason: "not today" });
     expect(JSON.parse(refused.stdout)).toEqual({
       decision: "reject",
       reason: "Tend's gate refused it: not today",
     });
-    expect(
-      allowed({
-        exit: { kind: "code", code: 0 },
-        stdout: new TextEncoder().encode(refused.stdout),
-        stderr: new Uint8Array(),
-      }),
-    ).toBe(false);
     const blocked = hookBlocked("Tend could not be reached");
     expect([blocked.code, JSON.parse(blocked.stdout).decision]).toEqual([
       2,
       "reject",
     ]);
-    expect(
-      allowed({
-        exit: { kind: "code", code: 2 },
-        stdout: new TextEncoder().encode(hookAnswer({ kind: "allow" }).stdout),
-        stderr: new Uint8Array(),
-      }),
-    ).toBe(false);
   });
 
   test("a call OpenCode makes is read by its kind", () => {
@@ -154,5 +132,19 @@ describe("the hook's door for OpenCode", () => {
       call: "other",
       subject: 'other {"a":1}',
     });
+  });
+
+  test("a call is judged up to the size the gate's own door takes, and not one byte over", () => {
+    const call = (subject: string): ProgramCall => ({
+      tool: "edit",
+      input: {},
+      call: "edit",
+      subject,
+      cwd: "/work",
+    });
+    const room = LARGEST_CALL_BYTES - JSON.stringify(call("")).length;
+    expect(judgeable(call("x".repeat(room)))).toBe(true);
+    expect(judgeable(call("x".repeat(room + 1)))).toBe(false);
+    expect(judgeable(call(`${"x".repeat(room - 1)}é`))).toBe(false);
   });
 });

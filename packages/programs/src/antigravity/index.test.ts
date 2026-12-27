@@ -2,17 +2,24 @@ import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-import { ModelId, SkillName, type Skill } from "../../../protocol/src/index";
+import {
+  ModelId,
+  SkillName,
+  type ProgramCall,
+  type Skill,
+} from "../../../protocol/src/index";
 import {
   FAKE_START,
   fakeWorld,
   type FakeWorld,
   type PipedProgram,
 } from "../../../world/src/fake";
-import type { Output } from "../../../world/src/index";
+import { localMachine } from "../../../world/src/index";
 import { installUnder } from "../../../world/src/install";
 import { realWorld } from "../../../world/src/real";
+import { ADAPTERS, programOf } from "../adapters";
 import { programContract } from "../contract";
+import { noJudge } from "../fake";
 import {
   askedId,
   CredentialName,
@@ -27,7 +34,8 @@ import {
 } from "../index";
 import { lineBytes, lines } from "../lines";
 import { UNSAID } from "../models";
-import { hookAnswer, hookBlocked } from "./hook";
+import { NO_SIGNS } from "../spent";
+import type { Judge } from "../acp/hook";
 import { ANTIGRAVITY, antigravity } from "./index";
 import { GATED_ASK, prepared } from "./launch";
 import { ASK_PATIENCE_MS } from "./running";
@@ -235,19 +243,26 @@ type Bench = {
   readonly env: Readonly<Record<string, string>>;
 };
 
-const made = (w: FakeWorld) =>
-  antigravity(w.world, {
-    name: ANTIGRAVITY,
-    executable: EXECUTABLE,
-    homes: HOMES,
-  });
+const made = (w: FakeWorld, judge: Judge = noJudge) =>
+  programOf(
+    ADAPTERS,
+    { world: w.world, homes: HOMES, spent: NO_SIGNS, judge },
+    {
+      kind: "antigravity",
+      name: ANTIGRAVITY,
+      machine: localMachine(),
+      executable: EXECUTABLE,
+      on: true,
+    },
+  );
 
 const opening = async (
   w: FakeWorld,
   launching: LaunchPlan,
   answers: Readonly<Record<string, (params: Fields) => Reply>> = HANDSHAKE,
+  judge?: Judge,
 ) => {
-  const launch = made(w).launch(launching, new AbortController().signal);
+  const launch = made(w, judge).launch(launching, new AbortController().signal);
   const talk = talking(await w.processes.piped(), answers);
   return { launch: await launch, talk };
 };
@@ -256,8 +271,9 @@ const launchedOn = async (
   w: FakeWorld,
   launching: LaunchPlan = plan(),
   answers: Readonly<Record<string, (params: Fields) => Reply>> = HANDSHAKE,
+  judge?: Judge,
 ): Promise<Bench> => {
-  const { launch, talk } = await opening(w, launching, answers);
+  const { launch, talk } = await opening(w, launching, answers, judge);
   if (launch.kind !== "running")
     throw new Error(`refused: ${JSON.stringify(launch)}`);
   const ran = w.processes
@@ -305,12 +321,6 @@ const methods = (talk: Talk): readonly unknown[] =>
   talk.sent
     .filter((frame) => typeof frame.method === "string")
     .map((frame) => frame.method);
-
-const said = (stdout: string, code = 0): Output => ({
-  exit: { kind: "code", code },
-  stdout: new TextEncoder().encode(stdout),
-  stderr: new Uint8Array(),
-});
 
 const words = (text: string, mode: Delivery["mode"]): Delivery => ({
   text,
@@ -682,13 +692,18 @@ describe("Antigravity launched through the world", () => {
 });
 
 describe("Antigravity permission gating and user asks", () => {
-  test("auto-allows Tend's own MCP server tools without invoking the gate hook, and gates external tools fail-closed through the hook", async () => {
+  test("auto-allows Tend's own MCP server tools without asking the gate, and has every other tool judged, starting no process", async () => {
+    const judged: ProgramCall[] = [];
     const w = fake();
-    w.processes.script(BUN, {
-      kind: "ends",
-      output: said(hookAnswer({ kind: "allow" }).stdout),
-    });
-    const bench = await launchedOn(w);
+    const bench = await launchedOn(
+      w,
+      plan(),
+      HANDSHAKE,
+      async (_hook, call) => {
+        judged.push(call);
+        return { kind: "allow" };
+      },
+    );
 
     const own = await asked(bench, "1", {
       sessionId: OPENED,
@@ -704,7 +719,7 @@ describe("Antigravity permission gating and user asks", () => {
     expect(own).toEqual({
       outcome: { outcome: "selected", optionId: "allow" },
     });
-    expect(w.processes.ran().some((one) => one.program === BUN)).toBe(false);
+    expect(judged).toEqual([]);
 
     const cmd = await asked(bench, "2", {
       sessionId: OPENED,
@@ -720,22 +735,23 @@ describe("Antigravity permission gating and user asks", () => {
     expect(cmd).toEqual({
       outcome: { outcome: "selected", optionId: "allow" },
     });
-    const hookRan = w.processes.ran().find((one) => one.program === BUN)!;
-    expect(JSON.parse(new TextDecoder().decode(hookRan.stdin))).toEqual({
-      tool: "run_command",
-      kind: "execute",
-      input: { CommandLine: "true" },
-      cwd: "/work/tendy",
-    });
+    expect(judged).toEqual([
+      {
+        tool: "run_command",
+        input: { CommandLine: "true" },
+        call: "command",
+        subject: "true",
+        cwd: "/work/tendy",
+      },
+    ]);
+    expect(w.processes.ran().map((one) => one.program)).toEqual([EXECUTABLE]);
   });
 
   test("permission checks rely on structured tool identity, never a display title", async () => {
-    const w = fake();
-    w.processes.script(BUN, {
-      kind: "ends",
-      output: said(hookBlocked("not approved").stdout, 2),
-    });
-    const bench = await launchedOn(w);
+    const bench = await launchedOn(fake(), plan(), HANDSHAKE, async () => ({
+      kind: "refuse",
+      reason: "no",
+    }));
     const title = `Run mcp_${SERVER}_ping`;
     const calls = [
       {
@@ -760,8 +776,16 @@ describe("Antigravity permission gating and user asks", () => {
   });
 
   test("requests from another session and persistent-only choices are cancelled", async () => {
-    const w = fake();
-    const bench = await launchedOn(w);
+    const judged: ProgramCall[] = [];
+    const bench = await launchedOn(
+      fake(),
+      plan(),
+      HANDSHAKE,
+      async (_hook, call) => {
+        judged.push(call);
+        return { kind: "allow" };
+      },
+    );
     const toolCall = {
       toolCallId: "request",
       name: `mcp_${SERVER}_ping`,
@@ -793,16 +817,13 @@ describe("Antigravity permission gating and user asks", () => {
         options: ambiguous,
       }),
     ).toEqual(cancelled);
-    expect(w.processes.ran().some((one) => one.program === BUN)).toBe(false);
+    expect(judged).toEqual([]);
   });
 
   test("rejects when the gate refuses, errors, or times out", async () => {
-    const wFail = fake();
-    wFail.processes.script(BUN, {
-      kind: "ends",
-      output: said(hookBlocked("unreachable").stdout, 2),
-    });
-    const benchFail = await launchedOn(wFail);
+    const benchFail = await launchedOn(fake(), plan(), HANDSHAKE, () =>
+      Promise.reject(new Error("the gate fell over")),
+    );
     expect(
       await asked(benchFail, "1", {
         sessionId: OPENED,
@@ -818,8 +839,16 @@ describe("Antigravity permission gating and user asks", () => {
     ).toEqual({ outcome: { outcome: "selected", optionId: "deny" } });
 
     const wSlow = fake();
-    wSlow.processes.script(BUN, { kind: "runs" });
-    const benchSlow = await launchedOn(wSlow);
+    const signals: AbortSignal[] = [];
+    const benchSlow = await launchedOn(
+      wSlow,
+      plan(),
+      HANDSHAKE,
+      (_hook, _call, signal) => {
+        signals.push(signal);
+        return new Promise(() => {});
+      },
+    );
     const pending = asked(benchSlow, "2", {
       sessionId: OPENED,
       toolCall: {
@@ -831,9 +860,7 @@ describe("Antigravity permission gating and user asks", () => {
       },
       options: OPTIONS,
     });
-    await settled(() =>
-      wSlow.processes.ran().some((one) => one.program === BUN),
-    );
+    await settled(() => signals.length === 1);
     wSlow.clock.advance(ASK_PATIENCE_MS);
     expect(await pending).toEqual({
       outcome: { outcome: "selected", optionId: "deny" },
@@ -1093,6 +1120,7 @@ programContract("Antigravity on the stand-in", () => ({
     name: ANTIGRAVITY,
     executable: STAND_IN,
     homes: `${tmpdir()}/tend-antigravity-homes-${contractWorld.ids.mint()}`,
+    judge: noJudge,
   }),
   routes: [route("gemini-4-neon", "high"), route("gemini-4-hydrogen", "low")],
   world: contractWorld,

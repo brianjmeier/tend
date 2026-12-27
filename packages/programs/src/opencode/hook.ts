@@ -7,7 +7,6 @@ import { hookCallFor } from "../acp/hook";
 import { GATED_AS, type OwnCall } from "../index";
 
 export {
-  allowed,
   GATE_SAYS,
   hookAnswer,
   hookBlocked,

@@ -11,12 +11,12 @@ import {
 } from "../index";
 import { FOUR_IMAGES } from "../attachments";
 import { onDaemon } from "../environment";
+import type { Judge } from "../acp/hook";
 import { ownCall } from "./hook";
 import {
   ACP,
   admitted,
   CONFIG,
-  hookEnv,
   launchEnv,
   mcpServers,
   prepared,
@@ -48,6 +48,7 @@ export const INITIALIZE = {
 export type OpencodeOptions = {
   readonly name: ProgramName;
   readonly executable: string;
+  readonly judge: Judge;
 };
 
 const modelOptionOf = (result: Fields): string | null => {
@@ -188,11 +189,10 @@ export const opencode = (world: World, options: OpencodeOptions): Program => ({
       hook: admission.hook,
     };
     const asking = {
-      world,
+      clock: world.clock,
       hook: admission.hook,
-      env: hookEnv(admission.hook, daemon),
+      judge: options.judge,
       cwd: plan.cwd,
-      runFolder: plan.folder,
     };
     const talk = conversation(started.piped, launched, asking, signal);
     const named = await opened(talk.rpc, plan, server);
