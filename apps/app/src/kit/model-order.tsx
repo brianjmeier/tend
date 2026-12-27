@@ -141,6 +141,8 @@ export function ModelOrderEditor({
   refresh,
   effort: target,
   cancelCreate,
+  heading,
+  finishEdit,
 }: {
   readonly order: Order;
   readonly entries: readonly PickEntry[];
@@ -151,6 +153,8 @@ export function ModelOrderEditor({
   readonly inherit?: (() => Promise<Notice | null>) | null;
   readonly close?: () => void;
   readonly cancelCreate?: () => void;
+  readonly heading?: ReactNode;
+  readonly finishEdit?: () => void;
   readonly refresh?: (entry: PickEntry) => Promise<string | null>;
 }) {
   const [panel, go] = useState<Panel | null>(opening ?? null);
@@ -171,6 +175,7 @@ export function ModelOrderEditor({
   const firstEffort = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const primary = useRef<HTMLButtonElement | null>(null);
+  const headed = useRef<HTMLDivElement>(null);
   const readOnly = save === null;
   const value = draft?.value ?? order;
   const models = value.models ?? [],
@@ -265,6 +270,7 @@ export function ModelOrderEditor({
       }
       setDraft(null);
       open(null);
+      finishEdit?.();
       close?.();
     } finally {
       setBusy(false);
@@ -391,7 +397,11 @@ export function ModelOrderEditor({
     <div
       className="flex min-w-0 shrink-0 flex-col gap-2 text-ui text-ink"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && panel) {
+        if (
+          event.key === "Escape" &&
+          panel &&
+          !headed.current?.contains(event.target as Node)
+        ) {
           event.preventDefault();
           event.stopPropagation();
           if (!effortFor && query) search("");
@@ -399,6 +409,11 @@ export function ModelOrderEditor({
         }
       }}
     >
+      {heading && (
+        <div ref={headed} inert={busy}>
+          {heading}
+        </div>
+      )}
       <div className={BOX}>
         {summary(
           "Model",
@@ -596,12 +611,12 @@ export function ModelOrderEditor({
               Use garden defaults
             </button>
           )}
-          {(changed || cancelCreate) && (
+          {(changed || cancelCreate || finishEdit) && (
             <>
               <button
                 type="button"
                 className={labelledPress("primary")}
-                disabled={busy || !changed}
+                disabled={busy || (!changed && !finishEdit)}
                 aria-busy={busy}
                 onClick={() => void submit(() => save(value))}
               >
@@ -613,6 +628,7 @@ export function ModelOrderEditor({
                 disabled={busy}
                 onClick={() => {
                   cancelCreate?.();
+                  finishEdit?.();
                   setDraft(null);
                   setEffortFor(null);
                   open(null);
