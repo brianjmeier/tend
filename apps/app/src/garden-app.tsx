@@ -262,6 +262,7 @@ import {
 } from "./frame/next";
 import { NextDialog, type Here } from "./frame/next-dialog";
 import { ThemePress } from "./frame/theme-press";
+import { QuietLinesGiven } from "./quiet-lines";
 import { dataOf, useDaemon } from "./use-daemon";
 import { NOW_EVERY_MS, useNow } from "./use-now";
 import { FindSeatContext, type FindSeat } from "./screen/find-seat";
@@ -3437,7 +3438,7 @@ const WAITING_FRAME =
   "flex h-full min-h-dvh items-center justify-center bg-paper px-5 text-center text-ink";
 
 export function GardenApp(props: GardenAppProps) {
-  const { daemon, redial, older } = useDaemon(props.client, props.clock);
+  const { daemon, redial, older, quiet } = useDaemon(props.client, props.clock);
   const refreshing = useRefreshing(props.updates, props.clock);
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now);
   const now = useNow(props.clock, props.every, NOW_EVERY_MS);
@@ -3720,21 +3721,23 @@ export function GardenApp(props: GardenAppProps) {
     <ReachContext.Provider value={props.reach}>
       <ScreenContext.Provider value={screen ?? DESKTOP}>
         <TimersContext.Provider value={props.clock}>
-          <WindowRoom>
-            {props.updates === null ? (
-              page()
-            ) : (
-              <BuildsGate
-                port={props.updates}
-                clock={props.clock}
-                again={older}
-                refreshing={refreshing}
-                reached={daemon.kind === "ready" || daemon.kind === "lost"}
-              >
-                {page()}
-              </BuildsGate>
-            )}
-          </WindowRoom>
+          <QuietLinesGiven lines={quiet} data={data}>
+            <WindowRoom>
+              {props.updates === null ? (
+                page()
+              ) : (
+                <BuildsGate
+                  port={props.updates}
+                  clock={props.clock}
+                  again={older}
+                  refreshing={refreshing}
+                  reached={daemon.kind === "ready" || daemon.kind === "lost"}
+                >
+                  {page()}
+                </BuildsGate>
+              )}
+            </WindowRoom>
+          </QuietLinesGiven>
         </TimersContext.Provider>
       </ScreenContext.Provider>
     </ReachContext.Provider>

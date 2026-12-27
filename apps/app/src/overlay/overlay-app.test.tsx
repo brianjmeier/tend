@@ -390,6 +390,19 @@ describe("Home's Tendy over your other windows", () => {
     );
   });
 
+  test("open, a line that changes nothing still reads again what Home runs on", async () => {
+    const { client, told } = mounted(fixture());
+    await sprite();
+    told({ kind: "open", left: true, up: true });
+    await body().findByRole("textbox", { name: "Message" });
+    const reads = (): number =>
+      client.calls.filter((call) => call.name === "tendies.hosting").length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    await act(async () => client.show(fixture()));
+    expect(reads()).toBe(before + 1);
+  });
+
   test("a retry scheduled before closing the tray sees delivery confirmed in the reopened tray", async () => {
     const sent: SayId[] = [];
     const { client, told, clock } = mountedWith(fixture(), () => NOWHERE, {

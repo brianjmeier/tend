@@ -68,6 +68,7 @@ import type { Scroll } from "../transcript/scroll";
 import type { Leaves } from "../transcript/tail-loader";
 import type { ViewerClock } from "../transcript/turn-time";
 import type { Visibility } from "../transcript/visibility";
+import { QuietLinesGiven } from "../quiet-lines";
 import { dataOf, useDaemon } from "../use-daemon";
 import { NOW_EVERY_MS, useNow } from "../use-now";
 import { allowingOf } from "./senses";
@@ -877,7 +878,7 @@ export function OverlayApp({
     [askedFrom],
   );
   const face = useSyncExternalStore(appearance.watch, appearance.face);
-  const { daemon } = useDaemon(client, clock);
+  const { daemon, quiet } = useDaemon(client, clock);
   const data = dataOf(daemon);
   if (data !== null) cardsHere.current = data.asks.map(({ id }) => id);
   const shown = useTray(tray);
@@ -1185,143 +1186,147 @@ export function OverlayApp({
   const corner = `${shown.left ? "right" : "left"} ${shown.up ? "bottom" : "top"}`;
 
   return (
-    <WindowGiven window={windowPorts}>
-      <div
-        data-overlay={shown.kind}
-        className={cx(
-          "flex h-dvh w-dvw gap-2 overflow-hidden bg-transparent",
-          laid,
-        )}
-        {...keyboard.follows}
-        onKeyDown={putAway}
-      >
-        {/* It stands here before anything comes, or a screen reader would miss the first of it. */}
-        <p role="status" data-overlay-said="" className="sr-only">
-          {announced === null ? null : (
-            <span key={announced.key}>{announced.words}</span>
-          )}
-        </p>
-        <button
-          ref={sprite}
-          type="button"
-          aria-label={
-            sensing === null ? "Talk to Home" : `Talk to Home, ${sensing}`
-          }
-          data-watching={senses.watching ? "" : undefined}
-          data-ear={senses.ear}
-          style={{ width: AT_REST.width, height: AT_REST.height }}
+    <QuietLinesGiven lines={quiet} data={data}>
+      <WindowGiven window={windowPorts}>
+        <div
+          data-overlay={shown.kind}
           className={cx(
-            drawn.hidden && "pointer-events-none",
-            "relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]",
+            "flex h-dvh w-dvw gap-2 overflow-hidden bg-transparent",
+            laid,
           )}
-          onPointerDown={carry.down}
-          onPointerMove={carry.move}
-          onClick={carry.pressed}
+          {...keyboard.follows}
+          onKeyDown={putAway}
         >
-          <span className={cx("contents", drawn.hidden && "invisible")}>
-            <Sprite palette="home" size={DRAWN_AS} pose={pose} ahead={0} />
-          </span>
-          <SenseMarks
-            watching={senses.watching}
-            ear={senses.ear}
-            level={companion.level}
-          />
-        </button>
-        {talking !== null ? (
-          <div
-            ref={surface}
-            data-overlay-tray=""
-            data-leaving={leaving === "open" ? "" : undefined}
-            aria-hidden={leaving === "open" ? true : undefined}
-            inert={leaving === "open"}
-            onTransitionEnd={ended}
-            style={{ transformOrigin: corner }}
-            className={cx(
-              "leaves mx-5 flex min-h-0 flex-1 flex-col gap-2 self-stretch rounded-palette bg-card px-3 py-3 shadow-pop",
-              shown.up ? "mt-5" : "mb-5",
+          {/* It stands here before anything comes, or a screen reader would miss the first of it. */}
+          <p role="status" data-overlay-said="" className="sr-only">
+            {announced === null ? null : (
+              <span key={announced.key}>{announced.words}</span>
             )}
-          >
-            <LiveData
-              live={{
-                data: talking.data,
-                now,
-                here: talking.home.id,
-                inView: GARDEN_IN_VIEW,
-                act: onAct,
-              }}
-            >
-              {cards.held === null ? null : (
-                <WaitingCard
-                  waiting={cards.held}
-                  platform={platform}
-                  clock={clock}
-                  onAct={onAct}
-                  onSkip={cards.skip}
-                  onGone={toMessageBox}
-                />
-              )}
-              <PointingTalk
-                platform={platform}
-                asked={{ shownBut: notInTheChat(talking) }}
-                transcript="shown"
-                client={client}
-                ids={ids}
-                data={talking.data}
-                tendy={talking.home}
-                now={now}
-                viewer={viewer}
-                outside={outside}
-                leaves={leaves}
-                notice={setNotice}
-                held={held}
-                onHeld={(change) => setHeld(change)}
-                onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
-                stashAt={stashes(stashKey(talking.home.id))}
-                outbox={outbox}
-                readingAt={stashes(readingKey(talking.home.id))}
-                boxes={NO_BOXES}
-                stops={stops}
-                onAct={onAct}
-                files={files}
-                sighting={sighting}
-                lostKeyboard={keyboard.isLost}
-              />
-            </LiveData>
-            {notice === null ? null : (
-              <TrayNotice notice={notice} onGone={() => setNotice(null)} />
-            )}
-          </div>
-        ) : null}
-        {spoken === null ? null : (
-          <Bubble
-            spoken={spoken}
-            clock={clock}
-            toward={shown}
-            leaving={leaving === "told"}
-            onOpen={() => {
-              if (toldCard !== null) cards.open(toldCard);
-              tray.press();
-            }}
-            onDismiss={dismiss}
-            onStray={keysBack.gives}
-            onLeft={ended}
-          />
-        )}
-        {lineShown ? (
-          <p
-            role="status"
-            data-leaving={leaving === "open" ? "" : undefined}
-            onTransitionEnd={ended}
-            style={{ transformOrigin: corner }}
-            className={cx(
-              "leaves m-0 mx-5 rounded-palette px-3 py-2 text-ui text-ink floating",
-              shown.up ? "mt-5" : "mb-5",
-            )}
-          >
-            {line}
           </p>
-        ) : null}
-      </div>
-    </WindowGiven>
+          <button
+            ref={sprite}
+            type="button"
+            aria-label={
+              sensing === null ? "Talk to Home" : `Talk to Home, ${sensing}`
+            }
+            data-watching={senses.watching ? "" : undefined}
+            data-ear={senses.ear}
+            style={{ width: AT_REST.width, height: AT_REST.height }}
+            className={cx(
+              drawn.hidden && "pointer-events-none",
+              "relative z-10 flex flex-none cursor-pointer touch-none items-start justify-center border-0 bg-transparent p-0 pt-1 focus-visible:outline-none [&:focus-visible_[data-sprite]]:[filter:drop-shadow(0_0_1px_var(--color-accent))_drop-shadow(0_0_1px_var(--color-accent))]",
+            )}
+            onPointerDown={carry.down}
+            onPointerMove={carry.move}
+            onClick={carry.pressed}
+          >
+            <span className={cx("contents", drawn.hidden && "invisible")}>
+              <Sprite palette="home" size={DRAWN_AS} pose={pose} ahead={0} />
+            </span>
+            <SenseMarks
+              watching={senses.watching}
+              ear={senses.ear}
+              level={companion.level}
+            />
+          </button>
+          {talking !== null ? (
+            <div
+              ref={surface}
+              data-overlay-tray=""
+              data-leaving={leaving === "open" ? "" : undefined}
+              aria-hidden={leaving === "open" ? true : undefined}
+              inert={leaving === "open"}
+              onTransitionEnd={ended}
+              style={{ transformOrigin: corner }}
+              className={cx(
+                "leaves mx-5 flex min-h-0 flex-1 flex-col gap-2 self-stretch rounded-palette bg-card px-3 py-3 shadow-pop",
+                shown.up ? "mt-5" : "mb-5",
+              )}
+            >
+              <LiveData
+                live={{
+                  data: talking.data,
+                  now,
+                  here: talking.home.id,
+                  inView: GARDEN_IN_VIEW,
+                  act: onAct,
+                }}
+              >
+                {cards.held === null ? null : (
+                  <WaitingCard
+                    waiting={cards.held}
+                    platform={platform}
+                    clock={clock}
+                    onAct={onAct}
+                    onSkip={cards.skip}
+                    onGone={toMessageBox}
+                  />
+                )}
+                <PointingTalk
+                  platform={platform}
+                  asked={{ shownBut: notInTheChat(talking) }}
+                  transcript="shown"
+                  client={client}
+                  ids={ids}
+                  data={talking.data}
+                  tendy={talking.home}
+                  now={now}
+                  viewer={viewer}
+                  outside={outside}
+                  leaves={leaves}
+                  notice={setNotice}
+                  held={held}
+                  onHeld={(change) => setHeld(change)}
+                  onSettings={() =>
+                    setNotice({ words: FROM_TEND, tone: "info" })
+                  }
+                  stashAt={stashes(stashKey(talking.home.id))}
+                  outbox={outbox}
+                  readingAt={stashes(readingKey(talking.home.id))}
+                  boxes={NO_BOXES}
+                  stops={stops}
+                  onAct={onAct}
+                  files={files}
+                  sighting={sighting}
+                  lostKeyboard={keyboard.isLost}
+                />
+              </LiveData>
+              {notice === null ? null : (
+                <TrayNotice notice={notice} onGone={() => setNotice(null)} />
+              )}
+            </div>
+          ) : null}
+          {spoken === null ? null : (
+            <Bubble
+              spoken={spoken}
+              clock={clock}
+              toward={shown}
+              leaving={leaving === "told"}
+              onOpen={() => {
+                if (toldCard !== null) cards.open(toldCard);
+                tray.press();
+              }}
+              onDismiss={dismiss}
+              onStray={keysBack.gives}
+              onLeft={ended}
+            />
+          )}
+          {lineShown ? (
+            <p
+              role="status"
+              data-leaving={leaving === "open" ? "" : undefined}
+              onTransitionEnd={ended}
+              style={{ transformOrigin: corner }}
+              className={cx(
+                "leaves m-0 mx-5 rounded-palette px-3 py-2 text-ui text-ink floating",
+                shown.up ? "mt-5" : "mb-5",
+              )}
+            >
+              {line}
+            </p>
+          ) : null}
+        </div>
+      </WindowGiven>
+    </QuietLinesGiven>
   );
 }
