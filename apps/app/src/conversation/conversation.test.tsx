@@ -2143,6 +2143,20 @@ describe("the conversation region", () => {
     },
   );
 
+  test("a message of yours sent as a note says it is not read yet, with Take back and no Steer now", async () => {
+    talking(
+      {},
+      REED,
+      fixture(),
+      [],
+      [queuedOne(ID_1, "and also this", { kind: "fyi" })],
+    );
+    await waitFor(() =>
+      expect(rowsQueued()).toEqual(["and also thisNot read yetTake back"]),
+    );
+    expect(body().queryByRole("button", { name: "Steer now" })).toBeNull();
+  });
+
   test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
     const queued: readonly QueuedSay[] = [
       {

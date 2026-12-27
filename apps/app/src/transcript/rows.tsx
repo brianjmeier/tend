@@ -82,8 +82,8 @@ import {
 } from "./trace";
 import { Moved } from "./moved";
 import {
-  FYI_WAITS_FOR,
   NOT_ATTACHED,
+  NOT_READ_YET,
   STEER_NOW,
   SteeringCaption,
   undelivered,
@@ -445,18 +445,17 @@ function EndedAsk({ questions, told }: AskEnded) {
 const commentsOn = (count: number): string =>
   `${count} ${count === 1 ? "comment" : "comments"} on`;
 
+const UNREAD: TraceWord = [{ words: NOT_READ_YET, tone: "faint" }];
+
 function LetterWaitsCaption({
   waits,
 }: {
-  readonly waits: Exclude<LetterWaits, { readonly kind: "heard" }>;
+  readonly waits: Exclude<
+    LetterWaits,
+    { readonly kind: "heard" } | { readonly kind: "fyi" }
+  >;
 }) {
   if (waits.kind === "steering") return <SteeringCaption />;
-  if (waits.kind === "fyi")
-    return (
-      <span className="mt-[3px] text-meta text-faint" data-queued-caption="">
-        Waits for {FYI_WAITS_FOR}
-      </span>
-    );
   return (
     <WaitingCaption side="start">
       {waits.onSteer === null ? null : (
@@ -484,7 +483,10 @@ export function Letter({
   const [open, setOpen] = useState(false);
   const toggle = (): void => setOpen((held) => !held);
   const action =
-    waits.kind === "heard" ? null : <LetterWaitsCaption waits={waits} />;
+    waits.kind === "heard" || waits.kind === "fyi" ? null : (
+      <LetterWaitsCaption waits={waits} />
+    );
+  const word = waits.kind === "fyi" ? UNREAD : null;
   const places = useContext(PlacesContext);
   const named: CardNaming = places === null ? UNNAMED : places.named;
   const shown = aboutKept(from, about);
@@ -502,6 +504,7 @@ export function Letter({
             )
           }
           gist=""
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -516,6 +519,7 @@ export function Letter({
           verb="Closed by"
           party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />}
           gist={questionLine(shown.questions)}
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -534,6 +538,7 @@ export function Letter({
               ? words
               : shown.files.map((file) => file.name).join(", "),
           )}
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -549,6 +554,7 @@ export function Letter({
           verb="Message from"
           party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />}
           gist={gistOf(words)}
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -569,6 +575,7 @@ export function Letter({
             />
           }
           gist={gistOf(shown.threads[0]?.body ?? "")}
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -593,6 +600,7 @@ export function Letter({
           verb="Reply on"
           party={<PageName pages={[aboutName(shown.thread.about, named)]} />}
           gist={gistOf(shown.reply)}
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -612,9 +620,10 @@ export function Letter({
       return (
         <FoldedTurn
           icon="inbox"
-          verb={isFyi(shown) ? "FYI from" : "Message from"}
+          verb={isFyi(shown) ? "Note from" : "Message from"}
           party={<Party from={letterFrom(from, shown)} nameOf={nameOf} />}
           gist={gistOf(words)}
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -629,6 +638,7 @@ export function Letter({
           verb="Page script"
           party={<PageName pages={[named.page(shown.page)]} />}
           gist={gistOf(words)}
+          word={word}
           action={action}
           open={open}
           onToggle={toggle}
@@ -1430,6 +1440,7 @@ function ScreenSeen({
         verb={SCREEN_SHOWED}
         party={seen.app}
         gist={seen.title.trim() === seen.app.trim() ? "" : gistOf(seen.title)}
+        word={null}
         action={null}
         open={open}
         onToggle={() => setOpen((held) => !held)}
