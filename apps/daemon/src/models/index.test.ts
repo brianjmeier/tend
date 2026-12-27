@@ -3019,3 +3019,80 @@ for (const why of ["content-refused", "rate-limited"] as const)
       ),
     ).toMatchObject({ kind: "move", to: { model: "c" } });
   });
+
+describe("a linked machine can start the previous daemon after an order was saved", () => {
+  const id = tendy("t-rolling");
+  const key = partKey(["models", "tendies", id]);
+  const extra = partKey(["models", "tendies", id, "choices"]);
+  const firstOrder = {
+    kind: "order",
+    accounts: [accountOf(first)],
+    models: [{ model: first.model, effort: null }],
+  } as const;
+  const nextOrder = {
+    kind: "order",
+    accounts: [accountOf(second)],
+    models: [{ model: second.model, effort: null }],
+  } as const;
+  const oldRow = (route: Route | null, at = "2026-01-05T09:00:00.000Z") => ({
+    pin:
+      route === null
+        ? null
+        : {
+            on: { kind: "route" as const, route },
+            by: PERSON,
+            at,
+          },
+    retry: null,
+    over: null,
+    landing: null,
+    warnedOff: null,
+    wanted: null,
+  });
+  test("old rows stay readable, a one-turn choice never becomes permanent, and restart keeps the entire order", async () => {
+    const { models, writer, restart } = await bench(standard());
+    const stored = () => writer().doc().part(key);
+    await models().pin(id, BUILDER, { kind: "route", route: first }, PERSON);
+    expect(stored()).toEqual(oldRow(first));
+    expect(writer().doc().part(extra)).toBeNull();
+    await models().pin(id, BUILDER, firstOrder, PERSON);
+    expect(stored()).toEqual(oldRow(first));
+    await models().forTurn(id, BUILDER, nextOrder, PERSON);
+    expect(stored()).toEqual(oldRow(first));
+    await restart();
+    expect(models().temporary(id)).toBe(true);
+    expect(models().pinned(id)?.on).toEqual(nextOrder);
+    await models().finishTurn(id);
+    expect(models().pinned(id)?.on).toEqual(firstOrder);
+    await models().layOver(id, BUILDER, nextOrder, PERSON);
+    expect(stored()).toEqual({
+      ...oldRow(second),
+      over: { pin: oldRow(first).pin },
+    });
+    await restart();
+    await models().takeOff(id, BUILDER, PERSON);
+    expect(models().pinned(id)?.on).toEqual(firstOrder);
+    await models().forget(id);
+    expect([stored(), writer().doc().part(extra)]).toEqual([null, null]);
+  });
+  test.each([
+    ["a replaced route", oldRow(third)],
+    [
+      "reselecting the same route later",
+      oldRow(first, "2026-01-05T09:10:00.000Z"),
+    ],
+    ["an unpin", oldRow(null)],
+    ["forgetting", null],
+  ] as const)("a previous daemon's edit wins after %s", async (_what, row) => {
+    const { models, writer, restart } = await bench(standard());
+    await models().pin(id, BUILDER, firstOrder, PERSON);
+    await models().forTurn(id, BUILDER, nextOrder, PERSON);
+    expect(writer().doc().part(extra)).not.toBeNull();
+    await writer().commit(() => new Map([[key, row]]));
+    await restart();
+    expect(models().temporary(id)).toBe(false);
+    expect(models().pinned(id)).toEqual(row?.pin ?? null);
+    await models().startedAnew(id);
+    expect(writer().doc().part(extra)).toBeNull();
+  });
+});

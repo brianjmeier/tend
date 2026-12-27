@@ -434,12 +434,22 @@ const wantedCodec = struct<Wanted>({
   locked: flag,
 });
 
+const pinFields = {
+  pin: nullable(pinned),
+  over: nullable(struct<LaidOver>({ pin: nullable(pinned) })),
+};
+const storedOrders = nullable(
+  struct({
+    visible: struct(pinFields),
+    choices: struct({ ...pinFields, turn: nullable(pinned) }),
+  }),
+);
+
 const keptTendy: Decoder<KeptTendy> = filledSince(
   { wanted: null, over: null, turn: null },
   struct<KeptTendy>({
     turn: nullable(pinned),
-    pin: nullable(pinned),
-    over: nullable(struct<LaidOver>({ pin: nullable(pinned) })),
+    ...pinFields,
     retry: nullable(retryRecord),
     landing: nullable(landingCodec),
     warnedOff: nullable(warnedOff),
@@ -475,6 +485,9 @@ const keptAs = (marks: readonly Mark[]): ReadonlyMap<PartKey, Json | null> => {
 const ACCOUNTS = partKey(["models", "accounts"]);
 const tendyKey = (tendy: TendyId): PartKey =>
   partKey(["models", "tendies", tendy]);
+
+const ordersKey = (tendy: TendyId): PartKey =>
+  partKey(["models", "tendies", tendy, "choices"]);
 
 const read = <T>(
   doc: Doc,
@@ -611,8 +624,24 @@ export const models = (options: ModelsOptions): Models => {
   const accountsIn = (from: Doc): readonly CredentialSetup[] =>
     read(from, ACCOUNTS, list(credentialSetup), []);
   const added = (): readonly CredentialSetup[] => accountsIn(doc());
-  const kept = (tendy: TendyId): KeptTendy =>
-    read(doc(), tendyKey(tendy), keptTendy, NOTHING_KEPT);
+  // A linked machine can run an earlier build again. Its row holds the
+  // effective permanent route. Only restore the richer order while both
+  // visible pins, their authors and timestamps still match that row.
+  const withOrders = (now: Doc, tendy: TendyId, base: KeptTendy): KeptTendy => {
+    if (base === NOTHING_KEPT) return base;
+    const extra = read(now, ordersKey(tendy), storedOrders, null);
+    return extra && sameJson(extra.visible, { pin: base.pin, over: base.over })
+      ? { ...base, ...extra.choices }
+      : base;
+  };
+  const kept = (tendy: TendyId): KeptTendy => {
+    const now = doc();
+    return withOrders(
+      now,
+      tendy,
+      read(now, tendyKey(tendy), keptTendy, NOTHING_KEPT),
+    );
+  };
   const activePin = (tendy: TendyId): Pinned | null => {
     const state = kept(tendy);
     return state.turn ?? state.pin;
@@ -642,10 +671,13 @@ export const models = (options: ModelsOptions): Models => {
   const keep = async (
     tendy: TendyId,
     change: (was: KeptTendy) => KeptTendy,
+    projected?: Route,
   ): Promise<void> => {
     const key = tendyKey(tendy);
     await writer.commit((now) => {
-      const next = change(read(now, key, keptTendy, NOTHING_KEPT));
+      const base = read(now, key, keptTendy, NOTHING_KEPT);
+      const was = withOrders(now, tendy, base);
+      const next = change(was);
       const empty =
         next.turn === null &&
         next.pin === null &&
@@ -653,7 +685,29 @@ export const models = (options: ModelsOptions): Models => {
         next.landing === null &&
         next.warnedOff === null &&
         next.wanted === null;
-      return new Map<PartKey, Json | null>([[key, empty ? null : next]]);
+      const { pin, over, turn, ...state } = next;
+      const visiblePin = (one: Pinned | null): Pinned | null => {
+        if (one?.on.kind !== "order") return one;
+        if (one === was.pin) return base.pin;
+        if (one === was.over?.pin) return base.over?.pin ?? null;
+        if (!projected)
+          throw new Error(
+            "A new model order must include its effective route.",
+          );
+        return { ...one, on: { kind: "route", route: projected } };
+      };
+      const visible = {
+        pin: visiblePin(pin),
+        over: over === null ? null : { pin: visiblePin(over.pin) },
+      };
+      const extra =
+        turn || pin?.on.kind === "order" || over?.pin?.on.kind === "order"
+          ? { visible, choices: { turn, pin, over } }
+          : null;
+      return new Map<PartKey, Json | null>([
+        [key, empty ? null : { ...state, ...visible }],
+        [ordersKey(tendy), extra],
+      ]);
     });
   };
 
@@ -1606,11 +1660,11 @@ export const models = (options: ModelsOptions): Models => {
     return refusing === null ? null : { kind: "refused", refusal: refusing };
   };
 
-  const orderRefusal = (
+  const checkedOrder = (
     tendy: TendyId,
     role: RoleId,
     on: Extract<PinnedOn, { kind: "order" }>,
-  ): Answer | null => {
+  ): Answer | { kind: "route"; route: Route } => {
     const garden = gardenOf(tendy);
     if (
       (on.accounts === null && on.models === null) ||
@@ -1682,8 +1736,9 @@ export const models = (options: ModelsOptions): Models => {
           `No chosen account can run ${step.model ?? "the default model"} for this role.`,
         );
     }
-    return orderOnPool(walk, null).length
-      ? null
+    const route = firstForStart(orderOnPool(walk, null));
+    return route
+      ? { kind: "route", route }
       : refused("denied", "No chosen account can run this model.");
   };
   const pinWords = (on: PinnedOn): Json =>
@@ -1703,26 +1758,29 @@ export const models = (options: ModelsOptions): Models => {
     over: (was: KeptTendy) => LaidOver | null,
     temporary = false,
   ): Promise<Answer> => {
-    const refusing =
+    const checked =
       on.kind === "order"
-        ? orderRefusal(tendy, role, on)
+        ? checkedOrder(tendy, role, on)
         : on.kind === "ladder"
           ? ladderRefusal(tendy, role, on.ladder)
           : on.kind === "model"
             ? modelPinRefusal(tendy, role, on)
             : routeRefusal(tendy, role, on.route, by);
-    if (refusing !== null) return refusing;
+    if (checked !== null && checked.kind !== "route") return checked;
     const at = now();
-    await keep(tendy, (was) =>
-      temporary
-        ? { ...was, turn: { on, by, at }, wanted: null }
-        : {
-            ...was,
-            turn: null,
-            pin: { on, by, at },
-            over: over(was),
-            wanted: null,
-          },
+    await keep(
+      tendy,
+      (was) =>
+        temporary
+          ? { ...was, turn: { on, by, at }, wanted: null }
+          : {
+              ...was,
+              turn: null,
+              pin: { on, by, at },
+              over: over(was),
+              wanted: null,
+            },
+      checked?.route,
     );
     return doneAll({ pinned: pinWords(on), at });
   };
@@ -2161,7 +2219,11 @@ export const models = (options: ModelsOptions): Models => {
     forget: async (tendy) => {
       refusals.delete(tendy);
       await writer.commit(
-        () => new Map<PartKey, Json | null>([[tendyKey(tendy), null]]),
+        () =>
+          new Map<PartKey, Json | null>([
+            [tendyKey(tendy), null],
+            [ordersKey(tendy), null],
+          ]),
       );
     },
     addAccount,
