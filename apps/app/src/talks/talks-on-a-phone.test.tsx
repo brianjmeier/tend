@@ -607,6 +607,38 @@ describe("going in and back", () => {
     ]);
   });
 
+  test("the bar at the foot slides the talk in from the side over the list, ready to write, and no face flies to a row the keyboard hides", async () => {
+    await placed();
+    const moved: { readonly at: Element; readonly from: string }[] = [];
+    const landings: (() => void)[] = [];
+    Element.prototype.animate = function (this: Element, frames) {
+      const [from] = frames as { readonly transform: string }[];
+      moved.push({ at: this, from: from!.transform });
+      const finished = new Promise<void>((land) => landings.push(land));
+      return { finished, cancel: () => {} } as never;
+    };
+    fireEvent.click(
+      body().getByRole("button", { name: `Message ${nameOf(HOME)}` }),
+    );
+    await settled();
+    const page = document.querySelector("[data-goes-back]");
+    const sliding = [
+      moved.filter(({ at }) => at instanceof HTMLElement && at.dataset.flies),
+      moved.filter(({ at }) => at === page).map(({ from }) => from),
+      document.querySelector("[data-list-under] [data-talks]") !== null,
+      document.activeElement === field(),
+    ];
+    await act(async () => landings.forEach((land) => land()));
+    await settled();
+    expect([...sliding, document.querySelector("[data-list-under]")]).toEqual([
+      [],
+      ["translateX(100%)"],
+      true,
+      true,
+      null,
+    ]);
+  });
+
   const dragged = async (from: number, to: number, lifts = true) => {
     const page = document.querySelector<HTMLElement>("[data-goes-back]")!;
     const at = (x: number) => ({

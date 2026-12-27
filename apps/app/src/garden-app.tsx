@@ -356,7 +356,12 @@ import {
 import { ScreenContext, useOnPhone, useTouched } from "./screen/on-screen";
 import { TALK_PAGE, TALKS } from "./shipped/talks";
 import { Flights } from "./talks/flight";
-import { TalksContext, type TalksHeld, type Unsent } from "./talks/held";
+import {
+  TalksContext,
+  useTalksHeld,
+  type TalksHeld,
+  type Unsent,
+} from "./talks/held";
 import { LOOKED_KEY, useTalks } from "./talks/use-talks";
 import { BuildsGate, UpdateSlot } from "./updates/update-settings";
 import { useRefreshing } from "./updates/refreshing";
@@ -909,6 +914,7 @@ const TalksSurface = memo(function TalksSurface({
 }) {
   const { data, now } = useLive();
   const scroll = useScroll();
+  const { writes } = useTalksHeld();
   const ports = shippedPortsOf(
     drawing,
     { data, now, here, inView: GARDEN_IN_VIEW },
@@ -924,7 +930,12 @@ const TalksSurface = memo(function TalksSurface({
       data-layout="one"
       className="flex min-h-0 flex-1 flex-col bg-paper text-ink [&_div:has([data-talks],[data-talk-page])]:h-full"
     >
-      <Flights at={text} scroll={scroll} still={still}>
+      <Flights
+        at={text}
+        scroll={scroll}
+        still={still}
+        writing={writes !== null}
+      >
         <Surface text={text} ports={{ ...ports, seats }} />
       </Flights>
     </div>

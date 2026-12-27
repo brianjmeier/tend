@@ -4,10 +4,12 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 
+import { millisecondsOf } from "../../../browser-window";
 import { TalkPage } from "../../../../../../packages/kit/src/parts/talkpage/talkpage";
 import { tendyAsks } from "../../../../../../packages/view/src/asks";
 import {
@@ -317,7 +319,31 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
       if (next !== null) open(next, false);
     },
   });
-  const under = dragged.kind !== "still";
+  const [slidingIn, setSlidingIn] = useState(() => writes === here);
+  useLayoutEffect(() => {
+    const element = page.current;
+    if (!slidingIn) return;
+    if (element === null || typeof element.animate !== "function")
+      return setSlidingIn(false);
+    let current = true;
+    const motion = getComputedStyle(element.ownerDocument.documentElement);
+    const landed = (): void => {
+      if (current) setSlidingIn(false);
+    };
+    const sliding = element.animate(
+      [{ transform: "translateX(100%)" }, { transform: "none" }],
+      {
+        duration: millisecondsOf(motion.getPropertyValue("--duration-sheet")),
+        easing: motion.getPropertyValue("--ease-drawer") || "linear",
+      },
+    );
+    sliding.finished.then(landed, landed);
+    return () => {
+      current = false;
+      sliding.cancel();
+    };
+  }, []);
+  const under = dragged.kind !== "still" || slidingIn;
   const write = useCallback((): void => {
     surface.current
       ?.querySelector<HTMLElement>(`[data-page-of="${here}"] ${FIELD}`)
