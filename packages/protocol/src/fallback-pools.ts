@@ -83,12 +83,12 @@ const poolRefusal =
           .slice(0, at)
           .some((one) => same(accountOnly(one), accountOnly(step)))
       ) {
-        return `the fallback pool ${pool.name} lists ${shown(step)} twice`;
+        return `${pool.name} lists ${shown(step)} twice`;
       }
     }
     for (const [at, step] of pool.models.entries()) {
       if (pool.models.slice(0, at).some((one) => sameModelStep(one, step))) {
-        return `the fallback pool ${pool.name} lists ${modelStepWords(step)} twice`;
+        return `${pool.name} lists ${modelStepWords(step)} twice`;
       }
     }
     return null;
@@ -153,24 +153,17 @@ export const duplicatePoolWords = <C>(
 ): string => {
   const named =
     said === "two"
-      ? `two fallback pools are named ${existing.name}`
-      : `another fallback pool is named ${existing.name}`;
+      ? `two sets of model defaults are named ${existing.name}`
+      : `another set of model defaults is named ${existing.name}`;
   if (existing.name === added.name) return `${named}: give each its own name`;
   return said === "two"
     ? `${named} and ${added.name}, which differ only by spacing: give each its own name`
     : `${named}, which differs only by spacing: give each its own name`;
 };
 
-const APPLIES_WORDS = {
-  role: "a role takes one",
-  garden: "a garden takes one",
-  everything: "one fallback pool applies to everything",
-};
-
 type Applied = {
   readonly key: string;
   readonly words: string;
-  readonly rule: string;
 };
 
 const appliedTo = (
@@ -182,19 +175,16 @@ const appliedTo = (
       {
         key: "everything",
         words: "everything",
-        rule: APPLIES_WORDS.everything,
       },
     ];
   if (one.kind === "roles")
     return one.roles.map((role) => ({
       key: `role ${role}`,
       words: `the role ${named.role(role)}`,
-      rule: APPLIES_WORDS.role,
     }));
   return one.gardens.map((garden) => ({
     key: `garden ${garden}`,
     words: `the garden ${named.garden(garden)}`,
-    rule: APPLIES_WORDS.garden,
   }));
 };
 
@@ -215,7 +205,7 @@ export const poolAppliesClash = <C>(
       return both === undefined
         ? []
         : [
-            `the fallback pools ${other.name} and ${pool.name} both apply to ${both.words}: ${both.rule}`,
+            `${other.name} and ${pool.name} both apply to ${both.words}. Choose one ${bothAccounts ? "account" : "model"} order for this scope.`,
           ];
     }),
   );

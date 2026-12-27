@@ -240,7 +240,9 @@ test("a reload and a second window stand Tendy in its corner without a rope", as
     expect(open(opening.now()).tendy.kind).toBe("stands");
     await gardenFrom(connecting, CORNER);
     expect(open(opening.now()).cover).toEqual({ kind: "lifts", at: 0 });
-    await passes(REVEAL_MS);
+    // A ready screen should take input within the rest of a 400 ms budget
+    // after the initial remote read.
+    await passes(110);
     expect(opening.now()).toEqual({ kind: "over" });
   }
 });

@@ -3300,6 +3300,93 @@ describe("a listing that lands costs what changed in it", () => {
   const lines = (listed: Listings) =>
     listed.tendies().map((one) => [String(one.id), one.line]);
 
+  const homeReceipts = async () => {
+    const b = await benchHolding(() => false);
+    const send = sending(b);
+    const root = { ...tendy("t-root"), parent: null };
+    const receipt = (revision: number, value: string) => ({
+      listed: { instance: "i-devbox", revision },
+      settings: {
+        garden: root.id,
+        values: [
+          {
+            id: SettingId.spelled("agents.sound"),
+            value,
+            from: { kind: "chosen" as const, at: root.id },
+            items: null,
+          },
+        ],
+      },
+    });
+    const listing = (revision: number, value: string) =>
+      listedAs(revision, [root], {
+        settings: [receipt(revision, value).settings],
+      });
+    const read = (from: Listings) => from.settings(root.id)?.[0]?.value;
+    const stored = () => read(reopened(b, false));
+    const save = (change: unknown) =>
+      b.listings.savedHome(devbox, root.id, change);
+    await send(listing(1, "before"));
+    return { b, send, root, receipt, listing, read, stored, save };
+  };
+
+  test("a saved Home value survives an offline restart while the rest of the devbox listing stays behind", async () => {
+    const { b, send, receipt, listing, read, stored, save } =
+      await homeReceipts();
+    const at = receipt(4, "saved");
+    expect(await save(at)).toBe(true);
+    expect([read(b.listings), stored()]).toEqual(["saved", "saved"]);
+    const waiting = b.listings.caughtUp(devbox, at.listed, b.life.signal);
+    let reached = false;
+    void waiting.then((value) => {
+      reached = value;
+    });
+    await settle();
+    expect(reached).toBe(false);
+    await send(listing(2, "late"));
+    expect(stored()).toBe("saved");
+    await send(listing(4, "saved"));
+    expect(await waiting).toBe(true);
+    await send(listing(5, "next"));
+    expect([read(b.listings), stored()]).toEqual(["next", "next"]);
+    await save(receipt(6, "pending"));
+    await b.listings.keepOnly([]);
+    expect(stored()).toBeUndefined();
+    b.life.abort();
+  });
+
+  test("Home receipts are specific to the host and the newest revision wins", async () => {
+    const { b, send, root, receipt, listing, read, stored, save } =
+      await homeReceipts();
+    const out = receipt(10, "foreign");
+    expect(await b.listings.savedHome(home, root.id, out)).toBe(false);
+    expect(
+      await b.listings.savedHome(devbox, TendyId.spelled("t-other"), out),
+    ).toBe(false);
+    expect(
+      await save({ ...out, listed: { instance: "another", revision: 10 } }),
+    ).toBe(false);
+    expect(
+      await save({ ...out, settings: { garden: root.id, values: [{}] } }),
+    ).toBe(false);
+    await Promise.all([
+      save(receipt(4, "latest")),
+      save(receipt(3, "older")),
+      save(receipt(4, "equal")),
+    ]);
+    expect([read(b.listings), stored()]).toEqual(["latest", "latest"]);
+    await Promise.all([send(listing(7, "listed")), save(receipt(5, "later"))]);
+    expect([read(b.listings), stored()]).toEqual(["listed", "listed"]);
+    await save(receipt(9, "pending"));
+    await send({
+      ...listing(1, "restart"),
+      listed: { instance: "new", revision: 1 },
+    });
+    expect(await save(out)).toBe(false);
+    expect([read(b.listings), stored()]).toEqual(["restart", "restart"]);
+    b.life.abort();
+  });
+
   test("one changed line in a listing of several megabytes saves under 100 KB and reads that line alone again", async () => {
     const b = await benchHolding(() => false);
     const saved = counted(b);

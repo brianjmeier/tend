@@ -1,8 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import type { Client } from "../../../../packages/client/src/index";
 import type { Cursor, TendyId } from "../../../../packages/protocol/src/index";
 import { useTimers } from "../kit/timers";
+import { useVisibility, type Visibility } from "../transcript/visibility";
 import {
   following,
   NO_HISTORY,
@@ -69,6 +70,31 @@ const READING: LiveView = {
 
 const nothingHeard = (): (() => void) => () => {};
 
+const heardWhileSeen = (
+  live: Live,
+  visibility: Visibility,
+  changed: () => void,
+): (() => void) => {
+  let hidden = false;
+  let waiting = false;
+  const tell = (): void => {
+    waiting = false;
+    changed();
+  };
+  const unheard = live.heard((told) => {
+    if (hidden && told === "words") waiting = true;
+    else tell();
+  });
+  const unwatched = visibility.watch((seen) => {
+    hidden = seen === "hidden";
+    if (!hidden && waiting) tell();
+  });
+  return () => {
+    unheard();
+    unwatched();
+  };
+};
+
 export type Followed = LiveView & {
   readonly redial: () => void;
   readonly earlier: () => Promise<void>;
@@ -87,9 +113,16 @@ export const useLive = (client: Client, tendy: TendyId): Followed => {
       held.release();
     };
   }, [client, tendy, timers]);
-  const view = useSyncExternalStore(
-    live === null ? nothingHeard : live.heard,
-    () => (live === null ? READING : live.view()),
+  const visibility = useVisibility();
+  const heard = useCallback(
+    (changed: () => void) =>
+      live === null
+        ? nothingHeard()
+        : heardWhileSeen(live, visibility, changed),
+    [live, visibility],
+  );
+  const view = useSyncExternalStore(heard, () =>
+    live === null ? READING : live.view(),
   );
   return {
     ...view,
