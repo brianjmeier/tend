@@ -25,6 +25,7 @@ import {
   codeCalls,
   itemOf,
   itemRef,
+  mayCompleteCall,
   shownCall,
   providerReason,
   resumeToken,
@@ -461,24 +462,32 @@ const stringSoFar = (text: string): string => {
   return text.slice(0, end);
 };
 
-const codeSoFar = (json: string): string | null => {
-  const begins = CODE_BEGINS.exec(json);
-  if (begins === null) return null;
-  try {
-    const code: unknown = JSON.parse(
-      `"${stringSoFar(json.slice(begins.index + begins[0].length))}"`,
-    );
-    return typeof code === "string" ? code : null;
-  } catch {
-    return null;
-  }
-};
-
 type Writing = {
   readonly item: ItemRef;
-  json: string;
+  pending: string | null;
+  code: string | null;
   calls: string;
-  lines: number;
+};
+
+// Keep the prefix until the code field starts, then only an unfinished escape.
+// A closing quote or a malformed escape ends this preview.
+const nextCode = (written: Writing, piece: string): string | null => {
+  if (written.pending === null) return null;
+  written.pending += piece;
+  if (written.code === null) {
+    const begins = CODE_BEGINS.exec(written.pending);
+    if (begins === null) return null;
+    written.pending = written.pending.slice(begins.index + begins[0].length);
+  }
+  const part = stringSoFar(written.pending);
+  const rest = written.pending.slice(part.length);
+  written.pending = rest.startsWith('"') ? null : rest;
+  try {
+    return textOf(JSON.parse(`"${part}"`));
+  } catch {
+    written.pending = null;
+    return null;
+  }
 };
 
 export type Follow = {
@@ -606,7 +615,7 @@ export const following = (spent: SpentSigns): Follow => {
     const shown = what(name, {}, {});
     if (shown.kind !== "call" || shown.does !== "codemode") return [];
     const item = itemRef(id);
-    writing.set(index, { item, json: "", calls: "[]", lines: 0 });
+    writing.set(index, { item, pending: "", code: null, calls: "[]" });
     return [{ kind: "item-opened", item, what: shown }];
   };
 
@@ -617,23 +626,26 @@ export const following = (spent: SpentSigns): Follow => {
     const written = writing.get(index);
     const piece = textOf(delta.partial_json);
     if (written === undefined || piece === null) return [];
-    written.json += piece;
-    const code = codeSoFar(written.json);
-    if (code === null) return [];
+    const added = nextCode(written, piece);
+    if (added === null) return [];
+    const first = written.code === null;
+    const code = (written.code ?? "") + added;
+    written.code = code;
+    const events: ProgramEvent[] = [];
+    if (first || added.includes("\n"))
+      events.push({ kind: "tool-input", item: written.item, input: { code } });
+    if (!mayCompleteCall(added)) return events;
     const calls = callsInCode(code);
     const said = JSON.stringify(calls);
-    const grew: readonly ProgramEvent[] =
-      said === written.calls
-        ? []
-        : [{ kind: "inner-calls", item: written.item, calls, from: "code" }];
+    if (said !== written.calls)
+      events.push({
+        kind: "inner-calls",
+        item: written.item,
+        calls,
+        from: "code",
+      });
     written.calls = said;
-    const lines = code.split("\n").length;
-    const input: readonly ProgramEvent[] =
-      lines === written.lines
-        ? []
-        : [{ kind: "tool-input", item: written.item, input: { code } }];
-    written.lines = lines;
-    return [...input, ...grew];
+    return events;
   };
 
   const started = (index: number, block: Fields): readonly ProgramEvent[] => {

@@ -4,6 +4,7 @@ import type {
   FolderRefusal,
 } from "../../../../packages/protocol/src/index";
 import {
+  folderOf,
   nameOf,
   nowAt,
   sleep,
@@ -88,6 +89,8 @@ type Built =
       readonly kind: "built";
       readonly entries: ReadonlyMap<string, BuiltEntry>;
       readonly dependencies?: readonly string[];
+      // Every path in the folder the build read, when it knows them all.
+      readonly reads?: readonly string[];
       readonly notes: readonly string[];
     }
   | {
@@ -108,12 +111,17 @@ export type Loaded =
 
 export const BEAT_MS = 1_000;
 
+export const WHOLE_BEATS = 10;
+
 type Fingerprint = ReadonlyMap<
   string,
   { readonly stamp: string; readonly hash: bigint | number }
 >;
 
+type Watched = (path: string) => boolean;
+
 type Joined = {
+  readonly watched: Watched;
   readonly dependencies: readonly string[];
   readonly served: Served;
   readonly alone: Served;
@@ -137,8 +145,10 @@ export const codeFilesIn = async (
   files: World["files"],
   folder: string,
   links?: Set<string>,
+  watched?: Watched,
 ): Promise<readonly string[]> => {
   const walk = async (at: string): Promise<readonly string[]> => {
+    if (watched?.(at) === false) return [];
     const listed = await files.list(at).catch(() => [] as readonly string[]);
     const nested = await Promise.all(
       listed.map(async (path): Promise<readonly string[]> => {
@@ -162,13 +172,17 @@ const fingerprintOf = async (
   folder: string,
   before: Fingerprint,
   dependencies: readonly string[],
+  watched: Watched | undefined,
 ): Promise<Fingerprint> => {
   const found = new Map<
     string,
     { readonly stamp: string; readonly hash: bigint | number }
   >();
   const links = new Set(dependencies);
-  const paths = [...(await codeFilesIn(files, folder, links)), ...dependencies];
+  const paths = [
+    ...(await codeFilesIn(files, folder, links, watched)),
+    ...dependencies,
+  ];
   const read = async (path: string): Promise<void> => {
     const modified = await files.stamp(path);
     if (modified === null) return;
@@ -219,11 +233,12 @@ const unwalked = async (
   return new Map([[path, { stamp: kind, hash: Bun.hash(kind) }]]);
 };
 
-const watched = async (
+const readIn = async (
   files: World["files"],
   folder: Folder,
   before: Fingerprint,
   dependencies: readonly string[],
+  watched: Watched | undefined,
 ): Promise<Fingerprint> => {
   const walked =
     folder.kind === "shipped" ||
@@ -234,6 +249,7 @@ const watched = async (
         folder.path,
         before,
         folder.kind === "shipped" ? dependencies : [],
+        watched,
       )
     : unwalked(files, folder.path);
 };
@@ -243,6 +259,7 @@ const fingerprintIn = async (
   folders: readonly string[],
   before: Fingerprint,
   dependencies: readonly string[],
+  watched?: Watched,
 ): Promise<Fingerprint> => {
   const found = new Map<
     string,
@@ -250,7 +267,7 @@ const fingerprintIn = async (
   >();
   const parts = await Promise.all(
     foldersOf(folders).map((folder) =>
-      watched(files, folder, before, dependencies),
+      readIn(files, folder, before, dependencies, watched),
     ),
   );
   for (const part of parts)
@@ -452,6 +469,48 @@ const joinedWith = async (
 const notesOf = (built: Built): readonly string[] =>
   built.kind === "built" ? built.notes : [];
 
+const ENTRY_FOLDERS = ["toolkits", "roles", "tools"];
+
+// A disk may answer to another spelling of a name than the one it lists.
+const spelled = (path: string): string => path.normalize("NFC").toLowerCase();
+
+const watchedOf = (
+  builds: readonly { readonly folder: Folder; readonly built: Built }[],
+  folders: readonly FolderState[],
+): Watched => {
+  const whole: string[] = [];
+  const alone = new Set<string>();
+  for (const [at, { folder, built }] of builds.entries()) {
+    const state = folders[at];
+    const reads =
+      built.kind === "built" &&
+      state?.kind === "current" &&
+      state.refused.length === 0
+        ? built.reads
+        : undefined;
+    const root = spelled(folder.path);
+    if (reads === undefined) whole.push(root);
+    else if (folder.kind === "yours") {
+      alone.add(root);
+      whole.push(...ENTRY_FOLDERS.map((name) => `${root}/${name}`));
+      for (const path of reads.map(spelled))
+        for (
+          let up = folderOf(path);
+          up.startsWith(`${root}/`);
+          up = folderOf(up)
+        )
+          alone.add(up);
+    }
+  }
+  return (path) => {
+    const at = spelled(path);
+    return (
+      alone.has(at) ||
+      whole.some((one) => at === one || at.startsWith(`${one}/`))
+    );
+  };
+};
+
 const attempt = async (
   files: World["files"],
   build: Build,
@@ -518,6 +577,7 @@ const attempt = async (
       served: joined.served,
       alone,
       folders,
+      watched: watchedOf(builds, folders),
       dependencies: shipped.built.dependencies ?? [],
     },
   };
@@ -588,6 +648,7 @@ export const loadCode = async (
   if (first.kind === "refused") return first;
   let asked = settling.paths;
   let dependencies = first.joined.dependencies;
+  let watched: Watched | null = first.joined.watched;
   const after = await fingerprintIn(world.files, asked, settling.read, []);
   let seen = await fingerprintIn(world.files, asked, after, dependencies);
   let current = first.joined.served;
@@ -599,6 +660,7 @@ export const loadCode = async (
     since: nowAt(world.clock),
     folders,
   };
+  let near: Fingerprint | null = null;
   let stale = !same(after, withPlacedPointers(settling.read, after, asked));
   const hearing = new Set<(registry: Registry) => void>();
   const loads = new Set<(load: LoadReport) => void>();
@@ -646,6 +708,7 @@ export const loadCode = async (
       // A failed build may have discovered a previously missing import.
       // Watch it while the last successful registry keeps serving.
       dependencies = next.dependencies ?? dependencies;
+      watched = null;
       folders = shippedRefused(folders, paths, next.why);
       state = { kind: "refused", since: nowAt(world.clock), folders };
       announce(seen);
@@ -657,6 +720,7 @@ export const loadCode = async (
       dependencies = next.joined.dependencies;
       stale = true;
     }
+    watched = next.joined.watched;
     folders = next.joined.folders;
     state = { kind: kindOf(folders), since: nowAt(world.clock), folders };
     announce(seen);
@@ -673,9 +737,35 @@ export const loadCode = async (
       () => false,
     );
 
-  const look = async (): Promise<void> => {
+  const nearIn = (all: Fingerprint, of: Watched): Fingerprint => {
+    const outside = new Set(dependencies);
+    return new Map(
+      [...all].filter(
+        ([path]) => of(folderOf(path)) || of(path) || outside.has(path),
+      ),
+    );
+  };
+
+  const look = async (whole: boolean): Promise<void> => {
     const paths = await asking();
-    const now = await fingerprintIn(world.files, paths, seen, dependencies);
+    let before = seen;
+    if (!whole && !stale && watched !== null && sameList(paths, asked)) {
+      near ??= nearIn(seen, watched);
+      const now = await fingerprintIn(
+        world.files,
+        paths,
+        near,
+        dependencies,
+        watched,
+      );
+      if (same(now, near)) {
+        near = now;
+        return;
+      }
+      before = new Map([...seen, ...now]);
+    }
+    near = null;
+    const now = await fingerprintIn(world.files, paths, before, dependencies);
     const changed = stale || !sameList(paths, asked) || !same(now, seen);
     stale = false;
     seen = now;
@@ -684,10 +774,11 @@ export const loadCode = async (
   };
 
   // A look begun before a save must not end after the save's own look and bring the old files back.
-  const fresh = (): Promise<void> => looking(look);
+  const fresh = (): Promise<void> => looking(() => look(true));
 
   const beats = async (): Promise<void> => {
-    while (await beat()) await fresh();
+    for (let at = 1; await beat(); at += 1)
+      await looking(() => look(at % WHOLE_BEATS === 0));
   };
   void beats().catch((error: unknown) => {
     folders = folders.map(({ folder }): FolderState => ({

@@ -348,7 +348,7 @@ export const MODELS_LADDERS_SETTING: SettingDecl = {
   shownOn: "page",
   job: tendJobId("models"),
   id: MODELS_LADDERS,
-  label: "Fallbacks",
+  label: "Model defaults",
   default: [],
   control: { kind: "fallbacks", list: LADDERS_LIST },
   refuses: laddersRefusal,

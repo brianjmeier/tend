@@ -222,20 +222,22 @@ async fn followed(sender: &mut SendRequest<Full<Bytes>>, request: Request<Full<B
         let Ok(data) = frame.into_data() else {
             return Ended::Closed;
         };
-        held.extend_from_slice(&data);
-        while let Some(at) = held.iter().position(|byte| *byte == b'\n') {
-            let mut line: Vec<u8> = held.drain(..=at).collect();
-            line.pop();
-            if line.len() > bound {
+        // Search only the new frame. The unfinished line in held has already been scanned.
+        for piece in data.split_inclusive(|byte| *byte == b'\n') {
+            let terminated = piece.strip_suffix(b"\n");
+            let bytes = terminated.unwrap_or(piece);
+            if bytes.len() > bound - held.len() {
                 return Ended::TooLong { bound };
             }
-            let text = String::from_utf8_lossy(&line).into_owned();
+            held.extend_from_slice(bytes);
+            if terminated.is_none() {
+                break;
+            }
+            let text = String::from_utf8_lossy(&held).into_owned();
+            held.clear();
             if !text.trim().is_empty() && !seen(text) {
                 return Ended::Stopped;
             }
-        }
-        if held.len() > bound {
-            return Ended::TooLong { bound };
         }
     }
     Ended::Closed
