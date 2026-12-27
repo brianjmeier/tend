@@ -523,8 +523,7 @@ export type TendiesOptions = {
   readonly log: (entry: Entry) => void;
 };
 
-export type NameProposed = {
-  readonly tendy: TendyId;
+type NameProposed = {
   readonly name: string;
   readonly proposed: string;
 };
@@ -655,7 +654,7 @@ export type Tendies = {
   roster(): Roster;
   placedOf(tendy: TendyId): Placement;
   lines(): readonly TendyLine[];
-  namesProposed(): readonly NameProposed[];
+  nameProposed(tendy: TendyId): NameProposed | null;
   deletionsWaiting(): readonly DeletionWaiting[];
   archived(): readonly ArchivedLine[];
   archivedEntries(): readonly ArchivedEntry[];
@@ -7309,18 +7308,12 @@ const roster = (
     },
     lines: () => alive().map(line),
     deletionsWaiting,
-    namesProposed: () =>
-      alive().flatMap((entry) =>
-        entry.proposedName === null
-          ? []
-          : [
-              {
-                tendy: entry.id,
-                name: entry.name,
-                proposed: entry.proposedName,
-              },
-            ],
-      ),
+    nameProposed: (tendy) => {
+      const entry = find(tendy);
+      return entry?.kind === "live" && entry.proposedName !== null
+        ? { name: entry.name, proposed: entry.proposedName }
+        : null;
+    },
     archived,
     archivedEntries,
     nameTaken,

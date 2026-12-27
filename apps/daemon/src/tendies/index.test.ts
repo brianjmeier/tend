@@ -17846,8 +17846,7 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
       ? [answer.refusal.kind.kind, answer.refusal.why]
       : [answer.kind];
   const proposalOf = (b: Bench, tendy: TendyId): string | null =>
-    b.roster.namesProposed().find((one) => one.tendy === tendy)?.proposed ??
-    null;
+    b.roster.nameProposed(tendy)?.proposed ?? null;
   const done = (key: string, value: string): Answer => ({
     kind: "done",
     done: { [key]: value } as never,
@@ -18045,6 +18044,7 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
       "done",
     );
     expect(recordOf(again, tendy).proposedName).toBe("shelf keeper");
+    expect(proposalOf(again, tendy)).toBeNull();
     await again.stop();
     const third = await bench(fake);
     expect(kindOf(await third.roster.restore(tendy, PERSON))).toBe("done");

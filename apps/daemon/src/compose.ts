@@ -518,7 +518,7 @@ import { settingsFollowers } from "./settings/followers";
 import { secretHandles } from "./settings/handles";
 import { openProposals } from "./proposals/index";
 import { toolkitOffers } from "./proposals/toolkits";
-import { regionsProposed, type Garden } from "./proposals/boards";
+import { regionsProposed } from "./proposals/boards";
 import { namesProposed } from "./proposals/tendies";
 import { deletionCards } from "./tendies/deletions";
 import { picksRead, roleRuns } from "./settings/roles";
@@ -2178,11 +2178,6 @@ const composeIn = async (
       signal,
     ),
   );
-  const gardensHere = (): readonly Garden[] =>
-    heldIds().flatMap((id) => {
-      const placed = placeOf(id);
-      return placed.kind === "here" ? [{ id, name: placed.name }] : [];
-    });
   const snoozing = snoozesOn({
     clock: world.clock,
     ids: world.ids,
@@ -2258,11 +2253,11 @@ const composeIn = async (
       namesProposed(roster),
       snoozing.proposals,
       (tendy) => changing.choices(tendy),
-      regionsProposed(layouts, gardensHere),
+      regionsProposed(layouts, () => roster.roster().entries, writer.doc),
       offers.source,
     ],
     asks: () => asking,
-    tendies: () => roster.roster().entries.map((entry) => entry.id),
+    tendies: heldIds,
     tell: (tendy, words) => tell(tendy, words, null),
     clock: world.clock,
     report,

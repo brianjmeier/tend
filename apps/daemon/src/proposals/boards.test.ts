@@ -77,16 +77,57 @@ const proposed = async (
   if (answer.kind !== "proposed") throw new Error(answer.reasons.join(" "));
 };
 
-const sourceOf = (layouts: Boards) =>
-  regionsProposed(layouts, () => [{ id: HOME, name: "Home" }]);
+const home = [{ id: HOME, name: "Home" }];
+const sourceOf = (layouts: Boards, writer: Writer) =>
+  regionsProposed(layouts, () => home, writer.doc);
+
+test("restoring every Tendy's card reads each board once while the roster and boards stay the same", async () => {
+  const { layouts, writer } = await opened();
+  let live = [...home, { id: REED, name: "Reed" }, { id: FERN, name: "Fern" }];
+  const read: TendyId[] = [];
+  const source = regionsProposed(
+    {
+      ...layouts,
+      kept: (id) => {
+        read.push(id);
+        return layouts.kept(id);
+      },
+    },
+    () => live,
+    writer.doc,
+  );
+  const questions = async (id: TendyId) =>
+    (await source(id)).map((one) => one.question);
+  for (const garden of live) expect(await questions(garden.id)).toEqual([]);
+  expect(read.splice(0)).toEqual([HOME, REED, FERN]);
+
+  await proposed(layouts, { kind: "add", region: running }, FERN);
+  await proposed(layouts, { kind: "add", region: queue }, REED);
+  expect(await questions(HOME)).toEqual([]);
+  expect(await questions(REED)).toEqual(["Add “Queue” to Home's board?"]);
+  expect(await questions(FERN)).toEqual([
+    "Add “Always running” to Home's board?",
+  ]);
+  expect(read.splice(0)).toEqual([HOME, REED, FERN]);
+
+  live = live.slice(1);
+  expect(await questions(FERN)).toEqual([]);
+  live = [{ id: HOME, name: "Garden" }, ...live];
+  expect(await questions(FERN)).toEqual([
+    "Add “Always running” to Garden's board?",
+  ]);
+  await layouts.discard(HOME_BOARD);
+  expect(await questions(FERN)).toEqual([]);
+  expect(await questions(REED)).toEqual([]);
+});
 
 test("each region a Tendy proposed is one question in its own verb, naming the region and the board, and another Tendy's proposals are not its", async () => {
-  const { layouts } = await opened();
+  const { layouts, writer } = await opened();
   await proposed(layouts, { kind: "add", region: running }, FERN);
   await proposed(layouts, { kind: "add", region: queue }, REED);
   await proposed(layouts, { kind: "remove", region: "running" }, FERN);
   await proposed(layouts, { kind: "add", region: notes }, FERN);
-  const choices = await sourceOf(layouts)(FERN);
+  const choices = await sourceOf(layouts, writer)(FERN);
   expect(
     choices.map((one) => [one.question, one.yes?.label, one.no.label]),
   ).toEqual([
@@ -100,7 +141,7 @@ test("a Keep after a Drop of the proposal it builds on is refused in words that 
   const { layouts, writer } = await opened();
   await proposed(layouts, { kind: "add", region: running }, FERN);
   await proposed(layouts, { kind: "remove", region: "running" }, FERN);
-  const [add, remove] = await sourceOf(layouts)(FERN);
+  const [add, remove] = await sourceOf(layouts, writer)(FERN);
   const dropped = await add!.decide(false, [], "");
   const kept = await remove!.decide(true, [], "");
   const droppedToo = await remove!.decide(false, [], "");
@@ -124,10 +165,10 @@ test("a Keep after a Drop of the proposal it builds on is refused in words that 
 });
 
 test("a Keep of a proposal while one before it still waits is refused in the board's words that it applies only after those", async () => {
-  const { layouts } = await opened();
+  const { layouts, writer } = await opened();
   await proposed(layouts, { kind: "add", region: running }, REED);
   await proposed(layouts, { kind: "remove", region: "running" }, FERN);
-  const [remove] = await sourceOf(layouts)(FERN);
+  const [remove] = await sourceOf(layouts, writer)(FERN);
   const kept = await remove!.decide(true, [], "");
   expect(kept.kind === "refused" ? kept.refusal.why : kept.kind).toContain(
     "applies only after the proposals waiting before it",
