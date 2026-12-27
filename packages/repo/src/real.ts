@@ -377,11 +377,22 @@ export const gitRepo = (
   ];
   let queue: Promise<unknown> = Promise.resolve();
 
-  const serially = <T>(work: () => Promise<T>): Promise<T> => {
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const next = queue.then(work, work);
     queue = next.catch(() => null);
     return next;
   };
+
+  let ensures = 0;
+  // The last fetch, until other work runs. It serves the ensures asked for before it began.
+  let fetched: { readonly clone: string; readonly serves: number } | null =
+    null;
+
+  const serially = <T>(work: () => Promise<T>): Promise<T> =>
+    inTurn(() => {
+      fetched = null;
+      return work();
+    });
 
   const cloneOf = (remote: Remote): string => `${under}/${nameOf(remote)}.git`;
   const recordFile = (clone: string): string =>
@@ -1136,8 +1147,12 @@ export const gitRepo = (
     remote: Remote,
     signal: AbortSignal | null,
     commit?: CommitId,
-  ): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault> =>
-    serially(async () => {
+  ): Promise<
+    { readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault
+  > => {
+    ensures += 1;
+    const asked = ensures;
+    return inTurn(async () => {
       signal?.throwIfAborted();
       const again = parseRemote(remote);
       if (typeof again !== "string")
@@ -1146,6 +1161,7 @@ export const gitRepo = (
       const record = await readRecord(clone);
       if (record !== null && "kind" in record) return record;
       if ((await files.kind(`${clone}/HEAD`)).kind === "missing") {
+        fetched = null;
         await files.createDirAll(under);
         const made = await git(
           { kind: "none" },
@@ -1164,12 +1180,20 @@ export const gitRepo = (
         return resolved;
       const origin = resolved.kind === "kept" ? resolved.origin : again;
       await settle(clone, origin);
-      if (commit === undefined || (await commitAt(clone, commit)) !== commit) {
+      const served = fetched?.clone === clone && asked <= fetched.serves;
+      const needsFetch =
+        commit === undefined
+          ? !served
+          : (await commitAt(clone, commit)) !== commit;
+      if (needsFetch) {
+        fetched = null;
         if (record === null) await clearCutOff(clone);
         if (record === null && origin !== again && again.startsWith("/"))
           await takeFrom(again, clone, signal);
+        const serves = ensures;
         const unfetched = await fetch(clone, origin, signal);
         if (unfetched !== null) return unfetched;
+        fetched = { clone, serves };
       }
       const kept = resolved.kind === "kept" ? resolved.origin : null;
       if (record === null)
@@ -1185,6 +1209,7 @@ export const gitRepo = (
         await save(clone, { ...record, origin: kept });
       return { kind: "ensured", dir: { path: clone } };
     });
+  };
 
   const holdsCopy = async (remote: Remote): Promise<boolean> =>
     (await files.kind(recordFile(cloneOf(remote)))).kind !== "missing";
