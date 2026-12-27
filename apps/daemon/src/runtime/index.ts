@@ -794,8 +794,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     madeBy: MadeBy,
     store: Store,
     toolkit: ToolkitId | null,
+    permitted?: () => boolean,
   ): Opening => ({
-    host,
+    host: permitted ? { ...host, ...nested(permitted) } : host,
     caller,
     madeBy,
     machine,
@@ -1020,7 +1021,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (ruled !== null) return ruled;
     if (permitted && !permitted()) return answered(refused("denied", paused));
     return settleTool(
-      opening(caller, madeBy, toolkitStore(toolkit), toolkit),
+      opening(caller, madeBy, toolkitStore(toolkit), toolkit, permitted),
       call,
       tool,
       input,
@@ -1058,7 +1059,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     machine: string,
     call: CallName,
     input: Json,
+    permitted?: () => boolean,
   ): Promise<Answer> => {
+    if (permitted && !permitted()) return refused("denied", paused);
     const tool = registry().tool(call);
     if (tool === null)
       return refused(
@@ -1077,9 +1080,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       call,
       tend.signal,
     );
-    return ruled === null
-      ? onMachine(machine, within, call, input, tend.signal)
-      : settledAnswer(ruled);
+    if (ruled !== null) return settledAnswer(ruled);
+    if (permitted && !permitted()) return refused("denied", paused);
+    return onMachine(machine, within, call, input, tend.signal);
   };
 
   const called = async (
@@ -1526,10 +1529,27 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return options.startIn(tend.caller.who, made, input, tend.signal);
   };
 
-  const host: Host = {
+  // Each nested tool has its own admission, even if the outer action
+  // already started. Carry the original permit across awaits and Resume.
+  const nested = (
+    permitted?: () => boolean,
+  ): Pick<Host, "call" | "onMachine"> => ({
     call: (tend, within, call, input) =>
-      called(tend.caller, within, call, input, tend.madeBy, tend.signal),
-    onMachine: ruledOnMachine,
+      called(
+        tend.caller,
+        within,
+        call,
+        input,
+        tend.madeBy,
+        tend.signal,
+        permitted,
+      ),
+    onMachine: (tend, within, machine, call, input) =>
+      ruledOnMachine(tend, within, machine, call, input, permitted),
+  });
+
+  const host: Host = {
+    ...nested(),
     proxied: (_tend, toolkit, tool, input) =>
       options.proxied(toolkit, tool, input),
     start: startBy,

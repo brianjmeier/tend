@@ -328,8 +328,10 @@ const planted = (
         input: {},
         onlyReads: false,
         calledBy: "anyone",
-        call: async (tend) =>
-          tend.onMachine("devbox", "probe.who", { from: "far" }),
+        call: async (tend) => {
+          await c.held;
+          return tend.onMachine("devbox", "probe.who", { from: "far" });
+        },
       },
       real: {
         says: "Calls a real tool of the server probe redefines.",
@@ -3462,6 +3464,92 @@ describe("program requests crossing a real turn owner's Stop", () => {
       }),
     );
   }
+
+  for (const remote of [false, true]) {
+    const outer = remote ? "probe.far" : "probe.hold";
+    const inner = remote ? "probe.who" : "shelf.put";
+    const request = (b: Bench) => call(b, outer, remote ? {} : { call: inner });
+    for (const waiting of ["before", "at"] as const) {
+      for (const resume of [false, true]) {
+        const action = resume ? "Stop and Resume" : "Stop";
+        test(`${action} ${waiting} the nested ${inner} gate revokes the original call`, () =>
+          run(async (b, { owner }) => {
+            const accept = await owner.offer();
+            expect(await accept()).toEqual({ kind: "started" });
+            const entered = held();
+            const release = held();
+            if (waiting === "before") {
+              b.c.held = release.promise;
+              b.c.beforeRun = (name) => {
+                if (name === outer) entered.release();
+              };
+            } else {
+              b.c.ruling = async ({ gated }) => {
+                if (gated.kind === "tool" && gated.call === inner) {
+                  entered.release();
+                  await release.promise;
+                }
+                return allowed;
+              };
+            }
+            const pending = request(b);
+            await entered.promise;
+            await owner.conversation.stop(PERSON);
+            if (resume) {
+              await owner.finish();
+              await owner.conversation.resume(PERSON);
+            }
+            release.release();
+            expect(kindOf(await pending)).toBe("denied");
+            expect(b.c.events.includes("gate " + inner)).toBe(waiting === "at");
+            expect(b.c.events.some((e) => e.startsWith("on devbox"))).toBe(
+              false,
+            );
+            expect(b.c.events).not.toContain("tool shelf.put");
+            if (resume)
+              expect(await request(b)).toEqual(
+                remote ? done("ranOn", "devbox") : done("items", ["jam"]),
+              );
+          }));
+      }
+    }
+  }
+
+  test("a delayed nested call cannot borrow a fresh permission", () =>
+    run(async (b, { owner }) => {
+      const accept = await owner.offer();
+      expect(await accept()).toEqual({ kind: "started" });
+      const entered = held();
+      const release = held();
+      b.c.held = release.promise;
+      b.c.beforeRun = (name) => {
+        if (name === "probe.hold") entered.release();
+      };
+      const pending = call(b, "probe.hold", { call: "shelf.put" });
+      await entered.promise;
+      await owner.conversation.stop(PERSON);
+      b.c.held = Promise.resolve();
+      expect(await b.calls.press(BUILDER, "probe.relay", {}, null)).toEqual(
+        done("who", { kind: "person", garden: BUILDER }),
+      );
+      const toolkit = ToolkitId.spelled("probe");
+      const listener = b.calls.tendyHand(
+        entry(BUILDER, "builder", HOME, WORKTREE, localMachine()),
+        { kind: "toolkit", toolkit },
+        { kind: "listener", listener: ListenerId.spelled("look"), toolkit },
+      );
+      expect(
+        await withTend(listener, (tend) => tend.call("probe.relay", {})),
+      ).toEqual(done("who", { kind: "tendy", garden: HOME }));
+      await owner.finish();
+      await owner.conversation.resume(PERSON);
+      expect(await call(b, "probe.hold", { call: "shelf.put" })).toEqual(
+        done("items", ["jam"]),
+      );
+      release.release();
+      expect(kindOf(await pending)).toBe("denied");
+      expect(await call(b, "shelf.peek", {})).toEqual(done("items", ["jam"]));
+    }));
 
   test("a command dropped at the gate decision is refused before returning to its caller", () =>
     run(async (b, { owner }) => {
