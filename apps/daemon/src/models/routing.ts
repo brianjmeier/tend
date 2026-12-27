@@ -341,7 +341,7 @@ export type RoutingEvent =
   | { readonly kind: "warned" }
   | { readonly kind: "wake" }
   | { readonly kind: "idle" }
-  | { readonly kind: "pinned" };
+  | { readonly kind: "pinned"; readonly restoreModel?: boolean };
 
 export type Why =
   | { readonly kind: "left"; readonly refusal: ModelRefusal }
@@ -660,7 +660,11 @@ export const decide = (
     const best = firstIn(routes, freed);
     if (best === null)
       return card !== null && firstIn([current], freed) !== null ? STAY : hold;
-    return !freed(current) || rankOf(best) < rankOf(current)
+    return !freed(current) ||
+      rankOf(best) < rankOf(current) ||
+      (event.restoreModel &&
+        sameAccount(accountOf(best), here) &&
+        !sameRoute(best, current))
       ? move(best, { kind: "pinned" })
       : STAY;
   }
