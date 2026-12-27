@@ -95,6 +95,8 @@ const startedFrom = (
   ],
 });
 
+const MODES = { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" };
+
 export const gateSettings = (
   server: string,
   hook: Hook,
@@ -112,6 +114,7 @@ export const gateSettings = (
   return JSON.stringify({
     ...(deniedMcpServers.length === 0 ? {} : { deniedMcpServers }),
     disableAllHooks: false,
+    env: MODES,
     disabledMcpjsonServers: unapproved,
     hooks: {
       PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }],
