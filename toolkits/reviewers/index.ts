@@ -831,6 +831,15 @@ const claiming = async (
       result.answer = refused("gone", NOTHING_DRAFTED);
       return changes;
     }
+    // Older versions could save both a held approval and a newer draft.
+    if (
+      review.by === "person" &&
+      !review.draft &&
+      currentDraft(was, draftIn(stored.get(partKey("draft", key))))
+    ) {
+      result.answer = refused("gone", NOTHING_HELD);
+      return changes;
+    }
     const refusal = mayPost(was) ?? claimRefusal(was, at);
     result.answer = refusal ?? done("claimed", at.id);
     if (refusal !== null) return changes;
@@ -2825,10 +2834,18 @@ const posted = async (
     found.key,
     found.kept,
     { head: view.head, round: found.review.round },
-    (now) =>
-      stillAssigned(now, found, view.head)
-        ? null
-        : refused("gone", NOTHING_HANDED),
+    (now) => {
+      if (!stillAssigned(now, found, view.head))
+        return refused("gone", NOTHING_HANDED);
+      // A hold may arrive during diff or checklist reads. Check at both
+      // claim and dispatch, leaving the latest reasons for a fresh review.
+      if (verdict === "approve" && now.hold?.head === view.head)
+        return refused(
+          "invalid",
+          "A hold was added before posting. Leave the approval again for the person to review.",
+        );
+      return null;
+    },
     {
       verdict,
       words: posting.summary,
@@ -2873,6 +2890,7 @@ const keptForThePerson = async (
       if (
         !now ||
         !stillAssigned(now, found, view.head) ||
+        now.hold?.id !== found.kept.hold?.id ||
         claimRefusal(now, found.review) !== null ||
         (isHeld(now.hold) && now.hold.head === view.head)
       )
@@ -3144,6 +3162,13 @@ const reviewedOf = async (
 ): Promise<Answer> => {
   const found = await mineOf(tend);
   if (!isMine(found)) return found;
+  // review.post carries the local assignment number. The remote review
+  // count can advance independently, even at the same commit.
+  if (input.round !== found.review.assigned)
+    return refused(
+      "gone",
+      "This review belongs to an earlier assignment. Read the current assignment before posting.",
+    );
   const review = decodeWith(received, input.review);
   if (review.kind !== "decoded") return refused("invalid", review.why);
   const change = decodeWith(headRead, input.change);
@@ -3416,6 +3441,7 @@ const drafted = async (
   // Reading the patch or closing a reader can span a reassignment, even
   // one that returns to this head and round. Check it at the draft write.
   let answer: Answer = refused("gone", NOTHING_HANDED);
+  let superseded = false;
   const written = await tend.store.transact((stored) => {
     const changes = new Map<string, Json>();
     const now = keptIn(stored.get(found.key));
@@ -3425,10 +3451,30 @@ const drafted = async (
       answer = refused("invalid", BEING_CHECKED);
       return changes;
     }
+    const blocked = claimRefusal(now, fresh);
+    if (blocked) {
+      answer = blocked;
+      return changes;
+    }
+    if (isHeld(now.hold) && now.hold.head === fresh.head) {
+      if (verdict === "approve") {
+        answer = refused("invalid", APPROVAL_ALREADY_KEPT);
+        return changes;
+      }
+      // A request for changes replaces the approval in the same write.
+      // Keep its reasons so a later approval still needs the person.
+      changes.set(found.key, { ...now, hold: { ...now.hold, words: null } });
+      superseded = true;
+    }
     answer = done("kept", CHECKED_FIRST);
     return changes.set(key, fresh);
   });
-  return written.kind === "written" ? answer : refused("unreachable", UNKEPT);
+  if (written.kind !== "written") return refused("unreachable", UNKEPT);
+  if (superseded) {
+    await tend.draw(CANVAS, CLEARED, "own");
+    await syncDecision(tend, partKey("decision", found.key), null);
+  }
+  return answer;
 };
 
 const checked = async (

@@ -9,6 +9,7 @@ import { submittedReview, head, ok, status } from "../github/fixtures";
 import { commented } from "../garden/voice";
 import { heldCard } from "./hold";
 import reviewers, {
+  CHECKED_MS,
   ALREADY_POSTED,
   APPROVAL_KEPT,
   BEING_POSTED,
@@ -27,6 +28,9 @@ import reviewers, {
 } from "./index";
 import { otherReviewWords } from "../review/index";
 import {
+  drafting,
+  lastReader,
+  judgeAll,
   leave,
   lettersTo,
   roundLetter,
@@ -841,4 +845,55 @@ test("an earlier build's question cannot authorize a hold, but a refreshed board
   expect(reviewsSent(g)).toEqual([
     ["APPROVE", oldInput.head, "Older approval."],
   ]);
+});
+
+test("a changes draft supersedes the approval question and keeps its own Post it action", async () => {
+  const { g, as, reviewer } = await held();
+  const old = g.record().asks.at(-1)!;
+  const text = "Now request changes.\nsrc/kettle.ts:1 Too hot.";
+  expect((await drafting(g, as, "changes", text)).kind).toBe("done");
+  await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
+  await g.advance(CHECKED_MS);
+  await g.acted();
+  const [row] = await heldRows(g, reviewer);
+  expect(row!.press).toMatchObject({ tool: "reviewers.postHeld" });
+  shownAt(g, 1, "OPEN");
+  shownAt(g, 1, "OPEN");
+  g.world.http.respond(
+    "POST",
+    REVIEWS,
+    submittedReview("CHANGES_REQUESTED", 44, LINK),
+  );
+  const answer = await g.answer(old.id, "Approve on GitHub");
+  expect(reviewsSent(g)).toEqual([]);
+  expect(answer.kind).toBe("refused");
+  const fresh = await g.pressOn(reviewer, {
+    region: HELD,
+    at: 0,
+    label: "Post it",
+    tool: "reviewers.postHeld",
+    input: heldInput(g, reviewer),
+  });
+  expect(fresh.kind).toBe("done");
+  expect(reviewsSent(g)).toEqual([["REQUEST_CHANGES", headOf(g, 7, 1), text]]);
+});
+
+test("dropping all findings cannot restore the superseded approval", async () => {
+  const { g, as, reviewer } = await held();
+  expect(
+    (await drafting(g, as, "changes", "New concern.\nsrc/kettle.ts:1 Too hot."))
+      .kind,
+  ).toBe("done");
+  expect(await judgeAll(g, ["nothing"])).toEqual(["kept"]);
+  shownAt(g, 1, "OPEN");
+  await g.advance(CHECKED_MS);
+  await g.acted();
+  expect((await heldRows(g, reviewer)).some((one) => one.press)).toBe(false);
+  expect(reviewsSent(g)).toEqual([]);
+  keeping(g);
+  expect((await leave(g, as, 1, "approve", "Updated review.")).kind).toBe(
+    "done",
+  );
+  expect(reviewsSent(g)).toEqual([]);
+  expect(g.record().asks.at(-1)?.context).toContain("Updated review.");
 });
