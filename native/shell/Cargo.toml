@@ -61,7 +61,7 @@ tauri-plugin-notification = "2"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 tauri-nspanel = "=2.1.1"
 tauri-plugin-global-shortcut = "=2.4.1"
 

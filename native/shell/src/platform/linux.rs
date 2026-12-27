@@ -123,7 +123,7 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
     ])
 }
 
-pub fn ask_to_notify() -> Result<(), String> {
+pub fn ask_to_notify(_app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 

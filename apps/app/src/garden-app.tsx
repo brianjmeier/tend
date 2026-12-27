@@ -100,6 +100,7 @@ import {
 } from "../../../packages/world/src/index";
 import type { Alerts } from "./asks/alerts";
 import { AskNotices } from "./asks/notices";
+import { NotesBlocked } from "./asks/system-notes-view";
 import { SignInPages } from "./asks/sign-in-pages";
 import { Skipping, type Skips } from "./asks/skip";
 import "./shell/held-key";
@@ -2922,6 +2923,7 @@ function Shell(props: ShellProps) {
             open={outside.open}
           />
         )}
+        <NotesBlocked still={leaves.still()} />
         {alerts.kind === "none" ? null : (
           <AskNotices
             asks={dataRef.current.asks}
