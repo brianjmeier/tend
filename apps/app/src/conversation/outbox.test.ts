@@ -1999,7 +1999,15 @@ describe("a message waiting for the line, once the line is back", () => {
     }
     losing = false;
     at.phone.resume();
+    at.line.up = false;
+    const last = `m-${made + 1}`;
+    sent[HOME]!.push(last);
+    outbox.send(HOME, said(last, last));
+    await settle();
     back();
+    await settle();
+    const heldBack = at.line.waiting();
+    look();
     for (let tried = 0; tried < 12; tried += 1) {
       clock.advance(15_000);
       await settle();
@@ -2018,6 +2026,7 @@ describe("a message waiting for the line, once the line is back", () => {
           .filter((send) => send.travel.kind !== "accepted")
           .map((send): string => send.id),
       ),
+      heldBack,
       waiting: at.line.waiting(),
     };
   };
@@ -2025,12 +2034,13 @@ describe("a message waiting for the line, once the line is back", () => {
   test("over generated drops, pauses and sends, every message arrives once and in order, as it did before", async () => {
     for (let seed = 1; seed <= 60; seed += 1) {
       const after = await played(seed, true, false);
-      expect([seed, after.trouble, after.left, after.waiting]).toEqual([
+      expect([
         seed,
-        [],
-        [],
-        0,
-      ]);
+        after.trouble,
+        after.left,
+        after.heldBack,
+        after.waiting,
+      ]).toEqual([seed, [], [], 0, 0]);
       expect([seed, after.arrived]).toEqual([seed, after.sent]);
       const before = await played(seed, false, false);
       expect([seed, after.arrived]).toEqual([seed, before.arrived]);
@@ -2039,12 +2049,12 @@ describe("a message waiting for the line, once the line is back", () => {
 
   test("over generated drops, pauses, sends and Stops, nothing goes after its Stop, and the rest arrives once and in order", async () => {
     for (let seed = 1; seed <= 60; seed += 1) {
-      const { trouble, parked, sent, arrived, left } = await played(
+      const { trouble, parked, sent, arrived, left, heldBack } = await played(
         seed,
         true,
         true,
       );
-      expect([seed, trouble]).toEqual([seed, []]);
+      expect([seed, trouble, heldBack]).toEqual([seed, [], 0]);
       for (const tendy of [MOSS, HOME]) {
         const mine = arrived[tendy]!;
         expect([seed, mine]).toEqual([
