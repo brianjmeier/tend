@@ -79,6 +79,7 @@ export const CAN: Capabilities = {
   toolsListChanged: true,
   compact: false,
   holdsNone: true,
+  tellsServer: false,
 };
 
 export const CODE_FOLDER = "/code";

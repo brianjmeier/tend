@@ -12,7 +12,7 @@ import { IF_FREE, startApart } from "./start";
 import { REAL_SIGNALS, stopHere, type StopHow } from "./stop";
 
 const TOKEN = "TEND_TENDY_TOKEN";
-const USAGE = `usage: tend-daemon helper mcp --socket <path> | tend-daemon helper hook --socket <path> --kind <kind> | tend-daemon helper lane --socket <path> <${LANES.join("|")}> | tend-daemon helper start --log <path> [--if-free <state folder>] -- <daemon command…> | tend-daemon helper stop --state <folder> (--ask | --kill <pid>)`;
+const USAGE = `usage: tend-daemon helper mcp --socket <path> | tend-daemon helper hook --socket <path> --kind <kind> [--server <name>] | tend-daemon helper lane --socket <path> <${LANES.join("|")}> | tend-daemon helper start --log <path> [--if-free <state folder>] -- <daemon command…> | tend-daemon helper stop --state <folder> (--ask | --kill <pid>)`;
 
 const howOf = (words: readonly string[]): StopHow | null => {
   if (words.length === 1 && words[0] === "--ask") return { kind: "ask" };
@@ -56,13 +56,14 @@ export const runHelper = async (args: readonly string[]): Promise<void> => {
       write: (line) => written(process.stdout, `${line}\n`),
     });
   } else if (job === "hook") {
-    const [socketFlag, socket, kindFlag, kind] = rest;
+    const [socketFlag, socket, kindFlag, kind, ...more] = rest;
+    const [serverFlag, server] = more;
     if (
       socketFlag !== "--socket" ||
       socket === undefined ||
       kindFlag !== "--kind" ||
       kind === undefined ||
-      rest.length !== 4
+      (more.length !== 0 && (more.length !== 2 || serverFlag !== "--server"))
     )
       refuse(USAGE);
     const door =
@@ -74,6 +75,7 @@ export const runHelper = async (args: readonly string[]): Promise<void> => {
       socket: socket ?? "",
       token: world.env.var(TOKEN),
       door,
+      server: server ?? null,
       stdin: await Bun.stdin.text(),
     });
     await written(process.stdout, said.stdout);

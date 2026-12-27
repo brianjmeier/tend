@@ -13,6 +13,7 @@ import {
 import type { Home } from "../home";
 import { onDaemon, type Daemon, type Vars } from "../environment";
 import { invalid, placesRefusal } from "../launch-refusals";
+import { OUR_SOURCE } from "./hook";
 
 export const HOME: HomeKind = {
   variable: "CLAUDE_CONFIG_DIR",
@@ -52,42 +53,34 @@ export const HOOK_TIMEOUT_SECONDS = 150;
 
 export const toolsAt = (server: string): string => `\`mcp__${server}__<tool>\``;
 
-export const mcpConfig = (server: string, mcp: McpServer): string => {
-  const env = Object.fromEntries(
-    Object.keys(mcp.env).map((name) => [name, `\${${name}}`]),
-  );
-  return JSON.stringify({
-    mcpServers: {
-      [server]: {
-        type: "stdio",
-        command: mcp.command,
-        args: mcp.args,
-        env,
-        alwaysLoad: true,
-      },
-    },
-  });
-};
-
 export const helperEnv = (env: Helper["env"]): string =>
   Object.entries(env)
     .map(([name, value]) => `${name}=${value}\n`)
     .join("");
 
-const FROM_FOLDER =
-  'cd -- "$1" && while IFS= read -r one; do export "$one"; done <"$2" && shift 2 && exec "$@"';
+type Place = Pick<LaunchPlan, "folder" | "valuesAt">;
 
-const startedFrom = (
-  { folder, valuesAt }: Pick<LaunchPlan, "folder" | "valuesAt">,
-  { command, args }: Helper,
+const READY =
+  'cd -- "$1" && while IFS= read -r one; do export "$one"; done <"$2" && shift 2';
+
+const FROM_FOLDER = `${READY} && exec "$@"`;
+
+const UNLESS_OURS = `IFS= read -r call; case $call in *"$1") exit 0;; esac; shift; ${READY} && printf %s "$call" | "$@"`;
+
+const startedBy = (
+  script: string,
+  given: readonly string[],
+  { folder, valuesAt }: Place,
+  { command, args }: Pick<Helper, "command" | "args">,
 ): Pick<Helper, "command" | "args"> => ({
   command: "/usr/bin/env",
   args: [
     "-i",
     "/bin/sh",
     "-c",
-    FROM_FOLDER,
+    script,
     "sh",
+    ...given,
     folder,
     valuesAt,
     command,
@@ -95,21 +88,46 @@ const startedFrom = (
   ],
 });
 
+export const mcpConfig = (
+  server: string,
+  mcp: McpServer,
+  from: Place,
+): string =>
+  JSON.stringify({
+    mcpServers: {
+      [server]: {
+        type: "stdio",
+        ...startedBy(FROM_FOLDER, [], from, mcp),
+        alwaysLoad: true,
+      },
+    },
+  });
+
 const MODES = { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" };
+
+const saysOurs = (server: string): string =>
+  `"mcp_server":${JSON.stringify({ name: server, source: OUR_SOURCE })}}`;
 
 export const gateSettings = (
   server: string,
   hook: Hook,
-  from: Pick<LaunchPlan, "folder" | "valuesAt">,
+  from: Place,
   unapproved: readonly string[],
   without: LaunchPlan["withoutMcp"],
 ): string => {
-  const command = {
+  const running = (
+    script: string,
+    given: readonly string[],
+    told: readonly string[],
+  ) => ({
     type: "command",
-    ...startedFrom(from, hook),
+    ...startedBy(script, given, from, {
+      command: hook.command,
+      args: [...hook.args, ...told],
+    }),
     timeout: HOOK_TIMEOUT_SECONDS,
     onFailure: "block",
-  };
+  });
   const deniedMcpServers = without.map(({ name }) => ({ serverName: name }));
   return JSON.stringify({
     ...(deniedMcpServers.length === 0 ? {} : { deniedMcpServers }),
@@ -117,7 +135,18 @@ export const gateSettings = (
     env: MODES,
     disabledMcpjsonServers: unapproved,
     hooks: {
-      PreToolUse: [{ matcher: `^(?!mcp__${server}__)`, hooks: [command] }],
+      PreToolUse: [
+        {
+          matcher: `^(?!mcp__${server}__)`,
+          hooks: [running(FROM_FOLDER, [], [])],
+        },
+        {
+          matcher: `^mcp__${server}__`,
+          hooks: [
+            running(UNLESS_OURS, [saysOurs(server)], ["--server", server]),
+          ],
+        },
+      ],
     },
   });
 };
@@ -185,7 +214,7 @@ export const launchArgs = (
   "--append-system-prompt",
   renderGuidance(plan.guidance, toolsAt(server)),
   "--mcp-config",
-  mcpConfig(server, plan.mcp),
+  mcpConfig(server, plan.mcp, plan),
   "--allowedTools",
   `mcp__${server}`,
   "--permission-prompt-tool",
