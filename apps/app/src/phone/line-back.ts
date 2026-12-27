@@ -23,6 +23,13 @@ const settled = (line: RelayClient, signal: AbortSignal): Promise<void> =>
     look();
   });
 
+export const onLineBack =
+  (line: RelayClient) =>
+  (again: () => void): (() => void) =>
+    line.watch((state) => {
+      if (state.kind === "up") again();
+    });
+
 /** The paired page's client: what a drop cut off is asked for again the moment the line is up. */
 export const backAtOnce = (line: RelayClient): RelayClient => {
   const client: RelayClient = {
@@ -32,8 +39,6 @@ export const backAtOnce = (line: RelayClient): RelayClient => {
       return line.data(signal, seen);
     },
   };
-  line.watch((state) => {
-    if (state.kind === "up") wakeLives(client);
-  });
+  onLineBack(line)(() => wakeLives(client));
   return client;
 };
