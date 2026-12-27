@@ -51,9 +51,12 @@ export type LiveView = {
   readonly epoch: string | null;
 };
 
+/** Text grew in an item already open, or something else changed. */
+export type Told = "words" | "more";
+
 export type Live = {
   readonly view: () => LiveView;
-  readonly heard: (listener: () => void) => () => void;
+  readonly heard: (listener: (told: Told) => void) => () => void;
   readonly redial: () => void;
   readonly earlier: () => Promise<void>;
   readonly read: (at: Cursor) => Promise<void>;
@@ -68,6 +71,9 @@ const encoder = new TextEncoder();
 const sizeOf = (open: OpenItem): number =>
   encoder.encode(JSON.stringify(open)).length;
 
+const growsText = (change: LiveChange): boolean =>
+  change.kind === "grew" && "text" in change.grown;
+
 const redialAfter = (failures: number): number =>
   REDIAL_MS[Math.min(failures - 1, REDIAL_MS.length - 1)]!;
 
@@ -76,7 +82,7 @@ export const following = (
   tendy: TendyId,
   timers: Timers,
 ): Live => {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(told: Told) => void>();
   const open = new Map<string, OpenItem>();
   const sizes = new Map<string, number>();
   const held = history(HISTORY_BYTES);
@@ -122,7 +128,7 @@ export const following = (
     if (merged.kind === "full") note = merged.why;
   };
 
-  const publish = (): void => {
+  const publish = (told: Told): void => {
     shown = {
       transcript: transcriptOf(),
       history: historyOf(),
@@ -132,7 +138,7 @@ export const following = (
       lost,
       epoch: at?.epoch ?? null,
     };
-    for (const listener of listeners) listener();
+    for (const listener of listeners) listener(told);
   };
 
   const dropOpen = (): void => {
@@ -206,12 +212,13 @@ export const following = (
       if (dialing !== mine) return;
       if (line.kind === "stand") {
         stood(line);
-        return publish();
+        return publish("more");
       }
       if (at === null || line.n !== at.n + 1) return dial(null);
       at = { epoch: at.epoch, n: line.n };
+      const cut = interrupted;
       changed(line.change);
-      publish();
+      publish(interrupted === cut && growsText(line.change) ? "words" : "more");
     };
     const ended = (error: unknown): void => {
       if (dialing !== mine || stopped) return;
@@ -227,7 +234,7 @@ export const following = (
         waiting = null;
         dial(at);
       }, delay);
-      publish();
+      publish("more");
     };
     client.live({ tendy, since }, mine.signal, heard).then(
       () => ended(null),
@@ -240,7 +247,7 @@ export const following = (
     if (loading || stopped || asked === null) return;
     loading = true;
     note = null;
-    publish();
+    publish("more");
     await client
       .call("tendies.transcript", { tendy, at: cursor })
       .then((called) => {
@@ -251,7 +258,7 @@ export const following = (
         else if (isWaits(called))
           note = `Earlier messages wait for the link to ${called.machine}.`;
         else kept(held.merge(called.rows, "asked"));
-        publish();
+        publish("more");
       });
   };
 
