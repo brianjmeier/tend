@@ -155,6 +155,8 @@ in
         chromium
         (pkgs.writeShellScriptBin "python3" ''
           export GI_TYPELIB_PATH=${typelibs}
+          # The launcher opens Xlib through ctypes, outside the GTK bindings.
+          export LD_LIBRARY_PATH=${lib.makeLibraryPath [ pkgs.libx11 ]}
           exec ${python}/bin/python3 "$@"
         '')
         pkgs.adwaita-icon-theme

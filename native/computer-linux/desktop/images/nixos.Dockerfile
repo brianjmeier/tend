@@ -25,3 +25,5 @@ RUN mv /probe/electron /assets/electron/app && mkdir -p /run/user/1000 /etc/font
  && chgrp nixbld /nix/store && chmod 1775 /nix/store \
  && mkdir -p /home/person /tmp/.X11-unix && chown person:person /home/person /run/user/1000 && chmod 700 /run/user/1000 && chmod 1777 /tmp /tmp/.X11-unix
 ENV PATH=/run/current-system/sw/bin LANG=C.UTF-8 XDG_DATA_DIRS=/run/current-system/sw/share XDG_CONFIG_DIRS=/run/current-system/sw/etc/xdg AT_SPI_LAUNCHER=/run/current-system/sw/libexec/at-spi-bus-launcher
+# launcher.py loads Xlib by name, separately from GTK. Check the same interpreter used by the probes.
+RUN python3 -c 'import ctypes; ctypes.CDLL("libX11.so.6")'
