@@ -27,6 +27,7 @@ import {
   type HeldOn,
   type Models,
   type Placed,
+  type Pinned,
   type RoutingEvent,
   type Unfree,
   type Why,
@@ -48,6 +49,7 @@ export type RoutingOptions = {
   readonly world: Pick<World, "clock">;
   readonly models: Pick<
     Models,
+    | "pinned"
     | "finishTurn"
     | "decide"
     | "heldOn"
@@ -250,9 +252,11 @@ export const routing = (options: RoutingOptions): Routing => {
     tendy: TendyId,
     from: Route,
     move: Move,
+    picked: Pinned | null,
   ): Promise<void> => {
     const { to, why } = move;
-    await models.moved(tendy, from, to, why, move.wanted);
+    if (!(await models.moved(tendy, from, to, why, move.wanted, picked)))
+      redecide.add(tendy);
     ticking.clear(tendy, "wake");
     const last = lastRefusal.get(tendy);
     const said = why.kind === "left" ? (last?.said ?? null) : null;
@@ -277,7 +281,7 @@ export const routing = (options: RoutingOptions): Routing => {
       caveats: [movedWords(from, to, why, names(tendy))],
     });
     if (free !== null) ticking.at(tendy, "wake", free.at);
-    if (pending.has(tendy)) await again(tendy);
+    if (pending.has(tendy) && !redecide.has(tendy)) await again(tendy);
   };
 
   const unmoved = async (
@@ -306,6 +310,7 @@ export const routing = (options: RoutingOptions): Routing => {
   ): void => {
     const { to, why } = move;
     ticking.clear(tendy, "retry");
+    const picked = models.pinned(tendy);
     waiting.set(tendy, move);
     void ticking
       .release(accountOf(to), async () => {
@@ -325,7 +330,7 @@ export const routing = (options: RoutingOptions): Routing => {
           if (refusal !== null && refusal.kind.kind === "invalid")
             return void redecide.add(tendy);
           moving.delete(tendy);
-          if (refusal === null) await landed(tendy, from, move);
+          if (refusal === null) await landed(tendy, from, move, picked);
           else if (refusal.kind.kind === "unreachable")
             await unmoved(tendy, to, why);
           await redecided(tendy);
@@ -399,6 +404,10 @@ export const routing = (options: RoutingOptions): Routing => {
     const run = runs.live(tendy);
     const role = roleOf(tendy);
     if (run === null || role === null) return null;
+    if (event.kind === "pinned" && moving.has(tendy)) {
+      redecide.add(tendy);
+      return null;
+    }
     const decision = models.decide(tendy, role, standingOf(run), event);
     if (decision.kind === "stay" && pending.has(tendy)) {
       await again(tendy);
@@ -499,14 +508,21 @@ export const routing = (options: RoutingOptions): Routing => {
     if (warned === null || warned.kind === "stay") await route(tendy, IDLE);
   };
 
+  // Account resets cannot fix a request rejected by every selected model.
+  // Only a deliberate new pick can retry this pending turn.
+  const needsChoice = (tendy: TendyId) =>
+    holds.has(tendy) &&
+    lastRefusal.get(tendy)?.refusal.kind === "content-refused";
   const wakeHeld = async (): Promise<void> => {
     for (const tendy of [...holds.keys()]) {
+      if (needsChoice(tendy)) continue;
       await route(tendy, WAKE);
       if (!holds.has(tendy)) await conversations.of(tendy)?.carry();
     }
   };
 
   const rang = async (woken: Woken): Promise<void> => {
+    if (needsChoice(woken.tendy)) return;
     if (woken.wake === "wake") {
       await route(woken.tendy, holds.has(woken.tendy) ? WAKE : IDLE);
       await conversations.of(woken.tendy)?.carry();

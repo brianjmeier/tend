@@ -31,7 +31,11 @@ export function selection(change: Select, options: ModelOptions) {
   if (account !== null && chosen.length > 1 && (program || account !== "own"))
     return null;
   const previous = current.models ?? [];
-  const requested = previous.find((step) => step.model === model);
+  const requested =
+    previous.find(
+      (step) =>
+        step.model === model && step.effort === effort && effort !== null,
+    ) ?? previous.find((step) => step.model === model);
   if (model && !requested && previous.some((step) => step.model !== null))
     return null;
   const steps: readonly ModelPreference[] = model
@@ -63,7 +67,14 @@ export function selection(change: Select, options: ModelOptions) {
         : accounts;
     const models =
       model || effort || (step !== previous[0] && previous.length)
-        ? [first, ...previous.filter((m) => m.model !== first.model)]
+        ? [
+            first,
+            ...previous.filter(
+              (m) =>
+                m !== (model ? requested : step) &&
+                (m.model !== first.model || m.effort !== first.effort),
+            ),
+          ]
         : previous;
     const changed = orderChange(
       { accounts: reordered, models },

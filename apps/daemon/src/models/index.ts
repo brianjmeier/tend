@@ -42,6 +42,8 @@ import {
   type Pickable,
   targetOf,
   sameCredential as samePickedCredential,
+  sameJson,
+  sameModelAccount,
   type ModelTarget,
   type Picked,
   type PickedCredential,
@@ -336,7 +338,8 @@ export type Models = {
     to: Route,
     why: Why,
     wanted: Wanted | null,
-  ): Promise<void>;
+    picked?: Pinned | null,
+  ): Promise<boolean>;
   land(tendy: TendyId, route: Route): Landing;
   retry(tendy: TendyId, refusal: ModelRefusal, retried: number): Promise<Retry>;
   refusedOn(tendy: TendyId, account: Account, refusal: ModelRefusal): void;
@@ -1631,7 +1634,23 @@ export const models = (options: ModelsOptions): Models => {
         credential: pickedCredential(a.credential),
       };
       const blocked = accountRestriction(garden, role, account, fenceOf(role));
-      if (blocked) return refused(blocked.kind, blocked.why);
+      if (blocked) {
+        // An already chosen account can go offline. It must not stop the
+        // Gardener from moving a usable one ahead of it.
+        const previous =
+          i > 0 &&
+          poolWalkFor(
+            garden,
+            aroundOf(tendy),
+            role,
+            activePin(tendy)?.on ?? null,
+          );
+        if (
+          !previous ||
+          !previous.accounts.some((one) => sameModelAccount(a, one.account))
+        )
+          return refused(blocked.kind, blocked.why);
+      }
     }
     const walk = poolWalkFor(garden, aroundOf(tendy), role, on);
     if (!walk) return refused("invalid", NO_PROGRAM_CHOSEN);
@@ -1882,20 +1901,23 @@ export const models = (options: ModelsOptions): Models => {
     to: Route,
     why: Why,
     wanted: Wanted | null,
-  ): Promise<void> => {
-    await keep(tendy, (was) => ({
-      ...was,
-      // The previous pick can land after its replacement has already been saved.
-      // Its preference must not override the new order on the next decision.
-      wanted:
-        why.kind === "pinned" &&
-        (was.turn ?? was.pin)?.on.kind === "order" &&
-        !wanted?.locked
-          ? null
-          : wanted,
-      landing: landingAfter(tendy, was.landing, from, to, why),
-      warnedOff: warnedAfter(was.warnedOff, from, to, why),
-    }));
+    picked: Pinned | null = activePin(tendy),
+  ): Promise<boolean> => {
+    let current = true;
+    await keep(tendy, (was) => {
+      // A new choice may commit while a program is starting. Record the
+      // actual landing, but do not let an old switch change that choice.
+      current = sameJson(was.turn ?? was.pin, picked);
+      return {
+        ...was,
+        wanted: current ? wanted : was.wanted,
+        landing: landingAfter(tendy, was.landing, from, to, why),
+        warnedOff: current
+          ? warnedAfter(was.warnedOff, from, to, why)
+          : was.warnedOff,
+      };
+    });
+    return current;
   };
 
   const land = (tendy: TendyId, route: Route): Landing =>

@@ -28,6 +28,7 @@ import {
 } from "../../../../packages/programs/src/index";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { UNSAID } from "../../../../packages/programs/src/models";
+import { selection } from "./choice";
 import type { Listing } from "../catalogs/index";
 import { partKey } from "../runtime/stores";
 import { openWriter, type Writer } from "../state/index";
@@ -2866,3 +2867,155 @@ test("a disabled program cannot win against an enabled account in the picker or 
     PI,
   );
 });
+
+test("an eligible Gardener choice can skip an unavailable backup program", async () => {
+  const settings = standard();
+  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.ladders = [];
+  settings.refusing.set(CLAUDE, { kind: "refused", why: "Turned off" });
+  const { models } = await bench(settings);
+  const id = tendy("builder-1");
+  const catalog = {
+    banned: [],
+    maps: [],
+    ladders: [],
+    entries: [CLAUDE, PI].map((name) => ({
+      name,
+      kind: "pi",
+      shown: name,
+      on: name === PI,
+      models: null,
+      accounts: name === PI ? [tag("two"), tag("three")] : [home("one")],
+    })),
+  };
+  const v = {
+    ...models().options(GARDEN, id, BUILDER, catalog),
+    catalog,
+    current: null,
+    machine: "local",
+    custom: false,
+    temporary: false,
+    issue: null,
+  };
+  expect(v.next?.program).toBe(PI);
+  const chosen = selection(
+    {
+      kind: "select",
+      duration: "turn",
+      program: PI,
+      account: "three",
+      effort: null,
+      model: null,
+    },
+    v,
+  );
+  expect(chosen).not.toBeNull();
+  const saved = await models().forTurn(id, BUILDER, chosen!, PERSON);
+  expect(saved).toMatchObject({ kind: "done" });
+  expect(
+    routeOf(models().resolveSpawn(GARDEN, BUILDER, models().pinned(id)))
+      .credential,
+  ).toEqual(tag("three"));
+});
+
+test("promoting a model at high effort retains its low-effort fallback", async () => {
+  const settings = standard(),
+    id = tendy("builder-1");
+  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.ladders = [];
+  const { models } = await bench(settings);
+  const catalog = {
+    banned: [],
+    maps: [],
+    ladders: [],
+    entries: [CLAUDE, PI].map((name) => ({
+      name,
+      kind: "pi",
+      shown: name,
+      on: true,
+      models: null,
+      accounts: name === PI ? [tag("two"), tag("three")] : [home("one")],
+    })),
+  };
+  const v = {
+    ...models().options(GARDEN, id, BUILDER, catalog),
+    catalog,
+    current: null,
+    machine: "local",
+    custom: false,
+    temporary: false,
+    issue: null,
+  };
+  const foo = ModelId.spelled("foo"),
+    bar = ModelId.spelled("bar");
+  const order = {
+    accounts: v.order.accounts,
+    models: [
+      { model: bar, effort: null },
+      { model: foo, effort: Effort.spelled("high") },
+      { model: foo, effort: Effort.spelled("low") },
+    ],
+  };
+  const chosen = selection(
+    {
+      kind: "select",
+      duration: "turn",
+      program: null,
+      account: null,
+      effort: null,
+      model: foo,
+    },
+    { ...v, order, inherited: order },
+  );
+  expect(chosen?.models?.map((x) => x.effort)).toEqual([
+    Effort.spelled("high"),
+    null,
+    Effort.spelled("low"),
+  ]);
+});
+
+for (const why of ["content-refused", "rate-limited"] as const)
+  test("a late " + why + " move cannot override a newer pick", async () => {
+    const settings = standard();
+    settings.pools = poolsOfMaps(itemsIn(settings));
+    settings.ladders = [];
+    const { models } = await bench(settings);
+    const id = tendy("builder-1");
+    const order = (names: string[]) => ({
+      kind: "order" as const,
+      accounts: null,
+      models: names.map((name) => ({
+        model: ModelId.spelled(name),
+        effort: null,
+      })),
+    });
+    const first = order(["a", "b"]),
+      replacement = order(["c", "a", "b"]);
+    expect((await models().pin(id, BUILDER, first, PERSON)).kind).toBe("done");
+    const route = routeOf(
+      models().resolveSpawn(GARDEN, BUILDER, models().pinned(id)),
+    );
+    const refusal: ModelRefusal =
+      why === "content-refused" ? { kind: why } : { kind: why, resets: null };
+    const picked = models().pinned(id);
+    const move = models().decide(
+      id,
+      BUILDER,
+      { route, startedHere: true },
+      { kind: "refused", refusal },
+    );
+    expect(move.kind).toBe("move");
+    if (move.kind !== "move") throw Error("no move");
+    expect((await models().pin(id, BUILDER, replacement, PERSON)).kind).toBe(
+      "done",
+    );
+    await models().moved(id, route, move.to, move.why, move.wanted, picked);
+    expect(
+      models().decide(
+        id,
+        BUILDER,
+        { route: move.to, startedHere: false },
+        { kind: "pinned" },
+      ),
+    ).toMatchObject({ kind: "move", to: { model: "c" } });
+  });

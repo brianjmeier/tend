@@ -2457,3 +2457,31 @@ test("finishing work on the previous model does not use up the next turn's choic
     await b.stop();
   }
 });
+
+test("a declined last model waits for an explicit choice even when another account signs in", async () => {
+  const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE, TWO));
+  try {
+    const choice = (name: string) => ({
+      kind: "order" as const,
+      accounts: null,
+      models: [{ model: ModelId.spelled(name), effort: null }],
+    });
+    await b.choices.pin(TENDY, BUILDER, choice("first"), PERSON);
+    await b.repinned();
+    b.program.play([refusedBy({ kind: "content-refused" })]);
+    await b.say("the original request");
+    expect(b.issues).toHaveLength(1);
+    const before = b.program.deliveries().map((d) => d.text);
+    b.program.play([{ kind: "say", text: "answered after a new choice" }]);
+    await b.signedIn(TWO);
+    b.fake.clock.advance(HOUR_MS);
+    await settle();
+    expect(b.program.deliveries().map((d) => d.text)).toEqual(before);
+    await b.choices.pin(TENDY, BUILDER, choice("replacement"), PERSON);
+    await b.repinned();
+    expect(b.program.deliveries()).toHaveLength(before.length + 1);
+    expect(b.issues).toEqual([expect.any(String), null]);
+  } finally {
+    await b.stop();
+  }
+});
