@@ -724,6 +724,7 @@ const daemon = async (
       childEnded: () => {},
       forget: async (tendy) => choices.forget(tendy),
       elsewhere: () => [],
+      rootElsewhere: () => null,
       backyardsElsewhere: () => [],
       endedElsewhere: () => null,
       unanswered: () => [],

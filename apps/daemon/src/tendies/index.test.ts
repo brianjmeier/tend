@@ -345,6 +345,7 @@ type Bench = {
   readonly left: readonly (readonly [TendyId, string])[];
   readonly asides: readonly (readonly [TendyId, Stamp, "running" | "ended"])[];
   touches(): number;
+  farRosters(): number;
   sightings(): readonly Sighting[];
   rows(tendy: TendyId): Promise<readonly Json[]>;
   stop(): Promise<void>;
@@ -848,6 +849,7 @@ const opening = async (
   const dismissed: TendyId[] = [];
   const left: (readonly [TendyId, string])[] = [];
   const asides: (readonly [TendyId, Stamp, "running" | "ended"])[] = [];
+  let farRosters = 0;
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
@@ -871,7 +873,12 @@ const opening = async (
     childEnded: (starter) => {
       childEnded.push(starter);
     },
-    elsewhere: () => setup.elsewhere,
+    elsewhere: () => {
+      farRosters += 1;
+      return setup.elsewhere;
+    },
+    rootElsewhere: () =>
+      setup.elsewhere.find((one) => one.parent === null) ?? null,
     backyardsElsewhere: () => setup.backyardsElsewhere,
     endedElsewhere: (tendy) => setup.endedElsewhere.get(tendy) ?? null,
     unanswered: setup.unanswered,
@@ -1023,6 +1030,7 @@ const opening = async (
       left,
       asides,
       touches: () => touches,
+      farRosters: () => farRosters,
       sightings: () => sightings,
       rows,
       stop,
@@ -16802,6 +16810,24 @@ describe("a Tendy under one on another machine", () => {
       by,
       null,
     );
+
+  test("finding Home and its machine follows the listing without building a far roster", async () => {
+    const elsewhere = [SORREL, ON_HOME];
+    const b = await rootless(fakeWorld(FAKE_START), {
+      ...OPEN,
+      machine: DEVBOX,
+      elsewhere,
+    });
+    const reads = b.farRosters();
+    const home = () => [b.roster.root(), b.roster.homeOn()];
+    expect(home()).toEqual([ON_HOME.id, ON_HOME.machine]);
+    elsewhere.pop();
+    expect(home()).toEqual([null, null]);
+    elsewhere.push({ ...ON_HOME, machine: "loft" as MachineId });
+    expect(home()).toEqual([ON_HOME.id, "loft"]);
+    expect(b.farRosters()).toBe(reads);
+    await b.stop();
+  });
 
   test("a supervisor's helper is started here under a Tendy on another machine, standing in its garden and helping its supervisor", async () => {
     const b = await bench(fakeWorld(FAKE_START), {

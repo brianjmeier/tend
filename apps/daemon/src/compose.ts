@@ -1767,6 +1767,7 @@ const composeIn = async (
       await settings.forget(tendy);
     },
     elsewhere: farEntries,
+    rootElsewhere: farListings.root,
     backyardsElsewhere: () => farListings.backyards().map((one) => one.garden),
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
     unanswered: () =>

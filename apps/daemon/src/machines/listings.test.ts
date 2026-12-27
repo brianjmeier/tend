@@ -72,6 +72,7 @@ import { pulse, type Pulse } from "../serve/pulse";
 import type { GardenValue } from "../settings/index";
 import { openWriter, type Writer } from "../state/index";
 import { ticksOf } from "./far";
+import { farEntriesOf } from "./shown";
 import { askedSince, listingsSent } from "./listing-changes";
 import { partKey } from "../runtime/stores";
 import type {
@@ -2664,6 +2665,45 @@ const relaying = (live: readonly FarTendy[], line: FarTendy): FarListing => ({
 });
 
 describe("the root another machine runs, relayed by the machine you sit at", () => {
+  test("reads share one list until it changes, and observers see the replacement and removal at once", async () => {
+    const { world } = fakeWorld(FAKE_START);
+    const seen: (readonly FarTendy[])[] = [];
+    const listed = listings({
+      writer: await writerOn(world),
+      clock: world.clock,
+      ids: world.ids,
+      report,
+      touched: () => seen.push(listed.tendies()),
+      drawing: () => 0,
+      stopping: new AbortController().signal,
+      holdsRoot: () => false,
+      answersFor: () => false,
+    });
+    const first = listed.tendies();
+    expect(listed.root()).toBeNull();
+    await listed.placed(box2, { line: BOX2_ROOT, settings: BOX2_VALUES });
+    const placed = listed.tendies();
+    expect(seen[0]).toBe(placed);
+    const roster = farEntriesOf(listed);
+    const entries = roster();
+    expect(roster()[0]).not.toBe(entries[0]);
+    expect(listed.root()).toBe(BOX2_ROOT);
+    const changed = { ...BOX2_ROOT, line: "Ready" };
+    await listed.placed(box2, { line: changed, settings: [] });
+    expect(seen[1]).toBe(listed.tendies());
+    expect(listed.root()).toBe(changed);
+    expect(listed.settings(BOX2_ROOT.id)).toEqual([]);
+    await listed.keepOnly([]);
+    expect(seen[2]).toBe(listed.tendies());
+    expect(listed.root()).toBeNull();
+    expect(listed.settings(BOX2_ROOT.id)).toBeNull();
+    expect([first, placed, seen]).toEqual([
+      [],
+      [BOX2_ROOT],
+      [[BOX2_ROOT], [changed], []],
+    ]);
+  });
+
   test("a follower keeps the relayed root line though it names a machine other than the lister, and reads the root's settings from it", async () => {
     const b = await benchHolding(() => false);
     b.far.listed = relaying([tendy("t-a")], BOX2_ROOT);
@@ -2683,6 +2723,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
     b.listings.follow(devbox, b.link, b.life.signal);
     await settle();
     const fromRelayed = b.listings.relayable();
+    expect(b.listings.root()).toEqual(BOX2_ROOT);
     b.far.listed = {
       ...liveOnly([FAR_ROOT, tendy("t-a")]),
       settings: [{ garden: FAR_ROOT.id, values: BOX2_VALUES }],
@@ -2690,6 +2731,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
     b.far.moved.touch();
     await settle();
     b.life.abort();
+    expect(b.listings.root()).toEqual(FAR_ROOT);
     expect([fromRelayed, b.listings.relayable()]).toEqual([
       null,
       { line: FAR_ROOT, settings: BOX2_VALUES },

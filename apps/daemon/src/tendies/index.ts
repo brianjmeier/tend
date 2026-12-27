@@ -454,6 +454,7 @@ export type TendiesOptions = {
   readonly forget: (tendy: TendyId) => Promise<void>;
   readonly childEnded: (starter: TendyId) => void;
   readonly elsewhere: () => readonly RosterEntry[];
+  readonly rootElsewhere: () => Pick<TendyLine, "id" | "machine"> | null;
   readonly backyardsElsewhere: () => readonly TendyId[];
   readonly endedElsewhere: (tendy: TendyId) => string | null;
   readonly unanswered: () => readonly string[];
@@ -1665,14 +1666,9 @@ const roster = (
       settingsKept?.settings === id ||
       settingsKept?.jobs.some((one) => one.garden === id) === true);
   const root = (): TendyId | null =>
-    hostedRoot ??
-    options.elsewhere().find((one) => one.parent === null)?.id ??
-    null;
+    hostedRoot ?? options.rootElsewhere()?.id ?? null;
   const homeOn = (): string | null =>
-    hostedRoot === null
-      ? (options.elsewhere().find((one) => one.parent === null)?.machine ??
-        null)
-      : machine;
+    hostedRoot === null ? (options.rootElsewhere()?.machine ?? null) : machine;
 
   const grewInto = (tendy: TendyId): TendyId | null => {
     const one = snoozed.get(tendy);
