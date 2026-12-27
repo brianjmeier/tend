@@ -1015,7 +1015,9 @@ const manual = async (
   if (closed.kind !== "loop") return closed;
   if (loop.owes !== null)
     await tend.settled(loop.tendy as TendyId, proofKey(pull.url));
-  return standKept(
+  const stand: At = { head, who: MANUAL.who, line: MANUAL.line };
+  const turned = JSON.stringify(loop.stand) !== JSON.stringify(stand);
+  const stood = await standKept(
     tend,
     key,
     {
@@ -1026,8 +1028,12 @@ const manual = async (
       held: null,
       ciWait: null,
     },
-    { head, who: MANUAL.who, line: MANUAL.line },
+    stand,
   );
+  // The watch of whoever tends it keeps the card from here on, and raises it where this read of GitHub fails.
+  if (turned && stood.kind === "done")
+    await tend.call("pr.askYes", refOf(pull));
+  return stood;
 };
 
 const reviewing = async (

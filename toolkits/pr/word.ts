@@ -15,9 +15,15 @@ import { dismissalAction } from "./dismissals";
 import { blocksView, openAt } from "./blocks";
 import { namesOf } from "./acting";
 import { pickUpAction } from "./left";
-import { openNeeds, type Asking, type Judging, type Safe } from "./agreement";
+import {
+  mergeWaits,
+  openNeeds,
+  type Asking,
+  type Judging,
+  type Safe,
+} from "./agreement";
 import { judgingNow } from "./yes";
-import { dismissalChoices, draftBlocks, landBlocks } from "./gates";
+import { dismissalChoices, draftBlocks } from "./gates";
 import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
 import { readRecord } from "./record";
@@ -264,17 +270,16 @@ const offered = (
   facts: PrFacts,
   blocks: ReturnType<typeof blocksView>,
   rules: Rulings,
-  now: number,
   left: boolean,
   worker: Worker | null,
   asks: readonly Asking[],
-  { manual, agreement, older }: Judging,
+  judging: Judging,
 ): Actions => {
+  const { manual, agreement, older } = judging;
   if (facts.state !== "open") return [];
   const actions: Actions[number][] = [];
   const commit = facts.head;
   const at = `${nameOf(ref)} at ${short(commit)}`;
-  const blocked = blocks.length > 0 || older.length > 0;
   if (manual !== null && agreement.terms !== null)
     actions.push({
       label: "Hand back to Tend",
@@ -365,11 +370,7 @@ const offered = (
       },
     });
   }
-  if (
-    facts.queuePosition === null &&
-    !blocked &&
-    landBlocks(facts, rules, true, now).length === 0
-  ) {
+  if (mergeWaits(judging).length === 0) {
     const label = facts.mergeQueue ? "Join merge queue" : "Squash and merge";
     const confirm = facts.mergeQueue
       ? `Add ${at} to the merge queue for ${facts.baseRef}?`
@@ -579,7 +580,6 @@ export const pullDetail = async (
       facts,
       blocks,
       ruled.rulings,
-      tend.world.clock.now(),
       left !== null,
       worker,
       asks,

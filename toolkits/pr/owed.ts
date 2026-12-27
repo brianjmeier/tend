@@ -117,6 +117,7 @@ const readyMayGo = (
   !stops.manual &&
   shown.draft &&
   shown.draftBy !== "hand" &&
+  shown.draftBy !== "unknown" &&
   shown.draftBy !== "unread" &&
   !keepsDraft(unmet) &&
   !(mergesByItself(shown) !== null && standsInWay(unmet, stops)) &&

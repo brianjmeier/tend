@@ -25,7 +25,7 @@ import {
   type PrRef,
 } from "./reads";
 import type { PrRecord } from "./record";
-import { manualCard } from "./manual";
+import { askUntended, manualCard } from "./manual-list";
 import { gardenRepository } from "./reviewing";
 import { canKeep, lookerOf } from "./tender";
 
@@ -201,7 +201,9 @@ const readOpen = async (
     })),
     more: listed.more + Math.max(pulls.length - FIND_LIMIT, 0),
   }));
-  return manualCard(tend, { owner, repo }, pulls, listed.more);
+  const card = await manualCard(tend, { owner, repo }, pulls, listed.more);
+  const asked = await askUntended(tend, { owner, repo }, pulls);
+  return card.kind === "settled" ? asked : card;
 };
 
 export const readingOpen: ListenerDeclaration<Due> = {

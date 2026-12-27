@@ -61,6 +61,43 @@ const intentOf = (facts: PrFacts, by: Maker): DraftMark => ({
   by,
 });
 
+/** The last conversion GitHub had logged when Tend first looked, null for none: every draft Tend makes from then on has a mark, so one with none is the person's. */
+type Seen = { readonly last: string | null };
+
+export const seenKey = (ref: PrRef): string => `draft-seen:${keyOf(ref)}`;
+
+const seenShape = struct<Seen>({ last: nullable(text) });
+
+const seenOf = (kept: Json | null): Seen | null => {
+  const read = decodeWith(seenShape, kept);
+  return read.kind === "decoded" ? read.value : null;
+};
+
+const isLogged = ({ log, whole }: Drafts): boolean => whole || log.length > 0;
+
+// GitHub shows a draft before its log tells of it.
+const isLogBehind = ({ draft, drafts }: PrFacts): boolean =>
+  draft && drafts.log.at(-1)?.ready !== false;
+
+const loggedSinceSeen = (
+  { log }: Drafts,
+  seen: Seen | null,
+  id: string,
+): boolean =>
+  seen !== null &&
+  (seen.last === null ||
+    log.findIndex((one) => one.id === seen.last) <
+      log.findIndex((one) => one.id === id));
+
+/** Who took a change over: the person, or not known, where a version before the marks may have made the draft itself. */
+export type Taker = "person" | "unknown";
+
+/** What a version before this one keeps under manualKey is true, for a press and for its guess alike. */
+export const keptTaker = (kept: Json | null): Taker | null => {
+  if (kept === null) return null;
+  return kept === "unknown" ? "unknown" : "person";
+};
+
 export const markPersonalDraft = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
@@ -71,7 +108,7 @@ export const markPersonalDraft = async (
       ? new Map()
       : new Map<string, Json>([
           [draftKey(ref), intentOf(facts, "person")],
-          [manualKey(ref), true],
+          [manualKey(ref), "person"],
         ]),
   );
 };
@@ -95,11 +132,8 @@ export const reserveDraft = (
   const others = new Map<string, Json>([
     [key, { ...before, attempts: [...before.attempts, { token, intent }] }],
   ]);
-  if (
-    previous?.by === "person" ||
-    takenOver(facts, previous, local.record.blocked?.drafted === true)
-  )
-    others.set(manualKey(ref), true);
+  const taker = takerRead(local.kept, ref, facts, local.record);
+  if (taker !== null) others.set(manualKey(ref), taker);
   const finish: FinishDraft = async (sent) => {
     await tend.store.transact((store) => {
       const current = pendingOf(store.get(key));
@@ -126,12 +160,13 @@ export const DRAFT_BY = [
   "tend",
   "tendy",
   "hand",
+  "unknown",
   "opened",
   "unread",
   "none",
 ] as const;
 
-/** Whose the draft shown is: by hand is the person's press or one made on GitHub, opened is one that was never ready. */
+/** Whose the draft shown is: by hand is the person's press or one made on GitHub, unknown is one from before Tend kept marks, opened is one that was never ready. */
 export type DraftBy = (typeof DRAFT_BY)[number];
 
 const MARKED: { readonly [M in Maker]: DraftBy } = {
@@ -145,6 +180,7 @@ export const draftBy = (
   { draft, drafts }: Pick<PrFacts, "draft" | "drafts">,
   made: DraftMark | null,
   drafted: boolean,
+  seen: Seen | null,
 ): DraftBy => {
   if (!draft) return "none";
   const { log, whole } = drafts;
@@ -158,7 +194,10 @@ export const draftBy = (
   if (last.ready) return "unread";
   // A version before the mark kept only that it made one, so it is the draft shown only where GitHub logged no other.
   const only = whole && log.filter((one) => !one.ready).length === 1;
-  return made === null && drafted && only ? "tend" : "hand";
+  if (made === null && drafted && only) return "tend";
+  return made !== null || loggedSinceSeen(drafts, seen, last.id)
+    ? "hand"
+    : "unknown";
 };
 
 export const draftByNow = async (
@@ -171,6 +210,7 @@ export const draftByNow = async (
     facts,
     draftMark(await tend.store.get(draftKey(ref))),
     record.blocked?.drafted === true,
+    seenOf(await tend.store.get(seenKey(ref))),
   );
 
 export const manualKey = (ref: PrRef): string => `manual:${keyOf(ref)}`;
@@ -178,53 +218,105 @@ export const manualKey = (ref: PrRef): string => `manual:${keyOf(ref)}`;
 const lastConversion = ({ log }: Drafts) =>
   log.map((event) => event.ready).lastIndexOf(false);
 
+const lastConversionId = (drafts: Drafts): string | null =>
+  drafts.log[lastConversion(drafts)]?.id ?? null;
+
 export const handedBackMark = (drafts: Drafts): DraftMark | null => {
-  const conversion = drafts.log[lastConversion(drafts)];
-  return conversion === undefined ? null : { after: conversion.id, by: "tend" };
+  const after = lastConversionId(drafts);
+  return after === null ? null : { after, by: "tend" };
 };
 
-/** A conversion on GitHub belongs to the person even when the next look sees it ready again. */
-export const takenOver = (
-  facts: PrFacts,
+/** Whoever made the last conversion on GitHub still has the change when the next look sees it ready again. */
+const takerOnGitHub = (
+  { drafts }: PrFacts,
   made: DraftMark | null,
   drafted: boolean,
-): boolean => {
-  const { log, whole } = facts.drafts;
-  const lastDraft = lastConversion(facts.drafts);
-  if (
-    lastDraft < 0 ||
-    log.findIndex((event) => event.id === made?.after) > lastDraft
-  )
-    return false;
-  const drafts = { whole, log: log.slice(0, lastDraft + 1) };
-  return draftBy({ draft: true, drafts }, made, drafted) === "hand";
+  seen: Seen | null,
+): Taker | null => {
+  const { log, whole } = drafts;
+  const lastDraft = lastConversion(drafts);
+  const marked = log.findIndex((event) => event.id === made?.after);
+  // A log that does not reach the mark yet was read before it.
+  const isOld = whole && marked < 0 && made !== null && made.after !== null;
+  if (lastDraft < 0 || isOld || marked > lastDraft) return null;
+  const upTo = { whole, log: log.slice(0, lastDraft + 1) };
+  const by = draftBy({ draft: true, drafts: upTo }, made, drafted, seen);
+  if (by === "hand") return "person";
+  return by === "unknown" ? "unknown" : null;
 };
 
-/** Branch-only reads have no timeline. Keep a GitHub takeover until the person hands back that conversion. */
-export const keepTakeover = async (
+// An earlier version kept the same word for a press as for a draft it only guessed about, and one it marked later hides that guess.
+const takerKeptBefore = (
+  { drafts }: PrFacts,
+  made: DraftMark | null,
+  shown: Taker | null,
+): Taker => {
+  if (made === null) return shown ?? "person";
+  if (made.by === "person" || shown === "person") return "person";
+  const { log, whole } = drafts;
+  const marked = log.findIndex((one) => one.id === made.after);
+  return log.slice(0, marked + 1).some((one) => !one.ready) ||
+    (marked < 0 && !whole)
+    ? "unknown"
+    : "person";
+};
+
+// null where nobody took it over, and where what is kept says no more than that somebody did.
+const takerRead = (
+  kept: (key: string) => Json | null,
+  ref: PrRef,
+  facts: PrFacts,
+  record: PrRecord,
+): Taker | null => {
+  const before = kept(manualKey(ref));
+  if (before === "person") return "person";
+  const made = draftMark(kept(draftKey(ref)));
+  const shown =
+    made?.by === "person"
+      ? "person"
+      : takerOnGitHub(
+          facts,
+          made,
+          record.blocked?.drafted === true,
+          seenOf(kept(seenKey(ref))),
+        );
+  if (before === true && isLogged(facts.drafts))
+    return takerKeptBefore(facts, made, shown);
+  return shown ?? (before === "unknown" ? "unknown" : null);
+};
+
+/** Who has taken the change over, from what is kept and what GitHub logged. */
+export const takerNow = (
+  kept: (key: string) => Json | null,
+  ref: PrRef,
+  facts: PrFacts,
+  record: PrRecord,
+): Taker | null =>
+  takerRead(kept, ref, facts, record) ?? keptTaker(kept(manualKey(ref)));
+
+/** Keeps who took a change over, as a look that reads only its branch sees no log, and what GitHub had logged at the first look. */
+export const keepTaker = async (
   tend: Pick<Tend, "store">,
   ref: PrRef,
   record: PrRecord,
   facts: PrFacts,
-  kept: ReadonlyMap<string, Json | null>,
-) => {
-  const key = manualKey(ref);
-  const made = draftMark(kept.get(draftKey(ref)) ?? null);
-  if (
-    facts.state !== "open" ||
-    kept.get(key) !== null ||
-    !takenOver(facts, made, record.blocked?.drafted === true)
-  )
-    return;
+): Promise<void> => {
+  if (facts.state !== "open") return;
   await tend.store.transact((store) => {
-    const current = draftMark(store.get(draftKey(ref)));
+    const kept = (key: string) => store.get(key);
+    const writes = new Map<string, Json>();
+    const taker = takerRead(kept, ref, facts, record);
+    if (taker !== null && taker !== kept(manualKey(ref)))
+      writes.set(manualKey(ref), taker);
     if (
-      current?.by !== made?.by ||
-      current?.after !== made?.after ||
-      store.get(key) !== null
+      isLogged(facts.drafts) &&
+      !isLogBehind(facts) &&
+      seenOf(kept(seenKey(ref))) === null
     )
-      return new Map();
-    return new Map([[key, true]]);
+      writes.set(seenKey(ref), {
+        last: lastConversionId(facts.drafts),
+      });
+    return writes;
   });
 };
 
@@ -233,6 +325,7 @@ export const verifiedKey = (ref: PrRef) => `verified:${keyOf(ref)}`;
 
 export type DraftHistory = {
   readonly made: DraftMark | null;
+  readonly seen: Seen | null;
   readonly verified: boolean;
   readonly returned: boolean;
 };
@@ -262,6 +355,7 @@ export const historyOf = (
   const stamp = verificationAt(kept, ref, facts);
   return {
     made: draftMark(kept(draftKey(ref))),
+    seen: seenOf(kept(seenKey(ref))),
     returned: stamp !== null && kept(returnedKey(ref)) === stamp,
     verified: stamp !== null && kept(verifiedKey(ref)) === stamp,
   };
@@ -274,6 +368,7 @@ export const draftHistory = async (
 ): Promise<DraftHistory> => {
   const keys = [
     draftKey(ref),
+    seenKey(ref),
     returnedKey(ref),
     verifiedKey(ref),
     agreementKey({ ...ref, fork: facts.fork, headRef: facts.headRef }),

@@ -177,7 +177,12 @@ const run = (row: Row) => {
       row.label === "ADR"
         ? [{ who: "person", line: "your yes: an ADR", holds: "merge" }]
         : [],
-      { made: made.mark, verified: false, returned: false },
+      {
+        made: made.mark,
+        seen: { last: null },
+        verified: false,
+        returned: false,
+      },
     );
     const accepted: Write[] = [];
     const answeredNo: AnsweredNo[] = [];
