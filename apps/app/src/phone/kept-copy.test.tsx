@@ -61,6 +61,7 @@ import { revealInBrowser } from "../files/downloads";
 import { GardenApp, HOME_OPENING } from "../garden-app";
 import type { GardenReach } from "../kit/offered";
 import { storedOver } from "../stored/stored";
+import { LOOKED_KEY } from "../talks/use-talks";
 import { NO_CAMERA } from "./camera";
 import { GOES_EARLY, memoryLast } from "./last-seen";
 import { PhoneApp } from "./phone-app";
@@ -221,6 +222,7 @@ const opened = async ({
     calls,
     drafts,
     values,
+    notes,
     rests,
     banner: () => document.querySelector("[data-phone-line]"),
     late: async () => {
@@ -376,4 +378,14 @@ test("a chat that waits shows what the person wrote for it that has not gone yet
   expect(phone.calls()).toEqual(["tendies.say"]);
   await phone.presses("Conversations");
   expect(waits()).toBe(0);
+});
+
+test("the list says nothing is new, and marks nothing as looked at, from an older copy", async () => {
+  const phone = await opened();
+  await phone.lineUp();
+  await phone.rests(10_000);
+  expect(phone.notes.get(LOOKED_KEY)).toBeUndefined();
+  await phone.gardens();
+  await waitFor(() => expect(phone.notes.has(LOOKED_KEY)).toBe(true));
+  expect(body().queryAllByRole("button", { name: /, new$/ })).toHaveLength(0);
 });
