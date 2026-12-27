@@ -123,7 +123,6 @@ describe("a search over settings, the palette's own matcher, the same for a Tend
       "try next",
       "effort",
       "model order",
-      "program default",
       "accounts",
     ];
     for (const by of ["owner", "job"] as const) {

@@ -27,7 +27,6 @@ export const controlWords = (control: Control): readonly string[] => {
       "Try next",
       "Effort",
       "Model order",
-      "Program default",
     );
   return words;
 };
