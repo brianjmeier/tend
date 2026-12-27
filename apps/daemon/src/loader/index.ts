@@ -399,7 +399,7 @@ const joinedWith = async (
   ]);
   const failing = buildRefusals(folder, built);
   const swapped = new Map<string, string>();
-  const needed = new Set<string>();
+  const held = new Set<string>();
   const settle = async (): Promise<Joining> => {
     const load = async (path: string): Promise<unknown> => {
       const why = failing.get(path);
@@ -412,7 +412,7 @@ const joinedWith = async (
     const own = loaded.refused.filter(
       (one) =>
         one.needs === null &&
-        !needed.has(one.entry) &&
+        !held.has(one.entry) &&
         kept.has(one.entry) &&
         !swapped.has(one.entry),
     );
@@ -427,13 +427,13 @@ const joinedWith = async (
       const needed = entry.needs
         .map((one) => refused.get(one))
         .find((one) => one !== undefined);
-      return refused.has(path) || needed === undefined
+      return refused.has(path) || held.has(path) || needed === undefined
         ? []
         : [[path, `imports ${needed.name}, which is refused`] as const];
     });
     for (const [path, why] of needing) {
       failing.set(path, why);
-      needed.add(path);
+      held.add(path);
     }
     if (swaps.length > 0 || needing.length > 0) return settle();
     const running = [...swapped]

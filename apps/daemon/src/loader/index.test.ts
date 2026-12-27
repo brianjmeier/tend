@@ -1059,6 +1059,63 @@ describe("the loader over your folder beside the shipped one", () => {
     ] as never);
   });
 
+  test("a build that answers for a path your folder does not list, importing a refused entry, still ends: the refusals are said and the rest loads", async () => {
+    const { files, clock } = fakeWorld(FAKE_START);
+    for (const [path, text] of Object.entries({
+      "/code/toolkits/shelf.ts": SHELF,
+      "/code/roles/gardener.ts": roleFile("gardener", []),
+      "/mine/toolkits/lamp.ts": LAMP,
+      "/mine/toolkits/broken.ts": "{ not code",
+      "/mine/toolkits/fan.ts": toolkitFile("fan", ["spin"], null),
+    }))
+      await write(files, path, text);
+    const { build } = fakeBuild(files);
+    let listings = 0;
+    const stop = new AbortController();
+    const loaded = await loadCode(
+      {
+        files: {
+          ...files,
+          list: async (path) => {
+            listings += 1;
+            if (listings > 1_000) throw new Error("the load never ends");
+            return files.list(path);
+          },
+        },
+        clock,
+      },
+      async (folder, entries, signal) => {
+        const answer = await build(folder, entries, signal);
+        if (answer.kind === "refused") return answer;
+        const found = new Map(answer.entries);
+        const fan = found.get("/mine/toolkits/fan.ts");
+        if (fan !== undefined) {
+          found.delete("/mine/toolkits/fan.ts");
+          found.set("/mine/lib/fan.ts", {
+            ...fan,
+            needs: ["/mine/toolkits/broken.ts"],
+          });
+        }
+        return { ...answer, entries: found };
+      },
+      async () => BOTH,
+      [],
+      stop.signal,
+    );
+    stop.abort();
+    if (loaded.kind === "refused") throw new Error(loaded.why);
+    expect([
+      refusalsIn(loaded.code.state()),
+      loaded.code.now().tool(CallName.spelled("lamp.on")) !== null,
+    ]).toEqual([
+      [
+        expect.stringMatching(/^\/mine\/toolkits\/broken\.ts: /),
+        "/mine/toolkits/fan.ts: does not default-export a toolkit made by defineToolkit",
+      ],
+      true,
+    ]);
+  });
+
   test("each folder's line says what runs from it: its roles by id and toolkits by name when current, what still runs from it after a broken edit, and nothing when refused from the start", async () => {
     const holdsOf = (state: CodeState) =>
       state.folders.map((folder) => [folder.folder.path, folder.holds]);
