@@ -1166,7 +1166,7 @@ function Shell(props: ShellProps) {
     jumping !== null && offered.readArchive,
   );
   const phoneApp = reach.settings.kind === "own";
-  const questions = useAnswerSheet();
+  const questions = useAnswerSheet(stored);
   const touched = useTouched();
   const findable = useSettingsWhileOpen(
     client,

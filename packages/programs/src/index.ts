@@ -825,6 +825,7 @@ export type TurnEvent =
       readonly kind: "ended";
       readonly of: TurnOf;
       readonly how: TurnEnding;
+      readonly programIssue?: string;
       readonly on: Route;
       readonly begun: Begun;
       readonly after: After;
