@@ -1459,7 +1459,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     ]);
     expect(said).toEqual([
       "unreachable",
-      "The Accounts map stand-in has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Fallbacks.",
+      "The Accounts map stand-in has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Model defaults.",
     ]);
   });
 

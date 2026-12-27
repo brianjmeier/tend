@@ -6,6 +6,7 @@ import {
 import {
   grownInto,
   type Cursor,
+  type Grown,
   type LiveChange,
   type LiveLine,
   type OpenItem,
@@ -51,10 +52,15 @@ export type LiveView = {
   readonly epoch: string | null;
 };
 
+/** Text grew in an item already open, or something else changed. */
+export type Told = "words" | "more";
+
 export type Live = {
   readonly view: () => LiveView;
-  readonly heard: (listener: () => void) => () => void;
+  readonly heard: (listener: (told: Told) => void) => () => void;
   readonly redial: () => void;
+  /** Dials now if it was waiting to dial again; a line on its way is left alone. */
+  readonly wake: () => void;
   readonly earlier: () => Promise<void>;
   readonly read: (at: Cursor) => Promise<void>;
   readonly pin: (seen: readonly number[]) => void;
@@ -65,8 +71,11 @@ export type Timers = Pick<Clock, "setTimeout" | "clearTimeout">;
 
 const encoder = new TextEncoder();
 
-const sizeOf = (open: OpenItem): number =>
-  encoder.encode(JSON.stringify(open)).length;
+const sizeOf = (value: OpenItem | string): number =>
+  encoder.encode(JSON.stringify(value)).length;
+
+const growsText = (change: LiveChange): boolean =>
+  change.kind === "grew" && "text" in change.grown;
 
 const redialAfter = (failures: number): number =>
   REDIAL_MS[Math.min(failures - 1, REDIAL_MS.length - 1)]!;
@@ -76,7 +85,7 @@ export const following = (
   tendy: TendyId,
   timers: Timers,
 ): Live => {
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(told: Told) => void>();
   const open = new Map<string, OpenItem>();
   const sizes = new Map<string, number>();
   const held = history(HISTORY_BYTES);
@@ -122,7 +131,7 @@ export const following = (
     if (merged.kind === "full") note = merged.why;
   };
 
-  const publish = (): void => {
+  const publish = (told: Told): void => {
     shown = {
       transcript: transcriptOf(),
       history: historyOf(),
@@ -132,7 +141,7 @@ export const following = (
       lost,
       epoch: at?.epoch ?? null,
     };
-    for (const listener of listeners) listener();
+    for (const listener of listeners) listener(told);
   };
 
   const dropOpen = (): void => {
@@ -148,9 +157,16 @@ export const following = (
   const spent = (): number =>
     [...sizes.values()].reduce((total, size) => total + size, 0);
 
-  const hold = (item: OpenItem): void => {
+  const hold = (item: OpenItem, grown?: Grown): void => {
     const was = sizes.get(item.item) ?? 0;
-    const size = sizeOf(item);
+    // Appending words adds only the bytes between their JSON quotes. A leading
+    // low surrogate can pair with an earlier high surrogate, changing its encoding.
+    const size =
+      item.kind !== "tool" &&
+      grown?.kind === "words" &&
+      !/^[\udc00-\udfff]/u.test(grown.text)
+        ? was + sizeOf(grown.text) - 2
+        : sizeOf(item);
     if (spent() - was + size > PAINT_BYTES) return interrupt();
     open.set(item.item, item);
     sizes.set(item.item, size);
@@ -180,7 +196,7 @@ export const following = (
     if (change.kind === "opened") opened(change.open);
     const was = change.kind === "grew" ? open.get(change.item) : undefined;
     if (change.kind === "grew" && was !== undefined)
-      hold(grownInto(was, change.grown));
+      hold(grownInto(was, change.grown), change.grown);
   };
 
   const stood = (line: Extract<LiveLine, { readonly kind: "stand" }>): void => {
@@ -206,12 +222,13 @@ export const following = (
       if (dialing !== mine) return;
       if (line.kind === "stand") {
         stood(line);
-        return publish();
+        return publish("more");
       }
       if (at === null || line.n !== at.n + 1) return dial(null);
       at = { epoch: at.epoch, n: line.n };
+      const cut = interrupted;
       changed(line.change);
-      publish();
+      publish(interrupted === cut && growsText(line.change) ? "words" : "more");
     };
     const ended = (error: unknown): void => {
       if (dialing !== mine || stopped) return;
@@ -227,7 +244,7 @@ export const following = (
         waiting = null;
         dial(at);
       }, delay);
-      publish();
+      publish("more");
     };
     client.live({ tendy, since }, mine.signal, heard).then(
       () => ended(null),
@@ -240,7 +257,7 @@ export const following = (
     if (loading || stopped || asked === null) return;
     loading = true;
     note = null;
-    publish();
+    publish("more");
     await client
       .call("tendies.transcript", { tendy, at: cursor })
       .then((called) => {
@@ -251,8 +268,15 @@ export const following = (
         else if (isWaits(called))
           note = `Earlier messages wait for the link to ${called.machine}.`;
         else kept(held.merge(called.rows, "asked"));
-        publish();
+        publish("more");
       });
+  };
+
+  const redial = (): void => {
+    if (stopped) return;
+    if (waiting !== null) timers.clearTimeout(waiting);
+    waiting = null;
+    dial(at);
   };
 
   dial(null);
@@ -263,11 +287,9 @@ export const following = (
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    redial: () => {
-      if (stopped) return;
-      if (waiting !== null) timers.clearTimeout(waiting);
-      waiting = null;
-      dial(at);
+    redial,
+    wake: () => {
+      if (waiting !== null) redial();
     },
     earlier: async () => {
       const cursor = held.navigation().earlier;

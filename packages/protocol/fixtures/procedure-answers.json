@@ -746,6 +746,30 @@
       "wentBack": "the jam shelf"
     }
   },
+  "tendy.options": {
+    "kind": "done",
+    "done": {
+      "options": {
+        "machine": "local",
+        "catalog": {
+          "entries": [],
+          "ladders": [],
+          "maps": [],
+          "banned": [],
+          "bans": []
+        },
+        "current": null,
+        "inherited": { "accounts": [], "models": [] },
+        "order": { "accounts": [], "models": [] },
+        "available": [],
+        "custom": false,
+        "temporary": false,
+        "next": null,
+        "issue": null
+      }
+    }
+  },
+  "tendy.pick": { "kind": "done", "done": { "inherited": true } },
   "tendies.pin": {
     "kind": "done",
     "done": {
