@@ -57,6 +57,8 @@ case "$machine" in
     ;;
 esac
 if [ "$machine" = ubuntu-openbox ]; then
+  # Ubuntu starts Picom on sign-in. The probes first exercise an uncomposited desktop and then start Picom themselves.
+  printf '[Desktop Entry]\nType=Application\nHidden=true\n' | as_person .config/autostart/picom.desktop
   # The sign-in uses Maya's two fields, with Tab between them.
   mkdir -p /var/lib/sddm /etc/sddm.conf.d
   printf '[Theme]\nCurrent=maya\n' >/etc/sddm.conf.d/90-openbox.conf

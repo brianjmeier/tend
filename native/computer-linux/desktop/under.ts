@@ -1,6 +1,6 @@
 import type { Answer, Json } from "tend";
 
-import { frameOf, NOTHING_SEEN, onEachDesktop, whole } from "./cover";
+import { ASIDE, frameOf, NOTHING_SEEN, onEachDesktop, whole } from "./cover";
 import {
   APPS,
   arrives,
@@ -100,7 +100,9 @@ export const fromUnder = async ({
     await Bun.sleep(700);
   };
 
-  await onEachDesktop(async (how, _, isComposed) => {
+  await onEachDesktop(async (how, cover, isComposed) => {
+    // The cover reports whether this desktop really has a compositor.
+    await cover.lies(ASIDE);
     for (const app of APPS) {
       const window = windows[app];
       for (const { tool, by, lands } of PLACES[app]) {
