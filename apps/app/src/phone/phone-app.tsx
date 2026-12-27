@@ -56,6 +56,7 @@ import {
 import type { Clock, Cryptography } from "../../../../packages/world/src/index";
 import type { Every } from "../conversation/transcript";
 import { WAITS_THERE } from "../start/opening";
+import type { LastData } from "../use-daemon";
 import { WindowShows, WindowWaits } from "../start/opening-view";
 import { cx, Icon, type IconName } from "../kit/icons";
 import { pressClass, type PressKind } from "../kit/primitives";
@@ -68,6 +69,7 @@ import {
 } from "../kit/offered";
 import { heldArrivals, type HeldArrivals } from "./arrivals";
 import { backAtOnce, comesBack, onLineBack } from "./line-back";
+import { remembering, type LastSeen } from "./last-seen";
 import type { Visibility } from "../transcript/visibility";
 import { Errands } from "./errand";
 import { Sharing } from "./share";
@@ -109,6 +111,7 @@ export type Links = {
 
 export type PhoneAppProps = {
   readonly keep: Keep;
+  readonly last: LastSeen;
   readonly reach: RelayReach;
   readonly ours: WireOurs;
   readonly named: Named;
@@ -187,9 +190,10 @@ function LineWords({
 const useLineNotice = (
   state: RelayState,
   seen: boolean,
+  behind: boolean,
   { clock, every, onShown, words }: PairedProps,
 ): LineShown | null => {
-  const reconnecting = seen && comesBack(state);
+  const reconnecting = seen && (behind || comesBack(state));
   const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
     if (!reconnecting) return setElapsed(false);
@@ -213,14 +217,20 @@ const useLineNotice = (
     () => (counting ? every(TICK_MS, () => tick((n) => n + 1)) : undefined),
     [counting, every],
   );
-  return quiet ? null : words.line(state, clock.now());
+  if (quiet) return null;
+  return words.line(state, clock.now()) ?? (behind ? words.behind : null);
 };
+
+const turnedAway = ({ kind }: RelayState): boolean =>
+  kind === "unpaired" || kind === "outdated";
 
 const pinnedArrival = (pin: Pin | null): Arrival =>
   pin === null ? { kind: "home" } : { kind: "tendy", tendy: pin.id };
 
 type PairedProps = {
   readonly words: PhoneWords;
+  readonly last: LastData | null;
+  readonly fresh: boolean;
   readonly here: string;
   readonly client: RelayClient;
   readonly pairing: Pairing;
@@ -258,29 +268,36 @@ function Paired(props: PairedProps) {
     onForget,
     onLeave,
   } = props;
+  const [last] = useState(props.last);
   const state = useSyncExternalStore(client.watch, client.state);
   const [inFront, setInFront] = useState(true);
   useEffect(
     () => visibility.watch((seen) => setInFront(seen === "shown")),
     [visibility],
   );
-  const [seen, setSeen] = useState(false);
-  if (state.kind === "up" && !seen) setSeen(true);
-  const met =
+  const [met, setMet] = useState(false);
+  if (state.kind === "up" && !met) setMet(true);
+  const seen = met || (last !== null && !turnedAway(state));
+  const theirs =
     state.kind === "up"
       ? state.computer
       : state.kind === "outdated"
         ? state.met.theirs
         : null;
   const [computer, setComputer] = useState<string | null>(null);
-  if (met !== null && met !== computer) setComputer(met);
+  if (theirs !== null && theirs !== computer) setComputer(theirs);
   const outdated = state.kind === "outdated";
   const versions = useMemo(
     () => ({ here, computer, outdated }),
     [here, computer, outdated],
   );
   const update = outdated ? downloadFor(versions) : null;
-  const shown = useLineNotice(state, seen, props);
+  const shown = useLineNotice(
+    state,
+    seen,
+    last !== null && !props.fresh,
+    props,
+  );
   const onBack = useMemo(() => onLineBack(client), [client]);
   const read = native.kind === "native" ? native.read : null;
   const keyOf = useCallback(
@@ -320,8 +337,9 @@ function Paired(props: PairedProps) {
         },
         native.kind === "native" ? { ...native, pushFailure } : native,
         arrivals,
+        last,
       ),
-    [pairing, words, versions, onLeave, native, arrivals, pushFailure],
+    [pairing, words, versions, onLeave, native, arrivals, pushFailure, last],
   );
   if (!seen && shown !== null)
     return (
@@ -525,6 +543,7 @@ const heldOf = (
 
 export function PhoneApp({
   keep,
+  last,
   reach,
   ours,
   named,
@@ -549,6 +568,7 @@ export function PhoneApp({
   const [beat, setBeat] = useState<string | null>(null);
   const [arrived, setArrived] = useState<ArrivedLink | null>(null);
   const [client, setClient] = useState<RelayClient | null>(null);
+  const [fresh, setFresh] = useState(false);
   const paired = pairing !== null;
   const { surface, camera } = links;
   const looked = useNearby(surface, every, clock, pairing === null);
@@ -906,24 +926,43 @@ export function PhoneApp({
     [paired],
   );
 
+  const lastHere =
+    pairing !== null && last.held()?.device === pairing.device
+      ? last.held()
+      : null;
+  useEffect(() => {
+    if (last.held() !== null && last.held()?.device !== pairing?.device)
+      last.clear();
+  }, [last, pairing]);
+
   useEffect(() => {
     if (pairing === null) return;
-    const held = handed.current;
+    const line = handed.current;
     handed.current = null;
-    if (held !== null && held.pairing !== pairing) held.line.close();
+    if (line !== null && line.pairing !== pairing) line.line.close();
     const made = relayClient(
       pairing,
       reach,
       ours,
       words.tooBig,
-      held !== null && held.pairing === pairing ? held.line : null,
+      line !== null && line.pairing === pairing ? line.line : null,
     );
-    setClient(backAtOnce(made));
+    setFresh(false);
+    const held = remembering(
+      made,
+      pairing.device,
+      last,
+      clock,
+      visibility,
+      () => setFresh(true),
+    );
+    setClient(backAtOnce(held.client));
     return () => {
+      held.stop();
       made.stop();
       setClient(null);
     };
-  }, [pairing, reach, ours, words]);
+  }, [pairing, reach, ours, words, last, clock, visibility]);
 
   useEffect(() => {
     const opened = (): void => {
@@ -1003,6 +1042,8 @@ export function PhoneApp({
       <Paired
         key={pairing.device + pairing.route}
         words={words}
+        last={lastHere}
+        fresh={fresh}
         here={ours.version}
         client={client}
         pairing={pairing}

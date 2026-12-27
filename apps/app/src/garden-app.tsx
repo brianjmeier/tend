@@ -3440,7 +3440,11 @@ const WAITING_FRAME =
   "flex h-full min-h-dvh items-center justify-center bg-paper px-5 text-center text-ink";
 
 export function GardenApp(props: GardenAppProps) {
-  const { daemon, redial, older, quiet } = useDaemon(props.client, props.clock);
+  const { daemon, redial, older, quiet } = useDaemon(
+    props.client,
+    props.clock,
+    props.reach.last,
+  );
   const refreshing = useRefreshing(props.updates, props.clock);
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now);
   const now = useNow(props.clock, props.every, NOW_EVERY_MS);

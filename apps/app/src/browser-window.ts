@@ -310,18 +310,25 @@ export const browserVisibility: Visibility = {
   },
 };
 
-const PAINTS_BY_MS = 120;
+const STEADY_FRAME_MS = 34;
+const STEADY_BY_MS = 300;
 
-/** Runs once the next frame is on the screen, or soon after in a hidden window. */
-export const oncePainted = (then: () => void): void => {
+/** Runs once two frames in a row came on time, so what starts then is seen from its start. A busy or hidden window waits no longer than the limit. */
+export const onceSteady = (then: () => void): void => {
   let ran = false;
   const run = (): void => {
     if (ran) return;
     ran = true;
     then();
   };
-  requestAnimationFrame(() => requestAnimationFrame(run));
-  window.setTimeout(run, PAINTS_BY_MS);
+  const after = (last: number, steady: number) => (now: number) => {
+    if (ran) return;
+    const on = now - last <= STEADY_FRAME_MS ? steady + 1 : 0;
+    if (on === 2) return run();
+    requestAnimationFrame(after(now, on));
+  };
+  requestAnimationFrame(after(-Infinity, 0));
+  window.setTimeout(run, STEADY_BY_MS);
 };
 
 export const imageDecoded = async (src: string): Promise<void> => {

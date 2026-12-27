@@ -24,7 +24,7 @@ const TILT_PULL = 0.28;
 const UPRIGHT_FROM = 0.8;
 const SWAY = 0.045;
 const SWAY_MS = 2_800;
-const TOUCHDOWN_SPEED = 0.4;
+const TOUCHDOWN_SPEED = 0.1;
 
 export const degrees = (radians: number): number => (radians * 180) / Math.PI;
 const outCubic = (k: number): number => 1 - (1 - k) ** 3;
@@ -246,6 +246,13 @@ export const downTo = (
     towardsUpright,
     TOUCHDOWN_SPEED,
   );
+
+export const hungAt = (
+  knot: Point,
+  from: Rope,
+  length: number,
+  ms: number,
+): Leg => carriedOn(knot, from, { length, angle: 0 }, ms, ALWAYS_HELD, 0);
 
 export const upFrom = (
   knot: Point,

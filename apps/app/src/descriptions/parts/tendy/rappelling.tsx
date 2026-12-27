@@ -5,7 +5,14 @@ import { millisecondsOf } from "../../../browser-window";
 import type { Arriving, StartedFrom } from "../../arriving";
 import { PEEK } from "../../../spawn/spawn";
 import { rappelPoses } from "../../../face/rappel";
-import { reelingIn, Rider, ridingDown, ROOT, roped } from "../../../face/rider";
+import {
+  reelingIn,
+  Rider,
+  ridingDown,
+  ROOT,
+  roped,
+  SQUASH,
+} from "../../../face/rider";
 
 const STEPS = 48;
 const PEEK_SHARE = 0.34;
@@ -307,9 +314,10 @@ export function TendyArrival({
               { ...release, duration: reel * 0.45 },
             ),
           );
-        const reeling = reelingIn(tied, last).map(({ on, frames }) =>
-          on.animate(frames, release),
-        );
+        const reeling = [
+          ...reelingIn(tied, last),
+          { on: tied.parts.rider, frames: SQUASH },
+        ].map(({ on, frames }) => on.animate(frames, release));
         arrival.push(...reeling);
         return Promise.all(reeling.map((animation) => animation.finished));
       })

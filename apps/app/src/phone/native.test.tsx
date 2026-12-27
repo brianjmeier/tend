@@ -68,6 +68,7 @@ import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeVisibility } from "../../test-support/visibility";
 import type { Shell } from "../shell-bridge";
+import { memoryLast } from "./last-seen";
 import { NO_CAMERA } from "./camera";
 import { PhoneApp, type Links } from "./phone-app";
 import {
@@ -295,6 +296,7 @@ const drawn = (
     <PhoneApp
       visibility={fakeVisibility()}
       keep={keep}
+      last={memoryLast(null)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -1411,6 +1413,7 @@ describe("a design's scripts on this phone", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,

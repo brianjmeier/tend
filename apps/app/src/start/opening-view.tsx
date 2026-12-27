@@ -134,9 +134,12 @@ const played = (
 };
 
 function OnTheRope({ shown }: { readonly shown: Open }) {
-  const { tendy, cover, corner } = shown;
+  const { tendy, corner } = shown;
   const rider = useRef<HTMLSpanElement | null>(null);
-  const landsAt = corner !== null && cover.kind === "lifts" ? cover.at : null;
+  const landsAt =
+    corner !== null && tendy.kind === "rope" && shown.cover.kind === "lifts"
+      ? tendy.since + tendy.leg.ms
+      : null;
   useLayoutEffect(() => {
     if (rider.current === null || tendy.kind !== "rope") return;
     const { leg, since } = tendy;

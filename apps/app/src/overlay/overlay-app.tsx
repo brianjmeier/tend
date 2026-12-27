@@ -880,7 +880,7 @@ export function OverlayApp({
     [askedFrom],
   );
   const face = useSyncExternalStore(appearance.watch, appearance.face);
-  const { daemon, quiet } = useDaemon(client, clock);
+  const { daemon, quiet } = useDaemon(client, clock, null);
   const data = dataOf(daemon);
   if (data !== null) cardsHere.current = data.asks.map(({ id }) => id);
   const shown = useTray(tray);

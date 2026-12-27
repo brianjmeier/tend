@@ -7,7 +7,6 @@ import { ROOT, SPRITE } from "../face/rider";
 import type { Place } from "../shell/tabs";
 import {
   DRAWN_LIMIT_MS,
-  LOWERS_MS,
   openingOn,
   PATIENCE_MS,
   REVEAL_MS,
@@ -60,7 +59,7 @@ const FIRST = (): Window => ({
 
 const opened = async (
   window: Window,
-  painted: (then: () => void) => void = (then) => then(),
+  steady: (then: () => void) => void = (then) => then(),
   drawn: () => Promise<void> = async () => {},
 ) => {
   const clock = manualClock(0);
@@ -72,7 +71,7 @@ const opened = async (
       window.alone ? claim() : false,
     ),
     drawn,
-    painted,
+    steady,
   });
   const passes = async (ms: number) => {
     clock.advance(ms);
@@ -120,7 +119,7 @@ const SPOT = {
   y: 770 + SPRITE.height * ROOT.y,
 };
 
-test("with quick data Tendy goes straight on to the measured corner, and the rest eases in only once it stands there", async () => {
+test("with quick data Tendy goes straight on to the measured corner, never back up, while the rest eases in around it", async () => {
   const { clock, opening, passes, gardenFrom, connecting } =
     await opened(FIRST());
   await passes(120);
@@ -131,11 +130,9 @@ test("with quick data Tendy goes straight on to the measured corner, and the res
   expect(rootAt(opening.now(), 120).y).toBeCloseTo(before.y);
   expect(landing.leg.poses.at(-1)!.root.x).toBeCloseTo(SPOT.x);
   expect(landing.leg.poses.at(-1)!.root.y).toBeCloseTo(SPOT.y);
-  expect(open(opening.now()).cover).toEqual({
-    kind: "lifts",
-    at: 120 + landing.leg.ms,
-  });
-  expect(landing.leg.ms).toBeLessThanOrEqual(400);
+  const heights = landing.leg.poses.map(({ root }) => root.y);
+  expect(heights).toEqual([...heights].sort((one, two) => one - two));
+  expect(open(opening.now()).cover).toEqual({ kind: "lifts", at: 120 });
   expect(opening.holds(CORNER)).toBe(true);
   await passes(landing.leg.ms + REVEAL_MS);
   expect(opening.now()).toEqual({ kind: "over" });
@@ -144,11 +141,11 @@ test("with quick data Tendy goes straight on to the measured corner, and the res
 
 test("with slow data Tendy hangs and sways, and after a while a line says what it waits for", async () => {
   const { opening, passes, gardenFrom, connecting } = await opened(FIRST());
-  await passes(LOWERS_MS);
-  expect(legIn(opening.now()).leg.loops).toBe(true);
+  await passes(PATIENCE_MS - 1);
   expect(open(opening.now()).says).toBeNull();
   expect(open(opening.now()).cover).toEqual({ kind: "off" });
-  await passes(PATIENCE_MS - LOWERS_MS);
+  await passes(1);
+  expect(legIn(opening.now()).leg.loops).toBe(true);
   expect(open(opening.now()).says).toBe("I'm waiting for Tend");
   await passes(20_000);
   expect(legIn(opening.now()).leg.loops).toBe(true);
@@ -157,14 +154,50 @@ test("with slow data Tendy hangs and sways, and after a while a line says what i
   expect(legIn(opening.now()).leg.loops).toBe(false);
 });
 
+test("a page that fails before Tendy is in sight still ends with Tendy swaying above its words", async () => {
+  const { opening, passes, shows, connecting } = await opened(FIRST());
+  connecting();
+  await shows(NOTICE);
+  await passes(PATIENCE_MS * 2);
+  const { leg } = legIn(opening.now());
+  expect([leg.loops, leg.poses[0]!.root.y < PHONE.height / 3]).toEqual([
+    true,
+    true,
+  ]);
+});
+
+test("Tendy keeps coming down for as long as the garden loads, and starts to land only once the page draws steadily", async () => {
+  const steady: (() => void)[] = [];
+  const { clock, opening, passes, gardenFrom, connecting } = await opened(
+    FIRST(),
+    (then) => steady.push(then),
+  );
+  const { leg } = legIn(opening.now());
+  const heights: number[] = [];
+  for (let at = 0; at < 10; at += 1) {
+    await passes(200);
+    if (at === 5) await gardenFrom(connecting, CORNER);
+    heights.push(rootAt(opening.now(), clock.monotonic()).y);
+  }
+  expect(legIn(opening.now()).leg).toBe(leg);
+  expect(heights).toEqual([...heights].sort((one, two) => one - two));
+  expect(new Set(heights).size).toBe(10);
+  steady.forEach((then) => then());
+  const landing = legIn(opening.now());
+  expect(landing.since).toBe(clock.monotonic());
+  expect(rootAt(opening.now(), landing.since).y).toBeCloseTo(heights.at(-1)!);
+  expect(landing.leg.poses.at(-1)!.root.y).toBeCloseTo(SPOT.y);
+});
+
 test("one screen that waits giving way to the next keeps the rope and the patience", async () => {
   const { opening, passes, connecting } = await opened(FIRST());
   await passes(2_000);
   const { leg } = legIn(opening.now());
   connecting();
   opening.shows({ kind: "waiting", waits: WAITS_THERE });
-  await passes(PATIENCE_MS - 2_000);
+  await passes(PATIENCE_MS - 2_001);
   expect(legIn(opening.now()).leg).toBe(leg);
+  await passes(1);
   expect(open(opening.now()).says).toBe(WAITS_THERE.says);
 });
 
@@ -172,10 +205,14 @@ test("a connection that fails leaves Tendy on its rope with the page readable, a
   const { opening, passes, shows, gardenFrom, connecting } =
     await opened(FIRST());
   await passes(4_000);
-  const { leg } = legIn(opening.now());
   connecting();
   const told = await shows(NOTICE);
-  expect(legIn(opening.now()).leg).toBe(leg);
+  await passes(500);
+  const { leg } = legIn(opening.now());
+  expect([leg.loops, leg.poses[0]!.root.y < PHONE.height / 3]).toEqual([
+    true,
+    true,
+  ]);
   expect(open(opening.now())).toMatchObject({
     says: null,
     cover: { kind: "off" },

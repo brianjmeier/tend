@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { browserClock } from "../src/browser-clock";
-import { oncePainted } from "../src/browser-window";
+import { onceSteady } from "../src/browser-window";
 import { entrancesAt } from "../src/descriptions/arriving";
 import { openingOn, WAITS_HERE } from "../src/start/opening";
 import {
@@ -20,7 +20,7 @@ const opening = openingOn({
   entrances: entrancesAt(NOWHERE, async (claim) => claim()),
   stood: NOWHERE,
   drawn: async () => {},
-  painted: oncePainted,
+  steady: onceSteady,
 });
 
 const heard: string[] = [];
