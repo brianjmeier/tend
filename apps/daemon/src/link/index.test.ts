@@ -40,6 +40,7 @@ import {
   linkServing,
   mintLinkCredential,
   serveLink,
+  servingNothing,
   type Away,
   type Forwarded,
   type Frame,
@@ -1339,7 +1340,194 @@ describe("a fault", () => {
   });
 });
 
+const DROPS_AT_MOST = 60;
+
+const flapping = async (b: Bench): Promise<{ steady(): void }> => {
+  const flaps = new AbortController();
+  let left = DROPS_AT_MOST;
+  b.near.watch((state) => {
+    if (state.kind !== "connected") return;
+    left -= 1;
+    if (left > 0) b.fake.cut(devbox);
+  }, flaps.signal);
+  b.fake.cut(devbox);
+  await settle();
+  return { steady: () => flaps.abort() };
+};
+
+const crashable = async () => {
+  const clock = manualClock(FAKE_START);
+  const fake = fakePipe();
+  const pipe = counted(fake);
+  const credential = mintLinkCredential({ random: seededRandom(7n) });
+  const life = new AbortController();
+  const ran: string[] = [];
+  const start = (): void => {
+    const daemon = new AbortController();
+    void serveLink(
+      fake.serve(devbox),
+      laptop,
+      credential,
+      {
+        ...servingNothing(laptop),
+        call: async (_id, _by, procedure, input) => {
+          ran.push(procedure);
+          if (procedure === "crash" && ran.length < DROPS_AT_MOST) {
+            daemon.abort();
+            fake.cut(devbox);
+            start();
+          }
+          return { kind: "answered", value: input };
+        },
+      },
+      { clock },
+      report,
+      AbortSignal.any([life.signal, daemon.signal]),
+    );
+  };
+  start();
+  const near = link(devbox, pipe, credential, { clock }, report, life.signal);
+  await settle();
+  return { clock, life, near, pipe, ran };
+};
+
+const DROPS = "devbox drops the connection as soon as it is made";
+
 describe("a line that connects and drops", () => {
+  test.each([
+    { stood: 0, runs: 2 },
+    { stood: 1_000, runs: 3 },
+  ])(
+    "a call that crashes the far daemon after the line stood $stood ms runs $runs times, and its caller is told",
+    async ({ stood, runs }) => {
+      const { clock, life, near, pipe, ran } = await crashable();
+      await pass(clock, stood);
+      const asked = near.request(nextId(), tendy, "crash", null, null);
+      expect(await settled(asked)).toEqual({
+        kind: "settled",
+        value: {
+          kind: "fault",
+          fault: {
+            machine: devbox,
+            procedure: "crash",
+            reason: DROPS,
+            waitMs: 1_000,
+          },
+        },
+      });
+      expect(near.state().kind).toBe("dialing");
+      await pass(clock, 60_000);
+      expect(ran).toEqual(Array(runs).fill("crash"));
+      expect(near.state().kind).toBe("connected");
+      expect(pipe.opens("control")).toBe(runs + 1);
+      life.abort();
+    },
+  );
+
+  test.each(["after a second", "at a press"])(
+    "a call made while the line waits, once another crashed the far daemon, is answered %s and runs once",
+    async (when) => {
+      const { clock, life, near, ran } = await crashable();
+      const crashed = near.request(nextId(), tendy, "crash", null, null);
+      await settle();
+      const asked = near.request(nextId(), tendy, "echo", "hello", null);
+      expect((await settled(asked)).kind).toBe("waiting");
+      if (when === "at a press") near.redial();
+      else await pass(clock, 1_000);
+      expect(await settled(asked)).toEqual({
+        kind: "settled",
+        value: answered("hello"),
+      });
+      expect((await settled(crashed)).kind).toBe("settled");
+      expect(ran.filter((each) => each === "echo")).toHaveLength(1);
+      life.abort();
+    },
+  );
+
+  test("a call in flight through a drop and one quick drop after it is answered once and runs once", async () => {
+    const { clock, fake, far: farEnd, life, near, pipe } = await up();
+    await pass(clock, 1_000);
+    const asked = near.request(nextId(), tendy, "slow", null, null);
+    await settle();
+    for (const opens of [2, 3]) {
+      fake.cut(devbox);
+      await settle();
+      expect(pipe.opens("control")).toBe(opens);
+    }
+    farEnd.release("slow", "ran");
+    expect(await settled(asked)).toEqual({
+      kind: "settled",
+      value: answered("ran"),
+    });
+    expect(farEnd.heard).toHaveLength(1);
+    life.abort();
+  });
+
+  test("a line that dropped once, or stopped dropping before ten minutes, is never reported", async () => {
+    const b = await up();
+    const { clock, fake, life, near } = b;
+    const reported: Away[] = [];
+    near.away((away) => reported.push(away), life.signal);
+    fake.cut(devbox);
+    await pass(clock, 2 * AWAY_AFTER_MS);
+    const flaps = await flapping(b);
+    await pass(clock, AWAY_AFTER_MS - 60_000);
+    flaps.steady();
+    await pass(clock, 2 * AWAY_AFTER_MS);
+    expect(near.state().kind).toBe("connected");
+    expect(reported).toEqual([]);
+    life.abort();
+  });
+
+  test("a press while it waits longer dials at once, and stopping then leaves no timer", async () => {
+    const b = await up();
+    const { clock, life, near, pipe, served } = b;
+    const flaps = await flapping(b);
+    await pass(clock, 40_000);
+    expect(near.state().kind).toBe("down");
+    const before = pipe.opens("control");
+    near.redial();
+    await settle();
+    expect(pipe.opens("control")).toBe(before + 1);
+    expect(near.state().kind).toBe("down");
+    flaps.steady();
+    near.redial();
+    await settle();
+    expect(pipe.opens("control")).toBe(before + 2);
+    expect(near.state().kind).toBe("connected");
+    life.abort();
+    expect((await settled(served)).kind).toBe("settled");
+    expect(clock.pending()).toEqual([]);
+  });
+
+  test("stopping while it is down leaves no timer", async () => {
+    const b = await up();
+    await flapping(b);
+    await pass(b.clock, 40_000);
+    expect(b.near.state().kind).toBe("down");
+    b.life.abort();
+    expect((await settled(b.served)).kind).toBe("settled");
+    expect(b.clock.pending()).toEqual([]);
+  });
+
+  test("a quick drop, a long outage and another quick drop is dialed at once both times", async () => {
+    const { clock, fake, life, near, pipe } = await up();
+    fake.refuse(devbox, { kind: "unreachable" });
+    fake.cut(devbox);
+    await settle();
+    expect(near.state().kind).toBe("down");
+    await pass(clock, 5 * 60_000);
+    fake.admit(devbox);
+    near.redial();
+    await settle();
+    const before = pipe.opens("control");
+    fake.cut(devbox);
+    await settle();
+    expect(pipe.opens("control")).toBe(before + 1);
+    expect(near.state().kind).toBe("connected");
+    life.abort();
+  });
+
   test.each(["down", "signed-out"])(
     "stopping when the link goes %s leaves no retry",
     async (kind) => {
@@ -1413,7 +1601,7 @@ describe("a line that connects and drops", () => {
     expect(clock.pending()).toEqual([]);
   });
 
-  test("is dialed at once after one drop, then once a second while it keeps dropping early", async () => {
+  test("is dialed at once after one drop, then a second later, then on the waits of a dial that fails", async () => {
     const { clock, life, near, pipe } = await bench((fake) => {
       let lanes = 0;
       void (async () => {
@@ -1428,16 +1616,18 @@ describe("a line that connects and drops", () => {
     });
     expect(pipe.opens("control")).toBe(2);
     expect(near.state().kind).toBe("dialing");
-    for (let second = 1; second <= 10; second += 1) {
-      await pass(clock, 999);
-      expect(pipe.opens("control")).toBe(second + 1);
+    let opens = 2;
+    for (const wait of [1_000, ...REDIAL_MS, 30_000]) {
+      await pass(clock, wait - 1);
+      expect(pipe.opens("control")).toBe(opens);
       await pass(clock, 1);
-      expect(pipe.opens("control")).toBe(second + 2);
+      opens += 1;
+      expect(pipe.opens("control")).toBe(opens);
     }
     const armed = clock.pending();
-    expect(armed).toContain(1_000);
+    expect(armed).toContain(30_000);
     life.abort();
-    expect(clock.pending()).toEqual(armed.filter((ms) => ms !== 1_000));
+    expect(clock.pending()).not.toContain(30_000);
   });
 
   test("answers what was asked while it waits once it is back, and runs it once", async () => {
@@ -1469,6 +1659,31 @@ describe("a line that connects and drops", () => {
     expect(near.state().kind).toBe("connected");
     life.abort();
   });
+
+  test.each([
+    [999, "waiting for its next dial", 3],
+    [1_000, "connected", 4],
+  ] as const)(
+    "a line that dropped quickly twice and then stood %i ms is %s after one more drop",
+    async (stood, _then, opens) => {
+      const { clock, fake, life, near, pipe } = await up();
+      for (let cut = 0; cut < 2; cut += 1) {
+        fake.cut(devbox);
+        await settle();
+      }
+      await pass(clock, 1_000);
+      expect(pipe.opens("control")).toBe(3);
+      const asked = near.request(nextId(), tendy, "slow", null, null);
+      await pass(clock, stood);
+      fake.cut(devbox);
+      await settle();
+      expect(pipe.opens("control")).toBe(opens);
+      expect((await settled(asked)).kind).toBe(
+        stood < 1_000 ? "settled" : "waiting",
+      );
+      life.abort();
+    },
+  );
 
   test("one that stood a second is dialed at once again, however it dropped before", async () => {
     const { clock, fake, life, pipe } = await up();
