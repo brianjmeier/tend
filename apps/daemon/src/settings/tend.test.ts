@@ -36,6 +36,17 @@ describe("your folder, code.own", () => {
     ]).toEqual([[], [], ["/Users/me/tend-code"]]);
   });
 
+  test.each([
+    "/Users/me/tend-code/",
+    "/Users/me/tend-code//",
+    "/Users/me//tend-code",
+    "/Users/me/./tend-code",
+    "/Users/me/tend-code/.",
+    "/Users/me/other/../tend-code",
+  ])("names the folder %s in its plain form", (typed) => {
+    expect(ownFoldersOf(typed)).toEqual(["/Users/me/tend-code"]);
+  });
+
   test("refuses a folder that is not written from the root, and takes an empty one or a path from the root", () => {
     expect([
       kindRefusal(CODE_OWN_SETTING.control, "tend-code"),
