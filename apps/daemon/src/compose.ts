@@ -564,7 +564,12 @@ import {
   NEVER_RELEASED,
 } from "./tendies/release";
 import { routing, type Routing } from "./tendies/routing";
-import { conversations, routeNamesOf, type RouteNames } from "./turns/index";
+import {
+  conversations,
+  recoveryRefusal,
+  routeNamesOf,
+  type RouteNames,
+} from "./turns/index";
 import { fenced, holdDoor, startingOn, updates } from "./update/index";
 import { porting } from "./porting/service";
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index";
@@ -4765,7 +4770,7 @@ const composeIn = async (
     ),
     procedure("mail.deliver", "runtime", (input, as) => {
       const by = handOf(as);
-      const deliver = () => letters.deliver(by, input);
+      const deliver = () => letters.deliver(by, input).catch(recoveryRefusal);
       return by.kind === "tendy" && input.about.kind === "nothing"
         ? followers.mailed(by.tendy, input.to, input.body, deliver)
         : deliver();

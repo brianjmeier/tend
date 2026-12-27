@@ -680,26 +680,31 @@ test.each([
       await m.types("second", "now");
       expect(m.given().map(({ mode }) => mode)).toEqual(["prompt", "steer"]);
       failing = true;
-      const attempts = next === "Start Over" ? 2 : 1;
-      for (let attempt = 0; attempt < attempts; attempt++)
-        expect(await m.startOver()).toMatchObject({
-          kind: "refused",
-          refusal: {
-            kind: { kind: "unreachable" },
-            why: expect.stringContaining(`lost ${cut}`),
-          },
-        });
+      const why = expect.stringContaining(`lost ${cut}`);
+      const blocked = {
+        kind: "refused",
+        refusal: { kind: { kind: "unreachable" }, why },
+      };
+      expect(await m.startOver()).toMatchObject(blocked);
+      const files: string[] = [];
       if (next === "Start Over") {
+        // A caller can reach the saved handoff before a replacement opens.
+        expect(await m.stops()).toMatchObject(blocked);
+        expect(await m.resume()).toMatchObject(blocked);
+        expect(await m.startOver()).toMatchObject(blocked);
         // Let the replacement fail both as it opens and when a retry
         // asks the same owner whether the message has already arrived.
-        for (let attempt = 0; attempt < 2; attempt++)
-          expect(await m.types("blocked", "now")).toMatchObject({
-            kind: "refused",
-            refusal: {
-              kind: { kind: "unreachable" },
-              why: expect.stringContaining(`lost ${cut}`),
-            },
-          });
+        for (const goes of ["now", "now", "after"] as const)
+          expect(await m.types("blocked", goes)).toMatchObject(blocked);
+        expect(await m.stops()).toMatchObject(blocked);
+        expect(await m.resume()).toMatchObject(blocked);
+        // Text goes through keyed mail, media goes through the sender.
+        files.push(await m.finish(await m.begin(PICTURE), PICTURE));
+        const rejected = { kind: "refused", refusal: { why } };
+        expect(await m.shareWords("share-1", "Go.")).toMatchObject(rejected);
+        expect(await m.shareFiles("share-2", "Look.", files)).toMatchObject(
+          rejected,
+        );
         expect(m.program.launches()).toHaveLength(2);
       }
       failing = false;
@@ -725,6 +730,23 @@ test.each([
             : [],
         ),
       ).toEqual([{ deliveryUnconfirmed: sayOf("second") }]);
+      if (next === "Start Over") {
+        expect((await m.shareWords("share-1", "Go.")).kind).toBe("done");
+        await m.idle();
+        expect((await m.shareFiles("share-2", "Look.", files)).kind).toBe(
+          "done",
+        );
+        await m.idle();
+        expect(
+          m
+            .given()
+            .slice(3)
+            .map(({ text }) => text),
+        ).toEqual([
+          expect.stringContaining("Go."),
+          expect.stringContaining("Look."),
+        ]);
+      }
     } finally {
       await m.end();
     }

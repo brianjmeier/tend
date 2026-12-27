@@ -254,6 +254,7 @@ import { RevisedMap, RevisedSet, revision } from "./revised";
 import {
   CONTINUE_WORDS,
   ranOn,
+  recoveryRefusal,
   type RouteNames,
   UNSETTLED_COMPACT,
   UNSETTLED_CONTINUE,
@@ -263,6 +264,7 @@ import {
   type Delivery,
   type HeldWhy,
   type Offers,
+  type Stopped,
 } from "../turns/index";
 import {
   changesWords,
@@ -4112,13 +4114,13 @@ const roster = (
     tendy: TendyId | null,
     work: (stopped: () => boolean) => Promise<Answer>,
   ): Promise<Answer> => {
-    if (tendy === null) return work(() => false);
+    if (tendy === null) return work(() => false).catch(recoveryRefusal);
     const group = submitting.get(tendy) ?? { count: 0 };
     submitting.set(tendy, group);
     group.count++;
     const stopped = () => submitting.get(tendy) !== group;
     try {
-      return await work(stopped);
+      return await work(stopped).catch(recoveryRefusal);
     } finally {
       group.count--;
       if (group.count === 0 && !stopped()) submitting.delete(tendy);
@@ -6358,15 +6360,16 @@ const roster = (
       owed.delete(tendy);
       unrevived.delete(tendy);
     }
-    if (owner) return { kind: "stopped", ...(await owner.stop(by)) };
+    const stopped = (result: Stopped): Stopping => ({
+      kind: "stopped",
+      ...result,
+    });
+    if (owner) return owner.stop(by).then(stopped, recoveryRefusal);
     if (by.kind !== "person" || entry.machine !== machine)
       return { kind: "stopped", withdrawn: [] };
     const pending = conversations
       .stopPending(tendy)
-      .then((result): Stopping => ({
-        kind: "stopped",
-        ...result,
-      }));
+      .then(stopped, recoveryRefusal);
     stoppingBeforeLaunch.set(tendy, pending);
     try {
       return await pending;
@@ -6458,8 +6461,9 @@ const roster = (
   const resume = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    await conversations.resume(entry.id, by);
-    return done("resumed", entry.id);
+    return conversations
+      .resume(entry.id, by)
+      .then(() => done("resumed", entry.id), recoveryRefusal);
   };
 
   const continues = (entry: Live): boolean => {

@@ -75,7 +75,7 @@ import {
   STOP_GRACE_MS,
 } from "../../../../packages/programs/src/index";
 import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports";
-import type { World } from "../../../../packages/world/src/index";
+import { thrownWords, type World } from "../../../../packages/world/src/index";
 import type { Attached } from "../attached/index";
 import type { Report } from "../scope/task";
 import { accountOf } from "../models/ledger";
@@ -455,10 +455,29 @@ const STEERED: Delivered = { kind: "steered" };
 
 const held = (why: HeldWhy): Delivered => ({ kind: "held", why });
 
-const refused = (kind: RefusalKind, why: string): Delivered => ({
+const refused = (
+  kind: RefusalKind,
+  why: string,
+): Extract<Delivered, { kind: "refused" }> => ({
   kind: "refused",
   refusal: { kind, why },
 });
+
+// Only a failure before the owner's job began is safe to answer as a
+// recovery refusal. A later write may follow an actual program handoff.
+class RecoveryFailed extends Error {}
+
+const failedRecovery = (cause: unknown): never => {
+  throw new RecoveryFailed(thrownWords(cause), { cause });
+};
+
+export const recoveryRefusal = (error: unknown) => {
+  if (!(error instanceof RecoveryFailed)) throw error;
+  return refused(
+    { kind: "unreachable" },
+    `Tend could not recover the conversation (${error.message})`,
+  );
+};
 
 const faultWords = (fault: DeliveryFault): string => {
   if (fault.kind === "busy") return "its program was still busy";
@@ -2609,7 +2628,7 @@ const owned = ({
   const loadOnce = () =>
     (loading ??= load().catch((error: unknown) => {
       loading = null;
-      throw error;
+      return failedRecovery(error);
     }));
   const initialRead = run(loadOnce).catch(noted);
   void listening().catch(programError);
@@ -3227,11 +3246,11 @@ export const conversations = (
   ): Promise<T> => {
     const owner = ownerOf(tendy);
     return owner.run(async () => {
-      const read = await readForChange(tendy);
+      const read = await readForChange(tendy).catch(failedRecovery);
       const was = read.kind === "read" ? read.held : NOTHING_HELD;
       const changed = change(was);
       if (changed.close !== undefined && read.kind === "unreadable")
-        throw Error(read.why);
+        throw new RecoveryFailed(read.why);
       if (changed.held !== was)
         await savePending(
           tendy,
