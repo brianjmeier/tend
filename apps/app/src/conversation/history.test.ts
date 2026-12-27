@@ -78,6 +78,34 @@ describe("a conversation's history on the page", () => {
     ]).toEqual([true, true, true]);
   });
 
+  test("making room for a page checks a live row only once even when several older rows must go", () => {
+    const ten = history(HISTORY_BYTES);
+    ten.merge(span(20, 30), "newest");
+    const held = history(ten.bytes());
+    held.merge(span(20, 22), "newest");
+    let reads = 0;
+    const seenAgain = {
+      ...rowOf(22),
+      get n() {
+        reads += 1;
+        return 22;
+      },
+    };
+    held.merge([seenAgain], "newest");
+    for (const row of span(23, 30)) held.merge([row], "newest");
+    held.pin([22]);
+    held.pin([21]);
+
+    reads = 0;
+    expect(held.merge(span(15, 20), "asked")).toEqual({ kind: "held" });
+    expect(reads).toBeLessThanOrEqual(1);
+    expect(numbers(held.rows())).toEqual([
+      15, 16, 17, 18, 19, 20, 21, 22, 28, 29,
+    ]);
+    expect(held.bytes()).toBe(ten.bytes());
+    expect(held.navigation().gaps).toEqual([22]);
+  });
+
   test("the rows on screen are kept however old, and the stretch just read is never the one let go", () => {
     const words = () => "y".repeat(300);
     const held = history(75_000);

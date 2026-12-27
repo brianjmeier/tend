@@ -101,25 +101,24 @@ export const history = (bound: number): History => {
     touched.set(segment, clock);
   };
 
-  const victimIn = (
+  const victimsIn = (
     from: ReadonlyMap<number, Held>,
     incoming: number,
     keepNewest: number | null,
-  ): number | null => {
-    const kept = new Set([
-      incoming,
-      keepNewest,
-      ...[...from.values()]
-        .filter((one) => pinned.has(one.row.n))
-        .map((one) => one.segment),
-    ]);
-    const open = [
-      ...new Set([...from.values()].map((one) => one.segment)),
-    ].filter((segment) => !kept.has(segment));
-    const oldest = open.sort(
-      (one, other) => (touched.get(one) ?? 0) - (touched.get(other) ?? 0),
-    );
-    return oldest[0] ?? null;
+  ): readonly [segment: number, rows: number[]][] => {
+    const kept = new Set([incoming, keepNewest]);
+    const groups = new Map<number, number[]>();
+    for (const [n, one] of from) {
+      if (pinned.has(one.row.n)) kept.add(one.segment);
+      const group = groups.get(one.segment);
+      if (group === undefined) groups.set(one.segment, [n]);
+      else group.push(n);
+    }
+    return [...groups]
+      .filter(([segment]) => !kept.has(segment))
+      .sort(
+        ([one], [other]) => (touched.get(one) ?? 0) - (touched.get(other) ?? 0),
+      );
   };
 
   return {
@@ -132,16 +131,16 @@ export const history = (bound: number): History => {
         next.set(row.n, { row, bytes: measured(row), segment });
       const keepNewest = reading === "newest" ? segment : newest;
       let total = totalOf(next);
-      while (total > bound) {
-        const victim = victimIn(next, segment, keepNewest);
-        if (victim === null) return { kind: "full", why: FULL_WORDS };
-        for (const [n, one] of [...next]) {
-          if (one.segment === victim) {
+      if (total > bound) {
+        for (const [victim, group] of victimsIn(next, segment, keepNewest)) {
+          for (const n of group) {
+            total -= next.get(n)!.bytes;
             next.delete(n);
-            total -= one.bytes;
           }
+          touched.delete(victim);
+          if (total <= bound) break;
         }
-        touched.delete(victim);
+        if (total > bound) return { kind: "full", why: FULL_WORDS };
       }
       held = next;
       newest = keepNewest;
