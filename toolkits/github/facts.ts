@@ -16,7 +16,7 @@ import {
 
 import { HERE } from "../garden/voice";
 
-// One point for each hundred pull requests: a second list inside a pull request would double it.
+// One point for each hundred pull requests: a second list inside a pull request would double it, and counts are no list.
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -26,13 +26,19 @@ query($owner: String!, $name: String!, $after: String) {
     ended: pullRequests(states: [CLOSED, MERGED], first: 100, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number updatedAt state } }
     pullRequests(states: OPEN, first: 100, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
-      nodes { number title author { login } updatedAt isDraft reviewDecision headRefOid headRefName isCrossRepository baseRefName baseRef { target { oid } } mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      nodes { number title author { login } updatedAt isDraft reviewDecision headRefOid headRefName isCrossRepository baseRefName baseRef { target { oid } } mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts { checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } } }
     }
   }
 }`;
 
-export const CHECKS =
-  "totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } } ... on StatusContext { context state creator { login } } }";
+// Whether GitHub requires a check is a question about one pull request, so a query about none leaves it out.
+const checksWith = (required: string): string =>
+  `totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt checkSuite { databaseId app { slug } workflowRun { runNumber event workflow { id } } } ${required} } ... on StatusContext { context state creator { login } ${required} } }`;
+
+/** The checks of the pull request a query names as $number. */
+export const CHECKS = checksWith("isRequired(pullRequestNumber: $number)");
+
+export const CHECKS_ANYWHERE = checksWith("");
 
 export const MORE_CHECKS = `
 query($owner: String!, $name: String!, $number: Int!, $after: String!) {
@@ -295,6 +301,10 @@ export type PrFacts = {
   readonly ci: Ci | null;
   readonly passedChecks: readonly string[];
   readonly failedChecks: readonly string[];
+  /** The red checks, where GitHub requires others and none of these. */
+  readonly optionalRed: readonly string[];
+  /** Those of them that only the person can go on without now. Whoever reads the agreement fills it. */
+  readonly askedChecks: readonly string[];
   readonly checks: readonly CheckSeen[] | null;
   readonly requestedReviewers: readonly string[];
   readonly reviews: readonly Review[];
@@ -384,7 +394,7 @@ export const allowedFields = {
   rebaseMergeAllowed: absentOr<boolean | null>(flag, null),
 };
 
-const nodes = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => {
+export const nodes = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => {
   const page = shape<{ readonly nodes: readonly T[] }>({
     nodes: list(decoder),
   });
@@ -582,12 +592,15 @@ export type Check =
       readonly by: string | null;
       readonly suite: number | null;
       readonly run: WorkflowRun | null;
+      /** Whether GitHub merges only once it passes, or null where it does not say. */
+      readonly required: boolean | null;
     }
   | {
       readonly kind: "status";
       readonly context: string;
       readonly state: string;
       readonly by: string | null;
+      readonly required: boolean | null;
     };
 
 type RawWorkflowRun = {
@@ -630,9 +643,11 @@ const check: Decoder<Check> = {
         readonly context: string;
         readonly state: string;
         readonly creator: { readonly login: string } | null;
+        readonly isRequired: boolean | null;
       }>({
         context: text,
         state: text,
+        isRequired: absentOr(flag, null),
         creator: absentOr(shape({ login: text }), null),
       }).decode(value, where, refuse);
       return {
@@ -640,6 +655,7 @@ const check: Decoder<Check> = {
         context: status.context,
         state: status.state,
         by: status.creator?.login ?? null,
+        required: status.isRequired,
       };
     }
     const run = shape<{
@@ -649,6 +665,7 @@ const check: Decoder<Check> = {
       readonly startedAt: string | null;
       readonly completedAt: string | null;
       readonly checkSuite: RawSuite | null;
+      readonly isRequired: boolean | null;
     }>({
       name: text,
       status: text,
@@ -656,6 +673,7 @@ const check: Decoder<Check> = {
       startedAt: absentOr(text, null),
       completedAt: absentOr(text, null),
       checkSuite: absentOr(rawSuite, null),
+      isRequired: absentOr(flag, null),
     }).decode(value, where, refuse);
     const suite = run.checkSuite;
     return {
@@ -668,6 +686,7 @@ const check: Decoder<Check> = {
       by: suite?.app?.slug ?? null,
       suite: suite?.databaseId ?? null,
       run: workflowRunOf(suite?.workflowRun ?? null),
+      required: run.isRequired,
     };
   },
 };
@@ -1211,6 +1230,7 @@ export const restRuns: Decoder<{
         by: run.app?.slug ?? null,
         suite: run.check_suite?.id ?? null,
         run: null,
+        required: null,
       })),
     };
   },
@@ -1410,20 +1430,31 @@ export const redChecksOf = (read: Rollup | null): readonly RedCheck[] =>
           at: one.kind === "run" ? one.completedAt : null,
         }));
 
+// Where GitHub requires none of them it does not say which matter, so every red one counts.
+const optionalRedIn = (latest: readonly Check[]): readonly string[] => {
+  const failed = namesIn(latest, "red");
+  const counts = latest.some(
+    (one) => one.required !== false && failed.includes(nameOf(one)),
+  );
+  return counts || !latest.some((one) => one.required === true) ? [] : failed;
+};
+
 export const ciOf = (
   read: Rollup | null,
 ): {
   readonly ci: Ci | null;
   readonly passed: readonly string[];
   readonly failed: readonly string[];
+  readonly optionalRed: readonly string[];
   readonly checks: readonly CheckSeen[] | null;
 } => {
-  if (read === null) return { ci: null, passed: [], failed: [], checks: null };
+  const none = { passed: [], failed: [], optionalRed: [], checks: null };
+  if (read === null) return { ci: null, ...none };
   if (
     read.contexts === null ||
     (!read.contexts.cut && read.contexts.checks.length === 0)
   )
-    return { ci: rollupCi(read.state), passed: [], failed: [], checks: null };
+    return { ci: rollupCi(read.state), ...none };
   const latest = latestOf(ofNewestRuns(read.contexts.checks));
   if (read.contexts.cut)
     return {
@@ -1432,9 +1463,8 @@ export const ciOf = (
         ...read.contexts.checks.map(ciOfCheck),
         rollupCi(read.state),
       ]),
-      passed: [],
+      ...none,
       failed: namesIn(latest, "red"),
-      checks: null,
     };
   const notPassed = new Set(
     latest.filter((one) => ciOfCheck(one) !== "green").map(nameOf),
@@ -1446,9 +1476,14 @@ export const ciOf = (
     ci: worst(latest.map(ciOfCheck)),
     passed,
     failed: namesIn(latest, "red"),
+    optionalRed: optionalRedIn(latest),
     checks: latest.map(seenOf),
   };
 };
+
+/** Whether a check still runs, which a red one beside it hides in ci. */
+export const checksStillRun = ({ checks }: Pick<PrFacts, "checks">): boolean =>
+  checks?.some((one) => one.ci === "running") === true;
 
 export const factsOf = (
   raw: RawPull,
@@ -1457,7 +1492,7 @@ export const factsOf = (
   behindBase: number | null,
   mergeMethods: readonly MergeMethod[] | null,
 ): PrFacts => {
-  const { ci, passed, failed, checks } = ciOf(raw.commits.rollup);
+  const { ci, passed, failed, optionalRed, checks } = ciOf(raw.commits.rollup);
   const dismissals =
     raw.timelineItems?.nodes.filter((one): one is Dismissal => one !== null) ??
     [];
@@ -1497,6 +1532,8 @@ export const factsOf = (
     ci,
     passedChecks: passed,
     failedChecks: failed,
+    optionalRed,
+    askedChecks: [],
     checks,
     requestedReviewers: requested.filter(
       (name): name is string => name !== null,
@@ -1652,6 +1689,8 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
   failedChecks: list(text),
+  optionalRed: list(text),
+  askedChecks: list(text),
   checks: nullable(
     list(
       struct<CheckSeen>({
@@ -1699,6 +1738,8 @@ const ADDED_SINCE_FIRST: Pick<
   | "behindBase"
   | "decision"
   | "failedChecks"
+  | "optionalRed"
+  | "askedChecks"
   | "checks"
   | "autoMergeMethod"
   | "arms"
@@ -1714,6 +1755,8 @@ const ADDED_SINCE_FIRST: Pick<
   behindBase: null,
   decision: null,
   failedChecks: [],
+  optionalRed: [],
+  askedChecks: [],
   checks: null,
   autoMergeMethod: null,
   arms: NO_LOG,

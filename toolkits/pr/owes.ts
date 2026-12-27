@@ -19,6 +19,7 @@ import {
 } from "./blocks";
 import { clockWords } from "./until";
 import { closesFence, opensFence, underOf } from "./fences";
+import { isCiIn } from "./gates";
 import { approvedByPerson, byAuthor, byPerson, latestOpinions } from "./hands";
 import {
   type FindingVerdict,
@@ -181,7 +182,7 @@ const rebase = (facts: PrFacts): readonly Debt[] => {
 
 const always = (facts: PrFacts): readonly Debt[] => [
   ...rebase(facts),
-  ...(facts.ci === "red"
+  ...(facts.ci === "red" && !isCiIn(facts)
     ? [
         {
           owes: "fix" as const,

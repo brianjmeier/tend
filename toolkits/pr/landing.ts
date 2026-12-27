@@ -858,7 +858,7 @@ export const planned = (
 ): Planned => {
   const book = record.blocked === null ? null : { ...record.blocked, merged };
   const judged = book === null ? [] : judge(book, facts, new Set(merged));
-  const blocks = draftBlocks(facts, rulings);
+  const blocks = draftBlocks(facts, rulings, false);
   const owed = owedOf(
     book,
     judged,
@@ -2155,7 +2155,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     if (older !== null) return older;
     const own = thePerson(tend) ? [] : ownAt(tend, local, facts, now.rulings);
     const gated = blocksRefusal(ref, "leave draft, so it stays one", [
-      ...draftBlocks(facts, now.rulings).map((one) => one.why),
+      ...draftBlocks(facts, now.rulings, thePerson(tend)).map((one) => one.why),
       ...own.filter((one) => one.holds === "draft").map((one) => one.line),
     ]);
     const book = local.record.blocked;

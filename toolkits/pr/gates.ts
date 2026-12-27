@@ -1,4 +1,5 @@
 import {
+  checksStillRun,
   dismissalOf,
   isTend,
   dismissalCounts,
@@ -237,9 +238,19 @@ const changesAnswered = (
 export const changesStand = (facts: PrFacts, rulings: Rulings): boolean =>
   !changesAnswered(facts, standingChangeRequests(facts), rulings).passes;
 
+/** Every check has ended, and those that are red are none GitHub requires. */
+const isOnlyOptionalRed = (facts: PrFacts): boolean =>
+  facts.ci === "red" && facts.optionalRed.length > 0 && !checksStillRun(facts);
+
 const ciGreen = (facts: PrFacts): Gate => {
   if (facts.ci === "green")
     return gate("ciGreen", true, "CI is green at the head");
+  if (isOnlyOptionalRed(facts))
+    return gate(
+      "ciGreen",
+      false,
+      `${together(facts.optionalRed)} failed, and GitHub does not require ${facts.optionalRed.length === 1 ? "it" : "them"}`,
+    );
   if (facts.ci === "red") return gate("ciGreen", false, "CI fails at the head");
   if (facts.ci === "running")
     return gate("ciGreen", false, "CI is still running at the head");
@@ -398,11 +409,21 @@ export const landingOf = (
     : null;
 };
 
+const personPasses = (facts: PrFacts, { gate: name }: Gate): boolean =>
+  name === "notHeld" || (name === "ciGreen" && isOnlyOptionalRed(facts));
+
 export const draftBlocks = (
   facts: PrFacts,
   rulings: Rulings,
+  person: boolean,
 ): readonly Gate[] =>
-  [ciGreen(facts), unstacked(facts, rulings)].filter((one) => !one.passes);
+  [ciGreen(facts), unstacked(facts, rulings)].filter(
+    (one) => !one.passes && !(person && personPasses(facts, one)),
+  );
+
+/** Whether CI holds nothing up any more: it is green, or only the person's word on red checks is missing. */
+export const isCiIn = (facts: Pick<PrFacts, "ci" | "askedChecks">): boolean =>
+  facts.ci === "green" || facts.askedChecks.length > 0;
 
 /** Whether a reviewer holds the head for a look of their own, which the person may pass knowingly. */
 export const isHeldByReviewer = (
@@ -411,8 +432,6 @@ export const isHeldByReviewer = (
   now: number,
 ): boolean => !notHeld(facts, rulings, now).passes;
 
-const PERSON_OVERRIDES: ReadonlySet<GateName> = new Set(["notHeld"]);
-
 export const landBlocks = (
   facts: PrFacts,
   rulings: Rulings,
@@ -420,5 +439,5 @@ export const landBlocks = (
   now: number,
 ): readonly Gate[] =>
   gates(facts, rulings, now).gates.filter(
-    (one) => !one.passes && !(person && PERSON_OVERRIDES.has(one.gate)),
+    (one) => !one.passes && !(person && personPasses(facts, one)),
   );

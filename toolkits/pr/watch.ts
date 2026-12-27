@@ -34,9 +34,9 @@ import type { Upstream } from "./blocks";
 import {
   failedOf,
   forLook,
-  TELLING,
   fresh,
   SETTLED,
+  TELLING,
   type PrRef,
 } from "./reads";
 import { changeAt, keyOf, readRecord, type PrRecord } from "./record";

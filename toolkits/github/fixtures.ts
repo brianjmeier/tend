@@ -464,6 +464,8 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   ci: "green",
   passedChecks: ["unit"],
   failedChecks: [],
+  optionalRed: [],
+  askedChecks: [],
   checks: null,
   requestedReviewers: [],
   reviews: [reviewed("R1", person("ana"), "APPROVED", HEAD)],
@@ -501,11 +503,48 @@ export const spentAnswer = (resetAt: number): Answered =>
 /** What GitHub charges a read of one pull request in full, as measured. */
 export const FULL_READ_POINTS = 3;
 
+type RanCheck = {
+  readonly __typename?: string;
+  readonly status?: string;
+  readonly conclusion?: string | null;
+  readonly state?: string;
+};
+
+// GitHub counts every state, those no check is in as well.
+const countsOf = (states: readonly string[]): Json =>
+  ["FAILURE", "IN_PROGRESS", "PENDING", "SUCCESS"].map((state) => ({
+    state,
+    count: states.filter((one) => one === state).length,
+  }));
+
 const togetherOf = (one: Pull): Json => {
-  const state = /"statusCheckRollup":\{"state":"(\w+)"/.exec(
-    JSON.stringify(one.commits ?? null),
-  )?.[1];
-  return state === undefined ? null : { state };
+  const { nodes } = (one.commits ?? { nodes: [] }) as {
+    readonly nodes: readonly {
+      readonly commit: {
+        readonly statusCheckRollup: {
+          readonly state: string;
+          readonly contexts?: { readonly nodes?: readonly RanCheck[] };
+        } | null;
+      };
+    }[];
+  };
+  const rollup = nodes[0]?.commit.statusCheckRollup ?? null;
+  if (rollup === null) return null;
+  const ran = rollup.contexts?.nodes ?? [];
+  const isStatus = (check: RanCheck) => check.__typename === "StatusContext";
+  return {
+    state: rollup.state,
+    contexts: {
+      checkRunCountsByState: countsOf(
+        ran
+          .filter((check) => !isStatus(check))
+          .map((check) => check.conclusion ?? check.status ?? ""),
+      ),
+      statusContextCountsByState: countsOf(
+        ran.filter(isStatus).map((check) => check.state ?? ""),
+      ),
+    },
+  };
 };
 
 /** A GitHub that holds its pull requests, shows each as it stands when asked, and charges the login's allowance for it. */
@@ -541,7 +580,7 @@ export const livingGitHub = (
   const updatedAt = (number: number): string =>
     new Date(updated.get(number) ?? 0).toISOString();
   const isOpen = (one: Pull): boolean => one.state === "OPEN";
-  // What LIST_QUERY asks for and no more: of the checks, only what they come to together.
+  // What LIST_QUERY asks for and no more: of the checks, what they come to together and how many stand in each state.
   const rowOf = (one: Pull): Json => ({
     number: one.number ?? 0,
     title: one.title ?? "",
@@ -618,4 +657,13 @@ export const livingGitHub = (
       if (how === "seen") updated.set(number, world.clock.now());
     },
   };
+};
+
+/** The variables a query uses and does not declare, which GitHub refuses and a fake one does not notice. */
+export const undeclaredIn = (query: string): readonly string[] => {
+  const [declared = "", ...body] = query.split("{");
+  const named = (part: string): readonly string[] => part.match(/\$\w+/g) ?? [];
+  return [...new Set(named(body.join("{")))].filter(
+    (one) => !named(declared).includes(one),
+  );
 };

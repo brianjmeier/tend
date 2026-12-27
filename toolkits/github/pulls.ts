@@ -341,6 +341,9 @@ type PullHead = Pick<
   | "mergeable"
   | "fork"
   | "ci"
+  | "optionalRed"
+  | "askedChecks"
+  | "checks"
   | "mergeQueue"
   | "queuePosition"
 >;
@@ -358,6 +361,9 @@ export const headOf = (facts: PrFacts): PullHead => ({
   mergeable: facts.mergeable,
   fork: facts.fork,
   ci: facts.ci,
+  optionalRed: facts.optionalRed,
+  askedChecks: facts.askedChecks,
+  checks: facts.checks,
   mergeQueue: facts.mergeQueue,
   queuePosition: facts.queuePosition,
 });
@@ -386,6 +392,7 @@ export const pullHead = async (
         )
       : null;
   if (rollup?.kind === "fault") return rollup;
+  const { ci, optionalRed, checks } = ciOf(rollup?.value ?? null);
   return {
     kind: "read",
     value: {
@@ -399,7 +406,10 @@ export const pullHead = async (
       draft: raw.isDraft,
       mergeable: raw.mergeable,
       fork: raw.isCrossRepository,
-      ci: ciOf(rollup?.value ?? null).ci,
+      ci,
+      optionalRed,
+      askedChecks: [],
+      checks,
       mergeQueue: raw.isMergeQueueEnabled,
       queuePosition: raw.mergeQueueEntry?.position ?? null,
     },

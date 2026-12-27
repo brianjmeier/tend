@@ -26,6 +26,7 @@ import {
   threadOf,
   type Answered,
   type Pull,
+  undeclaredIn,
 } from "./fixtures";
 import {
   DETAIL_QUERY,
@@ -36,6 +37,7 @@ import {
   THREAD_WORDS_AT_MOST,
   type PrFacts,
 } from "./facts";
+import * as allFacts from "./facts";
 import { pull as readPull } from "./pulls";
 
 const read = async (
@@ -268,6 +270,73 @@ describe("CI", () => {
     ]);
   });
 
+  const ran = (
+    name: string,
+    conclusion: string,
+    isRequired: boolean | null,
+  ): Json => ({
+    __typename: "CheckRun",
+    name,
+    status: "COMPLETED",
+    conclusion,
+    startedAt: "2026-01-01T10:00:00Z",
+    ...(isRequired === null ? {} : { isRequired }),
+  });
+  const STATUS = {
+    __typename: "StatusContext",
+    context: "preview",
+    state: "FAILURE",
+    creator: { login: "deploys[bot]" },
+    isRequired: false,
+  };
+
+  test.each([
+    [
+      "the red ones GitHub does not require, once all have ended",
+      [ran("unit", "SUCCESS", true), ran("lint", "FAILURE", false), STATUS],
+      ["lint", "preview"],
+    ],
+    [
+      "none while a required one is red",
+      [ran("unit", "FAILURE", true), ran("lint", "FAILURE", false)],
+      [],
+    ],
+    [
+      "the red one also while another still runs",
+      [
+        ran("unit", "SUCCESS", true),
+        ran("lint", "FAILURE", false),
+        { ...STATUS, state: "PENDING" },
+      ],
+      ["lint"],
+    ],
+    [
+      "none where GitHub requires no check at all",
+      [ran("unit", "SUCCESS", false), ran("lint", "FAILURE", false)],
+      [],
+    ],
+    [
+      "none where GitHub does not say of a red one",
+      [ran("unit", "SUCCESS", true), ran("lint", "FAILURE", null)],
+      [],
+    ],
+    [
+      "none where one of the same name is required",
+      [
+        ran("unit", "SUCCESS", true),
+        ran("lint", "FAILURE", false),
+        { ...STATUS, context: "lint", isRequired: true },
+      ],
+      [],
+    ],
+  ] as const)("optionalRed names %s", async (_name, checks, named) => {
+    const { facts } = await read(
+      [detailOf(withChecks("FAILURE", false, [...checks]), { login: TEND })],
+      [],
+    );
+    expect([facts.ci, facts.optionalRed]).toEqual(["red", [...named]]);
+  });
+
   test("names no failing check when every check passes", async () => {
     const { facts } = await read(
       [
@@ -309,7 +378,7 @@ describe("CI", () => {
       { name: "adr-gate", by: null, ci: "green" },
     ]);
     expect(DETAIL_QUERY).toContain(
-      "... on StatusContext { context state creator { login } }",
+      "... on StatusContext { context state creator { login }",
     );
   });
 
@@ -1942,4 +2011,15 @@ describe("facts kept as github.pulls answers them", () => {
       value: { ...facts, behindBase: null },
     });
   });
+});
+
+test("every query declares each variable it uses, as GitHub refuses one that does not", () => {
+  const queries = Object.entries(allFacts).filter(
+    (one): one is [string, string] =>
+      typeof one[1] === "string" && one[1].trimStart().startsWith("query("),
+  );
+  expect(queries.map(([name]) => name)).toContain("DETAIL_QUERY");
+  expect(queries.map(([name, query]) => [name, undeclaredIn(query)])).toEqual(
+    queries.map(([name]) => [name, []]),
+  );
 });

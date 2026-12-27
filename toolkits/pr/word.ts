@@ -28,6 +28,7 @@ import { short } from "./send";
 import { fresh, repositoryIn, type PrRef } from "./reads";
 import { readRecord } from "./record";
 import { originOf } from "./reviewing";
+import { together } from "./reviewers";
 import { rulingsOf, type Rulings } from "./rulings";
 import {
   markStand,
@@ -309,7 +310,7 @@ const offered = (
     facts.draft &&
     older.length === 0 &&
     !blocks.some((block) => block.keepsDraft) &&
-    draftBlocks(facts, rules).length === 0
+    draftBlocks(facts, rules, true).length === 0
   ) {
     actions.push({
       label: "Ready for review",
@@ -320,10 +321,9 @@ const offered = (
       call: { tool: "pr.ready", input: ref },
     });
   }
-  const unassigned = manual === null && agreement.review === null;
-  if ((!facts.draft || unassigned) && facts.queuePosition === null) {
+  if ((!facts.draft || manual === null) && facts.queuePosition === null) {
     actions.push({
-      label: unassigned ? "Take over in draft" : "Convert to draft",
+      label: facts.draft ? "Take over in draft" : "Convert to draft",
       confirm: facts.draft
         ? `Keep ${at} in draft and take over? Only you can mark it ready and merge it until you hand it back.`
         : `Take over ${at} and convert it to a draft?`,
@@ -374,7 +374,7 @@ const offered = (
     const label = facts.mergeQueue ? "Join merge queue" : "Squash and merge";
     const confirm = facts.mergeQueue
       ? `Add ${at} to the merge queue for ${facts.baseRef}?`
-      : `Squash and merge ${at} into ${facts.baseRef}?`;
+      : `Squash and merge ${at} into ${facts.baseRef}${facts.optionalRed.length === 0 ? "" : `, though ${together(facts.optionalRed)} failed`}?`;
     actions.push({
       label,
       confirm,

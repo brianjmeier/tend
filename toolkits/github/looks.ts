@@ -26,6 +26,7 @@ import {
 import {
   absentOr,
   LIST_QUERY,
+  nodes as nodesOf,
   queueEntry,
   sameLogin,
   shape,
@@ -409,8 +410,39 @@ const listing = async (
 const isStacked = (one: Row, defaultBranch: string | null): boolean =>
   defaultBranch !== null && one.baseRefName !== defaultBranch;
 
-const checksRun = (one: Row): boolean =>
-  /"state":"(?:PENDING|EXPECTED)"/.test(JSON.stringify(one.commits));
+type Listed = {
+  readonly state: string;
+  /** How many checks stand in each state, which tells that one changed while they all come to the same. */
+  readonly counts: Json;
+};
+
+const listedChecks = nodesOf(
+  shape({
+    commit: shape({
+      statusCheckRollup: absentOr(
+        shape<{ readonly state: string; readonly contexts: Json }>({
+          state: text,
+          contexts: absentOr(json, null),
+        }),
+        null,
+      ),
+    }),
+  }),
+);
+
+const checksIn = ({ commits }: Row): Listed | null => {
+  const read = decodeWith(listedChecks, commits);
+  const rollup =
+    read.kind === "decoded" ? read.value[0]?.commit.statusCheckRollup : null;
+  return rollup == null
+    ? null
+    : { state: rollup.state, counts: rollup.contexts };
+};
+
+const checksRun = (one: Row): boolean => {
+  const state = checksIn(one)?.state;
+  return state === "PENDING" || state === "EXPECTED";
+};
 
 // One that failed reads red while others still run, and the listing holds only what they come to together.
 const checksEnded = ({ ci, checks }: PrFacts): boolean => {
@@ -427,7 +459,9 @@ const standsFor = (now: Row, facts: PrFacts, stacked: boolean): number => {
     checksRun(now)
   )
     return STANDS_MS.moving;
-  if (now.isDraft) return stacked ? STANDS_MS.open : STANDS_MS.draft;
+  // Two red checks that trade places leave every count as it was.
+  if (now.isDraft)
+    return stacked || facts.ci === "red" ? STANDS_MS.open : STANDS_MS.draft;
   return facts.threads.some((one) => !one.resolved)
     ? STANDS_MS.moving
     : STANDS_MS.open;
@@ -449,8 +483,15 @@ const readsAs = (one: Row, defaultBranch: string | null): string =>
     isStacked(one, defaultBranch) ? (one.baseRef?.target?.oid ?? null) : null,
     one.mergeQueueEntry,
     one.autoMergeRequest,
-    one.commits,
+    checksIn(one)?.state ?? null,
   ]);
+
+// Which of them is red matters once all have ended. While they run, each that ends would cost a full read.
+const checksAsRead = (kept: Kept, before: Row, now: Row): boolean =>
+  kept.facts.ci !== "red" ||
+  !checksEnded(kept.facts) ||
+  JSON.stringify(checksIn(before)?.counts) ===
+    JSON.stringify(checksIn(now)?.counts);
 
 const endedAs = (shown: Listing, number: number): string | null =>
   shown.ended?.find((one) => one.number === number)?.updatedAt ?? null;
@@ -479,6 +520,7 @@ const stands = (
     kept.facts.state === "open" &&
     age < standsFor(now, kept.facts, isStacked(now, shown.defaultBranch)) &&
     mergesAsRead(now, kept.facts) &&
+    checksAsRead(kept, kept.row, now) &&
     readsAs(kept.row, shown.defaultBranch) === readsAs(now, shown.defaultBranch)
   );
 };

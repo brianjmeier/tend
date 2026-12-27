@@ -22,6 +22,7 @@ import type { PrFacts } from "../../github/facts";
 import { agreementHolds, holdsOf, type Hold, type Judging } from "../agreement";
 import { namesOf } from "../acting";
 import { olderView } from "../older";
+import { withAskedChecks } from "../checks";
 import { judgingNow } from "../yes";
 import { draftByNow } from "../drafts";
 import { gates, landingOf, type Landing } from "../gates";
@@ -299,7 +300,7 @@ export const readTools = {
           return refusing(readRefusal(input, read.fault));
         return read.value === null
           ? refusing(missing(input))
-          : doneAll({ facts: read.value });
+          : doneAll({ facts: await withAskedChecks(tend, input, read.value) });
       }
       if (input.reading === "review") {
         const found = await fresh(tend, input, "review");
