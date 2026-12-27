@@ -125,6 +125,7 @@ test("an older posting claim still blocks this head after reload", async () => {
   const legacy = { ...raw, posting: old };
   Reflect.deleteProperty(legacy, "lastSubmission");
   Reflect.deleteProperty(legacy, "otherHeads");
+  Reflect.deleteProperty(legacy, "earlierPosts");
   c.reload(legacy);
   shownAt(c.g, 1, "OPEN");
   expect(refusal(await c.submit())).toBe("invalid: " + BEING_POSTED);
