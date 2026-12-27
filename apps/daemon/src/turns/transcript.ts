@@ -168,13 +168,16 @@ const segmentBytes = async (
   return bytes;
 };
 
-const segmentOf = (bytes: Uint8Array, from: number): WholeSegment => {
-  let end = Math.min(bytes.length, SEGMENT_BYTES);
-  while (end > 0 && !startsCharacter(bytes, end)) end -= 1;
-  return {
-    text: decoder.decode(bytes.subarray(0, end)),
-    next: end < bytes.length ? from + end : null,
-  };
+const segmentOf = (bytes: Uint8Array, from: number): WholeSegment | null => {
+  if (bytes.length <= SEGMENT_BYTES)
+    return { text: decoder.decode(bytes), next: null };
+  // UTF-8 has at most three continuation bytes. Never back up to the same offset.
+  for (let back = 0; back <= 3; back += 1) {
+    const end = SEGMENT_BYTES - back;
+    if (startsCharacter(bytes, end))
+      return { text: decoder.decode(bytes.subarray(0, end)), next: from + end };
+  }
+  return null;
 };
 
 const linesOf = (bytes: Uint8Array): string[] =>
@@ -524,7 +527,10 @@ export const transcript = (
         kind: "refused",
         why: `byte ${from} is not where a character of row ${n}'s ${part} starts`,
       };
-    return { kind: "read", segment: segmentOf(bytes, from) };
+    const segment = segmentOf(bytes, from);
+    return segment === null
+      ? { kind: "refused", why: `row ${n}'s ${part} contains invalid UTF-8` }
+      : { kind: "read", segment };
   };
 
   const dropWholes = (): Promise<void> =>

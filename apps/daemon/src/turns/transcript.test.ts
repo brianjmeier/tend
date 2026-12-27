@@ -480,14 +480,33 @@ describe("the whole of a text a row cut", () => {
       PATH,
       WHOLES_BYTES,
     );
-    const first = "a".repeat(SEGMENT_BYTES - 2);
-    const text = `${first}🌱end`;
-    await store.keep([cutTool(text)]);
-    expect(await store.whole(0, "output", 0)).toEqual({
-      kind: "read",
-      segment: { text: first, next: SEGMENT_BYTES - 2 },
-    });
-    expect((await readAll(store, 0)).text).toBe(text);
+    for (const overlap of [1, 2, 3]) {
+      const first = "a".repeat(SEGMENT_BYTES - overlap);
+      const text = `${first}🌱end`;
+      const [row] = await store.keep([cutTool(text)]);
+      expect(await store.whole(row!.n, "output", 0)).toEqual({
+        kind: "read",
+        segment: { text: first, next: first.length },
+      });
+      expect((await readAll(store, row!.n)).text).toBe(text);
+    }
+  });
+
+  test("a corrupt run of continuation bytes at the boundary is refused before it can repeat an offset", async () => {
+    const files = memFiles();
+    const store = transcript(files, manualClock(0), PATH, WHOLES_BYTES);
+    const size = SEGMENT_BYTES + 1;
+    await store.keep([cutTool("a".repeat(size))]);
+    for (const start of [0, SEGMENT_BYTES - 4]) {
+      const bytes = new Uint8Array(size).fill(0x61);
+      bytes[start] = 0xf1;
+      bytes.fill(0x80, start + 1);
+      await files.writePrivate("/tend/turns/t-builder/whole/0.output", bytes);
+      expect(await store.whole(0, "output", 0)).toEqual({
+        kind: "refused",
+        why: "row 0's output contains invalid UTF-8",
+      });
+    }
   });
 
   test("the file sets the end even when its size differs from the row's, and only that offset reads empty", async () => {
