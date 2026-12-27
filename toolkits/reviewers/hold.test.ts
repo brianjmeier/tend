@@ -320,7 +320,12 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
           open: [],
           glyph: "play",
         },
-        POST_ASKS,
+        {
+          ...POST_ASKS,
+          says:
+            POST_ASKS.says +
+            "\n\nRan the refund tests; totals match on the three fixtures.",
+        },
       ],
     ] as never);
   });
@@ -743,7 +748,10 @@ test("a replaced approval at the same commit cannot be posted from an older boar
   const click = () => g.pressOn(reviewer, { region: HELD, at: 0, ...old });
   // The old button can still be drawn while the board refresh is pending.
   expect((await click()).kind).toBe("refused");
-  await heldRows(g, reviewer);
+  const [current] = await heldRows(g, reviewer);
+  expect(current!.asks).toMatchObject({
+    says: POST_ASKS.says + "\n\nReplacement approval.",
+  });
   expect((await click()).kind).toBe("refused");
   expect((await g.answer(first.id, "Approve on GitHub")).kind).toBe("refused");
   expect(reviewsSent(g)).toHaveLength(0);

@@ -315,7 +315,8 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
       HELD_GROUP,
       ASK_INSTEAD,
       press,
-      POST_ASKS,
+      // The separate canvas may still be repainting the previous proposal.
+      { ...POST_ASKS, says: POST_ASKS.says + "\n\n" + standing.hold.words },
       standing.hold.reasons.map(reasonWords),
       null,
     ),
