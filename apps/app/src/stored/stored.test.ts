@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { refusal, type Call } from "../../../../packages/client/src/index";
-import type {
-  InputOf,
-  StoredChange,
+import {
+  STORED_FOLLOWS,
+  type InputOf,
+  type StoredChange,
 } from "../../../../packages/protocol/src/index";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import { storedOver, type StoredRead } from "./stored";
@@ -100,4 +101,19 @@ describe("following the person's stored facts over a line", () => {
       asked.map((one) => one.held.map((held) => held.key)),
     ]).toEqual([2, [["seen"], ["seen", "folded"], ["seen"], []]]);
   });
+});
+
+test("many mounted questions use separate bounded waits and keep a shared listener together", () => {
+  const { asked, stored } = over(() => WAITING);
+  const stop = stored.follow("seen", () => {});
+  for (let n = 0; n < STORED_FOLLOWS; n++)
+    stored.follow("question" + n, () => {});
+  const overflow = asked.at(-1)!;
+  expect(overflow.follower).not.toBe(asked[0]?.follower);
+  expect(overflow.held).toHaveLength(1);
+  stop();
+  const n = asked.length;
+  stored.follow("question" + (STORED_FOLLOWS - 1), () => {});
+  expect(asked).toHaveLength(n);
+  expect(asked.every((one) => one.held.length <= STORED_FOLLOWS)).toBe(true);
 });

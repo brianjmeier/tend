@@ -1,4 +1,6 @@
 import {
+  ask,
+  type Call,
   decodeWith,
   isRecord,
   json,
@@ -10,6 +12,7 @@ import {
   type Json,
 } from "../../../../packages/protocol/src/index";
 import type { MachineId } from "../../../../packages/world/src/index";
+import { expiredChoices } from "../stored/choices";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import type { Doc, PartKey, Writer } from "../state/index";
@@ -41,6 +44,11 @@ const headOf = (machine: string): PartKey => partKey([...KEPT, machine]);
 
 const wholeOf = (machine: string): PartKey => partKey([...WHOLE, machine]);
 
+// Like the dotted row keys this is private to the stored copy. It cannot
+// add a section to a listing or change the revision the whole listing reached.
+const receiptOf = (machine: string): PartKey =>
+  partKey([...KEPT, machine, "home.receipt"]);
+
 const sectionOf = (machine: string, section: string): PartKey =>
   partKey([...KEPT, machine, section]);
 
@@ -60,6 +68,28 @@ const sectionIn = (doc: Doc, machine: string, name: string): Json => {
     ? read.value.value
     : read.value.order.map((row) => doc.part(rowOf(machine, name, row)));
 };
+
+const callsOf = (raw: Json): readonly Call[] => {
+  const read = decodeWith(list(ask), raw);
+  return read.kind === "decoded" ? read.value : [];
+};
+
+const callsOn = (doc: Doc, machine: string) => {
+  const whole = doc.part(wholeOf(machine));
+  return callsOf(
+    isRecord(whole) ? (whole.asks ?? null) : sectionIn(doc, machine, "asks"),
+  );
+};
+
+// A map name is local to the machine that assembled its questions.
+export const listedQuestionsIn = (doc: Doc): readonly (readonly Call[])[] =>
+  [...partsUnder(doc, KEPT), ...partsUnder(doc, WHOLE)].flatMap((key) => {
+    if (key.split("/").length !== 3) return [];
+    const head = doc.part(key);
+    return isRecord(head) && typeof head.machine === "string"
+      ? [callsOn(doc, head.machine)]
+      : [];
+  });
 
 const listingAt = (doc: Doc, head: PartKey): Json => {
   const read = decodeWith(headPart, doc.part(head));
@@ -119,7 +149,12 @@ const sectionChanged = (
 
 export type KeptListings<Listing> = {
   last(): ReadonlyMap<MachineId, Listing>;
-  save(machine: MachineId, listing: Listing): Promise<"changed" | "same">;
+  receipt(machine: MachineId): Json | null;
+  save(
+    machine: MachineId,
+    listing: Listing,
+    receipt: Json | null,
+  ): Promise<"changed" | "same">;
   forget(machines: readonly MachineId[]): Promise<void>;
 };
 
@@ -142,7 +177,12 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
     );
 
   // A listing told again with another count alone is the same listing.
-  const changedIn = (doc: Doc, machine: MachineId, now: Sections): Parts => {
+  const changedIn = (
+    doc: Doc,
+    machine: MachineId,
+    now: Sections,
+    receipt: Json | null,
+  ): Parts => {
     const was = saved.get(machine);
     const parts: Parts = was === undefined ? cleared(doc, machine) : new Map();
     const { listed, ...sections } = now;
@@ -154,6 +194,16 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
         value,
       ))
         parts.set(key, part);
+    if (!untouched(was?.asks, now.asks ?? null)) {
+      for (const [key] of expiredChoices(
+        doc,
+        callsOn(doc, machine),
+        callsOf(now.asks ?? null),
+      ))
+        parts.set(key, null);
+    }
+    const key = receiptOf(machine);
+    if (parts.has(key) || doc.part(key) !== receipt) parts.set(key, receipt);
     if (parts.size > 0)
       parts.set(headOf(machine), { machine, listed: listed ?? null });
     return parts;
@@ -208,13 +258,14 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
 
   return {
     last,
-    save: async (machine, listing) => {
+    receipt: (machine) => writer.doc().part(receiptOf(machine)),
+    save: async (machine, listing, receipt) => {
       const now = listing as unknown as Sections;
       let changed = false;
       try {
         // Compared as it is saved, so a listing that lands while another is being saved is compared with that one.
         await writer.commit((doc) => {
-          const parts = changedIn(doc, machine, now);
+          const parts = changedIn(doc, machine, now, receipt);
           changed = parts.size > 0;
           saved.set(machine, now);
           return parts;
@@ -228,7 +279,12 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
     forget: async (machines) => {
       await writer.commit((doc) => {
         machines.forEach((one) => saved.delete(one));
-        return new Map(machines.flatMap((one) => [...cleared(doc, one)]));
+        return new Map(
+          machines.flatMap((one) => [
+            ...cleared(doc, one),
+            ...expiredChoices(doc, callsOn(doc, one), []),
+          ]),
+        );
       });
     },
   };

@@ -2,6 +2,7 @@ import { snoozeOf } from "./snooze";
 import {
   andJoined,
   SAVE_REVIEW,
+  canKeepChoices,
   answersOf,
   isKept,
   leftOptionOf,
@@ -474,6 +475,7 @@ const oneAskView = (
     questions: questionsView(ask),
     forAll: forAllOf(ask),
     sendsOnPick: sendsOnPick(ask),
+    ...(canKeepChoices(ask) ? { keepsPicks: true } : {}),
     raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
     clear: clearOne(tendy, ask),
     clearAll: clearAllOf(data, tendy, ask),
@@ -522,7 +524,10 @@ export const distinctMaps = <T>(
   });
 };
 
-type MapContent = Pick<AskView, "shared" | "questions" | "waitsFor">;
+type MapContent = Pick<
+  AskView,
+  "shared" | "questions" | "waitsFor" | "keepsPicks"
+>;
 type MapGroup = {
   readonly key: string;
   readonly calls: KeptCall[];
@@ -636,6 +641,7 @@ const mapContent = (
   const { name } = ask.map!;
   const content: MapContent = {
     shared: { key: entry.key, together: group.together, sources },
+    ...(canKeepChoices(ask, group.questions) ? { keepsPicks: true } : {}),
     waitsFor: sources.find((one) => one.waitsFor !== null)?.waitsFor ?? null,
     questions: group.members.flatMap(({ call, offset, count }, source) =>
       questions.slice(offset, offset + count).map((one, index) => ({
