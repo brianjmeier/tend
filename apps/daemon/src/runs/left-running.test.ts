@@ -1,9 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import {
   command,
+  groupIdText,
   type Group,
   type Processes,
   type World,
@@ -181,4 +182,68 @@ test("on this machine a program left running is killed by the next daemon, and o
   } finally {
     await left.kill();
   }
+});
+
+test("a kept id no process here can have is forgotten, and the program kept beside it is still ended", async () => {
+  const folder = await mkdtemp("/tmp/tend-left-running-");
+  made.push(folder);
+  const world = realWorld();
+  const first = daemonOver(world, folder);
+  const left = await startedOn(first.processes, "sleep", ["30"]);
+  try {
+    await writeFile(`${folder}/4194000@1`, "1");
+    const next = daemonOver(world, folder);
+    const fresh = await startedOn(next.processes, "sleep", ["30"]);
+    try {
+      const gone = await Promise.race([
+        left.wait(),
+        Bun.sleep(500).then(() => "still running"),
+      ]);
+      expect([gone, await readdir(folder), next.reported]).toEqual([
+        { kind: "signal", signal: 9 },
+        [groupIdText(fresh.id)],
+        [],
+      ]);
+    } finally {
+      await fresh.kill();
+    }
+  } finally {
+    await left.kill();
+  }
+});
+
+test("a list of processes that never comes is given up on after five seconds: programs start, and it is reported", async () => {
+  const fake = fakeWorld(FAKE_START);
+  fake.processes.script(PROGRAM, { kind: "runs" });
+  fake.processes.script("ps", scriptedPs(rowOf(1, 1, AT_NOON)));
+  const left = await startedOn(
+    daemonOver(fake.world, FOLDER).processes,
+    PROGRAM,
+    [],
+  );
+  fake.processes.script("ps", { kind: "runs" });
+  const next = daemonOver(fake.world, FOLDER);
+  let started = false;
+  const starting = startedOn(next.processes, PROGRAM, []).then((group) => {
+    started = true;
+    return group;
+  });
+  const given = async (ms: number): Promise<boolean> => {
+    await Bun.sleep(5);
+    fake.clock.advance(ms);
+    await Bun.sleep(5);
+    return started;
+  };
+  expect([await given(4_999), await given(1), await given(5_000)]).toEqual([
+    false,
+    false,
+    true,
+  ]);
+  await starting;
+  expect(fake.processes.live().includes(left.id)).toBe(true);
+  const late = "Error: ps did not list this machine's processes within 5 s";
+  expect(next.reported).toEqual([
+    `ending the programs an earlier daemon left running: ${late}`,
+    `keeping which process ${PROGRAM} runs as: ${late}`,
+  ]);
 });

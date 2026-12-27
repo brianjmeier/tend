@@ -15,7 +15,6 @@ import {
   PROGRAM,
   programmed,
   sender,
-  STAND_IN,
   standingIn,
   waiting,
 } from "./daemon";
@@ -27,15 +26,25 @@ type Seen = {
   readonly afterRestart: readonly number[];
 };
 
-/** The programs in a conversation, not one only asked for its version or its models. */
-const programsFrom = (root: string): readonly number[] =>
-  runningFrom(root)
-    .filter(
-      ({ command }) =>
-        command.includes(STAND_IN) &&
-        command.includes("--replay-user-messages"),
-    )
-    .map((one) => one.pid);
+/** Each program started for a conversation leaves its id in its own Tendy's folder. */
+const KEEPS_ID = PROGRAM.replace(
+  "exec ",
+  () =>
+    `case " $* " in *" --replay-user-messages "*) printf '%s\\n' "$$" >> programs ;; esac\nexec `,
+);
+
+const programsOf = async (
+  root: string,
+  folder: string,
+): Promise<readonly number[]> => {
+  const started = (await readFile(`${folder}/programs`, "utf8"))
+    .trim()
+    .split("\n")
+    .map(Number);
+  return runningFrom(root)
+    .map((one) => one.pid)
+    .filter((pid) => started.includes(pid));
+};
 
 const daemonOn = async (under: string, program: string) => {
   const { socket } = installUnder(under);
@@ -69,7 +78,7 @@ const daemonOn = async (under: string, program: string) => {
 const killedInATurn = async (root: string): Promise<Seen> => {
   const under = `${root}/u`;
   const program = `${root}/program`;
-  await writeFile(program, PROGRAM);
+  await writeFile(program, KEEPS_ID);
   await chmod(program, 0o755);
   const first = await daemonOn(under, program);
   const home = (
@@ -91,6 +100,8 @@ const killedInATurn = async (root: string): Promise<Seen> => {
     })) as Answer,
   );
   if (builder === null) throw new Error("the Builder did not start");
+  const programs = (): Promise<readonly number[]> =>
+    programsOf(root, `${under}/work/${builder}`);
   await first.rpc("tendies.say", {
     tendy: builder,
     words: "work 2000 rounds, a word every 10 ms",
@@ -104,15 +115,15 @@ const killedInATurn = async (root: string): Promise<Seen> => {
     () => first.rpc("tendies.transcript", { tendy: builder, at: null }),
     (page) => JSON.stringify(page).includes('"kind":"thinking"'),
   );
-  const inTurn = programsFrom(root);
+  const inTurn = await programs();
   first.daemon.kill("SIGKILL");
   await first.daemon.exited;
   await Bun.sleep(200);
-  const whileDown = programsFrom(root);
+  const whileDown = await programs();
   const second = await daemonOn(under, program);
   const afterRestart = await second.waits.until(
     "the revived program",
-    async () => programsFrom(root),
+    programs,
     (pids) => pids.some((pid) => !inTurn.includes(pid)),
   );
   return { inTurn, whileDown, afterRestart };

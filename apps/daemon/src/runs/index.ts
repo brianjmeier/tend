@@ -527,11 +527,7 @@ export const runs = (options: RunsOptions): Runs => {
       serverName(world.random),
       credential(),
       leftFrom,
-      {
-        kind: "unreopened",
-        on,
-        why,
-      },
+      { kind: "unreopened", on, why },
     );
   };
 

@@ -6,6 +6,7 @@ import {
   succeeded,
   type GroupId,
   type Processes,
+  within,
   type World,
 } from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
@@ -18,28 +19,34 @@ const START_JITTER_MS = 2_000;
 
 type Kept = { readonly id: GroupId; readonly path: string };
 
+const LISTED_WITHIN_MS = 5_000;
+
+type Machine = Pick<World, "processes" | "env" | "clock">;
+
 const leaderStarts = async (
-  { processes, env }: Pick<World, "processes" | "env">,
-  ids: readonly GroupId[],
+  { processes, env, clock }: Machine,
   signal: AbortSignal | null,
 ): Promise<ReadonlyMap<number, number>> => {
-  const listed = await processes.run(
-    {
-      ...command(
-        "ps",
-        ["-o", "pid=,pgid=,lstart=", "-p", ids.map((id) => id.pgid).join(",")],
-        "/",
-      ),
-      env: Object.entries({ ...env.vars(), LC_ALL: "C", TZ: "UTC" }),
+  const over = new AbortController();
+  const listed = await within(
+    clock,
+    LISTED_WITHIN_MS,
+    processes.run(
+      {
+        ...command("ps", ["-A", "-o", "pid=,pgid=,lstart="], "/"),
+        env: Object.entries({ ...env.vars(), LC_ALL: "C", TZ: "UTC" }),
+      },
+      signal === null ? over.signal : AbortSignal.any([signal, over.signal]),
+    ),
+    () => {
+      const late = new Error(
+        `ps did not list this machine's processes within ${LISTED_WITHIN_MS / 1_000} s`,
+      );
+      over.abort(late);
+      throw late;
     },
-    signal,
   );
-  // Asked only for processes that have ended, ps fails and says nothing.
-  if (
-    listed.exit.kind === "not-started" ||
-    (!succeeded(listed) && listed.stderr.length > 0)
-  )
-    throw new Error(outputWords(listed));
+  if (!succeeded(listed)) throw new Error(outputWords(listed));
   return new Map(
     new TextDecoder()
       .decode(listed.stdout)
@@ -55,7 +62,7 @@ const leaderStarts = async (
 
 // A daemon that is killed ends none of its programs, and one in the middle of a turn may go on without it. Each program started here is kept on disk until it ends, and the next daemon ends those before it starts any.
 export const endingLeftRunning = (
-  world: Pick<World, "processes" | "files" | "env">,
+  world: Machine & Pick<World, "files">,
   folder: string,
   scope: DaemonScope,
   report: Report,
@@ -83,11 +90,7 @@ export const endingLeftRunning = (
   const endLeft = async (signal: AbortSignal): Promise<void> => {
     const left = await kept();
     if (left.length === 0) return;
-    const starts = await leaderStarts(
-      world,
-      left.map((one) => one.id),
-      signal,
-    );
+    const starts = await leaderStarts(world, signal);
     await Promise.all(
       left.map((one) =>
         endOne(one, starts.get(one.id.pgid)).catch((error: unknown) =>
@@ -101,7 +104,7 @@ export const endingLeftRunning = (
   };
 
   const keep = async (id: GroupId): Promise<string | null> => {
-    const started = (await leaderStarts(world, [id], null)).get(id.pgid);
+    const started = (await leaderStarts(world, null)).get(id.pgid);
     if (started === undefined) return null;
     const path = `${folder}/${groupIdText(id)}`;
     await files.createDirAll(folder);
