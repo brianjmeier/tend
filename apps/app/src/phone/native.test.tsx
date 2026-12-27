@@ -1061,6 +1061,25 @@ describe("a share from another app in Home’s conversation", () => {
     ...more,
   });
 
+  test("a shared file names Home’s Tendy above the caption and sends only the caption", async () => {
+    const text = "Check the agenda before the meeting.";
+    const { daemon, surface } = await mounted(
+      { share: { ...share, text, files: [file] } },
+      uploads(),
+    );
+    await waitFor(() => expect(message().value).toBe(text));
+    expect(
+      document.querySelector("[data-sharing] [data-to]")?.textContent,
+    ).toBe("To Juniper");
+    sending();
+    await waitFor(() =>
+      expect(surface.asks).toEqual([{ kind: "ack", id: SHARE_ID }]),
+    );
+    expect(rpcBodies(daemon, "shares.media")).toEqual([
+      { id: SHARE_ID, text, files: [`${SHARE_ID}-0.pdf`] },
+    ]);
+  });
+
   test("opens the chat with the editable link, sends the edit once via the toolkit, and leaves normal messages alone", async () => {
     const { daemon, surface } = await mounted({ share });
     await waitFor(() => expect(message().value).toBe(share.text));
