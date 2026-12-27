@@ -595,6 +595,36 @@ describe("a map of questions several Tendies share, on a phone", () => {
     ]);
   });
 
+  test("a pick awaiting sharing confirmation survives another pick and reopening the map", async () => {
+    const mounted = await shownOn("phone", having(FIRST));
+    await gardenOpened(LINDEN);
+    await lineOpened();
+    await pressed("Per plan", "radio");
+    await now(mounted, [FIRST, AFTER_FIRST]);
+    const confirmation = () =>
+      within(sheet()!).queryByRole("button", { name: "Confirm sharing" });
+    expect(confirmation()).not.toBeNull();
+    await pressed(/Rowan/);
+    await pressed("Per endpoint", "radio");
+    await pressed("Close");
+    await lineOpened();
+    await pressed(/Linden.*Cap per endpoint/);
+    const open = within(sheet()!);
+    expect(
+      open
+        .getByRole("radio", { name: "Per plan" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(confirmation()).not.toBeNull();
+    expect(
+      open.getByRole<HTMLButtonElement>("button", { name: /^Answer( map| ·)/ })
+        .disabled,
+    ).toBeTrue();
+    expect(
+      mounted.client.calls.filter((one) => one.name === "asks.answer"),
+    ).toHaveLength(0);
+  });
+
   test("switching map views keeps the view, but does not turn a carried message into an edited answer", async () => {
     await shownOn("phone", having(FIRST));
     await gardenOpened(LINDEN);

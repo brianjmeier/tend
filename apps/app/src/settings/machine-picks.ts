@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   isRecord,
@@ -7,7 +7,53 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { entriesOf, type Picks } from "../kit/route-picker";
 
-export type ReadMachinePicks = (machine: string) => Promise<Picks>;
+type ReadMachine<T> = ((machine: string) => Promise<T>) & {
+  readonly last?: (machine: string) => T | undefined;
+};
+export type ReadMachinePicks = ReadMachine<Picks> & {
+  readonly preload?: (machine: string) => void;
+};
+
+// One reader belongs to one connection and garden. Keep the label and
+// account order on return, and always check for changes in the background.
+export const retainPicks = (read: ReadMachinePicks) => {
+  const last = new Map<string, Picks>();
+  const latest = new Map<string, Promise<Picks>>();
+  const preloading = new Map<string, Promise<Picks>>();
+  const fresh = async (machine: string) => {
+    const pending = read(machine);
+    latest.set(machine, pending);
+    try {
+      const value = await pending;
+      if (latest.get(machine) === pending) {
+        if (value.kind === "read") last.set(machine, value);
+        else last.delete(machine);
+      }
+      return value;
+    } finally {
+      if (latest.get(machine) === pending) latest.delete(machine);
+    }
+  };
+  return Object.assign(
+    (machine: string) => {
+      const early = preloading.get(machine);
+      preloading.delete(machine);
+      return early ?? fresh(machine);
+    },
+    {
+      last: (machine: string) => last.get(machine),
+      preload: (machine: string) => {
+        if (last.has(machine) || latest.has(machine)) return;
+        const early = fresh(machine);
+        preloading.set(machine, early);
+        const clear = () => {
+          if (preloading.get(machine) === early) preloading.delete(machine);
+        };
+        void early.then(clear, clear);
+      },
+    },
+  );
+};
 
 export type MachinePicks = ReadonlyMap<string, Picks>;
 
@@ -29,24 +75,42 @@ export const machinesNamed = (
 ];
 
 export const useMachineReads = <T>(
-  read: (machine: string) => Promise<T>,
+  read: ReadMachine<T>,
   machines: readonly string[],
   after: unknown,
 ): ReadonlyMap<string, T> => {
-  const [held, setHeld] = useState<ReadonlyMap<string, T>>(new Map());
   const asked = machines.join("\n");
-  useEffect(() => {
-    let current = true;
+  const current = useMemo(() => {
     const each = asked === "" ? [] : asked.split("\n");
-    each.forEach((machine) => {
-      void read(machine).then((picks) => {
-        if (current) setHeld((was) => new Map(was).set(machine, picks));
+    const values = new Map<string, T>();
+    for (const machine of each) {
+      const previous = read.last?.(machine);
+      if (previous !== undefined) values.set(machine, previous);
+    }
+    return { each, values };
+  }, [read, asked]);
+  const [state, setState] = useState({
+    source: current,
+    values: current.values,
+  });
+  useEffect(() => {
+    let watching = true;
+    for (const machine of current.each) {
+      void read(machine).then((value) => {
+        if (watching)
+          setState((was) => ({
+            source: current,
+            values: new Map(
+              was.source === current ? was.values : current.values,
+            ).set(machine, value),
+          }));
       });
-    });
+    }
     return () => {
-      current = false;
+      watching = false;
     };
-  }, [read, asked, after]);
+  }, [read, current, after]);
+  const held = state.source === current ? state.values : current.values;
   return held;
 };
 

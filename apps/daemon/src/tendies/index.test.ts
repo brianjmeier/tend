@@ -5868,7 +5868,7 @@ describe("a route is picked from what the programs offer", () => {
         null,
       );
     const map =
-      "The Accounts map far has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.";
+      "The Accounts map far has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.";
     const byTendy = refusalOf(await ask({ kind: "tendy", tendy: lead }, null));
     const byPerson = refusalOf(await ask(PERSON, null));
     const passed = kindOf(
@@ -5983,7 +5983,7 @@ describe("a route is picked from what the programs offer", () => {
     ]).toEqual([
       [
         "invalid",
-        `${tendy} stays pinned: no fallback pool in this garden serves the role builder, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.`,
+        `${tendy} stays pinned: no defaults in this garden serve the role builder, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.`,
       ],
       { kind: "route", route: PICKED },
       [],

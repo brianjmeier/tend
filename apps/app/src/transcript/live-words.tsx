@@ -57,15 +57,32 @@ export const liveWordsOf = (find: FindWords, timers: Timers): LiveWords => {
     const turn = ++sequence;
     const read = await find(texts);
     if (!live || read === null) return;
-    const kept = new Map(heard);
+    let kept: Map<string, FoundWord> | undefined;
     const current = (said: string) => {
       if ((updated.get(said) ?? 0) > turn) return false;
       updated.set(said, turn);
       return true;
     };
-    for (const said of read.plain) if (current(said)) kept.delete(said);
-    for (const one of read.found)
-      if (current(one.said)) kept.set(one.said, one);
+    // Even an unchanged answer must take precedence over older replies.
+    for (const said of read.plain) {
+      if (!current(said) || !heard.has(said)) continue;
+      kept ??= new Map(heard);
+      kept.delete(said);
+    }
+    for (const one of read.found) {
+      if (!current(one.said)) continue;
+      const was = (kept ?? heard).get(one.said);
+      if (
+        was?.chip.words === one.chip.words &&
+        was.chip.tone === one.chip.tone &&
+        was.card === one.card &&
+        was.url === one.url
+      )
+        continue;
+      kept ??= new Map(heard);
+      kept.set(one.said, one);
+    }
+    if (!kept) return;
     heard = kept;
     for (const told of listening) told();
   };
