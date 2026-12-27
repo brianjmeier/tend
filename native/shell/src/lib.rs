@@ -12,6 +12,8 @@ pub mod http_head;
 pub mod machine_file;
 #[cfg(mobile)]
 mod mobile;
+#[cfg(target_os = "macos")]
+mod notification_center;
 #[cfg(desktop)]
 pub mod notify;
 #[cfg(desktop)]
