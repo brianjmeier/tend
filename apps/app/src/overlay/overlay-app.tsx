@@ -11,6 +11,7 @@ import {
   type PointerEvent,
   type TransitionEvent,
 } from "react";
+import { draftsOf, KeptDrafts } from "../asks/answering";
 import { namingIn, NO_NAMING } from "../comments/naming";
 import type { Appearances } from "../settings/appearance";
 
@@ -868,6 +869,7 @@ export function OverlayApp({
   appearance,
   platform,
 }: OverlayProps) {
+  const drafts = useMemo(() => draftsOf(stored), [stored]);
   const cardsHere = useRef<readonly CallId[]>([]);
   const { client, find: askedFrom } = useMemo(
     () => askedHere(given, stashes(ASKED_KEY), () => cardsHere.current),
@@ -1253,14 +1255,16 @@ export function OverlayApp({
                 }}
               >
                 {cards.held === null ? null : (
-                  <WaitingCard
-                    waiting={cards.held}
-                    platform={platform}
-                    clock={clock}
-                    onAct={onAct}
-                    onSkip={cards.skip}
-                    onGone={toMessageBox}
-                  />
+                  <KeptDrafts.Provider value={drafts}>
+                    <WaitingCard
+                      waiting={cards.held}
+                      platform={platform}
+                      clock={clock}
+                      onAct={onAct}
+                      onSkip={cards.skip}
+                      onGone={toMessageBox}
+                    />
+                  </KeptDrafts.Provider>
                 )}
                 <PointingTalk
                   platform={platform}
