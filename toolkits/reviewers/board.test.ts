@@ -114,6 +114,7 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
       standing({
         reading: "t-reviewer",
         hold: {
+          id: "one",
           head: HEAD,
           reasons: ["critical code", "deploy step first"],
           spots: [],
@@ -152,6 +153,7 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
       standing({
         reading: "t-reviewer",
         hold: {
+          id: "one",
           head: "f0f0f0f0f0",
           reasons: ["critical code"],
           spots: [],

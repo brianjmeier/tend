@@ -745,7 +745,16 @@ const keepingFrom = async (
     const was = keptIn(now) ?? first;
     seen.kept = was !== null;
     if (was === null) return now;
-    const next = step(was);
+    let next = step(was);
+    // Reassigning the same reviewer to discuss a hold keeps its approval.
+    // A new assignment to this commit keeps the reasons but needs fresh words.
+    if (
+      isHeld(next.hold) &&
+      next.review?.head === next.hold.head &&
+      (next.review.tendy !== was.review?.tendy ||
+        !isAt(was.review, next.review.head, next.review.round))
+    )
+      next = { ...next, hold: { ...next.hold, words: null } };
     if (!next.review || next.review.head === was.review?.head) return next;
     const assigned = forHead(next, next.review.head);
     // A later look can see an additional review under a shared login.
@@ -790,9 +799,10 @@ const claiming = async (
   review: Sending,
 ): Promise<Answer> => {
   const result: { answer: Answer } = { answer: refused("gone", RECORD_GONE) };
-  const written = await tend.store.update(key, (now) => {
-    const was = keptIn(now);
-    if (was === null) return now;
+  const written = await tend.store.transact((stored) => {
+    const changes = new Map<string, Json>();
+    const was = keptIn(stored.get(key));
+    if (was === null) return changes;
     // Refuse a stale board action before it can replace a newer claim.
     const reviewer =
       review.by === "person" ? tend.caller.garden : review.reviewer;
@@ -801,11 +811,19 @@ const claiming = async (
       !isAt(was.review, at.head, at.round)
     ) {
       result.answer = refused("gone", NOTHING_HANDED);
-      return now;
+      return changes;
+    }
+    if (
+      review.by === "person" &&
+      review.draft &&
+      !sameDraft(review.draft, stored.get(review.draft.key))
+    ) {
+      result.answer = refused("gone", NOTHING_DRAFTED);
+      return changes;
     }
     const refusal = mayPost(was) ?? claimRefusal(was, at);
     result.answer = refusal ?? done("claimed", at.id);
-    if (refusal !== null) return now;
+    if (refusal !== null) return changes;
     const posting: Attempt = {
       ...at,
       started: tend.world.clock.now(),
@@ -814,7 +832,7 @@ const claiming = async (
       reviewer: was.review.tendy,
       memory: review.by === "reviewer" ? review.memory : null,
     };
-    return { ...forHead(was, at.head), posting };
+    return changes.set(key, { ...forHead(was, at.head), posting });
   });
   return written.kind === "written"
     ? result.answer
@@ -2355,7 +2373,7 @@ const SETTLED_BY: Readonly<Record<Verdict, Settled>> = {
 
 const heldDraftOf = (draft: Draft | null): HeldDraft | null =>
   draft !== null && draft.checking.kind === "held"
-    ? { head: draft.head, why: draft.checking.why }
+    ? { id: draft.id, head: draft.head, why: draft.checking.why }
     : null;
 
 // Age limits accidental intervention while a call may still be running.
@@ -2613,7 +2631,7 @@ type Sending = {
   readonly words: string;
   readonly comments: readonly Typed[];
 } & (
-  | { readonly by: "person" }
+  | { readonly by: "person"; readonly draft: Drafted | null }
   | {
       readonly by: "reviewer";
       readonly reviewer: TendyId;
@@ -2665,6 +2683,12 @@ const sendClaimed = async (
     return decline(refused("invalid", AUTO_OFF));
   // Do all checklist reads before the final check of this attempt.
   const prior = await priorOf(tend, key);
+  if (
+    review.by === "person" &&
+    review.draft &&
+    !sameDraft(review.draft, await tend.store.get(review.draft.key))
+  )
+    return decline(refused("gone", NOTHING_DRAFTED));
   const latest = await keptOf(tend, key);
   if (!latest || !matchesAttempt(latest.posting, at))
     return refused("gone", NOTHING_HANDED);
@@ -2811,13 +2835,13 @@ const keptForThePerson = async (
   tend: Tend,
   found: Mine,
   view: Facts,
-  was: Hold,
+  was: Omit<Hold, "id">,
   posting: Posting,
 ): Promise<Answer> => {
   if (isHeld(found.kept.hold) && found.kept.hold.head === view.head)
     return refused("invalid", APPROVAL_ALREADY_KEPT);
   const said = wordsWith(posting.summary, posting.comments);
-  const held = { ...was, words: said };
+  const held = { ...was, id: tend.world.ids.mint(), words: said };
   const written = await recordWithMemory(
     tend,
     found.me,
@@ -3150,6 +3174,16 @@ const DRAFT = partKey("draft", "");
 
 type Drafted = { readonly key: string; readonly draft: Draft };
 
+const sameDraft = (mine: Drafted, raw: Json | null) => {
+  const draft = draftIn(raw);
+  return (
+    draft?.checking.kind === "held" &&
+    draft.id === mine.draft.id &&
+    draft.reviewer === mine.draft.reviewer &&
+    isAt(draft, mine.draft.head, mine.draft.round)
+  );
+};
+
 const draftIn = (raw: Json | null): Draft | null =>
   decodedOr<Draft | null>(draftShape, raw, null);
 
@@ -3326,6 +3360,7 @@ const drafted = async (
 ): Promise<Answer> => {
   const key = partKey("draft", found.key);
   const fresh: Draft = {
+    id: tend.world.ids.mint(),
     link: found.kept.link,
     reviewer: found.review.tendy,
     head: view.head,
@@ -3443,6 +3478,7 @@ const forgetDraft = async (
   await tend.store.update(key, (raw) => {
     const now = draftIn(raw);
     return now !== null &&
+      now.id === draft.id &&
       isAt(now, draft.head, draft.round) &&
       now.reviewer === draft.reviewer
       ? null
@@ -3779,14 +3815,25 @@ const draftHeldAt = async (
       one.draft.checking.kind === "held",
   ) ?? null;
 
+type HoldPress = {
+  readonly pullRequest: string;
+  readonly head: string;
+  readonly hold: string;
+};
+
 const draftReady = async (
   tend: Tend,
-  input: { readonly pullRequest: string; readonly head: string },
+  input: HoldPress,
 ): Promise<Ready | Answer> => {
   const mine = await draftHeldAt(tend, input.pullRequest, input.head);
   const record = mine === null ? null : recordOfDraft(mine.key);
   const kept = record === null ? null : await keptOf(tend, record);
-  if (mine === null || record === null || kept === null)
+  if (
+    mine === null ||
+    mine.draft.id !== input.hold ||
+    record === null ||
+    kept === null
+  )
     return refused("gone", NOTHING_DRAFTED);
   const at = { head: mine.draft.head, round: mine.draft.round };
   const send = async (): Promise<Answer> => {
@@ -3796,6 +3843,7 @@ const draftReady = async (
       words: posting.summary,
       comments: posting.comments,
       by: "person",
+      draft: mine,
     });
     if (sent.kind !== "done") return sent;
     await forgetDraft(tend, mine.key, mine.draft);
@@ -3804,10 +3852,7 @@ const draftReady = async (
   return { key: record, kept, at, reviewer: mine.draft.reviewer, send };
 };
 
-const personPostsHeld = (
-  tend: Tend,
-  input: { readonly pullRequest: string; readonly head: string },
-): Promise<Answer> =>
+const personPostsHeld = (tend: Tend, input: HoldPress): Promise<Answer> =>
   personPosts(tend, ONLY_THE_PERSON_POSTS, () => draftReady(tend, input));
 
 const holdOf = async (
@@ -3822,6 +3867,7 @@ const holdOf = async (
   if (input.reasons.length === 0) return refused("invalid", NO_REASON);
   const reasons = [...new Set(input.reasons)];
   const holding = await keepingHold(tend, found.key, {
+    id: tend.world.ids.mint(),
     head: standsAt(tend, found.me),
     reasons,
     spots: input.weakSpots,
@@ -3832,14 +3878,15 @@ const holdOf = async (
 
 const heldAt = async (
   tend: Tend,
-  input: { readonly pullRequest: string; readonly head: string },
+  input: HoldPress,
 ): Promise<Ready | Answer> => {
   const found =
     (await recordsOfReviewer(tend, tend.caller.garden)).find(
       ({ kept }) =>
         kept.link === input.pullRequest &&
         isHeld(kept.hold) &&
-        kept.hold.head === input.head,
+        kept.hold.head === input.head &&
+        kept.hold.id === input.hold,
     ) ?? null;
   const hold = found === null ? null : found.kept.hold;
   if (found === null || !isHeld(hold)) return refused("gone", NOTHING_HELD);
@@ -3856,18 +3903,23 @@ const heldAt = async (
         found.kept,
         at,
         (now) =>
-          isHeld(now.hold) && now.hold.head === at.head
+          isHeld(now.hold) &&
+          now.hold.head === at.head &&
+          now.hold.id === hold.id
             ? null
             : refused("gone", NOTHING_HELD),
-        { verdict: "approve", words: hold.words, comments: [], by: "person" },
+        {
+          verdict: "approve",
+          words: hold.words,
+          comments: [],
+          by: "person",
+          draft: null,
+        },
       ),
   };
 };
 
-const personApproves = (
-  tend: Tend,
-  input: { readonly pullRequest: string; readonly head: string },
-): Promise<Answer> =>
+const personApproves = (tend: Tend, input: HoldPress): Promise<Answer> =>
   personPosts(tend, ONLY_THE_PERSON, () => heldAt(tend, input));
 
 const snapshotOf = async (
@@ -4375,7 +4427,7 @@ export default defineToolkit({
     },
     approve: {
       says: "Posts a held approval as it was kept, for the person alone: its press is on the board of the Reviewer that held it.",
-      input: { pullRequest: "string", head: "string" },
+      input: { pullRequest: "string", head: "string", hold: "string" },
       onlyReads: false,
       calledBy: "anyone",
       call: personApproves,
@@ -4394,7 +4446,7 @@ export default defineToolkit({
     },
     postHeld: {
       says: "Posts a review held for the person as it was kept, with every finding its check did not drop, for the person alone: its press is on the board of the Reviewer that wrote it.",
-      input: { pullRequest: "string", head: "string" },
+      input: { pullRequest: "string", head: "string", hold: "string" },
       onlyReads: false,
       calledBy: "anyone",
       call: personPostsHeld,

@@ -19,6 +19,7 @@ import {
   REVIEWS,
   reviewsSent,
   shownAt,
+  heldInput,
 } from "./fixtures";
 
 const sent = submittedReview("APPROVED", 40, LINK);
@@ -317,7 +318,7 @@ test("acceptance of an older head cannot clear a newer assignment's approval hol
   expect(await c.g.keys("memory")).toEqual([]);
 });
 
-async function approveDuring(when: "preflight" | "reply") {
+async function approveDuring(when: "preflight" | "reply" | "replace") {
   const { g, reviewer, as, head } = await reviewerOn();
   const key = idOf(head) + "/o/r#7";
   await as.call("review-approval.hold", {
@@ -369,6 +370,20 @@ async function approveDuring(when: "preflight" | "reply") {
                 },
                 call: async (tool, args) => {
                   const result = await tend.call(tool, args);
+                  if (when === "replace" && tool === "pr.view") {
+                    await tend.store.update(key, (raw) => {
+                      if (!isRecord(raw) || !isRecord(raw.hold))
+                        throw Error("Missing hold");
+                      return {
+                        ...raw,
+                        hold: {
+                          ...raw.hold,
+                          id: "replacement",
+                          words: "New approval.",
+                        },
+                      };
+                    });
+                  }
                   if (when === "reply" && tool === "pr.review") {
                     const first = await claim(tend.store, key);
                     attempts.push(first);
@@ -399,12 +414,23 @@ async function approveDuring(when: "preflight" | "reply") {
     at: 0,
     label: "Approve it",
     tool: "reviewers.approve",
-    input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+    input: heldInput(g, reviewer),
   });
   expect(reply.kind).toBe("refused");
-  expect(attempts[0]).toMatchObject({ by: "person", reviewer, memory: null });
+  if (when !== "replace")
+    expect(attempts[0]).toMatchObject({ by: "person", reviewer, memory: null });
   return { g, saved };
 }
+
+test("replacing the approval during pr.view cannot claim the new hold", async () => {
+  const { g, saved } = await approveDuring("replace");
+  expect(reviewsSent(g)).toHaveLength(0);
+  expect(saved).toMatchObject({
+    hold: { id: "replacement", words: "New approval." },
+    posting: null,
+    lastSubmission: null,
+  });
+});
 
 test("a held approval reply cannot settle a replacement claim with the same head and round", async () => {
   const { g, saved } = await approveDuring("reply");
@@ -503,7 +529,7 @@ test("a held draft press overtaken during pr.view cannot displace another head's
     at: 0,
     label: "Post it",
     tool: "reviewers.postHeld",
-    input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+    input: heldInput(g, reviewer),
   });
   expect(pressed.kind).toBe("refused");
   expect(reviewsSent(g)).toHaveLength(0);

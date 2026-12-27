@@ -41,6 +41,7 @@ import {
   checkedPosts,
   shownAt,
   shownAtWith,
+  heldInput,
 } from "./fixtures";
 import {
   allDroppedLetter,
@@ -1019,7 +1020,7 @@ describe("a reader that fails holds the draft for the person, never posting it u
       at: 0,
       label: "Post it",
       tool: "reviewers.postHeld",
-      input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+      input: heldInput(g, reviewer),
     });
     expect(refusal(result)).toStartWith("unreachable:");
     await g.advance(LOOKED);
@@ -1047,6 +1048,10 @@ describe("a reader that fails holds the draft for the person, never posting it u
     await g.advance(30_000);
     await g.acted();
     await heldRow(g, reviewer);
+    const original = heldInput(g, reviewer);
+    g.restart();
+    await heldRow(g, reviewer);
+    expect(heldInput(g, reviewer)).toEqual(original);
     shownAt(g, 1, "OPEN");
     shownAt(g, 1, "OPEN");
     g.world.http.respond(
@@ -1059,11 +1064,11 @@ describe("a reader that fails holds the draft for the person, never posting it u
       at: 0,
       label: "Post it",
       tool: "reviewers.postHeld",
-      input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+      input: heldInput(g, reviewer),
     });
     const called = await g
       .tendOf(reviewer as TendyId)
-      .call("reviewers.postHeld", { pullRequest: LINK, head: headOf(g, 7, 1) });
+      .call("reviewers.postHeld", original);
     expect([refusal(pressed), called.kind, reviewsSent(g)]).toEqual([
       "done",
       "refused",

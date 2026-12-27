@@ -16,6 +16,7 @@ const pr = {
   title: "Keep files private",
 };
 const held = {
+  id: "one",
   head: "a".repeat(40),
   reasons: ["critical code"] as const,
   spots: ["A file might be shared."],
@@ -48,7 +49,7 @@ const setup = () => {
       },
       approve: {
         says: "Post the approval.",
-        input: { pullRequest: "string", head: "string" },
+        input: { pullRequest: "string", head: "string", hold: "string" },
         onlyReads: false,
         calledBy: "anyone",
         call: async (tend, input) => {
@@ -110,7 +111,9 @@ test("one actionable Needs you question per held review, with no post until the 
   expect(first.context).toContain(held.words);
   expect(posted).toEqual([]);
   expect((await g.answer(first.id, "Approve on GitHub")).kind).toBe("done");
-  expect(posted).toEqual([{ pullRequest: pr.link, head: held.head }]);
+  expect(posted).toEqual([
+    { pullRequest: pr.link, head: held.head, hold: held.id },
+  ]);
   expect(reviewer.openAsks()).toEqual({ kind: "asks", asks: [] });
 });
 

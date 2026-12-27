@@ -21,6 +21,7 @@ import {
   reviewerOn,
   reviewsSent,
   shownAt,
+  heldInput,
 } from "./fixtures";
 
 const region = RegionId.spelled("held");
@@ -134,7 +135,7 @@ async function fixture(person = false, legacy = false) {
           at: 0,
           label: "Approve it",
           tool: "reviewers.approve",
-          input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+          input: heldInput(g, reviewer),
         })
       : await leave(g, as, 1, "approve", "Original words.");
     expect(refusal(response)).toStartWith("unreachable:");

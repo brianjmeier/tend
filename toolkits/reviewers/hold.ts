@@ -1,4 +1,5 @@
 import {
+  filledSince,
   list,
   nullable,
   struct,
@@ -27,6 +28,7 @@ export const REASONS = [
 export type Reason = (typeof REASONS)[number] | "author on your list";
 
 export type Hold = {
+  readonly id: string;
   readonly head: string;
   readonly reasons: readonly Reason[];
   readonly spots: readonly string[];
@@ -38,12 +40,18 @@ export type Held = Hold & { readonly words: string };
 export const isHeld = (one: Hold | null): one is Held =>
   one !== null && one.words !== null;
 
-export const hold = struct<Hold>({
-  head: text,
-  reasons: list(words<Reason>([...REASONS, "author on your list"])),
-  spots: list(text),
-  words: nullable(text),
-});
+// An older hold can still be approved from a refreshed board. Its
+// replacement always receives a new ID, even at the same commit.
+export const hold = filledSince(
+  { id: "legacy" },
+  struct<Hold>({
+    id: text,
+    head: text,
+    reasons: list(words<Reason>([...REASONS, "author on your list"])),
+    spots: list(text),
+    words: nullable(text),
+  }),
+);
 
 const REASON_WORDS: Readonly<Record<Reason, string>> = {
   "not shown safe": "Not proven safe",
@@ -132,7 +140,11 @@ const settledWords = (what: Settled): string =>
 
 export const CLEARED: View = { kind: "stack", items: [] };
 
-export type HeldDraft = { readonly head: string; readonly why: string };
+export type HeldDraft = {
+  readonly id: string;
+  readonly head: string;
+  readonly why: string;
+};
 
 export type HeldStanding =
   | {
@@ -273,7 +285,11 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
         {
           label: "Post it",
           tool: "reviewers.postHeld",
-          input: { pullRequest: pull.link, head: standing.draft.head },
+          input: {
+            pullRequest: pull.link,
+            head: standing.draft.head,
+            hold: standing.draft.id,
+          },
           open: [],
           glyph: "play",
         },
@@ -285,7 +301,11 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
   const press = {
     label: "Approve it",
     tool: "reviewers.approve",
-    input: { pullRequest: pull.link, head: standing.hold.head },
+    input: {
+      pullRequest: pull.link,
+      head: standing.hold.head,
+      hold: standing.hold.id,
+    },
     open: [],
     glyph: "play",
   };

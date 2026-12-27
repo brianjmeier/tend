@@ -23,7 +23,7 @@ export const decisionFor = (
   const pr = titled(pull.title, `#${pull.number}`);
   const commit = held.head.slice(0, 7);
   return {
-    key: `${PREFIX}${pull.number}-${held.head}-${round}`,
+    key: `${PREFIX}${pull.number}-${held.head}-${round}-${held.id}`,
     holdsUp: `Approval of ${pr} on GitHub`,
     context: [
       pull.link,
@@ -50,7 +50,7 @@ export const decisionFor = (
             whole: null,
             call: {
               tool: "reviewers.approve",
-              input: { pullRequest: pull.link, head: held.head },
+              input: { pullRequest: pull.link, head: held.head, hold: held.id },
             },
           },
         ],

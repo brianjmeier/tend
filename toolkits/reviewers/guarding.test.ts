@@ -38,6 +38,7 @@ import {
   reviewsSent,
   ROLES,
   shownAt,
+  heldInput,
 } from "./fixtures";
 import reviewers, {
   AUTO_REVIEW,
@@ -499,7 +500,7 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
       at: 0,
       label: "Approve it",
       tool: "reviewers.approve",
-      input: { pullRequest: LINK, head: headOf(g, 7, 1) },
+      input: heldInput(g, reviewer),
     });
     const recalled = await as.call("memory.recall", {
       about: "",
