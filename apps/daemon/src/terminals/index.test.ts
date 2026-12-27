@@ -4,7 +4,6 @@ import {
   TendyId,
   TERMINAL_OUTPUT_BOUND,
   TERMINAL_SIZE_WORDS,
-  TERMINAL_STOPPED_READING,
   type TerminalRead,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -29,6 +28,7 @@ import {
   LOOKUP_MS,
   READ_WAIT_MS,
   READER_GONE_MS,
+  STREAM_STUCK_MS,
   terminals,
   UNAVAILABLE,
   type Launch,
@@ -253,7 +253,10 @@ test("duplicate opens do not start another process and invalid input never reach
         { ...opened, lease: "lease-two", rows: 0 },
         never,
       ),
-    ).toEqual({ kind: "refused", why: TERMINAL_SIZE_WORDS });
+    ).toEqual({
+      kind: "refused",
+      why: TERMINAL_SIZE_WORDS,
+    });
     expect(spawned).toHaveLength(1);
     expect(spawned[0]!.writes).toEqual([]);
     expect(spawned[0]!.sizes).toEqual([]);
@@ -262,18 +265,235 @@ test("duplicate opens do not start another process and invalid input never reach
   }
 });
 
-test("an unread flood ends its terminal instead of keeping unlimited output", async () => {
+const following = (host: Terminals, signal: AbortSignal) => {
+  const followed = host.stream("person", opened.lease, signal);
+  if (followed.kind !== "follows") throw new Error(followed.why);
+  return followed.lines[Symbol.asyncIterator]();
+};
+
+const wordsOf = (read: Read): string => Buffer.from(bytesOf(read)).toString();
+
+const numbered = (from: number, to: number): Uint8Array =>
+  new TextEncoder().encode(
+    Array.from({ length: to - from }, (_, at) => `line ${from + at}\r\n`).join(
+      "",
+    ),
+  );
+
+const SKIPPED =
+  /\[Tend skipped [\d,]+ KB of output here, which came faster than this screen could show it\.\]\r\n/;
+
+test("an unread flood keeps its terminal, and its viewer reads the newest of it after a line that says what was skipped", async () => {
   const { host, spawned } = plain();
-  await openedOk(host, "person", opened);
-  spawned[0]!.heard.data(new Uint8Array(1024 * 1024));
-  await turn();
-  expect(spawned[0]!.stopped).toBe(1);
-  const first = await host.read("person", opened.lease, never);
-  expect(bytesOf(first).length).toBeLessThanOrEqual(TERMINAL_OUTPUT_BOUND);
-  expect(await host.read("person", opened.lease, never)).toEqual({
-    kind: "failed",
-    why: TERMINAL_STOPPED_READING,
+  try {
+    await openedOk(host, "person", opened);
+    spawned[0]!.heard.data(numbered(0, 200_000));
+    await turn();
+    expect(spawned[0]!.stopped).toBe(0);
+    const first = await host.read("person", opened.lease, never);
+    expect(bytesOf(first).length).toBeLessThanOrEqual(
+      TERMINAL_OUTPUT_BOUND + 200,
+    );
+    const [, kept] = wordsOf(first).split(SKIPPED);
+    const oldest = Number(/^line (\d+)\r\n/.exec(kept!)![1]);
+    expect(kept).toBe(Buffer.from(numbered(oldest, 200_000)).toString());
+    spawned[0]!.heard.data(new TextEncoder().encode("$ "));
+    expect(wordsOf(await host.read("person", opened.lease, never))).toBe("$ ");
+  } finally {
+    await host.stop();
+  }
+});
+
+test("a viewer that is behind can type, press Ctrl-C, resize and close", async () => {
+  const { host, spawned } = plain();
+  const viewer = new AbortController();
+  try {
+    await openedOk(host, "person", opened);
+    const lines = following(host, viewer.signal);
+    spawned[0]!.heard.data(numbered(0, 10));
+    await lines.next();
+    for (let at = 0; at < 100; at += 1)
+      spawned[0]!.heard.data(numbered(at * 2_000, (at + 1) * 2_000));
+    expect(host.write("person", opened.lease, base64([3]))).toEqual({
+      kind: "done",
+    });
+    expect(host.resize("person", opened.lease, 40, 120)).toEqual({
+      kind: "done",
+    });
+    expect(spawned[0]!.writes).toEqual([[3]]);
+    expect(spawned[0]!.sizes).toEqual([[40, 120]]);
+    expect(spawned[0]!.stopped).toBe(0);
+    await host.close("person", opened.lease);
+    expect(spawned[0]!.stopped).toBe(1);
+    expect((await lines.next()).done).toBe(true);
+  } finally {
+    viewer.abort();
+    await host.stop();
+  }
+});
+
+test("a program that floods and exits is read to its last line, then closed", async () => {
+  const { host, spawned } = plain();
+  try {
+    await openedOk(host, "person", opened);
+    const lines = following(host, never);
+    spawned[0]!.heard.data(numbered(0, 100_000));
+    spawned[0]!.heard.data(new TextEncoder().encode("exit 7\r\n"));
+    spawned[0]!.heard.end();
+    const read = await lines.next();
+    expect(wordsOf(read.value!)).toEndWith("line 99999\r\nexit 7\r\n");
+    expect((await lines.next()).value).toEqual({ kind: "closed" });
+    expect((await lines.next()).done).toBe(true);
+  } finally {
+    await host.stop();
+  }
+});
+
+test("a terminal that prints for ever neither fills memory nor holds up another one", async () => {
+  const { host, spawned } = plain();
+  try {
+    await openedOk(host, "person", opened);
+    await openedOk(host, "person", { ...opened, lease: "lease-two" });
+    const piece = new Uint8Array(1024).fill(65);
+    for (let round = 0; round < 50; round += 1) {
+      for (let at = 0; at < 1_000; at += 1) spawned[0]!.heard.data(piece);
+      spawned[1]!.heard.data(new TextEncoder().encode(`${round}`));
+      expect(wordsOf(await host.read("person", "lease-two", never))).toBe(
+        `${round}`,
+      );
+    }
+    expect(
+      bytesOf(await host.read("person", opened.lease, never)).length,
+    ).toBeLessThanOrEqual(TERMINAL_OUTPUT_BOUND + 200);
+    expect(spawned.map((one) => one.stopped)).toEqual([0, 0]);
+  } finally {
+    await host.stop();
+  }
+});
+
+test("a reader that always finds output waiting keeps its terminal", async () => {
+  const { host, spawned, clock } = plain();
+  try {
+    await openedOk(host, "person", opened);
+    for (let second = 0; second < 60; second += 1) {
+      spawned[0]!.heard.data(numbered(second, second + 1));
+      clock.advance(1_000);
+      await host.read("person", opened.lease, never);
+      await turn();
+    }
+    expect(spawned[0]!.stopped).toBe(0);
+    clock.advance(READER_GONE_MS);
+    await turn();
+    expect(spawned[0]!.stopped).toBe(1);
+  } finally {
+    await host.stop();
+  }
+});
+
+for (const exits of [false, true])
+  test(`an open stream that takes nothing is let go after ten minutes, not before, ${exits ? "also when the program has exited" : "however much is printed"}`, async () => {
+    const { host, spawned, clock } = plain();
+    try {
+      await openedOk(host, "person", opened);
+      const lines = following(host, never);
+      spawned[0]!.heard.data(numbered(0, 1));
+      await lines.next();
+      spawned[0]!.heard.data(numbered(0, 100_000));
+      if (exits) spawned[0]!.heard.end();
+      clock.advance(STREAM_STUCK_MS - 1);
+      await turn();
+      expect(spawned[0]!.stopped).toBe(exits ? 1 : 0);
+      clock.advance(1);
+      await turn();
+      expect(spawned[0]!.stopped).toBe(1);
+      expect(await host.read("person", opened.lease, never)).toEqual({
+        kind: "refused",
+        why: UNAVAILABLE,
+      });
+      if (exits) expect((await lines.next()).value).toEqual({ kind: "closed" });
+      expect((await lines.next()).done).toBe(true);
+      expect(clock.pending()).toEqual([]);
+    } finally {
+      await host.stop();
+    }
   });
+
+test("a slow stream that still takes output keeps its terminal for as long as it does", async () => {
+  const { host, spawned, clock } = plain();
+  const viewer = new AbortController();
+  try {
+    await openedOk(host, "person", opened);
+    const lines = following(host, viewer.signal);
+    for (let round = 0; round < 5; round += 1) {
+      spawned[0]!.heard.data(numbered(0, 50_000));
+      expect((await lines.next()).done).toBe(false);
+      clock.advance(STREAM_STUCK_MS - 1);
+      await turn();
+    }
+    const waiting = lines.next();
+    await turn();
+    clock.advance(STREAM_STUCK_MS * 2);
+    await turn();
+    expect(spawned[0]!.stopped).toBe(0);
+    viewer.abort();
+    expect((await waiting).done).toBe(true);
+    await turn();
+    expect(spawned[0]!.stopped).toBe(1);
+  } finally {
+    await host.stop();
+  }
+});
+
+test("an older stream that is left does not end the one that took over from it", async () => {
+  const { host, spawned, clock } = plain();
+  const viewer = new AbortController();
+  try {
+    await openedOk(host, "person", opened);
+    const older = following(host, never);
+    spawned[0]!.heard.data(numbered(0, 1));
+    await older.next();
+    const waiting = following(host, viewer.signal).next();
+    await turn();
+    await older.return!();
+    clock.advance(STREAM_STUCK_MS * 2);
+    await turn();
+    expect(spawned[0]!.stopped).toBe(0);
+    viewer.abort();
+    await waiting;
+  } finally {
+    await host.stop();
+  }
+});
+
+test("a stream its viewer leaves without a word is let go like a reader that stops asking", async () => {
+  const { host, spawned, clock } = plain();
+  try {
+    await openedOk(host, "person", opened);
+    const lines = following(host, never);
+    spawned[0]!.heard.data(numbered(0, 1));
+    await lines.next();
+    await lines.return!();
+    clock.advance(READER_GONE_MS - 1);
+    await turn();
+    expect(spawned[0]!.stopped).toBe(0);
+    clock.advance(1);
+    await turn();
+    expect(spawned[0]!.stopped).toBe(1);
+  } finally {
+    await host.stop();
+  }
+});
+
+test("a daemon that stops waits for no viewer, not even for one that has yet to read a finished program", async () => {
+  const { host, spawned, clock } = plain();
+  await openedOk(host, "person", opened);
+  await openedOk(host, "person", { ...opened, lease: "lease-two" });
+  spawned[0]!.heard.data(numbered(0, 3));
+  spawned[0]!.heard.end();
+  await turn();
+  expect(clock.pending()).not.toEqual([]);
+  await runtime.dispose();
+  expect(clock.pending()).toEqual([]);
   await host.stop();
 });
 
@@ -284,7 +504,10 @@ test("shutdown closes open terminals exactly once and refuses later admission", 
   await host.stop();
   expect(
     await host.open("person", { ...opened, lease: "after" }, never),
-  ).toEqual({ kind: "refused", why: UNAVAILABLE });
+  ).toEqual({
+    kind: "refused",
+    why: UNAVAILABLE,
+  });
   expect(spawned[0]!.stopped).toBe(1);
 });
 
@@ -309,14 +532,20 @@ test("admission stays bounded while earlier terminals are still being reaped: ei
     await openedOk(host, "person", { ...opened, lease: `lease-${at}` });
   expect(
     await host.open("person", { ...opened, lease: "ninth" }, never),
-  ).toEqual({ kind: "refused", why: UNAVAILABLE });
+  ).toEqual({
+    kind: "refused",
+    why: UNAVAILABLE,
+  });
   for (let at = 8; at < 16; at += 1)
     await openedOk(host, "other", { ...opened, lease: `lease-${at}` });
   for (let at = 0; at < 16; at += 1)
     closing.push(host.close(at < 8 ? "person" : "other", `lease-${at}`));
   expect(
     await host.open("third", { ...opened, lease: "seventeenth" }, never),
-  ).toEqual({ kind: "refused", why: UNAVAILABLE });
+  ).toEqual({
+    kind: "refused",
+    why: UNAVAILABLE,
+  });
   await turn();
   releases.forEach((release) => release());
   await Promise.all(closing);
@@ -335,7 +564,10 @@ test("root shutdown owns terminal retirement and closes admission without an exp
     expect(spawned[0]!.stopped).toBe(1);
     expect(
       await host.open("person", { ...opened, lease: "after-stop" }, never),
-    ).toEqual({ kind: "refused", why: UNAVAILABLE });
+    ).toEqual({
+      kind: "refused",
+      why: UNAVAILABLE,
+    });
     expect(owner.activeChildren).toBe(0);
   } finally {
     await host.stop();
@@ -535,7 +767,7 @@ test("successful repeated open and close cycles release identity and scope regis
 
 for (const trigger of [
   "a read that goes away",
-  "backpressure",
+  "a reader that stops asking",
   "end",
   "a read that goes away, with a report that throws",
 ] as const) {
@@ -544,7 +776,7 @@ for (const trigger of [
     const failed = new Error("fixture retirement failed");
     const attempted = Promise.withResolvers<void>();
     let stops = 0;
-    const { host, spawned, reports } = harness({
+    const { host, spawned, reports, clock } = harness({
       launch: recorded,
       start: (all) =>
         startWith(all, () => ({
@@ -563,13 +795,13 @@ for (const trigger of [
     });
     try {
       await openedOk(host, "person", opened);
-      if (trigger.startsWith("a read")) {
+      if (trigger.startsWith("a read that")) {
         const reader = new AbortController();
         const reading = host.read("person", opened.lease, reader.signal);
         reader.abort();
         await reading;
       } else if (trigger === "end") spawned[0]!.heard.end();
-      else spawned[0]!.heard.data(new Uint8Array(1024 * 1024));
+      else clock.advance(READER_GONE_MS);
       await attempted.promise;
       await turn();
       expect(reports).toEqual([failed]);

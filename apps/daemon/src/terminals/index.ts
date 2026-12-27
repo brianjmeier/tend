@@ -1,10 +1,7 @@
 import {
-  TERMINAL_CHUNK_BYTES,
   TERMINAL_INPUT_BOUND,
   TERMINAL_MOST_SIDE,
-  TERMINAL_OUTPUT_BOUND,
   TERMINAL_SIZE_WORDS,
-  TERMINAL_STOPPED_READING,
   type TendyId,
   type TerminalRead,
 } from "../../../../packages/protocol/src/index";
@@ -18,6 +15,7 @@ import {
 } from "../../../../packages/world/src/index";
 import type { DaemonScope } from "../scope/daemon-runtime";
 import type { Report } from "../scope/task";
+import { backlog, type Backlog } from "./backlog";
 
 export const MOST_TERMINALS = 16;
 
@@ -28,6 +26,9 @@ export const LOOKUP_MS = 5_000;
 export const READ_WAIT_MS = 20_000;
 
 export const READER_GONE_MS = 20_000;
+
+/** An open stream that takes no output may be a window that is asleep, covered or behind on a slow link. A terminal on a linked machine is read by asking, so READER_GONE_MS holds there. */
+export const STREAM_STUCK_MS = 10 * 60_000;
 
 export const UNAVAILABLE = "The terminal is unavailable.";
 
@@ -82,8 +83,7 @@ type Final = Exclude<TerminalRead, { readonly kind: "output" }>;
 
 type Outbox = {
   readonly key: string;
-  chunks: Uint8Array[];
-  size: number;
+  readonly unread: Backlog;
   final: Final | null;
   waiter: ((read: Read) => void) | null;
   gone: unknown;
@@ -124,7 +124,7 @@ const encoded = (chunks: readonly Uint8Array[]): readonly string[] =>
 
 export const terminals = (options: TerminalsOptions): Terminals => {
   const { timers, report } = options;
-  const scope = options.scope.child(null);
+  const scope = options.scope.child(() => outboxes.forEach(dropped));
   const leases = new Map<string, Lease>();
   const outboxes = new Map<string, Outbox>();
   const keyOf = (owner: string, lease: string): string =>
@@ -137,14 +137,11 @@ export const terminals = (options: TerminalsOptions): Terminals => {
   };
 
   const taken = (outbox: Outbox): Read => {
-    if (outbox.chunks.length > 0) {
-      const chunks = encoded(outbox.chunks);
-      outbox.chunks = [];
-      outbox.size = 0;
-      return { kind: "output", chunks };
-    }
+    if (!outbox.unread.isEmpty())
+      return { kind: "output", chunks: encoded(outbox.unread.take()) };
     const final = outbox.final;
     if (final === null) return EMPTY;
+    timers.clearTimeout(outbox.gone);
     outboxes.delete(outbox.key);
     return final;
   };
@@ -152,6 +149,7 @@ export const terminals = (options: TerminalsOptions): Terminals => {
   const dropped = (outbox: Outbox): void => {
     timers.clearTimeout(outbox.gone);
     outboxes.delete(outbox.key);
+    outbox.unread.take();
     answer(outbox, { kind: "closed" });
   };
 
@@ -167,6 +165,7 @@ export const terminals = (options: TerminalsOptions): Terminals => {
       return;
     }
     outbox.final = final;
+    outbox.gone = timers.setTimeout(() => dropped(outbox), STREAM_STUCK_MS);
     if (outbox.waiter !== null) answer(outbox, taken(outbox));
   };
 
@@ -185,30 +184,19 @@ export const terminals = (options: TerminalsOptions): Terminals => {
     });
   };
 
-  const readerGone = (lease: Lease): void => {
+  const goneAfter = (lease: Lease, ms: number): void => {
     const { outbox } = lease;
     timers.clearTimeout(outbox.gone);
     outbox.gone = timers.setTimeout(() => {
       retiring(lease, null);
-    }, READER_GONE_MS);
+    }, ms);
   };
 
   const push = (lease: Lease, bytes: Uint8Array): void => {
     const { outbox } = lease;
-    for (
-      let offset = 0;
-      offset < bytes.length && !lease.ended;
-      offset += TERMINAL_CHUNK_BYTES
-    ) {
-      const piece = bytes.slice(offset, offset + TERMINAL_CHUNK_BYTES);
-      if (outbox.size + piece.length > TERMINAL_OUTPUT_BOUND)
-        retiring(lease, { kind: "failed", why: TERMINAL_STOPPED_READING });
-      else {
-        outbox.chunks.push(piece);
-        outbox.size += piece.length;
-      }
-    }
-    if (outbox.waiter !== null && outbox.chunks.length > 0)
+    if (lease.ended) return;
+    outbox.unread.add(bytes);
+    if (outbox.waiter !== null && !outbox.unread.isEmpty())
       answer(outbox, taken(outbox));
   };
 
@@ -245,8 +233,7 @@ export const terminals = (options: TerminalsOptions): Terminals => {
     void cancelled.promise.catch(() => undefined);
     const outbox: Outbox = {
       key,
-      chunks: [],
-      size: 0,
+      unread: backlog(),
       final: null,
       waiter: null,
       gone: null,
@@ -304,7 +291,7 @@ export const terminals = (options: TerminalsOptions): Terminals => {
       if (lease.ended) await retire(lease, null);
       else {
         lease.unlisten();
-        readerGone(lease);
+        goneAfter(lease, READER_GONE_MS);
       }
       return outboxes.has(key) ? { kind: "opened" } : refused(UNAVAILABLE);
     } catch {
@@ -326,7 +313,11 @@ export const terminals = (options: TerminalsOptions): Terminals => {
     const lease = leases.get(key);
     const live = lease !== undefined && !lease.ended ? lease : null;
     const now = taken(outbox);
-    if (now !== EMPTY || live === null) return now;
+    if (live === null) return now;
+    if (now !== EMPTY) {
+      goneAfter(live, READER_GONE_MS);
+      return now;
+    }
     answer(outbox, EMPTY);
     timers.clearTimeout(outbox.gone);
     const waited = await new Promise<Read>((resolve) => {
@@ -349,7 +340,7 @@ export const terminals = (options: TerminalsOptions): Terminals => {
       outbox.waiter = deliver;
       if (signal.aborted) left();
     });
-    if (!live.ended && outbox.waiter === null) readerGone(live);
+    if (!live.ended && outbox.waiter === null) goneAfter(live, READER_GONE_MS);
     return waited;
   };
 
@@ -364,14 +355,21 @@ export const terminals = (options: TerminalsOptions): Terminals => {
     const lease = leases.get(key);
     const live = lease !== undefined && !lease.ended ? lease : null;
     answer(outbox, EMPTY);
-    timers.clearTimeout(outbox.gone);
+    if (live !== null) timers.clearTimeout(outbox.gone);
+    const handed = async function* (
+      read: TerminalRead,
+    ): AsyncGenerator<TerminalRead> {
+      if (live !== null && !live.ended) goneAfter(live, STREAM_STUCK_MS);
+      yield read;
+      if (live !== null && !live.ended) timers.clearTimeout(outbox.gone);
+    };
     const lines = async function* (): AsyncGenerator<TerminalRead> {
       try {
         while (!signal.aborted) {
           const now = taken(outbox);
           if (now !== EMPTY) {
             if (now.kind === "refused") return;
-            yield now;
+            yield* handed(now);
             if (now.kind !== "output") return;
           } else if (live === null || live.ended) {
             return;
@@ -392,14 +390,16 @@ export const terminals = (options: TerminalsOptions): Terminals => {
             });
             if (next.kind === "refused") return;
             if (next.kind !== "output" || next.chunks.length > 0) {
-              yield next;
+              yield* handed(next);
               if (next.kind !== "output") return;
             }
           }
         }
       } finally {
-        if (signal.aborted && live !== null && !live.ended)
-          retiring(live, null);
+        if (live !== null && !live.ended) {
+          if (signal.aborted) retiring(live, null);
+          else if (outbox.waiter === null) goneAfter(live, READER_GONE_MS);
+        }
       }
     };
     return { kind: "follows", lines: lines() };
