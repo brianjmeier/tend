@@ -1030,7 +1030,7 @@ describe("Settings › Fallbacks", () => {
     ]);
   });
 
-  test.each(["Model defaults", "Programs", "Safety"])(
+  test.each(["Model defaults", "Turned on", "Safety"])(
     "searching for %s and clearing the filter keeps model and account edits",
     async (query) => {
       const shown = daemon(
