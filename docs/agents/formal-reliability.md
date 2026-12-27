@@ -31,7 +31,7 @@ A second failure concerned progress. When a new request from the author appeared
 
 The [assignment tests](../../toolkits/reviewers/due.test.ts) also check manual Start and unfinished work. Returning to a settled A must not promise an unavailable assignment. If B is still open, it can pause while A is current and resume when B returns. The model of settled rounds cannot establish either behavior on its own.
 
-Approval identity is a separate condition at the caller. The [held review cases](../../toolkits/reviewers/hold.test.ts) replace a proposal at the same commit, change rounds, and replay a question saved before approval IDs existed. The [claim tests](../../toolkits/reviewers/attempt.test.ts) replace the held words during preflight. The direct model starts after this matching step.
+Approval identity is a separate condition at the caller. The [held review cases](../../toolkits/reviewers/hold.test.ts) replace a proposal at the same commit, change rounds, and replay a question saved before approval IDs existed. The [claim tests](../../toolkits/reviewers/attempt.test.ts) replace the held words during preflight. The direct model starts after this matching step. The [held draft tests](../../toolkits/reviewers/tandem.test.ts) check both a later round and a return to an earlier commit when the remote view lags.
 
 ## Other checked boundaries
 

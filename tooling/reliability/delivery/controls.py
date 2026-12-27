@@ -35,7 +35,7 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
-    "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval", 2),
+    "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval|cannot revive an old draft", 4),
     "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs", 2),
     "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes", 5),
     "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer", 1),
@@ -46,7 +46,7 @@ suites = {
     "claim": (app / "conversation/outbox.test.ts", "Stop across two pages", 50),
     "approval": (src / "runtime/call.test.ts", "program requests crossing", 41),
     "handoff": (src / "turns/index.test.ts", "bounded handoff schedules", 1),
-    "restart": (src / "turns/restart.test.ts", ".", 44),
+    "restart": (src / "turns/restart.test.ts", ".", 48),
     "revival": (src / "tendies/index.test.ts", "Stop before revival", 4),
 }
 tool = '    if (permitted && !permitted()) return answered(refused("denied", paused));\n'
@@ -55,9 +55,12 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
         if (result.status === "rejected") throw result.reason;'''
 faults = {
     "draft": [
-        ("show-old-draft", kits / "reviewers/index.ts",
-         'currentDraft(was, draft) && draft.checking.kind === "held"',
-         'draft !== null && draft.checking.kind === "held"', "draft cannot hide a fresh approval"),
+        ("retain-old-draft", kits / "reviewers/index.ts",
+         'if (draft?.checking.kind === "held") changes.set(name, null);', "",
+         "after a different head cannot revive an old draft"),
+        ("rewind-active-round", kits / "reviewers/index.ts",
+         "if (review?.head === at.head && review.round > at.round)", "if (false)",
+         "after a later round cannot revive an old draft"),
     ],
     "held": [
         ("reuse-approval-id", kits / "reviewers/index.ts",
@@ -167,10 +170,18 @@ faults = {
          "const uncertain = false;", "a bare exit after taking a personal prompt"),
         ("retry-exited-steer", turns, "interrupted ? unread.filter(identified) : []",
          "[]", "a bare exit after taking a personal steer"),
-        ("retry-replacement", turns, "if (taken.unseen && (taken.stopped || hasOpening()))", "if (false)",
+        ("retry-replacement", turns, "if (taken.unseen && (taken.stopped || opened))", "if (false)",
          "a replacement after a refused exit warning"),
-        ("lose-exit-fence", turns, "taken.stopped || hasOpening()", "taken.stopped",
+        ("lose-exit-fence", turns, "taken.stopped || opened", "taken.stopped",
          "a replacement after a refused exit fence"),
+        ("forget-before-repair", turns,
+         "const forgetCarried = async (tendy: TendyId): Promise<void> => {\n    const read = await readForChange(tendy);",
+         "const forgetCarried = async (tendy: TendyId): Promise<void> => {\n    const read = await pendingOf(tendy);",
+         "during Start Over cannot reissue a steer"),
+        ("resume-before-repair", turns,
+         "const read = await readForChange(tendy);\n      const was =",
+         "const read = await pendingOf(tendy);\n      const was =",
+         "Resume after a failed held write"),
         ("retry-old-put-back", turns, "saved.words.some(isSay(back.words.id))",
          "false", "the old put-back record"),
         ("trust-cache", turns, 'kept = "";\n    const saved = forStorage?.(now) ?? now;',
