@@ -1195,7 +1195,7 @@ describe("a share from another app in Home’s conversation", () => {
     await waitFor(() =>
       expect(
         document
-          .querySelector("[data-slots] [role=progressbar]")
+          .querySelector("[data-file] [role=progressbar]")
           ?.getAttribute("aria-valuenow"),
       ).toBe("49"),
     );
@@ -1238,9 +1238,9 @@ describe("a share from another app in Home’s conversation", () => {
     await waitFor(() => expect(message().value).toBe(share.text));
     sending();
     await closed();
-    const waits = await body().findByText("Waiting for the connection");
+    await body().findByText("Waiting for the connection");
     expect(machine.held()).toEqual([`${SHARE_ID}-0`]);
-    fireEvent.click(within(waits).getByRole("button", { name: "Take back" }));
+    fireEvent.click(body().getByRole("button", { name: "Take back" }));
     await waitFor(() => expect(message().value).toBe(share.text));
     await waitFor(() => expect(machine.held()).toEqual([]));
     expect([
@@ -1266,7 +1266,7 @@ describe("a share from another app in Home’s conversation", () => {
     await closed();
     await body().findByText("Waiting for the connection");
     await act(async () => surface.pause());
-    expect(body().queryByText("Paused")).not.toBeNull();
+    expect(body().queryByText("Paused at 0%")).not.toBeNull();
     expect(rpcBodies(daemon, "shares.media")).toEqual([]);
     down = false;
     fireEvent.click(body().getByRole("button", { name: "Resume" }));
@@ -1280,7 +1280,7 @@ describe("a share from another app in Home’s conversation", () => {
           event.kind === "sending" && event.pressed && event.percent === 0,
       ),
     ).toHaveLength(2);
-    expect(body().queryByText("Paused")).toBeNull();
+    expect(body().queryByText(/Paused/)).toBeNull();
   });
 
   test("while a share's file is on its way the phone is told how far, and Stop on its notification removes the pieces and leaves the message to send again", async () => {
@@ -1307,12 +1307,11 @@ describe("a share from another app in Home’s conversation", () => {
     await act(async () => surface.stop());
     await body().findByText(/You stopped it on this phone/);
     expect(surface.reads()).toBe(reads);
-    expect(document.querySelector("[data-slots] [role=progressbar]")).toBe(
-      null,
-    );
+    expect(document.querySelector("[data-file] [role=progressbar]")).toBe(null);
     expect(
-      document.querySelector("[data-slots] [data-file-chip]")?.textContent,
-    ).toBe("Garden.png · 1kb");
+      document.querySelector("[data-file=failed] [data-file-facts]")
+        ?.textContent,
+    ).toBe("Not delivered");
     await waitFor(() =>
       expect([machine.held(), surface.awake.at(-1)]).toEqual([
         [],

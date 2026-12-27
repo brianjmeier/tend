@@ -465,11 +465,7 @@ function BoxFiles({
                   key={slot.key}
                   className="inline-flex min-w-0 max-w-full items-center"
                 >
-                  <FileChip
-                    icon="paperclip"
-                    tone="plain"
-                    label={attachmentLabel(slot.file)}
-                  >
+                  <FileChip icon="paperclip" label={attachmentLabel(slot.file)}>
                     {attachmentLabel(slot.file)}
                   </FileChip>
                   <button
@@ -492,7 +488,7 @@ function BoxFiles({
           className="inline-flex min-w-0 max-w-full items-center"
           data-box-card=""
         >
-          <FileChip icon="square" tone="plain" label={line}>
+          <FileChip icon="square" label={line}>
             {line}
           </FileChip>
           <button
@@ -507,7 +503,7 @@ function BoxFiles({
         </span>
       ))}
       {attaching ? (
-        <FileChip icon="clock" tone="plain" label="attaching…">
+        <FileChip icon="clock" label="attaching…">
           attaching…
         </FileChip>
       ) : null}
