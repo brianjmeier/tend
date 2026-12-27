@@ -226,6 +226,22 @@ describe("a conversation in a window nobody can see", () => {
     ]);
   });
 
+  test("a conversation opened while the window is already hidden holds its words from the start", async () => {
+    const b = await page();
+    await b.hide();
+    await act(async () => b.hook.rerender({ tendy: MOSS }));
+    await b.stand([], [MESSAGE]);
+    const before = b.renders();
+    await b.tell(words("m", "Jam is "));
+    await b.tell(words("m", "on the shelf"));
+    expect(b.renders()).toBe(before);
+    await b.show();
+    expect(b.renders()).toBe(before + 1);
+    expect(b.view().open).toEqual([
+      { ...MESSAGE, words: "Jam is on the shelf" },
+    ]);
+  });
+
   test("a conversation left and opened again while hidden has every word", async () => {
     const b = await page();
     await b.tell({ kind: "opened", open: MESSAGE });
