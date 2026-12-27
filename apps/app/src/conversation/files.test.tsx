@@ -387,18 +387,19 @@ describe("Send while files still attach", () => {
     await waitFor(() => expect(boxChips()).toEqual(["attaching…"]));
     fireEvent.change(await box(), { target: { value: "read both" } });
     fireEvent.click(body().getByRole("button", { name: "Send" }));
-    const standing = await shown("[data-slots]");
+    await shown("[data-file=going]");
     expect(
-      [...standing.querySelectorAll("[data-file-chip]")].map((chip) => [
-        chip.getAttribute("aria-label"),
-        chip.getAttribute("data-file-chip"),
-        chip.querySelector("[role=progressbar]")?.getAttribute("aria-valuenow"),
-      ]),
+      body()
+        .getAllByRole("progressbar")
+        .map((one) => [
+          one.getAttribute("aria-label"),
+          one.getAttribute("aria-valuenow"),
+          one.getAttribute("aria-valuetext"),
+        ]),
     ).toEqual([
-      ["Sending a.txt", "plain", "0"],
-      ["Sending b.txt", "plain", "0"],
+      ["Sending a.txt", "0", "0% of 2 bytes"],
+      ["Sending b.txt", "0", "0% of 2 bytes"],
     ]);
-    expect(body().getByText("Sending…")).toBeDefined();
     expect([boxChips(), (await box()).value]).toEqual([[], ""]);
     release();
     await waitFor(() =>
@@ -423,7 +424,7 @@ describe("Send while files still attach", () => {
     return { ...talked, failed };
   };
 
-  test("a file that fails shows Not delivered, says which file and why, and offers Retry, Send without it and Take back, each with a glyph", async () => {
+  test("a file that fails says so on itself, the message says which file and why, and offers Retry, Send without it and Take back, each with a glyph", async () => {
     const { failed, said } = await failing();
     expect(failed.querySelector("p")!.textContent).toBe(
       "“bad.txt” did not attach: This machine is too low on free storage to accept another attachment.",
@@ -440,9 +441,14 @@ describe("Send while files still attach", () => {
       ["Take back", true],
     ]);
     expect(
-      document.querySelector("[data-slots] [data-file-chip='failed']")!
-        .textContent,
-    ).toBe("bad.txt");
+      [...document.querySelectorAll("[data-file]")].map((one) => [
+        one.getAttribute("data-file"),
+        one.textContent,
+      ]),
+    ).toEqual([
+      ["here", "ok.txt2 bytes"],
+      ["failed", "bad.txtNot attached"],
+    ]);
     expect(said).toEqual([]);
   });
 
@@ -682,7 +688,7 @@ describe("files back on Stop and Take back", () => {
 });
 
 describe("a sent message's files", () => {
-  test("a person row draws its other files as chips with a paperclip and its name, and its images as a count", async () => {
+  test("a person row draws every file and picture with its own glyph, its name and its size", async () => {
     const files = [
       { name: "plan.md", mimeType: "text/markdown", sizeBytes: 10 },
       { name: "a.png", mimeType: "image/png", sizeBytes: 10 },
@@ -701,17 +707,16 @@ describe("a sent message's files", () => {
     ]);
     const row = await shown("[data-entry-key]");
     expect(
-      [...row.querySelectorAll("[data-file-chip]")].map((chip) => [
-        chip.textContent,
-        chip.querySelector("svg") !== null,
+      [...row.querySelectorAll("[data-file]")].map((one) => [
+        one.textContent,
+        one.querySelector("[data-glyph]")?.getAttribute("data-glyph"),
       ]),
     ).toEqual([
-      ["plan.md", true],
-      ["notes.txt", true],
+      ["plan.md10 bytes", "file"],
+      ["a.png10 bytes", "picture"],
+      ["notes.txt10 bytes", "file"],
+      ["b.jpg10 bytes", "picture"],
     ]);
-    expect(row.querySelector("[data-image-count]")!.textContent).toBe(
-      "2 images",
-    );
   });
 });
 

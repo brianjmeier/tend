@@ -219,9 +219,9 @@ describe("a letter's folded line is the letter's own", () => {
     fireEvent.click(
       view.container.querySelector<HTMLElement>("[aria-expanded]")!,
     );
-    expect(
-      view.container.querySelector("[data-image-count]")?.textContent,
-    ).toBe("1 image");
+    expect(view.container.querySelector("[data-file]")?.textContent).toBe(
+      "receipt.jpg10 bytes",
+    );
     expect(view.container.textContent).toContain("A caption");
   });
 

@@ -51,8 +51,10 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { durationWords } from "../../../../packages/view/src/age";
 import { cx, Icon, type IconName } from "../kit/icons";
+import type { Holdup } from "../composer/attachments";
 import { FileChip } from "../kit/file-chip";
-import { GivenFileCard } from "../files/downloads";
+import { FileRow, type FileStanding } from "../kit/file-row";
+import { GivenFileCard, sizeWords } from "../files/downloads";
 import { FOCUS_RING, labelledPress, Press } from "../kit/primitives";
 import { AgentWords } from "./agent-words";
 import { useCardsBeside, type CardsBeside } from "./cards";
@@ -80,8 +82,10 @@ import {
 import { Moved } from "./moved";
 import {
   FYI_WAITS_FOR,
+  NOT_ATTACHED,
   STEER_NOW,
   SteeringCaption,
+  undelivered,
   UserTurn,
   WaitingCaption,
   type Caption,
@@ -144,13 +148,17 @@ function Party({
 
 const NO_CAPTION: Caption = { kind: "none" };
 
-export type SlotShown = {
+export type SlotShown = FileFacts & {
   readonly key: string;
-  readonly name: string;
-  readonly label: string;
-  readonly state: "attached" | "attaching" | "failed";
-  /** How much of it has arrived, of a hundred, while it is on its way. */
-  readonly part: number | null;
+  readonly state:
+    | { readonly kind: "attached" }
+    | { readonly kind: "failed" }
+    | {
+        readonly kind: "attaching";
+        /** How much of it has arrived, of a hundred. */
+        readonly part: number;
+        readonly stalled: Holdup | null;
+      };
 };
 
 export type Carried =
@@ -159,80 +167,85 @@ export type Carried =
 
 export const NOTHING_CARRIED: Carried = { kind: "sent", files: [] };
 
-const imagesWord = (count: number): string =>
-  `${count} image${count > 1 ? "s" : ""}`;
-
-function SentFiles({ files }: { readonly files: readonly FileFacts[] }) {
-  const images = files.filter(isImage).length;
-  const others = files.filter((file) => !isImage(file));
-  return (
-    <>
-      {images > 0 ? (
-        <span
-          className="ml-2 whitespace-nowrap font-mono text-fact text-faint"
-          data-image-count=""
-        >
-          {imagesWord(images)}
-        </span>
-      ) : null}
-      {others.length === 0 ? null : (
-        <span className="mt-1 flex flex-wrap justify-end gap-1">
-          {others.map((file, index) => (
-            <FileChip
-              key={`${index}-${file.name}`}
-              icon="paperclip"
-              tone="plain"
-              label={file.name}
-            >
-              {file.name}
-            </FileChip>
-          ))}
-        </span>
-      )}
-    </>
-  );
-}
-
-const SLOT_SHOWN: Readonly<
-  Record<
-    SlotShown["state"],
-    {
-      readonly icon: "paperclip" | "clock" | "x";
-      readonly tone: "plain" | "failed";
-      readonly said: (slot: SlotShown) => string;
-    }
-  >
-> = {
-  attached: { icon: "paperclip", tone: "plain", said: (slot) => slot.label },
-  attaching: {
-    icon: "clock",
-    tone: "plain",
-    said: (slot) => `Sending ${slot.name}`,
-  },
-  failed: {
-    icon: "x",
-    tone: "failed",
-    said: (slot) => `${slot.name} did not attach`,
-  },
+type FileShown = {
+  readonly file: FileFacts;
+  readonly facts: string;
+  readonly why: string | null;
+  readonly standing: FileStanding;
 };
 
-function Slots({ slots }: { readonly slots: readonly SlotShown[] }) {
+const arrived = (file: FileFacts): FileShown => ({
+  file,
+  facts: sizeWords(file.sizeBytes),
+  why: null,
+  standing: { kind: "here" },
+});
+
+const slotShown = (slot: SlotShown, caption: Caption): FileShown => {
+  const { state } = slot;
+  if (state.kind === "failed")
+    return {
+      file: slot,
+      facts: NOT_ATTACHED,
+      why: null,
+      standing: { kind: "failed" },
+    };
+  if (caption.kind === "failed")
+    return {
+      file: slot,
+      facts: undelivered(caption.unconfirmed),
+      why: null,
+      standing: { kind: "failed" },
+    };
+  if (state.kind === "attached") return arrived(slot);
+  const { part, stalled } = state;
+  const doing = `Sending ${slot.name}`;
+  if (caption.kind === "paused")
+    return {
+      file: slot,
+      facts: `Paused at ${part}%`,
+      why: null,
+      standing: { kind: "paused", part, doing },
+    };
+  if (stalled !== null)
+    return {
+      file: slot,
+      facts: stalled.words,
+      why: stalled.why,
+      standing: { kind: "waits", part, doing },
+    };
+  return {
+    file: slot,
+    facts: `${part}% of ${sizeWords(slot.sizeBytes)}`,
+    why: null,
+    standing: { kind: "going", part, doing },
+  };
+};
+
+const filesOf = (carried: Carried, caption: Caption): readonly FileShown[] =>
+  carried.kind === "sent"
+    ? carried.files.map(arrived)
+    : carried.slots.map((slot) => slotShown(slot, caption));
+
+function Files({ files }: { readonly files: readonly FileShown[] }) {
+  if (files.length === 0) return null;
   return (
-    <span className="mt-1 flex flex-wrap justify-end gap-1" data-slots="">
-      {slots.map((slot) => {
-        const shown = SLOT_SHOWN[slot.state];
-        return (
-          <FileChip
-            key={slot.key}
-            icon={shown.icon}
-            tone={shown.tone}
-            label={shown.said(slot)}
-            part={slot.part}
-          >
-            {slot.state === "attached" ? slot.label : slot.name}
-          </FileChip>
-        );
-      })}
+    <span
+      className="mt-2 mb-1 flex w-72 max-w-full flex-col gap-2 first:mt-1"
+      data-carried-files=""
+    >
+      {files.map(({ file, facts, why, standing }, index) => (
+        <FileRow
+          key={`${index}-${file.name}`}
+          name={file.name}
+          label={null}
+          picture={isImage(file)}
+          facts={facts}
+          why={why}
+          standing={standing}
+          on="bubble"
+        />
+      ))}
     </span>
   );
 }
@@ -242,12 +255,7 @@ function PointedCards({ pointed }: { readonly pointed: readonly string[] }) {
   return (
     <span className="mt-1 flex flex-wrap justify-end gap-1" data-pointed="">
       {pointed.map((line, index) => (
-        <FileChip
-          key={`${index}-${line}`}
-          icon="square"
-          tone="plain"
-          label={line}
-        >
+        <FileChip key={`${index}-${line}`} icon="square" label={line}>
           {line}
         </FileChip>
       ))}
@@ -261,7 +269,7 @@ const withoutFile = (carried: Carried, file: string): Carried =>
     : {
         kind: "slots",
         slots: carried.slots.filter(
-          (one) => one.name !== file || one.state === "failed",
+          (one) => one.name !== file || one.state.kind === "failed",
         ),
       };
 
@@ -281,14 +289,15 @@ export function PersonWords({
   const long = longMessageOf(words);
   const said = long === null ? words : long.words;
   const kept = long === null ? carried : withoutFile(carried, long.file);
+  const files = filesOf(kept, caption);
   return (
-    <UserTurn caption={caption} edit={edit}>
+    <UserTurn
+      caption={caption}
+      told={files.some((one) => one.standing.kind !== "here")}
+      edit={edit}
+    >
       {said === "" ? null : <Markdown text={said} drawnIn="said" />}
-      {kept.kind === "sent" ? (
-        <SentFiles files={kept.files} />
-      ) : (
-        <Slots slots={kept.slots} />
-      )}
+      <Files files={files} />
       <PointedCards pointed={pointed} />
     </UserTurn>
   );
@@ -550,7 +559,7 @@ export function Letter({
           open={open}
           onToggle={toggle}
         >
-          <SentFiles files={shown.files} />
+          <Files files={shown.files.map(arrived)} />
           <Markdown text={words} drawnIn="row" />
         </FoldedTurn>
       );
@@ -1446,7 +1455,7 @@ function ScreenSeen({
         open={open}
         onToggle={() => setOpen((held) => !held)}
       >
-        <SentFiles files={seen.files} />
+        <Files files={seen.files.map(arrived)} />
         {seen.text === "" ? null : (
           <p className="m-0 whitespace-pre-wrap">{seen.text}</p>
         )}

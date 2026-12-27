@@ -256,7 +256,7 @@ describe("the card a give draws in the conversation", () => {
     pressed.splice(0);
   });
 
-  test("while it downloads: how far, and a progress bar named for the file", () => {
+  test("while it downloads: how far, and its progress named for the file", () => {
     const { container, getByRole } = card(
       [downloading("a", "g-a", 1024)],
       "g-a",
@@ -266,7 +266,7 @@ describe("the card a give draws in the conversation", () => {
       container.textContent,
       bar.getAttribute("aria-valuenow"),
       bar.getAttribute("aria-valuetext"),
-    ]).toEqual(["a.csvThe numbers1.0 KB of 2.0 KB", "50", "1.0 KB of 2.0 KB"]);
+    ]).toEqual(["a.csvThe numbers1 KB of 2 KB", "50", "1 KB of 2 KB"]);
     expect(within(container).queryAllByRole("button")).toEqual([]);
   });
 
@@ -283,7 +283,7 @@ describe("the card a give draws in the conversation", () => {
     fireEvent.click(getByRole("button", { name: "Open" }));
     fireEvent.click(getByRole("button", { name: "Download again" }));
     expect([
-      container.textContent?.includes("2.0 KB · in Downloads/Tend/Rowan"),
+      container.textContent?.includes("2 KB · in Downloads/Tend/Rowan"),
       pressed,
       glyphed(container),
     ]).toEqual([true, ["open a", "again a"], true]);
@@ -317,7 +317,7 @@ describe("the card a give draws in the conversation", () => {
     expect([
       none.container.textContent,
       within(none.container).queryAllByRole("button").length,
-    ]).toEqual(["sheet.csv2.0 KB", 0]);
+    ]).toEqual(["sheet.csv2 KB", 0]);
     cleanup();
     const noShelf = card(null, "g-a");
     expect(
@@ -378,9 +378,9 @@ describe("the Downloads dialog", () => {
 });
 
 describe("sizes in words", () => {
-  test("bytes, KB, MB and GB as the old app wrote them", () => {
+  test("bytes, KB, MB and GB, with a decimal only when it says something", () => {
     expect(
       [0, 1023, 1024, 1536 * 1024, 3 * 1024 * 1024 * 1024].map(sizeWords),
-    ).toEqual(["0 bytes", "1023 bytes", "1.0 KB", "1.5 MB", "3.00 GB"]);
+    ).toEqual(["0 bytes", "1023 bytes", "1 KB", "1.5 MB", "3 GB"]);
   });
 });

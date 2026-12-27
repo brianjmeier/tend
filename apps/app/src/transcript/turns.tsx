@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import type { Holdup } from "../composer/attachments";
-import { cx, Icon } from "../kit/icons";
+import { cx } from "../kit/icons";
+import { Loader } from "../kit/loader";
 import { Press } from "../kit/primitives";
 import { GlyphPress } from "../kit/glyph-press";
 
@@ -102,7 +103,12 @@ const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   steering: "steer",
 };
 
-function Clock({
+export const NOT_ATTACHED = "Not attached";
+
+export const undelivered = (unconfirmed: boolean): string =>
+  unconfirmed ? "Delivery unconfirmed" : "Not delivered";
+
+function OnItsWay({
   label,
   why,
 }: {
@@ -114,10 +120,10 @@ function Clock({
       role="status"
       aria-label={label}
       title={why ?? undefined}
-      className="flex text-faint"
+      className="flex"
       data-pending-mark=""
     >
-      <Icon name="clock" size={11} />
+      <Loader />
     </span>
   );
 }
@@ -138,71 +144,95 @@ function Delete({ onPress }: { readonly onPress: (() => void) | null }) {
   );
 }
 
-function TurnCaption({ caption }: { readonly caption: Caption }) {
+const BELOW =
+  "mt-[3px] flex max-w-full flex-wrap items-center justify-end gap-1 text-meta text-faint";
+
+function Undelivered({
+  words,
+  why,
+  children,
+}: {
+  readonly words: string | null;
+  readonly why: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted"
+      data-not-delivered=""
+    >
+      {words === null ? null : (
+        <span role="status" className="text-red">
+          {words}
+        </span>
+      )}
+      <p className="m-0 whitespace-pre-line text-right">{why}</p>
+      <div className="flex flex-wrap items-center justify-end gap-1">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function TurnCaption({
+  caption,
+  told,
+}: {
+  readonly caption: Caption;
+  readonly told: boolean;
+}) {
   switch (caption.kind) {
     case "none":
-      return null;
     case "sending":
-      return (
-        <span className="mt-[3px] flex pr-1">
-          <Clock label="Sending" why={null} />
-        </span>
-      );
+      return null;
     case "retrying":
       return (
-        <span
-          className="mt-[3px] flex items-center gap-1 pr-1 text-meta text-faint"
-          data-retrying=""
-        >
-          <Clock label="Sending" why={caption.holdup.why} />
-          {caption.holdup.words}
+        <div className={BELOW} data-retrying="">
+          {told ? null : (
+            <>
+              <OnItsWay label="Sending" why={caption.holdup.why} />
+              {caption.holdup.words}
+            </>
+          )}
           <TakeBack onPress={caption.onTakeBack} />
-        </span>
+        </div>
       );
     case "waits":
       return (
-        <span
-          className="mt-[3px] flex items-center gap-1 pr-1 text-meta text-faint"
-          data-queued-caption=""
-        >
-          <Clock label="Waiting" why={null} />
+        <div className={BELOW} data-queued-caption="">
+          <OnItsWay label="Waiting" why={null} />
           {caption.words}
-        </span>
+        </div>
       );
     case "failed":
       return (
-        <div
-          className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted"
-          data-not-delivered=""
+        <Undelivered
+          words={told ? null : undelivered(caption.unconfirmed)}
+          why={caption.why}
         >
-          <span role="status" className="text-red">
-            {caption.unconfirmed ? "Delivery unconfirmed" : "Not delivered"}
-          </span>
-          <p className="m-0 whitespace-pre-line text-right">{caption.why}</p>
-          <div className="flex items-center gap-1">
-            <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
-              Retry
-            </Press>
-            <TakeBack onPress={caption.onTakeBack} />
-            <Delete onPress={caption.onDelete} />
-          </div>
-        </div>
+          <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
+            Retry
+          </Press>
+          <TakeBack onPress={caption.onTakeBack} />
+          <Delete onPress={caption.onDelete} />
+        </Undelivered>
       );
     case "attaching":
       return (
-        <span
-          className="mt-[3px] flex items-center gap-1 pr-1 text-meta text-faint"
-          data-attaching-caption=""
-        >
-          <Clock label="Sending" why={null} />
-          Sending…
+        <div className={BELOW} data-attaching-caption="">
+          {told ? null : (
+            <>
+              <OnItsWay label="Sending" why={null} />
+              Sending…
+            </>
+          )}
           <TakeBack onPress={caption.onTakeBack} />
-        </span>
+        </div>
       );
     case "paused":
       return (
-        <div className="mt-[3px] flex flex-wrap items-center justify-end gap-1 text-meta text-faint">
-          <span role="status">Paused</span>
+        <div className={BELOW}>
+          {told ? null : <span role="status">Paused</span>}
           <Press kind="ghost" icon="send" onClick={caption.onResume}>
             Resume
           </Press>
@@ -211,7 +241,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
       );
     case "behind":
       return (
-        <div className="mt-[3px] flex flex-wrap items-center justify-end gap-1 text-meta text-faint">
+        <div className={BELOW}>
           <span data-queued-caption="" className="min-w-0 truncate">
             Waits for {caption.waitsFor}
           </span>
@@ -223,25 +253,16 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
       );
     case "unattached":
       return (
-        <div
-          className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted"
-          data-not-delivered=""
-        >
-          <span role="status" className="text-red">
-            Not delivered
-          </span>
-          <p className="m-0 whitespace-pre-line text-right">{caption.why}</p>
-          <div className="flex items-center gap-1">
-            <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
-              Retry
-            </Press>
-            <Press kind="ghost" icon="send" onClick={caption.onWithout}>
-              Send without it
-            </Press>
-            <TakeBack onPress={caption.onTakeBack} />
-            <Delete onPress={caption.onDelete} />
-          </div>
-        </div>
+        <Undelivered words={null} why={caption.why}>
+          <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
+            Retry
+          </Press>
+          <Press kind="ghost" icon="send" onClick={caption.onWithout}>
+            Send without it
+          </Press>
+          <TakeBack onPress={caption.onTakeBack} />
+          <Delete onPress={caption.onDelete} />
+        </Undelivered>
       );
     case "queued":
       return (
@@ -256,7 +277,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
       );
     case "held":
       return (
-        <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
+        <div className={BELOW}>
           <span data-queued-caption="">Waits for {caption.waitsFor}</span>
           <TakeBack onPress={caption.onTakeBack} />
         </div>
@@ -302,10 +323,13 @@ export const EDIT_MESSAGE = "Edit message";
 
 export function UserTurn({
   caption,
+  told,
   edit,
   children,
 }: {
   readonly caption: Caption;
+  /** Whether its files say how it stands, so the words below it need not. */
+  readonly told: boolean;
   readonly edit: (() => void) | null;
   readonly children: ReactNode;
 }) {
@@ -327,11 +351,16 @@ export function UserTurn({
           />
         </span>
       )}
+      {caption.kind === "sending" && !told ? (
+        <span className="self-end py-2">
+          <OnItsWay label="Sending" why={null} />
+        </span>
+      ) : null}
       <div className="flex min-w-0 max-w-[88%] flex-col items-end">
         <div className="max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch">
           {children}
         </div>
-        <TurnCaption caption={caption} />
+        <TurnCaption caption={caption} told={told} />
       </div>
     </div>
   );
