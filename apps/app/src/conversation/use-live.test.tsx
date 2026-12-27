@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { fakeClient } from "../../../../packages/client/src/fake";
 import {
+  DOOR_REQUESTS,
   SayId,
   TendyId,
   type LiveChange,
@@ -17,7 +18,7 @@ import { fakeVisibility } from "../../test-support/visibility";
 import { TimersContext } from "../kit/tip";
 import { VisibilityContext } from "../transcript/visibility";
 import { PAINT_BYTES, REDIAL_MS, type LiveView } from "./live";
-import { useLive } from "./use-live";
+import { holdLive, KEPT_WARM_MS, useLive, type Held } from "./use-live";
 
 afterEach(cleanup);
 
@@ -63,12 +64,10 @@ const viewOf = (view: LiveView): LiveView => ({
 });
 
 const page = async () => {
-  const client = fakeClient({
-    reachable: true,
-    script: {},
-    stream: [],
-    live: [],
-  });
+  const client = {
+    ...fakeClient({ reachable: true, script: {}, stream: [], live: [] }),
+    asksAtOnce: DOOR_REQUESTS,
+  };
   const clock = manualClock(0);
   const seen = fakeVisibility();
   let renders = 0;
@@ -325,4 +324,158 @@ test("a window hidden and shown at any moment ends up with what one always shown
     always.hook.unmount();
     flapping.hook.unmount();
   }
+});
+
+const WARM = DOOR_REQUESTS / 2;
+
+const tendies = (count: number): readonly TendyId[] =>
+  Array.from({ length: count }, (_, at) => TendyId.spelled(`t-${at}`));
+
+const line = (asksAtOnce = DOOR_REQUESTS) => {
+  const client = {
+    ...fakeClient({ reachable: true, script: {}, stream: [], live: [] }),
+    asksAtOnce,
+  };
+  const clock = manualClock(0);
+  let epochs = 0;
+  return {
+    client,
+    clock,
+    open: (tendy: TendyId): Held => holdLive(client, tendy, clock),
+    leave: (tendy: TendyId): Held => {
+      const held = holdLive(client, tendy, clock);
+      held.release();
+      return held;
+    },
+    followed: (all: readonly Held[]): readonly number[] => {
+      const epoch = `e-${(epochs += 1)}`;
+      client.tell({
+        kind: "stand",
+        epoch,
+        n: 0,
+        page: { rows: [], older: null, newer: null },
+        open: [],
+        queued: [],
+      });
+      return all.flatMap(({ live }, at) =>
+        live.view().epoch === epoch ? [at] : [],
+      );
+    },
+  };
+};
+
+describe("the conversations nobody is looking at", () => {
+  test("opening another keeps only the ones left last, up to half of what the line may ask at once", () => {
+    const b = line();
+    const left = tendies(WARM + 3).map(b.leave);
+    b.open(REED);
+    expect(b.followed(left)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  test("several left together make room as soon as the next is opened", () => {
+    const b = line();
+    const left = tendies(WARM + 3).map(b.open);
+    for (const held of left) held.release();
+    b.open(REED);
+    expect(b.followed(left)).toHaveLength(WARM);
+  });
+
+  test("a line with no such limit keeps every one until its time is up", () => {
+    const b = line(Infinity);
+    const left = tendies(DOOR_REQUESTS * 3).map(b.leave);
+    b.open(REED);
+    expect(b.followed(left)).toHaveLength(DOOR_REQUESTS * 3);
+    b.clock.advance(KEPT_WARM_MS);
+    expect(b.followed(left)).toEqual([]);
+  });
+
+  test("they go in the order they were left, not the order they were opened", () => {
+    const b = line();
+    const all = tendies(WARM + 2).map(b.open);
+    for (const held of [...all].reverse()) held.release();
+    b.open(REED);
+    expect(b.followed(all)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  test("one returned to keeps its line, and counts as just left when it is left again", () => {
+    const b = line();
+    const names = tendies(WARM + 1);
+    const left = names.slice(0, WARM).map(b.leave);
+    b.clock.advance(KEPT_WARM_MS - 1);
+    const back = b.open(names[0]!);
+    expect(back.live).toBe(left[0]!.live);
+    back.release();
+    left.push(b.leave(names[WARM]!));
+    b.open(REED);
+    expect(b.followed(left)).toEqual([0, 2, 3, 4, 5, 6, 7, 8]);
+    b.clock.advance(1);
+    expect(b.followed(left)).toEqual([0, 8]);
+    expect(b.client.follows).toHaveLength(WARM + 2);
+  });
+
+  test("one still on screen is never stopped, however many are and however many are left", () => {
+    const b = line();
+    const names = tendies(WARM * 5);
+    const seen = names.slice(0, WARM * 2).map(b.open);
+    names.slice(WARM * 2).forEach(b.leave);
+    expect(b.followed(seen)).toHaveLength(WARM * 2);
+    b.clock.advance(KEPT_WARM_MS);
+    expect(b.followed(seen)).toHaveLength(WARM * 2);
+  });
+
+  test("a stopped one leaves no timer behind, not even the one to dial again", async () => {
+    const b = line();
+    const all = tendies(WARM + 3).map(b.open);
+    b.client.cuts("the line dropped");
+    await act(async () => {});
+    expect(b.clock.pending()).toHaveLength(WARM + 3);
+    for (const held of all) held.release();
+    b.open(REED);
+    expect(b.clock.pending()).toEqual([
+      ...Array.from({ length: WARM }, () => REDIAL_MS[0]!),
+      ...Array.from({ length: WARM }, () => KEPT_WARM_MS),
+    ]);
+    b.clock.advance(KEPT_WARM_MS);
+    expect(b.clock.pending()).toEqual([]);
+  });
+
+  test("letting go twice does nothing, even after that conversation was stopped and opened again", () => {
+    const b = line();
+    const names = tendies(WARM + 1);
+    const left = names.map(b.leave);
+    b.open(REED);
+    for (const held of left) held.release();
+    expect(b.followed(left)).toHaveLength(WARM);
+    expect(b.clock.pending()).toHaveLength(WARM);
+    const back = b.open(names[0]!);
+    left[0]!.release();
+    b.clock.advance(KEPT_WARM_MS);
+    expect(b.followed([back])).toEqual([0]);
+  });
+
+  test("going round one more than stay followed never dials any of them again", async () => {
+    const b = await page();
+    const round = [REED, ...tendies(WARM)];
+    for (const tendy of round)
+      await act(async () => b.hook.rerender({ tendy }));
+    for (const tendy of [...round, ...round])
+      await act(async () => b.hook.rerender({ tendy }));
+    expect(b.client.follows).toHaveLength(round.length);
+  });
+
+  test("a stopped one opened again is followed anew and shows its messages", async () => {
+    const b = await page();
+    await b.stand([agentRow(0, "Jam")], []);
+    for (const tendy of tendies(WARM + 1))
+      await act(async () => b.hook.rerender({ tendy }));
+    const before = b.client.follows.length;
+    await act(async () => b.hook.rerender({ tendy: REED }));
+    expect(b.client.follows.slice(before)).toEqual([
+      { tendy: REED, since: null },
+    ]);
+    expect(b.view().transcript).toEqual({ kind: "reading" });
+    const rows = [agentRow(0, "Jam"), agentRow(1, "and bread")];
+    await b.stand(rows, []);
+    expect(b.view().transcript).toEqual({ kind: "read", rows });
+  });
 });

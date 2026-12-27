@@ -4,7 +4,10 @@ import {
   type ProcedureName,
 } from "../../protocol/src/index";
 import { lineSplitter } from "../../protocol/src/lines";
-import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone";
+import {
+  DOOR_REQUESTS,
+  LINE_REQUEST_BYTES_BOUND,
+} from "../../protocol/src/phone";
 import type { WireOurs } from "../../protocol/src/wire";
 import type { Clock, KeyPair } from "../../world/src/index";
 import {
@@ -265,6 +268,7 @@ export const relayClient = (
   else adopt(handed);
 
   return {
+    asksAtOnce: DOOR_REQUESTS,
     call: async <N extends ProcedureName>(name: N, input: unknown) => {
       const line = await settled();
       if (line === null) return refusal("unreachable", LINE_DOWN);

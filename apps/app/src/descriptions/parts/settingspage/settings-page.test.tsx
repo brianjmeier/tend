@@ -3569,9 +3569,7 @@ const gatedWrites = (inner: Client): Gated => {
   const held: (() => void)[] = [];
   return {
     client: {
-      data: inner.data,
-      live: inner.live,
-      terminal: inner.terminal,
+      ...inner,
       call: (name, input) =>
         name === "settings.change"
           ? new Promise<void>((resolve) => held.push(resolve)).then(() =>

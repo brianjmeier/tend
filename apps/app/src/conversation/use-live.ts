@@ -20,6 +20,22 @@ export type Held = { readonly live: Live; readonly release: () => void };
 
 const owners = new WeakMap<Client, Map<TendyId, Owner>>();
 
+const stopLongestLeft = (
+  kept: Map<TendyId, Owner>,
+  most: number,
+  timers: Timers,
+): void => {
+  const left = [...kept].filter(([, { users }]) => users === 0);
+  for (const [tendy, { live, expiry }] of left.slice(
+    0,
+    Math.max(0, left.length - most),
+  )) {
+    timers.clearTimeout(expiry);
+    live.stop();
+    kept.delete(tendy);
+  }
+};
+
 export const holdLive = (
   client: Client,
   tendy: TendyId,
@@ -36,6 +52,7 @@ export const holdLive = (
   if (owner.expiry !== null) timers.clearTimeout(owner.expiry);
   owner.expiry = null;
   owner.users += 1;
+  stopLongestLeft(kept, client.asksAtOnce / 2, timers);
   let released = false;
   return {
     live: owner.live,
@@ -50,6 +67,8 @@ export const holdLive = (
         owner.live.stop();
         kept.delete(tendy);
       }, KEPT_WARM_MS);
+      kept.delete(tendy);
+      kept.set(tendy, owner);
     },
   };
 };

@@ -161,6 +161,7 @@ export const fakeClient = (scene: Scene): FakeClient => {
     reaches: (now) => {
       reachable = now;
     },
+    asksAtOnce: Infinity,
     call,
     data: (signal, seen) => {
       dials += 1;

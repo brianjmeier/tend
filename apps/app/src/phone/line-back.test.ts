@@ -12,6 +12,7 @@ import {
   TendyId,
   type LiveLine,
 } from "../../../../packages/protocol/src/index";
+import { DOOR_REQUESTS } from "../../../../packages/protocol/src/phone";
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import type { Data } from "../../../../packages/view/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
@@ -215,6 +216,27 @@ describe("the phone's line, back after a drop", () => {
     expect(board.seen).toHaveLength(13);
     board.stop();
     held.live.stop();
+    side.client.stop();
+  });
+
+  test("a call is answered at once after more conversations were left than the line may ask at once", async () => {
+    const side = await paired();
+    const board = reading(side.client, side);
+    for (let at = 0; at < DOOR_REQUESTS * 2; at += 1) {
+      const held = holdLive(
+        side.client,
+        TendyId.spelled(`t-left-${at}`),
+        side.fake.clock,
+      );
+      await turn();
+      held.release();
+    }
+    let answered = false;
+    void side.client
+      .call("stored.read", { key: "k" })
+      .then(() => (answered = true));
+    await until(() => answered);
+    board.stop();
     side.client.stop();
   });
 
