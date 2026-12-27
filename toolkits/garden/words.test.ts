@@ -47,6 +47,8 @@ const TOOLS = new Set([
   ...PROCEDURES["tendies.move"].tool.calls,
   ...PROCEDURES["tendies.answerMove"].tool.calls,
   ...PROCEDURES["tendies.order"].tool.calls,
+  ...PROCEDURES["tendy.options"].tool.calls,
+  ...PROCEDURES["tendy.pick"].tool.calls,
   ...PROCEDURES["settings.read"].tool.calls,
   ...PROCEDURES["settings.change"].tool.calls,
   ...PROCEDURES["settings.carry"].tool.calls,
@@ -216,10 +218,12 @@ describe("the texts a Tendy reads about Tend", () => {
     );
   });
 
-  test("the program word says no tool changes what you run on, and that garden.start's route may pick what a Tendy you start runs on, as that tool takes it", () => {
+  test("the program word distinguishes starting a Tendy, switching its choice and proposing shared defaults", () => {
     const said = WORDS.find((one) => one.word === "program")!.says;
     expect([
-      said.includes("No tool changes what you run on."),
+      said.includes("`tendy.options`") &&
+        said.includes("`tendy.pick`") &&
+        said.includes("`settings.change`"),
       said.includes("unless `garden.start` names a route"),
       said.includes("No tool chooses them"),
       PROCEDURES["tendies.start"].tool.says.includes(
