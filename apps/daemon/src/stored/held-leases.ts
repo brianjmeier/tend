@@ -1,6 +1,6 @@
 import { gardenOfHeldLeases } from "../../../../packages/protocol/src/index";
 import type { Doc, PartKey, Writer } from "../state/index";
-import { STORED } from "./index";
+import { STORED } from "./parts";
 
 export const gardenHeldIn = (key: string): string | null =>
   key.startsWith(STORED) ? gardenOfHeldLeases(key.slice(STORED.length)) : null;
