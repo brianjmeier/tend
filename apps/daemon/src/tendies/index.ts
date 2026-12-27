@@ -6317,8 +6317,8 @@ const roster = (
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
     const owner = conversations.of(tendy);
-    const interrupted = by.kind === "person" && submitting.delete(tendy);
     if (by.kind === "person") {
+      submitting.delete(tendy);
       // A launch already in flight must not inject its automatic Continue.
       owed.delete(tendy);
       unrevived.delete(tendy);
@@ -6327,7 +6327,7 @@ const roster = (
     if (by.kind !== "person" || entry.machine !== machine)
       return { kind: "stopped", withdrawn: [] };
     const pending = conversations
-      .stopPending(tendy, interrupted || runs.launching(tendy) !== null)
+      .stopPending(tendy)
       .then((result): Stopping => ({
         kind: "stopped",
         ...result,

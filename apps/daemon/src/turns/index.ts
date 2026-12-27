@@ -382,7 +382,7 @@ export type Conversations = {
     on: Route,
   ): Conversation;
   of(tendy: TendyId): Conversation | null;
-  stopPending(tendy: TendyId, launching: boolean): Promise<Stopped>;
+  stopPending(tendy: TendyId): Promise<Stopped>;
   resume(tendy: TendyId, by: Hand): Promise<void>;
   /** How often the person has pressed Stop on it, to know later whether what they sent came before one. */
   stops(tendy: TendyId): number;
@@ -3444,15 +3444,12 @@ export const conversations = (
     of,
     // A restart may be waiting for automation settings or a program launch.
     // Use the same serial queue as open so it cannot load a pre-Stop snapshot.
-    stopPending: (tendy, launching) => {
-      // A share can predate the program that will read this pause.
+    stopPending: (tendy) => {
+      // A share can be in flight before the first launch or queue entry.
+      // Pause the next program and keep that share from lifting the pause.
       ownerOf(tendy).stops += 1;
       return heldWhileResting<Stopped>(tendy, (was) => {
         const close = edges.get(tendy)?.edge === "opened";
-        // An incoming program will read the pause even if its first
-        // message hasn't reached the conversation yet.
-        if (!launching && !close && !was.words.length)
-          return { held: was, answer: { withdrawn: [] } };
         const { taken, queue } = withdrawQueued(
           [...was.words],
           true,

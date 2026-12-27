@@ -2371,8 +2371,16 @@ const SETTLED_BY: Readonly<Record<Verdict, Settled>> = {
   changes: "changes asked",
 };
 
-const heldDraftOf = (draft: Draft | null): HeldDraft | null =>
-  draft !== null && draft.checking.kind === "held"
+// Drafts can outlive their assignment when a new round starts at the same
+// commit. Only the current, unsettled draft can offer or accept a press.
+const currentDraft = (was: Kept, draft: Draft | null): draft is Draft =>
+  draft !== null &&
+  was.review?.tendy === draft.reviewer &&
+  isAt(was.review, draft.head, draft.round) &&
+  !settled(was, draft.head, draft.round);
+
+const heldDraftOf = (was: Kept, draft: Draft | null): HeldDraft | null =>
+  currentDraft(was, draft) && draft.checking.kind === "held"
     ? { id: draft.id, head: draft.head, why: draft.checking.why }
     : null;
 
@@ -2482,7 +2490,7 @@ const heldRead = async (tend: Tend): Promise<Json> => {
       ? null
       : (seen.pulls.find((one) => one.number === mine.kept.number) ?? null);
   if (seen === null || now === null) return NO_REVIEW;
-  const drafted = heldDraftOf(await draftOf(tend, mine.key));
+  const drafted = heldDraftOf(mine.kept, await draftOf(tend, mine.key));
   const standing = standingHere(
     tend.world.clock.now(),
     mine.kept,
@@ -3036,7 +3044,7 @@ const recordProgress = async (
   if (blocked !== null) return blocked;
   if (
     (isHeld(kept.hold) && kept.hold.head === review.head) ||
-    isAt(await draftOf(tend, found.key), review.head, review.round)
+    currentDraft(kept, await draftOf(tend, found.key))
   )
     return refused(
       "invalid",
@@ -3693,7 +3701,7 @@ const checkDecision = async (tend: Tend, found: Mine): Promise<Answer> => {
       isAt(found.kept.posted, found.review.head, found.review.round) &&
       !found.kept.hold &&
       !found.kept.posting &&
-      !(await draftOf(tend, found.key))
+      !currentDraft(found.kept, await draftOf(tend, found.key))
     ) {
       const cleared = await tend.draw(CANVAS, CLEARED, "own");
       if (cleared.kind === "refused") return cleared;
@@ -3832,7 +3840,8 @@ const draftReady = async (
     mine === null ||
     mine.draft.id !== input.hold ||
     record === null ||
-    kept === null
+    kept === null ||
+    !currentDraft(kept, mine.draft)
   )
     return refused("gone", NOTHING_DRAFTED);
   const at = { head: mine.draft.head, round: mine.draft.round };
@@ -3994,7 +4003,7 @@ const standingOf = async (
     covered:
       isAt(was.pressed, one.head, round) || settled(was, one.head, round),
     guard: guarded,
-    drafted: heldDraftOf(draft),
+    drafted: heldDraftOf(was, draft),
   };
 };
 

@@ -620,3 +620,23 @@ test("a share begun before Stop during launch cannot restart Home after the laun
     await m.end();
   }
 });
+
+test("a share begun before launch waits for fresh input after Stop", async () => {
+  const m = await homeAtWork(STEERS);
+  try {
+    const upload = await m.begin(PICTURE);
+    expect((await m.stops()).kind).toBe("stopped");
+    const files = [await m.finish(upload, PICTURE)];
+    expect((await m.shareFiles("share-1", "Wait.", files)).kind).toBe("done");
+    await m.idle();
+    expect(m.given()).toHaveLength(0);
+    expect((await m.shareWords("share-2", "Go.")).kind).toBe("done");
+    await m.idle();
+    expect(m.given().map(({ text }) => text)).toEqual([
+      expect.stringContaining("Wait."),
+      expect.stringContaining("Go."),
+    ]);
+  } finally {
+    await m.end();
+  }
+});

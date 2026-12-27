@@ -35,10 +35,11 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
+    "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval", 2),
     "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs", 2),
     "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes", 5),
     "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer", 1),
-    "shares": (src / "compose-shares.test.ts", "Start Over never delivers|a share begun before Stop", 2),
+    "shares": (src / "compose-shares.test.ts", "Start Over never delivers|a share begun before Stop|a share begun before launch", 3),
     "reviews": (formal / "reviews.test.ts", "at the original round", 25),
     "assignment": (formal / "reviews.test.ts", "a stale return to A|survives until its review appears", 2),
     "writing": (src / "tendies/wrote.test.ts", ".", 3),
@@ -53,6 +54,11 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
       for (const result of writes)
         if (result.status === "rejected") throw result.reason;'''
 faults = {
+    "draft": [
+        ("show-old-draft", kits / "reviewers/index.ts",
+         'currentDraft(was, draft) && draft.checking.kind === "held"',
+         'draft !== null && draft.checking.kind === "held"', "draft cannot hide a fresh approval"),
+    ],
     "held": [
         ("reuse-approval-id", kits / "reviewers/index.ts",
          "const held = { ...was, id: tend.world.ids.mint(), words: said };",
@@ -70,6 +76,9 @@ faults = {
          "gone ? unread.filter(identified) : []", "cannot retry an identified steer"),
     ],
     "shares": [
+        ("skip-idle-stop", turns, 'const close = edges.get(tendy)?.edge === "opened";',
+         'const close = edges.get(tendy)?.edge === "opened"; if (!close && !was.words.length) return { held: was, answer: { withdrawn: [] } };',
+         "a share begun before launch waits for fresh input"),
         ("stale-launch-share", turns, "ownerOf(tendy).stops += 1;", "", "a share begun before Stop"),
         ("replay-on-start-over", turns, "if (turn === null || owed !== null) settleStop();",
          "settleStop();", "Start Over never delivers"),

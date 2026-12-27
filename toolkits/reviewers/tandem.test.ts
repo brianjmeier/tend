@@ -18,6 +18,7 @@ import reviewers, { CHECKED_MS, CHECKER_ROLE, waitsWords } from "./index";
 import { STEPS } from "./progress";
 import { CHECKED_WITHIN_MS } from "./checking";
 import {
+  askedAgain,
   leave,
   COMMENTS,
   drafting,
@@ -29,6 +30,7 @@ import {
   judgeAll,
   KIM,
   lastReader,
+  leadOn,
   LINK,
   LOOKED,
   opened,
@@ -41,6 +43,7 @@ import {
   checkedPosts,
   shownAt,
   shownAtWith,
+  shownWith,
   heldInput,
 } from "./fixtures";
 import {
@@ -1002,6 +1005,86 @@ describe("a reader that fails holds the draft for the person, never posting it u
       `invalid: ${otherReviewWords(headOf(g, 7, 1), 1)}`,
     );
   });
+
+  for (const choice of ["Keep on hold", "Approve on GitHub"])
+    test(`a previous round's draft cannot hide a fresh approval after ${choice}`, async () => {
+      const { g, as, reviewer, head, lookStarting } = await ready();
+      g.swap({ kind: "role", role: leadOn("reviewers.desk") });
+      const desk = () => g.reading(idOf(head), "reviewers.pulls", {});
+      await drafting(g, as, "changes", `Fix it.\n${FINDING}`);
+      await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
+      toldAuthor(g);
+      await g.advance(CHECKED_MS);
+      await g.acted();
+      expect((await heldRow(g, reviewer)).press?.tool).toBe(
+        "reviewers.postHeld",
+      );
+      const old = heldInput(g, reviewer);
+      const again = askedAgain(g, 1);
+      const pull = shownWith(opened(7, 1, KIM), again);
+      await lookStarting([pull], [pull]);
+      const before = g.world.http.sent().length;
+      const stale = await g.pressOn(reviewer, {
+        region: RegionId.spelled("held"),
+        at: 0,
+        label: "Post it",
+        tool: "reviewers.postHeld",
+        input: old,
+      });
+      expect(stale.kind).toBe("refused");
+      expect(g.world.http.sent()).toHaveLength(before);
+      await as.call("review-approval.hold", {
+        reasons: ["critical code"],
+        weakSpots: [],
+      });
+      for (let i = 0; i < 5; i++) shownAtWith(g, 1, again);
+      expect((await leave(g, as, 1, "approve", "Fresh approval.")).kind).toBe(
+        "done",
+      );
+      const fresh = g.record().asks.at(-1)!;
+      expect(fresh.context).toContain("Fresh approval.");
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview("APPROVED", 43, LINK),
+      );
+      expect((await g.answer(fresh.id, choice)).kind).toBe("done");
+      g.restart();
+      await g.advance(CHECKED_MS);
+      await g.acted();
+      if (choice === "Keep on hold") {
+        expect(reviewsSent(g)).toEqual([]);
+        expect((await heldRow(g, reviewer)).press?.tool).toBe(
+          "reviewers.approve",
+        );
+        expect(desk()).toMatchObject({
+          value: {
+            items: [{ group: "Held for you", word: null, opens: reviewer }],
+          },
+        });
+        const input = heldInput(g, reviewer);
+        expect(input).not.toEqual(old);
+        const pressed = await g.pressOn(reviewer, {
+          region: RegionId.spelled("held"),
+          at: 0,
+          label: "Approve it",
+          tool: "reviewers.approve",
+          input,
+        });
+        expect(pressed.kind).toBe("done");
+      }
+      expect(reviewsSent(g)).toEqual([
+        ["APPROVE", headOf(g, 7, 1), "Fresh approval."],
+      ]);
+      expect(await heldRow(g, reviewer)).toMatchObject({
+        group: "Approved",
+        press: null,
+      });
+      expect(desk()).toMatchObject({
+        value: { items: [{ word: "Approved by you." }] },
+      });
+      expect(cardOf(g, reviewer)).not.toContain("Fresh approval.");
+    });
 
   test("confirming a held draft clears its old card without another submission or memory", async () => {
     const { g, as, reviewer } = await ready();
