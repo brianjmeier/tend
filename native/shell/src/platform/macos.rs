@@ -9,6 +9,8 @@ use tauri::{AppHandle, Builder, LogicalPosition, RunEvent, Runtime, TitleBarStyl
 
 use crate::daemon_start::{Stopped, data_ahead};
 use crate::daemon_start::launchd::{self, AGENT, Domain};
+use crate::notification_center;
+use crate::notify::Note;
 use crate::overlay;
 use crate::place::{PLACE_FILE, Place};
 use crate::update_stager::{DAEMON_PATH, Layout, Run, Shape, run_bounded};
@@ -109,6 +111,14 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
         overlay::overlay_out_of_captures,
         overlay::overlay_watch
     ])
+}
+
+pub fn ask_to_notify() -> Result<(), String> {
+    notification_center::ask()
+}
+
+pub async fn post(_app: &AppHandle, note: &Note) -> Result<(), String> {
+    notification_center::post(note).await
 }
 
 pub fn on_window_destroyed(app: &AppHandle, label: &str) {
