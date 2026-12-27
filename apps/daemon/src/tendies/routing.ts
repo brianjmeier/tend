@@ -329,6 +329,23 @@ export const routing = (options: RoutingOptions): Routing => {
       .then((refusal) =>
         inOrder(async () => {
           if (refusal === DROPPED) return;
+          if (
+            refusal !== null &&
+            pending.has(tendy) &&
+            runs.live(tendy) === null
+          ) {
+            // The previous program exited while its replacement was starting.
+            // There is no run left to receive a retry.
+            moving.delete(tendy);
+            redecide.delete(tendy);
+            settle(tendy);
+            problem(
+              tendy,
+              "The program exited and the fallback could not start. " +
+                refusal.why,
+            );
+            return;
+          }
           if (refusal !== null && refusal.kind.kind === "invalid")
             return void redecide.add(tendy);
           moving.delete(tendy);

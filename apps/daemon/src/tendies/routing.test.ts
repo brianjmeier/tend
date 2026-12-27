@@ -2527,37 +2527,43 @@ test("a new request or deliberate switch starts a new incident if recovery fails
   }
 });
 
-test("a new choice held on a limit resumes at reset after the earlier model declined", async () => {
-  const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE, TWO));
-  try {
-    const pin = async (account: Route, model: string) => {
-      await b.choices.pin(
-        TENDY,
-        BUILDER,
-        {
-          kind: "order",
-          accounts: [accountOf(account)],
-          models: [{ model: ModelId.spelled(model), effort: null }],
-        },
-        PERSON,
+test.each([ONE, TWO])(
+  "after a decline, a limited pick runs the new model at reset on %j",
+  async (next) => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE, TWO));
+    try {
+      const pin = async (account: Route, model: string) => {
+        await b.choices.pin(
+          TENDY,
+          BUILDER,
+          {
+            kind: "order",
+            accounts: [accountOf(account)],
+            models: [{ model: ModelId.spelled(model), effort: null }],
+          },
+          PERSON,
+        );
+        await b.repinned();
+      };
+      await pin(ONE, "first");
+      b.program.play([refusedBy({ kind: "content-refused" })]);
+      await b.say("first request");
+      await b.choices.mark(accountOf(next), spent);
+      await pin(next, "alternative");
+      expect(b.issues.at(-1)).toContain("limited");
+      b.program.play([{ kind: "say", text: "recovered" }]);
+      b.fake.clock.advance(HOUR_MS + 1_000);
+      await settle();
+      expect(b.program.deliveries()).toHaveLength(2);
+      expect(b.issues.at(-1)).toBeNull();
+      expect(b.ran.live(TENDY)?.plan.route.model).toBe(
+        ModelId.spelled("alternative"),
       );
-      await b.repinned();
-    };
-    await pin(ONE, "first");
-    b.program.play([refusedBy({ kind: "content-refused" })]);
-    await b.say("first request");
-    await b.choices.mark(accountOf(TWO), spent);
-    await pin(TWO, "alternative");
-    expect(b.issues.at(-1)).toContain("limited");
-    b.program.play([{ kind: "say", text: "recovered" }]);
-    b.fake.clock.advance(HOUR_MS + 1_000);
-    await settle();
-    expect(b.program.deliveries()).toHaveLength(2);
-    expect(b.issues.at(-1)).toBeNull();
-  } finally {
-    await b.stop();
-  }
-});
+    } finally {
+      await b.stop();
+    }
+  },
+);
 
 test.each(["overloaded", "server-error"] as const)(
   "a program that exits after %s raises an issue when no account switch can continue",
@@ -2577,3 +2583,57 @@ test.each(["overloaded", "server-error"] as const)(
     }
   },
 );
+
+test.each([spent, { kind: "overloaded" } as const])(
+  "a failed fallback launch after an exit alerts the garden for %j",
+  async (refusal) => {
+    const missing = on(ProgramName.spelled("pi"), "two");
+    const b = await bench(
+      [ladder("main", [ONE, missing], [BUILDER])],
+      setups(ONE, missing),
+    );
+    try {
+      b.program.play([refusedBy(refusal), { kind: "exit", code: 1 }]);
+      await b.say("request");
+      await settle();
+      expect(b.ran.live(TENDY)).toBeNull();
+      expect(b.issues).toHaveLength(1);
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+      expect(b.program.deliveries()).toHaveLength(1);
+      expect(b.issues).toHaveLength(1);
+    } finally {
+      await b.stop();
+    }
+  },
+);
+
+test("a one-turn choice on a limited account runs at reset before restoring the usual model", async () => {
+  const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+  try {
+    const choice = (name: string) => ({
+      kind: "order" as const,
+      accounts: [accountOf(ONE)],
+      models: [{ model: ModelId.spelled(name), effort: null }],
+    });
+    await b.choices.pin(TENDY, BUILDER, choice("first"), PERSON);
+    await b.repinned();
+    b.program.play([refusedBy(spent)]);
+    await b.say("work");
+    await b.choices.forTurn(TENDY, BUILDER, choice("backup"), PERSON);
+    await b.repinned();
+    expect(b.choices.temporary(TENDY)).toBe(true);
+    b.program.play([{ kind: "say", text: "recovered" }]);
+    b.fake.clock.advance(HOUR_MS + 1_000);
+    await settle();
+    expect(
+      routes(b.program)
+        .slice(-2)
+        .map((route) => route.model),
+    ).toEqual([ModelId.spelled("backup"), ModelId.spelled("first")]);
+    expect(b.program.deliveries()).toHaveLength(2);
+    expect(b.choices.temporary(TENDY)).toBe(false);
+  } finally {
+    await b.stop();
+  }
+});

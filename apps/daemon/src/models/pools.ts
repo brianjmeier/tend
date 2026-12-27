@@ -403,17 +403,18 @@ export const decideOnPool = (
     return freed(current) ? STAY : hold;
   }
 
-  if (event.kind === "pinned") {
-    const best = routes.find(freed) ?? null;
-    if (best === null) return hold;
+  // A pick may have waited on a limit. When it frees, even the same
+  // account may need a different model or effort before work resumes.
+  if (event.kind === "pinned" || event.kind === "wake") {
+    const best = routes.find(freed);
+    if (!best) return hold;
     return sameRoute(best, current)
       ? STAY
-      : move(best, { kind: "pinned" }, want);
-  }
-
-  if (event.kind === "wake" && !freed(current)) {
-    const onward = others.find(freed) ?? null;
-    return onward === null ? hold : move(onward, { kind: "freed" }, want);
+      : move(
+          best,
+          { kind: event.kind === "pinned" ? "pinned" : "freed" },
+          want,
+        );
   }
 
   const best = routes.find(freed) ?? null;
