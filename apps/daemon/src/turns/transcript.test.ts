@@ -912,6 +912,36 @@ describe("which rows stand after going back to an earlier message", () => {
     expect(after.older).toEqual({ kind: "before", row: PAGE + 10 });
   });
 
+  test("a fork pages across overlapping cuts as they stood at the fork, even with a cursor inside a cut", async () => {
+    const kept = transcript(
+      await seeded(PAGE + 4),
+      manualClock(FAKE_START),
+      PATH,
+      WHOLES_BYTES,
+    );
+    await kept.append([
+      { kind: "wentBack", before: PAGE },
+      { kind: "wentBack", before: PAGE + 2 },
+      { kind: "wentBack", before: PAGE + 100 },
+    ]);
+    const point = await kept.mark();
+    await kept.append([{ kind: "wentBack", before: 0 }, said("later")]);
+
+    const page = await kept.upTo(point, point + 2);
+    expect(numbers(page.rows)).toEqual([
+      ...Array.from({ length: PAGE - 2 }, (_, n) => n + 2),
+      PAGE + 5,
+      PAGE + 6,
+    ]);
+    expect(page.older).toEqual({ kind: "before", row: 2 });
+    expect(page.newer).toBeNull();
+    const older = await kept.upTo(point, PAGE + 3);
+    expect(numbers(older.rows)).toEqual(
+      Array.from({ length: PAGE }, (_, n) => n),
+    );
+    expect(older.older).toBeNull();
+  });
+
   test("the whole of a cut row's text is refused once the row no longer stands", async () => {
     const store = transcript(
       memFiles(),
