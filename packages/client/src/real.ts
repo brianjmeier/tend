@@ -72,6 +72,7 @@ const streamed = async (
 };
 
 export const realClient = (origin: string): Client => ({
+  asksAtOnce: Infinity,
   call: async <N extends ProcedureName>(name: N, input: unknown) => {
     const response = await sent(`${origin}/v1/rpc/${name}`, {
       method: "POST",
