@@ -56,7 +56,7 @@ faults = {
     ],
     "assignment": [
         ("consume-early-request", kits / "reviewers/index.ts",
-         'if (settled(was, at.head, at.round)) return done("already", was.link);', "",
+         "alreadyReviewed(was, one, intake)", "false",
          "survives until its review appears"),
     ],
     "writing": [

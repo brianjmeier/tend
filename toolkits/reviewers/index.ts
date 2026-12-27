@@ -183,6 +183,7 @@ import {
   LOOKOUT_ENDS,
   ADR_WHY,
   ALREADY_POSTED,
+  BACK_TO_REVIEWED,
   BEING_POSTED,
   RECORD_GONE,
   APPROVAL_KEPT,
@@ -1511,9 +1512,6 @@ const reviewed = async (
   was: Kept,
   at: Round,
 ): Promise<Answer> => {
-  // The author's request can arrive before the previous review is visible.
-  // Leave it unconsumed until GitHub supplies a genuinely later round.
-  if (settled(was, at.head, at.round)) return done("already", was.link);
   const review = was.review;
   const living = review !== null && alive(tend, review.tendy);
   const found = await guardOf(tend, key);
@@ -1713,6 +1711,14 @@ const readyToResume = (
   return alive(tend, review.tendy) ? review : null;
 };
 
+// Once the earlier review appears, its ordinal advances even without a
+// new request. That alone cannot move another assignment back to this head.
+const alreadyReviewed = (was: Kept, one: Facts, intake: Intake) =>
+  settled(was, one.head, roundAt(one)) ||
+  (intake.kind === "out" &&
+    was.review?.head !== one.head &&
+    !!receiptAt(was, one.head));
+
 const taken = async (
   tend: Tend,
   look: Look,
@@ -1747,6 +1753,24 @@ const taken = async (
   }
   const intake = intakeOf(one, was.asks);
   const round = roundAt(one);
+  // Leave an early request unconsumed. A Reviewer still working on a
+  // different commit can resume that assignment if its head comes back.
+  if (
+    (intake.kind === "review" || intake.kind === "out") &&
+    alreadyReviewed(was, one, intake)
+  ) {
+    const review = was.review;
+    if (
+      review &&
+      review.head !== one.head &&
+      review.waits === null &&
+      !pendingAt(was, review.head) &&
+      !settled(was, review.head, review.round) &&
+      getTendy(tend.roster(), review.tendy as TendyId)?.owing === "open"
+    )
+      return waiting(tend, key, was, BACK_TO_REVIEWED);
+    return done("already", was.link);
+  }
   if (!auto && !isAt(was.pressed, one.head, round))
     return stopped(tend, key, was, intake, { head: one.head, round });
   const resume = readyToResume(tend, was, one, round);
@@ -2870,10 +2894,7 @@ const postableAt = async (
   const view = await viewed(tend, kept);
   if (view.kind !== "facts") return view;
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN);
-  if (view.facts.head !== at.head)
-    return settled(kept, view.facts.head, roundAt(view.facts))
-      ? passed(refused("invalid", ALREADY_POSTED), false)
-      : moved(view.facts);
+  if (view.facts.head !== at.head) return moved(view.facts);
   if (pendingAt(kept, at.head))
     return passed(refused("invalid", BEING_POSTED), false);
   if (postedAlready(kept, at.round, view.facts))
@@ -2896,7 +2917,20 @@ const viewBeforePosting = async (
     tend,
     found.kept,
     at,
-    (now) => movedUnder(tend, found, now),
+    async (now) => {
+      if (!alreadyReviewed(found.kept, now, intakeOf(now, found.kept.asks)))
+        return movedUnder(tend, found, now);
+      const paused = await keeping(
+        tend,
+        found.key,
+        (current) =>
+          stillAssigned(current, found, at.head)
+            ? waitsFor(found.me, BACK_TO_REVIEWED)(current)
+            : current,
+        onWait(waitsWords(BACK_TO_REVIEWED)),
+      );
+      return passed(paused, false);
+    },
     lookout,
   );
   if (view.kind !== "facts") return view;
@@ -3876,6 +3910,7 @@ const standingOf = async (
   const reviewer =
     review !== null && isAlive(review.tendy) ? review.tendy : null;
   const receipt = receiptAt(was, one.head);
+  const round = roundAt(one);
   const reading =
     review !== null &&
     !settled(was, review.head, review.round) &&
@@ -3904,7 +3939,8 @@ const standingOf = async (
     confirmed: !!receipt?.confirmedAttempt,
     told: was.told.includes(`${intake.kind} at ${one.head}`),
     hold: was.hold,
-    covered: isAt(was.pressed, one.head, roundAt(one)),
+    covered:
+      isAt(was.pressed, one.head, round) || settled(was, one.head, round),
     guard: guarded,
     drafted: heldDraftOf(draft),
   };
@@ -4110,7 +4146,8 @@ const startOf = async (
   const key = keyOf(garden, pull);
   const was = (await keptOf(tend, key)) ?? firstSight(pull, one);
   const intake = intakeOf(one, was.asks);
-  if (intake.kind !== "review") return refused("invalid", NOT_WANTED);
+  if (intake.kind !== "review" || settled(was, one.head, intake.round))
+    return refused("invalid", NOT_WANTED);
   return keepingFrom(
     tend,
     key,

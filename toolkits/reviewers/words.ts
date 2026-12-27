@@ -107,6 +107,9 @@ export const notAnAuthor = (login: string, seen: readonly string[]): string =>
 export const ONLY_HERE =
   "an author is added to the list by the person, or by the Lookout of a garden looking at a repository, for that garden";
 
+export const BACK_TO_REVIEWED =
+  "the pull request returned to a commit already reviewed";
+
 export const ALREADY_POSTED =
   "your review of this head is posted already, so nothing more was posted: the pull request waits on its author now";
 

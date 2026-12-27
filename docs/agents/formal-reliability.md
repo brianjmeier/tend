@@ -29,6 +29,8 @@ A second failure concerned progress. When a new request from the author appeared
 
 [The caller tests](../../tooling/reliability/formal/reviews.test.ts) exercise actual Reviewer assignments, app decisions, both boards and fake GitHub responses. They cross five outcomes on each of A and B, then revisit A. Other cases cover delayed replies, closure, stale buttons, a genuine new round and the author’s request arriving early. They inspect outbound requests separately from local decisions. They do not establish what GitHub applied. The [retention contract](reliability.md) explains closure, upgrades and missing Reviewers.
 
+The [assignment tests](../../toolkits/reviewers/due.test.ts) also check manual Start and unfinished work. Returning to a settled A must not promise an unavailable assignment. If B is still open, it can pause while A is current and resume when B returns. The model of settled rounds cannot establish either behavior on its own.
+
 ## Other checked boundaries
 
 | Boundary                                                                | Evidence and finite domain                                                                                                                                                                                               | What the check leaves open                                                                                                                                                                 |
