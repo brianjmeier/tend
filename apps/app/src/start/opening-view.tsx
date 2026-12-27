@@ -24,6 +24,7 @@ import { Sprite } from "../face/sprite";
 import { cx } from "../kit/icons";
 import {
   REVEAL_MS,
+  STANDING_REVEAL_MS,
   type Corner,
   type Opening,
   type Screen,
@@ -202,7 +203,7 @@ function Standing({
   const at = useRef<HTMLSpanElement | null>(null);
   useLayoutEffect(() => {
     const playing = at.current!.animate(leaves ? FADES_OUT : FADES_IN, {
-      duration: REVEAL_MS,
+      duration: STANDING_REVEAL_MS,
       fill: "both",
     });
     return () => playing.cancel();
@@ -224,7 +225,13 @@ type Covers = Open["cover"] | { readonly kind: "shields" };
 const SHIELDS: Covers = { kind: "shields" };
 
 // One element throughout: a finger that went down on it stays on it.
-function Cover({ cover }: { readonly cover: Covers }) {
+function Cover({
+  cover,
+  duration,
+}: {
+  readonly cover: Covers;
+  readonly duration: number;
+}) {
   const at = useRef<HTMLSpanElement | null>(null);
   const lifts = cover.kind === "lifts" ? cover.at : null;
   useLayoutEffect(() => {
@@ -234,14 +241,14 @@ function Cover({ cover }: { readonly cover: Covers }) {
       on,
       FADES_OUT,
       {
-        duration: REVEAL_MS,
+        duration,
         easing: getComputedStyle(on).getPropertyValue("--ease-out"),
         fill: "both",
       },
       lifts,
     );
     return () => lifting.cancel();
-  }, [lifts]);
+  }, [lifts, duration]);
   return cover.kind === "off" ? null : (
     <span
       ref={at}
@@ -404,7 +411,14 @@ export function OpeningOver({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-[60] overflow-clip select-none"
         >
-          <Cover cover={shown.kind === "opening" ? shown.cover : SHIELDS} />
+          <Cover
+            cover={shown.kind === "opening" ? shown.cover : SHIELDS}
+            duration={
+              shown.kind === "opening" && shown.tendy.kind === "stands"
+                ? STANDING_REVEAL_MS
+                : REVEAL_MS
+            }
+          />
           {shown.kind === "opening" ? <Drawn shown={shown} /> : null}
         </div>
       )}

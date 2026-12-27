@@ -1,6 +1,7 @@
 import {
   decodeWith,
   machineFaultWords,
+  olderProcedureWords,
   PROCEDURES,
   text,
   union,
@@ -66,10 +67,7 @@ export const unservedWords = (procedure: string): string =>
   `this machine serves no ${procedure} over its link`;
 
 const olderThere = (to: MachineId, name: string): Refusal =>
-  refusal(
-    { kind: "unknown", closest: [] },
-    `${to} runs an older Tend, which serves no ${name}: update Tend there`,
-  );
+  refusal({ kind: "unknown", closest: [] }, olderProcedureWords(to, name));
 
 const machineRefusal = (fault: MachineFault): Refusal =>
   refusal({ kind: "machine", fault }, machineFaultWords(fault));
