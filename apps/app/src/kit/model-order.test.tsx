@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import {
   ModelId,
+  Effort,
   ProgramName,
   type ModelOrder,
   type PickEntry,
@@ -109,6 +110,81 @@ test("the model search spans programs and a cancelled choice leaves the current 
   expect(view.getByRole("button", { name: "Model" }).textContent).toContain(
     "sonnet",
   );
+});
+
+const backupEditor = (entries: readonly PickEntry[], order: ModelOrder) => {
+  const writes: ModelOrder[] = [];
+  const view = render(
+    <ModelOrderEditor
+      entries={entries}
+      order={order}
+      available={[]}
+      save={async (next) => {
+        writes.push(next);
+        return null;
+      }}
+    />,
+    { wrapper: Timed },
+  );
+  const press = (name: string | RegExp) =>
+    act(async () => void fireEvent.click(view.getByRole("button", { name })));
+  return { writes, view, press };
+};
+
+test("adding an existing model as a backup leaves the order and draft intact", async () => {
+  const { writes, view, press } = backupEditor(entries, order);
+  await press("Try next");
+  await press("Add backup");
+  const input = view.getByRole("searchbox");
+  fireEvent.change(input, { target: { value: "sonnet" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(view.getByRole("button", { name: "Model" }).textContent).toContain(
+    "sonnet",
+  );
+  expect(view.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(view.getByRole("alert").textContent).toContain("already");
+  fireEvent.change(input, { target: { value: "opus" } });
+  await press(/^opus/);
+  await press("Add backup");
+  await press(/^gpt/);
+  expect(view.getByRole("alert").textContent).toContain("already");
+  await press("Save");
+  expect(writes.map((o) => o.models?.map((m) => m.model))).toEqual([
+    ["sonnet", "gpt", "opus"].map((name) => ModelId.spelled(name)),
+  ]);
+});
+
+test("the same model at another effort is a distinct backup", async () => {
+  const work = program("work", []);
+  const { press, view, writes } = backupEditor(
+    [
+      {
+        ...work,
+        models: {
+          listed: {
+            at: "2026-01-01T00:00:00.000Z",
+            models: [{ ...model("sonnet"), efforts: [Effort.spelled("high")] }],
+          },
+          failed: null,
+        },
+      },
+    ],
+    {
+      accounts: order.accounts!.slice(0, 1),
+      models: order.models!.slice(0, 1),
+    },
+  );
+  await press("Try next");
+  await press("Add backup");
+  await press(/^sonnet/);
+  await press("Model default");
+  expect(view.getByRole("alert").textContent).toContain("already");
+  await press("high");
+  await press("Save");
+  expect(writes[0]?.models).toEqual([
+    ...order.models!.slice(0, 1),
+    { model: ModelId.spelled("sonnet"), effort: Effort.spelled("high") },
+  ]);
 });
 
 test("a model from another program leads straight to the eligible accounts and does not add one implicitly", () => {
