@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import {
   APPS,
+  addAt,
   arrives,
   logged,
   look,
@@ -25,7 +26,14 @@ import {
 /** Where the button is, the canvas to drag on, and the rows to scroll. */
 const PLACES = {
   gtk: { click: [260, 48], drag: [150, 540], scroll: [200, 370] },
-  qt: { click: [260, 45], drag: [150, 530], scroll: [200, 290] },
+  qt: {
+    get click() {
+      const { x, y } = addAt("qt");
+      return [x, y] as const;
+    },
+    drag: [150, 530],
+    scroll: [200, 290],
+  },
   electron: { click: [260, 45], drag: [150, 430], scroll: [200, 300] },
 } as const;
 const DOES = { click: "clicked", drag: "release", scroll: "scrolled" } as const;

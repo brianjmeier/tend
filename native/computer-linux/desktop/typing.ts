@@ -4,7 +4,7 @@ import type { Answer, Json } from "tend";
 
 import {
   switchesTo,
-  ADD,
+  addAt,
   callsOf,
   each,
   empties,
@@ -74,7 +74,7 @@ export const IN_MAIN: readonly Act[] = [
   often("a click on a button", "click", ({ row }) => ({
     element: row('"Add"'),
   })),
-  often("a click at a point", "click", () => ({ ...ADD })),
+  often("a click at a point", "click", (_seen, _nth, app) => addAt(app)),
   often("a click on a field", "click", ({ row }) => ({
     element: row('"Name"'),
   })),

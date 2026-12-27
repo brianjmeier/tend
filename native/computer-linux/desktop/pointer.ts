@@ -1,5 +1,6 @@
 import {
   switchesTo,
+  addAt,
   answerCard,
   arrives,
   g,
@@ -64,7 +65,7 @@ for (const app of APPS) {
   const window = windows.get(app)!;
   const [canvas, rows] = PLACES[app];
   const does = [
-    ["click", { x: 260, y: 48 }, "clicked"],
+    ["click", addAt(app), "clicked"],
     ["drag", { x: 150, y: canvas, toX: 280, toY: canvas + 10 }, "release"],
     ["scroll", { x: 200, y: rows, direction: "down", notches: 2 }, "scrolled"],
   ] as const;

@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { frameOf } from "./cover";
 import {
   switchesTo,
-  ADD,
+  addAt,
   callsOf,
   cursorTo,
   each,
@@ -205,7 +205,7 @@ export const whileMoreIsOpen = async ({
         await look(tendy, two);
         const from = logged(app).length;
         // Where the first has "Add", from its own corner.
-        const answer = await call("click", { window: two, ...ADD });
+        const answer = await call("click", { window: two, ...addAt(app) });
         await Bun.sleep(400);
         const wrong = got(app, from).filter((one) => !isInSecond(one));
         await spread(windows);
@@ -504,7 +504,7 @@ export const whileMoreIsOpen = async ({
       await look(tendy, window);
       const from = logged(app).length;
       const was = await isThere();
-      const answer = await call("click", { window, ...ADD });
+      const answer = await call("click", { window, ...addAt(app) });
       await Bun.sleep(400);
       const all = got(app, from).filter(({ what }) => what !== "key");
       const isClicked = all.map(({ what }) => what).join() === "clicked";
@@ -570,7 +570,7 @@ export const whileMoreIsOpen = async ({
           const from = logged(app).length;
           const answers = [
             await call("type", text),
-            await call("click", { window, ...ADD }),
+            await call("click", { window, ...addAt(app) }),
             await call("key", { window, keys: ["b"] }),
           ];
           await Bun.sleep(400);
@@ -651,7 +651,7 @@ const showsNoOther = async (
       // Where "Add" is in the other one, from its own corner.
       [
         "a click at a point",
-        async () => call("click", { window: silent, ...ADD }),
+        async () => call("click", { window: silent, ...addAt(app) }),
       ],
       // Electron's menus cannot be used from behind.
       [

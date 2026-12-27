@@ -367,7 +367,17 @@ export const startsSilent = (
 /** How many pixels of the screen one of an app's own is, on a desktop whose session doubles them. */
 export const SCALE = Number(process.env.GDK_SCALE ?? 1);
 /** Where each probe has its button "Add", from the corner of its window. */
-export const ADD = { x: 260 * SCALE, y: 48 * SCALE } as const;
+export const addAt = (
+  app: AnyApp,
+): { readonly x: number; readonly y: number } => {
+  if (app !== "qt") return { x: 260 * SCALE, y: 48 * SCALE };
+  const shown = logged(app)
+    .filter((one) => one.what === "shown")
+    .at(-1);
+  if (typeof shown?.addX !== "number" || typeof shown.addY !== "number")
+    throw new Error("The Qt probe did not report where its Add button is.");
+  return { x: shown.addX, y: shown.addY };
+};
 
 let nthWord = 0;
 /** Has an app put its cursor into one of its fields by itself, as many do after a click or a while. Gives whether it did. */

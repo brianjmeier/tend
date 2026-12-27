@@ -317,9 +317,16 @@ def does():
         menu.popup(window.mapToGlobal(QPoint(60, 60)))
 
 
+def shown():
+    # After layout, in client pixels. Fonts and themes change the height of the menu and button.
+    centre = add.mapTo(window, add.rect().center())
+    scale = window.devicePixelRatioF()
+    log("shown", addX=round(centre.x() * scale), addY=round(centre.y() * scale))
+
+
 timer = QTimer()
 timer.timeout.connect(does)
 timer.start(10)
 window.show()
-log("shown")
+QTimer.singleShot(0, shown)
 app.exec()
