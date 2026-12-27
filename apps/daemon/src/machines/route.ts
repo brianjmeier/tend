@@ -78,6 +78,11 @@ export type RouteOptions = {
   readonly ids: Ids;
   readonly waits: Pick<Waits, "holds" | "keep">;
   readonly neverWritten: (name: KeptName, input: unknown) => Unwritten | null;
+  readonly savedHome?: (
+    machine: MachineId,
+    home: TendyId,
+    receipt: unknown,
+  ) => Promise<boolean>;
   readonly readAfter: (
     machine: MachineId,
     signal: AbortSignal,
@@ -272,6 +277,10 @@ const nextCallReads = (
   input: unknown,
   toolChangesNoneOfIt: RouteOptions["toolChangesNoneOfIt"],
 ): boolean => {
+  // Individual picks are read directly on the host, like pin and unpin.
+  // Shared defaults still need the listing when a peer sent no receipt.
+  if (name === "tendy.pick")
+    return (input as InputOf<"tendy.pick">).change.kind === "defaults";
   const { changes } = PROCEDURES[name];
   return changes === "asItsTool"
     ? !toolChangesNoneOfIt((input as InputOf<"tools.run">).call)
@@ -279,6 +288,8 @@ const nextCallReads = (
 };
 
 const LIMITED: Partial<Record<ProcedureName, number>> = {
+  "tendy.options": FAR_READ_MS,
+  "tendy.pick": FAR_CALL_MS,
   "tendies.picks": FAR_READ_MS,
   "tendies.told": FAR_READ_MS,
   "overlay.forget": FAR_READ_MS,
@@ -586,6 +597,42 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
       signal,
       options,
     );
+    if (
+      (handler.name === "tendy.pick" || handler.name === "settings.change") &&
+      target.kind === "away" &&
+      target.about.kind === "tendy" &&
+      answer.kind === "answered" &&
+      answer.read.kind === "read"
+    ) {
+      const reply = answer.read.answer;
+      if (
+        isRecord(reply) &&
+        reply.kind === "done" &&
+        isRecord(reply.done) &&
+        Object.hasOwn(reply.done, "savedHome")
+      ) {
+        const { savedHome, ...done } = reply.done;
+        const accepted =
+          as.kind === "app" &&
+          target.about.tendy === options.root() &&
+          (await options.savedHome?.(
+            target.machine,
+            target.about.tendy,
+            savedHome,
+          ));
+        if (!accepted)
+          await onceListed(
+            handler.name,
+            target,
+            input,
+            answer,
+            as,
+            signal,
+            options,
+          );
+        return { kind: "read", answer: { kind: "done", done } };
+      }
+    }
     await onceListed(handler.name, target, input, answer, as, signal, options);
     return answer.kind === "answered"
       ? answer.read

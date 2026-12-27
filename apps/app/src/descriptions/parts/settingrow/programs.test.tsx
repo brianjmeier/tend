@@ -31,6 +31,7 @@ import {
   type ListedSetting,
   type Pickable,
   type PicksOf,
+  type PickAsked,
   type SettingChoice,
   tendJobListed,
 } from "../../../../../../packages/protocol/src/index";
@@ -197,7 +198,7 @@ const daemon = (
       setting: {
         id: SettingId.spelled("models.ladders"),
         path: [],
-        label: "Fallbacks",
+        label: "Model defaults",
         control: {
           kind: "fallbacks",
           list: {
@@ -246,12 +247,43 @@ const daemon = (
         else held.ladders = choice.value;
         return answered({ kind: "done", done: { written: choice.id } });
       }),
-      "tendies.picks": (asked: PicksOf) =>
-        answered(
-          asked.kind === "garden"
-            ? OFFERS[asked.machine]
-            : { entries: [], ladders: [] },
-        ),
+      "tendy.options": ({ of }: { of: PicksOf }) => {
+        if (of.kind !== "garden") throw new Error("expected a garden");
+        return answered({
+          kind: "done",
+          done: {
+            options: {
+              machine: of.machine,
+              catalog: OFFERS[of.machine]!,
+              current: null,
+              custom: false,
+              temporary: false,
+              order: { models: [], accounts: [] },
+              inherited: { models: [], accounts: [] },
+              available: [],
+              next: null,
+              issue: null,
+            },
+          },
+        });
+      },
+      "tendy.pick": ({ tendy, change }: PickAsked) => {
+        if (change.kind !== "defaults")
+          throw new Error("expected a defaults change");
+        const why = refuse({
+          tendy,
+          id: SettingId.spelled("models.ladders"),
+          path: [],
+          value: change.value,
+        });
+        if (why)
+          return answered({
+            kind: "refused",
+            refusal: { kind: { kind: "invalid" }, why },
+          });
+        held.ladders = change.value;
+        return answered({ kind: "done", done: { written: "models.ladders" } });
+      },
       "machines.programs": (asked: { readonly machine: string }) =>
         answered(FOUND[asked.machine] ?? []),
     },
@@ -336,8 +368,8 @@ describe("Settings › Programs", () => {
     ).toEqual([0, 0, 0]);
     expect(
       client.calls
-        .filter((call) => call.name === "tendies.picks")
-        .map((call) => call.input),
+        .filter((call) => call.name === "tendy.options")
+        .map((call) => (call.input as { of: PicksOf }).of),
     ).toEqual(
       expect.arrayContaining([
         { kind: "garden", garden: HOME, machine: "local" },
@@ -919,7 +951,11 @@ describe("Settings › Fallbacks", () => {
   const written = (
     shown: ReturnType<typeof daemon>,
   ): readonly Readonly<Record<string, unknown>>[] => {
-    const value = shown.writes().at(-1)!.value;
+    const { change } = shown.client.calls
+      .filter((c) => c.name === "tendy.pick")
+      .at(-1)!.input as PickAsked;
+    if (change.kind !== "defaults") throw new Error("expected model defaults");
+    const value = change.value;
     return Array.isArray(value) ? value.filter(isRecord) : [];
   };
 
@@ -941,7 +977,13 @@ describe("Settings › Fallbacks", () => {
     await opened(shown.client);
     await waitFor(() => expect(poolRow("agents")).not.toBeNull());
     await press(
+      within(poolRow("agents")).getByRole("button", { name: "Accounts" }),
+    );
+    await press(
       within(poolRow("agents")).getByRole("button", { name: "Move Pi up" }),
+    );
+    await press(
+      within(poolRow("agents")).getByRole("button", { name: "Save" }),
     );
     expect(
       written(shown).map((one) => [one["kind"], one["name"], one["applies"]]),
@@ -953,7 +995,7 @@ describe("Settings › Fallbacks", () => {
     );
   });
 
-  test("Add fallback pool writes a new pool beside what is kept", async () => {
+  test("Add model defaults writes a new pool beside what is kept", async () => {
     const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY);
     const view = await opened(shown.client);
     await press(
@@ -961,18 +1003,28 @@ describe("Settings › Fallbacks", () => {
         document.querySelector(
           '[data-setting="models.ladders"]',
         ) as HTMLElement,
-      ).getByRole("button", { name: "Add fallback pool" }),
+      ).getByRole("button", { name: "Add model defaults" }),
     );
-    fireEvent.change(view.getByRole("textbox", { name: "Pool name" }), {
+    fireEvent.change(view.getByRole("textbox", { name: "Defaults name" }), {
       target: { value: "API" },
     });
-    await press(view.getByRole("button", { name: "Create pool" }));
-    expect(shown.writes().at(-1)!.value).toEqual([
+    await press(view.getByRole("button", { name: "Accounts" }));
+    await press(
+      view.getByRole("button", { name: /Claude Code · account work/ }),
+    );
+    expect(
+      shown.client.calls.filter((c) => c.name === "tendy.pick"),
+    ).toHaveLength(0);
+    await press(view.getByRole("button", { name: "Create defaults" }));
+    expect(shown.writes()).toHaveLength(0);
+    expect(written(shown)).toEqual([
       {
         kind: "fallbacks",
         name: "API",
         applies: { kind: "everything" },
-        accounts: [],
+        accounts: [
+          { program: "claude", credential: { kind: "home", name: "work" } },
+        ],
         models: [],
       },
     ]);
