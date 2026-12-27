@@ -39,6 +39,7 @@ import {
   type Terminal,
   type Wire,
 } from "./index";
+import { listWithHints } from "./listing";
 
 const STEP = 20;
 const A_DAY_S = 24 * 60 * 60;
@@ -654,6 +655,33 @@ export const filesContract = (
       ]);
     });
 
+    test("list can be passed directly to map across folders", async () => {
+      const { files, root } = await make();
+      await files.writeAtomic(`${root}/one/a`, bytes("a"));
+      await files.writeAtomic(`${root}/two/b`, bytes("b"));
+      const folders = [`${root}/one`, `${root}/two`];
+      expect(await Promise.all(folders.map(files.list))).toEqual([
+        [`${root}/one/a`],
+        [`${root}/two/b`],
+      ]);
+    });
+
+    test("a filtered list still controls which entries a preview sees", async () => {
+      const { files, root } = await make();
+      await files.writeAtomic(`${root}/show`, bytes("one"));
+      await files.writeAtomic(`${root}/hide`, bytes("two"));
+      const filtered: Files = {
+        ...files,
+        list: async (path) =>
+          (await files.list(path)).filter((entry) => entry.endsWith("/show")),
+      };
+      const regular = new Set<string>();
+      expect(await listWithHints(filtered, root, regular)).toEqual([
+        `${root}/show`,
+      ]);
+      expect(regular.size).toBe(0);
+    });
+
     test("listing can report regular files without following links or dropping other entries", async () => {
       const { files, root } = await make();
       const folder = `${root}/folder`;
@@ -662,16 +690,16 @@ export const filesContract = (
       await files.createDirAll(`${folder}/child`);
       await files.symlink("note", `${folder}/link`);
       const regular = new Set<string>();
-      expect(await files.list(folder, regular)).toEqual([
+      expect(await listWithHints(files, folder, regular)).toEqual([
         `${folder}/child`,
         `${folder}/link`,
         `${folder}/note`,
         `${folder}/run`,
       ]);
       expect([...regular].sort()).toEqual([`${folder}/note`, `${folder}/run`]);
-      expect(await refusedAs(files.list(`${root}/missing`, regular))).toBe(
-        "missing",
-      );
+      expect(
+        await refusedAs(listWithHints(files, `${root}/missing`, new Set())),
+      ).toBe("missing");
     });
 
     test("a folder renamed takes its contents with it, and renaming what is not there is refused as missing", async () => {

@@ -22,6 +22,7 @@ import {
   type World,
   thrownWords,
 } from "../../world/src/index";
+import { listWithHints } from "../../world/src/listing";
 import { githubRepositoryOf, type Origins } from "../../world/src/github";
 import {
   absentWords,
@@ -1407,7 +1408,9 @@ export const gitRepo = (
       // Only a preview can skip regular files seen at listing time. Removal
       // and cleanup always check each entry, even after a recent preview.
       const regular = purpose === "preview" ? new Set<string>() : undefined;
-      const listed = await files.list(folder, regular);
+      const listed = regular
+        ? await listWithHints(files, folder, regular)
+        : await files.list(folder);
       read += listed.length;
       if (read > entries) return { paths, whole: false };
       if (folder !== at && repositoryAt(listed.map(lastOf))) {

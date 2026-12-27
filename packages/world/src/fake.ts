@@ -42,6 +42,7 @@ import {
   keptErrors,
   nameOf,
 } from "./index";
+import { listing } from "./listing";
 import { memDatabases } from "./fake-database";
 import { delayOf, manualClock, type ManualClock } from "./manual-clock";
 import { cryptographyOf } from "./post-quantum";
@@ -271,8 +272,7 @@ export const resting = (
       count(`files.symlink ${original} ${link}`, () =>
         files.symlink(original, link),
       ),
-    list: (path, regularFiles) =>
-      count(`files.list ${path}`, () => files.list(path, regularFiles)),
+    list: (path) => count(`files.list ${path}`, () => files.list(path)),
     rename: (from, to) =>
       count(`files.rename ${from} ${to}`, () => files.rename(from, to)),
     remove: (path) => count(`files.remove ${path}`, () => files.remove(path)),
@@ -1146,7 +1146,7 @@ export const memFiles = (): MemFiles => {
     symlink: async (original, link) => {
       put(link, { kind: "link", to: original });
     },
-    list: async (path, regularFiles) => {
+    list: listing(async (path, regularFiles) => {
       const at = reach(path, true);
       if (!isFolder(partsOf(at))) {
         if (entries.has(at)) throw new FileError("other", path, "is a file");
@@ -1161,7 +1161,7 @@ export const memFiles = (): MemFiles => {
           return full;
         })
         .sort();
-    },
+    }),
     exchange: async (one, two) => {
       const a = reach(one, false);
       const b = reach(two, false);

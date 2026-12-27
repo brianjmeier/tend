@@ -73,6 +73,7 @@ import {
   type SpawnFault,
   type World,
 } from "./index";
+import { listing } from "./listing";
 import { systemRandom } from "./crypto";
 import { systemCryptography } from "./post-quantum";
 import { realClock } from "./real-clock";
@@ -935,7 +936,7 @@ const realFiles = (): Files => {
         await mkdir(dirname(link), { recursive: true });
         await symlink(original, link);
       }),
-    list: (path, regularFiles) =>
+    list: listing((path, regularFiles) =>
       io(path, async () => {
         if (regularFiles === undefined)
           return (await readdir(path)).sort().map((name) => `${path}/${name}`);
@@ -948,6 +949,7 @@ const realFiles = (): Files => {
           })
           .sort();
       }),
+    ),
     rename: (from, to) => io(from, () => rename(from, to)),
     remove: (path) =>
       io(path, async () => {

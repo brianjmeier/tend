@@ -1752,10 +1752,10 @@ describe("the git repo", () => {
     const stop = new AbortController();
     const files: Files = {
       ...world.files,
-      list: async (path, regular) => {
+      list: async (path) => {
         if (path === child) throw new Error("cannot read child");
         if (path === at) stop.abort(new Error("cancelled"));
-        return world.files.list(path, regular);
+        return world.files.list(path);
       },
     };
     const repo = gitRepo(
