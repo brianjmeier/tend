@@ -157,6 +157,7 @@ import {
   HIDDEN_ANSWER,
   approvingOf,
   openAsks,
+  openQuestionsIn,
   unwrittenAnswer,
   SAID_INSTEAD,
   takenOf,
@@ -582,6 +583,7 @@ import {
   type Changed,
 } from "./downloads/index";
 import { gives } from "./gives/index";
+import { listedQuestionsIn } from "./machines/kept-listings";
 import { storedOn } from "./stored/index";
 import { SNOOZING, snoozesOn } from "./snoozes/index";
 import { pacedWords, pacing, type Pacer } from "./snoozes/pace";
@@ -1551,9 +1553,9 @@ const composeIn = async (
   const exportsFolder = `${under}/board-exports`;
   const handed = attached(world, `${under}/conversations`);
   const given = gives({ world, under: `${under}/conversations`, writer });
-  const stored = storedOn(writer, world.clock, () => [
-    ...(asking?.open() ?? []),
-    ...farListings.asks(),
+  const stored = storedOn(writer, world.clock, (doc) => [
+    openQuestionsIn(doc),
+    ...listedQuestionsIn(doc),
   ]);
   const personZone = (): string => {
     const told = stored.read(PERSON_ZONE);

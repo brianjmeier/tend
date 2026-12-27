@@ -71,7 +71,7 @@ const waitRefusal = (
   );
 };
 
-export const storedPartKey = (key: string): PartKey => partKey([SCOPE, key]);
+const storedPartKey = (key: string): PartKey => partKey([SCOPE, key]);
 
 // Draft picks travel through the app-only store, separate from anything the
 // asker can read. Never attach a late write to a revised or closed question.
@@ -94,6 +94,21 @@ const matches = (key: string, value: Json, open: readonly Call[]): boolean => {
     validChoices(questions, value.picks)
   );
 };
+
+// A map's first ask owns the picks, but changing any member invalidates
+// them. Drop them in the same commit that changes the open questions.
+export const expiredChoices = (
+  doc: Doc,
+  before: readonly Call[],
+  after: readonly Call[],
+) =>
+  before.flatMap(({ id }) => {
+    const key = choiceKey(id);
+    const value = valueIn(doc, key);
+    return value === null || matches(key, value, after)
+      ? []
+      : [[storedPartKey(key), null] as const];
+  });
 
 const valueIn = (doc: Doc, key: string): Json | null =>
   doc.part(storedPartKey(key));
@@ -151,7 +166,7 @@ type Made =
 export const storedOn = (
   writer: Writer,
   timers: Timers,
-  questions: () => readonly Call[] = () => [],
+  questions: (doc: Doc) => readonly (readonly Call[])[] = () => [],
 ): Stored => {
   const committed = async (
     key: string,
@@ -229,7 +244,10 @@ export const storedOn = (
           `A stored fact holds at most ${STORED_FACT_BYTES} bytes, and this one is ${bytes} bytes: store less under one name.`,
         );
       return committed(key, (doc) => {
-        if (key.startsWith(CHOICE_PREFIX) && !matches(key, value, questions()))
+        if (
+          key.startsWith(CHOICE_PREFIX) &&
+          !questions(doc).some((open) => matches(key, value, open))
+        )
           return {
             kind: "refused",
             answer: refused(

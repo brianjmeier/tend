@@ -1,4 +1,6 @@
 import {
+  ask,
+  type Call,
   decodeWith,
   isRecord,
   json,
@@ -10,6 +12,7 @@ import {
   type Json,
 } from "../../../../packages/protocol/src/index";
 import type { MachineId } from "../../../../packages/world/src/index";
+import { expiredChoices } from "../stored/index";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import type { Doc, PartKey, Writer } from "../state/index";
@@ -60,6 +63,28 @@ const sectionIn = (doc: Doc, machine: string, name: string): Json => {
     ? read.value.value
     : read.value.order.map((row) => doc.part(rowOf(machine, name, row)));
 };
+
+const callsOf = (raw: Json): readonly Call[] => {
+  const read = decodeWith(list(ask), raw);
+  return read.kind === "decoded" ? read.value : [];
+};
+
+const callsOn = (doc: Doc, machine: string) => {
+  const whole = doc.part(wholeOf(machine));
+  return callsOf(
+    isRecord(whole) ? (whole.asks ?? null) : sectionIn(doc, machine, "asks"),
+  );
+};
+
+// A map name is local to the machine that assembled its questions.
+export const listedQuestionsIn = (doc: Doc): readonly (readonly Call[])[] =>
+  [...partsUnder(doc, KEPT), ...partsUnder(doc, WHOLE)].flatMap((key) => {
+    if (key.split("/").length !== 3) return [];
+    const head = doc.part(key);
+    return isRecord(head) && typeof head.machine === "string"
+      ? [callsOn(doc, head.machine)]
+      : [];
+  });
 
 const listingAt = (doc: Doc, head: PartKey): Json => {
   const read = decodeWith(headPart, doc.part(head));
@@ -154,6 +179,14 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
         value,
       ))
         parts.set(key, part);
+    if (!untouched(was?.asks, now.asks ?? null)) {
+      for (const [key] of expiredChoices(
+        doc,
+        callsOn(doc, machine),
+        callsOf(now.asks ?? null),
+      ))
+        parts.set(key, null);
+    }
     if (parts.size > 0)
       parts.set(headOf(machine), { machine, listed: listed ?? null });
     return parts;
@@ -228,7 +261,12 @@ export const keptListings = <Listing extends { readonly listed: unknown }>(
     forget: async (machines) => {
       await writer.commit((doc) => {
         machines.forEach((one) => saved.delete(one));
-        return new Map(machines.flatMap((one) => [...cleared(doc, one)]));
+        return new Map(
+          machines.flatMap((one) => [
+            ...cleared(doc, one),
+            ...expiredChoices(doc, callsOn(doc, one), []),
+          ]),
+        );
       });
     },
   };

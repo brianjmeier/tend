@@ -123,6 +123,7 @@ type MapMode = "compact" | "expanded";
 export type Answering = ReturnType<typeof answerPlanOf> & {
   readonly mode: MapMode;
   readonly setMode: (mode: MapMode) => void;
+  readonly localOnly: boolean;
   readonly chosen: readonly Chosen[];
   readonly pressed: string | null;
   readonly held: boolean;
@@ -147,6 +148,7 @@ export type Answering = ReturnType<typeof answerPlanOf> & {
 };
 
 export type Draft = {
+  readonly localOnly?: boolean;
   readonly seen: AskView;
   readonly chosen: readonly Chosen[];
   readonly mode?: MapMode;
@@ -182,8 +184,21 @@ export const draftsOf = (stored?: Stored): Drafts => {
     },
     set: (key, draft) => {
       const before = kept.get(key) ?? null;
-      put(key, draft);
-      selections?.save(draft.seen, chosenIn(before, draft.seen), draft.chosen);
+      put(key, { ...draft, localOnly: before?.localOnly });
+      selections?.save(
+        draft.seen,
+        chosenIn(before, draft.seen),
+        draft.chosen,
+        (failed) => {
+          const latest = kept.get(key);
+          if (
+            latest &&
+            revisionOf(latest.seen) === revisionOf(draft.seen) &&
+            Boolean(latest.localOnly) !== failed
+          )
+            put(key, { ...latest, localOnly: failed });
+        },
+      );
     },
     watch: (changed) => {
       watchers.add(changed);
@@ -263,6 +278,7 @@ const useDraft = (ask: AskView) => {
   return {
     chosen,
     setChosen,
+    localOnly: draft?.localOnly === true && revisionOf(draft.seen) === revision,
     mode: draft?.mode ?? ("compact" as const),
     setMode,
   };
@@ -275,7 +291,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const [pressed, setPressed] = useState<string | null>(null);
   const [sent, setSent] = useState<readonly CallReply[] | null>(null);
   const [given, setGiven] = useState(false);
-  const { chosen, setChosen, mode, setMode } = useDraft(ask);
+  const { chosen, setChosen, mode, setMode, localOnly } = useDraft(ask);
   const revision = revisionOf(ask);
   const [version, setVersion] = useState(revision);
   const free = () => {
@@ -441,6 +457,7 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     pressed,
     held,
     ...plan,
+    localOnly,
     editing,
     edit,
     confirmAnswer,

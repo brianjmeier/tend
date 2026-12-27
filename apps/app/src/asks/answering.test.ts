@@ -410,3 +410,74 @@ test("reconnecting restores picks without copying notes, secrets or approvals", 
   const next = device(store, { ...view, version: view.version + 1 });
   expect(next.result.current.chosen[0]?.picked).toEqual([]);
 });
+
+test("a newer pick that arrives while an earlier write is awaiting its receipt wins", async () => {
+  const facts = fakeStored();
+  const hold = Promise.withResolvers<void>();
+  const phone = device({
+    ...facts,
+    write: async (key, value) => {
+      const problem = await facts.write(key, value);
+      await hold.promise;
+      return problem;
+    },
+  });
+  const mac = device(facts);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  expect(mac.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  await act(async () => mac.result.current.choose(0, "Per endpoint"));
+  await act(async () => hold.resolve());
+  expect(phone.result.current.chosen[0]?.picked).toEqual(["Per endpoint"]);
+  expect(phone.result.current.editing).toBe(2);
+  expect(phone.acts).toEqual([]);
+});
+
+test("two quick picks on one screen never let the first receipt erase the second", async () => {
+  const facts = fakeStored();
+  const wait = Promise.withResolvers<void>();
+  let n = 0;
+  const phone = device({
+    ...facts,
+    write: async (key, value) => {
+      if (++n === 1) await wait.promise;
+      return facts.write(key, value);
+    },
+  });
+  const desk = device(facts);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  await act(async () => wait.resolve());
+  expect(phone.result.current.left).toBe(0);
+  expect(desk.result.current.replies).toEqual(phone.result.current.replies);
+});
+
+test("switching the branch on a second screen never revives an earlier answer without a review", async () => {
+  const store = fakeStored();
+  const phone = device(store);
+  const desktop = device(store);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  await act(async () => desktop.result.current.choose(0, "Per endpoint"));
+  await act(async () => desktop.result.current.choose(0, "Per plan"));
+  expect(desktop.result.current.reviews[1]?.restored).toBe(true);
+  expect(phone.result.current.replies).toBeNull();
+  expect(desktop.result.current.replies).toBeNull();
+});
+
+test("staging a single choice in the phone sheet does not trigger the desktop's one-click action", async () => {
+  const store = fakeStored();
+  const phone = device(store, capView());
+  const desk = device(store, capView());
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  expect(desk.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  expect([...phone.acts, ...desk.acts]).toEqual([]);
+});
+test("a failed save leaves the selection available and tells the person it is local", async () => {
+  const phone = device({
+    ...fakeStored(),
+    write: async () => "Tend could not save.",
+  });
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  expect(phone.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  expect(phone.result.current.localOnly).toBe(true);
+});

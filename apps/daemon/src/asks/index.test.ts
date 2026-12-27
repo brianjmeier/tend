@@ -81,6 +81,7 @@ import {
   LOOK_UNANSWERED,
   SHOWN_CHANGED,
   openAsks,
+  openQuestionsIn,
   PAST_DEADLINE,
   SAID_INSTEAD,
   SIGN_IN_STARTED_AGAIN,
@@ -468,6 +469,71 @@ describe("a question map shared by Tendies", () => {
     return { b, mail, first, second, submit, moss, fern };
   };
 
+  test("revising a later map member invalidates the root draft", async () => {
+    const { b, first, submit, moss } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], [1]],
+    };
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect((await store.write(key, value)).kind).toBe("done");
+    const changed = b.asks.revise(handOf(MOSS), {
+      ...moss,
+      change: "Changed scheduling options",
+      questions: [
+        { ...moss.questions[0]!, question: "When should we open this time?" },
+      ],
+    });
+    await Promise.resolve();
+    const late = store.write(key, value);
+    expect((await changed).kind).not.toBe("refused");
+    expect((await late).kind).toBe("refused");
+    await settle();
+    expect((await store.write(key, value)).kind).toBe("refused");
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
+
+  test("removing a later member invalidates the root draft", async () => {
+    const { b, first, second, submit } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], [1]],
+    };
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect((await store.write(key, value)).kind).toBe("done");
+    await b.asks.withdraw(handOf(MOSS), second, "Removed");
+    await settle();
+    expect((await store.write(key, value)).kind).toBe("refused");
+    expect(b.asks.open().length).toBe(1);
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
+
+  test("a transfer does not leave the earlier holder with a stale draft", async () => {
+    const { b, first, submit } = await together();
+    const key = choiceKey(first);
+    const value = {
+      revision: JSON.stringify(submit.together),
+      picks: [[0], [1]],
+    };
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    expect((await store.write(key, value)).kind).toBe("done");
+    await b.writer.commit(
+      () => new Map(b.asks.keysOf(FERN.id).map((key) => [key, null])),
+    );
+    b.asks.gave(FERN.id);
+    await settle();
+    expect(partOf(b.writer, first)).toBeNull();
+    expect(store.read(key)).toEqual({ kind: "read", answer: { value: null } });
+  });
+
   test("a board pick survives a restart without answering and is removed when the map closes", async () => {
     const { b, first, submit, mail } = await together();
     const key = choiceKey(first);
@@ -475,14 +541,18 @@ describe("a question map shared by Tendies", () => {
       revision: JSON.stringify(submit.together),
       picks: [[0], []],
     };
-    const storage = storedOn(b.writer, b.fake.clock, b.asks.open);
+    const storage = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
     expect((await storage.write(key, value)).kind).toBe("done");
     expect(b.asks.answered()).toEqual([]);
     expect(mail.sent).toEqual([]);
     await b.asks.stop();
     await b.writer.close();
     const again = await opened(b.fake, b.roster, mail.send);
-    const saved = storedOn(again.writer, again.fake.clock, again.asks.open);
+    const saved = storedOn(again.writer, again.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
     expect(saved.read(key)).toEqual({ kind: "read", answer: { value } });
     expect(again.asks.open()).toHaveLength(2);
     expect((await again.asks.answer(submit, "here")).kind).toBe("answered");
@@ -492,7 +562,9 @@ describe("a question map shared by Tendies", () => {
 
   test("a board pick must match the live questions and cannot store a note or an invented option", async () => {
     const { b, first, submit } = await together();
-    const saved = storedOn(b.writer, b.fake.clock, b.asks.open);
+    const saved = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
     const key = choiceKey(first);
     const good = {
       revision: JSON.stringify(submit.together),

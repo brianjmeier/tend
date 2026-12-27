@@ -1,6 +1,5 @@
 import {
   type AskHeld,
-  choiceKey,
   TEND_HAND,
   ABOUT_ANSWER,
   mailAbout,
@@ -90,7 +89,7 @@ import {
   type Wants,
   type SignInLink,
 } from "../../../../packages/protocol/src/index";
-import { storedPartKey } from "../stored/index";
+import { expiredChoices } from "../stored/index";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
   drawnBy,
@@ -750,6 +749,18 @@ const partsOf = (doc: Doc): PartsRead => {
     ),
   };
 };
+
+// A second operation in the same writer batch must see a revision or
+// withdrawal even before the live ask list has been updated.
+export const openQuestionsIn = (doc: Doc): readonly Call[] =>
+  doc.keys().flatMap((key) => {
+    if (!key.startsWith(PREFIX)) return [];
+    const part = doc.part(key);
+    if (!isRecord(part) || !isRecord(part.state) || part.state.kind !== "open")
+      return [];
+    const read = decodeWith(askCodec, part.ask);
+    return read.kind === "decoded" ? [read.value] : [];
+  });
 
 export const UNREAD_CLEARED =
   "asks kept in a shape this build does not read were cleared";
@@ -1446,15 +1457,6 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
     const dropped = settled
       .slice(ASKS_KEPT)
       .filter((part) => letterOf(part)?.handed !== false);
-    const clearPicks = changed.flatMap(({ ask, state }) => {
-      const previous = parts.get(ask.id)?.ask;
-      if (
-        !previous ||
-        (state.kind === "open" && previous.version === ask.version)
-      )
-        return [];
-      return [[storedPartKey(choiceKey(ask.id)), null] as const];
-    });
     const unseen = [
       ...changed.filter((part) => part.state.kind !== "open"),
       ...dropped,
@@ -1462,12 +1464,16 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
       .filter(onPage)
       .map((part) => [seenKeyOf(part.ask.id), null] as const);
     await writer.commit(
-      () =>
+      (doc) =>
         new Map<PartKey, Json | null>([
           ...changed.map((part) => [keyOf(part.ask.id), asJson(part)] as const),
           ...dropped.map((part) => [keyOf(part.ask.id), null] as const),
           ...unseen,
-          ...clearPicks,
+          ...expiredChoices(
+            doc,
+            openParts.map((p) => p.ask),
+            all.filter((p) => p.state.kind === "open").map((p) => p.ask),
+          ),
         ]),
     );
     updateParts(changed, dropped);
@@ -3382,7 +3388,22 @@ export const openAsks = async (options: AsksOptions): Promise<Asks> => {
         (part) => part.ask.from === tendy && !part.stays,
       );
       given.forEach((part) => disarm(part.ask.id));
+      const before = openParts.map((p) => p.ask);
       updateParts([], given);
+      if (
+        expiredChoices(
+          writer.doc(),
+          before,
+          openParts.map((p) => p.ask),
+        ).length
+      )
+        void writer
+          .commit(
+            (doc) => new Map(expiredChoices(doc, before, openQuestionsIn(doc))),
+          )
+          .catch((error: unknown) =>
+            report("Could not remove the transferred board picks", error),
+          );
       if (given.some((part) => part.ask.map)) {
         void serial(() => reconcileMaps()).catch((error: unknown) =>
           report(
