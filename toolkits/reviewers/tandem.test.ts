@@ -1006,31 +1006,74 @@ describe("a reader that fails holds the draft for the person, never posting it u
     );
   });
 
-  for (const choice of ["Keep on hold", "Approve on GitHub"])
-    test(`a previous round's draft cannot hide a fresh approval after ${choice}`, async () => {
-      const { g, as, reviewer, head, lookStarting } = await ready();
-      g.swap({ kind: "role", role: leadOn("reviewers.desk") });
-      const desk = () => g.reading(idOf(head), "reviewers.pulls", {});
-      await drafting(g, as, "changes", `Fix it.\n${FINDING}`);
-      await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
-      toldAuthor(g);
-      await g.advance(CHECKED_MS);
-      await g.acted();
-      expect((await heldRow(g, reviewer)).press?.tool).toBe(
-        "reviewers.postHeld",
-      );
-      const old = heldInput(g, reviewer);
-      const again = askedAgain(g, 1);
-      const pull = shownWith(opened(7, 1, KIM), again);
-      await lookStarting([pull], [pull]);
-      const before = g.world.http.sent().length;
-      const stale = await g.pressOn(reviewer, {
+  const withHeldDraft = async () => {
+    const on = await ready();
+    const { g, as, reviewer } = on;
+    await drafting(g, as, "changes", `Fix it.\n${FINDING}`);
+    await g.leave(lastReader(g), { kind: "tendy", tendy: reviewer });
+    toldAuthor(g);
+    await g.advance(CHECKED_MS);
+    await g.acted();
+    expect((await heldRow(g, reviewer)).press?.tool).toBe("reviewers.postHeld");
+    const old = heldInput(g, reviewer);
+    const press = () =>
+      g.pressOn(reviewer, {
         region: RegionId.spelled("held"),
         at: 0,
         label: "Post it",
         tool: "reviewers.postHeld",
         input: old,
       });
+    return { ...on, old, press };
+  };
+
+  for (const change of ["a later round", "a different head"])
+    test(`a return to the original round after ${change} cannot revive an old draft`, async () => {
+      const { g, as, reviewer, lookStarting, press } = await withHeldDraft();
+      const again = askedAgain(g, 1);
+      const later = change === "a later round";
+      const pull = later
+        ? shownWith(opened(7, 1, KIM), again)
+        : opened(7, 2, KIM);
+      await lookStarting([pull], [pull]);
+      if (later) {
+        await as.call("review-approval.hold", {
+          reasons: ["critical code"],
+          weakSpots: [],
+        });
+        shownAtWith(g, 1, again);
+        shownAtWith(g, 1, again);
+        expect((await leave(g, as, 1, "approve", "Fresh approval.")).kind).toBe(
+          "done",
+        );
+      }
+      // The listing and both posting reads can all omit the newer review.
+      const original = opened(7, 1, KIM);
+      await lookStarting([original], [original]);
+      const row = await heldRow(g, reviewer);
+      shownAt(g, 1, "OPEN");
+      shownAt(g, 1, "OPEN");
+      g.world.http.respond(
+        "POST",
+        REVIEWS,
+        submittedReview("CHANGES_REQUESTED", 44, LINK),
+      );
+      const stale = await press();
+      expect([stale.kind, reviewsSent(g)]).toEqual(["refused", []]);
+      expect(row.press?.tool).toBe(later ? "reviewers.approve" : undefined);
+    });
+
+  for (const choice of ["Keep on hold", "Approve on GitHub"])
+    test(`a previous round's draft cannot hide a fresh approval after ${choice}`, async () => {
+      const { g, as, reviewer, head, lookStarting, old, press } =
+        await withHeldDraft();
+      g.swap({ kind: "role", role: leadOn("reviewers.desk") });
+      const desk = () => g.reading(idOf(head), "reviewers.pulls", {});
+      const again = askedAgain(g, 1);
+      const pull = shownWith(opened(7, 1, KIM), again);
+      await lookStarting([pull], [pull]);
+      const before = g.world.http.sent().length;
+      const stale = await press();
       expect(stale.kind).toBe("refused");
       expect(g.world.http.sent()).toHaveLength(before);
       await as.call("review-approval.hold", {

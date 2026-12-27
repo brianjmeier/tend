@@ -741,30 +741,38 @@ const keepingFrom = async (
   answer: Answer,
 ): Promise<Answer> => {
   const seen = { kept: false };
-  const written = await tend.store.update(key, (now) => {
-    const was = keptIn(now) ?? first;
+  const written = await tend.store.transact((stored) => {
+    const changes = new Map<string, Json | null>();
+    const was = keptIn(stored.get(key)) ?? first;
     seen.kept = was !== null;
-    if (was === null) return now;
+    if (was === null) return changes;
     let next = step(was);
+    if (!next.review) return changes.set(key, next);
+    const { head, round, tendy } = next.review;
     // Reassigning the same reviewer to discuss a hold keeps its approval.
     // A new assignment to this commit keeps the reasons but needs fresh words.
-    if (
-      isHeld(next.hold) &&
-      next.review?.head === next.hold.head &&
-      (next.review.tendy !== was.review?.tendy ||
-        !isAt(was.review, next.review.head, next.review.round))
-    )
-      next = { ...next, hold: { ...next.hold, words: null } };
-    if (!next.review || next.review.head === was.review?.head) return next;
-    const assigned = forHead(next, next.review.head);
+    if (tendy !== was.review?.tendy || !isAt(was.review, head, round)) {
+      if (isHeld(next.hold) && head === next.hold.head)
+        next = { ...next, hold: { ...next.hold, words: null } };
+      // A held draft's reader is already closed. Retire the draft with the
+      // assignment so a return to the same head and round cannot revive it.
+      const name = partKey("draft", key);
+      const draft = draftIn(stored.get(name));
+      if (draft?.checking.kind === "held") changes.set(name, null);
+    }
+    if (head === was.review?.head) return changes.set(key, next);
+    const assigned = forHead(next, head);
     // A later look can see an additional review under a shared login.
     // An outstanding claim always belongs to the original round.
-    return assigned.posting
-      ? {
-          ...assigned,
-          review: { ...next.review, round: assigned.posting.round },
-        }
-      : assigned;
+    return changes.set(
+      key,
+      assigned.posting
+        ? {
+            ...assigned,
+            review: { ...next.review, round: assigned.posting.round },
+          }
+        : assigned,
+    );
   });
   if (written.kind !== "written") return refused("unreachable", UNKEPT);
   return seen.kept ? answer : refused("gone", RECORD_GONE);
@@ -1531,6 +1539,9 @@ const reviewed = async (
   at: Round,
 ): Promise<Answer> => {
   const review = was.review;
+  // A lagging list of GitHub reviews cannot rewind an active assignment.
+  if (review?.head === at.head && review.round > at.round)
+    return done("already", review.tendy);
   const living = review !== null && alive(tend, review.tendy);
   const found = await guardOf(tend, key);
   const lost = lostOf(tend, was, review, found);
