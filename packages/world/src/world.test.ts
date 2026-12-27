@@ -49,6 +49,7 @@ import {
 import { command, sleep, type Command } from "./index";
 import { installUnder } from "./install";
 import { realWorld } from "./real";
+import { realLines } from "./real-line";
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words);
 const ended = (stdout: string) =>
@@ -431,10 +432,37 @@ socketsContract("real", async () => ({
   folder: await scratch(),
 }));
 linesContract("real", async () => ({
-  lines: real.lines,
+  lines: realLines,
   echo: `ws://127.0.0.1:${echoServer.port}/r/line`,
   nothing: "ws://127.0.0.1:1/r/line",
 }));
+
+test("a real dial nobody answers is let go when it is stopped: the far end sees it close", async () => {
+  const reached = Promise.withResolvers<void>();
+  const left = Promise.withResolvers<void>();
+  const silent = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data: () => reached.resolve(),
+      close: () => left.resolve(),
+    },
+  });
+  try {
+    const stop = new AbortController();
+    const dialing = realLines.dialUntil(
+      `ws://127.0.0.1:${silent.port}/r/line`,
+      { text: () => {}, bytes: () => {}, closed: () => {} },
+      stop.signal,
+    );
+    await reached.promise;
+    stop.abort();
+    expect((await dialing).kind).toBe("unreachable");
+    await left.promise;
+  } finally {
+    silent.stop(true);
+  }
+});
 
 const HOLDER = join(import.meta.dir, "real.ts");
 

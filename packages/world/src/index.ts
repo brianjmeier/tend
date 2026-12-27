@@ -576,6 +576,15 @@ export type Lines = {
   dial(url: string, heard: LineHeard): Promise<LineDialed>;
 };
 
+/** Tend's own dialling. Stopped before it opens, a dial is let go at once: a browser may hold back every later one to the same place until it is. */
+export type StoppableLines = {
+  dialUntil(
+    url: string,
+    heard: LineHeard,
+    stop: AbortSignal,
+  ): Promise<LineDialed>;
+};
+
 export type Gauges = {
   heapBytes(): number | null;
   cpuMs(): number | null;

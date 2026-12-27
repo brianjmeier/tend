@@ -15,7 +15,7 @@ import { clientContract } from "./contract";
 import { answered, wireLines, type Scene } from "./fake";
 import { isRefused } from "./index";
 import { phoneWordsFor } from "../../view/src/phone-line";
-import type { Lines } from "../../world/src/index";
+import type { StoppableLines } from "../../world/src/index";
 import {
   relayClient,
   rungOf,
@@ -418,8 +418,8 @@ describe("the client over the relay", () => {
     const fake = fakeWorld(FAKE_START);
     const daemon = await sceneDaemon(fake, sceneOf({}), []);
     const gate = Promise.withResolvers<void>();
-    const lines: Lines = {
-      dial: async (url, heard) =>
+    const lines: StoppableLines = {
+      dialUntil: async (url, heard) =>
         gate.promise.then(() => fake.lines.dial(url, heard)),
     };
     const client = relayClient(
