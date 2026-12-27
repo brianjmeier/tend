@@ -605,7 +605,7 @@ test("a screen keeping a private note cannot claim to have adopted a different s
 
 // Simulate a line that can lose a notification or a receipt independently.
 // Use the same comparison as a write within the daemon's writer batch.
-const paired = () => {
+const paired = (count = 2) => {
   const facts = fakeStored();
   let lost = false;
   const store: Stored = {
@@ -629,15 +629,31 @@ const paired = () => {
   const independent = {
     ...view,
     questions: view.questions
-      .slice(0, 2)
+      .slice(0, count)
       .map((q) => ({ ...q, when: undefined })),
   };
-  const phone = device(store, independent);
+  let offline = false;
+  const phone = device(
+    {
+      ...store,
+      read: async (k) =>
+        offline ? { kind: "refused", why: "offline" } : facts.read(k),
+      follow: (key, hear) =>
+        facts.follow(key, (read) => {
+          if (!offline) hear(read);
+        }),
+      write: async (k, v) => (offline && !lost ? "offline" : store.write(k, v)),
+    },
+    independent,
+  );
   const mac = device(store, independent);
   return {
     facts,
     phone,
     mac,
+    disconnect: (down: boolean) => {
+      offline = down;
+    },
     lose: () => {
       lost = true;
     },
@@ -689,4 +705,64 @@ test("a queued edit preserves the other screen's pick adopted by the previous wr
   ]);
   expect(phone.result.current.localOnly).toBeFalse();
   expect(mac.result.current.replies).toEqual(phone.result.current.replies);
+});
+
+test("after a lost receipt and a second offline edit, changing a different question saves both", async () => {
+  const { phone, mac, lose, disconnect } = paired();
+  lose();
+  disconnect(true);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  expect(phone.result.current.localOnly).toBeTrue();
+  await act(async () => phone.result.current.choose(0, "Per endpoint"));
+  disconnect(false);
+  await act(async () => phone.result.current.choose(1, "Per plan"));
+  expect(phone.result.current.chosen.map((q) => q.picked)).toEqual([
+    ["Per endpoint"],
+    ["Per plan"],
+  ]);
+  expect(phone.result.current.localOnly).toBeFalse();
+  expect(mac.result.current.replies).toEqual(phone.result.current.replies);
+});
+
+test("an unsaved pick, an edit on another screen and a new local edit all survive reconnect", async () => {
+  const { phone, mac, disconnect } = paired(3);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  disconnect(true);
+  await act(async () => phone.result.current.choose(0, "Per endpoint"));
+  await act(async () => mac.result.current.choose(2, "Per plan"));
+  disconnect(false);
+  await act(async () => phone.result.current.choose(1, "Per plan"));
+  expect(phone.result.current.chosen.map((q) => q.picked)).toEqual([
+    ["Per endpoint"],
+    ["Per plan"],
+    ["Per plan"],
+  ]);
+  expect(phone.result.current.localOnly).toBeFalse();
+  expect(mac.result.current.replies).toEqual(phone.result.current.replies);
+  expect([...phone.acts, ...mac.acts]).toHaveLength(0);
+});
+
+test("losing a receipt cannot replay a pick over a later confirmed change to the same question", async () => {
+  const facts = fakeStored();
+  const hold = Promise.withResolvers<void>();
+  let writes = 0;
+  const phone = device({
+    ...facts,
+    write: async (key, value) => {
+      await facts.write(key, value);
+      if (++writes === 1) {
+        await hold.promise;
+        return "receipt lost";
+      }
+      return null;
+    },
+  });
+  const mac = device(facts);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () => mac.result.current.choose(0, "Per endpoint"));
+  await act(async () => hold.resolve());
+  expect(mac.result.current.chosen[0]?.picked).toEqual(["Per endpoint"]);
+  expect(writes).toBe(1);
+  expect(phone.result.current.localOnly).toBeTrue();
+  expect([...phone.acts, ...mac.acts]).toEqual([]);
 });

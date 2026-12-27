@@ -69,12 +69,25 @@ const apply = (view: AskView, raw: Indexes, before: Picks): Picks => {
 };
 
 export const selectionsOver = (stored: Stored) => {
-  // A missed update must never let this screen roll back another screen's
-  // choices. Only a read or a successful write advances our saved copy.
-  const saved = new Map<
-    string,
-    { revision: number | string; picks: Indexes }
-  >();
+  // Keep each question's starting value until this screen has confirmation.
+  // The next gesture may need to reconcile several earlier unsaved edits.
+  type Progress = {
+    revision: number | string;
+    saved?: Indexes;
+    edits: Map<number, readonly number[]>;
+  };
+  const cards = new Map<string, Progress>();
+  const progressFor = (key: string, revision: number | string): Progress => {
+    const current = cards.get(key);
+    if (current?.revision === revision) return current;
+    const fresh: Progress = { revision, edits: new Map() };
+    cards.set(key, fresh);
+    return fresh;
+  };
+  const confirmed = (card: Progress, picks: Indexes) => {
+    card.saved = picks;
+    card.edits.clear();
+  };
   // Keep local gestures immediate, but write them in order. An earlier
   // echo must not undo a second pick while it is still on its way.
   const writes = new Map<
@@ -85,6 +98,7 @@ export const selectionsOver = (stored: Stored) => {
     follow(view: AskView, receive: (update: Update) => void) {
       const at = address(view);
       if (!at) return;
+      const card = progressFor(at.key, at.revision);
       const accept = (read: StoredRead) => {
         if (read.kind !== "read") return;
         const { value } = read;
@@ -101,8 +115,7 @@ export const selectionsOver = (stored: Stored) => {
           const chosen = apply(view, picks, before);
           // If a local note or pending review kept a different choice,
           // an edit elsewhere cannot silently replace the remote one.
-          if (sameJson(picks, marks(view, chosen)))
-            saved.set(at.key, { revision: at.revision, picks });
+          if (sameJson(picks, marks(view, chosen))) confirmed(card, picks);
           return chosen;
         });
       };
@@ -137,6 +150,7 @@ export const selectionsOver = (stored: Stored) => {
       const picks = marks(view, chosen);
       const initial = marks(view, before);
       if (sameJson(picks, initial)) return;
+      const card = progressFor(at.key, at.revision);
       const value = { revision: at.revision, picks };
       let merged: Indexes | undefined;
       const attempt = async (next: Indexes, previous?: Indexes) => {
@@ -145,13 +159,18 @@ export const selectionsOver = (stored: Stored) => {
           at.key,
           previous ? { ...changed, previous } : changed,
         );
-        if (problem === null) saved.set(at.key, changed);
+        if (problem === null) confirmed(card, next);
         return problem;
       };
       const reapply = (latest: Indexes) => {
-        const next = latest.map((row, i) =>
-          sameJson(initial[i]!, picks[i]!) ? row : picks[i]!,
-        );
+        const next = [...latest];
+        for (const [i, start] of card.edits) {
+          // The receipt may have been lost *after* another device changed
+          // this very question. A retry cannot decide between two people.
+          if (!sameJson(start, latest[i]!) && !sameJson(picks[i]!, latest[i]!))
+            return "A different choice was saved.";
+          next[i] = picks[i]!;
+        }
         // Never replay an edit onto an inactive branch or erase a private note.
         if (!sameJson(marks(view, apply(view, next, chosen)), next))
           return "The branch changed.";
@@ -159,8 +178,10 @@ export const selectionsOver = (stored: Stored) => {
         return attempt(next, latest);
       };
       const write = async (prior?: string | null) => {
-        const was = saved.get(at.key);
-        const previous = was?.revision === at.revision ? was.picks : undefined;
+        initial.forEach((row, i) => {
+          if (!sameJson(row, picks[i]!)) card.edits.set(i, row);
+        });
+        const previous = card.saved;
         // The preceding queued edit may have adopted changes that were
         // still in flight when this gesture happened.
         if (prior === null && previous && !sameJson(previous, initial))
@@ -182,7 +203,7 @@ export const selectionsOver = (stored: Stored) => {
           return problem;
         const latest = current.picks;
         if (sameJson(latest, picks)) {
-          saved.set(at.key, value);
+          confirmed(card, picks);
           return null;
         }
         if (previous && sameJson(latest, previous)) return problem;
