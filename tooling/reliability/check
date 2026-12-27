@@ -18,6 +18,7 @@ esac
   ./toolkits/github/write-boundary.test.ts ./toolkits/memory ./toolkits/reviewers \
   ./apps/app/src/conversation ./apps/app/src/overlay >&2
 if [[ ${1:-} = --quick ]]; then exit 0; fi
+exits=$("$confine" "$bun" "$qa/delivery/exit.ts")
 effects=$("$confine" "$bun" "$qa/delivery/effects.ts")
 memory=$("$confine" "$bun" "$qa/delivery/replay.ts")
 controls=$("$confine" "$(xcrun --find python3)" -I "$qa/delivery/controls.py" "$bun")
@@ -27,4 +28,4 @@ if [[ ${1:-} = --full ]]; then
   for count in 1 10 50 100; do "$bun" "$qa/load/scale.ts" "$count" 20 >&2; done
   "$bun" "$qa/load/scale.ts" 100 60s >&2
 fi
-printf '{"effects":%s,"memory":%s,"controls":%s}\n' "$effects" "$memory" "$controls"
+printf '{"exits":%s,"effects":%s,"memory":%s,"controls":%s}\n' "$exits" "$effects" "$memory" "$controls"

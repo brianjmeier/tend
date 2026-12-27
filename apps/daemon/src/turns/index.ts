@@ -84,6 +84,7 @@ import { ownerAdmission, programAdmission } from "./admission";
 import {
   identified,
   dispatchFence,
+  withoutPeople,
   recoverDispatch,
   warnsOf,
   LOST_RECEIPT,
@@ -873,7 +874,7 @@ const remembered = (
 };
 
 const saidAlready = (rows: readonly TurnRow[], id: SayId): boolean =>
-  rows.slice(-SAYS_KEPT).some((row) => row.kind === "person" && row.id === id);
+  rows.some((row) => row.kind === "person" && row.id === id);
 
 const credentialWords = (credential: Route["credential"]): string => {
   if (credential.kind === "own") return "its own sign-in";
@@ -1347,11 +1348,17 @@ const owned = ({
     const cutForMove = live?.cut === true && !live.interrupted && !gone;
     if (cutForMove) continuing = tellToCarryOn(CARRY_ON_AFTER_MOVE);
     const verdictOwed = live?.aborted === true && live.interrupted && !gone;
-    if (!verdictOwed && (live?.aborted === true || gone)) unreadBack();
+    // An exit does not say whether a pipe write was consumed. Keep a
+    // person's unanswered handoffs out of both automatic retry paths.
     const unstarted =
       live !== null && gone && !live.seen && !live.aborted ? live.given : null;
     const lostWords = unstarted?.delivery ?? null;
-    const waits = lostWords !== null && fromSomeone(lostWords);
+    const pending = gone ? unread.filter(identified) : [];
+    if (pending.length) unread = unread.filter((one) => !identified(one));
+    if (!verdictOwed && (live?.aborted === true || gone)) unreadBack();
+    const uncertain = lostWords !== null && identified(lostWords);
+    if (uncertain) pending.unshift(lostWords);
+    const waits = lostWords !== null && !uncertain && fromSomeone(lostWords);
     if (unstarted !== null && waits && !unstarted.again) {
       queue = [lostWords, ...queue];
       putBack = {
@@ -1362,8 +1369,10 @@ const owned = ({
     }
     if (live !== null && live.given !== null && writing === null) {
       if (unstarted !== null && waits) unseen = unstarted.before;
+      if (uncertain && unseen) unseen = withoutPeople(unseen);
       if (live.aborted || !gone) unseen = null;
     }
+    if (pending.length) await uncertainHandoff(pending, live);
     if (!verdictOwed && live?.aborted !== true && !gone)
       await writeUnread(live);
     const leaving = live === null ? null : leaveTurn(live);
@@ -1378,7 +1387,7 @@ const owned = ({
       await move(left);
       if (live !== null) {
         const lost: readonly TurnRow[] =
-          unstarted?.again === true
+          unstarted?.again === true && !uncertain
             ? [
                 {
                   kind: "note",
@@ -1577,7 +1586,12 @@ const owned = ({
       ending.interrupted = true;
     }
     try {
-      const recent = await owner.transcript.last(SAYS_KEPT);
+      // On exit, the opening may be older than the normal resend window.
+      // Fence it before appending the warning and closing the turn.
+      if (gone) await keep();
+      const recent = gone
+        ? await owner.transcript.rows()
+        : await owner.transcript.last(SAYS_KEPT);
       await write([
         ...deliveries.flatMap((giving): TurnRow[] => [
           ...(saidAlready(recent, giving.id) ? [] : said(giving)),
@@ -3258,9 +3272,36 @@ export const conversations = (
     const pending = await savedHeld(tendy);
     if (pending.kind !== "read") return last;
     const mark = last.kind === "edge" ? last.edge : null;
+    // Previous versions also put identified prompts back after an exit.
+    // Their own queue marker records an attempted delivery, not a refusal.
+    const back = pending.held.putBack;
+    let saved = pending.held;
+    if (
+      back &&
+      identified(back.words) &&
+      saved.words.some(isSay(back.words.id))
+    ) {
+      const before = saved.unseen;
+      saved = dispatchFence(
+        {
+          ...saved,
+          putBack: null,
+          unseen: {
+            words: before?.words ?? [],
+            fyis: [...(before?.fyis ?? []), ...back.fyis],
+            notice: {
+              words: joined([before?.notice.words ?? null, back.notice.words]),
+              handOff: back.notice.handOff ?? before?.notice.handOff ?? null,
+            },
+          },
+        },
+        [back.words],
+      );
+      await savePending(tendy, saved);
+    }
     if (
       await recoverDispatch(
-        pending.held,
+        saved,
         mark?.edge === "opened",
         () => ownerOf(tendy).transcript,
         (next) => savePending(tendy, next),

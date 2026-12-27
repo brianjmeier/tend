@@ -437,7 +437,7 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
     expect(heard).toEqual([["in oak"], ["in oak"]]);
   });
 
-  test("a program that ended before the restart, as when the whole machine stops, leaves the words to be said once and shown once", async () => {
+  test("a bare exit preserves personal words without repeating them and still carries a wake", async () => {
     for (const delivery of [
       personSays("build the shelf"),
       wake("A check failed."),
@@ -452,7 +452,7 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
       const rows = (await shown(now)).filter((one) => one === delivery.words);
       expect([delivery.words, said, rows.length]).toEqual([
         delivery.words,
-        1,
+        delivery.id === null ? 1 : 0,
         1,
       ]);
     }
@@ -502,7 +502,7 @@ describe("once the person took an app back, nothing that was read of it goes out
     ],
   ] as const)(
     "a program that had it and showed no sign of it %s, before or after",
-    async (_how, ends) => {
+    async (how, ends) => {
       for (const isBefore of [true, false])
         for (const [delivery, stays] of [
           [spoken("why?"), "why?"],
@@ -517,14 +517,18 @@ describe("once the person took an app back, nothing that was read of it goes out
           expect(await keptBy(b)).not.toContain(SCREEN);
           const heard = await nextHears(b);
           expect(heard).not.toContain(SCREEN);
-          if (stays !== null) expect(heard).toContain(stays);
+          if (stays !== null) {
+            if (how === "ended by itself") expect(heard).not.toContain(stays);
+            else expect(heard).toContain(stays);
+          }
         }
     },
   );
 
   test("put back when its program ended, and then taken back: words stay without it, and a sight alone is not there at all", async () => {
     for (const [delivery, puts, hears] of [
-      [spoken("why?"), "why?", ["why?"]],
+      [spoken("why?"), null, []],
+      [{ ...spoken("why?"), id: null }, "why?", ["why?"]],
       [sight, null, []],
     ] as const) {
       const b = bench();
@@ -547,10 +551,10 @@ describe("once the person took an app back, nothing that was read of it goes out
     }
   });
 
-  test("words put back once are shown once, and are not put back again", async () => {
+  test("anonymous words put back once are shown once, and are not put back again", async () => {
     const b = bench();
     const first = await b.starts();
-    await first.conversation.deliver(spoken("why?"));
+    await first.conversation.deliver({ ...spoken("why?"), id: null });
     await first.program.feed(exits);
     await first.cut();
     await b.rests().forgetScreen(BUILDER);
@@ -611,7 +615,8 @@ describe("once the person took an app back, nothing that was read of it goes out
       if (ends === "exits") await first.program.feed(exits);
       await first.cut();
       const heard = await nextHears(b);
-      expect(heard).toContain("why?");
+      if (ends === "exits") expect(heard).not.toContain("why?");
+      else expect(heard).toContain("why?");
       expect(heard).not.toContain(SCREEN);
     }
   });

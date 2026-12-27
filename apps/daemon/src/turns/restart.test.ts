@@ -100,7 +100,7 @@ const owner = async (
     events: async function* () {
       for await (const event of events.events()) {
         yield event;
-        exited.resolve();
+        if (event.kind === "exited") exited.resolve();
       }
     },
     answer: unexpected,
@@ -287,21 +287,142 @@ for (const first of ["held", "log"] as const) {
   });
 }
 
-test("a program exiting before reading its prompt intentionally puts it back despite its recorded ID", async () => {
-  const b = await owner();
-  expect(await b.c.deliver(prompt)).toEqual({ kind: "started" });
-  await b.exit();
-  const copy = await b.snapshot();
-  await b.close();
+for (const mode of ["prompt", "steer"] as const) {
+  test(`a bare exit after taking a personal ${mode} cannot cause a second delivery`, async () => {
+    const first = await owner(undefined, undefined, undefined, undefined, {
+      ...NONE,
+      steer: true,
+    });
+    const opening = { ...prompt, words: "open", id: SayId.spelled("say-open") };
+    const tail = {
+      ...prompt,
+      id: SayId.spelled("say-tail"),
+      words: "later",
+      goes: "after" as const,
+    };
+    if (mode === "steer") {
+      await first.c.deliver(opening);
+      first.events.push({ kind: "turn-started" });
+      await new Promise((resolve) => setImmediate(resolve));
+      await first.talks.drain();
+    }
+    expect((await first.c.deliver(prompt)).kind).toBe(
+      mode === "prompt" ? "started" : "steered",
+    );
+    expect((await first.c.deliver(tail)).kind).toBe("queued");
+    await first.exit();
+    const saved = await first.snapshot();
+    await first.close();
+    // A replacement program can open in this daemon before startup repair.
+    const disk = heldIn(saved.get(under + "/" + id + "/held.json")!);
+    if (disk.kind !== "read") throw Error(disk.why);
+    expect(disk.held.stopped).toBeTrue();
+    expect(disk.held.words.map((word) => word.id)).toEqual([tail.id]);
+    expect(disk.held.putBack).toBeNull();
+    const next = await owner(saved);
+    try {
+      await next.c.carry();
+      expect(next.entries).toEqual([]);
+      expect(next.edge).toBe("stopped");
+      expect(next.paused()).toBeTrue();
+      expect(await next.rows()).toEqual(
+        mode === "prompt" ? [prompt.id] : [opening.id, prompt.id],
+      );
+      expect(await next.c.deliver(prompt)).toMatchObject({
+        kind: "refused",
+        refusal: { kind: { kind: "unreachable" } },
+      });
+      await next.c.resume(PERSON);
+      expect(next.entries).toEqual([tail.words]);
+      expect(next.reports).toEqual([]);
+    } finally {
+      await next.close();
+    }
+  });
+}
+
+test("the old put-back record after a bare exit keeps the person paused with notice and FYI intact", async () => {
+  const prior = await owner();
+  await prior.c.deliver(prompt);
+  const copy = await prior.snapshot();
+  await prior.close();
+  const path = under + "/" + id + "/held.json";
+  const read = heldIn(copy.get(path)!);
+  if (read.kind !== "read") throw Error(read.why);
+  const note = {
+    ...prompt,
+    by: { kind: "tendy" as const, tendy: TendyId.spelled("t-peer") },
+    kind: "fyi" as const,
+    id: SayId.spelled("say-notice"),
+    words: "extra",
+  };
+  const notice = { words: "first", handOff: null };
+  copy.set(
+    path,
+    new TextEncoder().encode(
+      JSON.stringify({
+        ...read.held,
+        words: [prompt],
+        unseen: null,
+        putBack: { words: prompt, notice, fyis: [note] },
+      }),
+    ),
+  );
   const next = await owner(copy);
   try {
-    expect(next.edge).toBe("opened");
-    expect(next.queued).toBeTrue();
-    expect(await next.rows()).toEqual([prompt.id]);
     await next.c.carry();
-    expect(next.entries).toEqual([prompt.words]);
+    expect(next.entries).toEqual([]);
+    expect(next.paused()).toBeTrue();
     expect(await next.rows()).toEqual([prompt.id]);
-    expect(next.reports).toEqual([]);
+    expect((await next.c.deliver(prompt)).kind).toBe("refused");
+    await next.c.deliver({
+      ...prompt,
+      id: SayId.spelled("say-fresh"),
+      words: "fresh",
+    });
+    expect(next.entries).toHaveLength(1);
+    expect(next.entries[0]).toContain("first\n\nextra\n\nfresh");
+    expect(next.entries[0]).not.toContain(prompt.words);
+  } finally {
+    await next.close();
+  }
+});
+
+test("exit before any receipt preserves both prompt and steers when the uncertainty note tears", async () => {
+  const first = await owner(
+    undefined,
+    (files) => ({
+      ...files,
+      appendPrivate: async (path, bytes) => {
+        if (new TextDecoder().decode(bytes).includes("deliveryUnconfirmed")) {
+          await files.appendPrivate(
+            path,
+            bytes.slice(0, bytes.indexOf(10) + 5),
+          );
+          throw Error("cut warning");
+        }
+        await files.appendPrivate(path, bytes);
+      },
+    }),
+    undefined,
+    undefined,
+    { ...NONE, steer: true },
+  );
+  await first.c.deliver(prompt);
+  for (let i = 0; i < 256; i++) await first.c.note("waiting", null);
+  const steer = { ...prompt, id: SayId.spelled("say-steer"), words: "steer" };
+  await first.c.deliver(steer);
+  await first.exit();
+  const next = await owner(await first.snapshot());
+  await first.close();
+  try {
+    expect(next.paused()).toBeTrue();
+    expect(await next.c.personLines()).toHaveLength(2);
+    for (const input of [prompt, steer]) {
+      expect((await next.c.deliver(input)).kind).toBe("refused");
+    }
+    await next.c.resume(PERSON);
+    expect(next.entries).toEqual([]);
   } finally {
     await next.close();
   }

@@ -3794,7 +3794,7 @@ describe("a message steered into a live run", () => {
     });
   });
 
-  test("a program that dies before reading it never has it said: it goes first in line, kept on disk, waiting for the program to start again, and runs first when it does", async () => {
+  test("an exit before the steer receipt records the message and leaves only fresh words for a replacement program", async () => {
     const { b, fed, seen, stop } = await steeredInto();
     fed.feed({ kind: "exited", code: 1 });
     await settle();
@@ -3823,6 +3823,11 @@ describe("a message steered into a live run", () => {
         ON_FAKE,
       );
     await settle();
+    await reopened.carry();
+    expect(modes(later)).toEqual([]);
+    expect(
+      (await reopened.deliver(say("and the pears", "say-pears"))).kind,
+    ).toBe("refused");
     await reopened.deliver(say("and the figs", "say-figs"));
     await settle();
     stop.abort();
@@ -3832,18 +3837,11 @@ describe("a message steered into a live run", () => {
       queuesIn(seen)
         .at(-1)
         ?.map((one) => [String(one.id), one.waits]),
-    ]).toEqual([
-      ["put jam on the shelf"],
-      ["and the pears"],
-      [["say-pears", { kind: "held", waitsFor: `${BUILDER} ended` }]],
-    ]);
-    expect(modes(later)[0]).toEqual([
-      "prompt",
-      `${ONE_WAITS}\n\nand the pears`,
-    ]);
+    ]).toEqual([["put jam on the shelf", "and the pears"], [], []]);
+    expect(modes(later)).toEqual([["prompt", "and the figs"]]);
   });
 
-  test("words given as a turn its program never started before it died go first in line, kept on disk, and the next conversation runs them first without saying them twice", async () => {
+  test("words without an ID given as a turn its program never started before it died go first in line, kept on disk, and the next conversation runs them first without saying them twice", async () => {
     const b = bench(STEERS, null);
     const fed = fedRunning();
     const conversation = b.kept.open(
@@ -3854,9 +3852,9 @@ describe("a message steered into a live run", () => {
       ON_FAKE,
     );
     await settle();
-    expect(
-      await conversation.deliver(say("put jam on the shelf", "say-jam")),
-    ).toEqual({ kind: "started" });
+    expect(await conversation.deliver(person("put jam on the shelf"))).toEqual({
+      kind: "started",
+    });
     fed.feed({ kind: "exited", code: 1 });
     await settle();
     await settle();
@@ -3947,7 +3945,7 @@ describe("a message steered into a live run", () => {
     ]);
   });
 
-  test("the notice and the FYIs a turn carried go again with its words when its program dies before starting it, and none of their rows is written twice", async () => {
+  test("the notice and the FYIs a turn carried go again with its anonymous words when its program dies before starting it, and none of their rows is written twice", async () => {
     const b = bench(STEERS, null);
     const fed = fedRunning();
     const conversation = b.kept.open(
@@ -3972,7 +3970,7 @@ describe("a message steered into a live run", () => {
       from: "here",
       seen: null,
     });
-    await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"));
+    await diesUnread(conversation, fed, person("put jam on the shelf"));
     const later = fakeProgram(
       "claude-code",
       ProgramName.spelled("fake"),
@@ -4020,7 +4018,7 @@ describe("a message steered into a live run", () => {
     ]);
   });
 
-  test("words put back after a failed reopen are not handed to the new conversation as history as well as asked", async () => {
+  test("an uncertain prompt after a failed reopen is handed over only as history when the person starts fresh", async () => {
     const b = bench(STEERS, null);
     const fed = fedRunning();
     const conversation = b.kept.open(
@@ -4058,13 +4056,17 @@ describe("a message steered into a live run", () => {
       "/tend/runs/reopened",
     );
     await reopened.carry();
+    expect(modes(later)).toEqual([]);
+    await reopened.deliver(say("check the shelf", "say-check"));
     for (let turn = 0; turn < 20 && later.deliveries().length === 0; turn += 1)
       await settle();
     const prompt = later.deliveries()[0]?.text ?? "";
-    expect([
-      prompt.includes("The person: put jam on the shelf"),
-      prompt.endsWith("\n\nput jam on the shelf"),
-    ]).toEqual([false, true]);
+    expect(prompt.split("put jam on the shelf")).toHaveLength(2);
+    expect(prompt.split(CLOSES)[0]).toContain(
+      "The person: put jam on the shelf",
+    );
+    expect(prompt.split(CLOSES)[0]).toContain("Delivery unconfirmed.");
+    expect(prompt.split(CLOSES)[1]).toBe("\n\ncheck the shelf");
   });
 
   const PEARS_LOW: Delivery = {
@@ -4138,7 +4140,7 @@ describe("a message steered into a live run", () => {
     ).toBe(1);
   });
 
-  test("going back to an earlier message forgets what put-back words that were then withdrawn carried", async () => {
+  test("going back to an earlier message clears FYIs left by an uncertain prompt that can no longer be withdrawn", async () => {
     const b = bench(STEERS, null);
     const fed = fedRunning();
     const conversation = b.kept.open(
@@ -4186,13 +4188,13 @@ describe("a message steered into a live run", () => {
     for (let turn = 0; turn < 20 && next.deliveries().length === 0; turn += 1)
       await settle();
     expect([withdrawn.kind, gone.kind, modes(next)]).toEqual([
-      "taken",
+      "refused",
       "wentBack",
       [["prompt", "two"]],
     ]);
   });
 
-  test("words that a second program also dies before starting are dropped with a note saying Tend could not get them to a program", async () => {
+  test("anonymous words that a second program also dies before starting are dropped with a note saying Tend could not get them to a program", async () => {
     const b = bench(STEERS, null);
     const fed = fedRunning();
     const conversation = b.kept.open(
@@ -4203,7 +4205,7 @@ describe("a message steered into a live run", () => {
       ON_FAKE,
     );
     await settle();
-    await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"));
+    await diesUnread(conversation, fed, person("put jam on the shelf"));
     const again = fedRunning();
     const after = b.again();
     const reopened = after.open(
@@ -4226,7 +4228,7 @@ describe("a message steered into a live run", () => {
     ]);
   });
 
-  test("words put back once are not put back again when the next program also dies before starting them", async () => {
+  test("anonymous words put back once are not put back again when the next program also dies before starting them", async () => {
     const b = bench(STEERS, null);
     const fed = fedRunning();
     const conversation = b.kept.open(
@@ -4237,7 +4239,7 @@ describe("a message steered into a live run", () => {
       ON_FAKE,
     );
     await settle();
-    await diesUnread(conversation, fed, say("put jam on the shelf", "say-jam"));
+    await diesUnread(conversation, fed, person("put jam on the shelf"));
     const once = await heldWords(b);
     const again = fedRunning();
     const reopened = b

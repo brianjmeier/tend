@@ -33,7 +33,7 @@ roster = src / "tendies/index.ts"
 suites = {
     "approval": (src / "runtime/call.test.ts", "program requests crossing", 26),
     "handoff": (src / "turns/index.test.ts", "bounded handoff schedules", 1),
-    "restart": (src / "turns/restart.test.ts", ".", 38),
+    "restart": (src / "turns/restart.test.ts", ".", 41),
     "revival": (src / "tendies/index.test.ts", "Stop before revival", 4),
 }
 tool = '    if (permitted && !permitted()) return answered(refused("denied", paused));\n'
@@ -92,8 +92,12 @@ faults = {
          "if (!pending.length || !fenced) return false;", "restart around a queued opening, held first"),
         ("repeat-recorded", recover, "if (!known.has(person.id)) missing.push(...said(person));",
          "missing.push(...said(person));", "restart around a queued opening, log first"),
-        ("drop-put-back", recover, "w.id === before.putBack?.words.id ||", "",
-         "a program exiting before reading its prompt"),
+        ("retry-exited-prompt", turns, "const uncertain = lostWords !== null && identified(lostWords);",
+         "const uncertain = false;", "a bare exit after taking a personal prompt"),
+        ("retry-exited-steer", turns, "gone ? unread.filter(identified) : []",
+         "[]", "a bare exit after taking a personal steer"),
+        ("retry-old-put-back", turns, "saved.words.some(isSay(back.words.id))",
+         "false", "the old put-back record"),
         ("trust-cache", turns, 'kept = "";\n    const saved = forStorage?.(now) ?? now;',
          "const saved = forStorage?.(now) ?? now;", "a lost FYI save acknowledgement"),
         ("skip-queued-fence", turns, "identified(giving) &&", "identified(giving) && !queue.includes(giving) &&",

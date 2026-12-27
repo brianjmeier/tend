@@ -1,7 +1,7 @@
 import { isRecord, type SayId } from "../../../../packages/protocol/src/index";
 import { unscreened } from "./unscreened";
 import { NO_NOTICE } from "./hand-off";
-import type { Held, ReadHeld } from "./held";
+import type { Held, ReadHeld, Unseen } from "./held";
 import type { Delivery } from "./index";
 import type { Transcript, TurnRow } from "./transcript";
 
@@ -45,6 +45,16 @@ export const dispatchFence = (
     words: [...people, ...held.words.filter(rest)],
     unseen: { ...unseen, words: [...unseen.words.filter(rest), ...people] },
   };
+};
+
+export const withoutPeople = (unseen: Unseen): Unseen | null => {
+  const words = unseen.words.filter((w) => !identified(w));
+  return words.length ||
+    unseen.fyis.length ||
+    unseen.notice.words ||
+    unseen.notice.handOff
+    ? { ...unseen, words }
+    : null;
 };
 
 // Reconstruct an uncertain submission, not an agent answer. A crash can
@@ -96,19 +106,11 @@ export async function recoverDispatch(
     await log.append([...missing, stopped]);
   const rest = (one: Delivery) => !identified(one) || !ids.has(one.id);
   const unseen = held.unseen;
-  const other = unseen?.words.filter((w) => !identified(w)) ?? [];
   await save({
     ...held,
     stopped: true,
     words: held.words.filter(rest),
-    unseen:
-      unseen &&
-      (other.length ||
-        unseen.fyis.length ||
-        unseen.notice.words ||
-        unseen.notice.handOff)
-        ? { ...unseen, words: other }
-        : null,
+    unseen: unseen && withoutPeople(unseen),
     putBack: held.putBack && rest(held.putBack.words) ? held.putBack : null,
   });
   return true;
@@ -129,7 +131,6 @@ export async function recoverOpening(
   let words = before.words;
   if (opened && words.some(identified)) {
     // The transcript won the race. Restrict removal to the unfinished turn.
-    // A program that explicitly exited before reading gets its one retry.
     const tail = await transcript().last(SAYS_KEPT);
     const rows =
       tail.length === SAYS_KEPT && !tail.some((r) => r.kind === "turn")
@@ -145,12 +146,7 @@ export async function recoverOpening(
           .slice(at + 1)
           .flatMap((r) => (r.kind === "person" && r.id !== null ? [r.id] : [])),
       );
-      const kept = words.filter(
-        (w) =>
-          !identified(w) ||
-          w.id === before.putBack?.words.id ||
-          !taken.has(w.id),
-      );
+      const kept = words.filter((w) => !identified(w) || !taken.has(w.id));
       if (kept.length !== words.length) words = kept;
     }
   }
