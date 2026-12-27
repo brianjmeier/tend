@@ -61,6 +61,7 @@ import { LEAVE_OUT, OWN_ANSWER } from "./question-words";
 import { Opens, Questions } from "./question-map";
 import { Skipping, SkipPress } from "./skip";
 import { AskContent, hasContent } from "./ask-content";
+import type { Stored } from "../stored/stored";
 import { useTimers } from "../kit/timers";
 import { RefusedCall } from "../outcome";
 import { useOnTablet } from "../screen/on-screen";
@@ -664,9 +665,9 @@ const lostOf = (view: AskView, failed: unknown): Lost => {
       };
 };
 
-export const useAnswerSheet = (): AnswerSheet => {
+export const useAnswerSheet = (stored?: Stored): AnswerSheet => {
   const [opened, setOpened] = useState<CallId | null>(null);
-  const [drafts] = useState(draftsOf);
+  const drafts = useMemo(() => draftsOf(stored), [stored]);
   const carried = useRef<Carried | null>(null);
   const putBack = useCallback((): void => {
     const was = carried.current;

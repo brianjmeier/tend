@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Files } from "../../../../packages/world/src/index";
+import { FileError, type Files } from "../../../../packages/world/src/index";
 import {
   FAKE_START,
   manualClock,
@@ -35,6 +35,11 @@ const counted = (files: Files) => {
     ...files,
     read: async (path) => {
       const bytes = await files.read(path);
+      reads.push({ path, bytes: bytes.length });
+      return bytes;
+    },
+    readRange: async (path, offset, length) => {
+      const bytes = await files.readRange(path, offset, length);
       reads.push({ path, bytes: bytes.length });
       return bytes;
     },
@@ -426,7 +431,7 @@ describe("the whole of a text a row cut", () => {
   };
 
   test("is kept beside the conversation's rows and read back in segments of at most 64 KiB to the last byte", async () => {
-    const files = memFiles();
+    const { files, reads } = counted(memFiles());
     const kept = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES);
     const whole = Array.from({ length: 30_000 }, (_, n) => `line ${n}`).join(
       "\n",
@@ -448,15 +453,114 @@ describe("the whole of a text a row cut", () => {
       ])
       .then((made) => made.slice(1));
     const read = await readAll(kept, row!.n);
+    const bytes = new TextEncoder().encode(whole).length;
+    const sizes = reads
+      .filter((one) => one.path !== PATH)
+      .map((one) => one.bytes);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(SEGMENT_BYTES + 1);
+    expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThanOrEqual(
+      bytes + read.segments - 1,
+    );
     expect([
       read.text === whole,
       read.segments,
       (await files.list("/tend/turns/t-builder/whole")).length,
-    ]).toEqual([
-      true,
-      Math.ceil(new TextEncoder().encode(whole).length / SEGMENT_BYTES),
-      1,
-    ]);
+    ]).toEqual([true, Math.ceil(bytes / SEGMENT_BYTES), 1]);
+  });
+
+  test("short reads through a character still fill a segment and preserve the next byte offset", async () => {
+    const files = memFiles();
+    const store = transcript(
+      {
+        ...files,
+        readRange: (path, offset, length) =>
+          files.readRange(path, offset, Math.min(length, SEGMENT_BYTES - 1)),
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    for (const overlap of [1, 2, 3]) {
+      const first = "a".repeat(SEGMENT_BYTES - overlap);
+      const text = `${first}🌱end`;
+      const [row] = await store.keep([cutTool(text)]);
+      expect(await store.whole(row!.n, "output", 0)).toEqual({
+        kind: "read",
+        segment: { text: first, next: first.length },
+      });
+      expect((await readAll(store, row!.n)).text).toBe(text);
+    }
+  });
+
+  test("a corrupt run of continuation bytes at the boundary is refused before it can repeat an offset", async () => {
+    const files = memFiles();
+    const store = transcript(files, manualClock(0), PATH, WHOLES_BYTES);
+    const size = SEGMENT_BYTES + 1;
+    await store.keep([cutTool("a".repeat(size))]);
+    for (const start of [0, SEGMENT_BYTES - 4]) {
+      const bytes = new Uint8Array(size).fill(0x61);
+      bytes[start] = 0xf1;
+      bytes.fill(0x80, start + 1);
+      await files.writePrivate("/tend/turns/t-builder/whole/0.output", bytes);
+      expect(await store.whole(0, "output", 0)).toEqual({
+        kind: "refused",
+        why: "row 0's output contains invalid UTF-8",
+      });
+    }
+  });
+
+  test("the file sets the end even when its size differs from the row's, and only that offset reads empty", async () => {
+    const files = memFiles();
+    const store = transcript(files, manualClock(0), PATH, WHOLES_BYTES);
+    await store.keep([cutTool("a".repeat(KEPT_BYTES + 1))]);
+    for (const size of [2 * SEGMENT_BYTES, 5, 0]) {
+      const text = "x".repeat(size);
+      await files.writePrivate(
+        "/tend/turns/t-builder/whole/0.output",
+        new TextEncoder().encode(text),
+      );
+      expect((await readAll(store, 0)).text).toBe(text);
+      expect(await store.whole(0, "output", size)).toEqual({
+        kind: "read",
+        segment: { text: "", next: null },
+      });
+      for (const from of [size + 1, Number.MAX_SAFE_INTEGER]) {
+        expect(await store.whole(0, "output", from)).toEqual({
+          kind: "refused",
+          why: `byte ${from} is not where a character of row 0's output starts`,
+        });
+      }
+    }
+  });
+
+  test("a read interrupted after a few bytes reports the error or the eviction, never a partial text", async () => {
+    const files = memFiles();
+    let fault: "failure" | "stalled" | "gone" = "failure";
+    const store = transcript(
+      {
+        ...files,
+        readRange: async (path, offset, length) => {
+          if (offset === 0) return files.readRange(path, offset, 5);
+          if (fault === "failure")
+            throw new FileError("other", path, "read failed");
+          if (fault === "stalled") return new Uint8Array();
+          await files.remove(path);
+          return files.readRange(path, offset, length);
+        },
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    await store.keep([cutTool("x".repeat(KEPT_BYTES + 1))]);
+    await expect(store.whole(0, "output", 0)).rejects.toThrow("read failed");
+    fault = "stalled";
+    await expect(store.whole(0, "output", 0)).rejects.toThrow("unexpected end");
+    fault = "gone";
+    expect(await store.whole(0, "output", 0)).toEqual({
+      kind: "refused",
+      why: "the whole of row 0's output is no longer kept: Tend lets the oldest go when a conversation holds more than it keeps of them, and all of them when it is started over",
+    });
   });
 
   test("a segment never splits a character on its edge, and the next starts where it stopped", async () => {
@@ -806,6 +910,36 @@ describe("which rows stand after going back to an earlier message", () => {
     const after = await kept.page({ kind: "after", row: PAGE - 1 });
     expect(numbers(after.rows)[0]).toBe(PAGE + 10);
     expect(after.older).toEqual({ kind: "before", row: PAGE + 10 });
+  });
+
+  test("a fork pages across overlapping cuts as they stood at the fork, even with a cursor inside a cut", async () => {
+    const kept = transcript(
+      await seeded(PAGE + 4),
+      manualClock(FAKE_START),
+      PATH,
+      WHOLES_BYTES,
+    );
+    await kept.append([
+      { kind: "wentBack", before: PAGE },
+      { kind: "wentBack", before: PAGE + 2 },
+      { kind: "wentBack", before: PAGE + 100 },
+    ]);
+    const point = await kept.mark();
+    await kept.append([{ kind: "wentBack", before: 0 }, said("later")]);
+
+    const page = await kept.upTo(point, point + 2);
+    expect(numbers(page.rows)).toEqual([
+      ...Array.from({ length: PAGE - 2 }, (_, n) => n + 2),
+      PAGE + 5,
+      PAGE + 6,
+    ]);
+    expect(page.older).toEqual({ kind: "before", row: 2 });
+    expect(page.newer).toBeNull();
+    const older = await kept.upTo(point, PAGE + 3);
+    expect(numbers(older.rows)).toEqual(
+      Array.from({ length: PAGE }, (_, n) => n),
+    );
+    expect(older.older).toBeNull();
   });
 
   test("the whole of a cut row's text is refused once the row no longer stands", async () => {

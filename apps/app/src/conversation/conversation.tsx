@@ -1,3 +1,4 @@
+import { withEffort } from "../kit/model-order";
 import { shownNameOf } from "../../../../packages/view/src/index";
 import { answersHere } from "../asks/answer-sheet";
 import { useOnPhone, useTouched } from "../screen/on-screen";
@@ -6,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +21,9 @@ import type {
 } from "../../../../packages/client/src/index";
 import {
   accountNamed,
+  orderChange,
+  type ModelOrder,
+  type ModelOptions,
   COMPACTING,
   isCompacting,
   isImage,
@@ -163,7 +168,7 @@ import {
   type RouteChoice,
   type RunsNow,
 } from "../kit/route-picker";
-import { noticeOf, outcomeOf, toldOf } from "../outcome";
+import { noticeOf, outcomeOf, toldOf, pickModel } from "../outcome";
 import {
   fileMachineOf,
   WordsContext,
@@ -501,8 +506,25 @@ const runsNowOf = (
         held,
       };
 
-const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
-  if (hosting.kind === "reading") return { kind: "reading" };
+// Reuse just the display label for the same connection, Tendy, role and
+// machine until its new hosting read lands. Commands still use live data.
+const recentRoutes = new WeakMap<ModelPicks, Route>();
+const routeShownOf = (
+  hosting: Hosting,
+  route: Route | null,
+  list: ModelPicks,
+  options: ModelOptions | undefined,
+): RouteShown => {
+  if (hosting.kind === "reading") {
+    const current = options?.current;
+    const program = options?.catalog.entries.find(
+      (e) => e.name === current?.program,
+    );
+    const kept =
+      recentRoutes.get(list) ??
+      shownRoute(current ?? null, program ?? null, null, null);
+    return kept ? { kind: "chosen", route: kept } : { kind: "reading" };
+  }
   if (hosting.kind === "unread") return { kind: "unread", why: hosting.why };
   if (route === null) return { kind: "none" };
   return hosting.kind === "stale"
@@ -540,7 +562,7 @@ const lastSaid = (rows: readonly Row[]): number =>
   rows.filter((one) => one.row.kind === "person").at(-1)?.n ?? -1;
 
 const choiceOf = (on: PinnedOn | null): RouteChoice => {
-  if (on === null) return { kind: "garden" };
+  if (on === null || on.kind === "order") return { kind: "garden" };
   if (on.kind === "ladder") return { kind: "ladder", ladder: on.ladder };
   if (on.kind === "model")
     return { kind: "model", pool: on.pool, model: on.model, effort: on.effort };
@@ -764,13 +786,21 @@ export function Talk({
   );
   const incoming = useContext(SharedContext)?.draft ?? null;
   const shared = tendy.parent === null ? incoming : null;
+  const timers = useTimers();
+  const list = modelPicks(client.call, tendy, timers);
+  const [opened, setOpened] = useState<ModelPicks | null>(null);
+  const latestModels = useSyncExternalStore(list.watch, list.last);
+  const picking = opened === list ? latestModels : null;
+  const canPick = offers.pickPrograms && shared === null;
+  useLayoutEffect(() => {
+    if (canPick && list.last().kind !== "read") void list.read();
+  }, [canPick, list]);
   const { hosting, again: hostAgain } = useHosting(
     client,
     tendy.id,
     data,
     offers.readHosting,
   );
-  const timers = useTimers();
   const rows = transcript.kind === "read" ? transcript.rows : [];
   useEffect(() => outbox.open(tendy.id), [outbox, tendy.id]);
   const version = useSyncExternalStore(outbox.watch, outbox.version);
@@ -1307,15 +1337,6 @@ export function Talk({
     [queued, sends, waitingGoing, steers, offers.editSent, starting],
   );
 
-  const list = modelPicks(client.call, tendy, timers);
-  const [opened, setOpened] = useState<ModelPicks | null>(null);
-  const picking = useSyncExternalStore(list.watch, () =>
-    opened === list ? list.last() : null,
-  );
-  const canPick = offers.pickPrograms && shared === null;
-  useEffect(() => {
-    if (canPick && list.last().kind !== "read") void list.read();
-  }, [canPick, list]);
   const [opens, setOpens] = useState<PickerOpens>(OPENS_ON_ROUTE);
   const [routeRefusal, setRouteRefusal] = useState<string | null>(null);
   const [stepped, setStepped] = useState<Stepped | null>(null);
@@ -1332,6 +1353,12 @@ export function Talk({
     stepped,
     ranModelOf(read?.facts ?? []),
   );
+  useEffect(() => {
+    if (hosting.kind === "reading") return;
+    if (canPick && hosting.kind === "read" && route !== null)
+      recentRoutes.set(list, route);
+    else recentRoutes.delete(list);
+  }, [canPick, hosting, list, route]);
   const programShown: Shown = {
     name: (program) => programOf(program)?.shown ?? program,
     kind: (program) => programOf(program)?.kind ?? null,
@@ -1366,6 +1393,30 @@ export function Talk({
     hostAgain();
   };
 
+  const applyOrder = async (
+    order: ModelOrder | null,
+    options: ModelOptions,
+  ) => {
+    const result = await pickModel(client.call, {
+      tendy: tendy.id,
+      change: orderChange(order, options.inherited),
+    });
+    const told = toldOf(result, "Changing what " + tendy.name + " runs on");
+    if (told !== null) return told;
+    if (
+      order?.models?.[0]?.model &&
+      order.models[0].model !== options.order.models?.[0]?.model
+    ) {
+      const model = order.models[0].model;
+      const entry = options.catalog.entries.find((e) =>
+        e.models?.listed?.models.some((m) => m.id === model),
+      );
+      if (entry) list.host.recents.note({ model, program: entry.name });
+    }
+    hostAgain();
+    void list.refresh();
+    return null;
+  };
   const stepEffort = async (delta: 1 | -1): Promise<void> => {
     if (hosting.kind === "stale") return refused(NO_EFFORT);
     if (runsOn === null || route === null || route.model === null) return;
@@ -1382,27 +1433,42 @@ export function Talk({
     if (next === null) return;
     setStepped({ on: runsOn, effort: next });
     setRouteRefusal(null);
-    const told = toldOf(
-      await client.call("tendies.pin", {
-        tendy: tendy.id,
-        on: {
-          kind: "route",
-          route: {
-            program: runsOn.program,
-            credential: pinnedCredential(hosting, runsOn),
-            model: offer.id,
-            effort: next,
-          },
-        },
-      }),
-      procedureWords("tendies.pin", tendy.name),
-    );
+    const nextOrder =
+      picks.options &&
+      withEffort(
+        picks.options.order,
+        picks.pickable.entries,
+        { program: runsOn.program, model: offer.id, effort: route.effort },
+        next,
+      );
+    if (typeof nextOrder === "string") {
+      setStepped(null);
+      return setRouteRefusal(nextOrder);
+    }
+    const told =
+      picks.options && nextOrder
+        ? await applyOrder(nextOrder, picks.options)
+        : toldOf(
+            await client.call("tendies.pin", {
+              tendy: tendy.id,
+              on: {
+                kind: "route",
+                route: {
+                  program: runsOn.program,
+                  credential: pinnedCredential(hosting, runsOn),
+                  model: offer.id,
+                  effort: next,
+                },
+              },
+            }),
+            procedureWords("tendies.pin", tendy.name),
+          );
     if (told !== null && told.tone === "error") {
       setStepped(null);
       return setRouteRefusal(told.words);
     }
     if (told !== null) notice(told);
-    hostAgain();
+    if (!picks.options) hostAgain();
   };
 
   const openEffort = async (): Promise<void> => {
@@ -2046,7 +2112,14 @@ export function Talk({
               }
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}
               working={working}
-              route={routeShownOf(hosting, route)}
+              route={routeShownOf(
+                hosting,
+                route,
+                list,
+                canPick && latestModels.kind === "read"
+                  ? latestModels.options
+                  : undefined,
+              )}
               fallen={fallen}
               routing={
                 offers.pickPrograms
@@ -2079,6 +2152,7 @@ export function Talk({
                           opens={opens}
                           host={list.host}
                           onModel={null}
+                          onOrder={applyOrder}
                           onChoose={choose}
                           onSettings={
                             offers.readSettings
