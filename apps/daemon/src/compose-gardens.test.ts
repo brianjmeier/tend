@@ -3,7 +3,7 @@ import {
   type WordCard,
 } from "../../../packages/protocol/src/index";
 import { afterEach, describe, expect, test } from "bun:test";
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   gardenProposal,
@@ -223,6 +223,34 @@ import { NO_SET_WAITS, SETTINGS_WITHDRAWN } from "./settings/change";
 afterEach(cleanupScratch);
 
 describe("the person's folder is named by asking Home's Tendy", () => {
+  test("a proposed folder that steps back out of a link is refused when the folder it reads as is not there", async () => {
+    const own = await ownNotes();
+    const away = await scratch();
+    await mkdir(`${away}/deep`);
+    await mkdir(`${away}/beside`);
+    await symlink(`${away}/deep`, `${own}/link`);
+    const { daemon, call } = await homeCallerOn(
+      await realRolesCode(),
+      fakeSecretStore(),
+    );
+    try {
+      const proposed = await call("settings.change", {
+        garden: daemon.home,
+        changes: [
+          { id: "code.own", value: `${own}/link/../beside`, was: null },
+        ],
+      });
+      expect(proposed).toMatchObject({
+        kind: "refused",
+        refusal: {
+          why: `${own}/beside is not a folder on local, so nothing was changed`,
+        },
+      });
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   test("Home's Tendy reads this machine's settings beside Home's, proposes the folder, the question waits on its card with nothing written, and after Change the folder's code loads and the next read offers its toolkit and board", async () => {
     const own = await ownNotes();
     const { daemon, call } = await homeCallerOn(

@@ -3276,10 +3276,10 @@ const composeIn = async (
     whole: Json | null,
   ): Promise<string | null> => {
     if (whole === null) return null;
-    if (id === CODE_OWN)
-      return typeof whole === "string" && whole !== ""
-        ? folderRefusal(whole)
-        : null;
+    if (id === CODE_OWN) {
+      const [folder] = ownFoldersOf(whole);
+      return folder === undefined ? null : folderRefusal(folder);
+    }
     if (id === MACHINES_LINKED) return linkedRefusal(whole);
     return id === MCP_PROXY_SERVERS ? proxyRefusal(whole) : null;
   };

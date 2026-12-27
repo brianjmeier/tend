@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { YES_OR_NO } from "../../../packages/programs/src/fake";
 import { NONE } from "../../../packages/programs/src/index";
 import {
@@ -353,6 +353,78 @@ test("a failed shipped load cannot authorize an older personal refusal or create
     ).toBe(false);
     await rm(shipped);
     expect(await changed(daemon, (seen) => seen.length === 0)).toEqual([]);
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a folder typed with a slash at its end loads, now and after a restart, and the setting keeps what was typed", async () => {
+  const kit = await personal();
+  let daemon = kit.daemon;
+  try {
+    const typed = `${kit.folder}/`;
+    const seen = async () => ({
+      yours: await until(
+        async () => {
+          daemon.clock.advance(BEAT_MS);
+          return rpcAnswer(daemon, "code.yours", daemon.app, {
+            machine: "local",
+          });
+        },
+        (one) => one.kind === "current",
+      ),
+      value: (
+        await rpcAnswer(daemon, "settings.listHere", daemon.app, {})
+      ).find((one) => one.setting.id === "code.own")?.setting.value,
+    });
+    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+      id: "code.own",
+      path: [],
+      value: typed,
+    });
+    const now = await seen();
+    daemon = await daemon.restart();
+    const restarted = await seen();
+    for (const one of [now, restarted]) {
+      expect(one.yours).toMatchObject({
+        kind: "current",
+        folder: kit.folder,
+        toolkits: ["Presser"],
+        refused: [],
+      });
+      expect(one.value).toBe(typed);
+    }
+  } finally {
+    await daemon.stop();
+  }
+});
+
+test("a path that steps back out of a link is the folder it reads as, and when nothing is there Settings says so", async () => {
+  const { daemon, folder } = await personal();
+  try {
+    const away = await scratch();
+    await mkdir(`${away}/deep`);
+    await mkdir(`${away}/beside/toolkits`, { recursive: true });
+    await symlink(`${away}/deep`, `${folder}/link`);
+    await rpcAnswer(daemon, "settings.writeHere", daemon.app, {
+      id: "code.own",
+      path: [],
+      value: `${folder}/link/../beside`,
+    });
+    const yours = await until(
+      async () => {
+        daemon.clock.advance(BEAT_MS);
+        return rpcAnswer(daemon, "code.yours", daemon.app, {
+          machine: "local",
+        });
+      },
+      (one) => one.kind === "refused",
+    );
+    expect(yours).toMatchObject({
+      kind: "refused",
+      folder: `${folder}/beside`,
+      why: `${folder}/beside does not exist: your folder holds toolkits/, roles/ or both`,
+    });
   } finally {
     await daemon.stop();
   }
