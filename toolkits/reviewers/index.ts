@@ -702,6 +702,8 @@ const lookoutOf = async (
 // per head for the lifetime of this pull record. Stop new submissions
 // rather than silently evicting an unanswered one.
 const MAX_PENDING = 16;
+const pendingCount = (was: Kept) =>
+  was.otherHeads.length + Number(was.posting !== null);
 
 const pendingAt = (was: Kept, head: string) =>
   was.posting?.head === head
@@ -816,7 +818,7 @@ const claimRefusal = (was: Kept, at: At): Answer | null => {
   // A shared account can advance the observed round without resolving
   // the previous attempt. Do not bind its approval to the newer ordinal.
   if (pendingAt(was, at.head)) return refused("invalid", BEING_POSTED);
-  if (was.otherHeads.length + Number(was.posting !== null) >= MAX_PENDING)
+  if (pendingCount(was) >= MAX_PENDING)
     return refused(
       "invalid",
       "Too many unresolved submissions on this pull request. Check GitHub before continuing.",
@@ -1776,10 +1778,36 @@ const removed = async (
     (one) => one.startsWith(ASK) && one.endsWith(` ${key}`),
   );
   await Promise.all(
-    [key, ...PARTS.map((part) => partKey(part, key)), ...asked].map((one) =>
+    [...PARTS.map((part) => partKey(part, key)), ...asked].map((one) =>
       retire(tend, one, null),
     ),
   );
+  // Read at commit so that even a claim made during cleanup survives.
+  // No retired Reviewer’s text, permissions or controls follow a reopened PR.
+  await tend.store.update(key, (raw) => {
+    const was = keptIn(raw);
+    if (!was || !pendingCount(was)) return null;
+    const attempts = was.posting
+      ? [...was.otherHeads, was.posting]
+      : was.otherHeads;
+    return {
+      ...was,
+      review: null,
+      posting: null,
+      posted: null,
+      hold: null,
+      pressed: null,
+      confirmedAttempt: null,
+      lastSubmission: null,
+      asks: [],
+      told: [],
+      otherHeads: attempts.map((one) => ({
+        ...one,
+        reviewer: one.reviewer ?? was.review?.tendy ?? null,
+        memory: null,
+      })),
+    };
+  });
 };
 
 const closed = async (
@@ -1789,6 +1817,8 @@ const closed = async (
   was: Kept,
   keys: readonly string[],
 ): Promise<Answer> => {
+  // Only unresolved pulls keep a compact record after closure.
+  if (!was.review && was.otherHeads.length > 0) return done("closed", key);
   const tendy = was.review?.tendy ?? null;
   const ended =
     tendy !== null && alive(tend, tendy)
@@ -2001,7 +2031,7 @@ const overWhy = (
   recordKey: string,
   record: Kept | null,
 ): string | null => {
-  if (record === null)
+  if (record === null || (record.review === null && pendingCount(record) > 0))
     return alive(tend, lookoutOfKey(recordKey)) ? CLOSED_ENDS : LOOKOUT_ENDS;
   return null;
 };
@@ -2294,15 +2324,17 @@ const resolvable = (
   was: Kept,
   reviewer: string,
   time: number,
+  head: string,
 ): (Attempt & AttemptKey) | null => {
-  const pending = was.posting;
+  const pending = pendingAt(was, head);
   if (
     !pending?.id ||
     pending.started === null ||
     time - pending.started < TOOL_DEADLINE_MS ||
     activeAttempts.has(pending.id) ||
     pending.reviewer !== reviewer ||
-    !assignedToAttempt(was, pending)
+    was.review?.tendy !== reviewer ||
+    (pending === was.posting && !assignedToAttempt(was, pending))
   )
     return null;
   return { ...pending, id: pending.id };
@@ -2354,10 +2386,7 @@ const standingHere = (
   if (pendingAt(was, now.head))
     return {
       kind: "unconfirmed",
-      choice:
-        was.posting?.head === now.head
-          ? resolvable(was, review.tendy, time)
-          : null,
+      choice: resolvable(was, review.tendy, time, now.head),
     };
   if (drafted !== null && drafted.head === now.head)
     return { kind: "drafted", draft: drafted };
@@ -2458,7 +2487,8 @@ const resolveSubmission = async (
   );
   const found = (await recordsOfReviewer(tend, reviewer)).find(
     ({ kept }) =>
-      kept.link === input.pullRequest && kept.posting?.id === input.attempt,
+      kept.link === input.pullRequest &&
+      pendingAt(kept, input.head)?.id === input.attempt,
   );
   if (!found) return stale;
   const { key } = found;
@@ -2469,7 +2499,7 @@ const resolveSubmission = async (
     const was = keptIn(stored.get(key));
     if (!was || was.link !== input.pullRequest) return changes;
     const time = tend.world.clock.now();
-    const pending = resolvable(was, reviewer, time);
+    const pending = resolvable(was, reviewer, time, input.head);
     if (!pending || pending.id !== input.attempt || pending.head !== input.head)
       return changes;
     const seen = decodedOr<Snapshot | null>(
@@ -2491,7 +2521,8 @@ const resolveSubmission = async (
     const { head, round, by, verdict, memory } = pending;
     const next = {
       ...was,
-      posting: null,
+      posting: was.posting?.head === head ? null : was.posting,
+      otherHeads: was.otherHeads.filter((one) => one.head !== head),
       lastSubmission: submissionOf(pending, input.decision, time),
     };
     if (confirmed) {
@@ -2506,7 +2537,7 @@ const resolveSubmission = async (
       if (memory) changes.set(...queuedMemory(tend, stored, reviewer, memory));
       // Keep the canvas cleanup due across a crash. A previous check may
       // already have withdrawn the question while the claim was pending.
-      if (by === "person")
+      if (by === "person" && was.posting?.head === head)
         changes.set(partKey("decision", key), "confirmed/" + pending.id);
       // The Reviewer’s listener closes the matching reader after restart.
       const name = partKey("draft", key);
@@ -3825,6 +3856,7 @@ const standingOf = async (
       ? reviewer
       : null;
   const intake = intakeOf(one, was.asks);
+  const pending = pendingAt(was, one.head);
   const current =
     reading === null || review === null || review.head !== one.head
       ? null
@@ -3837,10 +3869,11 @@ const standingOf = async (
     facts: one,
     intake,
     reading,
-    reviewer,
+    reviewer:
+      pending?.reviewer && pending.reviewer !== reviewer ? null : reviewer,
     progress,
     posted: was.posted,
-    unconfirmed: pendingAt(was, one.head) !== null,
+    unconfirmed: pending !== null,
     confirmed: was.posted !== null && confirmedByPerson(was, was.posted),
     told: was.told.includes(`${intake.kind} at ${one.head}`),
     hold: was.hold,

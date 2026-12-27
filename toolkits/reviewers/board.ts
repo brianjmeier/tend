@@ -6,7 +6,6 @@ import { isHeld, reasonWords, type HeldDraft, type Hold } from "./hold";
 import { POSTING } from "./manual";
 import type { Facts, Intake } from "./intake";
 import {
-  BEING_POSTED,
   PRIVATE_REVIEW,
   askedWords,
   guardsWords,
@@ -137,7 +136,7 @@ const placed = (auto: boolean, it: Standing): Placed | null => {
       group: GROUPS.reading,
       word:
         it.reviewer === null
-          ? BEING_POSTED
+          ? "Review submission unconfirmed. The original Reviewer is no longer available. Check GitHub. Tend will not submit another review for this commit."
           : "Review submission unconfirmed. Open the Reviewer to resolve it after checking GitHub.",
       tone: "warn",
       tags: [],

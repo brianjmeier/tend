@@ -9,6 +9,9 @@ import {
   LOOKED,
   KIM,
   opened,
+  plantedOn,
+  deskRows,
+  startIt,
   LINK,
   REVIEWS,
   headOf,
@@ -462,4 +465,111 @@ test("at the pending limit, another submission is refused without losing the fir
   f.g.restart();
   await move(1);
   expect((await f.refresh())[0]?.press).toEqual(first!.press);
+});
+
+test("closing a pull and reopening the same commit keeps the unanswered post blocked after restart", async () => {
+  const f = await fixture();
+  const [yes] = await f.refresh();
+  const head = opened(7, 1, KIM);
+  await f.lookStarting([], []);
+  expect(await f.read()).toMatchObject({
+    review: null,
+    posting: null,
+    otherHeads: [{ id: yes!.press!.input.attempt, memory: null }],
+  });
+  expect(f.g.roster.roster().entries.some((one) => one.id === f.reviewer)).toBe(
+    false,
+  );
+  f.g.restart();
+  await f.lookStarting([head], [head]);
+  expect(await f.read()).toMatchObject({
+    review: null,
+    otherHeads: [{ id: yes!.press!.input.attempt, memory: null }],
+  });
+  expect(
+    f.g.record().starts.filter((one) => one.role === "reviewer"),
+  ).toHaveLength(1);
+  expect(reviewsSent(f.g)).toHaveLength(1);
+  expect(await f.queue()).toBeNull();
+});
+
+test("manual review lets the original Reviewer resolve A after B without granting permission to post again", async () => {
+  const f = plantedOn(false, "reviewers.desk");
+  const { g, head } = f;
+  const start = async (version: number) => {
+    const next = opened(7, version, KIM);
+    await f.look([next]);
+    expect((await startIt(g, head)).kind).toBe("done");
+    await f.lookStarting([next], [next]);
+  };
+  await start(1);
+  const reviewer = f.starts()[0]!.tendy;
+  const as = g.tendOf(reviewer);
+  const submit = async (version: number) => {
+    shownAt(g, version, "OPEN");
+    shownAt(g, version, "OPEN");
+    g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+    expect(
+      refusal(await leave(g, as, version, "approve", "Original.")),
+    ).toStartWith("unreachable:");
+  };
+  const choices = async (wait = true) => {
+    if (wait) await g.advance(LOOKED);
+    await g.again(reviewer, "reviewers.held", {});
+    const shown = g.reading(reviewer, "reviewers.held", {});
+    if (shown?.kind !== "read") throw Error("No Reviewer board");
+    return (shown.value as unknown as { items: Row[] }).items.map(
+      (one) => one.press,
+    );
+  };
+  await submit(1);
+  const [yes, retry] = await choices();
+  if (!yes || !retry) throw Error("Missing resolution choices");
+  await start(2);
+  await submit(2);
+  const second = await choices();
+  expect(second[0]?.label).toBe("Mark as posted");
+  await f.look([opened(7, 1, KIM)]);
+  expect(await choices()).toEqual([yes, retry]);
+  expect((await g.pressOn(reviewer, { region, at: 1, ...retry })).kind).toBe(
+    "done",
+  );
+  expect((await g.pressOn(reviewer, { region, at: 0, ...yes })).kind).toBe(
+    "refused",
+  );
+  await f.look([opened(7, 2, KIM)]);
+  expect(await choices(false)).toEqual(second);
+  expect(reviewsSent(g)).toHaveLength(2);
+  expect(await g.keys("memory")).toEqual([]);
+});
+
+test("a replacement Reviewer cannot claim or resolve an unanswered submission", async () => {
+  const f = plantedOn(true, "reviewers.desk");
+  const { g, head } = f;
+  const first = opened(7, 1, KIM);
+  const next = opened(7, 2, KIM);
+  await f.lookStarting([first], [first]);
+  const original = f.starts()[0]!.tendy;
+  shownAt(g, 1, "OPEN");
+  shownAt(g, 1, "OPEN");
+  g.world.http.respond("POST", REVIEWS, status(503, [], "{}"));
+  expect(
+    refusal(await leave(g, g.tendOf(original), 1, "approve", "Original.")),
+  ).toStartWith("unreachable:");
+  await f.look([]);
+  await f.lookStarting([next], [next]);
+  const replacement = f.starts().at(-1)!.tendy;
+  expect(replacement).not.toBe(original);
+  await f.look([first]);
+  const [row] = await deskRows(g, head);
+  expect(row?.word).toContain("original Reviewer is no longer available");
+  expect(row?.press).toBeNull();
+  expect(row?.opens).toBeNull();
+  const shown = g.reading(replacement, "reviewers.held", {});
+  if (shown?.kind !== "read") throw Error("No Reviewer board");
+  expect(
+    (shown.value as unknown as { items: Row[] }).items.map((one) => one.press),
+  ).toEqual([null]);
+  expect(reviewsSent(g)).toHaveLength(1);
+  expect(await g.keys("memory")).not.toContain("garden " + replacement);
 });
