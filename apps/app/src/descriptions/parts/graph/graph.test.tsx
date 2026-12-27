@@ -1,6 +1,6 @@
 import "../../../../test-support/dom";
 
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   act,
   cleanup,
@@ -26,6 +26,7 @@ import { startingBoard } from "../../../../../../packages/protocol/test-support/
 import {
   archivedFixture,
   fixture,
+  FIXTURE_NOW,
   FLOW,
 } from "../../../../../../packages/view/src/fake";
 import type { Data } from "../../../../../../packages/view/src/index";
@@ -47,6 +48,8 @@ import {
   drawnLiveAt,
   drawnLiveCalling,
 } from "../../../../test-support/descriptions/seen-live";
+
+import * as layout from "./layout";
 
 afterEach(cleanup);
 
@@ -547,6 +550,32 @@ test("a region a toolkit's published graph fills is drawn by the Graph's own dra
       subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") },
     },
   ]);
+});
+
+test("a published graph updates the words without laying out the same boxes and connections again", () => {
+  const { view, movedTo } = drawnLiveAt(
+    'root = Stack("stack", [Region("flow")])',
+    flowOn(FLOWING),
+    REED,
+  );
+  const lines = spyOn(layout, "laidOut");
+  const column = spyOn(layout, "columned");
+  try {
+    const next = { ...FLOWING, edges: [["t-fern", "t-moss", "feeds"]] };
+    movedTo(flowOn(next), FIXTURE_NOW);
+    expect(view.getByText("After Fern, feeds")).toBeTruthy();
+    expect(lines).not.toHaveBeenCalled();
+    expect(column).not.toHaveBeenCalled();
+
+    const reversed = { ...next, edges: [["t-moss", "t-fern", "feeds"]] };
+    movedTo(flowOn(reversed), FIXTURE_NOW);
+    expect(view.getByText("After Moss, feeds")).toBeTruthy();
+    expect(lines).toHaveBeenCalled();
+    expect(column).toHaveBeenCalled();
+  } finally {
+    lines.mockRestore();
+    column.mockRestore();
+  }
 });
 
 test("a published graph with no nodes says its one line in place of a drawing", () => {

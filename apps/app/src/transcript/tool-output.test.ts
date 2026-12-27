@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { capToolOutput, readToolOutput } from "./tool-output";
+import { capToolOutput, outputLineCount, readToolOutput } from "./tool-output";
 
 describe("reading a tool's text output", () => {
   test("an MCP result shows its text parts, and JSON inside them is pretty-printed", () => {
@@ -71,6 +71,13 @@ describe("reading a tool's text output", () => {
     ]);
   });
 
+  test("plain output trims blank lines but keeps indentation and interior spacing", () => {
+    expect(readToolOutput(" \t\n\n  start \n\n\tend \n")).toEqual([
+      { kind: "prose", text: "  start \n\n\tend" },
+    ]);
+    expect(readToolOutput(" \t\n\n")).toEqual([]);
+  });
+
   test("anything else is the text exactly as written", () => {
     const text = "{ not json\n  indented   spacing kept";
     expect(readToolOutput(text)).toEqual([{ kind: "prose", text }]);
@@ -103,6 +110,34 @@ describe("capping long output", () => {
       { kind: "prose", text: lines(4) },
       { kind: "code", language: "plain", text: "line 1\nline 2" },
     ]);
+  });
+
+  test("a running preview keeps the end of wrapped code followed by prose", () => {
+    const tail = "🌱".repeat(50);
+    const blocks = readToolOutput(
+      `intro\n\`\`\`ts\n${"x".repeat(5000)}${tail}\n\n\`\`\`\ndone`,
+    );
+    expect(capToolOutput(blocks, 3, "last")).toEqual({
+      blocks: [
+        { kind: "code", language: "javascript", text: `${tail}\n` },
+        { kind: "prose", text: "done" },
+      ],
+      cut: true,
+    });
+    expect(outputLineCount(blocks)).toBe(4);
+  });
+
+  test("a newline just beyond the last full row still counts as a cut", () => {
+    const row = "x".repeat(100);
+    const code = { kind: "code", language: "plain", text: row } as const;
+    expect(capToolOutput([{ ...code, text: `${row}\n` }], 1, "first")).toEqual({
+      blocks: [code],
+      cut: true,
+    });
+    expect(capToolOutput([{ ...code, text: `\n${row}` }], 1, "last")).toEqual({
+      blocks: [code],
+      cut: true,
+    });
   });
 
   test("one very long line counts as the rows it wraps to", () => {

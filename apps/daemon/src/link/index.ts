@@ -12,6 +12,10 @@ import {
   type Json,
 } from "../../../../packages/protocol/src/decode";
 import {
+  givenPiece,
+  type GivenPiece,
+} from "../../../../packages/protocol/src/given";
+import {
   handMs,
   type Channel,
   type FarEnd,
@@ -143,8 +147,18 @@ export const BULK_AT = 256 * 1024;
 export const PROVE_WAIT_MS = 10_000;
 export const PROOF_LINE_MAX = 256;
 const KEPT = 4096;
+const UPLOAD_IDLE_MS = 2_000;
+
+const pieceRead = union<{ kind: "read"; answer: GivenPiece }>({
+  read: { answer: givenPiece },
+});
 
 type ToFar =
+  | {
+      readonly kind: "pieceReceived";
+      readonly id: string;
+      readonly number: number;
+    }
   | {
       readonly kind: "call";
       readonly id: string;
@@ -162,6 +176,7 @@ type ToFar =
   | { readonly kind: "frame"; readonly revision: number; readonly body: Json };
 
 type FromFar =
+  | { readonly kind: "piece"; readonly id: string; readonly number: number }
   | { readonly kind: "answer"; readonly id: string; readonly value: Json }
   | { readonly kind: "failed"; readonly id: string; readonly why: string }
   | { readonly kind: "pong" }
@@ -180,6 +195,7 @@ type FromFar =
 type FarCall = Extract<FromFar, { kind: "call" }>;
 
 const toFar = union<ToFar>({
+  pieceReceived: { id: text, number: whole },
   call: { id: text, procedure: text, input: json, by: json, listed: listedAt },
   cancel: { id: text },
   ping: {},
@@ -191,6 +207,7 @@ const toFar = union<ToFar>({
 });
 
 const fromFar = union<FromFar>({
+  piece: { id: text, number: whole },
   answer: { id: text, value: json },
   failed: { id: text, why: text },
   pong: {},
@@ -490,6 +507,7 @@ type Wire = {
   readonly said: Lines;
   readonly ended: AbortController;
   spoke: boolean;
+  piece: Extract<FromFar, { kind: "piece" }> | null;
 };
 
 export const link = (
@@ -509,6 +527,13 @@ export const link = (
     report,
     life,
   );
+
+type BulkLane = {
+  readonly stop: AbortController | null;
+  readonly channel: Channel;
+  readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+  ended: boolean;
+};
 
 type OverBulk = Forwarded | { readonly kind: "lost"; readonly why: string };
 
@@ -544,6 +569,8 @@ export const linkServing = (
   let lostSince: number | null = null;
   let lastWhy = "";
   let tries = 0;
+  let connectedAt = 0;
+  let brief = 0;
 
   const become = (next: LinkState): void => {
     current = next;
@@ -556,6 +583,7 @@ export const linkServing = (
   };
 
   const arm = (atMs: number, fire: () => void): void => {
+    if (life.aborted) return;
     disarm();
     tick = clock.setTimeout(() => {
       tick = null;
@@ -742,6 +770,7 @@ export const linkServing = (
 
   const connected = (on: Wire): void => {
     on.spoke = true;
+    connectedAt = clock.monotonic();
     void pushFrames(on).catch(
       owned(report, `sending what changed to ${machine} failed`),
     );
@@ -895,7 +924,7 @@ export const linkServing = (
       );
   };
 
-  const heardOne = (message: FromFar): void => {
+  const heardOne = (on: Wire, message: FromFar): void => {
     if (message.kind === "answer" || message.kind === "failed") {
       const call = pending.get(message.id);
       pending.delete(message.id);
@@ -904,6 +933,20 @@ export const linkServing = (
           message.kind === "answer"
             ? { kind: "answered", value: message.value }
             : fault(call.procedure, message.why, null),
+        );
+      if (
+        call?.procedure === "files.read" &&
+        message.kind === "answer" &&
+        on.piece?.id === message.id &&
+        decodeWith(pieceRead, message.value).kind === "decoded"
+      )
+        sendOn(
+          on,
+          encoded({
+            kind: "pieceReceived",
+            id: message.id,
+            number: on.piece.number,
+          }),
         );
     }
     if (message.kind === "call") farCallIn(message);
@@ -925,7 +968,8 @@ export const linkServing = (
         pongAt = clock.now();
         unanswered = unanswered.slice(1);
       }
-      if (message !== null) heardOne(message);
+      if (message !== null) heardOne(on, message);
+      on.piece = message?.kind === "piece" ? message : null;
     }
     schedule();
   };
@@ -944,8 +988,13 @@ export const linkServing = (
     wire = null;
     unanswered = [];
     disarm();
-    lostSince ??= clock.now();
-    redialNow();
+    const now = clock.now();
+    lostSince ??= now;
+    const early = clock.monotonic() - connectedAt < redialAfter(0);
+    brief = early ? brief + 1 : 0;
+    if (brief < 2) return redialNow();
+    arm(now + redialAfter(0), redialNow);
+    become({ kind: "dialing", since: stampOf(now) });
   };
 
   const listen = async (on: Wire): Promise<void> => {
@@ -988,7 +1037,9 @@ export const linkServing = (
       said: lines(),
       ended: new AbortController(),
       spoke: false,
+      piece: null,
     };
+    fresh.ended.signal.addEventListener("abort", closeIdle, { once: true });
     wire = fresh;
     heardAt = clock.now();
     unanswered = [{ at: clock.now(), asked: false }];
@@ -998,12 +1049,42 @@ export const linkServing = (
     sendOn(fresh, PING);
   };
 
+  // Keep at most one proved lane between upload pieces. Taking it is synchronous:
+  // a concurrent upload opens its own lane and never waits behind this one.
+  let idle: { readonly bulk: BulkLane; readonly timer: unknown } | null = null;
+
+  const takeIdle = (): BulkLane | null => {
+    if (idle === null) return null;
+    const { bulk, timer } = idle;
+    idle = null;
+    clock.clearTimeout(timer);
+    return bulk;
+  };
+
+  const closeBulk = ({ channel, reader }: BulkLane): void =>
+    letGo(channel, reader, report, `the bulk lane to ${machine}`);
+
+  const closeIdle = (): void => {
+    const bulk = takeIdle();
+    if (bulk !== null) closeBulk(bulk);
+  };
+
+  const watchUpload = (bulk: BulkLane): void => {
+    const ended = (): void => {
+      bulk.ended = true;
+      if (idle?.bulk === bulk) closeIdle();
+    };
+    void bulk.reader.closed.then(ended, ended);
+  };
+
   const overBulk = async (
     procedure: string,
     id: string,
     line: Uint8Array,
     signal: AbortSignal | null,
-    arriving: Arriving,
+    arriving: Arriving | undefined,
+    upload: Wire | null,
+    bulk: BulkLane | null,
   ): Promise<OverBulk> => {
     const both = AbortSignal.any(signal === null ? [life] : [life, signal]);
     const dropped = (): OverBulk => {
@@ -1014,29 +1095,62 @@ export const linkServing = (
         why: `the bulk connection to ${machine} dropped before ${procedure} was answered`,
       };
     };
-    const opened = await pipe.open(machine, "bulk", both).catch(() => null);
-    if (opened === null) return dropped();
-    if (opened.kind !== "opened")
-      return { kind: "lost", why: whyOf(machine, opened) };
-    const { channel } = opened;
-    const reader = channel.incoming.getReader();
+    const fresh = bulk === null;
+    if (bulk === null) {
+      // SSH listens for abort for the life of the process. A reusable lane
+      // has its own signal so only its current caller can interrupt a write.
+      const stop = upload === null ? null : new AbortController();
+      const stopOpening = (): void => stop?.abort();
+      if (stop !== null)
+        both.addEventListener("abort", stopOpening, { once: true });
+      const opened = await pipe
+        .open(machine, "bulk", stop?.signal ?? both)
+        .catch(() => null);
+      both.removeEventListener("abort", stopOpening);
+      if (opened === null) return dropped();
+      if (opened.kind !== "opened")
+        return { kind: "lost", why: whyOf(machine, opened) };
+      const { channel } = opened;
+      bulk = {
+        stop,
+        channel,
+        reader: channel.incoming.getReader(),
+        ended: false,
+      };
+      if (upload !== null) watchUpload(bulk);
+    }
+    const { channel, reader } = bulk;
+    const close = (): void => closeBulk(bulk);
+    if (both.aborted) {
+      close();
+      return dropped();
+    }
     const onAbort = (): void => {
       void channel.outgoing
         .send(encoded({ kind: "cancel", id }))
-        .then(
-          () => letGo(channel, reader, report, `the bulk lane to ${machine}`),
-          owned(report, `a cancel on the bulk lane to ${machine} failed`),
-        );
+        .catch(owned(report, `a cancel on the bulk lane to ${machine} failed`))
+        .then(close);
+      bulk.stop?.abort();
     };
     both.addEventListener("abort", onAbort, { once: true });
     const said = lines();
     let answer: Forwarded | null = null;
     try {
-      await channel.outgoing.send(proof);
-      await channel.outgoing.send(line);
+      if (upload === null) {
+        await channel.outgoing.send(proof);
+        await channel.outgoing.send(line);
+      } else {
+        for (const bytes of fresh ? [proof, line] : [line]) {
+          if (both.aborted || upload !== wire) return dropped();
+          const sent = await channel.outgoing.send(bytes).catch(() => null);
+          if (sent?.kind === "signed-out" || sent?.kind === "refused")
+            return fault(procedure, whyOf(machine, sent), null);
+          if (sent?.kind !== "sent") return dropped();
+        }
+      }
       let bytes = await readOr(reader);
       while (bytes !== null && answer === null) {
-        arriving();
+        arriving?.();
         const message = said
           .push(bytes)
           .map((each) => parsed(fromFar, each))
@@ -1053,10 +1167,19 @@ export const linkServing = (
       }
     } finally {
       both.removeEventListener("abort", onAbort);
+      if (!both.aborted) {
+        if (
+          upload !== null &&
+          upload === wire &&
+          !bulk.ended &&
+          answer?.kind === "answered" &&
+          idle === null
+        )
+          idle = { bulk, timer: clock.setTimeout(closeIdle, UPLOAD_IDLE_MS) };
+        else close();
+      }
     }
-    if (both.aborted) return dropped();
-    letGo(channel, reader, report, `a lane to ${machine}`);
-    return answer ?? dropped();
+    return both.aborted ? dropped() : (answer ?? dropped());
   };
 
   const request = (
@@ -1090,20 +1213,38 @@ export const linkServing = (
       by,
       listed: served.listedAt(),
     });
-    if (line.length >= BULK_AT || arriving !== undefined)
-      return overBulk(
-        procedure,
-        id,
-        line,
-        signal,
-        arriving ?? (() => undefined),
-      ).then((answer) => {
-        if (answer.kind !== "lost") return answer;
-        // The far end keeps its answer under this id, so asking again over the control lane runs nothing twice.
-        return arriving === undefined
-          ? fault(procedure, answer.why, null)
-          : request(id, by, procedure, input, signal);
-      });
+    if (line.length >= BULK_AT || arriving !== undefined) {
+      const upload =
+        arriving === undefined &&
+        (procedure === "files.append" || procedure === "shares.append") &&
+        wire?.spoke
+          ? wire
+          : null;
+      const tryLane = (bulk: BulkLane | null) =>
+        overBulk(procedure, id, line, signal, arriving, upload, bulk);
+      const borrowed = upload === null ? null : takeIdle();
+      return tryLane(borrowed)
+        .then((answer) => {
+          // An idle lane can die just as the next piece starts. Only replace a
+          // borrowed lane, once, keeping the id and exact bytes for deduplication.
+          if (
+            answer.kind === "lost" &&
+            borrowed !== null &&
+            upload === wire &&
+            !life.aborted &&
+            !signal?.aborted
+          )
+            return tryLane(null);
+          return answer;
+        })
+        .then((answer) => {
+          if (answer.kind !== "lost") return answer;
+          // The far end keeps its answer under this id, so asking again over the control lane runs nothing twice.
+          return arriving === undefined
+            ? fault(procedure, answer.why, null)
+            : request(id, by, procedure, input, signal);
+        });
+    }
     return new Promise<Forwarded>((resolve, reject) => {
       const onAbort = (): void => {
         if (!pending.delete(id)) return;
@@ -1132,16 +1273,19 @@ export const linkServing = (
     const both = AbortSignal.any([life, signal]);
     let at = from;
     let quiet = 0;
+    let brief = 0;
     while (!both.aborted) {
       const opened = await pipe
         .open(machine, "streams", both)
         .catch(() => null);
-      let heardAny = false;
+      const openedAt = clock.monotonic();
+      const before = at;
       if (opened !== null && opened.kind === "opened") {
         const { channel } = opened;
         const reader = channel.incoming.getReader();
         const onAbort = (): void =>
           letGo(channel, reader, report, `a lane to ${machine}`);
+        if (both.aborted) return onAbort();
         both.addEventListener("abort", onAbort, { once: true });
         try {
           await channel.outgoing.send(proof);
@@ -1149,7 +1293,6 @@ export const linkServing = (
           const said = lines();
           let bytes = await readOr(reader);
           while (bytes !== null) {
-            heardAny = true;
             for (const line of said.push(bytes)) {
               const message = parsed(fromFar, line);
               if (
@@ -1168,9 +1311,14 @@ export const linkServing = (
           letGo(channel, reader, report, `a lane to ${machine}`);
         }
       }
-      quiet = heardAny ? 0 : quiet + 1;
-      if (quiet > 0)
-        await sleep(clock, redialAfter(quiet - 1), both).catch(() => undefined);
+      const newer = at > before;
+      const early = clock.monotonic() - openedAt < redialAfter(0);
+      quiet = newer ? 0 : quiet + 1;
+      brief = newer && early ? brief + 1 : 0;
+      if (quiet > 0 || brief > 1)
+        await sleep(clock, redialAfter(Math.max(quiet - 1, 0)), both).catch(
+          () => undefined,
+        );
     }
   }
 
@@ -1222,9 +1370,14 @@ type Running =
   | {
       readonly kind: "running";
       readonly waiting: Set<Outgoing>;
+      readonly reading: boolean;
       readonly stop: AbortController;
     }
-  | { readonly kind: "done"; readonly line: Uint8Array };
+  | {
+      readonly kind: "done";
+      readonly line: Uint8Array;
+      readonly piece?: number;
+    };
 
 type Upward = {
   readonly procedure: string;
@@ -1502,15 +1655,38 @@ const answering = (
     });
   };
 
+  let nextPiece = 0;
+  const sendAnswer = (
+    near: Outgoing,
+    id: string,
+    line: Uint8Array,
+    piece?: number,
+  ): void => {
+    const failed = owned(report, `an answer to ${from} could not be sent`);
+    // Older peers ignore the extra line and keep replaying the ordinary answer.
+    if (piece !== undefined && near === control)
+      void near
+        .send(encoded({ kind: "piece", id, number: piece }))
+        .catch(failed);
+    void near.send(line).catch(failed);
+  };
+
   const finish = (id: string, stop: AbortController, answered: Reply): void => {
     const kept = calls.get(id);
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running")
       return;
     const line = remember(id, answered);
-    for (const near of kept.waiting)
-      void near
-        .send(line)
-        .catch(owned(report, `an answer to ${from} could not be sent`));
+    // A receipt must identify this answer even if its id is reused after FIFO eviction.
+    let piece: number | undefined;
+    if (
+      kept.reading &&
+      answered.kind === "answered" &&
+      decodeWith(pieceRead, answered.value).kind === "decoded"
+    ) {
+      piece = ++nextPiece;
+      calls.set(id, { kind: "done", line, piece });
+    }
+    for (const near of kept.waiting) sendAnswer(near, id, line, piece);
   };
 
   const callIn = (
@@ -1519,9 +1695,7 @@ const answering = (
   ): void => {
     const kept = calls.get(message.id);
     if (kept?.kind === "done") {
-      void near
-        .send(kept.line)
-        .catch(owned(report, `an answer to ${from} could not be sent`));
+      sendAnswer(near, message.id, kept.line, kept.piece);
       return;
     }
     if (kept?.kind === "running") {
@@ -1529,7 +1703,12 @@ const answering = (
       return;
     }
     const stop = new AbortController();
-    calls.set(message.id, { kind: "running", waiting: new Set([near]), stop });
+    calls.set(message.id, {
+      kind: "running",
+      waiting: new Set([near]),
+      stop,
+      reading: near === control && message.procedure === "files.read",
+    });
     heardIn(served, message, stop.signal, from).then(
       (answered) => finish(message.id, stop, answered),
       (error: unknown) =>
@@ -1559,6 +1738,8 @@ const answering = (
 
   const answerLane = async ({ lane, channel }: FarEnd): Promise<void> => {
     const reader = channel.incoming.getReader();
+    if (life.aborted)
+      return letGo(channel, reader, report, `a ${lane} lane from ${from}`);
     const end = (): void => {
       void reader
         .cancel()
@@ -1573,6 +1754,7 @@ const answering = (
     let proved = false;
     let streamed = false;
     const take = (line: string): boolean => {
+      if (life.aborted) return false;
       if (!proved) {
         proved = credential.proves(encoder.encode(line));
         clock.clearTimeout(proving);
@@ -1595,6 +1777,17 @@ const answering = (
         void channel.outgoing
           .send(PONG)
           .catch(owned(report, `a pong to ${from} could not be sent`));
+      if (message.kind === "pieceReceived" && channel.outgoing === control) {
+        const kept = calls.get(message.id);
+        if (kept?.kind === "done" && kept.piece === message.number) {
+          // Keep the id in its original FIFO position. A duplicate must never run a different call.
+          const line = answerLine(message.id, {
+            kind: "failed",
+            why: "This file piece was received. Request a fresh one.",
+          });
+          calls.set(message.id, { kind: "done", line });
+        }
+      }
       if (message.kind === "call") callIn(message, channel.outgoing);
       if (message.kind === "cancel") cancelIn(message.id);
       if (message.kind === "answer" || message.kind === "failed")

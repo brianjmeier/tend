@@ -174,6 +174,7 @@ export const sceneClient = (
       : refusal("unknown", NOT_IN_THIS_PREVIEW);
   return {
     client: {
+      asksAtOnce: board.asksAtOnce,
       call,
       terminal: board.terminal,
       data: board.data,

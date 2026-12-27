@@ -3,7 +3,11 @@ import {
   type LineMethod,
   type ProcedureName,
 } from "../../protocol/src/index";
-import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone";
+import { lineSplitter } from "../../protocol/src/lines";
+import {
+  DOOR_REQUESTS,
+  LINE_REQUEST_BYTES_BOUND,
+} from "../../protocol/src/phone";
 import type { WireOurs } from "../../protocol/src/wire";
 import type { Clock, KeyPair } from "../../world/src/index";
 import {
@@ -203,9 +207,9 @@ export const relayClient = (
     if (body.length > LINE_REQUEST_BYTES_BOUND) throw new Error(tooBig);
     return new Promise<void>((resolve, reject) => {
       const decoder = new TextDecoder();
+      const split = lineSplitter();
       let status: number | null = null;
       let held = "";
-      let broken: Error | null = null;
       let settled = false;
       const done = (finish: () => void): void => {
         if (settled) return;
@@ -222,32 +226,26 @@ export const relayClient = (
           status = said;
         },
         bytes: (bytes) => {
-          if (broken !== null) return;
+          if (settled) return;
           const text = held + decoder.decode(bytes, { stream: true });
+          // Keep a refused response whole until it ends.
           if (status !== 200) {
             held = text;
             return;
           }
-          let start = 0;
-          let end = text.indexOf("\n", start);
-          while (end >= 0) {
-            const one = text.slice(start, end);
-            if (broken === null && one.trim().length > 0) {
-              const result = read(one);
-              if (result.kind === "broken") broken = result.error;
-            }
-            start = end + 1;
-            end = text.indexOf("\n", start);
-          }
-          held = start === 0 ? text : text.slice(start);
-          if (broken !== null) {
-            const error = broken;
-            stop();
-            done(() => reject(error));
+          held = "";
+          for (const one of split.read(text)) {
+            if (one.trim().length === 0) continue;
+            const result = read(one);
+            if (result.kind === "broken")
+              return done(() => {
+                stop();
+                reject(result.error);
+              });
+            if (settled) return;
           }
         },
         end: () => {
-          if (broken !== null) return;
           if (status === null) return done(() => reject(new Error(UNANSWERED)));
           if (status !== 200)
             return done(() =>
@@ -257,7 +255,6 @@ export const relayClient = (
           done(() => reject(new Error(`the computer ended ${what}`)));
         },
         lost: (why) => {
-          if (broken !== null) return;
           if (signal.aborted) return done(resolve);
           done(() => reject(new Error(why)));
         },
@@ -271,6 +268,7 @@ export const relayClient = (
   else adopt(handed);
 
   return {
+    asksAtOnce: DOOR_REQUESTS,
     call: async <N extends ProcedureName>(name: N, input: unknown) => {
       const line = await settled();
       if (line === null) return refusal("unreachable", LINE_DOWN);

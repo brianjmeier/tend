@@ -74,11 +74,13 @@ const withSound = (
       : one,
   );
 
-test("each garden is read once while the live data stays, and once more for each move of it", () => {
+test("each garden is read once per live snapshot after the previous read finishes", async () => {
   const { asked, readers } = asking();
   const first = { moved: 1 };
   for (const at of [HOME, MOSS, HOME, MOSS])
     readers.store.readFor(readers.sourceOf(at), first);
+  for (const one of asked) one.answer({ kind: "read", listed: [] });
+  await settled();
   const second = { moved: 2 };
   for (const at of [HOME, MOSS, HOME])
     readers.store.readFor(readers.sourceOf(at), second);
@@ -88,6 +90,97 @@ test("each garden is read once while the live data stays, and once more for each
     { kind: "readSettings", garden: "home" },
     { kind: "readSettings", garden: MOSS.id },
   ]);
+});
+
+test.each(["readFor", "readOnLine"] as const)(
+  "%s during a slow read shows its answer and requests just one refresh",
+  async (update) => {
+    const { asked, readers } = asking();
+    const source = readers.sourceOf(HOME);
+    const listed = settingsFixture("home");
+    readers.store.readFor(source, 0);
+    for (let move = 1; move < 20; move++) readers.store[update](source, move);
+    expect(asked).toHaveLength(1);
+    asked[0]!.answer({ kind: "read", listed });
+    await settled();
+    expect(readers.store.held(HOME.id).listing).toEqual({
+      kind: "read",
+      listed,
+    });
+    expect(asked).toHaveLength(2);
+    const fresh = withSound(listed, true);
+    asked[1]!.answer({ kind: "read", listed: fresh });
+    await settled();
+    readers.store[update](source, 19);
+    expect([asked.length, readers.store.held(HOME.id).listing]).toEqual([
+      2,
+      { kind: "read", listed: fresh },
+    ]);
+  },
+);
+
+test("a save refreshes immediately over a slow read and is not held up by more live updates", async () => {
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(HOME);
+  const listed = settingsFixture("home");
+  const sound = soundOf(listed).setting;
+  const store = readers.store;
+  store.readFor(source, 0);
+  asked[0]!.answer({ kind: "read", listed });
+  await settled();
+  store.readFor(source, 1);
+  store.readFor(source, 2);
+  const saved = store.write(
+    source,
+    sound,
+    { kind: "value", value: true },
+    null,
+    seenIn(store.held(HOME.id), sound.id),
+  );
+  expect(asked[2]!.question.kind).toBe("changeSettings");
+  asked[2]!.answer({ kind: "done" });
+  await settled();
+  expect(asked[3]!.question.kind).toBe("readSettings");
+  store.readFor(source, 3);
+  store.readOnLine(source, 1);
+  expect(asked).toHaveLength(4);
+  const fresh = withSound(listed, true);
+  asked[3]!.answer({ kind: "read", listed: fresh });
+  expect(await saved).toBeNull();
+  asked[1]!.answer({ kind: "read", listed });
+  await settled();
+  expect([asked.length, store.held(HOME.id).listing]).toEqual([
+    5,
+    { kind: "read", listed: fresh },
+  ]);
+});
+
+test("leaving settings drops a pending background refresh", async () => {
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(MOSS);
+  const leave = readers.store.subscribe(MOSS.id, () => {});
+  readers.store.readFor(source, 1);
+  readers.store.readFor(source, 2);
+  leave();
+  asked[0]!.answer({ kind: "read", listed: [] });
+  await settled();
+  expect(asked).toHaveLength(1);
+});
+
+test("reopening does not wait for the previous visit's read, even if its answer never comes", async () => {
+  const { asked, readers } = asking();
+  const source = readers.sourceOf(MOSS);
+  const store = readers.store;
+  const leave = store.subscribe(MOSS.id, () => {});
+  store.readFor(source, 1);
+  leave();
+  const close = store.subscribe(MOSS.id, () => {});
+  store.readFor(source, 1);
+  expect(asked).toHaveLength(2);
+  asked[1]!.answer({ kind: "read", listed: [] });
+  await settled();
+  expect(store.held(MOSS.id).listing.kind).toBe("read");
+  close();
 });
 
 test("a reading answered after a newer one is dropped, and the newer listing stays", async () => {
@@ -384,4 +477,36 @@ test("a save that could not reach Tend says it may not have been saved, since th
     },
     { kind: "refused", why: "the link to devbox is down" },
   ]);
+});
+
+test("a confirmed save can close while its refresh is in flight, keeping the new value visible", async () => {
+  const { asked, readers } = asking();
+  const store = readers.store,
+    source = readers.sourceOf(HOME);
+  const listed = settingsFixture("home"),
+    sound = soundOf(listed).setting;
+  store.readFor(source, 0);
+  asked[0]!.answer({ kind: "read", listed });
+  await settled();
+  const saved = store.save(
+    source,
+    sound,
+    true,
+    null,
+    seenIn(store.held(HOME.id), sound.id),
+  );
+  asked[1]!.answer({ kind: "done" });
+  const result = await Promise.race([
+    saved,
+    new Promise<string>((resolve) => setImmediate(() => resolve("waiting"))),
+  ]);
+  expect(result).toBeNull();
+  expect(asked[2]!.question.kind).toBe("readSettings");
+  expect(seenIn(store.held(HOME.id), sound.id).value).toBe(true);
+  asked[2]!.answer({ kind: "read", listed: withSound(listed, true) });
+  await settled();
+  expect(seenIn(store.held(HOME.id), sound.id)).toEqual({
+    edit: null,
+    value: true,
+  });
 });

@@ -22,6 +22,7 @@ import {
   coveredFor,
   findTendy,
   gardenHolds,
+  gardenMembers,
   gardensAbove,
   getTendy,
   inReach,
@@ -399,6 +400,47 @@ test("a garden snoozed into the Backyard is seen from the Backyard it sleeps in 
     [true, true],
   ]);
   expect(ids(peersOf(snoozedMoss, moss))).toEqual([oak]);
+});
+
+test("garden members keep roster order and every row for a held id, even across snoozes and helpers", () => {
+  const entries = [
+    entry("t-under", "Under a helper", "t-hhhh4444iiii", "builder", null),
+    entry("t-detached", "Detached", "t-missing", "builder", null),
+    {
+      ...entry("t-kept", "Settings", "t-yard", "settings-keeper", null),
+      kept: { kind: "settings" } as const,
+    },
+    ...snoozedMoss.entries,
+    entry("t-under", "Same id", "t-yard", "builder", "safety-rules"),
+  ];
+  const now = { entries };
+  expect(gardenMembers(now, tendy("t-yard")).map((one) => one.name)).toEqual([
+    "Settings",
+    "Backyard",
+    "Busy Moss",
+    "late oak",
+  ]);
+  for (const { id: garden } of entries) {
+    expect(gardenMembers(now, garden)).toEqual(
+      entries.filter(
+        (one) => one.id === garden || gardenHolds(now, garden, one.id),
+      ),
+    );
+  }
+  expect(gardenMembers(now, tendy("t-missing"))).toEqual([]);
+});
+
+test("finding garden members walks the tree once for the whole roster", () => {
+  let reads = 0;
+  const entries = roster.entries.map((one) => ({
+    ...one,
+    get parent() {
+      reads++;
+      return one.parent;
+    },
+  }));
+  expect(gardenMembers({ entries }, tendy("t-home"))).toHaveLength(5);
+  expect(reads).toBeLessThanOrEqual(2 * entries.length);
 });
 
 test("gardens sleeping in one Backyard that grew in different gardens do not see each other", () => {

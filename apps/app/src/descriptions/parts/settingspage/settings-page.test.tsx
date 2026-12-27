@@ -1046,6 +1046,82 @@ describe("the one page", () => {
     ]);
   });
 
+  test("an expanded setting crossing the top edge stays in place as its controls open and close", async () => {
+    const { scroll } = await drawnIn(
+      dataOn("local", LOCAL),
+      atHome([SOUND], ALWAYS).client,
+      AT_THE_TOP,
+      null,
+      () => {},
+    );
+    const page = document.querySelector<HTMLElement>("[data-settings]")!;
+    const edited = await waitFor(() => {
+      const sound = page.querySelector('[data-setting="agents.sound"]');
+      expect(sound).toBeTruthy();
+      return sound!;
+    });
+    const below = page.querySelector('[data-settings-section="machines"]')!;
+    expect(below).toBeTruthy();
+    const layout = { height: 140, above: 0 };
+    scroll.placeOf = () => ({ width: 300, height: 20 });
+    scroll.boxOf = (el) => ({
+      x: 0,
+      width: 300,
+      y:
+        el === edited
+          ? 500 + layout.above
+          : el === below
+            ? 600 + layout.height + layout.above
+            : 0,
+      height: el === edited ? layout.height : 30,
+    });
+    scroll.top = 590;
+    scroll.foot = 1800;
+    fireEvent.wheel(page);
+    fireEvent.scroll(page);
+    for (const height of [420, 452, 420, 140]) {
+      layout.height = height;
+      act(() => scroll.resize());
+    }
+    expect(scroll.moved.filter((y) => y !== 590)).toEqual([]);
+    layout.above = 35;
+    act(() => scroll.resize());
+    expect(scroll.moved.at(-1)).toBe(625);
+  });
+
+  test("gliding across several sections reports only the destination and reuses the same program catalog", async () => {
+    const { client } = atHome([PROGRAMS_DECLARED, SOUND], ALWAYS);
+    const said: OpensAt[] = [];
+    const { scroll } = await drawnIn(
+      dataOn("local", LOCAL),
+      client,
+      AT_THE_TOP,
+      null,
+      (one) => said.push(one),
+    );
+    const page = document.querySelector<HTMLElement>("[data-settings]")!;
+    const rail = within(page.querySelector("nav")!);
+    const reads = () =>
+      client.calls.filter((c) => c.name === "tendy.options").length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    scroll.boxOf = (el) => ({
+      x: 0,
+      y: JOB_TOPS[el.getAttribute("data-settings-section") ?? ""] ?? 0,
+      width: 50,
+      height: 50,
+    });
+    scroll.foot = 2600;
+    await press(rail.getByRole("button", { name: "Look and keys" }));
+    for (const top of [410, 900, 1750, 2600]) {
+      await act(async () => {
+        scroll.top = top;
+        fireEvent.scroll(page);
+      });
+    }
+    expect([said.map(placed), reads()]).toEqual([["look"], before]);
+  });
+
   test("scrolled by hand, the row at the top of the view stays put while rows above it fill in, and at the very top the page stays at its top", async () => {
     const { scroll } = await drawnIn(
       dataOn("local", LOCAL),
@@ -1822,7 +1898,7 @@ describe("Safety, said for each machine in reach", () => {
   };
   const SAID = [
     "On this machine the reviewer runs on pi.",
-    "Safety is off on devbox because no account of everyday runs there, so every call there runs unchecked. Add an account that runs on devbox to everyday under Fallbacks.",
+    "Safety is off on devbox because no account of everyday runs there, so every call there runs unchecked. Add an account that runs on devbox to everyday under Model defaults.",
     "What the reviewer runs on oakbank is not known: oakbank cannot be heard.",
     `The reviewer cannot start on birchwood. ${UNFIT}`,
     "elmwood refused to say what the reviewer runs on there: The garden asked about is not one elmwood keeps, so it cannot say what the reviewer starts on for it.",
@@ -3493,9 +3569,7 @@ const gatedWrites = (inner: Client): Gated => {
   const held: (() => void)[] = [];
   return {
     client: {
-      data: inner.data,
-      live: inner.live,
-      terminal: inner.terminal,
+      ...inner,
       call: (name, input) =>
         name === "settings.change"
           ? new Promise<void>((resolve) => held.push(resolve)).then(() =>

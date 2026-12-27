@@ -1,7 +1,7 @@
 import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection";
 import { drawnOnThePage } from "../../../settings/on-the-page";
 import { reaching } from "../../../settings/asked-change";
-import { useHeld, type SecretCalls } from "../../../settings/readers";
+import { useGardenSettings, type SecretCalls } from "../../../settings/readers";
 import { only } from "../../../settings/use-declared";
 import { drawn } from "../drawing";
 import { SettingsCard } from "../../../settings/group";
@@ -29,12 +29,11 @@ export function Secrets({
   const rowAt = at.places.rowAtOf(home);
   const { readers } = at;
   const settings = only(
-    useHeld(
-      readers.store,
-      readers.sourceOf(at.places.atOf(home)),
+    useGardenSettings(
+      { ...readers, asks: reaching(readers.asks, EVERY_GARDEN_READS) },
+      at.places.atOf(home),
       at.moved,
       secrets,
-      reaching(readers.asks, EVERY_GARDEN_READS),
     ),
     (listed) =>
       listed.setting.control.kind === "secret" &&

@@ -16,6 +16,7 @@ import {
 } from "../../../../packages/view/src/waiting";
 import type { Ask, ChangeAnswer, SettingsAnswer } from "../descriptions/acts";
 import type { Notice } from "../kit/refusal";
+import { useQuietLine } from "../quiet-lines";
 import {
   askedIn,
   isSure,
@@ -86,6 +87,7 @@ export type SettingsStore = {
   readonly held: (key: string) => Held;
   readonly subscribe: (key: string, heard: () => void) => () => void;
   readonly readFor: (source: SettingsSource, moved: unknown) => void;
+  readonly readOnLine: (source: SettingsSource, line: number) => void;
   readonly read: (source: SettingsSource) => Promise<void>;
   readonly write: (
     source: SettingsSource,
@@ -125,11 +127,13 @@ type Reader = {
   held: Held;
   readonly heard: Set<() => void>;
   reads: number;
-  latest: Promise<void>;
+  latest: Promise<void> | null;
+  refresh: SettingsSource | null;
   readonly sending: Map<SettingId, Sending>;
   readonly landed: WeakSet<Edit>;
   readonly refusals: WeakMap<Edit, Notice>;
   moved: { readonly by: unknown } | null;
+  line: number | null;
 };
 
 // The last change of a setting on its way: the next one waits for it, and is written over what it leaves.
@@ -193,24 +197,33 @@ export const settingsStore = (): SettingsStore => {
       held: READING,
       heard: new Set(),
       reads: 0,
-      latest: Promise.resolve(),
+      latest: null,
+      refresh: null,
       sending: new Map(),
       landed: new WeakSet(),
       refusals: new WeakMap(),
       moved: null,
+      line: null,
     };
     readers.set(key, made);
     return made;
   };
   const change = (key: string, next: (held: Held) => Held): void => {
     const reader = readerOf(key);
-    reader.held = next(reader.held);
+    const held = next(reader.held);
+    if (held === reader.held) return;
+    reader.held = held;
     for (const heard of [...reader.heard]) heard();
   };
   const read = (source: SettingsSource): Promise<void> => {
     const reader = readerOf(source.key);
+    reader.refresh = null;
     reader.latest = readNow(source, reader);
     return reader.latest;
+  };
+  const refresh = (source: SettingsSource, reader: Reader): void => {
+    if (reader.latest !== null) reader.refresh = source;
+    else void read(source);
   };
   const readNow = async (
     source: SettingsSource,
@@ -218,33 +231,48 @@ export const settingsStore = (): SettingsStore => {
   ): Promise<void> => {
     reader.reads += 1;
     const mine = reader.reads;
-    const answer = await source.read();
-    if (mine !== reader.reads) return reader.latest;
-    if (answer.kind === "refused")
-      return change(source.key, (held) =>
-        held.listing.kind === "read"
-          ? { ...held, again: answer.why }
-          : { ...held, listing: { kind: "refused", why: answer.why } },
-      );
-    const listed = answer.listed;
-    change(source.key, (held) => ({
-      ...held,
-      listing: { kind: "read", listed },
-      again: null,
-      edits: pendingEdits(
-        new Map([...held.edits].filter(([, edit]) => !reader.landed.has(edit))),
-        listed,
-      ),
-    }));
+    try {
+      const answer = await source.read();
+      if (mine !== reader.reads) return reader.latest ?? undefined;
+      if (answer.kind === "refused")
+        return change(source.key, (held) =>
+          held.listing.kind === "read"
+            ? { ...held, again: answer.why }
+            : { ...held, listing: { kind: "refused", why: answer.why } },
+        );
+      const listed = answer.listed;
+      change(source.key, (held) => ({
+        ...held,
+        listing: { kind: "read", listed },
+        again: null,
+        edits: pendingEdits(
+          new Map(
+            [...held.edits].filter(([, edit]) => !reader.landed.has(edit)),
+          ),
+          listed,
+        ),
+      }));
+    } finally {
+      // Show each answer even if live updates are arriving faster than
+      // the link can reply. A save waits for its own read, not the next one.
+      if (mine === reader.reads) {
+        reader.latest = null;
+        if (reader.refresh !== null) void read(reader.refresh);
+      }
+    }
   };
   const note = (key: string, id: SettingId, notice: Notice | null): void =>
-    change(key, (held) => ({
-      ...held,
-      notes:
-        notice === null
-          ? without(held.notes, id)
-          : new Map(held.notes).set(id, notice),
-    }));
+    change(key, (held) =>
+      notice === null && !held.notes.has(id)
+        ? held
+        : {
+            ...held,
+            notes:
+              notice === null
+                ? without(held.notes, id)
+                : new Map(held.notes).set(id, notice),
+          },
+    );
   const dropped = (key: string, id: SettingId, edit: Edit): void => {
     if (readerOf(key).held.edits.get(id) === edit)
       change(key, (held) => ({ ...held, edits: without(held.edits, id) }));
@@ -269,7 +297,10 @@ export const settingsStore = (): SettingsStore => {
       landed.add(edit);
     else dropped(source.key, setting.id, edit);
     if (told?.tone === "error") refusals.set(edit, told);
-    await read(source);
+    // The daemon has committed the edit. Its value remains on screen until
+    // the fresh listing arrives. A refusal still waits for the actual value.
+    if (answer.kind === "done") void read(source);
+    else await read(source);
     return told;
   };
   // Where what the person saw was refused, a list built on it is refused for the same reason, and a single value goes over what is held.
@@ -341,15 +372,29 @@ export const settingsStore = (): SettingsStore => {
     held: (key) => readerOf(key).held,
     subscribe: (key, heard) => {
       const reader = readerOf(key);
-      if (reader.heard.size === 0) reader.moved = null;
+      if (reader.heard.size === 0) {
+        reader.moved = null;
+        reader.line = null;
+      }
       reader.heard.add(heard);
-      return () => void reader.heard.delete(heard);
+      return () => {
+        reader.heard.delete(heard);
+        if (reader.heard.size === 0) reader.refresh = null;
+      };
     },
     readFor: (source, moved) => {
       const reader = readerOf(source.key);
       if (reader.moved !== null && reader.moved.by === moved) return;
+      const opening = reader.moved === null;
       reader.moved = { by: moved };
-      void read(source);
+      if (opening) void read(source);
+      else refresh(source, reader);
+    },
+    readOnLine: (source, line) => {
+      const reader = readerOf(source.key);
+      if (reader.line === line) return;
+      reader.line = line;
+      refresh(source, reader);
     },
     read,
     note,
@@ -489,5 +534,8 @@ export const useGardenSettings = (
   at: GardenAt,
   moved: unknown,
   secrets: SecretCalls,
-): DeclaredState =>
-  useHeld(readers.store, readers.sourceOf(at), moved, secrets, readers.asks);
+): DeclaredState => {
+  const source = readers.sourceOf(at);
+  useQuietLine((line) => readers.store.readOnLine(source, line));
+  return useHeld(readers.store, source, moved, secrets, readers.asks);
+};
