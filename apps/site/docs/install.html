@@ -6,25 +6,18 @@
     <title>Install and first run &#183; Tend docs</title>
     <link rel="icon" href="../tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
+    <link rel="stylesheet" href="../site.css" />
     <link rel="stylesheet" href="docs.css" />
-    <script src="../theme-toggle.js"></script>
+    <script src="../site.js"></script>
   </head>
   <body data-page="install">
     <header class="site-head">
-      <div class="wrap">
-        <a class="brand" href="index.html"
-          ><span class="wordmark"
-            ><span class="sr-only">Tend</span
-            ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-          ><span class="section">Docs</span></a
+      <div class="bar">
+        <a class="wordmark" href="../" aria-label="Tend home"
+          ><i class="sprout-t"></i>end</a
         >
+        <a class="docs-link" href="index.html">Docs</a>
         <nav class="site-nav" aria-label="Site">
-          <a href="../index.html"
-            ><span class="wordmark"
-              ><span class="sr-only">Tend</span
-              ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-            ></a
-          >
           <a href="https://github.com/brianjmeier/tend">GitHub</a>
         </nav>
       </div>
@@ -34,48 +27,33 @@
       <main class="page">
         <h1>Install and first run</h1>
         <p class="lede">
-          Start <span class="kw">Home</span> with an agent program on your
-          computer. Try the tour whenever you like.
+          Run Tend on an Apple silicon Mac or Linux with Claude Code, Pi or
+          OpenCode.
         </p>
-
-        <h2 id="before">Before you start</h2>
-        <ul>
-          <li>
-            A Mac with Apple silicon, or a Linux machine. Tend can also link
-            another Linux machine, through a helper it runs there.
-          </li>
-          <li>
-            Tend is in alpha, so expect rough edges and changes between builds.
-            Adopt it at your own risk.
-          </li>
-          <li>
-            At least one agent program on your computer: Claude Code, Pi or
-            OpenCode.
-          </li>
-        </ul>
-
-        <h2 id="get">Get Tend</h2>
-        <div class="cta-row">
+        <div class="cta-row" id="get">
           <a
             class="cta lead"
             href="https://github.com/brianjmeier/tend/releases/latest"
-            ><svg class="g"><use href="#g-download" /></svg>Download Tend</a
+            >Download Tend</a
           >
-          <a class="cta" href="https://github.com/brianjmeier/tend"
-            ><svg class="g"><use href="#g-code" /></svg>Read the code</a
-          >
+          <a href="#build">Build from source</a>
         </div>
+        <p class="muted">
+          Tend is in alpha. Features may change between builds. Use it at your
+          own risk.
+        </p>
+        <h2 id="before">Install on your computer</h2>
         <ul>
           <li>
-            <b>Mac:</b> download
+            On <b>Mac</b>, download
             <code>Tend-&lt;version&gt;-macos-arm64.app.tar.gz</code>, unpack it,
             move <b>Tend</b> to Applications and start it. It needs macOS 14 or
             later. The app is signed and notarized. It starts Tend's daemon in
             the background, now and whenever you log in.
           </li>
           <li>
-            <b>NixOS:</b> use the flake, since the Linux archive does not run on
-            a standard NixOS system. Try it with
+            On <b>NixOS</b>, use the flake, since the Linux archive does not run
+            on a standard NixOS system. Try it with
             <code
               >nix --extra-experimental-features "nix-command flakes" run
               github:brianjmeier/tend</code
@@ -86,7 +64,7 @@
             and open <code>tend</code>. The flake has no Mac package.
           </li>
           <li>
-            <b>Other Linux:</b>
+            On <b>other Linux systems</b>,
             <a href="https://github.com/brianjmeier/tend#other-linux"
               >install WebKitGTK 4.1 and the OpenSSH client</a
             >. Then download the <code>linux-x64</code> or
@@ -104,7 +82,7 @@
           restarts the daemon, so let running work finish first. An older copy
           stays off gardens a newer Tend has used, and offers to update itself.
         </p>
-        <h3 id="build">Working from source</h3>
+        <h3 id="build">Build from source</h3>
         <p>
           For development requirements and the commands supported by the public
           snapshot, see the
@@ -242,15 +220,12 @@
     </div>
     <footer>
       <div class="wrap">
-        <span class="wordmark"
-          ><span class="sr-only">Tend</span
-          ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+        <span>© 2026 Tend</span>
+        <a href="https://github.com/brianjmeier/tend/blob/main/LICENSE"
+          >MIT license</a
         >
-        <span
-          >MIT licence &#183;
-          <a href="https://github.com/brianjmeier/tend">GitHub</a></span
-        >
-        <span>&#169; 2026</span>
+        <a href="support.html">Support</a>
+        <a href="privacy.html">Privacy</a>
       </div>
     </footer>
     <script src="../landed.js"></script>

@@ -1,6 +1,21 @@
 (() => {
   "use strict";
 
+  document.documentElement.dataset.os = ((agent, platform, touch) =>
+    /Android/i.test(agent)
+      ? "android"
+      : /iPhone|iPad|iPod/.test(agent) || (/Mac/i.test(platform) && touch > 1)
+        ? "ios"
+        : /Mac/i.test(platform)
+          ? "mac"
+          : /Linux/i.test(platform) && !/CrOS/.test(agent)
+            ? "linux"
+            : "other")(
+    navigator.userAgent,
+    navigator.userAgentData?.platform ?? navigator.platform ?? "",
+    navigator.maxTouchPoints ?? 0,
+  );
+
   const STORAGE_KEY = "tend-theme";
 
   const storedTheme = () => {
@@ -26,7 +41,9 @@
   const rememberTheme = (theme) => {
     try {
       localStorage.setItem(STORAGE_KEY, theme);
-    } catch {}
+    } catch {
+      // Keep the choice for this page even when storage is disabled.
+    }
   };
 
   applyTheme(currentTheme());
@@ -40,47 +57,21 @@
     const nav = document.querySelector(".site-nav");
     if (nav === null || nav.querySelector(".theme-toggle") !== null) return;
 
-    const style = document.createElement("style");
-    style.textContent = [
-      ".theme-toggle {",
-      "  display: inline-flex;",
-      "  align-items: center;",
-      "  gap: 7px;",
-      "  padding: 5px 11px;",
-      "  border: 1px solid var(--card-border);",
-      "  border-radius: 8px;",
-      "  background: var(--card);",
-      "  color: var(--muted);",
-      "  font: inherit;",
-      "  font-size: 13px;",
-      "  letter-spacing: 0.02em;",
-      "  cursor: pointer;",
-      "}",
-      ".theme-toggle:hover { color: var(--ink); }",
-      ".theme-toggle:focus-visible {",
-      "  outline: 2px solid var(--accent);",
-      "  outline-offset: 2px;",
-      "}",
-      ".theme-toggle svg { display: block; }",
-    ].join("\n");
-    document.head.append(style);
-
     const button = document.createElement("button");
     button.type = "button";
     button.className = "theme-toggle";
 
     const renderButton = () => {
-      const theme = currentTheme();
+      const theme = document.documentElement.dataset.theme;
       const next = theme === "dark" ? "light" : "dark";
       button.innerHTML = theme === "dark" ? SUN : MOON;
-      const label = document.createElement("span");
-      label.textContent = next === "dark" ? "Dark" : "Light";
-      button.append(label);
-      button.setAttribute("aria-label", `Switch to ${next} mode`);
+      button.title = `Switch to ${next} mode`;
+      button.setAttribute("aria-label", button.title);
     };
 
     button.addEventListener("click", () => {
-      const next = currentTheme() === "dark" ? "light" : "dark";
+      const next =
+        document.documentElement.dataset.theme === "dark" ? "light" : "dark";
       rememberTheme(next);
       applyTheme(next);
       renderButton();

@@ -37,7 +37,7 @@ the repository root after building the scenes.
 bun apps/site/docs/reference.ts
 ```
 
-The docs index, role table, toolkit list, glossary, `llms.txt` and
+The skill list, role table, toolkit list, glossary, `llms.txt` and
 `library.json` come from that registry and the words behind `garden.about`.
 The skill links serve the original `SKILL.md` files. Change a definition
 at its source. Personal roles, live settings and garden data stay local.
@@ -50,11 +50,11 @@ loop that starts by itself. Scrolling pins the board and Tendy explains
 dependencies, roles, toolkits, listeners, MCP servers, the board and gardens
 on that same example.
 Nothing on it reaches a daemon, and every name and number is sample data.
-The downloads sit outside the story: one button under the greeting, a
-header link, and a still "Want to tend with me?" card after the last
-section. Its QR code is drawn at build time and opens `phone/`. On phones and
-tablets the matching download leads. The iPhone and iPad link opens the App
-Store. Android visitors to `phone/` get the APK from the latest GitHub release.
+The download for the visitor’s platform appears below the heading, in the
+desktop header and in a download card after the last section. Its QR code
+is drawn at build time and opens `phone/`. The iPhone and iPad link opens
+the App Store. Android visitors to `phone/` get the APK from the latest
+GitHub release.
 A press on a download turns Tendy into one of its emojis before the link goes;
 `docs/tendy-emojis.md` at the repository root says how.
 
@@ -65,8 +65,9 @@ Tendy and the small Tendies are single pictures in `tendy/`, cut from the
 app's sprite sheets: `standing.png` is one cell at 240 by 256, and each
 `mini-<colour>.png` is the first cell at 90 by 96.
 
-The header's theme button comes from `theme-toggle.js`, which the docs share,
-so a chosen look carries between the front page and the docs.
+The front page, docs and phone page share fonts, colors and controls in
+`site.css`. The `site.js` script selects a platform and remembers the chosen
+theme across all three.
 
 ## Scenes
 
