@@ -12,7 +12,7 @@ import {
   type Json,
 } from "../../../../packages/protocol/src/index";
 import type { MachineId } from "../../../../packages/world/src/index";
-import { expiredChoices } from "../stored/index";
+import { expiredChoices } from "../stored/choices";
 import { partKey } from "../runtime/stores";
 import type { Report } from "../scope/task";
 import type { Doc, PartKey, Writer } from "../state/index";

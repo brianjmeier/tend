@@ -8,6 +8,7 @@ import {
   CallId,
   TendyId,
   isKept,
+  type KeptCall,
 } from "../../../../packages/protocol/src/index";
 import { askViewOf } from "../../../../packages/view/src/asks";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
@@ -322,23 +323,48 @@ test("when a question joins a card Tend raised, a pick stands on each question t
   expect(picks()).toEqual([["Keep"], [], []]);
 });
 
-const decision = (): AskView => {
-  const view = capView();
-  const first = view.questions[0]!;
-  return {
-    ...view,
-    sendsOnPick: false,
-    questions: [
-      first,
-      { ...first, key: "second", when: { question: 1, option: "Per plan" } },
-      { ...first, key: "third", when: { question: 1, option: "Per endpoint" } },
-    ],
+const decision = (
+  variant:
+    | "ordinary"
+    | "masked"
+    | "proposal"
+    | "program"
+    | "several"
+    | "single map" = "ordinary",
+): AskView => {
+  const data = fixture();
+  const base = data.asks.filter(isKept).find((one) => one.id === CAP)!;
+  if (base.wants.kind !== "answer") throw Error("expected the cap question");
+  const q = base.wants.questions[0]!;
+  const first =
+    variant === "masked" ? { ...q, ownWords: "masked" as const } : q;
+  const ask: KeptCall = {
+    ...base,
+    askedBy:
+      variant === "proposal" || variant === "program" ? variant : "tendy",
+    ...(variant === "single map"
+      ? { map: { garden: base.from, name: "Capacity", after: null } }
+      : {}),
+    wants: {
+      ...base.wants,
+      questions:
+        variant === "several"
+          ? [{ ...first, several: true }]
+          : variant === "single map"
+            ? [first]
+            : [
+                first,
+                { ...first, when: { question: 1, option: "Per plan" } },
+                { ...first, when: { question: 1, option: "Per endpoint" } },
+              ],
+    },
   };
+  const owner = data.tendies.find((t) => t.id === base.from)!;
+  return askViewOf({ ...data, asks: [ask] }, owner, ask, FIXTURE_NOW);
 };
 
-const device = (store: Stored, view = decision()) => {
+const device = (store: Stored, view = decision(), drafts = draftsOf(store)) => {
   const actions = acting();
-  const drafts = draftsOf(store);
   return {
     ...actions,
     ...renderHook(({ ask }) => useAnswering(ask, actions.act), {
@@ -393,14 +419,9 @@ test("reconnecting restores picks without copying notes, secrets or approvals", 
   const count = sent.length;
   const view = decision();
   for (const unsafe of [
-    { ...view, raisedBy: "tend" as const },
-    {
-      ...view,
-      questions: view.questions.map((q) => ({
-        ...q,
-        ownWords: "masked" as const,
-      })),
-    },
+    decision("proposal"),
+    decision("masked"),
+    decision("program"),
   ]) {
     const local = device(store, unsafe);
     expect(local.result.current.chosen[0]?.picked).toEqual([]);
@@ -464,14 +485,29 @@ test("switching the branch on a second screen never revives an earlier answer wi
   expect(desktop.result.current.replies).toBeNull();
 });
 
-test("staging a single choice in the phone sheet does not trigger the desktop's one-click action", async () => {
+test("a one-click action stays on the phone until the person sends it", async () => {
   const store = fakeStored();
   const phone = device(store, capView());
   const desk = device(store, capView());
   await act(async () => phone.result.current.choose(0, "Per plan"));
-  expect(desk.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  expect(phone.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  expect(desk.result.current.chosen[0]?.picked).toEqual([]);
   expect([...phone.acts, ...desk.acts]).toEqual([]);
 });
+
+test.each(["several", "single map"] as const)(
+  "one question still syncs when it has an explicit Answer step (%s)",
+  async (variant) => {
+    const store = fakeStored();
+    const view = decision(variant);
+    const phone = device(store, view),
+      desk = device(store, view);
+    await act(async () => phone.result.current.choose(0, "Per plan"));
+    expect(desk.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+    expect([...phone.acts, ...desk.acts]).toEqual([]);
+  },
+);
+
 test("a failed save leaves the selection available and tells the person it is local", async () => {
   const phone = device({
     ...fakeStored(),
@@ -501,4 +537,66 @@ test("a delayed first save cannot hide a refused second save on a single screen"
   await act(async () => release.resolve());
   expect(phone.result.current.chosen[1]!.picked).toEqual(["Per endpoint"]);
   expect(phone.result.current.localOnly).toBeTrue();
+});
+
+test("a late saved pick and reopening cannot erase a newer unsaved choice, and a successful edit resumes sync", async () => {
+  const facts = fakeStored();
+  let writes = 0;
+  const store: Stored = {
+    ...facts,
+    write: async (key, value) =>
+      ++writes === 2 ? "disk full" : facts.write(key, value),
+  };
+  const drafts = draftsOf(store);
+  const phone = device(store, decision(), drafts);
+  const desktop = device(facts);
+  facts.cut();
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  expect(phone.result.current.localOnly).toBeTrue();
+  await act(async () => facts.mend());
+  expect(phone.result.current.chosen[1]?.picked).toEqual(["Per endpoint"]);
+  expect(desktop.result.current.chosen[1]?.picked).toEqual([]);
+  phone.unmount();
+  const reopened = device(store, decision(), drafts);
+  expect(reopened.result.current.localOnly).toBeTrue();
+  expect(reopened.result.current.chosen[1]?.picked).toEqual(["Per endpoint"]);
+  await act(async () => reopened.result.current.choose(1, "Per plan"));
+  expect(reopened.result.current.localOnly).toBeFalse();
+  expect(desktop.result.current.chosen[1]?.picked).toEqual(["Per plan"]);
+  await act(async () => desktop.result.current.choose(1, "Per endpoint"));
+  expect(reopened.result.current.chosen[1]?.picked).toEqual(["Per endpoint"]);
+  expect([...phone.acts, ...desktop.acts, ...reopened.acts]).toEqual([]);
+});
+
+test("a save warning stays with its revision even after a local edit to a revised card", async () => {
+  const view = decision();
+  const phone = device({ ...fakeStored(), write: async () => "refused" }, view);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  expect(phone.result.current.localOnly).toBeTrue();
+  phone.rerender({ ask: { ...view, version: view.version + 1 } });
+  await act(async () => phone.result.current.writeOwn(0, "new words"));
+  expect(phone.result.current.localOnly).toBeFalse();
+});
+
+test("a screen keeping a private note cannot claim to have adopted a different saved choice", async () => {
+  const facts = fakeStored();
+  const sent: unknown[] = [];
+  const phone = device({
+    ...facts,
+    write: async (k, v) => {
+      sent.push(v);
+      return facts.write(k, v);
+    },
+  });
+  const desktop = device(facts);
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () =>
+    phone.result.current.writeUnder(0, "Per plan", "for this plan"),
+  );
+  await act(async () => desktop.result.current.choose(0, "Per endpoint"));
+  expect(phone.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  expect(sent.at(-1)).toMatchObject({ previous: [[1], [], []] });
+  expect(JSON.stringify(sent)).not.toContain("for this plan");
 });

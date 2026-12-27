@@ -1,5 +1,4 @@
 import {
-  canKeepChoices,
   choiceKey,
   choiceRevision,
   validChoices,
@@ -18,19 +17,17 @@ import type { Stored, StoredRead } from "../stored/stored";
 type Picks = readonly Chosen[];
 type Update = (before: Picks) => Picks;
 
+export const revisionOf = (view: AskView): number | string =>
+  choiceRevision(view.version, view.shared?.together);
+
 // A shared diagram can be opened from any contributor's board. Its first
 // member and ordered versions are the same from every entrance.
 const address = (view: AskView) => {
-  if (
-    view.wants.kind !== "answer" ||
-    view.raisedBy !== "itself" ||
-    !canKeepChoices(view.questions)
-  )
-    return null;
+  if (!view.keepsPicks) return null;
   const group = view.shared?.together;
   return {
     key: choiceKey(group?.[0]?.ask ?? view.ask),
-    revision: choiceRevision(view.version, group),
+    revision: revisionOf(view),
   };
 };
 
@@ -47,8 +44,12 @@ const marks = (view: AskView, chosen: Picks) => {
   );
 };
 
-const apply = (view: AskView, raw: unknown, before: Picks): Picks => {
-  if (!validChoices(view.questions, raw)) return before;
+const apply = (
+  view: AskView,
+  raw: readonly (readonly number[])[],
+  before: Picks,
+): Picks => {
+  const { reviews } = answerPlanOf(view, before);
   const next = [...before];
   let changed = false;
   for (const [i, q] of view.questions.entries()) {
@@ -56,13 +57,14 @@ const apply = (view: AskView, raw: unknown, before: Picks): Picks => {
     const one = before[i]!;
     const picked = selected.map((n) => q.options[n]!.label);
     if (
+      one.review?.restored ||
+      reviews[i] ||
       sameJson(picked, one.picked) ||
       one.words !== "" ||
       one.aside === "own" ||
       Object.values(one.underOptions).some(Boolean)
     )
       continue;
-    if (picked.length === 0 && one.review?.restored) continue;
     next[i] = { ...one, picked, aside: "none", review: undefined };
     changed = true;
   }
@@ -70,6 +72,9 @@ const apply = (view: AskView, raw: unknown, before: Picks): Picks => {
 };
 
 export const selectionsOver = (stored: Stored) => {
+  // A missed update must never let this screen roll back another screen's
+  // choices. Only a read or a successful write advances our saved copy.
+  const saved = new Map<string, { revision: number | string; picks: Json }>();
   // Keep local gestures immediate, but write them in order. An earlier
   // echo must not undo a second pick while it is still on its way.
   const writes = new Map<
@@ -83,8 +88,21 @@ export const selectionsOver = (stored: Stored) => {
       const accept = (read: StoredRead) => {
         if (read.kind !== "read") return;
         const { value } = read;
-        if (!isRecord(value) || value.revision !== at.revision) return;
-        receive((before) => apply(view, value.picks, before));
+        if (
+          !isRecord(value) ||
+          value.revision !== at.revision ||
+          !validChoices(view.questions, value.picks)
+        )
+          return;
+        const { picks } = value;
+        receive((before) => {
+          const chosen = apply(view, picks, before);
+          // If a local note or pending review kept a different choice,
+          // an edit elsewhere cannot silently replace the remote one.
+          if (sameJson(picks, marks(view, chosen)))
+            saved.set(at.key, { revision: at.revision, picks });
+          return chosen;
+        });
       };
       let latest = 0;
       const unsubscribe = stored.follow(at.key, (read) => {
@@ -116,8 +134,18 @@ export const selectionsOver = (stored: Stored) => {
       if (!at) return;
       const picks = marks(view, chosen);
       if (sameJson(picks, marks(view, before))) return;
-      const value: Json = { revision: at.revision, picks };
-      const write = () => stored.write(at.key, value);
+      const value = { revision: at.revision, picks };
+      const write = async () => {
+        const was = saved.get(at.key);
+        const problem = await stored.write(
+          at.key,
+          was?.revision === at.revision
+            ? { ...value, previous: was.picks }
+            : value,
+        );
+        if (problem === null) saved.set(at.key, value);
+        return problem;
+      };
       const done = (writes.get(at.key)?.done ?? Promise.resolve()).then(write);
       writes.set(at.key, { value, done });
       void done.then((problem) => {

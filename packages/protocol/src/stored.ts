@@ -1,4 +1,4 @@
-import { type AskVersion, type Question } from "./ask";
+import { type AskVersion, type Call, type Question, questionsOf } from "./ask";
 import type { CallId } from "./ids";
 import { message, variants, type MessageOf } from "./message";
 import { json, list, nullable, struct, text, type Json } from "./decode";
@@ -17,9 +17,28 @@ export const choiceRevision = (
 type Prompt = Pick<Question, "several" | "ownWords" | "settings"> & {
   readonly options: readonly unknown[];
 };
-export const canKeepChoices = (questions: readonly Prompt[]): boolean =>
-  questions.every((q) => q.ownWords !== "masked" && q.settings === null) &&
-  questions.some((q) => q.options.length > 0);
+// A toolkit action looks like a one-click question on the wire. Only
+// decisions with a separate Answer step on every screen can share picks.
+export const canKeepChoices = (
+  call: Call,
+  map?: readonly Question[],
+): boolean => {
+  const questions = map ?? questionsOf(call);
+  return (
+    call.askedBy === "tendy" &&
+    call.wants.kind === "answer" &&
+    (map !== undefined ||
+      (call.map === undefined &&
+        (questions.length > 1 || questions[0]?.several === true))) &&
+    questions.every(
+      (q) =>
+        q.ownWords !== "masked" &&
+        q.settings === null &&
+        !q.options.some((o) => o.whenLeft),
+    ) &&
+    questions.some((q) => q.options.length > 0)
+  );
+};
 
 export const validChoices = (
   questions: readonly Prompt[],

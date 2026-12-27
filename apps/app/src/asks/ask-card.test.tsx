@@ -24,7 +24,9 @@ import {
 import { askViewOf, tendyAsks } from "../../../../packages/view/src/asks";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Act, AskView } from "../../../../packages/view/src/index";
+import { draftsOf, KeptDrafts } from "./answering";
 import { AskCard } from "./ask-card";
+import { fakeStored } from "../stored/fake";
 import { TimersContext } from "../kit/timers";
 import { manualClock } from "../../../../packages/world/src/fake";
 
@@ -502,6 +504,42 @@ test("letter keys follow the newly opened branch even with a gap in question num
       ],
     },
   ]);
+});
+
+test("showing and clearing the save notice keeps focus in the option note", async () => {
+  const failed = Promise.withResolvers<string | null>();
+  const saved = Promise.withResolvers<string | null>();
+  const writes = [failed, saved];
+  const drafts = draftsOf({
+    ...fakeStored(),
+    write: () => writes.shift()!.promise,
+  });
+  const view = render(
+    <KeptDrafts.Provider value={drafts}>
+      <AskCard
+        ask={{ ...TWO_QUESTIONS, keepsPicks: true }}
+        onAct={() => {}}
+        opens={false}
+        rows={null}
+      />
+    </KeptDrafts.Provider>,
+  );
+  const note = () => view.getByRole("textbox", { name: "Your words on Moss" });
+  fireEvent.click(view.getByRole("radio", { name: /Moss/ }));
+  note().focus();
+  fireEvent.change(note(), { target: { value: "after lunch" } });
+  await act(async () => failed.resolve("offline"));
+  const warned = view.queryByText(/only on this screen/) !== null;
+  const kept = document.activeElement === note();
+  fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
+  note().focus();
+  await act(async () => saved.resolve(null));
+  expect([
+    warned,
+    kept,
+    view.queryByText(/only on this screen/),
+    document.activeElement === note(),
+  ]).toEqual([true, true, null, true]);
 });
 
 test("on a card of several questions, words written under an option pick it, and a final Enter sends the whole card", () => {

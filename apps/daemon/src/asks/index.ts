@@ -89,7 +89,7 @@ import {
   type Wants,
   type SignInLink,
 } from "../../../../packages/protocol/src/index";
-import { expiredChoices } from "../stored/index";
+import { expiredChoices } from "../stored/choices";
 import { answerRefusal } from "../../../../packages/programs/src/asking";
 import {
   drawnBy,

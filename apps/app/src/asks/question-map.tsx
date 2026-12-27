@@ -504,20 +504,18 @@ function MapQuestions({
 
 export function Questions(props: QuestionProps) {
   const roots = props.answering.branches;
-  const questions =
-    roots === null ? (
-      props.view.questions.map(props.children)
-    ) : (
-      <MapQuestions {...props} roots={roots} />
-    );
-  return props.answering.localOnly ? (
+  return (
     <>
-      <p role="status" className="m-0 text-meta text-muted">
-        These picks are only on this screen. Tend couldn’t save them.
-      </p>
-      {questions}
+      {props.answering.localOnly && (
+        <p role="status" className="m-0 text-meta text-muted">
+          These picks are only on this screen. Tend couldn’t save them.
+        </p>
+      )}
+      {roots === null ? (
+        props.view.questions.map(props.children)
+      ) : (
+        <MapQuestions {...props} roots={roots} />
+      )}
     </>
-  ) : (
-    questions
   );
 }

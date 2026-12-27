@@ -37,7 +37,7 @@ import type {
   AskView,
 } from "../../../../packages/view/src/index";
 import type { Stored } from "../stored/stored";
-import { selectionsOver } from "./selections";
+import { revisionOf, selectionsOver } from "./selections";
 import { useSavedFirst } from "./saved-first";
 import { useWaitEnds } from "./wait-ends";
 
@@ -154,6 +154,9 @@ export type Draft = {
   readonly mode?: MapMode;
 };
 
+const localOnlyFor = (draft: Draft | null, view: AskView): boolean =>
+  draft?.localOnly === true && revisionOf(draft.seen) === revisionOf(view);
+
 // The one owner of what is picked and written on each question. Every copy of a card shows it, and only a person's own act writes it.
 export type Drafts = {
   readonly follow: (view: AskView) => (() => void) | undefined;
@@ -176,6 +179,9 @@ export const draftsOf = (stored?: Stored): Drafts => {
       const key = draftKey(view);
       return selections?.follow(view, (update) => {
         const latest = kept.get(key) ?? null;
+        // A failed edit is still the person's draft. Reconnecting or reopening
+        // the card can replay the previous saved value after the failure.
+        if (localOnlyFor(latest, view)) return;
         const before = chosenIn(latest, view);
         const chosen = update(before);
         if (chosen !== before)
@@ -184,7 +190,7 @@ export const draftsOf = (stored?: Stored): Drafts => {
     },
     set: (key, draft) => {
       const before = kept.get(key) ?? null;
-      put(key, { ...draft, localOnly: before?.localOnly });
+      put(key, { ...draft, localOnly: localOnlyFor(before, draft.seen) });
       selections?.save(
         draft.seen,
         chosenIn(before, draft.seen),
@@ -211,11 +217,6 @@ export const draftKey = (view: AskView): string =>
   view.shared === undefined
     ? `${view.who.id}\u0000${view.key}`
     : `map\u0000${view.shared.key}`;
-
-export const revisionOf = (view: AskView): number | string =>
-  view.shared === undefined
-    ? view.version
-    : JSON.stringify(view.shared.together);
 
 // A window's drafts, so leaving a card waiting and coming back finds it as it was. A secret stays with its own card.
 export const KeptDrafts = createContext<Drafts | null>(null);
@@ -278,7 +279,7 @@ const useDraft = (ask: AskView) => {
   return {
     chosen,
     setChosen,
-    localOnly: draft?.localOnly === true && revisionOf(draft.seen) === revision,
+    localOnly: localOnlyFor(draft, ask),
     mode: draft?.mode ?? ("compact" as const),
     setMode,
   };

@@ -534,6 +534,35 @@ describe("a question map shared by Tendies", () => {
     expect(store.read(key)).toEqual({ kind: "read", answer: { value: null } });
   });
 
+  test("a screen that missed a pick cannot roll the map back on its next edit", async () => {
+    const { b, first, submit } = await together();
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    const key = choiceKey(first);
+    const revision = JSON.stringify(submit.together);
+    const initial = { revision, picks: [[0], []] };
+    expect((await store.write(key, initial)).kind).toBe("done");
+    const changed = { revision, picks: [[1], []] };
+    // Both screens worked from the first choice. Only the first of these
+    // competing writes can still be based on what the person saw.
+    const [desktop, phone] = await Promise.all([
+      store.write(key, { ...changed, previous: initial.picks }),
+      store.write(key, {
+        revision,
+        picks: [[0], [1]],
+        previous: initial.picks,
+      }),
+    ]);
+    expect([desktop.kind, phone.kind]).toEqual(["done", "refused"]);
+    expect(store.read(key)).toEqual({
+      kind: "read",
+      answer: { value: changed },
+    });
+    expect((await store.write(key, initial)).kind).toBe("refused");
+    expect(b.asks.answered()).toEqual([]);
+  });
+
   test("a board pick survives a restart without answering and is removed when the map closes", async () => {
     const { b, first, submit, mail } = await together();
     const key = choiceKey(first);
@@ -2881,6 +2910,22 @@ describe("trouble a toolkit's code shows, whose options may run its own tools", 
       second.picked,
       mailer.sent.map((one) => one.to),
     ]).toEqual(expected as never);
+  });
+
+  test("a toolkit action without a default option cannot be saved as a draft", async () => {
+    const b = await bench(recording().send);
+    const id = idOf(
+      await b.asks.raiseFor(SHELF, FERN.id, troubleOf(FERN), "tendy"),
+    );
+    const store = storedOn(b.writer, b.fake.clock, (doc) => [
+      openQuestionsIn(doc),
+    ]);
+    const result = await store.write(choiceKey(id), {
+      revision: 1,
+      picks: [[0]],
+    });
+    expect(result.kind).toBe("refused");
+    expect(b.picked).toEqual([]);
   });
 
   const leavable = (): Trouble => {
