@@ -689,6 +689,11 @@ export const linkServing = (
   ): void => {
     const was = wire;
     wire = null;
+    if (!was?.spoke) brief = 0;
+    else if (stoodLong()) {
+      brief = 0;
+      tries = 0;
+    }
     was?.ended.abort();
     if (was !== null) letGo(was.channel, was.reader, report, lane);
     unanswered = [];
@@ -768,13 +773,16 @@ export const linkServing = (
       );
   };
 
+  const stoodLong = (): boolean =>
+    clock.monotonic() - connectedAt >= redialAfter(0);
+
   const connected = (on: Wire): void => {
     on.spoke = true;
     connectedAt = clock.monotonic();
     void pushFrames(on).catch(
       owned(report, `sending what changed to ${machine} failed`),
     );
-    tries = 0;
+    if (brief < 2) tries = 0;
     lostSince = null;
     retryAt = null;
     awayReported = false;
@@ -985,14 +993,20 @@ export const linkServing = (
       );
       return;
     }
+    if (stoodLong()) {
+      brief = 0;
+      tries = 0;
+    } else brief += 1;
+    const why = `${machine} drops the connection as soon as it is made`;
+    if (brief > 2)
+      return failed(why, "it drops the connection as soon as it is made", null);
     wire = null;
     unanswered = [];
     disarm();
     const now = clock.now();
     lostSince ??= now;
-    const early = clock.monotonic() - connectedAt < redialAfter(0);
-    brief = early ? brief + 1 : 0;
     if (brief < 2) return redialNow();
+    faultAll(why, redialAfter(0));
     arm(now + redialAfter(0), redialNow);
     become({ kind: "dialing", since: stampOf(now) });
   };

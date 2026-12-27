@@ -7,7 +7,6 @@ import {
   type ModelId,
   type ProgramName,
   credentialWords,
-  offersChoice,
   OWN_SIGN_IN,
   sameModelAccount as same,
   sameJson,
@@ -18,7 +17,9 @@ import {
   type ModelOffer,
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
+import { accountKey, accountPreview, accountSummary } from "./account-preview";
 import { cx, Icon } from "./icons";
+import { PressMenu } from "./menu";
 import { ProgramMark } from "./program-mark";
 import { labelledPress, navRowClass } from "./primitives";
 import { focusKept } from "./use-overlay-focus";
@@ -34,13 +35,14 @@ const sameModel = (a: Model, b: Model) =>
 const rearranged = <T,>(
   list: readonly T[],
   index: number,
-  delta: -1 | 0 | 1,
+  delta: -1 | 0 | 1 | "first",
 ) => {
   const next = [...list];
   const [one] = next.splice(index, 1);
-  if (delta !== 0) next.splice(index + delta, 0, one!);
+  if (delta !== 0) next.splice(delta === "first" ? 0 : index + delta, 0, one!);
   return next;
 };
+const FIRST_ACCOUNT = "Choose first account";
 const ROW =
   "flex w-full min-w-0 items-center gap-2 border-b border-line px-3 py-2 text-left text-ui text-ink last:border-b-0";
 const BOX = "min-w-0 overflow-hidden rounded-row border border-line bg-card";
@@ -49,6 +51,7 @@ const ACTION = cx(labelledPress("ghost"), "shrink-0");
 const LINK =
   "min-h-8 rounded-press px-2 text-meta font-medium text-accent-text hover:bg-hover touch:min-h-11";
 const PAGE_SIZE = 40;
+const NO_ACCOUNTS: readonly MapCard[] = [];
 const AUTO: Model = { model: null, effort: null };
 
 type EffortTarget = {
@@ -140,6 +143,8 @@ export function ModelOrderEditor({
   refresh,
   effort: target,
   cancelCreate,
+  heading,
+  finishEdit,
 }: {
   readonly order: Order;
   readonly entries: readonly PickEntry[];
@@ -150,6 +155,8 @@ export function ModelOrderEditor({
   readonly inherit?: (() => Promise<Notice | null>) | null;
   readonly close?: () => void;
   readonly cancelCreate?: () => void;
+  readonly heading?: ReactNode;
+  readonly finishEdit?: () => void;
   readonly refresh?: (entry: PickEntry) => Promise<string | null>;
 }) {
   const [panel, go] = useState<Panel | null>(opening ?? null);
@@ -167,20 +174,16 @@ export function ModelOrderEditor({
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState<Notice | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const choicesPanel = useRef<HTMLDivElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
   const firstEffort = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const primary = useRef<HTMLButtonElement | null>(null);
+  const headed = useRef<HTMLDivElement>(null);
   const readOnly = save === null;
   const value = draft?.value ?? order;
   const models = value.models ?? [],
     accounts = value.accounts ?? [];
-  const program = (a: MapCard) => entries.find((e) => e.name === a.program);
-  const title = (a: MapCard) => program(a)?.shown ?? a.program;
-  const accountText = (a: MapCard) =>
-    a.credential.kind === "own"
-      ? title(a)
-      : title(a) + " · " + a.credential.name;
-  const live = (a: MapCard) => available.find((one) => same(a, one.account));
   const { active, choices, offers, catalog } = useMemo(() => {
     const active = entries.filter((e) => e.on);
     const choices = active
@@ -215,14 +218,18 @@ export function ModelOrderEditor({
     ]
       .filter(Boolean)
       .join(" · ");
-  const compatible = (m: Model, a: MapCard) =>
-    offersChoice(program(a), live(a), m);
-  const through = (m: Model, all = accounts) =>
-    all
-      .filter((a) => compatible(m, a))
-      .map(accountText)
-      .join(" → ");
+  const preview = !panel ? NO_ACCOUNTS : accounts.length ? accounts : choices;
+  const { program, title, accountText, live, through } = useMemo(
+    () => accountPreview(entries, available, preview),
+    [entries, available, preview],
+  );
   const open = (next: Panel | null) => {
+    // Hand focus to the one control that survives the change of panel.
+    if (
+      (next === "order" || next === "accounts") &&
+      choicesPanel.current?.contains(document.activeElement)
+    )
+      focusKept(backButton.current);
     go(next);
     show(PAGE_SIZE);
     if (next !== "effort") setEffortFor(null);
@@ -230,6 +237,7 @@ export function ModelOrderEditor({
     say(null);
   };
   const back = () => {
+    say(null);
     if (effortFor && panel !== "effort") return setEffortFor(null);
     focusKept(opener.current ?? primary.current);
     open(null);
@@ -243,15 +251,23 @@ export function ModelOrderEditor({
     say(null);
   };
   const choose = (m: Model) => {
-    const rest = (panel === "backup" ? models : models.slice(1)).filter(
-      (o) => !sameModel(m, o),
-    );
+    if (panel === "backup" && models.some((step) => sameModel(step, m))) {
+      say({
+        tone: "error",
+        words: label(m) + " is already in the model order.",
+      });
+      return;
+    }
     edit({
-      models: panel === "backup" ? [...rest, m] : [m, ...rest],
+      models:
+        panel === "backup"
+          ? [...models, m]
+          : [m, ...models.slice(1).filter((step) => !sameModel(step, m))],
     });
-    open(through(m) ? "order" : "accounts");
+    open(accounts.length && through(m) ? "order" : "accounts");
   };
   const select = (m: ModelOffer) => {
+    say(null);
     if (m.efforts.length) setEffortFor(m);
     else choose({ model: m.id, effort: null });
   };
@@ -273,11 +289,14 @@ export function ModelOrderEditor({
       }
       setDraft(null);
       open(null);
+      finishEdit?.();
       close?.();
     } finally {
       setBusy(false);
     }
   };
+  const accountReason = (a: MapCard) =>
+    live(a)?.reason ?? (!program(a) ? "Unavailable here" : null);
   const summary = (name: string, what: ReactNode, to: Panel) => (
     <button
       type="button"
@@ -302,8 +321,9 @@ export function ModelOrderEditor({
     selecting && !effortFor
       ? catalog.filter((m) => m.words.includes(term))
       : [];
+  const selected = accountSummary(accounts, readOnly ? "all" : "summary");
   const modelList = (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div ref={choicesPanel} className="flex min-w-0 flex-col gap-2">
       <input
         ref={input}
         type="search"
@@ -312,6 +332,7 @@ export function ModelOrderEditor({
         className="h-9 w-full min-w-0 rounded-press border border-line-strong bg-card px-3 text-ui text-ink touch:h-11 touch:text-touch"
         value={query}
         onChange={(e) => {
+          say(null);
           search(e.target.value);
           show(PAGE_SIZE);
         }}
@@ -337,10 +358,7 @@ export function ModelOrderEditor({
           </button>
         )}
         {filtered.slice(0, limit).map(({ offer: m }) => {
-          const run = through(
-            { model: m.id, effort: null },
-            accounts.length ? accounts : choices,
-          );
+          const run = through({ model: m.id, effort: null }, "summary");
           return (
             <button
               key={m.id}
@@ -396,12 +414,24 @@ export function ModelOrderEditor({
       )}
     </div>
   );
+  const feedback = notice && (
+    <p
+      className={cx(SUB, notice.tone === "error" && "text-red")}
+      role={notice.tone === "error" ? "alert" : "status"}
+    >
+      {notice.words}
+    </p>
+  );
   const changed = draft !== null && !sameJson(order, value);
   return (
     <div
       className="flex min-w-0 shrink-0 flex-col gap-2 text-ui text-ink"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && panel) {
+        if (
+          event.key === "Escape" &&
+          panel &&
+          !headed.current?.contains(event.target as Node)
+        ) {
           event.preventDefault();
           event.stopPropagation();
           if (!effortFor && query) search("");
@@ -409,6 +439,11 @@ export function ModelOrderEditor({
         }
       }}
     >
+      {heading && (
+        <div ref={headed} inert={busy}>
+          {heading}
+        </div>
+      )}
       <div className={BOX}>
         {summary(
           "Model",
@@ -422,8 +457,9 @@ export function ModelOrderEditor({
         )}
         {summary(
           "Accounts",
-          accounts.length
-            ? accounts.map((a, i) => (
+          accounts.length ? (
+            <>
+              {selected.first.map((a, i) => (
                 <span key={i}>
                   {i > 0 ? " → " : ""}
                   <span>{title(a)}</span>
@@ -431,8 +467,12 @@ export function ModelOrderEditor({
                     ? null
                     : " · " + a.credential.name}
                 </span>
-              ))
-            : "Inherited",
+              ))}
+              {selected.more}
+            </>
+          ) : (
+            "Inherited"
+          ),
           "accounts",
         )}
       </div>
@@ -450,12 +490,18 @@ export function ModelOrderEditor({
                       ? "Add backup"
                       : "Choose a model"}
             </strong>
-            <button type="button" className={LINK} onClick={back}>
+            <button
+              ref={backButton}
+              type="button"
+              className={LINK}
+              onClick={back}
+            >
               Back
             </button>
           </div>
+          {panel === "backup" && feedback}
           {effortFor ? (
-            <div className={BOX}>
+            <div ref={choicesPanel} className={BOX}>
               {[null, ...effortFor.efforts].map((effort) => (
                 <button
                   type="button"
@@ -473,7 +519,6 @@ export function ModelOrderEditor({
                       edit(next);
                       back();
                     } else choose({ model: effortFor.id, effort });
-                    setEffortFor(null);
                   }}
                 >
                   {effort ?? "Model default"}
@@ -487,14 +532,31 @@ export function ModelOrderEditor({
               <p className={SUB}>
                 Try each eligible account before changing models.
               </p>
+              {accounts.length > 3 && (
+                <PressMenu
+                  kind="quiet"
+                  label={FIRST_ACCOUNT}
+                  word={FIRST_ACCOUNT}
+                  menuLabel={FIRST_ACCOUNT}
+                  glyph={<Icon name="up" size={14} />}
+                  width={252}
+                  items={accounts.slice(1).map((a, i) => ({
+                    kind: "item",
+                    label: [accountText(a), accountReason(a)]
+                      .filter(Boolean)
+                      .join(" · "),
+                    onSelect: () =>
+                      edit({ accounts: rearranged(accounts, i + 1, "first") }),
+                  }))}
+                />
+              )}
               <div className={BOX}>
                 {accounts.map((a, i) => (
-                  <div className={ROW} key={JSON.stringify(a)}>
+                  <div className={ROW} key={accountKey(a)}>
                     <span className="min-w-0 flex-1 break-words">
                       {i + 1}. {accountText(a)}
                       <span className={cx(SUB, "block")}>
-                        {live(a)?.reason ??
-                          (!program(a) ? "Unavailable here" : null)}
+                        {accountReason(a)}
                       </span>
                     </span>
                     <Moves
@@ -516,7 +578,7 @@ export function ModelOrderEditor({
                   .map((a) => (
                     <button
                       type="button"
-                      key={JSON.stringify(a)}
+                      key={accountKey(a)}
                       className={cx(ROW, "hover:bg-hover")}
                       onClick={() => edit({ accounts: [...accounts, a] })}
                     >
@@ -581,14 +643,7 @@ export function ModelOrderEditor({
           )}
         </div>
       )}
-      {notice && (
-        <p
-          className={cx(SUB, notice.tone === "error" && "text-red")}
-          role={notice.tone === "error" ? "alert" : "status"}
-        >
-          {notice.words}
-        </p>
-      )}
+      {panel !== "backup" && feedback}
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2">
           {inherit && (
@@ -601,12 +656,12 @@ export function ModelOrderEditor({
               Use garden defaults
             </button>
           )}
-          {(changed || cancelCreate) && (
+          {(changed || cancelCreate || finishEdit) && (
             <>
               <button
                 type="button"
                 className={labelledPress("primary")}
-                disabled={busy || !changed}
+                disabled={busy || (!changed && !finishEdit)}
                 aria-busy={busy}
                 onClick={() => void submit(() => save(value))}
               >
@@ -618,6 +673,7 @@ export function ModelOrderEditor({
                 disabled={busy}
                 onClick={() => {
                   cancelCreate?.();
+                  finishEdit?.();
                   setDraft(null);
                   setEffortFor(null);
                   open(null);

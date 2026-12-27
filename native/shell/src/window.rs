@@ -9,15 +9,14 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Builder, LogicalSize, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
-use tauri_plugin_notification::NotificationExt;
+use tauri::{AppHandle, Builder, LogicalSize, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry, ipc::Channel, webview::PageLoadEvent};
 use tokio::sync::oneshot;
 
 use crate::{
     daemon_start::Start,
     door::{self, Called, Door, Ended, LINE_BOUND, Pool, Route},
     download, machine_file,
-    notify::{Note, Notices, Permission, Poster},
+    notify::note_of,
     outside,
     page::{FRAMES_SCRIPT, MAIN, PAGE, own_page},
     place::{self, Place, Told},
@@ -40,7 +39,6 @@ pub struct Shell {
     store: Option<[u8; 16]>,
     streams: Mutex<HashMap<(String, u32), oneshot::Sender<()>>>,
     downloads: Result<PathBuf, String>,
-    notices: Notices,
     start: Start,
 }
 
@@ -49,7 +47,7 @@ impl Shell {
         let downloads = home.filter(|home| home.is_absolute()).map(|home| home.join(download::DOWNLOADS)).ok_or_else(|| "Tend shows a download in its folder under your home folder, and HOME is not an absolute path".to_owned());
         let door = place::door_of(place, told);
         let pool = Pool::new(door.clone());
-        Shell { door, pool, data: place::data_of(place, told), store: store_of(told), streams: Mutex::default(), downloads, notices: Notices::default(), start }
+        Shell { door, pool, data: place::data_of(place, told), store: store_of(told), streams: Mutex::default(), downloads, start }
     }
 
     fn stop(&self, label: &str, stream: u32) {
@@ -176,30 +174,9 @@ pub(crate) async fn open_machine_file(target: machine_file::Target) -> Result<()
     tauri::async_runtime::spawn_blocking(move || machine_file::run_file_opener(&command)).await.map_err(|_| machine_file::UNAVAILABLE.to_owned())?
 }
 
-struct Posted<'app>(&'app AppHandle);
-
-impl Poster for Posted<'_> {
-    fn permission(&self) -> Result<Permission, String> {
-        match self.0.notification().permission_state() {
-            Ok(PermissionState::Granted) => Ok(Permission::Granted),
-            Ok(PermissionState::Denied) => Ok(Permission::Denied),
-            Ok(PermissionState::Prompt | PermissionState::PromptWithRationale) => Ok(Permission::Ask),
-            Err(error) => Err(format!("the notification permission could not be read: {error}")),
-        }
-    }
-
-    fn request(&self) -> Result<bool, String> {
-        self.0.notification().request_permission().map(|state| state == PermissionState::Granted).map_err(|error| format!("the notification permission could not be asked for: {error}"))
-    }
-
-    fn post(&self, note: &Note) -> Result<(), String> {
-        self.0.notification().builder().title(&note.title).body(&note.body).show().map_err(|error| format!("the notification could not be shown: {error}"))
-    }
-}
-
 #[tauri::command]
-pub(crate) fn notify(app: AppHandle, shell: State<'_, Arc<Shell>>, title: String, body: String) -> Result<(), String> {
-    shell.notices.notify(&Posted(&app), &title, &body)
+pub(crate) async fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    platform::post(&app, &note_of(&title, &body)?).await
 }
 
 #[tauri::command]
@@ -238,7 +215,7 @@ fn shell() -> Result<Shell, String> {
 }
 
 pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init()).plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     let builder = platform::configure_builder(builder, &shell.data).manage(shell);
     platform::with_invoke_handler(builder)
         .on_page_load(|webview, payload| {
@@ -276,6 +253,7 @@ pub fn run() -> ExitCode {
             let main = windowed(app.handle(), &opening, MAIN, PAGE, TITLE, MAIN_SIZE)?;
             main.set_min_size(Some(LogicalSize::new(SMALLEST.0, SMALLEST.1)))?;
             main.show().and_then(|()| main.set_focus())?;
+            platform::ask_to_notify().unwrap_or_else(|why| eprintln!("[tend] {why}"));
             Ok(())
         })
         .build(tauri::generate_context!());
