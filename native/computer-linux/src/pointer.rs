@@ -132,18 +132,29 @@ fn reachable(at: Spot, width: u16, height: u16) -> Option<(i16, i16)> {
     Some((coordinate(at.x, width)?, coordinate(at.y, height)?))
 }
 
+fn reaches(desk: &Desk, To { window, pid, is_choice }: To, point: Spot) -> Result<bool, Failed> {
+    // The menu may have closed since the row was checked. Its parent is never a substitute.
+    if is_choice {
+        return Ok(desk.is_under_popup(window, point));
+    }
+    if desk.is_inside(window, point)? {
+        return desk.lands(window, &[point]);
+    }
+    Ok(desk.owner_at(window, point)? == Some(pid))
+}
+
 /// Where a point of the window is on the screen, when a press there would reach that window. Read while the server is held.
 /// A point beyond the window's edge is one of a menu of the app that hangs over it, and must reach a window of the app.
 /// One inside it may reach an open menu or list of the app when it is for a choice there.
-fn aimed(desk: &Desk, To { window, pid, is_choice }: To, point: Spot) -> Result<Result<(i16, i16), Stopped>, Failed> {
+fn aimed(desk: &Desk, aim: To, point: Spot) -> Result<Result<(i16, i16), Stopped>, Failed> {
+    let To { window, pid, .. } = aim;
     if !desk.is_shown(window) || desk.owner(window).ok() != Some(pid) {
         return Ok(Err(Stopped::Gone));
     }
     if !desk.is_front(window) {
         return Ok(Err(Stopped::Behind));
     }
-    let is_reached = if desk.is_inside(window, point)? { desk.lands(window, &[point])? || is_choice && desk.is_under_popup(window, point) } else { desk.owner_at(window, point)? == Some(pid) };
-    if !is_reached {
+    if !reaches(desk, aim, point)? {
         return Ok(Err(Stopped::Covered));
     }
     let at = desk.on_screen(window, point)?;
@@ -339,6 +350,21 @@ pub fn act(desk: &Desk, aim: To, points: &[Spot], gesture: &Gesture) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_menu_choice_cannot_fall_through_to_the_uncovered_window() -> Result<(), Failed> {
+        use x11rb::protocol::xproto::{CreateWindowAux, WindowClass};
+
+        let desk = Desk::open()?;
+        let window = desk.x.generate_id()?;
+        desk.x.create_window(0, window, desk.root, 30, 150, 120, 120, 0, WindowClass::INPUT_OUTPUT, 0, &CreateWindowAux::new())?.check()?;
+        desk.x.map_window(window)?.check()?;
+        let at = Spot { x: 60.0, y: 60.0 };
+        let aim = To { window, pid: std::process::id(), is_choice: false };
+        assert!(reaches(&desk, aim, at)?);
+        assert!(!reaches(&desk, To { is_choice: true, ..aim }, at)?);
+        Ok(())
+    }
 
     #[test]
     fn a_partly_visible_window_cannot_turn_an_offscreen_press_into_one_at_the_screen_edge() {

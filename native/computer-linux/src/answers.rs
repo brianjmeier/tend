@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -219,11 +220,16 @@ pub struct Answers {
     aimed: HashMap<Window, Aimed>,
     fronts: Fronts,
     keyboard: Keyboard,
+    last_click: Option<(Window, Instant)>,
     /// Who does something from behind while the person's keyboard is kept, and in which app, or None for one that is opened.
     watched: Option<(String, Option<u32>)>,
 }
 
 const MOST_AIMED: usize = 50;
+
+/// GTK treats an early release over an item as part of opening the menu and leaves it open.
+const MENU_SHELL_TIMEOUT: Duration = Duration::from_millis(500);
+
 
 const PASSWORD: &str = "That is a password field, and only the person fills those in, even when the password is on the screen or they gave it to you. Ask them to do it.";
 const NO_AREA: &str = "A value of several lines goes only into a text area. Elsewhere a line end can act as Return, so nothing was set. Set it without line ends.";
@@ -302,7 +308,7 @@ fn not_sent(why: &str) -> Value {
 
 impl Answers {
     pub fn open(folder: &Path) -> Option<Self> {
-        Some(Self { folder: folder.to_owned(), desk: Desk::open().ok()?, tree: None, written: None, aimed: HashMap::new(), fronts: Fronts::default(), keyboard: Keyboard::open().ok()?, watched: None })
+        Some(Self { folder: folder.to_owned(), desk: Desk::open().ok()?, tree: None, written: None, aimed: HashMap::new(), fronts: Fronts::default(), keyboard: Keyboard::open().ok()?, last_click: None, watched: None })
     }
 
     pub fn desk(&self) -> &Desk {
@@ -501,13 +507,31 @@ impl Answers {
                 Some(said)
             }
             Asked::Pointer { window, pid, bundle, team, points, row, was, gesture } => {
+                let click = matches!(gesture, Gesture::Click { .. });
+                let mut waited = false;
+                if let Some((_, last)) = self.last_click.filter(|(at, _)| click && at == window)
+                    && last.elapsed() < MENU_SHELL_TIMEOUT
+                    && row.as_ref().is_some_and(|row| self.is_open_choice(*window, *pid, row))
+                {
+                    waited = true;
+                    while let Some(left) = MENU_SHELL_TIMEOUT.checked_sub(last.elapsed()) {
+                        if pointer::is_stopped() {
+                            return Some(not_sent(pointer::BY_PERSON));
+                        }
+                        std::thread::sleep(left.min(Duration::from_millis(10)));
+                    }
+                }
                 if let Some(was) = was {
                     let [at] = points.as_slice() else { return Some(not_sent(NOT_THERE)) };
                     if let Err(why) = self.reach(*window, *pid, was, Some(*at)) {
                         return Some(not_sent(if pointer::is_stopped() { pointer::BY_PERSON } else { why }));
                     }
                 }
-                let is_choice = matches!(gesture, Gesture::Click { .. }) && row.as_ref().is_some_and(|row| self.is_open_choice(*window, *pid, row));
+                let is_choice = click && row.as_ref().is_some_and(|row| self.is_open_choice(*window, *pid, row));
+                // If the menu disappeared, never let the same point resolve to the window underneath.
+                if waited && !is_choice {
+                    return Some(not_sent(NOT_THERE));
+                }
                 // A choice in an open list was just told apart from what lies under it.
                 let mut points = points.clone();
                 if let Some(row) = row.as_ref().filter(|_| !is_choice) {
@@ -519,6 +543,9 @@ impl Answers {
                 }
                 let is_app = identity::of_process(*pid).is_ok_and(|one| one.name == *bundle && one.list == team);
                 let done = if is_app { pointer::act(&self.desk, pointer::To { window: *window, pid: *pid, is_choice }, &points, gesture) } else { Err(CHANGED.to_owned()) };
+                if click && done.is_ok() {
+                    self.last_click = Some((*window, Instant::now()));
+                }
                 Some(match done {
                     Ok(()) => json!({ "sent": true, "verified": false, "words": "Done, with the person's own pointer. Whether it had an effect is not known." }),
                     Err(why) => not_sent(&why),
