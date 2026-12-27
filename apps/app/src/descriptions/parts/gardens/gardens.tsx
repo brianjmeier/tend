@@ -12,10 +12,9 @@ import {
   type RefObject,
 } from "react";
 
-import {
-  sameJson,
-  type After,
-  type TendyId,
+import type {
+  After,
+  TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens";
 import {
@@ -295,6 +294,9 @@ type LineProps = {
 const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
   const a = prev.line.row;
   const b = next.line.row;
+  // A fresh snapshot can change a row's menu or drag targets even if its
+  // label stays the same. Comparing the entire tree would compute them all.
+  if (a !== b) return false;
   const prevWakes =
     a.snooze.kind === "snoozed"
       ? wakeWhen(a.snooze.until, prev.seen.clock)
@@ -316,8 +318,10 @@ const sameLineProps = (prev: LineProps, next: LineProps): boolean => {
     (droppedOn(prev.drag.target) === a.id) ===
       (droppedOn(next.drag.target) === b.id) &&
     prevWakes === nextWakes &&
-    sameJson(prev.line, next.line) &&
-    sameJson(prev.look, next.look)
+    prev.line.depth === next.line.depth &&
+    prev.line.fold === next.line.fold &&
+    prev.look.look === next.look.look &&
+    toldOf(prev.look) === toldOf(next.look)
   );
 };
 
@@ -550,7 +554,7 @@ function ShelfMenu({
           onSelect: () => openYard(row),
         },
       ],
-      ...menus[at]!.groups,
+      ...menus[at]!.groups(),
     ),
   }));
   const [only] = offered;
