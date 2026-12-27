@@ -645,46 +645,48 @@ describe("a review with findings is kept, and a checker its Reviewer starts chec
     expect(reviewsSent(g)).toEqual([]);
   });
 
-  test("a late reader cannot post an earlier round's draft when both review reads lag", async () => {
-    const { g, as, head } = await ready();
-    await drafting(g, as, "changes", `First.\n${FINDING}`);
-    const reader = lastReader(g);
-    expect(await judgeAll(g, ["needs-change"])).toEqual(["kept"]);
-    const check = reviewers.tools.finishCheck;
-    let changed = false;
-    const call = async (
-      tend: Tend,
-      input: Parameters<typeof check.call>[1],
-    ) => {
-      const intercept: Tend["call"] = async (tool, args) => {
-        const result = await tend.call(tool, args);
-        if (tool === "reading.reader")
-          await tend.store.update(idOf(head) + "/o/r#7", (raw) => {
-            if (!isRecord(raw) || !isRecord(raw.review))
-              throw Error("Missing assignment");
-            changed = true;
-            return {
-              ...raw,
-              review: { ...raw.review, assigned: 2, round: 1 },
-            };
-          });
-        return result;
+  for (const verdict of ["needs-change", "nothing"] as const)
+    test(`a late reader cannot post or reassign an earlier draft after a round change: ${verdict}`, async () => {
+      const { g, as, head, reviewer } = await ready();
+      await drafting(g, as, "changes", `First.\n${FINDING}`);
+      const reader = lastReader(g);
+      expect(await judgeAll(g, [verdict])).toEqual(["kept"]);
+      const check = reviewers.tools.finishCheck;
+      let changed = false;
+      const call = async (
+        tend: Tend,
+        input: Parameters<typeof check.call>[1],
+      ) => {
+        const intercept: Tend["call"] = async (tool, args) => {
+          const result = await tend.call(tool, args);
+          if (tool === "reading.reader")
+            await tend.store.update(idOf(head) + "/o/r#7", (raw) => {
+              if (!isRecord(raw) || !isRecord(raw.review))
+                throw Error("Missing assignment");
+              changed = true;
+              return {
+                ...raw,
+                review: { ...raw.review, assigned: 2, round: 1 },
+              };
+            });
+          return result;
+        };
+        return check.call({ ...tend, call: intercept }, input);
       };
-      return check.call({ ...tend, call: intercept }, input);
-    };
-    g.swap({
-      kind: "toolkit",
-      toolkit: {
-        ...reviewers,
-        tools: { ...reviewers.tools, finishCheck: { ...check, call } },
-      },
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...reviewers,
+          tools: { ...reviewers.tools, finishCheck: { ...check, call } },
+        },
+      });
+      await checkedPosts(g);
+      expect(changed).toBe(true);
+      expect(lettersTo(g, reviewer)).toEqual([]);
+      expect(reviewsSent(g)).toEqual([]);
+      expect(await memoriesOf(as)).toEqual([]);
+      expect(getTendy(g.roster.roster(), reader)).toBeNull();
     });
-    await checkedPosts(g);
-    expect(changed).toBe(true);
-    expect(reviewsSent(g)).toEqual([]);
-    expect(await memoriesOf(as)).toEqual([]);
-    expect(getTendy(g.roster.roster(), reader)).toBeNull();
-  });
 
   test("a checked draft retries a failed preflight without discarding the review", async () => {
     const { g, as, reviewer } = await ready();

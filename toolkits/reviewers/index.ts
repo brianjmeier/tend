@@ -3554,12 +3554,22 @@ const draftDropped = async (tend: Tend, mine: Drafted): Promise<Outcome> => {
   return SETTLED;
 };
 
+// A reader can finish after a reassignment, including a return to the
+// same commit and round. Its findings and its reasons belong to one draft.
+const stillReading = async (tend: Tend, found: Mine, mine: Drafted) => {
+  if (found.key !== recordOfDraft(mine.key)) return false;
+  const current = await draftOf(tend, found.key);
+  return currentDraft(found.kept, current) && current.id === mine.draft.id;
+};
+
 const toldAgain = async (
   tend: Tend,
   mine: Drafted,
   words: string,
 ): Promise<Answer> => {
   const found = await mineOf(tend);
+  if (isMine(found) && !(await stillReading(tend, found, mine)))
+    return done("superseded", true);
   const again = isMine(found) ? await reassigned(tend, found, words) : null;
   if (again !== null && (again.kind !== "refused" || mayPass(again)))
     return again;
@@ -3584,15 +3594,7 @@ const postChecked = async (
     return found.kept.posting?.id === null
       ? outcomeOf(await identifyOlderClaim(tend, found))
       : SETTLED;
-  // A reader can finish after a new round starts at the same commit.
-  // A lagging review list cannot authorize its draft for that round.
-  const current = await draftOf(tend, found.key);
-  if (
-    found.key !== recordOfDraft(mine.key) ||
-    !currentDraft(found.kept, current) ||
-    current.id !== mine.draft.id
-  )
-    return draftDropped(tend, mine);
+  if (!(await stillReading(tend, found, mine))) return draftDropped(tend, mine);
   const view = await viewBeforePosting(
     tend,
     found,
