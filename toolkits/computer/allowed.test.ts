@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import type { Json, Tend } from "tend";
 import { garden } from "tend/testing";
 import {
+  allows,
   appNamed,
   calmMac,
   personsSettings,
@@ -212,6 +213,51 @@ describe("with Notes allowed, and Mail open in front of it", () => {
       expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
       expect(answer.kind).toBe("refused");
       if (change !== "removed") expect(g.record().asks).toHaveLength(cards);
+    });
+
+  for (const revoked of [true, false])
+    test(`Notes is checked again at launch when permission changes for ${revoked ? "Notes" : "Mail"}`, async () => {
+      const played = ready(null);
+      await allowed(played, NOTES);
+      const { g, mac, tend } = played;
+      const act = computer.tools.act;
+      let last = false;
+      let changed = false;
+      mac.atQuestion(2, () => {
+        last = true;
+      });
+      // Change the setting while the final permission check is awaiting
+      // its answer, before the request is sent to the driver.
+      const call = (actual: Tend, input: Parameters<typeof act.call>[1]) => {
+        const setting: Tend["setting"] = (key, shape) => {
+          const read = actual.setting(key, shape);
+          if (last && key === "overlay.allowed") {
+            last = false;
+            queueMicrotask(() => {
+              if (revoked) g.choose("overlay.allowed", []);
+              else allows(g, tend, ["Mail"]);
+              changed = true;
+            });
+          }
+          return read;
+        };
+        return act.call({ ...actual, setting }, input);
+      };
+      g.swap({
+        kind: "toolkit",
+        toolkit: {
+          ...computer,
+          tools: { ...computer.tools, act: { ...act, call } },
+        },
+      });
+      const answer = await tend.call("computer.open", { app: "Notes" });
+      expect(changed).toBe(true);
+      expect(
+        mac.asked
+          .filter((one) => one.tool === "launch_app")
+          .map((one) => one.input.name),
+      ).toEqual(revoked ? [] : ["/Applications/Notes.app"]);
+      expect(answer.kind).toBe(revoked ? "refused" : "done");
     });
 
   test("Mail is not opened", async () => {

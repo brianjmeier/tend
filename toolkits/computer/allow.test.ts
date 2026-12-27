@@ -733,6 +733,19 @@ describe("the card that asks for an app", () => {
     expect(computer.tools["ask"]!.changesOutsideTend).toBeUndefined();
   });
 
+  test("removing and excluding an app during launch raises no card", async () => {
+    const { g, tend, mac } = ready();
+    allows(g, tend, ["Notes"]);
+    mac.atQuestion(2, () => {
+      g.choose("overlay.allowed", []);
+      g.choose("overlay.excluded", "Notes");
+    });
+    const answer = await tend.call("computer.open", { app: "Notes" });
+    expect(mac.asked.map((one) => one.tool)).not.toContain("launch_app");
+    expect(answer.kind).toBe("refused");
+    expect(cards(g)).toHaveLength(0);
+  });
+
   test("an app with the same name and bundle id from another developer is another app", async () => {
     const { g, mac, tend } = ready();
     allows(g, tend, ["Notes"]);

@@ -128,33 +128,54 @@ const waits = async (
   });
 };
 
-type Said = {
-  readonly answer: "allowed" | "notNow" | "unasked";
-  /** The garden to ask for again, in place of the one it stands in: they wrote after its Not now, and a yes further out does not open the app there by itself. */
-  readonly again: TendyId | null;
+type Said =
+  | {
+      readonly answer: "allowed";
+      readonly again: null;
+      readonly still: () => boolean;
+    }
+  | {
+      readonly answer: "notNow" | "unasked";
+      /** The garden to ask for again, in place of the one it stands in: they wrote after its Not now, and a yes further out does not open the app there by itself. */
+      readonly again: TendyId | null;
+    };
+
+const choicesFor = (tend: Tend, tendy: TendyId, app: AppHere) => {
+  const roster = tend.roster();
+  const read = tend.setting(ALLOWED_APPS, allowedApps);
+  if (app.team === "" || read.kind === "refused") return null;
+  const yes = appsFor(roster, read.value, tendy).filter(
+    (one) => one.bundle === app.bundle && one.team === app.team,
+  );
+  return { over: gardensOver(roster, tendy), yes };
 };
 
 /** What the person said about an app for this Tendy, read afresh: the answer for the nearest garden it stands in. Nothing is allowed while their list cannot be read. */
-const saidOf = async (
+export const saidOf = async (
   tend: Tend,
   tendy: TendyId,
   app: AppHere,
 ): Promise<Said> => {
-  const roster = tend.roster();
-  const read = tend.setting(ALLOWED_APPS, allowedApps);
-  if (app.team === "" || read.kind === "refused")
-    return { answer: "unasked", again: null };
-  const yes = appsFor(roster, read.value, tendy).filter(
-    (one) => one.bundle === app.bundle && one.team === app.team,
-  );
+  const choices = choicesFor(tend, tendy, app);
+  if (choices === null) return { answer: "unasked", again: null };
+  const { over, yes } = choices;
   let wrote = "";
   let lapsed: TendyId | null = null;
-  for (const garden of gardensOver(roster, tendy)) {
-    if (yes.some((one) => one.garden === garden))
-      return {
-        answer: lapsed === null ? "allowed" : "unasked",
-        again: lapsed,
+  for (const [index, garden] of over.entries()) {
+    if (yes.some((one) => one.garden === garden)) {
+      if (lapsed !== null) return { answer: "unasked", again: lapsed };
+      // The permission and the path through the gardens we checked must
+      // still hold when the driver is called, after the last await.
+      const still = () => {
+        const now = choicesFor(tend, tendy, app);
+        return (
+          now !== null &&
+          now.yes.some((one) => one.garden === garden) &&
+          over.slice(0, index + 1).every((one, at) => now.over[at] === one)
+        );
       };
+      return { answer: "allowed", again: null, still };
+    }
     const at = tend.lastWrote(garden);
     if (at > wrote) wrote = at;
     const said = await tend.store.get(notNowAt(keyOf(garden, app)));
