@@ -24,6 +24,7 @@ import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import {
   fakeProgram,
   type FakeProgram,
+  noJudge,
 } from "../../../../packages/programs/src/fake";
 import {
   askedId,
@@ -107,7 +108,12 @@ const ON_FAKE: Route = {
 };
 const CLAUDE_CODE = ADAPTERS["claude-code"]
   .make(
-    { world: fakeWorld(FAKE_START).world, homes: "/homes", spent: NO_SIGNS },
+    {
+      world: fakeWorld(FAKE_START).world,
+      homes: "/homes",
+      spent: NO_SIGNS,
+      judge: noJudge,
+    },
     {
       kind: "claude-code",
       name: ProgramName.spelled("claude-code"),

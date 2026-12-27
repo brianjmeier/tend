@@ -9,6 +9,7 @@ import {
 import { ADAPTERS } from "../../../../packages/programs/src/adapters";
 import type { LaunchPlan } from "../../../../packages/programs/src/index";
 import { lines } from "../../../../packages/programs/src/lines";
+import { noJudge } from "../../../../packages/programs/src/fake";
 import { NO_SIGNS } from "../../../../packages/programs/src/spent";
 import { done } from "../../../../packages/tend/src/answers";
 import type { RosterEntry } from "../../../../packages/tend/src/ports";
@@ -196,7 +197,7 @@ const fixerOnClaudeCode = async () => {
     },
   });
   const program = ADAPTERS["claude-code"].make(
-    { world: w.world, homes: "/homes", spent: NO_SIGNS },
+    { world: w.world, homes: "/homes", spent: NO_SIGNS, judge: noJudge },
     {
       kind: "claude-code",
       name: CLAUDE_CODE,

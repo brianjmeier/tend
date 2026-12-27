@@ -9,6 +9,7 @@ import {
 } from "../acp/conversation";
 import { isFields, filledTextOf, textOf } from "../fields";
 import type { Launched } from "../index";
+import { hookCall } from "./hook";
 import { WHO } from "./models";
 import { following } from "./translate";
 
@@ -28,6 +29,7 @@ const speaker = (): Speaker<Unshown> => ({
     };
   },
   refusals: ["reject_once", "reject_always"],
+  hookCall,
   passes: () => false,
   compactPrompt: () => "/compact",
 });

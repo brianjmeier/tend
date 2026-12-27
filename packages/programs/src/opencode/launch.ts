@@ -214,9 +214,6 @@ export const launchEnv = (
   };
 };
 
-export const hookEnv = (hook: Hook, daemon: Daemon): Vars =>
-  onDaemon(daemon, Object.entries(hook.env));
-
 export const mcpServers = (
   plan: LaunchPlan,
   server: string,

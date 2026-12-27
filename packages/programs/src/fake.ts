@@ -13,6 +13,7 @@ import {
   type MachineId,
   type World,
 } from "../../world/src/index";
+import type { Judge } from "./acp/hook";
 import { ADAPTERS, type Adapters } from "./adapters";
 import { answerRefusal, notWaiting } from "./asking";
 import { FOUR_IMAGES } from "./attachments";
@@ -147,6 +148,11 @@ type Shared = {
   readonly offers: ModelsAnswer[];
   compactions: number;
 };
+
+export const noJudge: Judge = async () => ({
+  kind: "refuse",
+  reason: "no gate was given to judge it",
+});
 
 const invalid = (why: string): LaunchRefusal => ({ kind: "invalid", why });
 

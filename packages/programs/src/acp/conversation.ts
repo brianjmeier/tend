@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import type { Piped, World } from "../../../world/src/index";
+import type { Clock, Piped } from "../../../world/src/index";
 import { answerRefusal, book, notWaiting } from "../asking";
 import {
   FOUR_IMAGES,
@@ -13,6 +13,7 @@ import type {
   Delivered,
   Delivery,
   Hook,
+  HookCall,
   Interrupt,
   ItemRef,
   Launched,
@@ -25,7 +26,7 @@ import { lines } from "../lines";
 import { eventQueue } from "../queue";
 import { rpcOver, type Rpc } from "../rpc";
 import type { SpelledReply, Spellings } from "./asks";
-import { allowed, question, type Question } from "./hook";
+import { judgeable, question, type Judge, type Question } from "./hook";
 import { updateOf, type Follow } from "./translate";
 
 type Blocks =
@@ -39,11 +40,10 @@ const PERMISSION_ASK = "session/request_permission";
 const ELICITATION_ASK = "elicitation/create";
 
 export type Asking = {
-  readonly world: World;
+  readonly clock: Clock;
   readonly hook: Hook;
-  readonly env: readonly (readonly [string, string])[];
+  readonly judge: Judge;
   readonly cwd: string;
-  readonly runFolder: string;
 };
 
 export type Speaker<S> = {
@@ -52,6 +52,7 @@ export type Speaker<S> = {
   readonly spellings: Spellings<S>;
   readonly refusals: readonly string[];
   questionOf(call: Fields, cwd: string): Question;
+  hookCall(stdin: string): HookCall;
   passes(call: Fields): boolean;
   compactPrompt(keep: string | null): string;
 };
@@ -115,7 +116,7 @@ export const conversation = <S>(
   speaker: Speaker<S>,
   signal: AbortSignal,
 ): Conversation => {
-  const { world } = asking;
+  const { clock, hook, judge } = asking;
   const { who, follow, spellings } = speaker;
   const rpc = rpcOver(piped.input, { jsonrpc: "2.0" });
   const queue = eventQueue([{ kind: "launched", launched }]);
@@ -140,28 +141,27 @@ export const conversation = <S>(
     return rpc.reply(reply.rpc, reply.result);
   };
 
-  const judged = async (
+  const judged = (
     asked: Question,
     timer: AbortController,
   ): Promise<boolean> => {
-    const handle = world.clock.setTimeout(() => timer.abort(), ASK_PATIENCE_MS);
-    try {
-      const said = await world.processes.run(
-        {
-          program: asking.hook.command,
-          args: asking.hook.args,
-          cwd: asking.runFolder,
-          env: asking.env,
-          stdin: new TextEncoder().encode(question(asked)),
-        },
-        timer.signal,
-      );
-      return !timer.signal.aborted && allowed(said);
-    } catch {
-      return false;
-    } finally {
-      world.clock.clearTimeout(handle);
-    }
+    const answered = async (): Promise<boolean> => {
+      const read = speaker.hookCall(question(asked));
+      if (read.kind === "unread" || !judgeable(read.call)) return false;
+      const said = await judge(hook, read.call, timer.signal);
+      return said.kind === "allow";
+    };
+    return new Promise((resolve) => {
+      const settle = (yes: boolean): void => {
+        clock.clearTimeout(handle);
+        resolve(yes);
+      };
+      const handle = clock.setTimeout(() => timer.abort(), ASK_PATIENCE_MS);
+      timer.signal.addEventListener("abort", () => settle(false), {
+        once: true,
+      });
+      answered().then(settle, () => settle(false));
+    });
   };
 
   const permission = async (id: unknown, params: Fields): Promise<void> => {

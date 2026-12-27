@@ -4,11 +4,37 @@ import {
   type Json,
   type ProgramCall,
 } from "../../../protocol/src/index";
-import type { Output } from "../../../world/src/index";
 import { parsed } from "../fields";
-import type { HookCall, HookSaid, OwnCall } from "../index";
+import type { Hook, HookCall, HookSaid, OwnCall } from "../index";
 
 export const GATE_SAYS = "Tend's gate";
+
+/** Tend's gate, asked inside the daemon as the run whose hook this is. Only an answer that allows a call lets it run. */
+export type Judge = (
+  hook: Hook,
+  call: ProgramCall,
+  signal: AbortSignal,
+) => Promise<GateAnswer>;
+
+export const DEEPEST_INPUT = 10_000;
+
+export const LARGEST_CALL_BYTES = 128 * 1024 * 1024;
+
+const deeperThan = (value: Json, limit: number): boolean => {
+  let level: readonly Json[] = [value];
+  for (let depth = 0; depth < limit; depth += 1) {
+    level = level.flatMap((one) =>
+      typeof one === "object" && one !== null ? Object.values(one) : [],
+    );
+    if (level.length === 0) return false;
+  }
+  return true;
+};
+
+/** The gate's own door takes no call larger than this, and one nested much deeper cannot be read whole. */
+export const judgeable = (call: ProgramCall): boolean =>
+  !deeperThan(call.input, DEEPEST_INPUT) &&
+  Buffer.byteLength(JSON.stringify(call)) <= LARGEST_CALL_BYTES;
 
 export type Question = {
   readonly tool: string;
@@ -89,10 +115,4 @@ export const hookBlocked = (why: string): HookSaid => {
     stdout: decision({ decision: "reject", reason }),
     stderr: `${reason}\n`,
   };
-};
-
-export const allowed = (said: Output): boolean => {
-  if (said.exit.kind !== "code" || said.exit.code !== 0) return false;
-  const read = parsed(new TextDecoder().decode(said.stdout));
-  return read !== null && read.decision === "allow";
 };

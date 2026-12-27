@@ -65,6 +65,7 @@ import {
   fakeProgram,
   type FakeProgram,
   type Step,
+  noJudge,
 } from "../../../../packages/programs/src/fake";
 import {
   CredentialName,
@@ -796,6 +797,7 @@ const opening = async (
     under: "/under",
     socket: installUnder("/under").socket,
     helper: { command: "/bun", args: [] },
+    judge: noJudge,
     opened: (tendy, _run, running, able, limits, on) => {
       kept.open(tendy, running, able, limits, on);
     },

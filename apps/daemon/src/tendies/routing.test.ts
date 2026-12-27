@@ -18,6 +18,7 @@ import {
   fakeTurnEvents,
   type FakeProgram,
   type Step,
+  noJudge,
 } from "../../../../packages/programs/src/fake";
 import { localMachine } from "../../../../packages/world/src/index";
 import {
@@ -247,6 +248,7 @@ const listing = async (
     under: "/under",
     socket: installUnder("/under").socket,
     helper: { command: "/bun", args: [] },
+    judge: noJudge,
     opened: (tendy, _run, running, can, limits, on) => {
       talks.open(tendy, running, can, limits, on);
     },

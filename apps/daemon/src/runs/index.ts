@@ -11,6 +11,7 @@ import {
   programOf,
   type Adapters,
 } from "../../../../packages/programs/src/adapters";
+import type { Judge } from "../../../../packages/programs/src/acp/hook";
 import type { SpentSign } from "../../../../packages/programs/src/spent";
 import {
   chosenEntry,
@@ -74,6 +75,7 @@ export type RunsOptions = {
   readonly under: string;
   readonly socket: string;
   readonly helper: Helper;
+  readonly judge: Judge;
   readonly opened: (
     tendy: TendyId,
     run: RunId,
@@ -299,6 +301,7 @@ export const runs = (options: RunsOptions): Runs => {
             world: programsWorld,
             homes: `${under}/homes`,
             spent: () => options.spent(tendy),
+            judge: options.judge,
           },
           chosen.entry,
         )

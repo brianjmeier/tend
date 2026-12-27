@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 
 import type { Json } from "../../../protocol/src/index";
 import {
-  allowed,
   hookAnswer,
   hookBlocked,
   hookCall,
@@ -123,37 +122,21 @@ describe("the hook's door for Antigravity", () => {
   });
 
   test("the gate's answer is allow or reject with its reason, and a hook that could not judge rejects and exits 2", () => {
-    expect(
-      allowed({
-        exit: { kind: "code", code: 0 },
-        stdout: new TextEncoder().encode(hookAnswer({ kind: "allow" }).stdout),
-        stderr: new Uint8Array(),
-      }),
-    ).toBe(true);
+    expect(hookAnswer({ kind: "allow" })).toEqual({
+      code: 0,
+      stdout: '{"decision":"allow"}\n',
+      stderr: "",
+    });
     const refused = hookAnswer({ kind: "refuse", reason: "not today" });
     expect(JSON.parse(refused.stdout)).toEqual({
       decision: "reject",
       reason: "Tend's gate refused it: not today",
     });
-    expect(
-      allowed({
-        exit: { kind: "code", code: 0 },
-        stdout: new TextEncoder().encode(refused.stdout),
-        stderr: new Uint8Array(),
-      }),
-    ).toBe(false);
     const blocked = hookBlocked("Tend could not be reached");
     expect([blocked.code, JSON.parse(blocked.stdout).decision]).toEqual([
       2,
       "reject",
     ]);
-    expect(
-      allowed({
-        exit: { kind: "code", code: 2 },
-        stdout: new TextEncoder().encode(hookAnswer({ kind: "allow" }).stdout),
-        stderr: new Uint8Array(),
-      }),
-    ).toBe(false);
   });
 
   test("identifies Tend's own eager and proxied MCP tools without confusing external servers", () => {

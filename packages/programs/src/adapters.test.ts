@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { noJudge } from "./fake";
 import { NO_SIGNS } from "./spent";
 
 import { ProgramName } from "../../protocol/src/index";
@@ -41,6 +42,7 @@ test.each([...KINDS])(
       world: fakeWorld(FAKE_START).world,
       homes: "/homes",
       spent: NO_SIGNS,
+      judge: noJudge,
     };
     const name = ProgramName.spelled(kind);
     const program = ADAPTERS[kind].make(made, {
@@ -79,6 +81,7 @@ describe("a role that holds none of its program's own tools", () => {
       world: fakeWorld(FAKE_START).world,
       homes: "/homes",
       spent: NO_SIGNS,
+      judge: noJudge,
     };
     expect(
       KINDS.map((kind) => [
