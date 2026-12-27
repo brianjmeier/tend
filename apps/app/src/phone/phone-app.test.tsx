@@ -760,6 +760,7 @@ describe("the phone with a pairing", () => {
 
   test("a message typed with no line goes as soon as the line is back, once, without waiting for its own next try", async () => {
     const asleep = manualClock(FIXTURE_NOW);
+    let given: Client | null = null;
     let outbox: Outbox | null = null;
     const Typed = ({ client }: { readonly client: Client }) => {
       outbox = useOutbox({
@@ -771,13 +772,17 @@ describe("the phone with a pairing", () => {
       });
       return null;
     };
-    const { fake, daemon } = await mounted(true, OURS, NO_SURFACE, (client) => (
-      <Typed client={client} />
-    ));
+    const { fake, daemon } = await mounted(true, OURS, NO_SURFACE, (client) => {
+      given = client;
+      return <Typed client={client} />;
+    });
     const says = (): number =>
       daemon.asked.filter((one) => one.path === "/v1/rpc/tendies.say").length;
     await waitFor(() => expect(outbox).not.toBeNull());
-    await waitFor(() => expect(daemon.asked.length).toBeGreaterThan(0));
+    const client: Client = given!;
+    expect(await act(async () => client.call("palette.history", {}))).toEqual(
+      paletteHistoryOf([]),
+    );
     daemon.answering(false);
     await drop(fake);
     outbox!.send(TendyId.spelled("t-moss"), {
