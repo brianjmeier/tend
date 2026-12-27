@@ -52,6 +52,12 @@ const standOf = (
   queued: [],
 });
 
+const wordsAt = (n: number, item: string, text: string): LiveLine => ({
+  kind: "change",
+  n,
+  change: { kind: "grew", item, grown: { kind: "words", text } },
+});
+
 const settle = (): Promise<void> =>
   new Promise((resolve) => {
     setImmediate(resolve);
@@ -318,6 +324,62 @@ describe("a page following a Tendy's line", () => {
       524_288,
       128,
     ]);
+  });
+
+  test("appending words does not serialize a message or thought again", async () => {
+    const b = bench();
+    await settle();
+    const measured: string[] = [];
+    const items = (["message", "thinking"] as const).map((kind) => ({
+      kind,
+      item: kind,
+      words: "Here",
+      toJSON() {
+        measured.push(this.words);
+        return this;
+      },
+    }));
+    await b.tell(
+      standOf("e-1", 0, [], items),
+      wordsAt(1, "message", " we"),
+      wordsAt(2, "thinking", " we"),
+      wordsAt(3, "message", " go"),
+      wordsAt(4, "thinking", " go"),
+    );
+    expect(b.live.view().open).toMatchObject([
+      { words: "Here we go" },
+      { words: "Here we go" },
+    ]);
+    expect(measured).toEqual(["Here", "Here"]);
+  });
+
+  test("the paint budget counts escaped words and a split emoji exactly across open items", async () => {
+    const b = bench();
+    await settle();
+    const message = { kind: "message", item: "m", words: "🌱" } as const;
+    const thought = { kind: "thinking", item: "t", words: 'é\n"\\' } as const;
+    const bytes = (item: OpenItem) =>
+      new TextEncoder().encode(JSON.stringify(item)).length;
+    const padding = "x".repeat(PAINT_BYTES - bytes(message) - bytes(thought));
+    await b.tell(
+      standOf(
+        "e-1",
+        0,
+        [],
+        [
+          { ...message, words: message.words.slice(0, 1) },
+          { ...thought, words: padding },
+        ],
+      ),
+      wordsAt(1, "m", message.words.slice(1)),
+      wordsAt(2, "t", thought.words),
+    );
+    expect(b.live.view().open).toEqual([
+      message,
+      { ...thought, words: padding + thought.words },
+    ]);
+    await b.tell(wordsAt(3, "m", "!"));
+    expect(b.live.view()).toMatchObject({ open: [], interrupted: true });
   });
 
   test("past the paint budget the preview is dropped until the completed message arrives", async () => {
