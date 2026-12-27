@@ -6,6 +6,7 @@ import {
 import {
   grownInto,
   type Cursor,
+  type Grown,
   type LiveChange,
   type LiveLine,
   type OpenItem,
@@ -65,8 +66,8 @@ export type Timers = Pick<Clock, "setTimeout" | "clearTimeout">;
 
 const encoder = new TextEncoder();
 
-const sizeOf = (open: OpenItem): number =>
-  encoder.encode(JSON.stringify(open)).length;
+const sizeOf = (value: OpenItem | string): number =>
+  encoder.encode(JSON.stringify(value)).length;
 
 const redialAfter = (failures: number): number =>
   REDIAL_MS[Math.min(failures - 1, REDIAL_MS.length - 1)]!;
@@ -148,9 +149,16 @@ export const following = (
   const spent = (): number =>
     [...sizes.values()].reduce((total, size) => total + size, 0);
 
-  const hold = (item: OpenItem): void => {
+  const hold = (item: OpenItem, grown?: Grown): void => {
     const was = sizes.get(item.item) ?? 0;
-    const size = sizeOf(item);
+    // Appending words adds only the bytes between their JSON quotes. A leading
+    // low surrogate can pair with an earlier high surrogate, changing its encoding.
+    const size =
+      item.kind !== "tool" &&
+      grown?.kind === "words" &&
+      !/^[\udc00-\udfff]/u.test(grown.text)
+        ? was + sizeOf(grown.text) - 2
+        : sizeOf(item);
     if (spent() - was + size > PAINT_BYTES) return interrupt();
     open.set(item.item, item);
     sizes.set(item.item, size);
@@ -180,7 +188,7 @@ export const following = (
     if (change.kind === "opened") opened(change.open);
     const was = change.kind === "grew" ? open.get(change.item) : undefined;
     if (change.kind === "grew" && was !== undefined)
-      hold(grownInto(was, change.grown));
+      hold(grownInto(was, change.grown), change.grown);
   };
 
   const stood = (line: Extract<LiveLine, { readonly kind: "stand" }>): void => {
