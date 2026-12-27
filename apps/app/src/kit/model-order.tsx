@@ -19,6 +19,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { accountKey, accountPreview, accountSummary } from "./account-preview";
 import { cx, Icon } from "./icons";
+import { PressMenu } from "./menu";
 import { ProgramMark } from "./program-mark";
 import { labelledPress, navRowClass } from "./primitives";
 import { focusKept } from "./use-overlay-focus";
@@ -34,13 +35,14 @@ const sameModel = (a: Model, b: Model) =>
 const rearranged = <T,>(
   list: readonly T[],
   index: number,
-  delta: -1 | 0 | 1,
+  delta: -1 | 0 | 1 | "first",
 ) => {
   const next = [...list];
   const [one] = next.splice(index, 1);
-  if (delta !== 0) next.splice(index + delta, 0, one!);
+  if (delta !== 0) next.splice(delta === "first" ? 0 : index + delta, 0, one!);
   return next;
 };
+const FIRST_ACCOUNT = "Choose first account";
 const ROW =
   "flex w-full min-w-0 items-center gap-2 border-b border-line px-3 py-2 text-left text-ui text-ink last:border-b-0";
 const BOX = "min-w-0 overflow-hidden rounded-row border border-line bg-card";
@@ -285,6 +287,8 @@ export function ModelOrderEditor({
       setBusy(false);
     }
   };
+  const accountReason = (a: MapCard) =>
+    live(a)?.reason ?? (!program(a) ? "Unavailable here" : null);
   const summary = (name: string, what: ReactNode, to: Panel) => (
     <button
       type="button"
@@ -515,14 +519,31 @@ export function ModelOrderEditor({
               <p className={SUB}>
                 Try each eligible account before changing models.
               </p>
+              {accounts.length > 3 && (
+                <PressMenu
+                  kind="quiet"
+                  label={FIRST_ACCOUNT}
+                  word={FIRST_ACCOUNT}
+                  menuLabel={FIRST_ACCOUNT}
+                  glyph={<Icon name="up" size={14} />}
+                  width={252}
+                  items={accounts.slice(1).map((a, i) => ({
+                    kind: "item",
+                    label: [accountText(a), accountReason(a)]
+                      .filter(Boolean)
+                      .join(" · "),
+                    onSelect: () =>
+                      edit({ accounts: rearranged(accounts, i + 1, "first") }),
+                  }))}
+                />
+              )}
               <div className={BOX}>
                 {accounts.map((a, i) => (
                   <div className={ROW} key={accountKey(a)}>
                     <span className="min-w-0 flex-1 break-words">
                       {i + 1}. {accountText(a)}
                       <span className={cx(SUB, "block")}>
-                        {live(a)?.reason ??
-                          (!program(a) ? "Unavailable here" : null)}
+                        {accountReason(a)}
                       </span>
                     </span>
                     <Moves
