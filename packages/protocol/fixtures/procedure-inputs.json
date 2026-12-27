@@ -400,6 +400,8 @@
     "tendy": "t-builder-1",
     "row": 4
   },
+  "tendy.options": { "of": { "kind": "tendy", "tendy": "t-quiet-heron" } },
+  "tendy.pick": { "tendy": "t-quiet-heron", "change": { "kind": "inherit" } },
   "tendies.pin": {
     "tendy": "t-juniper",
     "on": {

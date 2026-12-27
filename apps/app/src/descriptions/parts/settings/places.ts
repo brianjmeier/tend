@@ -24,7 +24,10 @@ import { outcomeOf, pickerHostOf, readPicks } from "../../../outcome";
 import type { ReadCarried } from "../../../settings/carrying";
 import { aroundIn, type Garden } from "../../../settings/gardens";
 import type { GardenRowAt, ReadHomeRules } from "../../../settings/row-at";
-import type { ReadMachinePicks } from "../../../settings/machine-picks";
+import {
+  retainPicks,
+  type ReadMachinePicks,
+} from "../../../settings/machine-picks";
 import { askedChangeOf } from "../../../settings/asked-change";
 import { ownOf } from "../../../settings/edits";
 import type { GardenAt, SettingsReaders } from "../../../settings/readers";
@@ -76,8 +79,9 @@ export const placeCallsOn = (call: Call, here: string | null): PlaceCalls => {
     readPicks: (garden) => {
       const made =
         picks.get(garden) ??
-        (async (machine: string) =>
-          readPicks(call, { kind: "garden", garden, machine }));
+        retainPicks((machine) =>
+          readPicks(call, { kind: "garden", garden, machine }),
+        );
       picks.set(garden, made);
       return made;
     },

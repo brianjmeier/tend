@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
-import type {
-  Answer,
-  Json,
-  TendyId,
+import {
+  choiceKey,
+  type Answer,
+  type Json,
+  type TendyId,
 } from "../../../packages/protocol/src/index";
 import { fakeLines } from "../../../packages/world/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
@@ -153,6 +154,18 @@ test("two linked machines: only the person at the Mac allows an app, each machin
     const [card] = await cards();
     expect(card).toBeDefined();
     expect(await cards()).toHaveLength(1);
+
+    // An Allow card can look like an ordinary question from a Tendy.
+    // Even the paired app must not save a tentative action.
+    const key = choiceKey(card!.id);
+    const staged = await rpcAnswer(home, "stored.write", home.app, {
+      key,
+      value: { revision: card!.version, picks: [[0]] },
+    });
+    expect(staged.kind).toBe("refused");
+    expect(await rpcAnswer(home, "stored.read", home.app, { key })).toEqual({
+      value: null,
+    });
 
     // The gate of every garden here lets all calls through, and still nothing but the card adds an app.
     const one = {
