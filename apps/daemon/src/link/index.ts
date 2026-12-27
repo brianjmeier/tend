@@ -12,6 +12,10 @@ import {
   type Json,
 } from "../../../../packages/protocol/src/decode";
 import {
+  givenPiece,
+  type GivenPiece,
+} from "../../../../packages/protocol/src/given";
+import {
   handMs,
   type Channel,
   type FarEnd,
@@ -144,7 +148,16 @@ export const PROVE_WAIT_MS = 10_000;
 export const PROOF_LINE_MAX = 256;
 const KEPT = 4096;
 
+const pieceRead = union<{ kind: "read"; answer: GivenPiece }>({
+  read: { answer: givenPiece },
+});
+
 type ToFar =
+  | {
+      readonly kind: "pieceReceived";
+      readonly id: string;
+      readonly number: number;
+    }
   | {
       readonly kind: "call";
       readonly id: string;
@@ -162,6 +175,7 @@ type ToFar =
   | { readonly kind: "frame"; readonly revision: number; readonly body: Json };
 
 type FromFar =
+  | { readonly kind: "piece"; readonly id: string; readonly number: number }
   | { readonly kind: "answer"; readonly id: string; readonly value: Json }
   | { readonly kind: "failed"; readonly id: string; readonly why: string }
   | { readonly kind: "pong" }
@@ -180,6 +194,7 @@ type FromFar =
 type FarCall = Extract<FromFar, { kind: "call" }>;
 
 const toFar = union<ToFar>({
+  pieceReceived: { id: text, number: whole },
   call: { id: text, procedure: text, input: json, by: json, listed: listedAt },
   cancel: { id: text },
   ping: {},
@@ -191,6 +206,7 @@ const toFar = union<ToFar>({
 });
 
 const fromFar = union<FromFar>({
+  piece: { id: text, number: whole },
   answer: { id: text, value: json },
   failed: { id: text, why: text },
   pong: {},
@@ -490,6 +506,7 @@ type Wire = {
   readonly said: Lines;
   readonly ended: AbortController;
   spoke: boolean;
+  piece: Extract<FromFar, { kind: "piece" }> | null;
 };
 
 export const link = (
@@ -895,7 +912,7 @@ export const linkServing = (
       );
   };
 
-  const heardOne = (message: FromFar): void => {
+  const heardOne = (on: Wire, message: FromFar): void => {
     if (message.kind === "answer" || message.kind === "failed") {
       const call = pending.get(message.id);
       pending.delete(message.id);
@@ -904,6 +921,20 @@ export const linkServing = (
           message.kind === "answer"
             ? { kind: "answered", value: message.value }
             : fault(call.procedure, message.why, null),
+        );
+      if (
+        call?.procedure === "files.read" &&
+        message.kind === "answer" &&
+        on.piece?.id === message.id &&
+        decodeWith(pieceRead, message.value).kind === "decoded"
+      )
+        sendOn(
+          on,
+          encoded({
+            kind: "pieceReceived",
+            id: message.id,
+            number: on.piece.number,
+          }),
         );
     }
     if (message.kind === "call") farCallIn(message);
@@ -925,7 +956,8 @@ export const linkServing = (
         pongAt = clock.now();
         unanswered = unanswered.slice(1);
       }
-      if (message !== null) heardOne(message);
+      if (message !== null) heardOne(on, message);
+      on.piece = message?.kind === "piece" ? message : null;
     }
     schedule();
   };
@@ -988,6 +1020,7 @@ export const linkServing = (
       said: lines(),
       ended: new AbortController(),
       spoke: false,
+      piece: null,
     };
     wire = fresh;
     heardAt = clock.now();
@@ -1222,9 +1255,14 @@ type Running =
   | {
       readonly kind: "running";
       readonly waiting: Set<Outgoing>;
+      readonly reading: boolean;
       readonly stop: AbortController;
     }
-  | { readonly kind: "done"; readonly line: Uint8Array };
+  | {
+      readonly kind: "done";
+      readonly line: Uint8Array;
+      readonly piece?: number;
+    };
 
 type Upward = {
   readonly procedure: string;
@@ -1502,15 +1540,38 @@ const answering = (
     });
   };
 
+  let nextPiece = 0;
+  const sendAnswer = (
+    near: Outgoing,
+    id: string,
+    line: Uint8Array,
+    piece?: number,
+  ): void => {
+    const failed = owned(report, `an answer to ${from} could not be sent`);
+    // Older peers ignore the extra line and keep replaying the ordinary answer.
+    if (piece !== undefined && near === control)
+      void near
+        .send(encoded({ kind: "piece", id, number: piece }))
+        .catch(failed);
+    void near.send(line).catch(failed);
+  };
+
   const finish = (id: string, stop: AbortController, answered: Reply): void => {
     const kept = calls.get(id);
     if (stop.signal.aborted || kept === undefined || kept.kind !== "running")
       return;
     const line = remember(id, answered);
-    for (const near of kept.waiting)
-      void near
-        .send(line)
-        .catch(owned(report, `an answer to ${from} could not be sent`));
+    // A receipt must identify this answer even if its id is reused after FIFO eviction.
+    let piece: number | undefined;
+    if (
+      kept.reading &&
+      answered.kind === "answered" &&
+      decodeWith(pieceRead, answered.value).kind === "decoded"
+    ) {
+      piece = ++nextPiece;
+      calls.set(id, { kind: "done", line, piece });
+    }
+    for (const near of kept.waiting) sendAnswer(near, id, line, piece);
   };
 
   const callIn = (
@@ -1519,9 +1580,7 @@ const answering = (
   ): void => {
     const kept = calls.get(message.id);
     if (kept?.kind === "done") {
-      void near
-        .send(kept.line)
-        .catch(owned(report, `an answer to ${from} could not be sent`));
+      sendAnswer(near, message.id, kept.line, kept.piece);
       return;
     }
     if (kept?.kind === "running") {
@@ -1529,7 +1588,12 @@ const answering = (
       return;
     }
     const stop = new AbortController();
-    calls.set(message.id, { kind: "running", waiting: new Set([near]), stop });
+    calls.set(message.id, {
+      kind: "running",
+      waiting: new Set([near]),
+      stop,
+      reading: near === control && message.procedure === "files.read",
+    });
     heardIn(served, message, stop.signal, from).then(
       (answered) => finish(message.id, stop, answered),
       (error: unknown) =>
@@ -1595,6 +1659,17 @@ const answering = (
         void channel.outgoing
           .send(PONG)
           .catch(owned(report, `a pong to ${from} could not be sent`));
+      if (message.kind === "pieceReceived" && channel.outgoing === control) {
+        const kept = calls.get(message.id);
+        if (kept?.kind === "done" && kept.piece === message.number) {
+          // Keep the id in its original FIFO position. A duplicate must never run a different call.
+          const line = answerLine(message.id, {
+            kind: "failed",
+            why: "This file piece was received. Request a fresh one.",
+          });
+          calls.set(message.id, { kind: "done", line });
+        }
+      }
       if (message.kind === "call") callIn(message, channel.outgoing);
       if (message.kind === "cancel") cancelIn(message.id);
       if (message.kind === "answer" || message.kind === "failed")
