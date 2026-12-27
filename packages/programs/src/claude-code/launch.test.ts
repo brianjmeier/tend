@@ -204,6 +204,13 @@ describe("the hook a launch names", () => {
     );
   });
 
+  test("comes with the modes a launch runs in", () => {
+    expect((settings as { env?: unknown }).env).toEqual({
+      CLAUDE_CODE_SAFE_MODE: "0",
+      CLAUDE_CODE_SIMPLE: "0",
+    });
+  });
+
   test("is one PreToolUse command in exec form, command and args, that starts the helper in the run's own folder and blocks the call when it fails or times out", () => {
     const [entry] = settings.hooks.PreToolUse;
     expect(settings.hooks.PreToolUse).toHaveLength(1);
