@@ -172,12 +172,14 @@ test("a client that may make every call is offered everything", () => {
   expect(offers.filter((offer) => !offeredBy(EVERY_CALL)[offer])).toEqual([]);
 });
 
-test("a paired phone may decide a board save but cannot fetch raw drafts or edit settings", () => {
+test("a paired phone may stop a turn, attach files and decide a board save, but cannot fetch raw drafts or edit settings", () => {
   expect(PHONE_CALLS.has("code.draft")).toBe(false);
   const offered = offeredBy((name) => PHONE_CALLS.has(name));
   expect(offers.filter((offer) => offered[offer])).toEqual([
     "pickPrograms",
     "readHosting",
+    "stopTurns",
+    "attachFiles",
     "saveCode",
     "readResources",
     "commentPages",
