@@ -189,6 +189,60 @@ test("a remote order change during an edit requires a new choice and Cancel rest
   );
 });
 
+test("read-only defaults show every account because their order cannot be opened", () => {
+  const view = render(
+    <ModelOrderEditor
+      entries={entries}
+      order={{
+        models: order.models,
+        accounts: ["a", "b", "c", "d"].map((name) => ({
+          program: entries[0]!.name,
+          credential: { kind: "home", name },
+        })),
+      }}
+      available={[]}
+      save={null}
+    />,
+    { wrapper: Timed },
+  );
+  expect(view.getByRole("button", { name: "Accounts" }).textContent).toContain(
+    "work · a → work · b → work · c → work · d",
+  );
+});
+
+test("account summaries show three in order and count only eligible accounts for each model", () => {
+  const work = entries[0]!;
+  const accounts = ["a → b", "limited", "c", "d", "e"].map((name) => ({
+    program: work.name,
+    credential: { kind: "home" as const, name },
+  }));
+  const view = render(
+    <ModelOrderEditor
+      entries={[work]}
+      order={{ models: order.models!.slice(0, 1), accounts }}
+      available={accounts.map((account, i) => ({
+        account,
+        reason: null,
+        until: null,
+        models: (i === 1 ? ["opus"] : ["sonnet", "opus"]).map(ModelId.spelled),
+      }))}
+      save={async () => null}
+    />,
+    { wrapper: Timed },
+  );
+  const button = (name: string | RegExp) => view.getByRole("button", { name });
+  const selected = "work · a → b → work · limited → work · c and 2 more";
+  expect(button("Accounts").textContent).toContain(selected);
+  fireEvent.click(button("Model"));
+  expect(button(/^opus/).textContent).toContain(selected);
+  const eligible = "work · a → b → work · c → work · d";
+  expect(button(/^sonnet/).textContent).toContain(eligible + " and 1 more");
+  fireEvent.click(button("Accounts"));
+  expect(button("Move work · e up")).toBeTruthy();
+  const preview = within(view.getByRole("group", { name: "Effective order" }));
+  expect(preview.getByText(eligible + " → work · e")).toBeTruthy();
+});
+
 test("more accounts with the same offers do not multiply model lookups in the picker", () => {
   const preview = (count: number) => {
     let reads = 0;
@@ -231,7 +285,9 @@ test("more accounts with the same offers do not multiply model lookups in the pi
     reads = 0;
     fireEvent.click(view.getByRole("button", { name: "Model" }));
     expect(view.getByRole("button", { name: /^sonnet/ }).textContent).toContain(
-      cards.map((a) => "team · " + a.credential.name).join(" → "),
+      count === 1
+        ? "team · desk-0"
+        : "team · desk-0 → team · desk-1 → team · desk-2 and 47 more",
     );
     expect(view.getByRole("button", { name: /^opus/ }).textContent).toContain(
       "No eligible account selected",

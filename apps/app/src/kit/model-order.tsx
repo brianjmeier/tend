@@ -17,7 +17,7 @@ import {
   type ModelOffer,
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
-import { accountKey, accountPreview } from "./account-preview";
+import { accountKey, accountPreview, accountSummary } from "./account-preview";
 import { cx, Icon } from "./icons";
 import { ProgramMark } from "./program-mark";
 import { labelledPress, navRowClass } from "./primitives";
@@ -294,6 +294,7 @@ export function ModelOrderEditor({
     selecting && !effortFor
       ? catalog.filter((m) => m.words.includes(term))
       : [];
+  const selected = accountSummary(accounts, readOnly ? "all" : "summary");
   const modelList = (
     <div className="flex min-w-0 flex-col gap-2">
       <input
@@ -329,7 +330,7 @@ export function ModelOrderEditor({
           </button>
         )}
         {filtered.slice(0, limit).map(({ offer: m }) => {
-          const run = through({ model: m.id, effort: null });
+          const run = through({ model: m.id, effort: null }, "summary");
           return (
             <button
               key={m.id}
@@ -411,8 +412,9 @@ export function ModelOrderEditor({
         )}
         {summary(
           "Accounts",
-          accounts.length
-            ? accounts.map((a, i) => (
+          accounts.length ? (
+            <>
+              {selected.first.map((a, i) => (
                 <span key={i}>
                   {i > 0 ? " → " : ""}
                   <span>{title(a)}</span>
@@ -420,8 +422,12 @@ export function ModelOrderEditor({
                     ? null
                     : " · " + a.credential.name}
                 </span>
-              ))
-            : "Inherited",
+              ))}
+              {selected.more}
+            </>
+          ) : (
+            "Inherited"
+          ),
           "accounts",
         )}
       </div>
