@@ -26,6 +26,7 @@ import {
   scriptOpen,
 } from "./fixtures";
 import { keyOf } from "./record";
+import { allTended, startTending } from "./tender";
 import { WATCH_LOOK_MS } from "./watch";
 
 const LINK = "https://github.com/o/r/pull/1";
@@ -41,7 +42,7 @@ const nameOf = (tend: Tend): string =>
 const held = async (tend: Tend): Promise<Json> =>
   doneOf(await call(tend, "pr.tended", {})).tended ?? null;
 
-const one = (n: number): Json => ({
+const one = (n: number) => ({
   owner: "o",
   repo: "r",
   number: n,
@@ -187,6 +188,47 @@ describe("who tends a pull request: a record pr keeps, never words a Tendy wrote
     ).toMatchObject({
       tends: LINK,
     });
+  });
+});
+
+describe("listing all tended pull requests", () => {
+  const listing = async (tend: Tend) => {
+    let reads = 0;
+    const roster = () => {
+      reads += 1;
+      return tend.roster();
+    };
+    const pulls = await allTended({ ...tend, roster });
+    return { pulls, reads };
+  };
+
+  test("with no pull requests the roster is never read", async () => {
+    const fixer = planted(null).wear("fixer");
+    expect(await listing(fixer)).toEqual({ pulls: [], reads: 0 });
+  });
+
+  test("one fresh roster determines who still tends, in roster order then record key order", async () => {
+    const g = planted(null);
+    const fixer = g.wear("fixer");
+    const first = idOf(fixer);
+    const second = idOf(g.wear("reviewer"));
+    const keep = (number: number, by: TendyId | null) =>
+      startTending(fixer, { ...ONE, number }, g.home, by, "topic");
+    await keep(2, first);
+    await keep(1, second);
+    await keep(10, first);
+    await keep(3, null);
+
+    const firstPulls = [
+      { tendy: first, tended: one(10) },
+      { tendy: first, tended: one(2) },
+    ];
+    expect(await listing(fixer)).toEqual({
+      pulls: [...firstPulls, { tendy: second, tended: one(1) }],
+      reads: 1,
+    });
+    g.roster.remove(second);
+    expect(await listing(fixer)).toEqual({ pulls: firstPulls, reads: 1 });
   });
 });
 

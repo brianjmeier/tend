@@ -103,7 +103,7 @@ function MoreFor({
   const items = menuGroups(
     overflow,
     pageItems,
-    ...tendyMenu.groups,
+    ...tendyMenu.groups(),
     pane === null ? [] : pane.items,
   );
   const label = behindWords(`More for ${name}`, inside);

@@ -1642,6 +1642,38 @@ describe("the transcript's page", () => {
     ]);
   });
 
+  test("words drawn as the window is shown again are followed, also where drawing them lowered the scroll position", () => {
+    const scroll = fakeScroll();
+    const writing = (words: string) => (
+      <TranscriptView
+        working={RESTING}
+        kept={NOWHERE}
+        above={NO_ABOVE}
+        label="Transcript with Moss"
+        open={[{ kind: "message", item: "m", words }]}
+        interrupted={false}
+        transcript={page([])}
+        mine={[]}
+        nameOf={nameOf}
+        programOf={NO_PROGRAMS}
+        now={NOW}
+        viewer={VIEWER}
+        paging={PAGING}
+        back={NO_BACK}
+      />
+    );
+    scroll.top = 1_000;
+    scroll.foot = 1_000;
+    const view = wrapped(writing("one"), scroll);
+    act(() => SEEN.hide());
+    act(() => SEEN.show());
+    const shown = scroll.bottoms.count;
+    scroll.top = 954;
+    scroll.foot = 1_217;
+    view.rerender(held(writing("one\n\ntwo"), scroll, NOTHING_KEPT));
+    expect(scroll.bottoms.count).toBeGreaterThan(shown);
+  });
+
   test("a page or window hidden while the person read back is left where they put it when shown, and what arrives after does not move it", () => {
     const scroll = fakeScroll();
     const one: TranscriptRow = {

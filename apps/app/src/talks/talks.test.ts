@@ -121,6 +121,21 @@ describe("what is new since the person last looked", () => {
     ]).toEqual([false, false, true, false]);
   });
 
+  test("a reconnect keeps old marks and remembers the first line from each new Tendy in order", () => {
+    const known = having({ id: A, line: "At the harbour." });
+    const reply = { ...known, line: "The gate is open." };
+    const first = having({ id: C, line: "At the ferry." });
+    const later = { ...first, line: "Boarding now." };
+    const second = having({ id: B, line: "" });
+    const data = { ...fixture(), tendies: [first, reply, second, later] };
+    const was = Object.freeze(lookedAt({}, known));
+    const met = metIn(was, data);
+    expect(Object.keys(met)).toEqual([A, C, B]);
+    expect(met).toEqual(lookedAt(lookedAt(was, first), second));
+    expect([saidNew(met, reply), saidNew(met, later)]).toEqual([true, true]);
+    expect(metIn(met, data)).toBe(met);
+  });
+
   test("what is kept holds none of the words, and a damaged keep is an empty one", () => {
     const met = lookedAt(
       {},

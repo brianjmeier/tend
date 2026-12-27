@@ -563,6 +563,15 @@ const OPENS = "{[(";
 
 const CLOSES = "}])";
 
+// CODE_CALL ends in a quote or "(". After that, only a closing delimiter
+// can complete an argument object in objectAfter.
+export const mayCompleteCall = (added: string): boolean => {
+  for (const char of added)
+    if (char === "(" || QUOTES.includes(char) || CLOSES.includes(char))
+      return true;
+  return false;
+};
+
 const templatePart = (code: string, from: number): number | null => {
   let depth = 0;
   for (let at = from; at < code.length; at += 1) {
@@ -825,6 +834,7 @@ export type TurnEvent =
       readonly kind: "ended";
       readonly of: TurnOf;
       readonly how: TurnEnding;
+      readonly programIssue?: string;
       readonly on: Route;
       readonly begun: Begun;
       readonly after: After;

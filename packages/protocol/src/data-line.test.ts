@@ -88,6 +88,15 @@ describe("a line of the data stream, written and read back", () => {
     expect(after(SHELF, now).document).toEqual(now);
   });
 
+  test("a line that names no part gives back the very document held, and is refused with none held", () => {
+    const line = lineBetween(textsOf(SHELF), textsOf(SHELF), 1);
+    expect(documentOf(read(SHELF, line))).toBe(SHELF);
+    expect(read(null, line)).toMatchObject({
+      kind: "refused",
+      cause: "malformed",
+    });
+  });
+
   test("a later line names only the items that differ, each by its index, with its part's new length", () => {
     expect(JSON.parse(after(SHELF, edits[0]![1]).line)).toEqual({
       kind: "changed",

@@ -42,6 +42,30 @@ export const partKey = (path: readonly string[]): PartKey =>
 
 const WRITTEN: Written = { kind: "written" };
 
+// Documents share a key list until a part is added or removed, so what each scope finds in it lives and dies with that list.
+const scopesOf = new WeakMap<
+  readonly PartKey[],
+  Map<string, readonly string[]>
+>();
+
+const keysUnder = (
+  listing: readonly PartKey[],
+  prefix: string,
+): readonly string[] => {
+  const scopes = scopesOf.get(listing) ?? new Map<string, readonly string[]>();
+  scopesOf.set(listing, scopes);
+  const known = scopes.get(prefix);
+  if (known !== undefined) return known;
+  const keys = listing
+    .filter(
+      (part) => part.startsWith(prefix) && !part.includes("/", prefix.length),
+    )
+    .map((part) => unsegment(part.slice(prefix.length)))
+    .sort();
+  scopes.set(prefix, keys);
+  return keys;
+};
+
 export const storeOver = (writer: Writer, scope: readonly string[]): Store => {
   const prefix = `${partKey(scope)}/`;
   const keyOf = (key: string): PartKey => partKey([...scope, key]);
@@ -53,15 +77,9 @@ export const storeOver = (writer: Writer, scope: readonly string[]): Store => {
     await writer.commit((doc) => new Map([[part, change(doc.part(part))]]));
     return WRITTEN;
   };
-  const keysIn = (doc: Doc): readonly string[] =>
-    doc
-      .keys()
-      .filter(
-        (part) =>
-          part.startsWith(prefix) && !part.slice(prefix.length).includes("/"),
-      )
-      .map((part) => unsegment(part.slice(prefix.length)))
-      .sort();
+  const keysIn = (doc: Doc): readonly string[] => [
+    ...keysUnder(doc.keys(), prefix),
+  ];
   return {
     get: async (key) => writer.doc().part(keyOf(key)),
     keys: async () => keysIn(writer.doc()),
