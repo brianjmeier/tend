@@ -578,8 +578,8 @@ export const listingOf = (
   listing: FarListing,
   readerAnswersFor: (garden: TendyId) => boolean,
 ): FarListing => {
-  const lists = (tendy: TendyId): boolean =>
-    listing.live.some((one) => one.id === tendy);
+  const listed = new Set(listing.live.map((one) => one.id));
+  const lists = (tendy: TendyId): boolean => listed.has(tendy);
   const asksFor = (garden: TendyId): boolean =>
     lists(garden) || readerAnswersFor(garden);
   return {
