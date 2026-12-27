@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Client } from "../../../../packages/client/src/index";
-import type {
-  TendyHosting,
-  TendyId,
+import {
+  sameJson,
+  type TendyHosting,
+  type TendyId,
 } from "../../../../packages/protocol/src/index";
 import type { Data } from "../../../../packages/view/src/index";
 import { outcomeOf } from "../outcome";
+import { useQuietLine } from "../quiet-lines";
 
 export type Hosting =
   | { readonly kind: "unasked" }
@@ -53,11 +55,13 @@ export const useHosting = (
       if (asked.current !== tendy || ask < applied.current) return;
       applied.current = ask;
       const outcome = outcomeOf(called);
-      setHosting((was) =>
-        outcome.kind === "answer"
-          ? { kind: "read", hosting: outcome.answer }
-          : failedRead(was, outcome.why),
-      );
+      setHosting((was) => {
+        const next: Hosting =
+          outcome.kind === "answer"
+            ? { kind: "read", hosting: outcome.answer }
+            : failedRead(was, outcome.why);
+        return sameJson(was, next) ? was : next;
+      });
     });
   }, [client, tendy, reads]);
 
@@ -67,6 +71,7 @@ export const useHosting = (
   );
 
   useEffect(again, [again, data]);
+  useQuietLine(again);
 
   return { hosting, again };
 };

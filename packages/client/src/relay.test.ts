@@ -99,6 +99,8 @@ describe("the client over the relay", () => {
       seen.push(data),
     );
     await until(() => seen.length === 1);
+    side.daemon.tell(`${wireLines(lines)[1]}\n{"kind":"who`);
+    await until(() => seen.length === 2);
     side.fake.lines.drop();
     expect(
       await first.then(
@@ -130,10 +132,46 @@ describe("the client over the relay", () => {
     await until(() => after.length === 2);
     stop.abort();
     await third;
+    expect(seen).toEqual(lines);
     expect(after).toEqual(lines);
     expect(
       side.daemon.asked.filter((one) => one.path === "/v1/data/stream"),
     ).toHaveLength(2);
+    side.client.stop();
+  });
+
+  test("aborting inside a relay piece stops the remaining lines in it", async () => {
+    const side = await sideOf(sceneOf({}));
+    const stop = new AbortController();
+    const seen: Data[] = [];
+    const reading = side.client.data(stop.signal, (data) => {
+      seen.push(data);
+      stop.abort();
+    });
+    await until(() =>
+      side.daemon.asked.some((one) => one.path === "/v1/data/stream"),
+    );
+    const first = fixture();
+    const [whole, delta] = wireLines([first, { ...first, tendies: [] }]);
+    side.daemon.tell(` \n${whole}\r`);
+    side.daemon.tell(`\n${delta}\n`);
+    await reading;
+    expect(seen).toEqual([first]);
+    side.client.stop();
+  });
+
+  test("a malformed relay event ends the stream before the next event in the same piece", async () => {
+    const side = await sideOf(sceneOf({}));
+    const seen: Data[] = [];
+    const reading = side.client.data(new AbortController().signal, (data) =>
+      seen.push(data),
+    );
+    await until(() =>
+      side.daemon.asked.some((one) => one.path === "/v1/data/stream"),
+    );
+    side.daemon.tell(`{bad}\n${wireLines([fixture()])[0]}\n`);
+    await expect(reading).rejects.toThrow("what came back is not JSON");
+    expect(seen).toEqual([]);
     side.client.stop();
   });
 

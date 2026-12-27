@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { NO_SIGNS, type SpentSign } from "../spent";
 
 import {
+  callsInCode,
   itemRef,
   prompt,
   resumeToken,
@@ -1676,6 +1677,92 @@ describe("a codemode program", () => {
         (event) => event.kind,
       ),
     ).toEqual(["tool-output", "item-closed"]);
+  });
+
+  const preview = () => {
+    const follow = following(NO_SIGNS);
+    follow(MESSAGE_START);
+    follow(
+      streamed({
+        type: "content_block_start",
+        index: 0,
+        content_block: { ...block, input: {} },
+      }),
+    );
+    return (piece: string) =>
+      follow(
+        streamed({
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "input_json_delta", partial_json: piece },
+        }),
+      );
+  };
+
+  test("keeps up with a long argument arriving a few characters at a time", () => {
+    const append = preview();
+    append('{"code":"tools.write({content:\'');
+    const pieces = Array.from({ length: 8192 }, () => "a paragraph ");
+    const start = performance.now();
+    expect(pieces.flatMap(append)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(append("'})")).toEqual([
+      {
+        kind: "inner-calls",
+        item,
+        calls: [{ tool: "write", given: { content: pieces.join("") } }],
+        from: "code",
+      },
+    ]);
+  });
+
+  test("recognizes calls and arguments at the same character as a whole program", () => {
+    const append = preview();
+    expect(append('{"co')).toEqual([]);
+    expect(append('de": "')).toEqual([
+      { kind: "tool-input", item, input: { code: "" } },
+    ]);
+    let code = "";
+    let previous = "[]";
+    const program = [
+      'tool("Read", {path:"a"})',
+      "tools.b.c({n:[1]})",
+      'tools["d"]()',
+      "tool('e')",
+      "tool(`f`)",
+      "tools.g({]",
+      "tools.h({)",
+    ].join("; ");
+    for (const char of program) {
+      code += char;
+      const calls = callsInCode(code);
+      const said = JSON.stringify(calls);
+      expect(append(JSON.stringify(char).slice(1, -1))).toEqual(
+        said === previous
+          ? []
+          : [{ kind: "inner-calls", item, calls, from: "code" }],
+      );
+      previous = said;
+    }
+  });
+
+  test("joins split escapes, emits a single update across lines and stops at the closing quote", () => {
+    const append = preview();
+    expect(append('{"x":0,"code":"a\\')).toEqual([
+      { kind: "tool-input", item, input: { code: "a" } },
+    ]);
+    expect(append('"\\ud83d\\u')).toEqual([]);
+    expect(append('de00\\n\\u000aend"')).toEqual([
+      { kind: "tool-input", item, input: { code: 'a"😀\n\nend' } },
+    ]);
+    expect(append(',"code":"\\ntools.extra()"}')).toEqual([]);
+  });
+
+  test("a malformed escape ends the preview even when more lines follow", () => {
+    const append = preview();
+    append('{"code":"start\\u');
+    expect(append("00zz\\ntools.extra()")).toEqual([]);
+    expect(append('\\n"}')).toEqual([]);
   });
 
   test("streams its code in as it is written, says the code again at each new line and the calls seen so far when they change, and opens once", () => {

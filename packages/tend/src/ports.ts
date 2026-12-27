@@ -290,9 +290,11 @@ const below = (
 ): RosterEntry[] => {
   const children = new Map<TendyId, RosterEntry[]>();
   roster.entries.forEach((entry) =>
-    upFrom(entry).forEach((up) =>
-      children.set(up, [...(children.get(up) ?? []), entry]),
-    ),
+    upFrom(entry).forEach((up) => {
+      const siblings = children.get(up);
+      if (siblings === undefined) children.set(up, [entry]);
+      else siblings.push(entry);
+    }),
   );
   const seen = new Set<TendyId>([root]);
   const found: RosterEntry[] = [];
@@ -329,14 +331,28 @@ export const peersOf = (roster: Roster, of: TendyId): RosterEntry[] => {
   );
 };
 
+const heldDescendant = (entry: RosterEntry): boolean => entry.helping === null;
+
 export const gardenHolds = (
   roster: Roster,
   garden: TendyId,
   tendy: TendyId,
 ): boolean =>
   treeBelow(roster, garden).some(
-    (entry) => entry.id === tendy && entry.helping === null,
+    (entry) => entry.id === tendy && heldDescendant(entry),
   );
+
+export const gardenMembers = (
+  roster: Roster,
+  garden: TendyId,
+): RosterEntry[] => {
+  if (getTendy(roster, garden) === null) return [];
+  const ids = new Set([garden]);
+  for (const entry of treeBelow(roster, garden))
+    if (heldDescendant(entry)) ids.add(entry.id);
+  // Keep roster order and every entry sharing a held id.
+  return roster.entries.filter((entry) => ids.has(entry.id));
+};
 
 export const inReach = (roster: Roster, who: Hand): RosterEntry[] => {
   if (who.kind !== "tendy") return [...roster.entries];

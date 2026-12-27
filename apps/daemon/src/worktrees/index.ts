@@ -1,4 +1,5 @@
 import type { CheckBranch } from "../../../../packages/tend/src/branch";
+import { serially } from "../scope/serial";
 import {
   refPlaceWords,
   TendyId,
@@ -631,11 +632,25 @@ export const worktrees = (
     return read;
   };
 
+  // What is done to one folder is done in the order it was asked for: a read that
+  // fails makes its folder again, and an ending that came after it must not be first.
+  const folders = serially<string>();
+
+  // Only a read of this folder can give it a checkout, and none is under way here,
+  // so a turn that finds nothing recorded need not wait for other git work.
+  const clearing = async (
+    at: string,
+    signal: AbortSignal | null,
+  ): ReturnType<Repo["unread"]> =>
+    (await repo.readsNothing(at).catch(() => false))
+      ? { kind: "missing", path: at }
+      : repo.unread(at, signal);
+
   const cleared = async (
     at: string,
     signal: AbortSignal | null,
   ): Promise<Reading> => {
-    const unread = await repo.unread(at, signal);
+    const unread = await clearing(at, signal);
     if (unread.kind !== "unread" && unread.kind !== "missing")
       return folder(at, { kind: "kept", at, why: faultWords(unread) });
     return folder(at, {
@@ -684,10 +699,13 @@ export const worktrees = (
     signal: AbortSignal | null,
   ): Promise<Reading> => {
     const at = pathOf(owner);
-    const answer = (
-      remote === null ? cleared(at, signal) : reading(at, remote, pin, signal)
-    ).catch((error: unknown) =>
-      folder(at, { kind: "kept", at, why: thrownWords(error) }),
+    const answer = folders.on(at, () =>
+      (remote === null
+        ? cleared(at, signal)
+        : reading(at, remote, pin, signal)
+      ).catch((error: unknown) =>
+        folder(at, { kind: "kept", at, why: thrownWords(error) }),
+      ),
     );
     return signal === null
       ? answer
@@ -704,11 +722,13 @@ export const worktrees = (
 
   const unread = (owner: TendyId): Promise<GaveUp> => {
     const at = pathOf(owner);
-    return unreading(at).catch((error: unknown) => ({
-      kind: "failed",
-      at,
-      why: thrownWords(error),
-    }));
+    return folders.on(at, () =>
+      unreading(at).catch((error: unknown) => ({
+        kind: "failed",
+        at,
+        why: thrownWords(error),
+      })),
+    );
   };
 
   const readers = async (): Promise<
