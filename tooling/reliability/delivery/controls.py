@@ -33,7 +33,7 @@ roster = src / "tendies/index.ts"
 suites = {
     "approval": (src / "runtime/call.test.ts", "program requests crossing", 26),
     "handoff": (src / "turns/index.test.ts", "bounded handoff schedules", 1),
-    "restart": (src / "turns/restart.test.ts", ".", 43),
+    "restart": (src / "turns/restart.test.ts", ".", 44),
     "revival": (src / "tendies/index.test.ts", "Stop before revival", 4),
 }
 tool = '    if (permitted && !permitted()) return answered(refused("denied", paused));\n'
@@ -96,8 +96,10 @@ faults = {
          "const uncertain = false;", "a bare exit after taking a personal prompt"),
         ("retry-exited-steer", turns, "gone ? unread.filter(identified) : []",
          "[]", "a bare exit after taking a personal steer"),
-        ("retry-replacement", turns, "if (taken.stopped && taken.unseen)", "if (false)",
+        ("retry-replacement", turns, "if (taken.unseen && (taken.stopped || hasOpening()))", "if (false)",
          "a replacement after a refused exit warning"),
+        ("lose-exit-fence", turns, "taken.stopped || hasOpening()", "taken.stopped",
+         "a replacement after a refused exit fence"),
         ("retry-old-put-back", turns, "saved.words.some(isSay(back.words.id))",
          "false", "the old put-back record"),
         ("trust-cache", turns, 'kept = "";\n    const saved = forStorage?.(now) ?? now;',

@@ -2577,8 +2577,9 @@ const owned = ({
       await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }]);
     let taken = read.kind === "read" ? read.held : NOTHING_HELD;
     // A replacement in the same daemon does not pass through readEdges.
-    // An interrupted warning may have left a dispatch fence in its queue.
-    if (taken.stopped && taken.unseen)
+    // An exit may have failed to save the pause itself, leaving only
+    // the open turn and its unseen prompt. Repair it before fresh input.
+    if (taken.unseen && (taken.stopped || hasOpening()))
       await recoverDispatch(
         taken,
         hasOpening(),

@@ -1273,24 +1273,45 @@ test("an uncertain handoff revokes pending admissions and leaves concurrent work
   }
 });
 
-for (const torn of [false, true]) {
-  test(`a replacement after a ${torn ? "torn" : "refused"} exit warning cannot reissue the prompt`, async () => {
+for (const cut of [
+  "refused exit fence",
+  "refused exit warning",
+  "torn exit warning",
+]) {
+  test(`a replacement after a ${cut} cannot reissue the prompt`, async () => {
+    let exiting = false;
     let failed = false;
     const first = await owner(undefined, (files) => ({
       ...files,
+      writePrivate: async (path, bytes) => {
+        if (
+          exiting &&
+          !failed &&
+          cut === "refused exit fence" &&
+          path.endsWith("/held.json") &&
+          isFence(bytes)
+        ) {
+          failed = true;
+          throw Error("cut fence");
+        }
+        await files.writePrivate(path, bytes);
+      },
       appendPrivate: async (path, bytes) => {
         if (
           !failed &&
+          cut !== "refused exit fence" &&
           new TextDecoder().decode(bytes).includes("deliveryUnconfirmed")
         ) {
           failed = true;
-          if (torn) await files.appendPrivate(path, bytes.slice(0, 4));
+          if (cut === "torn exit warning")
+            await files.appendPrivate(path, bytes.slice(0, 4));
           throw Error("cut warning");
         }
         await files.appendPrivate(path, bytes);
       },
     }));
-    await first.c.deliver(prompt);
+    expect((await first.c.deliver(prompt)).kind).toBe("started");
+    exiting = true;
     await first.exit();
     expect(failed).toBeTrue();
     const events = eventQueue([]);
@@ -1308,7 +1329,7 @@ for (const torn of [false, true]) {
       },
     );
     try {
-      if (torn) {
+      if (cut === "torn exit warning") {
         await expect(replacement.deliver(fresh)).rejects.toThrow(
           "uncertain append",
         );
@@ -1323,6 +1344,20 @@ for (const torn of [false, true]) {
         expect((await replacement.deliver(fresh)).kind).toBe("started");
         expect(first.entries).toEqual([prompt.words, fresh.words]);
         expect(await first.rows()).toEqual([prompt.id, fresh.id]);
+        const rows = (await replacement.page(null)).rows.map((r) => r.row);
+        expect(
+          rows.filter(
+            (r) =>
+              r.kind === "note" && r.words.startsWith("Delivery unconfirmed."),
+          ),
+        ).toEqual([
+          {
+            kind: "note",
+            words: expect.stringContaining("Check the result"),
+            detail: { deliveryUnconfirmed: prompt.id },
+          },
+        ]);
+        expect((await replacement.deliver(prompt)).kind).toBe("refused");
       }
     } finally {
       events.end();
