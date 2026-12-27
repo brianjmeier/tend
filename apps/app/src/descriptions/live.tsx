@@ -142,7 +142,7 @@ type LiveDataCache = {
   readonly byId: ReadonlyMap<string, Tendy>;
   readonly children: ReadonlyMap<string, readonly Tendy[]>;
   readonly needsCache: Map<string, readonly Needed[]>;
-  readonly callingRowsCache: Map<number, ReadonlySet<TendyId>>;
+  callingRows?: ReadonlySet<TendyId>;
 };
 
 const LIVE_DATA_CACHE = new WeakMap<Data, LiveDataCache>();
@@ -168,7 +168,6 @@ const liveCacheOf = (data: Data): LiveDataCache => {
     byId,
     children,
     needsCache: new Map(),
-    callingRowsCache: new Map(),
   };
   LIVE_DATA_CACHE.set(data, entry);
   return entry;
@@ -260,9 +259,10 @@ const needsSeenFrom = (
   id: TendyId,
   from: TendyId,
 ): readonly Needed[] => {
-  const { data, now } = live;
+  const { data } = live;
   const cache = liveCacheOf(data);
-  const key = `${id}\u0000${from}\u0000${now}`;
+  // Needs keep the ask's words and action, without its changing age.
+  const key = `${id}\u0000${from}`;
   const cached = cache.needsCache.get(key);
   if (cached !== undefined) return cached;
   const allUnder: Tendy[] = [];
@@ -373,11 +373,11 @@ export const waitersIn = (live: Live): readonly TendyId[] => {
 
 export const callingRows = (live: Live): ReadonlySet<TendyId> => {
   const cache = liveCacheOf(live.data);
-  const cached = cache.callingRowsCache.get(live.now);
-  if (cached !== undefined) return cached;
-  const result = new Set(waitersIn(live).map((id) => listedAt(live.data, id)));
-  cache.callingRowsCache.set(live.now, result);
-  return result;
+  if (cache.callingRows === undefined)
+    cache.callingRows = new Set(
+      waitersIn(live).map((id) => listedAt(live.data, id)),
+    );
+  return cache.callingRows;
 };
 
 export function GardensInWords({ children }: { readonly children: ReactNode }) {

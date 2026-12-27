@@ -100,8 +100,25 @@ export const recentModel = message({
 
 export const RECENT_AT_MOST = 5;
 
-export type PinnedOn = MessageOf<typeof pinnedOn>;
-export const pinnedOn = variants({
+export type MapCard = MessageOf<typeof mapCard>;
+export const mapCard = message({
+  program: ProgramName,
+  credential: pickedCredential,
+});
+
+export const modelPreference = message({
+  model: nullable(ModelId),
+  effort: nullable(Effort),
+});
+export type ModelPreference = MessageOf<typeof modelPreference>;
+export const orderFields = {
+  accounts: nullable(list(mapCard)),
+  models: nullable(list(modelPreference)),
+};
+export const modelOrder = message(orderFields);
+export type ModelOrder = MessageOf<typeof modelOrder>;
+
+const hostingPins = {
   ladder: { ladder: LadderName },
   model: {
     pool: nullable(LadderName),
@@ -109,7 +126,14 @@ export const pinnedOn = variants({
     effort: nullable(Effort),
   },
   route: { route: picked },
-});
+};
+
+// The older hosting procedure exposes only the effective route of an order.
+// The full order belongs to tendy.options and the stored pin.
+export const hostingPin = variants(hostingPins);
+export type HostingPin = MessageOf<typeof hostingPin>;
+export const pinnedOn = variants({ order: orderFields, ...hostingPins });
+export type PinnedOn = MessageOf<typeof pinnedOn>;
 
 export const pickedModelBan: Shaped<ModelBan<PickedCredential>> =
   modelBanCodec(pickedCredential);
@@ -160,12 +184,6 @@ export const pickEntry = message({
 });
 
 export const REST: RoleId = RoleId.spelled("rest");
-
-export type MapCard = MessageOf<typeof mapCard>;
-export const mapCard = message({
-  program: ProgramName,
-  credential: pickedCredential,
-});
 
 export type PickMap = MessageOf<typeof pickMap>;
 export const pickMap = message({

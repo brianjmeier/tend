@@ -173,6 +173,32 @@ describe("markdown in the box", () => {
     ]);
   });
 
+  test("a plain multiline draft uses one span including blank lines and the final newline", () => {
+    const { view, field } = composing(false);
+    const text = "[11:34] loading row\ncomplete\n\n".repeat(100);
+    fireEvent.change(field, { target: { value: text } });
+    const drawn = looks(view);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toEqual(["plain", text]);
+  });
+
+  test("plain lines never inherit a heading or run into fenced code", () => {
+    const { view, field } = composing(false);
+    const text = "# Log\nfirst\nsecond\n```\n**raw**\n```\nlast";
+    fireEvent.change(field, { target: { value: text } });
+    expect(looks(view)).toEqual([
+      ["marker", "# "],
+      ["plain", "Log"],
+      ["plain", "\nfirst\nsecond\n"],
+      ["marker", "```"],
+      ["plain", "\n"],
+      ["code", "**raw**"],
+      ["plain", "\n"],
+      ["marker", "```"],
+      ["plain", "\nlast"],
+    ]);
+  });
+
   test("marks nested inside bold or italic are drawn with both, and a star inside a word is styled as the sent message is", () => {
     const { view, field } = composing(false);
     fireEvent.change(field, {

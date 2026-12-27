@@ -112,6 +112,35 @@ describe("a query word's match class", () => {
 });
 
 describe("matched ranges", () => {
+  test("a capital starts a word after a lowercase letter but not after a digit", () => {
+    expect(searchScorer("bc 12 e")("aBc_12-dEf", "", [])).toEqual({
+      rank: 4,
+      score: 12,
+      ranges: [
+        [1, 3],
+        [4, 6],
+        [8, 9],
+      ],
+    });
+    expect(searchScorer("bc")("a1Bc", "", [])).toBeNull();
+  });
+
+  test("adjacent rows use their own subtitle even when some repeat", () => {
+    const score = searchScorer("note");
+    expect(score("one", "Notes", [])?.ranges).toEqual([]);
+    expect(score("Note keeper", "Notes", [])?.ranges).toEqual([[0, 4]]);
+    expect(score("three", "Tasks", [])).toBeNull();
+    expect(score("four", "Notes", [])?.ranges).toEqual([]);
+  });
+
+  test("removed punctuation counts towards the original title offsets", () => {
+    const score = searchScorer("cd");
+    for (const removed of ["@", "#", "^", "`", "·"]) {
+      expect(score(`ab${removed}Cd`, "", [])?.ranges).toEqual([[3, 5]]);
+      expect(score(`ab${removed}cd`, "", [])).toBeNull();
+    }
+  });
+
   test("'sil mo' on silver-mole marks [0,3) and [7,9)", () => {
     expect(searchScorer("sil mo")("silver-mole", "", [])?.ranges).toEqual([
       [0, 3],

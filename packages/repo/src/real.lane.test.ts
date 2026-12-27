@@ -1675,6 +1675,110 @@ describe("the git repo", () => {
     answered(await repo.addWorktree(dir, branch("env"), at, "kept"), "added");
   });
 
+  test("a repository preview counts regular files without probing each one, but removal checks them afresh", async () => {
+    const served = await serve();
+    const at = join(served.bench.base, "preview");
+    const checked: string[] = [];
+    const files: Files = {
+      ...world.files,
+      kind: (path) => {
+        if (path.startsWith(at + "/")) checked.push(path);
+        return world.files.kind(path);
+      },
+    };
+    const repo = gitRepo(
+      { processes: world.processes, files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    answered(
+      await repo.addWorktree(dir, branch("preview"), at, "kept-or-default"),
+      "added",
+    );
+    const folder = join(at, "child");
+    const link = join(at, "link");
+    const file = join(at, "note");
+    const changed = join(at, "later");
+    await mkdir(folder);
+    await writeFile(join(folder, ".git"), "gitdir: elsewhere");
+    await symlink(folder, link);
+    await writeFile(file, "one");
+    await writeFile(changed, "two");
+
+    const entries = (await readdir(at)).length;
+    expect(await repo.repositoriesIn(at, entries, null)).toEqual({
+      kind: "repositories",
+      nested: [],
+      whole: false,
+    });
+    const nested = [{ path: "child", place: "worktree" }] as const;
+    expect(await repo.repositoriesIn(at, entries + 1, null)).toEqual({
+      kind: "repositories",
+      nested,
+      whole: true,
+    });
+    expect(checked).toContain(folder);
+    expect(checked).toContain(link);
+    expect(checked).not.toContain(file);
+    expect(checked).not.toContain(changed);
+
+    await rm(changed);
+    await mkdir(changed);
+    await writeFile(join(changed, ".git"), "gitdir: elsewhere");
+    checked.length = 0;
+    const removed = await repo.removeWorktree(
+      at,
+      CHANGES,
+      LIMITS,
+      "refuse",
+      null,
+      () => true,
+    );
+    expect(removed).toEqual({
+      kind: "nested",
+      nested: [...nested, { path: "later", place: "worktree" }],
+      whole: true,
+    });
+    expect(checked).toContain(file);
+  });
+
+  test("a repository preview propagates errors and stops before entering the next folder on cancellation", async () => {
+    const served = await serve();
+    const at = join(served.bench.base, "interrupt");
+    const child = join(at, "child");
+    const stop = new AbortController();
+    const files: Files = {
+      ...world.files,
+      list: async (path) => {
+        if (path === child) throw new Error("cannot read child");
+        if (path === at) stop.abort(new Error("cancelled"));
+        return world.files.list(path);
+      },
+    };
+    const repo = gitRepo(
+      { processes: world.processes, files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    answered(
+      await repo.addWorktree(dir, branch("interrupt"), at, "kept-or-default"),
+      "added",
+    );
+    await mkdir(child);
+    await expect(repo.repositoriesIn(at, 100, stop.signal)).rejects.toThrow(
+      "cancelled",
+    );
+    await expect(repo.repositoriesIn(at, 100, null)).rejects.toThrow(
+      "cannot read child",
+    );
+  });
+
   test("the walk for repositories runs outside the git queue, so other git work goes on while it reads a worktree", async () => {
     const served = await serve();
     const entered = Promise.withResolvers<void>();

@@ -2317,6 +2317,41 @@ describe("MCP servers through the composed daemon", () => {
     });
   });
 
+  test("calling a held tool leaves pinned servers alone, but an unknown name still suggests their tools", async () => {
+    const daemon = await proxyingDaemon("yolo", REGISTERED);
+    try {
+      await serversWritten(daemon, [NOTES_SERVER(["list_boards"])]);
+      await signedIn(daemon);
+      await startUnder(daemon, "prober", await homeOf(daemon));
+      const token = tendyToken(daemon, 0);
+      await writtenAtHome(daemon, "roles.carry", [
+        { role: "prober", toolkit: "shelf" },
+      ]);
+      const before = daemon.remote.seenAuthorizations().length;
+      expect(await mcpCalled(daemon, token, "shelf_peek", {})).toEqual(
+        done("items", []),
+      );
+      expect(daemon.remote.seenAuthorizations()).toHaveLength(before);
+      await writtenAtHome(daemon, "roles.carry", []);
+      expect(await mcpCalled(daemon, token, "shelf_peek", {})).toMatchObject({
+        kind: "refused",
+        refusal: { kind: { kind: "unknown" } },
+      });
+      const typo = await mcpCalled(daemon, token, "notes_list_board", {});
+      expect(typo).toMatchObject({
+        kind: "refused",
+        refusal: {
+          kind: {
+            kind: "unknown",
+            closest: expect.arrayContaining(["notes_list_boards"]),
+          },
+        },
+      });
+    } finally {
+      await daemon.stop();
+    }
+  });
+
   test("a Builder, whose role names none of it, holds the MCP proxy as every role does: its tools end with search, describe, call and the pinned tools, and its search runs", async () => {
     const daemon = await proxyingDaemon("yolo", REGISTERED);
     await serversWritten(daemon, [NOTES_SERVER(["list_boards"])]);

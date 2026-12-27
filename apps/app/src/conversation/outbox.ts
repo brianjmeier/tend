@@ -73,6 +73,8 @@ export type PhonePort = {
     readonly pause: () => void;
     readonly resume: () => void;
   }) => () => void;
+  /** Calls each time the line to the computer is up again, until let go. */
+  readonly onBack: (again: () => void) => () => void;
 };
 
 export type OutboxPorts = {
@@ -413,6 +415,20 @@ export const outboxOf = ({
     change(tendy, dropped(id));
   };
 
+  const untilNextTry = async (
+    tries: number,
+    retry: AbortSignal,
+  ): Promise<void> => {
+    const back = new AbortController();
+    const letGo = phone?.onBack(() => back.abort());
+    await sleep(
+      timers,
+      retryIn(tries),
+      AbortSignal.any([retry, back.signal]),
+    ).catch(() => undefined);
+    letGo?.();
+  };
+
   const handOver = async (
     tendy: TendyId,
     id: SayId,
@@ -468,7 +484,7 @@ export const outboxOf = ({
         return change(tendy, travelling(id, { kind: "held" }));
       change(tendy, travelling(id, { kind: "retrying", holdup: heard.holdup }));
       report(byPress ? "pressedRetry" : "change");
-      await sleep(timers, retryIn(tries), retry).catch(() => undefined);
+      await untilNextTry(tries, retry);
       if (retry.aborted) return;
     }
   };

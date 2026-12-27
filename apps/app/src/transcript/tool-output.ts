@@ -61,14 +61,8 @@ const contentBlocksOf = (value: object): ToolOutputBlock[] | null => {
 const structuredBlocks = (value: object): ToolOutputBlock[] =>
   contentBlocksOf(value) ?? [jsonBlock(value)];
 
-const trimBlankLines = (lines: readonly string[]): string =>
-  lines
-    .join("\n")
-    .replace(/^(?:[ \t]*\n)+/, "")
-    .trimEnd();
-
-const proseBlocks = (lines: readonly string[]): ToolOutputBlock[] => {
-  const text = trimBlankLines(lines);
+const proseBlocks = (source: string): ToolOutputBlock[] => {
+  const text = source.replace(/^(?:[ \t]*\n)+/, "").trimEnd();
   if (text === "") return [];
   const structured = structuredOf(text);
   return structured === null
@@ -84,7 +78,7 @@ const fencedBlocks = (text: string): ToolOutputBlock[] => {
     const opening: RegExpExecArray | null =
       code === null ? OPENING_FENCE.exec(line) : null;
     if (opening !== null) {
-      blocks.push(...proseBlocks(prose));
+      blocks.push(...proseBlocks(prose.join("\n")));
       prose = [];
       code = {
         language: LANGUAGE_OF_FENCE[opening[1]!.toLowerCase()] ?? "plain",
@@ -109,74 +103,74 @@ const fencedBlocks = (text: string): ToolOutputBlock[] => {
       language: code.language,
       text: code.lines.join("\n"),
     });
-  return [...blocks, ...proseBlocks(prose)];
+  return [...blocks, ...proseBlocks(prose.join("\n"))];
 };
 
 export const readToolOutput = (text: string): ToolOutputBlock[] => {
+  if (!text.includes("```")) return proseBlocks(text);
   const structured = structuredOf(text);
   return structured === null
     ? fencedBlocks(text)
     : structuredBlocks(structured);
 };
 
+export const outputLineCount = (blocks: readonly ToolOutputBlock[]): number => {
+  let count = blocks.length;
+  for (const { text } of blocks) {
+    for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1))
+      count++;
+  }
+  return count;
+};
+
 const ROW_CHARS = 100;
 const rowsOf = (line: string): number =>
   Math.max(1, Math.ceil(line.length / ROW_CHARS));
-const rowCountOf = (blocks: readonly ToolOutputBlock[]): number =>
-  blocks.reduce(
-    (total, block) =>
-      total +
-      block.text.split("\n").reduce((rows, line) => rows + rowsOf(line), 0),
-    0,
-  );
 
 export type OutputEnd = "first" | "last";
 
-const cutLines = (text: string, rows: number, end: OutputEnd): string => {
+const cutLines = (lines: string[], rows: number, end: OutputEnd): string => {
   const kept: string[] = [];
   let left = rows;
-  for (const line of text.split("\n")) {
-    const take =
-      left > 0
-        ? end === "first"
-          ? line.slice(0, left * ROW_CHARS)
-          : line.slice(-left * ROW_CHARS)
-        : null;
-    if (take !== null) kept.push(take);
+  if (end === "last") lines.reverse();
+  for (const line of lines) {
+    if (left <= 0) break;
+    kept.push(
+      end === "first"
+        ? line.slice(0, left * ROW_CHARS)
+        : line.slice(-left * ROW_CHARS),
+    );
     left -= rowsOf(line);
   }
+  if (end === "last") kept.reverse();
   return kept.join("\n");
 };
-
-const capFirst = (
-  blocks: readonly ToolOutputBlock[],
-  rows: number,
-  end: OutputEnd,
-): { readonly blocks: readonly ToolOutputBlock[]; readonly cut: boolean } => {
-  const kept: ToolOutputBlock[] = [];
-  let left = rows;
-  for (const block of blocks) {
-    const need = rowCountOf([block]);
-    if (left > 0 && need <= left) kept.push(block);
-    if (left > 0 && need > left)
-      kept.push({ ...block, text: cutLines(block.text, left, end) });
-    left -= need;
-  }
-  return { blocks: kept, cut: left < 0 };
-};
-
-const flip = (blocks: readonly ToolOutputBlock[]): ToolOutputBlock[] =>
-  [...blocks].reverse().map((block) => ({
-    ...block,
-    text: block.text.split("\n").reverse().join("\n"),
-  }));
 
 export const capToolOutput = (
   blocks: readonly ToolOutputBlock[],
   rows: number,
   end: OutputEnd,
 ): { readonly blocks: readonly ToolOutputBlock[]; readonly cut: boolean } => {
-  if (end === "first") return capFirst(blocks, rows, end);
-  const capped = capFirst(flip(blocks), rows, end);
-  return { blocks: flip(capped.blocks), cut: capped.cut };
+  const kept: ToolOutputBlock[] = [];
+  const last = end === "last";
+  let left = rows;
+  for (let i = 0; i < blocks.length && left > 0; i++) {
+    const block = blocks[last ? blocks.length - 1 - i : i]!;
+    const { text } = block;
+    // Each whole row fits at most ROW_CHARS plus a newline. Including the
+    // final newline lets us detect even a trailing empty row beyond the fold.
+    const limit = Number.isInteger(left) ? left * (ROW_CHARS + 1) : text.length;
+    const preview = last ? text.slice(-limit) : text.slice(0, limit);
+    const lines = preview.split("\n");
+    const need = lines.reduce((total, line) => total + rowsOf(line), 0);
+    kept.push(
+      need <= left ? block : { ...block, text: cutLines(lines, left, end) },
+    );
+    left -= need;
+  }
+  if (last) kept.reverse();
+  return {
+    blocks: kept,
+    cut: left < 0 || (left === 0 && kept.length < blocks.length),
+  };
 };
