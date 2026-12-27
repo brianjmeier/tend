@@ -19,6 +19,7 @@ import {
   appIn,
   askFor,
   CARD_NEEDED,
+  duringLaunch,
   listUnread,
   onlyOurs,
   saidOf,
@@ -1490,7 +1491,7 @@ const macOn = (tend: Tend): Mac => {
         window: null,
       });
       doing.signal.throwIfAborted();
-      return windowsNow(doing, async () => {
+      const launch = async () => {
         const { still } = await withKeyboard(
           doing,
           ({ persons }) => persons,
@@ -1517,7 +1518,8 @@ const macOn = (tend: Tend): Mac => {
         if (!still() || leftOutOn(doing.tend).join() !== exclude.join())
           throw held("denied", `${CHANGED}, so nothing was sent.`);
         return call(doing, tendy, "launch_app", { name: path });
-      });
+      };
+      return windowsNow(doing, () => duringLaunch(doing.tend, launch));
     },
     giveBack: (tendy) => {
       acts(tendy);

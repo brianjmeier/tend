@@ -128,6 +128,22 @@ const waits = async (
   });
 };
 
+// The driver handles one launch at a time. A nearer garden can answer
+// Not now after we read its entry and before the driver gets the request.
+const refusedDuringLaunch = new WeakMap<Tend["world"], Set<string>>();
+
+export const duringLaunch = async <T>(
+  tend: Tend,
+  launch: () => Promise<T>,
+): Promise<T> => {
+  refusedDuringLaunch.set(tend.world, new Set());
+  try {
+    return await launch();
+  } finally {
+    refusedDuringLaunch.delete(tend.world);
+  }
+};
+
 type Said =
   | {
       readonly answer: "allowed";
@@ -168,10 +184,12 @@ export const saidOf = async (
       // still hold when the driver is called, after the last await.
       const still = () => {
         const now = choicesFor(tend, tendy, app);
+        const refused = refusedDuringLaunch.get(tend.world);
         return (
           now !== null &&
           now.yes.some((one) => one.garden === garden) &&
-          over.slice(0, index + 1).every((one, at) => now.over[at] === one)
+          over.slice(0, index + 1).every((one, at) => now.over[at] === one) &&
+          !over.slice(0, index).some((one) => refused?.has(keyOf(one, app)))
         );
       };
       return { answer: "allowed", again: null, still };
@@ -448,7 +466,11 @@ export const allow = answers(
 export const notNow = answers(
   "The person's own Not now on the card that asks for an app. It is theirs alone.",
   async (tend, one, key) => {
-    await tend.store.put(notNowAt(key), nowAt(tend.world.clock));
+    const at = nowAt(tend.world.clock);
+    await tend.store.update(notNowAt(key), () => {
+      refusedDuringLaunch.get(tend.world)?.add(key);
+      return at;
+    });
     return done("notNow", one.app);
   },
   notNowWords,

@@ -302,6 +302,52 @@ describe("the card that asks for an app", () => {
       return { g, mac, shop, desk, clerk };
     };
 
+    for (const app of ["Notes", "Mail"])
+      test(`opening Notes with an outer Allow while the inner garden answers Not now for ${app}`, async () => {
+        const { g, mac, tend: shop } = ready();
+        const [desk, clerk] = [g.wear("driver"), g.wear("driver")];
+        under(g, desk, shop);
+        under(g, clerk, desk);
+        await look(desk);
+        await clerk.call("computer.open", { app });
+        const [outer, inner] = cards(g);
+        await g.answer(outer!.id, "Allow");
+        const open = computer.tools.open;
+        let last = false;
+        let answered = false;
+        mac.atQuestion(2, () => {
+          last = true;
+        });
+        // The inner garden answers after the last read took its snapshot.
+        const call = (actual: Tend, input: Parameters<typeof open.call>[1]) => {
+          const get = async (key: string) => {
+            const read = await actual.store.get(key);
+            if (last && key.startsWith(`not-now allow ${own(desk)} `)) {
+              last = false;
+              answered = (await g.answer(inner!.id, "Not now")).kind === "done";
+            }
+            return read;
+          };
+          return open.call(
+            { ...actual, store: { ...actual.store, get } },
+            input,
+          );
+        };
+        g.swap({
+          kind: "toolkit",
+          toolkit: {
+            ...computer,
+            tools: { ...computer.tools, open: { ...open, call } },
+          },
+        });
+        const answer = await clerk.call("computer.open", { app: "Notes" });
+        expect(answered).toBe(true);
+        expect(
+          mac.asked.filter((one) => one.tool === "launch_app"),
+        ).toHaveLength(app === "Notes" ? 0 : 1);
+        expect(answer.kind).toBe(app === "Notes" ? "refused" : "done");
+      });
+
     test("Not now on the inner one closes the app there, though the outer one is allowed, until the person writes", async () => {
       const { g, mac, shop, desk, clerk } = await answered("Allow", "Not now");
       expect((await look(shop)).kind).toBe("done");
