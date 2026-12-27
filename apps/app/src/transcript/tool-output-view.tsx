@@ -4,6 +4,7 @@ import { cx, Icon } from "../kit/icons";
 import { labelledPress } from "../kit/primitives";
 import {
   capToolOutput,
+  outputLineCount,
   readToolOutput,
   type CodeLanguage,
   type OutputEnd,
@@ -171,10 +172,13 @@ export function ToolOutput({
 }) {
   const [all, setAll] = useState(false);
   const blocks = useMemo(() => readToolOutput(text), [text]);
-  const capped = capToolOutput(blocks, fold.rows, fold.end);
-  const lines = blocks.reduce(
-    (total, block) => total + block.text.split("\n").length,
-    0,
+  const capped = useMemo(
+    () => capToolOutput(blocks, fold.rows, fold.end),
+    [blocks, fold.rows, fold.end],
+  );
+  const lines = useMemo(
+    () => (capped.cut ? outputLineCount(blocks) : 0),
+    [blocks, capped.cut],
   );
   const showAll = capped.cut ? (
     <ShowAll

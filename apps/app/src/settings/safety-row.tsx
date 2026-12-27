@@ -108,7 +108,7 @@ const lineOf = (machine: string, read: StartsRead): MachineLine | null => {
   if (starts.kind === "none")
     return {
       machine,
-      words: `Safety is off on ${machine} because no account of ${starts.map} runs there, so every call there runs unchecked. Add an account that runs on ${machine} to ${starts.map} under Fallbacks.`,
+      words: `Safety is off on ${machine} because no account of ${starts.map} runs there, so every call there runs unchecked. Add an account that runs on ${machine} to ${starts.map} under Model defaults.`,
       off: true,
     };
   return null;

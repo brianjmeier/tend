@@ -590,6 +590,94 @@ describe("file links in a reply", () => {
   });
 });
 
+describe("streaming markdown", () => {
+  test("only changed items and new context resolve names again as a reply grows", () => {
+    const lookedUp: string[] = [];
+    const first = held(writes);
+    const words: Words = {
+      ...first.words,
+      tendies: {
+        ...NO_TENDY_REFS,
+        find: (word) => {
+          lookedUp.push(word);
+          return null;
+        },
+      },
+    };
+    const show = (name: string, tail: string, context = words) => (
+      <WordsContext.Provider value={context}>
+        <Markdown
+          text={`# Ask \`Birch\`\n\n- \`${name}\` [docs](https://tend.dev/docs)\n- ${tail}`}
+          drawnIn="row"
+        />
+      </WordsContext.Provider>
+    );
+    const view = render(show("Moss", "Checking"));
+    view.rerender(show("Moss", "Checking files"));
+    expect(lookedUp).toEqual(["Birch", "Moss"]);
+    expect(view.container.querySelector("li:last-child")?.textContent).toBe(
+      "Checking files",
+    );
+    const tail = "Checking files\n\nDone";
+    view.rerender(show("Moss", tail));
+    expect(view.container.querySelector("p")?.textContent).toBe("Done");
+    expect(lookedUp).toEqual(["Birch", "Moss"]);
+
+    view.rerender(show("Fern", tail));
+    expect(lookedUp).toEqual(["Birch", "Moss", "Fern"]);
+    const next = held(writes);
+    view.rerender(
+      show("Fern", tail, {
+        ...next.words,
+        tendies: tendyRefsOf(
+          [{ id: TendyId.spelled("t-fern"), name: "Fern" }],
+          () => {},
+        ),
+      }),
+    );
+    expect(view.container.querySelector("[data-tendy-ref]")?.textContent).toBe(
+      "Fern",
+    );
+    fireEvent.click(view.getByRole("link", { name: "docs" }));
+    expect([first.opened, next.opened]).toEqual([
+      [],
+      ["https://tend.dev/docs"],
+    ]);
+  });
+
+  test("a partial table becomes a table and a nested code fence closes in place", () => {
+    const { view, words } = md("A | B\n-- |");
+    const show = (text: string) =>
+      view.rerender(
+        <WordsContext.Provider value={words}>
+          <Markdown text={text} drawnIn="row" />
+        </WordsContext.Provider>,
+      );
+    expect(view.container.querySelector("table")).toBeNull();
+    const table = "A | B\n-- | --\n1 | 2";
+    show(table);
+    expect(view.container.querySelector("td")?.textContent).toBe("1");
+    const fold = "<details><summary>More</summary>\n- Run\n  ~~~ts\n  hello";
+    show(`${table}\n\n${fold}`);
+    expect(view.container.querySelector("pre")?.textContent).toBe("hello▌");
+    show(`${table.replace("1 | 2", "3 | 4")}\n\n${fold}\n  ~~~\n</details>`);
+    expect(view.container.querySelector("td")?.textContent).toBe("3");
+    expect(view.container.querySelector("pre")?.textContent).toBe("hello");
+  });
+
+  test("unchanged lines follow the surface they move to", () => {
+    const text = "one\ntwo";
+    const { view, words } = md(text);
+    expect(view.container.textContent).toBe("one two");
+    view.rerender(
+      <WordsContext.Provider value={words}>
+        <Markdown text={text} drawnIn="said" />
+      </WordsContext.Provider>,
+    );
+    expect(view.container.textContent).toBe(text);
+  });
+});
+
 describe("markdown block characterization", () => {
   test("renders headings, lists, quotes, and joined paragraph lines", () => {
     const { view } = md(

@@ -12,6 +12,7 @@ import {
   fakeWorld,
   type FakeWorld,
 } from "../../../../packages/world/src/fake";
+import type { Files } from "../../../../packages/world/src/index";
 import {
   attached,
   FREE_FLOOR_BYTES,
@@ -366,6 +367,74 @@ describe("a file given to a Tendy", () => {
         })
       ).kind,
     ).toBe("begun");
+  });
+
+  test("checks room in small batches, counting files with unreadable metadata and reserving space for open uploads", async () => {
+    const { w, store } = made();
+    await store.begin(BEE, ONE, FOUR);
+    await store.append(BEE, ONE, 0, bytes("ab"));
+    const damaged = 17;
+    const folder = `${UNDER}/${BEE}/files`;
+    for (let i = 0; i < damaged; i++) {
+      w.files.place(`${folder}/.bad-${i}.txt.json`, bytes("{"));
+      w.files.place(`${folder}/bad-${i}.txt`, bytes("x"));
+    }
+
+    let reading = 0;
+    let peak = 0;
+    const files: Files = {
+      ...w.files,
+      read: async (path) => {
+        reading++;
+        peak = Math.max(peak, reading);
+        const data = await w.files.read(path);
+        reading--;
+        return data;
+      },
+    };
+    const again = attached({ clock: w.clock, files }, UNDER);
+    const room = STORE_BYTES - damaged - FOUR.sizeBytes;
+    const exact = { ...FOUR, sizeBytes: room };
+    w.files.spare(FREE_FLOOR_BYTES + room + 1);
+    expect(why(await again.begin(OWL, TWO, exact))).toContain(
+      "low on free storage",
+    );
+    w.files.spare(FREE_FLOOR_BYTES + room + 2);
+    const [first, next] = await Promise.all([
+      again.begin(OWL, TWO, exact),
+      again.begin(BEE, uploadId(), { ...FOUR, sizeBytes: 1 }),
+    ]);
+    expect(first.kind).toBe("begun");
+    expect(why(next)).toContain("allowance is full");
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(16);
+  });
+
+  test("a failed room check finishes its batch and reports the first error in file order", async () => {
+    const { w, store } = made();
+    await store.begin(BEE, ONE, FOUR);
+    await store.begin(BEE, TWO, FOUR);
+    await store.begin(BEE, UploadId.spelled("upload-3"), FOUR);
+    const first = new Error("cannot measure the first file");
+    let finished = false;
+    const files: Files = {
+      ...w.files,
+      read: async (path) => {
+        if (path.endsWith(".upload-2.txt.json"))
+          throw new Error("cannot read the second file");
+        return w.files.read(path);
+      },
+      size: async (path) => {
+        if (path.endsWith(".upload-1.txt.part")) throw first;
+        const size = await w.files.size(path);
+        if (path.endsWith("/upload-3.txt")) finished = true;
+        return size;
+      },
+    };
+    const again = attached({ clock: w.clock, files }, UNDER);
+
+    await expect(again.begin(OWL, uploadId(), FOUR)).rejects.toBe(first);
+    expect(finished).toBe(true);
   });
 
   test("an upload nobody goes on with makes way for a file that needs its room, once it has been still for ten minutes, and starts over when its sender is back", async () => {
