@@ -1,9 +1,8 @@
 import { memo, useState, type ReactNode } from "react";
 
-import {
-  sameJson,
-  type After,
-  type TendyId,
+import type {
+  After,
+  TendyId,
 } from "../../../../../packages/protocol/src/index";
 import type {
   Act,
@@ -84,7 +83,7 @@ const groupsOf = (
   offers: Offered,
   spot: string,
   opens: Opens,
-): readonly (readonly MenuItem[])[] => {
+): Pick<TendyMenu, "groups" | "available"> => {
   const terminal: readonly MenuItem[] = offeredOnly(offers.openTerminals, [
     {
       kind: "glyph",
@@ -123,7 +122,7 @@ const groupsOf = (
             onSelect: opens.showDownloads,
           },
         ];
-  const moves: readonly MenuItem[] = offeredOnly(offers.tendTendies && !home, [
+  const moves = (): readonly MenuItem[] => [
     {
       kind: "choice",
       label: "Role",
@@ -147,7 +146,7 @@ const groupsOf = (
         ]),
     ...stepItem(row.id, act, "Move up", "up", row.moves.up),
     ...stepItem(row.id, act, "Move down", "down", row.moves.down),
-  ]);
+  ];
   const snooze: readonly MenuItem[] = offeredOnly(
     offers.tendTendies,
     snoozeItems(row, act, opens.pickDate),
@@ -170,12 +169,17 @@ const groupsOf = (
           } as const,
         ]),
   ]);
-  return [
-    [...terminal, ...rename, ...layout, ...downloads],
-    moves,
-    snooze,
-    ends,
-  ];
+  const first = [...terminal, ...rename, ...layout, ...downloads];
+  return {
+    // Moves and snoozing are only offered alongside Start over.
+    available: first.length > 0 || ends.length > 0,
+    groups: () => [
+      first,
+      offers.tendTendies && !home ? moves() : [],
+      snooze,
+      ends,
+    ],
+  };
 };
 
 type Asking =
@@ -186,7 +190,8 @@ type Asking =
   | { readonly kind: "snooze" };
 
 export type TendyMenu = {
-  readonly groups: readonly (readonly MenuItem[])[];
+  readonly available: boolean;
+  readonly groups: () => readonly (readonly MenuItem[])[];
   readonly held: ReactNode;
 };
 
@@ -207,7 +212,7 @@ export function useTendyMenus(of: readonly MenuOf[]): readonly TendyMenu[] {
   return of.map(({ row, home, spot }) => {
     const ask = (asked: Asking) => setAsking({ ...asked, about: row.id });
     const asked = asking?.about === row.id ? asking : null;
-    const groups = groupsOf(row, home, act, offers, spot, {
+    const menu = groupsOf(row, home, act, offers, spot, {
       downloads: downloadsOf(shelf, row.id).length,
       showLayout: () => ask({ kind: "layout" }),
       showDownloads: () => ask({ kind: "downloads" }),
@@ -261,11 +266,11 @@ export function useTendyMenus(of: readonly MenuOf[]): readonly TendyMenu[] {
         ) : null}
       </>
     );
-    return { groups, held };
+    return { ...menu, held };
   });
 }
 
-const NO_MENU: TendyMenu = { groups: [], held: null };
+const NO_MENU: TendyMenu = { available: false, groups: () => [], held: null };
 
 export const useTendyMenu = (
   row: TendyRowHead | null,
@@ -274,29 +279,25 @@ export const useTendyMenu = (
 ): TendyMenu =>
   useTendyMenus(row === null ? [] : [{ row, home, spot }])[0] ?? NO_MENU;
 
-export const RowMenu = memo(
-  function RowMenu({
-    row,
-    spot,
-  }: {
-    readonly row: TendyRowHead;
-    readonly spot: string;
-  }) {
-    const menu = useTendyMenu(row, false, spot);
-    const items = menuGroups(...menu.groups);
-    return (
-      <>
-        {items.length === 0 ? null : (
-          <MenuButton
-            items={items}
-            label={`More: ${row.name}`}
-            width={280}
-            disabled={false}
-          />
-        )}
-        {menu.held}
-      </>
-    );
-  },
-  (prev, next) => prev.spot === next.spot && sameJson(prev.row, next.row),
-);
+export const RowMenu = memo(function RowMenu({
+  row,
+  spot,
+}: {
+  readonly row: TendyRowHead;
+  readonly spot: string;
+}) {
+  const menu = useTendyMenu(row, false, spot);
+  return (
+    <>
+      {menu.available ? (
+        <MenuButton
+          items={() => menuGroups(...menu.groups())}
+          label={`More: ${row.name}`}
+          width={280}
+          disabled={false}
+        />
+      ) : null}
+      {menu.held}
+    </>
+  );
+});
