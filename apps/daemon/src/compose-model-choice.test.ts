@@ -6,6 +6,7 @@ import {
   TendyId,
   isRecord,
 } from "../../../packages/protocol/src/index";
+import { CONTINUE_WORDS } from "./turns/index";
 import { fakeSecretStore } from "./settings/fake";
 import {
   homeCallerOn,
@@ -23,6 +24,7 @@ import {
   listedOn,
   until,
   sayOf,
+  setHomeAutomations,
   realRolesCode,
   rpcAnswer,
   cleanupScratch,
@@ -115,7 +117,11 @@ test("Settings and the Gardener see the same eligible account and a pick works w
   }
 });
 
-test.each(["on the same daemon", "after restart"] as const)(
+test.each([
+  "on the same daemon",
+  "after restart",
+  "after automatic recovery",
+] as const)(
   "a program exit tells the Gardener once and its reminder agrees with tendy.options %s",
   async (when) => {
     const { daemon, call } = await homeCallerOn(
@@ -128,6 +134,12 @@ test.each(["on the same daemon", "after restart"] as const)(
       const reminders = async () =>
         (await rpcAnswer(active, "asks.list", active.app, {})).filter(
           (a) => a.key === "model-choice/" + tendy,
+        );
+      // A restart can finish the interrupted turn before we read the card.
+      if (when !== "on the same daemon")
+        await setHomeAutomations(
+          daemon,
+          when === "after restart" ? "off" : "on",
         );
       const words = "build the shelf";
       daemon.program.play([
@@ -156,32 +168,46 @@ test.each(["on the same daemon", "after restart"] as const)(
       );
       expect(messages).toHaveLength(1);
       expect(messages[0]?.text).toContain(tendy);
-      let inspect = call;
-      if (when === "after restart") {
+      let inspect = () => call("tendy.options", { tendy });
+      if (when !== "on the same daemon") {
         active = await daemon.restart();
-        inspect = await callerIn(active, daemon.home);
-        expect(await reminders()).toEqual(notices);
-        expect(await inspect("tendy.options", { tendy })).toMatchObject({
-          done: { options: { issue: notices[0]!.context } },
-        });
+        if (when === "after automatic recovery") {
+          await until(reminders, (a) => a.length === 0);
+          expect(active.program.deliveries().map((m) => m.text)).toContain(
+            CONTINUE_WORDS,
+          );
+          inspect = () =>
+            rpcAnswer(active, "tendy.options", active.app, {
+              of: { kind: "tendy", tendy },
+            });
+        } else {
+          const gardener = await callerIn(active, daemon.home);
+          inspect = () => gardener("tendy.options", { tendy });
+          expect(await reminders()).toEqual(notices);
+          expect(await inspect()).toMatchObject({
+            done: { options: { issue: notices[0]!.context } },
+          });
+        }
         expect(
           active.program
             .deliveries()
             .filter((m) => m.text.includes("tendy.pick")),
         ).toHaveLength(0);
       }
-      active.program.play([{ kind: "say", text: "finished" }]);
-      await rpcAnswer(active, "tendies.say", active.app, {
-        tendy,
-        words: "continue",
-        id: sayOf("continue"),
-        goes: "now",
-        files: [],
-        pointed: [],
-      });
+      if (when !== "after automatic recovery") {
+        active.program.play([{ kind: "say", text: "finished" }]);
+        await rpcAnswer(active, "tendies.say", active.app, {
+          tendy,
+          words: "continue",
+          id: sayOf("continue"),
+          goes: "now",
+          files: [],
+          pointed: [],
+        });
+      }
       await until(reminders, (a) => a.length === 0);
       const recovered = await until(
-        () => inspect("tendy.options", { tendy }),
+        inspect,
         (answer) =>
           answer.kind === "done" &&
           isRecord(answer.done.options) &&
