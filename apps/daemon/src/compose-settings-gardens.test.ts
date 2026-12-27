@@ -395,13 +395,13 @@ const LANDING = { id: "pr.landNeedsApproval", value: false, was: null };
 const reachesNamed = (role: string, job: string): Answer =>
   refused(
     "denied",
-    `Fallbacks: the change reaches what ${role} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
+    `Model defaults: the change reaches what ${role} runs on, and ${job} keeps that role's models and accounts, not this garden. Change only the pools that serve the roles this garden keeps. Nothing was changed.`,
   );
 
 const reachesGeneral = (role: string, job: string): Answer =>
   refused(
     "denied",
-    `Fallbacks: the change reaches what ${role} runs on, through a pool that serves every role with none of its own, and ${job} keeps that role's models and accounts, not this garden. Give ${role} its own pool first, which the Tendy keeping ${job} or the person does, then change this one. Nothing was changed.`,
+    `Model defaults: the change reaches what ${role} runs on, through a pool that serves every role with none of its own, and ${job} keeps that role's models and accounts, not this garden. Give ${role} its own pool first, which the Tendy keeping ${job} or the person does, then change this one. Nothing was changed.`,
   );
 
 const notThisGardens = (label: string): string =>

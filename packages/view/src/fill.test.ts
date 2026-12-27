@@ -59,6 +59,7 @@ import {
   listWaits,
   gardenPathOf,
   gardenTreeOf,
+  tendyRowOf,
   homeKnownOf,
   waitingPoseOf,
   stateWordsOf,
@@ -176,6 +177,31 @@ const ids = (rows: readonly TendyRowView[]): readonly unknown[] =>
   rows.map((row) =>
     row.started.length === 0 ? row.id : [row.id, ids(row.started)],
   );
+
+test("an idle snapshot shares views for just the current tick, even when the clock goes back", () => {
+  const data = fixture();
+  const board = boardOf(data, HOME)!;
+  const read = (now: number) => ({
+    tree: gardenTreeOf(data, now)!,
+    row: tendyRowOf(data, now, MOSS)!,
+    facts: gardenFactsOf(opened(MOSS), data, now),
+    board: fillBoard(HOME, board, data, now),
+  });
+  const first = read(FIXTURE_NOW);
+  const same = read(FIXTURE_NOW);
+  const later = read(FIXTURE_NOW + 60_000);
+  const back = read(FIXTURE_NOW);
+  for (const key of ["tree", "row", "facts", "board"] as const) {
+    expect(same[key]).toBe(first[key]);
+    expect(back[key]).not.toBe(first[key]);
+  }
+  expect(back).toEqual(first);
+  expect(first.row.age).toBe("10m");
+  expect(later.row.age).toBe("11m");
+  expect(later.facts.details.state).toContain("11m");
+  expect(later.tree.gardens[0]!.moves).toBe(later.row.moves);
+  expect(viewOf(later.board, "gardens", "tendies").tendies[0]!.age).toBe("11m");
+});
 
 describe("the board filled for Home", () => {
   const data = fixture();

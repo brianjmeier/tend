@@ -108,7 +108,9 @@ describe("BannedModelsEditor", () => {
       within(document.body).getByRole("combobox", { name: "Model or pattern" }),
       { target: { value: "opus" } },
     );
-    fireEvent.click(within(document.body).getByRole("radio", { name: "Pool" }));
+    fireEvent.click(
+      within(document.body).getByRole("radio", { name: "Defaults" }),
+    );
     fireEvent.click(within(document.body).getByRole("button", { name: "API" }));
     fireEvent.click(
       within(document.body).getByRole("button", { name: "Add ban" }),

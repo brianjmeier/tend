@@ -31,6 +31,7 @@ import type { ProgramsRead } from "../../../../packages/view/src/set-up";
 import { FIELD } from "../kit/field";
 import { cx, Icon } from "../kit/icons";
 import { PressMenu } from "../kit/menu";
+import { PressButton } from "../kit/press-button";
 import { UNDERLINE_FOCUS_RING, Press, TYPED } from "../kit/primitives";
 import type { Notice } from "../kit/refusal";
 import { Switch } from "../kit/switch";
@@ -411,9 +412,9 @@ export function ItemEntry({
   }, []);
   const programs = useReadings(machinesAsked(fields, item), offers.programsOn);
   const tools = useReadings(serversAsked(fields, item), offers.toolsOf);
-  const saving = useRef(false);
+  const [saving, setSaving] = useState(false);
   const save = async (): Promise<void> => {
-    if (saving.current) return;
+    if (saving) return;
     const trimmed = trimmedOf(fields, item);
     setTried(true);
     setNotice(null);
@@ -422,11 +423,11 @@ export function ItemEntry({
       extra.refusal(trimmed) !== null
     )
       return;
-    saving.current = true;
+    setSaving(true);
     try {
       setNotice(await onSave(trimmed));
     } finally {
-      saving.current = false;
+      setSaving(false);
     }
   };
   const notes = fieldNotesOf(fields, trimmedOf(fields, item));
@@ -493,9 +494,14 @@ export function ItemEntry({
       {extraAt === null ? extra.drawn(item, tried) : null}
       <Note notice={notice} />
       <div className="flex items-center gap-2">
-        <Press kind="primary" icon="check" onClick={() => void save()}>
-          Save
-        </Press>
+        <PressButton
+          look="primary"
+          glyph={saving ? "busy" : "check"}
+          word={saving ? "Saving…" : "Save"}
+          aria-busy={saving || undefined}
+          disabled={saving}
+          onPress={() => void save()}
+        />
         <Press kind="ghost" icon="x" onClick={onCancel}>
           Cancel
         </Press>
