@@ -94,6 +94,11 @@ scale. Describe the tested workload and link to its evidence. Use a
 `flow` to show a sequence of decisions and an optional `stop` to explain
 where it can end early.
 
+Use a `timeline` to show what happened to one or more commits before and
+after a change. Each lane has a label and up to three moments. Mark the
+moment that went `wrong`, and the one that is now `right`. To end a change
+with a link to its blog post, set `post` to a label and the post's slug.
+
 ### Finish a tour with Tendy
 
 Open with Tendy alone. Bring in the real screens as Tendy names the
