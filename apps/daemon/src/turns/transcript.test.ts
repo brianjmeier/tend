@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Files } from "../../../../packages/world/src/index";
+import { FileError, type Files } from "../../../../packages/world/src/index";
 import {
   FAKE_START,
   manualClock,
@@ -38,6 +38,11 @@ const counted = (files: Files) => {
       reads.push({ path, bytes: bytes.length });
       return bytes;
     },
+    readRange: async (path, offset, length) => {
+      const bytes = await files.readRange(path, offset, length);
+      reads.push({ path, bytes: bytes.length });
+      return bytes;
+    },
   };
   return { files: counting, reads };
 };
@@ -72,6 +77,36 @@ describe("a transcript", () => {
     const again = await kept.page(older.newer);
     expect(again.rows.every((row, at) => row === newest.rows[at])).toBe(true);
     expect(reads.length).toBe(1);
+  });
+
+  test("answer replay reads only answers and marks, including those no longer standing", async () => {
+    const files = await seeded(100);
+    const clock = manualClock(FAKE_START);
+    const kept = transcript(files, clock, PATH, WHOLES_BYTES);
+    await files.appendPrivate(PATH, new TextEncoder().encode("broken\n"));
+    expect(await kept.answersAndMarks()).toEqual([]);
+    // An unrelated damaged row is first decoded on demand. Its fallback
+    // timestamp stays fixed across subsequent reads, including after release.
+    clock.advance(1000);
+    const damaged = (await kept.every())[100];
+    expect(damaged?.at).toBe(new Date(FAKE_START + 1000).toISOString());
+    clock.advance(1000);
+    const marks = await kept.append([
+      { kind: "startedOver" },
+      { kind: "wentBack", before: 0 },
+    ]);
+    expect(await kept.answersAndMarks()).toEqual(marks);
+    kept.release();
+    expect(await kept.answersAndMarks()).toEqual(marks);
+    expect((await kept.every())[100]).toEqual(damaged);
+    kept.release();
+    await files.writePrivate(
+      PATH,
+      new TextEncoder().encode(rowLine(AT, { kind: "answer", picks: [] })),
+    );
+    expect(await kept.answersAndMarks()).toEqual([
+      { n: 0, at: AT, row: { kind: "answer", picks: [] } },
+    ]);
   });
 
   test("the oldest page says so", async () => {
@@ -313,6 +348,7 @@ describe("a transcript", () => {
       { kind: "agent", words: "Asked you.", ended: WHOLE },
       { kind: "answer", picks },
     ]);
+    expect(await kept.sent()).toEqual(["Nightly", "Moss"]);
     expect([(await kept.rows()).length, await kept.personLines()]).toEqual([
       2,
       [
@@ -426,7 +462,7 @@ describe("the whole of a text a row cut", () => {
   };
 
   test("is kept beside the conversation's rows and read back in segments of at most 64 KiB to the last byte", async () => {
-    const files = memFiles();
+    const { files, reads } = counted(memFiles());
     const kept = transcript(files, manualClock(FAKE_START), PATH, WHOLES_BYTES);
     const whole = Array.from({ length: 30_000 }, (_, n) => `line ${n}`).join(
       "\n",
@@ -448,15 +484,114 @@ describe("the whole of a text a row cut", () => {
       ])
       .then((made) => made.slice(1));
     const read = await readAll(kept, row!.n);
+    const bytes = new TextEncoder().encode(whole).length;
+    const sizes = reads
+      .filter((one) => one.path !== PATH)
+      .map((one) => one.bytes);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(SEGMENT_BYTES + 1);
+    expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThanOrEqual(
+      bytes + read.segments - 1,
+    );
     expect([
       read.text === whole,
       read.segments,
       (await files.list("/tend/turns/t-builder/whole")).length,
-    ]).toEqual([
-      true,
-      Math.ceil(new TextEncoder().encode(whole).length / SEGMENT_BYTES),
-      1,
-    ]);
+    ]).toEqual([true, Math.ceil(bytes / SEGMENT_BYTES), 1]);
+  });
+
+  test("short reads through a character still fill a segment and preserve the next byte offset", async () => {
+    const files = memFiles();
+    const store = transcript(
+      {
+        ...files,
+        readRange: (path, offset, length) =>
+          files.readRange(path, offset, Math.min(length, SEGMENT_BYTES - 1)),
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    for (const overlap of [1, 2, 3]) {
+      const first = "a".repeat(SEGMENT_BYTES - overlap);
+      const text = `${first}🌱end`;
+      const [row] = await store.keep([cutTool(text)]);
+      expect(await store.whole(row!.n, "output", 0)).toEqual({
+        kind: "read",
+        segment: { text: first, next: first.length },
+      });
+      expect((await readAll(store, row!.n)).text).toBe(text);
+    }
+  });
+
+  test("a corrupt run of continuation bytes at the boundary is refused before it can repeat an offset", async () => {
+    const files = memFiles();
+    const store = transcript(files, manualClock(0), PATH, WHOLES_BYTES);
+    const size = SEGMENT_BYTES + 1;
+    await store.keep([cutTool("a".repeat(size))]);
+    for (const start of [0, SEGMENT_BYTES - 4]) {
+      const bytes = new Uint8Array(size).fill(0x61);
+      bytes[start] = 0xf1;
+      bytes.fill(0x80, start + 1);
+      await files.writePrivate("/tend/turns/t-builder/whole/0.output", bytes);
+      expect(await store.whole(0, "output", 0)).toEqual({
+        kind: "refused",
+        why: "row 0's output contains invalid UTF-8",
+      });
+    }
+  });
+
+  test("the file sets the end even when its size differs from the row's, and only that offset reads empty", async () => {
+    const files = memFiles();
+    const store = transcript(files, manualClock(0), PATH, WHOLES_BYTES);
+    await store.keep([cutTool("a".repeat(KEPT_BYTES + 1))]);
+    for (const size of [2 * SEGMENT_BYTES, 5, 0]) {
+      const text = "x".repeat(size);
+      await files.writePrivate(
+        "/tend/turns/t-builder/whole/0.output",
+        new TextEncoder().encode(text),
+      );
+      expect((await readAll(store, 0)).text).toBe(text);
+      expect(await store.whole(0, "output", size)).toEqual({
+        kind: "read",
+        segment: { text: "", next: null },
+      });
+      for (const from of [size + 1, Number.MAX_SAFE_INTEGER]) {
+        expect(await store.whole(0, "output", from)).toEqual({
+          kind: "refused",
+          why: `byte ${from} is not where a character of row 0's output starts`,
+        });
+      }
+    }
+  });
+
+  test("a read interrupted after a few bytes reports the error or the eviction, never a partial text", async () => {
+    const files = memFiles();
+    let fault: "failure" | "stalled" | "gone" = "failure";
+    const store = transcript(
+      {
+        ...files,
+        readRange: async (path, offset, length) => {
+          if (offset === 0) return files.readRange(path, offset, 5);
+          if (fault === "failure")
+            throw new FileError("other", path, "read failed");
+          if (fault === "stalled") return new Uint8Array();
+          await files.remove(path);
+          return files.readRange(path, offset, length);
+        },
+      },
+      manualClock(0),
+      PATH,
+      WHOLES_BYTES,
+    );
+    await store.keep([cutTool("x".repeat(KEPT_BYTES + 1))]);
+    await expect(store.whole(0, "output", 0)).rejects.toThrow("read failed");
+    fault = "stalled";
+    await expect(store.whole(0, "output", 0)).rejects.toThrow("unexpected end");
+    fault = "gone";
+    expect(await store.whole(0, "output", 0)).toEqual({
+      kind: "refused",
+      why: "the whole of row 0's output is no longer kept: Tend lets the oldest go when a conversation holds more than it keeps of them, and all of them when it is started over",
+    });
   });
 
   test("a segment never splits a character on its edge, and the next starts where it stopped", async () => {
@@ -808,6 +943,36 @@ describe("which rows stand after going back to an earlier message", () => {
     expect(after.older).toEqual({ kind: "before", row: PAGE + 10 });
   });
 
+  test("a fork pages across overlapping cuts as they stood at the fork, even with a cursor inside a cut", async () => {
+    const kept = transcript(
+      await seeded(PAGE + 4),
+      manualClock(FAKE_START),
+      PATH,
+      WHOLES_BYTES,
+    );
+    await kept.append([
+      { kind: "wentBack", before: PAGE },
+      { kind: "wentBack", before: PAGE + 2 },
+      { kind: "wentBack", before: PAGE + 100 },
+    ]);
+    const point = await kept.mark();
+    await kept.append([{ kind: "wentBack", before: 0 }, said("later")]);
+
+    const page = await kept.upTo(point, point + 2);
+    expect(numbers(page.rows)).toEqual([
+      ...Array.from({ length: PAGE - 2 }, (_, n) => n + 2),
+      PAGE + 5,
+      PAGE + 6,
+    ]);
+    expect(page.older).toEqual({ kind: "before", row: 2 });
+    expect(page.newer).toBeNull();
+    const older = await kept.upTo(point, PAGE + 3);
+    expect(numbers(older.rows)).toEqual(
+      Array.from({ length: PAGE }, (_, n) => n),
+    );
+    expect(older.older).toBeNull();
+  });
+
   test("the whole of a cut row's text is refused once the row no longer stands", async () => {
     const store = transcript(
       memFiles(),
@@ -1136,6 +1301,36 @@ describe("interrupted transcript writes", () => {
     expect(
       await transcript(files, manualClock(0), PATH, WHOLES_BYTES).every(),
     ).toEqual(await store.every());
+  });
+
+  test("answer replay sees a mark only after its append is published or reread", async () => {
+    const files = memFiles();
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const kept = transcript(
+      {
+        ...files,
+        appendPrivate: async (path, bytes) => {
+          await files.appendPrivate(path, bytes);
+          entered.resolve();
+          await finish.promise;
+          throw Error("sync failed");
+        },
+      },
+      manualClock(FAKE_START),
+      PATH,
+      WHOLES_BYTES,
+    );
+    const mark = { kind: "startedOver" } as const;
+    const writing = kept.append([mark]);
+    await entered.promise;
+    try {
+      expect(await kept.answersAndMarks()).toEqual([]);
+    } finally {
+      finish.resolve();
+    }
+    await expect(writing).rejects.toThrow("sync failed");
+    expect(await kept.answersAndMarks()).toEqual([{ n: 0, at: AT, row: mark }]);
   });
 
   test("a failed write before any bytes does not allocate a phantom number", async () => {

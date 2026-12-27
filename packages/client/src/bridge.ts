@@ -87,6 +87,7 @@ export const bridgeClient = (bridge: Bridge): Client => {
     });
 
   return {
+    asksAtOnce: Infinity,
     call: async <N extends ProcedureName>(name: N, input: unknown) => {
       const called = await bridge.call(name, JSON.stringify(input));
       if (called.kind === "unreachable")

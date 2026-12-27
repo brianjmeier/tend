@@ -110,6 +110,8 @@ export type Call = <N extends ProcedureName>(
 ) => Promise<Called<N>>;
 
 export type Client = {
+  /** How many requests and streams it holds open together; more wait for one to end. */
+  readonly asksAtOnce: number;
   readonly call: Call;
   readonly data: (
     signal: AbortSignal,

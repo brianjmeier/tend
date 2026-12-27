@@ -7,6 +7,7 @@ import { BuildId } from "../../../../packages/protocol/src/index";
 import { done, refused } from "../../../../packages/tend/src/answers";
 import {
   FAKE_START,
+  fakeWorld,
   manualClock,
   seededRandom,
   seqIds,
@@ -36,6 +37,8 @@ import {
   type Reached,
 } from "./linking";
 import { START_PATIENCE_MS, type FarCommand } from "./start";
+import { PACED_ROWS_MS } from "../turns/index";
+import { heldWhileBusy } from "../turns/test-support/busy";
 
 const devbox = "devbox" as MachineId;
 const home = "local" as MachineId;
@@ -386,6 +389,25 @@ describe("linking follows the machine you sit ats.linked", () => {
     await pass(clock, 3 * START_PATIENCE_MS);
     expect(host("tend-devbox").scripts).toHaveLength(1);
     life.abort();
+  });
+
+  test("a machine taken out that never answered leaves the list within the span of paced rows while a Tendy works in silence", async () => {
+    const b = bench();
+    b.host("tend-devbox").serving = false;
+    await b.machines.follow({ devbox: "tend-devbox" });
+    const busy = await heldWhileBusy(
+      { ...fakeWorld(FAKE_START).world, clock: b.clock },
+      () => b.touches,
+      () => b.machines.entries().map((one) => one.machine),
+    );
+    await b.machines.follow({});
+    await busy.works();
+    const shown = [busy.held()];
+    await pass(b.clock, PACED_ROWS_MS);
+    shown.push(busy.held());
+    busy.stop();
+    b.life.abort();
+    expect(shown).toEqual([[devbox], []]);
   });
 
   test("a machine named again with the same host keeps its link and is not started again", async () => {

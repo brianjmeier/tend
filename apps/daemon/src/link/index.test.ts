@@ -21,6 +21,7 @@ import {
 import {
   parseMachineId,
   type MachineId,
+  sleep,
 } from "../../../../packages/world/src/index";
 import {
   AWAY_AFTER_MS,
@@ -833,6 +834,317 @@ describe("a large request", () => {
   });
 });
 
+describe("the bulk lane for upload pieces", () => {
+  const data = btoa("x".repeat(BULK_AT));
+  const intercept = (
+    fake: FakePipe,
+    target: Lane,
+    change: (outgoing: Outgoing, signal: AbortSignal | null) => Outgoing,
+  ): void => {
+    const open = fake.open;
+    fake.open = async (machine, lane, signal) => {
+      const opened = await open(machine, lane, signal);
+      if (lane !== target || opened.kind !== "opened") return opened;
+      const { incoming, outgoing } = opened.channel;
+      return {
+        kind: "opened",
+        channel: { incoming, outgoing: change(outgoing, signal) },
+      };
+    };
+  };
+
+  const piece = (offset: number) => ({ upload: "u-one", offset, data });
+  const requestPiece = (
+    b: Bench,
+    offset: number,
+    signal: AbortSignal | null = null,
+  ) => b.near.request(nextId(), person, "files.append", piece(offset), signal);
+
+  const append = async (
+    b: Bench,
+    offset: number,
+    signal: AbortSignal | null = null,
+  ): Promise<void> => {
+    const asked = requestPiece(b, offset, signal);
+    await settle();
+    const reply = { received: offset + BULK_AT };
+    b.far.release("files.append", reply);
+    expect(await asked).toEqual(answered(reply));
+  };
+
+  test("sequential pieces share one lane, independent of earlier callers and unrelated large requests", async () => {
+    const b = await up();
+    const opening: (AbortSignal | null)[] = [];
+    intercept(b.fake, "bulk", (outgoing, signal) => {
+      opening.push(signal);
+      return outgoing;
+    });
+    const caller = new AbortController();
+    await append(b, 0, caller.signal);
+    caller.abort();
+    expect(opening[0]?.aborted).toBe(false);
+    await append(b, BULK_AT);
+    expect(b.pipe.opens("bulk")).toBe(1);
+    expect(await b.near.request(nextId(), person, "echo", data, null)).toEqual(
+      answered(data),
+    );
+    await append(b, 2 * BULK_AT);
+    expect(b.pipe.opens("bulk")).toBe(2);
+    b.life.abort();
+  });
+
+  test("concurrent calls have separate lanes and a cancelled piece leaves the other calls alone", async () => {
+    const b = await up();
+    await append(b, 0);
+    const caller = new AbortController();
+    const first = requestPiece(b, BULK_AT, caller.signal);
+    const second = b.near.request(
+      nextId(),
+      person,
+      "shares.append",
+      piece(0),
+      null,
+    );
+    await settle();
+    expect(b.pipe.opens("bulk")).toBe(2);
+    expect(
+      await b.near.request(nextId(), person, "echo", "small", null),
+    ).toEqual(answered("small"));
+    caller.abort();
+    expect(await settled(first)).toEqual({ kind: "rejected" });
+    expect(b.far.aborted).toEqual(["files.append"]);
+    b.far.release("shares.append", 1);
+    expect(await second).toEqual(answered(1));
+    await append(b, BULK_AT);
+    expect(b.pipe.opens("bulk")).toBe(2);
+    b.life.abort();
+  });
+
+  test("a blocked write on a reused lane is interrupted by the current caller", async () => {
+    const b = await up();
+    let blocked = false;
+    intercept(b.fake, "bulk", (outgoing, signal) => ({
+      ...outgoing,
+      send: (bytes) => {
+        if (!blocked) return outgoing.send(bytes);
+        return new Promise((resolve) =>
+          signal?.addEventListener(
+            "abort",
+            () => resolve({ kind: "unreachable" }),
+            { once: true },
+          ),
+        );
+      },
+    }));
+    await append(b, 0);
+    blocked = true;
+    const caller = new AbortController();
+    const lost = requestPiece(b, BULK_AT, caller.signal);
+    await settle();
+    caller.abort();
+    expect(await settled(lost)).toEqual({ kind: "rejected" });
+    blocked = false;
+    await append(b, BULK_AT);
+    expect(b.pipe.opens("bulk")).toBe(2);
+    b.life.abort();
+  });
+
+  test("a reply from before a control reconnect cannot supply the new connection's idle lane", async () => {
+    let disconnect = async (): Promise<void> => {};
+    const b = await bench((fake) =>
+      intercept(fake, "control", (outgoing) => {
+        disconnect = outgoing.close;
+        return outgoing;
+      }),
+    );
+    const first = requestPiece(b, 0);
+    await settle();
+    await disconnect();
+    await settle();
+    expect(b.pipe.opens("control")).toBe(2);
+    b.far.release("files.append", 1);
+    expect(await first).toEqual(answered(1));
+    await append(b, BULK_AT);
+    expect(b.pipe.opens("bulk")).toBe(2);
+    b.life.abort();
+  });
+
+  test.each(["timeout", "EOF", "reconnect", "shutdown"])(
+    "an idle lane is released on %s",
+    async (how) => {
+      const b = await up();
+      let closes = 0;
+      let drop = async (): Promise<void> => {};
+      intercept(b.fake, "bulk", (outgoing) => {
+        drop = outgoing.close;
+        return {
+          ...outgoing,
+          close: () => {
+            closes += 1;
+            return outgoing.close();
+          },
+        };
+      });
+      await append(b, 0);
+      expect(closes).toBe(0);
+      if (how === "timeout") await pass(b.clock, 5000);
+      if (how === "EOF") await drop();
+      if (how === "reconnect") b.fake.cut(devbox);
+      if (how === "shutdown") b.life.abort();
+      await settle();
+      expect(closes).toBe(1);
+      if (how !== "shutdown") {
+        await append(b, BULK_AT);
+        expect(b.pipe.opens("bulk")).toBe(2);
+        b.life.abort();
+      }
+    },
+  );
+
+  test("a failure the far end answers on a borrowed lane stands", async () => {
+    const b = await up();
+    await append(b, 0);
+    b.far.served.call = async () => ({ kind: "failed", why: "upload stopped" });
+    const answer = await requestPiece(b, BULK_AT);
+    expect(answer).toMatchObject({
+      kind: "fault",
+      fault: { reason: "upload stopped" },
+    });
+    expect(b.pipe.opens("bulk")).toBe(1);
+    b.life.abort();
+  });
+
+  test.each(["files.append", "shares.append"])(
+    "%s recovers a lost reply by joining the same call on a fresh lane",
+    async (procedure) => {
+      const b = await up();
+      let drop = async (): Promise<void> => {};
+      intercept(b.fake, "bulk", (outgoing) => {
+        drop = outgoing.close;
+        return outgoing;
+      });
+      await append(b, 0);
+      const id = nextId();
+      const asked = b.near.request(id, person, procedure, piece(BULK_AT), null);
+      await settle();
+      await drop();
+      await settle();
+      const reply = { received: 2 * BULK_AT };
+      b.far.release(procedure, reply);
+      expect(await asked).toEqual(answered(reply));
+      expect(b.far.heard.filter((call) => call.id === id)).toHaveLength(1);
+      expect(b.pipe.opens("bulk")).toBe(2);
+      b.life.abort();
+    },
+  );
+
+  test.each(["before", "after"])(
+    "a reused lane that fails %s delivery sends the identical piece on one fresh lane",
+    async (when) => {
+      const b = await up();
+      const lines: Uint8Array[] = [];
+      intercept(b.fake, "bulk", (outgoing) => ({
+        ...outgoing,
+        send: async (bytes) => {
+          if (bytes.length >= BULK_AT) {
+            lines.push(bytes.slice());
+            if (lines.length === 2) {
+              if (when === "after") {
+                await outgoing.send(bytes);
+                await settle();
+                b.far.release("files.append", { received: 2 * BULK_AT });
+                await settle();
+              }
+              return { kind: "unreachable" };
+            }
+          }
+          return outgoing.send(bytes);
+        },
+      }));
+      await append(b, 0);
+      await append(b, BULK_AT);
+      expect(lines).toHaveLength(3);
+      expect(lines[2]).toEqual(lines[1]);
+      expect(b.far.heard.map(({ input }) => input)).toEqual([
+        piece(0),
+        piece(BULK_AT),
+      ]);
+      expect(b.pipe.opens("bulk")).toBe(2);
+      b.life.abort();
+    },
+  );
+
+  test.each(["unreachable", "signed-out", "refused"])(
+    "a send marked %s stops after at most one fresh lane",
+    async (why) => {
+      const b = await up();
+      let fail = false;
+      intercept(b.fake, "bulk", (outgoing) => ({
+        ...outgoing,
+        send: async (bytes) => {
+          if (!fail) return outgoing.send(bytes);
+          if (why === "signed-out")
+            return { kind: "signed-out", cure: CLOUD_SIGN_IN };
+          if (why === "refused") return { kind: "refused", why: "refused" };
+          return { kind: "unreachable" };
+        },
+      }));
+      await append(b, 0);
+      fail = true;
+      const lost = requestPiece(b, BULK_AT);
+      expect(await settled(lost)).toMatchObject({
+        kind: "settled",
+        value: { kind: "fault" },
+      });
+      expect(b.pipe.opens("bulk")).toBe(why === "unreachable" ? 2 : 1);
+      expect(b.far.heard).toHaveLength(1);
+      b.life.abort();
+    },
+  );
+
+  test.each(["before", "during"])(
+    "a control reconnect %s the replacement open prevents resending a borrowed piece",
+    async (when) => {
+      let disconnect = async (): Promise<void> => {};
+      const b = await bench((fake) =>
+        intercept(fake, "control", (outgoing) => {
+          disconnect = outgoing.close;
+          return outgoing;
+        }),
+      );
+      let drop = async (): Promise<void> => {};
+      intercept(b.fake, "bulk", (outgoing) => {
+        drop = outgoing.close;
+        return outgoing;
+      });
+      await append(b, 0);
+      const asked = requestPiece(b, BULK_AT);
+      await settle();
+      const opening = Promise.withResolvers<void>();
+      const open = b.fake.open;
+      b.fake.open = async (machine, lane, signal) => {
+        if (lane === "bulk") await opening.promise;
+        return open(machine, lane, signal);
+      };
+      if (when === "during") {
+        await drop();
+        await settle();
+      }
+      await disconnect();
+      await settle();
+      if (when === "before") await drop();
+      opening.resolve();
+      expect(await settled(asked)).toMatchObject({
+        kind: "settled",
+        value: { kind: "fault" },
+      });
+      expect(b.pipe.opens("bulk")).toBe(when === "before" ? 1 : 2);
+      expect(b.pipe.opens("control")).toBe(2);
+      b.life.abort();
+    },
+  );
+});
+
 describe("a request whose answer may be large", () => {
   const large = "y".repeat(BULK_AT);
 
@@ -1027,6 +1339,149 @@ describe("a fault", () => {
   });
 });
 
+describe("a line that connects and drops", () => {
+  test.each(["down", "signed-out"])(
+    "stopping when the link goes %s leaves no retry",
+    async (kind) => {
+      const { clock, fake, life, near, served } = await up();
+      near.watch((state) => {
+        if (state.kind === kind) life.abort();
+      }, life.signal);
+      fake.refuse(
+        devbox,
+        kind === "down"
+          ? { kind: "unreachable" }
+          : { kind: "signed-out", cure: CLOUD_SIGN_IN },
+      );
+      fake.cut(devbox);
+      await settle();
+      expect(life.signal.aborted).toBe(true);
+      expect((await settled(served)).kind).toBe("settled");
+      expect(clock.pending()).toEqual([]);
+    },
+  );
+
+  test("a reader stopped while its lane opens finishes without waiting for the link to stop", async () => {
+    const { life, near } = await up();
+    const reader = new AbortController();
+    const frames = near.frames(0, reader.signal)[Symbol.asyncIterator]();
+    const first = frames.next();
+    reader.abort();
+    await settle();
+    const result = await settled(first);
+    life.abort();
+    expect(result.kind).toBe("settled");
+    expect((await first).done).toBe(true);
+  });
+
+  test("stopping during simultaneous retries leaves no reader or timer behind", async () => {
+    // Stop at each turn of the opening handshake on both lanes.
+    for (let offset = 0; offset <= 30; offset++) {
+      const { clock, fake, life, near, served, far: peer } = await up();
+      const frames = (async () => {
+        for await (const frame of near.frames(0, life.signal))
+          expect(frame.revision).toBeGreaterThan(0);
+      })();
+      await settle();
+      for (const revision of [1, 2]) {
+        peer.show({ revision, body: null });
+        await settle();
+        fake.cut(devbox);
+        await settle();
+      }
+      clock.advance(1_000);
+      for (let i = 0; i < offset; i++) await Promise.resolve();
+      life.abort();
+      await settle();
+      expect((await settled(served)).kind).toBe("settled");
+      expect((await settled(frames)).kind).toBe("settled");
+      expect(clock.pending()).toEqual([]);
+    }
+  });
+
+  test("stopping as the second quick drop is reported clears the retry timer", async () => {
+    const { fake, near, life, served, clock } = await up();
+    fake.cut(devbox);
+    await settle();
+    near.watch((state) => {
+      if (state.kind === "dialing") life.abort();
+    }, life.signal);
+    fake.cut(devbox);
+    await settle();
+    expect(life.signal.aborted).toBe(true);
+    expect((await settled(served)).kind).toBe("settled");
+    expect(clock.pending()).toEqual([]);
+  });
+
+  test("is dialed at once after one drop, then once a second while it keeps dropping early", async () => {
+    const { clock, life, near, pipe } = await bench((fake) => {
+      let lanes = 0;
+      void (async () => {
+        for await (const { lane, channel } of fake.serve(devbox)) {
+          if (lane !== "control") continue;
+          lanes += 1;
+          await channel.outgoing.send(encoder.encode('{"kind":"pong"}\n'));
+          // Holding the last lane lets a link that never waits fail its count instead of spinning.
+          if (lanes < 40) await channel.outgoing.close();
+        }
+      })();
+    });
+    expect(pipe.opens("control")).toBe(2);
+    expect(near.state().kind).toBe("dialing");
+    for (let second = 1; second <= 10; second += 1) {
+      await pass(clock, 999);
+      expect(pipe.opens("control")).toBe(second + 1);
+      await pass(clock, 1);
+      expect(pipe.opens("control")).toBe(second + 2);
+    }
+    const armed = clock.pending();
+    expect(armed).toContain(1_000);
+    life.abort();
+    expect(clock.pending()).toEqual(armed.filter((ms) => ms !== 1_000));
+  });
+
+  test("answers what was asked while it waits once it is back, and runs it once", async () => {
+    const { clock, fake, far: farEnd, life, near, pipe } = await up();
+    fake.cut(devbox);
+    await settle();
+    expect(pipe.opens("control")).toBe(2);
+    fake.cut(devbox);
+    await settle();
+    expect(pipe.opens("control")).toBe(2);
+    const asked = near.request(nextId(), tendy, "echo", "hello", null);
+    expect((await settled(asked)).kind).toBe("waiting");
+    await pass(clock, 1_000);
+    expect(near.state().kind).toBe("connected");
+    expect(await asked).toEqual(answered("hello"));
+    expect(farEnd.heard.map((one) => one.procedure)).toEqual(["echo"]);
+    life.abort();
+  });
+
+  test("a press dials at once while it waits", async () => {
+    const { fake, life, near, pipe } = await up();
+    fake.cut(devbox);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    near.redial();
+    await settle();
+    expect(pipe.opens("control")).toBe(3);
+    expect(near.state().kind).toBe("connected");
+    life.abort();
+  });
+
+  test("one that stood a second is dialed at once again, however it dropped before", async () => {
+    const { clock, fake, life, pipe } = await up();
+    for (let cut = 2; cut <= 6; cut += 1) {
+      await pass(clock, 1_000);
+      fake.cut(devbox);
+      await settle();
+      expect(pipe.opens("control")).toBe(cut);
+    }
+    life.abort();
+  });
+});
+
 describe("the stream", () => {
   test("resumes from a revision after a drop: no frame is missed and none is repeated", async () => {
     const { fake, near, far: farEnd, pipe, life } = await up();
@@ -1049,6 +1504,191 @@ describe("the stream", () => {
     expect(seen).toEqual([1, 2, 3, 4, 5, 6]);
     expect(pipe.opens("streams")).toBe(2);
   });
+
+  const LANES_AT_MOST = 40;
+
+  const frameLine = (revision: number): string =>
+    `${JSON.stringify({ kind: "frame", revision, body: null })}\n`;
+
+  type LaneSays = { readonly text: string; readonly then: "drops" | "holds" };
+
+  const followed = async (says: (lane: number) => LaneSays) => {
+    const made = await bench((fake) => {
+      let lanes = 0;
+      void (async () => {
+        for await (const { lane, channel } of fake.serve(devbox)) {
+          if (lane !== "streams") continue;
+          lanes += 1;
+          const { text, then } = says(lanes);
+          await channel.outgoing.send(encoder.encode(text));
+          // Holding the last lane lets a link that never waits fail its count instead of spinning.
+          if (then === "drops" && lanes < LANES_AT_MOST)
+            await channel.outgoing.close();
+        }
+      })();
+    });
+    const armedBefore = made.clock.pending();
+    const reader = new AbortController();
+    const seen: number[] = [];
+    const ended = (async () => {
+      for await (const { revision } of made.near.frames(0, reader.signal))
+        seen.push(revision);
+    })();
+    await settle();
+    return {
+      ...made,
+      armedBefore,
+      reader,
+      seen,
+      ended,
+      opens: () => made.pipe.opens("streams"),
+    };
+  };
+
+  test.each([
+    ["words that are not JSON", "Last login: Monday\n"],
+    ["JSON that is no message", '{"kind":"weather"}\n'],
+    ["a message that is not a frame", '{"kind":"pong"}\n'],
+    ["a frame cut short of its line end", frameLine(9).trimEnd()],
+  ])(
+    "a lane that says only %s and drops is opened again at 1, 2, 4, 8, 16 and then every 30 s",
+    async (_what, text) => {
+      const { clock, life, opens, seen } = await followed(() => ({
+        text,
+        then: "drops",
+      }));
+      expect(opens()).toBe(1);
+      let expected = 1;
+      for (const wait of [...REDIAL_MS, REDIAL_MS.at(-1)!]) {
+        await pass(clock, wait - 1);
+        expect(opens()).toBe(expected);
+        await pass(clock, 1);
+        expected += 1;
+        expect(opens()).toBe(expected);
+      }
+      expect(seen).toEqual([]);
+      life.abort();
+    },
+  );
+
+  test("a lane that repeats what was already heard and drops waits longer each time", async () => {
+    const { clock, life, opens, seen } = await followed((lane) => ({
+      text: lane === 1 ? frameLine(5) : frameLine(3) + frameLine(5),
+      then: "drops",
+    }));
+    expect(opens()).toBe(2);
+    await pass(clock, 1_000);
+    expect(opens()).toBe(3);
+    await pass(clock, 1_999);
+    expect(opens()).toBe(3);
+    await pass(clock, 1);
+    expect(opens()).toBe(4);
+    await pass(clock, 4_000);
+    expect(opens()).toBe(5);
+    expect(seen).toEqual([5]);
+    life.abort();
+  });
+
+  test("lanes that each bring one newer frame and drop are opened once a second after the first retry, and every frame is given once and in order", async () => {
+    const { clock, life, opens, seen } = await followed((lane) => ({
+      text: frameLine(lane - 1) + frameLine(lane),
+      then: "drops",
+    }));
+    expect(opens()).toBe(2);
+    for (let second = 1; second <= 20; second += 1) {
+      await pass(clock, 999);
+      expect(opens()).toBe(second + 1);
+      await pass(clock, 1);
+      expect(opens()).toBe(second + 2);
+    }
+    expect(seen).toEqual([...Array(22).keys()].map((each) => each + 1));
+    life.abort();
+  });
+
+  test("a lane that lasted a second before it dropped is opened again at once, and so is the next one to drop early", async () => {
+    const { clock, fake, life, opens, seen } = await followed((lane) => ({
+      text: frameLine(lane),
+      then: lane === 1 || lane === 3 ? "drops" : "holds",
+    }));
+    expect(opens()).toBe(2);
+    await pass(clock, 1_000);
+    expect(opens()).toBe(2);
+    fake.cut(devbox);
+    await settle();
+    expect(opens()).toBe(4);
+    expect(seen).toEqual([1, 2, 3, 4]);
+    life.abort();
+  });
+
+  test("the time a lane takes to open is not counted as time it lasted", async () => {
+    const { clock, credential, fake, life } = await bench((at) => {
+      let lanes = 0;
+      void (async () => {
+        for await (const { lane, channel } of at.serve(devbox)) {
+          if (lane !== "streams") continue;
+          lanes += 1;
+          await channel.outgoing.send(encoder.encode(frameLine(lanes)));
+          await channel.outgoing.close();
+        }
+      })();
+    });
+    const slow: Pipe = {
+      ...fake,
+      open: async (machine, lane, signal) => {
+        if (lane === "streams") await sleep(clock, 1_500, signal);
+        return fake.open(machine, lane, signal);
+      },
+    };
+    const near = link(devbox, slow, credential, { clock }, report, life.signal);
+    const seen: number[] = [];
+    const ended = (async () => {
+      for await (const { revision } of near.frames(0, life.signal))
+        seen.push(revision);
+    })();
+    for (let half = 0; half < 16; half += 1) await pass(clock, 500);
+    expect(seen).toEqual([1, 2, 3, 4]);
+    life.abort();
+    await ended;
+  });
+
+  test("after a noisy spell one newer frame puts the waits back to the start", async () => {
+    const { clock, fake, life, opens, seen } = await followed((lane) =>
+      lane === 4
+        ? { text: frameLine(1), then: "holds" }
+        : { text: "noise\n", then: "drops" },
+    );
+    await pass(clock, 1_000 + 2_000 + 4_000);
+    expect(opens()).toBe(4);
+    await pass(clock, 5_000);
+    fake.cut(devbox);
+    await settle();
+    expect(opens()).toBe(5);
+    await pass(clock, 999);
+    expect(opens()).toBe(5);
+    await pass(clock, 1);
+    expect(opens()).toBe(6);
+    expect(seen).toEqual([1]);
+    life.abort();
+  });
+
+  test.each([
+    ["noise", (): string => "noise\n", 1],
+    ["a newer frame each time", frameLine, 2],
+  ])(
+    "a reader that stops while it waits after %s ends, and leaves no timer armed",
+    async (_what, text, lanes) => {
+      const { clock, armedBefore, reader, ended, life, opens } = await followed(
+        (lane) => ({ text: text(lane), then: "drops" }),
+      );
+      expect(clock.pending()).toEqual([1_000, ...armedBefore]);
+      reader.abort();
+      expect((await settled(ended)).kind).toBe("settled");
+      expect(clock.pending()).toEqual(armedBefore);
+      await pass(clock, 5_000);
+      expect(opens()).toBe(lanes);
+      life.abort();
+    },
+  );
 });
 
 describe("signed out", () => {
@@ -2780,5 +3420,180 @@ describe("a machine on main's wire and one on this branch", () => {
       { kind: "settled", value: { kind: "answered", value: "kept" } },
       { kind: "settled", value: { kind: "answered", value: "begun" } },
     ]);
+  });
+});
+
+describe("a file piece sent to Home", () => {
+  const piece = { kind: "read", answer: { data: "YQ==" } };
+  const read = (id: string) => ({
+    kind: "call",
+    id,
+    procedure: "files.read",
+    input: null,
+    by: TEND_HAND,
+    listed: SAID,
+  });
+
+  test("replays a lost answer on reconnect, then keeps the id without the bytes once Home confirms receipt", async () => {
+    const { fake, near, far, life } = await up();
+    const id = nextId();
+    const asked = near.request(id, TEND_HAND, "files.read", null, null);
+    await settle();
+    fake.stall(devbox);
+    far.release("files.read", piece);
+    await settle();
+    fake.cut(devbox);
+    await settle();
+    fake.flow(devbox);
+    expect(await asked).toEqual(answered(piece));
+    expect(
+      await near.request(id, TEND_HAND, "files.read", null, null),
+    ).toMatchObject({
+      kind: "fault",
+      fault: { reason: "This file piece was received. Request a fresh one." },
+    });
+    expect((await near.request(id, person, "echo", "other", null)).kind).toBe(
+      "fault",
+    );
+    expect(far.heard).toHaveLength(1);
+    life.abort();
+  });
+
+  test("an old Home can repeat the same read, and only a matching receipt replaces the kept answer", async () => {
+    const b = await up();
+    const id = nextId();
+    const call = read(id);
+    await said(b, call);
+    b.far.release("files.read", piece);
+    const reply = await said(b, call);
+    const receipt = { kind: "pieceReceived", id, number: 1 };
+    expect(reply).toEqual([
+      { kind: "piece", id, number: 1 },
+      { kind: "answer", id, value: piece },
+    ]);
+    for (const message of [
+      { ...receipt, number: 2 },
+      { ...receipt, number: "1" },
+      { ...receipt, extra: true },
+      { ...receipt, id: nextId() },
+    ])
+      await said(b, message);
+    const stale = await b.fake.open(devbox, "control", null);
+    const bulk = await b.fake.open(devbox, "bulk", null);
+    if (stale.kind !== "opened" || bulk.kind !== "opened")
+      throw new Error("no lane");
+    await stale.channel.outgoing.send(
+      encoder.encode(`${b.credential.line()}\n`),
+    );
+    expect(await said(b, call)).toEqual(reply);
+    await stale.channel.outgoing.send(
+      encoder.encode(`${JSON.stringify(receipt)}\n`),
+    );
+    await bulk.channel.outgoing.send(
+      encoder.encode(`${b.credential.line()}\n${JSON.stringify(receipt)}\n`),
+    );
+    expect(await said(b, call)).toEqual(reply);
+    await said(b, receipt);
+    await said(b, receipt);
+    expect(await said(b, call)).toEqual([
+      {
+        kind: "failed",
+        id,
+        why: "This file piece was received. Request a fresh one.",
+      },
+    ]);
+    expect(b.far.heard).toHaveLength(1);
+    b.life.abort();
+  });
+
+  test("a receipt cannot replace another procedure's answer or a refused read", async () => {
+    const b = await up();
+    const id = nextId();
+    const refused = { kind: "refused", error: "invalid", why: "gone" };
+    const first = b.near.request(id, TEND_HAND, "files.read", null, null);
+    await settle();
+    b.far.release("files.read", refused);
+    expect(await first).toEqual(answered(refused));
+    const other = nextId();
+    expect(await b.near.request(other, person, "echo", piece, null)).toEqual(
+      answered(piece),
+    );
+    for (const key of [id, other])
+      await said(b, { kind: "pieceReceived", id: key, number: 1 });
+    expect(
+      await b.near.request(id, TEND_HAND, "files.read", null, null),
+    ).toEqual(answered(refused));
+    expect(await b.near.request(other, person, "echo", null, null)).toEqual(
+      answered(piece),
+    );
+    expect(b.far.heard).toHaveLength(2);
+    b.life.abort();
+  });
+
+  test("receipt keeps the same place in the last 4096 replies and a stale receipt cannot retire a new piece", async () => {
+    const b = await up();
+    const id = nextId();
+    const call = read(id);
+    const asked = b.near.request(id, TEND_HAND, "files.read", null, null);
+    await settle();
+    b.far.release("files.read", piece);
+    expect(await asked).toEqual(answered(piece));
+    for (let i = 0; i < 4095; i += 1)
+      await b.near.request(nextId(), person, "echo", null, null);
+    expect((await b.near.request(id, person, "echo", null, null)).kind).toBe(
+      "fault",
+    );
+    await b.near.request(nextId(), person, "echo", null, null);
+    await said(b, call);
+    b.far.release("files.read", piece);
+    const reply = await said(b, call);
+    expect(reply).toContainEqual({ kind: "answer", id, value: piece });
+    await said(b, { kind: "pieceReceived", id, number: 1 });
+    expect(await said(b, call)).toEqual(reply);
+    expect(b.far.heard.filter((each) => each.id === id)).toHaveLength(2);
+    b.life.abort();
+  });
+
+  test("an old machine's reply still settles and a cancelled or unrelated request never confirms a piece", async () => {
+    const fake = fakePipe();
+    const stub = rawFar(fake);
+    const life = new AbortController();
+    const near = link(
+      devbox,
+      fake,
+      mintLinkCredential({ random: seededRandom(7n) }),
+      { clock: manualClock(FAKE_START) },
+      report,
+      life.signal,
+    );
+    await stub.send({ kind: "pong" });
+    const id = nextId();
+    const old = near.request(id, TEND_HAND, "files.read", null, null);
+    await stub.send({ kind: "answer", id, value: piece });
+    expect(await old).toEqual(answered(piece));
+    const stop = new AbortController();
+    const cancelled = nextId();
+    const dropped = near.request(
+      cancelled,
+      TEND_HAND,
+      "files.read",
+      null,
+      stop.signal,
+    );
+    await stub.send({ kind: "piece", id: cancelled, number: 1 });
+    stop.abort();
+    expect(await settled(dropped)).toEqual({ kind: "rejected" });
+    await stub.send({ kind: "answer", id: cancelled, value: piece });
+    const other = nextId();
+    const asked = near.request(other, person, "echo", null, null);
+    await stub.send({ kind: "piece", id: other, number: 2 });
+    await stub.send({ kind: "answer", id: other, value: piece });
+    expect(await asked).toEqual(answered(piece));
+    expect(
+      stub.heard.filter((line) =>
+        JSON.stringify(line).includes("pieceReceived"),
+      ),
+    ).toEqual([]);
+    life.abort();
   });
 });

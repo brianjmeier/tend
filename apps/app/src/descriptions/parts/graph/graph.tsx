@@ -86,12 +86,7 @@ const pathOf = (points: readonly Point[]): string =>
     .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
     .join(" ");
 
-const toLay = (
-  graph: Drawn,
-  measured: Measured,
-  direction: ToLay["direction"],
-): ToLay => ({
-  direction,
+const toLay = (graph: Drawn, measured: Measured): Omit<ToLay, "direction"> => ({
   nodes: graph.nodes.map((node, index) => ({
     id: node.id,
     lane: node.lane,
@@ -399,18 +394,17 @@ export function GraphShown({
     const stops = watched.map((element) => scroll.resized(element, read));
     return () => stops.forEach((stop) => stop());
   }, [graph, scroll]);
-  const across = useMemo(
-    () => laidOut(toLay(graph, measured, "across")),
-    [graph, measured],
-  );
-  const down = useMemo(
-    () => laidOut(toLay(graph, measured, "down")),
-    [graph, measured],
-  );
-  const column = useMemo(
-    () => columned(toLay(graph, measured, "down")),
-    [graph, measured],
-  );
+  // Fresh readings can change the words without changing any box or connection.
+  const geometry = toLay(graph, measured);
+  const key = JSON.stringify(geometry);
+  const { across, down, column } = useMemo(() => {
+    const vertical: ToLay = { ...geometry, direction: "down" };
+    return {
+      across: laidOut({ ...geometry, direction: "across" }),
+      down: laidOut(vertical),
+      column: columned(vertical),
+    };
+  }, [key]);
   const fit =
     room.kind === "page"
       ? fitted(room.size.width, across, down, column)

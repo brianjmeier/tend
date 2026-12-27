@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { TendyId } from "../../protocol/src/index";
+import { bridgeClient } from "./bridge";
 import {
   answerOf,
   dataReader,
@@ -9,6 +10,7 @@ import {
   refusal,
   waits,
 } from "./index";
+import { realClient } from "./real";
 
 describe("what a call's status and body come back as", () => {
   test("a 202 with a waits frame is a marked wait with its id and machine, and no other value is one", () => {
@@ -216,4 +218,13 @@ describe("a line of the data stream", () => {
   test("is broken when it does not name the machines", () => {
     expect(lineOf(frame(empty)).kind).toBe("broken");
   });
+});
+
+test("the window and the browser put no limit on what is asked at once", () => {
+  const window = bridgeClient({
+    call: async () => ({ kind: "unreachable" }),
+    stream: async () => ({ kind: "closed" }),
+  });
+  expect(window.asksAtOnce).toBe(Infinity);
+  expect(realClient("http://127.0.0.1").asksAtOnce).toBe(Infinity);
 });

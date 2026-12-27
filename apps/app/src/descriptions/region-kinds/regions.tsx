@@ -1,4 +1,10 @@
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  memo,
+  useId,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useHolds } from "../canvas-holds";
 
 import {
@@ -21,7 +27,9 @@ import type {
   FaceState,
   GraphView,
   HoldsView,
+  ListItem,
   ListView,
+  PressedOn,
   Pose,
   RunningView,
   ShapeViews,
@@ -48,6 +56,7 @@ import { Tip } from "../../kit/tip";
 import { CommentablePage } from "../../comments/page";
 import { PageFetched, type PageBar, type PageDrawing } from "../../pages/shown";
 import { useDrawingNamer } from "../drawing-name";
+import type { Send } from "../acts";
 import { usePresses } from "../presses";
 import { ListRow, TONE } from "../../kit/list-row";
 import { COUNT_VOICE } from "../../kit/count-voice";
@@ -988,6 +997,36 @@ function BoundHeading({
   );
 }
 
+// A fresh reading can replace every object. Compare the full JSON, including
+// the press inputs and their target, without remounting a row's open fields.
+const BoundRow = memo(
+  function BoundRow({
+    item,
+    on,
+    act,
+  }: {
+    readonly item: ListItem;
+    readonly on: PressedOn;
+    readonly act: Send;
+    readonly itemKey: string;
+    readonly onKey: string;
+  }) {
+    return (
+      <ListRow
+        item={item}
+        on={on}
+        onOpen={(tendy) =>
+          act({ kind: "open", subject: { kind: "tendy", tendy } })
+        }
+      />
+    );
+  },
+  (was, next) =>
+    was.act === next.act &&
+    was.onKey === next.onKey &&
+    was.itemKey === next.itemKey,
+);
+
 function BoundList({
   title,
   view,
@@ -997,6 +1036,7 @@ function BoundList({
 }) {
   const act = usePresses().send;
   if (!view.here) return null;
+  const onKey = JSON.stringify(view.on);
   return (
     <>
       <SourceHead
@@ -1016,13 +1056,13 @@ function BoundList({
         <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p>
       ) : null}
       {view.items.map((item) => (
-        <ListRow
+        <BoundRow
           key={item.id}
           item={item}
+          itemKey={JSON.stringify(item)}
           on={view.on}
-          onOpen={(tendy) =>
-            act({ kind: "open", subject: { kind: "tendy", tendy } })
-          }
+          onKey={onKey}
+          act={act}
         />
       ))}
     </>

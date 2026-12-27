@@ -203,6 +203,7 @@ import {
   startKeeper,
   startOn,
   startUnder,
+  startedOn,
   startedOnceRead,
   tendyToken,
   threeAccounts,
@@ -7294,6 +7295,67 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
       expect(
         (await rpc(daemon, "words.press", daemon.app, press)).body,
       ).toMatchObject({ kind: "done" });
+    } finally {
+      await daemon.stop();
+    }
+  });
+
+  test("a toolkit carried by one child offers words in its garden and above until it is dropped", async () => {
+    const code = await scratch();
+    await cp(ACCEPTANCE, code, { recursive: true });
+    const role = `${code}/roles/gardener.ts`;
+    await writeFile(
+      role,
+      (await readFile(role, "utf8")).replace('"pantry.take",', ""),
+    );
+    const daemon = await startedOn(
+      helperStandIn(realWorld()),
+      code,
+      (under) => realBuild(`${under}/builds`, SDK),
+      NONE,
+      "yolo",
+    );
+    try {
+      const garden = await homeOf(daemon);
+      const child = await startBuilder(daemon);
+      const sibling = await startBuilder(daemon);
+      const carry = (value: Json) =>
+        rpcAnswer(daemon, "settings.write", daemon.app, {
+          tendy: child,
+          id: "roles.carry",
+          path: [],
+          value,
+        });
+      const find = (garden: TendyId) =>
+        rpcAnswer(daemon, "words.find", daemon.app, {
+          garden,
+          texts: ["jar-1"],
+        });
+      const asked = { garden, said: "jar-1" };
+      const open = () => rpcAnswer(daemon, "words.open", daemon.app, asked);
+      const none = { found: [], plain: [] };
+      expect(await find(garden)).toEqual(none);
+      expect((await carry([{ role: "builder", toolkit: "pantry" }])).kind).toBe(
+        "done",
+      );
+      for (const here of [child, garden])
+        expect((await find(here)).found.map((one) => one.said)).toEqual([
+          "jar-1",
+        ]);
+      expect(await find(sibling)).toEqual(none);
+      const opened = await open();
+      if (opened.kind !== "card") throw new Error("no jar card");
+      const id = opened.detail.actions[0]!.id;
+      expect((await carry([])).kind).toBe("done");
+      expect(await find(garden)).toEqual(none);
+      expect(await open()).toEqual({ kind: "plain" });
+      expect(
+        await rpcAnswer(daemon, "words.press", daemon.app, {
+          ...asked,
+          id,
+          body: null,
+        }),
+      ).toMatchObject({ kind: "refused", refusal: { kind: { kind: "gone" } } });
     } finally {
       await daemon.stop();
     }

@@ -3,6 +3,7 @@ import {
   homeOf,
   isListed,
   type Data,
+  type Tendy,
 } from "../../../../packages/view/src/index";
 import { machineWords } from "../../../../packages/view/src/machines";
 
@@ -16,19 +17,29 @@ export type Garden = {
 export const gardensOf = (data: Data): readonly Garden[] => {
   const home = homeOf(data);
   if (home === null) return [];
-  const under = (id: TendyId, around: readonly TendyId[]): readonly Garden[] =>
-    data.tendies
-      .filter((tendy) => tendy.parent === id && isListed(tendy))
-      .flatMap((tendy) => [
-        {
-          id: tendy.id,
-          name: tendy.name,
-          machine: machineWords(tendy.machine),
-          around: [tendy.id, ...around],
-        },
-        ...under(tendy.id, [tendy.id, ...around]),
-      ]);
-  return under(home.id, [home.id]);
+  const children = new Map<TendyId, Tendy[]>();
+  for (const tendy of data.tendies) {
+    const { parent } = tendy;
+    if (parent === null || !isListed(tendy)) continue;
+    const siblings = children.get(parent);
+    if (siblings === undefined) children.set(parent, [tendy]);
+    else siblings.push(tendy);
+  }
+  const gardens: Garden[] = [];
+  const visit = (id: TendyId, around: readonly TendyId[]): void => {
+    for (const tendy of children.get(id) ?? []) {
+      const lineage = [tendy.id, ...around];
+      gardens.push({
+        id: tendy.id,
+        name: tendy.name,
+        machine: machineWords(tendy.machine),
+        around: lineage,
+      });
+      visit(tendy.id, lineage);
+    }
+  };
+  visit(home.id, [home.id]);
+  return gardens;
 };
 
 // A garden, then each it grows in: what applies to any of them reaches it.

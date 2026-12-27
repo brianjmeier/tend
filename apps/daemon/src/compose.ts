@@ -138,7 +138,7 @@ import {
   type SettingDecl,
 } from "../../../packages/tend/src/declare";
 import {
-  gardenHolds,
+  gardenMembers,
   getTendy,
   standsIn,
   type Gated,
@@ -522,7 +522,7 @@ import { settingsFollowers } from "./settings/followers";
 import { secretHandles } from "./settings/handles";
 import { openProposals } from "./proposals/index";
 import { toolkitOffers } from "./proposals/toolkits";
-import { regionsProposed, type Garden } from "./proposals/boards";
+import { regionsProposed } from "./proposals/boards";
 import { namesProposed } from "./proposals/tendies";
 import { deletionCards } from "./tendies/deletions";
 import { picksRead, roleRuns } from "./settings/roles";
@@ -1364,12 +1364,18 @@ const composeIn = async (
       ? read.answer
       : running.judge(tendy, read.gated, signal);
   };
-  const toolsOf = async (tendy: TendyId): Promise<readonly Listed[]> => {
+  const toolsOf = async (
+    tendy: TendyId,
+    requested?: string,
+  ): Promise<readonly Listed[]> => {
     const entry = getTendy(roster.roster(), tendy);
     if (entry === null) return [];
     const holds = held.holds(entry);
+    const local = listedOf(holds);
+    if (requested !== undefined && local.some((one) => one.mcp === requested))
+      return local;
     return [
-      ...listedOf(holds),
+      ...local,
       ...(await proxying.listedFor(holds.tools.map((one) => one.call))),
     ];
   };
@@ -1792,6 +1798,7 @@ const composeIn = async (
       await settings.forget(tendy);
     },
     elsewhere: farEntries,
+    rootElsewhere: farListings.root,
     backyardsElsewhere: () => farListings.backyards().map((one) => one.garden),
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
     unanswered: () =>
@@ -2203,11 +2210,6 @@ const composeIn = async (
       signal,
     ),
   );
-  const gardensHere = (): readonly Garden[] =>
-    heldIds().flatMap((id) => {
-      const placed = placeOf(id);
-      return placed.kind === "here" ? [{ id, name: placed.name }] : [];
-    });
   const snoozing = snoozesOn({
     clock: world.clock,
     ids: world.ids,
@@ -2283,11 +2285,11 @@ const composeIn = async (
       namesProposed(roster),
       snoozing.proposals,
       (tendy) => changing.choices(tendy),
-      regionsProposed(layouts, gardensHere),
+      regionsProposed(layouts, () => roster.roster().entries, writer.doc),
       offers.source,
     ],
     asks: () => asking,
-    tendies: () => roster.roster().entries.map((entry) => entry.id),
+    tendies: heldIds,
     tell: (tendy, words) => tell(tendy, words, null),
     clock: world.clock,
     report,
@@ -2923,11 +2925,8 @@ const composeIn = async (
   const wordsFor = (garden: TendyId): Words => ({
     timers: world.clock,
     toolkits: () => {
-      const now = roster.roster();
-      if (getTendy(now, garden) === null) return [];
-      const members = now.entries.filter(
-        (entry) => entry.id === garden || gardenHolds(now, garden, entry.id),
-      );
+      const members = gardenMembers(roster.roster(), garden);
+      if (members.length === 0) return [];
       return toolkitsInUse(registry(), held, members).flatMap(
         (id) => registry().toolkit(id) ?? [],
       );

@@ -19,7 +19,7 @@ import { relayListeningIn } from "../packages/protocol/src/relay-here";
 import { installUnder } from "../packages/world/src/install";
 import { realWorld } from "../packages/world/src/real";
 import { MAIN, sender } from "../tests/tracer/daemon";
-import { checkReload } from "../tests/tracer/check-reload";
+import { checkReload, RELOAD_CHECK_MS } from "../tests/tracer/check-reload";
 import { linkTrial } from "./bench-peer";
 import { MIXED_ROLES, processTree, runAgents, WAVES } from "./bench-agents";
 import { run as runProgram } from "./toolchain";
@@ -36,6 +36,7 @@ const COLD = process.argv.includes("--cold");
 const WARM_CALLS = 250;
 const CALLS = 2000;
 const MiB = 1024 ** 2;
+const LIMIT_MS = 20_000;
 export const build = async (root: string) => {
   const host = hostTarget(process.platform, process.arch);
   if (!host) throw new Error("Build on a supported desktop host");
@@ -212,7 +213,11 @@ const measure = async (
   });
   const timer = setTimeout(
     () => child.kill("SIGKILL"),
-    service === "agents" ? 120000 : 20000,
+    service === "agents"
+      ? 120_000
+      : service === "reload"
+        ? LIMIT_MS + RELOAD_CHECK_MS
+        : LIMIT_MS,
   );
   try {
     const first = await lines(child.stdout).next();

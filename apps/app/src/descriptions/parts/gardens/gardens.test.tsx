@@ -395,6 +395,43 @@ test("going into a garden brings its row into the sidebar's view", () => {
   ).toEqual([["t-calm-moth", "nearest"]]);
 });
 
+test("showing more siblings doesn't inspect the last garden for every row's moves", async () => {
+  const readsWhileClosed = async (count: number) => {
+    const data = fixture();
+    const moss = data.tendies.find((one) => one.id === at("t-moss"))!;
+    // The last sibling is visited when computing both destinations and order.
+    const id = at("t-last");
+    let reads = 0;
+    const last = {
+      ...moss,
+      get id() {
+        reads++;
+        return id;
+      },
+      name: "Last",
+    };
+    const siblings = Array.from({ length: count }, (_, n) => ({
+      ...moss,
+      id: at(`t-next-${n}`),
+      name: `Next ${n}`,
+    }));
+    const shown = { ...data, tendies: [...data.tendies, ...siblings, last] };
+    const { view, movedTo } = drawnLive(GARDENS, shown);
+    const mounted = reads;
+    movedTo({ ...shown }, FIXTURE_NOW);
+    const refreshed = reads - mounted;
+    const before = reads;
+    await act(async () =>
+      openMenu(view.getByRole("button", { name: "More: Moss" })),
+    );
+    expect(reads).toBeGreaterThan(before);
+    expect(view.getByRole("menuitem", { name: "Move down" })).toBeDefined();
+    view.unmount();
+    return { mounted, refreshed };
+  };
+  expect(await readsWhileClosed(20)).toEqual(await readsWhileClosed(2));
+});
+
 test("a garden's ⋯ menu offers what the app's tree offers, and acts through the page", async () => {
   const { view, seen } = drawnLive(GARDENS, fixture());
   const moss = tree(view).getByRole("treeitem", { name: "Moss" });
@@ -823,6 +860,31 @@ test("Move up and Move down in a row's menu place it among the rows beside it, a
   expect(seen.acts).toEqual([
     { kind: "order", tendy: at("t-moss"), after: at("t-fern") },
     { kind: "order", tendy: at("t-dusk-otter"), after: at("t-tidal-wren") },
+  ]);
+});
+
+test("Move down in an open menu follows a new sibling that arrives beside it", async () => {
+  const data = fixture();
+  const { view, movedTo, seen } = drawnLive(GARDENS, data);
+  await act(async () =>
+    openMenu(view.getByRole("button", { name: "More: Moss" })),
+  );
+  movedTo(
+    {
+      ...data,
+      tendies: data.tendies.map((one) =>
+        one.id === at("t-dusk-otter")
+          ? { ...one, parent: at("t-juniper") }
+          : one,
+      ),
+    },
+    FIXTURE_NOW,
+  );
+  await act(async () =>
+    fireEvent.click(view.getByRole("menuitem", { name: "Move down" })),
+  );
+  expect(seen.acts).toEqual([
+    { kind: "order", tendy: at("t-moss"), after: at("t-dusk-otter") },
   ]);
 });
 

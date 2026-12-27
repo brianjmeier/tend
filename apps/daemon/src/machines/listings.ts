@@ -95,6 +95,7 @@ import {
 import type { Report } from "../scope/task";
 import { serially } from "../scope/serial";
 import { SETTINGS_ROLE } from "../tendies/kept";
+import { RevisedMap } from "../tendies/revised";
 import { keptListings } from "./kept-listings";
 import { askedSince, listingRead, type ListingHeld } from "./listing-changes";
 import { rowsReadOf } from "./settings-rows";
@@ -182,6 +183,7 @@ export type Listed = {
 export type StartOn = "unsaid" | "starting" | "started";
 
 export type Listings = Listed & {
+  root(): FarTendy | null;
   startOn(machine: MachineId): StartOn;
   follow(machine: MachineId, link: Link, signal: AbortSignal): void;
   homeAnswered(machine: MachineId): boolean;
@@ -576,8 +578,8 @@ export const listingOf = (
   listing: FarListing,
   readerAnswersFor: (garden: TendyId) => boolean,
 ): FarListing => {
-  const lists = (tendy: TendyId): boolean =>
-    listing.live.some((one) => one.id === tendy);
+  const listed = new Set(listing.live.map((one) => one.id));
+  const lists = (tendy: TendyId): boolean => listed.has(tendy);
   const asksFor = (garden: TendyId): boolean =>
     lists(garden) || readerAnswersFor(garden);
   return {
@@ -675,6 +677,11 @@ type Pause = {
 
 type Landed = { readonly at: number; readonly shown: boolean };
 
+type LiveListing = {
+  readonly tendies: readonly FarTendy[];
+  readonly root: FarTendy | null;
+};
+
 type LinkRead = {
   readonly link: number;
   readonly heard: "down" | "unread" | "read";
@@ -723,7 +730,25 @@ export const listings = (options: ListingsOptions): Listings => {
     answersFor,
   } = options;
   const onDisk = keptListings(writer, farListing, report);
-  const held = new Map(onDisk.last());
+  let snapshot: LiveListing | null = null;
+  const held = new RevisedMap(onDisk.last(), () => {
+    snapshot = null;
+  });
+
+  const all = (): readonly FarListing[] => [...held.values()];
+
+  // Only the listed lines are shared. Each roster still gets its own entries.
+  const live = (): LiveListing => {
+    if (snapshot === null) {
+      const tendies = all().flatMap(linesOf);
+      snapshot = {
+        tendies,
+        root: tendies.find((one) => one.parent === null) ?? null,
+      };
+    }
+    return snapshot;
+  };
+
   // A successful write can arrive before the ordinary listing stream.
   // Only the Home settings read uses this receipt. It never advances the
   // revision of the full listing, which may still be in flight.
@@ -1161,8 +1186,6 @@ export const listings = (options: ListingsOptions): Listings => {
       )
       .sort((one, other) => other.endedAt.localeCompare(one.endedAt));
 
-  const all = (): readonly FarListing[] => [...held.values()];
-
   const keepsIt = (
     listing: FarListing,
     what: KeptByTendy,
@@ -1174,7 +1197,8 @@ export const listings = (options: ListingsOptions): Listings => {
       : listing.threads.some((one) => one.id === id);
 
   return {
-    tendies: () => all().flatMap(linesOf),
+    tendies: () => live().tendies,
+    root: () => live().root,
     asks: () => all().flatMap((listing) => listing.asks),
     answered: () => all().flatMap((listing) => listing.answered),
     drawn: () => all().flatMap((listing) => listing.drawn),

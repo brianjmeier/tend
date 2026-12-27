@@ -131,6 +131,7 @@ type Props = {
   readonly read: Surface["piece"];
   readonly ask: Surface["ask"];
   readonly onSending: Surface["onSending"];
+  readonly onBack: PhonePort["onBack"];
   readonly later: (id: string) => void;
   readonly children: ReactNode;
 };
@@ -140,6 +141,7 @@ export function Sharing({
   read,
   ask,
   onSending,
+  onBack,
   later,
   children,
 }: Props) {
@@ -182,8 +184,9 @@ export function Sharing({
       going: (going) => void reach.current.ask({ kind: "sending", ...going }),
       done: (failed) => void reach.current.ask({ kind: "sent", failed }),
       onSending,
+      onBack,
     }),
-    [picked, edited, onSending],
+    [picked, edited, onSending, onBack],
   );
 
   const active = useMemo(

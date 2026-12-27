@@ -456,6 +456,7 @@ export type TendiesOptions = {
   readonly forget: (tendy: TendyId) => Promise<void>;
   readonly childEnded: (starter: TendyId) => void;
   readonly elsewhere: () => readonly RosterEntry[];
+  readonly rootElsewhere: () => Pick<TendyLine, "id" | "machine"> | null;
   readonly backyardsElsewhere: () => readonly TendyId[];
   readonly endedElsewhere: (tendy: TendyId) => string | null;
   readonly unanswered: () => readonly string[];
@@ -525,8 +526,7 @@ export type TendiesOptions = {
   readonly log: (entry: Entry) => void;
 };
 
-export type NameProposed = {
-  readonly tendy: TendyId;
+type NameProposed = {
   readonly name: string;
   readonly proposed: string;
 };
@@ -657,7 +657,7 @@ export type Tendies = {
   roster(): Roster;
   placedOf(tendy: TendyId): Placement;
   lines(): readonly TendyLine[];
-  namesProposed(): readonly NameProposed[];
+  nameProposed(tendy: TendyId): NameProposed | null;
   deletionsWaiting(): readonly DeletionWaiting[];
   archived(): readonly ArchivedLine[];
   archivedEntries(): readonly ArchivedEntry[];
@@ -1667,14 +1667,9 @@ const roster = (
       settingsKept?.settings === id ||
       settingsKept?.jobs.some((one) => one.garden === id) === true);
   const root = (): TendyId | null =>
-    hostedRoot ??
-    options.elsewhere().find((one) => one.parent === null)?.id ??
-    null;
+    hostedRoot ?? options.rootElsewhere()?.id ?? null;
   const homeOn = (): string | null =>
-    hostedRoot === null
-      ? (options.elsewhere().find((one) => one.parent === null)?.machine ??
-        null)
-      : machine;
+    hostedRoot === null ? (options.rootElsewhere()?.machine ?? null) : machine;
 
   const grewInto = (tendy: TendyId): TendyId | null => {
     const one = snoozed.get(tendy);
@@ -7344,18 +7339,12 @@ const roster = (
     },
     lines: () => alive().map(line),
     deletionsWaiting,
-    namesProposed: () =>
-      alive().flatMap((entry) =>
-        entry.proposedName === null
-          ? []
-          : [
-              {
-                tendy: entry.id,
-                name: entry.name,
-                proposed: entry.proposedName,
-              },
-            ],
-      ),
+    nameProposed: (tendy) => {
+      const entry = find(tendy);
+      return entry?.kind === "live" && entry.proposedName !== null
+        ? { name: entry.name, proposed: entry.proposedName }
+        : null;
+    },
     archived,
     archivedEntries,
     nameTaken,

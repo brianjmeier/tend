@@ -29,7 +29,9 @@ import {
 } from "../../../../packages/world/src/index";
 import { serially } from "../scope/serial";
 import type { Report } from "../scope/task";
+import type { Releasable, Resting } from "./resting";
 import { wordIndex, type Near } from "./word-index";
+import { sentOf } from "./draft";
 
 export type {
   Cursor,
@@ -64,10 +66,11 @@ export type WholeRead =
   | { readonly kind: "read"; readonly segment: WholeSegment }
   | { readonly kind: "refused"; readonly why: string };
 
-export type Transcript = {
+export type Transcript = Releasable & {
   append(rows: readonly TurnRow[]): Promise<readonly Row[]>;
   appendAt(at: At, rows: readonly TurnRow[]): Promise<readonly Row[]>;
   every(): Promise<readonly Row[]>;
+  answersAndMarks(): Promise<readonly Row[]>;
   keep(rows: readonly Kept[]): Promise<readonly Row[]>;
   whole(n: number, part: WholePart, from: number): Promise<WholeRead>;
   dropWholes(): Promise<void>;
@@ -77,6 +80,7 @@ export type Transcript = {
   saying(words: string, point: number | null): Promise<readonly number[]>;
   near(words: string, point: number | null): Promise<Near>;
   personLines(): Promise<readonly PersonLine[]>;
+  sent(): Promise<readonly string[]>;
   standing(): Promise<readonly Row[]>;
   at(n: number): Promise<Found>;
   rows(): Promise<readonly TurnRow[]>;
@@ -139,13 +143,45 @@ const startsCharacter = (bytes: Uint8Array, at: number): boolean =>
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const segmentOf = (bytes: Uint8Array, from: number): WholeSegment => {
-  let end = Math.min(bytes.length, from + SEGMENT_BYTES);
-  while (end > from && !startsCharacter(bytes, end)) end -= 1;
-  return {
-    text: decoder.decode(bytes.subarray(from, end)),
-    next: end < bytes.length ? end : null,
-  };
+// Look one byte past the segment to tell EOF from a character crossing
+// the boundary. A short read alone need not mean EOF.
+const segmentBytes = async (
+  files: Files,
+  path: string,
+  from: number,
+): Promise<Uint8Array | null> => {
+  if (!Number.isSafeInteger(from) || from < 0) return null;
+  const limit = SEGMENT_BYTES + 1;
+  const first = await files.readRange(path, from, limit);
+  if (first.length === limit) return first;
+  const size = await files.size(path);
+  if (size === null) throw new FileError("missing", path, "no longer kept");
+  if (from > size) return null;
+  const length = Math.min(limit, size - from);
+  if (first.length >= length) return first;
+  const bytes = new Uint8Array(length);
+  bytes.set(first);
+  let read = first.length;
+  while (read < length) {
+    const chunk = await files.readRange(path, from + read, length - read);
+    if (chunk.length === 0)
+      throw new FileError("other", path, "unexpected end of whole text");
+    bytes.set(chunk, read);
+    read += chunk.length;
+  }
+  return bytes;
+};
+
+const segmentOf = (bytes: Uint8Array, from: number): WholeSegment | null => {
+  if (bytes.length <= SEGMENT_BYTES)
+    return { text: decoder.decode(bytes), next: null };
+  // UTF-8 has at most three continuation bytes. Never back up to the same offset.
+  for (let back = 0; back <= 3; back += 1) {
+    const end = SEGMENT_BYTES - back;
+    if (startsCharacter(bytes, end))
+      return { text: decoder.decode(bytes.subarray(0, end)), next: from + end };
+  }
+  return null;
 };
 
 const linesOf = (bytes: Uint8Array): string[] =>
@@ -220,20 +256,25 @@ export const transcript = (
   path: string,
   wholesBytes: number,
   report?: Report,
+  rest?: Resting,
 ): Transcript => {
   const wholes = `${folderOf(path)}/whole`;
   const wholeAt = (n: number, part: WholePart): string =>
     `${wholes}/${n}.${part}`;
   let lines: string[] = [];
   const decoded = new Map<number, Row>();
+  const unreadable = new Map<number, At>();
   let held: Held[] | null = null;
   const cuts: Span[] = [];
+  const replay: Row[] = [];
+  let checked = 0;
   let standingNs: number[] | null = null;
   let loaded: Promise<void> | null = null;
   const write = serially();
   let length = 0;
   let separate = false;
   let uncertain = false;
+  let uses = 0;
   const writable = () => {
     if (uncertain)
       throw new FileError(
@@ -251,6 +292,16 @@ export const transcript = (
     );
 
   let index = makeIndex();
+  const show = (read: string[]): void => {
+    lines = read;
+    cuts.length = 0;
+    replay.length = 0;
+    checked = 0;
+    decoded.clear();
+    standingNs = null;
+    index = makeIndex();
+  };
+
   const load = (): Promise<void> => {
     loaded ??= files
       .read(path)
@@ -265,11 +316,7 @@ export const transcript = (
           // succeeds, no new row number or search entry is published.
           length = bytes.length;
           separate = length > 0 && bytes[length - 1] !== NEWLINE;
-          lines = linesOf(bytes);
-          cuts.length = 0;
-          decoded.clear();
-          standingNs = null;
-          index = makeIndex();
+          show(linesOf(bytes));
           lines.forEach((line, n) => {
             if (line.includes(MARKER)) cutBy(rowAt(n));
           });
@@ -282,6 +329,12 @@ export const transcript = (
     return loaded;
   };
 
+  const unreadableAt = (n: number): At => {
+    const at = unreadable.get(n) ?? nowAt(clock);
+    unreadable.set(n, at);
+    return at;
+  };
+
   const rowAt = (n: number): Row => {
     const known = decoded.get(n);
     if (known !== undefined) return known;
@@ -291,7 +344,7 @@ export const transcript = (
         ? { n, ...read.value }
         : {
             n,
-            at: nowAt(clock),
+            at: unreadableAt(n),
             row: {
               kind: "note",
               words: "This row could not be read.",
@@ -311,12 +364,27 @@ export const transcript = (
   const stands = (n: number): boolean =>
     !cuts.some((cut) => cut.from <= n && n < cut.to);
 
-  const stoodAt = (point: number): number[] => {
-    const then = cuts.filter((cut) => cut.to < point);
-    return Array.from(
-      { length: Math.min(point, lines.length) },
-      (_, n) => n,
-    ).filter((n) => !then.some((cut) => cut.from <= n && n < cut.to));
+  const stoodAt = (
+    point: number,
+    before = point,
+    limit = lines.length,
+  ): number[] => {
+    const numbers: number[] = [];
+    let end = Math.min(lines.length, Math.floor(point), Math.ceil(before));
+    // Cuts are in marker order. Walk backwards so each cut can skip straight
+    // to its start, even if a later cut already hid the marker itself.
+    let i = cuts.length - 1;
+    while (end > 0 && numbers.length < limit) {
+      const cut = cuts[i];
+      if (cut === undefined || cut.to < end) {
+        end -= 1;
+        numbers.push(end);
+      } else {
+        i -= 1;
+        if (cut.to < point && cut.from < end) end = Math.ceil(cut.from);
+      }
+    }
+    return numbers.reverse();
   };
 
   const numbersStanding = (): readonly number[] => {
@@ -459,6 +527,33 @@ export const transcript = (
     return lines.map((_, n) => rowAt(n));
   };
 
+  const answersAndMarks = async (): Promise<readonly Row[]> => {
+    await load();
+    // Even rows hidden by going back count for replay. Scan new lines only.
+    // Both "answer" and the older "answered" begin alike. JSON can spell
+    // any letter with a Unicode escape, so always decode those lines too.
+    for (; checked < lines.length; checked += 1) {
+      const line = lines[checked]!;
+      if (
+        !line.includes('"answer') &&
+        !line.includes(MARKER) &&
+        !line.includes('"startedOver"') &&
+        !line.includes("\\u")
+      )
+        continue;
+      const one = rowAt(checked);
+      const { row } = one;
+      if (
+        row.kind === "answer" ||
+        row.kind === "wentBack" ||
+        row.kind === "startedOver" ||
+        (row.kind === "person" && row.how.kind === "answered")
+      )
+        replay.push(one);
+    }
+    return replay.slice();
+  };
+
   const whole = async (
     n: number,
     part: WholePart,
@@ -479,21 +574,26 @@ export const transcript = (
         kind: "refused",
         why: `row ${n}'s ${part} was cut for good: ${cut.rest.why}`,
       };
-    const bytes = await files.read(wholeAt(n, part)).catch((error: unknown) => {
-      if (error instanceof FileError && error.kind === "missing") return null;
-      throw error;
-    });
-    if (bytes === null)
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await segmentBytes(files, wholeAt(n, part), from);
+    } catch (error) {
+      if (!(error instanceof FileError && error.kind === "missing"))
+        throw error;
       return {
         kind: "refused",
         why: `the whole of row ${n}'s ${part} is no longer kept: Tend lets the oldest go when a conversation holds more than it keeps of them, and all of them when it is started over`,
       };
-    if (from > bytes.length || !startsCharacter(bytes, from))
+    }
+    if (bytes === null || !startsCharacter(bytes, 0))
       return {
         kind: "refused",
         why: `byte ${from} is not where a character of row ${n}'s ${part} starts`,
       };
-    return { kind: "read", segment: segmentOf(bytes, from) };
+    const segment = segmentOf(bytes, from);
+    return segment === null
+      ? { kind: "refused", why: `row ${n}'s ${part} contains invalid UTF-8` }
+      : { kind: "read", segment };
   };
 
   const dropWholes = (): Promise<void> =>
@@ -532,7 +632,7 @@ export const transcript = (
     before: number,
   ): Promise<TranscriptPage> => {
     await load();
-    const numbers = stoodAt(point).filter((n) => n < before);
+    const numbers = stoodAt(point, before, PAGE + 1);
     const rows = numbers.slice(-PAGE).map(rowAt);
     const first = rows[0];
     return {
@@ -590,6 +690,23 @@ export const transcript = (
     return found;
   };
 
+  function* newestFirst(): Iterable<string> {
+    const numbers = numbersStanding();
+    for (let i = numbers.length - 1; i >= 0; i -= 1) {
+      const { row } = rowAt(numbers[i]!);
+      if (row.kind === "person") yield row.words;
+      if (row.kind === "answer") {
+        for (let j = row.picks.length - 1; j >= 0; j -= 1)
+          yield row.picks[j]!.line;
+      }
+    }
+  }
+
+  const sent = async (): Promise<readonly string[]> => {
+    await load();
+    return sentOf(newestFirst());
+  };
+
   const rows = async (): Promise<readonly TurnRow[]> =>
     (await standing()).map((one) => one.row);
 
@@ -607,22 +724,47 @@ export const transcript = (
     return stands(n) ? { kind: "standing", row: rowAt(n) } : { kind: "cut" };
   };
 
-  return {
-    append,
-    appendAt,
-    every,
-    keep,
-    whole,
-    dropWholes,
-    page,
-    mark,
-    upTo,
-    saying,
-    near,
-    personLines,
-    standing,
-    at,
-    rows,
-    last,
+  const release = (): void => {
+    if (uses > 0 || uncertain) return;
+    loaded = null;
+    held = null;
+    show([]);
   };
+
+  const using =
+    <Args extends readonly unknown[], T>(
+      work: (...args: Args) => Promise<T>,
+    ): ((...args: Args) => Promise<T>) =>
+    async (...args) => {
+      uses += 1;
+      try {
+        return await work(...args);
+      } finally {
+        uses -= 1;
+        rest?.used(made);
+      }
+    };
+
+  const made: Transcript = {
+    release,
+    append: using(append),
+    appendAt: using(appendAt),
+    every: using(every),
+    answersAndMarks: using(answersAndMarks),
+    keep: using(keep),
+    whole: using(whole),
+    dropWholes: using(dropWholes),
+    page: using(page),
+    mark: using(mark),
+    upTo: using(upTo),
+    saying: using(saying),
+    near: using(near),
+    personLines: using(personLines),
+    sent: using(sent),
+    standing: using(standing),
+    at: using(at),
+    rows: using(rows),
+    last: using(last),
+  };
+  return made;
 };
