@@ -1027,7 +1027,7 @@ const prepared: UpdateSnapshot = {
   phase: "staged",
   staged: { buildId: "0.0.25+cccccccccccc", untested: false },
 };
-const behind = async (initial: UpdateSnapshot) => {
+const behind = async (initial: UpdateSnapshot, shown: string) => {
   const updates = fixture(initial);
   const port: UpdatesPort = { ...updates.port, builds: async () => BEHIND };
   const view = render(
@@ -1041,12 +1041,13 @@ const behind = async (initial: UpdateSnapshot) => {
       <p>the garden</p>
     </BuildsGate>,
   );
-  await view.findByText("Your gardens were last used with Tend 0.0.24");
+  await view.findByText(shown);
+  view.getByText("Your gardens were last used with Tend 0.0.24");
   return { ...updates, view };
 };
 
 test("a copy older than its data shows no garden, prepares the update by itself and installs it with one press", async () => {
-  const { view, calls, emit } = await behind(offered);
+  const { view, calls, emit } = await behind(offered, "0.0.25 offered");
   expect(view.queryByText("the garden")).toBeNull();
   view.getByText(
     "This copy is 0.0.22, which is older. Update it to open them again.",
@@ -1064,7 +1065,7 @@ test("a copy older than its data shows no garden, prepares the update by itself 
 });
 
 test("an update that stops says why, and Retry asks again", async () => {
-  const { view, calls, emit } = await behind(offered);
+  const { view, calls, emit } = await behind(offered, "0.0.25 offered");
   emit({
     ...offered,
     revision: 11,
@@ -1082,10 +1083,10 @@ test("an update that stops says why, and Retry asks again", async () => {
 });
 
 test("a check begun before the copy knew it was behind is made again, not shown as a failure", async () => {
-  const { view, calls, emit } = await behind({
-    ...idle,
-    phase: "checking",
-  });
+  const { view, calls, emit } = await behind(
+    { ...idle, phase: "checking" },
+    "Looking for a new build",
+  );
   expect(calls).toEqual([]);
   emit({
     ...idle,
@@ -1102,7 +1103,10 @@ test("a check begun before the copy knew it was behind is made again, not shown 
 
 test("a copy that cannot update itself, or has nothing new enough to update to, names the way out and offers no update", async () => {
   const stays = "Tend in /nix/store/tend cannot replace itself.";
-  const nix = await behind({ ...idle, phase: "unavailable", message: stays });
+  const nix = await behind(
+    { ...idle, phase: "unavailable", message: stays },
+    stays,
+  );
   await nix.view.findByText(
     "This copy is 0.0.22, which is older. Open the copy you used last.",
   );
@@ -1110,7 +1114,7 @@ test("a copy that cannot update itself, or has nothing new enough to update to, 
   expect(nix.view.queryByRole("button")).toBeNull();
   expect(nix.calls).toEqual([]);
   cleanup();
-  const none = await behind(idle);
+  const none = await behind(idle, "Looking for a new build");
   await waitFor(() => expect(none.calls).toEqual(["retry"]));
   none.emit({ ...idle, revision: 20 });
   await none.view.findByText(
