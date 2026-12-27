@@ -8,6 +8,7 @@ import {
 import { thrownWords, type Timers } from "../../../../packages/world/src/index";
 import type { Notice } from "../kit/refusal";
 import { outcomeOf } from "../outcome";
+import { useQuietLine } from "../quiet-lines";
 import type { DownloadsView, Reveal } from "./downloads";
 
 export const DOWNLOADS_BUSY_POLL_MS = 500;
@@ -82,6 +83,9 @@ export const useDownloadsFeed = ({
   useEffect(() => {
     if (reads) read.current();
   }, [call, timers, changed, reads]);
+  useQuietLine(() => {
+    if (reads) read.current();
+  });
   const settle = useCallback(
     (work: Promise<Called<"downloads.again">>): void => {
       void work.then(

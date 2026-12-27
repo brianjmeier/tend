@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { gardenHolds, type Tend, type TendyId } from "tend";
 import type { Garden } from "tend/testing";
 
 import { problemsIn } from "../../packages/kit/src/check";
+import { seededRandom } from "../../packages/world/src/fake";
 import {
   submittedReview,
   answer,
@@ -15,6 +17,7 @@ import {
 } from "../github/fixtures";
 import {
   allSent,
+  doneOf,
   missingPull,
   ONE,
   plantAccepted,
@@ -22,7 +25,11 @@ import {
   REST,
   writesSent,
 } from "./fixtures";
+import type { PrRef } from "./reads";
+import { EMPTY, keyOf, storedRecord } from "./record";
+import { linkOf, sameRef, startTending } from "./tender";
 import { WATCH_LOOK_MS } from "./watch";
+import { pullWord } from "./word";
 
 const holding = async (): Promise<Garden> => {
   const g = planted("t0ken");
@@ -345,6 +352,112 @@ describe("a pull request keeps its status in words after leaving the active pipe
     expect(await g.wordDetail(g.home, "#1")).toBeNull();
     expect(await chipOf(g, "o/r#1")).toEqual({ words: "", tone: "plain" });
     expect(allSent(g)).toEqual([]);
+  });
+});
+
+describe("a pull request's number is found among many", () => {
+  const idOf = (tend: Tend): TendyId => {
+    if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy");
+    return tend.caller.who.tendy;
+  };
+
+  test("only the records of that number are read, however many pull requests are tended", async () => {
+    const g = planted(null);
+    const fixer = g.wear("fixer");
+    const tended = async (from: number, to: number) => {
+      for (let number = from; number <= to; number += 1)
+        await startTending(
+          fixer,
+          { ...ONE, number },
+          g.home,
+          idOf(fixer),
+          "topic",
+        );
+    };
+    const reads = async (said: string): Promise<readonly string[]> => {
+      const read: string[] = [];
+      const store: Tend["store"] = {
+        ...fixer.store,
+        get: (key) => {
+          read.push(key);
+          return fixer.store.get(key);
+        },
+      };
+      expect(await pullWord({ ...fixer, store }, said)).not.toBeNull();
+      return read.filter((key) => key.startsWith("pr:"));
+    };
+    await tended(1, 3);
+    expect(await reads("#2")).toEqual([keyOf({ ...ONE, number: 2 })]);
+    await tended(4, 40);
+    expect(await reads("#2")).toEqual([keyOf({ ...ONE, number: 2 })]);
+    expect(await reads("o/r#2")).toEqual([keyOf({ ...ONE, number: 2 })]);
+  });
+
+  test("over drawn gardens, a number is a chip exactly where one pull request of that number is held, and nowhere else", async () => {
+    const random = seededRandom(20261227n);
+    const below = (n: number): number => {
+      const bytes = new Uint8Array(4);
+      random.fill(bytes);
+      return new DataView(bytes.buffer).getUint32(0, true) % n;
+    };
+    const wrong: unknown[] = [];
+    const seen = { chips: 0, plain: 0, shared: 0 };
+    for (let drawn = 0; drawn < 12; drawn += 1) {
+      const g = planted(null);
+      const fixers = Array.from({ length: 4 }, () => g.wear("fixer"));
+      const held = new Map<string, { pull: PrRef; tendy: TendyId | null }>();
+      for (let at = 0; at < 14; at += 1) {
+        const pull = {
+          owner: ["o", "Acme"][below(2)]!,
+          repo: ["r", "r2"][below(2)]!,
+          number: [1, 2, 11, 12, 21, 112][below(6)]!,
+        };
+        const tendy = below(6) === 0 ? null : idOf(fixers[below(4)]!);
+        const tending = {
+          pull,
+          garden: g.home,
+          tendy,
+          was: null,
+          watching: true,
+          left: null,
+          fixers: null,
+          branch: null,
+          fork: false,
+        };
+        doneOf(
+          await g.press(g.home).call("pr.plant", {
+            key: keyOf(pull),
+            value: JSON.stringify(storedRecord({ ...EMPTY, tending })),
+          }),
+        );
+        held.set(keyOf(pull), { pull, tendy });
+      }
+      g.roster.remove(idOf(fixers[3]!));
+      const roster = fixers[0]!.roster();
+      for (const garden of [g.home, ...fixers.slice(0, 3).map(idOf)])
+        for (const number of [1, 2, 11, 12, 21, 112, 3])
+          for (const repo of ["", "o/r", "acme/R2"]) {
+            const [owner, name] = repo.split("/");
+            const here = [...held.values()].filter(
+              ({ pull, tendy }) =>
+                pull.number === number &&
+                (!owner ||
+                  !name ||
+                  sameRef(pull, { owner, repo: name, number })) &&
+                (tendy === garden ||
+                  (tendy !== null && gardenHolds(roster, garden, tendy))),
+            );
+            if (here.length > 1) seen.shared += 1;
+            const expected = here.length === 1 ? [linkOf(here[0]!.pull)] : [];
+            seen[expected.length === 1 ? "chips" : "plain"] += 1;
+            const { found } = await g.liveWords(garden, [`${repo}#${number}`]);
+            const links = found.map((one) => one.url);
+            if (JSON.stringify(links) !== JSON.stringify(expected))
+              wrong.push([drawn, garden, repo, number, links, expected]);
+          }
+    }
+    expect(wrong.slice(0, 3)).toEqual([]);
+    expect(Math.min(seen.chips, seen.plain, seen.shared)).toBeGreaterThan(20);
   });
 });
 

@@ -36,7 +36,7 @@ const zonesWith = async () => {
   const fake = fakeWorld(FAKE_START);
   const opened = await openWriter(fake.world, "/under/state", "the zone test");
   if (opened.kind !== "opened") throw new Error(opened.kind);
-  const stored = storedOn(opened.writer, fake.clock);
+  const stored = storedOn(opened.writer, fake.clock, () => []);
   const asked: Asked[] = [];
   const reported: string[] = [];
   let state: LinkState = CONNECTED;

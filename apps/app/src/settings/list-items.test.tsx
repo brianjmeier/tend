@@ -953,7 +953,11 @@ test("Save pressed twice while the first press is still saving adds the item onc
   const button = within(entry()).getByRole("button", { name: "Save" });
   await press(button);
   await press(button);
-  expect(saved.length).toBe(1);
+  expect([
+    saved.length,
+    button.getAttribute("aria-busy"),
+    button.textContent,
+  ]).toEqual([1, "true", "Saving…"]);
   await act(async () => finish(null));
   expect(entry()).toBeNull();
 });
@@ -979,6 +983,17 @@ describe("a list item while its save is still running", () => {
       show: (names: string[]) => view.rerender(at(names)),
     };
   };
+
+  test("a slow save finishing after moving to another section leaves focus there", async () => {
+    const { answer } = await saving();
+    const other = render(
+      <button type="button">Machines and phone</button>,
+    ).getByRole("button", { name: "Machines and phone" });
+    other.focus();
+    await act(async () => answer.resolve(null));
+    expect(entry()).toBeNull();
+    expect(document.activeElement === other).toBe(true);
+  });
 
   test("a save refused because the list moved keeps the form, what was typed and the reason", async () => {
     const { answer, show } = await saving();

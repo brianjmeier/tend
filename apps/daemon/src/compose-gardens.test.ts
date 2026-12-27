@@ -1502,7 +1502,7 @@ const AUTOMATIONS_SAY: ProposedSays = {
 };
 
 const fallbacksSay = (effect: string): ProposedSays => ({
-  label: "Fallbacks",
+  label: "Model defaults",
   to: null,
   effect,
   critical: {
@@ -2330,7 +2330,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     await shed.daemon.stop();
     expect([saved.kind, kept]).toEqual(["done", [placed]]);
     expect(told).toContain(
-      "- Fallbacks: they changed the maps you proposed, and every role runs on what you proposed",
+      "- Model defaults: they changed the maps you proposed, and every role runs on what you proposed",
     );
   });
 

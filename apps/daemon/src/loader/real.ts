@@ -225,6 +225,7 @@ const pluginOf = (
   imports: Imports,
   roots: readonly string[],
   external: Set<string> | null,
+  asked: Set<string>,
 ): Bun.BunPlugin => ({
   name: "tend-sdk",
   setup(build) {
@@ -236,6 +237,7 @@ const pluginOf = (
       const from = childIn(roots, args.importer);
       const path = resolve(dirname(args.importer), args.path);
       const to = childIn(roots, path);
+      asked.add(path);
       if (to === null) external?.add(path);
       if (from !== null && to !== null && from !== to)
         imports.set(from, new Set([...(imports.get(from) ?? []), to]));
@@ -247,6 +249,23 @@ const pluginOf = (
     }));
   },
 });
+
+const readsOf = (
+  root: string,
+  within: readonly string[],
+  asked: ReadonlySet<string>,
+  output: Bun.BuildOutput,
+): readonly string[] => {
+  const files = Object.keys(output.metafile?.inputs ?? {})
+    .filter((file) => !file.startsWith(`${NAMESPACE}:`))
+    .map((file) => resolve(file));
+  return [...asked, ...files].flatMap((path) =>
+    within
+      .map((one) => relative(one, path))
+      .filter((inside) => !inside.startsWith(".."))
+      .map((inside) => `${root}/${inside}`),
+  );
+};
 
 type Bundled = {
   readonly entries: readonly string[];
@@ -264,7 +283,12 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
   return async (folder, entries, signal) => {
     const notes = folder.kind === "yours" ? await sdk.point(folder.path) : [];
     if (entries.length === 0)
-      return { kind: "built", entries: new Map(), notes };
+      return {
+        kind: "built",
+        entries: new Map(),
+        reads: folder.kind === "yours" ? [] : undefined,
+        notes,
+      };
     const root = folder.path;
     Reflect.set(globalThis, Symbol.for(HELD), sdk.modules);
     const name = Bun.hash(root).toString(36);
@@ -276,7 +300,8 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
     const within = [root, await realpath(root)];
     const imports: Imports = new Map();
     const external = folder.kind === "shipped" ? new Set<string>() : null;
-    const plugin = pluginOf(sources, imports, within, external);
+    const asked = new Set<string>();
+    const plugin = pluginOf(sources, imports, within, external, asked);
     const bundled = (
       entrypoints: readonly string[],
     ): Promise<Bun.BuildOutput> =>
@@ -285,7 +310,7 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
         root,
         // Let Bun resolve imports relative to the physical source. The metadata
         // maps each emitted file back to the entry registered by the loader.
-        metafile: folder.kind === "shipped",
+        metafile: true,
         outdir: into,
         naming: "[dir]/[name]-[hash].[ext]",
         target: "bun",
@@ -367,6 +392,10 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       kind: "built",
       entries: found,
       notes: [...notes, ...gone],
+      reads:
+        folder.kind === "yours" && together.success
+          ? readsOf(root, within, asked, together)
+          : undefined,
       dependencies: [...dependencies],
     };
   };

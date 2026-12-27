@@ -2282,7 +2282,14 @@ export const repoClauses: Readonly<
         { kind: "placed", commit: moved },
         "a checkout read again after an unread was not placed",
       );
+      const before = await repo.readsNothing(at);
       done("unread", await repo.unread(at, null));
+      same(
+        "readsNothing before and after an unread",
+        [before, await repo.readsNothing(at)],
+        [false, true],
+        "a folder reads nothing while it holds a checkout, or something once it is unread",
+      );
       faulted(
         await repo.unread(at, null),
         "missing",
