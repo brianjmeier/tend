@@ -5,6 +5,7 @@ import { roleHeld } from "../../../packages/tend/src/holding";
 import { WORDS } from "../../../toolkits/garden/words";
 import { shipped } from "../../../tooling/guidance";
 import { qrCodeOf, qrPathOf } from "../../../packages/view/src/qr";
+import { releases } from "../releases/notes";
 import { COPIED, PHONE, reference } from "./reference";
 
 let registry: Awaited<ReturnType<typeof shipped>>;
@@ -107,7 +108,12 @@ test("the deploy copies every file the front page asks for", async () => {
       .map((target) => target.split(/[/#]/)[0]!),
   );
   expect(
-    [...tops].filter((top) => top !== "docs" && !COPIED.includes(top)),
+    [...tops].filter(
+      (top) =>
+        top !== "docs" &&
+        !COPIED.includes(top) &&
+        !files.has(`${top}/index.html`),
+    ),
   ).toEqual([]);
 });
 
@@ -177,5 +183,29 @@ test("the listener guides link to a playable listener demo in the public build",
     expect(
       Bun.file(new URL(".." + path, import.meta.url)).size,
     ).toBeGreaterThan(0);
+  }
+});
+
+test("the homepage opens the release hub and each tour is in the public build", async () => {
+  const read = (name: string) =>
+    new browser.DOMParser().parseFromString(files.get(name)!, "text/html");
+  expect(
+    read("index.html").querySelector('.site-nav a[href="releases/"]')
+      ?.textContent,
+  ).toContain("Releases");
+  const hub = read("releases/index.html");
+  for (const { version, sections } of releases) {
+    expect(hub.querySelector(`a[href="/releases/${version}"]`)).not.toBeNull();
+    const note = read(`releases/${version}/index.html`);
+    expect(
+      [...note.querySelectorAll("section h2")].map((h) => h.textContent),
+    ).toEqual(sections.map((s) => s.title));
+    for (const ext of ["mp4", "jpg", "vtt"]) {
+      const path = `releases/media/${version}.${ext}`;
+      expect(COPIED).toContain(path);
+      const asset = Bun.file(new URL("../" + path, import.meta.url));
+      expect(asset.size).toBeGreaterThan(0);
+      if (ext === "vtt") expect(await asset.text()).toStartWith("WEBVTT");
+    }
   }
 });

@@ -1,6 +1,6 @@
 # Tend landing page
 
-The landing page and docs are public static files. They require no password
+The landing page, releases and docs are public static files. They require no password
 or session cookie. Vercel protects preview deployments separately.
 
 ## Deploying
@@ -41,6 +41,59 @@ The docs index, role table, toolkit list, glossary, `llms.txt` and
 `library.json` come from that registry and the words behind `garden.about`.
 The skill links serve the original `SKILL.md` files. Change a definition
 at its source. Personal roles, live settings and garden data stay local.
+
+## Release notes
+
+Each version has a permanent page, for example
+[0.1.0](https://tend.brianmeier.dev/releases/0.1.0). The homepage and
+docs link to [all releases](https://tend.brianmeier.dev/releases/).
+To publish another tour, work in `apps/site/releases/`.
+
+1. Add an entry at the top of `notes.ts`. Give it a unique three-part
+   `version` without a leading v, a `stage` of Alpha, Beta or Stable,
+   a title, a summary and the sections in reading order. Use plain text.
+   Describe what changed and who can use it. Keep older entries in place.
+2. Give each section a title and a list of paragraphs. For a section
+   demonstrated in the video, set `at` to the elapsed whole seconds
+   where that moment starts. Omit it for text-only sections.
+3. Put the matching `<version>.mp4`, `<version>.jpg` poster and English
+   `<version>.vtt` captions in `media/`. Use the same frame for the
+   video and poster (2130 × 1050 for the first tour). Review every frame
+   and caption for private information before publishing.
+4. From the repository root run `bun test ./apps/site`, then
+   `bun run build:scenes && bun apps/site/docs/reference.ts`.
+   Serve `apps/site/dist/` with a static server that handles directory
+   indexes. Test the new link from `/releases/`, the clean version URL,
+   the captions and each play time on a phone and a wide screen.
+
+The build writes `releases/index.html` and
+`releases/<version>/index.html` in `dist/`. Do not hand-edit them.
+It copies only the declared media for listed versions. Source scripts,
+working recordings and unlisted media stay out of the deployed pages.
+
+### Finish a tour with Tendy
+
+Record one task in a disposable garden. Start with the person’s request,
+show the change on the real screens and leave time to see the result.
+Let Tendy point at one feature at a time. Use short, timed captions for
+the same words, and leave a beat after the farewell. The first tour
+uses a silent, 30 fps H.264 recording with a 2130 × 1050 frame.
+
+Once the entry is in `notes.ts`, run the following from the repository
+root on a Mac with Bun, FFmpeg and ffprobe. Give it the version, the
+finished tour before the closing frame, an SRT or VTT file and the
+poster time in seconds.
+
+```sh
+bun apps/site/releases/prepare.ts 0.1.0 ./tour.mp4 ./tour.srt 84.48
+```
+
+This writes or replaces the three files for that version in
+`apps/site/releases/media/`. It copies the original video stream, adds
+a 5.6-second closing frame with the wordmark and the same URL the page
+uses, adds that link to the captions and extracts the poster. Play the
+join and the ending before committing. The site build uses the finished
+files and needs no media tools.
 
 ## The front page
 

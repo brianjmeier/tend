@@ -1240,8 +1240,27 @@
           display: none;
         }
       }
+      @media (max-width: 720px) {
+        .site-nav .nav svg {
+          display: none;
+        }
+        .site-nav {
+          gap: 0;
+        }
+        header.site .nav {
+          padding-inline: 7px;
+        }
+      }
+      @media (max-width: 400px) {
+        header.site .alpha {
+          display: none;
+        }
+        header.site .wordmark {
+          margin-right: auto;
+        }
+      }
       @media (max-width: 360px) {
-        .nav,
+        header.site .nav,
         header.site .theme-toggle {
           gap: 5px;
           padding: 6px 5px;
@@ -1271,6 +1290,11 @@
         >
         <span class="alpha">Alpha</span>
         <nav class="site-nav" aria-label="Site">
+          <a class="nav" href="releases/"
+            ><svg class="g" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 3v4h4M2.3 7a6 6 0 1 1 1.1 4.8M8 5v3l2 1.5" /></svg
+            >Releases</a
+          >
           <a class="nav" href="docs/"
             ><svg class="g" viewBox="0 0 16 16">
               <path

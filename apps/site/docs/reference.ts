@@ -7,6 +7,8 @@ import { skillDescription } from "../../../packages/tend/src/role";
 import { qrCodeOf, qrPathOf, qrSideOf } from "../../../packages/view/src/qr";
 import { WORDS } from "../../../toolkits/garden/words";
 import { shipped } from "../../../tooling/guidance";
+import { releases } from "../releases/notes";
+import { releasePages } from "../releases/pages";
 
 type Registry = Awaited<ReturnType<typeof shipped>>;
 
@@ -41,7 +43,7 @@ const skillsOf = (
   }));
 
 export const reference = async (registry: Registry) => {
-  const files = new Map<string, string>();
+  const files = releasePages(releases);
   const roles = registry.roles();
   const kits = registry.toolkits();
   const sources = [
@@ -169,6 +171,11 @@ export const COPIED = [
   "scenes",
   "phone",
   "demos",
+  "releases/releases.css",
+  "releases/player.js",
+  ...releases.flatMap(({ version }) =>
+    ["mp4", "jpg", "vtt"].map((ext) => `releases/media/${version}.${ext}`),
+  ),
 ];
 
 if (import.meta.main) {
