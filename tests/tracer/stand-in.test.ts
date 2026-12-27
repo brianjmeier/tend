@@ -108,6 +108,59 @@ const exists = (path: string): Promise<boolean> =>
     () => false,
   );
 
+const daemonAt = (socket: string, tool: string, answered: unknown) => {
+  const bearers: (string | null)[] = [];
+  const paths: string[] = [];
+  const daemon = Bun.serve({
+    unix: socket,
+    fetch: async (request) => {
+      bearers.push(request.headers.get("authorization"));
+      paths.push(new URL(request.url).pathname);
+      const message = (await request.json()) as {
+        readonly id?: number;
+        readonly method: string;
+      };
+      if (message.id === undefined) return new Response(null, { status: 202 });
+      const answer = (result: object): Response =>
+        Response.json({ jsonrpc: "2.0", id: message.id, result });
+      if (message.method === "initialize")
+        return answer({
+          protocolVersion: "2025-06-18",
+          capabilities: { tools: {} },
+          serverInfo: { name: "tend", version: "0" },
+        });
+      if (message.method === "tools/list")
+        return answer({
+          tools: [{ name: tool, inputSchema: { type: "object" } }],
+        });
+      return answer({
+        content: [{ type: "text", text: JSON.stringify(answered) }],
+        structuredContent: answered,
+        isError: false,
+      });
+    },
+  });
+  return { daemon, bearers, paths };
+};
+
+const saidIn = (
+  seen: readonly ProgramEvent[],
+  kind: "message" | "thinking",
+): string => {
+  const items = new Set(
+    seen.flatMap((event) =>
+      event.kind === "item-opened" && event.what.kind === kind
+        ? [event.item]
+        : [],
+    ),
+  );
+  return seen
+    .map((event) =>
+      event.kind === "text-delta" && items.has(event.item) ? event.text : "",
+    )
+    .join("");
+};
+
 describe("Claude Code's adapter, the stand-in and the helper together", () => {
   test("a command whose hook cannot reach the daemon never runs, and the program hears why", async () => {
     const folder = await mkdtemp(`${tmpdir()}/tend-unreached-`);
@@ -149,38 +202,7 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
     const folder = await mkdtemp(`${tmpdir()}/tend-chain-`);
     folders.push(folder);
     const socket = installUnder(folder).socket;
-    const bearers: (string | null)[] = [];
-    const paths: string[] = [];
-    const daemon = Bun.serve({
-      unix: socket,
-      fetch: async (request) => {
-        bearers.push(request.headers.get("authorization"));
-        paths.push(new URL(request.url).pathname);
-        const message = (await request.json()) as {
-          readonly id?: number;
-          readonly method: string;
-        };
-        if (message.id === undefined)
-          return new Response(null, { status: 202 });
-        const answer = (result: object): Response =>
-          Response.json({ jsonrpc: "2.0", id: message.id, result });
-        if (message.method === "initialize")
-          return answer({
-            protocolVersion: "2025-06-18",
-            capabilities: { tools: {} },
-            serverInfo: { name: "tend", version: "0" },
-          });
-        if (message.method === "tools/list")
-          return answer({
-            tools: [{ name: "shelf_put", inputSchema: { type: "object" } }],
-          });
-        return answer({
-          content: [{ type: "text", text: '["jam"]' }],
-          structuredContent: ["jam"],
-          isError: false,
-        });
-      },
-    });
+    const { daemon, bearers, paths } = daemonAt(socket, "shelf_put", ["jam"]);
     const world = realWorld();
     const end = new AbortController();
     try {
@@ -201,23 +223,7 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
         item: tool.item,
         outcome: { kind: "done" },
       });
-      const said = (kind: "message" | "thinking"): string => {
-        const items = new Set(
-          seen.flatMap((event) =>
-            event.kind === "item-opened" && event.what.kind === kind
-              ? [event.item]
-              : [],
-          ),
-        );
-        return seen
-          .map((event) =>
-            event.kind === "text-delta" && items.has(event.item)
-              ? event.text
-              : "",
-          )
-          .join("");
-      };
-      expect([said("thinking"), said("message")]).toEqual([
+      expect([saidIn(seen, "thinking"), saidIn(seen, "message")]).toEqual([
         "Reading what was asked: put jam on the shelf",
         "I put jam on the shelf.",
       ]);
@@ -226,6 +232,35 @@ describe("Claude Code's adapter, the stand-in and the helper together", () => {
         true,
       );
       expect([...new Set(paths)]).toEqual(["/v1/mcp"]);
+    } finally {
+      end.abort();
+      await daemon.stop(true);
+    }
+  });
+
+  test("a Tend call asked for after a startup notice in the same message still calls the tool", async () => {
+    const folder = await mkdtemp(`${tmpdir()}/tend-chain-`);
+    folders.push(folder);
+    const socket = installUnder(folder).socket;
+    const { daemon } = daemonAt(socket, "lantern_read", { stamp: "fresh" });
+    const world = realWorld();
+    const end = new AbortController();
+    try {
+      const plan = helped(planIn(`${folder}/work`, ""), socket);
+      await world.files.createDirAll(plan.cwd);
+      await world.files.createDirAll(plan.folder);
+      const launch = await standIn(folder).launch(plan, end.signal);
+      if (launch.kind !== "running") throw new Error(JSON.stringify(launch));
+      const seen = await turnThrough(
+        launch.running,
+        [
+          "FYI from Tend, to know and consider:",
+          "Tend changed some of what you read when you started.",
+          "Your skill `role` changed: open it.",
+          'call the Tend tool lantern.read with {"stamp":"fresh"}',
+        ].join("\n\n"),
+      );
+      expect(saidIn(seen, "message")).toBe('Tend answered: {"stamp":"fresh"}');
     } finally {
       end.abort();
       await daemon.stop(true);
