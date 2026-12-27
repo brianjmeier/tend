@@ -52,6 +52,7 @@ import type { DaemonScope } from "../scope/daemon-runtime";
 import { ownTask, type Report } from "../scope/task";
 import type { HandOffWhy } from "../turns/index";
 import { inFlight } from "../scope/serial";
+import { endingLeftRunning } from "./left-running";
 
 export type Helper = {
   readonly command: string;
@@ -246,6 +247,10 @@ export const runs = (options: RunsOptions): Runs => {
     answer,
   } = options;
   const workIn = workFolder(world.files, under);
+  const programsWorld: World = {
+    ...world,
+    processes: endingLeftRunning(world, `${under}/programs`, scope, report),
+  };
   const records: RunRecord[] = [];
   const credentials = new Map<string, TendyId>();
   const { pending: starting, track: trackStart } = inFlight<TendyId, void>();
@@ -291,7 +296,11 @@ export const runs = (options: RunsOptions): Runs => {
     return chosen.kind === "chosen"
       ? programOf(
           adapters,
-          { world, homes: `${under}/homes`, spent: () => options.spent(tendy) },
+          {
+            world: programsWorld,
+            homes: `${under}/homes`,
+            spent: () => options.spent(tendy),
+          },
           chosen.entry,
         )
       : chosen.why;
@@ -518,7 +527,11 @@ export const runs = (options: RunsOptions): Runs => {
       serverName(world.random),
       credential(),
       leftFrom,
-      { kind: "unreopened", on, why },
+      {
+        kind: "unreopened",
+        on,
+        why,
+      },
     );
   };
 
