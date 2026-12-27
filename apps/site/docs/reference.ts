@@ -7,6 +7,7 @@ import { skillDescription } from "../../../packages/tend/src/role";
 import { qrCodeOf, qrPathOf, qrSideOf } from "../../../packages/view/src/qr";
 import { WORDS } from "../../../toolkits/garden/words";
 import { shipped } from "../../../tooling/guidance";
+import { blogPages, posts } from "../blog/pages";
 import { releases } from "../releases/notes";
 import { releaseAssets, releasePages } from "../releases/pages";
 
@@ -43,7 +44,7 @@ const skillsOf = (
   }));
 
 export const reference = async (registry: Registry) => {
-  const files = releasePages(releases);
+  const files = new Map([...releasePages(releases), ...blogPages(posts)]);
   const roles = registry.roles();
   const kits = registry.toolkits();
   const sources = [
@@ -171,6 +172,7 @@ export const COPIED = [
   "scenes",
   "phone",
   "demos",
+  "blog/blog.css",
   "releases/releases.css",
   ...releaseAssets(releases),
 ];

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { Window } from "happy-dom";
+import { blogPages, posts } from "./blog/pages";
 import { releasePages } from "./releases/pages";
 import { releases } from "./releases/notes";
 
@@ -53,7 +54,7 @@ test("every file and heading the front page points to is in the site", async () 
     (target) => !/^(?:https?:|#)/.test(target) && !target.startsWith("scenes/"),
   );
   expect(local.length).toBeGreaterThan(10);
-  const generated = releasePages(releases);
+  const generated = new Map([...releasePages(releases), ...blogPages(posts)]);
   const missing = [];
   for (const target of local) {
     const [path, heading] = target.split("#");

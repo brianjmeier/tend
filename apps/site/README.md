@@ -1,6 +1,6 @@
 # Tend landing page
 
-The landing page, releases and docs are public static files. They require no password
+The landing page, releases, blog and docs are public static files. They require no password
 or session cookie. Vercel protects preview deployments separately.
 
 ## Deploying
@@ -122,6 +122,17 @@ a seven-second closing frame where Tendy points to the version’s page,
 adds the same address to the captions and extracts the poster. Play the
 join and the ending before committing. The site build uses the finished
 files and needs no media tools.
+
+## Blog
+
+[The blog](https://tend.brianmeier.dev/blog/) uses the same page frame and
+styles as the releases. To add a post, copy
+`blog/when-a-pull-request-goes-back.ts` and export a `slug`, a `date`, a
+`title`, a `summary` and a `body` of HTML. Put it first in `posts` in
+`blog/pages.ts`. The slug is the post's permanent address. The `timeline`
+from `releases/visuals.ts` draws commits before and after a change. Link to
+code by commit so the link keeps matching the words. A release note opens
+a post with `post`, which takes a label and the slug.
 
 ## The front page
 
