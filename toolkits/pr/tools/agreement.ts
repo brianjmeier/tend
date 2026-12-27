@@ -4,7 +4,7 @@ import { agree, agreedOn, keepOurReview, prove } from "../agreeing";
 import { needsCodec, proofCodec, REVIEW_KINDS, safeCodec } from "../agreement";
 import { letTendLand, requestAgreement, whoLands } from "../manual-list";
 import { olderOnBranch } from "../landing";
-import { handBack, askYesOn, sayNotYet, sayYes } from "../yes";
+import { askYesOn, handBack, sayNotYet, sayYes, waitForChecks } from "../yes";
 import { answered, PR } from "./answers";
 
 const SAID = {
@@ -86,6 +86,17 @@ export const agreementTools = {
     onlyReads: false,
     calledBy: "anyone",
     call: async (tend, input) => answered(await sayNotYet(tend, input)),
+  }),
+  waitForChecks: defineTool({
+    says: "The person keeps waiting for red checks GitHub does not require, at this head. Whoever works on the change is told. Refused to anyone but the person.",
+    input: {
+      ...PR,
+      head: "string",
+      checks: { type: "array", items: "string" },
+    },
+    onlyReads: false,
+    calledBy: "anyone",
+    call: async (tend, input) => answered(await waitForChecks(tend, input)),
   }),
   handBack: defineTool({
     says: "Only the person hands a manual change back to Tend. It must have an agreement and must meet it at its head before Tend marks it ready and lands it.",

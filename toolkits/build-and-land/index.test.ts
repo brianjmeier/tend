@@ -6396,6 +6396,61 @@ describe("the flow on the head's board", () => {
     ]).toEqual([["you", "you"], ["you", "you"], []] as never);
   });
 
+  test("only a red check GitHub does not require is left: the change waits on the person, and goes on once they do without it", async () => {
+    const loop = loopGarden();
+    const { g } = loop;
+    const built = await loop.start("shelf", "Build the shelf.");
+    const reviewer = await firstRound(loop, built);
+    await loop.post(reviewer, built, "approve");
+    const check = (name: string, conclusion: string, isRequired: boolean) => ({
+      __typename: "CheckRun",
+      name,
+      status: "COMPLETED",
+      conclusion,
+      startedAt: "2026-01-04T00:00:00Z",
+      isRequired,
+    });
+    const red: Shown = {
+      ...HELD,
+      more: {
+        commits: {
+          nodes: [
+            {
+              commit: {
+                statusCheckRollup: {
+                  state: "FAILURE",
+                  contexts: {
+                    pageInfo: { hasNextPage: false },
+                    nodes: [
+                      check("unit", "SUCCESS", true),
+                      check("browser", "FAILURE", false),
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    };
+    const looks = async (times: number): Promise<void> => {
+      for (let look = 0; look < times; look += 1) {
+        Array.from({ length: 5 }).forEach(() => loop.shows(built, red));
+        await loop.look();
+      }
+    };
+    await looks(3);
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
+    expect(loop.readies()).toBe(0);
+    const card = g.record().asks.find((one) => one.key?.startsWith("yes:"));
+    expect(card?.context).toContain("browser failed");
+    loop.shows(built, red);
+    doneOf(await g.answer(card!.id, "Go on without it"));
+    mutated(loop);
+    await looks(1);
+    expect(loop.readies()).toBe(1);
+  });
+
   test("a change that turns manual while it could land asks the person at that look, on one card in its garden", async () => {
     const loop = loopGarden();
     const { g } = loop;

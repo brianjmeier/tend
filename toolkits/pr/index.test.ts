@@ -29,6 +29,8 @@ import {
   type Answered,
   listsOpen,
   listed,
+  GRAPHQL,
+  undeclaredIn,
 } from "../github/fixtures";
 import { decoded } from "../../packages/protocol/test-support/decoded";
 import {
@@ -215,6 +217,7 @@ describe("the pr toolkit", () => {
       "proved",
       "sayYes",
       "sayNotYet",
+      "waitForChecks",
       "handBack",
       "requestAgreement",
       "whoLands",
@@ -1228,6 +1231,15 @@ describe("pr.logs", () => {
       commits: ELSEWHERE_COMMITS,
       pulls: ELSEWHERE_PULLS,
     });
+    expect(
+      g.world.http.sent().flatMap((one) => {
+        if (one.url !== GRAPHQL) return [];
+        const { query } = JSON.parse(new TextDecoder().decode(one.body)) as {
+          readonly query: string;
+        };
+        return undeclaredIn(query);
+      }),
+    ).toEqual([]);
   });
 
   test("a GitHub fault while looking where else a check failed says it could not look, and the logs still answer", async () => {

@@ -30,6 +30,7 @@ import {
 import {
   absentOr,
   CHECKS,
+  CHECKS_ANYWHERE,
   headCommit,
   redChecksOf,
   rollup,
@@ -43,6 +44,7 @@ import {
 } from "../github/facts";
 import { look, type How } from "../github/looks";
 import { allChecks, pull, type History } from "../github/pulls";
+import { withAskedChecks } from "./checks";
 import { withDismissals } from "./dismissals";
 
 export type PrRef = {
@@ -178,7 +180,14 @@ const foundOf = async (
 ): Promise<Found> => {
   const found = asRead(ref, read);
   return found.kind === "found"
-    ? { kind: "found", facts: await withDismissals(tend, ref, found.facts) }
+    ? {
+        kind: "found",
+        facts: await withAskedChecks(
+          tend,
+          ref,
+          await withDismissals(tend, ref, found.facts),
+        ),
+      }
     : found;
 };
 
@@ -877,10 +886,10 @@ const LATELY_QUERY = `
 query($owner: String!, $name: String!, $commits: Int!, $pulls: Int!) {
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
-    defaultBranchRef { name target { ... on Commit { history(first: $commits) { nodes { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } } } }
+    defaultBranchRef { name target { ... on Commit { history(first: $commits) { nodes { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS_ANYWHERE} } } } } } } }
     pullRequests(states: OPEN, first: $pulls, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes {
       number headRefName
-      commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS} } } } } }
+      commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { state contexts(first: 100) { ${CHECKS_ANYWHERE} } } } } }
     } }
   }
 }`;

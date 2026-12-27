@@ -229,15 +229,17 @@ const GATE_WAIT: {
   changesAnswered: (_facts, why) =>
     wait("reviewer", "warn", "changes asked", why, null),
   ciGreen: (facts, why) =>
-    facts.ci === "red"
-      ? wait("ci", "warn", "CI red", why, "Its tender is told what failed.")
-      : wait(
-          "ci",
-          "plain",
-          facts.ci === "running" ? "CI running" : "no CI yet",
-          why,
-          null,
-        ),
+    facts.askedChecks.length > 0
+      ? wait("ci", "plain", "a check is red", why, null)
+      : facts.ci === "red"
+        ? wait("ci", "warn", "CI red", why, "Its tender is told what failed.")
+        : wait(
+            "ci",
+            "plain",
+            facts.ci === "running" ? "CI running" : "no CI yet",
+            why,
+            null,
+          ),
   noConflict: (facts, why) =>
     facts.mergeable === "CONFLICTING"
       ? wait(

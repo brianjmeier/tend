@@ -54,6 +54,7 @@ import {
   viewFacts,
   mention,
   shape,
+  type Ci,
   type Mergeable,
   type PrFacts,
 } from "../github/facts";
@@ -72,6 +73,7 @@ import {
 } from "../pr/reviewing";
 import { MANUAL, WHO_HAS, type Who } from "../pr/agreement";
 import { DRAFT_BY, type DraftBy } from "../pr/drafts";
+import { isCiIn } from "../pr/gates";
 import { clipped } from "../pr/train-graph";
 import {
   findingCodec,
@@ -434,7 +436,9 @@ type Facts = {
   readonly draft: boolean;
   readonly fork: boolean;
   readonly mergeable: Mergeable;
-  readonly ci: string | null;
+  readonly ci: Ci | null;
+  /** Red checks that only the person can go on without. */
+  readonly askedChecks: readonly string[];
   readonly mergeQueue: boolean;
   readonly queuePosition: number | null;
 };
@@ -450,7 +454,8 @@ const factsCodec = shape<Facts>({
   draft: flag,
   fork: flag,
   mergeable: oneOf<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
-  ci: nullable(text),
+  ci: nullable(oneOf<Ci>(["green", "red", "running"])),
+  askedChecks: list(text),
   mergeQueue: flag,
   queuePosition: nullable(whole),
 });
@@ -1618,9 +1623,7 @@ const leavesDraft = (
 const GITHUB_HOLDS = new Set(["readWhole", "approved", "changesAnswered"]);
 
 const ciWaitOf = (facts: Facts): CiWait | null =>
-  facts.ci === "green"
-    ? null
-    : { head: facts.head, failing: facts.ci === "red" };
+  isCiIn(facts) ? null : { head: facts.head, failing: facts.ci === "red" };
 
 const githubHolds = (gates: readonly Gate[]): readonly string[] =>
   gates
@@ -1756,7 +1759,7 @@ const landing = async (
   if (stands.kind !== "stands") return stands;
   const was = stands.loop;
   const waited = await ciWaited(tend, key, was, ciWaitOf(facts));
-  if (waited.kind !== "done" || facts.ci !== "green") return waited;
+  if (waited.kind !== "done" || !isCiIn(facts)) return waited;
   const gated = await tend.call("pr.gates", refOf(pull));
   const at = valueOf(gated, "head", text);
   const isManual = valueOf(gated, "manual", flag);

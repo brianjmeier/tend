@@ -14,6 +14,7 @@ import { sameLogin, type PrFacts } from "../github/facts";
 import {
   botLogin,
   gates,
+  isCiIn,
   landBlocks,
   standingChangeRequests,
   type Gate,
@@ -255,6 +256,19 @@ export type Asking = {
   readonly what: string;
   readonly look: string;
 };
+
+const CHECK = "check:";
+
+export const checkCovers = (head: string, name: string): string =>
+  `${CHECK}${head}:${name}`;
+
+export const isAboutCheck = ({ covers }: Asking): boolean =>
+  covers.startsWith(CHECK);
+
+export const provenBy = (kept: Agreement, name: string): boolean =>
+  kept.terms?.proof.some(
+    (one) => one.kind === "check" && one.check === name,
+  ) === true;
 
 export const saidYes = (
   kept: Agreement,
@@ -521,9 +535,7 @@ export const holdsOf = (judging: Judging): readonly Hold[] => {
   const own = agreementHolds(judging);
   const all: readonly Hold[] = [
     ...own.filter((one) => one.who !== "ci"),
-    ...(facts.ci === "green"
-      ? own.filter((one) => one.who === "ci")
-      : ciHolds(facts)),
+    ...(isCiIn(facts) ? own.filter((one) => one.who === "ci") : ciHolds(facts)),
     ...(turn.length === 0 ? [] : [drafts("turn", `after ${together(turn)}`)]),
     ...gateHolds(judging),
   ];

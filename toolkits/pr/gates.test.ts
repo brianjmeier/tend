@@ -401,11 +401,12 @@ describe("holds GitHub shows that no reading of the reviews may lift", () => {
 
   test("an ADR leaves draft like any other pull request: only its CI and its stack keep it one", () => {
     const adr = { labels: ["adr"], draft: true };
-    expect(draftBlocks(handFacts(adr), DEFAULT_RULINGS)).toEqual([]);
+    expect(draftBlocks(handFacts(adr), DEFAULT_RULINGS, false)).toEqual([]);
     expect(
       draftBlocks(
         handFacts({ ...adr, ci: "red", baseRef: "below" }),
         DEFAULT_RULINGS,
+        false,
       ).map((one) => one.gate),
     ).toEqual(["ciGreen", "unstacked"]);
   });

@@ -1008,6 +1008,62 @@ describe("a look", () => {
     },
   );
 
+  const CHECKED = (failed: number, passed: number, state = "FAILURE") => ({
+    nodes: [
+      {
+        commit: {
+          statusCheckRollup: {
+            state,
+            contexts: {
+              pageInfo: { hasNextPage: false },
+              nodes: [
+                ...Array.from({ length: failed }, () => "FAILURE"),
+                ...Array.from({ length: passed }, () => "SUCCESS"),
+                ...(state === "PENDING" ? [null] : []),
+              ].map((conclusion, at) => ({
+                __typename: "CheckRun",
+                name: `check-${at}`,
+                status: conclusion === null ? "IN_PROGRESS" : "COMPLETED",
+                conclusion,
+                startedAt: "2026-01-05T09:00:00Z",
+              })),
+            },
+          },
+        },
+      },
+    ],
+  });
+
+  test("one red check that passes while another keeps them all red is read at the next look, and a listing that counts none as pending does not make it run", async () => {
+    const quiet = { reviewThreads: startOf([]) };
+    const { g, sees, full, change } = living([
+      { ...pull(1, 1), ...quiet, commits: CHECKED(2, 5) },
+    ]);
+    await sees(1);
+    g.clock.advance(STANDS_MS.moving);
+    await sees(1);
+    expect(full()).toEqual([1]);
+    change(1, { commits: CHECKED(1, 6) }, "unseen");
+    g.clock.advance(LISTING_SERVES_MS);
+    await sees(1);
+    expect(full()).toEqual([1]);
+  });
+
+  test("checks that end while others still run cost no full read each", async () => {
+    const quiet = { reviewThreads: startOf([]) };
+    const { g, sees, full, change } = living([
+      { ...pull(1, 1), ...quiet, commits: CHECKED(1, 1, "PENDING") },
+    ]);
+    await sees(1);
+    full();
+    for (const passed of [2, 3, 4]) {
+      change(1, { commits: CHECKED(1, passed, "PENDING") }, "unseen");
+      g.clock.advance(LISTING_SERVES_MS);
+      await sees(1);
+    }
+    expect(full()).toEqual([]);
+  });
+
   test("a check only GitHub's REST answer shows running on a stacked pull request is read again as any that runs, though the listing says they passed", async () => {
     const { g, sees, full } = living([
       {
