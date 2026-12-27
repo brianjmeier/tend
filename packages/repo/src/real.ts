@@ -178,6 +178,7 @@ const SWITCHES: readonly string[] = [
   "maintenance.auto=false",
   "fetch.recurseSubmodules=false",
   "submodule.recurse=false",
+  "checkout.workers=4",
 ];
 
 const FETCHED = [
