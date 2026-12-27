@@ -1,3 +1,4 @@
+import { answersOn } from "../answers";
 import { readPicks } from "../outcome";
 import { expect, test } from "bun:test";
 import {
@@ -12,6 +13,7 @@ import {
   LadderName,
   ProgramName,
   RoleId,
+  SettingId,
   TendyId,
 } from "../../../../packages/protocol/src/index";
 import { manualClock } from "../../../../packages/world/src/fake";
@@ -229,4 +231,86 @@ test("a devbox on the previous protocol can still serve its catalog", async () =
   expect(
     await readPicks(peer.call, { kind: "tendy", tendy: REED.id }),
   ).toMatchObject({ kind: "read", pickable: { ladders: ["devbox"] } });
+});
+
+const oldDevbox = (name: string) =>
+  answered({
+    kind: "refused",
+    refusal: {
+      kind: { kind: "unknown", closest: [] },
+      why: `devbox runs an older Tend, which serves no ${name}: update Tend there`,
+    },
+  });
+const saveDefaults = (call: Call) =>
+  answersOn(call).changeSettings({
+    kind: "changeSettings",
+    garden: REED.parent,
+    changes: [
+      {
+        id: SettingId.spelled("models.ladders"),
+        was: ["before"],
+        value: ["after"],
+      },
+    ],
+  });
+
+test("a linked older daemon can still serve choices and save model defaults through its earlier procedures", async () => {
+  const peer = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "tendy.options": () => oldDevbox("tendy.options"),
+      "tendies.picks": () => listed("devbox"),
+      "tendy.pick": () => oldDevbox("tendy.pick"),
+      "settings.change": () =>
+        answered({ kind: "done", done: { changed: ["models.ladders"] } }),
+    },
+  });
+  const of = { kind: "tendy" as const, tendy: REED.id };
+  expect(await readPicks(peer.call, of)).toMatchObject({
+    kind: "read",
+    pickable: { ladders: ["devbox"] },
+  });
+  expect(await saveDefaults(peer.call)).toEqual({ kind: "done" });
+  expect(peer.calls.map((c) => c.name)).toEqual([
+    "tendy.options",
+    "tendies.picks",
+    "tendy.pick",
+    "settings.change",
+  ]);
+  expect(peer.calls.at(-1)?.input).toEqual({
+    garden: REED.parent,
+    changes: [{ id: "models.ladders", was: ["before"], value: ["after"] }],
+  });
+});
+
+test("a denied, uncertain or unrelated failure never sends a second write", async () => {
+  for (const reply of [
+    failed(403, "denied", "no procedure tendy.pick"),
+    failed(503, "unreachable", "the link closed"),
+    failed(400, "unknown", "no such model"),
+    oldDevbox("tendy.options"),
+    answered({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "denied" },
+        why: "devbox runs an older Tend, which serves no tendy.pick: update Tend there",
+      },
+    }),
+    answered({
+      kind: "refused",
+      refusal: { kind: { kind: "unknown", closest: [] }, why: "unknown Tendy" },
+    }),
+    waiting("c-1", "devbox"),
+  ]) {
+    const peer = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: { "tendy.pick": () => reply },
+    });
+    expect((await saveDefaults(peer.call)).kind).not.toBe("done");
+    expect(peer.calls.map((c) => c.name)).toEqual(["tendy.pick"]);
+  }
 });

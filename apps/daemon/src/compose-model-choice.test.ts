@@ -6,6 +6,8 @@ import { fakeSecretStore } from "./settings/fake";
 import {
   homeCallerOn,
   linkedPairOn,
+  linkedPair,
+  farBuilder,
   realBuild,
   SDK,
   FAKE_REPO,
@@ -367,6 +369,36 @@ test("saving Home's model order on devbox includes the committed values even whi
     );
   } finally {
     pair.letListingsOutGo();
+    await pair.stop();
+  }
+});
+
+test("an older devbox reports a missing picker procedure in the answer while still offering its catalog", async () => {
+  const pair = await linkedPair("yolo");
+  try {
+    const { far: tendy } = await farBuilder(pair, "yolo");
+    pair.older(true);
+    const of = { kind: "tendy" as const, tendy };
+    const missing = (name: string) => ({
+      kind: "refused",
+      refusal: {
+        kind: { kind: "unknown", closest: [] },
+        why: `devbox runs an older Tend, which serves no ${name}: update Tend there`,
+      },
+    });
+    expect(
+      await rpcAnswer(pair.home, "tendy.options", pair.home.app, { of }),
+    ).toMatchObject(missing("tendy.options"));
+    expect(
+      await rpcAnswer(pair.home, "tendy.pick", pair.home.app, {
+        tendy,
+        change: { kind: "defaults", was: [], value: [] },
+      }),
+    ).toMatchObject(missing("tendy.pick"));
+    expect(
+      (await rpcAnswer(pair.home, "tendies.picks", pair.home.app, of)).entries,
+    ).toHaveLength(1);
+  } finally {
     await pair.stop();
   }
 });

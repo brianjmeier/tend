@@ -2160,6 +2160,8 @@ export const heldOutIn = (
   };
 };
 export const OLDER_SERVED = [
+  "tendy.options",
+  "tendy.pick",
   FAR_HOME,
   FAR_HOME_COPY,
   "resources.read",

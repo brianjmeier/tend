@@ -6,10 +6,12 @@ import {
   type Refused,
   type Waits,
 } from "../../../packages/client/src/index";
+import { parseMachineId } from "../../../packages/world/src/index";
 import { UNREACHABLE } from "../../../packages/client/src/real";
 import {
   decodeWith,
   modelOptions,
+  olderProcedureWords,
   type ModelOptions,
   type PickAsked,
   type Answer,
@@ -110,15 +112,26 @@ type Choices = Pickable & { readonly options?: ModelOptions };
 // Older machines serve the previous catalog call. Never retry a denial or an
 // uncertain write via another procedure.
 export const notServed = (
-  result: unknown,
+  result: Answer | Refused | Waits,
   name: "tendy.options" | "tendy.pick",
-) =>
-  isRefused(result) &&
-  ((result.kind === "unknown" &&
-    (result.why === `no procedure ${name}` ||
-      result.why === `no procedure is called ${name}`)) ||
-    (result.kind === "unwired" &&
-      result.why === `${name} is not served by the daemon yet`));
+): boolean => {
+  if (isRefused(result))
+    return (
+      (result.kind === "unknown" &&
+        (result.why === `no procedure ${name}` ||
+          result.why === `no procedure is called ${name}`)) ||
+      (result.kind === "unwired" &&
+        result.why === `${name} is not served by the daemon yet`)
+    );
+  // A newer daemon wraps a linked peer's refusal in a successful RPC.
+  if (isWaits(result) || result.kind !== "refused") return false;
+  const { kind, why } = result.refusal;
+  if (kind.kind !== "unknown" || kind.closest.length !== 0) return false;
+  const machine = parseMachineId(why.split(" ", 1)[0] ?? "");
+  return (
+    typeof machine === "string" && why === olderProcedureWords(machine, name)
+  );
+};
 export const readModelOptions = async (
   call: Call,
   of: PicksOf,
