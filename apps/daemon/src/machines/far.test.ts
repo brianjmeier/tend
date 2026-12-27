@@ -1140,6 +1140,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
   const machineReads = (listed: ListedHere) => {
     const handlers = forPeers(
       [
+        procedure("tendy.options", "app", async () => done("options", {})),
         procedure("daemon.report", "app", async () => health),
         procedure("files.given", "runtime", async () => offers),
         procedure("files.read", "runtime", async () => ({ data: "YQ==" })),
@@ -1148,7 +1149,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       {
         machine: devbox,
         satAt: () => false,
-        hosts: () => false,
+        hosts: (tendy) => tendy === ASH || tendy === BIRCH,
         root: () => null,
         keptFor: () => null,
         helper: () => false,
@@ -1163,6 +1164,31 @@ describe("a call from a peer is judged after this daemon has read what the peer 
       listed,
     );
   };
+
+  test("the person can read choices for Home on its own machine without waiting for another copy, but a child still waits", async () => {
+    const g = gate();
+    const peer = machineReads({ ...g.listed, homeHere: () => ASH });
+    const read = (tendy: TendyId) =>
+      peer.call(
+        tendy,
+        { kind: "person" },
+        "tendy.options",
+        { of: { kind: "tendy", tendy } },
+        new AbortController().signal,
+        home,
+        SENT,
+      );
+    const atHome = await pending(read(ASH));
+    const child = await pending(read(BIRCH));
+    await g.keepShut();
+    expect([atHome, child]).toEqual([
+      {
+        kind: "answered",
+        value: { kind: "read", answer: done("options", {}) },
+      },
+      "waiting",
+    ]);
+  });
 
   test("Health and the downloads watcher can read the linked machine's own state while its view of Home is behind", async () => {
     const g = gate();

@@ -168,8 +168,19 @@ export type SectionCalls = {
   readonly listings: SettingsStore;
 };
 
+const placesFor = (call: Call): SectionCalls["places"] => {
+  const places = new Map<string | null, PlaceCalls>();
+  return (here) => {
+    const found = places.get(here);
+    if (found) return found;
+    const made = placeCallsOn(call, here);
+    places.set(here, made);
+    return made;
+  };
+};
+
 export const sectionCallsOf = (call: Call): SectionCalls => ({
-  places: (here) => placeCallsOn(call, here),
+  places: placesFor(call),
   secrets: secretCallsOf(call),
   hosting: hostingOf(call),
   links: linksOf(call),

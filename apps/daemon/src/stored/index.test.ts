@@ -20,7 +20,10 @@ const opened = async () => {
     "the stored bench",
   );
   if (writing.kind !== "opened") throw new Error(JSON.stringify(writing));
-  return { clock: fake.clock, stored: storedOn(writing.writer, fake.clock) };
+  return {
+    clock: fake.clock,
+    stored: storedOn(writing.writer, fake.clock, () => []),
+  };
 };
 
 const STORED: readonly ProcedureName[] = [
