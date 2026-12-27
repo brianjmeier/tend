@@ -978,9 +978,12 @@ describe("the phone with a pairing", () => {
     );
     const before = clears;
     fireEvent.click(press);
-    await waitFor(() => expect(pairingHeading()).toBe(LOOKING));
+    await waitFor(() => {
+      expect(pairingHeading()).toBe(LOOKING);
+      expect(clears).toBeGreaterThan(before);
+    });
     act(() => fake.clock.advance(KEEPS_AFTER_MS));
-    expect([clears > before, last.held()]).toEqual([true, null]);
+    expect(last.held()).toBeNull();
   });
 
   test("forgetting the pairing lets go of what the phone saw", async () => {
@@ -993,8 +996,9 @@ describe("the phone with a pairing", () => {
     );
     expect(last.held()).not.toBeNull();
     forgetConfirmed();
-    await waitFor(() => expect(pairingHeading()).toBe(LOOKING));
-    expect(last.held()).toBeNull();
+    await waitFor(() =>
+      expect([pairingHeading(), last.held()]).toEqual([LOOKING, null]),
+    );
   });
 
   test("opens the garden through the relay", async () => {
