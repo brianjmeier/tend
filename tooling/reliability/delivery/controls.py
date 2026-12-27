@@ -16,8 +16,12 @@ if (room != Path.home() or room != Path(os.environ["TMPDIR"])
     sys.exit("Use tooling/reliability/confined and an absolute Bun path")
 
 src = Path("apps/daemon/src")
-shutil.copytree(root / src, src)
-for name in ("node_modules", "roles", "toolkits", "packages", "tests"):
+formal = Path("tooling/reliability/formal")
+app = Path("apps/app/src")
+kits = Path("toolkits")
+for folder in (src, app, app.parent / "test-support", kits, formal):
+    shutil.copytree(root / folder, folder)
+for name in ("node_modules", "roles", "packages", "tests"):
     Path(name).symlink_to(root / name, target_is_directory=True)
 for name in ("package.json", "tsconfig.json"):
     shutil.copyfile(root / name, name)
@@ -31,6 +35,10 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
+    "reviews": (formal / "reviews.test.ts", "at the original round", 25),
+    "assignment": (formal / "reviews.test.ts", "a stale return to A|survives until its review appears", 2),
+    "writing": (src / "tendies/wrote.test.ts", ".", 3),
+    "claim": (app / "conversation/outbox.test.ts", "Stop across two pages", 50),
     "approval": (src / "runtime/call.test.ts", "program requests crossing", 41),
     "handoff": (src / "turns/index.test.ts", "bounded handoff schedules", 1),
     "restart": (src / "turns/restart.test.ts", ".", 44),
@@ -41,6 +49,25 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
       for (const result of writes)
         if (result.status === "rejected") throw result.reason;'''
 faults = {
+    "reviews": [
+        ("discard-settled-head", kits / "reviewers/receipts.ts",
+         "if (was.posted && was.posted.head !== posted.head)", "if (false)",
+         "A posted → B accepted → A at the original round"),
+    ],
+    "assignment": [
+        ("consume-early-request", kits / "reviewers/index.ts",
+         'if (settled(was, at.head, at.round)) return done("already", was.link);', "",
+         "survives until its review appears"),
+    ],
+    "writing": [
+        ("repeat-writing", src / "tendies/wrote.ts", "if (recent.value.includes(id)) return changes;",
+         "", "overlapping messages count once per recipient"),
+    ],
+    "claim": [
+        ("forget-stop-on-claim", app / "conversation/outbox.ts",
+         "restore = stopClaiming(place, claiming);", "",
+         "A loading, B late grant, immediate close, Stop A"),
+    ],
     "approval": [
         ("caller-abort", runtime, 'signal.aborted || own.kind === "cancelled"',
          'own.kind === "cancelled"', "a command dropped at the gate"),

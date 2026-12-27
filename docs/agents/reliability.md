@@ -11,6 +11,8 @@ tooling/reliability/check --full
 
 The quick run tests the changed boundaries. The default adds process interruption, a real file edit, memory receipt controls and deliberate changes to isolated copies. A separate child process accepts a prompt or a steer through the real adapter pipe, writes the input to a file and exits before acknowledging it. The check counts file entries again after opening a replacement owner. The inventory enumerates the shipped registry without calling any tool. The full option also runs local stand-ins, checks Stop under load, measures 1, 10, 50 and 100 concurrent Tendies and sustains 100 for at least one minute. Run it separately from the rest of verification to avoid competing for CPU and memory. It can reach 201 processes and around 10 GiB of summed resident memory on a Mac.
 
+For the properties, scopes, counterexamples and optional direct model checker, see [Formal verification](formal-reliability.md).
+
 ## What is durable
 
 For an identified personal message, the daemon records a paused handoff in the held file before calling the program. The same ID appears among waiting and unseen messages. This uses existing fields. An ordinary queue entry alone retains normal scheduling. If the program may have taken the input but delivery cannot be established after interruption, Tend keeps the person's words in the transcript, warns that delivery is unconfirmed and pauses. It preserves the remaining queue. Stop can withdraw that queue. Sending a fresh message or resuming is a deliberate choice. Inspect the destination before asking again.
@@ -19,7 +21,7 @@ An explicit report that the adapter exited before attempting a write can permit 
 
 A child exiting after taking a prompt or steer does not establish that it left the input unread. Tend pauses those identified messages even when the daemon stayed up. It checks for a retained handoff on owner replacement and startup. A failed recovery can leave delivery blocked until storage is writable and the conversation can be reopened. A Stop racing recovery can produce another stopped marker around the warning.
 
-Stop also covers long drafts and speech still being prepared on the page. If a file claim is unresolved when a window closes, reopening can require an explicit Retry. Take back restores an editable draft.
+Stop also covers long drafts and speech still being prepared on the page. A window can see another window’s Stop before the upload claim settles. When ownership is unclear, Tend can keep the draft parked even after that other claim is denied. Use Retry to send it. Take back restores an editable draft.
 
 The machine where the person writes remembers the last 256 distinct chat and overlay message IDs per recipient, including messages sent to a linked machine. Retrying a remembered ID keeps the original writing time, so the retry cannot lift a later computer Stop or Not now. Earlier versions recorded only the time. An ID first sent before upgrading or outside this window can count as fresh writing.
 
@@ -42,6 +44,8 @@ Local memory issuance shares the transaction with the review decision. GitHub su
 A public review needs a positive review ID and the submitted state for the requested verdict. A returned commit must match, and a returned submission time must be valid. Missing optional fields leave less evidence. The Reviewer refuses a fallback to a public comment when it asked for a verdict. A private handoff to another Tendy is labeled separately.
 
 Tend retains up to 16 unresolved attempts on different commits per pull request. At that limit it refuses another submission. Changing commits or observing a close and reopen does not clear the old uncertainty. Closing a pull retires the Reviewer and keeps a compact record of any unanswered attempts without their pending memory text. These records have no automatic expiry and can accumulate across pulls. A replacement Reviewer cannot accept an old decision. Inspect GitHub directly when the original Reviewer is unavailable.
+
+While the pull stays open, Tend keeps the last settled round, verdict and provenance for each distinct reviewed commit. A stale observation of an earlier round cannot authorize another submission. A request that arrives before the previous review becomes visible can still be handled when the next round is visible. This costs one small record per reviewed commit, with no second copy of the body. Closure clears settled history. Earlier builds may reject the new record shape. The upgrade cannot reconstruct older rounds that a previous build already discarded.
 
 ## Acceptance criteria
 

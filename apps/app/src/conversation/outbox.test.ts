@@ -1700,3 +1700,85 @@ describe("what comes back when a page closed", () => {
     ]);
   });
 });
+
+describe("Stop across two pages claiming a single personal upload", () => {
+  // A acquires first. B's claim is decided on opening, after A loads the
+  // draft, or after A closes. In the middle case A must stay open to deny B.
+  function* schedules() {
+    for (const ready of [false, true])
+      for (const claim of ["denied", "late denial", "late grant"])
+        for (const immediate of [false, true])
+          for (const stops of ["", "A", "B", "AB", "BA"]) {
+            if (immediate && claim === "late denial") continue;
+            yield { ready, claim, immediate, stops };
+          }
+  }
+
+  // The fixture assumes exclusive grants, release on close, and successful
+  // serialized storage updates. It cannot model a rejected Web Lock request,
+  // a lost storage write or concurrent read-modify-write across processes.
+  for (const { ready, claim, immediate, stops } of schedules()) {
+    const when = `A ${ready ? "loaded" : "loading"}, B ${claim}`;
+    const close = immediate ? "immediate close" : "close after loading";
+    test(`${when}, ${close}, Stop ${stops || "neither"}`, async () => {
+      const at = scene();
+      // Count actual calls before the fixture deduplicates arrivals.
+      const calls = () => at.asked.filter(({ name }) => name === "tendies.say");
+      const ownerStopped =
+        stops.includes("A") || (claim === "late grant" && stops.includes("B"));
+      // A saw B's Stop before B learned that its claim was denied. A cannot
+      // distinguish this from an earlier owner's Stop. Keep it for Retry.
+      const unresolved = !ready && claim === "late denial" && stops === "B";
+      const automatic = ownerStopped || unresolved ? 0 : 1;
+
+      const seed = at.opened();
+      at.line.cut = (name) => (name === "files.begin" ? "call" : "through");
+      seed.outbox.send(MOSS, said("one", "my file", [movie()]));
+      await settle();
+      seed.close();
+
+      const a = at.opened();
+      if (ready) await settle();
+      const gate = Promise.withResolvers<void>();
+      const b = at.opened(claim === "denied" ? undefined : gate.promise);
+      for (const page of stops) (page === "A" ? a : b).outbox.stop(MOSS);
+      if (!immediate) await settle();
+      if (claim === "late denial") {
+        gate.resolve();
+        await settle();
+      }
+      at.line.cut = () => "through";
+      // For a handoff keep the upload pending until B can acquire it.
+      if (!immediate && claim !== "late grant") {
+        a.clock.advance(60_000);
+        await settle();
+      }
+      a.close();
+      if (claim === "late grant") gate.resolve();
+      await settle();
+      b.clock.advance(60_000);
+      await settle();
+      // When A closed immediately and B lost, only a reload can send.
+      const active = !immediate || claim === "late grant";
+      expect(calls()).toHaveLength(active ? automatic : 0);
+      b.close();
+
+      const reopened = at.opened();
+      await settle();
+      reopened.clock.advance(60_000);
+      await settle();
+
+      expect(calls()).toHaveLength(automatic);
+      if (ownerStopped || unresolved) {
+        expect(reopened.outbox.lane(MOSS)).toMatchObject([
+          { id: "one", handed: false, travel: { kind: "failed" } },
+        ]);
+        reopened.outbox.retry(MOSS, SayId.spelled("one"));
+        await settle();
+      }
+      expect(calls()).toHaveLength(1);
+      expect(at.arrived.map(({ id }) => id)).toEqual(["one"]);
+      reopened.close();
+    });
+  }
+});
