@@ -11,6 +11,7 @@ import {
   type FakeProgram,
 } from "../../../packages/programs/src/fake";
 import { NONE } from "../../../packages/programs/src/index";
+import { done } from "../../../packages/tend/src/answers";
 import { fakeRepo } from "../../../packages/repo/src/fake";
 import { realWorld } from "../../../packages/world/src/real";
 import { compose, NO_MODEL_SETTINGS } from "./compose";
@@ -32,6 +33,7 @@ import {
   ISOLATE,
   ROOT,
   rowsOf,
+  rpc,
   rpcAnswer,
   running,
   sayOf,
@@ -79,8 +81,21 @@ const daemonAt = async (
   under: string,
   home: string,
   shaped: (program: FakeProgram) => FakeProgram,
+  beforeHeldSave?: () => Promise<void>,
 ): Promise<Daemon> => {
-  const world = helperStandIn(realWorld());
+  const base = helperStandIn(realWorld());
+  const world = beforeHeldSave
+    ? {
+        ...base,
+        files: {
+          ...base.files,
+          async writePrivate(path: string, bytes: Uint8Array) {
+            if (path.endsWith("/held.json")) await beforeHeldSave();
+            return base.files.writePrivate(path, bytes);
+          },
+        },
+      }
+    : base;
   const runtime = createDaemonRuntime();
   const program = shaped(
     fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world),
@@ -262,4 +277,74 @@ describe("a turn cut by a restart before its program showed any sign of it", () 
       1,
     ]);
   });
+});
+
+test("a retiring local program cannot start work while Start Over saves its last held file", async () => {
+  const under = await scratch();
+  const reached = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let armed = false;
+  const daemon = await daemonAt(under, await scratch(), silent, async () => {
+    if (!armed) return;
+    armed = false;
+    reached.resolve();
+    await resume.promise;
+  });
+  try {
+    const tendy = await startBuilder(daemon);
+    const old = tendyToken(daemon, 0);
+    const say = (words: string) =>
+      rpcAnswer(daemon, "tendies.say", daemon.app, {
+        tendy,
+        words,
+        id: sayOf(words),
+        goes: "now",
+        files: [],
+        pointed: [],
+      });
+    const input = (item: string) => ({ call: "shelf.put", input: { item } });
+    const put = (token: string, item: string) =>
+      rpcAnswer(daemon, "tools.call", token, input(item));
+    const command = (token: string) =>
+      rpcAnswer(daemon, "gate.judge", token, {
+        tool: "Bash",
+        input: { command: "ls" },
+        call: "command",
+        subject: "ls",
+        cwd: under,
+      });
+    expect(await put(old, "before")).toEqual(done("items", ["before"]));
+    expect((await say("first")).kind).toBe("done");
+    // The owner detaches before the durable write. The run's credential
+    // remains valid until that write completes and runs.end returns.
+    armed = true;
+    const retiring = rpcAnswer(daemon, "tendies.startOver", daemon.app, {
+      tendy,
+    });
+    try {
+      expect(
+        await Promise.race([
+          reached.promise.then(() => true),
+          retiring.then(() => false),
+        ]),
+      ).toBe(true);
+      expect((await put(old, "during")).kind).toBe("refused");
+      expect((await command(old)).kind).toBe("refuse");
+    } finally {
+      resume.resolve();
+      expect((await retiring).kind).toBe("done");
+    }
+    expect(
+      (await rpc(daemon, "tools.call", old, input("retired"))).status,
+    ).toBe(401);
+    expect((await say("new turn")).kind).toBe("done");
+    const fresh = tendyToken(daemon, 1);
+    expect((await command(fresh)).kind).toBe("allow");
+    expect(await put(fresh, "after")).toEqual(
+      done("items", ["before", "after"]),
+    );
+  } finally {
+    resume.resolve();
+    await daemon.stop();
+  }
 });

@@ -2496,8 +2496,13 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     );
     const holding =
       (await linesOf(daemon)).find((one) => one.id === tendy)?.state ?? null;
-    const notes = (await rowsOf(daemon, tendy)).flatMap((row) =>
-      row.kind === "note" ? [row.words] : [],
+    // The held state can be visible before its explanatory row is saved.
+    const notes = await until(
+      async () =>
+        (await rowsOf(daemon, tendy)).flatMap((row) =>
+          row.kind === "note" ? [row.words] : [],
+        ),
+      (rows) => rows.length >= 2,
     );
     const listed = (await accountsOn(daemon, "local")) as readonly {
       readonly accounts: readonly { readonly [key: string]: Json }[];

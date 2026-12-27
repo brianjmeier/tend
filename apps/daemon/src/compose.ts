@@ -2508,12 +2508,17 @@ const composeIn = async (
     lookup,
     admit: admission(showing.roster, () => held),
     turns: talks.events,
-    // A launching program can already authenticate before its owner opens
-    // or loads a saved pause. A replacement may even see the old owner.
-    programAdmission: (tendy) =>
-      ran.launching(tendy) === null
-        ? talks.programAdmission(tendy)
-        : () => false,
+    // A local token can outlive the owner while the last held write
+    // finishes. Only callers without a local run may have no owner.
+    programAdmission: (tendy) => {
+      const ownerless = talks.of(tendy) === null;
+      const eligible = () =>
+        ran.launching(tendy) === null &&
+        (!ownerless || ran.live(tendy) === null);
+      if (!eligible()) return () => false;
+      const permitted = talks.programAdmission(tendy);
+      return () => eligible() && permitted();
+    },
     safety: (garden) => gating.safety(garden),
     refusing: (refused) => {
       schedule?.readShown(REFUSED);
