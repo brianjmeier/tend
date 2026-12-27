@@ -22,6 +22,7 @@ import {
   type World,
   thrownWords,
 } from "../../world/src/index";
+import { listWithHints } from "../../world/src/listing";
 import { githubRepositoryOf, type Origins } from "../../world/src/github";
 import {
   absentWords,
@@ -1393,6 +1394,7 @@ export const gitRepo = (
     at: string,
     entries: number,
     signal: AbortSignal | null,
+    purpose: "preview" | "verify" = "verify",
   ): Promise<{
     readonly paths: readonly string[];
     readonly whole: boolean;
@@ -1403,7 +1405,12 @@ export const gitRepo = (
     while (folders.length > 0) {
       signal?.throwIfAborted();
       const folder = folders.pop()!;
-      const listed = await files.list(folder);
+      // Only a preview can skip regular files seen at listing time. Removal
+      // and cleanup always check each entry, even after a recent preview.
+      const regular = purpose === "preview" ? new Set<string>() : undefined;
+      const listed = regular
+        ? await listWithHints(files, folder, regular)
+        : await files.list(folder);
       read += listed.length;
       if (read > entries) return { paths, whole: false };
       if (folder !== at && repositoryAt(listed.map(lastOf))) {
@@ -1413,6 +1420,7 @@ export const gitRepo = (
       for (const entry of listed)
         if (
           lastOf(entry) !== ".git" &&
+          !regular?.has(entry) &&
           (await files.kind(entry)).kind === "folder"
         )
           folders.push(entry);
@@ -1424,11 +1432,12 @@ export const gitRepo = (
     found: Found,
     entries: number,
     signal: AbortSignal | null,
+    purpose: "preview" | "verify" = "verify",
   ): Promise<{
     readonly nested: readonly Nested[];
     readonly whole: boolean;
   }> => {
-    const walk = await walked(found.kept.at, entries, signal);
+    const walk = await walked(found.kept.at, entries, signal, purpose);
     const nested: Nested[] = walk.paths.map((path) => ({
       path,
       place: "worktree",
@@ -1493,7 +1502,7 @@ export const gitRepo = (
     const found = await find(at, "local");
     if ("kind" in found) return found;
     if (!(await present(found.kept))) return { kind: "missing", path: at };
-    const held = await filesHeld(found, entries, signal);
+    const held = await filesHeld(found, entries, signal, "preview");
     return serially(() => heldBy(found, held));
   };
 
