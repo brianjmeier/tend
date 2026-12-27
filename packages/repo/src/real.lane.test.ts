@@ -1229,6 +1229,59 @@ describe("the git repo", () => {
     ).toHaveLength(1);
   });
 
+  test("writes a large repository's files with several workers when it makes a worktree", async () => {
+    const served = await serve();
+    const bare = ["--git-dir", served.bare];
+    const names = Array.from({ length: 200 }, (_, at) => `file-${at}`);
+    const tree = await sh(
+      [...bare, "mktree"],
+      served.folder,
+      names.map((name) => `100644 blob ${templateBlob}\t${name}\n`).join(""),
+    );
+    const large = await benchGit(
+      [...bare, "commit-tree", tree, "-m", "large"],
+      served.folder,
+    );
+    await benchGit(
+      [...bare, "update-ref", "refs/heads/main", large],
+      served.folder,
+    );
+    const traced = join(served.folder, "trace");
+    const repo = gitRepo(
+      {
+        processes: {
+          ...world.processes,
+          run: (cmd, signal) =>
+            world.processes.run(
+              { ...cmd, env: [...cmd.env, ["GIT_TRACE", traced]] },
+              signal,
+            ),
+        },
+        files: world.files,
+      },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    const at = join(served.bench.base, "large");
+    answered(
+      await repo.addWorktree(dir, branch("large"), at, "kept-or-default"),
+      "added",
+    );
+
+    const workers = decoder
+      .decode(await world.files.read(traced))
+      .split("\n")
+      .filter((line) => line.includes("run_command: git checkout--worker"));
+    expect([
+      workers.length > 1,
+      (await readdir(at)).filter((name) => name !== ".git").sort(),
+      await readFile(join(at, "file-199"), "utf8"),
+    ]).toEqual([true, names.sort(), "hours\n"]);
+  });
+
   test("moves a reading checkout to another remote's clone in the same folder, which stays the folder it was", async () => {
     const first = await ready();
     const second = await serve();
