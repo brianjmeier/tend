@@ -3,7 +3,13 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-import { ModelId, SkillName, type Skill } from "../../../protocol/src/index";
+import {
+  ModelId,
+  SkillName,
+  type Skill,
+  type GateAnswer,
+  type ProgramCall,
+} from "../../../protocol/src/index";
 import {
   FAKE_START,
   fakeWorld,
@@ -11,9 +17,12 @@ import {
   type PipedProgram,
 } from "../../../world/src/fake";
 import type { Output } from "../../../world/src/index";
+import { localMachine } from "../../../world/src/index";
 import { installUnder } from "../../../world/src/install";
 import { realWorld } from "../../../world/src/real";
+import { ADAPTERS, programOf } from "../adapters";
 import { programContract } from "../contract";
+import { noJudge } from "../fake";
 import {
   askedId,
   CredentialName,
@@ -22,6 +31,7 @@ import {
   prompt,
   resumeToken,
   type Delivery,
+  type Hook,
   type LaunchPlan,
   type ProgramEvent,
   type Route,
@@ -30,7 +40,8 @@ import {
 import { lineBytes, lines } from "../lines";
 import { MODELS_BYTES_AT_MOST, MODELS_WITHIN_MS, UNSAID } from "../models";
 import { TAPE } from "./fixtures";
-import { hookAnswer, hookBlocked } from "./hook";
+import { NO_SIGNS } from "../spent";
+import { DEEPEST_INPUT, type Judge } from "../acp/hook";
 import { OPENCODE, opencode } from "./index";
 import { ASK_PATIENCE_MS } from "./running";
 
@@ -71,6 +82,29 @@ const skill = (name: string): Skill => ({
   name: SkillName.spelled(name),
   body: `---\nname: ${name}\n---\nRead it all.`,
 });
+
+type Judged = {
+  readonly hook: Hook;
+  readonly call: ProgramCall;
+  readonly signal: AbortSignal;
+};
+
+const ALLOWS: Judge = async () => ({ kind: "allow" });
+
+const judging = (
+  answer: Judge,
+): { readonly judge: Judge; readonly judged: Judged[] } => {
+  const judged: Judged[] = [];
+  return {
+    judged,
+    judge: (hook, call, signal) => {
+      judged.push({ hook, call, signal });
+      return answer(hook, call, signal);
+    },
+  };
+};
+
+const never: Judge = () => new Promise(() => {});
 
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
@@ -186,15 +220,26 @@ type Bench = {
   readonly env: Readonly<Record<string, string>>;
 };
 
-const made = (w: FakeWorld) =>
-  opencode(w.world, { name: OPENCODE, executable: EXECUTABLE });
+const made = (w: FakeWorld, judge: Judge = noJudge) =>
+  programOf(
+    ADAPTERS,
+    { world: w.world, homes: "/tend/homes", spent: NO_SIGNS, judge },
+    {
+      kind: "opencode",
+      name: OPENCODE,
+      machine: localMachine(),
+      executable: EXECUTABLE,
+      on: true,
+    },
+  );
 
 const opening = async (
   w: FakeWorld,
   launching: LaunchPlan,
   answers: Readonly<Record<string, (params: Fields) => Reply>> = HANDSHAKE,
+  judge?: Judge,
 ) => {
-  const launch = made(w).launch(launching, new AbortController().signal);
+  const launch = made(w, judge).launch(launching, new AbortController().signal);
   const talk = talking(await w.processes.piped(), answers);
   return { launch: await launch, talk };
 };
@@ -203,8 +248,9 @@ const launchedOn = async (
   w: FakeWorld,
   launching: LaunchPlan = plan({}),
   answers: Readonly<Record<string, (params: Fields) => Reply>> = HANDSHAKE,
+  judge?: Judge,
 ): Promise<Bench> => {
-  const { launch, talk } = await opening(w, launching, answers);
+  const { launch, talk } = await opening(w, launching, answers, judge);
   if (launch.kind !== "running")
     throw new Error(`refused: ${JSON.stringify(launch)}`);
   const ran = w.processes
@@ -612,6 +658,7 @@ describe("OpenCode launched through the world", () => {
     const launch = await opencode(fakeWorld(FAKE_START).world, {
       name: OPENCODE,
       executable: EXECUTABLE,
+      judge: noJudge,
     }).launch(plan({}), new AbortController().signal);
     expect(launch).toEqual({
       kind: "missing",
@@ -1059,86 +1106,66 @@ const ONCE = { outcome: { outcome: "selected", optionId: "once" } };
 const REJECT = { outcome: { outcome: "selected", optionId: "reject" } };
 const CANCELLED = { outcome: { outcome: "cancelled" } };
 
-describe("OpenCode's own permission asks, answered through the plan's hook", () => {
-  test("a command is put to the hook with its kind and the working folder, from the run's own folder so a checkout made again never strands it, with the hook's environment, and allowed once when the gate allows it", async () => {
-    const w = fake();
-    w.processes.script(BUN, {
-      kind: "ends",
-      output: said(hookAnswer({ kind: "allow" }).stdout),
-    });
-    const bench = await launchedOn(
-      w,
-      plan({
-        hook: {
-          ...HOOK,
-          env: { TEND_TENDY_TOKEN: SECRET, TEND_HOOK_ONLY: "hook's own" },
-        },
-      }),
-    );
+describe("OpenCode's own permission asks, answered by Tend's judge", () => {
+  test("a command is judged with its line and the working folder, starting no process, and allowed once when the gate allows it", async () => {
+    const { judge, judged } = judging(ALLOWS);
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
     expect(await asked(bench, 0, permission({}))).toEqual(ONCE);
-    const hook = w.processes.ran().find((one) => one.program === BUN)!;
-    expect([
-      hook.args,
-      hook.cwd,
-      JSON.parse(new TextDecoder().decode(hook.stdin)),
-    ]).toEqual([
-      HOOK.args,
-      "/runs/run-1",
+    expect(judged.map((one) => one.call)).toEqual([
       {
         tool: "printf hi",
-        kind: "execute",
         input: { command: "printf hi" },
+        call: "command",
+        subject: "printf hi",
         cwd: "/work/tendy",
       },
     ]);
-    expect(Object.fromEntries(hook.env)).toEqual({
-      PATH: "/usr/bin",
-      HOME: "/Users/ana",
-      GITHUB_TOKEN: "not-named-for-opencode",
-      TEND_TENDY_TOKEN: SECRET,
-      TEND_HOOK_ONLY: "hook's own",
-    });
+    expect(judged[0]!.hook).toEqual(HOOK);
+    expect(bench.w.processes.ran().map((one) => one.program)).toEqual([
+      EXECUTABLE,
+    ]);
   });
 
-  test("the taped ask for a file write is put to the hook as an edit of that file", async () => {
-    const w = fake();
-    w.processes.script(BUN, {
-      kind: "ends",
-      output: said(hookAnswer({ kind: "allow" }).stdout),
-    });
-    const bench = await launchedOn(w);
+  test("the taped ask for a file write is judged as an edit of that file", async () => {
+    const { judge, judged } = judging(ALLOWS);
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
     const frame = JSON.parse(TAPE.writeAsked) as Fields;
     expect(await asked(bench, 2, frame.params as Fields)).toEqual(ONCE);
-    expect(
-      JSON.parse(
-        new TextDecoder().decode(
-          w.processes.ran().find((one) => one.program === BUN)!.stdin,
-        ),
-      ),
-    ).toMatchObject({
-      tool: "/work/app/note.txt",
-      kind: "edit",
-      input: { filepath: "/work/app/note.txt" },
-    });
+    expect(judged.map((one) => one.call)).toMatchObject([
+      {
+        tool: "/work/app/note.txt",
+        call: "edit",
+        input: { filepath: "/work/app/note.txt" },
+        subject: "/work/app/note.txt",
+      },
+    ]);
   });
 
-  test("a command the gate refuses, or the hook could not judge, or a hook that fails or is not there, is rejected, and its tool then closes blocked", async () => {
-    const outputs: readonly Output[] = [
-      said(hookAnswer({ kind: "refuse", reason: "not today" }).stdout),
-      said(hookBlocked("Tend could not be reached").stdout, 2),
-      said(hookAnswer({ kind: "allow" }).stdout, 1),
-      {
-        exit: { kind: "not-started", why: "no such file" },
-        stdout: new Uint8Array(),
-        stderr: new Uint8Array(),
-      },
+  test("a command the gate refuses, a judge that fails, answers nothing Tend knows or is missing is rejected, and its tool then closes blocked", async () => {
+    const judges: readonly (readonly [string, Judge])[] = [
+      ["refuses", async () => ({ kind: "refuse", reason: "not today" })],
+      ["rejects", () => Promise.reject(new Error("the gate fell over"))],
+      [
+        "throws",
+        () => {
+          throw new Error("the gate fell over");
+        },
+      ],
+      ...[undefined, null, true, "allow", {}, { kind: "allowed" }].map(
+        (answer): readonly [string, Judge] => [
+          `answers ${JSON.stringify(answer)}`,
+          async () => answer as never,
+        ],
+      ),
+      ["is missing", undefined as unknown as Judge],
     ];
-    for (const output of outputs) {
-      const w = fake();
-      w.processes.script(BUN, { kind: "ends", output });
-      const bench = await launchedOn(w);
+    for (const [how, judge] of judges) {
+      const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
       await bench.running.deliver(prompt("deny it"));
-      expect(await asked(bench, 1, permission({}))).toEqual(REJECT);
+      expect([how, await asked(bench, 1, permission({}))]).toEqual([
+        how,
+        REJECT,
+      ]);
       await bench.talk.program.says.write(lineBytes(TAPE.rejected));
       const closed = (await eventsUntil(bench, "item-closed")).at(-1);
       expect(closed).toEqual({
@@ -1152,38 +1179,243 @@ describe("OpenCode's own permission asks, answered through the plan's hook", () 
     }
   });
 
-  test("a hook that has not answered within its patience is rejected", async () => {
-    const w = fake();
-    w.processes.script(BUN, { kind: "runs" });
-    const bench = await launchedOn(w);
+  test("a judge that has not answered within its patience is told to stop and the ask is rejected, though it answers later", async () => {
+    const late = Promise.withResolvers<GateAnswer>();
+    const { judge, judged } = judging(() => late.promise);
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
     const answer = asked(bench, 101, permission({}));
-    await settled(() => w.processes.ran().some((one) => one.program === BUN));
-    w.clock.advance(ASK_PATIENCE_MS - 1);
-    await settled(() => true);
+    await settled(() => judged.length === 1);
+    bench.w.clock.advance(ASK_PATIENCE_MS - 1);
+    expect(judged[0]!.signal.aborted).toBe(false);
     expect(bench.talk.sent.some((frame) => frame.id === 101)).toBe(false);
-    w.clock.advance(1);
+    bench.w.clock.advance(1);
+    expect(judged[0]!.signal.aborted).toBe(true);
+    late.resolve({ kind: "allow" });
     expect(await answer).toEqual(REJECT);
+  });
+
+  test("an allow that meets the end of patience lets the call run only when it was acted on first", async () => {
+    const seen = new Set<boolean>();
+    for (let ticks = 0; ticks < 16; ticks += 1) {
+      const allow = Promise.withResolvers<GateAnswer>();
+      const { judge, judged } = judging(() => allow.promise);
+      const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
+      const answer = asked(bench, 1, permission({}));
+      await settled(() => judged.length === 1);
+      allow.resolve({ kind: "allow" });
+      for (let tick = 0; tick < ticks; tick += 1) await Promise.resolve();
+      bench.w.clock.advance(ASK_PATIENCE_MS);
+      const { aborted } = judged[0]!.signal;
+      expect([ticks, await answer]).toEqual([ticks, aborted ? REJECT : ONCE]);
+      seen.add(aborted);
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  test("an answer in time leaves no patience running", async () => {
+    const { judge, judged } = judging(ALLOWS);
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
+    expect(await asked(bench, 1, permission({}))).toEqual(ONCE);
+    bench.w.clock.advance(ASK_PATIENCE_MS);
+    expect(judged[0]!.signal.aborted).toBe(false);
+  });
+
+  test("a Stop cancels every ask that waits and tells its judge, and an allow that comes after says nothing more", async () => {
+    const late = Promise.withResolvers<GateAnswer>();
+    const { judge, judged } = judging(() => late.promise);
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
+    await bench.running.deliver(prompt("two at once"));
+    const waiting = [
+      asked(bench, 1, permission({})),
+      asked(bench, 2, permission({})),
+    ];
+    await settled(() => judged.length === 2);
+    expect(await bench.running.stop()).toEqual({ kind: "accepted" });
+    late.resolve({ kind: "allow" });
+    expect(await Promise.all(waiting)).toEqual([CANCELLED, CANCELLED]);
+    expect(judged.map((one) => one.signal.aborted)).toEqual([true, true]);
+    expect(await asked(bench, 3, permission({ options: [] }))).toEqual(
+      CANCELLED,
+    );
+    expect(
+      bench.talk.sent
+        .filter((frame) => frame.method === undefined)
+        .map((frame) => frame.id),
+    ).toEqual([1, 2, 3]);
+  });
+
+  test("asks nobody can read, met by a Stop at any moment, are answered and leave no rejection behind", async () => {
+    const unheard: unknown[] = [];
+    const hear = (error: unknown): void => void unheard.push(error);
+    process.on("unhandledRejection", hear);
+    try {
+      for (let ticks = 0; ticks < 40; ticks += 1) {
+        const { judge, judged } = judging(ALLOWS);
+        const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
+        await bench.running.deliver(prompt("run it"));
+        const unread = { toolCallId: "call_unread", title: "", kind: "" };
+        const ids = [1, 2, 3, 4, 5];
+        const answers = ids.map((id) =>
+          bench.talk.sentWith(
+            (frame) => frame.id === id && frame.method === undefined,
+          ),
+        );
+        const lines = ids.map((id) =>
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            method: "session/request_permission",
+            params: permission({ toolCall: unread }),
+          }),
+        );
+        const written = bench.talk.program.says.write(
+          lineBytes(lines.join("\n")),
+        );
+        for (let tick = 0; tick < ticks; tick += 1) await Promise.resolve();
+        await bench.running.stop();
+        await written;
+        for (const answer of answers)
+          expect([REJECT, CANCELLED]).toContainEqual(
+            (await answer).result as typeof REJECT,
+          );
+        expect(judged).toEqual([]);
+      }
+      await settled(() => true);
+      expect(unheard).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", hear);
+    }
+  });
+
+  test("a judge still asked when OpenCode ends, or when Tend ends the run, is told to stop", async () => {
+    for (const how of ["exits", "ended"] as const) {
+      const { judge, judged } = judging(never);
+      const w = fake();
+      const life = new AbortController();
+      const launch = made(w, judge).launch(plan({}), life.signal);
+      const talk = talking(await w.processes.piped(), HANDSHAKE);
+      expect((await launch).kind).toBe("running");
+      await talk.say({
+        id: 1,
+        method: "session/request_permission",
+        params: permission({}),
+      });
+      await settled(() => judged.length === 1);
+      if (how === "ended") life.abort();
+      else await talk.program.says.close();
+      await settled(() => judged[0]!.signal.aborted);
+      expect(
+        talk.sent.some(
+          (frame) => JSON.stringify(frame.result) === JSON.stringify(ONCE),
+        ),
+      ).toBe(false);
+    }
+  });
+
+  test("asks that wait together each hear their own answer, whichever comes first", async () => {
+    const answers = new Map<string, (answer: GateAnswer) => void>();
+    const { judge, judged } = judging((_hook, call) => {
+      const one = Promise.withResolvers<GateAnswer>();
+      answers.set(call.subject!, one.resolve);
+      return one.promise;
+    });
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
+    const ask = (id: number, command: string): Promise<unknown> =>
+      asked(
+        bench,
+        id,
+        permission({
+          toolCall: {
+            toolCallId: `call_${id}`,
+            title: command,
+            kind: "execute",
+            rawInput: { command },
+          },
+        }),
+      );
+    const waiting = [ask(1, "first"), ask(2, "second")];
+    await settled(() => judged.length === 2);
+    answers.get("second")!({ kind: "allow" });
+    expect(await waiting[1]).toEqual(ONCE);
+    answers.get("first")!({ kind: "refuse", reason: "no" });
+    expect(await waiting[0]).toEqual(REJECT);
   });
 
   test("an ask Tend cannot read is rejected without asking, and one that offers no way to reject is cancelled, never allowed", async () => {
     const cases: readonly (readonly [Fields, unknown])[] = [
       [{ toolCall: "printf hi" }, REJECT],
+      [
+        { toolCall: { toolCallId: "call_unnamed", title: "", kind: "" } },
+        REJECT,
+      ],
       [{ options: OPTIONS.slice(1) }, REJECT],
       [{ options: OPTIONS.slice(0, 2) }, CANCELLED],
       [{ options: [] }, CANCELLED],
     ];
     for (const [change, answer] of cases) {
-      const w = fake();
-      w.processes.script(BUN, {
-        kind: "ends",
-        output: said(hookAnswer({ kind: "allow" }).stdout),
-      });
-      const bench = await launchedOn(w);
+      const { judge, judged } = judging(ALLOWS);
+      const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
       expect([change, await asked(bench, 1, permission(change))]).toEqual([
         change,
         answer,
       ]);
-      expect(w.processes.ran().some((one) => one.program === BUN)).toBe(false);
+      expect(judged).toEqual([]);
+    }
+  });
+
+  test("an ask whose input is nested too deep to write is rejected and no judge is asked", async () => {
+    const deep = "[".repeat(200_000) + "]".repeat(200_000);
+    for (const kind of ["other", "edit"]) {
+      const { judge, judged } = judging(ALLOWS);
+      const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
+      const frame = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "session/request_permission",
+        params: permission({
+          toolCall: {
+            toolCallId: "call_deep",
+            title: "todo",
+            kind,
+            rawInput: { path: "/work/a.ts", deep: "DEEP" },
+          },
+        }),
+      });
+      await bench.talk.program.says.write(
+        lineBytes(frame.replace('"DEEP"', deep)),
+      );
+      expect(await replyTo(bench, 5)).toEqual(REJECT);
+      expect(judged).toEqual([]);
+    }
+  });
+
+  test("an ask nested deeper than the gate's own door could read is rejected before it reaches the judge, and one at the bound is judged", async () => {
+    for (const [extra, answer] of [
+      [0, ONCE],
+      [1, REJECT],
+    ] as const) {
+      const { judge, judged } = judging(ALLOWS);
+      const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
+      const nested = DEEPEST_INPUT - 1 + extra;
+      const deep = "[".repeat(nested) + "]".repeat(nested);
+      const frame = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 6,
+        method: "session/request_permission",
+        params: permission({
+          toolCall: {
+            toolCallId: "call_nested",
+            title: "todo",
+            kind: "edit",
+            rawInput: { path: "/work/a.ts", deep: "DEEP" },
+          },
+        }),
+      });
+      await bench.talk.program.says.write(
+        lineBytes(frame.replace('"DEEP"', deep)),
+      );
+      expect(await replyTo(bench, 6)).toEqual(answer);
+      expect(judged.length).toBe(extra === 0 ? 1 : 0);
     }
   });
 
@@ -1570,9 +1802,8 @@ describe("words delivered to a running OpenCode", () => {
   });
 
   test("a turn OpenCode answers with an error ends in its words, and an ask still standing is answered cancelled", async () => {
-    const w = fake();
-    w.processes.script(BUN, { kind: "runs" });
-    const bench = await launchedOn(w);
+    const { judge, judged } = judging(never);
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
     await nextEvent(bench);
     await nextEvent(bench);
     await bench.running.deliver(prompt("run it"));
@@ -1584,7 +1815,7 @@ describe("words delivered to a running OpenCode", () => {
       method: "session/request_permission",
       params: permission({}),
     });
-    await settled(() => w.processes.ran().some((one) => one.program === BUN));
+    await settled(() => judged.length === 1);
     await bench.talk.say({
       id: turn.id,
       error: {
@@ -1612,9 +1843,8 @@ describe("words delivered to a running OpenCode", () => {
 
 describe("a stop", () => {
   test("between turns says nothing was running; mid-turn it cancels the conversation's turn, answers a standing ask cancelled, and the turn ends with what was open stopped", async () => {
-    const w = fake();
-    w.processes.script(BUN, { kind: "runs" });
-    const bench = await launchedOn(w);
+    const { judge, judged } = judging(never);
+    const bench = await launchedOn(fake(), plan({}), HANDSHAKE, judge);
     await nextEvent(bench);
     await nextEvent(bench);
     expect(await bench.running.stop()).toEqual({ kind: "nothing-running" });
@@ -1629,7 +1859,7 @@ describe("a stop", () => {
       method: "session/request_permission",
       params: permission({}),
     });
-    await settled(() => w.processes.ran().some((one) => one.program === BUN));
+    await settled(() => judged.length === 1);
     expect(await bench.running.stop()).toEqual({ kind: "accepted" });
     expect(
       (await bench.talk.sentWith((frame) => frame.method === "session/cancel"))
@@ -1855,6 +2085,7 @@ describe("OpenCode's models", () => {
       await opencode(fakeWorld(FAKE_START).world, {
         name: OPENCODE,
         executable: EXECUTABLE,
+        judge: noJudge,
       }).models(new AbortController().signal),
     ).toEqual({ kind: "unavailable", why: `OpenCode is not at ${EXECUTABLE}` });
     const loud = await listingOn(fake());
@@ -1899,6 +2130,7 @@ const onStandIn = (version: "1" | "2" = "1") =>
   opencode(worldWith({ OPENCODE_STAND_IN_VERSION: version }), {
     name: OPENCODE,
     executable: STAND_IN,
+    judge: noJudge,
   });
 
 for (const [version, agentVersion] of [

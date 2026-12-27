@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { noJudge } from "./fake";
 import { NO_SIGNS } from "./spent";
 import { resolve } from "node:path";
 
@@ -61,7 +62,7 @@ const SUBJECTS: readonly Subject[] = [
     executable: CLAUDE,
     make: (w) =>
       ADAPTERS["claude-code"].make(
-        { world: w.world, homes: "/homes", spent: NO_SIGNS },
+        { world: w.world, homes: "/homes", spent: NO_SIGNS, judge: noJudge },
         {
           kind: "claude-code",
           name: ProgramName.spelled("claude-code"),
@@ -109,7 +110,7 @@ const SUBJECTS: readonly Subject[] = [
     executable: PI,
     make: (w) =>
       ADAPTERS.pi.make(
-        { world: w.world, homes: "/homes", spent: NO_SIGNS },
+        { world: w.world, homes: "/homes", spent: NO_SIGNS, judge: noJudge },
         {
           kind: "pi",
           name: ProgramName.spelled("pi"),
@@ -761,7 +762,12 @@ describe("each adapter on its stand-in", () => {
 
   test("Claude Code's stand-in lists three models whose levels differ", async () => {
     const program = ADAPTERS["claude-code"].make(
-      { world, homes: "/nonexistent/tend-homes", spent: NO_SIGNS },
+      {
+        world,
+        homes: "/nonexistent/tend-homes",
+        spent: NO_SIGNS,
+        judge: noJudge,
+      },
       {
         kind: "claude-code",
         name: ProgramName.spelled("claude-code"),
@@ -806,7 +812,12 @@ describe("each adapter on its stand-in", () => {
 
   test("Pi's stand-in lists three models whose levels differ", async () => {
     const program = ADAPTERS.pi.make(
-      { world, homes: "/nonexistent/tend-homes", spent: NO_SIGNS },
+      {
+        world,
+        homes: "/nonexistent/tend-homes",
+        spent: NO_SIGNS,
+        judge: noJudge,
+      },
       {
         kind: "pi",
         name: ProgramName.spelled("pi"),

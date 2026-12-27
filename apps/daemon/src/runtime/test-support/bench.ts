@@ -45,6 +45,7 @@ import {
   fakeEntry,
   fakeProgram,
   type Step,
+  noJudge,
 } from "../../../../../packages/programs/src/fake";
 import {
   NONE,
@@ -640,6 +641,7 @@ const daemon = async (
       under: UNDER,
       socket: installUnder(UNDER).socket,
       helper: { command: "/bun", args: [] },
+      judge: noJudge,
       opened: (tendy, _run, running, able, limits, on) =>
         talks.open(tendy, running, able, limits, on),
       fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder),

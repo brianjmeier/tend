@@ -9,7 +9,7 @@ import {
 import { textOf } from "../fields";
 import type { Launched } from "../index";
 import { spellings, type Spelling } from "./asks";
-import { callInput, isOwnTendTool } from "./hook";
+import { callInput, hookCall, isOwnTendTool } from "./hook";
 import { WHO } from "./models";
 import { following } from "./translate";
 
@@ -31,6 +31,7 @@ const speaker = (server: string): Speaker<Spelling> => ({
     };
   },
   refusals: ["reject_once"],
+  hookCall,
   passes: (call) =>
     isOwnTendTool(
       server,

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { noJudge } from "../../../../packages/programs/src/fake";
 import { NO_SIGNS } from "../../../../packages/programs/src/spent";
 import { attached } from "../attached/index";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -71,7 +72,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     };
     await world.files.createDirAll(plan.cwd);
     const program = ADAPTERS["claude-code"].make(
-      { world, homes: `${folder}/homes`, spent: NO_SIGNS },
+      { world, homes: `${folder}/homes`, spent: NO_SIGNS, judge: noJudge },
       {
         kind: "claude-code",
         name: CLAUDE_CODE,

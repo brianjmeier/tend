@@ -5,6 +5,7 @@ import { openCodeMcps } from "./opencode/mcp";
 import { piMcps } from "./pi/mcp";
 import type { ProgramFound, ProgramName } from "../../protocol/src/index";
 import type { Files, World } from "../../world/src/index";
+import type { Judge } from "./acp/hook";
 import { antigravity } from "./antigravity/index";
 import * as antigravityHook from "./antigravity/hook";
 import { TAKES as ANTIGRAVITY_TAKES } from "./antigravity/launch";
@@ -29,6 +30,7 @@ export type Made = {
   readonly world: World;
   readonly homes: string;
   readonly spent: SpentSigns;
+  readonly judge: Judge;
 };
 
 export type Adapter = {
@@ -80,8 +82,12 @@ export const ADAPTERS: Adapters = {
     takes: PI_TAKES,
   },
   opencode: {
-    make: ({ world }, entry) =>
-      opencode(world, { name: entry.name, executable: entry.executable }),
+    make: ({ world, judge }, entry) =>
+      opencode(world, {
+        name: entry.name,
+        executable: entry.executable,
+        judge,
+      }),
     door: {
       call: opencodeHook.hookCall,
       answer: opencodeHook.hookAnswer,
@@ -93,11 +99,12 @@ export const ADAPTERS: Adapters = {
     takes: OPENCODE_TAKES,
   },
   antigravity: {
-    make: ({ world, homes }, entry) =>
+    make: ({ world, homes, judge }, entry) =>
       antigravity(world, {
         name: entry.name,
         executable: entry.executable,
         homes,
+        judge,
       }),
     door: {
       call: antigravityHook.hookCall,

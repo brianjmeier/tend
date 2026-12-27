@@ -8,7 +8,6 @@ import { fieldsOf, isFields, textOf, type Fields } from "../fields";
 import { GATED_AS, type OwnCall } from "../index";
 
 export {
-  allowed,
   GATE_SAYS,
   hookAnswer,
   hookBlocked,

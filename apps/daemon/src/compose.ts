@@ -83,6 +83,7 @@ import {
   type Seen,
 } from "../../../packages/protocol/src/index";
 import { SEAL_VERSION } from "../../../packages/protocol/src/seal";
+import type { Judge } from "../../../packages/programs/src/acp/hook";
 import {
   programOf,
   programsFound,
@@ -334,7 +335,7 @@ import {
   type Registry,
 } from "./registry/index";
 import { keepersHolding } from "./tendies/kept";
-import { runs, workFolder, type Helper } from "./runs/index";
+import { runs, TOKEN_VARIABLE, workFolder, type Helper } from "./runs/index";
 import {
   guidanceHeld,
   launchedWith,
@@ -1435,7 +1436,16 @@ const composeIn = async (
   });
   const programsIn = (garden: TendyId): readonly ProgramEntry[] =>
     entriesIn(valueOf(settings.read(garden, PROGRAMS)));
-  const made: Made = { world, homes: `${under}/homes`, spent: NO_SIGNS };
+  const judge: Judge = async (hook, call, signal) => {
+    const tendy = ran.holder(hook.env[TOKEN_VARIABLE] ?? "");
+    return tendy === null
+      ? {
+          kind: "refuse",
+          reason: "the run that asked is over, so it speaks for no one",
+        }
+      : diagnostics.held("gate.judge", () => judged(tendy, call, signal));
+  };
+  const made: Made = { world, homes: `${under}/homes`, spent: NO_SIGNS, judge };
   const keptCatalogs = catalogs({
     writer,
     clock: world.clock,
@@ -1719,6 +1729,7 @@ const composeIn = async (
     under,
     socket,
     helper,
+    judge,
     opened: (tendy, run, running, can, limits, on) => {
       talks.open(tendy, running, can, limits, on);
       heardAgain(
