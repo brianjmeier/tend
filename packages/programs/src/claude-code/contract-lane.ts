@@ -83,6 +83,7 @@ const lane = async (executable: string): Promise<number> => {
     resume: null,
     server: "tend_0123456789abcdef",
     withoutMcp: [],
+    valuesAt: `${root}/secrets/run-1.env`,
     programTools: "all",
   };
   const subject = {

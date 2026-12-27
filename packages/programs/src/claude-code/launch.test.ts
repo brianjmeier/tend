@@ -11,6 +11,7 @@ import {
 import { serverName } from "../server";
 import {
   gateSettings,
+  helperEnv,
   launchArgs,
   launchEnv,
   mcpConfig,
@@ -61,6 +62,7 @@ const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   resume: null,
   server: "tend_0123456789abcdef",
   withoutMcp: [],
+  valuesAt: "/secrets/run-1.env",
   programTools: "all",
   ...change,
 });
@@ -91,7 +93,7 @@ describe("a launch's argument list", () => {
       "--permission-prompt-tool",
       "stdio",
       "--settings",
-      gateSettings(SERVER, HOOK, "/runs/run-1", [], []),
+      gateSettings(SERVER, HOOK, plan({}), [], []),
       "--dangerously-skip-permissions",
     ]);
   });
@@ -160,7 +162,7 @@ describe("a launch's argument list", () => {
       ),
     ).toEqual([["probe", "shared-db"]]);
     expect(args.filter((arg) => arg.includes("probe"))).toEqual([
-      gateSettings(SERVER, HOOK, "/runs/run-1", ["probe", "shared-db"], []),
+      gateSettings(SERVER, HOOK, plan({}), ["probe", "shared-db"], []),
     ]);
   });
 
@@ -176,10 +178,25 @@ describe("a launch's argument list", () => {
   });
 });
 
+const SHELLS_OWN = ["PWD", "OLDPWD", "SHLVL", "_"];
+
+const PRINTS_ENV = "/usr/bin/env; echo";
+
+const valuesIn = (printed: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    printed
+      .split("\n")
+      .map((line) => [
+        line.slice(0, line.indexOf("=")),
+        line.slice(line.indexOf("=") + 1),
+      ])
+      .filter(([name]) => !SHELLS_OWN.includes(name!)),
+  );
+
 describe("the hook a launch names", () => {
-  const settings = JSON.parse(
-    gateSettings(SERVER, HOOK, "/runs/run-1", [], []),
-  ) as { hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] } };
+  const settings = JSON.parse(gateSettings(SERVER, HOOK, plan({}), [], [])) as {
+    hooks: { PreToolUse: { matcher: string; hooks: unknown[] }[] };
+  };
 
   test("says hooks stay on, so a repository's own settings cannot switch the gate off", () => {
     expect((settings as { disableAllHooks?: unknown }).disableAllHooks).toBe(
@@ -193,12 +210,15 @@ describe("the hook a launch names", () => {
     expect(entry?.hooks).toEqual([
       {
         type: "command",
-        command: "/bin/sh",
+        command: "/usr/bin/env",
         args: [
+          "-i",
+          "/bin/sh",
           "-c",
-          'cd -- "$1" && shift && exec "$@"',
+          'cd -- "$1" && while IFS= read -r one; do export "$one"; done <"$2" && shift 2 && exec "$@"',
           "sh",
           "/runs/run-1",
+          "/secrets/run-1.env",
           HOOK.command,
           ...HOOK.args,
         ],
@@ -209,10 +229,13 @@ describe("the hook a launch names", () => {
     expect(JSON.stringify(settings)).not.toContain(SECRET);
   });
 
-  test("runs the helper in the run's own folder whatever folder Claude Code stands in, passing its input through, and fails when that folder is gone", async () => {
+  test("runs the helper in the run's own folder with the run's own values, passing its input through, and fails when the folder or the values are gone", async () => {
     const world = realWorld();
     const run = `${(world.env.var("TMPDIR") ?? "/tmp").replace(/\/+$/, "")}/tend-claude-hook-${world.ids.mint()}`;
+    const valuesAt = `${run}.env`;
+    const values = helperEnv({ ONE: "a b=$HOME", TWO: "" });
     await world.files.createDirAll(run);
+    await world.files.writeAtomic(valuesAt, new TextEncoder().encode(values));
     try {
       const ran = async (
         folder: string,
@@ -223,10 +246,10 @@ describe("the hook a launch names", () => {
               SERVER,
               {
                 command: "/bin/sh",
-                args: ["-c", 'printf "%s|" "$(pwd -P)"; cat'],
+                args: ["-c", `pwd -P; ${PRINTS_ENV}; /bin/cat`],
                 env: {},
               },
-              folder,
+              { folder, valuesAt },
               [],
               [],
             ),
@@ -241,7 +264,11 @@ describe("the hook a launch names", () => {
             program: entry!.command,
             args: entry!.args,
             cwd: "/",
-            env: [["PATH", "/usr/bin:/bin"]],
+            env: [
+              ["PATH", "/usr/bin:/bin"],
+              ["ONE", "another"],
+              ["THREE", "3"],
+            ],
             stdin: new TextEncoder().encode("the call"),
           },
           null,
@@ -252,7 +279,13 @@ describe("the hook a launch names", () => {
         ];
       };
       const [code, said] = await ran(run);
-      expect([code, said.split("|")[1]]).toEqual(["0", "the call"]);
+      const [, at, printed, input] =
+        /^(.*)\n([^]*)\n\n([^]*)$/.exec(said) ?? [];
+      expect([code, valuesIn(printed ?? ""), input]).toEqual([
+        "0",
+        { ONE: "a b=$HOME", TWO: "" },
+        "the call",
+      ]);
       const real = await world.processes.run(
         {
           program: "/bin/sh",
@@ -263,13 +296,14 @@ describe("the hook a launch names", () => {
         },
         null,
       );
-      expect(said.split("|")[0]).toBe(
-        new TextDecoder().decode(real.stdout).trim(),
-      );
+      expect(at).toBe(new TextDecoder().decode(real.stdout).trim());
       const [goneCode] = await ran(`${run}/gone`);
       expect(goneCode).not.toBe("0");
+      await world.files.remove(valuesAt);
+      expect(await ran(run)).toEqual([expect.not.stringMatching(/^0$/), ""]);
     } finally {
       await world.files.remove(run);
+      await world.files.remove(valuesAt);
     }
   });
 

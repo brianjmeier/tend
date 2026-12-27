@@ -67,6 +67,7 @@ const plan = (withHook: Hook | null): LaunchPlan => ({
   resume: null,
   server: "tend_0123456789abcdef",
   withoutMcp: [],
+  valuesAt: "/secrets/run-1.env",
   programTools: "all",
 });
 

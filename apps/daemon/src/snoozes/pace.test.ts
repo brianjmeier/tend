@@ -220,6 +220,7 @@ const bench = (atOnce: AtOnce, count: number, parts: BenchParts): Bench => {
     const launch = await made.launch(
       {
         withoutMcp: [],
+        valuesAt: "/secrets/run-1.env",
         cwd: "/work",
         folder: `/tend/runs/${tendy}`,
         guidance: { items: [] },

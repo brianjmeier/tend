@@ -25,7 +25,7 @@ import {
   type TranscriptPage,
   type TranscriptRow,
 } from "../../packages/protocol/src/index";
-import { installUnder } from "../../packages/world/src/install";
+import { installUnder, isRunValues } from "../../packages/world/src/install";
 import {
   CODE,
   DAEMON_ENV,
@@ -62,7 +62,9 @@ type Seen = {
   readonly rows: readonly TranscriptRow[];
   readonly holding: readonly string[];
   readonly secretModes: readonly number[];
-  readonly secretsAfter: readonly string[];
+  readonly signInsAfter: readonly string[];
+  readonly holdingAfter: readonly string[];
+  readonly secretsAtTheEnd: readonly string[];
   readonly calls: number;
 };
 
@@ -270,25 +272,34 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
       machine: "local",
       server: "notes",
     });
-    const secretsAfter = (await filesIn(`${under}/secrets`)).map((path) =>
-      path.slice(root.length + 1),
-    );
+    const secretsAfter = await filesIn(`${under}/secrets`);
+    const signInsAfter = secretsAfter.filter((path) => !isRunValues(path));
+    const holdingAfter = (
+      await Promise.all(
+        secretsAfter.map(async (path) =>
+          (await stillThere(path)).includes(access) ? [path] : [],
+        ),
+      )
+    ).flat();
     await turn(
       'call the MCP tool notes.run_query with {"dataset":"prod"}',
       "say-after",
     );
-    const seen = {
-      signedIn,
-      replies: await agentRows(),
-      rows: await rows(),
-      holding,
-      secretModes,
-      secretsAfter,
-      calls: served.counts.calls,
-    };
+    const replies = await agentRows();
+    const said = await rows();
     daemon.kill("SIGTERM");
     await daemon.exited;
-    return seen;
+    return {
+      signedIn,
+      replies,
+      rows: said,
+      holding,
+      secretModes,
+      signInsAfter,
+      holdingAfter,
+      secretsAtTheEnd: await filesIn(`${under}/secrets`),
+      calls: served.counts.calls,
+    };
   } finally {
     daemon.kill("SIGKILL");
     await remote.stop(true);
@@ -325,13 +336,19 @@ describe("the tracer: an MCP server signed in through a pasted address, searched
   test("the token is kept only in the daemon's secret store, readable by its owner alone", () => {
     expect([
       seen.holding.length,
-      seen.holding.every((path) => path.startsWith("u/secrets/")),
-      seen.secretModes,
+      seen.holding.every(
+        (path) => path.startsWith("u/secrets/") && !isRunValues(path),
+      ),
+      [...new Set(seen.secretModes)],
     ]).toEqual([1, true, [0o600]]);
   });
 
   test("after Sign out the sign-in is forgotten and the Tendy's call is refused, saying where to sign in", () => {
-    expect(seen.secretsAfter).toEqual([]);
+    expect([
+      seen.signInsAfter,
+      seen.holdingAfter,
+      seen.secretsAtTheEnd,
+    ]).toEqual([[], [], []]);
     expect(seen.replies[2]).toBe(
       'The MCP call was refused: The MCP server "notes" is signed out on local: sign in under MCP servers in local\'s settings.',
     );

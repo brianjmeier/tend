@@ -264,6 +264,7 @@ const verify = async (
         server: "tend_1234567890abcdef",
         programTools: mode === "restricted" ? "none" : "all",
         withoutMcp: approved ? matched : [],
+        valuesAt: `${root}/secrets/${mode}.env`,
       };
       duplicate.requests.length = unrelated.requests.length = 0;
       const timeout = world.clock.setTimeout(() => stop.abort(), 15_000);

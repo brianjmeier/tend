@@ -9,6 +9,8 @@ const decoder = new TextDecoder();
 const isDraft = (name: string): boolean =>
   name.startsWith(".") && name.endsWith(".tmp");
 
+const OWN_DRAFT = /^\.[0-9a-f]+\./;
+
 export const fileSecretStore = (
   files: Pick<Files, "read" | "writePrivate" | "remove" | "kind" | "list">,
   folder: string,
@@ -27,7 +29,8 @@ export const fileSecretStore = (
     );
   };
   let swept: Promise<void> | null = null;
-  const opened = (): Promise<void> => (swept ??= removeDrafts(() => true));
+  const opened = (): Promise<void> =>
+    (swept ??= removeDrafts((name) => OWN_DRAFT.test(name)));
   return {
     read: async (id) => {
       await opened();

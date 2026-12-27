@@ -23,6 +23,7 @@ const plan = (folder: string, resume: Resume | null): LaunchPlan => ({
   resume,
   server: "tend_0123456789abcdef",
   withoutMcp: [],
+  valuesAt: "/secrets/run-1.env",
   programTools: "all",
 });
 

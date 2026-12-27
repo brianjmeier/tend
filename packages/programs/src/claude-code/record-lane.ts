@@ -208,6 +208,7 @@ const lane = async (
     resume,
     server: "tend_0123456789abcdef",
     withoutMcp: [],
+    valuesAt: `${root}/secrets/run-1.env`,
     programTools: "all",
   });
 

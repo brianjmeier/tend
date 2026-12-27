@@ -54,6 +54,16 @@ describe("the secret store on disk", () => {
     expect([afterOpen, await readdir(folder)]).toEqual([[], []]);
   });
 
+  test("a store leaves what another part of Tend is writing in the folder", async () => {
+    const folder = `${await scratch()}/secrets`;
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, ".run-1.env.41.1.tmp"), "ONE=1\n");
+    await fileSecretStore(realWorld().files, folder).read(
+      SettingId.spelled("hours.token"),
+    );
+    expect(await readdir(folder)).toEqual([".run-1.env.41.1.tmp"]);
+  });
+
   test("a store opened again on the folder reads what the first kept", async () => {
     const folder = `${await scratch()}/secrets`;
     await fileSecretStore(realWorld().files, folder).keep(

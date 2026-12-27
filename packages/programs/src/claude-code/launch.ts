@@ -2,6 +2,7 @@ import {
   gated,
   renderGuidance,
   type Capabilities,
+  type Helper,
   type HomeKind,
   type Hook,
   type LaunchPlan,
@@ -68,19 +69,42 @@ export const mcpConfig = (server: string, mcp: McpServer): string => {
   });
 };
 
-const FROM_FOLDER = 'cd -- "$1" && shift && exec "$@"';
+export const helperEnv = (env: Helper["env"]): string =>
+  Object.entries(env)
+    .map(([name, value]) => `${name}=${value}\n`)
+    .join("");
+
+const FROM_FOLDER =
+  'cd -- "$1" && while IFS= read -r one; do export "$one"; done <"$2" && shift 2 && exec "$@"';
+
+const startedFrom = (
+  { folder, valuesAt }: Pick<LaunchPlan, "folder" | "valuesAt">,
+  { command, args }: Helper,
+): Pick<Helper, "command" | "args"> => ({
+  command: "/usr/bin/env",
+  args: [
+    "-i",
+    "/bin/sh",
+    "-c",
+    FROM_FOLDER,
+    "sh",
+    folder,
+    valuesAt,
+    command,
+    ...args,
+  ],
+});
 
 export const gateSettings = (
   server: string,
   hook: Hook,
-  runFolder: string,
+  from: Pick<LaunchPlan, "folder" | "valuesAt">,
   unapproved: readonly string[],
   without: LaunchPlan["withoutMcp"],
 ): string => {
   const command = {
     type: "command",
-    command: "/bin/sh",
-    args: ["-c", FROM_FOLDER, "sh", runFolder, hook.command, ...hook.args],
+    ...startedFrom(from, hook),
     timeout: HOOK_TIMEOUT_SECONDS,
     onFailure: "block",
   };
@@ -104,13 +128,7 @@ const gating = (
     ? []
     : [
         "--settings",
-        gateSettings(
-          server,
-          plan.hook,
-          plan.folder,
-          unapproved,
-          plan.withoutMcp,
-        ),
+        gateSettings(server, plan.hook, plan, unapproved, plan.withoutMcp),
         "--dangerously-skip-permissions",
       ];
 
