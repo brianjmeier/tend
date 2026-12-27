@@ -1777,6 +1777,7 @@ const composeIn = async (
       },
     },
     repinned: (tendy, restoreModel) => following.repinned(tendy, restoreModel),
+    hasProgramIssue: (tendy) => following.issue(tendy) !== null,
     childEnded: (starter) => finishedLater?.childEnded(starter),
     forget: async (tendy) => {
       following.forget(tendy);

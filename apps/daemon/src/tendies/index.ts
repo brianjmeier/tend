@@ -418,6 +418,7 @@ export type TendiesOptions = {
     | "signedOut"
   >;
   readonly repinned: (tendy: TendyId, restoreModel?: boolean) => void;
+  readonly hasProgramIssue?: (tendy: TendyId) => boolean;
   readonly runs: Pick<
     Runs,
     | "launch"
@@ -6262,7 +6263,8 @@ const roster = (
         `${entry.name}'s pin is kept, but its next route could not be (${thrownWords(error)})`,
       );
     }
-    repinned(entry.id, restoreModel);
+    // A failed launch can leave a reminder without a live run to move.
+    if (options.hasProgramIssue?.(entry.id)) repinned(entry.id, restoreModel);
     return answer;
   };
 

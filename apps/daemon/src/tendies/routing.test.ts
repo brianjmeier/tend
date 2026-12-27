@@ -2526,3 +2526,35 @@ test("a new request or deliberate switch starts a new incident if recovery fails
     await b.stop();
   }
 });
+
+test("a new choice held on a limit resumes at reset after the earlier model declined", async () => {
+  const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE, TWO));
+  try {
+    const pin = async (account: Route, model: string) => {
+      await b.choices.pin(
+        TENDY,
+        BUILDER,
+        {
+          kind: "order",
+          accounts: [accountOf(account)],
+          models: [{ model: ModelId.spelled(model), effort: null }],
+        },
+        PERSON,
+      );
+      await b.repinned();
+    };
+    await pin(ONE, "first");
+    b.program.play([refusedBy({ kind: "content-refused" })]);
+    await b.say("first request");
+    await b.choices.mark(accountOf(TWO), spent);
+    await pin(TWO, "alternative");
+    expect(b.issues.at(-1)).toContain("limited");
+    b.program.play([{ kind: "say", text: "recovered" }]);
+    b.fake.clock.advance(HOUR_MS + 1_000);
+    await settle();
+    expect(b.program.deliveries()).toHaveLength(2);
+    expect(b.issues.at(-1)).toBeNull();
+  } finally {
+    await b.stop();
+  }
+});

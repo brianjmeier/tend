@@ -546,6 +546,7 @@ export const routing = (options: RoutingOptions): Routing => {
     repinned: (tendy, restoreModel) =>
       inOrder(async () => {
         resolved(tendy);
+        lastRefusal.delete(tendy);
         await route(tendy, restoreModel ? RESTORED : PINNED);
       }),
     released: () => inOrder(wakeHeld),
