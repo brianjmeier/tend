@@ -1315,7 +1315,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const refusal = (map: string) =>
       refused(
         "denied",
-        `Fallbacks cannot take that change from a Tendy: the map ${map} names lamp-large, which is listed under Banned models, so only the person changes that map. Nothing was changed.`,
+        `Model defaults cannot take that change from a Tendy: the map ${map} names lamp-large, which is listed under Banned models, so only the person changes that map. Nothing was changed.`,
       );
     expect([
       added,

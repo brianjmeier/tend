@@ -441,13 +441,18 @@ export const gate = (
   void hearing().catch((error: unknown) => {
     heardFailure = wordsOf(error);
   });
-  tendies.watch(
-    (roster) =>
-      [...held.keys()]
-        .filter((id) => !roster.entries.some((entry) => entry.id === id))
-        .forEach((id) => held.delete(id)),
-    life,
-  );
+  tendies.watch(({ entries }) => {
+    if (held.size <= 1) {
+      for (const id of held.keys())
+        if (!entries.some((entry) => entry.id === id)) held.delete(id);
+      return;
+    }
+    // Track only held Tendies and stop as soon as all are accounted for.
+    const missing = new Set(held.keys());
+    for (const entry of entries)
+      if (missing.delete(entry.id) && missing.size === 0) return;
+    for (const id of missing) held.delete(id);
+  }, life);
 
   const until = <T>(
     work: Promise<T>,

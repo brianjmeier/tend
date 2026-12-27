@@ -7,7 +7,7 @@ import {
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
 import type { Picks } from "../kit/route-picker";
-import { allPicks } from "./machine-picks";
+import { allPicks, retainPicks } from "./machine-picks";
 
 const entry = (name: string): PickEntry => ({
   name: ProgramName.spelled(name),
@@ -74,4 +74,57 @@ describe("the picks of several machines together", () => {
       ModelId.spelled("elm"),
     ]);
   });
+});
+
+test("returning to Settings keeps the last model names while a fresh devbox answer is pending", async () => {
+  const last = readOn("devbox", ["work"]);
+  const fresh = readOn("devbox", ["personal"]);
+  const answer = Promise.withResolvers<Picks>();
+  let reads = 0;
+  const read = retainPicks(async () => (++reads === 1 ? last : answer.promise));
+  await read("devbox");
+  const next = read("devbox");
+  expect(read.last("devbox")).toBe(last);
+  expect(read.last("local")).toBeUndefined();
+  answer.resolve(fresh);
+  await next;
+  expect(read.last("devbox")).toBe(fresh);
+});
+
+test("an older response never replaces new account choices and a refusal clears them", async () => {
+  const first = Promise.withResolvers<Picks>();
+  const latest = readOn("devbox", ["latest"]);
+  let reads = 0;
+  const read = retainPicks(async () =>
+    ++reads === 1
+      ? first.promise
+      : reads === 2
+        ? latest
+        : { kind: "refused", why: "unavailable" },
+  );
+  const old = read("devbox");
+  await read("devbox");
+  first.resolve(readOn("devbox", ["old"]));
+  await old;
+  expect(read.last("devbox")).toBe(latest);
+  await read("devbox");
+  expect(read.last("devbox")).toBeUndefined();
+});
+
+test("the first model list shares the read started while the settings rows were loading", async () => {
+  const answer = Promise.withResolvers<Picks>();
+  let calls = 0;
+  const read = retainPicks(() => {
+    calls++;
+    return answer.promise;
+  });
+  read.preload("devbox");
+  read.preload("devbox");
+  const first = read("devbox");
+  expect(calls).toBe(1);
+  answer.resolve(readOn("devbox", ["work"]));
+  const loaded = await first;
+  expect(read.last("devbox")).toBe(loaded);
+  await read("devbox");
+  expect(calls).toBe(2);
 });

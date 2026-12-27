@@ -72,6 +72,7 @@ import { pulse, type Pulse } from "../serve/pulse";
 import type { GardenValue } from "../settings/index";
 import { openWriter, type Writer } from "../state/index";
 import { ticksOf } from "./far";
+import { farEntriesOf } from "./shown";
 import { askedSince, listingsSent } from "./listing-changes";
 import { partKey } from "../runtime/stores";
 import type {
@@ -2664,6 +2665,45 @@ const relaying = (live: readonly FarTendy[], line: FarTendy): FarListing => ({
 });
 
 describe("the root another machine runs, relayed by the machine you sit at", () => {
+  test("reads share one list until it changes, and observers see the replacement and removal at once", async () => {
+    const { world } = fakeWorld(FAKE_START);
+    const seen: (readonly FarTendy[])[] = [];
+    const listed = listings({
+      writer: await writerOn(world),
+      clock: world.clock,
+      ids: world.ids,
+      report,
+      touched: () => seen.push(listed.tendies()),
+      drawing: () => 0,
+      stopping: new AbortController().signal,
+      holdsRoot: () => false,
+      answersFor: () => false,
+    });
+    const first = listed.tendies();
+    expect(listed.root()).toBeNull();
+    await listed.placed(box2, { line: BOX2_ROOT, settings: BOX2_VALUES });
+    const placed = listed.tendies();
+    expect(seen[0]).toBe(placed);
+    const roster = farEntriesOf(listed);
+    const entries = roster();
+    expect(roster()[0]).not.toBe(entries[0]);
+    expect(listed.root()).toBe(BOX2_ROOT);
+    const changed = { ...BOX2_ROOT, line: "Ready" };
+    await listed.placed(box2, { line: changed, settings: [] });
+    expect(seen[1]).toBe(listed.tendies());
+    expect(listed.root()).toBe(changed);
+    expect(listed.settings(BOX2_ROOT.id)).toEqual([]);
+    await listed.keepOnly([]);
+    expect(seen[2]).toBe(listed.tendies());
+    expect(listed.root()).toBeNull();
+    expect(listed.settings(BOX2_ROOT.id)).toBeNull();
+    expect([first, placed, seen]).toEqual([
+      [],
+      [BOX2_ROOT],
+      [[BOX2_ROOT], [changed], []],
+    ]);
+  });
+
   test("a follower keeps the relayed root line though it names a machine other than the lister, and reads the root's settings from it", async () => {
     const b = await benchHolding(() => false);
     b.far.listed = relaying([tendy("t-a")], BOX2_ROOT);
@@ -2683,6 +2723,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
     b.listings.follow(devbox, b.link, b.life.signal);
     await settle();
     const fromRelayed = b.listings.relayable();
+    expect(b.listings.root()).toEqual(BOX2_ROOT);
     b.far.listed = {
       ...liveOnly([FAR_ROOT, tendy("t-a")]),
       settings: [{ garden: FAR_ROOT.id, values: BOX2_VALUES }],
@@ -2690,6 +2731,7 @@ describe("the root another machine runs, relayed by the machine you sit at", () 
     b.far.moved.touch();
     await settle();
     b.life.abort();
+    expect(b.listings.root()).toEqual(FAR_ROOT);
     expect([fromRelayed, b.listings.relayable()]).toEqual([
       null,
       { line: FAR_ROOT, settings: BOX2_VALUES },
@@ -3299,6 +3341,93 @@ describe("a listing that lands costs what changed in it", () => {
 
   const lines = (listed: Listings) =>
     listed.tendies().map((one) => [String(one.id), one.line]);
+
+  const homeReceipts = async () => {
+    const b = await benchHolding(() => false);
+    const send = sending(b);
+    const root = { ...tendy("t-root"), parent: null };
+    const receipt = (revision: number, value: string) => ({
+      listed: { instance: "i-devbox", revision },
+      settings: {
+        garden: root.id,
+        values: [
+          {
+            id: SettingId.spelled("agents.sound"),
+            value,
+            from: { kind: "chosen" as const, at: root.id },
+            items: null,
+          },
+        ],
+      },
+    });
+    const listing = (revision: number, value: string) =>
+      listedAs(revision, [root], {
+        settings: [receipt(revision, value).settings],
+      });
+    const read = (from: Listings) => from.settings(root.id)?.[0]?.value;
+    const stored = () => read(reopened(b, false));
+    const save = (change: unknown) =>
+      b.listings.savedHome(devbox, root.id, change);
+    await send(listing(1, "before"));
+    return { b, send, root, receipt, listing, read, stored, save };
+  };
+
+  test("a saved Home value survives an offline restart while the rest of the devbox listing stays behind", async () => {
+    const { b, send, receipt, listing, read, stored, save } =
+      await homeReceipts();
+    const at = receipt(4, "saved");
+    expect(await save(at)).toBe(true);
+    expect([read(b.listings), stored()]).toEqual(["saved", "saved"]);
+    const waiting = b.listings.caughtUp(devbox, at.listed, b.life.signal);
+    let reached = false;
+    void waiting.then((value) => {
+      reached = value;
+    });
+    await settle();
+    expect(reached).toBe(false);
+    await send(listing(2, "late"));
+    expect(stored()).toBe("saved");
+    await send(listing(4, "saved"));
+    expect(await waiting).toBe(true);
+    await send(listing(5, "next"));
+    expect([read(b.listings), stored()]).toEqual(["next", "next"]);
+    await save(receipt(6, "pending"));
+    await b.listings.keepOnly([]);
+    expect(stored()).toBeUndefined();
+    b.life.abort();
+  });
+
+  test("Home receipts are specific to the host and the newest revision wins", async () => {
+    const { b, send, root, receipt, listing, read, stored, save } =
+      await homeReceipts();
+    const out = receipt(10, "foreign");
+    expect(await b.listings.savedHome(home, root.id, out)).toBe(false);
+    expect(
+      await b.listings.savedHome(devbox, TendyId.spelled("t-other"), out),
+    ).toBe(false);
+    expect(
+      await save({ ...out, listed: { instance: "another", revision: 10 } }),
+    ).toBe(false);
+    expect(
+      await save({ ...out, settings: { garden: root.id, values: [{}] } }),
+    ).toBe(false);
+    await Promise.all([
+      save(receipt(4, "latest")),
+      save(receipt(3, "older")),
+      save(receipt(4, "equal")),
+    ]);
+    expect([read(b.listings), stored()]).toEqual(["latest", "latest"]);
+    await Promise.all([send(listing(7, "listed")), save(receipt(5, "later"))]);
+    expect([read(b.listings), stored()]).toEqual(["listed", "listed"]);
+    await save(receipt(9, "pending"));
+    await send({
+      ...listing(1, "restart"),
+      listed: { instance: "new", revision: 1 },
+    });
+    expect(await save(out)).toBe(false);
+    expect([read(b.listings), stored()]).toEqual(["restart", "restart"]);
+    b.life.abort();
+  });
 
   test("one changed line in a listing of several megabytes saves under 100 KB and reads that line alone again", async () => {
     const b = await benchHolding(() => false);

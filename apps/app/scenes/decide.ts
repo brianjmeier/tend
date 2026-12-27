@@ -16,6 +16,7 @@ import {
   type GardenBoard,
   type Json,
   type ListedSetting,
+  type PickEntry,
   type LiveLine,
   type TendyHosting,
   type TranscriptRow,
@@ -41,6 +42,25 @@ const at = (minutesBefore: number): string =>
 const BUILDER = RoleId.spelled("builder");
 const FIXER = RoleId.spelled("fixer");
 export const REVIEWER = RoleId.spelled("reviewer");
+
+export const sceneOptions = (entries: readonly PickEntry[]) =>
+  answered({
+    kind: "done",
+    done: {
+      options: {
+        machine: "local",
+        catalog: { entries, ladders: [], maps: [], banned: [] },
+        current: null,
+        custom: false,
+        temporary: false,
+        order: { accounts: [], models: [] },
+        inherited: { accounts: [], models: [] },
+        available: [],
+        issue: null,
+        next: null,
+      },
+    },
+  });
 
 export const HOME = TendyId.spelled("t-birch");
 export const PLOTMATE = TendyId.spelled("t-plotmate");
@@ -489,7 +509,7 @@ export const merging =
       "tendies.sent": () => answered([]),
       "palette.history": () => answered(NO_PALETTE_HISTORY),
       "palette.record": (run) => answered({ recorded: run.row }),
-      "tendies.picks": () => answered({ entries: [], ladders: ["main"] }),
+      "tendy.options": () => sceneOptions([]),
       "settings.listHere": () => answered([]),
       "settings.list": () => answered(RUNS),
       "boards.view": () => answered({ kind: "done", done: { viewed: true } }),
