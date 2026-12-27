@@ -121,6 +121,23 @@ test("restoring every Tendy's card reads each board once while the roster and bo
   expect(await questions(REED)).toEqual([]);
 });
 
+test("replacing a proposal with the same words leaves only the new choice able to keep it", async () => {
+  const { layouts, writer } = await opened();
+  const source = sourceOf(layouts, writer);
+  const edit = { kind: "add", region: running };
+  await proposed(layouts, edit, FERN);
+  const [before] = await source(FERN);
+  await layouts.discard(HOME_BOARD);
+  await proposed(layouts, edit, FERN);
+  const [after] = await source(FERN);
+
+  expect(after!.question).toBe(before!.question);
+  expect((await before!.decide(true, [], "")).kind).toBe("refused");
+  expect((await after!.decide(true, [], "")).kind).toBe("decided");
+  expect(await source(FERN)).toEqual([]);
+  expect(layouts.kept(HOME)?.template.regions).toContainEqual(running);
+});
+
 test("each region a Tendy proposed is one question in its own verb, naming the region and the board, and another Tendy's proposals are not its", async () => {
   const { layouts, writer } = await opened();
   await proposed(layouts, { kind: "add", region: running }, FERN);

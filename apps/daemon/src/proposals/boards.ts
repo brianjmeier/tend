@@ -47,18 +47,16 @@ export const regionsProposed = (
   gardens: () => readonly Garden[],
   doc: () => Doc,
 ): Source => {
-  // Resume reads every Tendy's proposals in turn. Share the scan only while
-  // both the live gardens (including names and order) and their boards stand.
-  const indexed = new WeakMap<
-    Doc,
-    { live: readonly Garden[]; byTendy: Map<string, Choice[]> }
-  >();
+  // Resume reads every Tendy's proposals in turn. Share the scan only for
+  // the same document and live roster, without keeping either snapshot alive.
+  type Index = ReadonlyMap<string, readonly Choice[]>;
+  const indexed = new WeakMap<Doc, WeakMap<readonly Garden[], Index>>();
 
   return async (tendy) => {
     const now = doc();
     const live = gardens();
-    const previous = indexed.get(now);
-    if (previous?.live === live) return previous.byTendy.get(tendy) ?? [];
+    const previous = indexed.get(now)?.get(live);
+    if (previous) return previous.get(tendy) ?? [];
 
     const byTendy = new Map<string, Choice[]>();
     for (const garden of live) {
@@ -105,7 +103,7 @@ export const regionsProposed = (
         byTendy.set(proposal.by.tendy, choices);
       }
     }
-    indexed.set(now, { live, byTendy });
+    indexed.set(now, new WeakMap([[live, byTendy]]));
     return byTendy.get(tendy) ?? [];
   };
 };
