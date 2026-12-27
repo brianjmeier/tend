@@ -30,6 +30,7 @@ function BlockedCard({
   readonly still: boolean;
 }) {
   const untold = useSyncExternalStore(notes.watch, notes.untold);
+  const refused = useSyncExternalStore(notes.watch, notes.refused);
   if (!untold) return null;
   return (
     <div
@@ -41,16 +42,10 @@ function BlockedCard({
         head="macOS blocks Tend’s notifications"
         dismissLabel="Dismiss"
         still={still}
-        action={{
-          ...OPEN,
-          onPress: () => {
-            notes.told();
-            void notes.openSettings();
-          },
-        }}
+        action={{ ...OPEN, onPress: () => void notes.openSettings() }}
         onDismiss={notes.told}
       >
-        {null}
+        {refused}
       </Suggestion>
     </div>
   );

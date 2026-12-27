@@ -350,7 +350,9 @@ const garden = (
         </div>
       }
     >
-      <Tour ports={ports} onReturn={onReturn} />
+      <SystemNotesGiven.Provider value={null}>
+        <Tour ports={ports} onReturn={onReturn} />
+      </SystemNotesGiven.Provider>
     </Suspense>
   );
   return (
@@ -464,9 +466,9 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   const main = shell !== null && primary;
   const updates = commands === null || !main ? null : updatesPortOf(commands);
   const notes =
-    shell === null || !main || platform !== "mac"
+    commands === null || !main || platform !== "mac"
       ? null
-      : systemNotesOf(shell.invoke, keptAt(NOTES_TOLD_KEY), (why, error) =>
+      : systemNotesOf(commands, keptAt(NOTES_TOLD_KEY), (why, error) =>
           console.error(why, error),
         );
   startDrawn(
@@ -502,14 +504,8 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
               onShown: (shown) =>
                 heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)),
             });
-      if (notes !== null) {
-        void notes.look();
-        heldWhile(signal, () => {
-          const look = (): void => void notes.look();
-          window.addEventListener("focus", look);
-          return () => window.removeEventListener("focus", look);
-        });
-      }
+      if (notes !== null)
+        heldWhile(signal, () => notes.follow(shownIn(window, WINDOW_SHOWN)));
       return { appearance, overlay, starts: await startsKept };
     },
     ({ appearance, overlay, starts }) => (

@@ -64,7 +64,7 @@ Draw this job's section on a board with JobSection("machines").`,
 
 Each machine keeps these for itself, not Home, so \`settings.read\` may list none of them for you: tell the person they change them on the Settings page of the machine they use.
 
-On macOS the page also says whether the system allows Tend's notifications. Only the person can change that, in System Settings, which the row opens.
+In Tend's own window on macOS, the Notifications row says whether the system allows Tend's notifications. Only the person can change that, in System Settings, which the row opens.
 
 Draw this job's section on a board with JobSection("look").`,
   },

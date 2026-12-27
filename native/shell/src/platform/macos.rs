@@ -115,8 +115,8 @@ pub fn with_invoke_handler(builder: Builder<Wry>) -> Builder<Wry> {
     ])
 }
 
-pub fn ask_to_notify() -> Result<(), String> {
-    notification_center::ask()
+pub fn ask_to_notify(app: &AppHandle) -> Result<(), String> {
+    notification_center::ask(app)
 }
 
 pub async fn post(_app: &AppHandle, note: &Note) -> Result<(), String> {

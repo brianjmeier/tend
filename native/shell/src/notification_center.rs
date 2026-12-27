@@ -20,10 +20,12 @@ use objc2_user_notifications::{
     UNNotificationSettings, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::oneshot;
 
 use crate::{notify::Note, outside::open_detached, update_stager::Shape};
+
+const ANSWERED_EVENT: &str = "tend://notifications-answered";
 
 static ASKING: AtomicBool = AtomicBool::new(false);
 
@@ -82,13 +84,17 @@ fn refusal(error: *mut NSError) -> Option<String> {
 }
 
 /// macOS shows its question once, and answers from what the person chose after that.
-pub fn ask() -> Result<(), String> {
+pub fn ask<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let center = center()?;
     // The center holds its delegate weakly, so this one is kept for as long as Tend runs.
     let presenter: &'static Presenter = Box::leak(Box::new(Presenter::new()));
     center.setDelegate(Some(ProtocolObject::from_ref(presenter)));
-    let answered = RcBlock::new(|allowed: Bool, error: *mut NSError| {
+    let app = app.clone();
+    let answered = RcBlock::new(move |allowed: Bool, error: *mut NSError| {
         ASKING.store(false, Ordering::Relaxed);
+        if let Err(error) = app.emit(ANSWERED_EVENT, ()) {
+            eprintln!("[tend] the answer about notifications could not be announced: {error}");
+        }
         if !allowed.as_bool() {
             let why = refusal(error).unwrap_or_else(|| "they are turned off for Tend".to_owned());
             eprintln!("[tend] macOS does not let Tend send notifications: {why}");
@@ -121,8 +127,10 @@ fn read_status() -> Result<oneshot::Receiver<UNAuthorizationStatus>, String> {
 }
 
 async fn stand() -> Result<Stand, String> {
+    // Read first: an answer that lands in between then says asking for a moment, never a false blocked.
+    let asking = ASKING.load(Ordering::Relaxed);
     let status = autoreleasepool(|_| read_status())?.await.map_err(|_| "macOS did not say whether Tend may send notifications".to_owned())?;
-    Ok(stand_of(status, ASKING.load(Ordering::Relaxed)))
+    Ok(stand_of(status, asking))
 }
 
 fn add(note: &Note) -> Result<oneshot::Receiver<Option<String>>, String> {
@@ -168,7 +176,7 @@ mod tests {
 
     #[test]
     fn outside_an_app_asking_is_refused_in_words_and_the_program_goes_on() {
-        assert!(ask().is_err());
+        assert!(ask(tauri::test::mock_app().handle()).is_err());
         assert!(add(&Note { title: "Fixer".to_owned(), body: "Which branch?".to_owned() }).is_err());
         assert!(read_status().is_err());
     }
