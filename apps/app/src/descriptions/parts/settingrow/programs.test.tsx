@@ -1033,6 +1033,58 @@ describe("Settings › Fallbacks", () => {
     ).toHaveLength(0);
   });
 
+  test("a second rename waits for the old name to be released and can retry after a refusal", async () => {
+    let refusal: string | null = "Home is busy";
+    const other = { ...AGENTS, name: "other", serves: ["gardener"] };
+    const shown = daemon(
+      { programs: [CLAUDE, PI], ladders: [AGENTS, other] },
+      () => refusal,
+    );
+    const view = await opened(shown.client);
+    const save = async (from: string, to: string) => {
+      const card = within(poolRow(from));
+      const click = async (name: string) =>
+        press(card.getByRole("button", { name }));
+      await click("Accounts");
+      await click("Move Pi up");
+      await click("Edit");
+      fireEvent.change(
+        card.getByRole("textbox", { name: "Edit defaults name" }),
+        {
+          target: { value: to },
+        },
+      );
+      await click("Save");
+    };
+    const resume = shown.client.holds();
+    await save("agents", "Studio");
+    await save("other", "agents");
+    await act(async () => resume());
+    const card = (name: string) => within(poolRow(name));
+    expect(
+      view
+        .getAllByRole("textbox", { name: "Edit defaults name" })
+        .map((field) => (field as HTMLInputElement).value),
+    ).toEqual(["Studio", "agents"]);
+    expect(card("agents").getByRole("alert").textContent).toBe("Home is busy");
+    expect(card("other").getByRole("alert").textContent).toContain(
+      "being renamed",
+    );
+    refusal = null;
+    for (const from of ["agents", "other"]) {
+      await press(card(from).getByRole("button", { name: "Save" }));
+    }
+    expect(written(shown).map((pool) => pool.name)).toEqual([
+      "Studio",
+      "agents",
+    ]);
+    for (const name of ["Studio", "agents"]) {
+      expect(
+        card(name).getByRole("button", { name: "Accounts" }).textContent,
+      ).toContain("Pi → Claude Code · work");
+    }
+  });
+
   test("a kept ladder draws as a fallback pool with its ordered accounts and models", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY);
     await opened(shown.client);

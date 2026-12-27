@@ -280,7 +280,7 @@ function PoolCard({
 }) {
   const { pool } = row;
   const removes = useRemoves();
-  const [editingMeta, setEditingMeta] = useState(false);
+  const [editingMeta, setEditingMeta] = useState<Pool | null>(null);
   const [draftName, setDraftName] = useState(String(pool.name));
   const [draftScope, setDraftScope] = useState<
     "everything" | "roles" | "gardens"
@@ -299,12 +299,26 @@ function PoolCard({
     setDraftGardens(
       pool.applies.kind === "gardens" ? pool.applies.gardens : [],
     );
-    setEditingMeta(true);
+    setEditingMeta(pool);
   };
 
-  const save = async (order: ModelOrder): Promise<Notice | null> => {
-    const next = { ...pool, ...settingsOrder(order) };
+  const order: ModelOrder = {
+    accounts: pool.accounts,
+    models: pool.models.map((step) => ({
+      model: modelOfTarget(step.target),
+      effort: step.effort,
+    })),
+  };
+  const save = async (edited: ModelOrder): Promise<Notice | null> => {
+    const next =
+      edited === order ? pool : { ...pool, ...settingsOrder(edited) };
     if (!editingMeta) return onSave(next);
+    if (!sameJson(editingMeta, pool))
+      return {
+        tone: "error",
+        words:
+          "These defaults changed elsewhere. Cancel to see the latest choices.",
+      };
     const parsed = LadderName.parse(draftName.trim());
     if (parsed.kind === "refused") {
       return { tone: "error", words: "Defaults name is invalid." };
@@ -369,17 +383,11 @@ function PoolCard({
       className="flex min-w-0 flex-col gap-3 border-b border-line py-4 row-inset"
     >
       <ModelOrderEditor
-        order={{
-          accounts: pool.accounts,
-          models: pool.models.map((step) => ({
-            model: modelOfTarget(step.target),
-            effort: step.effort,
-          })),
-        }}
+        order={order}
         entries={entries}
         available={availableAccounts(offers)}
         heading={head}
-        finishEdit={editingMeta ? () => setEditingMeta(false) : undefined}
+        finishEdit={editingMeta ? () => setEditingMeta(null) : undefined}
         save={readOnly ? null : save}
       />
     </li>
@@ -542,9 +550,16 @@ export function FallbackMaps({
       if (read.kind === "refused")
         return { tone: "error", words: capital(read.why) };
     }
-    const dup = duplicatePool([], next);
+    // A failed rename can still restore its old name.
+    const reserved = [...renaming.values()];
+    const dup = duplicatePool(reserved, next);
     if (dup !== null)
-      return { tone: "error", words: capital(duplicatePoolWords(dup, "two")) };
+      return {
+        tone: "error",
+        words: reserved.includes(dup.existing)
+          ? `${dup.existing.name} is being renamed. Wait for it to finish and try again.`
+          : capital(duplicatePoolWords(dup, "two")),
+      };
     const clash = poolAppliesClash(next, appliesNamer);
     if (clash !== null) return { tone: "error", words: capital(clash) };
     const values = next as unknown as readonly Json[];
