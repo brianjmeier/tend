@@ -8,6 +8,7 @@ import {
 
 import type { TendyId } from "../../../../packages/protocol/src/index";
 import type { Draft } from "../comments/book";
+import { slotName } from "../composer/attachments";
 import type { Outbox } from "../conversation/outbox";
 import type { Travel } from "../conversation/outgoing";
 
@@ -45,9 +46,9 @@ function WrittenHere({
   useSyncExternalStore(outbox.watch, outbox.version);
   useEffect(() => outbox.open(tendy), [outbox, tendy]);
   const all = [
-    ...outbox.lane(tendy).map(({ id, words, travel }) => ({
+    ...outbox.lane(tendy).map(({ id, words, slots, travel }) => ({
       id,
-      words,
+      words: [words, ...slots.map(slotName)].filter(Boolean).join("\n"),
       stands: STANDS[travel.kind],
     })),
     ...comments

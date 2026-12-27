@@ -167,3 +167,29 @@ test("a call that waited when the pairing ends is refused, and never goes", asyn
   stop();
   expect([isRefused(await waited), went]).toEqual([true, []]);
 });
+
+test("a conversation's live stream waits for the first gardens too", async () => {
+  const { line, says } = lineSaying();
+  let streams = 0;
+  const { client } = remembering(
+    {
+      ...line,
+      live: async () => {
+        streams += 1;
+      },
+    },
+    "d-1",
+    memoryLast(null),
+    manualClock(AT),
+    fakeVisibility(),
+    () => {},
+  );
+  const { signal } = new AbortController();
+  void client.data(signal, () => {});
+  const following = client.live({ tendy: MOSS, since: null }, signal, () => {});
+  await settled();
+  expect(streams).toBe(0);
+  says(fixture());
+  await following;
+  expect(streams).toBe(1);
+});

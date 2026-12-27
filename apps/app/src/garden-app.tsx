@@ -550,6 +550,8 @@ const SEATS_NOTHING = (): ReactNode => null;
 export const ARRIVED_ELSEWHERE =
   "That alert came for another pairing of this phone, so it opens nothing here.";
 
+export const ASK_CLOSED = "That question is no longer open.";
+
 export const ARRIVED_GONE =
   "That Tendy is no longer in the garden, so nothing was opened.";
 
@@ -1348,6 +1350,7 @@ function Shell(props: ShellProps) {
     wantedTalk.open();
   }, [wantedTalk]);
   const talksOverRef = useRef<(tendy: TendyId) => void>(() => {});
+  const standsAt = useRef<(tendy: TendyId) => boolean>(() => false);
   const openFromNotice = (
     tendy: TendyId,
     purpose: "question" | "talk" | "tendy",
@@ -1384,11 +1387,11 @@ function Shell(props: ShellProps) {
   useEffect(() => {
     if (!caughtUp || askWaiting === null) return;
     setAskWaiting(null);
-    if (!shownTendy(tabs.tabs.active, home.id).includes(askWaiting.tendy))
-      return;
+    if (!standsAt.current(askWaiting.tendy)) return;
     const { ask, tendy } = askWaiting;
     if (ask === null) return openFromNotice(tendy, "question");
-    if (data.asks.some((one) => one.id === ask.ask)) openAsk(ask);
+    if (data.asks.some((one) => one.id === ask.ask)) return openAsk(ask);
+    setNotice({ words: ASK_CLOSED, tone: "info" });
   }, [caughtUp, askWaiting]);
   const arrivedKnown =
     arrived !== null &&
@@ -2141,6 +2144,10 @@ function Shell(props: ShellProps) {
     return inView ? holdStore.get(tendy).draft : "";
   };
   talksOverRef.current = (tendy) => talksOver.open(tendy, false);
+  standsAt.current = (tendy) =>
+    onPhone
+      ? talksAt.kind === "page" && talksAt.tendy === tendy
+      : shownTendy(tabs.tabs.active, home.id).includes(tendy);
   boardSeen.current = (tendy) => {
     talksOver.open(tendy, false);
     talksOver.showBoard(tendy);

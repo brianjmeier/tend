@@ -23,6 +23,8 @@ import {
 } from "../../../../packages/client/src/pairing";
 import { sceneDaemon } from "../../../../packages/client/test-support/relay-scene";
 import {
+  CallId,
+  FileId,
   SayId,
   TendyId,
   type Json,
@@ -33,7 +35,7 @@ import {
   fixture,
   fixtureBodies,
 } from "../../../../packages/view/src/fake";
-import type { Data } from "../../../../packages/view/src/index";
+import { homeOf, type Data } from "../../../../packages/view/src/index";
 import {
   FAKE_START,
   fakeWorld,
@@ -58,7 +60,7 @@ import { DRAFT_SAVE_MS } from "../conversation/draft";
 import { keptText } from "../conversation/outgoing";
 import { seenKey } from "../descriptions/seen-key";
 import { revealInBrowser } from "../files/downloads";
-import { GardenApp, HOME_OPENING } from "../garden-app";
+import { ASK_CLOSED, GardenApp, HOME_OPENING } from "../garden-app";
 import type { GardenReach } from "../kit/offered";
 import { storedOver } from "../stored/stored";
 import { LOOKED_KEY } from "../talks/use-talks";
@@ -70,6 +72,7 @@ import { NO_SURFACE } from "./surface";
 afterEach(cleanup);
 
 const MOSS = TendyId.spelled("t-moss");
+const HOME_ASK = CallId.spelled("ask-home");
 const DRAFT = "a draft the computer kept";
 
 const body = () => within(document.body);
@@ -88,9 +91,11 @@ const older = (now: Data): Data => ({
 const opened = async ({
   stored = {},
   kept = {},
+  copy = older(fixture()),
 }: {
   readonly stored?: Record<string, Json>;
   readonly kept?: Record<string, string>;
+  readonly copy?: Data;
 } = {}) => {
   const fake = fakeWorld(FAKE_START);
   const clock = manualClock(FIXTURE_NOW);
@@ -152,7 +157,7 @@ const opened = async ({
     <PhoneApp
       visibility={visibility}
       keep={keep}
-      last={memoryLast({ device: "d-1", at: 1, data: older(fixture()) })}
+      last={memoryLast({ device: "d-1", at: 1, data: copy })}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -336,7 +341,19 @@ test("a chat that waits shows what the person wrote for it that has not gone yet
           goes: "now",
           pointed: [],
           sight: null,
-          slots: [],
+          slots: [
+            {
+              kind: "attached",
+              key: "up-1",
+              file: {
+                id: FileId.spelled("file-1"),
+                name: "shelf.pdf",
+                mimeType: "application/pdf",
+                sizeBytes: 9,
+              },
+              picked: null,
+            },
+          ],
           first: false,
           handed: false,
           travel: { kind: "held" },
@@ -367,7 +384,7 @@ test("a chat that waits shows what the person wrote for it that has not gone yet
     await body().findByRole("list", { name: "Written here" }),
   );
   expect(here.getAllByRole("listitem").map((one) => one.textContent)).toEqual([
-    expect.stringMatching(/^put jam on the shelf/),
+    expect.stringMatching(/^put jam on the shelf\nshelf\.pdf/),
     "Is this shelf level?Comment not sent yet",
   ]);
   await phone.late();
@@ -388,4 +405,38 @@ test("the list says nothing is new, and marks nothing as looked at, from an olde
   await phone.gardens();
   await waitFor(() => expect(phone.notes.has(LOOKED_KEY)).toBe(true));
   expect(body().queryAllByRole("button", { name: /, new$/ })).toHaveLength(0);
+});
+
+/** The same gardens with one question asked by Home's own Tendy. */
+const homeAsks = (now: Data): Data => ({
+  ...now,
+  asks: now.asks.map((one, at) =>
+    at === 0 ? { ...one, id: HOME_ASK, from: homeOf(now)!.id } : one,
+  ),
+});
+
+test("a question tapped on a kept copy opens nothing once the person has gone back to the list, Home's own too, and says so when it is no longer open", async () => {
+  const phone = await opened({ copy: homeAsks(fixture()) });
+  const asked = () =>
+    body()
+      .getAllByRole("button")
+      .find((one) => one.textContent?.includes("Juniper · "))!;
+  fireEvent.click(asked());
+  await phone.rests(100);
+  expect(waits()).toBe(1);
+  await phone.presses("Conversations");
+  await phone.lineUp();
+  await phone.gardens();
+  await phone.rests(1_000);
+  expect([
+    body().queryByRole("dialog"),
+    body().queryByText(ASK_CLOSED),
+  ]).toEqual([null, null]);
+  cleanup();
+  const again = await opened({ copy: homeAsks(fixture()) });
+  fireEvent.click(asked());
+  await again.rests(100);
+  await again.lineUp();
+  await again.gardens();
+  await waitFor(() => expect(body().getByText(ASK_CLOSED)).toBeDefined());
 });
