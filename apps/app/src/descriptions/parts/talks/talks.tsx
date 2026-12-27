@@ -11,6 +11,7 @@ import {
   tendyAsks,
 } from "../../../../../../packages/view/src/asks";
 import { stateWordsOf } from "../../../../../../packages/view/src/fill";
+import { plainWordsOf } from "../../../../../../packages/view/src/plain";
 import {
   homeOf,
   shownNameOf,
@@ -24,9 +25,11 @@ import { useTalksHeld, useUnsent } from "../../../talks/held";
 import { TalkCount } from "../../../talks/talk-count";
 import { TalkFace } from "../../../talks/talk-face";
 import {
+  askersOf,
   conversationsIn,
   lastMoved,
   lastOf,
+  othersAsk,
   saidNew,
 } from "../../../talks/talks";
 import { tendyIn, useLive, waitersIn, whoIn, type Live } from "../../live";
@@ -57,8 +60,9 @@ function Needs({ live }: { readonly live: Live }) {
   const asks = needsIn(live);
   const [every, setEvery] = useState(false);
   if (asks.length === 0) return null;
-  const shown = every ? asks : asks.slice(0, NEEDS_SHOWN);
-  const more = asks.length - shown.length;
+  const askers = askersOf(asks);
+  const shown = every ? askers : askers.slice(0, NEEDS_SHOWN);
+  const rest = askers.slice(shown.length);
   return (
     <section aria-label={SHARED_CALLS.title} className="flex flex-col gap-2">
       <h2 className={cx(HEADING, "flex items-center gap-2")}>
@@ -66,43 +70,52 @@ function Needs({ live }: { readonly live: Live }) {
         <TalkCount count={asks.length} least={0} />
       </h2>
       <ul className={LIST}>
-        {shown.map((ask) => (
-          <li key={ask.key}>
+        {shown.map(({ who, asks: [first, ...others] }) => (
+          <li key={who.id}>
             <button
               type="button"
               data-need="you"
-              data-need-from={ask.who.id}
+              data-need-from={who.id}
               className={ROW}
-              onClick={() => void live.act(ask.open)}
+              onClick={() => void live.act(first.open)}
             >
               <TalkFace
                 live={live}
-                tendy={TendyId.spelled(ask.who.id)}
-                size="mark"
+                tendy={TendyId.spelled(who.id)}
+                size="asker"
               />
               <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 flex-1 text-ui font-semibold wrap-anywhere">
+                    {who.name}
+                  </span>
+                  <TalkCount count={1 + others.length} least={0} />
+                  <span className="flex-none text-meta tabular-nums text-muted">
+                    {first.at}
+                  </span>
+                </span>
                 <span
                   data-preview=""
-                  className="line-clamp-2 text-ui font-medium wrap-anywhere"
+                  className="line-clamp-3 text-ui text-ink wrap-anywhere"
                 >
-                  {ask.title}
-                </span>
-                <span className="text-meta text-muted wrap-anywhere">
-                  {`${ask.who.name} · ${ask.at}`}
+                  {plainWordsOf(first.title)}
                 </span>
               </span>
               <Icon name="chevron_r" size={16} />
             </button>
           </li>
         ))}
-        {more > 0 ? (
+        {rest.length > 0 ? (
           <li>
             <button
               type="button"
               className={cx(ROW, "min-h-11 text-ui text-accent-text")}
               onClick={() => setEvery(true)}
             >
-              {`Show ${more} more`}
+              <Icon name="chevron_d" size={16} />
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                {othersAsk(rest.map(({ who }) => who.name))}
+              </span>
             </button>
           </li>
         ) : null}
@@ -140,34 +153,32 @@ function TalkRow({
             <span className="min-w-0 flex-1 text-ui font-semibold wrap-anywhere">
               {shownNameOf(live.data, tendy)}
             </span>
-            <span className="flex-none text-meta tabular-nums text-muted">
-              {lastMoved(tendy, live.now)}
-            </span>
-          </span>
-          <span className="flex min-w-0 items-center gap-2">
-            <span
-              data-preview=""
-              className={cx(
-                "line-clamp-2 min-w-0 flex-1 text-ui wrap-anywhere",
-                fresh ? "font-medium text-ink" : "text-muted",
-              )}
-            >
-              {last.kind === "draft" ? (
-                <span className="text-accent-text">{DRAFT}</span>
-              ) : null}
-              {last.words}
-            </span>
-            {fresh ? (
-              <span
-                role="img"
-                aria-label="New"
-                className="size-2.5 flex-none rounded-full bg-accent"
-              />
-            ) : null}
             <TalkCount
               count={tendyAsks(live.data, tendy.id, live.now).length}
               least={0}
             />
+            {fresh ? (
+              <span
+                role="img"
+                aria-label="New"
+                className="size-2.5 flex-none self-center rounded-full bg-accent"
+              />
+            ) : null}
+            <span className="flex-none text-meta tabular-nums text-muted">
+              {lastMoved(tendy, live.now)}
+            </span>
+          </span>
+          <span
+            data-preview=""
+            className={cx(
+              "line-clamp-2 min-w-0 text-ui wrap-anywhere",
+              fresh ? "font-medium text-ink" : "text-muted",
+            )}
+          >
+            {last.kind === "draft" ? (
+              <span className="text-accent-text">{DRAFT}</span>
+            ) : null}
+            {last.words}
           </span>
         </span>
       </button>

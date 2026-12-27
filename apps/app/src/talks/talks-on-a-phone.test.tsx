@@ -165,6 +165,161 @@ describe("where Tend opens on a phone", () => {
   });
 });
 
+const asking = (
+  from: string,
+  at: number,
+  question: string,
+): Data["asks"][number] => {
+  const first = DATA.asks[0]!;
+  return {
+    ...first,
+    id: `ask-${from}-${at}` as typeof first.id,
+    key: `${from}-${at}`,
+    from: TendyId.spelled(from),
+    wants: withQuestions(first.wants, [
+      { ...questionsOf(first)[0]!, question },
+    ]),
+  };
+};
+
+const ASKING: Data = {
+  ...DATA,
+  asks: [
+    ...DATA.asks,
+    asking("t-tidal-wren", 2, "Should the cap reset at **midnight**?"),
+    asking("t-tidal-wren", 3, "Which plan gets the higher cap?"),
+    asking("t-quiet-heron", 1, "Rowan's question"),
+    asking("t-dusk-otter", 1, "Willow's question"),
+    asking("t-reed", 1, "Thistle's question"),
+  ],
+  tendies: DATA.tendies.map((one) =>
+    ["t-quiet-heron", "t-dusk-otter", "t-reed"].includes(one.id)
+      ? {
+          ...one,
+          state: {
+            kind: "waitingOnYou",
+            ask: `ask-${one.id}-1`,
+            since: "2026-11-11T10:30:00Z",
+          } as Tendy["state"],
+        }
+      : one,
+  ),
+};
+
+const needs = (): HTMLElement =>
+  body().getByRole("region", { name: /^Needs you/ });
+
+const askers = (): readonly HTMLElement[] => [
+  ...needs().querySelectorAll<HTMLElement>("[data-need]"),
+];
+
+describe("what needs you on the list", () => {
+  test("each Tendy that asks stands once, with how many it asks and its first question in plain words over three lines", async () => {
+    await phone(ASKING);
+    const linden = askers().find(
+      (one) => one.dataset.needFrom === "t-tidal-wren",
+    )!;
+    const question = linden.querySelector<HTMLElement>("[data-preview]")!;
+    expect([
+      new Set(askers().map((one) => one.dataset.needFrom)).size,
+      linden.textContent?.includes("Linden"),
+      linden.querySelector("[data-talk-count]")?.textContent,
+      question.textContent,
+      question.className.includes("line-clamp-3"),
+    ]).toEqual([
+      askers().length,
+      true,
+      "3",
+      questionsOf(DATA.asks[0]!)[0]!.question,
+      true,
+    ]);
+  });
+
+  test("three Tendies stand, and one press names who else asks and shows them in place", async () => {
+    await phone(ASKING);
+    const shown = askers().map((one) => one.dataset.needFrom!);
+    const press = within(needs()).getByRole("button", { name: / ask too$/ });
+    const hidden = [
+      "t-calm-moth",
+      "t-quiet-heron",
+      "t-dusk-otter",
+      "t-reed",
+      "t-tidal-wren",
+    ]
+      .filter((one) => !shown.includes(one))
+      .map((one) => nameOf(TendyId.spelled(one)));
+    expect([shown.length, press.textContent]).toEqual([
+      3,
+      `${hidden.join(" and ")} ask too`,
+    ]);
+    fireEvent.click(press);
+    await settled();
+    expect([
+      askers().length,
+      within(needs()).queryByRole("button", { name: / ask too$/ }),
+    ]).toEqual([5, null]);
+  });
+
+  test("pressing a Tendy there raises its first question", async () => {
+    await phone(ASKING);
+    fireEvent.click(
+      askers().find((one) => one.dataset.needFrom === "t-tidal-wren")!,
+    );
+    const sheet = await waitFor(() => body().getByRole("dialog"));
+    expect(sheet.textContent).toContain(
+      questionsOf(DATA.asks[0]!)[0]!.question,
+    );
+  });
+
+  test("faces in both lists are one size, so the words start at one edge", async () => {
+    await phone(ASKING);
+    const widths = [
+      ...document.querySelectorAll<HTMLElement>(
+        "[data-need] [data-sprite], [data-talk] [data-sprite]",
+      ),
+    ].map((one) => one.style.width);
+    expect(new Set(widths).size).toBe(1);
+  });
+});
+
+describe("a conversation's line on the list", () => {
+  test("its preview reads as plain words over both lines, without the marks it was written in", async () => {
+    await phone({
+      ...DATA,
+      tendies: DATA.tendies.map((one) =>
+        one.id === MOSS
+          ? {
+              ...one,
+              line: "The preview page ([#5221](https://example.com/5221))\nlanded `a1b2c3d`",
+            }
+          : one,
+      ),
+    });
+    expect(rowOf(MOSS).querySelector("[data-preview]")?.textContent).toBe(
+      "The preview page (#5221) landed a1b2c3d",
+    );
+  });
+
+  test("what is new is marked beside its age, leaving the preview the whole width", async () => {
+    const { client } = await phone();
+    await act(async () =>
+      client.show({
+        ...DATA,
+        tendies: DATA.tendies.map((one) =>
+          one.id === MOSS ? { ...one, line: "All twelve are written." } : one,
+        ),
+      }),
+    );
+    await settled();
+    const dot = within(rowOf(MOSS)).getByRole("img", { name: "New" });
+    const preview = rowOf(MOSS).querySelector("[data-preview]")!;
+    expect([
+      dot.parentElement!.contains(preview),
+      dot.parentElement!.textContent?.includes(nameOf(MOSS)),
+    ]).toEqual([false, true]);
+  });
+});
+
 describe("one page for each Tendy", () => {
   test("pressing a conversation opens it alone, its face marked among at most five, in the list's order", async () => {
     await phone();

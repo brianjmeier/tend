@@ -300,7 +300,8 @@ test.each([
     ).toBeDefined();
     await phone.presses("Close board");
     await phone.presses("Conversations");
-    await phone.presses(/^Cap per endpoint/);
+    fireEvent.click(document.querySelector("[data-need-from='t-tidal-wren']")!);
+    await phone.rests(100);
     expect([
       body().getByText("Linden’s chat opens when the computer answers.") !==
         null,
@@ -478,9 +479,9 @@ const homeAsks = (now: Data): Data => ({
 test("a question tapped on a kept copy opens nothing once the person has gone back to the list, Home's own too, and says so when it is no longer open", async () => {
   const phone = await opened({ copy: homeAsks(fixture()) });
   const asked = () =>
-    body()
-      .getAllByRole("button")
-      .find((one) => one.textContent?.includes("Juniper · "))!;
+    document.querySelector<HTMLElement>(
+      `[data-need-from='${homeOf(fixture())!.id}']`,
+    )!;
   fireEvent.click(asked());
   await phone.rests(100);
   expect(waits()).toBe(1);
