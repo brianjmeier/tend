@@ -1,7 +1,7 @@
 import "../../../../test-support/dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 
 import {
   answered,
@@ -11,6 +11,7 @@ import {
 import {
   TendyId,
   type Press,
+  type RowAsks,
 } from "../../../../../../packages/protocol/src/index";
 import {
   fixture,
@@ -38,7 +39,11 @@ const opening = (pr: number): Press => ({
 });
 
 const reading = (
-  rows: readonly { readonly id: string; readonly press: Press | null }[],
+  rows: readonly {
+    readonly id: string;
+    readonly press: Press | null;
+    readonly asks?: RowAsks;
+  }[],
 ): Data => {
   const items = rows.map((row) => ({
     id: row.id,
@@ -47,6 +52,7 @@ const reading = (
     word: null,
     tone: "plain",
     press: row.press,
+    asks: row.asks ?? null,
     group: "made up",
     tags: [],
     progress: null,
@@ -193,4 +199,50 @@ describe("a press on a row of a list a toolkit's source reads", () => {
       button.className.includes("whitespace-normal"),
     ]).toEqual([true, true]);
   });
+});
+
+test("a confirmation cannot submit a replacement input in the same row", async () => {
+  const sent: unknown[] = [];
+  const { call } = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "boards.press": (input) => {
+        sent.push(input);
+        return answered({ kind: "done", done: { opened: 12 } });
+      },
+    },
+  });
+  const { presses } = recordedPresses(call);
+  const row = (id: string) => {
+    const data = reading([
+      {
+        id: "#12",
+        press: { ...opening(12), input: { id } },
+        asks: { question: "Open it?", says: "Open this version." },
+      },
+    ]);
+    return portsFor(
+      { data, now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW },
+      presses,
+      () => {},
+    );
+  };
+  const view = drawnWith(LISTED, row("first"));
+  fireEvent.click(buttonNamed(view.container, "Open #12"));
+  const dialog = view.getByRole("alertdialog");
+  view.redraw(LISTED, row("first"));
+  expect(view.getByRole("alertdialog") === dialog).toBe(true);
+  view.redraw(LISTED, row("second"));
+  await act(async () => {
+    fireEvent.submit(dialog);
+  });
+  expect(sent).toEqual([]);
+  expect(view.queryByRole("alertdialog")).toBeNull();
+  fireEvent.click(buttonNamed(view.container, "Open #12"));
+  fireEvent.submit(view.getByRole("alertdialog"));
+  await waitFor(() =>
+    expect(sent).toMatchObject([{ input: { id: "second" } }]),
+  );
 });
