@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { OlderPage, type Client } from "../../../packages/client/src/index";
+import { LONG_STOOD_MS } from "../../../packages/client/src/steady";
 import type { Data } from "../../../packages/view/src/index";
 import { thrownWords, type Clock } from "../../../packages/world/src/index";
 import { quietLines, type QuietLines } from "./quiet-lines";
@@ -12,6 +13,8 @@ export type Daemon =
   | { readonly kind: "lost"; readonly data: Data; readonly since: number };
 
 const REDIAL_MS: readonly number[] = [1_000, 2_000, 3_000];
+
+export const EARLY_REDIAL_MS = 250;
 
 const redialAfter = (missed: number): number =>
   REDIAL_MS[Math.min(missed, REDIAL_MS.length - 1)]!;
@@ -40,21 +43,36 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
   const [older, setOlder] = useState(0);
   const [quiet] = useState(quietLines);
   const missed = useRef(0);
+  const early = useRef(0);
   const redial = useCallback(() => setDial((count) => count + 1), []);
   useEffect(() => {
     const stop = new AbortController();
     let waiting: unknown = null;
     let held: Data | null = null;
-    const over = (why: string): void => {
+    let stoodFrom: number | null = null;
+    const over = (why: string, older: boolean): void => {
       if (stop.signal.aborted) return;
       const at = clock.now();
       setDaemon((was) => lostFrom(was, why, at));
-      waiting = clock.setTimeout(redial, redialAfter(missed.current));
+      const stoodLong =
+        stoodFrom !== null && clock.monotonic() - stoodFrom >= LONG_STOOD_MS;
+      if (stoodLong && !older) {
+        early.current = EARLY_REDIAL_MS;
+        waiting = clock.setTimeout(redial, EARLY_REDIAL_MS);
+        return;
+      }
+      waiting = clock.setTimeout(
+        redial,
+        redialAfter(missed.current) - early.current,
+      );
+      early.current = 0;
       missed.current += 1;
     };
     client
       .data(stop.signal, (data) => {
         missed.current = 0;
+        early.current = 0;
+        stoodFrom ??= clock.monotonic();
         if (held === data) quiet.tell();
         held = data;
         setDaemon((was) =>
@@ -64,11 +82,11 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
         );
       })
       .then(
-        () => over(ENDED),
+        () => over(ENDED, false),
         (error: unknown) => {
-          if (error instanceof OlderPage && !stop.signal.aborted)
-            setOlder((count) => count + 1);
-          over(thrownWords(error));
+          const older = error instanceof OlderPage;
+          if (older && !stop.signal.aborted) setOlder((count) => count + 1);
+          over(thrownWords(error), older);
         },
       );
     return () => {
