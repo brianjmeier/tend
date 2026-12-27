@@ -35,10 +35,12 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
-    "saving": (kits / "reviewers/attempt.test.ts", "a reassignment during pr.diff cannot save|a delayed review cannot|a new hold takes precedence|a previously stored changes draft", 6),
+    "progress": (kits / "reviewers/due.test.ts", "a delayed progress report cannot erase", 1),
+    "saving": (kits / "reviewers/attempt.test.ts", "a reassignment during pr.diff cannot save|a delayed review cannot|a new hold takes precedence|a previously stored changes draft", 8),
     "rest": (src / "compose-shares.test.ts", "during Start Over accepts fresh input", 6),
     "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval|cannot revive an old draft|a late reader cannot post|cannot revive an unanswered draft|before reader cleanup", 8),
-    "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs|a changes draft supersedes|dropping all findings cannot restore", 4),
+    "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs|a changes draft supersedes|dropping all findings cannot restore", 5),
+    "inherited": (kits / "computer/allow.test.ts", "opening Notes with an outer Allow", 2),
     "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes|Notes is checked again at launch", 7),
     "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer|a failed initial read can recover", 3),
     "shares": (src / "compose-shares.test.ts", "Start Over never delivers|a share begun before Stop|a share begun before launch", 3),
@@ -56,13 +58,20 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
       for (const result of writes)
         if (result.status === "rejected") throw result.reason;'''
 faults = {
+    "progress": [
+        ("overwrite-progress", kits / "reviewers/index.ts",
+         "if (!kept || !stillAssigned(kept, found, review.head))", "if (!kept)",
+         "a delayed progress report cannot erase"),
+    ],
     "saving": [
         ("wrong-assignment", kits / "reviewers/index.ts", "if (input.round !== found.review.assigned)",
          "if (false)", "a delayed review cannot post"),
         ("overwrite-hold", kits / "reviewers/index.ts", "now.hold?.id !== found.kept.hold?.id ||",
          "", "replacing a hold"),
-        ("skip-new-hold", kits / "reviewers/index.ts", 'if (verdict === "approve" && now.hold?.head === view.head)',
-         "if (false)", "before dispatch"),
+        ("skip-new-hold", kits / "reviewers/index.ts", "now.hold?.head === view.head || isListed(rules, view.author.login)",
+         "isListed(rules, view.author.login)", "over approval before dispatch"),
+        ("ignore-author", kits / "reviewers/index.ts", "now.hold?.head === view.head || isListed(rules, view.author.login)",
+         "now.hold?.head === view.head", "author before dispatch"),
         ("approve-over-draft", kits / "reviewers/index.ts", 'currentDraft(was, draftIn(stored.get(partKey("draft", key))))',
          "false", "a previously stored changes draft"),
         ("save-overtaken-draft", kits / "reviewers/index.ts",
@@ -92,6 +101,8 @@ faults = {
          "after a later round cannot revive an old draft"),
     ],
     "held": [
+        ("revive-on-upgrade", kits / "reviewers/index.ts", 'if (draft.id === "legacy" && draft.verdict === "changes")',
+         "if (false)", "superseded approval: upgraded"),
         ("revive-approval", kits / "reviewers/index.ts",
          'changes.set(found.key, { ...now, hold: { ...now.hold, words: null } });',
          "", "dropping all findings cannot restore"),
@@ -101,6 +112,10 @@ faults = {
         ("carry-stale-approval", kits / "reviewers/index.ts",
          "next = { ...next, hold: { ...next.hold, words: null } };", "void next;",
          "a new round at the same commit needs fresh approval words"),
+    ],
+    "inherited": [
+        ("miss-inner-refusal", kits / "computer/allow.ts",
+         "refusedDuringLaunch.get(tend.world)?.add(key);", "", "Not now for Notes"),
     ],
     "launch": [
         ("stale-app", kits / "computer/mac.ts", "const still = await judged(doing, current);",
@@ -215,8 +230,8 @@ faults = {
          "const forgetCarried = async (tendy: TendyId): Promise<void> => {\n    const read = await pendingOf(tendy);",
          "during Start Over cannot reissue a steer"),
         ("resume-before-repair", turns,
-         "const read = await readForChange(tendy);\n      const was =",
-         "const read = await pendingOf(tendy);\n      const was =",
+         "const read = await readForChange(tendy).catch(failedRecovery);\n      const was =",
+         "const read = await pendingOf(tendy).catch(failedRecovery);\n      const was =",
          "Resume after a failed held write"),
         ("retry-old-put-back", turns, "saved.words.some(isSay(back.words.id))",
          "false", "the old put-back record"),
