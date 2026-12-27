@@ -78,6 +78,8 @@ import {
   type ProgramEvent,
   type ResumeToken,
   type Route,
+  WindowName,
+  type ModelRefusal,
 } from "../../../../packages/programs/src/index";
 import {
   fakeRepo,
@@ -141,7 +143,9 @@ import {
   routeNamesOf,
   type Conversations,
   type TurnRow,
+  PACED_ROWS_MS,
 } from "../turns/index";
+import { heldWhileBusy } from "../turns/test-support/busy";
 import { followed } from "../turns/live";
 import { rowLine, TAIL_BYTES } from "../turns/transcript";
 import {
@@ -2183,6 +2187,74 @@ describe("the roster", () => {
         [lead, "nothing"],
       ],
     ]);
+  });
+
+  test("a promise that runs out with no result owed stops showing within the span of paced rows while another Tendy works in silence", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    await b.roster.keepFinishing(lead, {
+      starter: null,
+      starterRound: null,
+      round: { n: 0, state: "closed", cause: null, miss: null },
+      told: { kind: "none" },
+      sending: [],
+      obligations: [],
+      settledRounds: [],
+      promised: [
+        {
+          toolkit: ToolkitId.spelled("shelf"),
+          key: "jam",
+          words: "the jam",
+          until: new Date(FAKE_START + 60_000).toISOString() as At,
+        },
+      ],
+    });
+    const busy = await heldWhileBusy(
+      fake.world,
+      b.touches,
+      () => b.roster.state(lead).kind,
+    );
+    fake.clock.advance(60_000);
+    await busy.works();
+    const shown = [busy.held()];
+    fake.clock.advance(PACED_ROWS_MS);
+    shown.push(busy.held());
+    busy.stop();
+    await b.stop();
+    expect(shown).toEqual(["waits", "idle"]);
+  });
+
+  test("a spent limit that frees stops showing within the span of paced rows while another Tendy works in silence", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const b = await bench(fake);
+    const lead = await unbriefedUnder(b, b.roster.root()!);
+    const account = {
+      program: STAND_IN,
+      credential: { kind: "own" },
+    } as const;
+    const spent: ModelRefusal = {
+      kind: "spent",
+      window: WindowName.spelled("five_hour"),
+      resets: new Date(FAKE_START + 60_000).toISOString() as At,
+      reason: null,
+    };
+    await b.choices.mark(account, spent);
+    b.choices.refusedOn(lead, account, spent);
+    const busy = await heldWhileBusy(fake.world, b.touches, () => {
+      const hosted = b.roster.hosting(lead);
+      return hosted.kind === "hosting"
+        ? (hosted.hosting.limit?.kind ?? null)
+        : hosted.kind;
+    });
+    fake.clock.advance(60_000);
+    await busy.works();
+    const shown = [busy.held()];
+    fake.clock.advance(PACED_ROWS_MS);
+    shown.push(busy.held());
+    busy.stop();
+    await b.stop();
+    expect(shown).toEqual(["spent", null]);
   });
 
   test("a resting Tendy reads waiting on what a toolkit it holds promised it, on its line too; a promise run out or from a toolkit not loaded is not waited on; a stall shows over a promise; idle once nothing is promised", async () => {
@@ -5868,7 +5940,7 @@ describe("a route is picked from what the programs offer", () => {
         null,
       );
     const map =
-      "The Accounts map far has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Fallbacks.";
+      "The Accounts map far has no account that runs on birchwood, where this Tendy runs: add one for birchwood to it under Model defaults.";
     const byTendy = refusalOf(await ask({ kind: "tendy", tendy: lead }, null));
     const byPerson = refusalOf(await ask(PERSON, null));
     const passed = kindOf(
@@ -5983,7 +6055,7 @@ describe("a route is picked from what the programs offer", () => {
     ]).toEqual([
       [
         "invalid",
-        `${tendy} stays pinned: no fallback pool in this garden serves the role builder, so unpinned it would have no route. Apply a fallback pool to the role under Fallbacks first, or pin it on another route.`,
+        `${tendy} stays pinned: no defaults in this garden serve the role builder, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.`,
       ],
       { kind: "route", route: PICKED },
       [],
@@ -17846,8 +17918,7 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
       ? [answer.refusal.kind.kind, answer.refusal.why]
       : [answer.kind];
   const proposalOf = (b: Bench, tendy: TendyId): string | null =>
-    b.roster.namesProposed().find((one) => one.tendy === tendy)?.proposed ??
-    null;
+    b.roster.nameProposed(tendy)?.proposed ?? null;
   const done = (key: string, value: string): Answer => ({
     kind: "done",
     done: { [key]: value } as never,
@@ -18045,6 +18116,7 @@ describe("a Tendy proposes a name for its own garden, and the person keeps or dr
       "done",
     );
     expect(recordOf(again, tendy).proposedName).toBe("shelf keeper");
+    expect(proposalOf(again, tendy)).toBeNull();
     await again.stop();
     const third = await bench(fake);
     expect(kindOf(await third.roster.restore(tendy, PERSON))).toBe("done");

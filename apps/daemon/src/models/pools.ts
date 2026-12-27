@@ -59,8 +59,6 @@ type Want =
   | { readonly kind: "pinned"; readonly step: ModelStep }
   | { readonly kind: "list"; readonly at: number; readonly locked: boolean };
 
-type Placed = { readonly at: number; readonly route: Route };
-
 const STAY: Decision = { kind: "stay" };
 
 const DEFAULT_STEP: ModelStep = { target: { kind: "default" }, effort: null };
@@ -213,15 +211,20 @@ const resolveStepOn = (
   };
   if (one.offers.length > 0) {
     const allowedOffers = one.offers.filter(
-      (offer) => isModelBanned(walk.bans, offer.id, [offer], context) === null,
+      (offer) =>
+        isModelBanned(walk.bans, offer.id, [offer], context) === null &&
+        fencedBy(walk.fence, {
+          ...one.account,
+          model: offer.id,
+          effort: step.effort,
+        }) === null,
     );
+    if (allowedOffers.length === 0) return null;
     if (step.target.kind === "default") {
-      const preferred = one.offers.find((offer) => offer.preferred) ?? null;
-      if (
-        preferred !== null &&
-        isModelBanned(walk.bans, preferred.id, [preferred], context) !== null
-      )
-        return null;
+      // A default launch sends no model id. Check the program's actual
+      // preference before the id is lost, even if another offer is allowed.
+      const preferred = one.offers.find((offer) => offer.preferred);
+      if (preferred && !allowedOffers.includes(preferred)) return null;
     }
     const matched = matchModelOffer(step.target, step.effort, allowedOffers);
     if (matched === null) return null;
@@ -292,26 +295,28 @@ const triedSteps = (
   return [first, ...walk.models.filter((_, at) => at !== want.at)];
 };
 
-export const runOnPool =
-  (walk: PoolWalk, want: Want | null) =>
-  (one: PoolAccountLive): Route | null => {
-    for (const step of triedSteps(walk, want)) {
+// A limit belongs to an account. Keep its best compatible model, then
+// exhaust every account for that model before considering the next one.
+const ordered = (walk: PoolWalk, want: Want | null): readonly Route[] => {
+  const routes: Route[] = [];
+  const placed = new Set<PoolAccountLive>();
+  for (const step of triedSteps(walk, want)) {
+    for (const one of walk.accounts) {
+      if (placed.has(one)) continue;
       const route = resolveStepOn(walk, one, step);
-      if (route !== null) return route;
+      if (route !== null) {
+        placed.add(one);
+        routes.push(route);
+      }
     }
-    return null;
-  };
+  }
+  return routes;
+};
 
 export const orderOnPool = (
   walk: PoolWalk,
   wanted: Wanted | null,
-): readonly Route[] => {
-  const runs = runOnPool(walk, wantOf(walk, wanted));
-  return walk.accounts.flatMap((one) => {
-    const route = runs(one);
-    return route === null ? [] : [route];
-  });
-};
+): readonly Route[] => ordered(walk, wantOf(walk, wanted));
 
 const runningAt = (walk: PoolWalk, route: Route): number | null => {
   const target = targetOf(route.model);
@@ -319,6 +324,18 @@ const runningAt = (walk: PoolWalk, route: Route): number | null => {
     (step) => sameTarget(step.target, target) && step.effort === route.effort,
   );
   if (exact >= 0) return exact;
+  // An alias or a translated effort may differ from the running route.
+  // Resolve against this account before guessing from the requested step.
+  const here = walk.accounts.find((one) =>
+    sameAccount(one.account, accountOf(route)),
+  );
+  if (here) {
+    const matched = walk.models.findIndex((step) => {
+      const candidate = resolveStepOn(walk, here, step);
+      return candidate !== null && sameRoute(candidate, route);
+    });
+    if (matched >= 0) return matched;
+  }
   const near = walk.models.findIndex((step) => sameTarget(step.target, target));
   return near >= 0 ? near : null;
 };
@@ -352,16 +369,8 @@ export const decideOnPool = (
   const want = wantOf(walk, standing.wanted);
   const freed = (route: Route): boolean => isFree(ledger, accountOf(route));
   const isHere = (route: Route): boolean => sameAccount(accountOf(route), here);
-  const placedFor = (wanting: Want | null): readonly Placed[] => {
-    const runs = runOnPool(walk, wanting);
-    return walk.accounts.flatMap((one, at) => {
-      const route = runs(one);
-      return route === null ? [] : [{ at, route }];
-    });
-  };
-  const placed = placedFor(want);
-  const routes = placed.map((one) => one.route);
-  const mine = placed.find((one) => isHere(one.route)) ?? null;
+  const routes = ordered(walk, want);
+  const mine = routes.findIndex(isHere);
   const others = routes.filter((route) => !isHere(route));
   const spentEnds = [...routes, current]
     .filter((route) => !freed(route))
@@ -382,47 +391,37 @@ export const decideOnPool = (
     if (event.refusal.kind === "content-refused") {
       const below = nextAfterBlock(walk, current, want);
       if (below !== null) {
-        const runsBelow = runOnPool(walk, below);
-        const stays =
-          mine !== null && freed(current)
-            ? runsBelow(walk.accounts[mine.at]!)
-            : null;
-        if (stays !== null && !sameRoute(stays, current))
-          return move(stays, why, below);
-        const onward =
-          placedFor(below).find(
-            (one) => freed(one.route) && !sameRoute(one.route, current),
-          ) ?? null;
-        if (onward !== null) return move(onward.route, why, below);
+        const onward = ordered(walk, below).find(
+          (route) => freed(route) && !sameRoute(route, current),
+        );
+        if (onward !== undefined) return move(onward, why, below);
       }
+      return { kind: "hold", until: null };
     }
     const other = others.find(freed) ?? null;
     if (other !== null) return move(other, why, want);
     return freed(current) ? STAY : hold;
   }
 
-  if (event.kind === "pinned") {
-    const best = routes.find(freed) ?? null;
-    if (best === null) return hold;
+  // A pick may have waited on a limit. When it frees, even the same
+  // account may need a different model or effort before work resumes.
+  if (event.kind === "pinned" || event.kind === "wake") {
+    const best = routes.find(freed);
+    if (!best) return hold;
     return sameRoute(best, current)
       ? STAY
-      : move(best, { kind: "pinned" }, want);
-  }
-
-  if (event.kind === "wake" && !freed(current)) {
-    const onward = others.find(freed) ?? null;
-    return onward === null ? hold : move(onward, { kind: "freed" }, want);
+      : move(
+          best,
+          { kind: event.kind === "pinned" ? "pinned" : "freed" },
+          want,
+        );
   }
 
   const best = routes.find(freed) ?? null;
-  if (mine === null)
+  if (mine < 0)
     return best !== null && !standing.startedHere
       ? move(best, { kind: "freed" }, want)
       : STAY;
-  const back =
-    placed
-      .filter((one) => one.at < mine.at)
-      .map((one) => one.route)
-      .find(freed) ?? null;
+  const back = routes.slice(0, mine).find(freed) ?? null;
   return back === null ? STAY : move(back, { kind: "freed" }, want);
 };

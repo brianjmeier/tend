@@ -32,7 +32,7 @@ import {
   type Stand,
 } from "./stand";
 import {
-  allTended,
+  knownNumbered,
   linkOf,
   nameOf as tendyName,
   sameRef,
@@ -147,11 +147,13 @@ const locate = async (tend: Tend, said: string): Promise<Located | null> => {
   const explicit = owner && repo ? { owner, repo, number } : null;
   const garden = tend.caller.garden;
   const roster = tend.roster();
-  const held = (await allTended(tend)).filter(
-    ({ tended }) =>
-      tended.number === number &&
-      (explicit === null || sameRef(tended, explicit)),
-  );
+  const held = (await knownNumbered(tend, number)).flatMap(({ tending }) => {
+    const tendy = tenderOf(tend, tending);
+    return tendy !== null &&
+      (explicit === null || sameRef(tending.pull, explicit))
+      ? [{ tendy, pull: tending.pull }]
+      : [];
+  });
   const here = held.filter(
     ({ tendy }) => tendy === garden || gardenHolds(roster, garden, tendy),
   );
@@ -159,7 +161,7 @@ const locate = async (tend: Tend, said: string): Promise<Located | null> => {
   const configured = await configuredRef(tend, number);
   if (configured === "unread") return null;
   const holder = here[0];
-  const known = holder?.tended ?? configured;
+  const known = holder?.pull ?? configured;
   const matches =
     known === null
       ? (await rememberedRefs(tend, number)).filter(

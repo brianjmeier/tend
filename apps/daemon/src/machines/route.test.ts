@@ -1499,6 +1499,7 @@ describe("what a daemon answers a peer", () => {
     const names: readonly ProcedureName[] = [
       "tendies.say",
       "tendies.steer",
+      "tendy.pick",
       "tendies.pin",
       "tendies.unpin",
       "mail.deliver",
@@ -1558,6 +1559,7 @@ describe("what a daemon answers a peer", () => {
     const asked: readonly (readonly [ProcedureName, unknown])[] = [
       ["tendies.say", tendy],
       ["tendies.steer", tendy],
+      ["tendy.pick", { ...tendy, change: { kind: "inherit" } }],
       ["tendies.pin", tendy],
       ["tendies.unpin", tendy],
       ["mail.deliver", { to: NEAR }],
@@ -1921,6 +1923,7 @@ describe("what a daemon answers a peer", () => {
       [
         "tendies.say",
         "tendies.steer",
+        "tendy.pick",
         "tendies.pin",
         "tendies.unpin",
         "mail.deliver",
