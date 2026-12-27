@@ -72,3 +72,32 @@ test("a mark can open a name or be part of one, and an id takes precedence over 
   ).toEqual(["t-tree", "t-literal", "t-tree"]);
   expect(view.container.textContent).toBe("@Oak, @Elm and Oak");
 });
+
+test("keep up to three trailing characters with a chip, or just the first of a longer run", () => {
+  const refs = tendyRefsOf(
+    [
+      { id: TendyId.spelled("t-oak"), name: "Oak" },
+      { id: TendyId.spelled("t-fern"), name: "🌱Fern" },
+      // A longer candidate ends halfway through the chestnut.
+      { id: TendyId.spelled("t-partial"), name: "Oak\uD83C" },
+    ],
+    () => {},
+  );
+  const text = "Oak🌰🌰🌰 Oak🌰🌰🌰🌰 Oak,🌱Fern. Oak\uD830\uFE0Fabcd";
+  const view = render(<>{withTendyChips(text, "word", refs)}</>);
+  expect(
+    view
+      .getAllByRole("button")
+      .map((chip) => [
+        chip.getAttribute("data-tendy-ref"),
+        chip.closest(".whitespace-nowrap")?.textContent,
+      ]),
+  ).toEqual([
+    ["t-oak", "Oak🌰🌰🌰"],
+    ["t-oak", "Oak🌰"],
+    ["t-oak", "Oak,"],
+    ["t-fern", "🌱Fern."],
+    ["t-oak", "Oak\uD830"],
+  ]);
+  expect(view.container.textContent).toBe(text);
+});

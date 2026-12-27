@@ -30,8 +30,24 @@ export const NO_TENDY_REFS: TendyRefs = {
 export const openGarden = (act: Acts, tendy: TendyId) =>
   act({ kind: "open", subject: { kind: "tendy", tendy } });
 
-const BEFORE = "(?<![\\p{L}\\p{N}_-])";
+const WORD = /[\p{L}\p{N}_-]/u;
+const BEFORE = `(?<!${WORD.source})`;
 const MARK = new RegExp(`\\S${BEFORE}`, "u");
+
+// Keep a short suffix together, but let a longer one wrap after its
+// first character. Iterate by code point, even beside an unpaired surrogate.
+const tailOf = (text: string, start: number): string | null => {
+  // A malformed name must not end halfway through a surrogate pair.
+  if (text.codePointAt(start - 1)! > 0xffff) return null;
+  const tail: string[] = [];
+  for (const char of text.slice(start)) {
+    if (/\s/u.test(char)) break;
+    if (tail.length === 0 && WORD.test(char)) return null;
+    if (tail.length === 3) return tail[0]!;
+    tail.push(char);
+  }
+  return tail.join("");
+};
 
 // A single alternation of every name and id gets expensive in WebKit and
 // can outgrow the regexp limit. Index just the lengths for each initial,
@@ -54,7 +70,6 @@ const matcher = (
     .join("");
   // A hit can start on an initial at a word boundary or on a mark before it.
   const starts = new RegExp(`${BEFORE}([${initials}])|${MARK.source}`, "gu");
-  const tail = /(?![\p{L}\p{N}_-])(?:\S{1,3}(?=\s|$)|\S)?/uy;
   const match = (text: string, start: number) => {
     const first = text.codePointAt(start);
     if (first === undefined) return null;
@@ -65,10 +80,8 @@ const matcher = (
       if (end > text.length) continue;
       const tendy = byWord.get(text.slice(start, end));
       if (tendy === undefined) continue;
-      tail.lastIndex = end;
-      const after = tail.exec(text);
-      if (after?.index === end)
-        return { tendy, end: tail.lastIndex, tail: after[0] };
+      const tail = tailOf(text, end);
+      if (tail !== null) return { tendy, end: end + tail.length, tail };
     }
     return null;
   };
