@@ -481,3 +481,24 @@ test("a failed save leaves the selection available and tells the person it is lo
   expect(phone.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
   expect(phone.result.current.localOnly).toBe(true);
 });
+test("a delayed first save cannot hide a refused second save on a single screen", async () => {
+  const facts = fakeStored();
+  let n = 0;
+  const release = Promise.withResolvers<void>();
+  const phone = device({
+    ...facts,
+    write: async (key, value) => {
+      if (++n === 1) {
+        await release.promise;
+        return facts.write(key, value);
+      }
+      return "disk full";
+    },
+  });
+  await act(async () => phone.result.current.choose(0, "Per plan"));
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  expect(phone.result.current.left).toBe(0);
+  await act(async () => release.resolve());
+  expect(phone.result.current.chosen[1]!.picked).toEqual(["Per endpoint"]);
+  expect(phone.result.current.localOnly).toBeTrue();
+});

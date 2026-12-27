@@ -94,7 +94,8 @@ export const selectionsOver = (stored: Stored) => {
         if (read.kind !== "read" || sameJson(read.value, pending.value)) return;
         // A different screen may have written again before our own receipt
         // arrived. Read back only when the two updates crossed.
-        void pending.done.then(async () => {
+        void pending.done.then(async (problem) => {
+          if (problem !== null) return;
           if (latest !== n || writes.has(at.key)) return;
           const now = await stored.read(at.key);
           if (latest === n && !writes.has(at.key)) accept(now);
