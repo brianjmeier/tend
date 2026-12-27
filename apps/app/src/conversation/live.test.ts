@@ -568,6 +568,31 @@ describe("a page following a Tendy's line", () => {
     expect(b.live.view().lost).toBe(false);
   });
 
+  test("a page woken while it waits to dial again dials at once from where it left off; one whose line is on its way, or that stopped, is left alone", async () => {
+    const b = bench();
+    await settle();
+    await b.tell(standOf("e-1", 2, [PERSON], []));
+    b.live.wake();
+    await settle();
+    expect(b.client.follows).toHaveLength(1);
+    b.client.cuts("the line dropped");
+    await settle();
+    expect(b.clock.pending()).toEqual([REDIAL_MS[0]!]);
+    b.live.wake();
+    b.live.wake();
+    await settle();
+    expect([b.clock.pending(), b.client.follows.slice(1)]).toEqual([
+      [],
+      [{ tendy: REED, since: { epoch: "e-1", n: 2 } }],
+    ]);
+    b.client.cuts("the line dropped");
+    await settle();
+    b.live.stop();
+    b.live.wake();
+    await settle();
+    expect(b.client.follows).toHaveLength(2);
+  });
+
   test("no transcript read is asked while lines arrive, and a stopped page dials nothing more", async () => {
     const b = bench();
     await settle();

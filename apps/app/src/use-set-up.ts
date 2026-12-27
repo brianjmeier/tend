@@ -18,6 +18,7 @@ import {
 import type { Data } from "../../../packages/view/src/index";
 import type { Every } from "./conversation/transcript";
 import { outcomeOf } from "./outcome";
+import { useQuietLine } from "./quiet-lines";
 import { linksOf, useMachineLinks } from "./use-machine-links";
 
 export const PROGRAMS = SettingId.spelled("programs");
@@ -85,6 +86,7 @@ export const useSetUp = (
     data,
     (heard) => linksSettling(data, now, heard),
   );
+  useQuietLine(() => void readLinks());
   const [programs, setPrograms] = useState<ReadonlyMap<string, ProgramsRead>>(
     new Map(),
   );

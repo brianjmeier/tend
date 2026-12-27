@@ -2308,6 +2308,9 @@ export const gitRepo = (
     return null;
   };
 
+  const readsNothing = async (at: string): Promise<boolean> =>
+    (await readingAt(at)) === null;
+
   const emptied = async (at: string): Promise<void> => {
     if ((await files.kind(at)).kind !== "folder") return;
     for (const inside of await files.list(at)) await files.remove(inside);
@@ -2892,6 +2895,7 @@ export const gitRepo = (
     move,
     read,
     readings,
+    readsNothing,
     unread,
     ignored,
     olderGit: (signal) =>

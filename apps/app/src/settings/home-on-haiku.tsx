@@ -5,6 +5,7 @@ import type { HomeHaiku } from "../../../../packages/protocol/src/index";
 import { cx } from "../kit/icons";
 import { Switch } from "../kit/switch";
 import { noticeOf, outcomeOf } from "../outcome";
+import { useQuietLine } from "../quiet-lines";
 import { useFinding } from "./finding";
 import { Note } from "./note";
 import { ROW_LINE, SETTING } from "./row";
@@ -49,6 +50,7 @@ export function HomeOnHaikuRow({
   useEffect(() => {
     void read();
   }, [read, fresh]);
+  useQuietLine(() => void read());
   const flip = async (on: boolean): Promise<void> => {
     setRefusal(noticeOf(await haiku.put(on)));
     await read();
