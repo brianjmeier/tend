@@ -21,7 +21,10 @@ export function selection(change: Select, options: ModelOptions) {
   const { model, account, program, effort } = change;
   if (!model && !program && !account && !effort) return null;
   const current = options.order;
-  const accounts = current.accounts ?? [];
+  const approved = options.approved ?? current;
+  const accounts = (current.accounts ?? []).filter((a) =>
+    approved.accounts?.some((b) => same(a, b)),
+  );
   const chosen = accounts.filter(
     (a) =>
       (program === null || a.program === program) &&
@@ -30,13 +33,17 @@ export function selection(change: Select, options: ModelOptions) {
   );
   if (account !== null && chosen.length > 1 && (program || account !== "own"))
     return null;
-  const previous = current.models ?? [];
+  const allowed = approved.models ?? [];
+  const restricted = allowed.some((m) => m.model !== null);
+  const previous = (current.models ?? []).filter(
+    (m) => !restricted || allowed.some((a) => a.model === m.model),
+  );
   const requested =
     previous.find(
       (step) =>
         step.model === model && step.effort === effort && effort !== null,
     ) ?? previous.find((step) => step.model === model);
-  if (model && !requested && previous.some((step) => step.model !== null))
+  if (model && restricted && !allowed.some((a) => a.model === model))
     return null;
   const steps: readonly ModelPreference[] = model
     ? [{ model, effort: effort ?? requested?.effort ?? null }]
@@ -94,7 +101,10 @@ export function selection(change: Select, options: ModelOptions) {
 export type ModelPorts = {
   readonly machine: string;
   readonly models: Models;
-  readonly roster: Pick<Tendies, "hosting" | "pin" | "unpin">;
+  readonly roster: Pick<
+    Tendies,
+    "hosting" | "pin" | "unpin" | "layOver" | "takeOff"
+  >;
   readonly catalog: (garden: TendyId, role: RoleId | null) => Pickable;
   readonly standing: (tendy: TendyId) => TendyId;
   readonly above: (tendy: TendyId) => readonly TendyId[];
@@ -155,7 +165,9 @@ export function modelChoices(p: ModelPorts) {
             "invalid",
             "Leave the other choices empty to inherit.",
           );
-        return p.roster.unpin(tendy, by);
+        return by.kind === "tendy"
+          ? p.roster.takeOff(tendy, by)
+          : p.roster.unpin(tendy, by);
       }
       if (change.kind === "order" && by.kind !== "person")
         return refused("denied", "Only the person chooses a new order.");
@@ -165,6 +177,13 @@ export function modelChoices(p: ModelPorts) {
           "invalid",
           "No approved, available account matches that choice. Read tendy.options again.",
         );
+      // A Gardener may change the preference, never the underlying permission.
+      if (
+        by.kind === "tendy" &&
+        change.kind === "select" &&
+        change.duration === "tendy"
+      )
+        return p.roster.layOver({ tendy, on }, by);
       return p.roster.pin(
         { tendy, on },
         by,

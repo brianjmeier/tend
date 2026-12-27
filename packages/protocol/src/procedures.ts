@@ -1858,7 +1858,7 @@ export const PROCEDURES = {
       calls: ["tendy.pick"],
       onlyReads: false,
       reachesTendies: true,
-      says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Choose a ready account from order.accounts and, when specific models are configured, a model from order.models. Omit unchanged fields. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore garden defaults. Shared changes use settings.change and wait for the person.",
+      says: "Choose a model, program, account or effort for one Tendy below you. Read tendy.options first. Use approved when present, otherwise order. Choose a ready account there and, when specific models are configured, a model from that list. Omit unchanged fields. The choice lasts one turn by default. Use duration tendy for an ongoing choice, or inherit alone to restore the original choice. Only the person can remove their own choice. Shared changes use settings.change and wait for the person.",
     }),
   ),
   "tendies.pin": unreadNext(

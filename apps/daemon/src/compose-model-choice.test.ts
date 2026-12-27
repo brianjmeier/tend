@@ -1,7 +1,11 @@
 import { doneAll } from "../../../packages/tend/src/answers";
 import { UNSAID } from "../../../packages/programs/src/models";
 import { afterEach, expect, test } from "bun:test";
-import { ModelId, isRecord } from "../../../packages/protocol/src/index";
+import {
+  ModelId,
+  TendyId,
+  isRecord,
+} from "../../../packages/protocol/src/index";
 import { fakeSecretStore } from "./settings/fake";
 import {
   homeCallerOn,
@@ -13,6 +17,7 @@ import {
   FAKE_REPO,
   callerIn,
   type Restarting,
+  type Daemon,
   startUnder,
   homeOf,
   listedOn,
@@ -247,6 +252,67 @@ test("Home reads and changes a Tendy on devbox through the same two procedures",
   }
 });
 
+async function offeredModels(daemon: Daemon, tendy: TendyId) {
+  daemon.program.offer({
+    kind: "listed",
+    models: ["first", "backup", "other"].map((name, i) => ({
+      id: ModelId.spelled(name),
+      name,
+      preferred: i === 0,
+      efforts: [],
+      defaultEffort: null,
+      ...UNSAID,
+    })),
+  });
+  await rpcAnswer(daemon, "models.askAgain", daemon.app, {
+    of: { kind: "tendy", tendy },
+    program: "stand-in",
+  });
+  return ["first", "backup"].map((model) => ({
+    model: ModelId.spelled(model),
+    effort: null,
+  }));
+}
+
+test("a Gardener can change an open choice twice and can never remove the person's limits", async () => {
+  const { daemon, call } = await homeCallerOn(
+    await realRolesCode(),
+    fakeSecretStore(),
+  );
+  try {
+    const tendy = daemon.builder;
+    const models = await offeredModels(daemon, tendy);
+    const pick = (model: string) =>
+      call("tendy.pick", { tendy, model, duration: "tendy" });
+    const inherit = () => call("tendy.pick", { tendy, duration: "inherit" });
+    expect((await pick("first")).kind).toBe("done");
+    expect((await pick("other")).kind).toBe("done");
+    expect((await inherit()).kind).toBe("done");
+    expect(
+      (
+        await rpcAnswer(daemon, "tendy.pick", daemon.app, {
+          tendy,
+          change: { kind: "order", accounts: null, models },
+        })
+      ).kind,
+    ).toBe("done");
+    expect((await inherit()).kind).toBe("refused");
+    expect((await pick("other")).kind).toBe("refused");
+    for (const duration of ["turn", "tendy"]) {
+      expect(
+        (await call("tendy.pick", { tendy, model: "backup", duration })).kind,
+      ).toBe("done");
+      expect((await inherit()).kind).toBe("done");
+      expect(await call("tendy.options", { tendy })).toMatchObject({
+        done: { options: { order: { models }, custom: true } },
+      });
+      expect((await pick("other")).kind).toBe("refused");
+    }
+  } finally {
+    await daemon.stop();
+  }
+});
+
 test("the Gardener can promote an approved backup but cannot add a third model, change itself or write defaults", async () => {
   const { daemon, call } = await homeCallerOn(
     await realRolesCode(),
@@ -254,25 +320,7 @@ test("the Gardener can promote an approved backup but cannot add a third model, 
   );
   try {
     const tendy = daemon.builder;
-    daemon.program.offer({
-      kind: "listed",
-      models: ["first", "backup", "other"].map((name, i) => ({
-        id: ModelId.spelled(name),
-        name,
-        preferred: i === 0,
-        efforts: [],
-        defaultEffort: null,
-        ...UNSAID,
-      })),
-    });
-    await rpcAnswer(daemon, "models.askAgain", daemon.app, {
-      of: { kind: "tendy", tendy },
-      program: "stand-in",
-    });
-    const models = ["first", "backup"].map((model) => ({
-      model: ModelId.spelled(model),
-      effort: null,
-    }));
+    const models = await offeredModels(daemon, tendy);
     expect(
       await rpcAnswer(daemon, "tendy.pick", daemon.app, {
         tendy,

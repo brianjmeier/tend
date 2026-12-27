@@ -2485,3 +2485,44 @@ test("a declined last model waits for an explicit choice even when another accou
     await b.stop();
   }
 });
+
+test("an exit after an account refusal is quiet when the next account succeeds", async () => {
+  const b = await bench(
+    [ladder("main", [ONE, TWO], [BUILDER])],
+    setups(ONE, TWO),
+  );
+  try {
+    b.program.play([refusedBy(spent), { kind: "exit", code: 1 }]);
+    b.program.play([{ kind: "say", text: "recovered" }]);
+    await b.say("automatic");
+    await settle();
+    expect(b.program.deliveries()).toHaveLength(2);
+    expect(b.issues).toEqual([]);
+  } finally {
+    await b.stop();
+  }
+});
+
+test("a new request or deliberate switch starts a new incident if recovery fails", async () => {
+  const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+  try {
+    const refuseTurn = async (words: string) => {
+      b.program.play([refusedBy(spent)]);
+      await b.say(words);
+      await settle();
+    };
+    await refuseTurn("first");
+    await b.repinned();
+    expect(b.issues).toEqual([expect.any(String), null, expect.any(String)]);
+    await refuseTurn("second");
+    expect(b.issues).toEqual([
+      expect.any(String),
+      null,
+      expect.any(String),
+      null,
+      expect.any(String),
+    ]);
+  } finally {
+    await b.stop();
+  }
+});

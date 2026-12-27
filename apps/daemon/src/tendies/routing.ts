@@ -160,6 +160,7 @@ export const routing = (options: RoutingOptions): Routing => {
   };
   const resolved = (tendy: TendyId) => {
     if (!issues.delete(tendy)) return;
+    heldSaid.delete(tendy);
     options.onIssue?.(tendy, null);
     touched();
   };
@@ -479,10 +480,13 @@ export const routing = (options: RoutingOptions): Routing => {
       if (await models.finishTurn(tendy)) await route(tendy, RESTORED);
       return;
     }
-    if (event.kind === "person-said") return settle(tendy);
+    if (event.kind === "person-said") {
+      resolved(tendy);
+      return settle(tendy);
+    }
     if (event.kind !== "ended") return;
-    if (event.programIssue) problem(tendy, event.programIssue);
     if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return;
+    if (event.programIssue) problem(tendy, event.programIssue);
     if (event.of === "compaction" && (pending.has(tendy) || holds.has(tendy)))
       return;
     settle(tendy);
@@ -540,9 +544,10 @@ export const routing = (options: RoutingOptions): Routing => {
       await serial.drain();
     },
     repinned: (tendy, restoreModel) =>
-      inOrder(
-        async () => void (await route(tendy, restoreModel ? RESTORED : PINNED)),
-      ),
+      inOrder(async () => {
+        resolved(tendy);
+        await route(tendy, restoreModel ? RESTORED : PINNED);
+      }),
     released: () => inOrder(wakeHeld),
     held: (tendy) => holds.get(tendy) ?? null,
     issue: (tendy) => issues.get(tendy) ?? null,

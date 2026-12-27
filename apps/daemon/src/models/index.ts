@@ -304,6 +304,7 @@ export type Models = {
     catalog: Pickable,
   ): {
     readonly order: ModelOrder;
+    readonly approved: ModelOrder | null;
     readonly inherited: ModelOrder;
     readonly available: readonly ModelAccount[];
     readonly next: Picked | null;
@@ -1011,8 +1012,10 @@ export const models = (options: ModelsOptions): Models => {
   const choicesFor: Models["options"] = (garden, tendy, role, catalog) => {
     const around = tendy === null ? gardensAround(garden) : aroundOf(tendy);
     const base = poolWalkFor(garden, around, role, null);
-    const pin = tendy === null ? null : activePin(tendy);
+    const state = tendy === null ? NOTHING_KEPT : kept(tendy);
+    const pin = state.turn ?? state.pin;
     const selected = pin ? poolWalkFor(garden, around, role, pin.on) : base;
+    const original = state.over === null ? state.pin : state.over.pin;
     const orderOfWalk = (walk: PoolWalk | null): ModelOrder => ({
       accounts:
         walk?.accounts
@@ -1071,14 +1074,19 @@ export const models = (options: ModelsOptions): Models => {
       }),
     );
     return {
+      approved:
+        state.turn || state.over
+          ? orderOfWalk(
+              original ? poolWalkFor(garden, around, role, original.on) : base,
+            )
+          : null,
       inherited: orderOfWalk(base),
       order: orderOfWalk(selected),
       available,
       next: selected
-        ? (orderOnPool(
-            selected,
-            tendy === null ? null : kept(tendy).wanted,
-          ).find((r) => isFree(now, accountOf(r))) ?? null)
+        ? (orderOnPool(selected, state.wanted).find((r) =>
+            isFree(now, accountOf(r)),
+          ) ?? null)
         : null,
     };
   };
@@ -1768,12 +1776,16 @@ export const models = (options: ModelsOptions): Models => {
     role: RoleId,
     by: Hand,
   ): Promise<Answer> => {
-    const { over } = kept(tendy);
-    if (over === null)
-      return refused("invalid", `${tendy}'s pin was laid over nothing.`);
-    return over.pin === null
+    const state = kept(tendy);
+    if (!state.over && !state.turn)
+      return refused(
+        "denied",
+        "Only the person can remove the original choice for this Tendy.",
+      );
+    const original = state.over ? state.over.pin : state.pin;
+    return original === null
       ? unpin(tendy, role, by)
-      : pin(tendy, role, over.pin.on, over.pin.by);
+      : pin(tendy, role, original.on, original.by);
   };
 
   const pinnable = (garden: TendyId, role: RoleId): readonly LadderName[] => {

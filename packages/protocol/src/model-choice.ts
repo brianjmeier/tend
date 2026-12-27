@@ -85,18 +85,22 @@ export const modelAccount = message({
   models: list(ModelId),
 });
 export type ModelAccount = MessageOf<typeof modelAccount>;
-export const modelOptions = message({
-  machine: text,
-  catalog: pickable,
-  current: nullable(runsOn),
-  inherited: modelOrder,
-  order: modelOrder,
-  custom: flag,
-  temporary: flag,
-  available: list(modelAccount),
-  next: nullable(picked),
-  issue: nullable(text),
-});
+export const modelOptions = filledSince(
+  { approved: null },
+  message({
+    approved: nullable(modelOrder),
+    machine: text,
+    catalog: pickable,
+    current: nullable(runsOn),
+    inherited: modelOrder,
+    order: modelOrder,
+    custom: flag,
+    temporary: flag,
+    available: list(modelAccount),
+    next: nullable(picked),
+    issue: nullable(text),
+  }),
+);
 export type ModelOptions = MessageOf<typeof modelOptions>;
 
 export const sameModelAccount = (a: MapCard, b: MapCard) =>

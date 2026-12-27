@@ -6262,6 +6262,7 @@ const roster = (
         `${entry.name}'s pin is kept, but its next route could not be (${thrownWords(error)})`,
       );
     }
+    repinned(entry.id, restoreModel);
     return answer;
   };
 
@@ -6306,7 +6307,12 @@ const roster = (
   const takeOff = async (tendy: TendyId, by: Hand): Promise<Answer> => {
     const entry = live(tendy);
     if (!isLive(entry)) return entry;
-    return movedNow(entry, await models.takeOff(entry.id, entry.role, by));
+    const restoreModel = models.pinned(entry.id)?.on.kind === "order";
+    return movedNow(
+      entry,
+      await models.takeOff(entry.id, entry.role, by),
+      restoreModel,
+    );
   };
 
   const hosting = (tendy: TendyId): Hosted => {
