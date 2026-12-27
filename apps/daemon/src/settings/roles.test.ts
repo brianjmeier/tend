@@ -186,7 +186,7 @@ describe("a role's set rebuilds only that role's own map", () => {
     ).toEqual([["models", [{ kind: "model", model: "lamp-small" }]]] as never);
   });
 
-  test("in a garden whose Fallbacks hold an older-shaped map or one that does not read, a role set is refused naming the map and that only the person rewrites it on the settings page under Fallbacks", async () => {
+  test("in a garden whose Fallbacks hold an older-shaped map or one that does not read, a role set is refused naming the map and that only the person rewrites it on the settings page under Model defaults", async () => {
     const older = await runsOver([OLDER, ACCOUNTS, MODELS]).compose(
       GARDEN,
       [SMALL_FOR_BUILDER],
@@ -199,11 +199,11 @@ describe("a role's set rebuilds only that role's own map", () => {
     );
     expect(older).toEqual({
       kind: "refused",
-      why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 1 in an older form, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again, so nothing was changed",
+      why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 1 in an older form, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Model defaults: ask them to, then set it again, so nothing was changed",
     });
     expect(unreadable).toEqual({
       kind: "refused",
-      why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 2, which does not read, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again, so nothing was changed",
+      why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 2, which does not read, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Model defaults: ask them to, then set it again, so nothing was changed",
     });
   });
 

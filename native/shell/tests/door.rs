@@ -19,7 +19,7 @@ use tokio::{
 #[derive(Clone)]
 enum Reply {
     Whole { status: u16, body: &'static str },
-    Pieces { pieces: Vec<&'static str>, then: Then },
+    Pieces { pieces: Vec<&'static [u8]>, then: Then },
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -77,7 +77,9 @@ async fn answer(stream: &mut UnixStream, reply: Reply, hung_up: &AtomicBool) {
         Reply::Pieces { pieces, then } => {
             drop(stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/x-ndjson\r\ntransfer-encoding: chunked\r\n\r\n").await);
             for piece in pieces {
-                drop(stream.write_all(format!("{:x}\r\n{piece}\r\n", piece.len()).as_bytes()).await);
+                drop(stream.write_all(format!("{:x}\r\n", piece.len()).as_bytes()).await);
+                drop(stream.write_all(piece).await);
+                drop(stream.write_all(b"\r\n").await);
                 drop(stream.flush().await);
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
@@ -187,7 +189,7 @@ async fn a_name_with_a_slash_a_stray_dot_or_a_space_is_refused_in_words_and_noth
 
 #[tokio::test]
 async fn a_stream_hands_on_whole_lines_when_one_is_split_across_reads_and_when_two_come_in_one() {
-    let served = served(Reply::Pieces { pieces: vec![r#"{"sequence":0,"#, "\"data\":1}\n{\"sequence\":1}\n\n{\"seq", "uence\":2}\n"], then: Then::Close });
+    let served = served(Reply::Pieces { pieces: vec![br#"{"sequence":0,"#, b"\"data\":1}\n{\"sequence\":1}\n\n{\"seq", b"uence\":2}\n"], then: Then::Close });
     let (seen, ended) = followed(&served.door, Route::Data, 1024, None).await;
     assert_eq!(seen, vec![r#"{"sequence":0,"data":1}"#, r#"{"sequence":1}"#, r#"{"sequence":2}"#]);
     assert_eq!(ended, Ended::Closed);
@@ -196,15 +198,42 @@ async fn a_stream_hands_on_whole_lines_when_one_is_split_across_reads_and_when_t
 }
 
 #[tokio::test]
+async fn the_bound_counts_bytes_per_line_and_only_complete_nonblank_lines_are_delivered() {
+    let served = served(Reply::Pieces { pieces: vec![b"abcd\n\n \r\n\xf0", b"\x9f\x8c", b"\xb1", b"\n\xff\r\ntail"], then: Then::Close });
+    let (seen, ended) = followed(&served.door, Route::Data, 4, None).await;
+    assert_eq!(seen, ["abcd", "🌱", "\u{fffd}\r"]);
+    assert_eq!(ended, Ended::Closed);
+}
+
+#[tokio::test]
+async fn a_split_line_one_byte_over_the_bound_stops_before_the_next_line() {
+    let served = served(Reply::Pieces { pieces: vec![b"ok\nab", b"cde\nnext\n"], then: Then::Close });
+    assert_eq!(followed(&served.door, Route::Data, 4, None).await, (vec!["ok".to_owned()], Ended::TooLong { bound: 4 }));
+}
+
+#[tokio::test]
+async fn a_reader_can_stop_before_an_overlong_line_in_the_same_response() {
+    let served = served(Reply::Whole { status: 200, body: "one\ntwo\nmore\n" });
+    let mut seen = Vec::new();
+    let ended = door::stream(&served.door, Route::Data, 3, std::future::pending(), |line| {
+        seen.push(line);
+        false
+    })
+    .await;
+    assert_eq!(seen, ["one"]);
+    assert_eq!(ended, Ended::Stopped);
+}
+
+#[tokio::test]
 async fn a_line_over_the_bound_ends_the_stream_and_says_the_bound() {
-    let served = served(Reply::Pieces { pieces: vec!["{\"short\":1}\n", "{\"a line far longer than sixteen bytes\":1}\n"], then: Then::Close });
+    let served = served(Reply::Pieces { pieces: vec![b"{\"short\":1}\n", b"{\"a line far longer than sixteen bytes\":1}\n"], then: Then::Close });
     assert_eq!(followed(&served.door, Route::Data, 16, None).await, (vec![r#"{"short":1}"#.to_owned()], Ended::TooLong { bound: 16 }));
     let unended = served_without_newline().await;
     assert_eq!(unended, Ended::TooLong { bound: 16 });
 }
 
 async fn served_without_newline() -> Ended {
-    let served = served(Reply::Pieces { pieces: vec!["{\"no end in sight", " and still going\""], then: Then::Hold });
+    let served = served(Reply::Pieces { pieces: vec![b"{\"no end in sight", b" and still going\""], then: Then::Hold });
     let held = tokio::time::timeout(Duration::from_secs(5), followed(&served.door, Route::Data, 16, None)).await;
     held.expect("a line that never ends is cut at the bound, not read for ever").1
 }
@@ -219,7 +248,7 @@ async fn a_refused_stream_says_its_status_and_body() {
 
 #[tokio::test]
 async fn a_tendys_line_of_changes_posts_its_ask() {
-    let served = served(Reply::Pieces { pieces: vec!["{\"kind\":\"stand\"}\n"], then: Then::Close });
+    let served = served(Reply::Pieces { pieces: vec![b"{\"kind\":\"stand\"}\n"], then: Then::Close });
     let (seen, ended) = followed(&served.door, Route::Live { ask: r#"{"tendy":"t-moss","since":null}"#.to_owned() }, 1024, None).await;
     assert_eq!((seen, ended), (vec![r#"{"kind":"stand"}"#.to_owned()], Ended::Closed));
     let asked = &served.asked()[0];
@@ -237,7 +266,7 @@ async fn hung_up_within(flag: &AtomicBool, wait: Duration) -> bool {
 
 #[tokio::test]
 async fn a_stopped_stream_closes_its_socket_at_the_daemon() {
-    let served = served(Reply::Pieces { pieces: vec!["{\"first\":1}\n"], then: Then::Hold });
+    let served = served(Reply::Pieces { pieces: vec![b"{\"first\":1}\n"], then: Then::Hold });
     let (stop, stopping) = oneshot::channel();
     let door = served.door.clone();
     let following = tokio::spawn(async move { followed(&door, Route::Data, 1024, Some(stopping)).await });
@@ -251,7 +280,7 @@ async fn a_stopped_stream_closes_its_socket_at_the_daemon() {
 
 #[tokio::test]
 async fn a_stream_whose_reader_no_longer_takes_lines_is_closed_at_the_daemon() {
-    let served = served(Reply::Pieces { pieces: vec!["{\"first\":1}\n", "{\"second\":2}\n"], then: Then::Hold });
+    let served = served(Reply::Pieces { pieces: vec![b"{\"first\":1}\n", b"{\"second\":2}\n"], then: Then::Hold });
     let ended = door::stream(&served.door, Route::Data, 1024, std::future::pending::<()>(), |_| false).await;
     assert_eq!(ended, Ended::Stopped);
     assert!(hung_up_within(&served.hung_up, Duration::from_secs(2)).await, "the daemon's side of the stream stayed open");
@@ -259,7 +288,7 @@ async fn a_stream_whose_reader_no_longer_takes_lines_is_closed_at_the_daemon() {
 
 #[tokio::test]
 async fn a_terminals_stream_posts_its_lease_to_terminals_stream() {
-    let served = served(Reply::Pieces { pieces: vec!["{\"kind\":\"output\",\"chunks\":[\"aGk=\"]}\n"], then: Then::Close });
+    let served = served(Reply::Pieces { pieces: vec![b"{\"kind\":\"output\",\"chunks\":[\"aGk=\"]}\n"], then: Then::Close });
     let (seen, ended) = followed(&served.door, Route::Terminal { ask: r#"{"tendy":"t-moss","lease":"lease-1"}"#.to_owned() }, 1024, None).await;
     assert_eq!((seen, ended), (vec![r#"{"kind":"output","chunks":["aGk="]}"#.to_owned()], Ended::Closed));
     let asked = &served.asked()[0];
