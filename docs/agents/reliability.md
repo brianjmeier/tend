@@ -9,13 +9,17 @@ tooling/reliability/check --inventory
 tooling/reliability/check --full
 ```
 
-The quick run tests the changed boundaries. The default adds process interruption, a real file edit, memory receipt controls and deliberate changes to isolated copies. The inventory enumerates the shipped registry without calling any tool. The full option also runs local stand-ins, checks Stop under load, measures 1, 10, 50 and 100 concurrent Tendies and sustains 100 for at least one minute. Run it separately from the rest of verification to avoid competing for CPU and memory. It can reach 201 processes and around 10 GiB of summed resident memory on a Mac.
+The quick run tests the changed boundaries. The default adds process interruption, a real file edit, memory receipt controls and deliberate changes to isolated copies. A separate child process accepts a prompt or a steer through the real adapter pipe, writes the input to a file and exits before acknowledging it. The check counts file entries again after opening a replacement owner. The inventory enumerates the shipped registry without calling any tool. The full option also runs local stand-ins, checks Stop under load, measures 1, 10, 50 and 100 concurrent Tendies and sustains 100 for at least one minute. Run it separately from the rest of verification to avoid competing for CPU and memory. It can reach 201 processes and around 10 GiB of summed resident memory on a Mac.
 
 ## What is durable
 
 For an identified personal message, the daemon records a paused handoff in the held file before calling the program. The same ID appears among waiting and unseen messages. This uses existing fields. An ordinary queue entry alone retains normal scheduling. If the program may have taken the input but delivery cannot be established after interruption, Tend keeps the person's words in the transcript, warns that delivery is unconfirmed and pauses. It preserves the remaining queue. Stop can withdraw that queue. Sending a fresh message or resuming is a deliberate choice. Inspect the destination before asking again.
 
 An explicit report that the adapter exited before attempting a write can permit relaunch. A failed pipe write, lost reply or ambiguous adapter exit cannot. Stop revokes pending local admissions, including permission checks started before a later Resume. Already started actions can complete. A paused page retires its own pending sends on Stop. Another device can still have a request in flight.
+
+A child exiting after taking a prompt or steer does not establish that it left the input unread. Tend pauses those identified messages even when the daemon stayed up. It checks for a retained handoff on owner replacement and startup. A failed recovery can leave delivery blocked until storage is writable and the conversation can be reopened. A Stop racing recovery can produce another stopped marker around the warning.
+
+Stop also covers long drafts and speech still being prepared on the page. If a file claim is unresolved when a window closes, reopening can require an explicit Retry. Take back restores an editable draft.
 
 The usual duplicate check is bounded to recent IDs, the current queue and the last 256 transcript rows. A new ID is a new submission. Neither a transcript row nor a tool permission proves that an external effect happened. The handoff tests cover identified personal input before the program reports a start. Ordinary mail, later continuations, machine rollback, indefinite duplicate suppression and power-loss durability remain separate questions.
 
@@ -32,6 +36,10 @@ The [inventory](../../tooling/reliability/delivery/operations.ts) is conservativ
 | inspect | Check actual destination state and documented receipts. If no trustworthy answer exists, keep the outcome uncertain and request a decision before repeating a consequential effect. |
 
 Local memory issuance shares the transaction with the review decision. GitHub submission has a different commit point. The GitHub client stops on write redirects or sign-in loss. A new operation can obtain a new credential. A shared GitHub login cannot establish that a specific client authored a matching review. Keep automatic attribution disabled.
+
+A public review needs a positive review ID and the submitted state for the requested verdict. A returned commit must match, and a returned submission time must be valid. Missing optional fields leave less evidence. The Reviewer refuses a fallback to a public comment when it asked for a verdict. A private handoff to another Tendy is labeled separately.
+
+Tend retains up to 16 unresolved attempts on different commits per pull request. At that limit it refuses another submission. Changing commits or observing a close and reopen does not clear the old uncertainty. Closing a pull retires the Reviewer and keeps a compact record of any unanswered attempts without their pending memory text. These records have no automatic expiry and can accumulate across pulls. A replacement Reviewer cannot accept an old decision. Inspect GitHub directly when the original Reviewer is unavailable.
 
 ## Acceptance criteria
 
