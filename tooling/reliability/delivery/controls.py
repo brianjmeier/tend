@@ -35,12 +35,12 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
-    "saving": (kits / "reviewers/attempt.test.ts", "a reassignment during pr.diff cannot save", 1),
+    "saving": (kits / "reviewers/attempt.test.ts", "a reassignment during pr.diff cannot save|a delayed review cannot|a new hold takes precedence|a previously stored changes draft", 6),
     "rest": (src / "compose-shares.test.ts", "during Start Over accepts fresh input", 6),
     "draft": (kits / "reviewers/tandem.test.ts", "draft cannot hide a fresh approval|cannot revive an old draft|a late reader cannot post|cannot revive an unanswered draft|before reader cleanup", 8),
-    "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs", 2),
-    "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes", 5),
-    "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer", 1),
+    "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs|a changes draft supersedes|dropping all findings cannot restore", 4),
+    "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes|Notes is checked again at launch", 7),
+    "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer|a failed initial read can recover", 3),
     "shares": (src / "compose-shares.test.ts", "Start Over never delivers|a share begun before Stop|a share begun before launch", 3),
     "reviews": (formal / "reviews.test.ts", "at the original round", 25),
     "assignment": (formal / "reviews.test.ts", "a stale return to A|survives until its review appears", 2),
@@ -57,11 +57,21 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
         if (result.status === "rejected") throw result.reason;'''
 faults = {
     "saving": [
+        ("wrong-assignment", kits / "reviewers/index.ts", "if (input.round !== found.review.assigned)",
+         "if (false)", "a delayed review cannot post"),
+        ("overwrite-hold", kits / "reviewers/index.ts", "now.hold?.id !== found.kept.hold?.id ||",
+         "", "replacing a hold"),
+        ("skip-new-hold", kits / "reviewers/index.ts", 'if (verdict === "approve" && now.hold?.head === view.head)',
+         "if (false)", "before dispatch"),
+        ("approve-over-draft", kits / "reviewers/index.ts", 'currentDraft(was, draftIn(stored.get(partKey("draft", key))))',
+         "false", "a previously stored changes draft"),
         ("save-overtaken-draft", kits / "reviewers/index.ts",
          "if (!now || !stillAssigned(now, found, fresh.head)) return changes;", "",
          "a reassignment during pr.diff cannot save"),
     ],
     "rest": [
+        ("cache-read-error", turns, "loading = null;", "",
+         "Start Over after a failed held write during Start Over accepts fresh input"),
         ("strand-run", roster, "runs.live(entry.id)?.id === before.id", "false",
          "Resume after a failed held write during Start Over accepts fresh input"),
     ],
@@ -82,6 +92,9 @@ faults = {
          "after a later round cannot revive an old draft"),
     ],
     "held": [
+        ("revive-approval", kits / "reviewers/index.ts",
+         'changes.set(found.key, { ...now, hold: { ...now.hold, words: null } });',
+         "", "dropping all findings cannot restore"),
         ("reuse-approval-id", kits / "reviewers/index.ts",
          "const held = { ...was, id: tend.world.ids.mint(), words: said };",
          'const held = { ...was, id: "shared", words: said };', "a replaced approval at the same commit"),
@@ -90,10 +103,14 @@ faults = {
          "a new round at the same commit needs fresh approval words"),
     ],
     "launch": [
-        ("stale-app", kits / "computer/mac.ts", "await judged(doing, current);", "",
-         "last check changes: removed"),
+        ("stale-app", kits / "computer/mac.ts", "const still = await judged(doing, current);",
+         "const still = () => true;", "last check changes: removed"),
+        ("late-removal", kits / "computer/mac.ts", "!still() || leftOutOn(doing.tend).join() !== exclude.join()",
+         "leftOutOn(doing.tend).join() !== exclude.join()", "at launch when permission changes for Notes"),
     ],
     "interrupt": [
+        ("forget-offline-stop", turns, "if (lastPersonStop > 0 && lastPersonStop <= stoppedThrough) stopped = true;",
+         "", "a failed initial read can recover on check"),
         ("replay-interrupted-steer", turns, "interrupted ? unread.filter(identified) : []",
          "gone ? unread.filter(identified) : []", "cannot retry an identified steer"),
     ],
