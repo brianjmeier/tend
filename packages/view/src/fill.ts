@@ -336,6 +336,14 @@ const subjectKey = (subject: Subject): string =>
     ? `${subject.kind}:${subject.tendy}`
     : subject.kind;
 
+type TimedViews = {
+  readonly now: number;
+  readonly facts: Map<string, GardenFacts>;
+  readonly boards: WeakMap<GardenBoard, Map<string, Board>>;
+  readonly rowHeads: Map<string, TendyRowHead>;
+  tree?: GardenTree;
+};
+
 type DataIndex = {
   readonly home: Tendy | null;
   readonly homeId: TendyId | null;
@@ -362,12 +370,22 @@ type DataIndex = {
   readonly helpersCache: Map<TendyId, readonly Tendy[]>;
   readonly insideCache: Map<TendyId, readonly Tendy[]>;
   readonly offeredCache: Map<string, ReturnType<typeof offeredOn>>;
-  readonly factsCache: Map<string, GardenFacts>;
-  readonly treeCache: Map<number, GardenTree | null>;
-  readonly boardsCache: WeakMap<GardenBoard, Map<string, Board>>;
-  readonly rowHeadCache: Map<string, TendyRowHead>;
+  views?: TimedViews;
   readonly choicesCache: Map<TendyId, readonly GardenChoice[]>;
   readonly stepsCache: Map<TendyId, Pick<Moves, "up" | "down" | "beside">>;
+};
+
+// The same snapshot can stay on screen for many ticks. Keep its indexes,
+// but replace the views that show ages whenever the clock changes.
+const viewsAt = (index: DataIndex, now: number): TimedViews => {
+  if (index.views?.now === now) return index.views;
+  index.views = {
+    now,
+    facts: new Map(),
+    boards: new WeakMap(),
+    rowHeads: new Map(),
+  };
+  return index.views;
 };
 
 const DATA_CACHE = new WeakMap<Data, DataIndex>();
@@ -484,10 +502,6 @@ const dataIndexOf = (data: Data): DataIndex => {
     helpersCache: new Map(),
     insideCache: new Map(),
     offeredCache: new Map(),
-    factsCache: new Map(),
-    treeCache: new Map(),
-    boardsCache: new WeakMap(),
-    rowHeadCache: new Map(),
     choicesCache: new Map(),
     stepsCache: new Map(),
   };
@@ -756,10 +770,11 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     };
   };
 
+  const { rowHeads } = viewsAt(index, now);
   const rowHeadOf = (tendy: Tendy): TendyRowHead => {
     const ownerKey = tendy.parent === null ? owner.id : "";
-    const key = `${ownerKey}\u0000${now}\u0000${tendy.id}`;
-    const cached = index.rowHeadCache.get(key);
+    const key = `${ownerKey}\u0000${tendy.id}`;
+    const cached = rowHeads.get(key);
     if (cached !== undefined) return cached;
     const role = roleWordsIn(data, tendy);
     const face = faceIn(data, tendy);
@@ -783,7 +798,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       snooze: snoozeIn(tendy),
       moves: movesOf(tendy),
     };
-    index.rowHeadCache.set(key, head);
+    rowHeads.set(key, head);
     return head;
   };
   const rowOf = (tendy: Tendy): TendyRowView => ({
@@ -887,12 +902,10 @@ export type GardenTree = {
 
 export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   const index = dataIndexOf(data);
-  if (index.treeCache.has(now)) return index.treeCache.get(now)!;
   const home = index.home;
-  if (home === null) {
-    index.treeCache.set(now, null);
-    return null;
-  }
+  if (home === null) return null;
+  const views = viewsAt(index, now);
+  if (views.tree !== undefined) return views.tree;
   const { startedOf, backyardsOf, asleepOf, rowHeadOf, rowOf } = lookupsOf(
     data,
     now,
@@ -904,7 +917,7 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
     backyards: backyardsOf(home.id).map(rowHeadOf),
     snoozed: asleepOf(home.id).map(rowOf),
   };
-  index.treeCache.set(now, tree);
+  views.tree = tree;
   return tree;
 };
 
@@ -1019,9 +1032,9 @@ export const gardenFactsOf = (
   data: Data,
   now: number,
 ): GardenFacts => {
-  const index = dataIndexOf(data);
-  const key = `${subjectKey(subject)}\u0000${now}`;
-  const cached = index.factsCache.get(key);
+  const views = viewsAt(dataIndexOf(data), now);
+  const key = subjectKey(subject);
+  const cached = views.facts.get(key);
   if (cached !== undefined) return cached;
   const owner = tendyOf(data, subject);
   const { homeId, byId, startedOf, insideOf, placeOf, machineOf, heardOf } =
@@ -1095,7 +1108,7 @@ export const gardenFactsOf = (
     running,
     holds,
   };
-  index.factsCache.set(key, result);
+  views.facts.set(key, result);
   return result;
 };
 
@@ -1140,9 +1153,9 @@ export const toolkitCardsOf = (
 };
 
 export const fillBoard: FillBoard = (subject, board, data, now) => {
-  const index = dataIndexOf(data);
-  let byKey = index.boardsCache.get(board);
-  const cacheKey = `${subjectKey(subject)}\u0000${now}`;
+  const { boards } = viewsAt(dataIndexOf(data), now);
+  let byKey = boards.get(board);
+  const cacheKey = subjectKey(subject);
   const cachedBoard = byKey?.get(cacheKey);
   if (cachedBoard !== undefined) return cachedBoard;
   const owner = tendyOf(data, subject);
@@ -1619,7 +1632,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   };
   if (byKey === undefined) {
     byKey = new Map();
-    index.boardsCache.set(board, byKey);
+    boards.set(board, byKey);
   }
   byKey.set(cacheKey, filled);
   return filled;
