@@ -25,8 +25,14 @@ import {
   type Data,
   type Tendy,
 } from "../../../../packages/view/src/index";
+import { stateWordsOf } from "../../../../packages/view/src/fill";
 import { paletteHistoryOf } from "../../../../packages/view/src/palette-history";
-import { boxHeightPx, PHONE_LIGHT } from "../../test-support/drawn-style";
+import {
+  boxHeightPx,
+  boxWidthPx,
+  computedStyleOf,
+  PHONE_LIGHT,
+} from "../../test-support/drawn-style";
 import { frame } from "../../test-support/dom";
 import { pageAt } from "../../test-support/page";
 import { answersBodies } from "../../test-support/pages";
@@ -106,9 +112,17 @@ const faces = (): readonly HTMLElement[] =>
   ).getAllByRole("button");
 
 const here = (): readonly string[] =>
-  faces()
-    .filter((one) => one.getAttribute("aria-current") === "page")
-    .map((one) => one.dataset.face ?? "");
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-faces] [aria-current="page"]',
+    ),
+  ].map((one) => one.dataset.face ?? "");
+
+const head = (): HTMLElement =>
+  document.querySelector<HTMLElement>('[data-faces] [aria-current="page"]')!;
+
+const without = (row: readonly string[], one: string): readonly string[] =>
+  row.filter((face) => face !== one);
 
 const field = (): HTMLTextAreaElement =>
   body().getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
@@ -321,7 +335,7 @@ describe("a conversation's line on the list", () => {
 });
 
 describe("one page for each Tendy", () => {
-  test("pressing a conversation opens it alone, its face marked among at most five, in the list's order", async () => {
+  test("pressing a conversation opens it alone: the head names it on the left, and the other faces of the first five stand on the right in the list's order", async () => {
     await phone();
     const order = talkRows().map((one) => one.dataset.talk!);
     const first = TendyId.spelled(order[1]!);
@@ -330,28 +344,89 @@ describe("one page for each Tendy", () => {
       body().queryByRole("region", { name: "Conversations" }),
       here(),
       faces().map((one) => one.dataset.face!),
-    ]).toEqual([null, [first], order.slice(0, 5)]);
+    ]).toEqual([null, [first], without(order.slice(0, 5), first)]);
     expect(body().getByRole("log")).toBeTruthy();
   });
 
-  test("a face is a finger high however little it shows, so it still is one with the keyboard up", async () => {
+  test("the head says whom you write to: its face, its whole name and what it is doing under it", async () => {
     await phone();
     await opened(MOSS);
-    expect(faces().filter((one) => boxHeightPx(one, PHONE_LIGHT) < 44)).toEqual(
-      [],
-    );
+    const moss = DATA.tendies.find((one) => one.id === MOSS)!;
+    expect([
+      head().querySelector("[data-sprite]") !== null,
+      within(head()).getByRole("heading").textContent,
+      head().textContent,
+    ]).toEqual([
+      true,
+      nameOf(MOSS),
+      `${nameOf(MOSS)}${stateWordsOf(DATA, moss, 0).word}`,
+    ]);
   });
 
-  test("a face goes to that Tendy's page and the faces keep their places; Back is always the list", async () => {
+  test("with the keyboard up the head stays as high, and each face still shows its questions and what is new", async () => {
+    const asker = DATA.asks[0]!.from;
+    await phone();
+    await opened(MOSS);
+    const bar = document.querySelector<HTMLElement>("[data-faces]")!;
+    const seen = (element: Element): boolean => {
+      for (let at: Element | null = element; at !== bar; at = at.parentElement)
+        if (
+          at === null ||
+          computedStyleOf(at, PHONE_LIGHT).get("display") === "none"
+        )
+          return false;
+      return true;
+    };
+    const shown = () => ({
+      high: boxHeightPx(bar, PHONE_LIGHT),
+      face: seen(head().querySelector("[data-sprite]")!),
+      faces: faces().filter(
+        (one) => !seen(one.querySelector("[data-sprite]")!),
+      ),
+      count: seen(
+        faces()
+          .find((one) => one.dataset.face === asker)!
+          .querySelector("[data-talk-count]")!,
+      ),
+    });
+    const down = shown();
+    document.documentElement.setAttribute("data-keyboard", "");
+    try {
+      expect(shown()).toEqual(down);
+    } finally {
+      document.documentElement.removeAttribute("data-keyboard");
+    }
+    expect(down).toEqual({ high: 48, face: true, faces: [], count: true });
+  });
+
+  test("a face is a finger high and wide, with the keyboard up too", async () => {
+    await phone();
+    await opened(MOSS);
+    document.documentElement.setAttribute("data-keyboard", "");
+    try {
+      expect(
+        faces().filter(
+          (one) =>
+            boxHeightPx(one, PHONE_LIGHT) < 44 ||
+            boxWidthPx(one, PHONE_LIGHT) < 44,
+        ),
+      ).toEqual([]);
+    } finally {
+      document.documentElement.removeAttribute("data-keyboard");
+    }
+  });
+
+  test("a face goes to that Tendy's page, the head names it and the others stand in the row's order; Back is always the list", async () => {
     await phone();
     const order = talkRows().map((one) => one.dataset.talk!);
     await opened(TendyId.spelled(order[0]!));
-    const standingFaces = faces().map((one) => one.dataset.face);
+    const row = order.slice(0, 5);
+    const to = faces()[2]!.dataset.face!;
     fireEvent.click(faces()[2]!);
     await settled();
     expect([here(), faces().map((one) => one.dataset.face)]).toEqual([
-      [order[2]!],
-      standingFaces,
+      [to],
+      without(row, to),
     ]);
     fireEvent.click(body().getByRole("button", { name: "Conversations" }));
     await settled();
@@ -388,8 +463,8 @@ describe("one page for each Tendy", () => {
       field().value,
       faces()
         .find((one) => one.dataset.face === MOSS)!
-        .querySelector('[aria-label="Unsent message"]') !== null,
-    ]).toEqual(["", true]);
+        .getAttribute("aria-label"),
+    ]).toEqual(["", `${nameOf(MOSS)}, unsent message`]);
     fireEvent.click(body().getByRole("button", { name: "Conversations" }));
     await settled();
     expect(rowOf(MOSS).textContent).toContain("Draft: Skip the ferry slip");
@@ -414,7 +489,8 @@ describe("one page for each Tendy", () => {
 test("going to another face while you write leaves you writing, now to that Tendy; reading, it raises no keyboard", async () => {
   await phone();
   await opened(MOSS);
-  const other = () => faces().find((one) => one.dataset.face !== MOSS)!;
+  const away = faces().find((one) => one.dataset.face !== MOSS)!.dataset.face!;
+  const other = () => faces().find((one) => one.dataset.face === away)!;
   const goes = async (face: HTMLElement) => {
     fireEvent.pointerDown(face);
     fireEvent.click(face);
@@ -424,11 +500,7 @@ test("going to another face while you write leaves you writing, now to that Tend
   const reading = await goes(other());
   await goes(faces().find((one) => one.dataset.face === MOSS)!);
   field().focus();
-  expect([reading, await goes(other()), here()]).toEqual([
-    false,
-    true,
-    [other().dataset.face!],
-  ]);
+  expect([reading, await goes(other()), here()]).toEqual([false, true, [away]]);
 });
 
 const swiped = async (by: number, down = 0) => {
@@ -515,7 +587,7 @@ describe("going in and back", () => {
     await opened(MOSS);
     const into = [...flights];
     flights.length = 0;
-    const row = faces().map((one) => one.dataset.face!);
+    const row = [...here(), ...faces().map((one) => one.dataset.face!)];
     fireEvent.click(body().getByRole("button", { name: "Conversations" }));
     await settled();
     const listed = "translate(28px, 300px) scale(1)";

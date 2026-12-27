@@ -9,7 +9,6 @@ import {
 import { createPortal } from "react-dom";
 
 import { TalkPage } from "../../../../../../packages/kit/src/parts/talkpage/talkpage";
-import type { TendyId } from "../../../../../../packages/protocol/src/index";
 import { tendyAsks } from "../../../../../../packages/view/src/asks";
 import {
   shownNameOf,
@@ -49,33 +48,27 @@ const standingIn = (live: Live, tendy: Tendy): string =>
 function FacePress({
   live,
   tendy,
-  here,
 }: {
   readonly live: Live;
   readonly tendy: Tendy;
-  readonly here: boolean;
 }) {
   const { open, looked } = useTalksHeld();
   const unsent = useUnsent(tendy.id);
-  const press = useRef<HTMLButtonElement | null>(null);
   const writing = useRef(false);
-  const fresh = !here && saidNew(looked, tendy);
-  const held = !here && (unsent.words.trim() !== "" || unsent.files > 0);
+  const fresh = saidNew(looked, tendy);
+  const held = unsent.words.trim() !== "" || unsent.files > 0;
   const name = shownNameOf(live.data, tendy);
-  useLayoutEffect(() => {
-    if (here)
-      press.current?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-  }, [here]);
+  const asks = tendyAsks(live.data, tendy.id, live.now).length;
   return (
     <button
-      ref={press}
       type="button"
       data-face={tendy.id}
-      aria-current={here ? "page" : undefined}
-      aria-label={fresh ? `${name}, new` : name}
+      aria-label={[name, fresh ? "new" : null, held ? "unsent message" : null]
+        .filter((one) => one !== null)
+        .join(", ")}
+      title={name}
       className={cx(
-        "relative flex min-h-11 min-w-14 max-w-24 flex-none cursor-pointer flex-col items-center justify-end gap-0.5 rounded-card border-0 px-1.5 pt-1 pb-1.5 text-ink keyboard:flex-row keyboard:py-1",
-        here ? "bg-selected" : "bg-transparent active:bg-hover",
+        "relative flex size-11 flex-none cursor-pointer items-center justify-center rounded-card border-0 bg-transparent text-ink active:bg-hover",
         FOCUS_RING,
       )}
       onPointerDown={(event) => {
@@ -88,54 +81,84 @@ function FacePress({
       }}
       onClick={() => open(tendy.id, writing.current)}
     >
-      <span className="relative keyboard:hidden">
-        <TalkFace live={live} tendy={tendy.id} size="asker" />
+      <span className="relative flex">
+        <TalkFace live={live} tendy={tendy.id} size="mark" />
         <TalkCount
-          count={tendyAsks(live.data, tendy.id, live.now).length}
+          count={asks}
           least={0}
-          className="absolute -top-1 -right-3"
+          className="absolute -top-1.5 -right-3"
         />
         {fresh ? (
           <span
             aria-hidden="true"
-            className="absolute right-[-7px] bottom-0.5 size-2.5 rounded-full bg-accent ring-2 ring-chrome"
+            data-face-new=""
+            className="absolute right-[-6px] bottom-0 size-2.5 rounded-full bg-accent ring-2 ring-chrome"
           />
         ) : null}
-      </span>
-      <span
-        className={cx(
-          "flex w-full min-w-0 items-center justify-center gap-1 text-meta leading-tight",
-          here || fresh ? "font-semibold" : "text-muted",
-        )}
-      >
         {held ? (
           <span
-            role="img"
-            aria-label="Unsent message"
-            className="flex-none [&_[data-glyph]]:size-3!"
+            aria-hidden="true"
+            data-face-unsent=""
+            className="absolute -bottom-1 -left-2 flex text-muted [&_[data-glyph]]:size-3!"
           >
             <Icon name="pencil" size={11} />
           </span>
         ) : null}
-        <span data-preview="" className="truncate">
-          {name}
-        </span>
       </span>
     </button>
   );
 }
 
-function Faces({
+function FaceHere({
   live,
-  here,
+  tendy,
 }: {
   readonly live: Live;
-  readonly here: TendyId;
+  readonly tendy: Tendy;
+}) {
+  const name = shownNameOf(live.data, tendy);
+  return (
+    <div
+      data-face={tendy.id}
+      aria-current="page"
+      className="flex min-w-0 flex-1 items-center gap-2 py-1"
+    >
+      <span className="flex flex-none">
+        <TalkFace live={live} tendy={tendy.id} size="asker" />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <h2
+          data-preview=""
+          className="m-0 truncate text-ui font-semibold leading-tight text-ink"
+        >
+          {name}
+        </h2>
+        <span className="text-meta leading-tight text-muted">
+          {stateWordsOf(live.data, tendy, live.now).word}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function Faces({
+  live,
+  tendy,
+}: {
+  readonly live: Live;
+  readonly tendy: Tendy;
 }) {
   const { faces, leave } = useTalksHeld();
   const { talkHead } = useShellRoom();
+  const others = faces.flatMap((one) => {
+    const other = one === tendy.id ? null : tendyIn(live.data, one);
+    return other === null ? [] : [other];
+  });
   const bar = (
-    <div data-faces="" className="flex min-w-0 flex-1 items-center gap-1">
+    <div
+      data-faces=""
+      className="flex min-h-12 min-w-0 flex-1 items-center gap-1"
+    >
       <GlyphPress
         glyph="chevron_l"
         words={CONVERSATIONS}
@@ -145,24 +168,17 @@ function Faces({
         disabled={false}
         onPress={leave}
       />
-      <nav
-        aria-label={CONVERSATIONS}
-        className="flex min-w-0 flex-1 items-stretch gap-0.5 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none]"
-      >
-        {faces.flatMap((one) => {
-          const tendy = tendyIn(live.data, one);
-          return tendy === null
-            ? []
-            : [
-                <FacePress
-                  key={one}
-                  live={live}
-                  tendy={tendy}
-                  here={one === here}
-                />,
-              ];
-        })}
-      </nav>
+      <FaceHere live={live} tendy={tendy} />
+      {others.length === 0 ? null : (
+        <nav
+          aria-label={CONVERSATIONS}
+          className="flex min-w-0 items-center overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+        >
+          {others.map((other) => (
+            <FacePress key={other.id} live={live} tendy={other} />
+          ))}
+        </nav>
+      )}
     </div>
   );
   return talkHead === null ? (
@@ -326,7 +342,7 @@ export const DrawnTalkPage = drawn(TalkPage, ({ props }) => {
       data-talk-page={here}
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
     >
-      <Faces live={live} here={here} />
+      <Faces live={live} tendy={tendy} />
       {under ? (
         <div
           data-list-under=""
