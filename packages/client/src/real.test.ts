@@ -155,13 +155,14 @@ describe("the real client's streams", () => {
     }
   });
 
-  test("a line that does not decode ends the stream with why, and nothing of it is handed on", async () => {
+  test("a line that does not decode closes the subscription and reports why", async () => {
     const good = `${wireLines([fixture()])[0]}\n`;
-    const daemon = daemonOf(
-      scene,
-      [good, `${JSON.stringify({ sequence: 1, data: { roles: "none" } })}\n`],
-      [],
-    );
+    const bad = `${JSON.stringify({ sequence: 1, data: { roles: "none" } })}\n`;
+    const closed = Promise.withResolvers<void>();
+    const daemon = standIn((request) => {
+      request.signal.addEventListener("abort", () => closed.resolve());
+      return streamOf([good, bad], request.signal);
+    });
     const seen: unknown[] = [];
     try {
       await expect(
@@ -169,6 +170,7 @@ describe("the real client's streams", () => {
           seen.push(data),
         ),
       ).rejects.toThrow("does not decode");
+      await closed.promise;
       expect(seen).toHaveLength(1);
     } finally {
       await daemon.stop();

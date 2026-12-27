@@ -40,6 +40,8 @@ const follow = async (
       }
     }
   } finally {
+    // A malformed line can end our read while the daemon is still streaming.
+    void reader.cancel().catch(() => null);
     reader.releaseLock();
   }
 };
