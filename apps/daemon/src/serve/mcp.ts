@@ -11,7 +11,8 @@ import { refused } from "../../../../packages/tend/src/answers";
 import type { Listed } from "../registry/index";
 
 export type McpDoor = {
-  list(tendy: TendyId): Promise<readonly Listed[]>;
+  /** For a call, the list may stop once it includes the requested MCP name. */
+  list(tendy: TendyId, requested?: string): Promise<readonly Listed[]>;
   call(
     tendy: TendyId,
     listed: Listed,
@@ -112,7 +113,7 @@ const called = async (
     return failed(id, INVALID_PARAMS, "tools/call takes { name, arguments }");
   const input =
     params.arguments === undefined ? {} : (params.arguments as Json);
-  const tools = await door.list(tendy);
+  const tools = await door.list(tendy, params.name);
   const found = tools.find((one) => one.mcp === params.name);
   if (found === undefined) {
     return answered(

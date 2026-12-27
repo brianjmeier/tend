@@ -16,6 +16,7 @@ import {
 import {
   isRecord,
   MCP_PROXY_REGISTERS,
+  mcpProxyHost,
   pinnedToolsOf,
   sameMcpProxySignIn,
   SettingId,
@@ -38,9 +39,12 @@ import {
   type Http,
   type Method,
 } from "../../../../packages/world/src/index";
+import { serially } from "../scope/serial";
 import type { SecretStore } from "../settings/index";
 
 export const MCP_PROXY_SEARCH_AT_MOST = 50;
+
+const SEARCH_SERVERS_AT_ONCE = 4;
 
 export const MCP_PROXY_LIST_PAGES_AT_MOST = 20;
 
@@ -813,6 +817,10 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     return split;
   };
 
+  // A listing can refresh a single-use token. Each search needs its own turn
+  // on that server, with the settings in effect when the turn starts.
+  const searchOn = serially<string>().on;
+
   const search = async (query: string): Promise<McpProxySearch> => {
     const terms = query
       .toLowerCase()
@@ -821,22 +829,40 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     const unavailable: { readonly server: string; readonly reason: string }[] =
       [];
     const found: McpProxyFound[] = [];
-    for (const server of options
-      .servers()
-      .map((one) => one.name)
-      .sort()) {
-      const tools = await caught(() => serverTools(server));
-      if (tools.kind === "refused")
-        unavailable.push({ server, reason: tools.why });
-      if (tools.kind === "answered")
-        found.push(
-          ...tools.value
-            .filter((tool) => matches(terms, tool))
-            .map((tool) => ({
-              name: tool.name,
-              description: tool.description,
-            })),
+    const initial = options.servers();
+    const servers = initial.map((one) => one.name).sort();
+    const read = async (server: string) => ({
+      server,
+      tools: await searchOn(server, () => caught(() => serverTools(server))),
+    });
+    let at = 0;
+    while (at < servers.length) {
+      // Older settings can name one host twice. Check again after each wait.
+      const current = at === 0 ? initial : options.servers();
+      const hosts = new Set<string | null>();
+      const batch = [];
+      for (const server of servers.slice(at, at + SEARCH_SERVERS_AT_ONCE)) {
+        const host = mcpProxyHost(
+          current.find((one) => one.name === server)?.url,
         );
+        if (hosts.has(host)) break;
+        hosts.add(host);
+        batch.push(read(server));
+        at++;
+      }
+      for (const { server, tools } of await Promise.all(batch)) {
+        if (tools.kind === "refused")
+          unavailable.push({ server, reason: tools.why });
+        if (tools.kind === "answered")
+          found.push(
+            ...tools.value
+              .filter((tool) => matches(terms, tool))
+              .map((tool) => ({
+                name: tool.name,
+                description: tool.description,
+              })),
+          );
+      }
     }
     return {
       tools: found.slice(0, MCP_PROXY_SEARCH_AT_MOST),

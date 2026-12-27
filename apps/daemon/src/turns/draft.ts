@@ -30,18 +30,17 @@ export const writeDraft = (
     ? files.remove(path)
     : files.writePrivate(path, new TextEncoder().encode(draft));
 
-export const sentOf = (lines: readonly string[]): readonly string[] => {
+export const sentOf = (newestFirst: Iterable<string>): readonly string[] => {
   const kept: string[] = [];
-  for (const line of lines) {
-    const words = line.trim();
-    if (words !== "" && kept.at(-1) !== words) kept.push(words);
-  }
-  const newest = kept.slice(-SENT_KEPT);
   let room = SENT_BYTES;
-  let from = newest.length;
-  while (from > 0 && bytesOf(newest[from - 1]!) <= room) {
-    room -= bytesOf(newest[from - 1]!);
-    from -= 1;
+  for (const line of newestFirst) {
+    const words = line.trim();
+    if (words === "" || words === kept.at(-1)) continue;
+    const size = bytesOf(words);
+    if (size > room) break;
+    kept.push(words);
+    room -= size;
+    if (kept.length === SENT_KEPT || room === 0) break;
   }
-  return newest.slice(from);
+  return kept.reverse();
 };

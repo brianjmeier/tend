@@ -9,6 +9,8 @@ import type { Notice } from "../kit/refusal";
 import {
   parseMarkdownBlocks,
   type CodeBlock as CodeBlockShape,
+  type ItemPart,
+  type ListItem,
   type MarkdownBlock,
   type TableAlignment,
 } from "../../../../packages/protocol/src/markdown-blocks";
@@ -332,6 +334,92 @@ const LINE_JOIN: Readonly<Record<DrawnIn, string>> = {
   card: " ",
 };
 
+// Parsing a growing reply creates fresh blocks, even for the finished lines.
+// Compare their contents so only changed blocks and list items need fresh links.
+const sameParts = <T,>(
+  one: readonly T[],
+  other: readonly T[],
+  same: (a: T, b: T) => boolean = Object.is,
+): boolean =>
+  one.length === other.length && one.every((part, i) => same(part, other[i]!));
+
+const sameItem = (one: ListItem, other: ListItem): boolean =>
+  sameParts(one, other, sameBlock);
+
+function sameBlock(
+  one: MarkdownBlock | ItemPart,
+  other: MarkdownBlock | ItemPart,
+): boolean {
+  switch (one.kind) {
+    case "text":
+      return other.kind === "text" && one.text === other.text;
+    case "code":
+      return (
+        other.kind === "code" &&
+        one.open === other.open &&
+        one.language === other.language &&
+        sameParts(one.lines, other.lines)
+      );
+    case "heading":
+      return (
+        other.kind === "heading" &&
+        one.level === other.level &&
+        one.text === other.text
+      );
+    case "quote":
+    case "paragraph":
+      return other.kind === one.kind && sameParts(one.lines, other.lines);
+    case "list":
+      return (
+        other.kind === "list" &&
+        one.ordered === other.ordered &&
+        sameParts(one.items, other.items, sameItem)
+      );
+    case "table":
+      return (
+        other.kind === "table" &&
+        sameParts(one.alignments, other.alignments) &&
+        sameParts(one.rows, other.rows, sameParts)
+      );
+    case "fold":
+      return (
+        other.kind === "fold" &&
+        one.summary === other.summary &&
+        sameParts(one.blocks, other.blocks, sameBlock)
+      );
+  }
+}
+
+const MarkdownItem = memo(
+  function MarkdownItem({
+    item,
+    prefix,
+    links,
+  }: {
+    readonly item: ListItem;
+    readonly prefix: string;
+    readonly links: Links;
+  }) {
+    return (
+      <li className="mt-[3px] first:mt-0">
+        {item.map((part, at) =>
+          part.kind === "text" ? (
+            <span key={`${prefix}-${at}`}>
+              {renderMarkdownInline(part.text, `${prefix}-${at}`, links)}
+            </span>
+          ) : (
+            <CodeBlock key={`${prefix}-${at}`} block={part} />
+          ),
+        )}
+      </li>
+    );
+  },
+  (one, other) =>
+    one.prefix === other.prefix &&
+    one.links === other.links &&
+    sameItem(one.item, other.item),
+);
+
 const blockOf = (
   block: MarkdownBlock,
   key: string,
@@ -364,21 +452,12 @@ const blockOf = (
           )}
         >
           {block.items.map((item, index) => (
-            <li key={`${key}-${index}`} className="mt-[3px] first:mt-0">
-              {item.map((part, at) =>
-                part.kind === "text" ? (
-                  <span key={`${key}-${index}-${at}`}>
-                    {renderMarkdownInline(
-                      part.text,
-                      `${key}-${index}-${at}`,
-                      links,
-                    )}
-                  </span>
-                ) : (
-                  <CodeBlock key={`${key}-${index}-${at}`} block={part} />
-                ),
-              )}
-            </li>
+            <MarkdownItem
+              key={index}
+              item={item}
+              prefix={`${key}-${index}`}
+              links={links}
+            />
           ))}
         </Tag>
       );
@@ -465,16 +544,30 @@ const LOOK: Readonly<Record<DrawnIn, string>> = {
   ),
 };
 
-export function MarkdownBlockShown({
-  block,
-  index,
-  drawnIn,
-}: {
+type BlockProps = {
   readonly block: MarkdownBlock;
   readonly index: number;
   readonly drawnIn: DrawnIn;
-}) {
-  return blockOf(block, `b${index}`, useLinks(), drawnIn);
+};
+
+const ShownBlock = memo(
+  function ShownBlock({ block, index, drawnIn }: BlockProps) {
+    return blockOf(block, `b${index}`, useLinks(), drawnIn);
+  },
+  (one, other) =>
+    one.index === other.index &&
+    one.drawnIn === other.drawnIn &&
+    sameBlock(one.block, other.block),
+);
+
+// A parsed line can be a slice of the entire reply. Detach the parsed data
+// before memoizing so finished blocks don't each keep a different draft alive.
+const detached = <T extends MarkdownBlock | readonly MarkdownBlock[]>(
+  blocks: T,
+): T => structuredClone(blocks);
+
+export function MarkdownBlockShown(props: BlockProps) {
+  return <ShownBlock {...props} block={detached(props.block)} />;
 }
 
 export const Markdown = memo(function Markdown({
@@ -484,13 +577,12 @@ export const Markdown = memo(function Markdown({
   readonly text: string;
   readonly drawnIn: DrawnIn;
 }) {
-  const links = useLinks();
-  const blocks = useMemo(() => parseMarkdownBlocks(text), [text]);
+  const blocks = useMemo(() => detached(parseMarkdownBlocks(text)), [text]);
   return (
     <div className={LOOK[drawnIn]}>
-      {blocks.map((block, index) =>
-        blockOf(block, `b${index}`, links, drawnIn),
-      )}
+      {blocks.map((block, index) => (
+        <ShownBlock key={index} block={block} index={index} drawnIn={drawnIn} />
+      ))}
     </div>
   );
 });
