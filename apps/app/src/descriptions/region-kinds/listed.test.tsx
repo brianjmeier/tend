@@ -73,7 +73,7 @@ const listOf = (
   };
 };
 
-const listed = (view: ListView, script: Script) => {
+const listing = (script: Script) => {
   const call = fakeClient({
     live: [],
     reachable: true,
@@ -81,8 +81,14 @@ const listed = (view: ListView, script: Script) => {
     stream: [],
   }).call;
   const List = RENDERS["bound-list"];
-  return drawnWith(
-    <WindowGiven window={windowOf(windowFactsOn(call, []))}>
+  const window = windowOf(windowFactsOn(call, []));
+  const recorded = recordedPresses(call);
+  const draw = (
+    view: ListView,
+    presses = recorded.presses,
+    words = window.words,
+  ) => (
+    <WindowGiven window={{ ...window, words }}>
       <LiveData
         live={{
           data: fixture(),
@@ -92,13 +98,17 @@ const listed = (view: ListView, script: Script) => {
           act: () => {},
         }}
       >
-        <PressesIn presses={recordedPresses(call).presses}>
+        <PressesIn presses={presses}>
           <List title="Waiting on a review" view={view} />
         </PressesIn>
       </LiveData>
-    </WindowGiven>,
-  ).view.container;
+    </WindowGiven>
+  );
+  return { draw, recorded, words: window.words };
 };
+
+const listed = (view: ListView, script: Script) =>
+  drawnWith(listing(script).draw(view)).view.container;
 
 const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement =>
   [...shownOn.querySelectorAll("button")].find(
@@ -106,6 +116,117 @@ const buttonNamed = (shownOn: HTMLElement, label: string): HTMLButtonElement =>
   )!;
 
 describe("a list a toolkit's source reads", () => {
+  test("a new reading redraws the changed row and leaves the other row's links alone", () => {
+    const { draw, recorded, words } = listing({});
+    let reads = 0;
+    const links = {
+      ...words,
+      get open() {
+        reads += 1;
+        return words.open;
+      },
+    };
+    const reading = (end: string) => {
+      const list = listOf([
+        { id: "#7", press: opening(7) },
+        { id: "#8", press: opening(8) },
+      ]);
+      return draw(
+        {
+          ...list,
+          items: [
+            { ...list.items[0]!, end },
+            { ...list.items[1]!, address: "https://shed.example/8" },
+          ],
+        },
+        recorded.presses,
+        links,
+      );
+    };
+    const { view } = drawnWith(reading("Waiting"));
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    view.rerender(reading("Ready"));
+    expect(view.container.textContent).toContain("Ready");
+    expect(reads).toBe(0);
+  });
+
+  test("the same row follows changes to its press, board, region and sender", async () => {
+    const sent: unknown[] = [];
+    const { draw, recorded } = listing({
+      "boards.press": (input) => {
+        sent.push(input);
+        return answered({ kind: "done", done: {} });
+      },
+    });
+    const first = listOf([{ id: "next", press: opening(7) }]);
+    const { view } = drawnWith(draw(first));
+    const next = listOf([{ id: "next", press: opening(8) }]);
+    const row = { ...next.items[0]!, opens: OTTER };
+    const changed = { ...next, items: [row] };
+    view.rerender(draw(changed));
+    expect(view.container.querySelector("[data-runs]")?.textContent).toBe(
+      'Runs pulls.open with {"pr":8}',
+    );
+    const on = {
+      board: { kind: "home" as const },
+      region: RegionId.spelled("ready"),
+    };
+    const moved = { ...changed, on };
+    view.rerender(draw(moved));
+    fireEvent.click(buttonNamed(view.container, "Open #8"));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          ...on,
+          at: 0,
+          label: "Open #8",
+          tool: "pulls.open",
+          input: { pr: 8 },
+        },
+      ]),
+    );
+    const other = listing({}).recorded;
+    view.rerender(draw(moved, other.presses));
+    fireEvent.click(buttonNamed(view.container, row.title));
+    expect(other.seen).toEqual([
+      { kind: "open", subject: { kind: "tendy", tendy: OTTER } },
+    ]);
+    expect(recorded.seen).toHaveLength(1);
+  });
+
+  test("an open field keeps its draft across readings and sends through the current press handler", async () => {
+    const { draw, recorded } = listing({
+      "boards.fields": () =>
+        answered([
+          { name: "note", required: true, says: null, takes: { kind: "text" } },
+        ]),
+    });
+    const reading = () =>
+      listOf([{ id: "#7", press: { ...opening(7), open: ["note"] } }]);
+    const { view } = drawnWith(draw(reading()));
+    const note = await view.findByLabelText("note");
+    fireEvent.change(note, { target: { value: "after review" } });
+    const sent: unknown[] = [];
+    const other = listing({
+      "boards.press": (input) => {
+        sent.push(input);
+        return answered({ kind: "done", done: {} });
+      },
+    });
+    view.rerender(
+      draw(reading(), {
+        ...recorded.presses,
+        ask: other.recorded.presses.ask,
+      }),
+    );
+    expect(view.getByLabelText("note")).toBe(note);
+    fireEvent.click(buttonNamed(view.container, "Open #7"));
+    await waitFor(() =>
+      expect(sent).toMatchObject([{ input: { pr: 7, note: "after review" } }]),
+    );
+  });
+
   test("a row's web link is a press with a glyph on its title, never the address as text; an address that is no web link stays a fact", () => {
     const base = listOf([
       { id: "#7", press: null },

@@ -433,6 +433,7 @@ export type AskView<W extends CallWants = CallWants> = {
   readonly questions: readonly AskQuestionView[];
   readonly forAll: readonly PickForAll[];
   readonly sendsOnPick: boolean;
+  readonly keepsPicks?: true;
   readonly raisedBy: AskRaisedBy;
   readonly clear: ClearOne;
   readonly clearAll: ClearAll | null;

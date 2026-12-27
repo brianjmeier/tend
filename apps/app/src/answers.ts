@@ -39,7 +39,7 @@ import type {
 } from "./descriptions/acts";
 import { foldersListed } from "./kit/folder-picker";
 import { asked, FAILED } from "./asked";
-import { outcomeOf, savedNoticeOf } from "./outcome";
+import { outcomeOf, savedNoticeOf, pickModel, notServed } from "./outcome";
 import {
   DELETE_REFUSED,
   noticeOr,
@@ -440,7 +440,21 @@ export const answersOn = (call: Call): Answering => ({
     ),
   changeSettings: ({ garden, changes }) =>
     asked(
-      () => call("settings.change", { garden, changes }),
+      async () => {
+        const [change] = changes;
+        if (
+          changes.length === 1 &&
+          change?.id === "models.ladders" &&
+          "value" in change
+        ) {
+          const result = await pickModel(call, {
+            tendy: garden,
+            change: { kind: "defaults", value: change.value, was: change.was },
+          });
+          if (!notServed(result, "tendy.pick")) return result;
+        }
+        return call("settings.change", { garden, changes });
+      },
       changeAnswerOf,
       (why) => ({ kind: "refused", why: `${FAILED}: ${why}` }),
     ),

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import { BuildId, type Json } from "../../../../packages/protocol/src/index";
 import {
@@ -473,6 +473,23 @@ describe("the state writer", () => {
     await expect(writer.commit(() => put([["notes/c", 1]]))).rejects.toThrow(
       "let go",
     );
+  });
+
+  test("the first request for shared keys reads the requesting revision's map", async () => {
+    const { place } = bench();
+    const { writer } = await opened(place, "daemon 1");
+    const first = await writer.commit(() => put([["notes/a", 1]]));
+    const replacement = put([["notes/a", 2]]);
+    const second = await writer.commit(() => replacement);
+    await writer.close();
+
+    // A shared listing that reads the first map keeps every replaced value alive.
+    using reads = spyOn(Map.prototype, "keys");
+    const keys = second.keys();
+    expect(first.keys()).toBe(keys);
+    expect(reads.mock.contexts).toEqual([replacement]);
+    expect(first.part(key("notes/a"))).toBe(1);
+    expect(second.part(key("notes/a"))).toBe(2);
   });
 
   test("a landing that changes only values hands on the same sorted key list, and one that adds or removes keys lists them in order", async () => {

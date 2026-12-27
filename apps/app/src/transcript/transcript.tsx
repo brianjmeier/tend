@@ -723,6 +723,7 @@ export const TranscriptView = memo(function TranscriptView({
   useWhenShownAgain(following, () => {
     const log = scroller.current;
     anchor.current = null;
+    placed.current = null;
     setFollowing(true);
     if (log !== null) scroll.bottom(log);
   });

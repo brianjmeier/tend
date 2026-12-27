@@ -14,6 +14,7 @@ import type {
 } from "../../../../packages/protocol/src/index";
 import type { DrawnPage } from "../../../../packages/view/src/index";
 import type { PhoneWords } from "../../../../packages/view/src/phone-line";
+import { bytesOf } from "../base64";
 import { outcomeOf, type Outcome } from "../outcome";
 
 export type ShownFile = {
@@ -39,9 +40,6 @@ type ShownGot =
       readonly said: string;
     };
 
-const bytesOf = (data: string): Uint8Array =>
-  Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
-
 const joined = (pieces: readonly Uint8Array[]): Uint8Array => {
   const whole = new Uint8Array(
     pieces.reduce((sum, piece) => sum + piece.length, 0),
@@ -65,7 +63,16 @@ const fileRead = async (
       await call("boards.pageFile", { ...asked, hash: file.hash, at }),
     );
     if (outcome.kind !== "answer") return outcome;
-    const piece = bytesOf(outcome.answer.data);
+    let piece: Uint8Array;
+    try {
+      piece = bytesOf(outcome.answer.data);
+    } catch {
+      return {
+        kind: "refused",
+        cause: "undecodable",
+        why: "Tend could not read the page file.",
+      };
+    }
     pieces.push(piece);
     at += piece.length;
     if (piece.length === 0 || at >= outcome.answer.total)
