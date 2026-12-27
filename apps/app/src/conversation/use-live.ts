@@ -54,6 +54,10 @@ export const holdLive = (
   };
 };
 
+export const wakeLives = (client: Client): void => {
+  for (const { live } of owners.get(client)?.values() ?? []) live.wake();
+};
+
 const READING: LiveView = {
   transcript: { kind: "reading" },
   history: NO_HISTORY,
