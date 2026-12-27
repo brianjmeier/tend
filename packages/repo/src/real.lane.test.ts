@@ -1229,6 +1229,155 @@ describe("the git repo", () => {
     ).toHaveLength(1);
   });
 
+  test("asks for one repository made while another fetch runs share the next fetch, which holds what the remote gained before they were made", async () => {
+    const served = await serve();
+    const held = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const begun = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>(),
+    ];
+    let fetches = 0;
+    const holding: Processes = {
+      ...world.processes,
+      run: async (cmd, signal) => {
+        if (cmd.args.includes("fetch")) {
+          const at = fetches;
+          fetches += 1;
+          begun[at]?.resolve();
+          await held[at]?.promise;
+        }
+        return world.processes.run(cmd, signal);
+      },
+    };
+    const repo = gitRepo(
+      { processes: holding, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+
+    const first = ensured(repo, served.remote);
+    await begun[0]!.promise;
+    const early = await served.bench.advance(branch("early"));
+    const shared = Promise.all(
+      Array.from({ length: 4 }, () => ensured(repo, served.remote)),
+    );
+    held[0]!.resolve();
+    await first;
+    await begun[1]!.promise;
+    const after = ensured(repo, served.remote);
+    held[1]!.resolve();
+    const [dir] = await shared;
+    await after;
+
+    expect([
+      fetches,
+      await benchGit(
+        ["--git-dir", dir!.path, "rev-parse", "refs/remotes/origin/early"],
+        served.under,
+      ),
+    ]).toEqual([3, early]);
+  });
+
+  test("an ensure never takes a fetch that came before other work on the clones", async () => {
+    const served = await serve();
+    const lines: string[] = [];
+    const watched: Processes = {
+      ...world.processes,
+      run: (cmd, signal) => {
+        const did = ["fetch", "worktree"].find((one) => cmd.args.includes(one));
+        if (did !== undefined) lines.push(did);
+        return world.processes.run(cmd, signal);
+      },
+    };
+    const repo = gitRepo(
+      { processes: watched, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const dir = await ensured(repo, served.remote);
+    lines.length = 0;
+    const first = ensured(repo, served.remote);
+    const added = repo.addWorktree(
+      dir,
+      branch("between"),
+      join(served.bench.base, "between"),
+      "kept-or-default",
+    );
+    const last = ensured(repo, served.remote);
+    await first;
+    answered(await added, "added");
+    await last;
+
+    expect(lines).toEqual(["fetch", "worktree", "worktree", "fetch"]);
+  });
+
+  test("repositories asked for together are each fetched, and each holds its own remote's newest", async () => {
+    const [one, two] = [await serve(), await serve()];
+    const repo = gitRepo(
+      { processes: world.processes, files: world.files },
+      one.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    await ensured(repo, one.remote);
+    await ensured(repo, two.remote);
+    const newest = [
+      await one.bench.advance(branch("late")),
+      await two.bench.advance(branch("late")),
+    ];
+    const dirs = await Promise.all(
+      [one, two, one, two].map(({ remote }) => ensured(repo, remote)),
+    );
+
+    expect(
+      await Promise.all(
+        dirs.map(({ path }) =>
+          benchGit(
+            ["--git-dir", path, "rev-parse", "refs/remotes/origin/late"],
+            one.under,
+          ),
+        ),
+      ),
+    ).toEqual([...newest, ...newest]);
+  });
+
+  test("an ensure whose shared fetch failed fetches for itself", async () => {
+    const served = await serve();
+    let failing = 1;
+    const flaky: Processes = {
+      ...world.processes,
+      run: async (cmd, signal) => {
+        if (cmd.args.includes("fetch") && failing > 0) {
+          failing -= 1;
+          return {
+            exit: { kind: "code", code: 128 },
+            stdout: new Uint8Array(),
+            stderr: encoder.encode("fatal: the line dropped"),
+          };
+        }
+        return world.processes.run(cmd, signal);
+      },
+    };
+    const repo = gitRepo(
+      { processes: flaky, files: world.files },
+      served.under,
+      () => REACH,
+      GITHUB,
+      "the bench machine",
+    );
+    const answers = await Promise.all([
+      repo.ensure(served.remote, null),
+      repo.ensure(served.remote, null),
+    ]);
+
+    expect(answers.map((one) => one.kind === "ensured")).toEqual([false, true]);
+  });
+
   test("writes a large repository's files with several workers when it makes a worktree", async () => {
     const served = await serve();
     const bare = ["--git-dir", served.bare];
