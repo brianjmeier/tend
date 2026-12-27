@@ -1,8 +1,14 @@
+import { useState } from "react";
+
 import { cx, Icon } from "./icons";
 
 export type FileStanding =
   | { readonly kind: "here" }
-  | { readonly kind: "failed" }
+  | {
+      readonly kind: "failed";
+      /** Whether the file says so itself, or leaves it to the message it is in. */
+      readonly aloud: boolean;
+    }
   | {
       readonly kind: "going" | "waits" | "paused";
       /** How much of the file has arrived, of a hundred. */
@@ -108,14 +114,39 @@ function Mark({
   );
 }
 
-/** What a screen reader is told as it changes: never each step of the progress. */
-const saidOf = (
+/** How it stands, as a screen reader is told: never each step of the progress. */
+const sayingOf = (
   name: string,
   facts: string,
   standing: FileStanding,
 ): string | null => {
   if (standing.kind === "here") return null;
+  if (standing.kind === "failed" && !standing.aloud) return null;
   return standing.kind === "going" ? standing.doing : `${name}: ${facts}`;
+};
+
+type Said = {
+  readonly saying: string | null;
+  /** What was said since the file set off. */
+  readonly before: readonly string[];
+  /** What to say now, or null when it was said already. */
+  readonly words: string | null;
+};
+
+const NOTHING_SAID: Said = { saying: null, before: [], words: null };
+
+/** A poor line can stall and go on many times, so each thing is said once until the file arrives, pauses or fails. */
+const saidNext = (
+  said: Said,
+  saying: string | null,
+  onItsWay: boolean,
+): Said => {
+  if (saying === said.saying) return said;
+  if (saying === null || !onItsWay)
+    return { saying, before: [], words: saying };
+  return said.before.includes(saying)
+    ? { saying, before: said.before, words: null }
+    : { saying, before: [...said.before, saying], words: saying };
 };
 
 export function FileRow({
@@ -138,7 +169,13 @@ export function FileRow({
   readonly on: "bubble" | "card";
 }) {
   const { kind } = standing;
-  const said = saidOf(name, facts, standing);
+  const [said, setSaid] = useState(NOTHING_SAID);
+  const next = saidNext(
+    said,
+    sayingOf(name, facts, standing),
+    kind === "going" || kind === "waits",
+  );
+  if (next !== said) setSaid(next);
   return (
     <span
       data-file={kind}
@@ -158,7 +195,7 @@ export function FileRow({
         </span>
         <span
           data-file-facts=""
-          aria-hidden={kind !== "here" && kind !== "going"}
+          aria-hidden={next.words !== null && kind !== "going"}
           title={why ?? undefined}
           className={cx(
             "text-meta tabular-nums [overflow-wrap:anywhere]",
@@ -168,9 +205,9 @@ export function FileRow({
           {facts}
         </span>
       </span>
-      {said === null ? null : (
+      {next.words === null ? null : (
         <span role="status" title={why ?? undefined} className="sr-only">
-          {said}
+          {next.words}
         </span>
       )}
     </span>

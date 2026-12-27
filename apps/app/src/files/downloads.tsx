@@ -70,7 +70,7 @@ const stateWords = (record: Download): string => {
 };
 
 const standingOf = (record: Download): FileStanding => {
-  if (record.kind === "failed") return { kind: "failed" };
+  if (record.kind === "failed") return { kind: "failed", aloud: true };
   if (record.kind === "done") return { kind: "here" };
   const share =
     record.bytes === 0 ? 1 : Math.min(1, record.doneBytes / record.bytes);

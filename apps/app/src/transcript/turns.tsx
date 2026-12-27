@@ -166,20 +166,22 @@ const BELOW =
 
 function Undelivered({
   words,
+  told,
   why,
   children,
 }: {
   readonly words: string | null;
+  readonly told: boolean;
   readonly why: string;
   readonly children: ReactNode;
 }) {
   return (
     <div
-      className="mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted"
+      className="relative mt-1 flex max-w-full flex-col items-end gap-1 text-meta text-muted"
       data-not-delivered=""
     >
       {words === null ? null : (
-        <span role="status" className="text-red">
+        <span role="status" className={told ? "sr-only" : "text-red"}>
           {words}
         </span>
       )}
@@ -226,7 +228,8 @@ function TurnCaption({
     case "failed":
       return (
         <Undelivered
-          words={told ? null : undelivered(caption.unconfirmed)}
+          words={undelivered(caption.unconfirmed)}
+          told={told}
           why={caption.why}
         >
           <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
@@ -269,7 +272,7 @@ function TurnCaption({
       );
     case "unattached":
       return (
-        <Undelivered words={null} why={caption.why}>
+        <Undelivered words={null} told={told} why={caption.why}>
           <Press kind="ghost" icon="retry" onClick={caption.onRetry}>
             Retry
           </Press>

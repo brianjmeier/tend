@@ -79,18 +79,37 @@ const notDelivered = (unconfirmed: boolean): Caption => ({
   onDelete: null,
 });
 
+const drawn = (words: string, carried: Carried, caption: Caption) => (
+  <WordsContext.Provider value={WORDS}>
+    <PersonWords
+      words={words}
+      caption={caption}
+      carried={carried}
+      pointed={[]}
+      edit={null}
+    />
+  </WordsContext.Provider>
+);
 const sent = (words: string, carried: Carried, caption: Caption) =>
-  render(
-    <WordsContext.Provider value={WORDS}>
-      <PersonWords
-        words={words}
-        caption={caption}
-        carried={carried}
-        pointed={[]}
-        edit={null}
-      />
-    </WordsContext.Provider>,
-  ).container;
+  render(drawn(words, carried, caption)).container;
+
+type Step = readonly [Carried, Caption];
+
+/** What a screen reader is told, in order, while one message goes through these steps. */
+const heardOver = (steps: readonly Step[]): readonly string[] => {
+  const view = render(<div />);
+  const heard: string[] = [];
+  let before: readonly string[] = [];
+  for (const [carried, caption] of steps) {
+    view.rerender(drawn("", carried, caption));
+    const now = [...view.container.querySelectorAll("[role=status]")].map(
+      (one) => one.textContent ?? "",
+    );
+    heard.push(...now.filter((words) => !before.includes(words)));
+    before = now;
+  }
+  return heard;
+};
 
 const saysIn = (one: Element) =>
   one.querySelector("[role=status]")?.textContent ?? null;
@@ -172,18 +191,8 @@ describe("a sent file says how it stands", () => {
       slots(attached(AGENDA), onItsWay(PLAN, 20, null)),
       notDelivered(false),
       [
-        [
-          "failed",
-          "Team agenda.pdf",
-          "Not delivered",
-          "Team agenda.pdf: Not delivered",
-        ],
-        [
-          "failed",
-          "Floor plan.png",
-          "Not delivered",
-          "Floor plan.png: Not delivered",
-        ],
+        ["failed", "Team agenda.pdf", "Not delivered", null],
+        ["failed", "Floor plan.png", "Not delivered", null],
       ],
       ["Retry", "Take back"],
     ],
@@ -191,14 +200,7 @@ describe("a sent file says how it stands", () => {
       "maybe delivered",
       slots(attached(AGENDA)),
       notDelivered(true),
-      [
-        [
-          "failed",
-          "Team agenda.pdf",
-          "Delivery unconfirmed",
-          "Team agenda.pdf: Delivery unconfirmed",
-        ],
-      ],
+      [["failed", "Team agenda.pdf", "Delivery unconfirmed", null]],
       ["Retry", "Take back"],
     ],
   ] as const)("%s", (_, carried, caption, files, presses) => {
@@ -237,14 +239,62 @@ describe("a sent file says how it stands", () => {
   });
 
   test("an arrived file is drawn the same before and after its message is sent", () => {
-    const drawn = (carried: Carried, caption: Caption) =>
+    const filesOf = (carried: Carried, caption: Caption) =>
       sent("", carried, caption).querySelector("[data-carried-files]")
         ?.outerHTML;
-    const before = drawn(slots(attached(AGENDA), attached(PLAN)), SENDING);
+    const before = filesOf(slots(attached(AGENDA), attached(PLAN)), SENDING);
     expect(before).toBeDefined();
     expect(before).toBe(
-      drawn({ kind: "sent", files: [AGENDA, PLAN] }, { kind: "none" }),
+      filesOf({ kind: "sent", files: [AGENDA, PLAN] }, { kind: "none" }),
     );
+  });
+});
+
+describe("what a screen reader is told while files are on their way", () => {
+  const going = (part: number): Step => [
+    slots(onItsWay(AGENDA, part, null)),
+    ATTACHING,
+  ];
+  const stalled = (part: number): Step => [
+    slots(onItsWay(AGENDA, part, DOWN)),
+    RETRYING,
+  ];
+  const lost: Step = [slots(onItsWay(AGENDA, 50, DOWN)), notDelivered(false)];
+  const SAYS_SENDING = "Sending Team agenda.pdf";
+  const SAYS_WAITING = `Team agenda.pdf: ${DOWN.words}`;
+
+  test("an upload that stalls and goes on over and over is announced once, and its hold-up once", () => {
+    const steps = [10, 20, 30, 40, 50].flatMap((part) => [
+      going(part),
+      stalled(part),
+    ]);
+    expect(heardOver(steps)).toEqual([SAYS_SENDING, SAYS_WAITING]);
+  });
+
+  test("a second try says again that it is sent, held up and not delivered", () => {
+    const attempt = [going(0), stalled(50), lost];
+    const said = [SAYS_SENDING, SAYS_WAITING, "Not delivered"];
+    expect(heardOver([...attempt, ...attempt])).toEqual([...said, ...said]);
+  });
+
+  test("files that are not delivered together are announced once, by their message", () => {
+    const both = slots(onItsWay(AGENDA, 50, null), onItsWay(PLAN, 50, null));
+    expect(heardOver([[both, notDelivered(false)]])).toEqual(["Not delivered"]);
+  });
+
+  test("a file that did not attach is named", () => {
+    const refused: Step = [
+      slots(attached(PLAN), { ...attached(AGENDA), state: { kind: "failed" } }),
+      {
+        kind: "unattached",
+        why: "No room.",
+        onRetry: nothing,
+        onWithout: nothing,
+        onTakeBack: nothing,
+        onDelete: null,
+      },
+    ];
+    expect(heardOver([refused])).toEqual(["Team agenda.pdf: Not attached"]);
   });
 });
 

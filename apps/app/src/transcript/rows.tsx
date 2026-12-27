@@ -188,14 +188,14 @@ const slotShown = (slot: SlotShown, caption: Caption): FileShown => {
       file: slot,
       facts: NOT_ATTACHED,
       why: null,
-      standing: { kind: "failed" },
+      standing: { kind: "failed", aloud: true },
     };
   if (caption.kind === "failed")
     return {
       file: slot,
       facts: undelivered(caption.unconfirmed),
       why: null,
-      standing: { kind: "failed" },
+      standing: { kind: "failed", aloud: false },
     };
   if (state.kind === "attached") return arrived(slot);
   const { part, stalled } = state;

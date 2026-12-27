@@ -1290,8 +1290,9 @@ describe("a share from another app in Home’s conversation", () => {
     expect(surface.reads()).toBe(reads);
     expect(document.querySelector("[data-file] [role=progressbar]")).toBe(null);
     expect(
-      document.querySelector("[data-file=failed] [role=status]")?.textContent,
-    ).toBe("Garden.png: Not delivered");
+      document.querySelector("[data-file=failed] [data-file-facts]")
+        ?.textContent,
+    ).toBe("Not delivered");
     await waitFor(() =>
       expect([machine.held(), surface.awake.at(-1)]).toEqual([
         [],
