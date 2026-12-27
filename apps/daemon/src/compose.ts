@@ -1364,12 +1364,18 @@ const composeIn = async (
       ? read.answer
       : running.judge(tendy, read.gated, signal);
   };
-  const toolsOf = async (tendy: TendyId): Promise<readonly Listed[]> => {
+  const toolsOf = async (
+    tendy: TendyId,
+    requested?: string,
+  ): Promise<readonly Listed[]> => {
     const entry = getTendy(roster.roster(), tendy);
     if (entry === null) return [];
     const holds = held.holds(entry);
+    const local = listedOf(holds);
+    if (requested !== undefined && local.some((one) => one.mcp === requested))
+      return local;
     return [
-      ...listedOf(holds),
+      ...local,
       ...(await proxying.listedFor(holds.tools.map((one) => one.call))),
     ];
   };
