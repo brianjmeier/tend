@@ -159,9 +159,12 @@ export const lookInTurn = async <Item, Result>(
   return results;
 };
 
-export const known = async (tend: Tend): Promise<readonly Known[]> => {
+const knownAt = async (
+  tend: Tend,
+  ending: string,
+): Promise<readonly Known[]> => {
   const keys = (await tend.store.keys())
-    .filter((key) => key.startsWith(RECORD_PREFIX))
+    .filter((key) => key.startsWith(RECORD_PREFIX) && key.endsWith(ending))
     .sort();
   const read = await Promise.all(
     keys.map(async (key) => ({
@@ -175,6 +178,15 @@ export const known = async (tend: Tend): Promise<readonly Known[]> => {
       : [],
   );
 };
+
+export const known = (tend: Tend): Promise<readonly Known[]> =>
+  knownAt(tend, "");
+
+/** The known pull requests of this number, in whichever repository, without reading any other record. */
+export const knownNumbered = (
+  tend: Tend,
+  number: number,
+): Promise<readonly Known[]> => knownAt(tend, `#${number}`);
 
 const tendedAmong = (
   tend: Tend,
