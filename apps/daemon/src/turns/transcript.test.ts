@@ -318,6 +318,7 @@ describe("a transcript", () => {
       { kind: "agent", words: "Asked you.", ended: WHOLE },
       { kind: "answer", picks },
     ]);
+    expect(await kept.sent()).toEqual(["Nightly", "Moss"]);
     expect([(await kept.rows()).length, await kept.personLines()]).toEqual([
       2,
       [

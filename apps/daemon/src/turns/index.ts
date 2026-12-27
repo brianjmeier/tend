@@ -95,7 +95,7 @@ import {
 } from "./recover";
 import { kept as keptOf } from "./caps";
 import { dispatchAction, nextQueued } from "./dispatch";
-import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft";
+import { DRAFT_FILE, readDraft, writeDraft } from "./draft";
 import {
   HAND_OFF_BYTES,
   handOffText,
@@ -3715,12 +3715,7 @@ export const conversations = (
         .drafts.drain()
         .then(() => readDraft(world.files, draftAt(tendy))),
     keepDraft,
-    sent: async (tendy) =>
-      sentOf(
-        (await ownerOf(tendy).transcript.personLines()).map(
-          (line) => line.line,
-        ),
-      ),
+    sent: (tendy) => ownerOf(tendy).transcript.sent(),
     forget: async (tendy) => {
       const owner = owners.get(tendy);
       if (owner !== undefined) {

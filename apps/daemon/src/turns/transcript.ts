@@ -31,6 +31,7 @@ import { serially } from "../scope/serial";
 import type { Report } from "../scope/task";
 import type { Releasable, Resting } from "./resting";
 import { wordIndex, type Near } from "./word-index";
+import { sentOf } from "./draft";
 
 export type {
   Cursor,
@@ -78,6 +79,7 @@ export type Transcript = Releasable & {
   saying(words: string, point: number | null): Promise<readonly number[]>;
   near(words: string, point: number | null): Promise<Near>;
   personLines(): Promise<readonly PersonLine[]>;
+  sent(): Promise<readonly string[]>;
   standing(): Promise<readonly Row[]>;
   at(n: number): Promise<Found>;
   rows(): Promise<readonly TurnRow[]>;
@@ -656,6 +658,23 @@ export const transcript = (
     return found;
   };
 
+  function* newestFirst(): Iterable<string> {
+    const numbers = numbersStanding();
+    for (let i = numbers.length - 1; i >= 0; i -= 1) {
+      const { row } = rowAt(numbers[i]!);
+      if (row.kind === "person") yield row.words;
+      if (row.kind === "answer") {
+        for (let j = row.picks.length - 1; j >= 0; j -= 1)
+          yield row.picks[j]!.line;
+      }
+    }
+  }
+
+  const sent = async (): Promise<readonly string[]> => {
+    await load();
+    return sentOf(newestFirst());
+  };
+
   const rows = async (): Promise<readonly TurnRow[]> =>
     (await standing()).map((one) => one.row);
 
@@ -707,6 +726,7 @@ export const transcript = (
     saying: using(saying),
     near: using(near),
     personLines: using(personLines),
+    sent: using(sent),
     standing: using(standing),
     at: using(at),
     rows: using(rows),
