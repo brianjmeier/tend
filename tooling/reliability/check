@@ -14,6 +14,7 @@ case "$*" in
 esac
 "$confine" /bin/sh -c 'cd "$1" && shift && exec "$@"' sh "$PWD" "$bun" test \
   ./tooling/reliability ./apps/daemon/src/turns ./apps/daemon/src/compose-unseen.test.ts \
+  ./apps/daemon/src/compose-shares.test.ts ./toolkits/computer/allowed.test.ts \
   ./apps/daemon/src/runtime/call.test.ts ./apps/daemon/src/tendies/index.test.ts ./apps/daemon/src/tendies/wrote.test.ts \
   ./toolkits/github/write-boundary.test.ts ./toolkits/memory ./toolkits/reviewers \
   ./apps/app/src/conversation ./apps/app/src/overlay >&2

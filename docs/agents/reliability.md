@@ -21,6 +21,8 @@ An explicit report that the adapter exited before attempting a write can permit 
 
 A child exiting after taking a prompt or steer does not establish that it left the input unread. Tend pauses those identified messages even when the daemon stayed up. It checks for a retained handoff on owner replacement and startup. A failed recovery can leave delivery blocked until storage is writable and the conversation can be reopened. A Stop racing recovery can produce another stopped marker around the warning.
 
+An identified message sent into a running turn can still lack a receipt when Tend interrupts the turn or a person starts over. Tend preserves the warning and keeps that message out of automatic replay. A share begun before Stop cannot resume a later program when its upload completes.
+
 Stop also covers long drafts and speech still being prepared on the page. A window can see another window’s Stop before the upload claim settles. When ownership is unclear, Tend can keep the draft parked even after that other claim is denied. Use Retry to send it. Take back restores an editable draft.
 
 The machine where the person writes remembers the last 256 distinct chat and overlay message IDs per recipient, including messages sent to a linked machine. Retrying a remembered ID keeps the original writing time, so the retry cannot lift a later computer Stop or Not now. Earlier versions recorded only the time. An ID first sent before upgrading or outside this window can count as fresh writing.
@@ -40,6 +42,8 @@ The [inventory](../../tooling/reliability/delivery/operations.ts) is conservativ
 | inspect | Check actual destination state and documented receipts. If no trustworthy answer exists, keep the outcome uncertain and request a decision before repeating a consequential effect. |
 
 Local memory issuance shares the transaction with the review decision. GitHub submission has a different commit point. The GitHub client stops on write redirects or sign-in loss. A new operation can obtain a new credential. A shared GitHub login cannot establish that a specific client authored a matching review. Keep automatic attribution disabled.
+
+A held review and a held draft have their own approval IDs. Replacing the text at the same commit changes the ID. Starting a new round needs fresh approval words. The approval on a board or in a question must still match when the Reviewer claims the submission. After upgrading, use the refreshed board if an older prompt is refused.
 
 A public review needs a positive review ID and the submitted state for the requested verdict. A returned commit must match, and a returned submission time must be valid. Missing optional fields leave less evidence. The Reviewer refuses a fallback to a public comment when it asked for a verdict. A private handoff to another Tendy is labeled separately.
 

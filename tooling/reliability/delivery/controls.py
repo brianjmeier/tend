@@ -21,7 +21,7 @@ app = Path("apps/app/src")
 kits = Path("toolkits")
 for folder in (src, app, app.parent / "test-support", kits, formal):
     shutil.copytree(root / folder, folder)
-for name in ("node_modules", "roles", "packages", "tests"):
+for name in ("node_modules", "roles", "packages", "tests", "apps/pack", "apps/helper", "apps/relay"):
     Path(name).symlink_to(root / name, target_is_directory=True)
 for name in ("package.json", "tsconfig.json"):
     shutil.copyfile(root / name, name)
@@ -35,6 +35,10 @@ roster = src / "tendies/index.ts"
 # Each control names the required failure. The handoff test stops on its first
 # failing schedule, so check the barrier in the decoded witness as well.
 suites = {
+    "held": (kits / "reviewers/hold.test.ts", "a replaced approval at the same commit|a new round at the same commit needs", 2),
+    "launch": (kits / "computer/allowed.test.ts", "Notes is not opened when its last check changes", 5),
+    "interrupt": (src / "turns/index.test.ts", "a stop by Tend cannot retry an identified steer", 1),
+    "shares": (src / "compose-shares.test.ts", "Start Over never delivers|a share begun before Stop", 2),
     "reviews": (formal / "reviews.test.ts", "at the original round", 25),
     "assignment": (formal / "reviews.test.ts", "a stale return to A|survives until its review appears", 2),
     "writing": (src / "tendies/wrote.test.ts", ".", 3),
@@ -49,6 +53,27 @@ join = '''const writes = await Promise.allSettled([keep(), write(openingRows)]);
       for (const result of writes)
         if (result.status === "rejected") throw result.reason;'''
 faults = {
+    "held": [
+        ("reuse-approval-id", kits / "reviewers/index.ts",
+         "const held = { ...was, id: tend.world.ids.mint(), words: said };",
+         'const held = { ...was, id: "shared", words: said };', "a replaced approval at the same commit"),
+        ("carry-stale-approval", kits / "reviewers/index.ts",
+         "next = { ...next, hold: { ...next.hold, words: null } };", "return next;",
+         "a new round at the same commit needs fresh approval words"),
+    ],
+    "launch": [
+        ("stale-app", kits / "computer/mac.ts", "await judged(doing, current);", "",
+         "last check changes: removed"),
+    ],
+    "interrupt": [
+        ("replay-interrupted-steer", turns, "interrupted ? unread.filter(identified) : []",
+         "gone ? unread.filter(identified) : []", "cannot retry an identified steer"),
+    ],
+    "shares": [
+        ("stale-launch-share", turns, "ownerOf(tendy).stops += 1;", "", "a share begun before Stop"),
+        ("replay-on-start-over", turns, "if (turn === null || owed !== null) settleStop();",
+         "settleStop();", "Start Over never delivers"),
+    ],
     "reviews": [
         ("discard-settled-head", kits / "reviewers/receipts.ts",
          "if (was.posted && was.posted.head !== posted.head)", "if (false)",
@@ -131,7 +156,7 @@ faults = {
          "missing.push(...said(person));", "restart around a queued opening, log first"),
         ("retry-exited-prompt", turns, "const uncertain = lostWords !== null && identified(lostWords);",
          "const uncertain = false;", "a bare exit after taking a personal prompt"),
-        ("retry-exited-steer", turns, "gone ? unread.filter(identified) : []",
+        ("retry-exited-steer", turns, "interrupted ? unread.filter(identified) : []",
          "[]", "a bare exit after taking a personal steer"),
         ("retry-replacement", turns, "if (taken.unseen && (taken.stopped || hasOpening()))", "if (false)",
          "a replacement after a refused exit warning"),
