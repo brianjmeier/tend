@@ -312,11 +312,15 @@ await check(
   async () => {
     await puts("Probe electron", first.x + first.w + 200, first.y + 60);
     const at = await placeOf("Probe electron");
-    // Most window managers bring it back to the screen that is left.
-    if (at.x < first.x + first.w) {
-      const seen = first.x + first.w - at.x;
-      return seen < 60 || pressesAt("electron", Math.min(150, seen - 30), 430);
-    }
+    // Some window managers bring it back only halfway, on either side.
+    // The original drag must be refused if either end lies offscreen.
+    if (
+      at.x + 150 >= first.x &&
+      at.x + 156 < first.x + first.w &&
+      at.y + 430 >= first.y &&
+      at.y + 434 < first.y + first.h
+    )
+      return pressesAt("electron", 150, 430);
     const from = logged("electron").length;
     await look(tendy, windows.electron).catch(() => null);
     const answer = await call("drag", {

@@ -86,6 +86,7 @@ enum Stopped {
     Held,
     Behind,
     Covered,
+    Unreachable,
     Gone,
     /// Another program keeps the pointer for itself, so a press would go there.
     Kept,
@@ -104,6 +105,7 @@ fn words(why: Stopped) -> &'static str {
         Stopped::Held => "The person is holding a mouse button or a key such as Shift, so nothing was done. Look again, then try once more.",
         Stopped::Behind => "That window is not in front any more, so nothing was sent. Work in it in the background, or try again.",
         Stopped::Covered => "Another window would catch the pointer there, so nothing was done. Look again, or choose another point.",
+        Stopped::Unreachable => "The pointer cannot reach that place on the current screens, so nothing was pressed. Bring the window into view and look again.",
         Stopped::Gone => "That window is not there any more, or is another program's now, so nothing was done. List the windows again.",
         Stopped::Kept => "Another program keeps the pointer for itself now, as one with an open menu does, so nothing was done. Look again, then try once more.",
         Stopped::Partly => "Something on this desktop held the pointer up, so only a part of that was done. Look before you do the rest.",
@@ -121,6 +123,15 @@ pub struct To {
     pub is_choice: bool,
 }
 
+/// X will move the pointer to the nearest edge if a window extends past the desktop. Never press there by accident.
+fn reachable(at: Spot, width: u16, height: u16) -> Option<(i16, i16)> {
+    let coordinate = |value: f64, size: u16| {
+        let pixel = value.round();
+        (pixel >= 0.0 && pixel < f64::from(size) && pixel <= f64::from(i16::MAX)).then_some(pixel as i16)
+    };
+    Some((coordinate(at.x, width)?, coordinate(at.y, height)?))
+}
+
 /// Where a point of the window is on the screen, when a press there would reach that window. Read while the server is held.
 /// A point beyond the window's edge is one of a menu of the app that hangs over it, and must reach a window of the app.
 /// One inside it may reach an open menu or list of the app when it is for a choice there.
@@ -136,7 +147,8 @@ fn aimed(desk: &Desk, To { window, pid, is_choice }: To, point: Spot) -> Result<
         return Ok(Err(Stopped::Covered));
     }
     let at = desk.on_screen(window, point)?;
-    Ok(Ok((at.x.round() as i16, at.y.round() as i16)))
+    let size = desk.x.get_geometry(desk.root)?.reply()?;
+    Ok(reachable(at, size.width, size.height).ok_or(Stopped::Unreachable))
 }
 
 fn is_free(desk: &Desk) -> Result<bool, Failed> {
@@ -202,8 +214,12 @@ fn pressed(desk: &Desk, aim: To, point: Spot, (number, count): (u8, u8), lets_go
             Err(why) => return Ok(Err(why)),
         };
         for done in 0..count {
-            // A press goes where the pointer is, and the person's hand can still nudge that. Nothing but the hand comes between these two.
+            // A gap between displays or a confined pointer can stop even a move within the desktop's bounds.
             moves(desk, at)?;
+            let there = desk.x.query_pointer(desk.root)?.reply()?;
+            if !there.same_screen || (there.root_x, there.root_y) != at {
+                return Ok(Err(if done == 0 { Stopped::Unreachable } else { Stopped::Partly }));
+            }
             if let Err(why) = presses(desk, aim.window, number)? {
                 return Ok(Err(if done == 0 { why } else { Stopped::Partly }));
             }
@@ -246,7 +262,7 @@ fn dragged(desk: &Desk, aim: To, from: Spot, to: Spot) -> Result<Result<(), Stop
             button(desk, 1, false)?;
             Ok(match ends {
                 Ok(_) => Ok(()),
-                Err(Stopped::Covered) => Err(Stopped::TakenBack),
+                Err(Stopped::Covered | Stopped::Unreachable) => Err(Stopped::TakenBack),
                 Err(why) => Err(why),
             })
         })
@@ -323,6 +339,19 @@ pub fn act(desk: &Desk, aim: To, points: &[Spot], gesture: &Gesture) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_partly_visible_window_cannot_turn_an_offscreen_press_into_one_at_the_screen_edge() {
+        let at = |x, y| reachable(Spot { x, y }, 1280, 800);
+        assert_eq!(at(-260.0 + 150.0, 490.0), None);
+        assert_eq!(at(1170.0 + 150.0, 490.0), None);
+        assert_eq!(at(1279.5, 5.0), None);
+        assert_eq!(at(1.0, 799.5), None);
+        assert_eq!(at(1.0, -1.0), None);
+        assert_eq!(at(0.0, 0.0), Some((0, 0)));
+        assert_eq!(at(1279.0, 799.0), Some((1279, 799)));
+        assert_eq!(reachable(Spot { x: 32768.0, y: 1.0 }, 40000, 800), None);
+    }
 
     #[test]
     fn a_stop_ends_what_came_before_it_also_while_that_waits_and_nothing_that_comes_after() {
