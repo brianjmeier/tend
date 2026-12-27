@@ -49,6 +49,7 @@ import { TOLD } from "../../apps/daemon/src/phone/told";
 import { relayClient } from "../../packages/client/src/relay";
 import { relayHereIn } from "../../apps/daemon/src/phone/test-support/relay-here";
 import { NOTHING_REACHED } from "../../apps/daemon/src/phone/test-support/reach";
+import { realUnpack } from "../../packages/world/src/real-unpack";
 
 const RELAY = "https://relay.test";
 const FOLDER = "/daemon/phone";
@@ -219,7 +220,12 @@ test("the relay the real phone talks through learns nothing: it is dialled only 
   if (started.kind !== "read") throw new Error("pairing did not start");
   const link = readPairingLink(started.answer.link);
   if (link === null) throw new Error("the daemon's link does not read");
-  const reach = { lines: fake.lines, crypto, clock: fake.clock };
+  const reach = {
+    lines: fake.lines,
+    crypto,
+    clock: fake.clock,
+    unpack: realUnpack(),
+  };
 
   const paired = await pairFrom(
     started.answer.link,

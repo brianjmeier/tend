@@ -308,6 +308,7 @@ const drawn = (
         lines: fake.lines,
         crypto: fake.world.crypto,
         clock: fake.clock,
+        unpack: null,
       }}
       ours={{ wire: WIRE_MARK, version: here }}
       named={{ name: "iPhone", device: "phone" }}
@@ -1497,6 +1498,7 @@ describe("a design's scripts on this phone", () => {
           lines: fake.lines,
           crypto: fake.world.crypto,
           clock: fake.clock,
+          unpack: null,
         }}
         ours={{ wire: WIRE_MARK, version: "0.1.1" }}
         named={{ name: "iPhone", device: "phone" }}

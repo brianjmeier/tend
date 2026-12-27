@@ -54,6 +54,7 @@ import {
 import { relayInProcess } from "../../../relay/test-support/recording";
 import { relayHereIn } from "./test-support/relay-here";
 import { NOTHING_REACHED } from "./test-support/reach";
+import { realUnpack } from "../../../../packages/world/src/real-unpack";
 
 const TOO_BIG = phoneWordsFor("phone").tooBig;
 
@@ -244,7 +245,12 @@ const sideOf = async (): Promise<Side> => {
     client: (pairing, ours = OURS) =>
       relayClient(
         pairing,
-        { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock },
+        {
+          lines: fake.lines,
+          crypto: fake.world.crypto,
+          clock: fake.clock,
+          unpack: realUnpack(),
+        },
         ours,
         TOO_BIG,
         null,
@@ -268,6 +274,7 @@ const reach = (side: Side) => ({
   lines: side.fake.lines,
   crypto: side.fake.world.crypto,
   clock: side.fake.clock,
+  unpack: realUnpack(),
 });
 
 const paired = async (side: Side): Promise<Pairing> => {

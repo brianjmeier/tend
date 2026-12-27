@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { inflateRawSync } from "node:zlib";
 
 import {
   BuildId,
@@ -28,6 +29,11 @@ import {
   type Read,
 } from "./index";
 import { pulse } from "./pulse";
+import {
+  packedReader,
+  putTogether,
+} from "../../../../packages/protocol/src/packed";
+import { PACKED_DATA_STREAM } from "../../../../packages/protocol/src/phone";
 
 const APP = "app-credential";
 const TENDY_TOKEN = "tendy-credential";
@@ -685,6 +691,25 @@ describe("the door", () => {
       { kind: "changed", sequence: 1, parts: [] },
       true,
     ]);
+  });
+
+  test("serves the same gardens packed at the packed path, to the app only", async () => {
+    const { door } = made();
+    const served = await door(arrived("GET", PACKED_DATA_STREAM, APP, ""));
+    if (served.kind !== "lines") throw new Error("a stream was expected");
+    const first = await served.lines[Symbol.asyncIterator]().next();
+    const { bytes, values } = packedReader()(first.value as Uint8Array)!.packed;
+    expect(
+      JSON.parse(
+        putTogether({
+          frame: inflateRawSync(bytes).toString(),
+          values: new TextDecoder().decode(values),
+        }),
+      ),
+    ).toEqual({ kind: "whole", sequence: 0, data: DATA });
+    expect(
+      (await door(arrived("GET", PACKED_DATA_STREAM, TENDY_TOKEN, ""))).status,
+    ).toBe(401);
   });
 
   test("the data a window is sent is built inside a span named the window's data, once at the start and once for each touch", async () => {

@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { SayId, TendyId, type LiveLine } from "../../protocol/src/index";
-import { PROVE_MS } from "../../protocol/src/phone";
+import {
+  DATA_STREAM,
+  DOOR_REQUESTS,
+  PACKED_DATA_STREAM,
+  PROVE_MS,
+} from "../../protocol/src/phone";
+import { FRAME_BOUND } from "../../protocol/src/packed";
 import { WIRE_MARK } from "../../protocol/src/wire";
 import type { Data } from "../../view/src/index";
 import { fixture } from "../../view/src/fake";
@@ -15,7 +21,7 @@ import { clientContract } from "./contract";
 import { answered, wireLines, type Scene } from "./fake";
 import { isRefused } from "./index";
 import { phoneWordsFor } from "../../view/src/phone-line";
-import type { StoppableLines } from "../../world/src/index";
+import type { StoppableLines, Unpack } from "../../world/src/index";
 import {
   relayClient,
   rungOf,
@@ -23,7 +29,8 @@ import {
   type RelayClient,
   type RelayState,
 } from "./relay";
-import { DIAL_MS, handedOver, openLine } from "./sealed";
+import { DIAL_MS, handedOver, LINE_DOWN, openLine } from "./sealed";
+import { realUnpack } from "../../world/src/real-unpack";
 
 const OURS = { wire: WIRE_MARK, version: "0.1.1" };
 
@@ -54,12 +61,13 @@ const sideOf = async (
   scene: Scene,
   ours = OURS,
   held: readonly string[] = [],
+  unpack: Unpack | null = null,
 ): Promise<Side> => {
   const fake = fakeWorld(FAKE_START);
   const daemon = await sceneDaemon(fake, scene, held);
   const client = relayClient(
     daemon.sealed,
-    { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock },
+    { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock, unpack },
     ours,
     "too big",
     null,
@@ -72,6 +80,275 @@ const sideOf = async (
 clientContract("the client over the relay", async (scene) => {
   const side = await sideOf(scene);
   return { client: side.client, close: async () => side.client.stop() };
+});
+
+clientContract("the client over the relay, unpacking", async (scene) => {
+  const side = await sideOf(scene, OURS, [], realUnpack());
+  return { client: side.client, close: async () => side.client.stop() };
+});
+
+describe("a phone that unpacks", () => {
+  const first = fixture();
+  const second = { ...first, tendies: first.tendies.slice(0, 1) };
+
+  test("asks for the packed stream, and one that cannot asks for the plain one", async () => {
+    const asked = async (unpack: Unpack | null): Promise<readonly string[]> => {
+      const side = await sideOf(sceneOf({ stream: [first] }), OURS, [], unpack);
+      const seen = Promise.withResolvers<Data>();
+      const stop = new AbortController();
+      const reading = side.client.data(stop.signal, seen.resolve);
+      expect(await seen.promise).toEqual(first);
+      stop.abort();
+      await reading;
+      side.client.stop();
+      return side.daemon.asked.slice(1).map((one) => one.path);
+    };
+    expect([await asked(realUnpack()), await asked(null)]).toEqual([
+      [PACKED_DATA_STREAM],
+      [DATA_STREAM],
+    ]);
+  });
+
+  test("reads the plain stream from a computer that has no packed one", async () => {
+    const side = await sideOf(
+      sceneOf({ stream: [first, second] }),
+      OURS,
+      [],
+      realUnpack(),
+    );
+    side.daemon.refusePacked(404);
+    const seen: Data[] = [];
+    const stop = new AbortController();
+    const reading = side.client.data(stop.signal, (data) => seen.push(data));
+    await until(() => seen.length === 2);
+    stop.abort();
+    await reading;
+    expect([seen, side.daemon.asked.slice(1).map((one) => one.path)]).toEqual([
+      [first, second],
+      [PACKED_DATA_STREAM, DATA_STREAM],
+    ]);
+    side.client.stop();
+  });
+
+  test("asks an older computer for the plain stream before any call that waits for a place", async () => {
+    const side = await sideOf(
+      sceneOf({ stream: [first] }),
+      OURS,
+      ["tendies.list"],
+      realUnpack(),
+    );
+    side.daemon.refusePacked(404);
+    await until(() => side.client.state().kind === "up");
+    const seen = Promise.withResolvers<Data>();
+    const stop = new AbortController();
+    const reading = side.client.data(stop.signal, seen.resolve);
+    for (let at = 0; at < DOOR_REQUESTS + 4; at += 1)
+      void side.client.call("tendies.list", {});
+    expect(await seen.promise).toEqual(first);
+    stop.abort();
+    await reading;
+    side.client.stop();
+  });
+
+  test("says why when the computer refuses the packed stream for any other reason", async () => {
+    const side = await sideOf(sceneOf({}), OURS, [], realUnpack());
+    side.daemon.refusePacked(503);
+    await expect(
+      side.client.data(new AbortController().signal, () => {}),
+    ).rejects.toThrow("the data stream was refused: nothing");
+    side.client.stop();
+  });
+
+  const held = async (reads = true) => {
+    const gate = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    const real = realUnpack()!;
+    const side = await sideOf(
+      sceneOf({ stream: [first] }),
+      OURS,
+      [],
+      async (packed, length) => {
+        asked.resolve();
+        await gate.promise;
+        if (!reads) throw new Error("not deflated");
+        return real(packed, length);
+      },
+    );
+    const seen: Data[] = [];
+    const stop = new AbortController();
+    const reading = side.client
+      .data(stop.signal, (data) => seen.push(data))
+      .then(
+        () => "over",
+        (error: unknown) => String(error),
+      );
+    await asked.promise;
+    return { side, seen, stop, reading, release: gate.resolve };
+  };
+
+  const settle = async (): Promise<void> => {
+    for (let at = 0; at < 50; at += 1) await turn();
+  };
+
+  test("sees what came while the first line was being unpacked after that line, and the stream's end last", async () => {
+    const { side, seen, reading, release } = await held();
+    side.daemon.tell(`${wireLines([first, second])[1]}\n`);
+    side.daemon.finish();
+    await settle();
+    expect(seen).toEqual([]);
+    release();
+    expect([await reading, seen]).toEqual([
+      "Error: the computer ended the data stream",
+      [first, second],
+    ]);
+    side.client.stop();
+  });
+
+  test("still sees the first line when the relay drops while it is being unpacked", async () => {
+    const { side, seen, reading, release } = await held();
+    side.fake.lines.drop();
+    await until(() => side.client.state().kind === "waiting");
+    release();
+    expect([await reading, seen]).toEqual([`Error: ${LINE_DOWN}`, [first]]);
+    side.client.stop();
+  });
+
+  test("sees nothing more once it stopped reading, though the first line was still being unpacked", async () => {
+    const { side, seen, stop, reading, release } = await held();
+    stop.abort();
+    release();
+    await settle();
+    expect([await reading, seen]).toEqual(["over", []]);
+    side.client.stop();
+  });
+
+  test.each(["a later line", "the stream's end"])(
+    "reads the plain stream when the first line does not unpack, whatever of the packed one came meanwhile: %s",
+    async (came) => {
+      const { side, seen, stop, reading, release } = await held(false);
+      if (came === "a later line")
+        side.daemon.tell(`${wireLines([first, second])[1]}\n`);
+      else side.daemon.finish();
+      await settle();
+      release();
+      await until(() => seen.length === 1);
+      side.daemon.tell(`${wireLines([first, second])[1]}\n`);
+      await until(() => seen.length === 2);
+      stop.abort();
+      expect([await reading, seen]).toEqual(["over", [first, second]]);
+      side.client.stop();
+    },
+  );
+
+  test("asks for nothing more once it stopped reading, though the first line then did not unpack", async () => {
+    const { side, stop, reading, release } = await held(false);
+    stop.abort();
+    release();
+    await settle();
+    expect([await reading, side.daemon.asked.at(-1)?.path]).toEqual([
+      "over",
+      PACKED_DATA_STREAM,
+    ]);
+    side.client.stop();
+  });
+
+  test("a later line that does not read fails the stream, and the computer is told to stop sending", async () => {
+    const { side, seen, reading, release } = await held();
+    release();
+    await until(() => seen.length === 1);
+    side.daemon.tell("{bad}\n");
+    expect(await reading).toContain("what came back is not JSON");
+    await until(() => side.daemon.aborted.length === 1);
+    side.client.stop();
+  });
+
+  test.each([1, 2])(
+    "a reader that throws on line %p fails the stream",
+    async (bad) => {
+      const side = await sideOf(
+        sceneOf({ stream: [first] }),
+        OURS,
+        [],
+        realUnpack(),
+      );
+      let seen = 0;
+      const reading = side.client.data(new AbortController().signal, () => {
+        seen += 1;
+        if (seen === bad) throw new Error("could not draw it");
+      });
+      const failed = reading.catch((error: unknown) => String(error));
+      await until(() => seen === 1);
+      side.daemon.tell(`${wireLines([first, second])[1]}\n`);
+      expect(await failed).toBe("Error: could not draw it");
+      side.client.stop();
+    },
+  );
+
+  test("reads the plain stream when the packed first line does not unpack, shows nothing of the packed one, and tells the computer to stop sending it", async () => {
+    const side = await sideOf(
+      sceneOf({ stream: [first, second] }),
+      OURS,
+      [],
+      async () => {
+        throw new Error("not deflated");
+      },
+    );
+    const seen: Data[] = [];
+    const stop = new AbortController();
+    const reading = side.client.data(stop.signal, (data) => seen.push(data));
+    await until(() => seen.length === 2);
+    await until(() => side.daemon.aborted.length === 1);
+    stop.abort();
+    await reading;
+    expect([seen, side.daemon.asked.slice(1).map((one) => one.path)]).toEqual([
+      [first, second],
+      [PACKED_DATA_STREAM, DATA_STREAM],
+    ]);
+    side.client.stop();
+  });
+
+  test.each([0, FRAME_BOUND + 1])(
+    "reads the plain stream, and unpacks nothing, when the first line says it comes to %p bytes",
+    async (length) => {
+      const unpacks: number[] = [];
+      const side = await sideOf(
+        sceneOf({ stream: [first] }),
+        OURS,
+        [],
+        async (_bytes, said) => {
+          unpacks.push(said);
+          return new Uint8Array(0);
+        },
+      );
+      side.daemon.packedSays(length);
+      const seen = Promise.withResolvers<Data>();
+      const stop = new AbortController();
+      const reading = side.client.data(stop.signal, seen.resolve);
+      expect([await seen.promise, unpacks]).toEqual([first, []]);
+      stop.abort();
+      await reading;
+      side.client.stop();
+    },
+  );
+
+  test("says the stream ended when it is cut off before its first line is all here, and shows nothing", async () => {
+    const side = await sideOf(sceneOf({}), OURS, [], realUnpack());
+    const seen: Data[] = [];
+    const reading = side.client.data(new AbortController().signal, (data) =>
+      seen.push(data),
+    );
+    const failed = reading.catch((error: unknown) => String(error));
+    await until(() =>
+      side.daemon.asked.some((one) => one.path === PACKED_DATA_STREAM),
+    );
+    side.daemon.tell("\0\0\0\u0040\0\0\0\u0040\0\0\0\u0040cut");
+    side.daemon.finish();
+    expect([await failed, seen]).toEqual([
+      "Error: the computer ended the data stream",
+      [],
+    ]);
+    side.client.stop();
+  });
 });
 
 describe("the client over the relay", () => {
@@ -261,7 +538,12 @@ describe("the client over the relay", () => {
     };
     const client = relayClient(
       stranger,
-      { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock },
+      {
+        lines: fake.lines,
+        crypto: fake.world.crypto,
+        clock: fake.clock,
+        unpack: null,
+      },
       OURS,
       "too big",
       null,
@@ -397,7 +679,7 @@ describe("the client over the relay", () => {
     };
     const client = relayClient(
       daemon.sealed,
-      { lines: fake.lines, crypto, clock: fake.clock },
+      { lines: fake.lines, crypto, clock: fake.clock, unpack: null },
       OURS,
       "too big",
       null,
@@ -424,7 +706,7 @@ describe("the client over the relay", () => {
     };
     const client = relayClient(
       daemon.sealed,
-      { lines, crypto: fake.world.crypto, clock: fake.clock },
+      { lines, crypto: fake.world.crypto, clock: fake.clock, unpack: null },
       OURS,
       "too big",
       null,
@@ -520,6 +802,7 @@ describe("a line handed over from pairing", () => {
       lines: fake.lines,
       crypto: fake.world.crypto,
       clock: fake.clock,
+      unpack: null,
     };
     const opening = await openLine(
       reach,
