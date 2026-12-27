@@ -2637,3 +2637,17 @@ test("a one-turn choice on a limited account runs at reset before restoring the 
     await b.stop();
   }
 });
+
+test("deliberately ending a running Tendy does not report a program fault", async () => {
+  const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+  try {
+    b.program.play([{ kind: "say", text: "working" }, { kind: "pause" }]);
+    await b.say("work");
+    await b.ran.end(TENDY, PERSON);
+    await settle();
+    expect(b.ran.live(TENDY)).toBeNull();
+    expect(b.issues).toEqual([]);
+  } finally {
+    await b.stop();
+  }
+});
