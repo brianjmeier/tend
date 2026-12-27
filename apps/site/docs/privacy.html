@@ -34,7 +34,7 @@
       <main class="page">
         <h1>Privacy policy for Tend on your phone</h1>
         <p class="lede">
-          Effective 23 December 2026. This policy covers Tend &#8211; Agent
+          Effective 27 December 2026. This policy covers Tend &#8211; Agent
           Gardens, the app for iPhone, iPad and Android phones and tablets. Tend
           is free and open source, and is published by its maintainer, Brian
           Meier, an individual developer.
@@ -122,6 +122,7 @@
         <h2 id="phone">What stays on the phone</h2>
         <ul>
           <li>The pairing described above.</li>
+          <li>A copy of your gardens, described below.</li>
           <li>
             Drafts you have not sent, messages waiting to be sent, your place in
             a conversation and the app's view settings.
@@ -134,12 +135,37 @@
           </li>
           <li>Your choices under This phone in Settings.</li>
         </ul>
-        <p>Conversations are read from your computer when you open them.</p>
         <p>
-          On iPhone and iPad, the pairing and drafts may be included in your
-          device backups (iCloud or a computer), like other app data. Shared
-          files waiting to be sent are left out of backups. On Android the app's
-          data is not backed up.
+          <b>The copy of your gardens.</b> So that Tend opens at once, the phone
+          keeps a copy of what your computer sent for its lists and boards. It
+          holds your Tendies' names, roles and latest lines; their boards, with
+          what Tendies drew on them, what toolkits read for them and why
+          something on them failed; open and answered questions, with their text
+          and answers; comments and replies; requests and moves that still wait,
+          with their reasons; the names and state of your machines; the paths of
+          your repositories; the toolkits your Tendies hold, with when their
+          checks last ran or why they failed; and settings of your gardens, such
+          as which are snoozed. What you type as a hidden answer is left out.
+        </p>
+        <p>
+          Conversations, and the contents of pages and files, are not in that
+          copy, though a board, a question, a comment or a latest line can quote
+          them. Tend reads them from your computer when you open them.
+        </p>
+        <p>
+          There is one copy, and newer gardens from your computer replace it. If
+          the copy is more than 7 days old by the phone's clock when Tend
+          starts, Tend deletes it and does not show it. While Tend is not
+          started, the copy stays on the phone. Tend adds no encryption of its
+          own to the copy or to the pairing on the phone.
+        </p>
+        <p>
+          On iPhone and iPad, the pairing, the copy of your gardens and drafts
+          may be included in your device backups (iCloud or a computer), like
+          other app data. Deleting them on the phone does not change a backup
+          already made. Shared files waiting to be sent are left out of backups.
+          On Android the app's data is not backed up, though moving to a new
+          phone may copy it.
         </p>
 
         <h2 id="relay">The relay</h2>
@@ -225,12 +251,23 @@
         <ul>
           <li>
             On the phone, Forget pairing under This phone in Settings removes
-            the pairing, shared files and spoken words waiting to be sent, the
-            push token and Tend's notifications from the phone.
+            the pairing, the copy of your gardens, shared files and spoken words
+            waiting to be sent, the push token and Tend's notifications from the
+            phone.
           </li>
           <li>
             On your computer, Unpair under Machines and phone in Settings
-            removes a phone, and its push token with it.
+            removes a phone, and its push token with it. The copy of your
+            gardens stays on that phone until your computer tells it that it is
+            no longer paired, until Tend starts there with a copy more than 7
+            days old, or until someone forgets the pairing or deletes the app
+            there. Your computer can tell it only when the phone connects and
+            both run versions of Tend that work together. Until then, anyone who
+            can open Tend on that phone can see some of the copy, such as names,
+            latest lines and what waits for your answer. Boards and chats do not
+            open from it. A Tend that is already open there can go on showing
+            all the gardens it has loaded, even after your computer has told it,
+            until the app is fully closed.
           </li>
           <li>Deleting the app removes everything it stored on the phone.</li>
         </ul>

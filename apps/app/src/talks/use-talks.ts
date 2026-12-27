@@ -37,6 +37,7 @@ export const useTalks = ({
   data,
   home,
   active,
+  current,
   keep,
   openSubject,
 }: {
@@ -44,6 +45,7 @@ export const useTalks = ({
   readonly data: Data;
   readonly home: TendyId;
   readonly active: Subject;
+  readonly current: boolean;
   readonly keep: Place;
   readonly openSubject: (subject: Subject) => void;
 }): {
@@ -74,7 +76,7 @@ export const useTalks = ({
     page === null ? NO_FACES : facesWith(faces, conversationsIn(data), page);
   if (!same(over, faces)) setFaces(over);
   useEffect(() => {
-    if (phoneVisibility === null) return;
+    if (phoneVisibility === null || !current) return;
     setLooked((was) => {
       const met = metIn(was, data);
       const here = data.tendies.find((one) => one.id === page);
@@ -85,7 +87,7 @@ export const useTalks = ({
       if (now !== was) writeKept(keep, now);
       return now;
     });
-  }, [phoneVisibility, data, page, keep]);
+  }, [phoneVisibility, data, page, current, keep]);
   const open = useCallback(
     (tendy: TendyId, writing: boolean): void => {
       showBoard(null);

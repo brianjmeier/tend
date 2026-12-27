@@ -182,7 +182,7 @@ export const ridingDown = (
   },
 ];
 
-const SQUASH: Keyframe[] = [
+export const SQUASH: Keyframe[] = [
   { scale: "1 1", transformOrigin: "50% 100%" },
   { scale: "1.1 0.88", transformOrigin: "50% 100%", offset: 0.28 },
   { scale: "0.96 1.05", transformOrigin: "50% 100%", offset: 0.62 },
@@ -240,6 +240,5 @@ export const reelingIn = (
         { transform: `${lowered(1)} rotate(0deg) scale(1)`, opacity: 1 },
       ],
     },
-    { on: parts.rider, frames: SQUASH },
   ];
 };

@@ -73,6 +73,7 @@ import { heldScreens } from "../../test-support/screens";
 import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeVisibility } from "../../test-support/visibility";
+import { memoryLast } from "./last-seen";
 import { NO_CAMERA, type Camera } from "./camera";
 import { NEARBY_EVERY_MS, NONE_FOUND_MS } from "./nearby";
 import { PAIRED_BEAT_MS, PhoneApp, type Links } from "./phone-app";
@@ -172,6 +173,7 @@ const mount = (
     <PhoneApp
       visibility={fakeVisibility()}
       keep={keep}
+      last={memoryLast(null)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,

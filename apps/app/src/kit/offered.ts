@@ -20,6 +20,7 @@ import type { PhoneWords } from "../../../../packages/view/src/phone-line";
 import type { HomeElsewhere } from "../../../../packages/view/src/set-up";
 import { WHOLE_PAGES, wordsPages, type PageReader } from "../pages/book";
 import type { Asked, SurfaceAsk, SurfaceRead } from "../phone/surface";
+import type { LastData } from "../use-daemon";
 
 export type Versions = {
   readonly here: string;
@@ -111,6 +112,7 @@ export type GardenReach = {
   readonly arrivals: Arrivals;
   readonly native: NativePhone;
   readonly designScripts: DesignScripts;
+  readonly last: LastData | null;
 };
 
 export const WINDOW_REACH: GardenReach = {
@@ -123,6 +125,7 @@ export const WINDOW_REACH: GardenReach = {
   arrivals: NO_ARRIVALS,
   native: NO_NATIVE,
   designScripts: RUN,
+  last: null,
 };
 
 const THROUGH_THE_RELAY: Offered = offeredBy((name) => PHONE_CALLS.has(name));
@@ -134,6 +137,7 @@ export const nativeReach = (
   phone: ThisPhone,
   native: NativePhone,
   arrivals: Arrivals,
+  last: LastData | null,
 ): GardenReach => ({
   offered: THROUGH_THE_RELAY,
   tellsTheLine: false,
@@ -144,10 +148,11 @@ export const nativeReach = (
   arrivals,
   native,
   designScripts: designScriptsOn(native, phone.words),
+  last,
 });
 
 export const relayReach = (phone: ThisPhone): GardenReach =>
-  nativeReach(phone, NO_NATIVE, NO_ARRIVALS);
+  nativeReach(phone, NO_NATIVE, NO_ARRIVALS, null);
 
 export const ReachContext = createContext<GardenReach | null>(null);
 

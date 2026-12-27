@@ -6,13 +6,19 @@ import { OlderPage, type Client } from "../../../packages/client/src/index";
 import { LONG_STOOD_MS } from "../../../packages/client/src/steady";
 import { fixture } from "../../../packages/view/src/fake";
 import { manualClock } from "../../../packages/world/src/manual-clock";
-import { EARLY_REDIAL_MS, useDaemon } from "./use-daemon";
+import {
+  EARLY_REDIAL_MS,
+  useDaemon,
+  type Daemon,
+  type LastData,
+} from "./use-daemon";
 
 afterEach(cleanup);
 
-const paged = () => {
+const paged = (last: LastData | null = null, answering = true) => {
   const clock = manualClock(0);
-  let answers = true;
+  let answers = answering;
+  const drawn: Daemon[] = [];
   let open = 0;
   let mostOpen = 0;
   const asked: number[] = [];
@@ -44,7 +50,11 @@ const paged = () => {
         says();
       }),
   };
-  const page = renderHook(() => useDaemon(client, clock));
+  const page = renderHook(() => {
+    const dialing = useDaemon(client, clock, last);
+    if (drawn.at(-1) !== dialing.daemon) drawn.push(dialing.daemon);
+    return dialing;
+  });
   const step = (does: () => void): Promise<void> =>
     act(async () => {
       does();
@@ -52,6 +62,7 @@ const paged = () => {
   return {
     clock,
     asked,
+    drawn,
     page,
     mostOpen: () => mostOpen,
     passes: (ms: number) => step(() => clock.advance(ms)),
@@ -132,4 +143,50 @@ test("a stream that flaps is asked for once a second, also after an early try", 
     await side.passes(armed!);
   }
   expect(waits).toEqual([1_000, 1_000, 1_000, 1_000]);
+});
+
+test("a page that opens on gardens it kept stays on them through a long outage, asks at the paced times, becomes current once, and then retries early like any other", async () => {
+  const last: LastData = { data: fixture(), at: -5_000 };
+  const side = paged(last, false);
+  await side.passes(0);
+  for (let second = 0; second < 600; second += 1) await side.passes(1_000);
+  expect(side.drawn).toEqual([
+    { kind: "lost", data: last.data, since: last.at },
+  ]);
+  expect(side.asked.slice(0, 5)).toEqual([0, 1_000, 3_000, 6_000, 9_000]);
+  expect(side.asked).toHaveLength(202);
+  side.answering(true);
+  await side.passes(3_000);
+  expect(side.drawn.map(({ kind }) => kind)).toEqual(["lost", "ready"]);
+  const asked = side.asked.length;
+  await side.passes(LONG_STOOD_MS);
+  expect(side.asked).toHaveLength(asked);
+  await side.drops();
+  const lost = side.page.result.current.daemon;
+  expect(lost.kind === "lost" && lost.data !== last.data).toBe(true);
+  await side.passes(EARLY_REDIAL_MS);
+  expect(side.drawn.map(({ kind }) => kind)).toEqual([
+    "lost",
+    "ready",
+    "lost",
+    "ready",
+  ]);
+  expect([side.asked.length, side.mostOpen()]).toEqual([asked + 1, 1]);
+});
+
+test("gardens that arrive for a moment do not earn an early try, and a page that opened on older ones never goes back to them", async () => {
+  const last: LastData = { data: { ...fixture(), tendies: [] }, at: -5_000 };
+  const side = paged(last);
+  await side.drops();
+  expect(side.clock.pending()).toEqual([1_000]);
+  expect(side.drawn.map(({ kind }) => kind)).toEqual(["lost", "ready", "lost"]);
+  const lost = side.page.result.current.daemon;
+  expect(lost.kind === "lost" && lost.data.tendies.length > 0).toBe(true);
+});
+
+test("asked for by hand while a stream stands, the old stream is let go before the new one opens", async () => {
+  const side = paged();
+  await side.passes(1_000);
+  await act(async () => side.page.result.current.redial());
+  expect([side.asked.length, side.mostOpen()]).toEqual([2, 1]);
 });

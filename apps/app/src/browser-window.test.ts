@@ -7,6 +7,7 @@ import {
   browserVisibility,
   curveOf,
   millisecondsOf,
+  onceSteady,
   roomOnScreen,
 } from "./browser-window";
 import type { Seen } from "./transcript/visibility";
@@ -16,6 +17,23 @@ const shownAs = (state: DocumentVisibilityState): void =>
     configurable: true,
     get: () => state,
   });
+
+test("what waits for steady frames starts after two frames came on time, not in the middle of a page that is still drawing", () => {
+  const asked: FrameRequestCallback[] = [];
+  const real = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (then) => asked.push(then);
+  try {
+    let starts = 0;
+    onceSteady(() => (starts += 1));
+    const startsAfter = [0, 16, 200, 216, 232, 248].map((now) => {
+      asked.shift()?.(now);
+      return starts;
+    });
+    expect(startsAfter).toEqual([0, 0, 0, 0, 1, 1]);
+  } finally {
+    globalThis.requestAnimationFrame = real;
+  }
+});
 
 test("a pane uses its own screen height even when the host of the layout test is shorter", () => {
   const pane = document.createElement("div");

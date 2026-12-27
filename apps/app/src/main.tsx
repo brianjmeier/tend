@@ -96,7 +96,7 @@ import {
   browserScroll as scroll,
   browserVisibility as visibility,
   imageDecoded,
-  oncePainted,
+  onceSteady,
 } from "./browser-window";
 import {
   claimWhileOpen,
@@ -448,7 +448,7 @@ const openedOver = (claims: Claims, waits: Waits): StartPorts => {
     drawn: async (palette) => {
       await Promise.all([SHEETS[palette].sheet, PEEK].map(imageDecoded));
     },
-    painted: oncePainted,
+    steady: onceSteady,
   });
   return {
     ...startPorts,
@@ -592,6 +592,7 @@ const startPhone = (links: Links): void => {
         { WIRE_MARK },
         { PhoneApp },
         { PAIRING_KEY, storageKeep },
+        last,
         { systemCryptography },
         { realLines },
       ] = await Promise.all([
@@ -604,6 +605,11 @@ const startPhone = (links: Links): void => {
         import("../../../packages/protocol/src/wire"),
         import("./phone/phone-app"),
         import("./phone/keep"),
+        import("./phone/last-seen").then(({ lastSeenIn }) =>
+          lastSeenIn(window.indexedDB, clock, (why, error) =>
+            console.error(why, error),
+          ),
+        ),
         import("../../../packages/world/src/post-quantum"),
         import("../../../packages/world/src/real-line"),
       ]);
@@ -614,6 +620,7 @@ const startPhone = (links: Links): void => {
         PhoneApp,
         PAIRING_KEY,
         storageKeep,
+        last,
         systemCryptography,
         realLines,
       };
@@ -625,11 +632,13 @@ const startPhone = (links: Links): void => {
       PhoneApp,
       PAIRING_KEY,
       storageKeep,
+      last,
       systemCryptography,
       realLines,
     }) => (
       <PhoneApp
         keep={storageKeep(window.localStorage, PAIRING_KEY)}
+        last={last}
         reach={{ lines: realLines, crypto: systemCryptography, clock }}
         ours={{ wire: WIRE_MARK, version: VERSION_PIN }}
         named={named}

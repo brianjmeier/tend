@@ -64,7 +64,7 @@ const opened = async (still: boolean) => {
     entrances: entrancesAt(place, async (claim) => claim()),
     stood: place,
     drawn: async () => {},
-    painted: (then) => then(),
+    steady: (then) => then(),
   });
   const over = (page: ReactNode) => (
     <OpeningOver opening={opening}>{page}</OpeningOver>
@@ -107,7 +107,7 @@ test("Tendy stops talking as it drops, the garden can be reached by then, and it
   expect(page.queryByRole("status")).toBeNull();
   expect(page.getByRole("button", { name: "Write to Home" })).toBeDefined();
   expect(corner().hasAttribute("data-held")).toBe(true);
-  await passes(400 + REVEAL_MS);
+  await passes(520 + REVEAL_MS);
   expect(layer()).toBeNull();
   expect(corner().hasAttribute("data-held")).toBe(false);
 });
@@ -144,7 +144,7 @@ test.each([
     const { passes, show, layer } = await opened(false);
     fireEvent.pointerDown(window, { buttons: 1 });
     await show(GARDEN);
-    await passes(400 + REVEAL_MS);
+    await passes(520 + REVEAL_MS);
     act(() => void fireEvent.pointerMove(window, { buttons: 1 }));
     expect(layer()?.querySelector('[data-cover="shields"]')).not.toBeNull();
     act(() => void idles());

@@ -6320,6 +6320,76 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     );
     expect([opened, percent()]).toEqual(["100 %", "300 %"]);
   });
+
+  describe("a page that opens on what it last had", () => {
+    const openedOn = (last: Data, opening = HOME_OPENING) =>
+      mountedWith(
+        { stream: [], script: NO_TRANSCRIPT },
+        opening,
+        { runs: [] },
+        null,
+        "other",
+        { ...WINDOW_REACH, last: { data: last, at: 1 } },
+        NOWHERE_OUTSIDE,
+      );
+
+    test("keeps the tab the person was in when only the newer gardens hold its Tendy, and lets go of one that is gone from them too", async () => {
+      const without = (data: Data, tendy: TendyId): Data => ({
+        ...data,
+        tendies: data.tendies.filter((one) => one.id !== tendy),
+      });
+      const kept = JSON.stringify(
+        workspaceOf([HOME, { kind: "tendy", tendy: REED }], HOME),
+      );
+      const tabsAfter = async (fresh: Data): Promise<string> => {
+        let text = kept;
+        const { client } = openedOn(without(fixture(), REED), {
+          ...HOME_OPENING,
+          place: {
+            read: () => text,
+            write: (written) => void (text = written),
+          },
+        });
+        await waitFor(() => expect(main()).not.toBeNull());
+        await act(async () => client.show(fresh));
+        cleanup();
+        return text;
+      };
+      expect(await tabsAfter(fixture())).toContain(REED);
+      expect(await tabsAfter(without(fixture(), REED))).not.toContain(REED);
+    });
+
+    test("a view shown while the page was away does not move the board when the newer gardens arrive", async () => {
+      const home = described(fixture(), [[JUNIPER, HOME_TEMPLATE]]);
+      const { client, scroll } = openedOn(home);
+      await wide(scroll);
+      await waitFor(() =>
+        expect(document.querySelector("[data-waits-here]")).not.toBeNull(),
+      );
+      await act(async () =>
+        client.show({
+          ...home,
+          views: [
+            {
+              garden: JUNIPER,
+              view: { kind: "zoom", percent: 200 },
+              id: "view-1",
+              by: { kind: "tendy", tendy: JUNIPER },
+            },
+          ],
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          within(main()).queryByRole("button", { name: "Back to 100 %" }),
+        ).not.toBeNull(),
+      );
+      expect(
+        within(main()).getByRole("button", { name: "Back to 100 %" })
+          .textContent,
+      ).toBe("100 %");
+    });
+  });
 });
 
 describe("a window whose page is older than its daemon", () => {

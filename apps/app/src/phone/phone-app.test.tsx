@@ -2,7 +2,7 @@ import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   act,
   cleanup,
@@ -15,6 +15,7 @@ import {
 import {
   answered,
   failed,
+  wireLines,
   type Script,
 } from "../../../../packages/client/src/fake";
 import type { Client } from "../../../../packages/client/src/index";
@@ -26,7 +27,7 @@ import {
   UNPAIR_MS,
   type MemoryKeep,
 } from "../../../../packages/client/src/pairing";
-import { rungOf } from "../../../../packages/client/src/relay";
+import { rungOf, STEADY_MS } from "../../../../packages/client/src/relay";
 import {
   CODE,
   sceneDaemon,
@@ -54,8 +55,9 @@ import {
   seqIds,
   type FakeWorld,
 } from "../../../../packages/world/src/fake";
-import type { Lines } from "../../../../packages/world/src/index";
+import type { Clock, Lines } from "../../../../packages/world/src/index";
 import { NO_ALERTS } from "../asks/alerts";
+import { draftsKey, type Stashes } from "../composer/stash";
 import type { Outbox } from "../conversation/outbox";
 import { holdLive } from "../conversation/use-live";
 import { useOutbox } from "../conversation/use-outbox";
@@ -67,6 +69,7 @@ import { pickingNothing } from "../../test-support/files";
 import { answersBodies } from "../../test-support/pages";
 import { heldScreens } from "../../test-support/screens";
 import { fakeScroll } from "../../test-support/scroll";
+import { WAITS_THERE } from "../start/opening";
 import { PhoneApp, type Links } from "./phone-app";
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered";
 import { ThisPhoneSection } from "./this-phone";
@@ -91,6 +94,12 @@ import {
   type Surface,
   type SurfaceAsk,
 } from "./surface";
+import {
+  KEEPS_AFTER_MS,
+  memoryLast,
+  type LastSeen,
+  type Seen,
+} from "./last-seen";
 import { NO_CAMERA } from "./camera";
 import type { Shell } from "../shell-bridge";
 import { fakeVisibility } from "../../test-support/visibility";
@@ -168,38 +177,42 @@ const PHONE_LINKS: Links = {
   camera: NO_CAMERA,
 };
 
-const garden = (client: Client, reach: GardenReach) => (
-  <GardenApp
-    practice={null}
-    stashes={() => NOWHERE}
-    stored={fakeStored()}
-    starts={memoryNotes().notes}
-    client={client}
-    clock={manualClock(FIXTURE_NOW)}
-    every={() => () => {}}
-    opening={HOME_OPENING}
-    viewer={{ timeZone: "UTC", locale: "en-US" }}
-    outside={{
-      open: () => {},
-      copy: async () => {},
-      file: async () => ({ kind: "opened" }),
-    }}
-    leaves={{ random: () => 0, still: () => false }}
-    turn={TURNS_AT_ONCE}
-    appearance={RESTING_APPEARANCE}
-    ids={seqIds()}
-    scroll={fakeScroll()}
-    visibility={fakeVisibility()}
-    files={pickingNothing}
-    reveal={revealInBrowser}
-    alerts={NO_ALERTS}
-    updates={null}
-    overlay={null}
-    screens={heldScreens("phone", "one")}
-    reach={reach}
-    platform="other"
-  />
-);
+const gardenKeeping =
+  (stashes: Stashes, clock: () => Clock = () => manualClock(FIXTURE_NOW)) =>
+  (client: Client, reach: GardenReach) => (
+    <GardenApp
+      practice={null}
+      stashes={stashes}
+      stored={fakeStored()}
+      starts={memoryNotes().notes}
+      client={client}
+      clock={clock()}
+      every={() => () => {}}
+      opening={HOME_OPENING}
+      viewer={{ timeZone: "UTC", locale: "en-US" }}
+      outside={{
+        open: () => {},
+        copy: async () => {},
+        file: async () => ({ kind: "opened" }),
+      }}
+      leaves={{ random: () => 0, still: () => false }}
+      turn={TURNS_AT_ONCE}
+      appearance={RESTING_APPEARANCE}
+      ids={seqIds()}
+      scroll={fakeScroll()}
+      visibility={fakeVisibility()}
+      files={pickingNothing}
+      reveal={revealInBrowser}
+      alerts={NO_ALERTS}
+      updates={null}
+      overlay={null}
+      screens={heldScreens("phone", "one")}
+      reach={reach}
+      platform="other"
+    />
+  );
+
+const garden = gardenKeeping(nowhere);
 
 type Mounted = {
   readonly fake: FakeWorld;
@@ -213,11 +226,14 @@ const mounted = async (
   ours: WireOurs = OURS,
   surface: Surface = NO_SURFACE,
   drawn: (client: Client, reach: GardenReach) => ReactNode = garden,
+  last: LastSeen = memoryLast(null),
+  answering = true,
+  stream: readonly Data[] = [fixture()],
 ): Promise<Mounted> => {
   const fake = fakeWorld(FAKE_START);
   const daemon = await sceneDaemon(
     fake,
-    { reachable: true, script: SCRIPT, stream: [fixture()], live: [] },
+    { reachable: answering, script: SCRIPT, stream, live: [] },
     [],
   );
   const keep = memoryKeep();
@@ -228,6 +244,7 @@ const mounted = async (
     <PhoneApp
       visibility={fakeVisibility()}
       keep={keep}
+      last={last}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -408,6 +425,7 @@ describe("the phone with no pairing", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -507,6 +525,7 @@ describe("the phone with no pairing", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -550,6 +569,7 @@ describe("the phone with no pairing", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -587,6 +607,7 @@ describe("the phone with no pairing", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={memoryKeep()}
+        last={memoryLast(null)}
         reach={{
           lines: { dial: () => new Promise(() => {}) },
           crypto: fake.world.crypto,
@@ -655,6 +676,323 @@ describe("the phone with a pairing", () => {
       expect(fake.clock.pending()).toContain(rungOf(attempt + 1)),
     );
   };
+
+  const REED = TendyId.spelled("t-reed");
+  const NAMED_BEFORE = "Named before the phone slept";
+  const seenBy = (device: string): Seen => ({
+    device,
+    at: 1,
+    data: {
+      ...fixture(),
+      tendies: fixture().tendies.map((tendy) =>
+        tendy.id === REED ? { ...tendy, name: NAMED_BEFORE } : tendy,
+      ),
+    },
+  });
+  const openedOn = (last: LastSeen, answering: boolean, ours = OURS) =>
+    mounted(true, ours, NO_SURFACE, garden, last, answering);
+
+  test("opens on what it last saw before any line is up, and what the computer says takes its place", async () => {
+    const last = memoryLast(seenBy("d-1"));
+    const { fake, daemon } = await openedOn(last, false);
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    expect([
+      body().queryAllByText(NAMED_BEFORE).length > 0,
+      daemon.asked.length,
+      banner(),
+    ]).toEqual([true, 0, null]);
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
+    await waitFor(() =>
+      expect(body().queryAllByText(NAMED_BEFORE)).toHaveLength(0),
+    );
+    expect(gardenShown()).toBe(true);
+    act(() => fake.clock.advance(KEEPS_AFTER_MS));
+    expect(
+      last.held()?.data.tendies.some(({ name }) => name === NAMED_BEFORE),
+    ).toBe(false);
+  });
+
+  test("says it is catching up when the computer takes long, and stops once it has", async () => {
+    const { fake, daemon } = await openedOn(memoryLast(seenBy("d-1")), true);
+    daemon.quiet("proof");
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    await waitFor(() => expect(daemon.held()).toBe(1));
+    act(() => fake.clock.advance(4_999));
+    expect(banner()).toBeNull();
+    act(() => fake.clock.advance(1));
+    expect(within(banner()!).getByRole("heading").textContent).toBe(
+      PHONE_WORDS.behind.title,
+    );
+    act(() => daemon.quiet(null));
+    await waitFor(() => expect(banner()).toBeNull());
+  });
+
+  test("while its stream is cut again and again before any garden comes, the phone stays on what it saw, says it is catching up, and is current with the first gardens", async () => {
+    const asleep = manualClock(FIXTURE_NOW);
+    const { fake, daemon } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      gardenKeeping(nowhere, () => asleep),
+      memoryLast(seenBy("d-1")),
+      true,
+      [],
+    );
+    const streams = (): number =>
+      daemon.asked.filter(({ path }) => path === "/v1/data/stream").length;
+    const old = (): boolean => body().queryAllByText(NAMED_BEFORE).length > 0;
+    await waitFor(() => expect(streams()).toBe(1));
+    act(() => fake.clock.advance(5_000));
+    for (const [cut, wait] of [1_000, 2_000, 3_000].entries()) {
+      act(() => daemon.finish());
+      await waitFor(() => expect(asleep.pending()).toContain(wait));
+      expect([gardenShown(), old(), streams()]).toEqual([true, true, cut + 1]);
+      expect(within(banner()!).getByRole("heading").textContent).toBe(
+        PHONE_WORDS.behind.title,
+      );
+      act(() => asleep.advance(wait));
+      await waitFor(() => expect(streams()).toBe(cut + 2));
+    }
+    act(() => daemon.tell(`${wireLines([fixture()])[0]!}\n`));
+    await waitFor(() => expect(old()).toBe(false));
+    act(() => asleep.advance(10_000));
+    expect([gardenShown(), banner(), streams()]).toEqual([true, null, 4]);
+  });
+
+  test("pairing with another computer never shows what the phone saw at the one before", async () => {
+    const drawn: string[] = [];
+    const last = memoryLast(seenBy("d-1"));
+    const { daemon, links } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      (client, reach) => {
+        drawn.push(
+          `${client === null ? "" : reach.settings.kind} ${reach.last === null ? "nothing kept" : "a kept copy"}`,
+        );
+        return null;
+      },
+      last,
+      true,
+      [],
+    );
+    await waitFor(() => expect(drawn).toContain("own a kept copy"));
+    links.hand(daemon.link);
+    act(() => links.front());
+    await waitFor(() => expect(offer()).not.toBeNull());
+    const before = drawn.length;
+    fireEvent.click(
+      offer()!.getByRole("button", { name: "Pair with this instead" }),
+    );
+    await waitFor(() => expect(last.held()).toBeNull());
+    await waitFor(() => expect(drawn.at(-1)).toBe("own nothing kept"));
+    const after = drawn.slice(before);
+    expect(after.slice(after.indexOf("own nothing kept"))).not.toContain(
+      "own a kept copy",
+    );
+  });
+
+  test("never opens on what another pairing saw, and lets go of it", async () => {
+    const last = memoryLast(seenBy("d-another"));
+    await openedOn(last, false);
+    expect([gardenShown(), last.held()]).toEqual([false, null]);
+  });
+
+  test("a revoked phone shows only that it is not paired any more, and keeps nothing it saw", async () => {
+    const last = memoryLast(seenBy("d-1"));
+    const { fake, daemon, keep } = await openedOn(memoryLast(null), true);
+    cleanup();
+    const stranger = await fake.world.crypto.mint("sign");
+    keepPairing(keep, {
+      ...daemon.sealed,
+      key: stranger,
+      device: "d-1",
+      name: "iPhone",
+    });
+    render(
+      <PhoneApp
+        visibility={fakeVisibility()}
+        keep={keep}
+        last={last}
+        reach={{
+          lines: fake.lines,
+          crypto: fake.world.crypto,
+          clock: fake.clock,
+        }}
+        ours={OURS}
+        named={{ name: "iPhone", device: "phone" }}
+        links={fakeLinks()}
+        clock={fake.clock}
+        every={() => () => {}}
+        garden={garden}
+      />,
+    );
+    await waitFor(() =>
+      expect(pairingHeading()).toBe("This phone is not paired any more"),
+    );
+    expect([gardenShown(), last.held()]).toEqual([false, null]);
+  });
+
+  test("a phone of another version says so instead of opening on what it saw", async () => {
+    await openedOn(memoryLast(seenBy("d-1")), true, {
+      wire: "aaaaaaaaaaaaa",
+      version: "0.1.0",
+    });
+    await waitFor(() =>
+      expect(pairingHeading()).toBe(
+        "This phone and the computer speak different versions",
+      ),
+    );
+    expect(gardenShown()).toBe(false);
+  });
+
+  test("a phone that was told its version differs never goes back to what it saw while it tries again", async () => {
+    const { daemon, links } = await openedOn(memoryLast(seenBy("d-1")), true, {
+      wire: "aaaaaaaaaaaaa",
+      version: "0.1.0",
+    });
+    await waitFor(() => expect(pairingHeading()).not.toBeNull());
+    daemon.quiet("health");
+    act(() => links.front());
+    await waitFor(() => expect(daemon.held()).toBe(1));
+    expect([gardenShown(), banner()]).toEqual([false, null]);
+    expect(body().getByText(WAITS_THERE.words)).toBeDefined();
+  });
+
+  test("once refused, a phone whose computer was updated never says it shows what it saw", async () => {
+    const ours: WireOurs = { wire: "aaaaaaaaaaaaa", version: "0.1.0" };
+    const { fake, daemon, links } = await mounted(
+      true,
+      ours,
+      NO_SURFACE,
+      () => <p>The garden waits</p>,
+      memoryLast(seenBy("d-1")),
+    );
+    await waitFor(() => expect(pairingHeading()).not.toBeNull());
+    daemon.wire(ours.wire);
+    act(() => links.front());
+    await waitFor(() => expect(fake.clock.pending()).toContain(STEADY_MS));
+    act(() => fake.clock.advance(5_000));
+    expect([
+      body().queryByText("The garden waits") !== null,
+      body().queryByText(PHONE_WORDS.behind.title),
+    ]).toEqual([true, null]);
+  });
+
+  test("a comment not sent yet stays kept when only the newer gardens hold its Tendy", async () => {
+    const drafts = JSON.stringify({
+      drafts: [
+        {
+          id: "draft-1",
+          letter: {
+            kind: "comments",
+            to: REED,
+            comments: [
+              {
+                about: { kind: "board", x: 1, y: 2, on: { kind: "page" } },
+                body: "Is this shelf level?",
+              },
+            ],
+          },
+        },
+      ],
+      unsent: [],
+    });
+    let text: string | null = drafts;
+    const keeping: Stashes = (key) =>
+      key === draftsKey("window")
+        ? { read: () => text, write: (written) => void (text = written) }
+        : NOWHERE;
+    const now = fixture();
+    const last = memoryLast({
+      device: "d-1",
+      at: 1,
+      data: { ...now, tendies: now.tendies.filter(({ id }) => id !== REED) },
+    });
+    const { fake, daemon } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      gardenKeeping(keeping),
+      last,
+      false,
+    );
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
+    await waitFor(() =>
+      expect(daemon.asked.map(({ path }) => path)).toContain("/v1/data/stream"),
+    );
+    await waitFor(() => {
+      act(() => fake.clock.advance(KEEPS_AFTER_MS));
+      expect(last.held()?.data.tendies.some(({ id }) => id === REED)).toBe(
+        true,
+      );
+    });
+    expect(JSON.parse(text)).toEqual(JSON.parse(drafts));
+  });
+
+  test("forgetting erases even what could not be read, and nothing seen before it is kept after", async () => {
+    const kept = memoryLast(null);
+    let clears = 0;
+    const last: LastSeen = {
+      ...kept,
+      clear: () => {
+        clears += 1;
+        kept.clear();
+      },
+    };
+    const Forgets = ({
+      client,
+      reach,
+    }: {
+      readonly client: Client;
+      readonly reach: GardenReach;
+    }) => {
+      const [heard, setHeard] = useState(false);
+      useEffect(() => {
+        const stop = new AbortController();
+        void client.data(stop.signal, () => setHeard(true)).catch(() => {});
+        return () => stop.abort();
+      }, [client]);
+      const { settings } = reach;
+      return heard && settings.kind === "own" ? (
+        <button type="button" onClick={() => void settings.phone.forget()}>
+          Forget
+        </button>
+      ) : null;
+    };
+    const { fake } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      (client, reach) => <Forgets client={client} reach={reach} />,
+      last,
+    );
+    const press = await waitFor(() =>
+      body().getByRole("button", { name: "Forget" }),
+    );
+    const before = clears;
+    fireEvent.click(press);
+    await waitFor(() => expect(pairingHeading()).toBe(LOOKING));
+    act(() => fake.clock.advance(KEEPS_AFTER_MS));
+    expect([clears > before, last.held()]).toEqual([true, null]);
+  });
+
+  test("forgetting the pairing lets go of what the phone saw", async () => {
+    const last = memoryLast(seenBy("d-1"));
+    await openedOn(last, true, { wire: "aaaaaaaaaaaaa", version: "0.1.0" });
+    await waitFor(() =>
+      expect(
+        body().queryByRole("button", { name: "Forget this pairing" }),
+      ).not.toBeNull(),
+    );
+    expect(last.held()).not.toBeNull();
+    forgetConfirmed();
+    await waitFor(() => expect(pairingHeading()).toBe(LOOKING));
+    expect(last.held()).toBeNull();
+  });
 
   test("opens the garden through the relay", async () => {
     await mounted(true);
@@ -780,6 +1118,7 @@ describe("the phone with a pairing", () => {
       daemon.asked.filter((one) => one.path === "/v1/rpc/tendies.say").length;
     await waitFor(() => expect(outbox).not.toBeNull());
     const client: Client = given!;
+    void client.data(new AbortController().signal, () => {}).catch(() => {});
     expect(await act(async () => client.call("palette.history", {}))).toEqual(
       paletteHistoryOf([]),
     );
@@ -984,6 +1323,7 @@ describe("the phone with a pairing", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1022,6 +1362,7 @@ describe("the phone with a pairing", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1243,6 +1584,7 @@ const leaving = async (script: Script, held: readonly string[]) => {
     <PhoneApp
       visibility={fakeVisibility()}
       keep={keep}
+      last={memoryLast(null)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -1277,6 +1619,7 @@ describe("an iPad", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1318,6 +1661,7 @@ describe("an iPad", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={keep}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1436,6 +1780,7 @@ const replacing = async (held: readonly string[]) => {
     <PhoneApp
       visibility={fakeVisibility()}
       keep={keep}
+      last={memoryLast(null)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -1564,6 +1909,7 @@ describe("the page in the phone app's shell", () => {
       <PhoneApp
         visibility={fakeVisibility()}
         keep={memoryKeep()}
+        last={memoryLast(null)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1616,6 +1962,7 @@ describe("the page in the phone app's shell", () => {
         <PhoneApp
           visibility={fakeVisibility()}
           keep={memoryKeep()}
+          last={memoryLast(null)}
           reach={{ lines, crypto: fake.world.crypto, clock: fake.clock }}
           ours={OURS}
           named={{ name: "iPhone", device: "phone" }}

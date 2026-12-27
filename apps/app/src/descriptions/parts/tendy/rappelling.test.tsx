@@ -134,6 +134,14 @@ test("the sprout stretches from the rider's head, then returns to the same sprit
   )!;
   expect(opening.frames[0]!.opacity).toBe(0);
   expect(opening.frames.at(-1)!.opacity).toBe(1);
+  const touchdown = played.find(
+    (one) =>
+      one.element.hasAttribute("data-rider") &&
+      one.frames.some(({ scale }) => scale !== undefined),
+  )!;
+  expect(touchdown.frames[0]!.scale).toBe("1 1");
+  expect(touchdown.frames.some(({ scale }) => scale !== "1 1")).toBe(true);
+  expect(touchdown.frames.at(-1)!.scale).toBe("1 1");
   expect(events).toEqual(["down", "landed"]);
 });
 

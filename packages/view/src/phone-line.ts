@@ -191,6 +191,7 @@ export type PhoneWords = {
   readonly pairing: (pairing: Pairing) => PairingShown;
   readonly offer: (offer: Offer, held: Held) => OfferShown;
   readonly line: (state: RelayState, now: number) => LineShown | null;
+  readonly behind: LineShown;
   readonly notCrossed: string;
   readonly scriptsHeld: string;
 };
@@ -415,6 +416,13 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     };
   };
 
+  const behind: LineShown = {
+    title: "Catching up with the computer",
+    words: `This is what ${it} saw last. What is new is on its way.`,
+    doing: null,
+    press: null,
+  };
+
   const itMatches = "Yes";
 
   const find: FindWords = {
@@ -490,6 +498,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     pairing,
     offer,
     line,
+    behind,
     notCrossed: `This page is drawn on the computer only: it runs a script, and scripts do not run on ${it}.`,
     scriptsHeld: `Its scripts run only where Tend can keep them sealed, and it cannot on ${it}, so it shows as it first draws and does not click through.`,
   };
