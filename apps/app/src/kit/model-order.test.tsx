@@ -188,3 +188,88 @@ test("a remote order change during an edit requires a new choice and Cancel rest
     "team → studio → work",
   );
 });
+
+test("more accounts with the same offers do not multiply model lookups in the picker", () => {
+  const preview = (count: number) => {
+    let reads = 0;
+    const sonnet = model("sonnet");
+    const work = program("work", ["opus"]);
+    const team = program("team", []);
+    const cards = Array.from({ length: count }, (_, i) => ({
+      program: team.name,
+      credential: { kind: "home" as const, name: "desk-" + i },
+    }));
+    const observed = {
+      ...sonnet,
+      get id() {
+        reads++;
+        return sonnet.id;
+      },
+    };
+    const catalog = {
+      ...team,
+      accounts: cards.map((card) => card.credential),
+      models: {
+        listed: { models: [observed], at: "2026-01-01T00:00:00.000Z" },
+        failed: null,
+      },
+    };
+    const view = render(
+      <ModelOrderEditor
+        entries={[work, catalog]}
+        order={{ models: [], accounts: cards }}
+        available={cards.map((account) => ({
+          account,
+          reason: null,
+          until: null,
+          models: [sonnet.id],
+        }))}
+        save={async () => null}
+      />,
+      { wrapper: Timed },
+    );
+    reads = 0;
+    fireEvent.click(view.getByRole("button", { name: "Model" }));
+    expect(view.getByRole("button", { name: /^sonnet/ }).textContent).toContain(
+      cards.map((a) => "team · " + a.credential.name).join(" → "),
+    );
+    expect(view.getByRole("button", { name: /^opus/ }).textContent).toContain(
+      "No eligible account selected",
+    );
+    view.unmount();
+    return reads;
+  };
+  expect(preview(50)).toBeLessThanOrEqual(preview(1));
+});
+
+test("the model preview keeps each account's restrictions and refreshes on a new read", () => {
+  const work = entries[0]!;
+  const accounts = ["shared", "limited", "signed-out", "last"].map((name) => ({
+    program: work.name,
+    credential: { kind: "home" as const, name },
+  }));
+  const picker = (limited: boolean) => (
+    <ModelOrderEditor
+      entries={entries}
+      order={{ models: [], accounts }}
+      available={accounts.map((account, i) => ({
+        account,
+        reason: i === 2 ? "Signed out" : null,
+        until: null,
+        models: (limited && i === 1 ? ["opus"] : ["sonnet", "opus"]).map(
+          ModelId.spelled,
+        ),
+      }))}
+      save={async () => null}
+    />
+  );
+  const view = render(picker(true), { wrapper: Timed });
+  fireEvent.click(view.getByRole("button", { name: "Model" }));
+  const shared = "work · shared → work · last";
+  const all = "work · shared → work · limited → work · last";
+  const preview = (name: RegExp) => within(view.getByRole("button", { name }));
+  expect(preview(/^sonnet/).getByText(shared)).toBeTruthy();
+  expect(preview(/^opus/).getByText(all)).toBeTruthy();
+  view.rerender(picker(false));
+  expect(preview(/^sonnet/).getByText(all)).toBeTruthy();
+});

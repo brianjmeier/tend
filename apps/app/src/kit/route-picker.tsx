@@ -1,3 +1,4 @@
+import { accountKey as pathKey } from "./account-preview";
 import { ModelOrderEditor } from "./model-order";
 import type { Notice } from "./refusal";
 import { Drawer } from "@base-ui/react/drawer";
@@ -423,12 +424,6 @@ const pickedOf = (chosen: RouteChoice | null): Picked | null =>
 
 const sameChoice = (one: RouteChoice | null, other: RouteChoice): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
-
-const credentialKey = (credential: PickedCredential): string =>
-  credential.kind === "own" ? "own" : `${credential.kind}:${credential.name}`;
-
-const pathKey = (path: Path): string =>
-  `${path.program}/${credentialKey(path.credential)}`;
 
 const FOLLOWS = "follow";
 
@@ -1085,7 +1080,7 @@ function CardChain({
     >
       {row.cards.map((card, place) => (
         <li
-          key={`${card.program}/${credentialKey(card.credential)}`}
+          key={pathKey(card)}
           data-stands={place === row.stands ? "" : undefined}
           className={cx(
             "flex min-w-0 items-center gap-1",
