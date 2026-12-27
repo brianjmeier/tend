@@ -393,6 +393,9 @@ export const appNamed = (name: string): AppHere => ({
 /** How the helper says whether a field has the keyboard of its page, or why it was not given it. */
 export type HelpersKeyboard = "has" | "none" | "front";
 
+/** A test may observe a question and let the usual Mac answer it. */
+type Helper = (asked: { readonly [key: string]: Json }) => object | undefined;
+
 export type PlayedMac = {
   readonly asked: Asked[];
   /** What it was asked after an action, to tell what changed. */
@@ -434,7 +437,7 @@ export type PlayedMac = {
   /** What the helper says an app's menus are called, from the left. */
   menus(titles: readonly string[] | "cannot say"): void;
   /** Answers what the bar is asked by itself, over windows that hold state. */
-  helpedBy(helper: (asked: { readonly [key: string]: Json }) => object): void;
+  helpedBy(helper: Helper): void;
   /** Typing takes this long for each letter, as in a browser, and every other action touches the app so many times, as far apart. Nothing but the end of the driver stops it. */
   actsSlowly(clock: Garden["clock"], msEach: number, touches: number): void;
   /** What reached an app since actions are slow: each letter, and a dot for any other touch. */
@@ -485,8 +488,7 @@ export const playMac = (
       .map((one) => String(one ?? ""))
       .join("");
   };
-  let helps: ((asked: { readonly [key: string]: Json }) => object) | null =
-    null;
+  let helps: Helper | null = null;
   let menus: Json = { titles: ["Apple", "Notes", "File", "Edit", "Probe"] };
   /** What the helper reads of an app, told with each question which ones the person leaves out. */
   const appOf = (name: string, exclude: unknown): AppHere | null => {
@@ -664,8 +666,8 @@ export const playMac = (
         return [];
       });
       const said =
-        (helps?.(told as { readonly [key: string]: Json }) as Json) ??
-        readsMac(told);
+        (helps?.(told as { readonly [key: string]: Json }) as
+          Json | undefined) ?? readsMac(told);
       questions.push(told as Json);
       const answer = (): void =>
         void program.says.write(
