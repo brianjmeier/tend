@@ -849,6 +849,7 @@ function Quotes({ reply }: { readonly reply: Reply }) {
 export function Composer(props: ComposerProps) {
   const {
     shared,
+    to,
     working,
     route,
     fallen,
@@ -873,7 +874,6 @@ export function Composer(props: ComposerProps) {
   } = props;
   const {
     placeholder,
-    to,
     draft: writing,
     onDraft: editMessage,
     onSend,
