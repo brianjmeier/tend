@@ -1,10 +1,15 @@
-// Search only the new text. Join a fragmented line once, when it ends.
+// Batch fragments so even byte-sized reads don't keep a string per byte alive.
+const FRAGMENTS_PER_BATCH = 1024;
+
 export const lineSplitter = () => {
+  const batches: string[] = [];
   const parts: string[] = [];
   const take = (last: string): string => {
-    if (parts.length === 0) return last;
+    if (parts.length === 0 && batches.length === 0) return last;
     parts.push(last);
-    const line = parts.join("");
+    const all = batches.length === 0 ? parts : batches.concat(parts);
+    const line = all.join("");
+    batches.length = 0;
     parts.length = 0;
     return line;
   };
@@ -19,6 +24,10 @@ export const lineSplitter = () => {
         end = text.indexOf("\n", start);
       }
       if (start < text.length) parts.push(text.slice(start));
+      if (parts.length === FRAGMENTS_PER_BATCH) {
+        batches.push(parts.join(""));
+        parts.length = 0;
+      }
     },
     end: take,
   };

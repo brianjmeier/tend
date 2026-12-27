@@ -58,14 +58,16 @@ describe("line splitting over byte streams", () => {
     expect((await reading.next()).done).toBe(true);
   });
 
-  test("a long fragmented line joins once at its boundary with the next line", async () => {
+  test("keeps long fragmented lines in order across CRLF and EOF", async () => {
     const parts = Array.from(
       { length: 1024 },
       (_, i) => `${i} ${"a".repeat(1024)}`,
     );
-    expect(await collected([...parts, "\r", "\nnext\n"])).toEqual([
+    const tail = Array.from({ length: 5_000 }, (_, i) => `${i}🌿`);
+    expect(await collected([...parts, "\r", "\nnext\n", ...tail])).toEqual([
       parts.join(""),
       "next",
+      tail.join(""),
     ]);
   });
 
