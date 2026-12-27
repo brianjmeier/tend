@@ -959,6 +959,80 @@ describe("Settings › Fallbacks", () => {
     return Array.isArray(value) ? value.filter(isRecord) : [];
   };
 
+  test.each(["accepted", "refused"])(
+    "one Save sends the name and order together when a rename is %s",
+    async (result) => {
+      let refusal = result === "refused" ? "Home is busy" : null;
+      const shown = daemon(
+        { programs: [CLAUDE, PI], ladders: [AGENTS] },
+        () => refusal,
+      );
+      const view = await opened(shown.client);
+      const button = (name: string | RegExp) =>
+        within(poolRow("agents")).getByRole("button", { name });
+      await press(button("Model"));
+      await press(button(/^Haiku X/));
+      await press(button("Accounts"));
+      await press(button("Move Pi up"));
+      await press(button("Edit"));
+      const name = () =>
+        view.getByRole("textbox", {
+          name: "Edit defaults name",
+        }) as HTMLInputElement;
+      fireEvent.change(name(), { target: { value: "Studio" } });
+      const resume = shown.client.holds();
+      await press(button("Save"));
+      expect(button("Saving…").hasAttribute("disabled")).toBe(true);
+      await act(async () => resume());
+      expect(written(shown)[0]).toMatchObject({
+        name: "Studio",
+        models: [{ target: { model: "haiku-x" } }, { effort: null }],
+        accounts: [{ program: "work-pi" }, { program: "claude" }],
+      });
+      if (result === "refused") {
+        expect(name().value).toBe("Studio");
+        expect(button("Model").textContent).toContain("Haiku X");
+        expect(button("Accounts").textContent).toContain(
+          "Pi → Claude Code · work",
+        );
+        expect(within(poolRow("agents")).getByRole("alert").textContent).toBe(
+          "Home is busy",
+        );
+        refusal = null;
+        await press(button("Save"));
+      }
+      expect(poolRow("Studio").textContent).toContain("Haiku X");
+      expect(poolRow("Studio").textContent).toContain(
+        "Pi → Claude Code · work",
+      );
+      expect(within(poolRow("Studio")).queryByRole("alert")).toBeNull();
+      expect(
+        shown.client.calls.filter((c) => c.name === "tendy.pick"),
+      ).toHaveLength(result === "refused" ? 2 : 1);
+    },
+  );
+
+  test("Cancel drops the renamed defaults and their account draft together", async () => {
+    const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY);
+    await opened(shown.client);
+    const card = within(poolRow("agents"));
+    const edit = (name: string) => press(card.getByRole("button", { name }));
+    await edit("Edit");
+    const field = card.getByRole("textbox", { name: "Edit defaults name" });
+    fireEvent.change(field, { target: { value: "Studio" } });
+    await edit("Accounts");
+    await edit("Move Pi up");
+    await edit("Cancel");
+    expect(card.getByText("agents")).toBeTruthy();
+    expect(
+      card.getByRole("button", { name: "Accounts" }).textContent,
+    ).toContain("Claude Code · work → Pi");
+    expect(card.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(
+      shown.client.calls.filter((c) => c.name === "tendy.pick"),
+    ).toHaveLength(0);
+  });
+
   test("a kept ladder draws as a fallback pool with its ordered accounts and models", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [AGENTS] }, NOBODY);
     await opened(shown.client);

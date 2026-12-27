@@ -140,6 +140,8 @@ export function ModelOrderEditor({
   refresh,
   effort: target,
   cancelCreate,
+  heading,
+  finishEdit,
 }: {
   readonly order: Order;
   readonly entries: readonly PickEntry[];
@@ -150,6 +152,8 @@ export function ModelOrderEditor({
   readonly inherit?: (() => Promise<Notice | null>) | null;
   readonly close?: () => void;
   readonly cancelCreate?: () => void;
+  readonly heading?: ReactNode;
+  readonly finishEdit?: () => void;
   readonly refresh?: (entry: PickEntry) => Promise<string | null>;
 }) {
   const [panel, go] = useState<Panel | null>(opening ?? null);
@@ -273,6 +277,7 @@ export function ModelOrderEditor({
       }
       setDraft(null);
       open(null);
+      finishEdit?.();
       close?.();
     } finally {
       setBusy(false);
@@ -409,6 +414,7 @@ export function ModelOrderEditor({
         }
       }}
     >
+      {heading && <div inert={busy}>{heading}</div>}
       <div className={BOX}>
         {summary(
           "Model",
@@ -601,12 +607,12 @@ export function ModelOrderEditor({
               Use garden defaults
             </button>
           )}
-          {(changed || cancelCreate) && (
+          {(changed || cancelCreate || finishEdit) && (
             <>
               <button
                 type="button"
                 className={labelledPress("primary")}
-                disabled={busy || !changed}
+                disabled={busy || (!changed && !finishEdit)}
                 aria-busy={busy}
                 onClick={() => void submit(() => save(value))}
               >
@@ -618,6 +624,7 @@ export function ModelOrderEditor({
                 disabled={busy}
                 onClick={() => {
                   cancelCreate?.();
+                  finishEdit?.();
                   setDraft(null);
                   setEffortFor(null);
                   open(null);

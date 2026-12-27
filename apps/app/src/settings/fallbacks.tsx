@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   accountCardWords,
@@ -44,6 +44,7 @@ import { Segmented } from "../kit/segmented";
 import { SourceChip, type Mark } from "../kit/source-mark";
 import { allPicks, type MachinePicks } from "./machine-picks";
 import { Note } from "./note";
+import { without } from "./edits";
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders");
 
@@ -279,7 +280,6 @@ function PoolCard({
 }) {
   const { pool } = row;
   const removes = useRemoves();
-  const heading = useId();
   const [editingMeta, setEditingMeta] = useState(false);
   const [draftName, setDraftName] = useState(String(pool.name));
   const [draftScope, setDraftScope] = useState<
@@ -292,18 +292,6 @@ function PoolCard({
     pool.applies.kind === "gardens" ? pool.applies.gardens : [],
   );
 
-  const [notice, setNotice] = useState<Notice | null>(null);
-
-  const apply = async (next: Pool): Promise<boolean> => {
-    setNotice(null);
-    const err = await onSave(next);
-    if (err !== null) {
-      setNotice(err);
-      return false;
-    }
-    return true;
-  };
-
   const openMetaEdit = (): void => {
     setDraftName(String(pool.name));
     setDraftScope(pool.applies.kind);
@@ -311,15 +299,15 @@ function PoolCard({
     setDraftGardens(
       pool.applies.kind === "gardens" ? pool.applies.gardens : [],
     );
-    setNotice(null);
     setEditingMeta(true);
   };
 
-  const saveMeta = async (): Promise<void> => {
+  const save = async (order: ModelOrder): Promise<Notice | null> => {
+    const next = { ...pool, ...settingsOrder(order) };
+    if (!editingMeta) return onSave(next);
     const parsed = LadderName.parse(draftName.trim());
     if (parsed.kind === "refused") {
-      setNotice({ tone: "error", words: "Defaults name is invalid." });
-      return;
+      return { tone: "error", words: "Defaults name is invalid." };
     }
     const applies: MapApplies =
       draftScope === "everything"
@@ -327,80 +315,59 @@ function PoolCard({
         : draftScope === "roles"
           ? { kind: "roles", roles: draftRoles }
           : { kind: "gardens", gardens: draftGardens };
-    const ok = await apply({ ...pool, name: parsed.id, applies });
-    if (ok) setEditingMeta(false);
+    return onSave({ ...next, name: parsed.id, applies });
   };
+
+  const head = editingMeta ? (
+    <div className="flex flex-col gap-2.5 rounded-tab border border-line bg-turn p-3">
+      <input
+        type="text"
+        aria-label="Edit defaults name"
+        className={FIELD}
+        value={draftName}
+        onChange={(event) => setDraftName(event.target.value)}
+      />
+      <ScopeFields
+        offers={offers}
+        scope={draftScope}
+        roles={draftRoles}
+        gardens={draftGardens}
+        onScope={setDraftScope}
+        onRoles={setDraftRoles}
+        onGardens={setDraftGardens}
+      />
+    </div>
+  ) : (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h4 className="m-0 text-ui font-semibold text-ink">{pool.name}</h4>
+        <span className="rounded-chip bg-turn px-2 py-0.5 text-meta text-muted">
+          {appliesLabel(pool.applies, offers)}
+        </span>
+        {row.keptAbove === null ? null : <SourceChip mark={row.keptAbove} />}
+      </div>
+      {readOnly ? null : (
+        <div className="flex items-center gap-1.5">
+          <Press kind="quiet" icon="settings" onClick={openMetaEdit}>
+            Edit
+          </Press>
+          {onRemove === null ? null : (
+            <Press kind="quiet" icon="trash" onClick={removes(onRemove)}>
+              Remove
+            </Press>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <li
       data-fallback-map={pool.name}
       data-kind="fallbacks"
-      aria-labelledby={heading}
+      aria-label={pool.name}
       className="flex min-w-0 flex-col gap-3 border-b border-line py-4 row-inset"
     >
-      {editingMeta ? (
-        <div className="flex flex-col gap-2.5 rounded-tab border border-line bg-turn p-3">
-          <input
-            type="text"
-            aria-label="Edit defaults name"
-            className={FIELD}
-            value={draftName}
-            onChange={(event) => setDraftName(event.target.value)}
-          />
-          <ScopeFields
-            offers={offers}
-            scope={draftScope}
-            roles={draftRoles}
-            gardens={draftGardens}
-            onScope={setDraftScope}
-            onRoles={setDraftRoles}
-            onGardens={setDraftGardens}
-          />
-          <div className="flex items-center gap-2">
-            <Press kind="primary" icon="check" onClick={() => void saveMeta()}>
-              Save
-            </Press>
-            <Press
-              kind="quiet"
-              icon="x"
-              onClick={() => {
-                setEditingMeta(false);
-                setNotice(null);
-              }}
-            >
-              Cancel
-            </Press>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h4 id={heading} className="m-0 text-ui font-semibold text-ink">
-              {pool.name}
-            </h4>
-            <span className="rounded-chip bg-turn px-2 py-0.5 text-meta text-muted">
-              {appliesLabel(pool.applies, offers)}
-            </span>
-            {row.keptAbove === null ? null : (
-              <SourceChip mark={row.keptAbove} />
-            )}
-          </div>
-          {readOnly ? null : (
-            <div className="flex items-center gap-1.5">
-              <Press kind="quiet" icon="settings" onClick={openMetaEdit}>
-                Edit
-              </Press>
-              {onRemove === null ? null : (
-                <Press kind="quiet" icon="trash" onClick={removes(onRemove)}>
-                  Remove
-                </Press>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      <Note notice={notice} />
       <ModelOrderEditor
         order={{
           accounts: pool.accounts,
@@ -411,15 +378,9 @@ function PoolCard({
         }}
         entries={entries}
         available={availableAccounts(offers)}
-        save={
-          readOnly
-            ? null
-            : (next) =>
-                onSave({
-                  ...pool,
-                  ...settingsOrder(next),
-                })
-        }
+        heading={head}
+        finishEdit={editingMeta ? () => setEditingMeta(false) : undefined}
+        save={readOnly ? null : save}
       />
     </li>
   );
@@ -563,8 +524,14 @@ export function FallbackMaps({
 
   // Said by the list: a removed pool's card is gone while it saves.
   const [refusal, setRefusal] = useState<Notice | null>(null);
+  // The optimistic listing already shows the new name while the old card
+  // still owns the draft. Keep that card mounted until the save is confirmed.
+  const [renaming, setRenaming] = useState<ReadonlyMap<LadderName, Pool>>(
+    () => new Map(),
+  );
   const validateAndWrite = async (
     next: readonly Pool[],
+    editedAt?: number,
   ): Promise<Notice | null> => {
     setRefusal(null);
     const codec = fallbackPoolCodec(pickedCredential, sameRoute, (step) =>
@@ -580,11 +547,24 @@ export function FallbackMaps({
       return { tone: "error", words: capital(duplicatePoolWords(dup, "two")) };
     const clash = poolAppliesClash(next, appliesNamer);
     if (clash !== null) return { tone: "error", words: capital(clash) };
-    return write(next as unknown as readonly Json[]);
+    const values = next as unknown as readonly Json[];
+    if (editedAt === undefined) return write(values);
+    const previous = own[editedAt]!;
+    const name = next[editedAt]!.name;
+    if (previous.name === name) return write(values);
+    setRenaming((pending) => new Map(pending).set(name, previous));
+    try {
+      return await write(values);
+    } finally {
+      setRenaming((pending) => without(pending, name));
+    }
   };
 
   const saveAt = (at: number, next: Pool): Promise<Notice | null> =>
-    validateAndWrite(own.map((one, i) => (i === at ? next : one)));
+    validateAndWrite(
+      own.map((one, i) => (i === at ? next : one)),
+      at,
+    );
   const removeAt = (at: number): Promise<Notice | null> =>
     validateAndWrite(own.filter((_, i) => i !== at));
   const removePool = async (at: number): Promise<void> => {
@@ -598,7 +578,15 @@ export function FallbackMaps({
   );
 
   const before = was === null ? [] : readPoolsFrom(was, named).own;
-  const shown = rows.filter(
+  const visible =
+    renaming.size === 0
+      ? rows
+      : rows.map((row) => {
+          const prior =
+            row.ownIndex === null ? undefined : renaming.get(row.pool.name);
+          return prior ? { ...row, pool: prior } : row;
+        });
+  const shown = visible.filter(
     (row) =>
       !before.some((prev) =>
         sameJson(prev as unknown as Json, row.pool as unknown as Json),
