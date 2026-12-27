@@ -143,6 +143,7 @@ export const BULK_AT = 256 * 1024;
 export const PROVE_WAIT_MS = 10_000;
 export const PROOF_LINE_MAX = 256;
 const KEPT = 4096;
+const UPLOAD_IDLE_MS = 2_000;
 
 type ToFar =
   | {
@@ -509,6 +510,13 @@ export const link = (
     report,
     life,
   );
+
+type BulkLane = {
+  readonly stop: AbortController | null;
+  readonly channel: Channel;
+  readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+  ended: boolean;
+};
 
 type OverBulk = Forwarded | { readonly kind: "lost"; readonly why: string };
 
@@ -989,6 +997,7 @@ export const linkServing = (
       ended: new AbortController(),
       spoke: false,
     };
+    fresh.ended.signal.addEventListener("abort", closeIdle, { once: true });
     wire = fresh;
     heardAt = clock.now();
     unanswered = [{ at: clock.now(), asked: false }];
@@ -998,12 +1007,40 @@ export const linkServing = (
     sendOn(fresh, PING);
   };
 
+  // Keep at most one proved lane between upload pieces. Taking it is synchronous:
+  // a concurrent upload opens its own lane and never waits behind this one.
+  let idle: { readonly bulk: BulkLane; readonly timer: unknown } | null = null;
+
+  const takeIdle = (): BulkLane | null => {
+    if (idle === null) return null;
+    const { bulk, timer } = idle;
+    idle = null;
+    clock.clearTimeout(timer);
+    return bulk;
+  };
+
+  const closeBulk = ({ channel, reader }: BulkLane): void =>
+    letGo(channel, reader, report, `the bulk lane to ${machine}`);
+
+  const closeIdle = (): void => {
+    const bulk = takeIdle();
+    if (bulk !== null) closeBulk(bulk);
+  };
+
+  const watchUpload = (bulk: BulkLane): void => {
+    const ended = (): void => {
+      bulk.ended = true;
+      if (idle?.bulk === bulk) closeIdle();
+    };
+    void bulk.reader.closed.then(ended, ended);
+  };
+
   const overBulk = async (
     procedure: string,
     id: string,
     line: Uint8Array,
     signal: AbortSignal | null,
-    arriving: Arriving,
+    arriving: Arriving | undefined,
   ): Promise<OverBulk> => {
     const both = AbortSignal.any(signal === null ? [life] : [life, signal]);
     const dropped = (): OverBulk => {
@@ -1014,29 +1051,67 @@ export const linkServing = (
         why: `the bulk connection to ${machine} dropped before ${procedure} was answered`,
       };
     };
-    const opened = await pipe.open(machine, "bulk", both).catch(() => null);
-    if (opened === null) return dropped();
-    if (opened.kind !== "opened")
-      return { kind: "lost", why: whyOf(machine, opened) };
-    const { channel } = opened;
-    const reader = channel.incoming.getReader();
+    const upload =
+      arriving === undefined &&
+      (procedure === "files.append" || procedure === "shares.append") &&
+      wire?.spoke
+        ? wire
+        : null;
+    let bulk = upload === null ? null : takeIdle();
+    const fresh = bulk === null;
+    if (bulk === null) {
+      // SSH listens for abort for the life of the process. A reusable lane
+      // has its own signal so only its current caller can interrupt a write.
+      const stop = upload === null ? null : new AbortController();
+      const stopOpening = (): void => stop?.abort();
+      if (stop !== null)
+        both.addEventListener("abort", stopOpening, { once: true });
+      const opened = await pipe
+        .open(machine, "bulk", stop?.signal ?? both)
+        .catch(() => null);
+      both.removeEventListener("abort", stopOpening);
+      if (opened === null) return dropped();
+      if (opened.kind !== "opened")
+        return { kind: "lost", why: whyOf(machine, opened) };
+      const { channel } = opened;
+      bulk = {
+        stop,
+        channel,
+        reader: channel.incoming.getReader(),
+        ended: false,
+      };
+      if (upload !== null) watchUpload(bulk);
+    }
+    const { channel, reader } = bulk;
+    const close = (): void => closeBulk(bulk);
+    if (both.aborted) {
+      close();
+      return dropped();
+    }
     const onAbort = (): void => {
       void channel.outgoing
         .send(encoded({ kind: "cancel", id }))
-        .then(
-          () => letGo(channel, reader, report, `the bulk lane to ${machine}`),
-          owned(report, `a cancel on the bulk lane to ${machine} failed`),
-        );
+        .catch(owned(report, `a cancel on the bulk lane to ${machine} failed`))
+        .then(close);
+      bulk.stop?.abort();
     };
     both.addEventListener("abort", onAbort, { once: true });
     const said = lines();
     let answer: Forwarded | null = null;
     try {
-      await channel.outgoing.send(proof);
-      await channel.outgoing.send(line);
+      if (upload === null) {
+        await channel.outgoing.send(proof);
+        await channel.outgoing.send(line);
+      } else {
+        for (const bytes of fresh ? [proof, line] : [line]) {
+          if (both.aborted) return dropped();
+          const sent = await channel.outgoing.send(bytes).catch(() => null);
+          if (sent?.kind !== "sent") return dropped();
+        }
+      }
       let bytes = await readOr(reader);
       while (bytes !== null && answer === null) {
-        arriving();
+        arriving?.();
         const message = said
           .push(bytes)
           .map((each) => parsed(fromFar, each))
@@ -1053,10 +1128,19 @@ export const linkServing = (
       }
     } finally {
       both.removeEventListener("abort", onAbort);
+      if (!both.aborted) {
+        if (
+          upload !== null &&
+          upload === wire &&
+          !bulk.ended &&
+          answer?.kind === "answered" &&
+          idle === null
+        )
+          idle = { bulk, timer: clock.setTimeout(closeIdle, UPLOAD_IDLE_MS) };
+        else close();
+      }
     }
-    if (both.aborted) return dropped();
-    letGo(channel, reader, report, `a lane to ${machine}`);
-    return answer ?? dropped();
+    return both.aborted ? dropped() : (answer ?? dropped());
   };
 
   const request = (
@@ -1091,13 +1175,7 @@ export const linkServing = (
       listed: served.listedAt(),
     });
     if (line.length >= BULK_AT || arriving !== undefined)
-      return overBulk(
-        procedure,
-        id,
-        line,
-        signal,
-        arriving ?? (() => undefined),
-      ).then((answer) => {
+      return overBulk(procedure, id, line, signal, arriving).then((answer) => {
         if (answer.kind !== "lost") return answer;
         // The far end keeps its answer under this id, so asking again over the control lane runs nothing twice.
         return arriving === undefined
