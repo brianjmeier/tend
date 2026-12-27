@@ -1,5 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 
+// An installed daemon looks at its unedited shipped code only on a whole look.
+const FIRST_EDIT_MS = 20_000;
+const NEXT_EDIT_MS = 10_000;
+
+export const RELOAD_CHECK_MS = FIRST_EDIT_MS + NEXT_EDIT_MS;
+
 // Only called against a temporary copy of the release's code folder.
 // The probe is visible to the Builder only once both edits have loaded.
 export const checkReload = async (
@@ -15,8 +21,8 @@ export const checkReload = async (
     await writeFile(file, source.replace(match, match + insert));
     return () => writeFile(file, source);
   };
-  const waitFor = async (expected: boolean) => {
-    const deadline = performance.now() + 10_000;
+  const waitFor = async (expected: boolean, within: number) => {
+    const deadline = performance.now() + within;
     while ((await read()).includes(tool) !== expected) {
       if (performance.now() > deadline)
         throw new Error(
@@ -36,8 +42,8 @@ export const checkReload = async (
     "tools: [",
     '"branch.probe",',
   );
-  await waitFor(true);
+  await waitFor(true, FIRST_EDIT_MS);
   await restoreRole();
   await restoreToolkit();
-  await waitFor(false);
+  await waitFor(false, NEXT_EDIT_MS);
 };

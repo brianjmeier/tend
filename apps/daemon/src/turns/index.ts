@@ -95,7 +95,7 @@ import {
 } from "./recover";
 import { kept as keptOf } from "./caps";
 import { dispatchAction, nextQueued } from "./dispatch";
-import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft";
+import { DRAFT_FILE, readDraft, writeDraft } from "./draft";
 import {
   HAND_OFF_BYTES,
   handOffText,
@@ -132,6 +132,7 @@ import {
   unscreenedIn,
 } from "./unscreened";
 import { liveHub, type LiveNext } from "./live";
+import { resting } from "./resting";
 import { NOTHING_WAITS, waitingWords, type Waiting } from "./waiting";
 import { keptWidget } from "./widgets";
 import {
@@ -365,6 +366,10 @@ type HandedWhy = Extract<
 const isHanded = (why: HandOffWhy): why is HandedWhy =>
   why.kind === "moved" || why.kind === "written" || why.kind === "unnamed";
 
+// Tend can retire a run while work is still in flight. The program then
+// reports the same exit as it would on a crash.
+export type WatchedProgram = Running & { readonly endedByTend?: AbortSignal };
+
 export type Conversations = {
   readonly recovered: ReadonlyMap<TendyId, Edge | null>;
   /** Capture the current program's right to start a call. Check it again after the gate awaits. */
@@ -376,7 +381,7 @@ export type Conversations = {
   usage(on: Route): readonly UsageReading[];
   open(
     tendy: TendyId,
-    running: Running,
+    running: WatchedProgram,
     can: Capabilities,
     limits: TurnLimits,
     on: Route,
@@ -830,7 +835,7 @@ type Parts = {
   readonly hasOpening: () => boolean;
   readonly world: Pick<World, "files" | "clock">;
   readonly tendy: TendyId;
-  readonly running: Running;
+  readonly running: WatchedProgram;
   readonly on: Route;
   readonly can: Capabilities;
   readonly limits: TurnLimits;
@@ -1462,6 +1467,19 @@ const owned = ({
     if (live !== null && leaving !== null && !life.aborted)
       tell(tendy, {
         kind: "ended",
+        ...(gone &&
+        !running.endedByTend?.aborted &&
+        !live.aborted &&
+        live.of === "work" &&
+        (uncertain || unstarted?.again || live.seen)
+          ? {
+              programIssue: uncertain
+                ? "The program exited with delivery uncertain. Check the conversation before sending anything again."
+                : unstarted?.again
+                  ? NEVER_READ
+                  : "The program exited before the turn finished.",
+            }
+          : {}),
         of: live.of,
         how: (live.aborted && !cutForMove) || gone ? "stopped" : "itself",
         on,
@@ -3105,6 +3123,7 @@ export const conversations = (
   life.addEventListener("abort", settled, { once: true });
   const listeners = new Set<Listener>();
   const owners = new Map<TendyId, Owner>();
+  const rest = resting(world.clock, life);
   const spoken = new Map<TendyId, string>();
   let heldLast = 0;
   const heldNext = (): number => (heldLast += 1);
@@ -3191,6 +3210,7 @@ export const conversations = (
         rowsAt(tendy),
         WHOLES_BYTES,
         report,
+        rest,
       ),
       says: new Map(),
       drafts: serially(),
@@ -3729,16 +3749,13 @@ export const conversations = (
         .drafts.drain()
         .then(() => readDraft(world.files, draftAt(tendy))),
     keepDraft,
-    sent: async (tendy) =>
-      sentOf(
-        (await ownerOf(tendy).transcript.personLines()).map(
-          (line) => line.line,
-        ),
-      ),
+    sent: (tendy) => ownerOf(tendy).transcript.sent(),
     forget: async (tendy) => {
       const owner = owners.get(tendy);
-      if (owner !== undefined)
+      if (owner !== undefined) {
         await Promise.all([owner.run.drain(), owner.drafts.drain()]);
+        rest.forget(owner.transcript);
+      }
       owners.delete(tendy);
       spoken.delete(tendy);
       edges.delete(tendy);
