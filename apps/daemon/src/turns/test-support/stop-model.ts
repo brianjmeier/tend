@@ -108,7 +108,7 @@ const shape = (state: State) =>
     state.waiting.map(personal),
   ]);
 
-export const enabled = (state: State) =>
+const enabled = (state: State) =>
   inputs.filter((input) => {
     if (input === "end") return state.turn !== "idle";
     if (input === "resume+stop")

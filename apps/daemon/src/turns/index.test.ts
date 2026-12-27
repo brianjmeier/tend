@@ -59,13 +59,7 @@ import {
   handoffExpected,
   type Handoff,
 } from "./test-support/handoff";
-import {
-  enabled,
-  explore,
-  initial,
-  step,
-  type Input,
-} from "./test-support/stop-model";
+import { explore, initial, step, type Input } from "./test-support/stop-model";
 import {
   BACK_CUT,
   BACK_NOT_YOURS,
@@ -7622,16 +7616,18 @@ describe("bounded Stop and delivery traces", () => {
     });
   });
 
+  const openings = explore([], 2).traces.filter(({ length }) => length === 2);
+
   // A full-length trace passes through every shorter one it extends, so
   // only those are replayed and each distinct step is compared once.
-  test.each(enabled(initial()))(
+  test.each(openings.map((opening) => [opening.join(" → "), opening] as const))(
     "that open with %s match the serial turn model",
-    async (opening) => {
-      const { traces } = explore([opening], BOUND);
+    async (_, opening) => {
+      const { traces } = explore(opening, BOUND);
       const checked = new Set<string>();
       for (const trace of traces)
         if (trace.length === BOUND) await replay(trace, checked);
-      expect(checked.size).toBe(traces.length);
+      expect(checked.size).toBe(traces.length + opening.length - 1);
     },
   );
 });
