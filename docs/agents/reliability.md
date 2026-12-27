@@ -53,7 +53,7 @@ While the pull stays open, Tend keeps the last settled round, verdict and proven
 
 ## Acceptance criteria
 
-- Run the repository verification on the actual commit, including the Codex privacy check for shipping toolkits.
+- Run the repository verification on the actual commit, including the Opus privacy check for shipping toolkits.
 - Require no missing acknowledged transcript entries, false completion, premature execution after Stop, duplicate automatic edits in the covered histories, mismatched receipts or leaked test workers. Every deliberate fault must fail the intended assertion. Unexpected errors and timeouts invalidate a check.
 - Check the app in light and dark themes at wide and phone widths. Check send, Stop, a fresh send, restart, and the distinction between unconfirmed and refused delivery.
 - Record the machine, commit, workload, sample count, turn and roster latency, CPU and memory. Treat slower throughput at higher concurrency or a 95th-percentile roster read above 250 ms as a reason to profile before making a capacity claim. This is a proposed investigation threshold for this benchmark, not a service guarantee.
