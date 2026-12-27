@@ -910,7 +910,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
       writtenHere,
     ]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
-      "Change 1 setting on this machine (local)\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs. Tend runs it later, and Safety does not review it when it runs",
+      "Change Your folder of toolkits/ and roles/ on this machine (local)\nYour folder of toolkits/ and roles/: none → `/own`; it decides what code Tend loads and runs. Tend runs it later, and Safety does not review it when it runs",
       {
         kind: "machine",
         machine: "local",
@@ -971,7 +971,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     expect([folder.length > 120, choice?.question.split("\n")]).toEqual([
       true,
       [
-        "Change 1 setting on this machine (local)",
+        "Change Your folder of toolkits/ and roles/ on this machine (local)",
         `Your folder of toolkits/ and roles/: none → \`${folder}\\u000ASound: Off\`; it decides what code Tend loads and runs. Tend runs it later, and Safety does not review it when it runs`,
       ],
     ]);
@@ -1116,7 +1116,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     await answers(false, 4321);
     await changing.change(tendy, set);
     await changing.withdraw(tendy);
-    const named = "Change 1 setting in Moss: Limits";
+    const named = "Change Limits in Moss";
     const proposed = proposedWords(MOSS, named, "Home", false);
     expect(followed).toEqual([
       proposed,
@@ -1249,7 +1249,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     const [choice] = await changing.choices(HOME);
     expect([asked, choice?.question, choice?.settings?.rows]).toEqual([
       done("proposed", SETTINGS_PROPOSED),
-      `Change 1 setting in Home\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``,
+      `Change How a checkout is seeded in Home\nHow a checkout is seeded: \`null\` → \`${JSON.stringify(checkout)}\``,
       [
         {
           kind: "setting",
@@ -1410,7 +1410,7 @@ describe("a Tendy's set with a setting the question says as code or not in words
     ]).toEqual([
       done("withdrawn", SETTINGS_WITHDRAWN("Home")),
       [],
-      ["Change 1 setting in Moss\nSound: Off → On"],
+      ["Change Sound in Moss\nSound: Off → On"],
       [],
     ]);
   });

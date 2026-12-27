@@ -2032,22 +2032,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     input.changes.length === 1 &&
     input.changes[0]!.id === "mcpProxy.servers";
 
-  const titleOf = (input: SettingsChange): string => {
-    const many = settingsCounted(input.changes.length);
-    if (changesServers(input))
-      return `Change MCP servers on ${options.machine === "local" ? "this machine" : options.machine}`;
-    if (input.changes.length === 1 && input.changes[0]?.id === ROLES_CARRY)
-      return input.garden === options.root()
-        ? "Change toolkits in all gardens"
-        : "Change toolkits in " + nameOf(input.garden) + " and its gardens";
-    return onMachine(input)
-      ? `Change ${many} on this machine (${options.machine})`
-      : `Change ${many} in ${nameOf(input.garden)}`;
-  };
-
-  // Names alone: a Tendy that asked may not read the garden's settings.
-  const setNamed = (input: SettingsChange): SettingsSet => {
-    const labels = input.changes.map((change) => {
+  const labelsOf = (input: SettingsChange): readonly string[] =>
+    input.changes.map((change) => {
       const run = runChangeOf(
         String(change.id),
         options.offered(input.garden).roles,
@@ -2056,8 +2042,35 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
         ? labelOf(change.id)
         : options.runs.labelOf(run.role, run.decl.part);
     });
+
+  const titleOf = (input: SettingsChange): string => {
+    if (changesServers(input))
+      return `Change MCP servers on ${options.machine === "local" ? "this machine" : options.machine}`;
+    if (input.changes.length === 1 && input.changes[0]?.id === ROLES_CARRY)
+      return input.garden === options.root()
+        ? "Change toolkits in all gardens"
+        : "Change toolkits in " + nameOf(input.garden) + " and its gardens";
+    const labels = labelsOf(input);
+    const what =
+      labels.length === 1
+        ? labels.join("")
+        : settingsCounted(input.changes.length);
+    return `Change ${what} ${whereOf(input)}`;
+  };
+
+  const whereOf = (input: SettingsChange): string =>
+    onMachine(input)
+      ? `on this machine (${options.machine})`
+      : `in ${nameOf(input.garden)}`;
+
+  // Names alone: a Tendy that asked may not read the garden's settings.
+  const setNamed = (input: SettingsChange): SettingsSet => {
+    const labels = labelsOf(input);
     return {
-      words: `${titleOf(input)}: ${labels.join(", ")}`,
+      words:
+        labels.length === 1
+          ? titleOf(input)
+          : `${titleOf(input)}: ${labels.join(", ")}`,
       names: [
         ...input.changes.map((change) => String(change.id)),
         ...labels.filter((label) => /\s/.test(label)),
