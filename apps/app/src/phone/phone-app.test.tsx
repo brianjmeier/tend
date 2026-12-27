@@ -2,7 +2,7 @@ import "../../test-support/dom";
 import { TURNS_AT_ONCE } from "../../test-support/garden-app-harness";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   act,
   cleanup,
@@ -772,6 +772,65 @@ describe("the phone with a pairing", () => {
       ),
     );
     expect(gardenShown()).toBe(false);
+  });
+
+  test("a phone that was told its version differs never goes back to what it saw while it tries again", async () => {
+    const { daemon, links } = await openedOn(memoryLast(seenBy("d-1")), true, {
+      wire: "aaaaaaaaaaaaa",
+      version: "0.1.0",
+    });
+    await waitFor(() => expect(pairingHeading()).not.toBeNull());
+    daemon.quiet("health");
+    act(() => links.front());
+    await waitFor(() => expect(daemon.held()).toBe(1));
+    expect(gardenShown()).toBe(false);
+  });
+
+  test("forgetting erases even what could not be read, and nothing seen before it is kept after", async () => {
+    const kept = memoryLast(null);
+    let clears = 0;
+    const last: LastSeen = {
+      ...kept,
+      clear: () => {
+        clears += 1;
+        kept.clear();
+      },
+    };
+    const Forgets = ({
+      client,
+      reach,
+    }: {
+      readonly client: Client;
+      readonly reach: GardenReach;
+    }) => {
+      const [heard, setHeard] = useState(false);
+      useEffect(() => {
+        const stop = new AbortController();
+        void client.data(stop.signal, () => setHeard(true)).catch(() => {});
+        return () => stop.abort();
+      }, [client]);
+      const { settings } = reach;
+      return heard && settings.kind === "own" ? (
+        <button type="button" onClick={() => void settings.phone.forget()}>
+          Forget
+        </button>
+      ) : null;
+    };
+    const { fake } = await mounted(
+      true,
+      OURS,
+      NO_SURFACE,
+      (client, reach) => <Forgets client={client} reach={reach} />,
+      last,
+    );
+    const press = await waitFor(() =>
+      body().getByRole("button", { name: "Forget" }),
+    );
+    const before = clears;
+    fireEvent.click(press);
+    await waitFor(() => expect(pairingHeading()).toBe(LOOKING));
+    act(() => fake.clock.advance(KEEPS_AFTER_MS));
+    expect([clears > before, last.held()]).toEqual([true, null]);
   });
 
   test("forgetting the pairing lets go of what the phone saw", async () => {

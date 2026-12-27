@@ -76,15 +76,32 @@ export const lastSeenIn = async (
   timers: Timers,
   said: Said,
 ): Promise<LastSeen> => {
-  const opening = databaseIn(factory, LAST_DATABASE, LAST);
+  let opened: Promise<IDBDatabase> | null = null;
+  const open = (): Promise<IDBDatabase> => {
+    const opening = databaseIn(factory, LAST_DATABASE, LAST);
+    opened = opening;
+    return opening;
+  };
+  const written = async (
+    database: IDBDatabase,
+    change: (store: IDBObjectStore) => void,
+  ): Promise<void> => {
+    const writing = database.transaction(LAST, "readwrite");
+    change(writing.objectStore(LAST));
+    return new Promise((resolve, reject) => {
+      writing.oncomplete = () => resolve();
+      writing.onabort = () => reject(writing.error);
+    });
+  };
+  let writes: Promise<void> = Promise.resolve();
+  // A web view may close the database while the app is away.
   const write = (change: (store: IDBObjectStore) => void): void => {
-    opening
-      .then((database) =>
-        change(database.transaction(LAST, "readwrite").objectStore(LAST)),
-      )
+    writes = writes
+      .then(async () => written(await (opened ?? open()), change))
+      .catch(async () => written(await open(), change))
       .catch((error: unknown) => said("keeping what the phone saw", error));
   };
-  const first = await within(timers, OPENS_BY_MS, opening.then(readIn), () => {
+  const first = await within(timers, OPENS_BY_MS, open().then(readIn), () => {
     return null;
   }).catch((error: unknown) => {
     said("reading what the phone last saw", error);

@@ -322,7 +322,7 @@ test("once over it stays over, so a line that drops and comes back draws no rope
 
 test("a new window size re-hangs Tendy while it waits, and ends a landing only when the corner moved", async () => {
   const waiting = await opened(FIRST());
-  await waiting.passes(1_000);
+  await waiting.passes(PATIENCE_MS);
   waiting.opening.resized();
   expect(legIn(waiting.opening.now()).leg.loops).toBe(true);
   let x = 320;
@@ -336,6 +336,20 @@ test("a new window size re-hangs Tendy while it waits, and ends a landing only w
   x = 500;
   landing.opening.resized();
   expect(landing.opening.now()).toEqual({ kind: "over" });
+});
+
+test("a window that changes its size while Tendy comes down does not move it, and it still ends up swaying", async () => {
+  const { clock, opening, passes } = await opened(FIRST());
+  for (const ms of [100, 400, 1_000]) {
+    await passes(ms);
+    const before = rootAt(opening.now(), clock.monotonic());
+    opening.resized();
+    const after = rootAt(opening.now(), clock.monotonic());
+    expect(after.y).toBeCloseTo(before.y);
+    expect(after.x).toBeCloseTo(before.x);
+  }
+  await passes(PATIENCE_MS - 1_500);
+  expect(legIn(opening.now()).leg.loops).toBe(true);
 });
 
 test("a corner drawn anew before it is measured is looked for again, and one that goes while Tendy lands ends the opening", async () => {

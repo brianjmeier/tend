@@ -38,6 +38,7 @@ import {
   pushKey,
   sealTicket,
 } from "../../../../packages/protocol/src/notifications";
+import { rungOf } from "../../../../packages/client/src/relay";
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire";
 import {
   FIXTURE_NOW,
@@ -54,7 +55,12 @@ import {
 } from "../../../../packages/world/src/fake";
 import { NO_ALERTS, QUIET_NOTIFIER, type Alerts } from "../asks/alerts";
 import { revealInBrowser } from "../files/downloads";
-import { ARRIVED_ELSEWHERE, GardenApp, HOME_OPENING } from "../garden-app";
+import {
+  ARRIVED_ELSEWHERE,
+  ARRIVED_GONE,
+  GardenApp,
+  HOME_OPENING,
+} from "../garden-app";
 import { relayReach, WINDOW_REACH, type GardenReach } from "../kit/offered";
 import { NOWHERE } from "../shell/tabs";
 import { fakeStored } from "../stored/fake";
@@ -68,7 +74,7 @@ import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeVisibility } from "../../test-support/visibility";
 import type { Shell } from "../shell-bridge";
-import { memoryLast } from "./last-seen";
+import { memoryLast, type LastSeen } from "./last-seen";
 import { NO_CAMERA } from "./camera";
 import { PhoneApp, type Links } from "./phone-app";
 import {
@@ -291,12 +297,13 @@ const drawn = (
   links: FakeLinks,
   here: string = "0.1.1",
   garden: ReturnType<typeof gardenWith> = gardenWith(NO_ALERTS),
+  last: LastSeen = memoryLast(null),
 ) =>
   render(
     <PhoneApp
       visibility={fakeVisibility()}
       keep={keep}
-      last={memoryLast(null)}
+      last={last}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -543,6 +550,28 @@ describe("an alert the phone was opened by", () => {
       `tend://ask?ticket=${await ticketFor(fake, keep, MOSS, "d-1")}`,
     );
     await act(async () => links.front());
+    await waitFor(() => expect(tabShown("Moss")).toBe(true));
+  });
+
+  test("a tap on an alert that opens the app opens its Tendy even when the phone never saw that Tendy before", async () => {
+    const fake = fakeWorld(FAKE_START);
+    const { daemon, keep } = await paired(fake, {});
+    daemon.answering(false);
+    const surface = fakeSurface({
+      open: `tend://ask?ticket=${await ticketFor(fake, keep, MOSS, "d-1")}`,
+    });
+    const now = fixture();
+    const last = memoryLast({
+      device: "d-1",
+      at: 1,
+      data: { ...now, tendies: now.tendies.filter(({ id }) => id !== MOSS) },
+    });
+    drawn(fake, keep, linksOver(surface), "0.1.1", undefined, last);
+    await waitFor(() => expect(gardenShown()).toBe(true));
+    await act(async () => {});
+    expect(body().queryByText(ARRIVED_GONE)).toBeNull();
+    daemon.answering(true);
+    act(() => fake.clock.advance(rungOf(1)));
     await waitFor(() => expect(tabShown("Moss")).toBe(true));
   });
 

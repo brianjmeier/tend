@@ -672,6 +672,7 @@ type ShellProps = GardenAppProps & {
   readonly outbox: Outbox;
   readonly holding: Holding;
   readonly lost: Lost | null;
+  readonly caughtUp: boolean;
   readonly archiving: Archiving;
   readonly ordering: Ordering;
   readonly layout: Layout;
@@ -1021,6 +1022,7 @@ function Shell(props: ShellProps) {
     outbox,
     holding,
     lost,
+    caughtUp,
     archiving,
     ordering,
     layout,
@@ -1212,6 +1214,7 @@ function Shell(props: ShellProps) {
   const [toldViews] = useState(() => new Set<string>());
   const heardMachines = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
+    if (!caughtUp) return;
     const machineOf = new Map(data.tendies.map((one) => [one.id, one.machine]));
     data.views
       .filter((one) => !toldViews.has(one.id))
@@ -1227,7 +1230,7 @@ function Shell(props: ShellProps) {
       ...heardMachines.current,
       ...machineOf.values(),
     ]);
-  }, [data]);
+  }, [data, caughtUp]);
   const [canvases] = useState(
     () => new Map<TendyId, { readonly text: string; readonly drawn: string }>(),
   );
@@ -1344,8 +1347,15 @@ function Shell(props: ShellProps) {
     tabs.open(tendy === home.id ? HOME : { kind: "tendy", tendy });
   };
   const arrived = useSyncExternalStore(arrivals.watch, arrivals.next);
+  // What a computer has not confirmed yet cannot say that a Tendy is gone, or what it asks.
+  const needsToday =
+    arrived !== null &&
+    "tendy" in arrived &&
+    (arrived.kind === "question" ||
+      !data.tendies.some((one) => one.id === arrived.tendy));
+  const waitsForToday = needsToday && !caughtUp;
   useEffect(() => {
-    if (arrived === null) return;
+    if (arrived === null || waitsForToday) return;
     arrivals.taken(arrived);
     if (arrived.kind === "share") {
       setTalkWanted(home.id);
@@ -1357,7 +1367,7 @@ function Shell(props: ShellProps) {
     if (!data.tendies.some((one) => one.id === arrived.tendy))
       return setNotice({ words: ARRIVED_GONE, tone: "info" });
     openFromNotice(arrived.tendy, arrived.kind);
-  }, [arrived]);
+  }, [arrived, waitsForToday]);
   const startingIn =
     starting === null
       ? null
@@ -3445,6 +3455,8 @@ export function GardenApp(props: GardenAppProps) {
     props.clock,
     props.reach.last,
   );
+  const [caughtUp, setCaughtUp] = useState(false);
+  if (daemon.kind === "ready" && !caughtUp) setCaughtUp(true);
   const refreshing = useRefreshing(props.updates, props.clock);
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now);
   const now = useNow(props.clock, props.every, NOW_EVERY_MS);
@@ -3481,7 +3493,7 @@ export function GardenApp(props: GardenAppProps) {
     props.opening,
     nameOf,
     tendies.find((tendy) => tendy.parent === null)?.id ?? null,
-    data !== null,
+    caughtUp,
     screen === null ? null : screen.layout,
     props.reach.offered,
   );
@@ -3714,6 +3726,7 @@ export function GardenApp(props: GardenAppProps) {
             outbox={outbox}
             holding={holding}
             lost={lost}
+            caughtUp={caughtUp}
             archiving={archiving}
             ordering={ordering}
             layout={screen.layout}

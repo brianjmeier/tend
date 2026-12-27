@@ -166,6 +166,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   let begun = false;
   let leaving = false;
   let hangsAt = LOWERS_TO;
+  let lowering = false;
   let patient = false;
   let pressed = false;
   let clicking: unknown = null;
@@ -217,16 +218,22 @@ export const openingOn = (ports: OpeningPorts): Opening => {
   const rides = (leg: Leg): void =>
     changes({ tendy: { kind: "rope", leg, since: clock.monotonic() } });
   const hangs = (): void => {
+    lowering = false;
     if (roomNow === null) return;
     const room = roomNow();
     rides(swayingAt(knotIn(room), room.height * hangsAt));
   };
-  const ridesThenHangs = (leg: Leg): void => {
-    rides(leg);
-    after(leg.ms, () => {
+  const rideFrom = (leg: Leg, since: number): void => {
+    changes({ tendy: { kind: "rope", leg, since } });
+    after(since + leg.ms - clock.monotonic(), () => {
       if (leaving || shown.kind !== "opening") return;
       if (shown.tendy.kind === "rope" && shown.tendy.leg === leg) hangs();
     });
+  };
+  const lowers = (room: Size, since: number): void => {
+    const hang = room.height * hangsAt;
+    rideFrom(loweredTo(knotIn(room), ABOVE_PX, hang, LOWERS_MS), since);
+    lowering = true;
   };
   const retreats = (): void => {
     if (hangsAt === NOTICES_AT) return;
@@ -236,7 +243,8 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     const { leg, since } = shown.tendy;
     const from = ropeAt(leg, clock.monotonic() - since);
     const length = roomNow().height * NOTICES_AT;
-    ridesThenHangs(hungAt(leg.knot, from, length, RETREATS_MS));
+    lowering = false;
+    rideFrom(hungAt(leg.knot, from, length, RETREATS_MS), clock.monotonic());
   };
   const nearest = (room: Size): Corner | null => {
     let found: Corner | null = null;
@@ -354,8 +362,7 @@ export const openingOn = (ports: OpeningPorts): Opening => {
     begun = true;
     const room = roomNow();
     if (full) {
-      const hang = room.height * hangsAt;
-      ridesThenHangs(loweredTo(knotIn(room), ABOVE_PX, hang, LOWERS_MS));
+      lowers(room, clock.monotonic());
     } else
       changes({
         tendy: { kind: "stands", box: boxFor(last, room), leaves: false },
@@ -412,7 +419,9 @@ export const openingOn = (ports: OpeningPorts): Opening => {
         if (!near(corner.box(), target)) over();
         return;
       }
-      if (shown.tendy.kind === "rope") hangs();
+      if (shown.tendy.kind === "rope" && lowering && roomNow !== null)
+        lowers(roomNow(), shown.tendy.since);
+      else if (shown.tendy.kind === "rope") hangs();
       else if (shown.tendy.kind === "stands" && roomNow !== null)
         changes({
           tendy: { ...shown.tendy, box: boxFor(last, roomNow()) },

@@ -277,7 +277,10 @@ function Paired(props: PairedProps) {
   );
   const [met, setMet] = useState(false);
   if (state.kind === "up" && !met) setMet(true);
-  const seen = met || (last !== null && !turnedAway(state));
+  const [refused, setRefused] = useState(false);
+  if (turnedAway(state) && !refused) setRefused(true);
+  if (state.kind === "up" && refused) setRefused(false);
+  const seen = met || (last !== null && !refused && !turnedAway(state));
   const theirs =
     state.kind === "up"
       ? state.computer
@@ -931,7 +934,7 @@ export function PhoneApp({
       ? last.held()
       : null;
   useEffect(() => {
-    if (last.held() !== null && last.held()?.device !== pairing?.device)
+    if (pairing === null || last.held()?.device !== pairing.device)
       last.clear();
   }, [last, pairing]);
 
@@ -947,7 +950,6 @@ export function PhoneApp({
       words.tooBig,
       line !== null && line.pairing === pairing ? line.line : null,
     );
-    setFresh(false);
     const held = remembering(
       made,
       pairing.device,

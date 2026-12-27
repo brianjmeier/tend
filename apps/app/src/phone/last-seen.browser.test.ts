@@ -32,13 +32,19 @@ browserTest(
       };
       const said = [];
       const last = await lastSeenIn(indexedDB, timers, (why) => said.push(why));
-      const written = () => new Promise((resolve) => {
+      const stored = () => new Promise((resolve) => {
         const opening = indexedDB.open("tend.phone.last");
+        opening.onupgradeneeded = () => opening.transaction.abort();
+        opening.onerror = () => resolve(undefined);
         opening.onsuccess = () => {
-          const reading = opening.result.transaction("last", "readwrite");
-          reading.oncomplete = () => { opening.result.close(); resolve(null); };
+          const reading = opening.result.transaction("last").objectStore("last").get("last");
+          reading.onsuccess = () => { opening.result.close(); resolve(reading.result ?? null); };
         };
       });
+      const written = async (what) => {
+        while (JSON.stringify(await stored()) !== JSON.stringify(what))
+          await new Promise((resolve) => setTimeout(resolve));
+      };
       const found = last.held();
       ${body}
       return { found, said };
@@ -50,14 +56,20 @@ browserTest(
       return view.evaluate(within(body));
     };
     const keeps = (what: unknown): string =>
-      `last.keep(${JSON.stringify(what)}); await written();`;
+      `last.keep(${JSON.stringify(what)}); await written(${JSON.stringify(what)});`;
     try {
       expect(await visit(keeps(seen))).toEqual({ found: null, said: [] });
       expect(
         await visit(keeps({ ...seen, data: { tendies: "of another shape" } })),
       ).toEqual({ found: seen, said: [] });
       expect(await visit(keeps(seen))).toEqual({ found: null, said: [] });
-      expect(await visit("last.clear(); await written();")).toEqual({
+      expect(
+        await visit(`await new Promise((resolve) => {
+          indexedDB.deleteDatabase("tend.phone.last").onsuccess = resolve;
+        });
+        ${keeps(seen)}`),
+      ).toEqual({ found: seen, said: [] });
+      expect(await visit("last.clear(); await written(null);")).toEqual({
         found: seen,
         said: [],
       });
