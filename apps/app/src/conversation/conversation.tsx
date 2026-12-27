@@ -1414,7 +1414,7 @@ export function Talk({
       if (entry) list.host.recents.note({ model, program: entry.name });
     }
     hostAgain();
-    void list.read();
+    void list.refresh();
     return null;
   };
   const stepEffort = async (delta: 1 | -1): Promise<void> => {

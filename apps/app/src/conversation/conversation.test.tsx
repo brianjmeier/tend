@@ -3104,6 +3104,77 @@ describe("the conversation region", () => {
     fireEvent.click(open.getByRole("option", { name: press }));
   };
 
+  test("a pending pre-save read cannot replace a committed order after reopening", async () => {
+    const previous = {
+      accounts: [{ program: "claude-code", credential: { kind: "own" } }],
+      models: [
+        { model: "opus-x", effort: "high" },
+        { model: "haiku-x", effort: null },
+      ],
+    };
+    const changed = { ...previous, models: [...previous.models].reverse() };
+    let saved = false;
+    let reopening = false;
+    let reads = 0;
+    const stale = Promise.withResolvers<void>();
+    const later = Promise.withResolvers<void>();
+    talkingThrough(
+      {
+        ...hostingScript(HOSTING),
+        "tendy.options": () =>
+          answered({
+            kind: "done",
+            done: {
+              options: {
+                catalog: PICKS,
+                order: saved ? changed : previous,
+                inherited: previous,
+                current: HOSTING.runsOn,
+                available: [],
+                next: null,
+                issue: null,
+                temporary: false,
+                custom: saved,
+                machine: "local",
+              },
+            },
+          }),
+        "tendy.pick": () => {
+          saved = true;
+          return answered({ kind: "done", done: { changed: true } });
+        },
+      },
+      (call) => async (name, input) => {
+        const first = call(name, input);
+        if (name === "tendy.options") {
+          reads++;
+          if (reads === 2) await stale.promise;
+          if (reopening) await later.promise;
+        }
+        return first;
+      },
+      REED,
+      fixture(),
+      [],
+      [],
+      NOWHERE,
+    );
+    await act(async () => {});
+    const dlg = await picker();
+    const press = (name: string) =>
+      act(async () => void fireEvent.click(dlg.getByRole("button", { name })));
+    expect(reads).toBe(2);
+    await press("Try next");
+    await press("Move model 2 up");
+    await press("Save");
+    expect(saved).toBe(true);
+    await act(async () => stale.resolve());
+    reopening = true;
+    const again = await picker();
+    const label = again.getByRole("button", { name: "Model" }).textContent;
+    await act(async () => later.resolve());
+    expect(label).toContain("Haiku X");
+  });
   test("the model picker searches across programs, keeps the inherited account order and submits one tendy.pick", async () => {
     const writes: unknown[] = [];
     const order = {

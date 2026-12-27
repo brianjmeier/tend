@@ -17,6 +17,7 @@ type Scope = Pick<Tendy, "id" | "parent" | "machine" | "role">;
 export type ModelPicks = {
   readonly last: () => Picks;
   readonly read: () => Promise<Picks>;
+  readonly refresh: () => Promise<Picks>;
   readonly watch: (changed: () => void) => () => void;
   readonly host: PickerHost;
 };
@@ -51,7 +52,7 @@ export const modelPicks = (
   let last: Picks = READING;
   let pending: Promise<Picks> | null = null;
 
-  // A manual model refresh must read past any list requested before the refresh.
+  // A save or a manual refresh must read past any list requested before it.
   const fresh = (): Promise<Picks> => {
     const reading: Promise<Picks> = readModelOptions(call, of)
       .catch(() => refusal("unreachable", UNREACHABLE))
@@ -79,6 +80,7 @@ export const modelPicks = (
     role,
     last: () => last,
     read: () => pending ?? fresh(),
+    refresh: fresh,
     host: { recents: recentsOf(call), askAgain: askAgainOf(call, fresh) },
     watch: (changed) => {
       if (expiry !== null) timers.clearTimeout(expiry);
