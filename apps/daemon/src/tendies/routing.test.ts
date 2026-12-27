@@ -2558,3 +2558,22 @@ test("a new choice held on a limit resumes at reset after the earlier model decl
     await b.stop();
   }
 });
+
+test.each(["overloaded", "server-error"] as const)(
+  "a program that exits after %s raises an issue when no account switch can continue",
+  async (kind) => {
+    const b = await bench([ladder("main", [ONE], [BUILDER])], setups(ONE));
+    try {
+      b.program.play([refusedBy({ kind }), { kind: "exit", code: 1 }]);
+      await b.say("request");
+      await settle();
+      expect(b.issues).toEqual([expect.stringContaining("program exited")]);
+      b.fake.clock.advance(HOUR_MS);
+      await settle();
+      expect(b.program.deliveries()).toHaveLength(1);
+      expect(b.issues).toHaveLength(1);
+    } finally {
+      await b.stop();
+    }
+  },
+);

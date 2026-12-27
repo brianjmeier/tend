@@ -485,7 +485,19 @@ export const routing = (options: RoutingOptions): Routing => {
       return settle(tendy);
     }
     if (event.kind !== "ended") return;
-    if (refusedTurn.delete(tendy) || handingOff.has(tendy)) return;
+    const refusedHere = refusedTurn.delete(tendy);
+    if (handingOff.has(tendy)) return;
+    // A fallback can survive the old program's exit. A scheduled retry
+    // on that same program cannot, so surface the failure and stop its timer.
+    if (
+      refusedHere &&
+      (!event.programIssue ||
+        moving.has(tendy) ||
+        waiting.has(tendy) ||
+        holds.has(tendy) ||
+        !pending.has(tendy))
+    )
+      return;
     if (event.programIssue) problem(tendy, event.programIssue);
     if (event.of === "compaction" && (pending.has(tendy) || holds.has(tendy)))
       return;
