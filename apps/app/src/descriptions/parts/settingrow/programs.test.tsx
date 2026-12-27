@@ -1029,6 +1029,58 @@ describe("Settings › Fallbacks", () => {
       },
     ]);
   });
+
+  test.each(["Model defaults", "Programs", "Safety"])(
+    "searching for %s and clearing the filter keeps model and account edits",
+    async (query) => {
+      const shown = daemon(
+        { programs: [CLAUDE, PI], ladders: [AGENTS] },
+        NOBODY,
+      );
+      const view = await opened(shown.client);
+      const card = () => within(poolRow("agents"));
+      const edit = (name: string | RegExp) =>
+        press(card().getByRole("button", { name }));
+      await edit("Model");
+      await edit(/^Haiku X/);
+      await edit("Accounts");
+      await edit("Move Pi up");
+
+      const field = view.getByRole("searchbox", { name: "Search settings" });
+      field.focus();
+      fireEvent.change(field, { target: { value: query } });
+      expect(
+        view.queryByRole("button", { name: "Move Pi down" }) !== null,
+      ).toBe(query === "Model defaults");
+      await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+      expect(document.activeElement).toBe(field);
+      expect(
+        shown.client.calls.some((call) => call.name === "tendy.pick"),
+      ).toBe(false);
+      await edit("Save");
+      expect(written(shown)[0]).toMatchObject({
+        accounts: [{ program: "work-pi" }, { program: "claude" }],
+        models: [
+          { target: { model: "haiku-x" }, effort: null },
+          { target: { kind: "default" }, effort: null },
+        ],
+      });
+    },
+  );
+
+  test("a search with no results hides an unfinished defaults form until the filter clears", async () => {
+    const shown = daemon({ programs: [CLAUDE], ladders: [] }, NOBODY);
+    const view = await opened(shown.client);
+    await press(view.getByRole("button", { name: "Add model defaults" }));
+    const editor = () => view.queryByRole("textbox", { name: "Defaults name" });
+    fireEvent.change(editor()!, { target: { value: "API" } });
+    const field = view.getByRole("searchbox", { name: "Search settings" });
+    fireEvent.change(field, { target: { value: "zzqqq" } });
+    expect(view.getByText(/No setting matches/)).toBeTruthy();
+    expect(editor()).toBeNull();
+    await act(async () => void fireEvent.keyDown(field, { key: "Escape" }));
+    expect((editor() as HTMLInputElement | null)?.value).toBe("API");
+  });
 });
 
 describe("Settings › Programs draws each program's mark", () => {

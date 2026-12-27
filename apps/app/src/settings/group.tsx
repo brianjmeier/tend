@@ -64,11 +64,13 @@ export function CardDivider({ name }: { readonly name: string }) {
 }
 
 export function Group({
+  hidden,
   level,
   name,
   note,
   children,
 }: {
+  readonly hidden?: boolean;
   readonly level: "h3" | "h4";
   readonly name: string;
   readonly note: string | null;
@@ -76,7 +78,7 @@ export function Group({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={GROUP}>
+    <section hidden={hidden} aria-labelledby={id} className={GROUP}>
       <Eyebrow level={level} id={id} name={name} note={note} press={null} />
       <SettingsCard>{children}</SettingsCard>
     </section>
