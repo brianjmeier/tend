@@ -22,7 +22,7 @@ With no reviewer chosen, Safety is off however the gate is set, and every call r
 
 With Home on another machine, Home's rules and decisions count on the computer the person sits at only where they refuse or ask the reviewer. Propose what should be allowed there in a garden on that computer. What Home refuses stays refused there.
 
-Draw this job's section on a board with SafetySection().`,
+Draw this job's section on a board with JobSection("safety").`,
   },
   pullRequests: {
     name: "pull-requests-and-review",

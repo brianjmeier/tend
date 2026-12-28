@@ -1,6 +1,7 @@
 import type { z } from "zod/v4";
 
 import {
+  GONE_PARTS,
   KIT_ROOT,
   LANGUAGE_OF,
   partNamed,
@@ -53,13 +54,29 @@ const TENDS_OWN_NAMES: ReadonlySet<string> = new Set(
   TENDS_OWN.map((part) => part.name),
 );
 
-const tendsOwn = (problem: Problem): Problem =>
-  problem.about === "part" && TENDS_OWN_NAMES.has(problem.part)
-    ? { ...problem, message: TENDS }
-    : problem;
+const NO_LONGER = "is a part Tend no longer has";
 
-export const refusedAtWrite = (problem: Problem): Problem =>
-  problem.message === TENDS ? { ...problem, message: TENDS_UNNAMED } : problem;
+const LEFT_OUT = `${NO_LONGER}, so it is left out`;
+
+const GONE_NAMES: ReadonlySet<string> = new Set(GONE_PARTS);
+
+const notHeld = (problem: Problem): Problem => {
+  if (problem.about !== "part") return problem;
+  if (TENDS_OWN_NAMES.has(problem.part)) return { ...problem, message: TENDS };
+  return GONE_NAMES.has(problem.part)
+    ? { ...problem, message: LEFT_OUT }
+    : problem;
+};
+
+const AT_WRITE: ReadonlyMap<string, string> = new Map([
+  [TENDS, TENDS_UNNAMED],
+  [LEFT_OUT, NO_LONGER],
+]);
+
+export const refusedAtWrite = (problem: Problem): Problem => ({
+  ...problem,
+  message: AT_WRITE.get(problem.message) ?? problem.message,
+});
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
@@ -466,7 +483,7 @@ const computeCheckedText = (text: string, by: Writer): Checked => {
     };
   const found: Found[] = [
     ...rootOf(parsed),
-    ...parsed.problems.map(tendsOwn).map(leaves),
+    ...parsed.problems.map(notHeld).map(leaves),
     ...statementsOf(parsed),
   ];
   walkInto(parsed.root, "root", found);

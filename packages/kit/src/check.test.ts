@@ -15,7 +15,8 @@ import {
 } from "./check";
 import { Do } from "./language";
 import { lines, namedBy, part } from "./part";
-import { said } from "./said";
+import { problemWords, said } from "./said";
+import { GONE_LISTED, KEPT_BOARD } from "./test-support/kept-board";
 import { inStack } from "./test-support/stack";
 
 const literal = "a description is literal";
@@ -304,6 +305,14 @@ test("a part the kit does not have is named in the problems", () => {
   ).toContain('In root, Gauge Unknown component "Gauge"');
 });
 
+test("a kept board that names parts the kit no longer has is still drawn, and each of them is listed", () => {
+  const reading = readDescription(KEPT_BOARD, "garden");
+  expect([reading.drawn, reading.problems.map(problemWords)]).toEqual([
+    true,
+    [...GONE_LISTED],
+  ]);
+});
+
 describe("a list a part takes", () => {
   test("holding plain words in their own rules has no problems", () => {
     expect(
@@ -311,7 +320,9 @@ describe("a list a part takes", () => {
         inStack('Choice("Theme", "Light", ["Light", "Dark"], @Do("theme"))'),
       ),
     ).toEqual([]);
-    expect(said(inStack('Record("Merged", "2m", [])'))).toEqual([]);
+    expect(
+      said(inStack('ListField("Programs", [], ["Pi"], @Do("programs"))')),
+    ).toEqual([]);
     expect(
       said(
         inStack(
@@ -331,9 +342,9 @@ describe("a list a part takes", () => {
   });
 
   test("holds no empty word, and each pair in a Comment's thread is whole", () => {
-    expect(said(inStack('Record("Merged", "2m", ["#41", ""])'))).toEqual([
-      expect.stringContaining('In root, Record "refs/1": '),
-    ]);
+    expect(
+      said(inStack('ListField("Programs", [], ["Pi", ""], @Do("programs"))')),
+    ).toEqual([expect.stringContaining('In root, ListField "offers/1": ')]);
     expect(
       said(inStack('Comment("The cap", 10, 20, [["Thistle"]], @Do("reply"))')),
     ).toEqual([expect.stringContaining('In root, Comment "thread/0": ')]);
@@ -345,9 +356,9 @@ describe("a list a part takes", () => {
   });
 
   test("a part put where words are expected is said once", () => {
-    expect(said(inStack('Record("Merged", "2m", [Text("#41")])'))).toEqual([
-      expect.stringContaining("In root, Record "),
-    ]);
+    expect(
+      said(inStack('ListField("Programs", [], [Text("Pi")], @Do("programs"))')),
+    ).toEqual([expect.stringContaining("In root, ListField ")]);
     expect(
       said(
         inStack(

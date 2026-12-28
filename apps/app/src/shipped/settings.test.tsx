@@ -2175,8 +2175,8 @@ describe("Settings with the Tendy that keeps each job in the garden's corner", (
         MOSS,
         lines(
           'root = Stack("stack", [SettingsPage([secrets, safety])])',
-          "secrets = SecretsSection()",
-          "safety = SafetySection()",
+          'secrets = JobSection("gardens")',
+          'safety = JobSection("safety")',
         ),
       ),
       SETTINGS,

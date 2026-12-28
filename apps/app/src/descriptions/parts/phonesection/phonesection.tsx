@@ -1,14 +1,11 @@
 import { useMemo } from "react";
 
-import { PhoneSection } from "../../../../../../packages/kit/src/parts/phonesection/phonesection";
 import type { Choice } from "../../../../../../packages/view/src/index";
 import { SettingsCard } from "../../../settings/group";
 import { PhoneSection as PhoneSettings } from "../../../settings/phone-section";
 import { useWords } from "../../../transcript/markdown";
 import type { SectionCalls } from "../../settings-port";
-import { drawn } from "../drawing";
-import { everyMachineOf, InSettings, type Opened } from "../settings/opened";
-import { SettingsSection } from "../settingspage/settings-section";
+import { everyMachineOf, type Opened } from "../settings/opened";
 
 function Phone({
   sections,
@@ -53,13 +50,3 @@ export function Phones({ port, at, here }: Opened) {
     </SettingsCard>
   );
 }
-
-export const DrawnPhoneSection = drawn(PhoneSection, () => (
-  <InSettings>
-    {(opened) => (
-      <SettingsSection section="phone" words="Phone" named="seen">
-        <Phones {...opened} />
-      </SettingsSection>
-    )}
-  </InSettings>
-));

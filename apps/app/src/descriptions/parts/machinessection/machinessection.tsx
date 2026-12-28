@@ -1,4 +1,5 @@
 import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection";
+import { tendJobId } from "../../../../../../packages/protocol/src/index";
 import { HOME_NAME, homeOf } from "../../../../../../packages/view/src/index";
 import {
   hereMachineOf,
@@ -53,7 +54,7 @@ export function MachineLinks({ port }: { readonly port: OpenPort }) {
 
 function MachinesOpened({ port }: { readonly port: OpenPort }) {
   return (
-    <SettingsSection section="machines" words="Machines" named="seen">
+    <SettingsSection section={tendJobId("machines")} words="Machines">
       <MachineLinks port={port} />
     </SettingsSection>
   );

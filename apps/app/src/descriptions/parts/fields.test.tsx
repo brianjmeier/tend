@@ -51,29 +51,23 @@ test("a flip the Tendy took stays on once the next description gives it", () => 
   ).toBe("true");
 });
 
-test("a Choice, a NumberField, a ListField and a KeyField each go back to the description's value when the next description did not take the change", () => {
+test("a Choice, a NumberField and a ListField each go back to the description's value when the next description did not take the change", () => {
   const fields =
-    'Choice("Theme", "Light", ["Light", "Dark"], @Do("Use the theme the person chose.")), NumberField("Budget", 40, 0, 1000, "dollars", @Do("Keep to the budget the person set.")), ListField("Programs", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex"], @Do("Use the programs the person listed.")), KeyField("Jump", "⌘K", @Do("Open the palette on these keys."))';
+    'Choice("Theme", "Light", ["Light", "Dark"], @Do("Use the theme the person chose.")), NumberField("Budget", 40, 0, 1000, "dollars", @Do("Keep to the budget the person set.")), ListField("Programs", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex"], @Do("Use the programs the person listed."))';
   const view = redrawnPressing(beside(fields, "Before"), () => {});
   fireEvent.click(view.getByRole("radio", { name: "Dark" }));
   fireEvent.click(view.getByRole("button", { name: "More: Budget" }));
   fireEvent.click(view.getByRole("button", { name: "Take out Pi" }));
-  fireEvent.click(view.getByRole("button", { name: "Change Jump" }));
-  fireEvent.keyDown(
-    view.getByRole("button", { name: "Press the keys for Jump" }),
-    { key: "j", metaKey: true },
-  );
   const shown = () => [
     view.getByRole("radio", { checked: true }).textContent,
     (view.getByRole("textbox", { name: "Budget" }) as HTMLInputElement).value,
     view
       .queryAllByRole("button", { name: /^Take out / })
       .map((one) => one.textContent),
-    view.queryByText("⌘K") === null ? "⌘J" : "⌘K",
   ];
-  expect(shown()).toEqual(["Dark", "41", ["Claude Code"], "⌘J"]);
+  expect(shown()).toEqual(["Dark", "41", ["Claude Code"]]);
   view.redraw(beside(fields, "After"));
-  expect(shown()).toEqual(["Light", "40", ["Claude Code", "Pi"], "⌘K"]);
+  expect(shown()).toEqual(["Light", "40", ["Claude Code", "Pi"]]);
 });
 
 test("a TextField handed on and not taken shows the description's words again, and the same words can be handed on once more", () => {

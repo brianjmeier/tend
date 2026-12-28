@@ -1,13 +1,12 @@
 import "../../../../test-support/dom";
 
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 
-import {
-  drawnFrom,
-  drawnPressing,
-  redrawnPressing,
-} from "../../../../test-support/descriptions/seen";
+import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press";
+import { Timed } from "../../../../test-support/descriptions/seen";
+import { IN_THE_WINDOW, OverlaysIn } from "../../place";
+import { ComboboxFace } from "./combobox-face";
 import {
   boxHeightPx,
   DESKTOP_LIGHT,
@@ -18,14 +17,48 @@ import {
 
 afterEach(cleanup);
 
-const JUMP =
-  'root = Stack("stack", [Combobox("Jump to a garden", @Do("close"), [Press("Home", "home", @Do("home")), Press("Billing rewrite", "sprout", @Do("billing")), Press("Settings", "settings", @Do("settings"))])])';
+type Row = readonly [word: string, glyph: Glyph, does: string];
 
-const options = (view: ReturnType<typeof drawnFrom>): readonly string[] =>
+const faced = (
+  name: string,
+  rows: readonly Row[],
+  pressed: (what: string) => void,
+) => (
+  <OverlaysIn place={IN_THE_WINDOW}>
+    <ComboboxFace
+      name={name}
+      close={{
+        word: "Close",
+        sentence: "close",
+        act: () => pressed("close"),
+      }}
+      presses={rows.map(([word, glyph, does]) => ({
+        glyph,
+        press: { word, sentence: does, act: () => pressed(does) },
+      }))}
+    />
+  </OverlaysIn>
+);
+
+const drawnFace = (
+  name: string,
+  rows: readonly Row[],
+  pressed: (what: string) => void = () => {},
+) => render(faced(name, rows, pressed), { wrapper: Timed });
+
+const NAME = "Jump to a garden";
+
+const JUMP: readonly Row[] = [
+  ["Home", "home", "home"],
+  ["Billing rewrite", "sprout", "billing"],
+  ["Settings", "settings", "settings"],
+];
+
+const options = (view: ReturnType<typeof drawnFace>): readonly string[] =>
   view.queryAllByRole("option").map((option) => option.textContent ?? "");
 
 test("a Combobox takes focus into its box and lists every press, none of them picked", () => {
-  const view = drawnFrom(JUMP);
+  const view = drawnFace(NAME, JUMP);
   const box = view.getByRole("combobox", { name: "Jump to a garden" });
   expect(document.activeElement).toBe(box);
   expect(options(view)).toEqual(["Home", "Billing rewrite", "Settings"]);
@@ -39,7 +72,7 @@ test("a Combobox takes focus into its box and lists every press, none of them pi
 
 test("Enter presses nothing until the person moves to a row, then presses only that row", () => {
   const pressed: string[] = [];
-  const view = drawnPressing(JUMP, ({ what }) => pressed.push(what));
+  const view = drawnFace(NAME, JUMP, (what) => pressed.push(what));
   const box = view.getByRole("combobox");
   fireEvent.keyDown(box, { key: "Enter" });
   expect(pressed).toEqual([]);
@@ -54,7 +87,7 @@ test("Enter presses nothing until the person moves to a row, then presses only t
 
 test("typing narrows the list and forgets where the person had moved to", () => {
   const pressed: string[] = [];
-  const view = drawnPressing(JUMP, ({ what }) => pressed.push(what));
+  const view = drawnFace(NAME, JUMP, (what) => pressed.push(what));
   const box = view.getByRole("combobox");
   fireEvent.keyDown(box, { key: "ArrowUp" });
   expect(view.getByRole("option", { selected: true }).textContent).toBe(
@@ -71,17 +104,17 @@ test("typing narrows the list and forgets where the person had moved to", () => 
 
 test("pressing a row reports it; Esc and pressing the dimmed page report closing", () => {
   const pressed: string[] = [];
-  const view = drawnPressing(JUMP, ({ what }) => pressed.push(what));
+  const view = drawnFace(NAME, JUMP, (what) => pressed.push(what));
   fireEvent.click(view.getByRole("option", { name: "Settings" }));
   fireEvent.keyDown(view.getByRole("combobox"), { key: "Escape" });
   fireEvent.click(view.getByRole("dialog").closest("[data-dimmed]")!);
   expect(pressed).toEqual(["settings", "close", "close"]);
 });
 
-test("each row of a Combobox is described by the whole sentence its Tendy is told", () => {
-  const view = drawnFrom(
-    'root = Stack("stack", [Combobox("Jump", @Do("Close the jump box."), [Press("Billing rewrite", "sprout", @Do("Open the Billing rewrite garden."))])])',
-  );
+test("each row of a Combobox is described by its whole sentence", () => {
+  const view = drawnFace("Jump", [
+    ["Billing rewrite", "sprout", "Open the Billing rewrite garden."],
+  ]);
   expect(
     view.getByRole("option", {
       name: "Billing rewrite",
@@ -90,30 +123,36 @@ test("each row of a Combobox is described by the whole sentence its Tendy is tol
   ).toBeTruthy();
 });
 
-test("the row the person moved to is forgotten when the Tendy replaces the presses, so Enter presses nothing they did not see", () => {
+test("the row the person moved to is forgotten when the presses are replaced, so Enter presses nothing they did not see", () => {
   const pressed: string[] = [];
-  const rows = (first: string, sentence: string) =>
-    `root = Stack("stack", [Combobox("Run something", @Do("close"), [Press("${first}", "play", @Do("${sentence}")), Press("Settings", "settings", @Do("settings"))])])`;
-  const view = redrawnPressing(
-    rows("Run migration", "Run the migration now."),
-    ({ what }) => pressed.push(what),
-  );
+  const rows = (first: string, does: string) =>
+    faced(
+      "Run something",
+      [
+        [first, "play", does],
+        ["Settings", "settings", "settings"],
+      ],
+      (what) => pressed.push(what),
+    );
+  const view = render(rows("Run migration", "Run the migration now."), {
+    wrapper: Timed,
+  });
   fireEvent.keyDown(view.getByRole("combobox"), { key: "ArrowDown" });
   expect(view.getByRole("option", { selected: true }).textContent).toBe(
     "Run migration",
   );
-  view.redraw(rows("Run migration", "Run the migration now."));
+  view.rerender(rows("Run migration", "Run the migration now."));
   expect(view.getByRole("option", { selected: true }).textContent).toBe(
     "Run migration",
   );
-  view.redraw(rows("Roll back migration", "Roll the migration back now."));
+  view.rerender(rows("Roll back migration", "Roll the migration back now."));
   expect(view.queryByRole("option", { selected: true })).toBeNull();
   fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" });
   expect(pressed).toEqual([]);
 });
 
 test("each Combobox option is at least 40px tall on touch while keeping its 36px height on desktop", () => {
-  const view = drawnFrom(JUMP);
+  const view = drawnFace(NAME, JUMP);
   const options = view.getAllByRole("option");
   expect(options.map((option) => boxHeightPx(option, DESKTOP_LIGHT))).toEqual([
     36, 36, 36,
@@ -124,9 +163,9 @@ test("each Combobox option is at least 40px tall on touch while keeping its 36px
 });
 
 test("a narrow Combobox shows a shorter whole-phrase hint and its input grows to at least 40px on touch", () => {
-  const long =
-    'root = Stack("stack", [Combobox("Jump to a garden, or do something", @Do("close"), [Press("Home", "home", @Do("home"))])])';
-  const view = drawnFrom(long);
+  const view = drawnFace("Jump to a garden, or do something", [
+    ["Home", "home", "home"],
+  ]);
   const box = view.getByRole("combobox", {
     name: "Jump to a garden, or do something",
   });

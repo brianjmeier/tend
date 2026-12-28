@@ -7,7 +7,7 @@ test("a SettingsPage holds the sections and any other part, and must be given wh
   expect(
     said(
       inStack(
-        'SettingsPage([SecretsSection(), Text("Ask the Tendy for the rest."), UpdatesSection()])',
+        'SettingsPage([JobSection("gardens"), Text("Ask the Tendy for the rest."), JobSection("look")])',
       ),
     ),
   ).toEqual([]);

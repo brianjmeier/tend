@@ -11,25 +11,16 @@ import {
   type Ref,
 } from "react";
 
-import type { Part } from "../../../../../../packages/kit/src/index";
-import { GardensSection } from "../../../../../../packages/kit/src/parts/gardenssection/gardenssection";
 import { JobSection } from "../../../../../../packages/kit/src/parts/jobsection/jobsection";
-import { LookSection } from "../../../../../../packages/kit/src/parts/looksection/looksection";
 import { MachinesSection } from "../../../../../../packages/kit/src/parts/machinessection/machinessection";
-import { PhoneSection } from "../../../../../../packages/kit/src/parts/phonesection/phonesection";
-import { SafetySection } from "../../../../../../packages/kit/src/parts/safetysection/safetysection";
-import { SecretsSection } from "../../../../../../packages/kit/src/parts/secretssection/secretssection";
 import { SettingsPage } from "../../../../../../packages/kit/src/parts/settingspage/settingspage";
-import { SignInsSection } from "../../../../../../packages/kit/src/parts/signinssection/signinssection";
 import { ToolkitJobs } from "../../../../../../packages/kit/src/parts/toolkitjobs/toolkitjobs";
-import { UpdatesSection } from "../../../../../../packages/kit/src/parts/updatessection/updatessection";
 import {
   JobId,
   tendJobId,
   tendJobOf,
   type ListedJob,
   type SettingId,
-  type TendJob,
   type TendyId,
 } from "../../../../../../packages/protocol/src/index";
 import { cx, Icon, type IconName } from "../../../kit/icons";
@@ -107,52 +98,12 @@ type Entry = {
 
 type JobEntry = Entry & { readonly job: JobId };
 
-const OLD_SECTIONS: readonly {
-  readonly part: Part;
-  readonly entry: Entry;
-  readonly job: TendJob;
-}[] = [
-  {
-    part: SignInsSection,
-    entry: { key: "signins", words: "Sign-ins", icon: "person" },
-    job: "models",
-  },
-  {
-    part: SecretsSection,
-    entry: { key: "secrets", words: "Secrets", icon: "key" },
-    job: "gardens",
-  },
-  {
-    part: SafetySection,
-    entry: { key: "safety", words: "Safety", icon: "shield" },
-    job: "safety",
-  },
-  {
-    part: GardensSection,
-    entry: { key: "gardens", words: "Gardens", icon: "sprout" },
-    job: "gardens",
-  },
-  {
-    part: MachinesSection,
-    entry: { key: "machines", words: "Machines", icon: "monitor" },
-    job: "machines",
-  },
-  {
-    part: PhoneSection,
-    entry: { key: "phone", words: "Phone", icon: "phone" },
-    job: "machines",
-  },
-  {
-    part: LookSection,
-    entry: { key: "look", words: "Look and keys", icon: "eye" },
-    job: "look",
-  },
-  {
-    part: UpdatesSection,
-    entry: { key: "updates", words: "Updates", icon: "download" },
-    job: "look",
-  },
-];
+const MACHINES_ENTRY: JobEntry = {
+  key: tendJobId("machines"),
+  words: "Machines",
+  icon: "monitor",
+  job: tendJobId("machines"),
+};
 
 const SETTINGS_TITLE = "Settings";
 
@@ -957,10 +908,7 @@ function PhoneSettings({
   );
 }
 
-type EntriesWith = (
-  listed: readonly ListedJob[],
-  updates: boolean,
-) => readonly JobEntry[];
+type EntriesWith = (listed: readonly ListedJob[]) => readonly JobEntry[];
 
 type Only = (keys: readonly SectionKey[] | "every") => ReactNode;
 
@@ -993,7 +941,7 @@ function ListedPage({
   readonly onYou: ReactNode;
 }) {
   const known = useJobsKnown(at);
-  const entries = entriesWith(known, port.updates !== null);
+  const entries = entriesWith(known);
   if (entries.length < 2) return <OneColumn>{only("every")}</OneColumn>;
   return (
     <SectionedPage
@@ -1026,7 +974,7 @@ function PageOf({
   const port = useSettingsPort();
   const reach = useReach().settings;
   if (port.kind === "none") return <Elsewhere />;
-  const known = entriesWith([], port.updates !== null);
+  const known = entriesWith([]);
   if (reach.kind === "own") {
     const reached = known.filter((entry) => isPhoneJob(entry.job));
     return (
@@ -1071,7 +1019,6 @@ const entriesOf = (
   child: unknown,
   kept: KeptOf,
   listed: readonly ListedJob[],
-  updates: boolean,
 ): readonly JobEntry[] => [
   ...kept([child], JobSection).flatMap((one) => {
     const parsed = JobId.parse(one.props.job);
@@ -1082,19 +1029,13 @@ const entriesOf = (
     : listed
         .filter((job) => tendJobOf(job.id) === null)
         .flatMap((job) => jobEntry(job.id, listed))),
-  ...OLD_SECTIONS.filter(
-    (one) =>
-      kept([child], one.part).length > 0 &&
-      (one.part !== UpdatesSection || updates),
-  ).map((one) => ({ ...one.entry, job: tendJobId(one.job) })),
+  ...(kept([child], MachinesSection).length === 0 ? [] : [MACHINES_ENTRY]),
 ];
 
 const entriesIn =
   (children: readonly unknown[], kept: KeptOf): EntriesWith =>
-  (listed, updates) => {
-    const every = children.flatMap((child) =>
-      entriesOf(child, kept, listed, updates),
-    );
+  (listed) => {
+    const every = children.flatMap((child) => entriesOf(child, kept, listed));
     return every.filter(
       (entry, at) => every.findIndex((one) => one.key === entry.key) === at,
     );
@@ -1112,7 +1053,7 @@ export const DrawnSettingsPage = drawn(
           keys === "every"
             ? props.children
             : props.children.filter((child) =>
-                entriesOf(child, kept, [], true).some((entry) =>
+                entriesOf(child, kept, []).some((entry) =>
                   keys.includes(entry.key),
                 ),
               ),

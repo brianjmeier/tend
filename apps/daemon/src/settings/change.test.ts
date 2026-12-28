@@ -165,7 +165,7 @@ describe("what settings.read says to a Tendy", () => {
         "SettingRow(garden, id)",
         "GardenSettings(garden, shows)",
         'SettingRow("home", "pr.landNeedsApproval")',
-        "GardensSection()",
+        'JobSection("gardens")',
       ].map((named) => says.includes(named)),
     ).toEqual([true, true, true, true, true]);
   });

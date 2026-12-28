@@ -17,38 +17,29 @@ import { Sidebar } from "./parts/sidebar/sidebar";
 import { Badge } from "./parts/badge/badge";
 import { Banner } from "./parts/banner/banner";
 import { Board } from "./parts/board/board";
-import { Busy } from "./parts/busy/busy";
 import { Card } from "./parts/card/card";
 import { Choice } from "./parts/choice/choice";
 import { Column } from "./parts/column/column";
-import { Combobox } from "./parts/combobox/combobox";
 import { Comment } from "./parts/comment/comment";
 import { Confirm } from "./parts/confirm/confirm";
 import { Decision } from "./parts/decision/decision";
 import { Empty } from "./parts/empty/empty";
 import { FilePart } from "./parts/file/file";
-import { FolderField } from "./parts/folderfield/folderfield";
 import { Hold } from "./parts/hold/hold";
-import { KeyField } from "./parts/keyfield/keyfield";
 import { Label } from "./parts/label/label";
 import { ListField } from "./parts/listfield/listfield";
 import { Machines } from "./parts/machines/machines";
-import { Menu } from "./parts/menu/menu";
 import { Meter } from "./parts/meter/meter";
 import { Need } from "./parts/need/need";
 import { NumberField } from "./parts/numberfield/numberfield";
 import { Overlay } from "./parts/overlay/overlay";
 import { Picker } from "./parts/picker/picker";
-import { Piece } from "./parts/piece/piece";
 import { Plot } from "./parts/plot/plot";
 import { Press } from "./parts/press/press";
-import { ReadField } from "./parts/readfield/readfield";
 import { Reading } from "./parts/reading/reading";
 import { Chart } from "./parts/chart/chart";
 import { Fact } from "./parts/fact/fact";
 import { Cited } from "./parts/cited/cited";
-import { RecordPart } from "./parts/record/record";
-import { Says } from "./parts/says/says";
 import { Section } from "./parts/section/section";
 import { Sheet } from "./parts/sheet/sheet";
 import { Sketch } from "./parts/sketch/sketch";
@@ -56,29 +47,16 @@ import { Stack } from "./parts/stack/stack";
 import { Switch } from "./parts/switch/switch";
 import { Tab } from "./parts/tab/tab";
 import { Tabs } from "./parts/tabs/tabs";
-import { Terminal } from "./parts/terminal/terminal";
 import { Text } from "./parts/text/text";
 import { TextField } from "./parts/textfield/textfield";
 import { Tie } from "./parts/tie/tie";
 import { Garden } from "./parts/garden/garden";
-import { Tip } from "./parts/tip/tip";
 import { Title } from "./parts/title/title";
 import { Wordmark } from "./parts/wordmark/wordmark";
-import { Toast } from "./parts/toast/toast";
 import { Records } from "./parts/records/records";
 import { Item } from "./parts/item/item";
 import { SourceMark } from "./parts/sourcemark/sourcemark";
-import { QrCode } from "./parts/qrcode/qrcode";
 import { CodeLine } from "./parts/codeline/codeline";
-import { TimeField } from "./parts/timefield/timefield";
-import { MomentField } from "./parts/momentfield/momentfield";
-import { LongText } from "./parts/longtext/longtext";
-import { FolderPick } from "./parts/folderpick/folderpick";
-import { MenuNote } from "./parts/menunote/menunote";
-import { MenuCheck } from "./parts/menucheck/menucheck";
-import { MenuGroup } from "./parts/menugroup/menugroup";
-import { ProgramMark } from "./parts/programmark/programmark";
-import { RouteField } from "./parts/routefield/routefield";
 import { Markdown } from "./parts/markdown/markdown";
 import { Table } from "./parts/table/table";
 import { Graph } from "./parts/graph/graph";
@@ -121,14 +99,7 @@ import { Archived } from "./parts/archived/archived";
 import { SettingRow } from "./parts/settingrow/settingrow";
 import { GardenSettings } from "./parts/gardensettings/gardensettings";
 import { SettingsPage } from "./parts/settingspage/settingspage";
-import { SignInsSection } from "./parts/signinssection/signinssection";
-import { SecretsSection } from "./parts/secretssection/secretssection";
-import { SafetySection } from "./parts/safetysection/safetysection";
-import { GardensSection } from "./parts/gardenssection/gardenssection";
 import { MachinesSection } from "./parts/machinessection/machinessection";
-import { PhoneSection } from "./parts/phonesection/phonesection";
-import { LookSection } from "./parts/looksection/looksection";
-import { UpdatesSection } from "./parts/updatessection/updatessection";
 import { JobSection } from "./parts/jobsection/jobsection";
 import { ToolkitJobs } from "./parts/toolkitjobs/toolkitjobs";
 import { Ask } from "./parts/ask/ask";
@@ -148,34 +119,23 @@ const GARDEN_PARTS = [
   Overlay,
   Sheet,
   Confirm,
-  Menu,
-  Combobox,
-  Toast,
   Meter,
   Banner,
-  Busy,
   Empty,
-  RecordPart,
   Reading,
   Fact,
   Cited,
   Tabs,
   Tab,
-  Tip,
   TextField,
   NumberField,
   Switch,
   Choice,
   Picker,
   ListField,
-  FolderField,
-  KeyField,
-  ReadField,
   FilePart,
-  Terminal,
   Sketch,
   Comment,
-  Says,
   Need,
   Plot,
   Decision,
@@ -183,7 +143,6 @@ const GARDEN_PARTS = [
   Machines,
   Tie,
   Garden,
-  Piece,
   Hold,
   Shell,
   Sidebar,
@@ -200,17 +159,7 @@ const GARDEN_PARTS = [
   Outlet,
   Theme,
   SourceMark,
-  QrCode,
   CodeLine,
-  TimeField,
-  MomentField,
-  LongText,
-  FolderPick,
-  MenuNote,
-  MenuCheck,
-  MenuGroup,
-  ProgramMark,
-  RouteField,
   Markdown,
   Table,
   Chart,
@@ -253,19 +202,44 @@ const GARDEN_PARTS = [
   SettingRow,
   GardenSettings,
   SettingsPage,
-  SignInsSection,
-  SecretsSection,
-  SafetySection,
-  GardensSection,
   MachinesSection,
-  PhoneSection,
-  LookSection,
-  UpdatesSection,
   JobSection,
   ToolkitJobs,
 ] as const;
 
 const OWN_PARTS = [Reports, Archived] as const;
+
+export const GONE_PARTS = [
+  "Busy",
+  "Combobox",
+  "FolderField",
+  "FolderPick",
+  "GardensSection",
+  "KeyField",
+  "LongText",
+  "LookSection",
+  "Menu",
+  "MenuCheck",
+  "MenuGroup",
+  "MenuNote",
+  "MomentField",
+  "PhoneSection",
+  "Piece",
+  "ProgramMark",
+  "QrCode",
+  "ReadField",
+  "Record",
+  "RouteField",
+  "SafetySection",
+  "Says",
+  "SecretsSection",
+  "SignInsSection",
+  "Terminal",
+  "TimeField",
+  "Tip",
+  "Toast",
+  "UpdatesSection",
+] as const;
 
 export const STATIC_NOTE_PARTS: readonly Part[] = [
   Stack,

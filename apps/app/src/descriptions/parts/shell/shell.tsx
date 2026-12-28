@@ -22,14 +22,7 @@ import { footOf, useLive } from "../../live";
 import { drawnFrame, Nothing } from "../drawing";
 import { useSeats } from "../../seats";
 
-const COVERING: ReadonlySet<string> = new Set([
-  "Overlay",
-  "Sheet",
-  "Confirm",
-  "Menu",
-  "Combobox",
-  "Toast",
-]);
+const COVERING: ReadonlySet<string> = new Set(["Overlay", "Sheet", "Confirm"]);
 
 const PLACED: ReadonlySet<string> = new Set([Sidebar.name, Bar.name]);
 
