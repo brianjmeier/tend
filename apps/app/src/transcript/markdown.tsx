@@ -14,7 +14,10 @@ import {
   type MarkdownBlock,
   type TableAlignment,
 } from "../../../../packages/protocol/src/markdown-blocks";
-import type { MachineLink } from "../../../../packages/protocol/src/index";
+import {
+  linksByName,
+  type MachineLink,
+} from "../../../../packages/protocol/src/index";
 import type { WordsDrawn } from "../../../../packages/view/src/index";
 import {
   renderMarkdownInline,
@@ -183,8 +186,40 @@ export function DrawnLive({
   readonly text: string;
   readonly drawn: WordsDrawn;
 }) {
-  return drawn === "linked" ? <LinkedLive text={text} /> : <>{text}</>;
+  return drawn === "linked" ? (
+    <LinkedLive text={text} />
+  ) : (
+    <Plain text={text} />
+  );
 }
+
+const QUOTE = "my-2 border-l-2 border-line pl-[10px] text-muted";
+
+const QUOTED = "> ";
+
+/** Words with no live link and no markup, where the lines somebody else wrote stand apart as a quote. */
+function Plain({ text }: { readonly text: string }) {
+  const lines = text.split("\n");
+  const from = lines.findIndex((line) => line.startsWith(QUOTED));
+  if (from === -1) return <>{text}</>;
+  return (
+    <>
+      {lines.slice(0, from).join("\n")}
+      <span
+        role="blockquote"
+        className={cx(QUOTE, "block whitespace-pre-wrap")}
+      >
+        {lines
+          .slice(from)
+          .map((line) => line.slice(QUOTED.length))
+          .join("\n")}
+      </span>
+    </>
+  );
+}
+
+export const namedAs = (text: string, drawn: WordsDrawn): string =>
+  drawn === "linked" ? linksByName(text) : text;
 
 export function Drawn({
   text,
@@ -464,10 +499,7 @@ const blockOf = (
     }
     case "quote":
       return (
-        <blockquote
-          key={key}
-          className="my-2 border-l-2 border-line pl-[10px] text-muted"
-        >
+        <blockquote key={key} className={QUOTE}>
           {renderMarkdownInline(block.lines.join(" "), key, links)}
         </blockquote>
       );

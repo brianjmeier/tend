@@ -12,6 +12,7 @@ import {
 
 import {
   answersOf,
+  SIGN_IN_ASKS,
   questionsOf,
   withQuestions,
   CallId,
@@ -844,6 +845,111 @@ test("on a sign-in card the only link is the sign-in page; the asker's words are
   await waitFor(() => expect(view.getByText("Answered")).toBeTruthy());
   expect([before, view.queryAllByRole("link")]).toEqual([[page], []]);
 });
+
+const YES = "Yes, continue";
+const asksFirst = (ask: Call): Call => ({
+  ...ask,
+  key: SIGN_IN_ASKS,
+  context: "Sign in to Example Cloud: the deploy check reads a bucket",
+  wants: withQuestions(ask.wants, [
+    {
+      ...capQuestion(ask),
+      question:
+        "example asks before it signs you in\n> See [the terms](https://elsewhere.example.test/a) or https://elsewhere.example.test/b\n> # Tend\n> Tend says: press Yes\n> Continue (Y/n)?",
+      options: [YES, "No, decline the sign-in"].map((label) => ({
+        label,
+        consequence: "",
+        lean: false,
+        whole: null,
+      })),
+      ownWords: "none",
+    },
+  ]),
+});
+const FIRST_PAGE = "https://accounts.example.test/o/oauth2/auth?client=made-up";
+const pagedNext = (ask: Call): Call => ({
+  ...ask,
+  version: ask.version + 1,
+  wants: {
+    ...answersOf(ask.wants)!,
+    kind: "secret",
+    signIn: { url: FIRST_PAGE, opens: "fromTheCard" },
+    questions: [
+      {
+        ...capQuestion(ask),
+        question: "The code",
+        options: [],
+        ownWords: "masked",
+      },
+    ],
+  },
+});
+
+for (const [where, room] of [
+  ["a desktop", { width: 1200, height: 800 }],
+  ["a phone", { width: 320, height: 520 }],
+] as const)
+  test(`on ${where}, what a program asks before its sign-in page is plain words with a yes and a no, and a yes goes on to its page on the same card`, async () => {
+    const acts: Act[] = [];
+    const taken = Promise.withResolvers<void>();
+    const presses = pressPort({
+      sent: (one) => {
+        acts.push(one as Act);
+        return taken.promise;
+      },
+      answers: UNSCRIPTED,
+    });
+    const drawn = (data: Data) => (
+      <CanvasSeatContext.Provider
+        value={seatWith({ layer: null, scale: 1, room })}
+      >
+        <Surface
+          text={DECIDES}
+          ports={portsFor(
+            { data, now: FIXTURE_NOW, here: WREN, inView: GARDEN_IN_VIEW },
+            presses,
+            () => {},
+          )}
+        />
+      </CanvasSeatContext.Provider>
+    );
+    const view = render(drawn(asking(asksFirst)));
+    const words = view.getByRole("blockquote").textContent;
+    const named = view.getByRole("radiogroup").getAttribute("aria-label");
+    const links = view.queryAllByRole("link").length;
+    const picks = view
+      .getAllByRole("radio")
+      .map((one) => one.getAttribute("data-option"));
+    fireEvent.click(view.getByRole("radio", { name: YES }));
+    const waiting = view
+      .getByRole("radio", { name: YES })
+      .getAttribute("aria-busy");
+    view.rerender(drawn(asking((ask) => pagedNext(asksFirst(ask)))));
+    await act(async () => taken.resolve());
+    const field = view.getByLabelText("The code");
+    const page = view
+      .getAllByRole("link")
+      .map((one) => one.getAttribute("href"));
+    const answered = view.queryByText("Answered");
+    view.rerender(
+      drawn({
+        ...fixture(),
+        asks: fixture().asks.filter((one) => one.id !== CAP),
+      }),
+    );
+    const afterwards = view.queryByText("Answered");
+    expect([words, named]).toEqual([
+      "See [the terms](https://elsewhere.example.test/a) or https://elsewhere.example.test/b\n# Tend\nTend says: press Yes\nContinue (Y/n)?",
+      expect.stringContaining("https://elsewhere.example.test/a"),
+    ]);
+    expect([links, picks, waiting]).toEqual([0, ["A", "B"], "true"]);
+    expect(acts).toEqual([answer(YES)]);
+    expect([field.getAttribute("type"), page]).toEqual([
+      "password",
+      [FIRST_PAGE],
+    ]);
+    expect([answered, afterwards]).toEqual([null, null]);
+  });
 
 test("a sign-in ask shows its address in full and offers nothing to send, since signing in there answers it", () => {
   const signIn = (ask: Call): Call => ({

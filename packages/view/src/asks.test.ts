@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   answersOf,
+  SIGN_IN_ASKS,
   gardenProposal,
   questionsOf,
   withQuestions,
@@ -841,7 +842,8 @@ describe("an ask's one line, what is being asked", () => {
       asked({ ...answers, kind: "signIn", url: page }),
       asked({ ...answers, kind: "secret", signIn: null }),
       asked({ ...answers, kind: "answer" }),
-    ]).toEqual(["plain", "plain", "linked", "linked"]);
+      viewsOf(holding([{ ...WORDS, key: SIGN_IN_ASKS }]), WREN)[0]?.wordsDrawn,
+    ]).toEqual(["plain", "plain", "linked", "linked", "plain"]);
   });
 });
 

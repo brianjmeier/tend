@@ -292,6 +292,8 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
   const { chosen, setChosen, mode, setMode, localOnly } = useDraft(ask);
   const revision = revisionOf(ask);
   const [version, setVersion] = useState(revision);
+  const latest = useRef(revision);
+  latest.current = revision;
   const free = () => {
     latch.current = null;
     setPressed(null);
@@ -378,7 +380,9 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
             ? {}
             : { together: ask.shared.together }),
         },
-        () => setSent(picked),
+        () => {
+          if (latest.current === revision) setSent(picked);
+        },
       );
   };
   const send = () => sendReplies("send", replies);

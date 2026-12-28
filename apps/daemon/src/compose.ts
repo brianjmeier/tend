@@ -2387,11 +2387,11 @@ const composeIn = async (
     fyi: (garden, words) => letters.fyi(TEND_HAND, garden, words, null),
     hold: (tendy, garden, id, words) =>
       typedSecrets.hold({ tendy, garden, id }, words),
-    signIn: async (key, code, ask) => {
-      const exchanged = await askedSigning.typed(key, code, ask);
-      return exchanged.kind === "refused"
-        ? exchanged
-        : { kind: "told", words: exchanged.words };
+    signIn: async (at, words, ask) => {
+      const exchanged = await askedSigning.given(at, words, ask);
+      return exchanged.kind === "ended"
+        ? { kind: "told", words: exchanged.words }
+        : exchanged;
     },
     signInEnded: (key, otherCards) => askedSigning.ended(key, otherCards),
     picked: (tendy, picks, at) => talks.picked(tendy, picks, at),
@@ -4328,9 +4328,7 @@ const composeIn = async (
       ),
     ),
     procedure("mcpProxy.signIn.complete", "app", async (input) =>
-      signedInFromSettings(
-        await askedSigning.typed(input.key, input.landing, null),
-      ),
+      signedInFromSettings(await askedSigning.typed(input.key, input.landing)),
     ),
     procedure("mcpProxy.signOut", "app", async (input) =>
       mcpProxyDone(
