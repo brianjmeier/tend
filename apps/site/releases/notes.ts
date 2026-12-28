@@ -15,6 +15,7 @@ export const releases = [
       "On a Mac, a Tendy now asks before it uses an app with computer use.",
       "For open pull requests that Tend looks after, a card asks who lands them. If you lined some up to merge in order, Tend asks you about each one again.",
       "Model bans now also hold in gardens whose model settings date from before Tend 0.0.9.",
+      "If you changed or cleared the label for architecture decisions (ADRs) in the pull request settings and Auto Review is on, Tend now also reviews other people’s pull requests labelled “adr”, and may approve them in your name. To keep those for yourself, give them the label you set. If you cleared the setting, set it to “adr”.",
       "The update waits if one of your own toolkits uses something that’s gone.",
     ],
     sections: [
@@ -859,6 +860,7 @@ export const releases = [
             paragraphs: [
               "A Tendy reviews a change to your website on GitHub. You try another edit, then undo it. Tend remembers that it reviewed this exact commit, so you don’t get the same feedback twice. You can still ask for a new round.",
               "You can now agree up front on the checks a change needs. If you turn a pull request into a draft, Tend leaves it one until you say otherwise. If the only checks that failed are ones GitHub doesn’t require, Tend can ask whether to go on without them. The question comes up in the garden where the change lives. Tend also asks GitHub less about drafts nobody touches.",
+              "With Auto Review on, Tend reviews other people’s pull requests for you. It leaves those about architecture decisions to you: the ones labelled “adr”, or with the label you set instead. If you’re asked to review one, or your request for changes still holds it after a new commit, a card now says so. The same label decides which pull requests Tend merges only with your yes.",
             ],
             flow: {
               title: "When an edit is undone",
