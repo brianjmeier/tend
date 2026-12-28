@@ -194,6 +194,9 @@ export const toolkitCaller = (garden: TendyId): Caller => ({
   garden,
 });
 
+export const wakesLists = (caller: Caller): boolean =>
+  caller.kind === "tendy" || caller.kind === "person";
+
 export const personCaller = (garden: TendyId): Caller => ({
   kind: "person",
   who: { kind: "person" },

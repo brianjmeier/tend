@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   AGAIN_GAP_MS,
+  changedReadAt,
   heldAfter,
   LONGEST_WAIT_MS,
   mayReadAgain,
@@ -163,5 +164,30 @@ describe("what a source's reads leave held, and when it is read next", () => {
       { kind: "soon", tried: stamp(START) },
       { kind: "read" },
     ]);
+  });
+});
+
+describe("when a source is read for a change its toolkit kept", () => {
+  const held = heldAfter(null, good, START);
+
+  test("a second after the change, and never within five seconds of its last read", () => {
+    const due = START + MINUTE;
+    expect([
+      changedReadAt(held, due, START + 2_000),
+      changedReadAt(held, due, START + 30_000),
+    ]).toEqual([START + 5_000, START + 31_000]);
+  });
+
+  test("on its own clock when that comes first, when nothing read yet, and while its reads fail", () => {
+    const failing = heldAfter(
+      held,
+      { kind: "failed", why: "", rests: null },
+      START,
+    );
+    expect([
+      changedReadAt(held, START + 30_500, START + 30_000),
+      changedReadAt(null, START + MINUTE, START),
+      changedReadAt(failing, START + 2 * MINUTE, START + 30_000),
+    ]).toEqual([null, null, null]);
   });
 });

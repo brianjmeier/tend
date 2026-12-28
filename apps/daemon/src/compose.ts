@@ -2877,6 +2877,7 @@ const composeIn = async (
     comments: commenting,
     held: diagnostics.held,
     listened: () => schedule?.changed(),
+    stored: (toolkit, change) => schedule?.stored(toolkit, change),
     locked: (role, id) =>
       lockedListeners().some((l) => l.role === role && l.id === id),
     listening: (tendy) => (schedule === null ? [] : schedule.written(tendy)),

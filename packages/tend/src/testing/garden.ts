@@ -52,6 +52,7 @@ import {
   type Refusal,
   type Seat,
   CORE_SOURCES,
+  KNOWN_BY,
   takesIn,
   GARDENER,
   NOT_DESCRIBED,
@@ -267,6 +268,7 @@ import {
   defineToolkit,
   startersOf,
   type Ending,
+  type Published,
   type Toolkit,
 } from "../toolkit";
 import {
@@ -297,6 +299,7 @@ import {
   unheardWords,
   tendyCaller,
   toolkitCaller,
+  wakesLists,
   weigh,
   callOutcomeFrom,
   CALLS_PER_TENDY,
@@ -379,6 +382,7 @@ import {
   nextReadAt,
   notShownWords,
   type HeldRead,
+  changedReadAt,
 } from "../source-reads";
 import {
   boardRefusal,
@@ -449,7 +453,8 @@ import {
   notAHelperWords,
 } from "../helpers";
 import { onceOf, startedAgain, type StartedOnce } from "../once";
-import { memoryStore } from "./store";
+import { memoryStore, toldStore, type MemoryStore } from "./store";
+import { listReads } from "../followed";
 
 export type Drawn = {
   readonly by: Hand;
@@ -741,7 +746,8 @@ const BROKE: Answer = refused(
   "the fake garden broke this once, as it was told to",
 );
 
-const memStore = (broken: () => boolean): Store => memoryStore({}, broken);
+const memStore = (broken: () => boolean): MemoryStore =>
+  memoryStore({}, broken);
 
 const emptyRecord = (): Kept => ({
   asks: [],
@@ -796,6 +802,7 @@ type Unit =
       readonly since: number;
       readonly every: number;
       readonly name: string;
+      readonly shape: Published["shape"];
       readonly opening: Opening;
       readonly read: (tend: Tend) => Promise<Json>;
     }
@@ -805,9 +812,12 @@ type Unit =
       readonly since: number;
       readonly every: number;
       readonly name: string;
+      readonly shape: Published["shape"];
       readonly opening: Opening;
       readonly read: (tend: Tend) => Promise<Json>;
     };
+
+type ListUnit = Exclude<Unit, { readonly kind: "listener" }>;
 
 type Held = {
   readonly check: CheckId;
@@ -993,7 +1003,7 @@ export const gardenDescribedBy = (
   ]);
   const words = fakeWords(roster);
   const isolate = fakeIsolate();
-  const stores = new Map<string, Store>();
+  const stores = new Map<string, MemoryStore>();
   const broken = new Map<string, number>();
   const brokeOnce = (what: Breakable): boolean => {
     const key = breakKey(what);
@@ -1065,6 +1075,8 @@ export const gardenDescribedBy = (
   const running = new Map<string, Promise<void>>();
   const everyone = new Map<string, HeldRead>();
   const readings = new Map<string, HeldRead>();
+  const lists = listReads<ListUnit>();
+  const soon = new Map<string, number>();
   const showings = new Map<string, object>();
   const inFlight = new Map<object, Promise<void>>();
   const kept = emptyRecord();
@@ -1087,15 +1099,23 @@ export const gardenDescribedBy = (
     minted += 1;
     return minted;
   };
-  const storeOf = (scope: string, breaks: () => boolean): Store => {
+  const storeOf = (scope: string, breaks: () => boolean): MemoryStore => {
     const found = stores.get(scope);
     if (found !== undefined) return found;
     const made = memStore(breaks);
     stores.set(scope, made);
     return made;
   };
-  const toolkitStore = (toolkit: ToolkitId, machine: MachineId): Store =>
-    storeOf(`tool:${machine}:${toolkit}`, () => brokeOnce({ keep: toolkit }));
+  const toolkitScope = (toolkit: ToolkitId | null, machine: MachineId) =>
+    `tool:${machine}:${toolkit}`;
+  const toolkitStore = (toolkit: ToolkitId, machine: MachineId): MemoryStore =>
+    storeOf(toolkitScope(toolkit, machine), () => brokeOnce({ keep: toolkit }));
+  const wakingStore = (toolkit: ToolkitId, machine: MachineId): Store =>
+    toldStore(toolkitStore(toolkit, machine), (change) =>
+      lists
+        .outdatedBy(toolkitScope(toolkit, machine), change)
+        .forEach(readSoon),
+    );
   const tendyStore = (tendy: TendyId): Store =>
     storeOf(`tendy:${tendy}`, NEVER_BROKEN);
   const calls = (): CallName[] =>
@@ -1509,16 +1529,30 @@ export const gardenDescribedBy = (
     toolkit,
     resources: toolkit ? planted.resources?.(toolkit) : undefined,
   });
+  const openingIn = (
+    toolkit: ToolkitId,
+    caller: Caller,
+    madeBy: MadeBy,
+    machine: MachineId,
+  ): Opening =>
+    opening(
+      caller,
+      madeBy,
+      wakesLists(caller)
+        ? wakingStore(toolkit, machine)
+        : toolkitStore(toolkit, machine),
+      toolkit,
+      machine,
+    );
   const toolkitOpening = (
     garden: TendyId,
     toolkit: ToolkitId,
     machine: MachineId,
   ): Opening =>
-    opening(
+    openingIn(
+      toolkit,
       toolkitCaller(garden),
       { kind: "toolkit", toolkit },
-      toolkitStore(toolkit, machine),
-      toolkit,
       machine,
     );
   const startable = (): readonly RoleOffered[] =>
@@ -1767,8 +1801,12 @@ export const gardenDescribedBy = (
     await Promise.all(
       gone.flatMap((ending) =>
         [...toolkits.values()].map((toolkit) =>
-          withTend(toolkitOpening(garden, toolkit.id, machine), (tend) =>
-            toolkit.ended(tend, ending),
+          withTend(
+            {
+              ...toolkitOpening(garden, toolkit.id, machine),
+              store: wakingStore(toolkit.id, machine),
+            },
+            (tend) => toolkit.ended(tend, ending),
           ),
         ),
       ),
@@ -2102,13 +2140,7 @@ export const gardenDescribedBy = (
 
   const release = (held: Held): Promise<Settled> =>
     settleTool(
-      opening(
-        held.caller,
-        held.madeBy,
-        toolkitStore(held.toolkit, held.machine),
-        held.toolkit,
-        held.machine,
-      ),
+      openingIn(held.toolkit, held.caller, held.madeBy, held.machine),
       held.call,
       held.tool,
       held.input,
@@ -2125,11 +2157,10 @@ export const gardenDescribedBy = (
       gated,
       (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [],
       (one) =>
-        opening(
+        openingIn(
+          one.toolkit,
           supervisorCaller(roster.roster(), one),
           { kind: "caller" },
-          toolkitStore(one.toolkit, machine),
-          one.toolkit,
           machine,
         ),
     );
@@ -2371,6 +2402,10 @@ export const gardenDescribedBy = (
   };
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values());
+  const catalogueNow = () => ({
+    sources: { ...toolSources(), ...CORE_SOURCES },
+    components: componentCatalogue(toolkits.values()),
+  });
   const checkFor = (by: TendyId) =>
     checkBranch(
       (name) => toolAt(name) !== null,
@@ -2606,10 +2641,7 @@ export const gardenDescribedBy = (
       remove: async (tendy, region) => {
         if (fills.has(`${tendy}\u0000${region}`))
           return { kind: "refused", reasons: [drawnStaysWords(region)] };
-        const changed = withoutRegion(boardOf(tendy), region, {
-          sources: { ...toolSources(), ...CORE_SOURCES },
-          components: componentCatalogue(toolkits.values()),
-        });
+        const changed = withoutRegion(boardOf(tendy), region, catalogueNow());
         if (changed.kind === "refused") return changed;
         boards.set(tendy, changed.board);
         return { kind: "changed" };
@@ -3146,10 +3178,7 @@ export const gardenDescribedBy = (
           by: { kind: "tendy", tendy: by },
           at: at(),
         },
-        {
-          sources: { ...toolSources(), ...CORE_SOURCES },
-          components: componentCatalogue(toolkits.values()),
-        },
+        catalogueNow(),
       );
       if (changed.kind === "refused")
         return refused("invalid", changed.reasons.join(" "));
@@ -3687,23 +3716,17 @@ export const gardenDescribedBy = (
     null;
 
   const shownOf = (tendy: TendyId): BoardShown =>
-    boardShownOf(
-      boardOf(tendy),
-      {
-        sources: { ...toolSources(), ...CORE_SOURCES },
-        components: componentCatalogue(toolkits.values()),
-      },
-      (sources) =>
-        sources.flatMap((source): readonly Reading[] => {
-          const held = heldFor(tendy, source);
-          return held === null
-            ? []
-            : everyOf(source.name).map((every) => ({
-                source,
-                every,
-                read: held.read,
-              }));
-        }),
+    boardShownOf(boardOf(tendy), catalogueNow(), (sources) =>
+      sources.flatMap((source): readonly Reading[] => {
+        const held = heldFor(tendy, source);
+        return held === null
+          ? []
+          : everyOf(source.name).map((every) => ({
+              source,
+              every,
+              read: held.read,
+            }));
+      }),
     );
 
   const pressOn = async (tendy: TendyId, sent: Sent): Promise<Answer> => {
@@ -3892,14 +3915,12 @@ export const gardenDescribedBy = (
           since: FAKE_START,
           every: one.every,
           name: sourceName(toolkit.id, one.name),
+          shape: one.shape,
           opening: toolkitOpening(HOME, toolkit.id, machineOf(HOME)),
           read: (tend) => one.read(tend, {}),
         })),
     );
-    const catalogue = {
-      sources: { ...toolSources(), ...CORE_SOURCES },
-      components: componentCatalogue(toolkits.values()),
-    };
+    const catalogue = catalogueNow();
     const ofReadings = entries.flatMap((entry) =>
       readsOf(boardOf(entry.id), catalogue).flatMap((source) =>
         [...toolkits.values()].flatMap((toolkit) =>
@@ -3915,6 +3936,7 @@ export const gardenDescribedBy = (
               since: FAKE_START,
               every: one.every,
               name: source.name,
+              shape: one.shape,
               opening: toolkitOpening(entry.id, toolkit.id, entry.machine),
               read: (tend) => one.read(tend, source.params),
             })),
@@ -3943,15 +3965,14 @@ export const gardenDescribedBy = (
           `tool:${entry.id}:${one.toolkit}:${one.listener.id}`,
           since.get(`tendy:${entry.id}`) ?? FAKE_START,
           one.listener,
-          opening(
+          openingIn(
+            one.toolkit,
             tendyCaller(entry),
             {
               kind: "listener",
               listener: one.listener.id,
               toolkit: one.toolkit,
             },
-            toolkitStore(one.toolkit, entry.machine),
-            one.toolkit,
             entry.machine,
           ),
         ),
@@ -3979,7 +4000,41 @@ export const gardenDescribedBy = (
   const dueAt = (unit: Unit): number => {
     const last = lastLook.get(unit.key) ?? unit.since;
     if (unit.kind === "listener") return last + unit.every;
-    return nextReadAt(heldOf(unit), unit.every, last);
+    return Math.min(
+      soon.get(unit.key) ?? Infinity,
+      nextReadAt(heldOf(unit), unit.every, last),
+    );
+  };
+
+  const isShown = (name: string): boolean => {
+    const catalogue = catalogueNow();
+    return roster
+      .roster()
+      .entries.some((entry) =>
+        readsOf(boardOf(entry.id), catalogue).some((one) => one.name === name),
+      );
+  };
+
+  const readSoon = (unit: ListUnit): void => {
+    const at = changedReadAt(heldOf(unit), dueAt(unit), now());
+    if (at !== null && (unit.shape === KNOWN_BY || isShown(unit.name)))
+      soon.set(unit.key, at);
+  };
+
+  const readUnit = async (unit: ListUnit) => {
+    const { opening: on } = unit;
+    const listRead = lists.begin(
+      unit,
+      toolkitScope(on.toolkit, on.machine),
+      on.store,
+    );
+    soon.delete(unit.key);
+    const outcome = await readSource(
+      fake.clock,
+      { ...on, store: listRead.store },
+      unit.read,
+    );
+    return { outcome, listRead };
   };
 
   const againFor = async (
@@ -3989,10 +4044,7 @@ export const gardenDescribedBy = (
   ): Promise<AgainAnswer> => {
     await showing();
     const binding = { name: source, params };
-    const catalogue = {
-      sources: { ...toolSources(), ...CORE_SOURCES },
-      components: componentCatalogue(toolkits.values()),
-    };
+    const catalogue = catalogueNow();
     const shown = readsOf(boardOf(garden), catalogue).some(
       (one) => sourceKey(one) === sourceKey(binding),
     );
@@ -4013,26 +4065,26 @@ export const gardenDescribedBy = (
 
   const lookAt = async (unit: Unit): Promise<Looked | null> => {
     if (unit.kind === "publish") {
-      const outcome = await readSource(fake.clock, unit.opening, unit.read);
+      const { outcome, listRead } = await readUnit(unit);
       everyone.set(
         unit.name,
         heldAfter(everyone.get(unit.name) ?? null, outcome, now()),
       );
+      if (listRead.landed() === "outdated") readSoon(unit);
       return null;
     }
     if (unit.kind === "reading") {
       const showing = showings.get(unit.key);
       if (showing === undefined || inFlight.has(showing)) return null;
-      const landing = readSource(fake.clock, unit.opening, unit.read).then(
-        (outcome) => {
-          inFlight.delete(showing);
-          if (showings.get(unit.key) === showing)
-            readings.set(
-              unit.key,
-              heldAfter(readings.get(unit.key) ?? null, outcome, now()),
-            );
-        },
-      );
+      const landing = readUnit(unit).then(({ outcome, listRead }) => {
+        inFlight.delete(showing);
+        if (showings.get(unit.key) !== showing) return;
+        readings.set(
+          unit.key,
+          heldAfter(readings.get(unit.key) ?? null, outcome, now()),
+        );
+        if (listRead.landed() === "outdated") readSoon(unit);
+      });
       inFlight.set(showing, landing);
       await settledSoon(landing);
       return null;
@@ -4085,6 +4137,8 @@ export const gardenDescribedBy = (
     unshown.forEach((key) => {
       showings.delete(key);
       readings.delete(key);
+      lists.forget(key);
+      soon.delete(key);
       lastLook.delete(key);
     });
     const fresh = [...reads.values()].filter((unit) => !showings.has(unit.key));
@@ -4110,7 +4164,7 @@ export const gardenDescribedBy = (
       await Promise.all([...running.values()].map(settledSoon));
       fake.clock.advance(next - ticks());
       for (const unit of due.filter((one) => dueAt(one) === next)) {
-        lastLook.set(unit.key, next);
+        if (soon.get(unit.key) !== next) lastLook.set(unit.key, next);
         const seen = await lookAt(unit);
         if (seen !== null) looked.push(seen);
       }
@@ -4326,10 +4380,7 @@ export const gardenDescribedBy = (
       chatAsked = asked;
     },
     lock: (tendy) => {
-      const changed = locked(boardOf(tendy), {
-        sources: { ...toolSources(), ...CORE_SOURCES },
-        components: componentCatalogue(toolkits.values()),
-      });
+      const changed = locked(boardOf(tendy), catalogueNow());
       if (changed.kind === "refused")
         return refused("invalid", changed.reasons.join(" "));
       boards.set(tendy, changed.board);

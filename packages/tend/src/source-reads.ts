@@ -10,6 +10,8 @@ export const LONGEST_WAIT_MS = 30 * 60_000;
 
 export const AGAIN_GAP_MS = 5_000;
 
+const SOON_MS = 1_000;
+
 const RESTS = Symbol.for("tend.rests");
 
 /** Throw it from a source or a listener that cannot go on before a time it knows: Tend shows why and until when, and wakes nobody for it. */
@@ -96,6 +98,16 @@ export const mayReadAgain = (
   if (now - held.tried < AGAIN_GAP_MS)
     return { kind: "soon", tried: stampOf(held.tried) };
   return { kind: "read" };
+};
+
+export const changedReadAt = (
+  held: HeldRead | null,
+  due: number,
+  now: number,
+): number | null => {
+  if (held === null || held.failures > 0) return null;
+  const soon = Math.max(now + SOON_MS, held.tried + AGAIN_GAP_MS);
+  return soon < due ? soon : null;
 };
 
 const givenWords = (binding: SourceBinding): string => {

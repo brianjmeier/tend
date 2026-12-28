@@ -796,7 +796,7 @@ const atLeastAMinute = (every: number, field: string, fault: Fault): number =>
     ? every
     : fault(
         field,
-        `is ${every} ms, under the floor of ${SOURCE_FLOOR_MS} ms (${SOURCE_FLOOR_MS / 1000} s) a published value is read at most once in: write ${SOURCE_FLOOR_MS} or more`,
+        `is ${every} ms, under the floor of ${SOURCE_FLOOR_MS} ms (${SOURCE_FLOOR_MS / 1000} s) of a published value's clock: write ${SOURCE_FLOOR_MS} or more`,
       );
 
 const LISTS_LEASES =
