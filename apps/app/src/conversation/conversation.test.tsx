@@ -26,9 +26,10 @@ import {
 } from "@testing-library/react";
 import { useEffect, useState } from "react";
 
-import type {
-  Client,
-  Call as Procedure,
+import {
+  refusal,
+  type Client,
+  type Call as Procedure,
 } from "../../../../packages/client/src/index";
 import {
   answered,
@@ -5270,6 +5271,59 @@ describe("going back to an earlier message", () => {
         "jam, but apricot",
       ),
     );
+  });
+
+  test("a draft of another screen that going back replaced before this one read it is in the stash", async () => {
+    const app = await history();
+    const gate = Promise.withResolvers<void>();
+    await app.client.call("tendies.keepDraft", {
+      tendy: app.tendy,
+      draft: "written on the phone",
+    });
+    await app.open((call) => async (name, input) => {
+      if (name === "tendies.heldDraft") await gate.promise;
+      return call(name, input);
+    });
+    await waitFor(() => expect(pencils()).toHaveLength(2));
+    press(pencils()[1]!);
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll("[data-stashed]")].map(
+          (chip) => chip.textContent,
+        ),
+      ).toEqual(["stashed · written on the phone"]),
+    );
+    gate.resolve();
+    await act(async () => {});
+    expect((await box()).value).toBe("now the honey");
+  });
+
+  test("a draft in the box outlives a going back that the computer did but whose answer was lost", async () => {
+    const app = await history();
+    const went = Promise.withResolvers<string>();
+    const kept = () => app.client.call("tendies.draft", { tendy: app.tendy });
+    const { clock } = await app.open((call) => async (name, input) => {
+      const answer = await call(name, input);
+      if (name !== "tendies.goBack") return answer;
+      went.resolve(String(await kept()));
+      return refusal("unreachable", "the answer was lost");
+    });
+    await waitFor(() => expect(pencils()).toHaveLength(2));
+    await typed("half a thought");
+    await act(async () => clock.advance(DRAFT_SAVE_MS));
+    await waitFor(async () => expect(await kept()).toBe("half a thought"));
+    press(pencils()[1]!);
+    const left = await went.promise;
+    for (let turn = 0; turn < 6; turn += 1)
+      await act(async () => {
+        clock.advance(DRAFT_SAVE_MS);
+        await kept();
+      });
+    expect([left, (await box()).value, await kept()]).toEqual([
+      "now the honey",
+      "half a thought",
+      "half a thought",
+    ]);
   });
 
   test("/fork opens Fork from a message on the messages a pencil stands on, newest first and none before the last start over, and choosing one goes back to it", async () => {

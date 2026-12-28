@@ -7,7 +7,28 @@ type Follower = {
   last: string;
 };
 
-export type FakeStored = Stored & {
+/** The computer's side: its facts as they are read and written there. */
+export type Facts = {
+  readonly read: (key: string) => Promise<StoredRead>;
+  readonly write: (key: string, value: Json | null) => Promise<string | null>;
+  readonly follow: Stored["follow"];
+};
+
+export const storedOn = (facts: Facts): Stored => ({
+  read: facts.read,
+  change: async (key, next) => {
+    const read = await facts.read(key);
+    if (read.kind === "refused") return read.why;
+    const change = next(read.value);
+    return change.kind === "stays"
+      ? change.why
+      : facts.write(key, change.value);
+  },
+  follow: facts.follow,
+});
+
+export type FakeStored = Facts & {
+  readonly change: Stored["change"];
   readonly cut: () => void;
   readonly mend: () => void;
 };
@@ -29,7 +50,7 @@ export const fakeStored = (): FakeStored => {
   const tell = (): void => {
     if (!cut) followers.forEach(told);
   };
-  return {
+  const computer: Facts = {
     read: async (key) => readOf(key),
     write: async (key, value) => {
       if (value === null) facts.delete(key);
@@ -48,6 +69,15 @@ export const fakeStored = (): FakeStored => {
       return () => {
         followers.delete(follower);
       };
+    },
+  };
+  return {
+    ...computer,
+    change: async (key, next) => {
+      const change = next(facts.get(key) ?? null);
+      return change.kind === "stays"
+        ? change.why
+        : computer.write(key, change.value);
     },
     cut: () => {
       cut = true;

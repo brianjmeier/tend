@@ -28,7 +28,6 @@ import type { CopiedStand } from "../machines/live";
 import { serially } from "../scope/serial";
 import { answered } from "../serve/answers";
 import type { Read } from "../serve/index";
-import { DRAFT_FILE, readDraft } from "../turns/draft";
 import { HELD_FILE } from "../turns/held";
 import { transcript, WHOLES_BYTES, type Transcript } from "../turns/transcript";
 import { heldToSend } from "../turns/unscreened";
@@ -241,7 +240,6 @@ type CopyRead = {
   readonly transcript: Pick<Transcript, "page" | "saying" | "near" | "whole">;
   readonly pages: ReadonlyMap<PageId, PageRead>;
   readonly pageFiles: ReadonlyMap<string, string>;
-  draft(): Promise<string>;
 };
 
 type CopiedName =
@@ -249,7 +247,6 @@ type CopiedName =
   | "tendies.above"
   | "tendies.find"
   | "tendies.whole"
-  | "tendies.draft"
   | "boards.page"
   | "boards.pageFile";
 
@@ -268,7 +265,6 @@ const COPIED: {
         { tendy: input.tendy, pages: copy.transcript, point: null },
       ]),
     ),
-  "tendies.draft": async (_input, copy) => answered(await copy.draft()),
   "tendies.whole": async (input, copy) => {
     const read = await copy.transcript.whole(input.row, input.part, input.from);
     return read.kind === "read"
@@ -675,7 +671,6 @@ export const homeCopy = (options: HomeCopyOptions): HomeCopy => {
             page.bytes,
           ]),
         ),
-        draft: () => readDraft(files, `${folder}/${DRAFT_FILE}`),
       });
     }
     if ((await files.kind(unpackedUnder)).kind === "folder")

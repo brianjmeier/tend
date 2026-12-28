@@ -26,6 +26,8 @@ import {
 } from "../../../../../packages/view/src/fake";
 import { homeOf, type Data } from "../../../../../packages/view/src/index";
 import { drawnLiveStoring } from "../../../test-support/descriptions/seen-live";
+import { computer } from "../../../test-support/stored";
+import { manualClock } from "../../../../../packages/world/src/fake";
 import { fakeStored } from "../../stored/fake";
 import type { Stored } from "../../stored/stored";
 import { resourcesShown } from "./resources-shown";
@@ -135,7 +137,7 @@ const drawn = (
 };
 
 const heldOf = async (stored: Stored, garden: TendyId) => {
-  const read = await stored.read(`tend.resources.held.${garden}`);
+  const read = await stored.read(`tend.resources.held.${garden}`, "once");
   if (read.kind !== "read") throw new Error(read.why);
   return read.value;
 };
@@ -543,6 +545,50 @@ test("going from one garden to another starts afresh, so neither shows nor keeps
     view.queryAllByRole("button", { name: /^Release/ }).length,
     await heldOf(stored, MOSS),
   ]).toEqual([null, 0, null]);
+});
+
+test("what a machine out of reach held is not lost when the line was down as the board opened", async () => {
+  const facts = computer();
+  const home = homeOf(fixture())!.id;
+  const key = `tend.resources.held.${home}`;
+  const earlier = drawn(
+    fixture(),
+    { local: QUIET, devbox: BUSY },
+    facts.line("an earlier window", manualClock(0)).stored,
+  );
+  await earlier.view.findByRole("region", { name: "Kilns" });
+  await waitFor(() => expect(facts.at(key)).not.toBeNull());
+  const kept = facts.at(key) as Record<string, unknown>;
+  earlier.view.unmount();
+  const lineClock = manualClock(0);
+  const line = facts.line("this window", lineClock);
+  line.cut();
+  const machines: Record<string, MachineResources> = { local: QUIET };
+  const { view, clock } = drawn(linkDownFixture(), machines, line.stored);
+  await act(async () => {});
+  line.mend();
+  await act(async () => lineClock.advance(1_000));
+  machines.local = BUSY;
+  await act(async () => clock.advance(60_000));
+  await waitFor(() => expect(facts.at(key)).toHaveProperty("local"));
+  expect([
+    (facts.at(key) as Record<string, unknown>).devbox,
+    machineNamed(view.container, "devbox")!.querySelectorAll("[data-list-row]")
+      .length,
+  ]).toEqual([kept.devbox, 2]);
+});
+
+test("held leases that cannot be read are never written over", async () => {
+  const written: unknown[] = [];
+  const stored: Stored = {
+    ...fakeStored(),
+    read: async () => ({ kind: "refused", why: "stored.read is not served" }),
+    change: async (_, next) => (written.push(next(null)), null),
+  };
+  const { view } = drawn(fixture(), { local: QUIET, devbox: BUSY }, stored);
+  await view.findByRole("region", { name: "Kilns" });
+  await act(async () => {});
+  expect(written).toEqual([]);
 });
 
 test("the last-held copy leaves the store once nothing is held, rather than stay empty", async () => {

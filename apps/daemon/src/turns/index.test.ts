@@ -5100,6 +5100,7 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
     expect(await b.kept.goBack(BUILDER, start, async () => null)).toEqual({
       kind: "wentBack",
       words: "start",
+      replaced: "",
     });
     const kept = await keptKeep(b);
     const program = await restartedWith(b);
@@ -6107,6 +6108,50 @@ describe("a Tendy's draft", () => {
     ]).toEqual(["", { kind: "missing" }]);
   });
 
+  test("is replaced only over the version that was named, and the answer is always what is kept now", async () => {
+    const b = bench(NONE, null);
+    const first = await b.kept.heldDraft(BUILDER);
+    const half = await b.kept.replaceDraft(BUILDER, first.version, "half");
+    const refused = await b.kept.replaceDraft(BUILDER, first.version, "other");
+    expect([first.draft, half.draft, refused]).toEqual(["", "half", half]);
+    expect(await b.kept.heldDraft(BUILDER)).toEqual(half);
+  });
+
+  test("the same words written again are a new version, so a save that comes late finds its own gone", async () => {
+    const b = bench(NONE, null);
+    const { version } = await b.kept.heldDraft(BUILDER);
+    const again = await b.kept.replaceDraft(BUILDER, version, "");
+    const late = await b.kept.replaceDraft(BUILDER, version, "sent already");
+    expect([again.draft, again.version === version, late]).toEqual([
+      "",
+      false,
+      again,
+    ]);
+  });
+
+  test("an older Tend's save and a daemon started anew make a new version too", async () => {
+    const b = bench(NONE, null);
+    const { version } = await b.kept.heldDraft(BUILDER);
+    await b.kept.keepDraft(BUILDER, "kept");
+    const taken = await b.kept.replaceDraft(BUILDER, version, "lost");
+    const anew = await b.again().replaceDraft(BUILDER, taken.version, "lost");
+    const one = await b.again().heldDraft(BUILDER);
+    const other = await b.again().heldDraft(BUILDER);
+    expect([taken.draft, anew.draft]).toEqual(["kept", "kept"]);
+    expect(one.version).not.toBe(other.version);
+  });
+
+  test("two screens replacing the same draft at once never both do", async () => {
+    const b = bench(NONE, null);
+    const { version } = await b.kept.heldDraft(BUILDER);
+    const said = await Promise.all([
+      b.kept.replaceDraft(BUILDER, version, "mine"),
+      b.kept.replaceDraft(BUILDER, version, "theirs"),
+      b.kept.heldDraft(BUILDER),
+    ]);
+    expect(said.map(({ draft }) => draft)).toEqual(["mine", "mine", "mine"]);
+  });
+
   test("writes land in the order they were asked, and a read waits for the writes before it", async () => {
     const b = bench(NONE, null);
     const writes = [
@@ -6965,7 +7010,13 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
       await b.kept.draft(BUILDER),
       await b.again().draft(BUILDER),
       file,
-    ]).toEqual([{ kind: "wentBack", words: "two" }, null, "two", "two", 9]);
+    ]).toEqual([
+      { kind: "wentBack", words: "two", replaced: "" },
+      null,
+      "two",
+      "two",
+      9,
+    ]);
     expect(await b.rows()).toEqual([
       {
         kind: "person",
@@ -6982,6 +7033,33 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
       (await b.kept.pages(BUILDER).personLines()).map((line) => line.line),
     ).toEqual(["one"]);
     expect(await b.kept.sent(BUILDER)).toEqual(["one"]);
+  });
+
+  test("the message takes the place of the draft that stood there, which is handed over, and is a new version", async () => {
+    const b = bench(NONE, null);
+    const { second } = await twoTurns(b);
+    await b.kept.keepDraft(BUILDER, "written on the phone");
+    const { version } = await b.kept.heldDraft(BUILDER);
+    const gone = await b.kept.goBack(BUILDER, second, ENDED);
+    const late = await b.kept.replaceDraft(BUILDER, version, "late");
+    expect([gone, late.draft]).toEqual([
+      { kind: "wentBack", words: "two", replaced: "written on the phone" },
+      "two",
+    ]);
+  });
+
+  test("a draft saved while it was still going back is newer than the message, and stays", async () => {
+    const b = bench(NONE, null);
+    const { second } = await twoTurns(b);
+    await b.kept.keepDraft(BUILDER, "two");
+    const gone = await b.kept.goBack(BUILDER, second, async () => {
+      await b.kept.keepDraft(BUILDER, "two, but warm it first");
+      return null;
+    });
+    expect([gone, await b.kept.draft(BUILDER)]).toEqual([
+      { kind: "wentBack", words: "two", replaced: "" },
+      "two, but warm it first",
+    ]);
   });
 
   test("the marker is written only once what must end first has ended: when that is refused, the conversation rests, no marker is written and the refusal is the answer", async () => {
@@ -7168,7 +7246,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     ]);
     const four = nOf("person", "four");
     expect(await b.kept.goBack(BUILDER, nOf("person", "three"), ENDED)).toEqual(
-      { kind: "wentBack", words: "three" },
+      { kind: "wentBack", words: "three", replaced: "" },
     );
     expect(await b.kept.goBack(BUILDER, four, ENDED)).toEqual({
       kind: "refused",
@@ -7201,7 +7279,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
       resting,
       await restarted.goBack(BUILDER, opened.second, ENDED),
     ]).toEqual([
-      { kind: "wentBack", words: "two" },
+      { kind: "wentBack", words: "two", replaced: "" },
       {
         kind: "refused",
         refusal: { kind: { kind: "invalid" }, why: BACK_WORDS_WAIT },

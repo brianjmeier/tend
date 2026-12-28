@@ -30,6 +30,7 @@ import {
 } from "../../../../packages/protocol/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
 import { manualClock, seqIds } from "../../../../packages/world/src/fake";
+import { keptDraft } from "../../test-support/drafts";
 import type { Notice } from "../kit/refusal";
 import { TimersContext } from "../kit/tip";
 import { NOWHERE, type Place } from "../shell/tabs";
@@ -103,6 +104,7 @@ const talking = (given: {
   readonly sends: SendKeep;
 }) => {
   const said: Said[] = [];
+  const kept = keptDraft("");
   const drafts: string[] = [];
   const script: Script = {
     ...given.store.script,
@@ -113,9 +115,11 @@ const talking = (given: {
       });
       return answered({ kind: "done", done: { said: true } });
     },
-    "tendies.keepDraft": (input) => {
-      drafts.push(input.draft);
-      return answered({ kind: "done", done: {} });
+    "tendies.heldDraft": () => answered(kept.held()),
+    "tendies.replaceDraft": ({ version, draft }) => {
+      const held = kept.replace(version, draft);
+      if (held.draft === draft) drafts.push(draft);
+      return answered(held);
     },
     ...given.script,
   };

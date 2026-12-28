@@ -6,6 +6,7 @@ import {
   fakeClient,
 } from "../../../../packages/client/src/fake";
 import { TendyId } from "../../../../packages/protocol/src/index";
+import { fakeStored } from "../stored/fake";
 import { overlayHome } from "../../test-support/overlay";
 import { driven } from "../../../../tests/acceptance/steps";
 import { earPortsOf, sightingOf, type Beside } from "../composer/talk";
@@ -1084,6 +1085,7 @@ describe("the overlay's companion", () => {
       const companion = companionOf(
         companionPortsOf(
           call,
+          fakeStored(),
           seqIds(),
           () => home.id,
           ear,
@@ -1416,6 +1418,7 @@ describe("what the overlay sends to Home", () => {
     let minted = 0;
     const ports = companionPortsOf(
       call,
+      fakeStored(),
       { mint: () => `m-${(minted += 1)}` },
       () => HOME,
       NO_EAR,
@@ -1497,6 +1500,7 @@ describe("what the overlay sends to Home", () => {
       });
       const ports = companionPortsOf(
         call,
+        fakeStored(),
         seqIds(),
         () => HOME,
         NO_EAR,

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 import { storedContract } from "../../apps/app/src/stored/contract";
-import { storedOver } from "../../apps/app/src/stored/stored";
+import { becomes, storedOver } from "../../apps/app/src/stored/stored";
 import { realClient } from "../../packages/client/src/real";
 import { lines } from "../../packages/programs/src/lines";
 import { installUnder } from "../../packages/world/src/install";
@@ -128,8 +128,12 @@ describe("the person's stored facts, from two windows on one daemon", () => {
 
   test("a fact over the bound is refused in words the window can show, and nothing is stored", async () => {
     const one = windowOn(lineTo(running!));
-    const refusal = await one.write("large", "x".repeat(16 * 1024));
-    expect([refusal, await one.read("large")]).toEqual([
+    const refusal = await one.change(
+      "large",
+      () => becomes("x".repeat(16 * 1024)),
+      "once",
+    );
+    expect([refusal, await one.read("large", "once")]).toEqual([
       "A stored fact holds at most 16384 bytes, and this one is 16386 bytes: store less under one name.",
       { kind: "read", value: null },
     ]);

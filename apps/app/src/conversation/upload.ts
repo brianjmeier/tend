@@ -1,5 +1,4 @@
 import {
-  refusal,
   type Call,
   type Called,
   type Refused,
@@ -22,43 +21,14 @@ import {
   type Picked,
 } from "../composer/attachments";
 import { outcomeOf } from "../outcome";
+import { NO_ANSWER, patient, retryIn } from "../retry";
 import { surelyNotDone } from "./outgoing";
 
 export const SEND_PIECE_BYTES = 256 * 1024;
 
-export const RETRY_LADDER_MS: readonly number[] = [
-  1_000, 2_000, 4_000, 8_000, 15_000,
-];
-
-export const retryIn = (tries: number): number =>
-  RETRY_LADDER_MS[Math.min(tries, RETRY_LADDER_MS.length - 1)]!;
-
 export const PASSING = "unreachable";
 
-export const ANSWER_PATIENCE_MS = 30_000;
-
-export const NO_ANSWER = "Tend did not answer.";
-
 export const WAITS_FOR_CONNECTION = "Waiting for the connection";
-
-const patient = async <T>(
-  timers: Timers,
-  calling: Promise<T>,
-  stopped: AbortSignal | null,
-): Promise<T | Refused> => {
-  const patience = new AbortController();
-  const late = (): Refused => refusal(PASSING, NO_ANSWER);
-  const called = await Promise.race([
-    calling,
-    sleep(
-      timers,
-      ANSWER_PATIENCE_MS,
-      stopped ? AbortSignal.any([stopped, patience.signal]) : patience.signal,
-    ).then(late, late),
-  ]);
-  patience.abort();
-  return called;
-};
 
 type Refusing = { readonly kind: "refused"; readonly refusal: Refusal };
 

@@ -53,6 +53,8 @@ import {
   type Boxes,
   type Held,
 } from "./conversation";
+import { keptDraft, type KeptDraft } from "../../test-support/drafts";
+import { ANSWER_PATIENCE_MS } from "../retry";
 import { DRAFT_SAVE_MS } from "./draft";
 import { UNSAVED } from "./use-draft";
 import { VisibilityContext } from "../transcript/visibility";
@@ -135,6 +137,7 @@ const hostingOn = (effort: string | null): TendyHosting => ({
 });
 
 type Daemon = {
+  readonly kept: KeptDraft;
   draft: string;
   readonly saves: string[];
   readonly failures: Frame[];
@@ -147,7 +150,13 @@ type Daemon = {
 };
 
 const daemonOf = (): Daemon => ({
-  draft: "",
+  ...{ kept: keptDraft("") },
+  get draft() {
+    return this.kept.draft;
+  },
+  set draft(words) {
+    this.kept.draft = words;
+  },
   saves: [],
   failures: [],
   sent: [],
@@ -158,7 +167,10 @@ const daemonOf = (): Daemon => ({
   pins: [],
 });
 
-const clientOf = (daemon: Daemon): FakeClient =>
+const clientOf = (
+  daemon: Daemon,
+  over: Parameters<typeof fakeClient>[0]["script"] = {},
+): FakeClient =>
   fakeClient({
     reachable: true,
     stream: [],
@@ -173,13 +185,14 @@ const clientOf = (daemon: Daemon): FakeClient =>
       },
     ],
     script: {
-      "tendies.draft": () => answered(daemon.draft),
-      "tendies.keepDraft": (input) => {
+      "tendies.heldDraft": () => answered(daemon.kept.held()),
+      "tendies.replaceDraft": ({ version, draft }) => {
         const failure = daemon.failures.shift();
         if (failure !== undefined) return failure;
-        daemon.draft = input.draft;
-        daemon.saves.push(input.draft);
-        return answered({ kept: input.tendy });
+        const was = daemon.draft;
+        const held = daemon.kept.replace(version, draft);
+        if (held.draft !== was) daemon.saves.push(held.draft);
+        return answered(held);
       },
       "tendies.sent": () => answered(daemon.sent),
       "tendies.say": (input) => {
@@ -206,6 +219,7 @@ const clientOf = (daemon: Daemon): FakeClient =>
           };
         return answered({ kind: "done", done: { pinned: true } });
       },
+      ...over,
     },
   });
 
@@ -237,6 +251,9 @@ type Boxed = {
   readonly leave: () => void;
 };
 
+/** Holds a box between two visits to its chat, as the page does. */
+type Shelf = { held: Held };
+
 const boxed = (
   daemon: Daemon,
   given: {
@@ -245,19 +262,22 @@ const boxed = (
     readonly data?: Data;
     readonly stashes?: Map<string, string>;
     readonly boxes?: Boxes;
+    readonly shelf?: Shelf;
+    readonly clock?: ManualClock;
   } = {},
 ): Boxed => {
   const client = given.client ?? clientOf(daemon);
   const tendy = given.tendy ?? REED;
   const data = given.data ?? fixture();
   const stashes = given.stashes ?? new Map<string, string>();
-  const clock = manualClock(0);
+  const clock = given.clock ?? manualClock(0);
+  const shelf = given.shelf ?? { held: NOTHING_HELD };
   const notices: Notice[] = [];
   const scroll = fakeScroll();
   const seen = fakeVisibility();
   const stops = stopsOf();
   const Page = () => {
-    const [held, setHeld] = useState<Held>(NOTHING_HELD);
+    const [held, setHeld] = useState<Held>(shelf.held);
     const outbox = useOutboxIn(client.call, clock, NOWHERE);
     return (
       <TimersContext.Provider value={clock}>
@@ -287,7 +307,10 @@ const boxed = (
                 leaves={{ random: () => 0, still: () => true }}
                 notice={(notice) => notices.push(notice)}
                 held={held}
-                onHeld={(change) => setHeld(change)}
+                onHeld={(change) => {
+                  shelf.held = change(shelf.held);
+                  setHeld(shelf.held);
+                }}
                 onSettings={() => {}}
                 stashAt={placeIn(stashes, tendy)}
                 outbox={outbox}
@@ -413,7 +436,7 @@ describe("the box's draft is the daemon's to keep", () => {
     expect(box.field().value).toBe("then the honey and jam");
   });
 
-  test("a draft read that arrives after the person began typing does not overwrite them, and what they typed is saved", async () => {
+  test("a draft read that arrives after the person began typing goes before their words, the cursor stays after them, and both are saved", async () => {
     const daemon = daemonOf();
     daemon.draft = "an older draft";
     const client = clientOf(daemon);
@@ -422,22 +445,44 @@ describe("the box's draft is the daemon's to keep", () => {
     fireEvent.change(box.field(), { target: { value: "new words" } });
     release();
     await settle();
-    expect(box.field().value).toBe("new words");
+    const both = "an older draft\n\nnew words";
+    expect([box.field().value, box.field().selectionStart]).toEqual([
+      both,
+      both.length,
+    ]);
     await advance(box, DRAFT_SAVE_MS);
-    await waitFor(() => expect(daemon.saves).toEqual(["new words"]));
+    await waitFor(() => expect(daemon.saves).toEqual([both]));
+  });
+
+  test("a draft whose read the line refused is read once the line is back, and what is typed meanwhile is saved after it, never over it", async () => {
+    const daemon = daemonOf();
+    daemon.draft = "an older draft";
+    const client = clientOf(daemon);
+    client.reaches(false);
+    const box = boxed(daemon, { client });
+    await type(box, "new words");
+    client.reaches(true);
+    await advance(box, DRAFT_SAVE_MS);
+    const both = "an older draft\n\nnew words";
+    expect([box.field().value, daemon.saves]).toEqual([both, [both]]);
+  });
+
+  test("a box left empty while the line is down shows the kept draft once it is back", async () => {
+    const daemon = daemonOf();
+    daemon.draft = "an older draft";
+    const client = clientOf(daemon);
+    client.reaches(false);
+    const box = boxed(daemon, { client });
+    await settle();
+    client.reaches(true);
+    await advance(box, 1_000);
+    expect([box.field().value, daemon.saves]).toEqual(["an older draft", []]);
   });
 
   test("a line sent before its draft was saved still empties what the daemon keeps, and a page mounted anew opens empty", async () => {
     const daemon = daemonOf();
-    daemon.draft = "put jam on the shelf";
-    const client = clientOf(daemon);
-    const release = client.holds();
-    const box = boxed(daemon, { client });
-    fireEvent.change(box.field(), {
-      target: { value: "put honey on the shelf" },
-    });
-    release();
-    await settle();
+    const box = boxed(daemon);
+    await type(box, "put honey on the shelf");
     keyIn(box.field(), "Enter");
     await waitFor(() =>
       expect(daemon.said).toEqual([
@@ -450,6 +495,231 @@ describe("the box's draft is the daemon's to keep", () => {
     const again = boxed(daemon);
     await settle();
     expect(again.field().value).toBe("");
+  });
+
+  test.each([
+    ["typed on", "hello there, a long letter"],
+    ["cut", "hell"],
+  ])(
+    "a chat left and opened again knows its own words, though no answer came for them: %s, they are saved as they stand",
+    async (_, words) => {
+      const daemon = daemonOf();
+      const client = clientOf(daemon);
+      const shelf: Shelf = { held: NOTHING_HELD };
+      const clock = manualClock(0);
+      const first = boxed(daemon, { client, shelf, clock });
+      await type(first, "hello");
+      daemon.failures.push(failed(503, "unreachable", "the answer was lost"));
+      await advance(first, DRAFT_SAVE_MS);
+      daemon.draft = "hello";
+      client.reaches(false);
+      await type(first, words);
+      first.leave();
+      await settle();
+      client.reaches(true);
+      const again = boxed(daemon, { client, shelf, clock });
+      await settle();
+      await advance(again, DRAFT_SAVE_MS);
+      expect([again.field().value, daemon.draft]).toEqual([words, words]);
+    },
+  );
+
+  test("a chat left and opened again before its save was answered takes the next key, and a send still empties the kept draft", async () => {
+    const daemon = daemonOf();
+    const client = clientOf(daemon);
+    const shelf: Shelf = { held: NOTHING_HELD };
+    const clock = manualClock(0);
+    const first = boxed(daemon, { client, shelf, clock });
+    await type(first, "hello");
+    const release = client.holds();
+    first.leave();
+    const again = boxed(daemon, { client, shelf, clock });
+    fireEvent.change(again.field(), { target: { value: "hell" } });
+    release();
+    await settle();
+    await advance(again, DRAFT_SAVE_MS);
+    expect([again.field().value, daemon.draft]).toEqual(["hell", "hell"]);
+    keyIn(again.field(), "Enter");
+    await settle();
+    await advance(again, DRAFT_SAVE_MS);
+    expect(daemon.draft).toBe("");
+  });
+
+  test("a machine that is away is named once, and what is typed is saved when it is back", async () => {
+    const daemon = daemonOf();
+    const box = boxed(daemon);
+    await settle();
+    daemon.failures.push(
+      failed(503, "machine", "the link to devbox is down, so it got no answer"),
+    );
+    await type(box, "water the tomatoes");
+    await advance(box, DRAFT_SAVE_MS);
+    expect(daemon.saves).toEqual([]);
+    await advance(box, 1_000);
+    expect([box.notices.length, daemon.saves]).toEqual([
+      1,
+      ["water the tomatoes"],
+    ]);
+  });
+
+  test("a send asks for the kept draft to go in the same moment as the message, so a page put away at once leaves none", async () => {
+    const daemon = daemonOf();
+    const box = boxed(daemon);
+    await type(box, "put jam on the shelf");
+    await advance(box, DRAFT_SAVE_MS);
+    await advance(box, 60_000);
+    const before = box.client.calls.length;
+    keyIn(box.field(), "Enter");
+    expect(
+      box.client.calls
+        .slice(before)
+        .map(({ name }) => name)
+        .filter((name) => name.startsWith("tendies.")),
+    ).toEqual(["tendies.say", "tendies.replaceDraft"]);
+    await settle();
+    expect(daemon.draft).toBe("");
+  });
+
+  test("a computer that hangs with the line open is waited for half a minute and then asked again, and what it does late is undone by what came after", async () => {
+    const daemon = daemonOf();
+    const client = clientOf(daemon);
+    const box = boxed(daemon, { client });
+    await settle();
+    const wakes = client.holds();
+    await type(box, "hello");
+    await advance(box, DRAFT_SAVE_MS);
+    fireEvent.change(box.field(), { target: { value: "" } });
+    await advance(box, ANSWER_PATIENCE_MS);
+    await advance(box, 1_000);
+    const asked = client.calls.filter(
+      ({ name }) => name === "tendies.replaceDraft",
+    ).length;
+    await act(async () => wakes());
+    await settle();
+    await advance(box, 2_000);
+    expect([asked, box.field().value, daemon.draft]).toEqual([2, "", ""]);
+  });
+
+  test("a machine on an older Tend, which cannot compare, is read first and saved to only when it still holds what was known", async () => {
+    const daemon = daemonOf();
+    const older = failed(404, "unknown", "devbox runs an older Tend");
+    const client = clientOf(daemon, {
+      "tendies.heldDraft": () => older,
+      "tendies.replaceDraft": () => older,
+      "tendies.draft": () => answered(daemon.draft),
+      "tendies.keepDraft": ({ tendy, draft }) => {
+        daemon.draft = draft;
+        return answered({ kept: tendy });
+      },
+    });
+    const box = boxed(daemon, { client });
+    await type(box, "mine");
+    await advance(box, DRAFT_SAVE_MS);
+    const first = daemon.draft;
+    daemon.draft = "theirs";
+    await type(box, "mine, and more");
+    await advance(box, DRAFT_SAVE_MS);
+    await settle();
+    expect([first, daemon.draft, box.notices]).toEqual([
+      "mine",
+      "theirs\n\nmine, and more",
+      [],
+    ]);
+  });
+
+  test("a page shown again looks at the kept draft, so words sent from another screen meanwhile are gone from its box", async () => {
+    const daemon = daemonOf();
+    const box = boxed(daemon);
+    await type(box, "buy milk");
+    await advance(box, DRAFT_SAVE_MS);
+    act(() => box.seen.hide());
+    daemon.draft = "";
+    await act(async () => box.seen.show());
+    await settle();
+    expect([box.field().value, daemon.draft]).toEqual(["", ""]);
+  });
+
+  test("coming back to the field looks at the kept draft, so words sent from another screen are gone from it", async () => {
+    const daemon = daemonOf();
+    const box = boxed(daemon);
+    await type(box, "buy milk");
+    await advance(box, DRAFT_SAVE_MS);
+    daemon.draft = "";
+    fireEvent.focus(box.field());
+    await settle();
+    expect(box.field().value).toBe("");
+  });
+
+  test.each([
+    ["the field is left", (box: Boxed) => void fireEvent.blur(box.field())],
+    ["the page is hidden", (box: Boxed) => box.seen.hide()],
+  ])(
+    "composing that never says it ended is over once %s",
+    async (_, leaves) => {
+      const daemon = daemonOf();
+      const box = boxed(daemon);
+      await settle();
+      fireEvent.compositionStart(box.field());
+      await act(async () => leaves(box));
+      daemon.draft = "written on the phone";
+      await act(async () => box.seen.show());
+      fireEvent.focus(box.field());
+      await advance(box, DRAFT_SAVE_MS);
+      expect(box.field().value).toBe("written on the phone");
+    },
+  );
+
+  test("a draft that arrives is in the field at once, so the next key lands in it", async () => {
+    const daemon = daemonOf();
+    daemon.draft = "an older draft";
+    const client = clientOf(daemon);
+    const release = client.holds();
+    const box = boxed(daemon, { client });
+    fireEvent.change(box.field(), { target: { value: "new words" } });
+    await act(async () => {
+      release();
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+      const next = `${box.field().value}!`;
+      fireEvent.change(box.field(), { target: { value: next } });
+    });
+    await advance(box, DRAFT_SAVE_MS);
+    expect(daemon.draft).toBe("an older draft\n\nnew words!");
+  });
+
+  test("a draft asked for on an earlier visit goes before the words typed since the chat was opened again", async () => {
+    const daemon = daemonOf();
+    daemon.draft = "an older draft";
+    const client = clientOf(daemon);
+    const shelf: Shelf = { held: NOTHING_HELD };
+    const clock = manualClock(0);
+    const release = client.holds();
+    boxed(daemon, { client, shelf, clock }).leave();
+    const again = boxed(daemon, { client, shelf, clock });
+    fireEvent.change(again.field(), { target: { value: "dear Ana" } });
+    release();
+    await settle();
+    await advance(again, DRAFT_SAVE_MS);
+    const both = "an older draft\n\ndear Ana";
+    expect([again.field().value, daemon.draft]).toEqual([both, both]);
+  });
+
+  test("a line sent before the kept draft arrived goes alone, and the draft is there after it", async () => {
+    const daemon = daemonOf();
+    daemon.draft = "an older draft";
+    const client = clientOf(daemon);
+    const release = client.holds();
+    const box = boxed(daemon, { client });
+    fireEvent.change(box.field(), { target: { value: "new words" } });
+    keyIn(box.field(), "Enter");
+    release();
+    await waitFor(() =>
+      expect(daemon.said).toEqual([{ words: "new words", goes: "now" }]),
+    );
+    await advance(box, DRAFT_SAVE_MS);
+    expect([box.field().value, daemon.draft]).toEqual([
+      "an older draft",
+      "an older draft",
+    ]);
   });
 });
 

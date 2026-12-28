@@ -16,7 +16,9 @@ import { askViewOf } from "../../../../packages/view/src/asks";
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Act, AskView } from "../../../../packages/view/src/index";
 import { draftsOf, KeptDrafts, useAnswering } from "./answering";
-import { fakeStored } from "../stored/fake";
+import { manualClock } from "../../../../packages/world/src/fake";
+import { computer } from "../../test-support/stored";
+import { fakeStored, storedOn, type Facts } from "../stored/fake";
 import type { Stored } from "../stored/stored";
 
 afterEach(cleanup);
@@ -399,13 +401,13 @@ test("the board follows the phone's unfinished picks and the phone follows the b
 test("reconnecting restores picks without copying notes, secrets or approvals", async () => {
   const facts = fakeStored();
   const sent: unknown[] = [];
-  const store: Stored = {
+  const store = storedOn({
     ...facts,
     write: async (key, value) => {
       sent.push(value);
       return facts.write(key, value);
     },
-  };
+  });
   const phone = device(store);
   const mac = device(store);
   facts.cut();
@@ -437,14 +439,16 @@ test("reconnecting restores picks without copying notes, secrets or approvals", 
 test("a newer pick that arrives while an earlier write is awaiting its receipt wins", async () => {
   const facts = fakeStored();
   const hold = Promise.withResolvers<void>();
-  const phone = device({
-    ...facts,
-    write: async (key, value) => {
-      const problem = await facts.write(key, value);
-      await hold.promise;
-      return problem;
-    },
-  });
+  const phone = device(
+    storedOn({
+      ...facts,
+      write: async (key, value) => {
+        const problem = await facts.write(key, value);
+        await hold.promise;
+        return problem;
+      },
+    }),
+  );
   const mac = device(facts);
   await act(async () => phone.result.current.choose(0, "Per plan"));
   expect(mac.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
@@ -459,13 +463,15 @@ test("two quick picks on one screen never let the first receipt erase the second
   const facts = fakeStored();
   const wait = Promise.withResolvers<void>();
   let n = 0;
-  const phone = device({
-    ...facts,
-    write: async (key, value) => {
-      if (++n === 1) await wait.promise;
-      return facts.write(key, value);
-    },
-  });
+  const phone = device(
+    storedOn({
+      ...facts,
+      write: async (key, value) => {
+        if (++n === 1) await wait.promise;
+        return facts.write(key, value);
+      },
+    }),
+  );
   const desk = device(facts);
   await act(async () => phone.result.current.choose(0, "Per plan"));
   await act(async () => phone.result.current.choose(1, "Per endpoint"));
@@ -511,10 +517,12 @@ test.each(["several", "single map"] as const)(
 );
 
 test("a failed save leaves the selection available and tells the person it is local", async () => {
-  const phone = device({
-    ...fakeStored(),
-    write: async () => "Tend could not save.",
-  });
+  const phone = device(
+    storedOn({
+      ...fakeStored(),
+      write: async () => "Tend could not save.",
+    }),
+  );
   await act(async () => phone.result.current.choose(0, "Per plan"));
   expect(phone.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
   expect(phone.result.current.localOnly).toBe(true);
@@ -523,16 +531,18 @@ test("a delayed first save cannot hide a refused second save on a single screen"
   const facts = fakeStored();
   let n = 0;
   const release = Promise.withResolvers<void>();
-  const phone = device({
-    ...facts,
-    write: async (key, value) => {
-      if (++n === 1) {
-        await release.promise;
-        return facts.write(key, value);
-      }
-      return "disk full";
-    },
-  });
+  const phone = device(
+    storedOn({
+      ...facts,
+      write: async (key, value) => {
+        if (++n === 1) {
+          await release.promise;
+          return facts.write(key, value);
+        }
+        return "disk full";
+      },
+    }),
+  );
   await act(async () => phone.result.current.choose(0, "Per plan"));
   await act(async () => phone.result.current.choose(1, "Per endpoint"));
   expect(phone.result.current.left).toBe(0);
@@ -544,11 +554,11 @@ test("a delayed first save cannot hide a refused second save on a single screen"
 test("a late saved pick and reopening cannot erase a newer unsaved choice, and a successful edit resumes sync", async () => {
   const facts = fakeStored();
   let writes = 0;
-  const store: Stored = {
+  const store = storedOn({
     ...facts,
     write: async (key, value) =>
       ++writes === 2 ? "disk full" : facts.write(key, value),
-  };
+  });
   const drafts = draftsOf(store);
   const phone = device(store, decision(), drafts);
   const desktop = device(facts);
@@ -573,7 +583,10 @@ test("a late saved pick and reopening cannot erase a newer unsaved choice, and a
 
 test("a save warning stays with its revision even after a local edit to a revised card", async () => {
   const view = decision();
-  const phone = device({ ...fakeStored(), write: async () => "refused" }, view);
+  const phone = device(
+    storedOn({ ...fakeStored(), write: async () => "refused" }),
+    view,
+  );
   await act(async () => phone.result.current.choose(0, "Per plan"));
   expect(phone.result.current.localOnly).toBeTrue();
   phone.rerender({ ask: { ...view, version: view.version + 1 } });
@@ -584,13 +597,15 @@ test("a save warning stays with its revision even after a local edit to a revise
 test("a screen keeping a private note cannot claim to have adopted a different saved choice", async () => {
   const facts = fakeStored();
   const sent: unknown[] = [];
-  const phone = device({
-    ...facts,
-    write: async (k, v) => {
-      sent.push(v);
-      return facts.write(k, v);
-    },
-  });
+  const phone = device(
+    storedOn({
+      ...facts,
+      write: async (k, v) => {
+        sent.push(v);
+        return facts.write(k, v);
+      },
+    }),
+  );
   const desktop = device(facts);
   await act(async () => phone.result.current.choose(0, "Per plan"));
   await act(async () =>
@@ -599,7 +614,12 @@ test("a screen keeping a private note cannot claim to have adopted a different s
   await act(async () => desktop.result.current.choose(0, "Per endpoint"));
   expect(phone.result.current.chosen[0]?.picked).toEqual(["Per plan"]);
   await act(async () => phone.result.current.choose(1, "Per endpoint"));
-  expect(sent.at(-1)).toMatchObject({ previous: [[1], [], []] });
+  expect(phone.result.current.localOnly).toBeTrue();
+  expect(desktop.result.current.chosen.map((one) => one.picked)).toEqual([
+    ["Per endpoint"],
+    [],
+    [],
+  ]);
   expect(JSON.stringify(sent)).not.toContain("for this plan");
 });
 
@@ -608,7 +628,7 @@ test("a screen keeping a private note cannot claim to have adopted a different s
 const paired = (count = 2, several = false) => {
   const facts = fakeStored();
   let lost = false;
-  const store: Stored = {
+  const store: Facts = {
     ...facts,
     write: async (key, request) => {
       const read = await facts.read(key);
@@ -634,19 +654,19 @@ const paired = (count = 2, several = false) => {
   };
   let offline = false;
   const phone = device(
-    {
+    storedOn({
       ...store,
       read: async (k) =>
-        offline ? { kind: "refused", why: "offline" } : facts.read(k),
+        offline && !lost ? { kind: "refused", why: "offline" } : facts.read(k),
       follow: (key, hear) =>
         facts.follow(key, (read) => {
           if (!offline) hear(read);
         }),
       write: async (k, v) => (offline && !lost ? "offline" : store.write(k, v)),
-    },
+    }),
     independent,
   );
-  const mac = device(store, independent);
+  const mac = device(storedOn(store), independent);
   return {
     facts,
     phone,
@@ -746,17 +766,19 @@ test("losing a receipt cannot replay a pick over a later confirmed change to the
   const facts = fakeStored();
   const hold = Promise.withResolvers<void>();
   let writes = 0;
-  const phone = device({
-    ...facts,
-    write: async (key, value) => {
-      await facts.write(key, value);
-      if (++writes === 1) {
-        await hold.promise;
-        return "receipt lost";
-      }
-      return null;
-    },
-  });
+  const phone = device(
+    storedOn({
+      ...facts,
+      write: async (key, value) => {
+        await facts.write(key, value);
+        if (++writes === 1) {
+          await hold.promise;
+          return "receipt lost";
+        }
+        return null;
+      },
+    }),
+  );
   const mac = device(facts);
   await act(async () => phone.result.current.choose(0, "Per plan"));
   await act(async () => mac.result.current.choose(0, "Per endpoint"));
@@ -801,4 +823,29 @@ test("multiple offline toggles after a lost receipt keep the last selection when
     ["Per endpoint"],
   ]);
   expect([...phone.acts, ...mac.acts]).toHaveLength(0);
+});
+
+test("a pick made before the saved ones were heard is never sent without naming those it replaces, and both screens' picks survive", async () => {
+  const facts = computer();
+  const clock = manualClock(0);
+  const shown = decision();
+  const view = {
+    ...shown,
+    questions: shown.questions.map((one) => ({ ...one, when: undefined })),
+  };
+  const mac = device(facts.line("mac", clock).stored, view);
+  const phoneLine = facts.line("phone", clock);
+  await act(async () => mac.result.current.choose(0, "Per plan"));
+  phoneLine.cut();
+  const phone = device(phoneLine.stored, view);
+  await act(async () => {});
+  phoneLine.mend();
+  await act(async () => phone.result.current.choose(1, "Per endpoint"));
+  expect([
+    phoneLine.asked
+      .filter((one) => one.name === "stored.write")
+      .map(({ value }) => isRecord(value) && value.previous !== undefined),
+    phone.result.current.localOnly,
+    mac.result.current.chosen.map((one) => one.picked),
+  ]).toEqual([[true], false, [["Per plan"], ["Per endpoint"], []]]);
 });

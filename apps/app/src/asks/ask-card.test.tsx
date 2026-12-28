@@ -26,7 +26,7 @@ import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake";
 import type { Act, AskView } from "../../../../packages/view/src/index";
 import { draftsOf, KeptDrafts } from "./answering";
 import { AskCard } from "./ask-card";
-import { fakeStored } from "../stored/fake";
+import { fakeStored, storedOn } from "../stored/fake";
 import { TimersContext } from "../kit/timers";
 import { manualClock } from "../../../../packages/world/src/fake";
 
@@ -510,10 +510,9 @@ test("showing and clearing the save notice keeps focus in the option note", asyn
   const failed = Promise.withResolvers<string | null>();
   const saved = Promise.withResolvers<string | null>();
   const writes = [failed, saved];
-  const drafts = draftsOf({
-    ...fakeStored(),
-    write: () => writes.shift()!.promise,
-  });
+  const drafts = draftsOf(
+    storedOn({ ...fakeStored(), write: () => writes.shift()!.promise }),
+  );
   const view = render(
     <KeptDrafts.Provider value={drafts}>
       <AskCard

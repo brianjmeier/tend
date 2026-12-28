@@ -595,7 +595,7 @@ describe("the kit page", () => {
         touched.push(`read:${key}`),
         { kind: "read", value: null }
       ),
-      write: async (key) => (touched.push(`write:${key}`), null),
+      change: async (key) => (touched.push(`change:${key}`), null),
       follow: (key) => {
         touched.push(`follow:${key}`);
         return () => {};
