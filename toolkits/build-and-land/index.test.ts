@@ -1663,7 +1663,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     loop.shows(built);
     await loop.look();
     expect(mailedTo(loop, reviewer)).toEqual(before);
-    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("our Reviewer");
   });
 
   for (const after of [0, 1])
@@ -1706,7 +1706,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await loop.look();
     expect(answers.map((answer) => answer.kind)).toEqual(["done"]);
     expect(mailedTo(loop, reviewer)).toEqual(before);
-    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("our Reviewer");
   });
 
   test("the earlier version's Wait for me is respected if the person already chose it", async () => {
@@ -1716,7 +1716,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     loop.shows(built);
     await loop.look();
     expect(mailedTo(loop, reviewer)).toEqual(messages);
-    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("our Reviewer");
   });
 
   test("an approval in the loop passes optional findings to the new Fixer once, without a GitHub review", async () => {
@@ -3197,7 +3197,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       merges(loop),
       openOf(loop),
       loop.stepOf(await loop.flow(), "shelf"),
-    ]).toEqual([1, [], [], "you"] as never);
+    ]).toEqual([1, [], [], "manual"] as never);
     loop.shows(built, HELD);
     doneOf(await pressed(loop, "pr.whoLands", GIVEN_BACK));
     shownTo(loop, built, HELD, 3);
@@ -3269,7 +3269,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     ).toMatchObject({
       readies: 1,
       asked: 0,
-      step: "you",
+      step: "manual",
       merges: [],
     });
   });
@@ -3290,7 +3290,7 @@ describe("the flow lands what it approved, from the head's look", () => {
       landsAsked(loop),
       mailedTo(loop, built),
       loop.stepOf(await loop.flow(), "shelf"),
-    ]).toEqual([1, [], [], [], "you"] as never);
+    ]).toEqual([1, [], [], [], "manual"] as never);
     loop.shows(built, HELD);
     doneOf(await pressed(loop, "pr.whoLands", GIVEN_BACK));
     loop.shows(built, HELD);
@@ -3300,7 +3300,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     doneOf(await pressed(loop, "pr.draft", ONE));
     loop.shows(built, HELD);
     await loop.look();
-    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("you");
+    expect(loop.stepOf(await loop.flow(), "shelf")).toBe("manual");
   });
 
   test("a manual draft seen both before and after a push leaves no old card", async () => {
@@ -3676,6 +3676,46 @@ describe("one way to land, whoever built it", () => {
     expect([merges(loop).length, yesCards(loop).length]).toEqual([1, 1]);
   });
 
+  test("a change that waits for a time before the person's yes says its turn while no card is open, and you once one is", async () => {
+    const loop = loopGarden();
+    const built = await approvedNeeding(loop);
+    const draft = { ...HELD, approved: false };
+    commented(loop, 3);
+    const until = `until ${new Date(loop.g.clock.now() + 24 * 60 * 60_000).toISOString().slice(0, 16)}Z`;
+    shownTo(loop, built, draft, 3);
+    doneOf(await pressed(loop, "pr.waitFor", { ...ONE, on: until }));
+    const stands = async () => {
+      shownTo(loop, built, draft, 4);
+      await loop.look();
+      return [
+        yesCards(loop).length,
+        ...(loop.standOf(await loop.flow(), "shelf")?.slice(0, 2) ?? []),
+      ];
+    };
+    const waits = await stands();
+    shownTo(loop, built, draft, 3);
+    doneOf(await pressed(loop, "pr.unblock", { ...ONE, by: until }));
+    expect([waits, await stands()]).toEqual([
+      [0, "its turn", "draft · after 2026-01-06 09:06 UTC, then you"],
+      [1, "you", `draft · your yes: ${LOOK}`],
+    ]);
+    expect([loop.readies(), merges(loop)]).toEqual([0, []]);
+  });
+
+  test("once the person answered the card, the change is no longer theirs, also before the next look", async () => {
+    const loop = loopGarden();
+    const built = await approvedNeeding(loop);
+    shownTo(loop, built, HELD, 3);
+    await loop.look();
+    const before = loop.stepOf(await loop.flow(), "shelf");
+    loop.shows(built, HELD);
+    doneOf(await loop.g.answer(yesCards(loop)[0]!.id, YES));
+    expect([before, loop.stepOf(await loop.flow(), "shelf")]).toEqual([
+      "you",
+      "Tend",
+    ]);
+  });
+
   test("Not yet holds the draft without sending an empty proof assignment or asking again at that head", async () => {
     const loop = loopGarden();
     const built = await approvedNeeding(loop);
@@ -3811,7 +3851,7 @@ describe("one way to land, whoever built it", () => {
       loop.stepOf(await loop.flow(), "PR 1"),
       reviewers(),
       merges(loop),
-    ]).toEqual(["denied", [], "you", [], []] as never);
+    ]).toEqual(["denied", [], "manual", [], []] as never);
   });
 
   const peeked = async (
@@ -6840,7 +6880,7 @@ describe("the flow on the head's board", () => {
     ] as never);
   });
 
-  test("a manual change waits on you in its garden and the garden above without a landing ask", async () => {
+  test("a manual change with no card open reads manual in its garden and the garden above, and raises no landing ask", async () => {
     const loop = loopGarden();
     const { g, lead } = loop;
     const alder = await gardenUnder(loop, "Alder");
@@ -6862,7 +6902,7 @@ describe("the flow on the head's board", () => {
       await looked(),
       await looked(),
       g.record().asks.filter((one) => one.key?.startsWith("lands-by-you-")),
-    ]).toEqual([["you", "you"], ["you", "you"], []] as never);
+    ]).toEqual([["manual", "manual"], ["manual", "manual"], []] as never);
   });
 
   test("only a red check GitHub does not require is left: the change waits on the person, and goes on once they do without it", async () => {
@@ -7044,16 +7084,42 @@ describe("the flow on the head's board", () => {
         "I do it",
       ),
     );
+    const answered = closing.stepOf(await closing.flow(), "jars");
     await closing.look();
     expect([
       asked,
       waits,
+      answered,
       closing.stepOf(await closing.flow(), "jars"),
     ]).toEqual([
       ["you", draftLine(REVIEWER_ENDED_LINE), LINK],
       "you",
       "stalled",
+      "stalled",
     ] as never);
+  });
+
+  test("a ticket that waits is not yours because another garden's ticket of the same key asks you", async () => {
+    const loop = loopGarden();
+    const alder = await gardenUnder(loop, "Alder");
+    const jars = (on: string) => ({
+      key: "jars",
+      brief: `Put the jars on the ${on}.`,
+      waitsOn: [on],
+    });
+    await loop.start("shelf", "Build the shelf.");
+    doneOf(await loop.lead.call("build-and-land.start", jars("shelf")));
+    const other = await startIn(loop, alder, "desk");
+    doneOf(
+      await loop.g.tendOf(alder).call("build-and-land.start", jars("desk")),
+    );
+    await loop.g.leave(other, { kind: "person" });
+    await loop.look();
+    expect(loop.asked("waits-on-closed-jars")).toEqual([]);
+    expect([
+      loop.stepOf(await loop.flow(), "jars"),
+      loop.stepOf(await flowAt(loop.g.tendOf(alder)), "jars"),
+    ]).toEqual(["waiting", "you"]);
   });
 
   test("a Builder idle with no result reads building after its first miss and stalled after its second; one waiting on the person reads its step through both", async () => {
@@ -7690,6 +7756,11 @@ describe("the flow on the head's board", () => {
     "Manual: only you mark it ready and merge…",
   ] as const;
 
+  const MANUAL_UNASKED = [
+    "manual",
+    "only you mark it ready and merge it",
+  ] as const;
+
   const YES_STANDS = [
     "you",
     "your yes: you asked that nothing lands without…",
@@ -7755,7 +7826,7 @@ describe("the flow on the head's board", () => {
       when: "nobody agreed how it is verified",
       shown: {},
       first: plantsNoTerms,
-      stands: MANUAL_STANDS,
+      stands: MANUAL_UNASKED,
     },
     {
       when: "the person took it over",
@@ -7771,7 +7842,7 @@ describe("the flow on the head's board", () => {
         await held.loop.look();
         await earlierVersionRan(held);
       },
-      stands: MANUAL_STANDS,
+      stands: MANUAL_UNASKED,
     },
     {
       when: "nothing lands without the person's yes",
@@ -7787,7 +7858,7 @@ describe("the flow on the head's board", () => {
         held.loop.g.choose("pr.nothingWithoutYou", "always");
         cardsRefused(held);
       },
-      stands: YES_STANDS,
+      stands: ["Tend", "then your yes: you asked that nothing lands…"],
     },
     {
       when: "its checks run again",

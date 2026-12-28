@@ -1268,7 +1268,8 @@ describe("a change that needs the person's yes", () => {
   test.each(["SUCCESS", "PENDING"] as const)(
     "no card asks while the change waits its turn, and one that is open goes, its checks at %s",
     async (ci) => {
-      const { g, fixer, look, cards } = await planted([LOOK]);
+      const { g, fixer, look, cards, gates } = await planted([LOOK]);
+      const asks = async () => doneOf(await fixer.call("pr.tender", ONE)).asks;
       for (const _ of [1, 2])
         g.world.http.respond(
           "POST",
@@ -1276,13 +1277,19 @@ describe("a change that needs the person's yes", () => {
           ok({ id: 1, html_url: `${LINK}#issuecomment-1` }),
         );
       await look({ draft: true });
-      expect(cards()).toHaveLength(1);
+      expect([cards().length, await asks()]).toEqual([1, true]);
       const on = `until ${new Date(g.clock.now() + 3_600_000).toISOString().slice(0, 19)}Z`;
       doneOf(await fixer.call("pr.waitFor", { ...ONE, on }));
       await look({ draft: true, ci });
-      expect(cards()).toEqual([]);
+      expect([cards(), await asks()]).toEqual([[], false]);
       await look({ draft: true });
       expect(cards()).toEqual([]);
+      expect(await gates()).toMatchObject({
+        stand: {
+          who: "turn",
+          line: expect.stringMatching(/^after .*, then you$/),
+        },
+      });
     },
   );
 
@@ -3146,8 +3153,9 @@ describe("a draft from a version that did not note who made it", () => {
   ] as const)(
     "%s: it stays manual and the person is asked once, and Tend goes on when told to",
     async (_name, guessed, now) => {
-      const { g, look, sweeps, raised, listed, manual } =
+      const { g, fixer, look, sweeps, raised, listed, manual } =
         await updated(guessed);
+      const asks = async () => doneOf(await fixer.call("pr.tender", ONE)).asks;
       await look(now);
       expect(await manual()).toBe(true);
       expect(mutations(g)).toEqual([]);
@@ -3155,12 +3163,22 @@ describe("a draft from a version that did not note who made it", () => {
       await sweeps();
       expect(raised()).toHaveLength(1);
       expect(listed()[0]?.context).toContain(TITLE);
+      expect(await asks()).toBe(true);
       doneOf(await g.answer(listed()[0]!.id, "Tend"));
-      expect(await manual()).toBe(false);
+      expect([await manual(), await asks()]).toEqual([false, false]);
       await sweeps();
       expect(raised()).toHaveLength(1);
     },
   );
+
+  test("while a manual change waits for its checks, its stand promises no yes to ask for", async () => {
+    const { look, gates } = await updated(true);
+    await look(DRAFTED);
+    expect(await gates({ ...DRAFTED, ci: "PENDING" })).toMatchObject({
+      manual: true,
+      stand: { who: "ci", line: "CI running" },
+    });
+  });
 
   // A version before the marks kept only in its record that it had made the draft.
   const draftedBefore = async (needsYou: readonly Json[] = []) => {

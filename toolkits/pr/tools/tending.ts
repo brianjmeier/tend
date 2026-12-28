@@ -11,7 +11,7 @@ import {
 } from "tend";
 
 import { branchKey, decodeAgreement } from "../agreement";
-import { manualNow } from "../manual";
+import { isListed, manualNow } from "../manual";
 import { readStand } from "../stand";
 import {
   branchHeld,
@@ -27,6 +27,7 @@ import {
   type BranchHeld,
 } from "../tender";
 import { LEAVE_SAYS } from "../left";
+import { asksNow } from "../yes";
 import { answered, PR, refOf } from "./answers";
 
 export const TAKE_SAYS =
@@ -42,7 +43,7 @@ export const TENDED_SAYS =
   "The pull requests you tend, any number of them, and in worktreeOn the one your worktree stands on: what each owes is told to you, and nobody else may take it while you live.";
 
 export const TENDER_SAYS =
-  "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, and link is its address.";
+  "Who tends one pull request now: tender is the id of the Tendy that tends it, or null when none does, link is its address, and asks is true while an open card asks the person about it.";
 
 export const TENDINGS_SAYS =
   "Every pull request a live Tendy tends and still watches, open and not left, each with its tender: [{ tendy, owner, repo, number, link, fork, title, needsReview }]; needsReview means an agreed change awaits its first review; fork is true when it comes from a fork, false when not, and null until pr has read it.";
@@ -198,6 +199,8 @@ export const tendingTools = {
       doneAll({
         tender: [...(await tendersOf(tend, refOf(input)))][0] ?? null,
         link: linkOf(refOf(input)),
+        asks:
+          asksNow(tend, refOf(input)) || (await isListed(tend, refOf(input))),
       }),
   }),
   leaveFor: defineTool({
