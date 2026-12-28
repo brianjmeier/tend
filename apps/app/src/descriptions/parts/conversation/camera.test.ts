@@ -98,9 +98,9 @@ test("two fingers moving apart zoom about their middle, and moving together pan"
   });
 });
 
-test("a canvas opens at 100 % at the top left, or at the content's width when it is wider than the pane", () => {
+test("a canvas opens at 100 % in the middle of the pane, from the top, or at the content's width when it is wider than the pane", () => {
   expect(firstCamera(reachOf({ width: 600, height: 900 }, []), PANE)).toEqual({
-    x: 24,
+    x: 100,
     y: 24,
     scale: 1,
   });
@@ -115,7 +115,7 @@ test("a canvas opens at 100 % at the top left, or at the content's width when it
   ]);
 });
 
-test("what is kept is the content's point at the pane's top left in shares of the column's 720 px measure, the zoom as the scale itself, and the pane's width", () => {
+test("what is kept at a chosen zoom is the content's point at the pane's top left in shares of the column's 720 px measure, the zoom as the scale itself, and the pane's width", () => {
   const camera = { x: 24 - 360 * 1.5, y: 24 - 900 * 1.5, scale: 1.5 };
   const kept = keptOf(camera, PANE, AWAY);
   expect(kept.across).toBeCloseTo(360 / COLUMN_PX, 10);
@@ -290,8 +290,8 @@ test("Fit always shows a card: where the smallest zoom leaves the corner of the 
   const column = reachOf({ width: 363, height: 900 }, [far]);
   const placed = reachOf({ width: 363, height: 0 }, [near, far]);
   expect([firstCamera(column, phone), firstCamera(placed, phone)]).toEqual([
-    { x: 24, y: 24, scale: 0.25 },
-    { x: 24 - 600 * 0.25, y: 24, scale: 0.25 },
+    { x: 160, y: 24, scale: 0.25 },
+    { x: 156 - 600 * 0.25, y: 24, scale: 0.25 },
   ]);
 });
 
@@ -313,7 +313,7 @@ test("Fit goes no smaller than the smallest size a zoom press reaches, so after 
 
 test("a camera kept at its fit keeps the fit, not the scale it had, and opens at whatever fit the pane gives next time; a zoom unlike the fit is kept as itself", () => {
   const fitted = { x: 24, y: 24 - 300 * 0.4, scale: 0.4 };
-  const kept = keptOf(fitted, PANE, fitted);
+  const kept = keptOf(fitted, PANE, { ...fitted, y: 24 });
   const chosen = keptOf({ ...fitted, scale: 0.7 }, PANE, fitted);
   const now = { x: 24, y: 24, scale: 1 };
   expect([
@@ -322,5 +322,55 @@ test("a camera kept at its fit keeps the fit, not the scale it had, and opens at
     Math.round((24 - cameraOf(kept, PANE, now).y) * 1e6) / 1e6,
     chosen.zoom,
     cameraOf(chosen, PANE, now).scale,
-  ]).toEqual(["fit", 1, 300, 0.7, 0.7]);
+  ]).toEqual(["fitted", 1, 300, 0.7, 0.7]);
+});
+
+test("Fit centres what is on the board, cards left of its start and all, and a board holding only placed cards centres on those", () => {
+  const wide = { x: -200, y: 60, width: 1120, height: 300 };
+  const spread = firstCamera(reachOf({ width: 720, height: 900 }, [wide]), {
+    width: 1400,
+    height: 700,
+  });
+  const alone = firstCamera(
+    reachOf({ width: 720, height: 0 }, [
+      { x: 900, y: 0, width: 400, height: 200 },
+    ]),
+    PANE,
+  );
+  expect([spread, alone]).toEqual([
+    { x: (1400 - 1120) / 2 + 200, y: 24, scale: 1 },
+    { x: 200 - 900, y: 24, scale: 1 },
+  ]);
+});
+
+test("a board left at its fit opens centred on a pane of any width, and one panned from there keeps how far it was panned", () => {
+  const reach = reachOf({ width: 600, height: 900 }, []);
+  const other: Size = { width: 1400, height: 700 };
+  const [fit, there] = [firstCamera(reach, PANE), firstCamera(reach, other)];
+  const left = keptOf(fit, PANE, fit);
+  const panned = keptOf({ ...fit, x: fit.x - 72 }, PANE, fit);
+  expect([
+    cameraOf(left, other, there).x,
+    Math.round(cameraOf(panned, other, there).x),
+  ]).toEqual([400, 400 - 72]);
+});
+
+test("a view Tend 0.0.x kept at its fit opens where it was scrolled to, centred; one with cards left of or above the board's start, or panned sideways, opens at Fit", () => {
+  const old = (across: number, down: number) =>
+    readCamera(
+      placeOf({
+        text: JSON.stringify({ across, down, zoom: "fit", width: 1440 }),
+      }),
+    );
+  expect([
+    old(0, 0.5),
+    old(-900 / COLUMN_PX, 0),
+    old(0, -1),
+    old(0.3, 0),
+  ]).toEqual([
+    { across: 0, down: 0.5, zoom: "fitted", width: 1440 },
+    null,
+    null,
+    null,
+  ]);
 });

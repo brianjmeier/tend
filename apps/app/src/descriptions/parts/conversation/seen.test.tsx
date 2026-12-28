@@ -96,11 +96,13 @@ const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 type Boxes = Readonly<Record<string, Box>> & { readonly bubble: Box };
 
-const BELOW: Boxes = {
-  plan: { x: 0, y: 0, width: 600, height: 200 },
-  canvas: { x: 0, y: 700, width: 600, height: 200 },
+const belowIn = (column: number): Boxes => ({
+  plan: { x: 0, y: 0, width: column, height: 200 },
+  canvas: { x: 0, y: 700, width: column, height: 200 },
   bubble: NOTHING,
-};
+});
+
+const BELOW = belowIn(600);
 
 const recording = (stored: Facts) => {
   const writes: (readonly [string, Json | null])[] = [];
@@ -489,7 +491,7 @@ test("pressing an arrow moves the canvas by the shortest move, without zooming, 
   const moved = cameraOf(view);
   after(clock, 1000);
   expect([moved, outlinedIn(view), arrowsIn(view)]).toEqual([
-    { x: 44, y: -344, scale: 1 },
+    { x: 200, y: -344, scale: 1 },
     [],
     [],
   ]);
@@ -533,7 +535,7 @@ test("a card under the open bubble is pointed at from the open part's edge besid
     stored,
     withNotes(1),
     {
-      ...BELOW,
+      ...belowIn(536),
       plan: { x: 650, y: 0, width: 200, height: 200 },
       bubble: { x: 600, y: 16, width: 384, height: 504 },
     },
@@ -912,7 +914,7 @@ test("while the bubble covers the whole canvas there are no arrows, wide at its 
   const phone = drawnSeenBy(
     await seeded({ plan: PLAN_AT, canvas: STALE }),
     withNotes(1),
-    BELOW,
+    belowIn(312),
     fakeVisibility(),
     { ...PHONE, extent: { width: 312, height: 900 } },
   ).view;
@@ -952,7 +954,7 @@ test("beside a bubble at its reading size in a pane two panes wide, the down arr
     stored,
     withNotes(1),
     {
-      ...BELOW,
+      ...belowIn(236),
       ...footOf(700),
       bubble: { x: 300, y: 16, width: 384, height: 504 },
     },
@@ -975,7 +977,7 @@ test("on a phone's width with the bubble folded, the down arrow stands above the
   const { view } = drawnSeenBy(
     stored,
     withNotes(1),
-    { ...BELOW, ...footOf(360) },
+    { ...belowIn(PHONE.extent.width), ...footOf(360) },
     fakeVisibility(),
     PHONE,
   );
@@ -1012,8 +1014,8 @@ test("an arrow moves along its edge clear of the card under it, and further clea
     view.container.querySelector<HTMLElement>('[data-card="plan"]')!,
   );
   expect([before, placeOf(view, "down")]).toEqual([
-    { left: "628px", top: "562px", right: "", bottom: "" },
-    { left: "635px", top: "562px", right: "", bottom: "" },
+    { left: "804px", top: "562px", right: "", bottom: "" },
+    { left: "811px", top: "562px", right: "", bottom: "" },
   ]);
 });
 
@@ -1086,8 +1088,8 @@ test("a sideways wheel over a box in a card that scrolls sideways, as a wide tab
 test("an arrow press lands the card inside the open part with 44 px to spare on each side it can, clear of the arrows' strip and never flush against the head strip", async () => {
   const stored = await seeded({ plan: STALE, canvas: STALE });
   const { view } = drawnOn(stored, withNotes(1), {
-    plan: { x: 0, y: -900, width: 600, height: 200 },
-    canvas: { x: 0, y: 900, width: 600, height: 200 },
+    plan: { x: -176, y: -900, width: 600, height: 200 },
+    canvas: { x: -176, y: 900, width: 600, height: 200 },
     bubble: NOTHING,
   });
   fireEvent.click(
@@ -1098,8 +1100,8 @@ test("an arrow press lands the card inside the open part with 44 px to spare on 
     view.getByRole("button", { name: "A changed drawing below: go to it" }),
   );
   expect([above, cameraOf(view)]).toEqual([
-    { x: 44, y: 944, scale: 1 },
-    { x: 44, y: 600 - 44 - 1100, scale: 1 },
+    { x: 44 + 176, y: 944, scale: 1 },
+    { x: 44 + 176, y: 600 - 44 - 1100, scale: 1 },
   ]);
 });
 
@@ -1211,7 +1213,7 @@ test("an open ask out of view gets its own arrow in the colour that waits on you
       ["up", "A changed drawing above: go to it", ""],
     ],
     true,
-    { x: 44, y: 44, scale: 1 },
+    { x: 140, y: 44, scale: 1 },
   ]);
 });
 
@@ -1306,8 +1308,8 @@ test("a card that arrives above what the person is looking at does not push it: 
   });
   act(() => redraw(askedBy(withNotes(1))));
   expect([before, cameraOf(view)]).toEqual([
-    { x: 24, y: 24, scale: 1 },
-    { x: 24, y: 24 - 262, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
+    { x: 200, y: 24 - 262, scale: 1 },
   ]);
 });
 
@@ -1381,7 +1383,7 @@ test("a garden reopened three times and reloaded, while its pages get their size
     clientX: 500,
     clientY: 300,
   });
-  fireEvent.wheel(ground, { deltaX: 0, deltaY: 3340, deltaMode: 0 });
+  fireEvent.wheel(ground, { deltaX: 0, deltaY: 2480, deltaMode: 0 });
   after(first.clock, 300);
   const left = cameraOf(first.view);
   const pointOf = (camera: {

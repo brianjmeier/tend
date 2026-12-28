@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 
-import { CARD_GAP_PX, standClear, type Flowing, type Placed } from "./stand";
+import {
+  asideOf,
+  CARD_GAP_PX,
+  standClear,
+  type Flowing,
+  type Placed,
+} from "./stand";
 
 const WIDE = 600;
 
@@ -84,4 +90,11 @@ test("cards that do not meet stay where they are, beside each other or above, an
     ],
     lowered: [0, 0],
   });
+});
+
+test("a card wider than a framed card of words moves left by half of what it has over the reading column, in whole pixels as a box is measured in, and any narrower one stays at the column's edge", () => {
+  expect(
+    [1120, 1425, 746, 720, 540].map((width) => asideOf(width, 720)),
+  ).toEqual([-200, -352, 0, 0, 0]);
+  expect(asideOf(746, 0)).toBe(0);
 });

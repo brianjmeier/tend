@@ -13,7 +13,7 @@ import type { Stashes } from "../../../composer/stash";
 import type { Data } from "../../../../../../packages/view/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
 import { GARDEN_IN_VIEW } from "../../live";
-import { COLUMN_PX, type Kept } from "./camera";
+import { COLUMN_PX, firstCamera, reachOf, type Kept } from "./camera";
 import { windowOf } from "../../window";
 import {
   drawnWith,
@@ -187,10 +187,10 @@ test("a description with no Conversation, as Home's, draws no canvas", () => {
   ]).toEqual([null, true]);
 });
 
-test("the canvas opens at 100 % at the top left, and at the content's width on a pane narrower than its content", () => {
+test("the canvas opens at 100 % in the middle, from the top, and at the content's width on a pane narrower than its content", () => {
   const wide = drawnAt(1000, fixture()).view;
   expect([cameraOf(wide), percentOf(wide)]).toEqual([
-    { x: 24, y: 24, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
     "100 %",
   ]);
   cleanup();
@@ -204,17 +204,17 @@ test("the canvas opens at 100 % at the top left, and at the content's width on a
 test("a wheel moves what the canvas holds, and ctrl-wheel scales it about the pointer", () => {
   const { view } = drawnAt(1000, fixture());
   fireEvent.wheel(canvasOf(view), { deltaX: 10, deltaY: 20, deltaMode: 0 });
-  expect(cameraOf(view)).toEqual({ x: 14, y: 4, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 190, y: 4, scale: 1 });
   fireEvent.wheel(canvasOf(view), {
     deltaX: 0,
     deltaY: -100,
     deltaMode: 0,
     ctrlKey: true,
-    clientX: 114,
+    clientX: 290,
     clientY: 104,
   });
   expect([cameraOf(view), percentOf(view)]).toEqual([
-    { x: -6, y: -16, scale: 1.2 },
+    { x: 170, y: -16, scale: 1.2 },
     "120 %",
   ]);
 });
@@ -252,10 +252,10 @@ test("a pan goes as far as it is pushed, past everything the canvas holds, for a
     }),
   );
   expect([leftUp, rightDown, dragged, cameraOf(view)]).toEqual([
-    { x: 24 - 5000, y: 24 - 5000, scale: 1 },
-    { x: 24 + 15000, y: 24 + 15000, scale: 1 },
-    { x: 24 + 15000 - 9900, y: 24 + 15000 - 9500, scale: 1 },
-    { x: 24, y: 24, scale: 1 },
+    { x: 200 - 5000, y: 24 - 5000, scale: 1 },
+    { x: 200 + 15000, y: 24 + 15000, scale: 1 },
+    { x: 200 + 15000 - 9900, y: 24 + 15000 - 9500, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
   ]);
 });
 
@@ -319,7 +319,7 @@ test("a drag on the ground pans, and two fingers pinch about their middle", () =
     clientY: 130,
     pointerType: "mouse",
   });
-  expect(cameraOf(view)).toEqual({ x: 74, y: 54, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 250, y: 54, scale: 1 });
   fireEvent.pointerDown(canvas, {
     pointerId: 2,
     button: 0,
@@ -389,8 +389,8 @@ test("a press in the cover of a card on the canvas picks what it is on, and a dr
   fireEvent.click(row);
   const pressed = cameraOf(view);
   expect([pressed, pressedAfter(view, row, 3), said]).toEqual([
-    { x: 24, y: 24, scale: 1 },
-    { x: 24, y: 24, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
     ["billing", "billing"],
   ]);
 });
@@ -404,7 +404,7 @@ test("a drag of 10px that starts on a press in a card's cover leaves the canvas 
       10,
     ),
     said,
-  ]).toEqual([{ x: 24, y: 24, scale: 1 }, ["billing"]]);
+  ]).toEqual([{ x: 200, y: 24, scale: 1 }, ["billing"]]);
 });
 
 test("a drag whose pointer capture is lost ends there, so the next single press drags and is not read as a pinch", () => {
@@ -439,8 +439,8 @@ test("a drag whose pointer capture is lost ends there, so the next single press 
     pointerType: "touch",
   });
   expect([lost, cameraOf(view)]).toEqual([
-    { x: 34, y: 24, scale: 1 },
-    { x: 84, y: 24, scale: 1 },
+    { x: 210, y: 24, scale: 1 },
+    { x: 260, y: 24, scale: 1 },
   ]);
 });
 
@@ -478,7 +478,7 @@ test("one finger on a card pans as far as it moves: the card's own touch capture
     clientY: 160,
     pointerType: "touch",
   });
-  expect(cameraOf(view)).toEqual({ x: 174, y: 84, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 350, y: 84, scale: 1 });
 });
 
 test("a mouse drag that starts on a press in a card does not pan the canvas", () => {
@@ -507,7 +507,7 @@ test("a mouse drag that starts on a press in a card does not pan the canvas", ()
     clientY: 140,
     pointerType: "mouse",
   });
-  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 200, y: 24, scale: 1 });
 });
 
 test("a pointer cancel ends a drag, and the pointer moving on after it pans nothing", () => {
@@ -533,7 +533,7 @@ test("a pointer cancel ends a drag, and the pointer moving on after it pans noth
     clientY: 180,
     pointerType: "touch",
   });
-  expect(cameraOf(view)).toEqual({ x: 34, y: 24, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 210, y: 24, scale: 1 });
 });
 
 test("the zoom corner steps in and out, its percentage goes back to 100 %, and Fit goes back to the zoom the canvas opens at, from the top", () => {
@@ -560,7 +560,7 @@ test("the zoom corner steps in and out, its percentage goes back to 100 %, and F
   ]).toEqual([
     "150 %",
     "125 %",
-    ["100 %", { x: 24, y: 24, scale: 1 }],
+    ["100 %", { x: 200, y: 24, scale: 1 }],
     "100 %",
     "Fit",
     true,
@@ -664,7 +664,7 @@ test("slight drift is a tap; crossing the drag threshold cancels both focus and 
   swipe(button, 4);
   fireEvent.click(button, { detail: 1 });
   expect([cameraOf(view), said]).toEqual([
-    { x: 24, y: 24, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
     ["water"],
   ]);
   fireEvent.pointerDown(button, finger(1, 140, 200));
@@ -689,7 +689,7 @@ test("a control that stops propagation cannot strand a pan or turn the next touc
   fireEvent.pointerDown(canvasOf(view), finger(2, 140, 200));
   fireEvent.pointerMove(canvasOf(view), finger(2, 140, 160));
   fireEvent.pointerUp(canvasOf(view), finger(2, 140, 160));
-  expect(cameraOf(view)).toEqual({ x: 24, y: -56, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 200, y: -56, scale: 1 });
   fireEvent.click(button, { detail: 0 });
   expect(said).toEqual(["water"]);
 });
@@ -740,7 +740,7 @@ test("cancelling one finger of a pinch leaves the other dragging until it lifts,
   expect(fireEvent.click(button, { detail: 1 })).toBe(false);
   tapped(button);
   expect([cameraOf(view), said]).toEqual([
-    { x: 24, y: 27, scale: 1 },
+    { x: 200, y: 27, scale: 1 },
     ["water"],
   ]);
 });
@@ -751,11 +751,12 @@ test("a field can start a pan until it is being edited, and touching the convers
   swipe(field, 50);
   expect(cameraOf(view).y).toBe(-26);
   act(() => field.focus());
+  const conversation = within(opened(view)).getByText("Talk with t-moss");
   const editing = cameraOf(view);
   swipe(field, 50);
   swipe(tendyOf(view), 50);
   swipe(zoomPress(view, "in"), 50);
-  swipe(within(opened(view)).getByText("Talk with t-moss"), 50);
+  swipe(conversation, 50);
   expect(cameraOf(view)).toEqual(editing);
 });
 
@@ -785,12 +786,12 @@ test("a wide table keeps horizontal swipes, vertical swipes pan the board, and a
   };
   size(700, 0);
   sideways();
-  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 200, y: 24, scale: 1 });
   swipe(cell, 50);
-  expect(cameraOf(view)).toEqual({ x: 24, y: -26, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 200, y: -26, scale: 1 });
   size(340, 0);
   sideways();
-  expect(cameraOf(view)).toEqual({ x: -36, y: -28, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 140, y: -28, scale: 1 });
 });
 
 test("at the far edge of a table the first movement past the threshold owns the whole gesture", () => {
@@ -803,11 +804,11 @@ test("at the far edge of a table the first movement past the threshold owns the 
     fireEvent.pointerUp(cell, finger(1, 160, 160));
   };
   turn(108, 100);
-  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 200, y: 24, scale: 1 });
   turn(92, 100);
-  expect(cameraOf(view)).toEqual({ x: 24, y: 24, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 200, y: 24, scale: 1 });
   turn(100, 108);
-  expect(cameraOf(view)).toEqual({ x: 84, y: 84, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 260, y: 84, scale: 1 });
 });
 
 const pinchedTo = (view: View, across: number) => {
@@ -1265,16 +1266,22 @@ describe.each(Object.entries(WHILE_LOADING))(
   "on a %s",
   (_screen, { first, then, column }) => {
     test.each([
-      [-900, -700, "fit"],
+      [-900, -700, "fitted"],
       [-900, -700, 0.5],
-      [2600, 100, "fit"],
+      [2600, 100, "fitted"],
       [2600, 100, 0.5],
     ] as const)(
       "a reload keeps the view of a board with a card at %d, %d at zoom %s, though the page moves before the cards are laid out",
       async (x, y, zoom) => {
+        const fit = firstCamera(
+          reachOf({ width: column, height: 800 }, [
+            { x, y, width: column, height: 110 },
+          ]),
+          then,
+        );
         const stored = {
-          across: (x + 40) / COLUMN_PX,
-          down: (y - 60) / COLUMN_PX,
+          across: zoom === "fitted" ? 0.05 : (x + 40) / COLUMN_PX,
+          down: zoom === "fitted" ? 0.05 : (y - 60) / COLUMN_PX,
           zoom,
           width: then.width,
         };
@@ -1307,23 +1314,24 @@ describe.each(Object.entries(WHILE_LOADING))(
         loading.column = column;
         await act(async () => scroll.resize());
         act(() => clock.advance(1000));
-        const { across, down } = sharesOf(view, then);
-        const fit = Math.max(0.25, (then.width - 48) / (Math.abs(x) + column));
-        expect([across, down, writes]).toEqual([
+        const { scale, x: left, y: top } = exactCameraOf(view);
+        const from = zoom === "fitted" ? fit : { x: 24, y: 24 };
+        expect([
+          (from.x - left) / scale / COLUMN_PX,
+          (from.y - top) / scale / COLUMN_PX,
+          writes,
+        ]).toEqual([
           expect.closeTo(stored.across, 3),
           expect.closeTo(stored.down, 3),
           [],
         ]);
-        expect(exactCameraOf(view).scale).toBeCloseTo(
-          zoom === "fit" ? fit : zoom,
-          3,
-        );
+        expect(scale).toBeCloseTo(zoom === "fitted" ? fit.scale : zoom, 3);
       },
     );
   },
 );
 
-test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's top left in shares of the column's measure with the zoom, the fit when nobody chose one, and the pane's width it was kept at, never as pixels", () => {
+test("a pan is kept on this device once, 300 ms after it ends, as how far it was panned from the fit in shares of the column's measure with the zoom, the fit when nobody chose one, and the pane's width it was kept at, never as pixels", () => {
   const { stashes, writes } = keptIn({});
   const { view, clock } = drawnKept(
     MOSS_GARDEN,
@@ -1344,7 +1352,7 @@ test("a pan is kept on this device once, 300 ms after it ends, as the content's 
   const shares = writes[0]![1] as {
     readonly across: number;
     readonly down: number;
-    readonly zoom: number | "fit";
+    readonly zoom: number | "fitted";
     readonly width: number;
   };
   expect([
@@ -1354,7 +1362,7 @@ test("a pan is kept on this device once, 300 ms after it ends, as the content's 
     shares.zoom,
   ]).toEqual([
     [0, 200 / COLUMN_PX, 1000].map((one) => Math.round(one * 1e4) / 1e4),
-    "fit",
+    "fitted",
   ]);
 });
 
@@ -1389,7 +1397,7 @@ test("a garden panned while it shows its fit opens next time at the fit its cont
     reopened,
     chosen < 1,
     cameraOf(again.view).scale === chosen,
-  ]).toEqual([true, "fit", 1, true, true]);
+  ]).toEqual([true, "fitted", 1, true, true]);
 });
 
 test("a pan not yet kept when the garden closes is kept as it closes", () => {
@@ -1430,7 +1438,7 @@ test("a garden opens where this device kept it, and two gardens keep two cameras
   ]);
   cleanup();
   const fern = drawnKept(FERN_GARDEN, { width: 1000, height: 600 }, stashes);
-  expect(cameraOf(fern.view)).toEqual({ x: 24, y: 24, scale: 1 });
+  expect(cameraOf(fern.view)).toEqual({ x: 200, y: 24, scale: 1 });
   fireEvent.wheel(canvasOf(fern.view), { deltaX: 0, deltaY: 50, deltaMode: 0 });
   act(() => fern.clock.advance(300));
   cleanup();
@@ -1459,7 +1467,7 @@ test("a kept camera that shows none of the content is not used", () => {
     stashes,
   );
   act(() => clock.advance(1000));
-  expect([cameraOf(view), writes]).toEqual([{ x: 24, y: 24, scale: 1 }, []]);
+  expect([cameraOf(view), writes]).toEqual([{ x: 200, y: 24, scale: 1 }, []]);
 });
 
 test("when the pane moves so far on the screen that holding the cards still would show none of them, the canvas opens at the fit again and keeps nothing for it", async () => {
@@ -1477,9 +1485,10 @@ test("when the pane moves so far on the screen that holding the cards still woul
       ? { x: 0, y: at.top, width: scroll.wide, height: 600 }
       : { x: 0, y: 0, width: 0, height: 0 };
   at.top = 2000;
+  scroll.tall = 700;
   await act(async () => scroll.resize());
   act(() => clock.advance(1000));
-  expect([cameraOf(view), writes]).toEqual([{ x: 24, y: 24, scale: 1 }, []]);
+  expect([cameraOf(view), writes]).toEqual([{ x: 200, y: 24, scale: 1 }, []]);
 });
 
 test("on a resize of the window or the pane the same content point stays at the top left at the same percent, and nothing is written for it", async () => {

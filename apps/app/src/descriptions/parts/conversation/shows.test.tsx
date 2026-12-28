@@ -89,12 +89,18 @@ const DESK: Sized = {
   tall: 600,
   extent: { width: 536, height: 900 },
   boxes: {
-    plan: { x: 0, y: 0, width: 600, height: 200 },
-    canvas: { x: 0, y: 700, width: 600, height: 200 },
+    plan: { x: 0, y: 0, width: 536, height: 200 },
+    canvas: { x: 0, y: 700, width: 536, height: 200 },
   },
 };
 
-const WIDE_DESK: Sized = { ...DESK, extent: { width: 1500, height: 900 } };
+const WIDE_DESK: Sized = {
+  ...DESK,
+  boxes: {
+    ...DESK.boxes,
+    wide: { x: 0, y: 700, width: 1500, height: 200 },
+  },
+};
 
 const PHONE: Sized = {
   wide: 380,
@@ -127,7 +133,7 @@ const drawnOn = async (
         element.getAttribute("data-card") ??
         element.getAttribute("data-region-part") ??
         element.getAttribute("data-page-part") ??
-        ""
+        (element.hasAttribute("data-wide") ? "wide" : "")
     ] ?? NOTHING;
   const clock = manualClock(0);
   const recorded = recordedPresses(UNSCRIPTED);
@@ -203,7 +209,7 @@ test("a card wished for before its garden is drawn is brought wholly into the op
     outlinedIn(view),
     focusedCard(),
     shows.wanted(MOSS_GARDEN),
-  ]).toEqual([{ x: 44, y: -344, scale: 1 }, ["canvas"], "canvas", null]);
+  ]).toEqual([{ x: 232, y: -344, scale: 1 }, ["canvas"], "canvas", null]);
 });
 
 test("with the garden already drawn, a wish only moves its canvas to the card and marks it", async () => {
@@ -217,8 +223,8 @@ test("with the garden already drawn, a wish only moves its canvas to the card an
     outlinedIn(view),
     shows.wanted(MOSS_GARDEN),
   ]).toEqual([
-    [{ x: 24, y: 24, scale: 1 }, []],
-    { x: 44, y: -344, scale: 1 },
+    [{ x: 232, y: 24, scale: 1 }, []],
+    { x: 232, y: -344, scale: 1 },
     ["canvas"],
     null,
   ]);
@@ -374,7 +380,7 @@ test("at 1440 by 900 with one card held at its ceiling of 40,000 px among three 
     words,
   ]).toEqual([
     opened,
-    { x: 24, y: 24, scale: 1 },
+    { x: (1186 - 720) / 2, y: 24, scale: 1 },
     true,
     "Fit the widest card across the canvas, from the top",
   ]);
@@ -390,10 +396,10 @@ test("a wish for a card the garden does not hold moves nothing, marks nothing an
     outlinedIn(view),
     view.queryAllByRole("status").length,
     shows.wanted(MOSS_GARDEN),
-  ]).toEqual([{ x: 24, y: 24, scale: 1 }, [], 0, gone]);
+  ]).toEqual([{ x: 232, y: 24, scale: 1 }, [], 0, gone]);
 });
 
-test("a view a Tendy asked with board.reveal moves the canvas: a size in percent from the top left of the part in view, then Fit from the top, and each is taken once shown", async () => {
+test("a view a Tendy asked with board.reveal moves the canvas: a size in percent about the middle of the room, from the top, then Fit from the top, and each is taken once shown", async () => {
   const shows = showsOf();
   const view = await drawnShowing(shows);
   act(() =>
@@ -406,8 +412,8 @@ test("a view a Tendy asked with board.reveal moves the canvas: a size in percent
   ];
   act(() => shows.want({ tendy: MOSS_GARDEN, view: { kind: "fit" } }));
   expect([zoomed, cameraOf(view), shows.wanted(MOSS_GARDEN)]).toEqual([
-    [{ x: 48, y: 48, scale: 2 }, "200 %", null],
-    { x: 24, y: 24, scale: 1 },
+    [{ x: -36, y: 48, scale: 2 }, "200 %", null],
+    { x: 232, y: 24, scale: 1 },
     null,
   ]);
 });
@@ -422,7 +428,7 @@ test("Fit wished for before its garden is drawn fits the cards the canvas has on
   ]);
 });
 
-test("Zoom in and then Back to 100 % puts the board back where it opened, the cards at its top left still in view", async () => {
+test("Zoom in and then Back to 100 % puts the board back where it opened", async () => {
   const shows = showsOf();
   const view = await drawnShowing(shows);
   const opened = cameraOf(view);
@@ -430,7 +436,7 @@ test("Zoom in and then Back to 100 % puts the board back where it opened, the ca
   const zoomed = cameraOf(view);
   fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }));
   expect([zoomed, cameraOf(view)]).toEqual([
-    { x: 30, y: 30, scale: 1.25 },
+    { x: 165, y: 30, scale: 1.25 },
     opened,
   ]);
 });

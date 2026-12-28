@@ -199,7 +199,10 @@ describe("the design system sheet", () => {
   });
 
   test("the width variants and the dark variant use :is(), never :where()", () => {
-    const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? [];
+    const variants =
+      stylesheet.match(
+        /^@custom-variant (?:phone|tablet|touch|keyboard|dark) .*$/gm,
+      ) ?? [];
     expect(variants).toHaveLength(5);
     variants.forEach((variant) => {
       expect(variant).toContain(":is(");

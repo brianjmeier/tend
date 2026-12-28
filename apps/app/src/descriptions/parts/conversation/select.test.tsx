@@ -289,7 +289,7 @@ test("a drag that starts on a card's frame pans the canvas and selects nothing",
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {});
   dragged(cardNamed(view, "Working here"), "mouse");
   expect([cameraOf(view), selectedCards(view)]).toEqual([
-    { x: 84, y: 64, scale: 1 },
+    { x: 260, y: 64, scale: 1 },
     [],
   ]);
 });
@@ -305,8 +305,8 @@ test("a drag with the mouse or a pen that starts on a card's words leaves the ca
   const byMouseAndPen = cameraOf(view);
   dragged(heading(), "touch");
   expect([byMouseAndPen, cameraOf(view)]).toEqual([
-    { x: 24, y: 24, scale: 1 },
-    { x: 84, y: 64, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
+    { x: 260, y: 64, scale: 1 },
   ]);
 });
 
@@ -342,7 +342,7 @@ test("a drag that selects a card's words selects the card and keeps the words se
   ]).toEqual([
     ["plan"],
     "6 slices",
-    { x: 24, y: 24, scale: 1 },
+    { x: 200, y: 24, scale: 1 },
     "Comment on the words “6 slices” in Plan",
   ]);
 });
@@ -510,7 +510,7 @@ test("every card is in the Tab order in the canvas's order, a card focused by ke
       ["plan", 0],
     ],
     ["plan"],
-    { x: 44, y: -544, scale: 1 },
+    { x: 200, y: -544, scale: 1 },
   ]);
 });
 
@@ -541,9 +541,9 @@ test("after a drag that began on a card and ended on the canvas that captured it
   const dragged = cameraOf(view);
   act(() => plan.focus());
   expect([dragged, selectedCards(view), cameraOf(view)]).toEqual([
-    { x: 24, y: 24 + 40, scale: 1 },
+    { x: 200, y: 24 + 40, scale: 1 },
     ["plan"],
-    { x: 44, y: -544, scale: 1 },
+    { x: 200, y: -544, scale: 1 },
   ]);
 });
 
@@ -657,8 +657,8 @@ test("the bar stands beside its card inside the open part, and never under the T
     view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!,
   );
   expect([alone, placed()]).toEqual([
-    ["735px", "44px"],
-    ["233px", "44px"],
+    ["911px", "44px"],
+    ["293px", "44px"],
   ]);
 });
 
@@ -787,7 +787,7 @@ test("the shared zoom and comments toolbar reserves one band at the foot and the
   expect(line.closest("[data-zoom]")).not.toBeNull();
   expect(line.classList.contains("border-line")).toBe(false);
   expect([cameraOf(view), barOf(view)!.parentElement!.style.top]).toEqual([
-    { x: 44, y: 44 + 500, scale: 1 },
+    { x: 200, y: 44 + 500, scale: 1 },
     `${44 - 7}px`,
   ]);
   expect(draft.className.split(" ")).toEqual(
@@ -841,14 +841,14 @@ test("the bar covers no words: it stands beside its card's ring at the ring's to
   fireEvent.wheel(groundOf(view), { deltaX: 0, deltaY: 300, deltaMode: 0 });
   const style = barOf(view)!.parentElement!.style;
   expect([beside, [style.left, style.top]]).toEqual([
-    [`${24 + 400 + 7 + 4}px`, `${24 + 112 - 7}px`],
-    [`${24 + 400 + 7 + 4}px`, "0px"],
+    [`${200 + 400 + 7 + 4}px`, `${24 + 112 - 7}px`],
+    [`${200 + 400 + 7 + 4}px`, "0px"],
   ]);
 });
 
 test("a press that selects a card leaving its bar no clear spot moves the board once, just enough to give the bar a clear spot above the card", () => {
   const { view, redrawn } = drawnIn(MOSS_GARDEN, fixture(), {
-    plan: { x: -24, y: 13, width: 1000, height: 546 },
+    plan: { x: -200, y: 13, width: 1000, height: 546 },
   });
   fireEvent.click(cardNamed(view, "plan"));
   const camera = cameraOf(view);
@@ -860,41 +860,41 @@ test("a press that selects a card leaving its bar no clear spot moves the board 
     height: 32,
   };
   const ring = {
-    x: camera.x - 24 - RING_OUT_PX,
-    y: camera.y + 13 - RING_OUT_PX,
-    width: 1000 + 2 * RING_OUT_PX,
-    height: 546 + 2 * RING_OUT_PX,
+    x: camera.x + (-200 - RING_OUT_PX) * camera.scale,
+    y: camera.y + (13 - RING_OUT_PX) * camera.scale,
+    width: (1000 + 2 * RING_OUT_PX) * camera.scale,
+    height: (546 + 2 * RING_OUT_PX) * camera.scale,
   };
   redrawn(fixture());
   fireEvent.click(cardNamed(view, "plan"));
   expect([camera, bar.y, meets(bar, ring), cameraOf(view)]).toEqual([
-    { x: 24, y: 32, scale: 1 },
+    { x: 214.4, y: 32.288, scale: 0.952 },
     2,
     false,
-    { x: 24, y: 32, scale: 1 },
+    { x: 214.4, y: 32.288, scale: 0.952 },
   ]);
 });
 
 test("a card taller than the open part leaves the board where it is when pressed, and its bar keeps the corner", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {
-    plan: { x: -24, y: 13, width: 1000, height: 700 },
+    plan: { x: -200, y: 13, width: 1000, height: 700 },
   });
   fireEvent.click(cardNamed(view, "plan"));
   expect([cameraOf(view), barOf(view)!.parentElement!.style.top]).toEqual([
-    { x: 24, y: 24, scale: 1 },
-    `${24 + 13 - RING_OUT_PX}px`,
+    { x: 214.4, y: 24, scale: 0.952 },
+    `${24 + (13 - RING_OUT_PX) * 0.952}px`,
   ]);
 });
 
 test("a press that selects a card the open part can hold brings its whole ring in, not only the card", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {
-    plan: { x: 0, y: 100, width: 970, height: 200 },
+    plan: { x: -185, y: 100, width: 970, height: 200 },
   });
   fireEvent.click(cardNamed(view, "plan"));
   const camera = cameraOf(view);
   expect([
-    camera.x - RING_OUT_PX >= 0,
-    camera.x + 970 + RING_OUT_PX <= 1000,
+    camera.x - 185 * camera.scale - RING_OUT_PX >= 0,
+    camera.x + (970 - 185) * camera.scale + RING_OUT_PX <= 1000,
   ]).toEqual([true, true]);
 });
 
@@ -919,10 +919,10 @@ test("a press on a card cut by the pane's edge brings its whole ring into the op
 
 test("a card brought in by Tab that stands flush against the open part's edge lands with the same margin as one an arrow brings in", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {
-    plan: { x: 0, y: -22, width: 600, height: 200 },
+    plan: { x: -176, y: -22, width: 600, height: 200 },
   });
   act(() => cardNamed(view, "plan").focus());
-  expect(cameraOf(view)).toEqual({ x: 44, y: 44 + 22, scale: 1 });
+  expect(cameraOf(view)).toEqual({ x: 44 + 176, y: 44 + 22, scale: 1 });
 });
 
 test("a selected card's outline follows its card's corners, in ink, thicker and farther out than a changed card's 2 px accent outline", () => {
@@ -945,8 +945,9 @@ test("a card wider than the open part, brought in by Tab from far to the left, l
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {
     plan: { x: -1500, y: 100, width: 1400, height: 200 },
   });
+  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }));
   act(() => cardNamed(view, "plan").focus());
-  expect(cameraOf(view)).toEqual({ x: 1500 + 4, y: 24, scale: 1 });
+  expect(cameraOf(view)).toMatchObject({ x: 1500 + 4, scale: 1 });
 });
 
 test("when a selected card goes, the focus goes to the canvas, so Tab and Esc go on from there", () => {

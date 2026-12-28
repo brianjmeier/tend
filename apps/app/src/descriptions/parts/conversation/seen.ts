@@ -368,6 +368,7 @@ export const slidClear = (
     );
 };
 
+/** The camera that keeps what is read at its height as cards come and go above it. */
 export const keptStill = (
   before: readonly Card[],
   after: readonly Card[],
@@ -392,7 +393,6 @@ export const keptStill = (
   if (anchor === undefined) return camera;
   return {
     ...camera,
-    x: camera.x - (anchor.now.x - anchor.was.x) * camera.scale,
     y: camera.y - (anchor.now.y - anchor.was.y) * camera.scale,
   };
 };

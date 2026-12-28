@@ -169,7 +169,7 @@ test("comment mode pins empty space in board coordinates, while an ordinary pres
       to: WILLOW,
       comments: [
         {
-          about: { kind: "board", x: 820, y: 310 },
+          about: { kind: "board", x: 844 - (1440 - 720) / 2, y: 310 },
           body: "Put the diagram here.",
         },
       ],

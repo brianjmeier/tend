@@ -19,7 +19,7 @@ export type Camera = {
   readonly y: number;
   readonly scale: number;
 };
-export type KeptZoom = number | "fit";
+export type KeptZoom = number | "fitted";
 
 export type Kept = {
   readonly across: number;
@@ -142,6 +142,11 @@ const fitAcross = (extent: Size, pane: Size): number =>
     ? (pane.width - CANVAS_IN_PX * 2) / extent.width
     : FIT_ZOOM_MAX;
 
+export const COLUMN_PX = 720;
+
+export const readingOf = (column: number): number =>
+  Math.min(COLUMN_PX, column);
+
 // The box around everything on the board, and the parts it is made of: the space between two of them holds nothing.
 export type Reach = Box & { readonly parts: readonly Box[] };
 
@@ -150,63 +155,95 @@ export const reachOf = (world: Size, cards: readonly Box[]): Reach => {
   const drawn = [column, ...cards].filter(
     (part) => part.width > 0 && part.height > 0,
   );
-  const x = Math.min(0, ...cards.map((card) => card.x));
-  const y = Math.min(0, ...cards.map((card) => card.y));
+  const parts = drawn.length === 0 ? [column] : drawn;
+  const x = Math.min(...parts.map((part) => part.x));
+  const y = Math.min(...parts.map((part) => part.y));
   return {
     x,
     y,
-    width:
-      Math.max(world.width, ...cards.map((card) => card.x + card.width)) - x,
-    height:
-      Math.max(world.height, ...cards.map((card) => card.y + card.height)) - y,
-    parts: drawn.length === 0 ? [column] : drawn,
+    width: Math.max(...parts.map((part) => part.x + part.width)) - x,
+    height: Math.max(...parts.map((part) => part.y + part.height)) - y,
+    parts,
   };
 };
 
-const cornerAt = (box: Box, scale: number): Camera => ({
+/** Where a length starts to stand in the middle of its room, never closer than the canvas's inset. */
+export const insetOf = (room: number, length: number): number =>
+  Math.max(CANVAS_IN_PX, Math.round((room - length) / 2));
+
+const topAt = (box: Box, scale: number, pane: Size): Camera => ({
   scale,
-  x: CANVAS_IN_PX - box.x * scale,
+  x: insetOf(pane.width, box.width * scale) - box.x * scale,
   y: CANVAS_IN_PX - box.y * scale,
 });
 
-// Where the smallest zoom leaves the top left corner of it all empty, the board opens on its first part.
+// Where the smallest zoom would open on empty ground, the board opens on its first part.
 export const firstCamera = (reach: Reach, pane: Size): Camera => {
   const scale = clamp(fitAcross(reach, pane), LADDER[0]! / 100, FIT_ZOOM_MAX);
-  const camera = cornerAt(reach, scale);
+  const camera = topAt(reach, scale, pane);
   return showsAny(camera, reach, pane)
     ? camera
-    : cornerAt(reach.parts[0] ?? reach, scale);
+    : topAt(reach.parts[0] ?? reach, scale, pane);
 };
 
-export const COLUMN_PX = 720;
-
-export const columnOf = (pane: Size, beside: number): number =>
-  Math.max(0, pane.width - beside - 2 * CANVAS_IN_PX);
+export const columnOf = (room: number): number =>
+  Math.max(0, room - 2 * CANVAS_IN_PX);
 
 const whole = (length: number): number => Math.max(1, length);
 
 const fitsColumn = (width: number): number =>
   Math.min(1, whole(width) / COLUMN_PX);
 
-export const keptOf = (camera: Camera, pane: Size, fit: Camera): Kept => ({
-  across: (CANVAS_IN_PX - camera.x) / camera.scale / COLUMN_PX,
-  down: (CANVAS_IN_PX - camera.y) / camera.scale / COLUMN_PX,
-  zoom: camera.scale === fit.scale ? "fit" : camera.scale,
-  width: pane.width,
-});
+// At the fit's own zoom a view is kept as how far it was panned from the fit, so it stays centred in any room.
+const startOf = (zoom: KeptZoom, fit: Camera): Point =>
+  zoom === "fitted" ? fit : { x: CANVAS_IN_PX, y: CANVAS_IN_PX };
+
+export const isAtFit = (kept: Kept): boolean =>
+  kept.zoom === "fitted" && kept.across === 0 && kept.down === 0;
+
+/** Whether what the board holds stands in the middle of its room, give or take the canvas's inset. */
+export const isCentred = (camera: Camera, reach: Box, room: number): boolean =>
+  Math.abs(camera.x + (reach.x + reach.width / 2) * camera.scale - room / 2) <=
+  CANVAS_IN_PX;
+
+/** The same view as its room changes width: the middle of the column keeps its place across the room. */
+export const recentred = (camera: Camera, from: number, to: number): Camera => {
+  const middleIn = (room: number): number => readingOf(columnOf(room)) / 2;
+  return from === to
+    ? camera
+    : {
+        ...camera,
+        x:
+          camera.x +
+          (to - from) / 2 -
+          (middleIn(to) - middleIn(from)) * camera.scale,
+      };
+};
+
+export const keptOf = (camera: Camera, pane: Size, fit: Camera): Kept => {
+  const zoom = camera.scale === fit.scale ? "fitted" : camera.scale;
+  const start = startOf(zoom, fit);
+  return {
+    across: (start.x - camera.x) / camera.scale / COLUMN_PX,
+    down: (start.y - camera.y) / camera.scale / COLUMN_PX,
+    zoom,
+    width: pane.width,
+  };
+};
 
 export const cameraOf = (kept: Kept, pane: Size, fit: Camera): Camera => {
   const scale =
-    kept.zoom === "fit"
+    kept.zoom === "fitted"
       ? fit.scale
       : zoomed(
           kept.zoom *
             Math.min(1, fitsColumn(pane.width) / fitsColumn(kept.width)),
         );
+  const start = startOf(kept.zoom, fit);
   return {
     scale,
-    x: CANVAS_IN_PX - kept.across * COLUMN_PX * scale,
-    y: CANVAS_IN_PX - kept.down * COLUMN_PX * scale,
+    x: start.x - kept.across * COLUMN_PX * scale,
+    y: start.y - kept.down * COLUMN_PX * scale,
   };
 };
 
@@ -245,11 +282,14 @@ export const readCamera = (place: Place): Kept | null => {
   if (
     !finite(across) ||
     !finite(down) ||
-    !(zoom === "fit" || (finite(zoom) && zoom > 0)) ||
+    !(zoom === "fit" || zoom === "fitted" || (finite(zoom) && zoom > 0)) ||
     !finite(width)
   )
     return null;
-  return { across, down, zoom, width };
+  if (zoom !== "fit") return { across, down, zoom, width };
+  // Tend 0.0.x kept a fitted view from the left edge, so only one never panned sideways can be read as it was.
+  const panned = Math.abs(across) * COLUMN_PX > CANVAS_IN_PX || down < 0;
+  return panned ? null : { across, down, zoom: "fitted", width };
 };
 
 export const cameraTransformOf = (camera: Camera): string =>

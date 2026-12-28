@@ -1,5 +1,8 @@
 import { cx } from "../../kit/icons";
 
+/** What a card's own padding and border add around its words. */
+export const FRAME_PX = 26;
+
 const CARD_FACE =
   "box-content flex flex-col gap-2 rounded-card border border-line bg-card p-3";
 

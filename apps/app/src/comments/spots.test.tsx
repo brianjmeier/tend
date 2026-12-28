@@ -640,7 +640,7 @@ test("the comment's box stands beside its pin inside the open part, and with the
   const shown = await mounted(
     withThreads([]),
     {
-      drawing: { x: 300, y: 0, width: 600, height: 900 },
+      drawing: { x: 300 - 176, y: 0, width: 600, height: 900 },
       bubble: { x: 600, y: 0, width: 400, height: 600 },
     },
     MOUSE_PIN,
@@ -660,7 +660,7 @@ test("the comment's box stands beside its pin inside the open part, and with the
   const beside = placed();
   expect([alone, beside, Number.parseFloat(beside[0]!) + 300 <= 600]).toEqual([
     ["510px", "299.7px"],
-    ["162px", "299.7px"],
+    ["268.773333px", "303.732px"],
     true,
   ]);
 });
