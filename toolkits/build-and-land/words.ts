@@ -153,6 +153,9 @@ export const HANDED_IN_AGAIN_WHY =
 export const NO_REVIEW_WAITS_WHY =
   "its Builder ended or its pull request is no longer open, so nothing waits on the Reviewer that ended";
 
+export const MOVED_AWAY_WHY =
+  "its Tendy moved to another garden, which asks you what it needs";
+
 export const PICKED_BY_THE_PERSON =
   "this runs on the person's word, picked on Build and land's ask or called by them, never routed by a Tendy";
 

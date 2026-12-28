@@ -64,7 +64,7 @@ import { yesKey } from "../pr/card";
 import { NOT_YET, YES } from "../pr/yes";
 import { FORKED_PULL } from "../pr/reviewing";
 import { graphOf } from "../../packages/kit/src/parts/graph/graph";
-import review from "../review/index";
+import review, { type Reviewed } from "../review/index";
 import buildAndLand, {
   CLOSED_LINE,
   DEQUEUED,
@@ -273,6 +273,24 @@ const EARLIER = {
             : raw,
         );
         return done("kept", input.at);
+      },
+    },
+    strays: {
+      says: "Leaves a change's record under a garden that is no more, written last.",
+      input: { tendy: "string", garden: "string" },
+      onlyReads: false,
+      calledBy: "anyone",
+      call: async (
+        tend: Tend,
+        input: { readonly tendy: string; readonly garden: string },
+      ) => {
+        const rest = `${input.tendy}/o/r/1`;
+        const raw = await tend.store.get(`${actsFor(tend.caller)}/${rest}`);
+        await tend.store.put(`${input.garden}/${rest}`, {
+          ...(raw as { readonly [field: string]: Json }),
+          movedAt: tend.world.clock.now() + 1_000_000,
+        });
+        return done("kept", rest);
       },
     },
     keptOf: {
@@ -7982,6 +8000,34 @@ describe("the flow on the head's board", () => {
     expect(merges(held.loop)).toEqual([]);
   });
 
+  const agreesOnUnit = async (
+    loop: ReturnType<typeof loopGarden>,
+    fixer: TendyId,
+  ): Promise<void> => {
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key: branchKey("o", "r", fixer),
+          value: JSON.stringify({
+            terms: {
+              proof: [{ kind: "check", check: "unit" }],
+              needsYou: [],
+              safe: [],
+              by: `tendy:${fixer}`,
+              at: 0,
+            },
+            shown: [],
+            review: null,
+            yes: [],
+            notYet: null,
+            pressed: null,
+          }),
+        },
+      }),
+    );
+  };
+
   // Taken and reviewed once, with a listing that says one head while GitHub itself may say another.
   const listedAt = async () => {
     const loop = gardenOf(EARLIER, keeping, LEAD);
@@ -8012,28 +8058,7 @@ describe("the flow on the head's board", () => {
     lists(first);
     stands(first);
     doneOf(await loop.takes(fixer, ONE));
-    doneOf(
-      await loop.lead.call("seam.ask", {
-        call: "pr.plant",
-        input: {
-          key: branchKey("o", "r", fixer),
-          value: JSON.stringify({
-            terms: {
-              proof: [{ kind: "check", check: "unit" }],
-              needsYou: [],
-              safe: [],
-              by: `tendy:${fixer}`,
-              at: 0,
-            },
-            shown: [],
-            review: null,
-            yes: [],
-            notYet: null,
-            pressed: null,
-          }),
-        },
-      }),
-    );
+    await agreesOnUnit(loop, fixer);
     const takes = async () =>
       doneOf(
         await loop.lead.call("build-and-land.take", { tendy: fixer, ...ONE }),
@@ -8206,6 +8231,102 @@ describe("the flow on the head's board", () => {
     expect((await loop.post(reviewer, fixer, "approve", 3)).kind).toBe("done");
   });
 
+  // A Fixer whose garden moved into Alder, where its pull request was taken again: the garden it left keeps its own record of it.
+  const movedToAlder = async () => {
+    const taken = await listedAt();
+    const { loop, fixer, reviewer, lists, stands } = taken;
+    const { g } = loop;
+    const alder = await gardenUnder(loop, "Alder");
+    const movesTo = (garden: TendyId): void =>
+      g.roster.put({ ...loop.entry(fixer)!, parent: garden });
+    const takes = async (garden: TendyId) =>
+      doneOf(
+        await g
+          .tendOf(garden)
+          .call("build-and-land.take", { tendy: fixer, ...ONE }),
+      );
+    const showsNow = (head: string, more: Shown = {}): void => {
+      stands(head, more);
+      lists(head);
+    };
+    const pushes = (): string => {
+      const head = g.commitIn(fixer);
+      showsNow(head);
+      return head;
+    };
+    const kept = async () =>
+      doneOf(
+        await loop.lead.call("seam.ask", {
+          call: "review.reviewed",
+          input: { key: LINK },
+        }),
+      ).reviewed as unknown as Reviewed;
+    const asksRound = async (
+      head: string,
+      round: number,
+      revision: string | null,
+    ) =>
+      doneOf(
+        await loop.lead.call("seam.ask", {
+          call: "review.assign",
+          input: {
+            key: LINK,
+            role: "reviewer",
+            change: { ...(await kept())!.change, head } as unknown as Json,
+            round,
+            ...(revision === null ? {} : { revision }),
+            against: "the kettle",
+            then: { kind: "keep" },
+          },
+        }),
+      );
+    const posts = async (
+      head: string,
+      round: number,
+      verdict: "approve" | "changes",
+    ) => {
+      const posting = () =>
+        g.tendOf(reviewer).call("review.post", {
+          head,
+          round,
+          verdict,
+          summary: "Read the kettle.",
+          findings: verdict === "approve" ? [] : [FINDING],
+        });
+      const post = await posting();
+      return doneOf(post.kind === "done" ? post : await posting());
+    };
+    const inAlder = async () =>
+      loop.standOf(await flowAt(g.tendOf(alder)), "PR 1")?.slice(0, 2);
+    return {
+      ...taken,
+      alder,
+      movesTo,
+      takesIn: takes,
+      showsNow,
+      pushes,
+      kept,
+      asksRound,
+      posts,
+      inAlder,
+    };
+  };
+
+  // As two gardens left it: Alder's round, and after it one of the garden the Fixer left, at a pushed head.
+  const twoRecords = async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, first, alder, reviewer } = moved;
+    doneOf(await loop.post(reviewer, fixer, "approve", 1));
+    await loop.look();
+    moved.movesTo(alder);
+    await moved.takesIn(alder);
+    const head = moved.pushes();
+    await loop.look();
+    const own = (await moved.kept())!.rounds.filter((one) => one.head === head);
+    const terms = own.at(-1)!.revision!;
+    return { ...moved, first, head, terms };
+  };
+
   const changeTerms = async (
     loop: ReturnType<typeof loopGarden>,
     fixer: TendyId,
@@ -8230,6 +8351,946 @@ describe("the flow on the head's board", () => {
         input: { head, what, evidence: "The load test passed" },
       }),
     );
+
+  const PASSES: Shown = { more: { commits: UNIT_PASSED } };
+
+  test("the garden a Fixer moved to counts the approval its Reviewer gave the garden it left, for that head and those terms, and opens it for review by itself", async () => {
+    const two = await twoRecords();
+    const { loop, head, terms } = two;
+    await two.asksRound(head, 13, terms);
+    await two.posts(head, 13, "approve");
+    two.showsNow(head, PASSES);
+    mutated(loop);
+    const letters = mailedTo(loop, two.reviewer).length;
+    await loop.look();
+    expect((await two.inAlder())?.[0]).toBe("Tend");
+    await loop.look();
+    expect(loop.readies()).toBe(1);
+    expect(mailedTo(loop, two.reviewer)).toHaveLength(letters);
+    expect(merges(loop)).toEqual([]);
+  });
+
+  test("an approval counted from another garden's round still waits for the person's yes, which their garden alone asks for", async () => {
+    const two = await twoRecords();
+    const { loop, head, terms, alder } = two;
+    loop.g.choose("pr.nothingWithoutYou", "always");
+    await two.asksRound(head, 13, terms);
+    await two.posts(head, 13, "approve");
+    two.showsNow(head, PASSES);
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect((await two.inAlder())?.[0]).toBe("you");
+    expect([loop.readies(), merges(loop)]).toEqual([0, []] as never);
+    expect(
+      loop.g
+        .record()
+        .asks.filter((one) => one.key?.startsWith(yesKey(ONE)))
+        .map((one) => one.from),
+    ).toEqual([alder]);
+  });
+
+  test("a yes the person gave an earlier head does not stand for the approval of this one", async () => {
+    const two = await twoRecords();
+    const { loop, fixer, first, head, terms } = two;
+    const key = branchKey("o", "r", fixer);
+    const { value } = doneOf(
+      await loop.lead.call("seam.ask", { call: "pr.peek", input: { key } }),
+    );
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key,
+          value: JSON.stringify({
+            ...(value as { readonly [field: string]: Json }),
+            yes: [{ covers: `adr:${first}`, at: 0 }],
+          }),
+        },
+      }),
+    );
+    await two.asksRound(head, 13, terms);
+    await two.posts(head, 13, "approve");
+    two.showsNow(head, {
+      more: { commits: UNIT_PASSED, labels: { nodes: [{ name: "adr" }] } },
+    });
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect((await two.inAlder())?.[0]).toBe("you");
+    expect([loop.readies(), merges(loop)]).toEqual([0, []] as never);
+  });
+
+  test("changes asked for in the other garden's round reach the Fixer once, and nothing leaves draft", async () => {
+    const two = await twoRecords();
+    const { loop, fixer, head, terms } = two;
+    await two.asksRound(head, 13, terms);
+    await two.posts(head, 13, "changes");
+    two.showsNow(head, PASSES);
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect(
+      mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body)),
+    ).toHaveLength(1);
+    expect((await two.inAlder())?.[1]).toContain("changes asked");
+    expect([loop.readies(), merges(loop)]).toEqual([0, []] as never);
+  });
+
+  test.each([
+    ["approval after changes", "changes", "approve", 1],
+    ["changes after an approval", "approve", "changes", 0],
+  ] as const)(
+    "of two other rounds at a head for the same terms the Reviewer's later word stands: %s",
+    async (_, before, after, readies) => {
+      const two = await twoRecords();
+      const { loop, fixer, head, terms } = two;
+      await two.asksRound(head, 12, terms);
+      await two.posts(head, 12, before);
+      await two.asksRound(head, 13, terms);
+      await two.posts(head, 13, after);
+      two.showsNow(head, PASSES);
+      mutated(loop);
+      for (const _look of [1, 2, 3]) await loop.look();
+      expect([loop.readies(), merges(loop)]).toEqual([readies, []] as never);
+      expect(
+        mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body)),
+      ).toHaveLength(1 - readies);
+    },
+  );
+
+  test("an approval the Reviewer gives in another round after its changes at that head ends them", async () => {
+    const two = await twoRecords();
+    const { loop, head, terms } = two;
+    await two.posts(head, (await two.kept())!.rounds.at(-1)!.round, "changes");
+    await loop.look();
+    expect((await two.inAlder())?.[1]).toContain("changes asked");
+    await two.asksRound(head, 13, terms);
+    await two.posts(head, 13, "approve");
+    two.showsNow(head, PASSES);
+    mutated(loop);
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect([loop.readies(), merges(loop)]).toEqual([1, []] as never);
+  });
+
+  test("a round for changed terms never takes the number of the other garden's round, whose findings would come again", async () => {
+    const two = await twoRecords();
+    const { loop, fixer, head } = two;
+    const own = (await two.kept())!.rounds.at(-1)!.round;
+    await two.posts(head, own, "approve");
+    await loop.look();
+    await two.asksRound(head, own + 1, "other terms");
+    await two.posts(head, own + 1, "changes");
+    doneOf(
+      await loop.g.tendOf(fixer).call("seam.ask", {
+        call: "pr.agree",
+        input: {
+          proof: [{ kind: "check", check: "lint" }],
+          needsYou: [],
+          safe: [],
+        },
+      }),
+    );
+    for (const _ of [1, 2, 3]) await loop.look();
+    const newest = (await two.kept())!.rounds.at(-1)!;
+    expect([newest.round, newest.head, newest.review]).toEqual([
+      own + 2,
+      head,
+      null,
+    ]);
+    expect(
+      mailedTo(loop, fixer).some((one) => one.includes(FINDING.body)),
+    ).toBe(false);
+  });
+
+  test("changes the other garden's round asks for after this garden's own approval end that approval, and nothing leaves draft", async () => {
+    const two = await twoRecords();
+    const { loop, fixer, head, terms } = two;
+    const own = (await two.kept())!.rounds.at(-1)!.round;
+    await two.posts(head, own, "approve");
+    await loop.look();
+    await two.asksRound(head, 13, terms);
+    await two.posts(head, 13, "changes");
+    two.showsNow(head, PASSES);
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect(
+      mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body)),
+    ).toHaveLength(1);
+    expect(doneOf(await pressed(loop, "pr.gates", ONE))).toMatchObject({
+      lands: false,
+      holds: [{ who: "tender" }],
+    });
+    expect([loop.readies(), merges(loop)]).toEqual([0, []] as never);
+  });
+
+  test.each([
+    ["approval", "an older head"],
+    ["approval", "other terms"],
+    ["request for changes", "an older head"],
+    ["running round", "an older head"],
+    ["running round", "other terms"],
+  ] as const)(
+    "the other garden's %s for %s does not count: this head gets one round of its own, which then does",
+    async (what, about) => {
+      const two = await twoRecords();
+      const { loop, fixer, first, head, terms } = two;
+      const isOlder = about === "an older head";
+      const at = isOlder ? first : head;
+      await two.asksRound(at, 13, isOlder ? terms : "other terms");
+      if (what !== "running round")
+        await two.posts(at, 13, what === "approval" ? "approve" : "changes");
+      two.showsNow(head, PASSES);
+      const before = (await two.kept())!.rounds.length;
+      for (const _ of [1, 2, 3]) await loop.look();
+      const rounds = (await two.kept())!.rounds;
+      const own = rounds.at(-1)!;
+      expect([rounds.length - before, own.head, own.revision]).toEqual([
+        1,
+        head,
+        terms,
+      ]);
+      expect([(await two.inAlder())?.[0], loop.readies()]).toEqual([
+        "our Reviewer",
+        0,
+      ]);
+      expect(
+        mailedTo(loop, fixer).some((one) => one.includes(FINDING.body)),
+      ).toBe(false);
+      await two.posts(head, own.round, "approve");
+      mutated(loop);
+      for (const _ of [1, 2]) await loop.look();
+      expect([loop.readies(), merges(loop)]).toEqual([1, []] as never);
+    },
+  );
+
+  test.each([
+    ["changes, then an approval", ["changes", "approve"], "same", 0, 1],
+    ["an approval, then changes", ["approve", "changes"], "same", 1, 0],
+    ["changes for terms nobody kept", ["changes"], null, 1, 0],
+    ["changes for other terms", ["changes"], "other", 0, 0],
+  ] as const)(
+    "a garden that takes a pull request joins what its Reviewer said last at that head: %s",
+    async (_, said, about, findings, readies) => {
+      const moved = await movedToAlder();
+      const { loop, fixer, reviewer, alder } = moved;
+      doneOf(await loop.post(reviewer, fixer, "approve", 1));
+      await loop.look();
+      const terms = (await moved.kept())!.rounds.at(-1)!.revision!;
+      moved.movesTo(alder);
+      const head = moved.pushes();
+      moved.showsNow(head, PASSES);
+      let round = 1;
+      for (const verdict of said) {
+        round += 1;
+        await moved.asksRound(
+          head,
+          round,
+          about === null ? null : about === "same" ? terms : "other terms",
+        );
+        await moved.posts(head, round, verdict);
+      }
+      const before = (await moved.kept())!.rounds.length;
+      await moved.takesIn(alder);
+      mutated(loop);
+      for (const _look of [1, 2, 3]) await loop.look();
+      expect([
+        (await moved.kept())!.rounds.length - before,
+        mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body))
+          .length,
+        loop.readies(),
+      ]).toEqual([about === "same" ? 0 : 1, findings, readies]);
+    },
+  );
+
+  test("a garden that takes a pull request whose findings its Fixer has already had asks for a round, and does not send them again", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, reviewer, alder } = moved;
+    doneOf(await loop.post(reviewer, fixer, "changes", 1));
+    await loop.look();
+    const findings = () =>
+      mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body));
+    expect(findings()).toHaveLength(1);
+    moved.movesTo(alder);
+    const before = (await moved.kept())!.rounds.length;
+    await moved.takesIn(alder);
+    for (const _ of [1, 2]) await loop.look();
+    expect((await moved.kept())!.rounds.length - before).toBe(1);
+    expect(findings()).toHaveLength(1);
+  });
+
+  test("taking a pull request approved at its head for other terms asks for a round on these", async () => {
+    const moved = await movedToAlder();
+    const { loop, alder } = moved;
+    const terms = (await moved.kept())!.rounds.at(-1)!.revision;
+    moved.movesTo(alder);
+    const head = moved.pushes();
+    await moved.asksRound(head, 13, "other terms");
+    await moved.posts(head, 13, "approve");
+    await moved.takesIn(alder);
+    const newest = (await moved.kept())!.rounds.at(-1)!;
+    expect([newest.head, newest.revision, newest.review]).toEqual([
+      head,
+      terms,
+      null,
+    ]);
+    expect(loop.readies()).toBe(0);
+  });
+
+  test("a Builder's round that another one passed is not opened again at every look", async () => {
+    const loop = loopGarden();
+    const built = await loop.start("shelf", "Build the shelf.");
+    await firstRound(loop, built);
+    const kept = async () =>
+      doneOf(
+        await loop.lead.call("seam.ask", {
+          call: "review.reviewed",
+          input: { key: LINK },
+        }),
+      ).reviewed as unknown as Reviewed;
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "review.assign",
+        input: {
+          key: LINK,
+          role: "reviewer",
+          change: (await kept())!.change as unknown as Json,
+          round: 13,
+          revision: "other terms",
+          against: "the shelf",
+          then: { kind: "keep" },
+        },
+      }),
+    );
+    const before = (await kept())!.rounds.length;
+    for (const _ of [1, 2]) {
+      shownTo(loop, built, {}, 2);
+      await loop.look();
+    }
+    expect((await kept())!.rounds).toHaveLength(before);
+  });
+
+  test("a round of the other garden that still runs is waited for, without another, and its answer counts", async () => {
+    const two = await twoRecords();
+    const { loop, head, terms } = two;
+    await two.asksRound(head, 13, terms);
+    two.showsNow(head, PASSES);
+    const before = (await two.kept())!.rounds.length;
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect((await two.kept())!.rounds).toHaveLength(before);
+    expect([(await two.inAlder())?.[0], loop.readies()]).toEqual([
+      "our Reviewer",
+      0,
+    ]);
+    await two.posts(head, 13, "approve");
+    mutated(loop);
+    for (const _ of [1, 2]) await loop.look();
+    expect(loop.readies()).toBe(1);
+  });
+
+  test("once the Reviewer of a round of the other garden ended without its review, a new one reads the head", async () => {
+    const two = await twoRecords();
+    const { loop, head, terms, reviewer } = two;
+    await two.asksRound(head, 13, terms);
+    await loop.g.leave(reviewer, { kind: "person" });
+    for (const _ of [1, 2]) await loop.look();
+    expect(loop.reviewers()).toHaveLength(2);
+    expect(String(loop.g.standsAt(loop.reviewers()[1]!))).toBe(head);
+  });
+
+  const lanesOf = async (tend: Tend): Promise<readonly Json[]> =>
+    (
+      (await flowAt(tend)) as {
+        readonly nodes: readonly (readonly Json[])[];
+      }
+    ).nodes
+      .filter((one) => one.length === 6 && one[5] === LINK)
+      .map((one) => one[4]!);
+
+  // A garden with no Build and land of its own.
+  const birchUnder = async (
+    loop: Awaited<ReturnType<typeof movedToAlder>>["loop"],
+  ) => fixerIn(loop.lead, "Birch");
+
+  test.each([
+    "a garden that has not taken it",
+    "a garden without Build and land",
+  ])(
+    "after a move to %s, the garden the Fixer left goes on: a push gets one round, findings reach the Fixer, and an approved change leaves draft, drawn once",
+    async (to) => {
+      const moved = await movedToAlder();
+      const { loop, fixer, alder } = moved;
+      const garden =
+        to === "a garden without Build and land"
+          ? await birchUnder(loop)
+          : alder;
+      moved.movesTo(garden);
+      const second = moved.pushes();
+      const before = (await moved.kept())!.rounds.length;
+      for (const _ of [1, 2]) await loop.look();
+      const asked = (await moved.kept())!.rounds.slice(before);
+      expect(asked.map((one) => one.head)).toEqual([second]);
+      await moved.posts(second, asked[0]!.round, "changes");
+      await loop.look();
+      expect(
+        mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body)),
+      ).toHaveLength(1);
+      const third = moved.pushes();
+      moved.showsNow(third, PASSES);
+      await loop.look();
+      const newest = (await moved.kept())!.rounds.at(-1)!;
+      expect(newest.head).toBe(third);
+      await moved.posts(third, newest.round, "approve");
+      mutated(loop);
+      for (const _ of [1, 2]) await loop.look();
+      expect(loop.readies()).toBe(1);
+      expect(await lanesOf(loop.lead)).toHaveLength(1);
+      if (garden === alder)
+        expect(await lanesOf(loop.g.tendOf(alder))).toEqual([]);
+    },
+  );
+
+  test("a change that its moved Fixer gave to another one of the garden it left stays on that garden's board and goes on", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, reviewer, alder, first } = moved;
+    doneOf(await loop.post(reviewer, fixer, "approve", 1));
+    await loop.look();
+    moved.movesTo(alder);
+    doneOf(
+      await loop.g.tendOf(fixer).call("seam.ask", {
+        call: "pr.leave",
+        input: { ...ONE, why: "Another Fixer takes it." },
+      }),
+    );
+    const next = await fixerStarted(loop, "Lamp");
+    doneOf(await loop.g.tendOf(next).call("seam.take", ONE));
+    expect(await lanesOf(loop.lead)).toHaveLength(1);
+    moved.showsNow(first, PASSES);
+    mutated(loop);
+    for (const _ of [1, 2]) await loop.look();
+    expect(loop.readies()).toBe(1);
+    expect(await lanesOf(loop.lead)).toHaveLength(1);
+  });
+
+  test("a garden does not act with the record of a Fixer that gave the change up, once the one that has it moved in", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, alder } = moved;
+    const { g } = loop;
+    doneOf(
+      await g.tendOf(fixer).call("seam.ask", {
+        call: "pr.leave",
+        input: { ...ONE, why: "Another Fixer takes it." },
+      }),
+    );
+    const next = await fixerIn(g.tendOf(alder), "Lamp");
+    doneOf(await g.tendOf(next).call("seam.take", ONE));
+    doneOf(
+      await g
+        .tendOf(alder)
+        .call("build-and-land.take", { tendy: next, ...ONE }),
+    );
+    g.roster.put({ ...loop.entry(next)!, parent: loop.head });
+    const head = moved.pushes();
+    for (const _ of [1, 2]) await loop.look();
+    const asked = (await moved.kept())!.rounds.filter(
+      (one) => one.head === head,
+    );
+    expect(asked).toHaveLength(1);
+    await moved.posts(head, asked[0]!.round, "changes");
+    for (const _ of [1, 2]) await loop.look();
+    const findings = (tendy: TendyId) =>
+      mailedTo(loop, tendy).filter((one) => one.includes(FINDING.body)).length;
+    expect([findings(fixer), findings(next)]).toEqual([0, 1]);
+  });
+
+  test.each(["looks once more", "does not look again"] as const)(
+    "a ticket's garden that knows no pull request yet does not become the one that moved last: it %s before the Builder ends elsewhere, and the approved change lands",
+    async (then) => {
+      const loop = loopGarden();
+      const { g, start, shows } = loop;
+      const built = await start("shelf", "Build the shelf.");
+      const alder = await gardenUnder(loop, "Alder");
+      g.roster.put({ ...loop.entry(built)!, parent: alder });
+      doneOf(await loop.handIn(built, "Build the shelf"));
+      shows(built);
+      doneOf(
+        await g
+          .tendOf(alder)
+          .call("build-and-land.take", { tendy: built, ...ONE }),
+      );
+      doneOf(await loop.post(loop.reviewers()[0]!, built, "approve"));
+      const looks = async (times: number, shown: Shown) => {
+        for (let look = 0; look < times; look += 1) {
+          await g.advance(1_000);
+          shownTo(loop, built, shown, 6);
+          await loop.look();
+        }
+      };
+      shows(built);
+      doneOf(
+        await g
+          .tendOf(alder)
+          .call("build-and-land.take", { tendy: built, ...ONE }),
+      );
+      if (then === "looks once more") await looks(1, {});
+      await g.advance(1_000);
+      await g.leave(built, { kind: "person" });
+      g.world.http.respond(
+        "PUT",
+        MERGE,
+        ok({ merged: true, sha: loop.heads.get(built)! }),
+      );
+      await looks(3, LANDABLE);
+      expect(merges(loop)).toHaveLength(1);
+    },
+  );
+
+  test.each([
+    ["its own round", true],
+    ["another round, before it looked at that head", false],
+  ] as const)(
+    "a garden that takes a pull request joins the changes asked for at its head that the garden before had not passed on, though it had those at an earlier head: %s",
+    async (_, looks) => {
+      const moved = await movedToAlder();
+      const { loop, fixer, reviewer, alder } = moved;
+      const findings = () =>
+        mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body))
+          .length;
+      doneOf(await loop.post(reviewer, fixer, "changes", 1));
+      await loop.look();
+      expect(findings()).toBe(1);
+      const terms = (await moved.kept())!.rounds.at(-1)!.revision;
+      const head = moved.pushes();
+      if (looks) await loop.look();
+      else await moved.asksRound(head, 2, terms);
+      const rounds = (await moved.kept())!.rounds;
+      await moved.posts(head, rounds.at(-1)!.round, "changes");
+      moved.movesTo(alder);
+      await moved.takesIn(alder);
+      for (const _look of [1, 2]) await loop.look();
+      expect((await moved.kept())!.rounds).toHaveLength(rounds.length);
+      expect(findings()).toBe(2);
+    },
+  );
+
+  test("a garden whose Fixer takes back what it had given up acts for it again, with the record it kept", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, alder } = moved;
+    const { g } = loop;
+    const leaves = async (tendy: TendyId) =>
+      doneOf(
+        await g.tendOf(tendy).call("seam.ask", {
+          call: "pr.leave",
+          input: { ...ONE, why: "Another Fixer takes it." },
+        }),
+      );
+    await leaves(fixer);
+    const next = await fixerIn(g.tendOf(alder), "Lamp");
+    doneOf(await g.tendOf(next).call("seam.take", ONE));
+    await g.advance(1_000);
+    doneOf(
+      await g
+        .tendOf(alder)
+        .call("build-and-land.take", { tendy: next, ...ONE }),
+    );
+    expect(await lanesOf(g.tendOf(alder))).toHaveLength(1);
+    await leaves(next);
+    doneOf(await g.tendOf(fixer).call("seam.take", ONE));
+    await g.advance(1_000);
+    await moved.takes();
+    expect(await lanesOf(g.tendOf(alder))).toEqual([]);
+    expect(await lanesOf(loop.lead)).toHaveLength(1);
+  });
+
+  test("what a garden still writes for a Fixer that gave the change up does not hold the change back once the one that has it moves on", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, alder } = moved;
+    const { g } = loop;
+    const gives = async (from: TendyId, to: TendyId) => {
+      doneOf(
+        await g.tendOf(from).call("seam.ask", {
+          call: "pr.leave",
+          input: { ...ONE, why: "Another Fixer takes it." },
+        }),
+      );
+      doneOf(await g.tendOf(to).call("seam.take", ONE));
+      doneOf(
+        await loop.lead.call("build-and-land.take", { tendy: to, ...ONE }),
+      );
+    };
+    const other = await fixerStarted(loop, "Lamp");
+    await gives(fixer, other);
+    await gives(other, fixer);
+    moved.movesTo(alder);
+    await moved.takesIn(alder);
+    moved.movesTo(loop.head);
+    await g.advance(1_000);
+    await moved.takes();
+    moved.pushes();
+    for (const _ of [1, 2]) await loop.look();
+    moved.movesTo(alder);
+    expect(await lanesOf(loop.lead)).toEqual(["Alder's garden"]);
+  });
+
+  test("a garden does not take in by itself what the one its Fixer left still acts for", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, alder } = moved;
+    const key = branchKey("o", "r", fixer);
+    const { value } = doneOf(
+      await loop.lead.call("seam.ask", { call: "pr.peek", input: { key } }),
+    );
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key,
+          value: JSON.stringify({
+            ...(value as { readonly [field: string]: Json }),
+            review: null,
+          }),
+        },
+      }),
+    );
+    moved.movesTo(alder);
+    const before = (await moved.kept())!.rounds.length;
+    for (const _ of [1, 2]) await loop.look();
+    expect((await moved.kept())!.rounds).toHaveLength(before);
+    expect(await lanesOf(loop.g.tendOf(alder))).toEqual([]);
+    expect(await lanesOf(loop.lead)).toHaveLength(1);
+  });
+
+  test("once its new garden took it, the one the Fixer left asks for nothing and draws nothing", async () => {
+    const two = await twoRecords();
+    const { loop, head } = two;
+    const rounds = (await two.kept())!.rounds.filter(
+      (one) => one.head === head,
+    );
+    expect(rounds).toHaveLength(1);
+    expect(await lanesOf(loop.lead)).toEqual(["Alder's garden"]);
+    expect(loop.g.record().asks).toEqual([]);
+  });
+
+  // The garden the change is in now has the lower id of the two, so no order of names decides.
+  test("once a moved Fixer ended, only the garden its change was in is told that nobody carries a later push, and draws it", async () => {
+    const loop = gardenOf(EARLIER, keeping, LEAD);
+    const { g } = loop;
+    const alder = await gardenUnder(loop, "Alder");
+    const fixer = await fixerIn(g.tendOf(alder), "Kettle");
+    g.worktree(fixer, REMOTE);
+    const head = g.commitIn(fixer);
+    loop.heads.set(fixer, head);
+    showsPull(g.world.http, () =>
+      loop.shownAt(1, loop.heads.get(fixer)!, fixer, {
+        ...HELD,
+        ...PASSES,
+      }),
+    );
+    doneOf(await loop.takes(fixer, ONE));
+    await agreesOnUnit(loop, fixer);
+    const takesIn = async (garden: TendyId) =>
+      doneOf(
+        await g
+          .tendOf(garden)
+          .call("build-and-land.take", { tendy: fixer, ...ONE }),
+      );
+    await takesIn(alder);
+    doneOf(await loop.post(loop.reviewers()[0]!, fixer, "approve"));
+    await loop.look();
+    g.roster.put({ ...loop.entry(fixer)!, parent: loop.head });
+    await takesIn(loop.head);
+    await loop.look();
+    await g.leave(fixer, { kind: "person" });
+    const pushed = pullHead(9, 9);
+    loop.heads.set(fixer, pushed);
+    for (const _ of [1, 2]) await loop.look();
+    const letter = unreviewedLetter(LINK, pushed);
+    expect(mailedTo(loop, loop.head).filter((one) => one === letter)).toEqual([
+      letter,
+    ]);
+    expect(mailedTo(loop, alder)).toEqual([]);
+    expect(await lanesOf(g.tendOf(alder))).toEqual([]);
+    expect(await lanesOf(loop.lead)).toHaveLength(1);
+  });
+
+  test("taking a pull request whose head and terms its Reviewer approved for the garden before asks it for no other round", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, first, reviewer, alder, rounds } = moved;
+    doneOf(await loop.post(reviewer, fixer, "approve", 1));
+    moved.movesTo(alder);
+    await moved.takesIn(alder);
+    moved.showsNow(first, PASSES);
+    mutated(loop);
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect([rounds(), loop.readies()]).toEqual([[], 1] as never);
+  });
+
+  test("a Fixer that moved back is looked at again where it is, and no longer where it was", async () => {
+    const two = await twoRecords();
+    const { loop, head, alder } = two;
+    const own = (await two.kept())!.rounds.at(-1)!.round;
+    await two.posts(head, own, "approve");
+    two.movesTo(loop.head);
+    const pushed = two.pushes();
+    two.showsNow(pushed, PASSES);
+    await loop.look();
+    const asked = (await two.kept())!.rounds.filter(
+      (one) => one.head === pushed,
+    );
+    expect(asked).toHaveLength(1);
+    await two.posts(pushed, asked[0]!.round, "approve");
+    mutated(loop);
+    for (const _ of [1, 2]) await loop.look();
+    expect(loop.readies()).toBe(1);
+    expect(await flowAt(loop.g.tendOf(alder))).toMatchObject({ nodes: [] });
+  });
+
+  test("the ask of a garden about a Reviewer that ended closes once another garden has the change, and comes again when the Fixer moves back", async () => {
+    const moved = await movedToAlder();
+    const { loop, reviewer, alder } = moved;
+    await loop.g.leave(reviewer, { kind: "person" });
+    await loop.look();
+    const open = () => {
+      const read = loop.lead.openAsks();
+      return read.kind === "asks" ? read.asks.length : -1;
+    };
+    expect(open()).toBe(1);
+    moved.movesTo(alder);
+    await loop.look();
+    expect(open()).toBe(1);
+    await changeTerms(loop, moved.fixer, PROOF);
+    await moved.takesIn(alder);
+    await loop.look();
+    expect(open()).toBe(0);
+    moved.movesTo(loop.head);
+    await loop.look();
+    expect(open()).toBe(1);
+  });
+
+  test("a change of two gardens whose Fixer is snoozed stays with the one it grew in", async () => {
+    const two = await twoRecords();
+    const { loop, fixer, alder } = two;
+    loop.g.roster.put({
+      ...loop.entry(fixer)!,
+      parent: loop.head,
+      snooze: {
+        kind: "snoozed",
+        until: stampOf(loop.g.clock.now() + 24 * 60 * 60_000),
+        grewIn: alder,
+      },
+    } as RosterEntry);
+    expect(await lanesOf(loop.lead)).toEqual(["Alder's garden"]);
+  });
+
+  test("a record that a garden left behind as it ended takes no change from the garden that looks at it", async () => {
+    const { loop, fixer, reviewer } = await listedAt();
+    doneOf(
+      await loop.lead.call("build-and-land.strays", {
+        tendy: fixer,
+        garden: "t-gone",
+      }),
+    );
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    await loop.g.leave(fixer, { kind: "person" });
+    await loop.look();
+    expect(await lanesOf(loop.lead)).toHaveLength(1);
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("checks");
+  });
+
+  test("a pull request that was closed in the garden before and opened again is the new garden's to take", async () => {
+    const moved = await movedToAlder();
+    const { loop, alder, first } = moved;
+    moved.showsNow(first, { state: "CLOSED" });
+    await loop.look();
+    moved.movesTo(alder);
+    moved.showsNow(first);
+    await loop.look();
+    expect(
+      loop.standOf(await flowAt(loop.g.tendOf(alder)), "o/r#1")?.slice(0, 2),
+    ).toEqual(["stalled", TENDED_OUTSIDE_LINE]);
+  });
+
+  test("taking a pull request again where a record of it was kept gives it back to that garden, also where nothing else changed", async () => {
+    const moved = await movedToAlder();
+    const { loop, fixer, reviewer, alder } = moved;
+    doneOf(await loop.post(reviewer, fixer, "approve", 1));
+    for (const _ of [1, 2]) await loop.look();
+    moved.movesTo(alder);
+    await moved.takesIn(alder);
+    for (const _ of [1, 2]) await loop.look();
+    expect(await lanesOf(loop.g.tendOf(alder))).toHaveLength(1);
+    moved.movesTo(loop.head);
+    await loop.g.advance(1_000);
+    await moved.takesIn(loop.head);
+    await loop.g.leave(fixer, { kind: "person" });
+    expect(await lanesOf(loop.g.tendOf(alder))).toEqual([]);
+    expect(await lanesOf(loop.lead)).toHaveLength(1);
+  });
+
+  test("terms given back after changes for others do not bring an earlier approval back", async () => {
+    const { loop, fixer, first, reviewer, lists, stands } = await listedAt();
+    const agrees = async (check: string) =>
+      doneOf(
+        await loop.g.tendOf(fixer).call("seam.ask", {
+          call: "pr.agree",
+          input: { proof: [{ kind: "check", check }], needsYou: [], safe: [] },
+        }),
+      );
+    stands(first, PASSES);
+    lists(first);
+    doneOf(await loop.post(reviewer, fixer, "approve", 1));
+    await agrees("lint");
+    for (const _ of [1, 2]) await loop.look();
+    doneOf(await loop.post(reviewer, fixer, "changes", 2));
+    await loop.look();
+    await agrees("unit");
+    mutated(loop);
+    for (const _ of [1, 2, 3]) await loop.look();
+    expect(loop.readies()).toBe(0);
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("our Reviewer");
+  });
+
+  test("a garden that acts again waits for the Reviewer the other one started", async () => {
+    const moved = await movedToAlder();
+    const { loop, reviewer, alder, first } = moved;
+    await loop.g.leave(reviewer, { kind: "person" });
+    moved.movesTo(alder);
+    await moved.takesIn(alder);
+    expect(loop.reviewers()).toHaveLength(2);
+    moved.movesTo(loop.head);
+    for (const _ of [1, 2]) await loop.look();
+    expect(loop.g.record().asks).toEqual([]);
+    expect(loop.reviewers()).toHaveLength(2);
+    const newest = (await moved.kept())!.rounds.at(-1)!;
+    doneOf(
+      await loop.g.tendOf(loop.reviewers()[1]!).call("review.post", {
+        head: first,
+        round: newest.round,
+        verdict: "approve",
+        summary: "Read it.",
+        findings: [],
+      }),
+    );
+    await loop.look();
+    expect(loop.stepOf(await loop.flow(), "PR 1")).not.toBe("our Reviewer");
+  });
+
+  test.each(["before", "after"] as const)(
+    "a ticket whose Builder moved away %s a look found its pull request still starts what waits for it once it lands, and says so once",
+    async (when) => {
+      const loop = loopGarden();
+      const { g, lead, start, shows, look } = loop;
+      const built = await start("shelf", "Build the shelf.");
+      doneOf(
+        await lead.call("build-and-land.start", {
+          key: "jars",
+          brief: "Fill the jars.",
+          waitsOn: ["shelf"],
+        }),
+      );
+      doneOf(await loop.handIn(built, "Build the shelf"));
+      if (when === "after") {
+        shows(built);
+        await look();
+      }
+      const alder = await gardenUnder(loop, "Alder");
+      g.roster.put({ ...loop.entry(built)!, parent: alder });
+      expect(await lanesOf(g.tendOf(alder))).toEqual([]);
+      shows(built);
+      await look();
+      expect(loop.stepOf(await loop.flow(), "jars")).toBe("waiting");
+      expect(await lanesOf(g.tendOf(alder))).toEqual([]);
+      shownTo(loop, built, { state: "MERGED" }, 4);
+      for (const _ of [1, 2, 3]) await look();
+      expect(loop.stepOf(await loop.flow(), "jars")).toBe("its Builder");
+      expect(loop.toHead()).toEqual([landedLetter(LINK)]);
+    },
+  );
+
+  test.each(["before", "after"] as const)(
+    "a ticket whose Builder moved, taken by the garden it moved to %s a look found its pull request, is drawn there alone and starts what waits for it where it was planned",
+    async (when) => {
+      const loop = loopGarden();
+      const { g, lead, start, shows, look } = loop;
+      const built = await start("shelf", "Build the shelf.");
+      doneOf(
+        await lead.call("build-and-land.start", {
+          key: "jars",
+          brief: "Fill the jars.",
+          waitsOn: ["shelf"],
+        }),
+      );
+      doneOf(await loop.handIn(built, "Build the shelf"));
+      if (when === "after") {
+        shows(built);
+        await look();
+      }
+      const alder = await gardenUnder(loop, "Alder");
+      g.roster.put({ ...loop.entry(built)!, parent: alder });
+      shows(built);
+      doneOf(
+        await g
+          .tendOf(alder)
+          .call("build-and-land.take", { tendy: built, ...ONE }),
+      );
+      const titles = async () =>
+        (
+          (await loop.flow()) as {
+            readonly nodes: readonly (readonly Json[])[];
+          }
+        ).nodes.flatMap((one) =>
+          one.length === 6 && one[1] !== "jars" ? [one[4]] : [],
+        );
+      expect(await titles()).toEqual(["Alder's garden"]);
+      for (const _ of [1, 2, 3, 4]) {
+        shownTo(loop, built, { state: "MERGED" }, 4);
+        await look();
+      }
+      expect(loop.stepOf(await loop.flow(), "jars")).toBe("its Builder");
+      expect(loop.toHead()).toEqual([landedLetter(LINK)]);
+      await g.leave(built, { kind: "person" });
+      expect(await titles()).toEqual(["Alder's garden"]);
+    },
+  );
+
+  test("a change whose Fixer is snoozed stays with the garden it grew in", async () => {
+    const { loop, fixer, reviewer } = await listedAt();
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    const backyard = await gardenUnder(loop, "Alder");
+    loop.g.roster.put({
+      ...loop.entry(fixer)!,
+      parent: backyard,
+      snooze: {
+        kind: "snoozed",
+        until: stampOf(loop.g.clock.now() + 24 * 60 * 60_000),
+        grewIn: loop.head,
+      },
+    } as RosterEntry);
+    await loop.look();
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("checks");
+  });
+
+  test("the garden a Fixer left hears nothing of a taken change that lands from the one it moved to", async () => {
+    const two = await twoRecords();
+    const { loop, head } = two;
+    two.showsNow(head, { state: "MERGED" });
+    for (const _ of [1, 2]) await loop.look();
+    expect(loop.toHead()).toEqual([]);
+    expect((await two.inAlder())?.[0]).toBe("landed");
+  });
+
+  test.each(["has it reviewed", "leaves it to the person"] as const)(
+    "a proof owed in the garden before is owed no more once the garden after %s",
+    async (then) => {
+      const moved = await movedToAlder();
+      const { loop, fixer, alder, first } = moved;
+      await changeTerms(loop, fixer, PROOF);
+      doneOf(await loop.post(moved.reviewer, fixer, "approve", 1));
+      for (const _ of [1, 2]) await loop.look();
+      const owes = () =>
+        loop.g.owed(fixer).filter((one) => one.includes("build-and-land"));
+      expect(owes()).toHaveLength(1);
+      moved.movesTo(alder);
+      if (then === "has it reviewed")
+        await showTerms(loop, fixer, first, PROOF);
+      else doneOf(await pressed(loop, "pr.draft", ONE));
+      await moved.takesIn(alder);
+      expect(owes()).toEqual([]);
+    },
+  );
 
   const interruptions = {
     "assignment reply lost": {
