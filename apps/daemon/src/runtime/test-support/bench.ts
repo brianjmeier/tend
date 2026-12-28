@@ -2,7 +2,6 @@ import { afterAll } from "bun:test";
 
 import {
   TEND_HAND,
-  poolsOfMaps,
   takesIn,
   factWords,
   NO_NOTE_FACTS,
@@ -652,8 +651,7 @@ const daemon = async (
     const choices = models({
       world,
       writer,
-      ladders: () => itemsOf(SOLO),
-      pools: () => poolsOfMaps(itemsOf(SOLO)),
+      defaults: () => itemsOf(SOLO) as unknown as Json,
       gardensAround: (garden) => [garden],
       gardenOf: (tendy) => tendy,
       usable: () => ({ kind: "here" }),

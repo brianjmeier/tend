@@ -7,7 +7,7 @@ import {
   list,
   ModelId,
   nullable,
-  poolsOfMaps,
+  poolsOfKept,
   ProgramName,
   RoleId,
   struct,
@@ -16,6 +16,7 @@ import {
   union,
   type At,
   type Hand,
+  type Json,
   type PinnedOn,
   type Refusal,
 } from "../../../../packages/protocol/src/index";
@@ -119,9 +120,14 @@ const GARDEN = TendyId.spelled("t-home");
 const itemsIn = (setup: Setup): readonly FallbackItem[] =>
   setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one]));
 
+const asKept = (items: readonly unknown[]): Json => items as Json;
+
+const keptIn = (setup: Setup): Json =>
+  asKept([...setup.pools, ...itemsIn(setup)]);
+
 const DIR = "/state";
 
-const bench = async (setup: Setup) => {
+const bench = async (setup: Setup, defaults = () => keptIn(setup)) => {
   const fake = fakeWorld(FAKE_START);
   const open = async (): Promise<Writer> => {
     const opened = await openWriter(fake.world, DIR, "the models test");
@@ -134,8 +140,7 @@ const bench = async (setup: Setup) => {
     models({
       world: fake.world,
       writer,
-      ladders: () => itemsIn(setup),
-      pools: () => [...setup.pools, ...poolsOfMaps(itemsIn(setup))],
+      defaults,
       gardensAround: (garden) => [garden],
       gardenOf: () => GARDEN,
       usable: (_garden, program) =>
@@ -219,7 +224,7 @@ describe("spawn resolution", () => {
     async (kind) => {
       const setup = standard();
       if (kind === "pool") {
-        setup.pools = poolsOfMaps(itemsIn(setup));
+        setup.pools = poolsOfKept(itemsIn(setup));
         setup.ladders = [];
       }
       const { models, fake } = await bench(setup);
@@ -470,21 +475,15 @@ describe("spawn resolution", () => {
     const choices = models({
       world: fake.world,
       writer: opened.writer,
-      ladders: (garden) => {
+      defaults: (garden) => {
         asked.push(garden);
-        return (
-          garden === other
-            ? [ladder("main", [second], [BUILDER])]
-            : [ladder("main", [first], [BUILDER])]
-        ).flatMap(itemsOf);
-      },
-      pools: (garden) =>
-        poolsOfMaps(
+        return asKept(
           (garden === other
             ? [ladder("main", [second], [BUILDER])]
             : [ladder("main", [first], [BUILDER])]
           ).flatMap(itemsOf),
-        ),
+        );
+      },
       gardensAround: (garden) => [garden],
       gardenOf: () => GARDEN,
       usable: () => ({ kind: "here" }),
@@ -2693,33 +2692,22 @@ describe("the fallback steps a Tendy's route press shows", () => {
     ]);
   });
 
-  test("two steps on the account it runs on mark only the first as now", async () => {
-    const card = (id: string, credential: Credential) => ({
-      id: CardId.spelled(id),
-      program: PI,
-      credential,
-      serves: [{ kind: "default" } as const],
-      restore: true,
-      at: { x: 0, y: 0 },
-    });
-    const twice: FallbackItem = {
-      kind: "accounts",
-      name: LadderName.spelled("main"),
-      applies: { kind: "roles", roles: [BUILDER] },
-      start: CardId.spelled("a"),
-      cards: [
-        card("a", tag("two")),
-        card("b", tag("two")),
-        card("c", tag("three")),
+  test("an account a list names twice, for two models, is one step", async () => {
+    const { models } = await bench({
+      ...standard(),
+      ladders: [
+        ladder(
+          "main",
+          [second, route(PI, tag("two"), "acme/small"), third],
+          [BUILDER],
+        ),
       ],
-      lines: [],
-    };
-    const { models } = await bench({ ...standard(), ladders: [twice] });
+    });
     expect(
       models()
         .steps(tendy("builder-1"), BUILDER, second)
         .map((one) => one.state),
-    ).toEqual(["now", "free", "free"]);
+    ).toEqual(["now", "free"]);
   });
 
   test("a route it runs on that its map does not reach leads the steps, and the map's free accounts follow it", async () => {
@@ -2844,7 +2832,7 @@ test("role model choices use the accounts inherited from older garden settings",
 
 test("a disabled program cannot win against an enabled account in the picker or at launch", async () => {
   const settings = standard();
-  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.pools = poolsOfKept(itemsIn(settings));
   settings.ladders = [];
   settings.refusing.set(CLAUDE, { kind: "refused", why: "Turned off" });
   const { models } = await bench(settings);
@@ -2870,7 +2858,7 @@ test("a disabled program cannot win against an enabled account in the picker or 
 
 test("an eligible Gardener choice can skip an unavailable backup program", async () => {
   const settings = standard();
-  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.pools = poolsOfKept(itemsIn(settings));
   settings.ladders = [];
   settings.refusing.set(CLAUDE, { kind: "refused", why: "Turned off" });
   const { models } = await bench(settings);
@@ -2921,7 +2909,7 @@ test("an eligible Gardener choice can skip an unavailable backup program", async
 test("promoting a model at high effort retains its low-effort fallback", async () => {
   const settings = standard(),
     id = tendy("builder-1");
-  settings.pools = poolsOfMaps(itemsIn(settings));
+  settings.pools = poolsOfKept(itemsIn(settings));
   settings.ladders = [];
   const { models } = await bench(settings);
   const catalog = {
@@ -2977,7 +2965,7 @@ test("promoting a model at high effort retains its low-effort fallback", async (
 for (const why of ["content-refused", "rate-limited"] as const)
   test("a late " + why + " move cannot override a newer pick", async () => {
     const settings = standard();
-    settings.pools = poolsOfMaps(itemsIn(settings));
+    settings.pools = poolsOfKept(itemsIn(settings));
     settings.ladders = [];
     const { models } = await bench(settings);
     const id = tendy("builder-1");
@@ -3094,5 +3082,275 @@ describe("a linked machine can start the previous daemon after an order was save
     expect(models().pinned(id)).toEqual(row?.pin ?? null);
     await models().startedAnew(id);
     expect(writer().doc().part(extra)).toBeNull();
+  });
+});
+
+describe("the nearest garden's model defaults win, whichever shape each garden keeps them in", () => {
+  const OWN = { kind: "own" } as const;
+  type Applies = Pool["applies"];
+  const EVERYTHING: Applies = { kind: "everything" };
+  const FOR_BUILDER: Applies = { kind: "roles", roles: [BUILDER] };
+  const accountsMap = (
+    name: string,
+    program: ProgramName,
+    applies: Applies,
+  ): Json => ({
+    kind: "accounts",
+    name,
+    applies: applies as unknown as Json,
+    start: "a",
+    cards: [
+      {
+        id: "a",
+        program,
+        credential: OWN,
+        serves: ["big", "small"].map((model) => ({ kind: "model", model })),
+        restore: true,
+        at: { x: 0, y: 0 },
+      },
+    ],
+    lines: [],
+  });
+  const modelsMap = (name: string, model: string, applies: Applies): Json => ({
+    kind: "models",
+    name,
+    applies: applies as unknown as Json,
+    start: "m",
+    cards: [
+      {
+        id: "m",
+        target: { kind: "model", model },
+        effort: null,
+        at: { x: 0, y: 0 },
+      },
+    ],
+    lines: [],
+  });
+  const pool = (
+    name: string,
+    program: ProgramName | null,
+    model: string | null,
+    applies: Applies,
+  ): Json => ({
+    kind: "fallbacks",
+    name,
+    applies: applies as unknown as Json,
+    accounts: program === null ? [] : [{ program, credential: OWN }],
+    models:
+      model === null
+        ? []
+        : [{ target: { kind: "model", model }, effort: null }],
+  });
+  const old = (
+    name: string,
+    program: ProgramName,
+    model: string,
+    applies: Applies,
+  ): readonly Json[] => [
+    accountsMap(name, program, applies),
+    modelsMap(name, model, applies),
+  ];
+  const fresh = (
+    name: string,
+    program: ProgramName,
+    model: string,
+    applies: Applies,
+  ): readonly Json[] => [pool(name, program, model, applies)];
+  const SHAPES = { "an old list": old, "a new one": fresh };
+
+  // What a garden reads: its own items first, then those of the gardens above it.
+  const over = async (...gardens: readonly (readonly Json[])[]) =>
+    (await bench(standard(), () => gardens.flat())).models();
+  const startOf = (choices: Models, role: RoleId) => {
+    const spawn = choices.resolveSpawn(GARDEN, role, null);
+    return spawn.kind === "refused"
+      ? spawn.refusal.why
+      : `${spawn.route.program} ${spawn.route.model}`;
+  };
+
+  test.each(
+    Object.entries(SHAPES).flatMap(([garden, near]) =>
+      Object.entries(SHAPES).flatMap(([above, far]) =>
+        (["Garden", "Standard"] as const).flatMap((name) =>
+          (
+            [
+              ["everything", EVERYTHING],
+              ["the Builder", FOR_BUILDER],
+            ] as const
+          ).map(
+            ([reach, applies]) =>
+              [garden, above, name, reach, near, far, applies] as const,
+          ),
+        ),
+      ),
+    ),
+  )(
+    "%s in the garden under %s in Home, the garden's named %s and applying to %s",
+    async (_garden, _above, name, _reach, near, far, applies) => {
+      const choices = await over(
+        near(name, CLAUDE, "big", applies),
+        far("Standard", PI, "small", applies),
+      );
+      expect([
+        choices.startsOn(GARDEN, BUILDER),
+        choices.serving(GARDEN, BUILDER),
+        startOf(choices, BUILDER),
+      ]).toEqual([
+        { kind: "runs", map: LadderName.spelled(name), program: CLAUDE },
+        LadderName.spelled(name),
+        "claude-code big",
+      ]);
+    },
+  );
+
+  test("a new list that does not read leaves a garden on its older lists, on the accounts each says serve its models", async () => {
+    const [accounts, models] = old("Main", CLAUDE, "unserved", EVERYTHING);
+    const unread = {
+      ...(pool("Later", PI, "big", FOR_BUILDER) as object),
+      accounts: "none",
+    };
+    const alone = await over([accounts!, models!]);
+    const beside = await over([unread, accounts!, models!]);
+    expect(startOf(beside, BUILDER)).toBe(startOf(alone, BUILDER));
+    expect(startOf(beside, BUILDER)).toContain("serves unserved");
+  });
+
+  test("two halves of an older list with the longest name a list may have still read where they serve different roles", async () => {
+    const name = "m".repeat(128);
+    const choices = await over(
+      [modelsMap(name, "big", FOR_BUILDER)],
+      [
+        accountsMap(name, CLAUDE, EVERYTHING),
+        pool("Reviews", PI, null, { kind: "roles", roles: [REVIEWER] }),
+      ],
+    );
+    expect(startOf(choices, BUILDER)).toBe("claude-code big");
+  });
+
+  test("a Tendy put on an older list by name runs that list's models, also where they serve another role", async () => {
+    const choices = await over([
+      accountsMap("Main", CLAUDE, EVERYTHING),
+      modelsMap("Main", "small", FOR_BUILDER),
+      pool("Other", null, "big", { kind: "roles", roles: [REVIEWER] }),
+    ]);
+    expect(
+      routeOf(
+        choices.resolveSpawn(GARDEN, REVIEWER, {
+          on: { kind: "ladder", ladder: LadderName.spelled("Main") },
+          by: PERSON,
+        }),
+      ),
+    ).toEqual(route(CLAUDE, OWN, "small"));
+  });
+
+  const REVIEWS = pool("Reviews", PI, null, {
+    kind: "roles",
+    roles: [REVIEWER],
+  });
+  test.each<readonly [string, readonly (readonly Json[])[], RoleId, string]>([
+    [
+      "models kept in the garden run on the accounts kept in Home",
+      [
+        [modelsMap("Main", "big", EVERYTHING)],
+        [accountsMap("Main", CLAUDE, EVERYTHING), REVIEWS],
+      ],
+      BUILDER,
+      "claude-code big",
+    ],
+    [
+      "accounts kept in the garden run the models kept in Home",
+      [
+        [accountsMap("Main", CLAUDE, EVERYTHING)],
+        [modelsMap("Main", "big", EVERYTHING), REVIEWS],
+      ],
+      BUILDER,
+      "claude-code big",
+    ],
+    [
+      "the garden's models leave the accounts of a new list of the same name in Home",
+      [
+        [modelsMap("Main", "big", EVERYTHING)],
+        [pool("Main", CLAUDE, "small", EVERYTHING)],
+      ],
+      BUILDER,
+      "claude-code big",
+    ],
+    [
+      "a new list with models alone leaves the accounts of an older one of its name in Home",
+      [
+        [pool("Main", null, "big", EVERYTHING)],
+        [accountsMap("Main", CLAUDE, EVERYTHING)],
+      ],
+      BUILDER,
+      "claude-code big",
+    ],
+    [
+      "a new list with models alone leaves the accounts of a new one of its name in Home",
+      [
+        [pool("Main", null, "big", EVERYTHING)],
+        [pool("Main", CLAUDE, "small", EVERYTHING)],
+      ],
+      BUILDER,
+      "claude-code big",
+    ],
+    [
+      "accounts in the garden hide those of their name in the garden above, also for a role they do not serve",
+      [
+        [pool("Main", PI, null, FOR_BUILDER)],
+        [pool("Main", PI, "small", EVERYTHING)],
+        [pool("Other", CLAUDE, null, EVERYTHING)],
+      ],
+      REVIEWER,
+      "claude-code small",
+    ],
+    [
+      "accounts of a garden between win over Home's of the same name as the garden's models",
+      [
+        [modelsMap("Main", "big", EVERYTHING)],
+        [pool("Between", CLAUDE, null, EVERYTHING)],
+        [accountsMap("Main", PI, EVERYTHING)],
+      ],
+      BUILDER,
+      "claude-code big",
+    ],
+    [
+      "models of a garden between win over Home's of the same name as the garden's accounts",
+      [
+        [accountsMap("Main", CLAUDE, EVERYTHING)],
+        [pool("Between", null, "big", EVERYTHING)],
+        [modelsMap("Main", "small", EVERYTHING)],
+      ],
+      BUILDER,
+      "claude-code big",
+    ],
+    [
+      "models limited to a role stay limited to it beside accounts for every role",
+      [
+        [modelsMap("Main", "big", FOR_BUILDER)],
+        [
+          accountsMap("Main", CLAUDE, EVERYTHING),
+          pool("Fixing", PI, null, {
+            kind: "roles",
+            roles: [RoleId.spelled("fixer")],
+          }),
+        ],
+      ],
+      REVIEWER,
+      "claude-code null",
+    ],
+    [
+      "accounts limited to a role stay limited to it beside models for every role",
+      [
+        [accountsMap("Main", PI, FOR_BUILDER)],
+        [
+          modelsMap("Main", "big", EVERYTHING),
+          pool("Standard", CLAUDE, null, EVERYTHING),
+        ],
+      ],
+      REVIEWER,
+      "claude-code big",
+    ],
+  ])("%s", async (_what, gardens, role, starts) => {
+    expect(startOf(await over(...gardens), role)).toBe(starts);
   });
 });

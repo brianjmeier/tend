@@ -17,6 +17,7 @@ import {
   list,
   pinnedOn,
   nullable,
+  poolsOfKept,
   ProgramName,
   struct,
   text,
@@ -133,6 +134,7 @@ import {
   type PoolAccountLive,
   type PoolWalk,
 } from "./pools";
+import { keepsPools, laddersIn, poolsIn } from "./ladders";
 
 export * from "./ledger";
 export * from "./retry";
@@ -144,8 +146,8 @@ export * from "./ladders";
 export type ModelsOptions = {
   readonly world: Pick<World, "clock" | "random">;
   readonly writer: Writer;
-  readonly ladders: (garden: TendyId) => readonly FallbackItem[];
-  readonly pools: (garden: TendyId) => readonly Pool[];
+  /** The model defaults a garden reads, its own first, in whichever form each is kept. */
+  readonly defaults: (garden: TendyId) => Json;
   readonly gardensAround: (garden: TendyId) => readonly TendyId[];
   readonly gardenOf: (tendy: TendyId) => TendyId;
   readonly usable: (garden: TendyId, program: ProgramName) => Usable;
@@ -570,8 +572,7 @@ export const models = (options: ModelsOptions): Models => {
   const {
     world,
     writer,
-    ladders: maps,
-    pools: poolsOf,
+    defaults,
     gardensAround,
     gardenOf,
     usable,
@@ -583,6 +584,10 @@ export const models = (options: ModelsOptions): Models => {
     offered,
     words,
   } = options;
+  const maps = (garden: TendyId): readonly FallbackItem[] =>
+    laddersIn(defaults(garden));
+  const poolsOf = (garden: TendyId): readonly Pool[] =>
+    poolsIn(defaults(garden));
   const held = new Map<
     string,
     { readonly why: string; readonly settings: string }
@@ -662,8 +667,7 @@ export const models = (options: ModelsOptions): Models => {
     setups().some((setup) => sameAccount(setup.account, wanted));
   const settingsOf = (garden: TendyId, role: RoleId): string =>
     JSON.stringify({
-      ladders: maps(garden),
-      pools: poolsOf(garden),
+      defaults: defaults(garden),
       fence: fenceOf(role),
       setups: setups(),
     });
@@ -1026,10 +1030,11 @@ export const models = (options: ModelsOptions): Models => {
     const serving = servingPoolsOf(pools, role ?? REST, around, fence);
     const namedPool =
       on?.kind === "model" ? on.pool : on?.kind === "ladder" ? on.ladder : null;
+    const named = pools.filter((p) => p.name === namedPool);
     const accountsPool =
       namedPool === null
         ? serving.accounts
-        : (pools.find((p) => p.name === namedPool) ?? null);
+        : (named.find((p) => p.accounts.length > 0) ?? named[0] ?? null);
     const custom = on?.kind === "order" ? on : null;
     if (!accountsPool && !custom?.accounts) return null;
     const sequence =
@@ -1040,10 +1045,13 @@ export const models = (options: ModelsOptions): Models => {
       accountsPool?.accounts ??
       [];
     const liveAccounts = sequence.map((step) => live(poolAccountOf(step)));
-    const defaults =
-      namedPool !== null && accountsPool?.models.length
-        ? accountsPool.models
-        : serving.models?.models;
+    // An older list's models may serve other roles than its accounts. Taken by name, it is both.
+    const namedModels = [
+      ...named,
+      ...poolsOfKept(
+        maps(garden).filter((one) => isModels(one) && one.name === namedPool),
+      ),
+    ].find((one) => one.models.length > 0);
     return {
       name: accountsPool?.name ?? LadderName.spelled("Personal"),
       accounts: liveAccounts,
@@ -1052,7 +1060,7 @@ export const models = (options: ModelsOptions): Models => {
           target: targetOf(step.model),
           effort: step.effort,
         })) ??
-        defaults ??
+        (namedModels ?? serving.models)?.models ??
         [],
       pinnedModel:
         on !== null && on.kind === "model"
@@ -1156,13 +1164,7 @@ export const models = (options: ModelsOptions): Models => {
       : `No account in ${walk.name} can run ${words.role(role)} on ${words.here()}.`;
   };
 
-  // Older gardens can still supply the other half of a model or account order.
-  const usesPools = (garden: TendyId): boolean => {
-    const legacy = maps(garden);
-    return poolsOf(garden).some(
-      (p) => !legacy.some((item) => item.name === p.name),
-    );
-  };
+  const usesPools = (garden: TendyId): boolean => keepsPools(defaults(garden));
 
   const resolveModelPinSpawn = (
     garden: TendyId,

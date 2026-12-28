@@ -1457,10 +1457,12 @@ const composeIn = async (
     report,
   });
   catalogued = keptCatalogs;
+  const defaultsFor = (garden: TendyId): Json =>
+    valueOf(settings.read(garden, MODELS_LADDERS));
   const laddersFor = (garden: TendyId): readonly FallbackItem[] =>
-    laddersIn(valueOf(settings.read(garden, MODELS_LADDERS)));
+    laddersIn(defaultsFor(garden));
   const poolsFor = (garden: TendyId): readonly Pool[] =>
-    poolsIn(valueOf(settings.read(garden, MODELS_LADDERS)));
+    poolsIn(defaultsFor(garden));
   const standing = (tendy: TendyId): TendyId => {
     const entry = getTendy(roster.roster(), tendy);
     return entry === null ? tendy : standsIn(entry);
@@ -1526,8 +1528,7 @@ const composeIn = async (
   const choices = models({
     world,
     writer,
-    ladders: laddersFor,
-    pools: poolsFor,
+    defaults: defaultsFor,
     bans: bansFor,
     gardensAround: (garden) => [garden, ...showing.grownAbove(garden)],
     gardenOf: standing,

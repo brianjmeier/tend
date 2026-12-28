@@ -15,12 +15,13 @@ import {
   keptPoolsOf,
   mapNameKey,
   poolAppliesClash,
-  poolsOfMaps,
+  poolsOfKept,
   union,
   type Decoded,
   type Decoder,
   type FallbackPool,
   type Json,
+  type KeptDefaults,
   type ListControl,
   type ProgramName,
   type Read,
@@ -206,30 +207,53 @@ export const laddersIn = (value: Json): readonly FallbackItem[] => {
   );
 };
 
-export const poolsIn = (value: Json): readonly FallbackPool<Credential>[] => {
-  const items = Array.isArray(value) ? value : [];
+const holds = (
+  one: KeptDefaults<Credential>,
+  half: "accounts" | "models",
+): boolean =>
+  one.kind === "fallbacks" ? one[half].length > 0 : one.kind === half;
+
+// The accounts of a nearer garden stand in for those of their name above it, and so do its models. What it does not name still comes from above.
+const nearestNamed = (
+  kept: readonly KeptDefaults<Credential>[],
+): readonly KeptDefaults<Credential>[] =>
+  kept.flatMap((one, at) => {
+    const nearer = kept
+      .slice(0, at)
+      .filter((other) => mapNameKey(other.name) === mapNameKey(one.name));
+    const hidden = (half: "accounts" | "models"): boolean =>
+      nearer.some((other) => holds(other, half));
+    if (nearer.length === 0) return [one];
+    if (one.kind !== "fallbacks") return hidden(one.kind) ? [] : [one];
+    const left = {
+      ...one,
+      accounts: hidden("accounts") ? [] : one.accounts,
+      models: hidden("models") ? [] : one.models,
+    };
+    return holds(left, "accounts") || holds(left, "models") ? [left] : [];
+  });
+
+const keptIn = (value: Json): readonly KeptDefaults<Credential>[] => {
   const poolCodec = fallbackPoolCodec(credential, sameRoute, (step) =>
     accountCardWords(step, String(step.program)),
   );
-  const direct: FallbackPool<Credential>[] = [];
-  const legacy: FallbackItem[] = [];
-  for (const item of items) {
-    if (isFallbackPool(item)) {
-      const read = decodeWith(poolCodec, item);
-      if (read.kind === "decoded") direct.push(read.value);
-    } else {
+  return (Array.isArray(value) ? value : []).flatMap(
+    (item): readonly KeptDefaults<Credential>[] => {
+      if (isFallbackPool(item)) {
+        const read = decodeWith(poolCodec, item);
+        return read.kind === "decoded" ? [read.value] : [];
+      }
       const read = itemIn(item, String);
-      if (read.kind === "decoded") legacy.push(...read.value.maps);
-    }
-  }
-  const all = [...direct, ...poolsOfMaps(legacy)];
-  return all.filter(
-    (one, index) =>
-      all.findIndex(
-        (other) => mapNameKey(other.name) === mapNameKey(one.name),
-      ) === index,
+      return read.kind === "decoded" ? read.value.maps : [];
+    },
   );
 };
+
+export const keepsPools = (value: Json): boolean =>
+  keptIn(value).some((one) => one.kind === "fallbacks");
+
+export const poolsIn = (value: Json): readonly FallbackPool<Credential>[] =>
+  poolsOfKept(nearestNamed(keptIn(value)));
 
 export const unlistedRefusal = (
   maps: readonly FallbackItem[],

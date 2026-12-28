@@ -11,7 +11,7 @@ import {
   pairOfChain,
   pickedCredential,
   poolAppliesClash,
-  poolsOfMaps,
+  poolsOfKept,
   ProgramName,
   REST,
   RoleId,
@@ -108,7 +108,7 @@ describe("fallbackPoolCodec", () => {
   });
 });
 
-describe("poolsOfMaps & keptPoolsOf", () => {
+describe("poolsOfKept & keptPoolsOf", () => {
   test("reads legacy Accounts+Models maps into a single ordered FallbackPool", () => {
     const maps = pairOfChain(
       LadderName.spelled("main"),
@@ -129,7 +129,7 @@ describe("poolsOfMaps & keptPoolsOf", () => {
       [REST],
       sameRoute,
     );
-    const pools = poolsOfMaps(maps);
+    const pools = poolsOfKept(maps);
     expect(pools).toEqual([
       {
         kind: "fallbacks",
@@ -185,37 +185,69 @@ describe("poolsOfMaps & keptPoolsOf", () => {
     ).toBeNull();
   });
 
-  test("keptPoolsOf reads a mix of pools and legacy ladders", () => {
-    const decoded = keptPools([
-      {
-        kind: "fallbacks",
-        name: "API",
-        applies: { kind: "roles", roles: ["safety"] },
-        accounts: [{ program: "pi", credential: { kind: "tag", name: "us" } }],
-        models: [],
-      },
-      {
-        name: "main",
-        rungs: [
-          {
-            program: "claude-code",
-            credential: { kind: "own" },
-            model: "opus",
-            effort: null,
-          },
-        ],
-        onWarning: "stay",
-        returnOnReset: true,
-        onRefusal: null,
-        serves: ["rest"],
-      },
+  test("keptPoolsOf reads old lists and new ones in the order they are kept", () => {
+    const api = {
+      kind: "fallbacks",
+      name: "API",
+      applies: { kind: "roles", roles: ["safety"] },
+      accounts: [{ program: "pi", credential: { kind: "tag", name: "us" } }],
+      models: [],
+    };
+    const main = {
+      name: "main",
+      rungs: [
+        {
+          program: "claude-code",
+          credential: { kind: "own" },
+          model: "opus",
+          effort: null,
+        },
+      ],
+      onWarning: "stay",
+      returnOnReset: true,
+      onRefusal: null,
+      serves: ["rest"],
+    };
+    const named = (items: readonly unknown[]) => {
+      const decoded = keptPools(items);
+      return decoded.kind === "decoded"
+        ? decoded.value.map((one) => String(one.name))
+        : decoded.why;
+    };
+    expect([named([api, main]), named([main, api])]).toEqual([
+      ["API", "main"],
+      ["main", "API"],
     ]);
-    expect(decoded.kind).toBe("decoded");
-    if (decoded.kind === "decoded") {
-      expect(decoded.value.map((one) => one.name)).toEqual([
-        LadderName.spelled("API"),
-        LadderName.spelled("main"),
-      ]);
-    }
+  });
+
+  test("an Accounts map and a Models map of one name that serve different roles stay two, each serving what it did", () => {
+    const [accounts, models] = pairOfChain(
+      LadderName.spelled("main"),
+      [
+        {
+          program: CLAUDE,
+          credential: { kind: "own" },
+          model: OPUS,
+          effort: null,
+        },
+      ],
+      [REST],
+      sameRoute,
+    );
+    const roles = [RoleId.spelled("builder")];
+    expect(
+      poolsOfKept([
+        accounts!,
+        { ...models!, applies: { kind: "roles", roles } },
+      ]).map((one) => [
+        String(one.name),
+        one.applies.kind,
+        one.accounts.length,
+        one.models.length,
+      ]),
+    ).toEqual([
+      ["main", "everything", 1, 0],
+      ["main models", "roles", 0, 1],
+    ]);
   });
 });
