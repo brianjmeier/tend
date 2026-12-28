@@ -66,6 +66,7 @@ const settle = async (): Promise<void> => {
 const carrying = (
   carrier: Carrier,
   picked: Picked = pickedOf(BYTES),
+  mostPiece: number = PIECE_BYTES,
 ): {
   readonly clock: ManualClock;
   readonly told: Sent[];
@@ -83,6 +84,7 @@ const carrying = (
       clock,
       ONE,
       picked,
+      mostPiece,
       (sent) => told.push(sent),
       life.signal,
     ),
@@ -102,21 +104,17 @@ const KEPT: Carried = {
 
 describe("a file on its way to its machine", () => {
   test("goes in pieces at rising offsets, says how much arrived after each, and is kept byte for byte, as a Tendy's file and as a share", async () => {
-    const ways = [
-      { to: (call: Call) => toTendy(call, MOSS), stops: [1, 3] },
-      { to: toHome, stops: [1, 2, 3] },
-    ];
-    for (const { to, stops } of ways) {
+    for (const to of [(call: Call) => toTendy(call, MOSS), toHome]) {
       const machine = uploadsKeeper();
       const { ended, told } = carrying(to(calling(machine.script)));
       expect(await ended).toEqual(KEPT);
       expect(machine.bytesOf(ONE)).toEqual(BYTES);
-      expect(told.map(({ sent }) => sent)).toEqual([
-        0,
-        ...stops.map((pieces) => pieces * SEND_PIECE_BYTES),
-        BYTES.byteLength,
+      expect(told).toEqual([
+        { sent: 0, stalled: null },
+        { sent: SEND_PIECE_BYTES, stalled: null },
+        { sent: SEND_PIECE_BYTES * 3, stalled: null },
+        { sent: BYTES.byteLength, stalled: null },
       ]);
-      expect(told.every(({ stalled }) => stalled === null)).toBe(true);
     }
   });
 
@@ -124,49 +122,49 @@ describe("a file on its way to its machine", () => {
 
   /** Sends a long file over a line that takes this long for each piece, and gives back the pieces' sizes. */
   const sizesOver = async (
-    to: (call: Call) => Carrier,
+    mostPiece: number,
     answersIn: (piece: number) => number | "lost",
   ): Promise<readonly number[]> => {
     const machine = uploadsKeeper();
     const through = calling(machine.script);
     const sizes: number[] = [];
     const { clock, ended } = carrying(
-      to(async (procedure, input) => {
-        if (!procedure.endsWith(".append")) return through(procedure, input);
+      toTendy(async (procedure, input) => {
+        if (procedure !== "files.append") return through(procedure, input);
         const { data } = input as { readonly data: string };
         const takes = answersIn(sizes.push(base64Bytes(data)));
         if (takes === "lost") {
-          queueMicrotask(() => void settle().then(() => clock.advance(1_000)));
+          void settle().then(() => clock.advance(retryIn(0)));
           return refusal("unreachable", "down");
         }
         clock.advance(takes);
         return through(procedure, input);
-      }),
+      }, MOSS),
       pickedOf(LONG),
+      mostPiece,
     );
     expect((await ended).kind).toBe("kept");
     expect(machine.taken()).toBe(LONG.byteLength);
     return sizes.map((size) => size / SEND_PIECE_BYTES);
   };
-  const tendys = (call: Call): Carrier => toTendy(call, MOSS);
 
   test("a line that answers quickly gets larger pieces, up to the most a machine takes", async () => {
-    expect(await sizesOver(tendys, () => QUICK_PIECE_MS)).toEqual([
+    expect(await sizesOver(PIECE_BYTES, () => QUICK_PIECE_MS)).toEqual([
       1, 2, 4, 4, 1,
     ]);
   });
 
   test("a slow line keeps the small pieces, and a piece that is lost makes them small again", async () => {
-    expect(await sizesOver(tendys, () => QUICK_PIECE_MS + 1)).toEqual(
+    expect(await sizesOver(PIECE_BYTES, () => QUICK_PIECE_MS + 1)).toEqual(
       Array.from({ length: 12 }, () => 1),
     );
     expect(
-      await sizesOver(tendys, (piece) => (piece === 3 ? "lost" : 0)),
+      await sizesOver(PIECE_BYTES, (piece) => (piece === 3 ? "lost" : 0)),
     ).toEqual([1, 2, 4, 1, 2, 4, 2]);
   });
 
-  test("what the person shares from their phone stays in the pieces its shell can read", async () => {
-    expect(await sizesOver(toHome, () => 0)).toEqual(
+  test("pieces never grow past the most they may be", async () => {
+    expect(await sizesOver(SEND_PIECE_BYTES, () => 0)).toEqual(
       Array.from({ length: 12 }, () => 1),
     );
   });

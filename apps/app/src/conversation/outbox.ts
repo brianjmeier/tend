@@ -1,5 +1,6 @@
 import type { Call } from "../../../../packages/client/src/index";
 import {
+  PIECE_BYTES,
   decodedOr,
   list,
   TendyId,
@@ -56,6 +57,7 @@ import {
   type Sends,
   type Way,
 } from "./outgoing";
+import { PIECE_LIMIT } from "../phone/surface";
 import { retryIn } from "../retry";
 import {
   carry,
@@ -327,6 +329,8 @@ export const outboxOf = ({
       timers,
       slot.key,
       slot.picked,
+      // A phone's shell reads no more at once, and its relay drops a line that falls too far behind.
+      phone === null ? PIECE_BYTES : PIECE_LIMIT,
       (sent) => {
         slotIs({ ...slot, ...sent });
         report("change");

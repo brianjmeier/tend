@@ -5,7 +5,6 @@ import {
   type Waits,
 } from "../../../../packages/client/src/index";
 import {
-  PIECE_BYTES,
   placeWordsOf,
   startingWords,
   type FileFacts,
@@ -29,7 +28,6 @@ import { outcomeOf } from "../outcome";
 import { NO_ANSWER, patient, retryIn } from "../retry";
 import { surelyNotDone } from "./outgoing";
 
-/** What a file's first piece holds, and the most a phone's shell reads at once. */
 export const SEND_PIECE_BYTES = 256 * 1024;
 
 /** A piece answered within this lets the next be twice as large, far from the time a call is given up after. */
@@ -120,7 +118,6 @@ type Said<N extends Parameters<Call>[0]> = Promise<Called<N>>;
 
 /** How a file's bytes reach the machine: a Tendy's own files, or a share for Home. */
 export type Carrier = {
-  readonly mostPiece: number;
   readonly begin: (
     upload: UploadId,
     facts: FileFacts,
@@ -137,7 +134,6 @@ export type Carrier = {
 };
 
 export const toTendy = (call: Call, tendy: TendyId): Carrier => ({
-  mostPiece: PIECE_BYTES,
   begin: (upload, facts) => call("files.begin", { tendy, upload, ...facts }),
   append: (upload, offset, data) =>
     call("files.append", { tendy, upload, offset, data }),
@@ -146,7 +142,6 @@ export const toTendy = (call: Call, tendy: TendyId): Carrier => ({
 });
 
 export const toHome = (call: Call): Carrier => ({
-  mostPiece: SEND_PIECE_BYTES,
   begin: (upload, facts) => call("shares.begin", { upload, ...facts }),
   append: (upload, offset, data) =>
     call("shares.append", { upload, offset, data }),
@@ -205,6 +200,7 @@ export const carry = async (
   clock: UploadClock,
   upload: UploadId,
   picked: Picked,
+  mostPiece: number,
   told: (sent: Sent) => void,
   signal: AbortSignal,
 ): Promise<Carried> => {
@@ -236,7 +232,7 @@ export const carry = async (
       if (appended.kind !== "answer") return unheard(appended);
       if (appended.answer.received <= sent) return UNMOVED;
       if (clock.monotonic() - askedAt <= QUICK_PIECE_MS)
-        most = Math.min(most * 2, carrier.mostPiece);
+        most = Math.min(most * 2, mostPiece);
       moved(appended.answer.received);
     }
     const done = await heardOf(clock, carrier.complete(upload));
