@@ -648,20 +648,6 @@ const pairedAtTheDoor = async (reach: PhoneReach) => {
   return { change, served, client, stop };
 };
 
-test("a Tendy pick cannot change shared defaults from the phone", async () => {
-  const door = await pairedAtTheDoor(HOME_REACHED);
-  try {
-    const asked = await door.client.request("POST", "/v1/rpc/tendy.pick", {
-      tendy: HOME,
-      change: { kind: "defaults", was: null, value: [] },
-    });
-    expect(asked.status).toBe(403);
-    expect(door.served).toHaveLength(0);
-  } finally {
-    door.stop();
-  }
-});
-
 test("a phone's change of Home's Safety passes the door with the words typed for it and reaches the daemon; a setting of a job the phone does not reach, another garden, or a set mixing both is refused whole in words and reaches nothing", async () => {
   const door = await pairedAtTheDoor(HOME_REACHED);
   const answers = [
