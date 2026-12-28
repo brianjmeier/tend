@@ -10,6 +10,7 @@ import {
 
 import type { PrFacts } from "../github/facts";
 import { decodeAgreement, type Agreement } from "./agreement";
+import { explainedKey } from "./explained";
 import { carriedWrite } from "./old-trains";
 
 /** What is agreed is kept for a branch, which one pull request after another may have. */
@@ -77,7 +78,12 @@ export const endAgreedFor = async (
       (read.kind === "kept" && wentOnAfter(read.agreement, facts));
     return new Map<string, Json | null>([
       [key, now],
-      ...(isNext ? [] : [[agreement, null] as const]),
+      ...(isNext
+        ? []
+        : [
+            [agreement, null] as const,
+            [explainedKey(agreement), null] as const,
+          ]),
     ]);
   });
 };

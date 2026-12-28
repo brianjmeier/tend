@@ -2,6 +2,7 @@ import {
   gardenHolds,
   REPOSITORY,
   text,
+  titled,
   type Chip,
   type Json,
   type LiveWord,
@@ -12,17 +13,19 @@ import {
 
 import { mention, sameLogin, type PrFacts } from "../github/facts";
 import { dismissalAction } from "./dismissals";
-import { blocksView, openAt } from "./blocks";
+import { blocksView, openAt, type Names } from "./blocks";
 import { namesOf } from "./acting";
 import { pickUpAction } from "./left";
 import {
+  isExplainedFirst,
   mayMerge,
   openNeeds,
+  reachesFurther,
   type Asking,
   type Judging,
   type Safe,
 } from "./agreement";
-import { judgingNow } from "./yes";
+import { beforeYes, judgingNow } from "./yes";
 import { dismissalChoices, draftBlocks } from "./gates";
 import { giveToTend } from "./manual";
 import { mergeWords } from "./merge-method";
@@ -268,6 +271,20 @@ const branchActions = (facts: PrFacts, at: string, worker: Worker): Actions => {
   return [rebase, squash];
 };
 
+const needsOf = (asks: readonly Asking[]): string =>
+  asks.map((one) => one.what).join("; ");
+
+/** What a press that lets a change land says: what its card opens with where that asks for the yes, then the question. */
+const landConfirm = (
+  judging: Judging,
+  asks: readonly Asking[],
+  names: Names,
+  question: string,
+): string => {
+  if (!isExplainedFirst(judging)) return question;
+  return [...beforeYes(judging, asks, names), "", question].join("\n");
+};
+
 const offered = (
   ref: PrRef,
   facts: PrFacts,
@@ -277,6 +294,7 @@ const offered = (
   worker: Worker | null,
   asks: readonly Asking[],
   judging: Judging,
+  names: Names,
 ): Actions => {
   const { manual, agreement, older } = judging;
   if (facts.state !== "open") return [];
@@ -286,7 +304,7 @@ const offered = (
   if (manual !== null && agreement.terms !== null)
     actions.push({
       label: "Hand back to Tend",
-      confirm: `Let Tend ready and merge ${at} once the agreed verification is met?`,
+      confirm: `Let Tend ready and merge ${at} once the agreed verification is met, and your yes where it needs one?`,
       prompt: null,
       then: [],
       by: null,
@@ -295,7 +313,19 @@ const offered = (
   if (asks.length > 0)
     actions.push({
       label: "Let it land",
-      confirm: `Say yes to ${at}: ${asks.map((one) => one.what).join("; ")}?`,
+      confirm: landConfirm(
+        judging,
+        asks,
+        names,
+        isExplainedFirst(judging)
+          ? [
+              reachesFurther(asks),
+              `May ${titled(facts.title, nameOf(ref))} land?`,
+            ]
+              .filter((one) => one !== null)
+              .join(" ")
+          : `Say yes to ${at}: ${needsOf(asks)}?`,
+      ),
       prompt: null,
       then: [],
       by: null,
@@ -374,12 +404,12 @@ const offered = (
   }
   if (mayMerge(judging)) {
     const { label } = mergeWords(facts);
-    const confirm = facts.mergeQueue
+    const question = facts.mergeQueue
       ? `Add ${at} to the merge queue for ${facts.baseRef}?`
       : `${label} ${at} into ${facts.baseRef}${facts.optionalRed.length === 0 ? "" : `, though ${together(facts.optionalRed)} failed`}?`;
     actions.push({
       label,
-      confirm,
+      confirm: landConfirm(judging, asks, names, question),
       prompt: null,
       then: [],
       by: null,
@@ -586,6 +616,7 @@ export const pullDetail = async (
       worker,
       asks,
       judging,
+      namesOf(tend),
     ),
   };
 };

@@ -207,6 +207,10 @@ test("no agreement: two approvals give the watch no authority to dismiss or merg
   expect(writesSent(g)).toEqual([]);
 });
 
+// One that was on a merge train needs the person's yes, so its Tendy is asked what to tell them.
+const asksToExplain = (letter: string): boolean =>
+  letter.includes("waits for the person's yes");
+
 describe("the watch look dismisses a change request later approvals outvote, then lands the pull request", () => {
   test("one dismissal for the stale change request, then the queue at the head; a second look sends nothing more", async () => {
     const { g } = await held();
@@ -970,7 +974,7 @@ describe("the watch decides from one plan, and each write judges it again at its
   const pending = shown(APPROVALS, false, QUEUED);
   const dismissed = shown(APPROVALS, true, QUEUED);
 
-  test("a merge train of an older version, first seen while the dismissal waits on Safety, stops it at the dismissal's own read: nothing is dismissed, nothing lands and nobody is told", async () => {
+  test("a merge train of an older version, first seen while the dismissal waits on Safety, stops it at the dismissal's own read: nothing is dismissed, nothing lands, and its Tendy is only asked to explain it", async () => {
     const added: string[] = [];
     const { g, me, heard } = await judgedBy(
       async (_call, g) => {
@@ -992,12 +996,12 @@ describe("the watch decides from one plan, and each write judges it again at its
     expect(added).toEqual(["done"]);
     expect([
       writesSent(g),
-      lettersTo(g, me),
+      lettersTo(g, me).map(asksToExplain),
       heard.map((one) => [
         one.madeBy.kind,
         one.gated.kind === "tool" ? String(one.gated.call) : null,
       ]),
-    ]).toEqual([[], [], [["listener", "pr.dismiss"]]]);
+    ]).toEqual([[], [true], [["listener", "pr.dismiss"]]]);
   });
 
   test("a merge train of an older version, first seen while the landing waits on Safety, stops it at the merge's own read, without a merge queue too", async () => {
@@ -1014,9 +1018,9 @@ describe("the watch decides from one plan, and each write judges it again at its
     const after = shown(APPROVALS, true, {});
     await look(g, [before, before, before, DISMISS_OK, after, after, after]);
     expect(added).toEqual(["done"]);
-    expect([writesSent(g), lettersTo(g, me)]).toEqual([
+    expect([writesSent(g), lettersTo(g, me).map(asksToExplain)]).toEqual([
       [dismissedWith(MESSAGE)],
-      [],
+      [true],
     ]);
   });
 
