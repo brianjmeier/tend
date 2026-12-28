@@ -176,6 +176,7 @@ export const remembering = (
   let stopped = false;
   const { promise: here, resolve: settles } = Promise.withResolvers<boolean>();
   let current = false;
+  let arrived = false;
   const reads = new Map<string, Promise<unknown>>();
   void here.then((came) => {
     current = came;
@@ -232,7 +233,7 @@ export const remembering = (
       ...line,
       call: (name, input) => {
         const early = REFUSED_EARLY[name];
-        if (!current && early !== undefined)
+        if (!arrived && early !== undefined)
           return Promise.resolve(refusal("unreachable", early));
         return current || name in GOES_EARLY
           ? line.call(name, input)
@@ -244,7 +245,7 @@ export const remembering = (
       },
       data: (signal, seen) =>
         line.data(signal, (now) => {
-          current = true;
+          arrived = true;
           settles(true);
           saw(now);
           heard();
