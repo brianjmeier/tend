@@ -38,7 +38,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - &bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version: 1.5.0 }
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: check
@@ -61,10 +62,10 @@ jobs:
     environment: deliver-ios
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
+      - *bun
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Wait until Apple has processed the iPhone build
         if: needs.check.outputs.done != 'true' && needs.check.outputs.iphone != ''
@@ -97,8 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, token: "${{ secrets.RELEASE_TOKEN }}" }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
+      - *bun
       - run: bun install --frozen-lockfile --ignore-scripts
       - id: check
         name: Check it again, since Apple may have taken a while
@@ -152,8 +152,7 @@ jobs:
           fetch-depth: 0
           ref: ${{ needs.release.outputs.commit }}
           token: ${{ secrets.RELEASE_TOKEN }}
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
+      - *bun
       - name: Record what the released Tendies read, then move main on
         run: |
           bun install --frozen-lockfile --ignore-scripts
@@ -189,10 +188,8 @@ jobs:
       VERSION: ${{ needs.release.outputs.version }}
       RUN: ${{ needs.release.outputs.run }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with: { bun-version: 1.5.0 }
+      - *checkout
+      - *bun
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Deliver the candidate's own bundle to internal testing, then Alpha
         env:

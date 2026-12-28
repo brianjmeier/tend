@@ -177,10 +177,8 @@ const isHost = (name: string): boolean =>
 const SCREEN_FOLDERS = [
   "kit",
   "settings",
-  "health",
   "archive",
   "spawn",
-  "rename",
   "palette",
   "kit-page",
 ];
@@ -256,7 +254,7 @@ const renderCarriedIn = async (
 const PROGRAM_VOCABULARY =
   /\b(extension_ui_request|extension_ui_response|agent_settled|agent_start|message_update|message_end|tool_execution_start|tool_execution_update|tool_execution_end|get_entries|get_messages|get_session_stats|get_available_models|get_available_thinking_levels|set_thinking_level|set_model|compaction_start|compaction_end|followUp|follow_up|steeringMessages|followUpMessages|assistantMessageEvent|toolcall_end|control_request|control_response|control_cancel_request|can_use_tool|set_permission_mode|compact_boundary|content_block_start|content_block_delta|content_block_stop|input_json_delta|stream_event|command_lifecycle|CLAUDE_CONFIG_DIR|session\/prompt|session\/update|session\/load|session\/request_permission|session\/set_config_option|agent_message_chunk|agent_thought_chunk|user_message_chunk|tool_call_update|available_commands_update|config_option_update|usage_update|OPENCODE_CONFIG_CONTENT)\b/g;
 const PROGRAM_FREE_ROOTS = [
-  "apps/daemon/src/conversations/",
+  "apps/daemon/src/turns/",
   "apps/daemon/src/state/",
   "packages/protocol/src/",
 ];
@@ -317,7 +315,7 @@ export const checkBoundaries = async (
     ["node_modules", "dist", "gen", "target"].includes(name);
   const isSource = (name: string, path: string) =>
     /\.(ts|tsx)$/.test(name) &&
-    !/\.test\.|\.gate\.|\.d\.ts$/.test(name) &&
+    !/\.test\.|\.d\.ts$/.test(name) &&
     !path.includes("test-support");
   const visit = async (
     directory: string,
@@ -355,25 +353,18 @@ export const checkBoundaries = async (
     }
     return { exists: true, paths: await visit(directory, entries) };
   };
-  const [
-    appsWalk,
-    packagesWalk,
-    examplesWalk,
-    toolingWalk,
-    carried,
-    roleViolationsPromise,
-  ] = await Promise.all([
-    walkRoot("apps"),
-    walkRoot("packages"),
-    walkRoot("examples"),
-    walkRoot("tooling"),
-    renderCarriedIn(root, files),
-    Promise.resolve().then(() => checkRoles(root, files)),
-  ]);
+  const [appsWalk, packagesWalk, toolingWalk, carried, roleViolationsPromise] =
+    await Promise.all([
+      walkRoot("apps"),
+      walkRoot("packages"),
+      walkRoot("tooling"),
+      renderCarriedIn(root, files),
+      Promise.resolve().then(() => checkRoles(root, files)),
+    ]);
   const hasApps = appsWalk.exists;
   const hasPackages = packagesWalk.exists;
   sources.push(...appsWalk.paths, ...packagesWalk.paths);
-  const runtimeOnly = [...examplesWalk.paths, ...toolingWalk.paths];
+  const runtimeOnly = toolingWalk.paths;
   if (!hasApps && !hasPackages)
     return {
       missing: `${root}: no apps/ or packages/ tree to check`,
@@ -382,7 +373,7 @@ export const checkBoundaries = async (
     };
   if (sources.length + runtimeOnly.length === 0)
     return {
-      missing: `${root}: no source modules found under apps/, packages/, examples/ or tooling/`,
+      missing: `${root}: no source modules found under apps/, packages/ or tooling/`,
       violations: [],
       modules: 0,
     };
@@ -509,8 +500,7 @@ export const checkBoundaries = async (
       if (!sourceSet.has(file)) return;
       if (
         specifier.startsWith("@tauri-apps/") &&
-        !name.startsWith("apps/desktop/") &&
-        !name.startsWith("apps/mobile/")
+        !name.startsWith("apps/desktop/")
       )
         violations.push(`${name}: native implementation imports ${specifier}`);
       if (!specifier.startsWith(".")) return;
@@ -554,17 +544,10 @@ export const checkBoundaries = async (
         );
       if (
         name.startsWith("apps/daemon/") &&
-        /^apps\/(desktop|mobile|relay)\//.test(targetName)
+        /^apps\/(desktop|relay)\//.test(targetName)
       )
         violations.push(
           `${name}: daemon imports another runtime ${targetName}`,
-        );
-      if (
-        targetName.startsWith("packages/gardens/") &&
-        /^(apps\/daemon|packages\/(protocol|tend|kit|boards))\//.test(name)
-      )
-        violations.push(
-          `${name}: only the renderer draws the garden views, and this imports ${targetName}`,
         );
     };
     for (const { specifier, typeOnly } of importsOf(syntax))

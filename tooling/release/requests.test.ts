@@ -13,7 +13,6 @@ import { realWorld } from "../../packages/world/src/real";
 import { standingIn } from "../../tests/tracer/daemon";
 import { HOME_REQUESTS, type HomeRequest, type HomeRequests } from "./requests";
 import {
-  BEFORE,
   fillIn,
   NAMES,
   readRendered,
@@ -200,39 +199,6 @@ describe("what a release gate asks a Home", () => {
     ).toEqual([...chosen.ladders[0]!.programs]);
   });
 
-  test("a Home released as v0.0.8 reads every request a gate lays beside its build, programs and ladder included as v0.0.8 wrote them", async () => {
-    const source = await archived("v0.0.8");
-    const read = readBack(await render(realWorld().files, source));
-    expect(read.version).toBe("0.0.8");
-    expect(refusedBy(await readerIn(source), read.requests)).toEqual([]);
-    const protocol = (await import(
-      `${source}/packages/protocol/src/index.ts`
-    )) as typeof import("../../packages/protocol/src/index");
-    const tracer = (await import(
-      `${source}/tests/tracer/daemon.ts`
-    )) as typeof import("../../tests/tracer/daemon");
-    const chosen = tracer.standingIn(EXECUTABLE, ["local", "devbox"]);
-    const rung = (program: string) => ({
-      program: protocol.ProgramName.spelled(program),
-      credential: { kind: "own" as const },
-      model: null,
-      effort: null,
-    });
-    const ladders = chosen.ladders.flatMap((ladder) =>
-      protocol.pairOfChain(
-        protocol.LadderName.spelled(ladder.name),
-        ladder.programs.map(rung),
-        ladder.serves.map(protocol.RoleId.spelled),
-        protocol.samePicked,
-      ),
-    );
-    const asked = sent(read.requests);
-    expect([valueOf(asked.programs!), valueOf(asked.ladders!)]).toEqual([
-      chosen.programs.map((listing) => ({ ...listing, on: true })),
-      ladders,
-    ]);
-  });
-
   test("this source and every tagged release that carries its own requests render through the path a release takes, and its own protocol reads every request", async () => {
     const tags = git(["tag", "--list", "v*"])
       .stdout.toString()
@@ -253,27 +219,25 @@ describe("what a release gate asks a Home", () => {
     }
   });
 
-  test("a source with its own requests has them laid beside its build, one pinned to a release before them has the requests of its time, and any other is refused by name and version", async () => {
+  test("a source with its own requests has them laid beside its build, and any other is refused by name and version", async () => {
     const world = fakeWorld(FAKE_START);
     await world.files.writeAtomic(`/carries/${PIN}`, pinned("0.0.12"));
     await world.files.writeAtomic(
       sourceRequests("/carries"),
       new TextEncoder().encode("export const HOME_REQUESTS = {}\n"),
     );
-    await world.files.writeAtomic(`/before/${PIN}`, pinned("0.0.9"));
     await world.files.writeAtomic(`/burned/${PIN}`, pinned("0.0.11"));
     expect(
       await Promise.all(
-        ["/carries", "/before", "/burned", "/bare"].map((source) =>
+        ["/carries", "/burned", "/bare"].map((source) =>
           requestsOf(world.files, source),
         ),
       ),
     ).toEqual([
       { kind: "chosen", module: sourceRequests("/carries"), version: "0.0.12" },
-      { kind: "chosen", module: BEFORE, version: "0.0.9" },
       {
         kind: "refused",
-        why: "Tend 0.0.11 at /burned carries no tooling/release/requests.ts, and requests-before.ts speaks only for Tend 0.0.8, 0.0.9, 0.0.10",
+        why: "Tend 0.0.11 at /burned carries no tooling/release/requests.ts",
       },
       { kind: "refused", why: `/bare pins no Tend version in ${PIN}` },
     ]);
@@ -348,11 +312,7 @@ describe("filling a request from the file", () => {
 
 const GATES = new Bun.Glob("*.{ts,sh}");
 
-const REQUEST_FILES = new Set([
-  "requests.ts",
-  "requests-before.ts",
-  "requests-beside.ts",
-]);
+const REQUEST_FILES = new Set(["requests.ts", "requests-beside.ts"]);
 
 const TRACER = `${ROOT}/tests/tracer/daemon.ts`;
 

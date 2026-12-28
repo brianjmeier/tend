@@ -8,7 +8,6 @@ import {
   realpath,
   rm,
   stat,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
@@ -29,9 +28,7 @@ import { lines } from "../../packages/programs/src/lines";
 import {
   BuildId,
   decodeWith,
-  newerVersion,
   startedBy,
-  versionOfBuild,
   yourFolder,
   type Answer,
   type MachineLink,
@@ -248,24 +245,20 @@ const laidFrom = async (
       return refused(
         `${path} has sha256 ${sha256}, where ${manifest} lists ${archive.sha256}`,
       );
-    // Since 0.0.20 Home repacks the host peer after signing, even if an
-    // earlier archive is embedded. Older builds sent that archive as-is.
-    if (
-      candidate.from === "build folder" ||
-      !newerVersion(versionOfBuild(build), "0.0.19")
-    )
+    // An app's Home packs the host peer again after signing, even if an
+    // earlier archive is embedded.
+    if (candidate.from === "build folder")
       return { kind: "laid", layout: { ...candidate, build, archive } };
   } else if (candidate.from === "build folder") {
     return refused(
       `${manifest} lists ${archive.path}, and ${path} is not there`,
     );
   }
-  const sibling = runtimeBeside(candidate.daemon);
-  const paired = ships.ships.nativePeers;
-  const hasRuntime = (await files.kind(sibling)).kind === "file";
-  if (paired && !hasRuntime) return refused(`${where} holds no ${sibling}`);
-  // The first split release sent only the portable executable to peers.
-  const daemon = hasRuntime && !paired ? sibling : candidate.daemon;
+  const runtime = ships.ships.nativePeers
+    ? runtimeBeside(candidate.daemon)
+    : undefined;
+  if (runtime !== undefined && (await files.kind(runtime)).kind !== "file")
+    return refused(`${where} holds no ${runtime}`);
   return {
     kind: "laid",
     layout: {
@@ -273,11 +266,7 @@ const laidFrom = async (
       build,
       archive: {
         ...archive,
-        sha256: await digest(
-          daemon,
-          candidate.code,
-          paired ? sibling : undefined,
-        ),
+        sha256: await digest(candidate.daemon, candidate.code, runtime),
       },
     },
   };
@@ -502,14 +491,6 @@ const tool = (name: string): string => {
   return found;
 };
 
-// Builds before 0.0.22 refuse Git older than 2.41, so the old build gets a
-// newer Git ahead on the far login PATH and the new build runs on the
-// machine's own Git once these profiles are gone.
-export const FAR_PROFILES = [".zprofile", ".bash_profile"] as const;
-
-export const gitAheadProfile = (folder: string): string =>
-  `PATH=${quoted(folder)}:"$PATH"\nexport PATH\n`;
-
 type Git = {
   readonly path: string;
   readonly said: string;
@@ -525,21 +506,6 @@ const gitAt = async (
   return { path, said, isolation: asked.code === 0 ? isolationOf(said) : null };
 };
 
-const newerGit = async (path: string): Promise<Git | null> => {
-  const dirs = [
-    ...path.split(":"),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-    "/home/linuxbrew/.linuxbrew/bin",
-  ].filter((dir, at, all) => isAbsolute(dir) && all.indexOf(dir) === at);
-  for (const dir of dirs) {
-    if (!(await exists(`${dir}/git`))) continue;
-    const git = await gitAt(`${dir}/git`, { PATH: SYS_PATH });
-    if (git.isolation === "attr-source") return git;
-  }
-  return null;
-};
-
 const farGit = async (bench: Bench): Promise<Git> => {
   const shell = process.env.SHELL ?? "/bin/sh";
   const env = { HOME: bench.farHome, PATH: bench.env.PATH ?? SYS_PATH };
@@ -550,17 +516,6 @@ const farGit = async (bench: Bench): Promise<Git> => {
     `the far login shell ${shell} found no git: ${found.err}`,
   );
   return gitAt(path, env);
-};
-
-const gitAhead = async (bench: Bench): Promise<Git | null> => {
-  const git = await newerGit(bench.env.PATH ?? SYS_PATH);
-  if (git === null) return null;
-  const folder = `${bench.root}/git-ahead`;
-  await mkdir(folder);
-  await symlink(git.path, `${folder}/git`);
-  for (const name of FAR_PROFILES)
-    await writeFile(`${bench.farHome}/${name}`, gitAheadProfile(folder));
-  return git;
 };
 
 export type GateGit = "own" | "older-than-2.41";
@@ -1133,12 +1088,6 @@ const upgraded = async (
   if (farData.kind === "refused") throw new Gate(farData.why);
   const stamp = crypto.randomUUID().slice(0, 8);
 
-  const ahead = await gitAhead(bench);
-  progress(
-    ahead === null
-      ? "no Git 2.41 or newer here, so the old build runs on the machine's own Git"
-      : `the old build runs on ${ahead.said} at ${ahead.path}; the new build runs on the machine's own Git`,
-  );
   progress(`starting the old Home ${old.build} from its ${old.from}`);
   const first = await startHome(bench, old, "old");
   const tendyOfHome = await homeOf(first);
@@ -1255,8 +1204,6 @@ const upgraded = async (
   progress(`far Tendy ${tendy} answered on ${old.build}`);
 
   await stopHome(first, "old");
-  for (const name of FAR_PROFILES)
-    await rm(`${bench.farHome}/${name}`, { force: true });
   const own = await farGit(bench);
   progress(`the far machine's own Git is ${own.said} at ${own.path}`);
   const ownRefused = ownGitRefusal(bench.git, own.said, own.isolation);

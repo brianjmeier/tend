@@ -11,9 +11,6 @@ import {
   manifestOf,
   notesBuild,
   notesOf,
-  POKE_PATH,
-  POKE_SOCKET,
-  pokeHeard,
   updateManifest,
   type UpdateLine,
   type UpdateManifest,
@@ -175,20 +172,5 @@ describe("the manifest on the channel (from tooling/release/local-channel.ts)", 
       tests: "tested",
     });
     expect(notesBuild("0.1.4+0123456789ab maybe")).toBeNull();
-  });
-});
-
-describe("the poke (from tooling/release/local-channel.ts)", () => {
-  test("is a POST to /native/update-check on update-check.sock, and its answer says what the window did", () => {
-    expect([POKE_SOCKET, POKE_PATH]).toEqual([
-      "update-check.sock",
-      "/native/update-check",
-    ]);
-    expect([202, 503, 404, null].map(pokeHeard)).toEqual([
-      "checking",
-      "already-checking",
-      "not-asked",
-      "not-running",
-    ]);
   });
 });

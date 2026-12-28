@@ -10,44 +10,24 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { z } from "zod";
 
-const step = z.looseObject({
-  id: z.string().optional(),
-  uses: z.string().optional(),
-  run: z.string().optional(),
-  env: z.record(z.string(), z.string()).optional(),
-  with: z.record(z.string(), z.unknown()).optional(),
-});
-const job = z.looseObject({
-  steps: z.array(step),
-  outputs: z.record(z.string(), z.string()).optional(),
-});
-const read = async (name: string) =>
-  z
-    .looseObject({
-      on: z.looseObject({
-        workflow_call: z
-          .looseObject({
-            outputs: z
-              .record(z.string(), z.object({ value: z.string() }))
-              .optional(),
-          })
-          .optional(),
-      }),
-      jobs: z.record(z.string(), z.unknown()),
-    })
-    .parse(
-      Bun.YAML.parse(
-        await Bun.file(
-          resolve(import.meta.dir, "../../.github/workflows/" + name + ".yml"),
-        ).text(),
-      ),
-    );
-const update = await read("update");
-const mobile = await read("mobile-release");
-const phones = await read("phone-beta");
-const cut = await read("cut-release");
+import {
+  workflowNamed,
+  type WorkflowJob,
+  type WorkflowStep,
+} from "../workflow-files";
+
+const update = await workflowNamed("update");
+const mobile = await workflowNamed("mobile-release");
+const phones = await workflowNamed("phone-beta");
+const cut = await workflowNamed("cut-release");
+
+const outputOf = (name: string) =>
+  (
+    phones.on.workflow_call as {
+      readonly outputs: Readonly<Record<string, { readonly value: string }>>;
+    }
+  ).outputs[name]?.value;
 
 test("only the designated signed APK, IPA and desktop uploads supply artifact IDs to the release", () => {
   for (const [platform, output] of [
@@ -55,7 +35,7 @@ test("only the designated signed APK, IPA and desktop uploads supply artifact ID
     ["ios", "ipa"],
   ] as const) {
     const producer = "phone-" + platform;
-    const signed = job.parse(phones.jobs[producer]);
+    const signed = phones.jobs[producer]!;
     const selected = signed.steps.filter((step) => step.id === "signed");
     expect(selected).toHaveLength(1);
     expect(selected[0]).toMatchObject({
@@ -65,11 +45,11 @@ test("only the designated signed APK, IPA and desktop uploads supply artifact ID
     expect(signed.outputs?.artifact).toBe(
       "${{ steps.signed.outputs.artifact-id }}",
     );
-    expect(phones.on.workflow_call?.outputs?.[output]?.value).toBe(
+    expect(outputOf(output)).toBe(
       "${{ jobs." + producer + ".outputs.artifact }}",
     );
   }
-  const android = job.parse(phones.jobs["phone-android"]);
+  const android = phones.jobs["phone-android"]!;
   expect(android.steps.find((step) => step.id === "play")).toMatchObject({
     uses: expect.stringMatching(/^actions\/upload-artifact@/),
     with: { path: "${{ runner.temp }}/play-bundle/" },
@@ -79,10 +59,10 @@ test("only the designated signed APK, IPA and desktop uploads supply artifact ID
     bundle_digest: "${{ steps.checked.outputs.bundle_digest }}",
   });
   for (const output of ["bundle", "bundle_digest"])
-    expect(phones.on.workflow_call?.outputs?.[output]?.value).toBe(
+    expect(outputOf(output)).toBe(
       "${{ jobs.phone-android.outputs." + output + " }}",
     );
-  const desktop = job.parse(update.jobs.sign);
+  const desktop = update.jobs.sign!;
   expect(desktop.steps.at(-1)).toMatchObject({
     id: "signed",
     with: { name: "signed-desktop" },
@@ -98,9 +78,9 @@ const targets = [
 ] as const;
 
 test("the digest of the signed Play bundle leaves the signing job with it", () => {
-  const checked = job
-    .parse(phones.jobs["phone-android"])
-    .steps.find((step) => step.id === "checked")!;
+  const checked = phones.jobs["phone-android"]!.steps.find(
+    (step) => step.id === "checked",
+  )!;
   const scratch = mkdtempSync(resolve(tmpdir(), "tend-play-"));
   try {
     const output = resolve(scratch, "output");
@@ -137,7 +117,7 @@ test("the digest of the signed Play bundle leaves the signing job with it", () =
 
 test("each desktop upload exposes its own ID independently per target", () => {
   for (const [producerName, target] of targets) {
-    const producer = job.parse(update.jobs[producerName]);
+    const producer = update.jobs[producerName]!;
     const upload = producer.steps.find((s) => s.id === "upload")!;
     const bind = producer.steps.find((s) => s.id === "bind")!;
     expect(upload.uses).toStartWith("actions/upload-artifact@");
@@ -164,26 +144,8 @@ test("each desktop upload exposes its own ID independently per target", () => {
   }
 });
 
-test("only a first release can use its own unsigned bootstrap APK, verified before signing", () => {
-  const build = job.parse(mobile.jobs["android-build"]);
-  const sign = job.parse(mobile.jobs["signed-android"]);
-  expect(build.outputs?.bootstrap).toBe(
-    "${{ steps.bootstrap.outputs.artifact-id }}",
-  );
-  expect(build.steps.find((s) => s.id === "bootstrap")?.if).toContain(
-    "needs.plan.outputs.android_published == 'false'",
-  );
-  const check = sign.steps.find((s) => s.id === "verify-bootstrap")!;
-  expect(check.if).toBe("needs.plan.outputs.android_published == 'false'");
-  expect(check.env?.DIGEST).toBe("${{ needs.android-build.outputs.digest }}");
-  expect(check.run).toContain("shasum -a 256 -c -");
-  expect(sign.steps.indexOf(check)).toBeLessThan(
-    sign.steps.findIndex((s) => s.run?.includes("android-sign.ts")),
-  );
-  expect(
-    sign.steps.find((s) => s.run?.includes("android-sign.ts"))?.env?.VERSION,
-  ).toBe("${{ needs.plan.outputs.android_current }}");
-  expect(job.parse(phones.jobs["phone-android"]).env).toMatchObject({
+test("the signed APK is built as the version the unsigned one was", () => {
+  expect(phones.jobs["phone-android"]!.env).toMatchObject({
     VERSION: "${{ needs.android.outputs.version }}",
   });
 });
@@ -195,9 +157,24 @@ const linuxArm64PackageId =
   "${{ needs.package-linux-arm64.outputs.linux-arm64 }}";
 const remotePackageId =
   "${{ matrix.target == 'macos-arm64' && needs.package-mac.outputs.macos-arm64 || (matrix.target == 'linux-x64' && needs.package-linux-x64.outputs.linux-x64 || needs.package-linux-arm64.outputs.linux-arm64) }}";
-const bootstrap = "${{ needs.android-build.outputs.bootstrap }}";
 const androidOld = "${{ needs.android-build.outputs.old }}";
 const androidNew = "${{ needs.android-build.outputs.new }}";
+const iosOld = "${{ needs.ios-build.outputs.old }}";
+const iosNew = "${{ needs.ios-build.outputs.new }}";
+/** What a step is given, once the variables of its job are filled in. */
+const idsOf = ({ env }: WorkflowJob, step: WorkflowStep) =>
+  String(step.with?.["artifact-ids"]).replace(
+    /\$\{\{ env\.(\w+) \}\}/g,
+    (_, name: string) => env?.[name] ?? "",
+  );
+const readBy = ({ env }: WorkflowJob, step: WorkflowStep) => ({
+  ...Object.fromEntries(
+    Object.entries(env ?? {}).filter(([name]) =>
+      step.run?.includes(`$${name}`),
+    ),
+  ),
+  ...step.env,
+});
 const allPackages = targets
   .map(
     ([producer, target]) =>
@@ -212,7 +189,8 @@ for (const [sourceWorkflow, name, expected] of [
   [update, "remote", [remotePackageId, desktop]],
   [phones, "phone-android", ["${{ needs.android.outputs.artifact }}"]],
   [mobile, "android", [androidOld, androidNew]],
-  [mobile, "signed-android", [apk, bootstrap]],
+  [mobile, "ios", [iosOld, iosNew]],
+  [mobile, "signed-android", [apk]],
   [cut, "testflight", ["${{ needs.phones.outputs.ipa }}"]],
   [
     cut,
@@ -223,25 +201,24 @@ for (const [sourceWorkflow, name, expected] of [
   test(
     name + " validates artifact IDs before downloading the exact uploads",
     () => {
-      const { steps } = job.parse(sourceWorkflow.jobs[name]);
+      const job = sourceWorkflow.jobs[name]!;
+      const { steps } = job;
       const downloads = steps.filter((s) =>
         s.uses?.startsWith("actions/download-artifact@"),
       );
-      expect(downloads.map((s) => s.with?.["artifact-ids"])).toEqual([
-        ...expected,
-      ]);
-      const guards = new Set<z.infer<typeof step>>();
+      expect(downloads.map((s) => idsOf(job, s))).toEqual([...expected]);
+      const guards = new Set<WorkflowStep>();
       for (const download of downloads) {
         expect(download.with?.name).toBeUndefined();
         expect(download.with?.pattern).toBeUndefined();
         expect(download.with?.["merge-multiple"]).toBe(true);
-        const ids = String(download.with?.["artifact-ids"]).split(",");
+        const ids = idsOf(job, download).split(",");
         const guard = steps
           .slice(0, steps.indexOf(download))
           .find(
             (s) =>
               s.id?.startsWith("require-") &&
-              ids.every((id) => Object.values(s.env ?? {}).includes(id)),
+              ids.every((id) => Object.values(readBy(job, s)).includes(id)),
           )!;
         expect(guard).toBeDefined();
         expect(guard.if).toBe(download.if);
@@ -249,7 +226,10 @@ for (const [sourceWorkflow, name, expected] of [
       }
       for (const guard of guards) {
         const inputs = Object.fromEntries(
-          Object.keys(guard.env!).map((key, i) => [key, String(1234 + i)]),
+          Object.keys(readBy(job, guard)).map((key, i) => [
+            key,
+            String(1234 + i),
+          ]),
         );
         const check = (env: Record<string, string>) =>
           Bun.spawnSync(["/bin/bash", "-eo", "pipefail", "-c", guard.run!], {

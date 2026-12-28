@@ -189,8 +189,8 @@ makes sure a large climb never breaks the promise quietly.
 
 ## Benchmark plan
 
-The benchmark is `tooling/bench-refresh.ts`, run as `bun run bench refresh`.
-It runs headless and opens no window.
+The benchmark is not written yet. It belongs beside the other load tools in
+`tooling/reliability/load`. It runs headless and opens no window.
 
 - **Where:** a scratch data folder under `$TMPDIR`. The tool refuses any
   other path, so it never touches the installed Tend or its data.

@@ -4,11 +4,10 @@ import {
   succeeded,
   type World,
 } from "../../../packages/world/src/index";
-import { uninstallServer } from "../../channel/src/index";
-import { channelOf } from "../../channel/src/run";
 import { packApp } from "../../pack/src/app";
 import { hostTarget, pack } from "../../pack/src/index";
 import {
+  askedHere,
   notOpen as macNotOpen,
   place,
   ready,
@@ -176,54 +175,39 @@ export const linuxInstaller = (ctx: HostContext): LocalInstaller => ({
 });
 
 export const macInstaller = (ctx: HostContext): LocalInstaller => {
-  const channel = () =>
-    channelOf(ctx.world, {
-      repo: ctx.repo,
-      platform: ctx.platform,
-      arch: ctx.arch,
-      uid: ctx.uid,
-      bun: ctx.bun,
-      bunVersion: ctx.bunVersion,
-    });
+  const { platform, arch, uid } = ctx;
+  const here = () =>
+    askedHere(ctx.world.env, ctx.repo, { platform, arch, uid });
   return {
     remove: async () => {
-      const resolved = channel();
-      if (typeof resolved === "string") {
-        ctx.err(resolved);
+      const asked = here();
+      if (typeof asked === "string") {
+        ctx.err(asked);
         return 2;
       }
-      const done = await remove(ctx.world, resolved, ctx.out);
-      ctx.out(
-        await uninstallServer({
-          world: ctx.world,
-          launchctl: resolved.tools.launchctl,
-          uid: resolved.machine.uid,
-          home: resolved.machine.home,
-          env: resolved.env,
-        }),
-      );
+      const done = await remove(ctx.world, asked, ctx.out);
       return done.kind === "failed" ? refusedWith(ctx, done.why) : 0;
     },
     install: async (args) => {
-      const resolved = channel();
-      if (typeof resolved === "string") {
-        ctx.err(resolved);
+      const asked = here();
+      if (typeof asked === "string") {
+        ctx.err(asked);
         return 2;
       }
       if (args.length > 0) {
         ctx.err(
-          "usage: bun run install:local, or bun run install:local remove. To publish to the local update channel, run bun run publish:local.",
+          "usage: bun run install:local, or bun run install:local remove.",
         );
         return 2;
       }
-      const got = await ready(ctx.world, resolved, ctx.out);
+      const got = await ready(ctx.world, asked, ctx.out);
       if (got.kind === "refused") return refusedWith(ctx, got.why);
       return installHere(ctx, {
         platform: "darwin",
-        env: resolved.env,
+        env: asked.env,
         codesign: "/usr/bin/codesign",
         notOpen: () => macNotOpen(got.context),
-        place: (packed) => place(ctx.world, resolved, ctx.out, packed),
+        place: (packed) => place(ctx.world, asked, ctx.out, packed),
       });
     },
   };

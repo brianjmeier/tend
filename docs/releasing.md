@@ -10,7 +10,7 @@ Every landing that changes what people install becomes a **candidate** by itself
 A candidate is for the maintainer and testers. It reaches everyone only when the
 maintainer [releases it](#release-a-candidate-to-everyone).
 For local rehearsals on Apple Silicon, see [Local CD Rehearsals](local-cd.md).
-Local installs use `local/vX.Y.Z` tags and a separate loopback feed.
+A Tend built from a checkout with `bun run install:local` has no update channel.
 
 Each desktop runner builds `tend-daemon` with `bun compile` on its own
 architecture. The daemon and the local relay share the executable and run
@@ -51,7 +51,7 @@ the verified file from disk, and the peer checks the digest again. A transfer
 ends only when nothing more has arrived for a minute, and Tend then goes on
 from what is there by itself. Once a machine is linked, the archives that earlier
 versions downloaded are removed.
-The [cross-platform benchmark](backend-cross.md) exercises that path.
+The [cross-platform benchmark](backend-cross.md) measured that path.
 
 The companion supplies the Bun CLI for SDK checks and toolkit tests.
 Linked machines need no system Bun installation. Earlier releases that
@@ -178,16 +178,12 @@ retain their previous controls until they upgrade.
 
 The baseline is the latest stable release in the public downloads repository.
 The manifest must name the same version and source commit as its source tag.
-The desktop binaries and signed APK come from that release. Before there is
-a public release, the checks use a [pinned source snapshot](../tooling/release/bootstrap.commit)
-at 0.0.0. This fixture is the reviewed 0.1.77 source with only its three
-version pins changed. It lives on the separate branch `ci/upgrade-base`
-and must never be tagged or distributed. The first delivery rehearses
-an upgrade from this fixture to the pinned version, then a second desktop
-upgrade from the candidate to a later one of the same number.
-A checkout missing the exact pinned commit fails before packaging.
-The first APK pair uses the same signing identity. A manual run can exercise an
-unchanged version pin by incrementing the patch in its disposable checkout.
+The desktop binaries and signed APK come from that release. A repository
+without a stable release, such as a new fork, has nothing to upgrade from:
+it can neither rehearse nor cut a candidate, and the plan says so.
+A second desktop upgrade then goes from the candidate to a later one of the
+same number. A manual run can exercise an unchanged version pin by
+incrementing the patch in its disposable checkout.
 A candidate requires a pinned version above the released one.
 
 The desktop probe uses the old release's Tauri updater and staging code,
@@ -198,14 +194,6 @@ The Mac and both Linux builds then run the candidate's own updater and
 verify the next launch, saved settings, edited toolkit and linked conversation.
 This extra build never enters the download channel.
 
-The Linux test fixture predates self-update, so its first transition
-uses the external installer against the running profile. Subsequent
-transitions must exercise the previous release's own updater.
-
-The public and private development channels have separate version histories.
-The public series starts below the old development builds. A 0.1.x desktop
-must stay on its existing channel, with its current data. A switch to 0.0.1
-is a downgrade. Never force that switch or reset an existing profile.
 For public testing, use a fresh profile in a separate OS account.
 
 Linux self-update requires a user-owned app
@@ -280,8 +268,7 @@ before moving to signed builds.
    automatic cut. If an environment has required reviewers, those
    reviews still apply. Enable prevention of self-review and disable admin
    bypass for those reviews. The [environment API](https://docs.github.com/en/rest/deployments/environments)
-   must then report `can_admins_bypass: false`. Standalone phone beta
-   requests still require independent approval.
+   must then report `can_admins_bypass: false`.
 
    Keep signing secrets in the corresponding environments only. Remove
    any old repository or organization copies after verifying backups.
@@ -293,10 +280,9 @@ before moving to signed builds.
 3. Provision a separate production updater key pair outside the development
    environment. Set the repository variable `TEND_UPDATER_PUBLIC_KEY` to the
    base64 Tauri public verification key. Only the `release` environment gets
-   `PUBLIC_UPDATER_SIGNING_KEY` and `PUBLIC_UPDATER_PASSWORD`. The local
-   key is refused even with a changed comment. For the first public build
-   the bootstrap probe uses this new public key. Later releases must find
-   the same key in the actual previous public window.
+   `PUBLIC_UPDATER_SIGNING_KEY` and `PUBLIC_UPDATER_PASSWORD`. Every release
+   must find the same key in the actual previous public window, so another
+   key is refused.
 
    For signed Apple delivery, in `release` set `APPLE_SIGNING_IDENTITY` to the full Developer ID
    Application identity. Store the base64 PKCS#12 identity in
@@ -468,7 +454,7 @@ Tests cannot prove GitHub's and Apple's side. Do this once, in this order:
 after **Release to everyone** succeeds. It also checks
 every three hours so a second update can wait for Apple to finish reviewing
 the first. Running the workflow manually on main checks eligibility without
-changing App Store Connect. Candidates and manual phone betas cannot publish.
+changing App Store Connect. Candidates cannot publish.
 
 Apple can report multiple iOS versions as ready for distribution. The
 workflow uses the highest ready version by mobile build number. It excludes

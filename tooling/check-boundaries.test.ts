@@ -49,19 +49,18 @@ test("a clean tree passes, counting every walked module", async () => {
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
     "apps/daemon/src/runtime/scope.ts": `export type Owned = { close(): Promise<void> }\n`,
     "packages/kit/src/token.ts": plainKit,
-    "examples/stations/delivery/station.tsx": `export const station = () => "plain async authoring"\n`,
     "tooling/visual/shot.ts": `export const shot = 1\n`,
     "tooling/visual/shot.test.ts": `import { shot } from "./shot"\n`,
   });
   const result = await check(root);
-  expect(result).toEqual({ violations: [], modules: 5 });
+  expect(result).toEqual({ violations: [], modules: 4 });
 });
 
 test("an agent program's word in the daemon's conversation code, the state document or the protocol is a violation; in its adapter it is not", async () => {
   const root = await tree({
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "apps/daemon/src/conversations/wire.ts": `export const queued = (mode: string) => mode === "followUp"\n`,
-    "apps/daemon/src/conversations/delivery.ts": `export const steers = (delivery: string) => delivery === "steer"\n`,
+    "apps/daemon/src/turns/wire.ts": `export const queued = (mode: string) => mode === "followUp"\n`,
+    "apps/daemon/src/turns/delivery.ts": `export const steers = (delivery: string) => delivery === "steer"\n`,
     "apps/daemon/src/state/document.ts": `export const settled = "agent_settled"\n`,
     "packages/protocol/src/client.ts": `export type Mode = "follow_up"\n`,
     "packages/tend/src/pi-transport.ts": `export const modes = ["followUp", "follow_up"]\n`,
@@ -69,21 +68,19 @@ test("an agent program's word in the daemon's conversation code, the state docum
   });
   const result = await check(root);
   expect(result.violations).toEqual([
-    "apps/daemon/src/conversations/wire.ts: names an agent program's vocabulary (followUp); a program's words belong in its transport adapter",
     "apps/daemon/src/state/document.ts: names an agent program's vocabulary (agent_settled); a program's words belong in its transport adapter",
+    "apps/daemon/src/turns/wire.ts: names an agent program's vocabulary (followUp); a program's words belong in its transport adapter",
     "packages/protocol/src/client.ts: names an agent program's vocabulary (follow_up); a program's words belong in its transport adapter",
   ]);
 });
 
-test("a gate file is a test, not shared source: a kit gate may reach a daemon module the way a kit test may", async () => {
+test("a test is not shared source: a kit test may reach a daemon module", async () => {
   const root = await tree({
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "apps/daemon/src/stations/styles.ts": `export const candidates = () => []\n`,
     "packages/kit/src/token.ts": plainKit,
-    "packages/kit/src/token.gate.ts": `import { candidates } from "../../../apps/daemon/src/stations/styles"\nexport const gate = candidates()\n`,
-    "packages/kit/src/token.test.ts": `import { candidates } from "../../../apps/daemon/src/stations/styles"\nexport const suite = candidates()\n`,
+    "packages/kit/src/token.test.ts": `import { owner } from "../../../apps/daemon/src/runtime/owner"\nexport const suite = owner()\n`,
   });
-  expect(await check(root)).toEqual({ violations: [], modules: 3 });
+  expect(await check(root)).toEqual({ violations: [], modules: 2 });
 });
 
 test("the repository itself passes", async () => {
@@ -100,9 +97,8 @@ test("a nonexistent root fails instead of reporting an empty check as success", 
   );
 });
 
-test("a tree with neither apps/ nor packages/ fails even when other roots hold modules", async () => {
+test("a tree with neither apps/ nor packages/ fails even when tooling/ holds modules", async () => {
   const root = await tree({
-    "examples/stations/delivery/station.tsx": `export const station = () => "plain"\n`,
     "tooling/visual/shot.ts": `export const shot = 1\n`,
   });
   const result = await check(root);
@@ -120,7 +116,7 @@ test("a tree whose roots hold no modules fails rather than counting zero", async
   });
   const result = await check(root);
   expect(result).toEqual({
-    missing: `${root}: no source modules found under apps/, packages/, examples/ or tooling/`,
+    missing: `${root}: no source modules found under apps/, packages/ or tooling/`,
     violations: [],
     modules: 0,
   });
@@ -151,15 +147,15 @@ const vanishing = (target: string): BoundaryFilesystem => ({
 test("a directory that vanishes once the walk has begun fails the check instead of skipping the rest of the root", async () => {
   const root = await tree({
     "packages/kit/src/token.ts": plainKit,
-    "examples/a-gone/keep.ts": plainKit,
-    "examples/z-station/tend.station.ts": `import mermaid from "mermaid"\nexport const x = mermaid\n`,
+    "tooling/a-gone/keep.ts": plainKit,
+    "tooling/z-kept/diagram.ts": `import mermaid from "mermaid"\nexport const x = mermaid\n`,
   });
   const intact = await check(root);
   expect(intact.missing).toBeUndefined();
   expect(intact.violations).toEqual([
-    "examples/z-station/tend.station.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+    "tooling/z-kept/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
   ]);
-  const gone = join(root, "examples", "a-gone");
+  const gone = join(root, "tooling", "a-gone");
   const failure = await checkBoundaries(root, vanishing(gone)).then(
     () => undefined,
     (error: unknown) => error,
@@ -169,17 +165,17 @@ test("a directory that vanishes once the walk has begun fails the check instead 
   expect(String(failure)).toContain("a-gone");
 });
 
-test("a literal require of a guarded package is a violation, in a package and in an authored station", async () => {
+test("a literal require of a guarded package is a violation, in a package and in tooling", async () => {
   const root = await tree({
     "packages/kit/src/clock.ts": `const mermaid = require("mermaid")\nexport const tick = mermaid\n`,
-    "examples/late/tend.station.ts": `const dagre = require("@dagrejs/dagre")\nexport const cadence = dagre\n`,
+    "tooling/late/layout.ts": `const dagre = require("@dagrejs/dagre")\nexport const cadence = dagre\n`,
     "packages/renderer/src/boards/mermaid-render.ts": `const mermaid = require("mermaid")\nexport const owner = mermaid\n`,
   });
   const result = await check(root);
   expect(result.missing).toBeUndefined();
   expect(result.violations).toEqual([
-    "examples/late/tend.station.ts: only apps/app/src/descriptions/parts/graph/layout.ts may import @dagrejs/dagre",
     "packages/kit/src/clock.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
+    "tooling/late/layout.ts: only apps/app/src/descriptions/parts/graph/layout.ts may import @dagrejs/dagre",
   ]);
 });
 
@@ -192,41 +188,25 @@ test("a require whose argument is not a literal is not read as a boundary crossi
   expect(result).toEqual({ violations: [], modules: 2 });
 });
 
-test("the garden views are drawn by the renderer only: the wire, the SDK and the daemon never import them", async () => {
-  const board = `export const board = 1\n`;
-  const root = await tree({
-    "packages/gardens/src/board.ts": board,
-    "packages/protocol/src/garden-board.ts": `import { board } from "../../gardens/src/board"\nexport const wire = board\n`,
-    "packages/tend/src/config.ts": `import type { board } from "../../gardens/src/board"\nexport type Config = typeof board\n`,
-    "apps/daemon/src/gardens/gardens.ts": `import { board } from "../../../../packages/gardens/src/board"\nexport const held = board\n`,
-    "packages/renderer/src/app/GardenApp.ts": `import { board } from "../../../gardens/src/board"\nexport const drawn = board\n`,
-  });
-  expect((await check(root)).violations).toEqual([
-    "apps/daemon/src/gardens/gardens.ts: only the renderer draws the garden views, and this imports packages/gardens/src/board.ts",
-    "packages/protocol/src/garden-board.ts: only the renderer draws the garden views, and this imports packages/gardens/src/board.ts",
-    "packages/tend/src/config.ts: only the renderer draws the garden views, and this imports packages/gardens/src/board.ts",
-  ]);
-});
-
 test("mermaid is imported only by the renderer's lazy diagram module", async () => {
   const root = await tree({
     "apps/daemon/src/boards/diagram.ts": `import mermaid from "mermaid"\nexport const draw = mermaid.render\n`,
-    "packages/boards/src/board-mermaid.ts": `import type { MermaidConfig } from "mermaid/dist/config.type"\nexport type Config = MermaidConfig\n`,
+    "packages/view/src/board-mermaid.ts": `import type { MermaidConfig } from "mermaid/dist/config.type"\nexport type Config = MermaidConfig\n`,
     "packages/kit/src/board-authoring/board-actions.ts": `export const load = () => import("mermaid")\n`,
     "packages/renderer/src/boards/BoardCanvas.tsx": `export const load = () => import("mermaid")\n`,
     "packages/tend/src/diagram-parse.ts": `import { parse } from "@mermaid-js/parser"\nexport const read = parse\n`,
-    "examples/stations/workers/diagram.ts": `const mermaid = require("mermaid")\nexport const draw = mermaid\n`,
+    "tooling/visual/diagram.ts": `const mermaid = require("mermaid")\nexport const draw = mermaid\n`,
     "packages/renderer/src/boards/mermaid-render.ts": `export const loadMermaid = async () => (await import("mermaid")).default\n`,
     "packages/kit/src/mermaid-ish.ts": `import { mermaidish } from "mermaid-ish"\nexport const x = mermaidish\n`,
   });
   const result = await check(root);
   expect(result.violations).toEqual([
     "apps/daemon/src/boards/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
-    "examples/stations/workers/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
-    "packages/boards/src/board-mermaid.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid/dist/config.type",
     "packages/kit/src/board-authoring/board-actions.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
     "packages/renderer/src/boards/BoardCanvas.tsx: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
     "packages/tend/src/diagram-parse.ts: only packages/renderer/src/boards/mermaid-render.ts may import @mermaid-js/parser",
+    "packages/view/src/board-mermaid.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid/dist/config.type",
+    "tooling/visual/diagram.ts: only packages/renderer/src/boards/mermaid-render.ts may import mermaid",
   ]);
 });
 
@@ -313,7 +293,7 @@ test("a part's drawing takes what it needs from drawn() and the kit's index: it 
 const DRAWINGS_RULE =
   "a part's drawing is reached through apps/app/src/descriptions/drawn.tsx alone, and a region kind only from inside apps/app/src/descriptions/, where a part alone re-exports one; what something else needs too moves down to apps/app/src/kit/, and is never copied to get past this, and this imports";
 const HOST_RULE =
-  "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, health, archive, spawn, rename, palette, kit-page), and this imports";
+  "the host and the descriptions Tend ships (apps/app/src/shipped/) import no primitive (apps/app/src/kit/) and no screen's folder (settings, archive, spawn, palette, kit-page), and this imports";
 const renderTree = {
   ...CARRIES_NOTHING,
   "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n`,
@@ -329,7 +309,7 @@ const renderTree = {
   "apps/app/src/settings/settings-page.tsx": `import { Icon } from "../kit/icons"\nexport const SettingsPage = Icon\n`,
   "apps/app/src/garden-app.tsx": `import { Description } from "./descriptions/description"\nimport { Icon } from "./kit/icons"\nimport { SettingsPage } from "./settings/settings-page"\nexport const GardenApp = [Description, Icon, SettingsPage]\n`,
   "apps/app/src/shipped/frame.ts": `import type { SettingsPage } from "../settings/settings-page"\nexport type Frame = typeof SettingsPage\n`,
-  "apps/app/src/shipped/health.ts": `import { Icon } from "../kit/icons"\nexport const HEALTH = Icon\n`,
+  "apps/app/src/shipped/updates.ts": `import { Icon } from "../kit/icons"\nexport const HEALTH = Icon\n`,
   "apps/app/src/frame/next.ts": `import { Icon } from "../kit/icons"\nexport const next = Icon\n`,
   "apps/app/src/garden-app.test.tsx": `import { DrawnPress } from "./descriptions/parts/press/press"\nimport { ROW_STATE } from "./descriptions/region-kinds/lines"\nexport const tested = [DrawnPress, ROW_STATE]\n`,
 };
@@ -342,7 +322,7 @@ test("the render layer's rules: only the registry reaches a part's drawing, only
     `apps/app/src/garden-app.tsx: ${HOST_RULE} apps/app/src/settings/settings-page.tsx`,
     `apps/app/src/kit-page/sample.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
     `apps/app/src/shipped/frame.ts: ${HOST_RULE} apps/app/src/settings/settings-page.tsx`,
-    `apps/app/src/shipped/health.ts: ${HOST_RULE} apps/app/src/kit/icons.tsx`,
+    `apps/app/src/shipped/updates.ts: ${HOST_RULE} apps/app/src/kit/icons.tsx`,
     `apps/app/src/x.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/region-kinds/lines.ts`,
   ]);
 });
@@ -361,7 +341,7 @@ test("a crossing the render layer carries today passes while it is listed, and a
         "apps/app/src/garden-app.tsx -> apps/app/src/kit/icons.tsx",
         "apps/app/src/garden-app.tsx -> apps/app/src/spawn/spawn.tsx",
         "apps/app/src/shipped/frame.ts -> apps/app/src/settings/settings-page.tsx",
-        "apps/app/src/shipped/health.ts -> apps/app/src/kit/icons.tsx",
+        "apps/app/src/shipped/updates.ts -> apps/app/src/kit/icons.tsx",
       ],
     }),
   });
@@ -662,7 +642,7 @@ test("a part's drawing re-exported by any descriptions file but the registry is 
     "apps/app/src/descriptions/launder-type.ts": `export type { Pressing } from "./parts/press/press"\n`,
     "apps/app/src/descriptions/launder-held.ts": `import { DrawnPress } from "./parts/press/press"\nexport { DrawnPress as Held }\n`,
     "apps/app/src/descriptions/uses.ts": `import { DrawnPress } from "./parts/press/press"\nexport const used = DrawnPress + 1\n`,
-    "apps/app/src/health/health.tsx": `import { DrawnPress } from "../descriptions/launder"\nimport { used } from "../descriptions/uses"\nexport const Health = [DrawnPress, used]\n`,
+    "apps/app/src/archive/list.tsx": `import { DrawnPress } from "../descriptions/launder"\nimport { used } from "../descriptions/uses"\nexport const Health = [DrawnPress, used]\n`,
     "apps/app/src/archive/archive.tsx": `export const later = () => import("../descriptions/parts/press/press")\nimport "../descriptions/parts/zz"\n`,
   });
   expect((await check(root)).violations).toEqual([
@@ -691,11 +671,11 @@ test("the repository's own carried list is required: checking the repository wit
 test("a scratch tree whose carried list is empty carries nothing, so each crossing in it fails", async () => {
   const root = await tree({
     ...CARRIES_NOTHING,
-    "apps/app/src/health/health.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Health = DrawnPress\n`,
+    "apps/app/src/archive/list.tsx": `import { DrawnPress } from "../descriptions/parts/press/press"\nexport const Health = DrawnPress\n`,
     "apps/app/src/descriptions/parts/press/press.tsx": `export const DrawnPress = 1\n`,
   });
   expect((await check(root)).violations).toEqual([
-    `apps/app/src/health/health.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
+    `apps/app/src/archive/list.tsx: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,
   ]);
 });
 
@@ -709,7 +689,7 @@ test("a descriptions file that exports a part's drawing under a binding of its o
     "apps/app/src/descriptions/launder-local.ts": `import * as press from "./parts/press/press"\nconst Kept = [press.DrawnPress]\nexport { Kept }\n`,
     "apps/app/src/descriptions/launder-default.ts": `import { DrawnPress } from "./parts/press/press"\nexport default { press: DrawnPress }\n`,
     "apps/app/src/descriptions/uses.ts": `import { DrawnPress } from "./parts/press/press"\nexport const used = DrawnPress + 1\n`,
-    "apps/app/src/health/health.tsx": `import { Held } from "../descriptions/launder-const"\nexport const Health = Held\n`,
+    "apps/app/src/archive/list.tsx": `import { Held } from "../descriptions/launder-const"\nexport const Health = Held\n`,
   });
   expect((await check(root)).violations).toEqual([
     `apps/app/src/descriptions/launder-const.ts: ${DRAWINGS_RULE} apps/app/src/descriptions/parts/press/press.tsx`,

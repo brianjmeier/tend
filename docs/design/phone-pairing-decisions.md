@@ -1,6 +1,6 @@
 # Phone pairing build: decisions
 
-The screens are in `phone-pairing.html`. This file records every choice the build made that the design page leaves open, with the reason. Rulings are marked **ruled**; the rest are leans taken to keep building, open to change.
+The screens are built, in `apps/app/src/phone/pairing-screen.tsx`; commit `88016fe208` last held the page they were designed on, `docs/design/phone-pairing.html`. This file records every choice the build made that the design page left open, with the reason. Rulings are marked **ruled**; the rest are leans taken to keep building, open to change.
 
 ## Rulings
 

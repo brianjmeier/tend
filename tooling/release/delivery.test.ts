@@ -10,41 +10,20 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
+import { runsOf, workflowNamed } from "../workflow-files";
 import { updatesAfter } from "./app-store";
 import * as release from "./release";
 import * as testflight from "./testflight";
 import * as upgrade from "./upgrade";
 
 const commit = `ab12cd34${"0".repeat(32)}`;
-type Step = {
-  if?: string;
-  uses?: string;
-  run?: string;
-  env?: Record<string, string>;
-  with?: Record<string, string>;
-};
-type Job = {
-  needs?: string[];
-  if?: string;
-  uses?: string;
-  environment?: string;
-  permissions?: Record<string, string>;
-  steps?: Step[];
-};
-const text = (name: string) =>
-  Bun.file(
-    resolve(import.meta.dir, `../../.github/workflows/${name}.yml`),
-  ).text();
-const jobsOf = async (name: string) =>
-  (Bun.YAML.parse(await text(name)) as { jobs: Record<string, Job> }).jobs;
-const runs = (job: Job) =>
-  (job.steps ?? []).map((step) => step.run ?? "").join("\n");
+const jobsOf = async (name: string) => (await workflowNamed(name)).jobs;
 
 test("one job puts a candidate together, from the uploads both sides tested, so nothing races", async () => {
   for (const name of ["update", "mobile-release"]) {
-    const said = await text(name);
+    const { text: said } = await workflowNamed(name);
     expect(said).not.toMatch(/gh release (create|upload|edit)/);
     expect(said).not.toContain("contents: write");
   }
@@ -66,7 +45,7 @@ test("one job puts a candidate together, from the uploads both sides tested, so 
 
 test("what was tested is recorded before anything is uploaded, and the draft is held to it", async () => {
   const { complete } = await jobsOf("cut-release");
-  const said = runs(complete!);
+  const said = runsOf(complete);
   const order = [
     "shasum -a 256 -c SHA256SUMS",
     "tested.txt",
@@ -82,13 +61,15 @@ test("TestFlight gets a build only after the desktop, Android and CI passed", as
   const { testflight: flight } = await jobsOf("cut-release");
   expect(flight!.needs).toEqual(["decide", "ci", "desktop", "phones"]);
   expect(flight!.environment).toBe("deliver-ios");
-  expect(await text("mobile-release")).not.toContain("--upload-app");
+  expect((await workflowNamed("mobile-release")).text).not.toContain(
+    "--upload-app",
+  );
 });
 
 test("a release goes to everyone only after Apple has processed its iPhone build", async () => {
   const { check, apple, release: job } = await jobsOf("release");
-  expect(runs(check!)).toContain("bun tooling/release/release.ts");
-  expect(runs(apple!)).toContain("testflight.ts wait");
+  expect(runsOf(check)).toContain("bun tooling/release/release.ts");
+  expect(runsOf(apple)).toContain("testflight.ts wait");
   expect(apple!.needs).toEqual(["check"]);
   // A skipped job would skip the next number and Google Play with it.
   expect(apple!.if).toBeUndefined();
@@ -123,7 +104,9 @@ test("CI runs once for a cut", async () => {
   const found = await Promise.all(
     ["source", "cut-release", "update", "mobile-release"].map(
       async (name) =>
-        (await text(name)).split("uses: ./.github/workflows/ci.yml").length - 1,
+        (await workflowNamed(name)).text.split(
+          "uses: ./.github/workflows/ci.yml",
+        ).length - 1,
     ),
   );
   expect(found).toEqual([1, 0, 0, 0]);
@@ -144,10 +127,10 @@ test("a token that may touch workflow files makes every release", async () => {
 
 test("a release and its tag appear together, and the next number still follows one that is already out", async () => {
   const { release: job, next } = await jobsOf("release");
-  expect(runs(job!)).not.toMatch(/git (tag|push)|--verify-tag/);
-  expect(runs(job!)).toContain('--target "$COMMIT"');
+  expect(runsOf(job)).not.toMatch(/git (tag|push)|--verify-tag/);
+  expect(runsOf(job)).toContain('--target "$COMMIT"');
   expect(next!.if).toBeUndefined();
-  expect(runs(next!)).toContain("gh pr list");
+  expect(runsOf(next)).toContain("gh pr list");
 });
 
 test("the Play bundle lasts as long as a candidate can be released", async () => {
@@ -195,7 +178,7 @@ test("the last release is found however many candidates came after it", async ()
     all.slice((page - 1) * 100, page * 100),
   );
   expect(read).toHaveLength(231);
-  expect(upgrade.previousRelease(read, "v0.0.0")).toBe("v0.0.25");
+  expect(upgrade.previousRelease(read)).toBe("v0.0.25");
 });
 
 test("a recut goes on with the iPhone build Apple already has, unless it is unusable", async () => {
@@ -379,7 +362,7 @@ test("a title is shown as it was written, whatever Markdown it holds", async () 
   const many = landedLines(Array(205).fill("one"));
   expect([many.length, many.at(-1)]).toEqual([201, "- and 5 more"]);
   const { complete } = await jobsOf("cut-release");
-  expect(runs(complete!)).toContain("bun tooling/release/landed.ts");
+  expect(runsOf(complete)).toContain("bun tooling/release/landed.ts");
 });
 
 test("a commit title that quotes the unsigned line does not make a release unsigned", () => {
@@ -399,7 +382,7 @@ test("main moves on only from the released number", async () => {
   expect(numberAfter("0.0.26", "0.0.27")).toBeNull();
   expect(numberAfter("0.0.26", "0.1.0")).toBeNull();
   const { next } = await jobsOf("release");
-  const said = runs(next!);
+  const said = runsOf(next);
   expect(said.indexOf('[[ -z "$next" ]]')).toBeGreaterThan(-1);
   expect(said.indexOf('[[ -z "$next" ]]')).toBeLessThan(
     said.indexOf("launched-with/released.json"),

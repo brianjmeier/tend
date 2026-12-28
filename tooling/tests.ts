@@ -155,8 +155,6 @@ const OTHER_SUITES: Readonly<
   driver: (args) => run([process.execPath, "tests/driver/main.ts", ...args]),
   journeys: (args) =>
     run([process.execPath, "tests/journeys/main.ts", ...args]),
-  landed: (args) =>
-    run([process.execPath, "apps/channel/src/main.ts", "landed", ...args]),
 };
 
 export type Plan = {

@@ -1,14 +1,22 @@
 import { handedOn, type World } from "../../../packages/world/src/index";
-import type { Channel } from "./index";
 
-export type ChannelAsked = {
+/** The checkout and the machine a release is made on, and the tools it is made with. */
+
+export type Pairs = readonly (readonly [string, string])[];
+
+export type Releaser = {
   readonly repo: string;
-  readonly platform: string;
-  readonly arch: string;
-  readonly uid: number;
+  readonly machine: { readonly platform: string; readonly arch: string };
+  readonly tools: {
+    readonly tauri: string;
+    readonly tar: string;
+    readonly tarFlags: readonly string[];
+  };
   readonly bun: string;
-  readonly bunVersion: string;
+  readonly env: Pairs;
 };
+
+export class Refusal extends Error {}
 
 const HANDED_ON = [
   "PATH",
@@ -28,34 +36,15 @@ const TAR_FLAGS: Readonly<Record<string, readonly string[]>> = {
   darwin: ["--no-mac-metadata"],
 };
 
-export const channelOf = (
+export const releaserOf = (
   world: Pick<World, "env">,
-  asked: ChannelAsked,
-): Channel | string => {
-  const home = world.env.var("HOME");
-  if (home === null || !home.startsWith("/"))
-    return "HOME is not an absolute path, so there is no home folder to install Tend for.";
-  const env = handedOn(world.env, HANDED_ON);
-  return {
-    repo: asked.repo,
-    applications: "/Applications",
-    machine: {
-      platform: asked.platform,
-      arch: asked.arch,
-      uid: asked.uid,
-      home,
-    },
-    tools: {
-      launchctl: "/bin/launchctl",
-      pgrep: "/usr/bin/pgrep",
-      ditto: "/usr/bin/ditto",
-      osascript: "/usr/bin/osascript",
-      tauri: `${asked.repo}/node_modules/.bin/tauri`,
-      tar: "/usr/bin/tar",
-      tarFlags: TAR_FLAGS[asked.platform] ?? [],
-    },
-    bun: asked.bun,
-    bunVersion: asked.bunVersion,
-    env,
-  };
-};
+  asked: Pick<Releaser, "repo" | "machine" | "bun">,
+): Releaser => ({
+  ...asked,
+  tools: {
+    tauri: `${asked.repo}/node_modules/.bin/tauri`,
+    tar: "/usr/bin/tar",
+    tarFlags: TAR_FLAGS[asked.machine.platform] ?? [],
+  },
+  env: handedOn(world.env, HANDED_ON),
+});

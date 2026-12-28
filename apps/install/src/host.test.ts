@@ -63,7 +63,6 @@ type Computer = {
   readonly arch: string;
   readonly missing: readonly string[];
   readonly open: boolean;
-  readonly signingKey: boolean;
 };
 
 const installedOn = async (computer: Computer, args: readonly string[]) => {
@@ -76,8 +75,6 @@ const installedOn = async (computer: Computer, args: readonly string[]) => {
     "/repo/native/shell/tauri.conf.json",
     JSON.stringify({ productName: "Tend", identifier: "dev.tend.window" }),
   );
-  if (computer.signingKey)
-    await write("/home/someone/.tauri/tend.key", "a key");
   const answers = (program: string, output: Output) =>
     bench.processes.script(program, { kind: "ends", output });
   answers("/bin/rustc", said("rustc 1.99.1 (abc 2026-10-01)\n", 0));
@@ -116,7 +113,6 @@ const READY: Computer = {
   arch: "arm64",
   missing: [],
   open: false,
-  signingKey: false,
 };
 
 describe("bun run install:local before it builds", () => {
@@ -157,24 +153,22 @@ describe("bun run install:local before it builds", () => {
 });
 
 describe("bun run install:local on a Mac", () => {
-  test("only builds this checkout, with or without the update signing key, and leaves its commits, tags and remote alone", async () => {
-    for (const signingKey of [false, true]) {
-      const { errors, ran } = await installedOn(
-        { ...READY, platform: "darwin", signingKey },
-        [],
-      );
-      expect(errors).toEqual(["The page did not build: vite: boom"]);
-      expect(ran.filter((one) => one.startsWith("git"))).toEqual([]);
-    }
+  test("only builds this checkout, and leaves its commits, tags and remote alone", async () => {
+    const { errors, ran } = await installedOn(
+      { ...READY, platform: "darwin" },
+      [],
+    );
+    expect(errors).toEqual(["The page did not build: vite: boom"]);
+    expect(ran.filter((one) => one.startsWith("git"))).toEqual([]);
   });
 
-  test("points at publish:local when asked for a publish's tests, and runs nothing", async () => {
+  test("takes no other words, and runs nothing", async () => {
     const { code, errors, ran } = await installedOn(
-      { ...READY, platform: "darwin", signingKey: true },
+      { ...READY, platform: "darwin" },
       ["--untested"],
     );
     expect(code).toBe(2);
-    expect(errors[0]).toContain("bun run publish:local");
+    expect(errors[0]).toStartWith("usage: bun run install:local");
     expect(ran).toEqual([]);
   });
 });

@@ -26,8 +26,9 @@ How a change reaches main is in `docs/agents/landing.md`.
 
 - `apps/daemon` is the daemon. `apps/app` is the page the window shows.
   `native/shell` is the window, in Tauri.
-- `apps/helper` runs on a linked machine. `apps/pack`, `apps/install` and
-  `apps/channel` build, install and update the app. `apps/relay` carries a
+- `apps/helper` runs on a linked machine. `apps/pack` builds the app,
+  `apps/install` installs a checkout's build and rolls it back, and
+  `apps/channel` signs a release and its update. `apps/relay` carries a
   paired phone's traffic.
 - `packages/` is shared code: `protocol` (the wire), `world` (clock, ids,
   files, processes, network), `tend` (the SDK: `defineRole`, `defineToolkit`),

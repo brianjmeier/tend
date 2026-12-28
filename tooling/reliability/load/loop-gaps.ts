@@ -1,5 +1,5 @@
-// Preloaded only by the source profiler. The normal benchmark builds and
-// release daemon do not run this timer.
+// Preloaded only by profile.ts. The load measurements and the shipped daemon
+// do not run this timer.
 const intervalMs = 20;
 const origin = performance.now();
 let previous = origin;

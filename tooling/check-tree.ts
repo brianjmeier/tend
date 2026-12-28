@@ -52,18 +52,6 @@ export const APART = ["apps/site"];
 const GENERATED = ["native/shell/gen"];
 const TREE = "apps/, packages/, native/, roles/, toolkits/ and tests/";
 const ROOT_SETTINGS = "tsconfig.json";
-const OLD_WORD = "station";
-const SAYS_OLD_WORD = /station/i;
-const OLD_NAME_FOLDERS = ["tooling"];
-const OLD_NAME_FILES = ["package.json"];
-const SAYS_OLD_NAME = ["tooling/check-tree.ts", "tooling/check-tree.test.ts"];
-const OLD_NAMES = [
-  /tend(?:[ _-]|%20)?gardens/i,
-  /dev\.tend\.gardens/i,
-  /\b[a-z][a-z-]*:gardens\b/,
-  /\bgardens-v(?:\d|\$\{)/,
-  /\.cache\/gardens\b/,
-];
 const SKIPPED = new Set(["node_modules", "dist", ".cache"]);
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const SETTINGS = /^tsconfig.*\.json$/;
@@ -115,36 +103,6 @@ const workspaceWords = (name: string, text: string): readonly string[] => {
           `${name}:${index + 1}: names "${found[0]}", a Linear workspace: ${NO_WORKSPACE}`,
       ),
     ]);
-};
-
-const oldNameIn = (text: string): string | null => {
-  const found = OLD_NAMES.map((name) => name.exec(text)).filter(
-    (match): match is RegExpExecArray => match !== null,
-  );
-  const first = found.sort((a, b) => a.index - b.index)[0];
-  return first === undefined ? null : first[0];
-};
-
-const oldNameSaid = (name: string, text: string): readonly string[] => {
-  const named = oldNameIn(name);
-  const lines =
-    oldNameIn(text) === null
-      ? []
-      : text.split("\n").flatMap((line, index) => {
-          const said = oldNameIn(line);
-          return said === null ? [] : [{ line: index + 1, said }];
-        });
-  const [first] = lines;
-  return [
-    ...(named === null
-      ? []
-      : [`${name}: its name says "${named}", the product's old name`]),
-    ...(first === undefined
-      ? []
-      : [
-          `${name}:${first.line}: says "${first.said}", the product's old name${lines.length > 1 ? ` (${lines.length} lines)` : ""}`,
-        ]),
-  ];
 };
 
 const NEVER_TRUSTED = "@openuidev/";
@@ -383,19 +341,6 @@ export const checkTree = async (
       WRITTEN_MOTION.test(text)
     )
       violations.push(`${name}: use the design system's motion`);
-    if (SAYS_OLD_WORD.test(name))
-      violations.push(`${name}: its name says "${OLD_WORD}"`);
-    if (SAYS_OLD_WORD.test(text)) {
-      const said = text
-        .split("\n")
-        .flatMap((line, index) =>
-          SAYS_OLD_WORD.test(line) ? [index + 1] : [],
-        );
-      if (said.length > 0)
-        violations.push(
-          `${name}:${said[0]}: says "${OLD_WORD}"${said.length > 1 ? ` (${said.length} lines)` : ""}`,
-        );
-    }
     violations.push(...sinksOf(name, text));
     violations.push(...workspaceWords(name, text));
     const imports = CODE.test(path)
@@ -406,38 +351,5 @@ export const checkTree = async (
       if (why !== undefined) violations.push(`${name}: ${why}`);
     }
   }
-  const alsoWalked = await Promise.all(
-    OLD_NAME_FOLDERS.map(async (folder) => {
-      try {
-        return (await walk(resolve(root, folder))).paths;
-      } catch (error) {
-        if (!isMissing(error)) throw error;
-        return [] as readonly string[];
-      }
-    }),
-  );
-  const alsoNamed = alsoWalked.flat();
-  const exempt = new Set(SAYS_OLD_NAME.map((path) => resolve(root, path)));
-  const alsoRead = await Promise.all(
-    alsoNamed
-      .filter((one) => !exempt.has(one) && !texts.has(one))
-      .map(async (path) => [path, await files.read(path)] as const),
-  );
-  for (const [path, text] of alsoRead) texts.set(path, text);
-  for (const path of [...found, ...alsoNamed].filter((one) => !exempt.has(one)))
-    violations.push(...oldNameSaid(relative(root, path), texts.get(path)!));
-  const oldNameFilesTexts = await Promise.all(
-    OLD_NAME_FILES.map(
-      async (name) =>
-        [
-          name,
-          name === "package.json"
-            ? manifestText
-            : await files.read(resolve(root, name)),
-        ] as const,
-    ),
-  );
-  for (const [name, text] of oldNameFilesTexts)
-    violations.push(...oldNameSaid(name, text));
   return { kind: "checked", files: found.length, violations };
 };

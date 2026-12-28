@@ -46,31 +46,33 @@ checkouts run side by side.
 `bun run dev:kit 5299` shows the UI kit with no daemon, and
 `bun run dev:scenes 5299` shows the app on made-up data.
 
-## The Mac's local update channel
+## Builds from a checkout
 
-`bun run publish:local` publishes the checkout to the Tend installed on this
-Mac. It needs the update signing key: `~/.tauri/tend.key`, or
-`TAURI_SIGNING_PRIVATE_KEY` and its password. It raises the version in a
-commit, runs the tests, signs the build, serves it to the installed Tend as
-an update, then pushes the commit and a `local/v` tag to `origin`. `--full`
-runs every test and `--untested` runs none.
+`bun run install:local` builds this checkout and installs it, and
+`bun run rollback:local` goes back to the build before. Neither commits or
+pushes. A Tend built from source has no update channel: its window says so,
+and the next build comes from running the command again.
 
-`bun run install:local` only builds and installs. It never commits or pushes.
+To get updates, install a [release](https://github.com/brianjmeier/tend/releases).
+Every landing on main becomes a candidate, and a released Tend can
+[follow candidates](releasing.md#get-candidates).
+
+If you once ran `publish:local`, remove its launch agent with
+`launchctl bootout gui/$(id -u)/dev.tend.local-updates; rm ~/Library/LaunchAgents/dev.tend.local-updates.plist`,
+then install a release or run `bun run install:local`.
 
 Keep development builds and public builds on separate OS accounts, and use a
 separate account for installation and recovery tests.
-[Release and upgrade notes](releasing.md) explain why their version numbers
-and update channels differ.
 
-## Benchmarks
+## Load and profiles
 
-`bun run bench` runs the [backend benchmarks](backend-benchmark.md)
-with local stand-ins. The second argument sets the agent count, so
-`bun run bench 3 100` runs three rounds with 100 agents.
-Use `--mixed` for inherited tools, `--boards` for a distinct board per
-agent or `--cold` to [measure peer linking](backend-review.md).
-On Apple silicon with Docker, `bun run bench cross 3 100` measures
-[concurrent macOS to Linux links](backend-cross.md) over OpenSSH.
+`bun tooling/reliability/load/scale.ts 100 20` measures the daemon while 100
+stand-in Tendies answer 20 waves of messages, inside the macOS sandbox.
+`bun tooling/reliability/load/profile.ts 100` runs the same work and writes
+a CPU profile of the daemon under `.cache/tend/profiles`.
+
+The [backend benchmarks](backend-benchmark.md) hold the measurements that
+decided how a release is compiled.
 
 ## Branches
 

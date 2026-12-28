@@ -5,7 +5,7 @@ import {
 } from "../../packages/protocol/src/candidate";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { PINS, pinnedIn, repinned } from "../../apps/channel/src/pins";
-import { updaterAsset } from "../../apps/channel/src/index";
+import { updaterAsset } from "../../apps/channel/src/artifact";
 import { updateManifest } from "../../packages/protocol/src/update";
 import { decodeWith } from "../../packages/protocol/src/decode";
 
@@ -24,25 +24,6 @@ export type Input = {
 };
 
 const COMMIT = /^[a-f0-9]{40}$/;
-const BOOTSTRAP = "v0.0.0";
-
-export const baselineRef = (current: string, published: boolean) => {
-  if (published) {
-    if (mobileCode(current.slice(1)) <= mobileCode(BOOTSTRAP.slice(1)))
-      throw new Error(
-        "Expected a public release newer than the rehearsal fixture",
-      );
-    return `refs/tags/${current}`;
-  }
-  if (current !== BOOTSTRAP)
-    throw new Error("Missing release tag for a published build");
-  const pin = readFileSync(
-    new URL("bootstrap.commit", import.meta.url),
-    "utf8",
-  ).trim();
-  if (!COMMIT.test(pin)) throw new Error("Expected a pinned bootstrap commit");
-  return pin;
-};
 
 export const followingPatch = (pins: readonly string[], current: string) => {
   if (pins.length !== PINS.length || pins.some((each) => each !== current))
@@ -107,20 +88,21 @@ type Release = {
   readonly name?: string | null;
   readonly assets?: readonly { readonly name: string }[];
 };
-export const previousRelease = (
-  releases: readonly Release[],
-  initial: string,
-): string => {
-  const stable = releases.filter((one) => !one.draft && !one.prerelease);
+export const previousRelease = (releases: readonly Release[]): string => {
   const code = (tag: string): number => {
     if (!tag.startsWith("v"))
       throw new Error("Expected a version tag for the current release");
     return mobileCode(tag.slice(1));
   };
-  return stable.reduce(
-    (prior, one) => (code(one.tag_name) > code(prior) ? one.tag_name : prior),
-    initial,
-  );
+  const [newest] = releases
+    .filter((one) => !one.draft && !one.prerelease)
+    .map((one) => ({ tag: one.tag_name, code: code(one.tag_name) }))
+    .sort((one, other) => other.code - one.code);
+  if (newest === undefined)
+    throw new Error(
+      "Nothing is released yet, so there is nothing to upgrade from",
+    );
+  return newest.tag;
 };
 
 const CANDIDATE = /^candidate-[0-9a-f]{8}$/;
@@ -157,19 +139,12 @@ export const phoneNumberOf = (
   return found[0] === undefined ? mobileCode(tag.slice(1)) : Number(found[0]);
 };
 
-export const previousAndroidRelease = (
-  releases: readonly Release[],
-  initial: string,
-): { readonly current: string; readonly published: boolean } => {
-  const withApk = releases.filter(
-    (one) =>
-      !one.draft &&
-      !one.prerelease &&
+export const previousAndroidRelease = (releases: readonly Release[]): string =>
+  previousRelease(
+    releases.filter((one) =>
       (one.assets ?? []).some((asset) => APK.test(asset.name)),
+    ),
   );
-  if (withApk.length === 0) return { current: initial, published: false };
-  return { current: previousRelease(withApk, initial), published: true };
-};
 
 export const LINUX = ["linux-x64", "linux-arm64"] as const;
 export type Linux = (typeof LINUX)[number];
@@ -250,16 +225,6 @@ export const everyRelease = async (
 };
 
 const fromChannel = async (repo: string) => {
-  if (!repo)
-    return {
-      elder: null,
-      current: BOOTSTRAP,
-      published: false,
-      androidCurrent: BOOTSTRAP,
-      androidPublished: false,
-      previous: mobileCode(BOOTSTRAP.slice(1)),
-      androidPrevious: mobileCode(BOOTSTRAP.slice(1)),
-    };
   if (
     !/^[a-z0-9-]+\/[a-z0-9][a-z0-9_.-]*$/i.test(repo) ||
     repo.split("/")[0] !== needed("GITHUB_REPOSITORY_OWNER")
@@ -282,38 +247,30 @@ const fromChannel = async (repo: string) => {
       );
     return response.json();
   });
-  const published = releases.some((one) => !one.draft && !one.prerelease);
-  const current = previousRelease(releases, BOOTSTRAP);
-  const android = previousAndroidRelease(releases, BOOTSTRAP);
-  let released = 0;
-  if (published) {
-    const latest = await fetch(
-      `https://github.com/${repo}/releases/latest/download/latest.json`,
-      { signal: AbortSignal.timeout(30000) },
-    );
-    if (!latest.ok)
-      throw new Error("The published release is missing its update manifest");
-    const manifest = feed(await latest.json());
-    if (!("linux-x86_64" in manifest.platforms))
-      throw new Error("The public release is missing Linux downloads");
-    if (
-      "v" + manifest.version !== current ||
-      manifest.commit !==
-        git("rev-parse", "--verify", `refs/tags/${current}^{commit}`)
-    )
-      throw new Error(
-        "The current public update does not match its source tag",
-      );
-    released = Number(candidateIdOf(manifest.notes)?.commits ?? 0);
-  }
+  const current = previousRelease(releases);
+  const androidCurrent = previousAndroidRelease(releases);
+  const latest = await fetch(
+    `https://github.com/${repo}/releases/latest/download/latest.json`,
+    { signal: AbortSignal.timeout(30000) },
+  );
+  if (!latest.ok)
+    throw new Error("The published release is missing its update manifest");
+  const manifest = feed(await latest.json());
+  if (!("linux-x86_64" in manifest.platforms))
+    throw new Error("The public release is missing Linux downloads");
+  if (
+    "v" + manifest.version !== current ||
+    manifest.commit !==
+      git("rev-parse", "--verify", `refs/tags/${current}^{commit}`)
+  )
+    throw new Error("The current public update does not match its source tag");
+  const released = Number(candidateIdOf(manifest.notes)?.commits ?? 0);
   return {
     elder: await elderOf(repo, oldestCandidate(releases, released)),
     current,
-    published,
-    androidCurrent: android.current,
-    androidPublished: android.published,
+    androidCurrent,
     previous: phoneNumberOf(releases, current),
-    androidPrevious: phoneNumberOf(releases, android.current),
+    androidPrevious: phoneNumberOf(releases, androidCurrent),
   };
 };
 
@@ -350,17 +307,13 @@ const workflowPlan = async () => {
       throw new Error("A candidate is cut only from main");
     git("merge-base", "--is-ancestor", sha, "refs/remotes/origin/main");
   }
-  const channel = await fromChannel(
-    release ? needed("DISTRIBUTION") : (process.env.DISTRIBUTION ?? ""),
-  );
-  const { current, published, androidCurrent, androidPublished } = channel;
+  const channel = await fromChannel(needed("DISTRIBUTION"));
+  const { current, androidCurrent } = channel;
   if (channel.elder !== null)
     git("merge-base", "--is-ancestor", channel.elder.commit, sha);
-  const commitOf = (tag: string, isPublished: boolean): string => {
-    const ref = baselineRef(tag, isPublished);
-    const commit = git("rev-parse", "--verify", `${ref}^{commit}`);
-    if (isPublished) git("merge-base", "--is-ancestor", commit, sha);
-    else if (commit !== ref) throw new Error("The bootstrap must be a commit");
+  const commitOf = (tag: string): string => {
+    const commit = git("rev-parse", "--verify", `refs/tags/${tag}^{commit}`);
+    git("merge-base", "--is-ancestor", commit, sha);
     return commit;
   };
   const request = plan({
@@ -370,16 +323,14 @@ const workflowPlan = async () => {
     current: current.slice(1),
     pinned: pinTexts((path) => git("show", `${sha}:${path}`)),
     sha,
-    baseline: commitOf(current, published),
+    baseline: commitOf(current),
     onMain: release,
   });
   const fields = {
     ...request,
-    published,
     android_current: androidCurrent.slice(1),
-    android_baseline: commitOf(androidCurrent, androidPublished),
+    android_baseline: commitOf(androidCurrent),
     android_previous: String(channel.androidPrevious),
-    android_published: androidPublished,
     tag: candidateTag(sha.slice(0, 8)),
     elder_build: channel.elder?.build ?? "",
     elder_commit: channel.elder?.commit ?? "",
