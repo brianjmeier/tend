@@ -30,3 +30,11 @@ export const storageKeep = (
     }
   },
 });
+
+/** The pairing's own keep. A read that fails is thrown on, never taken for a phone with no pairing. */
+export const pairingRecord = (
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+): Keep => ({
+  ...storageKeep(storage, PAIRING_KEY),
+  read: () => storage.getItem(PAIRING_KEY),
+});

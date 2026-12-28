@@ -9,6 +9,7 @@ import {
   PROCEDURES,
   type ProcedureName,
 } from "../../../../packages/protocol/src/index";
+import { notPairedHere } from "../../../../packages/protocol/src/phone";
 import {
   decodeWith,
   struct,
@@ -36,7 +37,7 @@ export type LastSeen = {
 const seenShape = struct<Seen>({ device: text, at: whole, data });
 
 export const LAST_DATABASE = "tend.phone.last";
-const LAST = "last";
+export const LAST = "last";
 const OPENS_BY_MS = 500;
 const KEPT_FOR_MS = 7 * 24 * 60 * 60 * 1_000;
 
@@ -48,6 +49,7 @@ type Said = (why: string, error: unknown) => void;
 
 const lastOver = (
   first: Seen | null,
+  at: string,
   write: (change: (store: IDBObjectStore) => void) => void,
 ): LastSeen => {
   let held = first;
@@ -55,24 +57,28 @@ const lastOver = (
     held: () => held,
     keep: (seen) => {
       held = seen;
-      write((store) => store.put(seen, LAST));
+      write((store) => store.put(seen, at));
     },
     clear: () => {
       held = null;
-      write((store) => store.delete(LAST));
+      write((store) => store.delete(at));
     },
   };
 };
 
 export const memoryLast = (first: Seen | null): LastSeen =>
-  lastOver(first, () => {});
+  lastOver(first, LAST, () => {});
 
-const readIn = (database: IDBDatabase, now: number): Promise<Seen | null> =>
+const readIn = (
+  database: IDBDatabase,
+  place: string,
+  now: number,
+): Promise<Seen | null> =>
   new Promise((resolve, reject) => {
     const reading = database
       .transaction(LAST, "readonly")
       .objectStore(LAST)
-      .get(LAST);
+      .get(place);
     reading.onerror = () => reject(reading.error);
     reading.onsuccess = () => {
       const read = decodeWith(seenShape, reading.result);
@@ -82,12 +88,9 @@ const readIn = (database: IDBDatabase, now: number): Promise<Seen | null> =>
     };
   });
 
-/** Opens what this phone last saw. What is too old or cannot be read is deleted, and the phone waits for its computer. */
-export const lastSeenIn = async (
-  factory: IDBFactory,
-  clock: Clock,
-  said: Said,
-): Promise<LastSeen> => {
+type Change = (store: IDBObjectStore) => void;
+
+const writerIn = (factory: IDBFactory, said: Said) => {
   let opened: Promise<IDBDatabase> | null = null;
   const open = (): Promise<IDBDatabase> => {
     const opening = databaseIn(factory, LAST_DATABASE, LAST);
@@ -96,7 +99,7 @@ export const lastSeenIn = async (
   };
   const written = async (
     database: IDBDatabase,
-    change: (store: IDBObjectStore) => void,
+    change: Change,
   ): Promise<void> => {
     const writing = database.transaction(LAST, "readwrite");
     change(writing.objectStore(LAST));
@@ -107,20 +110,38 @@ export const lastSeenIn = async (
   };
   let writes: Promise<void> = Promise.resolve();
   // A web view may close the database while the app is away.
-  const write = (change: (store: IDBObjectStore) => void): void => {
+  const write = (change: Change): void => {
     writes = writes
       .then(async () => written(await (opened ?? open()), change))
       .catch(async () => written(await open(), change))
       .catch((error: unknown) => said("keeping what the phone saw", error));
   };
-  const reading = open().then((database) => readIn(database, clock.now()));
+  return { open, write };
+};
+
+/** For a pairing that has seen nothing yet. */
+export const newLastIn = (
+  factory: IDBFactory,
+  said: Said,
+  at: string,
+): LastSeen => lastOver(null, at, writerIn(factory, said).write);
+
+/** Opens what this phone last saw. What is too old or cannot be read is deleted, and the phone waits for its computer. */
+export const lastSeenIn = async (
+  factory: IDBFactory,
+  clock: Clock,
+  said: Said,
+  at: string,
+): Promise<LastSeen> => {
+  const { open, write } = writerIn(factory, said);
+  const reading = open().then((database) => readIn(database, at, clock.now()));
   const first = await within(clock, OPENS_BY_MS, reading, () => null).catch(
     (error: unknown) => {
       said("reading what the phone last saw", error);
       return null;
     },
   );
-  const last = lastOver(first, write);
+  const last = lastOver(first, at, write);
   if (first === null) last.clear();
   return last;
 };
@@ -153,7 +174,7 @@ export type Remembering = {
   readonly stop: () => void;
 };
 
-/** Keeps what the computer says as it changes, and at once when the phone is put away. Until it has said anything, only what takes nothing from the gardens goes to it. */
+/** Keeps what the computer says as it changes, and at once when the phone is put away. A computer that no longer knows the phone lets the pairing go. Until it has said anything, only what takes nothing from the gardens goes to it. */
 export const remembering = (
   line: RelayClient,
   device: string,
@@ -161,6 +182,7 @@ export const remembering = (
   clock: Clock,
   visibility: Visibility,
   heard: () => void,
+  letGo: () => void,
 ): Remembering => {
   let unkept: Data | null = null;
   let timer: unknown = null;
@@ -217,7 +239,8 @@ export const remembering = (
   const unline = line.watch((state) => {
     if (state.kind !== "unpaired") return;
     stop();
-    last.clear();
+    if (notPairedHere(state.why)) letGo();
+    else last.clear();
   });
   return {
     client: {

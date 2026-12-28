@@ -1,4 +1,5 @@
-import type { FilePorts, SendKeep } from "../src/composer/attachments";
+import type { FilePorts } from "../src/composer/attachments";
+import type { SendStore } from "../src/composer/send-keep";
 
 export const readFile = async (file: Blob): Promise<Uint8Array> =>
   new Uint8Array(await file.arrayBuffer());
@@ -7,13 +8,19 @@ export const readFile = async (file: Blob): Promise<Uint8Array> =>
 export const memorySends = () => {
   const files = new Map<string, Blob>();
   const taken = new Set<string>();
-  const page = (): SendKeep & { readonly close: () => void } => {
+  const page = (): SendStore & { readonly close: () => void } => {
     const mine = new Set<string>();
+    let isStopped = false;
     const release = (id: string): void => {
       if (mine.delete(id)) taken.delete(id);
     };
     return {
-      keep: async (key, blob) => void files.set(key, blob),
+      keep: async (key, blob) => {
+        if (!isStopped) files.set(key, blob);
+      },
+      stop: () => {
+        isStopped = true;
+      },
       read: async (key, offset, length) => {
         const kept = files.get(key);
         return kept === undefined
@@ -36,7 +43,13 @@ export const memorySends = () => {
       close: () => [...mine].forEach(release),
     };
   };
-  return { files: files as ReadonlyMap<string, Blob>, page };
+  return {
+    files: files as ReadonlyMap<string, Blob>,
+    page,
+    sweep: (goes: (name: string) => boolean) => {
+      for (const key of [...files.keys()]) if (goes(key)) files.delete(key);
+    },
+  };
 };
 
 export const pickingNothing: FilePorts = {

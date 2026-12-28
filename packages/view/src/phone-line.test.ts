@@ -294,6 +294,20 @@ test("a phone that forgot its pairing without the computer confirming says the c
   ]);
 });
 
+test("a pairing that could not be read is said with both ways on: Tend opened again, or the phone paired again", () => {
+  expect(
+    PHONE.pairing({
+      kind: "ended",
+      ended: { kind: "unread", why: "its record is missing" },
+      route: "link",
+    }),
+  ).toEqual({
+    tone: "refused",
+    words:
+      "This phone could not read its pairing: its record is missing. Nothing was removed. Close Tend on this phone and open it again, or pair it again.",
+  });
+});
+
 test("the outdated sentence says which side is behind and what to do, or that neither can be told", () => {
   expect([
     outdatedWords({

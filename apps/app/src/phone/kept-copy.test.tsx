@@ -49,6 +49,7 @@ import { heldScreens } from "../../test-support/screens";
 import { keptDraft } from "../../test-support/drafts";
 import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
+import { keptInMemory } from "../../test-support/kept";
 import { fakeVisibility } from "../../test-support/visibility";
 import { NO_ALERTS } from "../asks/alerts";
 import {
@@ -168,8 +169,10 @@ const opened = async ({
   render(
     <PhoneApp
       visibility={visibility}
-      keep={keep}
-      last={memoryLast({ device: "d-1", at: 1, data: copy })}
+      kept={keptInMemory(
+        keep,
+        memoryLast({ device: "d-1", at: 1, data: copy }),
+      )}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
