@@ -4,6 +4,7 @@ import { appStoreListing, releaseNotes } from "./listing";
 import { mobileCode } from "./mobile-code";
 import { phoneNumberOf } from "./upgrade";
 import { repositoryReader, verifyDeployment } from "./protection";
+import { deliveredFrom } from "./release-text";
 import { replaceScreenshots, stageScreenshots } from "../app-store/screenshots";
 import { buildFilters } from "./testflight";
 
@@ -21,28 +22,49 @@ export class NotOnTestFlight extends Error {
   }
 }
 
-// release.ts writes this exact body for a signed release.
-// Unsigned releases have a different body, even if they have the same APK.
-export function updatesAfter(releases: Release[], live: string) {
-  const current = mobileCode(live);
-  const candidates = releases.flatMap((release) => {
-    const source = /^Source commit ([a-f0-9]{40})\s*$/.exec(release.body ?? "");
-    if (
-      release.draft ||
-      release.prerelease ||
-      !source ||
-      !/^v\d+\.\d+\.\d+$/.test(release.tag_name)
+const publishedAfter = (releases: Release[], live: string) =>
+  releases
+    .filter(
+      (release) =>
+        !release.draft &&
+        !release.prerelease &&
+        /^v\d+\.\d+\.\d+$/.test(release.tag_name),
     )
-      return [];
-    const version = release.tag_name.slice(1);
-    if (mobileCode(version) <= current) return [];
-    const number = phoneNumberOf([release], release.tag_name);
-    return [{ version, number, sha: source[1]! }];
-  });
-  return candidates.sort(
-    (a, b) => mobileCode(b.version) - mobileCode(a.version),
+    .map((release) => ({
+      release,
+      version: release.tag_name.slice(1),
+      source: deliveredFrom(release.body ?? ""),
+    }))
+    .filter(({ version }) => mobileCode(version) > mobileCode(live))
+    .sort((a, b) => mobileCode(b.version) - mobileCode(a.version));
+
+export const updatesAfter = (releases: Release[], live: string) =>
+  publishedAfter(releases, live).flatMap(({ release, version, source }) =>
+    "commit" in source
+      ? [
+          {
+            version,
+            number: phoneNumberOf([release], release.tag_name),
+            sha: source.commit,
+          },
+        ]
+      : [],
   );
-}
+
+const PASSED = "Passed over Tend ";
+
+/** One sentence for each newer release whose page keeps it from the App Store. */
+export const passedOver = (releases: Release[], live: string) =>
+  publishedAfter(releases, live).flatMap(({ version, source }) =>
+    "why" in source ? [`${PASSED}${version}: ${source.why}.`] : [],
+  );
+
+/** The same summary as GitHub's log shows it, where a release passed over is a warning. */
+export const logOf = (summary: string) =>
+  summary
+    .split("\n\n")
+    .map((said) => (said.startsWith(PASSED) ? `::warning::${said}` : said))
+    .join("\n");
 
 // A release page can be edited, so the run that cut its candidate answers for it.
 export async function requireSignedDelivery(
@@ -250,20 +272,25 @@ export async function submitUpdate(
     "filter[platform]": "IOS",
     "filter[appVersionState]": activeStates.join(","),
   });
+  const passedAfter = (live: string) =>
+    passedOver(releases, live)
+      .map((said) => `\n\n${said}`)
+      .join("");
   const waiting = versions.find((v) =>
     pending.includes(v.attributes.appVersionState),
   );
   if (waiting) {
     const pendingVersion = waiting.attributes.versionString;
     const status = `Waiting for Apple on ${pendingVersion} (${waiting.attributes.appVersionState}).`;
-    if (checkOnly || !delivery) return status;
+    const passed = passedAfter(pendingVersion);
+    if (checkOnly || !delivery) return status + passed;
     const queued = await deliveredOf(
       updatesAfter(releases, pendingVersion),
       verify,
     );
-    if (!queued) return status;
+    if (!queued) return status + passed;
     const groups = await store.stage(api);
-    return `${status} Verified ${groups.length} screenshot groups for ${queued.version} in Tend’s asset library. No submission changed.`;
+    return `${status} Verified ${groups.length} screenshot groups for ${queued.version} in Tend’s asset library. No submission changed.${passed}`;
   }
   const ready = new Map<number, Version>();
   const drafts: Version[] = [];
@@ -281,10 +308,13 @@ export async function submitUpdate(
   const live = ready.get(Math.max(...ready.keys()));
   if (!live) throw new Error("No iOS version is ready for distribution");
   const current = live.attributes.versionString;
+  const passed = passedAfter(current);
   const after = updatesAfter(releases, current);
-  if (after.length === 0) return `The App Store is up to date at ${current}.`;
+  if (after.length === 0)
+    return `The App Store is up to date at ${current}.${passed}`;
   const next = await deliveredOf(after, verify);
-  if (!next) return `No release after ${current} has reached TestFlight yet.`;
+  if (!next)
+    return `No release after ${current} has reached TestFlight yet.${passed}`;
   const { version, number } = next;
   const draft = drafts[0];
   const moves =
@@ -361,8 +391,8 @@ export async function submitUpdate(
   }
   if (checkOnly)
     return moves
-      ? `Checked Tend ${version} (${number}): would move the ${draft.attributes.versionString} draft to ${version}. No changes made.`
-      : `Checked Tend ${version} (${number}). No changes made.`;
+      ? `Checked Tend ${version} (${number}): would move the ${draft.attributes.versionString} draft to ${version}. No changes made.${passed}`
+      : `Checked Tend ${version} (${number}). No changes made.${passed}`;
   if (moves)
     await api.request("PATCH", `appStoreVersions/${draft.id}`, {
       type: "appStoreVersions",
@@ -458,7 +488,7 @@ export async function submitUpdate(
     )
   )
     throw new Error("Unexpected Apple submission state: " + state);
-  return `Submitted Tend ${version} (${number}) for automatic release after approval. Apple reports ${state}.`;
+  return `Submitted Tend ${version} (${number}) for automatic release after approval. Apple reports ${state}.${passed}`;
 }
 
 if (import.meta.main) {
@@ -489,6 +519,6 @@ if (import.meta.main) {
     event === "workflow_dispatch",
     event === "workflow_run",
   );
-  console.log(summary);
+  console.log(logOf(summary));
   appendFileSync(needed("GITHUB_STEP_SUMMARY"), summary + "\n");
 }

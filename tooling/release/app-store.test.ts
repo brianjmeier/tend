@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   NotOnTestFlight,
+  logOf,
+  passedOver,
   requireSignedDelivery,
   submitUpdate,
   updatesAfter,
@@ -66,6 +68,53 @@ test("the App Store gets the build that was released, by the number its APK carr
     { version: "0.0.26", number: 10872, sha },
     { version: "0.0.17", number: 2017, sha },
   ]);
+});
+
+const damaged = "its page has no whole “Source commit” line";
+const unsigned = "it is unsigned, so it has no TestFlight build";
+const remark =
+  "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release.";
+for (const [name, body, why] of [
+  ["words above the line", `Faster.\n\n${ready.body}`, null],
+  ["words around it", `Faster.\n\n${ready.body}\n\nThanks!`, null],
+  ["Windows line ends", `Faster.\r\n\r\n${ready.body}\r\nBye\r\n`, null],
+  ["the same line twice", `${ready.body}\n\n${ready.body}`, null],
+  [
+    "lines for two commits",
+    `${ready.body}\nSource commit ${"b".repeat(40)}`,
+    "its page names more than one source commit",
+  ],
+  ["a cut commit", "Faster.\n\nSource commit abc", damaged],
+  ["a line that goes on", `${ready.body} or so`, damaged],
+  ["the line inside a sentence", `From ${ready.body}`, damaged],
+  ["no line", "Faster.", damaged],
+  ["no text", null, damaged],
+  ["an unsigned build", `Faster.\n\n${ready.body}. ${remark}`, unsigned],
+  ["the unsigned remark moved", `${ready.body}\n\n${remark}`, unsigned],
+] as const)
+  test(`a release page with ${name} is ${why === null ? "submitted" : "passed over by name"}`, () => {
+    const page = [{ ...ready, body }];
+    expect(updatesAfter(page, "0.0.16")).toEqual(
+      why === null ? [{ version: "0.0.17", number: 2017, sha }] : [],
+    );
+    expect(passedOver(page, "0.0.16")).toEqual(
+      why === null ? [] : [`Passed over Tend 0.0.17: ${why}.`],
+    );
+  });
+
+test("only a published version above the store's is named as passed over", () => {
+  const page = { ...ready, body: "Faster." };
+  expect(
+    passedOver(
+      [
+        { ...page, draft: true },
+        { ...page, prerelease: true },
+        { ...page, tag_name: "candidate-ab12cd34" },
+        { ...page, tag_name: "v0.0.16" },
+      ],
+      "0.0.16",
+    ),
+  ).toEqual([]);
 });
 
 const app = "6847770979";
@@ -239,6 +288,58 @@ test("a newer release that never reached TestFlight is passed over for the newes
       true,
     ),
   ).rejects.toThrow("No successful release workflow");
+});
+
+test("the summary names a release passed over for its text, and the run goes on", async () => {
+  const lost = { ...release("0.0.18"), body: "Faster." };
+  const said = `\n\nPassed over Tend 0.0.18: ${damaged}.`;
+  const { api, responses, verify, store } = apple();
+  const update = (releases: (typeof lost)[], check = false) =>
+    submitUpdate(api, releases, verify, check, false, store);
+  expect(await update([lost])).toBe(
+    `The App Store is up to date at 0.0.16.${said}`,
+  );
+  expect(await update([lost, ready], true)).toBe(
+    `Checked Tend 0.0.17 (2017). No changes made.${said}`,
+  );
+  expect(await update([lost, ready])).toEndWith(
+    `Apple reports WAITING_FOR_REVIEW.${said}`,
+  );
+  responses[`apps/${app}/appStoreVersions`] = [
+    live,
+    {
+      ...draft,
+      attributes: { ...draft.attributes, appVersionState: "IN_REVIEW" },
+    },
+  ];
+  expect(await update([lost, ready])).toBe(
+    `Waiting for Apple on 0.0.17 (IN_REVIEW).${said}`,
+  );
+});
+
+test("the log of a run warns once for each release passed over, in Tend's own words alone", async () => {
+  const hostile = "Faster.\n::error::Stop%0A\n\nPassed over Tend 9.9.9: no.";
+  const { api, verify, store } = apple();
+  const summary = await submitUpdate(
+    api,
+    [
+      { ...release("0.0.18"), body: hostile },
+      ready,
+      { ...release("0.0.19"), body: `${hostile}\n${ready.body}. ${remark}` },
+    ],
+    verify,
+    true,
+    false,
+    store,
+  );
+  expect(logOf(summary).split("\n")).toEqual([
+    "Checked Tend 0.0.17 (2017). No changes made.",
+    `::warning::Passed over Tend 0.0.19: ${unsigned}.`,
+    `::warning::Passed over Tend 0.0.18: ${damaged}.`,
+  ]);
+  expect(logOf("The App Store is up to date at 0.0.17.")).toBe(
+    "The App Store is up to date at 0.0.17.",
+  );
 });
 
 test("the screenshot comparison reads the highest ready version's listing", async () => {

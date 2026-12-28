@@ -13,8 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { runsOf, workflowNamed } from "../workflow-files";
-import { updatesAfter } from "./app-store";
+import { passedOver, updatesAfter } from "./app-store";
 import * as release from "./release";
+import { notesOf } from "./release-text";
 import * as testflight from "./testflight";
 import * as upgrade from "./upgrade";
 
@@ -142,26 +143,26 @@ test("the Play bundle lasts as long as a candidate can be released", async () =>
 });
 
 test("the App Store finds the release in the exact words a release is given", () => {
-  const written = (candidate: string) => [
+  const written = (candidate: string, words: string | null) => [
     {
       tag_name: "v0.0.26",
       draft: false,
       prerelease: false,
-      body: release.notesOf(commit, candidate),
+      body: notesOf(commit, candidate, words),
       assets: [{ name: "Tend-10872.apk" }],
     },
   ];
-  expect(updatesAfter(written("Candidate"), "0.0.25")).toEqual([
-    { version: "0.0.26", number: 10872, sha: commit },
-  ]);
-  expect(
-    updatesAfter(
-      written(
-        "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.",
-      ),
-      "0.0.25",
-    ),
-  ).toEqual([]);
+  const unsigned =
+    "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.";
+  for (const words of [null, "Boards open faster.\n\nUpdate your phone too."]) {
+    expect(updatesAfter(written("Candidate", words), "0.0.25")).toEqual([
+      { version: "0.0.26", number: 10872, sha: commit },
+    ]);
+    expect(updatesAfter(written(unsigned, words), "0.0.25")).toEqual([]);
+    expect(passedOver(written(unsigned, words), "0.0.25")).toEqual([
+      "Passed over Tend 0.0.26: it is unsigned, so it has no TestFlight build.",
+    ]);
+  }
 });
 
 test("the last release is found however many candidates came after it", async () => {
@@ -368,11 +369,11 @@ test("a title is shown as it was written, whatever Markdown it holds", async () 
 test("a commit title that quotes the unsigned line does not make a release unsigned", () => {
   const line =
     "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.";
-  expect(release.notesOf(commit, `Candidate\n\n- docs: ${line}\n`)).toBe(
+  expect(notesOf(commit, `Candidate\n\n- docs: ${line}\n`, null)).toBe(
     `Source commit ${commit}`,
   );
-  expect(release.notesOf(commit, `Candidate\r\n\r\n${line}\r\n`)).toContain(
-    "No TestFlight build in this release.",
+  expect(notesOf(commit, `Candidate\r\n\r\n${line}\r\n`, null)).toBe(
+    `Source commit ${commit}. Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release.`,
   );
 });
 

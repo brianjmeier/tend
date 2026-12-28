@@ -10,6 +10,12 @@ import { $, Failed, hashOf, needed, Refused, runCheck } from "./gate";
 import { landedBetween, landedLines } from "./landed";
 import { phoneBuild } from "./mobile-code";
 import { repositoryReader } from "./protection";
+import {
+  isUnsigned,
+  notesOf,
+  releaseWords,
+  sourceCommits,
+} from "./release-text";
 
 /** Check that one candidate may go to everyone, and say what goes out, before anything changes. */
 
@@ -41,6 +47,7 @@ export type Known = {
   readonly testedIn: (run: number) => Promise<string | null>;
   readonly commitOf: (tag: string) => Promise<string | null>;
   readonly landed: (from: string, to: string) => Promise<readonly string[]>;
+  readonly wordsFolder: string;
 };
 export type Going = {
   readonly id: string;
@@ -55,7 +62,6 @@ export type Going = {
   readonly summary: string;
 };
 
-const SOURCE = /^Source commit ([a-f0-9]{40})$/m;
 const STABLE = /^v(\d+\.\d+\.\d+)$/;
 
 const requireTested = (candidate: Release, tested: string): void => {
@@ -68,16 +74,6 @@ const requireTested = (candidate: Release, tested: string): void => {
       `${candidate.tag_name} no longer holds exactly the files that were tested`,
     );
 };
-
-const UNSIGNED =
-  "Mac build is ad hoc and not notarized by Apple. No TestFlight build in this candidate.";
-
-const isUnsigned = (candidate: string): boolean =>
-  candidate.split(/\r?\n/).includes(UNSIGNED);
-
-/** The App Store script reads these words, and passes over a release without a TestFlight build. */
-export const notesOf = (commit: string, candidate: string): string =>
-  `Source commit ${commit}${isUnsigned(candidate) ? ". Mac build is ad hoc and not notarized by Apple. No TestFlight build in this release." : ""}`;
 
 /** The released copy names its own files, so nothing it needs depends on the candidate's page. */
 export const feedFor = (feed: string, id: string, version: string): string => {
@@ -96,7 +92,7 @@ export const going = async (id: string, known: Known): Promise<Going> => {
   const candidate = known.releases.find(
     (one) => one.tag_name === tag && !one.draft,
   );
-  const commit = SOURCE.exec(candidate?.body ?? "")?.[1];
+  const [commit] = sourceCommits(candidate?.body ?? "");
   if (!candidate || !commit?.startsWith(id))
     throw new Refused(`There is no candidate ${id}`);
 
@@ -143,6 +139,7 @@ export const going = async (id: string, known: Known): Promise<Going> => {
       `Candidate ${id} is older than Tend ${released}, which everyone already has`,
     );
 
+  const words = releaseWords(version, known.wordsFolder);
   const found = {
     id,
     version,
@@ -153,12 +150,12 @@ export const going = async (id: string, known: Known): Promise<Going> => {
       : phoneBuild(Number(built.commits)),
     done,
     tested,
-    notes: notesOf(commit, candidate.body ?? ""),
+    notes: notesOf(commit, candidate.body ?? "", words),
   };
   if (done)
     return {
       ...found,
-      summary: `## Candidate ${id} is already Tend ${version} for everyone\n\nThis run only moves main to the next number, if that is still to do.\n`,
+      summary: `## Candidate ${id} is already Tend ${version} for everyone\n\nIts page stays as it is. This run only does what is left: main's next number and, when on, Google Play.\n`,
     };
   const landed = await known.landed(`v${released}`, commit);
   return {
@@ -167,6 +164,14 @@ export const going = async (id: string, known: Known): Promise<Going> => {
       `## Candidate ${id} becomes Tend ${version} for everyone`,
       "",
       `It was built on ${candidate.published_at?.replace("T", " at ").replace(/:\d\dZ$/, " UTC")}. Everyone now has Tend ${released}.`,
+      "",
+      ...(words === null
+        ? [`No words for ${version}.`]
+        : [
+            "### Words on its page",
+            "",
+            ...words.split(/\r?\n/).map((line) => `> ${line}`.trimEnd()),
+          ]),
       "",
       `### What landed since Tend ${released}`,
       "",
@@ -219,6 +224,7 @@ const real = async (): Promise<Known> => {
       await $`git merge-base --is-ancestor ${to} refs/remotes/origin/main`;
       return landedBetween(from, to);
     },
+    wordsFolder: import.meta.dir,
   };
 };
 
