@@ -1,7 +1,7 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 
-import type { Json } from "../../../packages/protocol/src/index";
+import type { Json, TendyId } from "../../../packages/protocol/src/index";
 import { NONE } from "../../../packages/programs/src/index";
 import { partKey } from "./runtime/stores";
 import {
@@ -49,49 +49,91 @@ export default defineToolkit({
 })
 `;
 
-test("a Tendy that got a toolkit because a garden above it moved runs that toolkit's ended hook when it ends", async () => {
+const gardens = async () => {
   const code = await realRolesCode();
   await writeFile(`${code}/toolkits/chime.ts`, CHIME);
   const daemon = await buildersOn(await scratch(), NONE, code);
+  const home = await homeOf(daemon);
   const did = async (procedure: string, input: Json): Promise<void> => {
     const answer = await rpc(daemon, procedure, daemon.app, input);
     if (kindOfBody(answer.body) !== "done")
       throw new Error(`${procedure}: ${JSON.stringify(answer.body)}`);
   };
-  const home = await homeOf(daemon);
-  const without = await startUnder(daemon, "gardener", home);
-  const gives = await startUnder(daemon, "gardener", home);
-  const moves = await startUnder(daemon, "gardener", without);
-  const builder = await startUnder(daemon, "builder", moves);
+  const garden = (parent: TendyId) => startUnder(daemon, "gardener", parent);
+  const [gives, without] = [await garden(home), await garden(home)];
   await did("settings.write", {
     tendy: gives,
     id: "roles.carry",
     path: [],
     value: [{ role: "builder", toolkit: "chime" }],
   });
-  await rpc(daemon, "tendies.move", daemon.app, {
-    tendy: moves,
-    parent: gives,
-    why: "tidy",
+  return {
+    daemon,
+    gives,
+    without,
+    garden,
+    builder: (parent: TendyId) => startUnder(daemon, "builder", parent),
+    did,
+    moved: async (
+      tendy: TendyId,
+      from: TendyId,
+      to: TendyId,
+    ): Promise<void> => {
+      await rpc(daemon, "tendies.move", daemon.app, {
+        tendy,
+        parent: to,
+        why: "tidy",
+      });
+      for (const head of [from, to])
+        await rpc(daemon, "tendies.answerMove", daemon.app, {
+          tendy,
+          head,
+          answer: "agree",
+          words: "",
+        });
+      await until(
+        () => linesOf(daemon),
+        (lines) => lines.find((one) => one.id === tendy)?.parent === to,
+      );
+    },
+    ranFor: async () =>
+      until(
+        async () =>
+          (await stateValuesOf(daemon)).get(
+            partKey(["tools", "chime", "ended"]),
+          ) ?? null,
+        (who) => who !== null,
+      ),
+  };
+};
+
+describe("the ended hook of a toolkit that a garden above gives runs when its Tendy ends", () => {
+  test("after a garden between them moved there", async () => {
+    const g = await gardens();
+    const moves = await g.garden(g.without);
+    const builder = await g.builder(moves);
+    await g.moved(moves, g.without, g.gives);
+    await g.did("tendies.end", { tendy: builder, why: "done" });
+    const ran = await g.ranFor();
+    await g.daemon.stop();
+    expect(ran).toBe(builder);
   });
-  for (const head of [without, gives])
-    await rpc(daemon, "tendies.answerMove", daemon.app, {
-      tendy: moves,
-      head,
-      answer: "agree",
-      words: "",
+
+  test("after its garden was snoozed there, and the one it grew in moved away and ended", async () => {
+    const g = await gardens();
+    const moves = await g.garden(g.gives);
+    const sleeps = await g.garden(moves);
+    const builder = await g.builder(sleeps);
+    await g.did("tendies.snooze", {
+      of: sleeps,
+      until: { kind: "preset", preset: "laterToday" },
+      why: "",
     });
-  await until(
-    () => linesOf(daemon),
-    (lines) => lines.find((one) => one.id === moves)?.parent === gives,
-  );
-  await did("tendies.end", { tendy: builder, why: "done" });
-  const ended = await until(
-    async () =>
-      (await stateValuesOf(daemon)).get(partKey(["tools", "chime", "ended"])) ??
-      null,
-    (who) => who !== null,
-  );
-  await daemon.stop();
-  expect(ended).toBe(builder);
+    await g.moved(moves, g.gives, g.without);
+    await g.did("tendies.end", { tendy: moves, why: "done" });
+    await g.did("tendies.end", { tendy: builder, why: "done" });
+    const ran = await g.ranFor();
+    await g.daemon.stop();
+    expect(ran).toBe(builder);
+  });
 });

@@ -1458,6 +1458,7 @@ describe("on-disk build cache", () => {
     ["put there by a rename", "entry"],
     ["written in place", "shared"],
     ["put there new, before the one that was read", "shadow"],
+    ["whose folder was replaced by another", "folder"],
   ])(
     "a file %s while its folder is built (%s) is what the next build serves",
     async (how, which) => {
@@ -1478,6 +1479,11 @@ describe("on-disk build cache", () => {
       const source = (own: string): string =>
         `import { says } from "../lib/says"\nawait globalThis[${JSON.stringify(gate)}]?.()\nexport const value = \`${own}:\${says}\`\n`;
       await writeFile(shared, 'export const says = "old"\n');
+      await mkdir(join(root, "other"), { recursive: true });
+      await writeFile(
+        join(root, "other/index.ts"),
+        'export const says = "new"\n',
+      );
       const next = join(root, "next.ts");
       await writeFile(next, source("new"));
       await writeFile(entry, source("old"));
@@ -1490,6 +1496,7 @@ describe("on-disk build cache", () => {
           : "not built";
       };
       try {
+        await stamped();
         const first = valueOf();
         await reached.promise;
         if (which === "shared")
@@ -1499,7 +1506,10 @@ describe("on-disk build cache", () => {
             join(root, "code/lib/says.ts"),
             'export const says = "new"\n',
           );
-        else if (how.includes("rename")) await rename(next, entry);
+        else if (which === "folder") {
+          await rename(join(root, "code/lib/says"), join(root, "was"));
+          await rename(join(root, "other"), join(root, "code/lib/says"));
+        } else if (how.includes("rename")) await rename(next, entry);
         else await writeFile(entry, source("new"));
         goesOn.resolve();
         expect(await first).toBe("old:old");
@@ -1509,6 +1519,37 @@ describe("on-disk build cache", () => {
       }
     },
   );
+
+  test("a file of the person's own folder saved while it is built is what the next build serves", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-loader-cache-own-"));
+    folders.push(root);
+    const entry = join(root, "own/toolkits/lamp.ts");
+    await mkdir(join(root, "own/toolkits"), { recursive: true });
+    await writeFile(entry, 'export const value = "old"\n');
+    const build = realBuild(join(root, "builds"), SDK);
+    const valueOf = async (): Promise<string> => {
+      const built = await build(
+        { kind: "yours", path: join(root, "own") },
+        [entry],
+        never,
+      );
+      const one = built.kind === "built" ? built.entries.get(entry) : null;
+      return one?.kind === "built"
+        ? (one.module as { value: string }).value
+        : "not built";
+    };
+    const bundle = Bun.build;
+    const spy = spyOn(Bun, "build").mockImplementationOnce(async (asked) => {
+      const output = await bundle(asked);
+      await writeFile(entry, 'export const value = "new"\n');
+      return output;
+    });
+    try {
+      expect([await valueOf(), await valueOf()]).toEqual(["old", "new"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
   test("a damaged cached output file heals automatically and runtime version changes invalidate the build cache", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-loader-cache-heal-"));

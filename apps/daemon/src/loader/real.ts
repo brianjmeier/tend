@@ -395,11 +395,37 @@ const stampIn = async (folder: string): Promise<number | null> => {
   }
 };
 
-/** Whether neither the file nor the link to it was written or put there since. */
-const untouchedSince = async (path: string, at: number): Promise<boolean> => {
+// A file system stamps a file up to one step of the system's clock too early.
+const CLOCK_STEP_MS = 10;
+
+const SECOND_MS = 1_000;
+
+// Some file systems stamp whole seconds, so what was saved within the second of the start may look older than it.
+const isBefore = (stamped: number, at: number): boolean =>
+  stamped <
+  (stamped % SECOND_MS === 0
+    ? Math.floor(at / SECOND_MS) * SECOND_MS
+    : at - CLOCK_STEP_MS);
+
+/** Whether nothing was written or put there since: the file, the link to it, and each folder from it up to this root. */
+const untouchedSince = async (
+  path: string,
+  root: string,
+  at: number,
+): Promise<boolean> => {
+  const folders: string[] = [];
+  for (
+    let folder = dirname(path);
+    folder === root || folder.startsWith(`${root}/`);
+    folder = dirname(folder)
+  )
+    folders.push(folder);
   try {
-    const [file, link] = await Promise.all([stat(path), lstat(path)]);
-    return file.ctimeMs < at && link.ctimeMs < at;
+    const found = await Promise.all([
+      stat(path),
+      ...[path, ...folders].map((one) => lstat(one)),
+    ]);
+    return found.every((one) => isBefore(one.ctimeMs, at));
   } catch {
     return false;
   }
@@ -754,7 +780,11 @@ export const realBuild = (outdir: string, sdk: Sdk): Build => {
       // What was saved since the build started may not be what it read, so the next start builds again.
       const untouched = await Promise.all(
         [...inputSet, ...extraInputs.map(([file]) => file)].map((file) =>
-          untouchedSince(file, startedAt),
+          untouchedSince(
+            file,
+            file.startsWith(`${root}/`) ? root : realRoot,
+            startedAt,
+          ),
         ),
       );
       if (

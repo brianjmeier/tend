@@ -1446,7 +1446,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     turns: true,
     result: true,
     runsOn: true,
-    snooze: true,
+    snooze: false,
     owing: true,
     generation: true,
     stall: true,

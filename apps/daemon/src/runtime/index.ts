@@ -2318,7 +2318,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     turns: true,
     result: true,
     runsOn: true,
-    snooze: true,
+    snooze: false,
     owing: true,
     generation: true,
     stall: true,
