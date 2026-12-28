@@ -759,6 +759,7 @@ export const releases = [
             paragraphs: [
               "You ask five Builders to work on the same project. Those that start together now share one download instead of each fetching the latest version by itself.",
               "Each also needs its own copy of the files. In a project with thousands of files, a Mac now writes that about twice as fast.",
+              "On Claude Code, most Tendies now start with only the Tend tools their work needs, and look up the others when they need them. That makes a Builder’s first request about a quarter smaller.",
             ],
             sources: [
               { label: "Five Builders test", path: "pull/547" },
