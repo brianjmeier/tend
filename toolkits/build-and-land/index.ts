@@ -52,7 +52,7 @@ import {
 import { columnOf, COLUMNS, type Column, type TicketFacts } from "./tickets";
 
 import { resultCodec, type Result } from "../build/index";
-import { mayPass } from "../github/client";
+import { byClock, mayPass } from "../github/client";
 import {
   viewFacts,
   mention,
@@ -408,6 +408,8 @@ type Hand = Handed & { readonly round: number };
 const handedInCodec = nullable(resultCodec);
 
 type Facts = {
+  /** Whether this look read it from GitHub itself, and not from what looks by the clock share for a while. */
+  readonly live: boolean;
   readonly title: string;
   readonly decision: string | null;
   readonly state: Shown;
@@ -425,7 +427,7 @@ type Facts = {
   readonly queuePosition: number | null;
 };
 
-const factsCodec = shape<Facts>({
+const factsCodec = shape<Omit<Facts, "live">>({
   title: text,
   decision: nullable(text),
   state: oneOf<Shown>(SHOWN),
@@ -944,7 +946,7 @@ const reviewerFor = async (
   loop: Loop,
   key: string,
   pull: Pull,
-  facts: Facts,
+  facts: Pick<Facts, "baseRef" | "baseHead">,
   hand: Hand,
   discussion: string,
   agreement: Agreed,
@@ -1033,6 +1035,22 @@ const manual = async (
   return stood;
 };
 
+const headFrom = async (
+  tend: Tend,
+  pull: Pull,
+  reading: "head" | "headNow",
+) => {
+  const read = await tend.call("pr.view", { ...refOf(pull), reading });
+  if (isDelayed(read)) return read;
+  const facts = valueOf(read, "facts", factsCodec);
+  const live = reading === "headNow" || !byClock(tend);
+  return facts.kind === "value"
+    ? { ...facts, value: { ...facts.value, live } }
+    : facts;
+};
+
+const currentHead = (tend: Tend, pull: Pull) => headFrom(tend, pull, "head");
+
 const reviewing = async (
   tend: Tend,
   key: string,
@@ -1050,7 +1068,14 @@ const reviewing = async (
   if (!agreed.canReview) return manual(tend, key, loop, pull, hand.head);
   if (agreed.owes.length > 0)
     return proofOwed(tend, key, loop, pull, hand, agreed.owes);
-  let current = facts;
+  // In its turn, a look assigns only a head that GitHub itself shows, so no review goes back to one the branch has left. A Builder's was read there as it was handed in.
+  if (!builds && !facts.live) {
+    const now = await headFrom(tend, pull, "headNow");
+    if (now.kind !== "value") return now;
+    if (now.value.state !== "open" || now.value.head !== hand.head)
+      return LOOKED;
+  }
+  let current: Omit<Facts, "live"> = facts;
   let discussion = "";
   if (facts.decision === "CHANGES_REQUESTED") {
     const read = await fullView(tend, pull);
@@ -1812,9 +1837,21 @@ const pulledAfter = async (
     : written(tend, key, { ...loop, pull: found.pull });
 };
 
-const currentHead = async (tend: Tend, pull: Pull) => {
-  const read = await tend.call("pr.view", { ...refOf(pull), reading: "head" });
-  return isDelayed(read) ? read : valueOf(read, "facts", factsCodec);
+// A head is new to a change only where GitHub itself shows it: what looks share may be older than a head taken meanwhile.
+const headTaken = async (
+  tend: Tend,
+  loop: Loop,
+  pull: Pull,
+  builds: boolean,
+) => {
+  const viewed = await currentHead(tend, pull);
+  return viewed.kind === "value" &&
+    viewed.value.state === "open" &&
+    !viewed.value.live &&
+    !builds &&
+    viewed.value.head !== loop.handedIn?.head
+    ? headFrom(tend, pull, "headNow")
+    : viewed;
 };
 
 const lookAt = async (
@@ -1876,7 +1913,7 @@ const lookAt = async (
   const found = await pullOf(tend, loop, handed.hand);
   if (found.kind !== "pull") return found;
   if (found.pull === null) return LOOKED;
-  const viewed = await currentHead(tend, found.pull);
+  const viewed = await headTaken(tend, loop, found.pull, builds);
   if (viewed.kind !== "value") return viewed;
   const facts = viewed.value;
   if (facts.state !== "open")
@@ -4112,7 +4149,7 @@ export default defineToolkit({
         landsFrom(
           tend,
           `${input.owner}/${input.repo}#${input.number}`,
-          await take(tend, input),
+          await inTurn(tend, actsFor(tend.caller), () => take(tend, input)),
         ),
     },
     reviewAgain: {

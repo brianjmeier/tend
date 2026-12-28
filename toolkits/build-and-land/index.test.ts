@@ -32,6 +32,7 @@ import {
   draftsOf,
   drive,
   ends,
+  flush,
   GRAPHQL,
   head as pullHead,
   listsOpen,
@@ -1909,7 +1910,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
         },
       }),
     );
-    shows(built, { ci: "SUCCESS" });
+    shownTo(loop, built, { ci: "SUCCESS" }, 2);
     await look();
     const letter = mailedTo(loop, reviewer).at(-1);
     expect([
@@ -2332,6 +2333,7 @@ describe("a hand-in goes to one Reviewer at its head, assigned by the head's loo
     await postedAt(loop, reviewer, read, "changes");
     const next = pullHead(9, 9);
     loop.heads.set(built, next);
+    loop.shows(built);
     for (const _ of [1, 2, 3]) {
       loop.shows(built);
       await loop.look();
@@ -3227,7 +3229,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const pushed = loop.g.commitIn(built);
     loop.heads.set(built, pushed);
     await loop.provesAt(built, pushed);
-    loop.shows(built, drafted(...log));
+    shownTo(loop, built, drafted(...log), 2);
     await loop.look();
     const approval = await loop.post(reviewer!, built, "approve");
     if (looks.before > 0) {
@@ -3266,6 +3268,7 @@ describe("the flow lands what it approved, from the head's look", () => {
     const built = await fixerOf(loop);
     await draftedByPerson(loop, built);
     loop.heads.set(built, loop.g.commitIn(built));
+    loop.shows(built, HELD);
     for (const _ of [1, 2]) {
       loop.shows(built, HELD);
       await loop.look();
@@ -3623,7 +3626,7 @@ describe("one way to land, whoever built it", () => {
       }),
     );
     await loop.post(reviewer, built, "approve");
-    loop.shows(built);
+    shownTo(loop, built, {}, 2);
     await loop.look();
     await loop.post(reviewer, built, "approve", 2);
     loop.shows(built);
@@ -6161,6 +6164,7 @@ describe("build-and-land.take puts work already in progress in", () => {
       g.breakOnce({ keep: "build-and-land" }, broken);
       for (const _ of [1, 2, 3]) {
         answer(g.world.http, pushedTo(loop, second));
+        answer(g.world.http, pushedTo(loop, second));
         await look();
       }
       expect([
@@ -6172,6 +6176,30 @@ describe("build-and-land.take puts work already in progress in", () => {
     },
   );
 
+  test("a pushed head that GitHub is slow to confirm is delayed, not a failed look, and is reviewed at the next one", async () => {
+    const loop = loopGarden();
+    const { g } = loop;
+    const { first } = await takenAt(loop);
+    const reviewer = loop.reviewers()[0]!;
+    const second = g.offer(REMOTE).commit;
+    const before = (await g.acted()).length;
+    answer(g.world.http, pushedTo(loop, second));
+    g.world.http.respondNever("POST", GRAPHQL);
+    await g.advance(LOOK_MS);
+    const { waited } = await drive(g, g.acted(), 500, 35_000);
+    expect(g.standsAt(reviewer) as string).toBe(first);
+    answer(g.world.http, pushedTo(loop, second));
+    answer(g.world.http, pushedTo(loop, second));
+    await g.advance(LOOK_MS - waited);
+    await g.acted();
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    expect(
+      (await g.acted())
+        .slice(before)
+        .filter((one) => one.outcome.kind !== "settled"),
+    ).toEqual([]);
+  });
+
   test("findings past the third round on a head its Fixer pushed over go to the garden head as a step back, not to the Fixer", async () => {
     const loop = loopGarden();
     const { g, look, reviewers, toHead } = loop;
@@ -6179,6 +6207,7 @@ describe("build-and-land.take puts work already in progress in", () => {
     const reviewer = reviewers()[0]!;
     const moved = async (): Promise<string> => {
       const commit = g.offer(REMOTE).commit;
+      answer(g.world.http, pushedTo(loop, commit));
       answer(g.world.http, pushedTo(loop, commit));
       await look();
       return commit;
@@ -6220,9 +6249,9 @@ describe("build-and-land.take puts work already in progress in", () => {
         },
         { login: TEND },
       );
-    const moved = async (looks: number): Promise<string> => {
+    const moved = async (reads: number): Promise<string> => {
       const commit = g.offer(REMOTE).commit;
-      for (const _ of Array.from({ length: looks }))
+      for (const _ of Array.from({ length: reads }))
         answer(g.world.http, shownAt(commit));
       await look();
       return commit;
@@ -6236,14 +6265,14 @@ describe("build-and-land.take puts work already in progress in", () => {
       number: 1,
     });
     const reviewer = reviewers()[0]!;
-    const second = await moved(1);
+    const second = await moved(2);
     const atSecond = g.standsAt(reviewer);
-    const third = await moved(1);
+    const third = await moved(2);
     const atThird = [g.standsAt(reviewer), asked(roundsKey(fixer)).length];
-    const fourth = await moved(1);
+    const fourth = await moved(2);
     expect(String(g.standsAt(reviewer))).toBe(fourth);
     expect(mailedTo(loop, reviewer).at(-1)).toContain("Step back");
-    const fifth = await moved(1);
+    const fifth = await moved(2);
     expect(String(g.standsAt(reviewer))).toBe(fifth);
     expect(reviewers()).toEqual([reviewer]);
     expect(asked(roundsKey(fixer))).toHaveLength(0);
@@ -6674,7 +6703,7 @@ describe("the flow on the head's board", () => {
     loop.heads.set(built, next);
     await loop.provesAt(built, next);
     loop.g.choose("pr.nothingWithoutYou", "always");
-    loop.shows(built, HELD);
+    shownTo(loop, built, HELD, 2);
     await loop.look();
     doneOf(await loop.post(loop.reviewers()[0]!, built, "approve"));
     expect(loop.standOf(await loop.flow(), "shelf")).toEqual([
@@ -7739,10 +7768,11 @@ describe("the flow on the head's board", () => {
 
   test("while its Fixer works, a change request on GitHub is with the people there and the garden's head is not told", async () => {
     const { loop, fixer, stands, told, shows } = await heldForChanges();
-    shows({ isDraft: true });
-    await loop.look();
     const { state: _, ...entry } = loop.entry(fixer)!;
     loop.g.roster.put({ ...entry, state: { kind: "working" } } as RosterEntry);
+    expect((await stands())?.[0]).toBe("people on GitHub");
+    shows({ isDraft: true });
+    await loop.look();
     shows({ more: heldOnGitHub(loop.heads.get(fixer)!) });
     await loop.look();
     expect(await stands()).toEqual([
@@ -7877,6 +7907,230 @@ describe("the flow on the head's board", () => {
     await held.loop.look();
     expect(held.told()).toHaveLength(2);
     expect(merges(held.loop)).toEqual([]);
+  });
+
+  // Taken and reviewed once, with a listing that says one head while GitHub itself may say another.
+  const listedAt = async () => {
+    const loop = gardenOf(EARLIER, keeping, LEAD);
+    const { g } = loop;
+    const fixer = await fixerStarted(loop, "Kettle");
+    g.worktree(fixer, REMOTE);
+    const first = g.commitIn(fixer);
+    let updated = 0;
+    const lists = (head: string): void => {
+      updated += 1;
+      listsOpen(g.world.http, [
+        {
+          ...pull(1, 1),
+          author: { login: TEND },
+          headRefName: fixer,
+          headRefOid: head,
+          isDraft: true,
+          updatedAt: `2026-01-0${updated}T00:00:00Z`,
+        },
+      ]);
+    };
+    const stands = (head: string, more: Shown = {}): void => {
+      loop.heads.set(fixer, head);
+      showsPull(g.world.http, () =>
+        loop.shownAt(1, head, fixer, { ...HELD, ...more }),
+      );
+    };
+    lists(first);
+    stands(first);
+    doneOf(await loop.takes(fixer, ONE));
+    doneOf(
+      await loop.lead.call("seam.ask", {
+        call: "pr.plant",
+        input: {
+          key: branchKey("o", "r", fixer),
+          value: JSON.stringify({
+            terms: {
+              proof: [{ kind: "check", check: "unit" }],
+              needsYou: [],
+              safe: [],
+              by: `tendy:${fixer}`,
+              at: 0,
+            },
+            shown: [],
+            review: null,
+            yes: [],
+            notYet: null,
+            pressed: null,
+          }),
+        },
+      }),
+    );
+    const takes = async () =>
+      doneOf(
+        await loop.lead.call("build-and-land.take", { tendy: fixer, ...ONE }),
+      );
+    await takes();
+    await loop.look();
+    const reviewer = loop.reviewers()[0]!;
+    const rounds = () =>
+      mailedTo(loop, reviewer).flatMap(
+        (one) => /^Round \d+/.exec(one)?.[0] ?? [],
+      );
+    return { loop, fixer, first, reviewer, rounds, lists, stands, takes };
+  };
+
+  test("a look at what GitHub listed before a push does not send the Reviewer back to the head before it, and still passes its findings on", async () => {
+    const { loop, fixer, reviewer, rounds, lists, stands, takes } =
+      await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    stands(second);
+    await takes();
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      second,
+      ["Round 2"],
+    ] as never);
+    doneOf(await loop.post(reviewer, fixer, "changes", 2));
+    await g.advance(NEWS_MS);
+    await g.acted();
+    const findings = () =>
+      mailedTo(loop, fixer).filter((one) => one.includes(FINDING.body));
+    expect(findings()).toHaveLength(1);
+    lists(second);
+    await loop.look();
+    await loop.look();
+    expect([
+      g.standsAt(reviewer),
+      rounds(),
+      findings().length,
+      loop.toHead(),
+    ]).toEqual([second, ["Round 2"], 1, []] as never);
+  });
+
+  test("a Fixer that takes the pull request up after a push does not send its Reviewer back to the head before it", async () => {
+    const { loop, fixer, reviewer, rounds, stands, takes } = await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    stands(second);
+    await takes();
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    await g.leave(fixer, { kind: "person" });
+    const next = await fixerStarted(loop, "Lamp");
+    doneOf(await g.tendOf(next).call("seam.take", ONE));
+    await loop.look();
+    await loop.look();
+    expect(loop.reviewers()).toEqual([reviewer]);
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    expect(
+      mailedTo(loop, reviewer).filter((one) => !one.includes(second)),
+    ).toEqual([]);
+    expect(rounds().at(0)).toBe("Round 2");
+    expect(loop.stepOf(await loop.flow(), "PR 1")).toBe("our Reviewer");
+  });
+
+  test("a Fixer that gave the pull request up, and whose change needs another round, does not send the Reviewer back to the head it left", async () => {
+    const { loop, fixer, reviewer, rounds, stands } = await listedAt();
+    const { g } = loop;
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    doneOf(
+      await g.tendOf(fixer).call("seam.ask", {
+        call: "pr.leave",
+        input: { ...ONE, why: "Another Fixer takes it." },
+      }),
+    );
+    const next = await fixerStarted(loop, "Lamp");
+    doneOf(await g.tendOf(next).call("seam.take", ONE));
+    const second = g.commitIn(fixer);
+    stands(second);
+    doneOf(
+      await loop.lead.call("build-and-land.take", { tendy: next, ...ONE }),
+    );
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    await loop.look();
+    expect([g.standsAt(reviewer), rounds().length]).toEqual([
+      second,
+      1,
+    ] as never);
+  });
+
+  test("a change merged since the looks last read it gets no other round for its changed terms", async () => {
+    const { loop, fixer, first, reviewer, rounds, stands } = await listedAt();
+    doneOf(await loop.post(reviewer, fixer, "approve"));
+    await loop.look();
+    stands(first, { state: "MERGED" });
+    doneOf(
+      await loop.g.tendOf(fixer).call("seam.ask", {
+        call: "pr.agree",
+        input: {
+          proof: [{ kind: "check", check: "lint" }],
+          needsYou: [],
+          safe: [],
+        },
+      }),
+    );
+    await loop.look();
+    await loop.look();
+    expect(rounds()).toEqual([]);
+  });
+
+  test("a head taken while a look assigns the one before it waits its turn, so the Reviewer ends at the newer one", async () => {
+    const { loop, fixer, reviewer, rounds, lists, stands, takes } =
+      await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    const third = g.commitIn(fixer);
+    lists(second);
+    stands(second);
+    let taking: Promise<unknown> | null = null;
+    const listens = EARLIER.listens.map((listener) => ({
+      ...listener,
+      then: (tend: Tend, seen: Parameters<typeof listener.then>[1]) =>
+        listener.then(
+          {
+            ...tend,
+            call: async (name, input) => {
+              if (name === "review.assign" && taking === null) {
+                stands(third);
+                taking = takes();
+                for (let turn = 0; turn < 50; turn += 1) await flush();
+              }
+              return tend.call(name, input);
+            },
+          },
+          seen,
+        ),
+    }));
+    g.swap({ kind: "toolkit", toolkit: { ...EARLIER, listens } });
+    await loop.look();
+    expect(taking).not.toBeNull();
+    await taking;
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      third,
+      ["Round 2", "Round 3"],
+    ] as never);
+    lists(third);
+    await loop.look();
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      third,
+      ["Round 2", "Round 3"],
+    ] as never);
+  });
+
+  test("a branch its author moved back to an earlier commit is reviewed there again", async () => {
+    const { loop, fixer, first, reviewer, rounds, lists, stands } =
+      await listedAt();
+    const { g } = loop;
+    const second = g.commitIn(fixer);
+    stands(second);
+    lists(second);
+    await loop.look();
+    expect(g.standsAt(reviewer) as string).toBe(second);
+    stands(first);
+    lists(first);
+    await loop.look();
+    expect([g.standsAt(reviewer), rounds()]).toEqual([
+      first,
+      ["Round 2", "Round 3"],
+    ] as never);
+    expect((await loop.post(reviewer, fixer, "approve", 3)).kind).toBe("done");
   });
 
   const changeTerms = async (
@@ -8196,6 +8450,7 @@ describe("the flow on the head's board", () => {
     await look();
     expect(reviews()).toHaveLength(0);
     await showTerms(loop, fixer, head, what);
+    loop.shows(fixer, { ci: "SUCCESS" });
     await look();
     loop.g.restart();
     await look();
