@@ -109,6 +109,20 @@ describe("the phone app's page calls nothing the lowest web view lacks", () => {
       "assets/index.js: URL.canParse needs a newer web view than Tend supports",
     ]);
   });
+
+  test("a set of pictures passes only under the name the lowest web view knows", () => {
+    const drawing = (picture: string) =>
+      tooNewIn(phonePage(loading("/web-view.js"), `style=\`${picture}\``));
+    expect({
+      older: drawing('-webkit-image-set(url("a.png") 1x)'),
+      newer: drawing('image-set(url("a.png") 1x)'),
+    }).toEqual({
+      older: [],
+      newer: [
+        "assets/index.js: image-set needs a newer web view than Tend supports",
+      ],
+    });
+  });
 });
 
 describe("each target gets the checks that fit it", () => {

@@ -27,7 +27,7 @@ const TURN: Readonly<Record<Blown, string>> = {
 };
 
 export const imageSetOf = (sheets: readonly string[]): string =>
-  `image-set(${sheets.map((sheet, at) => `url("${sheet}") ${at + 1}x`).join(", ")})`;
+  `-webkit-image-set(${sheets.map((sheet, at) => `url("${sheet}") ${at + 1}x`).join(", ")})`;
 
 function InTheWind({ blown }: { readonly blown: Blown }) {
   return (
