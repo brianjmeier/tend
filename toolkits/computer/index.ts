@@ -96,7 +96,7 @@ const ACTS = [
 ] as const;
 type Name = (typeof READS)[number] | (typeof ACTS)[number];
 type OnMac = Exclude<Name, "takeOver" | "giveBack">;
-type InWindow = Exclude<OnMac, "windows" | "look" | "open">;
+type InWindow = Exclude<OnMac, "windows" | "look" | "open" | "menu">;
 
 // The driver would have keys sent to the front, which Tend never does.
 const TO_THE_FRONT = /foreground|delivery_mode/i;
@@ -195,8 +195,20 @@ const answerOf = (told: Told): Answer =>
     ? refused("invalid", inOurWords(told.why))
     : done("said", inOurWords(textOf(told)));
 
-const windowsAnswer = (windows: readonly Listed[]): Answer =>
-  done(
+const openWithout = (app: string): string =>
+  `${app} is open, and has no window you can use yet. List the windows with computer.windows in a moment.`;
+const openedUnlisted = (app: string): string =>
+  `${app} was opened, but its windows could not be listed. List them with computer.windows.`;
+
+const windowsAnswer = (
+  { tend, who }: Doing,
+  windows: readonly Listed[],
+): Answer => {
+  macOf(tend).showed(
+    who.tendy,
+    windows.filter((one) => one.allowed),
+  );
+  return done(
     "windows",
     windows.map(({ window, app, title, allowed }) =>
       allowed
@@ -208,6 +220,7 @@ const windowsAnswer = (windows: readonly Listed[]): Answer =>
           },
     ),
   );
+};
 
 // The driver asks an app for its page again after this long, and asking sooner puts the page off.
 const PAGE_COMES_MS = 3_000;
@@ -255,7 +268,9 @@ const looked = async (
     input.find !== undefined,
     missing !== null,
   );
-  if (seen !== null) macOf(doing.tend).saw(doing.who.tendy, seen);
+  const mac = macOf(doing.tend);
+  mac.showed(doing.who.tendy, [target]);
+  if (seen !== null) mac.saw(doing.who.tendy, target, seen);
   const {
     tree_markdown: tree,
     snapshot_id: snapshot,
@@ -303,7 +318,6 @@ const aimOf = ({ element, x, y }: Fields): Aim | null => {
 const SEEN_DOING: { readonly [name in InWindow]: Acting["does"] } = {
   click: "click",
   set: "click",
-  menu: "click",
   type: "type",
   key: "type",
   scroll: "go",
@@ -365,6 +379,9 @@ const BY_MENU =
 const NO_MENU =
   "That app has no menu of that name, so nothing was chosen. Give the names from the menu bar down, as they are written.";
 
+const NOT_SHOWN =
+  "No answer has shown you that window, so nothing was chosen. List the windows with computer.windows, then choose in one of those.";
+
 const UNREAD_MENUS = tryAgain("The Mac could not read that app's menus");
 
 const menuName = (title: string): string =>
@@ -388,6 +405,30 @@ const notChosen = async (
   return wanted === "" || !others.includes(wanted)
     ? refused("invalid", NO_MENU)
     : null;
+};
+
+/** Chooses from the app's menus by their names, which takes nothing from a look. */
+const chosen = async (
+  doing: Doing,
+  target: Window,
+  path: readonly string[],
+): Promise<Answer> => {
+  const mac = macOf(doing.tend);
+  const { tendy } = doing.who;
+  mac.clicked(tendy, null);
+  if (!mac.isShown(tendy, target)) return refused("invalid", NOT_SHOWN);
+  const why = await notChosen(doing, target, path);
+  if (why !== null) return why;
+  mac.showActing(tendy, { does: "click", at: null });
+  const told = ofWriting(
+    await mac.act(doing, target, "invoke_menu", { path }, null, null),
+  );
+  if (told.kind === "refused") return answerOf(told);
+  const { words } = await changedInTime(doing, target);
+  return done(
+    "said",
+    [inOurWords(textOf(told)), ...(words === null ? [] : [words])].join("\n\n"),
+  );
 };
 
 const acted = async (
@@ -558,13 +599,6 @@ const acted = async (
     }
     case "set":
       return write("set_value", { value: input.value! });
-    case "menu": {
-      const path = input.path as readonly string[];
-      return (
-        (await notChosen(doing, target, path)) ??
-        send("invoke_menu", { path }, null)
-      );
-    }
     case "drag":
       return inFront !== null
         ? send(
@@ -602,10 +636,14 @@ const ofWindow = async (
       ? { kind: "looking", at: "your windows" }
       : null,
   );
-  if (name === "windows") return windowsAnswer(await mac.windows(doing));
+  if (name === "windows") return windowsAnswer(doing, await mac.windows(doing));
   if (name === "open") {
     mac.clicked(who.tendy, null);
-    return windowsAnswer(await mac.opens(doing, input.app as string));
+    const { app, windows } = await mac.opens(doing, input.app as string);
+    if (windows === null) return done("said", openedUnlisted(app));
+    return windows.length === 0
+      ? done("said", openWithout(app))
+      : windowsAnswer(doing, windows);
   }
   if (mac.listed(window) === null) await mac.windows(doing);
   const target = mac.listed(window);
@@ -618,8 +656,9 @@ const ofWindow = async (
       ? { kind: "looking", at: target.app }
       : { kind: "behind", in: target.app, window },
   );
-  return name === "look"
-    ? looked(doing, target, input)
+  if (name === "look") return looked(doing, target, input);
+  return name === "menu"
+    ? chosen(doing, target, input.path as readonly string[])
     : acted(doing, name, target, input);
 };
 
