@@ -2681,6 +2681,131 @@ describe("a garden's head sets which program and model a role runs on, with sett
     ]);
   });
 
+  const poolOn = (
+    name: string,
+    roles: readonly string[] | null,
+    programs: readonly string[],
+    models: readonly Json[],
+  ): Json => ({
+    kind: "fallbacks",
+    name,
+    applies: roles === null ? { kind: "everything" } : { kind: "roles", roles },
+    accounts: programs.map((program) => ({
+      program,
+      credential: { kind: "own" },
+    })),
+    models: models.map((target) => ({ target, effort: null })),
+  });
+  const FIRST_RUN: Json = [
+    poolOn("Standard", null, ["lamp"], [LARGE_TARGET]),
+    poolOn("safety-reviewer", ["safety-reviewer"], ["taper"], []),
+  ];
+  const onProgram = (program: string): Json => [
+    { program, account: { kind: "own" } },
+  ];
+  const builderStart = async (shed: Shed) => {
+    await startUnder(shed.daemon, "builder", shed.shed);
+    const route = shed.daemon.program.launches().at(-1)?.route;
+    return `${route?.program} ${route?.model}`;
+  };
+
+  test("below a Home as a first run leaves it, settings.read names the account and models the builder starts on and that they are Home's", async () => {
+    const shed = await lampShedOn(FIRST_RUN);
+    const read = await readRoles(shed);
+    const starts = await builderStart(shed);
+    await shed.daemon.stop();
+    const builder = runOf(read, "builder");
+    const reviewer = runOf(read, "safety-reviewer");
+    expect([
+      builder?.accounts.now,
+      builder?.accounts.from,
+      builder?.models.now,
+      builder?.models.from,
+      reviewer?.accounts.now,
+      reviewer?.accounts.from,
+      starts,
+    ]).toEqual([
+      onProgram("lamp"),
+      "Home",
+      LARGE_NOW,
+      "Home",
+      onProgram("taper"),
+      "Home",
+      "lamp lamp-large",
+    ]);
+  });
+
+  test.each<readonly [string, Json, Json]>([
+    ["nothing of its own", FIRST_RUN, null],
+    [
+      "a pool of Home's for the builder",
+      [
+        ...(FIRST_RUN as readonly Json[]),
+        poolOn("Builder", ["builder"], ["lamp"], [LARGE_TARGET]),
+      ],
+      null,
+    ],
+    [
+      "an older list of its own for the builder and the fixer",
+      FIRST_RUN,
+      (LAMP_LADDERS as readonly Json[]).slice(-2),
+    ],
+    [
+      "a pool of its own the builder shares with the fixer",
+      FIRST_RUN,
+      [poolOn("Shared", ["builder", "fixer"], ["lamp"], [LARGE_TARGET])],
+    ],
+  ])(
+    "a head's change of the builder's models, then of its accounts, names what it changes from and moves the next start, in a garden with %s",
+    async (_kept, home, own) => {
+      const shed = await lampShedOn(home);
+      if (own !== null) await writeShed(shed, own);
+      const fixerRuns = (read: RolesRead) => [
+        runOf(read, "fixer")?.models.now,
+        runOf(read, "fixer")?.accounts.now,
+      ];
+      const fixer = fixerRuns(await readRoles(shed));
+      const change = async (id: string, value: Json, was: Json) => {
+        const proposed = await shed.call("settings.change", {
+          garden: shed.shed,
+          changes: [{ id, value, was }],
+        });
+        if (proposed.kind !== "done" || proposed.done.proposed === undefined)
+          throw new Error(JSON.stringify(proposed));
+        const card = await settingsCard(shed.daemon, shed.daemon.home);
+        const rows = (await heldOn(shed.daemon, shed.daemon.home))?.rows;
+        const row = rows?.[0];
+        await pressCard(shed.daemon, shed.daemon.home, card.presses[0]!);
+        return [
+          card.words[1],
+          row?.kind === "setting" ? row.says?.effect : null,
+          await builderStart(shed),
+        ];
+      };
+      const models = await change("roles.builder.models", SMALL_NOW, LARGE_NOW);
+      const accounts = await change(
+        "roles.builder.accounts",
+        onProgram("wick"),
+        onProgram("lamp"),
+      );
+      const read = await readRoles(shed);
+      await shed.daemon.stop();
+      const toSmall =
+        "Builder's models: Lamp large · default effort → Lamp small · default effort";
+      const toWick = `Builder's accounts: lamp · ${OWN} → wick · ${OWN}`;
+      expect([models, accounts]).toEqual([
+        [toSmall, toSmall, "lamp lamp-small"],
+        [toWick, toWick, "wick lamp-small"],
+      ]);
+      expect([
+        runOf(read, "builder")?.models.now,
+        runOf(read, "builder")?.accounts.now,
+        runOf(read, "builder")?.accounts.from,
+        fixerRuns(read),
+      ]).toEqual([SMALL_NOW, onProgram("wick"), "Shed reviews", fixer]);
+    },
+  );
+
   test("a role whose accounts run on devbox is offered devbox's programs and models, asked of devbox; with devbox silent, the read says so and a set is refused naming devbox, never offering this machine's list in its place, though a program here offers another list", async () => {
     const pair = await linkedPairOn(
       await realRolesCode(),

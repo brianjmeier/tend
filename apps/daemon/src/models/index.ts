@@ -133,8 +133,9 @@ import {
   type Pool,
   type PoolAccountLive,
   type PoolWalk,
+  type ServingPools,
 } from "./pools";
-import { keepsPools, laddersIn, poolsIn } from "./ladders";
+import { keepsPools, laddersIn, poolsIn, servingIn } from "./ladders";
 
 export * from "./ledger";
 export * from "./retry";
@@ -324,6 +325,8 @@ export type Models = {
   pinned(tendy: TendyId): Pinned | null;
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[];
   serving(garden: TendyId, role: RoleId): LadderName | null;
+  /** The accounts and models a role runs on in a garden that reads these defaults, kept now or only proposed. */
+  runsOn(garden: TendyId, role: RoleId, kept: Json): ServingPools;
   served(
     garden: TendyId,
     role: RoleId,
@@ -1809,12 +1812,13 @@ export const models = (options: ModelsOptions): Models => {
     const was = activePin(tendy);
     if (was === null) return refused("invalid", `${tendy} is not pinned.`);
     const garden = gardenOf(tendy);
-    const hasServing = usesPools(garden)
-      ? servingPoolsOf(poolsOf(garden), role, aroundOf(tendy), fenceOf(role))
-          .accounts !== null
-      : servingOf(maps(garden), role, aroundOf(tendy), fenceOf(role))
-          .accounts !== null;
-    if (!hasServing) {
+    const { accounts } = servingIn(
+      defaults(garden),
+      role,
+      aroundOf(tendy),
+      fenceOf(role),
+    );
+    if (accounts === null) {
       return refused(
         "invalid",
         `${tendy} stays pinned: no defaults in this garden serve ${words.role(role)}, so unpinned it would have no route. Choose an account for the role under Model defaults first, or pick another route.`,
@@ -1919,16 +1923,11 @@ export const models = (options: ModelsOptions): Models => {
         };
   };
 
+  const runsOn = (garden: TendyId, role: RoleId, kept: Json): ServingPools =>
+    servingIn(kept, role, gardensAround(garden), fenceOf(role));
+
   const serving = (garden: TendyId, role: RoleId): LadderName | null =>
-    (usesPools(garden)
-      ? servingPoolsOf(
-          poolsOf(garden),
-          role,
-          gardensAround(garden),
-          fenceOf(role),
-        ).accounts
-      : served(garden, role, maps(garden)).accounts
-    )?.name ?? null;
+    runsOn(garden, role, defaults(garden)).accounts?.name ?? null;
 
   const landingAfter = (
     tendy: TendyId,
@@ -2205,6 +2204,7 @@ export const models = (options: ModelsOptions): Models => {
     options: choicesFor,
     pinnable,
     serving,
+    runsOn,
     served,
     nextStart,
     startsOn,

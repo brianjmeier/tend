@@ -10,7 +10,7 @@ import {
   type PickEntry,
 } from "../../../../packages/protocol/src/index";
 import { UNSAID } from "../../../../packages/programs/src/models";
-import { laddersIn } from "../models/ladders";
+import { laddersIn, servingIn } from "../models/ladders";
 import { servingOf, ANYTHING } from "../models/routing";
 import { roleRuns } from "./roles";
 
@@ -105,10 +105,14 @@ const LAMP: PickEntry = {
   accounts: [],
 };
 
-const runsOver = (stored: readonly Json[]) => {
-  const maps = () => laddersIn(stored as Json);
-  return roleRuns({
+const runsOver = (
+  stored: readonly Json[],
+  above: readonly Json[] = [],
+  entries: readonly PickEntry[] = [LAMP],
+) =>
+  roleRuns({
     roles: () => [{ id: "builder", name: "Builder" }],
+    runsOn: (_, role, kept) => servingIn(kept, role, [GARDEN], ANYTHING),
     served: (_, role, items) => servingOf(items, role, [GARDEN], ANYTHING),
     nextStart: () => ({
       kind: "on",
@@ -121,18 +125,17 @@ const runsOver = (stored: readonly Json[]) => {
         },
       ],
     }),
-    maps,
     own: () => stored,
+    defaults: (_, own) => [...own, ...above],
     around: () => [GARDEN],
     named: () => "Shed",
-    programs: () => [{ name: LAMP.name, machine: "local" }],
+    programs: () => entries.map(({ name }) => ({ name, machine: "local" })),
     here: "local",
     picks: async () => ({
       kind: "read",
-      picks: { entries: [LAMP], ladders: [], maps: [], banned: [] },
+      picks: { entries, ladders: [], maps: [], banned: [] },
     }),
   });
-};
 
 const SHARED: Json = {
   kind: "models",
@@ -237,5 +240,103 @@ describe("a role's set rebuilds only that role's own map", () => {
         },
       ]);
     }
+  });
+});
+
+describe("a role's set where the garden runs on fallback pools", () => {
+  const poolOf = (
+    name: string,
+    roles: readonly string[] | null,
+    accounts: readonly string[],
+    models: readonly string[],
+  ): Json => ({
+    kind: "fallbacks",
+    name,
+    applies: roles === null ? { kind: "everything" } : { kind: "roles", roles },
+    accounts: accounts.map((program) => ({
+      program,
+      credential: { kind: "own" },
+    })),
+    models: models.map((model) => ({
+      target: { kind: "model", model },
+      effort: null,
+    })),
+  });
+  const STANDARD = poolOf("Standard", null, ["lamp"], ["lamp-large"]);
+  const ownAfter = async (
+    stored: readonly Json[],
+    above: readonly Json[],
+  ): Promise<Json> => {
+    const composed = await runsOver(stored, above).compose(
+      GARDEN,
+      [SMALL_FOR_BUILDER],
+      (label) => `${label} moved`,
+    );
+    return composed.kind === "composed" ? composed.own : composed.why;
+  };
+
+  test("a garden that keeps nothing writes a pool beside those it takes from above, under a name none of them has, so the rest of theirs still serves", async () => {
+    const named = poolOf("Builder", ["builder"], ["lamp"], ["lamp-large"]);
+    expect([
+      await ownAfter([], [STANDARD]),
+      await ownAfter([], [named, STANDARD]),
+    ]).toEqual([
+      [poolOf("Builder", ["builder"], [], ["lamp-small"])],
+      [poolOf("Builder 2", ["builder"], [], ["lamp-small"])],
+    ]);
+  });
+
+  test("a role leaving a pool it shares takes that pool's accounts along, and the pool stays as it was for the others", async () => {
+    expect(
+      await ownAfter(
+        [poolOf("Shared", ["builder", "fixer"], ["lamp"], ["lamp-large"])],
+        [poolOf("Standard", null, ["wick"], [])],
+      ),
+    ).toEqual([
+      poolOf("Shared", ["fixer"], ["lamp"], ["lamp-large"]),
+      poolOf("Builder", ["builder"], ["lamp"], ["lamp-small"]),
+    ]);
+  });
+
+  test("an account is taken where its program offers one of the role's models under another name, and refused where it offers none", async () => {
+    const offering = (name: string, model: string): PickEntry => ({
+      ...LAMP,
+      name: ProgramName.spelled(name),
+      shown: name,
+      models: {
+        listed: {
+          models: [offer(model, model, [])],
+          at: "2026-01-05T09:00:00.000Z",
+        },
+        failed: null,
+      },
+    });
+    const moveTo = async (program: string) => {
+      const composed = await runsOver(
+        [],
+        [poolOf("Standard", null, ["lamp"], ["novella"])],
+        [
+          LAMP,
+          offering("wick", "anthropic/claude-novella-5"),
+          offering("taper", "gpt-5.4"),
+        ],
+      ).compose(
+        GARDEN,
+        [
+          {
+            ...SMALL_FOR_BUILDER,
+            decl: { ...SMALL_FOR_BUILDER.decl, part: "accounts" },
+            value: [{ program, account: { kind: "own" } }],
+            was: [{ program: "lamp", account: { kind: "own" } }],
+          },
+        ],
+        (label) => `${label} moved`,
+      );
+      return composed.kind === "composed" ? composed.own : composed.why;
+    };
+    expect([await moveTo("wick"), await moveTo("taper")]).toEqual([
+      [poolOf("Builder", ["builder"], ["wick"], [])],
+      "Builder's accounts cannot be taper · The machine's own sign-in: taper offers none of the builder's models (novella · default effort), it offers gpt-5.4, so nothing was changed",
+    ]);
   });
 });

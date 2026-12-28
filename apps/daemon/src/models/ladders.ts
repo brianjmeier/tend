@@ -25,13 +25,22 @@ import {
   type ListControl,
   type ProgramName,
   type Read,
+  type RoleId,
+  type TendyId,
 } from "../../../../packages/protocol/src/index";
 import {
   CredentialName,
   sameRoute,
   type Credential,
 } from "../../../../packages/programs/src/index";
-import { malformed, type FallbackItem, type Ladder } from "./routing";
+import { servingPoolsOf, type Pool, type ServingPools } from "./pools";
+import {
+  malformed,
+  servingOf,
+  type FallbackItem,
+  type Fence,
+  type Ladder,
+} from "./routing";
 
 export const credential = union<Credential>({
   home: { name: CredentialName },
@@ -254,6 +263,21 @@ export const keepsPools = (value: Json): boolean =>
 
 export const poolsIn = (value: Json): readonly FallbackPool<Credential>[] =>
   poolsOfKept(nearestNamed(keptIn(value)));
+
+/** The defaults a role runs on where these are kept, read as the form in use reads them. */
+export const servingIn = (
+  kept: Json,
+  role: RoleId,
+  around: readonly TendyId[],
+  fence: Fence,
+): ServingPools => {
+  if (keepsPools(kept))
+    return servingPoolsOf(poolsIn(kept), role, around, fence);
+  const { accounts, models } = servingOf(laddersIn(kept), role, around, fence);
+  const asPool = (map: FallbackItem | null): Pool | null =>
+    map === null ? null : (poolsOfKept([map])[0] ?? null);
+  return { accounts: asPool(accounts), models: asPool(models) };
+};
 
 export const unlistedRefusal = (
   maps: readonly FallbackItem[],

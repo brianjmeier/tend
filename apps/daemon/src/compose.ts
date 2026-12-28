@@ -302,10 +302,8 @@ import {
 import {
   accountOf,
   ANYTHING,
-  laddersIn,
   models,
   poolsIn,
-  type FallbackItem,
   type ModelsOptions,
   type Pool,
   type Usable,
@@ -1459,8 +1457,6 @@ const composeIn = async (
   catalogued = keptCatalogs;
   const defaultsFor = (garden: TendyId): Json =>
     valueOf(settings.read(garden, MODELS_LADDERS));
-  const laddersFor = (garden: TendyId): readonly FallbackItem[] =>
-    laddersIn(defaultsFor(garden));
   const poolsFor = (garden: TendyId): readonly Pool[] =>
     poolsIn(defaultsFor(garden));
   const standing = (tendy: TendyId): TendyId => {
@@ -3080,10 +3076,14 @@ const composeIn = async (
       served: (garden, role, items) => choices.served(garden, role, items),
       nextStart: (garden, role, items) =>
         choices.nextStart(garden, role, items),
-      maps: laddersFor,
+      runsOn: (garden, role, kept) => choices.runsOn(garden, role, kept),
       own: (garden) => {
         const kept = settings.own(garden, MODELS_LADDERS);
         return Array.isArray(kept) ? kept : [];
+      },
+      defaults: (garden, own) => {
+        const above = settings.one(garden, MODELS_LADDERS)?.aboveValue;
+        return [...own, ...(Array.isArray(above) ? above : [])];
       },
       around: (garden) => [garden, ...showing.grownAbove(garden)],
       named: (garden) =>

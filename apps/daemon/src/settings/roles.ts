@@ -5,14 +5,14 @@ import {
   isMapOfAKind,
   isRecord,
   LadderName,
+  mapNameKey,
   matchModelOffer,
   ModelId,
   modelOfTarget,
   RoleId,
   sameCredential,
-  type FallbackPool,
+  sameJson,
   type Json,
-  type ModelsMap,
   type ModelStep,
   type ModelTarget,
   type Pickable,
@@ -25,10 +25,12 @@ import type {
   AccountsMap,
   FallbackItem,
   NextStart,
+  Pool,
   Serving,
+  ServingPools,
 } from "../models/index";
 import type { Critical } from "../../../../packages/tend/src/declare";
-import { laddersIn, poolsIn } from "../models/ladders";
+import { keepsPools, laddersIn, poolsIn } from "../models/ladders";
 import type { Read } from "../serve/index";
 import type { Offer } from "./change";
 
@@ -77,6 +79,7 @@ export const picksRead = (machine: string, read: Read<Pickable>): Picks => {
 
 export type RunsOptions = {
   readonly roles: () => readonly Offer[];
+  readonly runsOn: (garden: TendyId, role: RoleId, kept: Json) => ServingPools;
   readonly served: (
     garden: TendyId,
     role: RoleId,
@@ -87,8 +90,9 @@ export type RunsOptions = {
     role: RoleId,
     items: readonly FallbackItem[],
   ) => NextStart;
-  readonly maps: (garden: TendyId) => readonly FallbackItem[];
   readonly own: (garden: TendyId) => readonly Json[];
+  /** What the garden reads where it keeps these itself: them, then what it takes from above. */
+  readonly defaults: (garden: TendyId, own: readonly Json[]) => readonly Json[];
   readonly around: (garden: TendyId) => readonly TendyId[];
   readonly named: (garden: TendyId) => string;
   readonly programs: (
@@ -155,37 +159,17 @@ export const runChangeOf = (
     : { role: RoleId.spelled(role.id), decl };
 };
 
-const ordered = <C extends { readonly id: string }>(
-  cards: readonly C[],
-  start: string | null,
-  lines: readonly { readonly from: string; readonly to: string }[],
-): readonly C[] => {
-  const order: string[] = start === null ? [] : [start];
-  for (let at = 0; at < order.length; at += 1)
-    lines
-      .filter((line) => line.from === order[at] && !order.includes(line.to))
-      .forEach((line) => order.push(line.to));
-  return [
-    ...order.flatMap((id) => cards.filter((card) => card.id === id)),
-    ...cards.filter((card) => !order.includes(card.id)),
-  ];
-};
+const modelPicksIn = ({ models }: ServingPools): readonly ModelPick[] =>
+  (models?.models ?? []).map((step) => ({
+    model: modelOfTarget(step.target),
+    effort: step.effort,
+  }));
 
-const modelPickOf = (card: ModelsMap["cards"][number]): ModelPick => ({
-  model: modelOfTarget(card.target),
-  effort: card.effort,
-});
-
-const modelsNow = (map: ModelsMap | null): readonly ModelPick[] =>
-  map === null ? [] : ordered(map.cards, map.start, map.lines).map(modelPickOf);
-
-const accountsNow = (map: AccountsMap | null): readonly AccountPick[] =>
-  map === null
-    ? []
-    : ordered(map.cards, map.start, map.lines).map((card) => ({
-        program: card.program,
-        account: card.credential as PickedCredential,
-      }));
+const accountPicksIn = ({ accounts }: ServingPools): readonly AccountPick[] =>
+  (accounts?.accounts ?? []).map((step) => ({
+    program: step.program,
+    account: step.credential,
+  }));
 
 const entriesOf = (offered: readonly Offered[]) =>
   offered.flatMap((one) =>
@@ -248,19 +232,30 @@ const accountsWords = (
         )
         .join(", then ");
 
-const sameMap = (a: FallbackItem, b: FallbackItem): boolean =>
-  a.kind === b.kind && a.name === b.name;
-
 export const roleRuns = (options: RunsOptions) => {
-  const labelOf = (role: RoleId, part: RunPart): string =>
-    `${options.roles().find((one) => one.id === role)?.name ?? role}'s ${part}`;
+  const roleNameOf = (role: RoleId): string =>
+    options.roles().find((one) => one.id === role)?.name ?? role;
 
-  const fromOf = (garden: TendyId, map: FallbackItem | null): string | null => {
-    if (map === null) return null;
+  const labelOf = (role: RoleId, part: RunPart): string =>
+    `${roleNameOf(role)}'s ${part}`;
+
+  const fromOf = (
+    garden: TendyId,
+    part: RunPart,
+    serving: Pool | null,
+  ): string | null => {
+    if (serving === null) return null;
     const at = options
       .around(garden)
       .find((one) =>
-        laddersIn(options.own(one)).some((kept) => sameMap(kept, map)),
+        poolsIn(options.own(one)).some(
+          (kept) =>
+            sameJson(kept.applies as Json, serving.applies as Json) &&
+            sameJson(
+              kept[part] as unknown as Json,
+              serving[part] as unknown as Json,
+            ),
+        ),
       );
     return at === undefined ? null : options.named(at);
   };
@@ -298,64 +293,14 @@ export const roleRuns = (options: RunsOptions) => {
       : silent.picks.why;
   };
 
-  const servedNow = (garden: TendyId, role: RoleId): Serving =>
-    options.served(garden, role, options.maps(garden));
+  const keptNow = (garden: TendyId): readonly Json[] =>
+    options.defaults(garden, options.own(garden));
 
-  const poolAccountsFor = (
-    garden: TendyId,
-    role: RoleId,
-  ): readonly AccountPick[] => {
-    const pools = poolsIn(options.own(garden)).filter(
-      (one) => one.accounts.length > 0,
-    );
-    const hit =
-      pools.find(
-        (one) =>
-          one.applies.kind === "roles" && one.applies.roles.includes(role),
-      ) ?? pools.find((one) => one.applies.kind === "everything");
-    return hit === undefined
-      ? []
-      : hit.accounts.map((step) => ({
-          program: step.program,
-          account: step.credential as PickedCredential,
-        }));
-  };
+  const runsNow = (garden: TendyId, role: RoleId): ServingPools =>
+    options.runsOn(garden, role, keptNow(garden));
 
-  const poolModelsFor = (
-    garden: TendyId,
-    role: RoleId,
-  ): readonly ModelPick[] => {
-    const pools = poolsIn(options.own(garden)).filter(
-      (one) => one.models.length > 0,
-    );
-    const hit =
-      pools.find(
-        (one) =>
-          one.applies.kind === "roles" && one.applies.roles.includes(role),
-      ) ?? pools.find((one) => one.applies.kind === "everything");
-    return hit === undefined
-      ? []
-      : hit.models.map((step) => ({
-          model: modelOfTarget(step.target),
-          effort: step.effort,
-        }));
-  };
-
-  const accountsFor = (
-    garden: TendyId,
-    role: RoleId,
-  ): readonly AccountPick[] => {
-    const legacy = accountsNow(servedNow(garden, role).accounts);
-    return legacy.length > 0 ? legacy : poolAccountsFor(garden, role);
-  };
-
-  const modelsFor = (garden: TendyId, role: RoleId): readonly ModelPick[] => {
-    const legacy = modelsNow(servedNow(garden, role).models);
-    return legacy.length > 0 ? legacy : poolModelsFor(garden, role);
-  };
-
-  const nowOf = (garden: TendyId, role: RoleId, part: RunPart): Json =>
-    part === "models" ? modelsFor(garden, role) : accountsFor(garden, role);
+  const picksOf = (runsOn: ServingPools, part: RunPart): Json =>
+    part === "models" ? modelPicksIn(runsOn) : accountPicksIn(runsOn);
 
   const wordsOf = (
     offered: readonly Offered[],
@@ -372,23 +317,23 @@ export const roleRuns = (options: RunsOptions) => {
     const offered = await offeredIn(garden);
     const runs = options.roles().map((role) => {
       const id = RoleId.spelled(role.id);
-      const served = servedNow(garden, id);
-      const partOf = (decl: RunDecl, map: FallbackItem | null) => {
-        const now = nowOf(garden, id, decl.part);
+      const runsOn = runsNow(garden, id);
+      const partOf = (decl: RunDecl) => {
+        const now = picksOf(runsOn, decl.part);
         return {
           id: `roles.${role.id}.${decl.part}`,
           label: labelOf(id, decl.part),
           now,
           words: wordsOf(offered, decl.part, now),
-          from: fromOf(garden, map),
+          from: fromOf(garden, decl.part, runsOn[decl.part]),
           critical: decl.critical === null ? null : decl.critical.why,
         };
       };
       return {
         role: role.id,
         name: role.name,
-        models: partOf(ROLE_MODELS, served.models),
-        accounts: partOf(ROLE_ACCOUNTS, served.accounts),
+        models: partOf(ROLE_MODELS),
+        accounts: partOf(ROLE_ACCOUNTS),
       };
     });
     const machines = offered.map((one) =>
@@ -465,7 +410,7 @@ export const roleRuns = (options: RunsOptions) => {
     role: RoleId,
     picks: readonly ModelPick[],
   ): string | null => {
-    const accounts = accountsFor(garden, role);
+    const accounts = accountPicksIn(runsNow(garden, role));
     const programs = [...new Set(accounts.map((one) => one.program))];
     const label = labelOf(role, "models");
     const silent = unansweredFor(garden, offered, programs);
@@ -535,8 +480,14 @@ export const roleRuns = (options: RunsOptions) => {
       if (!known)
         return `${label} cannot use ${credentialWords(pick.account)} on ${found.entry.shown}: it offers ${[credentialWords({ kind: "own" }), ...found.entry.accounts.map((one) => credentialWords(one))].join(", ")}`;
       const models = currentPicks(garden, role);
-      if (runnableOn(offered, pick.program, models).length === 0) {
-        const offers = offersOf(offered, pick.program);
+      const offers = offersOf(offered, pick.program);
+      const runs = keepsPools(keptNow(garden))
+        ? offers.length === 0 ||
+          models.some(
+            (model) => matchModelOffer(targetOf(model), null, offers) !== null,
+          )
+        : runnableOn(offered, pick.program, models).length > 0;
+      if (!runs) {
         return `${label} cannot be ${accountsWords(offered, picks)}: ${found.entry.shown} offers none of ${roleWordsOf(role)}'s models (${modelsWords(offered, models)}), it offers ${offers.length === 0 ? "nothing" : offers.map((offer) => offer.name).join(" and ")}`;
       }
     }
@@ -547,7 +498,7 @@ export const roleRuns = (options: RunsOptions) => {
     garden: TendyId,
     role: RoleId,
   ): readonly ModelPick[] => {
-    const now = modelsNow(servedNow(garden, role).models);
+    const now = modelPicksIn(runsNow(garden, role));
     return now.length === 0 ? [{ model: null, effort: null }] : now;
   };
 
@@ -568,12 +519,7 @@ export const roleRuns = (options: RunsOptions) => {
       : ({ kind: "model", model: pick.model } as ModelTarget);
 
   const roleWordsOf = (role: RoleId): string =>
-    `the ${
-      options
-        .roles()
-        .find((one) => one.id === role)
-        ?.name.toLowerCase() ?? role
-    }`;
+    `the ${roleNameOf(role).toLowerCase()}`;
 
   const accountWords = (
     offered: readonly Offered[],
@@ -619,7 +565,8 @@ export const roleRuns = (options: RunsOptions) => {
     picks: readonly ModelPick[],
   ): Trying => {
     const roleWords = roleWordsOf(role);
-    const cards = servedNow(garden, role).accounts?.cards ?? [];
+    const before = laddersIn(keptNow(garden));
+    const cards = options.served(garden, role, before).accounts?.cards ?? [];
     const wanted = picks.map(targetOf);
     const servesAny = (card: AccountsMap["cards"][number]): boolean =>
       card.serves.some((target) =>
@@ -637,12 +584,12 @@ export const roleRuns = (options: RunsOptions) => {
         why: `${roleWords} could not start, since ${why}`,
       };
     }
-    const before = options.nextStart(garden, role, options.maps(garden));
+    const starts = options.nextStart(garden, role, before);
     const triedWords = (order: readonly Route[]): string =>
       triedIn(order)
         .map((one) => accountWords(offered, one))
         .join(", then ");
-    const now = before.kind === "on" ? triedWords(before.order) : null;
+    const now = starts.kind === "on" ? triedWords(starts.order) : null;
     const then = triedWords(next.order);
     if (now === then) return { kind: "tries", words: null };
     return {
@@ -652,65 +599,104 @@ export const roleRuns = (options: RunsOptions) => {
   };
 
   const uniqueName = (
-    garden: TendyId,
-    kind: FallbackItem["kind"],
     wanted: string,
+    named: readonly { readonly name: LadderName }[],
   ): LadderName => {
-    const taken = options
-      .maps(garden)
-      .filter((one) => one.kind === kind)
-      .map((one) => String(one.name));
+    const taken = named.map((one) => mapNameKey(one.name));
     const free = [
       wanted,
       ...Array.from(
         { length: taken.length + 1 },
         (_, at) => `${wanted} ${at + 2}`,
       ),
-    ].find((one) => !taken.includes(one));
+    ].find((one) => !taken.includes(mapNameKey(one)));
     return LadderName.spelled(free ?? wanted);
   };
 
-  const rolesOf = (
-    raw: Json,
-    kind: FallbackItem["kind"],
-  ): readonly RoleId[] => {
-    const map =
-      isRecord(raw) && raw.kind === kind
-        ? laddersIn([raw]).find((one) => one.kind === kind)
-        : undefined;
-    return map === undefined || map.applies.kind !== "roles"
-      ? []
-      : map.applies.roles;
+  const mapNameFor = (
+    garden: TendyId,
+    kind: RunPart,
+    role: RoleId,
+  ): LadderName =>
+    uniqueName(
+      roleNameOf(role),
+      laddersIn(keptNow(garden)).filter((one) => one.kind === kind),
+    );
+
+  const rolesOf = (raw: Json): readonly RoleId[] => {
+    const applies = poolsIn([raw])[0]?.applies;
+    return applies?.kind === "roles" ? applies.roles : [];
   };
 
   const withoutRole = (
     stored: readonly Json[],
-    kind: FallbackItem["kind"],
     role: RoleId,
-  ): { readonly kept: readonly Json[]; readonly name: LadderName | null } => {
-    const only = stored.find(
-      (raw) =>
-        rolesOf(raw, kind).length === 1 && rolesOf(raw, kind)[0] === role,
+    from: (raw: Json) => boolean,
+  ): {
+    readonly kept: readonly Json[];
+    readonly held: readonly Json[];
+    readonly name: LadderName | null;
+  } => {
+    const held = stored.filter(
+      (raw) => from(raw) && rolesOf(raw).includes(role),
     );
-    const kept = stored.flatMap((raw): readonly Json[] => {
-      if (raw === only) return [];
-      const roles = rolesOf(raw, kind);
-      if (!roles.includes(role) || !isRecord(raw)) return [raw];
-      return [
-        {
-          ...raw,
-          applies: {
-            kind: "roles",
-            roles: roles.filter((each) => each !== role).map(String),
-          },
-        },
-      ];
-    });
-    const named =
-      only === undefined
-        ? undefined
-        : laddersIn([only]).find((one) => one.kind === kind);
-    return { kept, name: named === undefined ? null : named.name };
+    const only = held.find((raw) => rolesOf(raw).length === 1);
+    return {
+      held,
+      name: only === undefined ? null : (poolsIn([only])[0]?.name ?? null),
+      kept: stored.flatMap((raw): readonly Json[] => {
+        if (!held.includes(raw) || !isRecord(raw)) return [raw];
+        const roles = rolesOf(raw).filter((each) => each !== role);
+        return roles.length === 0
+          ? []
+          : [{ ...raw, applies: { kind: "roles", roles: roles.map(String) } }];
+      }),
+    };
+  };
+
+  const ofKind =
+    (kind: RunPart) =>
+    (raw: Json): boolean =>
+      isRecord(raw) && raw.kind === kind;
+
+  const stepOf = (pick: ModelPick): ModelStep => ({
+    target: targetOf(pick),
+    effort: pick.effort as ModelStep["effort"],
+  });
+
+  const accountOf = (pick: AccountPick): Pool["accounts"][number] => ({
+    program: pick.program,
+    credential: pick.account as Pool["accounts"][number]["credential"],
+  });
+
+  /** These defaults with the role's own pool changed. What the garden's pools gave the role beside that goes along. */
+  const withPool = (
+    garden: TendyId,
+    stored: readonly Json[],
+    change: RunChange,
+    changed: Partial<Pick<Pool, RunPart>>,
+  ): readonly Json[] => {
+    const { role, decl } = change;
+    const { kept, held } = withoutRole(
+      stored,
+      role,
+      (raw) => isFallbackPool(raw) || ofKind(decl.part)(raw),
+    );
+    const pools = poolsIn(held.filter(isFallbackPool));
+    const own = pools.find(
+      (one) => rolesOf(one as unknown as Json).length === 1,
+    );
+    const pool: Pool = {
+      kind: "fallbacks",
+      name:
+        own?.name ??
+        uniqueName(roleNameOf(role), poolsIn(options.defaults(garden, kept))),
+      applies: { kind: "roles", roles: [role] },
+      accounts: pools.find((one) => one.accounts.length > 0)?.accounts ?? [],
+      models: pools.find((one) => one.models.length > 0)?.models ?? [],
+      ...changed,
+    };
+    return [...kept, pool as unknown as Json];
   };
 
   const placed = (at: number) => ({ x: at * CARD_STEP_X, y: 0 });
@@ -748,7 +734,7 @@ export const roleRuns = (options: RunsOptions) => {
     role: RoleId,
     picks: readonly AccountPick[],
   ): AccountsMap => {
-    const served = servedNow(garden, role);
+    const served = options.served(garden, role, laddersIn(keptNow(garden)));
     const ids = picks.map((_, at) => `account-${at + 1}`);
     const targets = (pick: AccountPick) =>
       runnableOn(offered, pick.program, currentPicks(garden, role)).map(
@@ -802,82 +788,6 @@ export const roleRuns = (options: RunsOptions) => {
       .join(", then ");
   };
 
-  const itemsWith = (
-    garden: TendyId,
-    own: readonly Json[],
-  ): readonly FallbackItem[] => {
-    const ownMaps = laddersIn(options.own(garden));
-    return [
-      ...laddersIn(own),
-      ...options
-        .maps(garden)
-        .filter((one) => !ownMaps.some((kept) => sameMap(kept, one))),
-    ];
-  };
-
-  const poolRolesOf = (raw: Json): readonly RoleId[] => {
-    const pool = isFallbackPool(raw) ? poolsIn([raw])[0] : undefined;
-    return pool === undefined || pool.applies.kind !== "roles"
-      ? []
-      : pool.applies.roles;
-  };
-
-  const withoutPoolRole = (
-    stored: readonly Json[],
-    role: RoleId,
-  ): {
-    readonly kept: readonly Json[];
-    readonly existing: FallbackPool<PickedCredential> | null;
-  } => {
-    const only = stored.find(
-      (raw) => poolRolesOf(raw).length === 1 && poolRolesOf(raw)[0] === role,
-    );
-    const kept = stored.flatMap((raw): readonly Json[] => {
-      if (raw === only) return [];
-      const roles = poolRolesOf(raw);
-      if (!roles.includes(role) || !isRecord(raw)) return [raw];
-      return [
-        {
-          ...raw,
-          applies: {
-            kind: "roles",
-            roles: roles.filter((each) => each !== role).map(String),
-          },
-        },
-      ];
-    });
-    const existing =
-      only === undefined
-        ? null
-        : ((poolsIn([only])[0] as FallbackPool<PickedCredential> | undefined) ??
-          null);
-    return { kept, existing };
-  };
-
-  const poolForRole = (
-    name: LadderName,
-    role: RoleId,
-    accounts: readonly AccountPick[],
-    models: readonly ModelPick[],
-  ): Json =>
-    ({
-      kind: "fallbacks",
-      name,
-      applies: { kind: "roles", roles: [role] },
-      accounts: accounts.map((pick) => ({
-        program: pick.program,
-        credential: pick.account,
-      })),
-      models: models.map((pick): ModelStep => ({
-        target:
-          pick.model === null
-            ? { kind: "default" }
-            : { kind: "model", model: ModelId.spelled(pick.model) },
-        effort:
-          pick.effort === null ? null : (pick.effort as ModelStep["effort"]),
-      })),
-    }) as unknown as Json;
-
   const compose = async (
     garden: TendyId,
     changes: readonly RunChange[],
@@ -910,18 +820,22 @@ export const roleRuns = (options: RunsOptions) => {
         why: `${labelOf(first.role, first.decl.part)} cannot be set by a Tendy in ${options.named(garden)}: its Fallbacks hold ${which}, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Model defaults: ask them to, then set it again${NOTHING_CHANGED}`,
       };
     }
-    const usesPoolShape = own.some(isFallbackPool);
+    const kept = keptNow(garden);
+    const readsMaps = kept.length > 0 && !keepsPools(kept);
     let maps = own;
     const lines: Worded[] = [];
     for (const change of changes) {
       const part = change.decl.part;
       const label = labelOf(change.role, part);
-      const now = nowOf(garden, change.role, part);
-      if (JSON.stringify(now) !== JSON.stringify(change.was))
+      const was = picksOf(runsNow(garden, change.role), part);
+      if (JSON.stringify(was) !== JSON.stringify(change.was))
         return { kind: "refused", why: moved(label) };
-      const roleName =
-        options.roles().find((one) => one.id === change.role)?.name ??
-        change.role;
+      const line: Worded = {
+        label,
+        now: wordsOf(offered, part, change.value),
+        was: wordsOf(offered, part, was),
+        tries: null,
+      };
       if (part === "models") {
         const picks = modelPicksOf(change.value);
         if (picks === null)
@@ -932,34 +846,15 @@ export const roleRuns = (options: RunsOptions) => {
         const refusing = modelsRefusal(offered, garden, change.role, picks);
         if (refusing !== null)
           return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` };
-        if (usesPoolShape) {
-          const without = withoutPoolRole(maps, change.role);
-          const accounts: readonly AccountPick[] =
-            without.existing?.accounts.map((a) => ({
-              program: a.program,
-              account: a.credential,
-            })) ?? [];
-          maps = [
-            ...without.kept,
-            poolForRole(
-              without.existing?.name ?? LadderName.spelled(roleName),
-              change.role,
-              accounts,
-              picks,
-            ),
-          ];
-          lines.push({
-            label,
-            now: wordsOf(offered, part, change.value),
-            was: wordsOf(offered, part, now),
-            tries: null,
-          });
+        if (!readsMaps) {
+          maps = withPool(garden, maps, change, { models: picks.map(stepOf) });
+          lines.push(line);
         } else {
-          const without = withoutRole(maps, part, change.role);
+          const without = withoutRole(maps, change.role, ofKind(part));
           maps = [
             ...without.kept,
             modelsMapOf(
-              without.name ?? uniqueName(garden, part, roleName),
+              without.name ?? mapNameFor(garden, part, change.role),
               change.role,
               picks,
             ),
@@ -968,7 +863,7 @@ export const roleRuns = (options: RunsOptions) => {
             offered,
             garden,
             change.role,
-            itemsWith(garden, maps),
+            laddersIn(options.defaults(garden, maps)),
             picks,
           );
           if (trying.kind === "refused")
@@ -976,12 +871,7 @@ export const roleRuns = (options: RunsOptions) => {
               kind: "refused",
               why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${trying.why}${NOTHING_CHANGED}`,
             };
-          lines.push({
-            label,
-            now: wordsOf(offered, part, change.value),
-            was: wordsOf(offered, part, now),
-            tries: trying.words,
-          });
+          lines.push({ ...line, tries: trying.words });
         }
       } else {
         const picks = accountPicksOf(change.value);
@@ -993,43 +883,24 @@ export const roleRuns = (options: RunsOptions) => {
         const refusing = accountsRefusal(garden, offered, change.role, picks);
         if (refusing !== null)
           return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` };
-        if (usesPoolShape) {
-          const without = withoutPoolRole(maps, change.role);
-          const models: readonly ModelPick[] =
-            without.existing?.models.map((m) => ({
-              model: modelOfTarget(m.target),
-              effort: m.effort,
-            })) ?? [];
-          maps = [
-            ...without.kept,
-            poolForRole(
-              without.existing?.name ?? LadderName.spelled(roleName),
-              change.role,
-              picks,
-              models,
-            ),
-          ];
-          lines.push({
-            label,
-            now: accountsWords(offered, picks),
-            was: wordsOf(offered, part, now),
-            tries: null,
+        if (!readsMaps) {
+          maps = withPool(garden, maps, change, {
+            accounts: picks.map(accountOf),
           });
+          lines.push(line);
         } else {
-          const without = withoutRole(maps, part, change.role);
+          const without = withoutRole(maps, change.role, ofKind(part));
           const map = accountsMapOf(
             offered,
             garden,
-            without.name ?? uniqueName(garden, part, roleName),
+            without.name ?? mapNameFor(garden, part, change.role),
             change.role,
             picks,
           );
           maps = [...without.kept, map];
           lines.push({
-            label,
+            ...line,
             now: runningWords(offered, garden, change.role, map),
-            was: wordsOf(offered, part, now),
-            tries: null,
           });
         }
       }
@@ -1055,18 +926,18 @@ export const roleRuns = (options: RunsOptions) => {
     own: Json,
   ): Promise<readonly Said[]> => {
     const offered = await offeredIn(garden);
-    const items = itemsWith(garden, Array.isArray(own) ? own : []);
+    const kept = options.defaults(garden, Array.isArray(own) ? own : []);
     return options.roles().flatMap((role) => {
       const id = RoleId.spelled(role.id);
-      const served = options.served(garden, id, items);
+      const runsOn = options.runsOn(garden, id, kept);
       return [
         {
           label: labelOf(id, "models"),
-          words: modelsWords(offered, modelsNow(served.models)),
+          words: modelsWords(offered, modelPicksIn(runsOn)),
         },
         {
           label: labelOf(id, "accounts"),
-          words: accountsWords(offered, accountsNow(served.accounts)),
+          words: accountsWords(offered, accountPicksIn(runsOn)),
         },
       ];
     });
