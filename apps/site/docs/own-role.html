@@ -64,10 +64,9 @@ export default defineRole({
           such as <code>garden</code> and <code>memory</code>. A role that
           should hold nothing else writes
           <code>tools: { only: ["greeting.greet"] }</code>, and then has more
-          only when you add a toolkit to it or to every role. One every role
-          holds cannot be added to it: list the tools it needs instead. A Tendy
-          whose result another waits for needs <code>garden.leaveResult</code>
-          in that list.
+          only when you add a toolkit to it or to every role. A Tendy whose
+          result another waits for needs <code>garden.leaveResult</code> in that
+          list.
         </p>
         <p>
           <code>worksIn</code> is where the Tendy works: a worktree of the

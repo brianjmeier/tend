@@ -116,6 +116,9 @@ export const toolsHeld = (
 export const baseFor = (role: Role, toolkit: Toolkit): Base =>
   role.baseTools === "none" ? false : toolkit.base;
 
+export const canBeGiven = (role: Role, toolkit: Toolkit): boolean =>
+  baseFor(role, toolkit) === false && carriedByOf(toolkit) === "anyRole";
+
 const pickedFrom = (code: Code, worn: Role, id: ToolkitId): HeldFrom => {
   const toolkit = code.toolkit(id);
   return toolkit === null || baseFor(worn, toolkit) === false
@@ -281,19 +284,18 @@ export const carriedRefusal = (
   if (toolkit === undefined)
     return `no toolkit called ${JSON.stringify(pair.toolkit)} is loaded, and the loaded ones closest to it are ${closest(
       pair.toolkit,
-      toolkits.filter(carriable).map((one) => one.id),
+      toolkits.filter((one) => canBeGiven(role, one)).map((one) => one.id),
     ).join(", ")}`;
-  if (toolkit.base)
-    return `every role has ${toolkit.name} already, so a garden does not add it to ${pair.role}`;
+  if (baseFor(role, toolkit))
+    return `${role.id} has ${toolkit.name} already, so a garden does not add it`;
   const only = ONLY_CARRIED_BY[carriedByOf(toolkit)];
   return only === null
     ? null
     : `${toolkit.name} is carried only by ${only}, as its declaration says, so a garden does not add it to ${pair.role}`;
 };
 
-export const carriable = (toolkit: Toolkit): boolean =>
-  !toolkit.base &&
-  carriedByOf(toolkit) === "anyRole" &&
+export const carriable = (roles: readonly Role[], toolkit: Toolkit): boolean =>
+  roles.every((role) => canBeGiven(role, toolkit)) &&
   (toolsOf(toolkit).length > 0 || toolkit.listens.length > 0);
 
 export type KeptCarry = Carried & { readonly at: TendyId };
@@ -303,7 +305,7 @@ const faultOf = (code: Code, pair: Carried): CarryFault | null => {
   if (role === null) return "role";
   const toolkit = code.toolkit(pair.toolkit);
   if (toolkit === null) return "toolkit";
-  if (toolkit.base) return "base";
+  if (baseFor(role, toolkit)) return "base";
   return role.carries.includes(pair.toolkit) ? "always" : null;
 };
 
