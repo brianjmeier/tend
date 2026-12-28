@@ -13,7 +13,7 @@ import type { Box } from "../../../transcript/scroll";
 import type { Seen, Visibility } from "../../../transcript/visibility";
 import { seenKey } from "../../seen-key";
 import { RING_OUT_PX } from "../../selection";
-import type { Camera } from "./camera";
+import { CANVAS_IN_PX, type Camera } from "./camera";
 
 export type Edge = "up" | "right" | "down" | "left";
 
@@ -380,8 +380,12 @@ export const keptStill = (
   const reading = before.find(({ box }) =>
     halfShown(onScreen(box, camera), pane, covered ?? NO_BOX),
   );
-  if (reading && !after.some((card) => card.region === reading.region))
-    return camera;
+  if (reading && !after.some((card) => card.region === reading.region)) {
+    const top = onScreen(reading.box, camera).y;
+    return top < 0 && after.some(({ box }) => box.y >= reading.box.y)
+      ? { ...camera, y: CANVAS_IN_PX - reading.box.y * camera.scale }
+      : camera;
+  }
   const moved = after.flatMap((card) => {
     const was = before.find((one) => one.region === card.region);
     return was === undefined ? [] : [{ was: was.box, now: card.box }];
