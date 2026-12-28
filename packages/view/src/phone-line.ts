@@ -168,6 +168,34 @@ const secondsWords = (left: number): string => {
 
 type Waiting = Extract<RelayState, { readonly kind: "waiting" }>;
 
+export type LineHeard =
+  | { readonly kind: "state"; readonly state: RelayState }
+  | { readonly kind: "shown" }
+  | { readonly kind: "tried" };
+
+export type LineWorded = {
+  readonly state: RelayState;
+  readonly fell: Waiting | null;
+};
+
+const retrying = ({ kind }: RelayState): boolean =>
+  kind === "dialling" || kind === "sealing" || kind === "proving";
+
+export const lineWorded = (state: RelayState): LineWorded => ({
+  state,
+  fell: state.kind === "waiting" ? state : null,
+});
+
+export const lineHeard = (worded: LineWorded, heard: LineHeard): LineWorded => {
+  if (heard.kind !== "state") return { ...worded, fell: null };
+  const { state } = heard;
+  if (state.kind === "waiting") return { state, fell: state };
+  return { state, fell: retrying(state) ? worded.fell : null };
+};
+
+export const wordedOn = ({ state, fell }: LineWorded): RelayState =>
+  fell ?? state;
+
 export type FindWords = {
   readonly looking: string;
   readonly lookingHere: string;

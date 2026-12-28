@@ -4,7 +4,10 @@ import type { RelayState } from "../../client/src/relay";
 import type { Refusal } from "../../client/src/sealed";
 import {
   deviceNameOf,
+  lineHeard,
+  lineWorded,
   phoneWordsFor,
+  wordedOn,
   phraseText,
   REPLACES,
   asOf,
@@ -564,6 +567,38 @@ test("a waiting line's sheet never blames this phone alone, never names the rela
     [false, 0],
     [false, 0],
     ...REFUSALS.map(() => [false, 0]),
+  ]);
+});
+
+test("once the line falls, it is worded as fallen through the retries, until it is up, turned away, shown again or tried", () => {
+  const fell: RelayState = {
+    kind: "waiting",
+    down: { kind: "away" },
+    attempt: 2,
+    again: AT + 4_000,
+  };
+  const dialling: RelayState = { kind: "dialling", attempt: 3 };
+  const after = (...heard: Parameters<typeof lineHeard>[1][]) =>
+    wordedOn(heard.reduce(lineHeard, lineWorded(fell)));
+  const state = (one: RelayState) => ({ kind: "state", state: one }) as const;
+  expect([
+    after(state(dialling)),
+    after(state(dialling), state({ kind: "sealing", attempt: 3 })),
+    after(state(dialling), state({ kind: "up", computer: "0.1.0" })),
+    after(state(dialling), state({ kind: "stopped" })),
+    after(state(dialling), { kind: "shown" }),
+    after(state(dialling), { kind: "tried" }),
+    after({ kind: "tried" }, state(dialling)),
+    wordedOn(lineHeard(lineWorded(dialling), state(dialling))),
+  ]).toEqual([
+    fell,
+    fell,
+    { kind: "up", computer: "0.1.0" },
+    { kind: "stopped" },
+    dialling,
+    dialling,
+    dialling,
+    dialling,
   ]);
 });
 

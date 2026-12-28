@@ -35,8 +35,12 @@ import {
 import { HOME_NAME } from "../../../../packages/view/src/index";
 import {
   hostOf,
+  lineHeard,
+  lineWorded,
   NOT_THE_CODE,
   phoneWordsFor,
+  wordedOn,
+  type LineHeard,
   type Route,
   type Held,
   type LineShown,
@@ -224,20 +228,22 @@ const useLineNotice = (
   return words.line(state, clock.now()) ?? (behind ? words.behind : null);
 };
 
-type Waiting = Extract<RelayState, { readonly kind: "waiting" }>;
-
 const useWordedOn = (
   state: RelayState,
   onShown: Links["shown"],
-): { readonly on: RelayState; readonly fresh: () => void } => {
-  const [fell, setFell] = useState<Waiting | null>(null);
-  if (state.kind === "waiting" && fell !== state) setFell(state);
-  if (!comesBack(state) && fell !== null) setFell(null);
-  useEffect(() => onShown(() => setFell(null)), [onShown]);
-  return {
-    on: fell !== null && state.kind !== "waiting" ? fell : state,
-    fresh: () => setFell(null),
-  };
+): { readonly on: RelayState; readonly heard: (heard: LineHeard) => void } => {
+  const [worded, setWorded] = useState(() => lineWorded(state));
+  const now =
+    worded.state === state
+      ? worded
+      : lineHeard(worded, { kind: "state", state });
+  if (now !== worded) setWorded(now);
+  const heard = useCallback(
+    (one: LineHeard) => setWorded((was) => lineHeard(was, one)),
+    [],
+  );
+  useEffect(() => onShown(() => heard({ kind: "shown" })), [onShown, heard]);
+  return { on: wordedOn(now), heard };
 };
 
 const turnedAway = ({ kind }: RelayState): boolean =>
@@ -317,13 +323,13 @@ function Paired(props: PairedProps) {
   );
   const update = outdated ? downloadFor(versions) : null;
   const behind = last !== null && !props.fresh;
-  const shown = useLineNotice(state, seen, behind, props);
   const worded = useWordedOn(state, onShown);
+  const shown = useLineNotice(worded.on, seen, behind, props);
   const word =
     shown === null ? null : words.lineWord(worded.on, behind, clock.now());
   const tryNow = () => {
-    worded.fresh();
     client.again();
+    worded.heard({ kind: "tried" });
   };
   const [asking, setAsking] = useState(false);
   if (word === null && asking) setAsking(false);
