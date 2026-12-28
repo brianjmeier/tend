@@ -133,7 +133,7 @@ function ProgramRow({
             data-row-sub=""
             className="flex min-w-0 flex-wrap items-baseline gap-x-3 pl-[22px] text-meta font-normal text-muted wrap-anywhere"
           >
-            {shown === null || shown === called ? null : <span>{called}</span>}
+            {shown === called ? null : <span>{called}</span>}
             <span>{textOf(item.value, "executable")}</span>
             <span
               role="status"

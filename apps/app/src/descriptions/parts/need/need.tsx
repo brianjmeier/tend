@@ -17,9 +17,8 @@ import { HOME_NAME, listedAt } from "../../../../../../packages/view/src/index";
 import { FOCUS_RING, ROW_PRESS } from "../../../kit/primitives";
 import { useOnPhone } from "../../../screen/on-screen";
 import { drawn } from "../drawing";
-import { OpensWith } from "../../frame-state";
 import { Drawn } from "../../../transcript/markdown";
-import { AUTOLINK_PATTERN } from "../../../transcript/markdown-links";
+import { mayHoldLink } from "../../../transcript/markdown-links";
 import type { WordsDrawn } from "../../../../../../packages/view/src/index";
 import { WAITS } from "../../../kit/waits";
 
@@ -82,8 +81,6 @@ export const noAsk = (live: Live, ask: string): Missing => {
   };
 };
 
-const ADDRESS = new RegExp(AUTOLINK_PATTERN);
-
 export function NeedPress({
   on,
   askers,
@@ -134,7 +131,7 @@ export function NeedPress({
     </>
   );
   // Keep web links above the full-row press without nesting them in a button.
-  if (drawn === "linked" && ADDRESS.test(text))
+  if (drawn === "linked" && mayHoldLink(text))
     return (
       <div className={cx(look, "[&_a]:relative [&_a]:z-[1]")}>
         <button
@@ -165,18 +162,15 @@ export function NeedLine({
   readonly own: string | null;
   readonly live: Live;
 }) {
-  const open = () => void live.act(need.open);
-  const line = (
+  return (
     <NeedPress
       on={need.on}
       askers={need.askers}
-      open={open}
+      open={() => void live.act(need.open)}
       text={need.askers[0] === own ? need.alone : need.line}
       drawn="linked"
     />
   );
-  // Enter on a grouped card opens its first question.
-  return own === null ? line : <OpensWith act={open}>{line}</OpensWith>;
 }
 
 export const DrawnNeed = drawn(Need, ({ props }) => (

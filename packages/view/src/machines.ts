@@ -21,6 +21,15 @@ export const THIS_MACHINE_WORDS = "this machine";
 export const hereMachineOf = (data: Pick<Data, "machines">): string | null =>
   data.machines.find((one) => one.kind === "here")?.machine ?? null;
 
+/** Whether a Tendy's machine is worth naming in a garden: not when both are here. */
+export const machineToName = (
+  data: Pick<Data, "machines" | "tendies">,
+  garden: string,
+  machine: string,
+): boolean =>
+  machine !== hereMachineOf(data) ||
+  data.tendies.find((one) => one.id === garden)?.machine !== machine;
+
 /** What the computer the person sits at is called in this window. */
 export const satAtWordsIn = (data: Pick<Data, "machines">): string =>
   hereMachineOf(data) === DIALING_MACHINE ? "this computer" : SAT_AT_WORDS;

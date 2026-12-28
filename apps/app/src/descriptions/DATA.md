@@ -29,8 +29,11 @@ id. Nothing there knows React or the daemon.
 
 ```tsx
 export const DrawnNeed = drawn(Need, ({ props }) => (
-  <Reading find={(live) => askIn(live, props.ask)} missing={noAsk(props.ask)}>
-    {(ask, live) => <NeedLine ask={ask} live={live} />}
+  <Reading
+    find={(live) => ownAskIn(live, props.ask)}
+    missing={noAsk(useLive(), props.ask)}
+  >
+    {(ask, live) => <NeedLine need={neededOfAsk(ask)} own={null} live={live} />}
   </Reading>
 ));
 ```

@@ -1,7 +1,7 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press";
 import { cx, Icon } from "../../../kit/icons";
-import { ITEM, POPUP } from "../../../kit/menu";
+import { ITEM, MENU_HEADING, POPUP } from "../../../kit/menu";
 import { useOpener } from "../../../kit/use-overlay-focus";
 import type { Setting } from "../drawing";
 import { useField } from "../fields";
@@ -80,10 +80,7 @@ export function Title({ name }: { readonly name: string }) {
 
 export function Heading({ name }: { readonly name: string }) {
   return (
-    <div
-      aria-hidden="true"
-      className="break-words px-[10px] pb-1 pt-1.5 text-group text-muted"
-    >
+    <div aria-hidden="true" className={MENU_HEADING}>
       {name}
     </div>
   );

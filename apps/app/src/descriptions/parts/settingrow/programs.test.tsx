@@ -363,7 +363,7 @@ describe("Settings › Programs", () => {
     );
   });
 
-  test("a program its machine's reading does not list yet shows that its name is being read, never a name the page guesses", async () => {
+  test("a program its machine's reading does not list yet shows that its name is being read, never a name the page guesses, and still says which program it runs", async () => {
     const north = {
       name: "north",
       kind: "claude-code",
@@ -383,13 +383,13 @@ describe("Settings › Programs", () => {
     );
     expect(
       [programRow("north"), programRow("south")].map((row) => [
-        within(row).queryByText("Claude Code"),
+        row.querySelector("[data-row-label]")!.textContent,
         within(row).getByRole("switch").getAttribute("aria-label"),
-        within(row).getByText("Reading its name…") !== null,
+        row.querySelector("[data-row-sub] > span")!.textContent,
       ]),
     ).toEqual([
-      [null, "This program is on", true],
-      [null, "This program is on", true],
+      ["Reading its name…", "This program is on", "Claude Code"],
+      ["Reading its name…", "This program is on", "Claude Code"],
     ]);
   });
 

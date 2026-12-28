@@ -1249,6 +1249,36 @@ describe("the design's keys", () => {
     expect(selected()).toBe("Fern");
   });
 
+  test.each([
+    ["Linden", "Linden", "Question: Cap per endpoint, or per plan?"],
+    ["Willow", "Willow", null],
+  ])(
+    "Enter on %s's card, grouped by its state, opens its first question, or its garden when it has none",
+    async (name, garden, question) => {
+      mountedIn(MOSS, {
+        stream: [
+          describedAs(
+            fixture(),
+            MOSS,
+            'root = Stack("stack", [Tendies("Working here")])',
+          ),
+        ],
+        script: NO_TRANSCRIPT,
+      });
+      await waitFor(frameOf);
+      const card = within(gardenOf())
+        .getByRole("heading", { name })
+        .closest<HTMLElement>("article")!;
+      card.focus();
+      await pressed("Enter", card);
+      const on = document.activeElement!;
+      expect([
+        selected(),
+        on.hasAttribute("data-question") ? on.getAttribute("aria-label") : null,
+      ]).toEqual([garden, question]);
+    },
+  );
+
   test("an arrow with no stop in the garden is left alone, so the page scrolls", async () => {
     mountedIn(DUSK_OTTER, {
       stream: [

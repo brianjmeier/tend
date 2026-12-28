@@ -31,7 +31,7 @@ import {
   type TendyHeaderView,
   type TendyRowView,
 } from "./index";
-import { buildWords } from "./machines";
+import { machineToName, buildWords } from "./machines";
 
 const EMBER = TendyId.spelled("t-ember");
 const FERN = TendyId.spelled("t-fern");
@@ -89,6 +89,18 @@ describe("the words for a machine", () => {
       "the machine you sit at",
       "devbox",
     ]);
+  });
+
+  test("a Tendy's machine is named in a garden unless both are on the machine this window runs on", () => {
+    const data = fixture();
+    const on = (machine: string) =>
+      data.tendies.find((one) => one.machine === machine)!.id;
+    expect([
+      machineToName(data, on("local"), "local"),
+      machineToName(data, on("local"), "devbox"),
+      machineToName(data, on("devbox"), "local"),
+      machineToName(data, on("devbox"), "devbox"),
+    ]).toEqual([false, true, true, true]);
   });
 
   test("a machine whose link is connected, or the one the daemon runs on, has no words of what was last heard", () => {

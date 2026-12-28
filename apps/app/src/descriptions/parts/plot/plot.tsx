@@ -17,7 +17,7 @@ import {
 import { faceIn } from "../../../../../../packages/view/src/calls";
 import {
   heardWords,
-  hereMachineOf,
+  machineToName,
 } from "../../../../../../packages/view/src/machines";
 import { Sprite } from "../../../face/sprite";
 import { cx } from "../../../kit/icons";
@@ -110,15 +110,14 @@ function Status({
     grown.sleep.kind === "asleep"
       ? [`wakes ${wakeWhen(grown.sleep.until, clock)}`]
       : [];
-  const local =
-    grown.tendy.machine === hereMachineOf(live.data) &&
-    tendyIn(live.data, live.here)?.machine === grown.tendy.machine;
+  const named =
+    heard !== null || machineToName(live.data, live.here, grown.tendy.machine);
   const facts = [
     ...(grown.word === column ? [] : [grown.word]),
     ...questions,
     ...wakes,
     ...grown.since,
-    ...(local && heard === null ? [] : [place]),
+    ...(named ? [place] : []),
     ...(heard === null ? [] : [heard]),
   ];
   if (facts.length === 0) return null;
@@ -238,6 +237,9 @@ export const Grows = memo(function Grows({
   const more = shown.length - SHOWN_NEEDS;
   const lower = shown.length > 0 || ties !== null;
   const grouped = column !== null;
+  const first = grouped ? shown[0] : undefined;
+  const opens = () =>
+    void (first ? live.act(first.open) : openGarden(live.act, grown.tendy.id));
   return (
     <Face as={as}>
       <Identity grown={grown} as={as} live={live} column={column} />
@@ -282,13 +284,9 @@ export const Grows = memo(function Grows({
         </div>
       ) : null}
       <SayTo tendy={grown.tendy.id} name={grown.who.name} />
-      {grouped && shown.length > 0 ? (
+      <OpensWith act={opens}>
         <OpenPress grown={grown} live={live} />
-      ) : (
-        <OpensWith act={() => void openGarden(live.act, grown.tendy.id)}>
-          <OpenPress grown={grown} live={live} />
-        </OpensWith>
-      )}
+      </OpensWith>
     </Face>
   );
 });
