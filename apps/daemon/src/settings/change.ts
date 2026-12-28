@@ -18,6 +18,7 @@ import {
   listOf,
   plainOf,
   modelOfTarget,
+  modelPatternMatches,
   movedSinceRead,
   REPOSITORY,
   sameJson,
@@ -31,6 +32,8 @@ import {
   SETTINGS_SAVE,
   settingsChange,
   type Answer,
+  type LadderName,
+  type ModelBan,
   type ModelId,
   type Control,
   type FieldControl,
@@ -159,6 +162,26 @@ const modelsOn = (map: FallbackItem): readonly ModelId[] =>
     : map.cards.flatMap((card) => card.serves)
   ).flatMap((target) => modelOfTarget(target) ?? []);
 
+type NamedModels = {
+  readonly name: LadderName;
+  readonly models: readonly ModelId[];
+  readonly kept: Json;
+};
+
+/** Each set of model defaults kept, and the models it names, in either form. */
+const setsIn = (value: Json): readonly NamedModels[] => [
+  ...laddersIn(value).map((map) => ({
+    name: map.name,
+    models: modelsOn(map),
+    kept: map as unknown as Json,
+  })),
+  ...poolsIn(value).map((pool) => ({
+    name: pool.name,
+    models: pool.models.flatMap((step) => modelOfTarget(step.target) ?? []),
+    kept: pool as unknown as Json,
+  })),
+];
+
 const namesOf = (offered: Offered): Names => ({
   role: namedIn(offered.roles),
   toolkit: namedIn(offered.toolkits),
@@ -227,7 +250,7 @@ export type ChangeOptions = {
     | "keepSecret"
   >;
   readonly gardenRefusal: GardenRefusal;
-  readonly banned: (garden: TendyId) => readonly ModelId[];
+  readonly bans: (garden: TendyId) => readonly ModelBan[];
   readonly root: () => TendyId | null;
   readonly hosting: (garden: TendyId, about: ProcedureName) => Hosting;
   readonly changeThere: (input: SettingsChange) => Promise<Answer>;
@@ -832,37 +855,28 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     chosen: readonly Chosen[],
   ): { readonly map: string; readonly model: ModelId } | null => {
     const maps = chosen.find((one) => one.id === MODELS_LADDERS);
-    const banned = options.banned(garden);
-    if (maps === undefined || banned.length === 0) return null;
-    const beforeMaps = laddersIn(maps.was);
-    const changedMaps = laddersIn(maps.value).filter(
-      (map) => !beforeMaps.some((was) => sameJson(was, map)),
-    );
-    const mapHit = changedMaps
-      .flatMap((map) =>
-        modelsOn(map).flatMap((model) =>
-          banned.includes(model) ? [{ map: map.name, model }] : [],
-        ),
-      )
-      .at(0);
-    if (mapHit !== undefined) return mapHit;
-    const beforePools = poolsIn(maps.was);
-    const changedPools = poolsIn(maps.value).filter(
-      (pool) =>
-        !beforePools.some((was) =>
-          sameJson(was as unknown as Json, pool as unknown as Json),
-        ),
-    );
+    const bans = options.bans(garden);
+    if (maps === undefined || bans.length === 0) return null;
+    const before = setsIn(maps.was);
+    // A ban on a set refuses a model put in there. One the person left there stays theirs, and so does the ban on it.
+    const barred = (set: LadderName, model: ModelId): boolean =>
+      bans.some(
+        ({ model: pattern, on }) =>
+          modelPatternMatches(pattern, model, null) &&
+          (on.kind === "everywhere" ||
+            (on.kind === "pool" &&
+              on.pool === set &&
+              !before.some(
+                (was) => was.name === set && was.models.includes(model),
+              ))),
+      );
     return (
-      changedPools
-        .flatMap((pool) =>
-          pool.models.flatMap((step) => {
-            const model =
-              step.target.kind === "model" ? step.target.model : null;
-            return model !== null && banned.includes(model)
-              ? [{ map: pool.name, model }]
-              : [];
-          }),
+      setsIn(maps.value)
+        .filter((set) => !before.some((was) => sameJson(was.kept, set.kept)))
+        .flatMap(({ name, models }) =>
+          models
+            .filter((model) => barred(name, model))
+            .map((model) => ({ map: name, model })),
         )
         .at(0) ?? null
     );
@@ -1352,12 +1366,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     shown: SettingShown,
     value: Json,
   ): Promise<string | null> => {
-    const runs = await runsLines(garden, settings.own(garden, shown.id), value);
-    return runs.length === 0
-      ? null
-      : runs
-          .map((one) => `${one.label}: ${fromTo(one.from, one.to)}`)
-          .join("; ");
+    const own = settings.own(garden, shown.id);
+    const runs = await runsLines(garden, own, value);
+    const said = [
+      ...runs.map((one) => `${one.label}: ${fromTo(one.from, one.to)}`),
+      ...(await options.runs.bansLeft(garden, own, value)),
+    ];
+    return said.length === 0 ? null : said.join("; ");
   };
 
   const mapsLine = async (

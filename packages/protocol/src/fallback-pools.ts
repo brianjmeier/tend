@@ -254,35 +254,65 @@ const modelsFromMap = (map: ModelsMap): readonly ModelStep[] =>
       : [{ target: card.target, effort: card.effort }];
   });
 
-export const poolsOfMaps = <C>(
-  maps: readonly FallbackItem<C>[],
+/** Model defaults in either form a garden may keep them in. */
+export type KeptDefaults<C> = FallbackPool<C> | FallbackItem<C>;
+
+const poolOfMap = <C>(map: FallbackItem<C>): FallbackPool<C> => ({
+  kind: "fallbacks",
+  name: map.name,
+  applies: map.applies,
+  accounts: map.kind === "accounts" ? accountsFromMap(map) : [],
+  models: map.kind === "models" ? modelsFromMap(map) : [],
+});
+
+// Room for the word within the longest name a list may have.
+const modelsHalf = (name: LadderName): LadderName =>
+  LadderName.spelled(`${name.slice(0, 120).trimEnd()} models`);
+
+const AS_IDS: AppliesNamer = { role: String, garden: String };
+
+/** Reads kept defaults as pools, in the order they are kept: the first that applies wins. An Accounts map and a Models map of one name make one pool where the first of them stands, unless that would change what either serves. */
+export const poolsOfKept = <C>(
+  kept: readonly KeptDefaults<C>[],
 ): readonly FallbackPool<C>[] => {
-  const accounts = maps.filter(
-    (one): one is AccountsMap<C> => one.kind === "accounts",
+  const pools = kept.map((one) =>
+    one.kind === "fallbacks" ? one : poolOfMap(one),
   );
-  const models = maps.filter((one): one is ModelsMap => one.kind === "models");
-  const taken = new Set<ModelsMap>();
-  const paired = accounts.map((map): FallbackPool<C> => {
-    const partner = models.find((one) => one.name === map.name) ?? null;
-    if (partner !== null) taken.add(partner);
-    return {
-      kind: "fallbacks",
-      name: map.name,
-      applies: map.applies,
-      accounts: accountsFromMap(map),
-      models: partner === null ? [] : modelsFromMap(partner),
-    };
+  const placeOf = (kind: FallbackItem<C>["kind"], name: LadderName): number =>
+    kept.findIndex((one) => one.kind === kind && one.name === name);
+  return kept.flatMap((one, at): readonly FallbackPool<C>[] => {
+    const pool = pools[at]!;
+    if (one.kind === "fallbacks" || placeOf(one.kind, one.name) !== at)
+      return [pool];
+    const other = placeOf(
+      one.kind === "accounts" ? "models" : "accounts",
+      one.name,
+    );
+    if (other === -1) return [pool];
+    const [first, last] = at < other ? [at, other] : [other, at];
+    const joins =
+      sameJson(
+        pools[first]!.applies as unknown as Json,
+        pools[last]!.applies as unknown as Json,
+      ) &&
+      pools
+        .slice(first + 1, last)
+        .every(
+          (between) =>
+            poolAppliesClash([between, pools[last]!], AS_IDS) === null,
+        );
+    if (!joins)
+      return one.kind === "accounts"
+        ? [pool]
+        : [{ ...pool, name: modelsHalf(pool.name) }];
+    if (at !== first) return [];
+    const twin = pools[other]!;
+    return [
+      one.kind === "accounts"
+        ? { ...pool, models: twin.models }
+        : { ...pool, accounts: twin.accounts },
+    ];
   });
-  const alone = models
-    .filter((one) => !taken.has(one))
-    .map((map): FallbackPool<C> => ({
-      kind: "fallbacks",
-      name: map.name,
-      applies: map.applies,
-      accounts: [],
-      models: modelsFromMap(map),
-    }));
-  return [...paired, ...alone];
 };
 
 export const poolOfChain = <C>(
@@ -311,8 +341,7 @@ export const keptPoolsOf =
     const poolCodec = fallbackPoolCodec(credential, same, (step) =>
       accountCardWords(step, shown(step.program)),
     );
-    const direct: FallbackPool<C>[] = [];
-    const legacy: FallbackItem<C>[] = [];
+    const kept: KeptDefaults<C>[] = [];
     for (const [at, item] of items.entries()) {
       if (isFallbackPool(item)) {
         const read = decodeWith(poolCodec, item);
@@ -321,7 +350,7 @@ export const keptPoolsOf =
             kind: "refused",
             why: `fallback pool ${at + 1} does not read: ${read.why}`,
           };
-        direct.push(read.value);
+        kept.push(read.value);
       } else if (isMapOfAKind(item)) {
         const read = decodeWith(
           fallbackItemCodec(credential, same, shown),
@@ -332,7 +361,7 @@ export const keptPoolsOf =
             kind: "refused",
             why: `fallback ${at + 1} does not read: ${read.why}`,
           };
-        legacy.push(read.value);
+        kept.push(read.value);
       } else if (isKeptLadder(item)) {
         const read = decodeWith(keptLadderCodec(credential), item);
         if (read.kind === "refused")
@@ -340,7 +369,7 @@ export const keptPoolsOf =
             kind: "refused",
             why: `fallback ${at + 1} does not read: ${read.why}`,
           };
-        legacy.push(...pairOfLadder(read.value, same).maps);
+        kept.push(...pairOfLadder(read.value, same).maps);
       } else {
         return {
           kind: "refused",
@@ -348,5 +377,5 @@ export const keptPoolsOf =
         };
       }
     }
-    return { kind: "decoded", value: [...direct, ...poolsOfMaps(legacy)] };
+    return { kind: "decoded", value: poolsOfKept(kept) };
   };

@@ -4,11 +4,11 @@ import { attached } from "../attached/index";
 
 import {
   ModelId,
-  poolsOfMaps,
   ProgramName,
   RoleId,
   TendyId,
   type Hand,
+  type Json,
   type Until,
 } from "../../../../packages/protocol/src/index";
 import {
@@ -184,8 +184,7 @@ const listing = async (
   const choices = models({
     world: fake.world,
     writer: store.writer,
-    ladders: () => items,
-    pools: () => poolsOfMaps(items),
+    defaults: () => items as unknown as Json,
     gardensAround: (garden) => [garden],
     gardenOf: (tendy) => tendy,
     usable: () => ({ kind: "here" }),
