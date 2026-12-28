@@ -344,6 +344,43 @@ export const browserMac = (
   };
 };
 
+const FIND_BAR = {
+  ...shown(12, 70, "Notes", "Find in page"),
+  bounds: { x: 180, y: 90, width: 200, height: 40 },
+  z_index: 200,
+};
+
+/** The calm Mac, whose Notes shows the rows of a window of its own in the look of the one under it, as Chrome does with its Find bar. The driver takes them in their own window alone. */
+export const findBarMac =
+  (
+    bar: Partial<typeof FIND_BAR> = {},
+    advises: "get_window_state" | "foreground" = "get_window_state",
+  ): Answers =>
+  (asked) => {
+    const { tool, input } = asked;
+    if (tool === "list_windows")
+      return text("windows", {
+        windows: [
+          ...WINDOWS,
+          { ...FIND_BAR, window_id: 13, z_index: 150, ...bar },
+          { ...FIND_BAR, ...bar },
+        ],
+      });
+    if (input.element_token === undefined || input.window_id === 12)
+      return calmMac(asked);
+    const reason = `the addressed element could not be proven to belong to window ${String(input.window_id)}; take a fresh get_window_state snapshot and re-address it`;
+    const code = "element_outside_target_window";
+    return {
+      ...text(`Background input refused (${code}): ${reason}`, {
+        code,
+        effect: "refused",
+        reason,
+        escalation: { recommended: advises, reason },
+      }),
+      isError: true,
+    };
+  };
+
 type Allowed =
   | {
       readonly screen: boolean;

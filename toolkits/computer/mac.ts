@@ -1,4 +1,5 @@
 import {
+  atRest,
   flag,
   isRecord,
   listedWords,
@@ -12,6 +13,7 @@ import {
   type Answer,
   type Tend,
   type TendyId,
+  type WorkState,
   type World,
 } from "tend";
 import {
@@ -40,6 +42,7 @@ import {
 } from "./bar";
 import { stopsIn, type Heard } from "./stops";
 import {
+  windowOver,
   windowsIn,
   type Looked,
   type Seen,
@@ -84,7 +87,10 @@ export const SHOWS_WITHIN_MS = 700;
 // How soon a letter that went as a key is looked for once more.
 const SHOWS_EVERY_MS = 20;
 const LAPSE_MS = 60_000;
+/** How long the bar and the driver stay up without a call, and a take-over in the middle of a turn. */
 const IDLE_MS = 5 * 60_000;
+// How soon it is noticed that a turn ended or that a Tendy's time is over.
+const NOTICED_MS = 1_000;
 // A person needs this long to read a row and press Stop on it.
 const SHOWN_MS = 4_000;
 const SHOWN_AFTER_MS = 2_000;
@@ -97,6 +103,8 @@ export type Who = {
   readonly heard: Heard;
   // The colours it wears: its role's palette, or "home".
   readonly face: string;
+  /** What it does now, whatever machine it runs on, or null once it is gone. */
+  readonly state: () => WorkState | null;
 };
 
 /** A Tendy on the bar. Its row outlasts its use of the Mac by long enough to be read and pressed. */
@@ -110,6 +118,9 @@ type OnBar = Use & {
   readonly bar: Bar | null;
   readonly since: number;
   readonly lastAct: number;
+  readonly state: Who["state"];
+  /** Whether its turn was seen to run since its last call began. A program that runs outside Tend has none, and a linked machine can tell of one late. */
+  readonly hasTurn: boolean;
   /** Ends its use of the Mac, and after that its row. */
   readonly timer: unknown;
 };
@@ -441,6 +452,8 @@ export type Mac = {
   isSlow(window: number): boolean;
   /** The windows the app of that one shows that no Tendy was shown before. */
   openedBy(doing: Doing, target: Window): Promise<readonly Window[]>;
+  /** The window its app has over that one at a place on the screen, such as a Find bar, or null. */
+  over(doing: Doing, target: Window, spot: Spot): Promise<Window | null>;
   /** Opens an app, and lists its windows, or null when they could not be listed after it was opened. */
   opens(
     doing: Doing,
@@ -586,13 +599,32 @@ const macOn = (tend: Tend): Mac => {
     if (one !== null) onBar.set(tendy, { ...one, lastAct: world.clock.now() });
   };
 
+  /** How long after its last action a Tendy still has the Mac. Taking over lasts for the job, which its turn tells, and what waits for somebody is no work on the Mac. */
+  const staysFor = (
+    { mode, hasTurn }: OnBar,
+    state: WorkState | null,
+  ): number => {
+    if (mode.kind !== "front") return LAPSE_MS;
+    if (state?.kind === "working") return IDLE_MS;
+    return hasTurn && (state === null || atRest(state)) ? 0 : LAPSE_MS;
+  };
+
   const lapsesFrom = (tendy: TendyId): unknown =>
     world.clock.setTimeout(() => {
       const one = hereNow(tendy);
       if (one === null) return;
-      if ((running.get(tendy) ?? 0) === 0) void leave(tendy);
-      else onBar.set(tendy, { ...one, timer: lapsesFrom(tendy) });
-    }, LAPSE_MS);
+      const state = one.state();
+      const isOver =
+        (running.get(tendy) ?? 0) === 0 &&
+        world.clock.now() - one.lastAct >= staysFor(one, state);
+      if (isOver) void leave(tendy);
+      else
+        onBar.set(tendy, {
+          ...one,
+          hasTurn: one.hasTurn || state?.kind === "working",
+          timer: lapsesFrom(tendy),
+        });
+    }, NOTICED_MS);
 
   // The bar names only Tendies it showed. A press counts even when its row has just left.
   const stop = (tendy: TendyId): void => {
@@ -736,6 +768,8 @@ const macOn = (tend: Tend): Mac => {
       bar,
       since: kept !== undefined && kept.bar === bar ? kept.since : now,
       lastAct: now,
+      state: who.state,
+      hasTurn: who.state()?.kind === "working",
       timer: lapsesFrom(who.tendy),
     });
   };
@@ -1437,6 +1471,12 @@ const macOn = (tend: Tend): Mac => {
   ): Promise<Told> =>
     reads({ ...doing, mayRaise: false }, target, true, tool, input, begins);
 
+  /** The ordinary windows and dialogs that app shows now, as the driver lists them. */
+  const shownBy = async (doing: Doing, target: Window) => {
+    const told = await after(doing, target, "list_windows", {}, () => {});
+    return told.kind === "told" ? onScreenIn(told.facts, [0, 8]) : [];
+  };
+
   return {
     listed: (window) => listed.get(window) ?? null,
     enter,
@@ -1520,12 +1560,14 @@ const macOn = (tend: Tend): Mac => {
       ),
     isSlow: (window) => slow.has(window),
     openedBy: async (doing, target) => {
-      const opened = openedIn(
-        await after(doing, target, "list_windows", {}, () => {}),
-      ).filter((one) => one.pid === target.pid && !listed.has(one.window));
+      const opened = windowsIn({
+        windows: await shownBy(doing, target),
+      }).filter((one) => one.pid === target.pid && !listed.has(one.window));
       for (const one of opened) listed.set(one.window, one);
       return opened;
     },
+    over: async (doing, target, spot) =>
+      windowOver(await shownBy(doing, target), target, spot),
     opens: async (doing, wanted) => {
       const { tendy } = doing.who;
       const exclude = leftOutOn(doing.tend);
@@ -1583,7 +1625,7 @@ const macOn = (tend: Tend): Mac => {
         duringLaunch(doing.tend, launch),
       );
       // The list of all leaves out a window that floats over the others. The launch names that one, and hidden ones of the app's own that no tool can read.
-      const onScreen = onScreenIn(launched, "any");
+      const onScreen = windowsIn({ windows: onScreenIn(launched, "any") });
       const windows = await windowsNow(doing, (open) => {
         const its = open.filter((one) => one.pid === launched.pid);
         return [
@@ -1663,18 +1705,13 @@ export const macOf = (tend: Tend): Mac => {
 const onScreenIn = (
   { windows }: Told["facts"],
   layers: readonly number[] | "any",
-): readonly Window[] =>
+): readonly { readonly [key: string]: unknown }[] =>
   Array.isArray(windows)
-    ? windowsIn({
-        windows: windows.filter(
+    ? windows
+        .filter(isRecord)
+        .filter(
           (one) =>
-            isRecord(one) &&
             one.is_on_screen === true &&
             (layers === "any" || layers.includes(Number(one.layer))),
-        ),
-      })
+        )
     : [];
-
-/** The ordinary windows and dialogs an app shows now. */
-const openedIn = (all: Told): readonly Window[] =>
-  all.kind === "told" ? onScreenIn(all.facts, [0, 8]) : [];
