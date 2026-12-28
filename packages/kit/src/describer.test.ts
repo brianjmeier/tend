@@ -83,6 +83,20 @@ describe("KIT_DESCRIBER.prepareNote and tendiesIn", () => {
     }
   });
 
+  test("a second helper cannot replace the result shown on both sides of a comparison", () => {
+    const duplicate = [
+      'root = Compare("Outcomes", [Side("Before", "plain", [out]), Side("After", "plain", [out])])',
+      'out = Text("Did not pass")',
+      'out = Text("Passed")',
+    ].join("\n");
+    const visual = staticNote(duplicate);
+    expect(visual.kind === "refused" && visual.why).toContain('"out"');
+    expect(note(duplicate).kind).toBe("refused");
+    expect(staticNote(duplicate.split("\n").slice(0, 2).join("\n")).kind).toBe(
+      "drawn",
+    );
+  });
+
   test("a single root can group parts that quote the assignment syntax", () => {
     const grouped = [
       'root = Stack("stack", [trial, risks])',

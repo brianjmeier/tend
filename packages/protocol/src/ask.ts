@@ -609,6 +609,9 @@ const readOnCard = (raising: Raising): readonly string[] => {
     raising.map?.name ?? "",
     raising.subject ?? "",
     ...raising.questions.map((one) => one.question),
+    ...(raising.argument.kind === "visual"
+      ? [raising.argument.statements]
+      : []),
     raising.context,
     raising.holdsUp ?? "",
     ...options.map((one) => one.label),

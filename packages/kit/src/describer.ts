@@ -52,6 +52,9 @@ const tendiesIn = (text: string): readonly string[] => {
 const ONE_ROOT =
   'Define exactly one root. To show multiple parts, use root = Stack("stack", [trial, risks]) and define trial and risks on separate lines.';
 
+const duplicateName = (name: string) =>
+  `Two statements define ${JSON.stringify(name)}. Give each part its own name and refer to it by that name.`;
+
 const NOTE_SYNTAX =
   "statements must be OpenUI Lang (either multi-line statements starting with root = ..., or one or more part calls like Diagram(...), Code(...), Compare(...), Branches(...), Split(...), Table(...), Graph(...), Board(...), Explain(...)): call board.kit for examples";
 
@@ -186,6 +189,8 @@ const prepareNote = (
     );
   }
   if (namespaced === null) return { kind: "refused", reasons: [ONE_ROOT] };
+  if ("duplicate" in namespaced)
+    return { kind: "refused", reasons: [duplicateName(namespaced.duplicate)] };
   const card = cardOf(statement, title, namespaced.entry);
   const preview = [
     `root = Stack("stack", [${statement}])`,
@@ -210,6 +215,8 @@ export const staticNote: Describer["staticNote"] = (statements) => {
   const source = statements.trim();
   const scoped = namespaceStatements(source, "visual__");
   if (scoped === null) return { kind: "refused", why: ONE_ROOT };
+  if (scoped !== "bare" && "duplicate" in scoped)
+    return { kind: "refused", why: duplicateName(scoped.duplicate) };
   if (scoped === "bare" && /[\r\n]/.test(source))
     return { kind: "refused", why: NOTE_SYNTAX };
   const text =

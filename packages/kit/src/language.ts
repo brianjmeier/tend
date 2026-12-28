@@ -291,12 +291,20 @@ const CALLED = 1;
 export const namespaceStatements = (
   text: string,
   prefix: string,
-): { readonly statements: string; readonly entry: string } | "bare" | null => {
+):
+  | { readonly statements: string; readonly entry: string }
+  | { readonly duplicate: string }
+  | "bare"
+  | null => {
   const tokens = tokenize(text);
   const names = split(tokens).map((one) => one.id);
   if (!names.length) return "bare";
   if (names.filter((name) => name === "root").length !== 1) return null;
-  const defined = new Set(names);
+  const defined = new Set<string>();
+  for (const name of names) {
+    if (defined.has(name)) return { duplicate: name };
+    defined.add(name);
+  }
   const renamed = tokens.flatMap((token, at) =>
     NAMED.has(token.t) &&
     typeof token.v === "string" &&

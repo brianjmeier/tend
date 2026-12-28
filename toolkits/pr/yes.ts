@@ -46,6 +46,7 @@ import {
   saidNotYet,
   saidToWait,
   saidYes,
+  shownProof,
   type Asking,
   type Judging,
   type ManualWhy,
@@ -713,18 +714,29 @@ const yesCard = (
   asks: readonly Asking[],
 ): Card => {
   const covers = asks.map((one) => one.covers);
-  return manual !== null
-    ? { asks: "yes", head: null, covers }
-    : {
-        asks: "yes",
-        head: facts.head,
-        covers: [
-          ...new Set([
-            ...covers,
-            ...checksCover(facts.head, unsaid(agreement, facts)),
-          ]),
-        ],
-      };
+  if (manual !== null) return { asks: "yes", head: null, covers };
+  if (!asks.every(isAboutCheck)) {
+    const proof = agreement.terms?.proof.map((one) => {
+      if (one.kind === "check") return one;
+      const shown = shownProof(agreement, facts.head, one.what);
+      return [one.what, shown?.result, shown?.evidence];
+    });
+    const snapshot = JSON.stringify([proof, asks.map((one) => one.look)]);
+    const digest = new Bun.CryptoHasher("sha256")
+      .update(snapshot)
+      .digest("hex");
+    covers.push(`evidence:${digest}`);
+  }
+  return {
+    asks: "yes",
+    head: facts.head,
+    covers: [
+      ...new Set([
+        ...covers,
+        ...checksCover(facts.head, unsaid(agreement, facts)),
+      ]),
+    ],
+  };
 };
 
 /** Raises the one card that asks the person about a change, for their yes or, on a manual one, for the merge, and closes it once it is no longer theirs to answer. */

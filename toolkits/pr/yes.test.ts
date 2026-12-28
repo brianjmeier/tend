@@ -1350,6 +1350,27 @@ describe("a change that needs the person's yes", () => {
     },
   );
 
+  test("a corrected result at the same commit replaces the open decision without repeating unchanged evidence", async () => {
+    const { fixer, at, look, cards } = await planted([LOOK]);
+    await look({ draft: true });
+    const first = cards()[0]!;
+    const updated = {
+      what: PROOF,
+      head: at.head,
+      result: "Both readers found the shelf.",
+      evidence: "14 pass",
+    };
+    doneOf(await fixer.call("pr.proved", updated));
+    await look({ draft: true });
+    const corrected = cards()[0]!;
+    expect(corrected.id).not.toBe(first.id);
+    expect(corrected.context).toContain(updated.result);
+    expect(corrected.context).not.toContain("12 pass");
+    doneOf(await fixer.call("pr.proved", updated));
+    await look({ draft: true });
+    expect(cards()).toEqual([corrected]);
+  });
+
   test("terms agreed and reviewed anew at the same commit replace the card with one that says them", async () => {
     const { fixer, look, cards, reviewedAs } = await planted([LOOK]);
     await look({ draft: true });
