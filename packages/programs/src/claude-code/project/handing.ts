@@ -19,6 +19,8 @@ export type Handed = {
   /** Asked of Claude Code one by one, once Tend's gate is in force. */
   readonly settings: Fields;
   readonly agents: Fields;
+  /** The full name of each command that Claude Code itself calls by another. */
+  readonly renames: ReadonlyMap<string, string>;
 };
 
 type Launch = {
@@ -27,6 +29,8 @@ type Launch = {
   /** Names of skills that are Tend's own in this launch. */
   readonly names: readonly string[];
 };
+
+const NO_RENAMES: Handed["renames"] = new Map();
 
 const text = (words: string): Uint8Array => new TextEncoder().encode(words);
 
@@ -49,8 +53,12 @@ const pluginWritten = async (
   { files }: Pick<World, "files">,
   { folder, names: tends }: Launch,
   { hooks, settings, skills, styles }: Given,
-): Promise<string> => {
+): Promise<{
+  readonly box: string;
+  readonly renames: Handed["renames"];
+}> => {
   const box = `${folder}/${PLUGIN}`;
+  const renames = new Map<string, string>();
   const names = new Set(tends.map((name) => name.toLowerCase()));
   await files.writePrivate(
     `${box}/.claude-plugin/plugin.json`,
@@ -80,6 +88,8 @@ const pluginWritten = async (
     await files.writePrivate(`${box}/output-styles/style.md`, text(page));
   for (const skill of skills) {
     const name = freeName(names, skill.name, skill.otherwise);
+    if (skill.was !== null && !renames.has(skill.was))
+      renames.set(skill.was, `/${PLUGIN}:${name}`);
     const copied = `${folder}/project-files/${name}`;
     const stands = skill.copies.length > 0 ? copied : skill.folder;
     const page = pageText(named(name, skill.fields), skill.body);
@@ -95,7 +105,7 @@ const pluginWritten = async (
         bytes,
       );
   }
-  return box;
+  return { box, renames };
 };
 
 /** A server is started before the settings are asked for, so it is given the variables itself. */
@@ -132,7 +142,7 @@ const written = async (
   given: Given,
   servers: Fields,
   launch: Launch,
-): Promise<readonly string[]> => {
+): Promise<Pick<Handed, "args" | "renames">> => {
   const { folder } = launch;
   const args: string[] = [];
   if (given.words.length > 0) {
@@ -153,9 +163,9 @@ const written = async (
   }
   const inPlugin =
     given.skills.length + given.styles.length + Object.keys(given.hooks).length;
-  if (inPlugin > 0)
-    args.push("--plugin-dir", await pluginWritten(world, launch, given));
-  return args;
+  if (inPlugin === 0) return { args, renames: NO_RENAMES };
+  const { box, renames } = await pluginWritten(world, launch, given);
+  return { args: [...args, "--plugin-dir", box], renames };
 };
 
 /** Everything a start is given of a project, and beside it the little that a start without the project still takes: where it works and what holds it back. */
@@ -178,6 +188,7 @@ export const handedOver = async (
       ),
     ),
     agents: {},
+    renames: NO_RENAMES,
   };
   const given = taken(project, use);
   const { env, ...settings } = given.settings;
@@ -186,7 +197,7 @@ export const handedOver = async (
     ...persons.servers,
   };
   try {
-    const args = await limit.during(() =>
+    const { args, renames } = await limit.during(() =>
       written({ files: limit.heard(world.files) }, given, servers, launch),
     );
     const isBare =
@@ -209,6 +220,7 @@ export const handedOver = async (
           ...(env === undefined ? {} : { env: { ...fieldsOf(env), ...MODES } }),
         },
         agents: given.agents,
+        renames,
       },
       bare,
     };

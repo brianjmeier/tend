@@ -42,6 +42,8 @@ export type Hand =
       readonly name: string;
       /** The name it goes by where another skill has the first. */
       readonly otherwise: string;
+      /** What Claude Code itself calls it, as in /team:ship, where that is another name. */
+      readonly was: string | null;
       readonly fields: readonly PageField[];
       readonly body: string;
       /** Its own folder in the project, and null for a page that has none. */
