@@ -406,8 +406,18 @@ footer a {
     margin-bottom: 10px;
   }
 }
+@media (max-width: 430px) {
+  .site-nav .pages-press svg {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .site-nav:has(.pages-press) > a[href="../releases/"] {
+    display: none;
+  }
+}
 @media (max-width: 370px) {
-  .site-nav > a {
+  .site-nav:has(.pages-press) > a {
     display: none;
   }
 }
