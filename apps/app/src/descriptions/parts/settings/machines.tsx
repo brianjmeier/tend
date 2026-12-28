@@ -40,6 +40,7 @@ import { useMoveHome, type HomeMoves } from "../../../settings/move-home";
 import { FindingContext, useFindingScope } from "../../../settings/finding";
 import { drawnOnThePage } from "../../../settings/on-the-page";
 import { isSafetys } from "../../../settings/safetys";
+import { destination } from "../../../settings/topics";
 import { shownApart } from "../../../settings/shown-apart";
 import type { MachineRowAt } from "../../../settings/row-at";
 import { ROW } from "../../../settings/row";
@@ -109,7 +110,24 @@ const withoutShownApart = <T,>(
     ? listed.filter((one: ListedSetting) => !shownApart(one))
     : listed;
 
+export const onTopic = (one: ListedSetting, topic: string | undefined) => {
+  if (!topic) return true;
+  const destinationKey = destination(one);
+  const where = [
+    "mcp",
+    "roles",
+    "voice",
+    "safety",
+    "resources",
+    "accounts",
+  ].includes(destinationKey)
+    ? destinationKey
+    : "machines";
+  return where === topic;
+};
+
 type Owned = {
+  readonly topic?: string;
   readonly at: MachineRowAt;
   readonly asked: AskedOn;
   readonly linking: LinkingPlace;
@@ -245,13 +263,12 @@ function HereRow({
 }
 
 function MachineSettings({
-  sections,
+  declared,
   owned,
 }: {
-  readonly sections: SectionCalls;
+  readonly declared: DeclaredState;
   readonly owned: Owned;
 }) {
-  const declared = only(useKeptHere(sections), (one) => !isSafetys(one));
   const none =
     declared.listing.kind === "read" && declared.listing.listed.length === 0;
   return (
@@ -264,7 +281,9 @@ function MachineSettings({
           row={machineRow(declared, owned)}
         />
       )}
-      <HandedFolder place={owned.asked.yourFolder} />
+      {!owned.topic || owned.topic === "roles" ? (
+        <HandedFolder place={owned.asked.yourFolder} />
+      ) : null}
     </>
   );
 }
@@ -296,13 +315,16 @@ function LinkedMachine({
     () => async () => withoutShownApart(await on.read()),
     [on, reached],
   );
-  const settings = useDeclared(
-    sections.listings,
-    sections.secrets,
-    on.write,
-    machine.label,
-    read,
-    useEveryGardenOn(machine.label),
+  const settings = only(
+    useDeclared(
+      sections.listings,
+      sections.secrets,
+      on.write,
+      machine.label,
+      read,
+      useEveryGardenOn(machine.label),
+    ),
+    (one) => onTopic(one, owned.topic),
   );
   const signsIn = useReach().offered.signInMachines;
   const home = useMoveHome({
@@ -311,29 +333,43 @@ function LinkedMachine({
     nameOf,
     home: facts.home,
   });
+  if (
+    owned.topic &&
+    owned.topic !== "machines" &&
+    owned.topic !== "roles" &&
+    settings.listing.kind === "read" &&
+    !settings.listing.listed.length
+  )
+    return null;
   return (
     <MachineBlock
       machine={machine.value}
       name={machine.label}
       row={
-        <DaemonRow
-          daemon={sections.daemon}
-          links={links}
-          ours={ours}
-          machine={machine.value}
-          name={machine.label}
-          entry={facts.entry}
-          atWork={facts.atWork}
-          now={owned.at.facts.now}
-          viewer={owned.at.facts.viewer}
-          signIn={signsIn ? sections.machineSignIn(machine.value) : null}
-          row={{
-            label: machine.label,
-            facts: [home.fact, atWorkWords(facts.atWork)],
-            items: home.items,
-            under: home.under,
-          }}
-        />
+        owned.topic && owned.topic !== "machines" ? (
+          <div className="py-3 text-row-title font-semibold row-inset">
+            {machine.label}
+          </div>
+        ) : (
+          <DaemonRow
+            daemon={sections.daemon}
+            links={links}
+            ours={ours}
+            machine={machine.value}
+            name={machine.label}
+            entry={facts.entry}
+            atWork={facts.atWork}
+            now={owned.at.facts.now}
+            viewer={owned.at.facts.viewer}
+            signIn={signsIn ? sections.machineSignIn(machine.value) : null}
+            row={{
+              label: machine.label,
+              facts: [home.fact, atWorkWords(facts.atWork)],
+              items: home.items,
+              under: home.under,
+            }}
+          />
+        )
       }
     >
       {settings.listing.kind === "refused" ? (
@@ -358,7 +394,9 @@ function LinkedMachine({
             name={owned.at.name}
             row={machineRow(settings, owned)}
           />
-          <HandedFolder place={owned.asked.yourFolder} />
+          {!owned.topic || owned.topic === "roles" ? (
+            <HandedFolder place={owned.asked.yourFolder} />
+          ) : null}
         </>
       )}
     </MachineBlock>
@@ -366,6 +404,7 @@ function LinkedMachine({
 }
 
 export function MachinesSection({
+  topic,
   sections,
   here,
   machines,
@@ -379,6 +418,7 @@ export function MachinesSection({
 }: {
   readonly sections: SectionCalls;
   readonly here: string | null;
+  readonly topic?: string;
   readonly machines: readonly Choice<string>[];
   readonly daemons: ReadonlyMap<string, DaemonFacts>;
   readonly secrets: string;
@@ -423,6 +463,7 @@ export function MachinesSection({
     linking: LinkingPlace,
     away: string | null,
   ): Owned => ({
+    topic,
     at: {
       here: { kind: "machine" },
       name,
@@ -460,35 +501,51 @@ export function MachinesSection({
     );
   const nameOf = machineWordsAt(here);
   const linked = machines.filter((machine) => machine.value !== here);
+  const local = only(
+    useKeptHere(sections),
+    (one) => !isSafetys(one) && onTopic(one, topic),
+  );
+  const showHere =
+    !topic ||
+    topic === "machines" ||
+    topic === "roles" ||
+    local.listing.kind !== "read" ||
+    local.listing.listed.length > 0;
   return (
     <SettingsCard>
-      <MachineBlock
-        machine={here ?? THIS_MACHINE}
-        name={THIS_MACHINE}
-        row={
-          here === null ? null : (
-            <HereRow
-              moves={sections.homeMoves}
-              machine={here}
-              nameOf={nameOf}
-              facts={daemons.get(here) ?? UNHEARD}
-              ours={ours}
-              onHealth={onHealth}
-            />
-          )
-        }
-      >
-        <MachineSettings
-          sections={sections}
-          owned={ownedOf(
-            THIS_MACHINE,
-            askedOn(here),
-            secrets,
-            { kind: "here", links: links.links, entries },
-            null,
-          )}
-        />
-      </MachineBlock>
+      {showHere && (
+        <MachineBlock
+          machine={here ?? THIS_MACHINE}
+          name={THIS_MACHINE}
+          row={
+            topic && topic !== "machines" ? (
+              <div className="py-3 text-row-title font-semibold row-inset">
+                {THIS_MACHINE}
+              </div>
+            ) : here === null ? null : (
+              <HereRow
+                moves={sections.homeMoves}
+                machine={here}
+                nameOf={nameOf}
+                facts={daemons.get(here) ?? UNHEARD}
+                ours={ours}
+                onHealth={onHealth}
+              />
+            )
+          }
+        >
+          <MachineSettings
+            declared={local}
+            owned={ownedOf(
+              THIS_MACHINE,
+              askedOn(here),
+              secrets,
+              { kind: "here", links: links.links, entries },
+              null,
+            )}
+          />
+        </MachineBlock>
+      )}
       {linked.map((machine) => (
         <LinkedMachine
           key={machine.value}

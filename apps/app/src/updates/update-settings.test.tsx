@@ -326,6 +326,9 @@ test("a failed download offers one Retry: the Updates row's while Settings shows
     WINDOW_REACH,
     NOWHERE_OUTSIDE,
   );
+  fireEvent.click(
+    await view.findByRole("button", { name: "Updates and setup" }),
+  );
   await view.findByText("Tend alpha.85");
   expect(view.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
   const updates = view.getByRole("tabpanel", { name: "Settings" });
@@ -802,6 +805,9 @@ test("when personal code blocks a new build, only Ask Home can start a conversat
     "other",
     WINDOW_REACH,
     NOWHERE_OUTSIDE,
+  );
+  fireEvent.click(
+    await view.findByRole("button", { name: "Updates and setup" }),
   );
   await view.findByText(problem);
   const sends = () =>

@@ -6927,6 +6927,9 @@ describe("an ask that names a page", () => {
       ).getByRole("button", { name: /^Settings/ }),
     );
     const panel = await body().findByRole("tabpanel", { name: "Settings" });
+    await clicked(
+      within(panel).getByRole("button", { name: "Safety and permissions" }),
+    );
     const row = await waitFor(() =>
       [...panel.querySelectorAll<HTMLElement>("[data-reviewer]")].find(
         (one) => one.querySelector("span")?.textContent === reviewed,

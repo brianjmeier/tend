@@ -200,9 +200,15 @@ const start = (
   };
 };
 
-test("the practice garden walks through its steps from Look and keys, never from a new Home's talk, and sends nothing", async () => {
+test("the practice garden walks through its steps from Appearance and shortcuts, never from a new Home's talk, and sends nothing", async () => {
   const { app, inputs, starts, clock } = start(single, [home], "settings");
-  const section = await app.findByRole("region", { name: "Look and keys" });
+  const topic = await app.findByRole("button", {
+    name: "Appearance and shortcuts",
+  });
+  await act(async () => void fireEvent.click(topic));
+  const section = await app.findByRole("region", {
+    name: "Appearance and shortcuts",
+  });
   expect(app.getAllByRole("button", { name: "Take the tour" })).toHaveLength(1);
   expect(document.querySelector("[data-tour]")).toBeNull();
   await act(
@@ -251,9 +257,15 @@ test("the practice garden walks through its steps from Look and keys, never from
   ]).toEqual([]);
 });
 
-test("the tour reopens from Look and keys and returns to the same Settings row", async () => {
+test("the tour reopens from Appearance and shortcuts and returns to the same Settings row", async () => {
   const { app, starts } = start(single, [home], "settings");
-  const section = await app.findByRole("region", { name: "Look and keys" });
+  const topic = await app.findByRole("button", {
+    name: "Appearance and shortcuts",
+  });
+  await act(async () => void fireEvent.click(topic));
+  const section = await app.findByRole("region", {
+    name: "Appearance and shortcuts",
+  });
   const entry = within(section).getByRole("button", { name: "Take the tour" });
   await act(async () => void fireEvent.click(entry));
   await act(
@@ -279,14 +291,20 @@ test("even when starting Home in a touch layout the desktop tour is not offered"
   expect(app.queryByText("Take the tour")).toBeNull();
 });
 
-test("the same Look and keys section in a separate board window cannot launch practice", async () => {
+test("the same Appearance and shortcuts section in a separate board window cannot launch practice", async () => {
   const { app } = start(single, [home], "board");
   await app.findByRole("tabpanel", { name: "Home" });
   await act(
     async () =>
       void fireEvent.keyDown(document.body, { key: ",", ctrlKey: true }),
   );
-  const look = await app.findByRole("region", { name: "Look and keys" });
+  const topic = await app.findByRole("button", {
+    name: "Appearance and shortcuts",
+  });
+  await act(async () => void fireEvent.click(topic));
+  const look = await app.findByRole("region", {
+    name: "Appearance and shortcuts",
+  });
   expect(
     within(look).queryByRole("button", { name: "Take the tour" }),
   ).toBeNull();
