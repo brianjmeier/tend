@@ -532,7 +532,8 @@ const acted = async (
     const spot = aim === null ? null : seen.at(aim);
     if (told.kind === "refused" && isElsewhere(told.facts) && spot !== null) {
       const over = await mac.over(doing, target, spot);
-      if (over !== null) return refused("invalid", elsewhereIn(over.window));
+      if (over.length > 0)
+        return refused("invalid", elsewhereIn(over.map((one) => one.window)));
     }
     // What a scroll or a drag did is in the picture, not in the rows.
     if (["scroll", "drag"].includes(name)) return answerOf(told);

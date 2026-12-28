@@ -303,12 +303,12 @@ export const windowsIn = (facts: {
       )
     : [];
 
-/** Of windows the driver lists, the one nearest the front that the same app has over a window at that place, or null. */
-export const windowOver = (
+/** Of windows the driver lists, those the same app has over a window at that place, the front one first. */
+export const windowsOver = (
   listed: readonly { readonly [key: string]: unknown }[],
   { window, pid }: Window,
   spot: Spot,
-): Window | null => {
+): readonly Window[] => {
   const frontOf = (one?: { readonly [key: string]: unknown }): number =>
     Number(one?.z_index);
   // Not a number when that window is not listed, and none is over it then.
@@ -324,7 +324,7 @@ export const windowOver = (
       );
     })
     .sort((one, other) => frontOf(other) - frontOf(one));
-  return windowsIn({ windows: over })[0] ?? null;
+  return windowsIn({ windows: over });
 };
 
 export type Window = {
