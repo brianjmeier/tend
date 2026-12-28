@@ -55,8 +55,8 @@ export const releases = [
           {
             title: "What needs an answer?",
             paragraphs: [
-              "You have a minute between stops. Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top, in one row for each Tendy that asks. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
-              "Find has its own screen for gardens and Tendies. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone. The return key now starts a new line there, and Send sends.",
+              "Is anyone waiting for you? Tend now opens to your conversations on the phone, with questions at the top, in one row for each Tendy that asks. Amber means someone needs you. Red means something went wrong. If you have to check with someone first, choose Skip for now and the question stays open.",
+              "Find has its own screen. Beside Find, the plus opens New Tendy, where you start a Tendy with its own garden. In a conversation, tap Board to see the work behind it, or press Stop while the Tendy is working. Stop is new on the phone. The return key now starts a new line there, and Send sends.",
             ],
             comparison: {
               labels: ["0.0.25", "0.1.0 Alpha"],
@@ -130,6 +130,25 @@ export const releases = [
                     width: 780,
                     height: 1688,
                   },
+                },
+              ],
+            },
+            screens: {
+              title: "Start a new Tendy from your phone",
+              shots: [
+                {
+                  key: "new-tendy-plus",
+                  label: "Tap the plus",
+                  caption: "The plus beside Find opens New Tendy.",
+                  width: 780,
+                  height: 1688,
+                },
+                {
+                  key: "new-tendy",
+                  label: "Start it",
+                  caption: "Say what it’s for, then press Start.",
+                  width: 780,
+                  height: 1688,
                 },
               ],
             },
