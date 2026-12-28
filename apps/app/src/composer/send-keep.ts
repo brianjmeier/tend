@@ -6,6 +6,11 @@ const SENDING_DATABASE = "tend.page.sending";
 
 const FILES = "files";
 
+export type SendStore = SendKeep & {
+  /** Keeps nothing more, not even what is left of a file being kept. */
+  readonly stop: () => void;
+};
+
 type Said = (why: string, error: unknown) => void;
 
 const claimsIn = (
@@ -44,7 +49,8 @@ export const sendKeepIn = (
   factory: IDBFactory,
   locks: LockManager,
   said: Said,
-): SendKeep => {
+): SendStore => {
+  let isStopped = false;
   let opened: Promise<IDBDatabase> | null = null;
   const keeping = new Map<
     string,
@@ -55,9 +61,11 @@ export const sendKeepIn = (
     mode: IDBTransactionMode,
     ask: (files: IDBObjectStore) => IDBRequest<T>,
   ): Promise<T | null> => {
+    if (isStopped) return null;
     try {
       opened ??= databaseIn(factory, SENDING_DATABASE, FILES);
       const database = await opened;
+      if (isStopped) return null;
       return await new Promise<T>((resolve, reject) => {
         const doing = database.transaction(FILES, mode);
         const request = ask(doing.objectStore(FILES));
@@ -126,6 +134,9 @@ export const sendKeepIn = (
       return bytes;
     },
     drop,
+    stop: () => {
+      isStopped = true;
+    },
     dropAllBut: async (keys) => {
       const held = await asked("readonly", (files) => files.getAllKeys());
       const stray = new Set(

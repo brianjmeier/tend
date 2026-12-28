@@ -21,7 +21,6 @@ import {
 import type { Client } from "../../../../packages/client/src/index";
 import {
   keepPairing,
-  keptPairing,
   memoryKeep,
   PAIRING_LINK_MAX_BYTES,
   UNPAIR_MS,
@@ -105,6 +104,7 @@ import {
 } from "./last-seen";
 import { NO_CAMERA } from "./camera";
 import type { Shell } from "../shell-bridge";
+import { keptInMemory, pairingOn } from "../../test-support/kept";
 import { fakeVisibility } from "../../test-support/visibility";
 import { memoryNotes } from "../../test-support/starts";
 import { fakeStored } from "../stored/fake";
@@ -246,8 +246,7 @@ const mounted = async (
   render(
     <PhoneApp
       visibility={fakeVisibility()}
-      keep={keep}
-      last={last}
+      kept={keptInMemory(keep, last)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -268,7 +267,7 @@ const mounted = async (
 const body = () => within(document.body);
 
 const keptOf = (keep: MemoryKeep) => {
-  const read = keptPairing(keep);
+  const read = pairingOn(keep);
   return read.kind === "kept" ? read.pairing : null;
 };
 
@@ -428,8 +427,7 @@ describe("the phone with no pairing", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -529,8 +527,7 @@ describe("the phone with no pairing", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -559,7 +556,7 @@ describe("the phone with no pairing", () => {
     expect(keptOf(keep)?.device).toBe("d-2");
   });
 
-  test("a pairing this phone cannot keep is said before the phone says it is paired, and the garden does not open", async () => {
+  test("a pairing this phone cannot keep is said before the phone says it is paired, its computer takes the phone off its list again, and the garden does not open", async () => {
     const fake = fakeWorld(FAKE_START);
     const daemon = await sceneDaemon(
       fake,
@@ -574,8 +571,7 @@ describe("the phone with no pairing", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -595,10 +591,14 @@ describe("the phone with no pairing", () => {
     await pairPressed();
     await waitFor(() =>
       expect(body().queryByRole("alert")?.textContent).toBe(
-        `This phone could not keep the pairing: the storage is full. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone. ${STAYS_LISTED}`,
+        `This phone could not keep the pairing: the storage is full. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone.`,
       ),
     );
-    expect([gardenShown(), pairingHeading()]).toEqual([false, LOOKING]);
+    expect([
+      gardenShown(),
+      pairingHeading(),
+      daemon.asked.filter(({ path }) => path === "/v1/rpc/phone.unpair").length,
+    ]).toEqual([false, LOOKING, 1]);
   });
 
   test("a link pressed to pair names the host of the relay it pairs through", async () => {
@@ -613,8 +613,7 @@ describe("the phone with no pairing", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={memoryKeep()}
-        last={memoryLast(null)}
+        kept={keptInMemory(memoryKeep())}
         reach={{
           lines: { dialUntil: () => new Promise(() => {}) },
           crypto: fake.world.crypto,
@@ -821,8 +820,7 @@ describe("the phone with a pairing", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={last}
+        kept={keptInMemory(keep, last)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -949,7 +947,7 @@ describe("the phone with a pairing", () => {
       ...kept,
       clear: () => {
         clears += 1;
-        kept.clear();
+        return kept.clear();
       },
     };
     const Forgets = ({
@@ -1202,7 +1200,7 @@ describe("the phone with a pairing", () => {
     );
   });
 
-  test("a refused native clear leaves the original pairing in place", async () => {
+  test("a refused native clear leaves the phone on the new pairing, and is said", async () => {
     const { daemon, keep, links } = await mounted(true, OURS, {
       ...NO_SURFACE,
       ask: async () => ({ kind: "refused", why: "Cannot clear this phone" }),
@@ -1217,7 +1215,10 @@ describe("the phone with a pairing", () => {
     await waitFor(() =>
       expect(document.body.textContent).toContain("Cannot clear this phone"),
     );
-    expect(keptOf(keep)?.device).toBe("d-1");
+    expect([
+      keptOf(keep)?.device,
+      offer()?.getByRole("heading").textContent,
+    ]).toEqual(["d-2", "Paired with the computer"]);
   });
 
   test("pressing “Pair with this instead” pairs with the link that arrived, keeps the new pairing, and the garden comes back", async () => {
@@ -1335,8 +1336,7 @@ describe("the phone with a pairing", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1375,8 +1375,7 @@ describe("the phone with a pairing", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1598,8 +1597,7 @@ const leaving = async (script: Script, held: readonly string[]) => {
   render(
     <PhoneApp
       visibility={fakeVisibility()}
-      keep={keep}
-      last={memoryLast(null)}
+      kept={keptInMemory(keep)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -1634,8 +1632,7 @@ describe("an iPad", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1677,8 +1674,7 @@ describe("an iPad", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={keep}
-        last={memoryLast(null)}
+        kept={keptInMemory(keep)}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1797,8 +1793,7 @@ const replacing = async (held: readonly string[]) => {
   render(
     <PhoneApp
       visibility={fakeVisibility()}
-      keep={keep}
-      last={memoryLast(null)}
+      kept={keptInMemory(keep)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -1927,8 +1922,7 @@ describe("the page in the phone app's shell", () => {
     render(
       <PhoneApp
         visibility={fakeVisibility()}
-        keep={memoryKeep()}
-        last={memoryLast(null)}
+        kept={keptInMemory(memoryKeep())}
         reach={{
           lines: fake.lines,
           crypto: fake.world.crypto,
@@ -1981,8 +1975,7 @@ describe("the page in the phone app's shell", () => {
       render(
         <PhoneApp
           visibility={fakeVisibility()}
-          keep={memoryKeep()}
-          last={memoryLast(null)}
+          kept={keptInMemory(memoryKeep())}
           reach={{
             lines,
             crypto: fake.world.crypto,

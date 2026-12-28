@@ -14,7 +14,6 @@ import {
 import { answered, type Script } from "../../../../packages/client/src/fake";
 import type { Client } from "../../../../packages/client/src/index";
 import {
-  keptPairing,
   memoryKeep,
   type MemoryKeep,
 } from "../../../../packages/client/src/pairing";
@@ -72,8 +71,8 @@ import { answersBodies } from "../../test-support/pages";
 import { heldScreens } from "../../test-support/screens";
 import { fakeScroll } from "../../test-support/scroll";
 import { memoryNotes } from "../../test-support/starts";
+import { keptInMemory, pairingOn } from "../../test-support/kept";
 import { fakeVisibility } from "../../test-support/visibility";
-import { memoryLast } from "./last-seen";
 import { NO_CAMERA, type Camera } from "./camera";
 import { NEARBY_EVERY_MS, NONE_FOUND_MS } from "./nearby";
 import { PAIRED_BEAT_MS, PhoneApp, type Links } from "./phone-app";
@@ -172,8 +171,7 @@ const mount = (
   render(
     <PhoneApp
       visibility={fakeVisibility()}
-      keep={keep}
-      last={memoryLast(null)}
+      kept={keptInMemory(keep)}
       reach={{
         lines: fake.lines,
         crypto: fake.world.crypto,
@@ -203,7 +201,7 @@ const gardenShown = () =>
   body().queryByRole("tabpanel", { name: "Home" }) !== null;
 
 const pairedTo = (keep: MemoryKeep): string | null => {
-  const read = keptPairing(keep);
+  const read = pairingOn(keep);
   return read.kind === "kept" ? read.pairing.device : null;
 };
 

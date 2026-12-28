@@ -43,9 +43,12 @@ import { FirstWindow } from "./first-home";
 import { sendKeepIn } from "./composer/send-keep";
 import { bindingsOf, type Bindings, type Shell } from "./shell-bridge";
 import { devPhoneShell } from "./phone/dev-shell";
-import type { StartNotes } from "./descriptions/starts";
+import { storageKeeps, type StartNotes } from "./descriptions/starts";
+import type { KeptOnPhone, PairingKeeps } from "./phone/kept";
 import {
   durableStartNotes,
+  emptyNotes,
+  keptNotes,
   notesAtStartup,
   openedNotes,
 } from "./descriptions/starts-kept";
@@ -169,9 +172,11 @@ const storedOf = (client: Client): Stored => {
   return made;
 };
 
-const startsKept = notesAtStartup(clock, () =>
-  openedNotes(window.indexedDB),
-).then((opened) => durableStartNotes(opened, window.localStorage));
+const notesOpened = notesAtStartup(clock, () => openedNotes(window.indexedDB));
+
+const startsKept = notesOpened.then((opened) =>
+  durableStartNotes(opened, window.localStorage),
+);
 
 const browserOutside: Outside = {
   open: (href) => void window.open(href, "_blank", "noopener,noreferrer"),
@@ -262,6 +267,16 @@ const files: FilePorts = {
   ),
 };
 
+const filesFor = new WeakMap<PairingKeeps, FilePorts>();
+
+const filesOf = (keeps: PairingKeeps): FilePorts => {
+  const had = filesFor.get(keeps);
+  if (had !== undefined) return had;
+  const made = { ...files, kept: keeps.sends };
+  filesFor.set(keeps, made);
+  return made;
+};
+
 const paintedOn = {
   machineDark: () => dark.matches,
   paint: (face: string) => {
@@ -302,12 +317,14 @@ const overlayShellWhile = (
       : overlayShellOf(shell).set(choice, outOfCaptures),
 });
 
-const openingFor = (windows: BoardWindows): Opening =>
+const openingFor = (windows: BoardWindows, places: Stashes): Opening =>
   ownWindowOpening(window.location.search, {
-    keptAt,
+    keptAt: places,
     windows,
     reload: () => window.location.reload(),
   });
+
+type GardenProps = Parameters<typeof GardenApp>[0];
 
 const Tour = lazy(() => import("./tour"));
 
@@ -320,6 +337,7 @@ const garden = (
   overlay: OverlaySwitch | null,
   reach: GardenReach,
   screens: Screens,
+  kept: Pick<GardenProps, "stashes" | "files">,
 ) => {
   const ports = {
     clock,
@@ -355,7 +373,7 @@ const garden = (
       />
       <GardenApp
         practice={Practice}
-        stashes={stashes}
+        stashes={kept.stashes}
         stored={storedOf(bindings.client)}
         starts={starts}
         client={bindings.client}
@@ -370,7 +388,7 @@ const garden = (
         ids={ids}
         scroll={scroll}
         visibility={visibility}
-        files={files}
+        files={kept.files}
         reveal={bindings.reveal}
         alerts={alertsOf(bindings)}
         updates={updates}
@@ -510,13 +528,14 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
               notifier: notes?.over(bindings.notifier) ?? bindings.notifier,
               client: hearing(bindings.client, appearance),
             },
-            openingFor(bindings.windows),
+            openingFor(bindings.windows, stashes),
             appearance,
             starts,
             updates,
             overlay,
             reach,
             screensUnder(litIn(shell)),
+            { stashes, files },
           )}
         </SystemNotesGiven.Provider>
       </FirstWindow.Provider>
@@ -571,21 +590,53 @@ const startOverlay = (shell: Shell): void => {
   );
 };
 
+const openedPhone = async (): Promise<KeptOnPhone> => {
+  const said = (why: string, error: unknown): void => console.error(why, error);
+  const [
+    { pairingRecord },
+    { openedOnPhone, sweptIn },
+    { lastSeenIn, newLastIn },
+    notes,
+  ] = await Promise.all([
+    import("./phone/keep"),
+    import("./phone/kept"),
+    import("./phone/last-seen"),
+    notesOpened,
+  ]);
+  let isFirst = true;
+  return openedOnPhone(
+    {
+      record: pairingRecord(window.localStorage),
+      local: window.localStorage,
+      session: window.sessionStorage,
+      swept: sweptIn(window.indexedDB),
+      last: (at) => newLastIn(window.indexedDB, said, at),
+      sends: () => sendKeepIn(window.indexedDB, navigator.locks, said),
+      notes: () => {
+        const opened = isFirst ? notes : emptyNotes(notes);
+        isFirst = false;
+        return keptNotes(opened, storageKeeps(window.localStorage));
+      },
+      ids,
+      timers: clock,
+      said,
+    },
+    (at) => lastSeenIn(window.indexedDB, clock, said, at),
+  );
+};
+
 const startPhone = (links: Links): void => {
   const named = deviceNameOf(navigator.userAgent, navigator.maxTouchPoints);
   const { appearance: followed } = phoneWordsFor(named.device);
-  const opening = openingFor(browserWindows);
   const screens = screensUnder(UNLIT);
   startDrawn(
     openedOver(claimWhileOpen, WAITS_THERE),
     async (signal) => {
       const [
         appearance,
-        starts,
         { WIRE_MARK },
         { PhoneApp },
-        { PAIRING_KEY, storageKeep },
-        last,
+        kept,
         { systemCryptography },
         { realLines },
         { realUnpack },
@@ -595,27 +646,18 @@ const startPhone = (links: Links): void => {
           write: async () => followed,
           ...paintedWhile(signal),
         }),
-        startsKept,
         import("../../../packages/protocol/src/wire"),
         import("./phone/phone-app"),
-        import("./phone/keep"),
-        import("./phone/last-seen").then(({ lastSeenIn }) =>
-          lastSeenIn(window.indexedDB, clock, (why, error) =>
-            console.error(why, error),
-          ),
-        ),
+        openedPhone(),
         import("../../../packages/world/src/post-quantum"),
         import("../../../packages/world/src/real-line"),
         import("../../../packages/world/src/real-unpack"),
       ]);
       return {
         appearance,
-        starts,
         WIRE_MARK,
         PhoneApp,
-        PAIRING_KEY,
-        storageKeep,
-        last,
+        kept,
         systemCryptography,
         realLines,
         realUnpack,
@@ -623,19 +665,15 @@ const startPhone = (links: Links): void => {
     },
     ({
       appearance,
-      starts,
       WIRE_MARK,
       PhoneApp,
-      PAIRING_KEY,
-      storageKeep,
-      last,
+      kept,
       systemCryptography,
       realLines,
       realUnpack,
     }) => (
       <PhoneApp
-        keep={storageKeep(window.localStorage, PAIRING_KEY)}
-        last={last}
+        kept={kept}
         reach={{
           lines: realLines,
           crypto: systemCryptography,
@@ -648,16 +686,17 @@ const startPhone = (links: Links): void => {
         clock={clock}
         every={every}
         visibility={visibility}
-        garden={(client, reach) =>
+        garden={(client, reach, keeps) =>
           garden(
             browserBindings(client),
-            opening,
+            openingFor(browserWindows, keeps.stashes),
             appearance,
-            starts,
+            keeps.starts,
             null,
             null,
             reach,
             screens,
+            { stashes: keeps.stashes, files: filesOf(keeps) },
           )
         }
       />

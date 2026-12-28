@@ -9,7 +9,10 @@ import {
   TendyId,
   type ProcedureName,
 } from "../../../../packages/protocol/src/index";
-import { PHONE_CALLS } from "../../../../packages/protocol/src/phone";
+import {
+  PHONE_CALLS,
+  PHONE_NOT_PAIRED,
+} from "../../../../packages/protocol/src/phone";
 import type { Data } from "../../../../packages/view/src/index";
 import { fixture } from "../../../../packages/view/src/fake";
 import { fakeClient } from "../../../../packages/client/src/fake";
@@ -71,6 +74,7 @@ const asking = () => {
     manualClock(AT),
     fakeVisibility(),
     () => {},
+    () => {},
   );
   return { client, says, went, stop };
 };
@@ -80,6 +84,7 @@ const remembered = (first: Seen | null) => {
   const visibility = fakeVisibility();
   const last = memoryLast(first);
   const { line, says, becomes } = lineSaying();
+  let lets = 0;
   const { client, stop } = remembering(
     line,
     "d-1",
@@ -87,10 +92,23 @@ const remembered = (first: Seen | null) => {
     clock,
     visibility,
     () => {},
+    () => {
+      lets += 1;
+      last.clear();
+    },
   );
   const heard: Data[] = [];
   void client.data(new AbortController().signal, (data) => heard.push(data));
-  return { clock, visibility, last, says, becomes, stop, heard };
+  return {
+    clock,
+    visibility,
+    last,
+    says,
+    becomes,
+    stop,
+    heard,
+    letsGo: () => lets,
+  };
 };
 
 test("the first gardens the computer sends are kept soon after, and later ones at most every half minute, always the newest", () => {
@@ -122,7 +140,7 @@ test("putting the phone away keeps what it saw at once, and a line that says not
   expect(clock.pending()).toEqual([]);
 });
 
-test("once stopped it keeps nothing more, not even gardens that arrive after, and a computer that no longer knows the phone empties what it saw", () => {
+test("once stopped it keeps nothing more, not even gardens that arrive after, and a computer that no longer knows the phone empties what it saw and lets the pairing go, which one that denies it for another reason does not", () => {
   const left = remembered(null);
   left.says(fixture());
   left.stop();
@@ -133,9 +151,12 @@ test("once stopped it keeps nothing more, not even gardens that arrive after, an
   expect([left.last.held(), left.clock.pending()]).toEqual([null, []]);
   const revoked = remembered({ device: "d-1", at: AT, data: fixture() });
   revoked.says(fixture());
-  revoked.becomes({ kind: "unpaired", why: "revoked" });
+  revoked.becomes({ kind: "unpaired", why: PHONE_NOT_PAIRED });
   revoked.clock.advance(KEEPS_EVERY_MS);
-  expect(revoked.last.held()).toBeNull();
+  expect([revoked.last.held(), revoked.letsGo()]).toEqual([null, 1]);
+  const denied = remembered({ device: "d-1", at: AT, data: fixture() });
+  denied.becomes({ kind: "unpaired", why: "the proof was not signed" });
+  expect([denied.last.held(), denied.letsGo()]).toEqual([null, 0]);
 });
 
 test("until the first gardens are here, every call a phone may make waits, but for those that take nothing from the gardens", async () => {
@@ -185,6 +206,7 @@ test("a conversation's live stream waits for the first gardens too", async () =>
     memoryLast(null),
     manualClock(AT),
     fakeVisibility(),
+    () => {},
     () => {},
   );
   const { signal } = new AbortController();

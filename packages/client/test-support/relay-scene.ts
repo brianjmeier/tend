@@ -65,6 +65,8 @@ export type SceneDaemon = {
   /** Says the packed first line's frame comes to this many bytes, whatever it does. */
   packedSays(length: number): void;
   readonly aborted: readonly number[];
+  /** Unpairs every phone it knows, as a press on the computer does. */
+  unpairs(): void;
 };
 
 export type Quiet = "health" | "proof" | null;
@@ -401,6 +403,7 @@ export const sceneDaemon = async (
     answering,
     cut: (code, reason) => ends.forEach((far) => far.close(code, reason)),
     bare: (name) => void bares.add(name),
+    unpairs: () => known.clear(),
     refusePacked: (status) => {
       packedStatus = status;
     },
