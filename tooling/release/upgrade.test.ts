@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import {
-  baselineRef,
   followingPatch,
   mobileCode,
   nextVersion,
@@ -14,63 +13,36 @@ import {
   type ReleaseFeed,
 } from "./upgrade";
 
-test("the first rehearsal uses the reviewed snapshot and later ones require published tags", () => {
-  expect(baselineRef("v0.0.0", false)).toMatch(/^[a-f0-9]{40}$/);
-  expect(() => baselineRef("v0.0.1", false)).toThrow();
-  expect(() => baselineRef("v0.0.0", true)).toThrow();
-  expect(baselineRef("v0.0.1", true)).toBe("refs/tags/v0.0.1");
-});
-
 const sha = "a".repeat(40);
 const base = "b".repeat(40);
-test("the public series starts at 0.0.1 over the rehearsal only snapshot and keeps native builds increasing", () => {
-  const first: Input = {
-    current: "0.0.0",
+test("a rehearsal moves an unchanged pin to the next patch, and the numbers of the phone builds keep growing", () => {
+  const released: Input = {
+    current: "0.0.1",
     pinned: Array(3).fill("0.0.1"),
     release: true,
-    commits: 871,
-    previous: 2000,
+    commits: 872,
+    previous: 10871,
     sha,
     baseline: base,
     onMain: true,
   };
-  const candidate = plan(first);
-  expect(candidate).toMatchObject({
-    current: "0.0.0",
-    version: "0.0.1",
-    previous: "2000",
-    number: "10871",
-    release: true,
-    repin: false,
-  });
-  expect(plan({ ...first, release: false, onMain: false })).toMatchObject({
-    version: "0.0.1",
-    repin: false,
-    release: false,
-  });
-  const second = { ...first, current: "0.0.1", previous: 10871, commits: 872 };
-  expect(plan({ ...second, release: false, onMain: false })).toMatchObject({
+  expect(plan({ ...released, release: false, onMain: false })).toMatchObject({
     version: "0.0.2",
     previous: "10871",
     number: "10872",
     release: false,
     repin: true,
   });
-  expect(plan({ ...second, pinned: Array(3).fill("0.0.2") })).toMatchObject({
+  expect(plan({ ...released, pinned: Array(3).fill("0.0.2") })).toMatchObject({
     version: "0.0.2",
     previous: "10871",
     number: "10872",
     release: true,
+    repin: false,
   });
-  expect(
-    previousRelease(
-      [{ tag_name: "v0.0.1", draft: false, prerelease: false }],
-      "v0.0.0",
-    ),
-  ).toBe("v0.0.1");
-  expect(() => plan(second)).toThrow();
-  expect(() => plan({ ...first, current: "0.1.78" })).toThrow();
-  expect(() => plan({ ...first, pinned: Array(3).fill("0.0.0") })).toThrow();
+  expect(() => plan(released)).toThrow();
+  expect(() => plan({ ...released, current: "0.1.78" })).toThrow();
+  expect(() => plan({ ...released, pinned: Array(3).fill("0.0.0") })).toThrow();
   expect(followingPatch(Array(3).fill("0.0.999"), "0.0.999")).toBe("0.1.0");
   expect(mobileCode("2099.998.0")).toBe(2100000000);
   expect(() => mobileCode("2099.998.1")).toThrow();
@@ -127,50 +99,38 @@ test("ordinary CI can rehearse the next patch from the same version, without giv
   ).toThrow();
 });
 
-test("a missing published baseline is allowed only at the explicit bootstrap, never after the first public tag", () => {
-  expect(previousRelease([], "v0.1.77")).toBe("v0.1.77");
+test("an upgrade starts from the newest stable release, on Android from the newest one with an APK, and nothing released is refused", () => {
+  const nothing = "Nothing is released yet";
+  expect(() => previousRelease([])).toThrow(nothing);
   const stable = { tag_name: "v0.2.1", draft: false, prerelease: false };
   expect(
-    previousRelease(
-      [{ ...stable, tag_name: "android-beta-17", prerelease: true }, stable],
-      "v0.1.77",
-    ),
+    previousRelease([
+      { ...stable, tag_name: "android-beta-17", prerelease: true },
+      stable,
+    ]),
   ).toBe("v0.2.1");
   expect(
-    previousAndroidRelease(
-      [
-        {
-          tag_name: "v0.2.2",
-          draft: false,
-          prerelease: false,
-          assets: [{ name: "Tend-0.2.2-macos-arm64.app.tar.gz" }],
-        },
-        {
-          tag_name: "v0.2.1",
-          draft: false,
-          prerelease: false,
-          assets: [{ name: "Tend-4001.apk" }],
-        },
-      ],
-      "v0.0.0",
-    ),
-  ).toEqual({ current: "v0.2.1", published: true });
-  expect(
-    previousAndroidRelease(
-      [
-        {
-          tag_name: "v0.2.2",
-          draft: false,
-          prerelease: false,
-          assets: [{ name: "latest.json" }],
-        },
-      ],
-      "v0.0.0",
-    ),
-  ).toEqual({ current: "v0.0.0", published: false });
+    previousAndroidRelease([
+      {
+        tag_name: "v0.2.2",
+        draft: false,
+        prerelease: false,
+        assets: [{ name: "Tend-0.2.2-macos-arm64.app.tar.gz" }],
+      },
+      {
+        tag_name: "v0.2.1",
+        draft: false,
+        prerelease: false,
+        assets: [{ name: "Tend-4001.apk" }],
+      },
+    ]),
+  ).toBe("v0.2.1");
   expect(() =>
-    previousRelease([{ ...stable, tag_name: "broken" }], "v0.1.77"),
-  ).toThrow();
+    previousAndroidRelease([{ ...stable, assets: [{ name: "latest.json" }] }]),
+  ).toThrow(nothing);
+  expect(() => previousRelease([{ ...stable, tag_name: "broken" }])).toThrow(
+    "Expected a version tag",
+  );
 });
 
 test("all signed architecture downloads name the same release and source commit", () => {

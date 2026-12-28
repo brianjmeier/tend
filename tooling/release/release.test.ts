@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
 
+import { workflowNamed } from "../workflow-files";
 import { going, type Known, type Release } from "./release";
 
 const commit = `ab12cd34${"0".repeat(32)}`;
@@ -197,38 +197,18 @@ test("a release that stopped after its tag was made can be run again", async () 
   ).toMatchObject({ version: "0.0.26" });
 });
 
-type Workflow = {
-  on: { workflow_dispatch?: { inputs?: Record<string, object> } };
-  concurrency: object;
-  jobs: Record<
-    string,
-    {
-      if?: string;
-      needs?: string[];
-      environment?: string;
-      permissions?: object;
-      uses?: string;
-      steps?: { id?: string; run?: string }[];
-    }
-  >;
-};
-const workflow = async (name: string): Promise<Workflow> =>
-  Bun.YAML.parse(
-    await Bun.file(
-      resolve(import.meta.dir, `../../.github/workflows/${name}.yml`),
-    ).text(),
-  ) as Workflow;
-
 test("releasing takes one press by the owner, names the candidate, and checks it before anything changes", async () => {
-  const { on, jobs } = await workflow("release");
+  const { on, jobs } = await workflowNamed("release");
   expect(Object.keys(on)).toEqual(["workflow_dispatch"]);
-  const { inputs } = on.workflow_dispatch!;
-  expect(Object.keys(inputs!)).toEqual(["candidate"]);
-  expect(inputs!["candidate"]).toMatchObject({
-    required: true,
-    type: "string",
+  expect(on.workflow_dispatch).toEqual({
+    inputs: {
+      candidate: {
+        description: expect.any(String),
+        required: true,
+        type: "string",
+      },
+    },
   });
-  expect(inputs!["candidate"]).not.toHaveProperty("default");
   const { release, next, play } = jobs;
   expect(release!.environment).toBeUndefined();
   expect(release!.if).toContain("github.actor == github.repository_owner");
@@ -246,7 +226,7 @@ test("releasing takes one press by the owner, names the candidate, and checks it
 });
 
 test("every landing may start a cut, one runs at a time, and only a complete one is offered", async () => {
-  const { on, concurrency, jobs } = await workflow("cut-release");
+  const { on, concurrency, jobs } = await workflowNamed("cut-release");
   expect(JSON.stringify(on)).toBe(
     '{"push":{"branches":["main"]},"workflow_dispatch":null}',
   );
@@ -261,5 +241,5 @@ test("every landing may start a cut, one runs at a time, and only a complete one
   const offers = /--draft=false/;
   expect(JSON.stringify(jobs["complete"])).toMatch(offers);
   for (const name of ["update", "mobile-release"])
-    expect(JSON.stringify(await workflow(name))).not.toMatch(offers);
+    expect(JSON.stringify(await workflowNamed(name))).not.toMatch(offers);
 });

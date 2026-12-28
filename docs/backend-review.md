@@ -145,9 +145,5 @@ CPU time includes setup, work, checks and shutdown. These are small
 samples on a shared development machine, so small differences between
 Core and Native are inconclusive.
 
-```sh
-bun run bench 6 100 --mixed
-bun run bench 3 129 --boards
-bun run bench 3 100 --cold
-bun run bench 3 100 --mixed --cold
-```
+The [original report](backend-benchmark.md#how-the-comparison-was-made)
+names the last commit that held these scripts.

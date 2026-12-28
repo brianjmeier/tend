@@ -1,4 +1,4 @@
-export const MINIMUM_BUN_VERSION = "1.5.0";
+import { MINIMUM_BUN_VERSION } from "../apps/install/src/minimum-bun";
 
 const releaseOf = (version: string): string => version.split(/[-+]/)[0]!;
 

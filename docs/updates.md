@@ -261,12 +261,11 @@ update channel.
 Run verification without release credentials. Release only from a reviewed
 main commit with version pins in agreement. Run the required suites on the
 exact revision being packaged. The release process must leave the source
-branch, installed app and local development feed alone.
+branch and the installed app alone.
 
 1. Build the app with the production HTTPS feed and pinned verification
-   key. Require the matching helper archives. Keep the loopback feed for
-   developer builds. Existing loopback clients need one bridge release
-   before they can see a hosted feed.
+   key. Require the matching helper archives. A window built from source has
+   no feed.
 2. For public Mac distribution, sign the nested binaries and app with
    Developer ID, notarize and staple. Verify the resulting bundle. Then
    sign the final update archive with the Tauri updater key and verify it

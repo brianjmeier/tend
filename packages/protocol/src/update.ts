@@ -140,16 +140,3 @@ export const notesBuild = (
   );
   return parsed.kind === "id" ? { build: parsed.id, tests } : null;
 };
-
-export const POKE_SOCKET = "update-check.sock";
-
-export const POKE_PATH = "/native/update-check";
-
-export type PokeHeard =
-  "checking" | "already-checking" | "not-running" | "not-asked";
-
-export const pokeHeard = (status: number | null): PokeHeard => {
-  if (status === null) return "not-running";
-  if (status === 202) return "checking";
-  return status === 503 ? "already-checking" : "not-asked";
-};

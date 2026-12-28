@@ -19,33 +19,37 @@ import {
   shipsPeer,
 } from "./desktop-release";
 
-const pack = (failAt: "fixture" | "candidate") => {
+test("a large desktop inventory leaves the candidate's failure and the build's exit code visible in CI", () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tend-pack-output-")));
   try {
     const run = join(dir, "runner");
-    const previous = join(run, "current");
-    mkdirSync(previous, { recursive: true });
-    const baseline = "1".repeat(40);
+    mkdirSync(join(run, "current"), { recursive: true });
     const program = (name: string, body: string) =>
       writeFileSync(join(dir, name), "#!/bin/bash\nset -eu\n" + body, {
         mode: 0o700,
       });
     program("git", 'echo "$BASELINE"');
+    program("curl", 'touch "${@: -1}"');
+    program(
+      "tar",
+      `
+app="\${@: -1}/Tend.app/Contents/MacOS"
+mkdir -p "$app"
+echo "trusted key https://github.com/own/tend/releases/latest/download/latest.json" > "$app/tend-window"
+`,
+    );
     program(
       "bun",
       `
-stage=candidate
-if [[ "$PWD" = "$RUNNER_TEMP/current" ]]; then stage=fixture; fi
+case "$*" in
+  "tooling/release/desktop.ts key") echo "trusted key"; exit ;;
+  "run build --candidate") ;;
+  *) exit ;;
+esac
 awk 'BEGIN { for (i=0;i<6000;i++) print "     1000  shipped/file-" i }'
-if [[ "$stage" = "$FAIL_AT" ]]; then
-  echo "last detail for $stage"
-  echo "cannot build $stage" >&2
-  exit 23
-fi
-out=.cache/tend/build/0.0.0+abcd
-mkdir -p "$out"/{Tend.app,macos-arm64,code}
-touch "$out"/{manifest.json,macos-arm64.tar.gz}
-echo "built $stage"
+echo "last detail for the candidate"
+echo "cannot build the candidate" >&2
+exit 23
 `,
     );
     const result = Bun.spawnSync(
@@ -60,38 +64,26 @@ echo "built $stage"
           PATH: dir + ":/bin:/usr/bin",
           RUNNER_TEMP: run,
           TARGET: "macos-arm64",
-          CURRENT: "0.0.0",
-          VERSION: "0.0.1",
-          BASELINE: baseline,
+          CURRENT: "0.0.1",
+          VERSION: "0.0.2",
+          BASELINE: "1".repeat(40),
+          DISTRIBUTION: "own/tend",
           RELEASE: "false",
-          PUBLISHED: "false",
-          FAIL_AT: failAt,
         },
         stdout: "pipe",
         stderr: "pipe",
       },
     );
-    return {
-      code: result.exitCode,
-      output: result.stdout.toString() + result.stderr.toString(),
-    };
+    const output = result.stdout.toString() + result.stderr.toString();
+    expect([result.exitCode, output]).toEqual([1, expect.any(String)]);
+    expect(output).toContain("the build ended with 23");
+    expect(output).toContain("cannot build the candidate");
+    expect(output).toContain("last detail for the candidate");
+    expect(output.length).toBeLessThan(4096);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-};
-
-test.each(["fixture", "candidate"] as const)(
-  "a large desktop inventory leaves the %s failure and the build's exit code visible in CI",
-  (stage) => {
-    const { code, output } = pack(stage);
-    expect(code).toBe(1);
-    expect(output).toContain("the build ended with 23");
-    expect(output).toContain("cannot build " + stage);
-    expect(output).toContain("last detail for " + stage);
-    expect(output.length).toBeLessThan(4096);
-    if (stage === "candidate") expect(output).toContain("built fixture");
-  },
-);
+});
 
 test("the app is checked on a display of its own, and once signed under the real user manager on its own bus", () => {
   const upgrade = {
@@ -140,7 +132,6 @@ test("what cannot be packaged, taken apart or upgraded is refused before anythin
           TARGET: "linux-x64",
           CURRENT: "0.1.77",
           VERSION: "0.1.78",
-          PUBLISHED: "true",
           RELEASE: "false",
           ...env,
         },
@@ -169,9 +160,7 @@ test("what cannot be packaged, taken apart or upgraded is refused before anythin
   expect(run(["package"], { VERSION: "0.1.77" })).toEqual(
     refused("0.1.77 is not newer than 0.1.77"),
   );
-  expect(run(["package"], { PUBLISHED: "false" })).toEqual(
-    refused("0.1.77 is not published"),
-  );
+  expect(run(["package"])).toEqual(refused("DISTRIBUTION is required"));
   expect(run(["signed"], { RUNNER_ENVIRONMENT: "self-hosted" })).toEqual(
     refused("a disposable GitHub-hosted runner is required"),
   );
@@ -201,7 +190,6 @@ test("a release with uncommitted changes is refused before either side is built"
           TARGET: "linux-x64",
           CURRENT: "0.1.77",
           VERSION: "0.1.78",
-          PUBLISHED: "true",
           DISTRIBUTION: "own/tend",
           RELEASE: "true",
         },

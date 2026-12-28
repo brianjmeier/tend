@@ -8,7 +8,6 @@ use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::mpsc;
 
 pub const UPDATE_CHECK_SOCKET: &str = "update-check.sock";
-const UPDATE_CHECK_REQUEST: &[u8] = b"POST /native/update-check HTTP/1.";
 const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 pub const TICK: Duration = Duration::from_secs(5);
 pub const SLEEP_GAP: Duration = Duration::from_secs(30);
@@ -52,7 +51,6 @@ impl WakeDetector {
 pub enum CheckReason {
     Interval,
     Wake,
-    Poke,
 }
 
 fn offer_check(reasons: &mpsc::Sender<CheckReason>, reason: CheckReason) -> bool {
@@ -95,16 +93,12 @@ pub async fn on_wake(sleep: Sleep, clock: Clock, reasons: mpsc::Sender<CheckReas
 
 #[derive(Debug, PartialEq, Eq)]
 enum Request {
-    Check,
     State,
     Install(String),
     SwitchNow,
 }
 
 fn request_of(head: &[u8]) -> Option<Request> {
-    if head.starts_with(UPDATE_CHECK_REQUEST) {
-        return Some(Request::Check);
-    }
     let line = std::str::from_utf8(head).ok()?.split("\r\n").next()?;
     let mut words = line.split(' ');
     let (method, path, version) = (words.next()?, words.next()?, words.next()?);
@@ -139,7 +133,7 @@ fn snapshot_answer(result: Result<Snapshot, String>) -> Vec<u8> {
     }
 }
 
-async fn answer_request<B: Backend>(mut stream: tokio::net::UnixStream, reasons: mpsc::Sender<CheckReason>, owner: Arc<Updater<B>>) {
+async fn answer_request<B: Backend>(mut stream: tokio::net::UnixStream, owner: Arc<Updater<B>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut head = Vec::new();
     let mut chunk = [0u8; 512];
@@ -156,8 +150,6 @@ async fn answer_request<B: Backend>(mut stream: tokio::net::UnixStream, reasons:
     .await;
     let request = (read.is_ok_and(|read| read.is_ok()) && header_end(&head).is_some()).then(|| request_of(&head)).flatten();
     let answer = match request {
-        Some(Request::Check) if offer_check(&reasons, CheckReason::Poke) => empty("202 Accepted"),
-        Some(Request::Check) => empty("503 Service Unavailable"),
         Some(Request::State) => snapshot_answer(owner.read()),
         Some(Request::Install(token)) => snapshot_answer(owner.install(&token).await),
         Some(Request::SwitchNow) => snapshot_answer(owner.switch_now().await),
@@ -166,11 +158,11 @@ async fn answer_request<B: Backend>(mut stream: tokio::net::UnixStream, reasons:
     stream.write_all(&answer).await.ok();
 }
 
-pub async fn serve_requests<B: Backend>(listener: tokio::net::UnixListener, reasons: mpsc::Sender<CheckReason>, owner: Arc<Updater<B>>) {
+pub async fn serve_requests<B: Backend>(listener: tokio::net::UnixListener, owner: Arc<Updater<B>>) {
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
-                tokio::spawn(answer_request(stream, reasons.clone(), owner.clone()));
+                tokio::spawn(answer_request(stream, owner.clone()));
             }
             Err(error) => {
                 eprintln!("[tend] the update-check socket stopped accepting: {error}");
@@ -188,7 +180,7 @@ pub async fn drive_checks<F: Future<Output = Result<Snapshot, String>>>(check: i
     }
 }
 
-fn bind_pokes(path: &Path) -> std::io::Result<tokio::net::UnixListener> {
+fn bind_requests(path: &Path) -> std::io::Result<tokio::net::UnixListener> {
     match std::fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -200,26 +192,26 @@ fn bind_pokes(path: &Path) -> std::io::Result<tokio::net::UnixListener> {
 }
 
 // A first open runs before the daemon has made its data folder.
-async fn bind_pokes_once_there(path: &Path, sleep: Sleep) -> std::io::Result<tokio::net::UnixListener> {
+async fn bind_once_there(path: &Path, sleep: Sleep) -> std::io::Result<tokio::net::UnixListener> {
     loop {
-        match bind_pokes(path) {
+        match bind_requests(path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => sleep(TICK).await,
             bound => return bound,
         }
     }
 }
 
-pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf, planned: Planned) {
+pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, socket: PathBuf, planned: Planned) {
     let (reasons, received) = mpsc::channel(1);
     let sleep = real_sleep();
     let clock: Clock = Arc::new(|| (Instant::now(), SystemTime::now()));
     tauri::async_runtime::spawn(every(CHECK_EVERY, sleep.clone(), clock.clone(), planned, reasons.clone()));
-    tauri::async_runtime::spawn(on_wake(sleep.clone(), clock, reasons.clone()));
+    tauri::async_runtime::spawn(on_wake(sleep.clone(), clock, reasons));
     let served = owner.clone();
     tauri::async_runtime::spawn(async move {
-        match bind_pokes_once_there(&poke_socket, sleep).await {
-            Ok(listener) => serve_requests(listener, reasons, served).await,
-            Err(error) => eprintln!("[tend] {} could not be opened: {error}", poke_socket.display()),
+        match bind_once_there(&socket, sleep).await {
+            Ok(listener) => serve_requests(listener, served).await,
+            Err(error) => eprintln!("[tend] {} could not be opened: {error}", socket.display()),
         }
     });
     tauri::async_runtime::spawn(drive_checks(scheduled(owner), received));
@@ -353,7 +345,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
         let path = directory.path().join(UPDATE_CHECK_SOCKET);
-        let _listener = bind_pokes(&path).unwrap();
+        let _listener = bind_requests(&path).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     }
 
@@ -367,25 +359,19 @@ mod tests {
             std::fs::create_dir(&made).unwrap();
             Box::pin(async {})
         });
-        bind_pokes_once_there(&path, sleep).await.unwrap();
+        bind_once_there(&path, sleep).await.unwrap();
         assert!(path.exists());
     }
 
     #[tokio::test]
-    async fn a_poke_on_the_update_check_socket_fires_a_check_and_nothing_else_does() {
+    async fn a_request_the_socket_does_not_know_is_not_found_and_a_stale_socket_file_is_replaced() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join(UPDATE_CHECK_SOCKET);
         std::fs::write(&path, "stale").unwrap();
-        let (reasons, mut received) = mpsc::channel(1);
         let (owner, _, _) = world(false);
-        let served = tokio::spawn(serve_requests(bind_pokes(&path).unwrap(), reasons, owner));
-        let ask = asker(path.clone());
-        let other = ask("GET /native/update-check HTTP/1.1\r\nHost: localhost\r\n\r\n".into()).await;
+        let served = tokio::spawn(serve_requests(bind_requests(&path).unwrap(), owner));
+        let other = asker(path.clone())("POST /native/update-check HTTP/1.1\r\nHost: localhost\r\n\r\n".into()).await;
         assert!(other.starts_with("HTTP/1.1 404"), "{other}");
-        assert!(received.try_recv().is_err());
-        let poked = ask("POST /native/update-check HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n".into()).await;
-        assert!(poked.starts_with("HTTP/1.1 202"), "{poked}");
-        assert_eq!(received.recv().await, Some(CheckReason::Poke));
         served.abort();
     }
 
@@ -397,11 +383,10 @@ mod tests {
     async fn the_daemons_install_request_installs_the_offer_as_the_install_press_does_and_waits_for_idle() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join(UPDATE_CHECK_SOCKET);
-        let (reasons, _received) = mpsc::channel(1);
         let (owner, backend, restarts) = world(false);
         let token = staged(&owner).await;
         backend.hold_gate.held.store(true, Ordering::SeqCst);
-        let served = tokio::spawn(serve_requests(bind_pokes(&path).unwrap(), reasons, owner.clone()));
+        let served = tokio::spawn(serve_requests(bind_requests(&path).unwrap(), owner.clone()));
         let ask = asker(path.clone());
         let state = ask("GET /native/update-state HTTP/1.1\r\nHost: tend.local\r\n\r\n".into()).await;
         assert!(state.starts_with("HTTP/1.1 200"), "{state}");
@@ -433,11 +418,12 @@ mod tests {
         assert_eq!(request_of(b"POST /native/update-install/a%20b HTTP/1.1\r\n\r\n"), None);
         assert_eq!(request_of(b"GET /native/update-install/update-3 HTTP/1.1\r\n\r\n"), None);
         assert_eq!(request_of(b"POST /native/update-state HTTP/1.1\r\n\r\n"), None);
+        assert_eq!(request_of(b"POST /native/update-check HTTP/1.1\r\n\r\n"), None);
     }
 
     #[tokio::test]
     async fn every_scheduled_check_downloads_and_stages_an_offered_build_and_none_refreshes() {
-        for reason in [CheckReason::Interval, CheckReason::Wake, CheckReason::Poke] {
+        for reason in [CheckReason::Interval, CheckReason::Wake] {
             let (owner, backend, restarts) = world(false);
             scheduled(owner.clone())(reason).await.unwrap();
             let ready = until(&owner, |state| !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging)).await;
@@ -453,7 +439,7 @@ mod tests {
         let counted = checks.clone();
         let (reasons, received) = mpsc::channel(4);
         reasons.send(CheckReason::Interval).await.unwrap();
-        reasons.send(CheckReason::Poke).await.unwrap();
+        reasons.send(CheckReason::Wake).await.unwrap();
         drop(reasons);
         drive_checks(
             move |_| {

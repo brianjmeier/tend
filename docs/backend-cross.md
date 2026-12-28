@@ -115,19 +115,12 @@ excludes helpers, agents and containers. All workloads share the same
 Apple M4 Max with 48 GiB. Network contention, WAN latency and model
 inference can change the trade-off.
 
-## Reproduction
+## How it was measured
 
-Use Apple Silicon macOS with Docker configured for Linux ARM64, OpenSSH,
-OpenSSL and Bun 1.5.0. From the checkout run the following command.
-
-```sh
-bun run bench cross 3 100
-```
-
-The command builds all three variants on both platforms. It uses a
-Linux Bun image matching the host version by default. To use a local
-Linux ARM64 Bun executable, set `TEND_BENCH_LINUX_BUN` to its absolute
-path. The recorded trials used the latter option. The fixture creates
-disposable SSH keys, a local TLS certificate, temporary homes and
-containers with ports bound to loopback. A run fails if a fixed build
-requests the archive more than once or any peer has the wrong digest.
+The trials ran on Apple Silicon macOS with Docker for Linux ARM64, OpenSSH
+and Bun 1.5.0, and built all three variants on both platforms. The fixture
+made disposable SSH keys, a local TLS certificate, temporary homes and
+containers with ports bound to loopback. A run failed if a fixed build
+requested the archive more than once or any peer had the wrong digest.
+The [original report](backend-benchmark.md#how-the-comparison-was-made)
+names the last commit that held these scripts.

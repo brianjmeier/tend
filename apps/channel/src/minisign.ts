@@ -1,5 +1,7 @@
 import { createHash, verify } from "node:crypto";
 
+import { Refusal } from "./run";
+
 export type PublicKey = { readonly id: Buffer; readonly key: Buffer };
 
 const SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex");
@@ -16,6 +18,15 @@ export const minisignPublicKey = (encoded: string): PublicKey | null => {
     line === undefined ? Buffer.alloc(0) : Buffer.from(line, "base64");
   if (raw.length !== 42 || raw.subarray(0, 2).toString() !== "Ed") return null;
   return { id: raw.subarray(2, 10), key: raw.subarray(10) };
+};
+
+/** The key every released window trusts, as the repository's variable gives it. */
+export const productionKey = (encoded: string): string => {
+  if (minisignPublicKey(encoded) === null)
+    throw new Refusal(
+      "Set TEND_UPDATER_PUBLIC_KEY to a valid production verification key.",
+    );
+  return encoded.trim();
 };
 
 export const verifyMinisign = (

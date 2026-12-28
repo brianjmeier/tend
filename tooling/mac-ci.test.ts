@@ -11,10 +11,9 @@ import {
   testedInPull,
   upgradedOnMac,
 } from "./mac-result";
+import { workflowNamed } from "./workflow-files";
 
-const CI = await Bun.file(
-  resolve(import.meta.dir, "../.github/workflows/ci.yml"),
-).text();
+const { text: CI } = await workflowNamed("ci");
 let root = "";
 
 beforeAll(async () => {
@@ -347,32 +346,16 @@ describe("a cut reuses what already proved the commit it cuts", () => {
   });
 
   test("CI still runs in a cut that found no proof, and nothing is signed before either", async () => {
-    const read = async (name: string) =>
-      Bun.YAML.parse(
-        await Bun.file(
-          resolve(import.meta.dir, `../.github/workflows/${name}.yml`),
-        ).text(),
-      ) as {
-        jobs: Record<
-          string,
-          {
-            needs?: string | string[];
-            if?: string;
-            uses?: string;
-            steps?: { run?: string }[];
-          }
-        >;
-      };
-    const { jobs } = await read("source");
+    const { jobs } = await workflowNamed("source");
     expect(jobs["evidence"]!.steps!.at(-1)!.run).toBe(
       "bun tooling/mac-result.ts cut",
     );
     expect(jobs["verify"]).toMatchObject({
-      needs: "evidence",
+      needs: ["evidence"],
       if: "${{ !cancelled() && needs.evidence.outputs.verified != 'true' }}",
       uses: "./.github/workflows/ci.yml",
     });
-    const cut = (await read("cut-release")).jobs;
+    const cut = (await workflowNamed("cut-release")).jobs;
     expect(cut["ci"]!.uses).toBe("./.github/workflows/source.yml");
     for (const name of ["desktop", "phones", "testflight", "complete"])
       expect(cut[name]!.needs).toContain("ci");
@@ -469,13 +452,7 @@ describe("a cut takes the owner's Mac's word for the upgrades that only prove", 
   });
 
   test("GitHub runs both upgrades unless that word was taken, and no job is skipped as a whole, which could skip signing", async () => {
-    type Step = { if?: string; run?: string };
-    type Job = { if?: string; "runs-on"?: string; steps?: Step[] };
-    const { jobs } = Bun.YAML.parse(
-      await Bun.file(
-        resolve(import.meta.dir, "../.github/workflows/mobile-release.yml"),
-      ).text(),
-    ) as { jobs: Record<string, Job> };
+    const { jobs } = await workflowNamed("mobile-release");
     const asking = Object.entries(jobs).filter(([, job]) =>
       job.steps?.some((step) => step.run?.includes("mac-result.ts")),
     );

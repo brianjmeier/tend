@@ -483,9 +483,7 @@ if (import.meta.main) {
     async (version, sha) => {
       const repo = needed("GITHUB_REPOSITORY");
       const tag = "v" + version;
-      await verifyDeployment(repo, sha, ["deliver-app-store"], {
-        kind: "candidate",
-      });
+      await verifyDeployment(repo, sha, ["deliver-app-store"]);
       await requireSignedDelivery(repositoryReader(repo), tag, sha);
     },
     event === "workflow_dispatch",

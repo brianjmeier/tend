@@ -1,23 +1,7 @@
-type SigningRequest = { kind: "candidate" } | { kind: "manual" };
-
-/** A candidate signs without a reviewer because its run already builds what landed on main. */
-export const signingRequest = (
-  purpose: string,
-  asked: string,
-  event: string,
-): SigningRequest => {
-  if (
-    asked === "candidate" &&
-    (event === "push" || event === "workflow_dispatch")
-  )
-    return { kind: "candidate" };
-  if (
-    asked === "manual" &&
-    event === "workflow_dispatch" &&
-    purpose === "phones"
-  )
-    return { kind: "manual" };
-  throw new Error("Signing requires a candidate cut or a manual phone beta");
+/** Signing needs no reviewer because its run already builds what landed on main. */
+export const requireCut = (event: string): void => {
+  if (event !== "push" && event !== "workflow_dispatch")
+    throw new Error("Only a landing or a person on main starts signing");
 };
 
 type Ruleset = {
@@ -66,10 +50,12 @@ export const requireMainOnly = (
   }
 };
 
-export const checkProtection = (
-  { main, rules, environment, policies }: Protection,
-  request: SigningRequest,
-) => {
+export const checkProtection = ({
+  main,
+  rules,
+  environment,
+  policies,
+}: Protection) => {
   if (main.protected !== true)
     throw new Error("Protect main before enabling signing");
   const protectedTags = rules.filter((set) => {
@@ -91,23 +77,17 @@ export const checkProtection = (
       throw new Error("Missing tag protection for " + required);
   }
   requireMainOnly(environment.deployment_branch_policy, policies);
-  if (
-    request.kind === "candidate" &&
-    !environment.protection_rules.some(
-      (rule) => rule.type === "required_reviewers",
-    )
-  )
-    return;
+  const reviews = environment.protection_rules.filter(
+    (rule) => rule.type === "required_reviewers",
+  );
+  if (reviews.length === 0) return;
   if (environment.can_admins_bypass !== false)
     throw new Error(
       "GitHub must explicitly report administrator bypass disabled (can_admins_bypass: false).",
     );
   if (
-    !environment.protection_rules.some(
-      (rule) =>
-        rule.type === "required_reviewers" &&
-        rule.prevent_self_review === true &&
-        rule.reviewers.length > 0,
+    !reviews.some(
+      (rule) => rule.prevent_self_review === true && rule.reviewers.length > 0,
     )
   ) {
     throw new Error("Require an independent environment reviewer");
@@ -115,10 +95,8 @@ export const checkProtection = (
 };
 
 export const requiredEnvironments = (purpose: string, mode: string) => {
-  if (purpose === "phones") {
-    if (mode === "both") return ["phone-android", "phone-ios"];
-    if (mode === "android" || mode === "ios") return ["phone-" + mode];
-  }
+  if (purpose === "phones" && (mode === "android" || mode === "ios"))
+    return ["phone-" + mode];
   if (purpose === "release") {
     const common = [
       "phone-android",
@@ -153,7 +131,6 @@ export async function verifyDeployment(
   repo: string,
   sha: string,
   targets: readonly string[],
-  request: SigningRequest,
 ) {
   const get = repositoryReader(repo);
   const main = await get("branches/main");
@@ -173,30 +150,25 @@ export async function verifyDeployment(
   for (const name of targets) {
     const path = "environments/" + name;
     console.log("Checking deployment protections for " + name);
-    checkProtection(
-      {
-        main,
-        rules,
-        environment: await get(path),
-        policies: await get(path + "/deployment-branch-policies"),
-      },
-      request,
-    );
+    checkProtection({
+      main,
+      rules,
+      environment: await get(path),
+      policies: await get(path + "/deployment-branch-policies"),
+    });
   }
 }
 
 if (import.meta.main) {
   if (process.env.GITHUB_REF !== "refs/heads/main")
     throw new Error("Signing requires main");
-  const purpose = process.argv[2] ?? "";
-  const targets = requiredEnvironments(purpose, process.argv[3] ?? "");
+  requireCut(process.env.GITHUB_EVENT_NAME ?? "");
+  const targets = requiredEnvironments(
+    process.argv[2] ?? "",
+    process.argv[3] ?? "",
+  );
   const repo = process.env.GITHUB_REPOSITORY;
   const sha = process.env.SOURCE;
   if (!repo || !sha) throw new Error("Missing repository or source commit");
-  const request = signingRequest(
-    purpose,
-    process.env.REQUEST ?? "",
-    process.env.GITHUB_EVENT_NAME ?? "",
-  );
-  await verifyDeployment(repo, sha, targets, request);
+  await verifyDeployment(repo, sha, targets);
 }

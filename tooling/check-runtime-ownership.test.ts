@@ -37,7 +37,7 @@ describe("check-runtime-ownership", () => {
       ].join("\n"),
     );
     const scoped = source(
-      "apps/daemon/src/stations/fine.ts",
+      "apps/daemon/src/turns/fine.ts",
       [
         'import type { DaemonScope } from "../scope/daemon-runtime"',
         "export const start = (scope: DaemonScope) => scope.child(null)",

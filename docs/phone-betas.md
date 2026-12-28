@@ -1,25 +1,25 @@
 # Phone betas
 
 [Candidates](releasing.md#candidates-and-releases) build both phone platforms and test upgrades
-before delivery. Manual builds from main stop at CI artifacts for QA.
+before delivery. The signed builds are also artifacts of the run.
 Anyone signed in with repository read access can
 [download those artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
 On public source, treat uploaded builds as public.
 
 ## Build
 
-On main, dispatch [Build a phone beta](../.github/workflows/phone-beta.yml)
-with a platform and a positive build number greater than the previous one
-for that platform. The app version comes from the checked-in version pins.
-The workflow verifies the same commit with CI before packaging. Review
-the resulting artifact and checksum from the run.
+Every candidate builds and signs both apps, each in its own run of the
+[phone workflow](../.github/workflows/phone-beta.yml). Nothing else can start
+it. The cut asks for it only after CI passed the same commit. The app version
+comes from the checked-in version pins, and the build number from the cut.
+To test a branch, start the
+[upgrade rehearsal](local-cd.md#rehearse-a-release), which builds both apps
+unsigned.
 
 Allow only the protected main branch in each environment, including for
 candidates. Follow the [release protections](releasing.md).
 Keep signing secrets in the platform environment. For a candidate,
 the landing on main authorizes the phone builds alongside desktop.
-Manual beta builds require an independent environment reviewer. If no
-reviewers are configured, only a candidate can sign.
 
 | Environment         | Inputs                                                                                                                                                                                                                                                                                             |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
