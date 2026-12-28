@@ -96,9 +96,18 @@ const KINDS = {
       2048,
     ),
   },
+  commands: {
+    maxRunning: mostAtOnce(
+      "How many heavy commands run at once on this machine while the others wait",
+      3,
+      64,
+    ),
+  },
 } satisfies Record<string, Partial<Record<Limit, Limited>>>;
 
 export type Kind = keyof typeof KINDS;
+
+export const QUEUE = "resources.queue";
 
 export const limitId = (kind: Kind, limit: Limit): string =>
   `resources.${kind}.${limit}`;
@@ -106,14 +115,26 @@ export const limitId = (kind: Kind, limit: Limit): string =>
 export const isLimited = (kind: Kind, limit: Limit): boolean =>
   Object.hasOwn(KINDS[kind], limit);
 
-export const LIMITS: readonly SettingDeclaration[] = Object.entries(
-  KINDS,
-).flatMap(([kind, limits]) =>
-  Object.entries(limits).map(([limit, limited]) => ({
-    ...limited,
-    id: limitId(kind as Kind, limit as Limit),
-    shownOn: "page" as const,
+/** What the person chooses for a machine: whether heavy commands wait in line, and each limit. */
+export const SETTINGS: readonly SettingDeclaration[] = [
+  {
+    id: QUEUE,
+    label:
+      "Let heavy commands of Tendies, such as builds and test runs, wait in line when a machine is busy",
+    default: false,
+    control: { kind: "toggle" },
+    refuses: refusesNothing,
+    shownOn: "page",
     job: "machines",
     critical: null,
-  })),
-);
+  },
+  ...Object.entries(KINDS).flatMap(([kind, limits]) =>
+    Object.entries(limits).map(([limit, limited]) => ({
+      ...limited,
+      id: limitId(kind as Kind, limit as Limit),
+      shownOn: "page" as const,
+      job: "machines",
+      critical: null,
+    })),
+  ),
+];

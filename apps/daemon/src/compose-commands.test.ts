@@ -8,7 +8,7 @@ import {
   resting,
 } from "../../../packages/world/src/fake";
 import type { Output } from "../../../packages/world/src/index";
-import { HOLDS } from "../../../toolkits/commands/index";
+import { QUEUE } from "../../../packages/tend/src/leases/kinds";
 import { fakeSecretStore } from "./settings/fake";
 import { lineOf } from "./test-support/commands-line";
 import {
@@ -59,7 +59,7 @@ const started = async (asked: { readonly held: boolean | null }) => {
         },
       }),
     (toolkit) =>
-      toolkit === "commands"
+      toolkit === "resources"
         ? (name, ...asked) => {
             reached.push(name);
             return line.client(name, ...asked);
@@ -69,9 +69,8 @@ const started = async (asked: { readonly held: boolean | null }) => {
   const home = await homeOf(daemon);
   await setHomeAutomations(daemon, "on");
   if (asked.held !== null)
-    await rpc(daemon, "settings.write", daemon.app, {
-      tendy: home,
-      id: HOLDS,
+    await rpc(daemon, "settings.writeHere", daemon.app, {
+      id: QUEUE,
       path: [],
       value: asked.held,
     });
@@ -125,26 +124,6 @@ test("until the person turns it on, no command is held and neither Leasehold nor
     { kind: "allow" },
     [],
   ]);
-});
-
-test("turned on for one garden alone, only the commands in it are held", async () => {
-  const d = await started({ held: null });
-  await rpc(d.daemon, "settings.write", d.daemon.app, {
-    tendy: d.agent,
-    id: HOLDS,
-    path: [],
-    value: true,
-  });
-  await startUnder(d.daemon, "agent", await homeOf(d.daemon));
-  const beside = tendyToken(d.daemon, d.daemon.program.launches().length - 1);
-  const inIt = d.builds();
-  await d.clock.passes(45_000);
-  const seen = [
-    ((await inIt) as { readonly kind: string }).kind,
-    await d.builds(beside),
-  ];
-  await d.daemon.stop();
-  expect(seen).toEqual(["refuse", { kind: "allow" }]);
 });
 
 test("a Tendy whose build finds the machine full is told its place, waits past its promise, is told once it is its turn, and then builds", async () => {

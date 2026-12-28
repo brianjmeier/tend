@@ -1,27 +1,30 @@
 import {
+  decodeWith,
   SettingId,
   whole,
   type Answer,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
 import { ToolkitId } from "../../../../packages/tend/src/ids";
-import { settingOf } from "../../../../packages/tend/src/leases/hosted";
+import { limitId, QUEUE } from "../../../../packages/tend/src/leases/kinds";
 import {
   openTend,
   type ResourceClient,
+  type SettingValue,
   type Tend,
 } from "../../../../packages/tend/src/tend";
 import type { Obligated } from "../../../../packages/tend/src/ports";
 import type { World } from "../../../../packages/world/src/index";
-import { HOLDS, MOST_AT_ONCE } from "../../../../toolkits/commands/index";
 import type { Runtime } from "../runtime/index";
+import { valueOf } from "../settings/tend";
 import { runningNow } from "./running";
 import { commandTurns, type Turns, type TurnsOptions } from "./turns";
 
-const COMMANDS = ToolkitId.spelled("commands");
+const RESOURCES = ToolkitId.spelled("resources");
 
-/** Whether the heavy commands of a Tendy wait in line at all. */
-export const COMMANDS_HELD = SettingId.spelled(HOLDS);
+const HOLDS = SettingId.spelled(QUEUE);
+
+const MOST_AT_ONCE = SettingId.spelled(limitId("commands", "maxRunning"));
 
 const TURN = "turn";
 
@@ -31,23 +34,23 @@ const NO_LINE: Turns = {
   keep: async () => {},
 };
 
-/** Holds back the heavy commands of the Tendies on this machine, by the Heavy commands toolkit's settings. */
+/** Holds back the heavy commands of the Tendies on this machine, once the person turned the queue on. */
 export const openCommands = ({
   world,
   socket,
   client,
-  loaded,
+  chosenHere,
   running,
   programs,
   living,
-  holds,
   promised,
   report,
-}: Pick<TurnsOptions, "programs" | "living" | "holds" | "report"> & {
+}: Pick<TurnsOptions, "programs" | "living" | "report"> & {
   readonly world: Pick<World, "clock" | "processes" | "env">;
   readonly socket: string;
   readonly client: ResourceClient | undefined;
-  readonly loaded: (toolkit: ToolkitId) => boolean;
+  /** What this machine holds of its own settings. */
+  readonly chosenHere: (id: SettingId) => SettingValue | null;
   readonly running: Pick<Runtime, "toolkitHand">;
   /** Each Tendy of this machine, with what toolkits promised it. */
   readonly promised: () => readonly {
@@ -55,12 +58,12 @@ export const openCommands = ({
     readonly promised: readonly Obligated[];
   }[];
 }): Turns => {
-  if (client === undefined || !loaded(COMMANDS)) return NO_LINE;
+  if (client === undefined) return NO_LINE;
   const as = async <T>(
     tendy: TendyId,
     work: (tend: Tend) => Promise<T>,
   ): Promise<T> => {
-    const opened = openTend(running.toolkitHand(tendy, COMMANDS));
+    const opened = openTend(running.toolkitHand(tendy, RESOURCES));
     try {
       return await work(opened.tend);
     } finally {
@@ -78,9 +81,12 @@ export const openCommands = ({
     running: (signal) => runningNow(world, socket, signal),
     programs,
     living,
-    holds,
-    mostAtOnce: (tendy) =>
-      as(tendy, async (tend) => settingOf(tend, MOST_AT_ONCE, whole)),
+    holds: () => valueOf(chosenHere(HOLDS)) === true,
+    mostAtOnce: () => {
+      const most = decodeWith(whole, valueOf(chosenHere(MOST_AT_ONCE)));
+      if (most.kind === "refused") throw new Error(most.why);
+      return most.value;
+    },
     waits: async (tendy, forMs) => {
       said(
         await as(tendy, (tend) =>
@@ -94,7 +100,7 @@ export const openCommands = ({
       promised()
         .filter((one) =>
           one.promised.some(
-            ({ toolkit, key }) => toolkit === COMMANDS && key === TURN,
+            ({ toolkit, key }) => toolkit === RESOURCES && key === TURN,
           ),
         )
         .map((one) => one.tendy),

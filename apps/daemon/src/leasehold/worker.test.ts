@@ -48,7 +48,7 @@ async function until(done: () => boolean) {
 
 // Only the files in a release archive are present. This also checks the
 // TypeScript loader under node_modules and restart after a broken pipe.
-test("one private MCP worker for all three toolkits, with lazy startup and recovery", async () => {
+test("one private MCP worker for all four toolkits, with lazy startup and recovery", async () => {
   const under = mkdtempSync(join(tmpdir(), "lh-packed-"));
   const code = join(under, "code");
   const world = withOwn(realWorld(), under, {});
@@ -83,6 +83,7 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
     const chrome = worker.port("browsers")!;
     const db = worker.port("databases")!;
     const server = worker.port("servers")!;
+    const resources = worker.port("resources")!;
     const ctx = {
       owner: "agent",
       launch: { workspace: under, command: "node dev.mjs" },
@@ -108,6 +109,11 @@ test("one private MCP worker for all three toolkits, with lazy startup and recov
       expect(await db("held", {}, ctx)).toEqual([]);
       expect(await chrome("held", {}, ctx)).toEqual([]);
       expect(await server("held", {}, { owner: "other" })).toEqual([]);
+      const slot = { owner: "agent", launch: { workspace: "/" }, limit: 1 };
+      expect(
+        await resources("lease", { variant: "slot", waitMs: 8000 }, slot),
+      ).toMatchObject({ state: "ready" });
+      await resources("release", { all: true }, slot);
       expect(worker.pid()).toBe(first);
       expect(existsSync(under + "/leasehold/leasehold.sock")).toBe(false);
       process.kill(first, "SIGKILL");

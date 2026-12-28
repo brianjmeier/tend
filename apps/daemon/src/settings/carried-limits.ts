@@ -4,7 +4,7 @@ import {
   sameJson,
   type Json,
 } from "../../../../packages/protocol/src/index";
-import { LIMITS } from "../../../../packages/tend/src/leases/kinds";
+import { QUEUE, SETTINGS } from "../../../../packages/tend/src/leases/kinds";
 import { partKey } from "../runtime/stores";
 import type { Doc } from "../state/index";
 import { noticed, type Noticing } from "../upgrades/notice";
@@ -20,9 +20,10 @@ const LINKED_LATER = "started before it knew a Home";
 const GARDENS = `${partKey(["settings", "gardens"])}/`;
 
 /** Each limit by the id it had while a garden could hold it. */
-const NOW: ReadonlyMap<string, string> = new Map(
-  LIMITS.map(({ id }) => [id.replace("resources.", ""), id]),
-);
+const NOW: ReadonlyMap<string, string> = new Map([
+  ...SETTINGS.map(({ id }) => [id.replace("resources.", ""), id] as const),
+  ["commands.held", QUEUE],
+]);
 
 export const wasGardens = (id: string): boolean => NOW.has(id);
 

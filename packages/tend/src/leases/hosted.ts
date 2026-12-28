@@ -32,7 +32,7 @@ import {
 } from "./launched";
 import { MINUTE } from "./minute";
 
-export { LIMITS } from "./kinds";
+export { SETTINGS } from "./kinds";
 
 export function settingOf<T>(tend: Tend, id: string, as: Decoder<T>): T {
   const result = tend.setting(id, as);
@@ -56,7 +56,7 @@ export type View = {
   projectChanged?: boolean;
 };
 type Options<I extends ToolInputSchema> = {
-  id: Kind;
+  id: Exclude<Kind, "commands">;
   name: string;
   needs: string;
   singular: string;
