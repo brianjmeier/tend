@@ -39,6 +39,7 @@ import {
   lineWorded,
   NOT_THE_CODE,
   phoneWordsFor,
+  sameLineWord,
   turnedAway,
   wordedOn,
   type LineHeard,
@@ -334,10 +335,18 @@ function Paired(props: PairedProps) {
     readonly time: string | null;
   } | null>(null);
   if (word === null && asking !== null) setAsking(null);
-  const line =
-    word === null
-      ? null
-      : { shown: word, open: (time: string | null) => setAsking({ time }) };
+  const [steady, setSteady] = useState(word);
+  if (!sameLineWord(steady, word)) setSteady(word);
+  const line = useMemo(
+    () =>
+      steady === null
+        ? null
+        : {
+            shown: steady,
+            open: (time: string | null) => setAsking({ time }),
+          },
+    [steady],
+  );
   const onBack = useMemo(() => onLineBack(client), [client]);
   const read = native.kind === "native" ? native.read : null;
   const keyOf = useCallback(

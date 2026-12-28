@@ -149,6 +149,21 @@ export type LineWordShown = LineShown & {
   readonly waits: string | null;
 };
 
+export const sameLineWord = (
+  one: LineWordShown | null,
+  other: LineWordShown | null,
+): boolean =>
+  one === other ||
+  (one !== null &&
+    other !== null &&
+    one.kind === other.kind &&
+    one.word === other.word &&
+    one.waits === other.waits &&
+    one.title === other.title &&
+    one.words === other.words &&
+    one.doing === other.doing &&
+    one.press === other.press);
+
 export type LineSaid =
   | { readonly kind: "notice"; readonly shown: LineShown }
   | { readonly kind: "word"; readonly shown: LineWordShown };
