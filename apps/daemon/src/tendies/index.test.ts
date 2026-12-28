@@ -941,7 +941,6 @@ const opening = async (
     ),
     owes: (role, reach, under) =>
       resultsHeld(
-        setup.registry,
         holding(
           () => setup.registry,
           (entry) => setup.carried.filter((one) => one.at === entry.id),

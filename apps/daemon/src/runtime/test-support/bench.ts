@@ -757,7 +757,7 @@ const daemon = async (
       holds: () => HOLDS_NOTHING,
       holding: held,
       owes: (role, reach, under) =>
-        resultsHeld(registry, held.starting(role, reach, under)).length > 0,
+        resultsHeld(held.starting(role, reach, under)).length > 0,
       readings: () => [],
       notes: (garden) => noting.facts(garden),
       knownBy: () => () => [],

@@ -851,6 +851,7 @@ test("a role that holds mcp_proxy.call is listed each pinned tool as one of its 
         mcp: "notes_list_boards",
         says: listBoards.description,
         input: listBoards.inputSchema as never,
+        upfront: true,
       },
     ],
     [],

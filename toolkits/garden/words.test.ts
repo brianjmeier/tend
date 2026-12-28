@@ -194,7 +194,7 @@ describe("the texts a Tendy reads about Tend", () => {
         "Explains one word of Tend: what it is, the tool for it, and what only the person does.",
       ),
       says.endsWith(
-        "It names tools as toolkit.tool: one that is not among your tools is not yours to call.",
+        "It names tools as toolkit.tool, for every role: you may not have all of them.",
       ),
     ]).toEqual([true, true]);
   });

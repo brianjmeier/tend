@@ -146,6 +146,20 @@ const made = () => {
             required: [],
             additionalProperties: false,
           },
+          upfront: true,
+        },
+        {
+          call: CallName.spelled("shelf.dust"),
+          target: null,
+          mcp: "shelf_dust",
+          says: "Dusts the shelf.",
+          input: {
+            type: "object",
+            properties: {},
+            required: [],
+            additionalProperties: false,
+          },
+          upfront: false,
         },
       ],
       call: async (tendy, listed, input, signal) => {
@@ -653,9 +667,12 @@ describe("the door", () => {
     expect(read(notified).status).toBe(202);
     expect(
       (
-        listed.body as { result: { tools: { name: string }[] } }
-      ).result.tools.map((tool) => tool.name),
-    ).toEqual(["shelf_put"]);
+        listed.body as { result: { tools: { name: string; _meta?: Json }[] } }
+      ).result.tools.map((tool) => [tool.name, tool._meta]),
+    ).toEqual([
+      ["shelf_put", undefined],
+      ["shelf_dust", { "anthropic/alwaysLoad": false }],
+    ]);
     const put = done("items", [`jam for ${BUILDER} shelf.put {"item":"jam"}`]);
     expect(called.body).toEqual({
       jsonrpc: "2.0",

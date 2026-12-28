@@ -1554,7 +1554,7 @@ export const gardenDescribedBy = (
     reach: TendyReach,
     under: RosterEntry | null,
   ): Pick<RosterEntry, "owing" | "generation"> =>
-    resultsHeld(code, held.starting(role, reach, under)).length > 0
+    resultsHeld(held.starting(role, reach, under)).length > 0
       ? { owing: "open", generation: 1 }
       : { owing: "nothing", generation: 0 };
 
@@ -3004,7 +3004,7 @@ export const gardenDescribedBy = (
     leaveResult: async (_tend, within, by, outcome, words) => {
       if (brokeOnce("leaveResult")) return BROKE;
       const owed = resultOwedRefusal(
-        resultsHeld(code, held.holds(entryOf(by))),
+        resultsHeld(held.holds(entryOf(by))),
         within,
       );
       return owed === null

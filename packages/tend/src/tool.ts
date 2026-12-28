@@ -31,6 +31,7 @@ export type Tool<Schema extends ToolInputSchema = ToolInputSchema> = {
   readonly changesOutsideTend?: true;
   /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
   readonly reachesTendies?: boolean;
+  readonly calledUnasked?: true;
   readonly calledBy: CalledBy;
   call(tend: Tend, input: InferToolInput<Schema>): Promise<Answer>;
 };
@@ -45,6 +46,7 @@ export type ToolDeclaration<Schema extends ToolInputSchema> = {
   readonly changesOutsideTend?: true;
   /** Whether it can carry words to another Tendy or start one. A Tendy started with limited reach holds a changing tool only when it says false. */
   readonly reachesTendies?: boolean;
+  readonly calledUnasked?: true;
   readonly calledBy: CalledBy;
   readonly call: (tend: Tend, input: InferToolInput<Schema>) => Promise<Answer>;
 };
@@ -78,6 +80,14 @@ const described = <Schema extends ToolInputSchema>(
       at("reachesTendies"),
       "must be true or false, on a tool that changes something, or left out",
     );
+  if (
+    tool.calledUnasked !== undefined &&
+    (tool.calledUnasked !== true || tool.calledBy !== "anyone")
+  )
+    fault(
+      at("calledUnasked"),
+      "must be true, on a tool anyone calls, or left out",
+    );
   if (!validCaller(tool.calledBy))
     fault(
       at("calledBy"),
@@ -91,6 +101,7 @@ const described = <Schema extends ToolInputSchema>(
     ...(tool.reachesTendies === undefined
       ? {}
       : { reachesTendies: tool.reachesTendies }),
+    ...(tool.calledUnasked === true ? { calledUnasked: true } : {}),
     calledBy: tool.calledBy,
   };
 };

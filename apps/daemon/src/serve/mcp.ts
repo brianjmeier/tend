@@ -7,6 +7,7 @@ import {
   type Json,
   type TendyId,
 } from "../../../../packages/protocol/src/index";
+import { FOUND_BY_SEARCH } from "../../../../packages/programs/src/adapters";
 import { refused } from "../../../../packages/tend/src/answers";
 import type { Listed } from "../registry/index";
 
@@ -99,6 +100,7 @@ const listed = (tools: readonly Listed[]): Json => ({
     name: one.mcp,
     description: one.says,
     inputSchema: one.input as Json,
+    ...(one.upfront ? {} : { _meta: FOUND_BY_SEARCH }),
   })),
 });
 
