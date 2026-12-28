@@ -1237,7 +1237,9 @@ function Shell(props: ShellProps) {
   const onScreen = board === null ? home.id : board.of;
   const inView: InView = inViewOf(tabs.tabs.active, board !== null);
   const foot = footOf({ data, now, here: onScreen, inView });
-  const footLive = foot !== null && offered.stopTurns && turnOpen(data, foot);
+  // A kept copy may show a turn that has ended since.
+  const stopsTurns = offered.stopTurns && caughtUp;
+  const footLive = foot !== null && stopsTurns && turnOpen(data, foot);
   const [stops] = useState(stopsOf);
   const [shows] = useState(showsOf);
   useEffect(
@@ -2117,10 +2119,7 @@ function Shell(props: ShellProps) {
   };
   const stepOut = (): void => {
     if (foot !== null && runInBox(foot, { kind: "abort" })) return;
-    if (
-      foot !== null &&
-      escStops(offered.stopTurns, data, foot, stops.now(foot))
-    )
+    if (foot !== null && escStops(stopsTurns, data, foot, stops.now(foot)))
       return footStop.press();
     const fold = foot === null ? null : (chatInView(foot)?.fold ?? null);
     if (fold !== null) return fold();
