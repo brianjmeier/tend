@@ -2936,7 +2936,7 @@ describe("the board each role starts from, as the page picks it", () => {
       "build-and-land",
       "Build and land",
       "tend",
-      ["build-and-land.flow", "build-and-land.head"],
+      ["build-and-land.flow", "build-and-land.tickets", "build-and-land.head"],
     ];
     const reviewers = [
       "reviewers",
