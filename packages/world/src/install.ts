@@ -160,6 +160,12 @@ export const daemonPlace = (system: System): DaemonPlace => ({
   log: `${logsOf(system)}/daemon.log`,
 });
 
+/** Starts a program, and all it starts, at the priority launchd gives a Standard job. */
+export const UTILITY = ["/usr/sbin/taskpolicy", "-c", "utility"] as const;
+
+/** Succeeds where a program can be started that way. */
+export const UTILITY_TRIAL = [...UTILITY, "/usr/bin/true"] as const;
+
 export type LaunchAgent = {
   readonly label: string;
   readonly plist: string;

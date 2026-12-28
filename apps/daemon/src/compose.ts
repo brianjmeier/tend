@@ -156,6 +156,7 @@ import {
   tokenOf,
   type BuiltFrom,
   type MachineId,
+  type AgentProcesses,
   type World,
 } from "../../../packages/world/src/index";
 import {
@@ -611,7 +612,7 @@ export { safetyOf } from "./settings/tend";
 
 export type Composition = {
   readonly resourcePool?: import("./runtime/index").RuntimeOptions["resourcePool"];
-  readonly world: World;
+  readonly world: World & { readonly processes: AgentProcesses };
   readonly runtime: DaemonRuntime;
   readonly adapters: Adapters;
   readonly helper: Helper;

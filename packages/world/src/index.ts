@@ -362,6 +362,15 @@ export type Processes = {
   kill(id: GroupId): boolean;
 };
 
+/** Starts programs at Tend's own priority. */
+export type OwnProcesses = Processes & { readonly isTends: true };
+
+/** Starts programs for agents, so never Tend's own. */
+export type AgentProcesses = Processes & { readonly isTends?: never };
+
+/** Runs programs behind Tend, and is never given what runs them at its own priority. */
+export type RunsBehind = Pick<AgentProcesses, "run" | "isTends">;
+
 export type FileKind =
   | { readonly kind: "file" }
   | { readonly kind: "folder" }

@@ -16,9 +16,11 @@ import { versionOfBuild } from "../../../packages/protocol/src/candidate";
 import {
   installForHome,
   launchAgentOf,
+  UTILITY_TRIAL,
   type Install,
   type LaunchAgent,
 } from "../../../packages/world/src/install";
+import { agentDocument } from "./agent-document";
 import {
   outputWords,
   sleep,
@@ -87,14 +89,6 @@ const encoded = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 const failed = (why: string): Done => ({ kind: "failed", why });
 
-const escaped = (text: string): string =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-
 export const codeIn = (app: string): string => `${app}/Contents/Resources/code`;
 
 export const daemonArguments = (
@@ -109,42 +103,6 @@ export const daemonArguments = (
   SHIPS_FLAG,
   `${app}/Contents/Resources/${SHIPS}`,
 ];
-
-export const agentDocument = (
-  agent: LaunchAgent,
-  bundleId: string,
-  args: readonly string[],
-): string => {
-  const values = args
-    .map((value) => `    <string>${escaped(value)}</string>`)
-    .join("\n");
-  const log = escaped(agent.log);
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>${escaped(agent.label)}</string>
-  <key>AssociatedBundleIdentifiers</key>
-  <string>${escaped(bundleId)}</string>
-  <key>ProgramArguments</key>
-  <array>
-${values}
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>ProcessType</key>
-  <string>Standard</string>
-  <key>StandardOutPath</key>
-  <string>${log}</string>
-  <key>StandardErrorPath</key>
-  <string>${log}</string>
-</dict>
-</plist>
-`;
-};
 
 type Job =
   | { readonly kind: "gone" }
@@ -433,11 +391,19 @@ export const place = async (
   await files.remove(dest);
   await files.rename(landing, dest);
   say(`Writing the launch agent ${agent.plist}.`);
+  // The daemon holds its agents back with taskpolicy, so without one it stays at their priority itself.
+  const [taskpolicy, ...trial] = UTILITY_TRIAL;
+  const holds = succeeded(await ran(context, taskpolicy, trial));
   await files.createDirAll(agent.logs);
   await files.writeAtomic(
     agent.plist,
     encoded(
-      agentDocument(agent, conf.identifier, daemonArguments(dest, placed)),
+      agentDocument(
+        agent,
+        conf.identifier,
+        daemonArguments(dest, placed),
+        holds ? "Interactive" : "Standard",
+      ),
     ),
   );
   say(`Starting the daemon with launchctl bootstrap gui/${asked.machine.uid}.`);

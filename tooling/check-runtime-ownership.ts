@@ -584,7 +584,63 @@ export const checkErrorModel = (sources: readonly SourceText[]): string[] =>
       ];
     });
 
-export const collectDaemonSources = async (): Promise<SourceText[]> => {
+const AGENT_TREES = [
+  "apps/daemon/src/",
+  "toolkits/",
+  "roles/",
+  "packages/repo/src/",
+  "packages/programs/src/",
+];
+
+// It starts its worker with the launch it is given.
+const STARTS_BY_LAUNCH = "apps/daemon/src/leasehold/worker.ts";
+
+// The first line of the add-on that pi runs inside its own process.
+const ADD_ON_LINE = '`import { spawn } from "node:child_process"`,';
+
+// It is run in a program's place, and never by the daemon itself.
+const STAND_IN = /\/stand-in(?:-kit)?\.ts$/;
+
+// Each is started as a program of its own, and makes the world it hands on.
+const WORLD_MAKERS = new Set([
+  "apps/daemon/src/main.ts",
+  "apps/daemon/src/tend-daemon.ts",
+  "packages/programs/src/claude-code/contract-lane.ts",
+  "packages/programs/src/claude-code/record-lane.ts",
+]);
+
+const DIRECT_START =
+  /\bBun\s*(?:\?\.|\.)\s*(?:spawn|\$)|\bBun\s*(?:\?\.\s*)?\[|=\s*Bun\s*(?:;|$)|(?:from|import\s*\(|require\s*\()\s*["']bun["']|["'](?:node:)?child_process["']|["']@modelcontextprotocol\/client\/stdio["']/;
+const OWN_WORLD = /\b(?:realWorld|realProcesses|realRun)\b/;
+
+export const checkProcessStarts = (sources: readonly SourceText[]): string[] =>
+  sources
+    .filter(
+      ({ path }) =>
+        path !== STARTS_BY_LAUNCH &&
+        !STAND_IN.test(path) &&
+        AGENT_TREES.some((tree) => path.startsWith(tree)),
+    )
+    .flatMap(({ path, text }) =>
+      text
+        .split("\n")
+        .flatMap((line, at) =>
+          (line.trim() !== ADD_ON_LINE && DIRECT_START.test(line)) ||
+          (!WORLD_MAKERS.has(path) && OWN_WORLD.test(line))
+            ? [
+                `${path}:${at + 1}: starts a program past the world it is handed, so an agent's could run above the others; start it with world.processes`,
+              ]
+            : [],
+        ),
+    );
+
+export const collectDaemonSources = (): Promise<SourceText[]> =>
+  collected(DAEMON_TREES.map((tree) => tree.source));
+
+export const collectAgentSources = (): Promise<SourceText[]> =>
+  collected(AGENT_TREES);
+
+const collected = async (trees: readonly string[]): Promise<SourceText[]> => {
   const walk = async (directory: string): Promise<readonly string[]> => {
     const entries = await readdir(directory, { withFileTypes: true });
     const nested = await Promise.all(
@@ -606,9 +662,7 @@ export const collectDaemonSources = async (): Promise<SourceText[]> => {
     return nested.flat();
   };
   const files = (
-    await Promise.all(
-      DAEMON_TREES.map((tree) => walk(resolve(root, tree.source))),
-    )
+    await Promise.all(trees.map((tree) => walk(resolve(root, tree))))
   )
     .flat()
     .sort();

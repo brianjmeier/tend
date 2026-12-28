@@ -18,8 +18,18 @@ import {
   succeeded,
   parseMachineId,
   type MachineId,
+  type Env,
+  type OwnProcesses,
+  type RunsBehind,
 } from "../../../packages/world/src/index";
-import { realWorld } from "../../../packages/world/src/real";
+import {
+  processesForAgents,
+  realWorld,
+} from "../../../packages/world/src/real";
+import {
+  behindTend,
+  besideTend,
+} from "../../../packages/world/src/real-launch";
 import { compose, NO_MODEL_SETTINGS, type Composed } from "./compose";
 import { diagnostics } from "./diagnostics/index";
 import { gitReach } from "./git-reach";
@@ -174,12 +184,46 @@ const heldSdkOf = (itself: Itself, code: string): HeldSdk =>
     ? { kind: "carried", root: resolve(code), digest: itself.sdk }
     : { kind: "tree", root: resolve(itself.entry, "../../../..") };
 
+const LAUNCHD = 1;
+
+const fetchedBy =
+  (itself: Itself, env: Env, processes: RunsBehind): FetchArchive =>
+  async (url, path, archive, signal) => {
+    const child = runsAgain(itself, [
+      FETCH_PEER,
+      url,
+      path,
+      archive.sha256,
+      String(archive.bytes),
+    ]);
+    const result = await processes.run(
+      {
+        ...command(child.program, child.args, "/"),
+        env: handedOn(env, [
+          "NODE_EXTRA_CA_CERTS",
+          "HTTPS_PROXY",
+          "https_proxy",
+          "NO_PROXY",
+          "no_proxy",
+        ]),
+      },
+      signal,
+    );
+    return succeeded(result)
+      ? { kind: "verified" }
+      : {
+          kind: "refused",
+          why: `Peer archive verification failed: ${outputWords(result)}`,
+        };
+  };
+
 export const runDaemon = async (
   args: readonly string[],
   itself: Itself,
 ): Promise<void> => {
   const system = realWorld();
-  const world = { ...system, program: runtimeOf(system.program) };
+  const processes: OwnProcesses = { ...system.processes, isTends: true };
+  const world = { ...system, processes, program: runtimeOf(system.program) };
   const watching = new AbortController();
   const diagnosing = diagnostics({
     clock: world.clock,
@@ -240,14 +284,26 @@ export const runDaemon = async (
   });
 
   const asking = runtime.scope("programs");
-  const launching = await launchEnv({
-    world,
-    scope: asking,
-    log: diagnosing.log,
-    report,
-  });
+  const [launching, launch] = await Promise.all([
+    launchEnv({
+      world,
+      scope: asking,
+      log: diagnosing.log,
+      report,
+    }),
+    // Only the launch agent raises Tend, and launchd is process 1. Started by hand, or over ssh on a linked Mac, Tend and its agents share one priority already.
+    flags.here.kind === "dialing" && process.ppid === LAUNCHD
+      ? behindTend(world, (why) =>
+          report(
+            "agents run at Tend's own priority on this Mac",
+            new Error(why),
+          ),
+        )
+      : besideTend,
+  ]);
   if (!asking.accepting) return;
   const launchWorld = { ...world, env: launching };
+  const agentsWorld = { ...launchWorld, processes: processesForAgents(launch) };
 
   const thisMachine = async (here: Here): Promise<ThisMachine> => {
     if (here.kind === "linked") {
@@ -301,41 +357,13 @@ export const runDaemon = async (
       const local =
         peerProgram !== null && host !== null
           ? localArchive(
-              world.processes,
+              agentsWorld.processes,
               host.folder,
               peerProgram,
               resolve(flags.code),
               `${cache}/local/${archiveName(host.folder)}`,
             )
           : null;
-      const fetchArchive: FetchArchive = async (url, path, archive, signal) => {
-        const child = runsAgain(itself, [
-          FETCH_PEER,
-          url,
-          path,
-          archive.sha256,
-          String(archive.bytes),
-        ]);
-        const result = await world.processes.run(
-          {
-            ...command(child.program, child.args, "/"),
-            env: handedOn(launchWorld.env, [
-              "NODE_EXTRA_CA_CERTS",
-              "HTTPS_PROXY",
-              "https_proxy",
-              "NO_PROXY",
-              "no_proxy",
-            ]),
-          },
-          signal,
-        );
-        return succeeded(result)
-          ? { kind: "verified" }
-          : {
-              kind: "refused",
-              why: `Peer archive verification failed: ${outputWords(result)}`,
-            };
-      };
       return {
         kind: "dialing",
         far: {
@@ -345,7 +373,11 @@ export const runDaemon = async (
           lanes: (far) => reachOver(launchWorld, ssh, far),
           local,
           cache,
-          fetchArchive,
+          fetchArchive: fetchedBy(
+            itself,
+            launchWorld.env,
+            agentsWorld.processes,
+          ),
         },
       };
     }
@@ -383,14 +415,14 @@ export const runDaemon = async (
   const composed = await runtime
     .boot(async () => {
       const leases = superviseLeases(
-        launchWorld,
+        agentsWorld,
         runtime.scope("serve"),
         resolve(flags.code),
         resolve(flags.under),
         report,
       );
       const result = await compose({
-        world: launchWorld,
+        world: agentsWorld,
         resourcePool: leases.port,
         mcpSecretCarrier: (input, init) =>
           fetch(input, { ...init, redirect: "manual" }),
@@ -407,7 +439,7 @@ export const runDaemon = async (
         ),
         report,
         repo: gitRepo(
-          launchWorld,
+          agentsWorld,
           `${resolve(flags.under)}/repos`,
           () => gitReach(launchWorld.env),
           GITHUB,
