@@ -17,7 +17,7 @@ export const CHANNEL_WINDOW = 15;
 
 export const EMOJI_SEARCH_MS = 5_000;
 
-const SEEN_AT_MOST = 600;
+const SEEN_AT_MOST = 1_200;
 
 export type Place = {
   readonly channel: string;
@@ -33,13 +33,27 @@ export type Said =
     }
   | { readonly kind: "refused"; readonly answer: Answer };
 
+/** A message with something new in it. known is true when it was shown before and changed since. */
+export type Post = {
+  readonly ts: string;
+  readonly by: string | null;
+  readonly names: readonly string[];
+  readonly known: boolean;
+};
+
 export type News = {
   readonly thread: readonly string[];
   readonly channel: readonly string[];
+  readonly posts: readonly Post[];
 };
 
 export type Looked =
-  | { readonly kind: "looked"; readonly news: News }
+  | {
+      readonly kind: "looked";
+      readonly news: News;
+      /** Each message Slack returned of the channel, newest first: its ts, or null where Tend cannot read it. */
+      readonly read: readonly (string | null)[];
+    }
   | { readonly kind: "refused"; readonly answer: Answer };
 
 const textIn = (result: Json): string | null => {
@@ -122,6 +136,17 @@ export const blocksOf = (words: string): readonly string[] =>
     .map((block) => block.trim())
     .filter((block) => block !== "");
 
+// Slack heads a message one way in a channel and another in a thread.
+const HEADS = /^(?==== (?:Message from|THREAD) |--- Reply \d+ of \d+ ---)/m;
+
+const STAMP = /^Message TS: (\d{10}\.\d{6})/m;
+
+const WRITTEN_BY =
+  /^(?:=== Message from .*\(([A-Z0-9]+)\) at |From: .*\(([A-Z0-9]+)\)$)/m;
+
+export const namesIn = (words: string): readonly string[] =>
+  [...words.matchAll(/<@([A-Z0-9]+)[|>]/g)].map((match) => match[1]!);
+
 const bookOf = (tendy: TendyId, channel: string): string =>
   `seen:${tendy}:${channel}`;
 
@@ -137,9 +162,15 @@ export const saw = (
   blocks: readonly string[],
 ): Promise<Written> =>
   tend.store.update(bookOf(tendy, channel), (now) =>
-    [...new Set([...keysIn(now), ...blocks.map(shownKey)])].slice(
-      -SEEN_AT_MOST,
-    ),
+    [
+      ...new Set([
+        ...keysIn(now),
+        ...blocks.flatMap((block) => [
+          shownKey(block),
+          ...(STAMP.exec(block)?.slice(1) ?? []),
+        ]),
+      ]),
+    ].slice(-SEEN_AT_MOST),
   );
 
 export const sawNews = (
@@ -176,17 +207,41 @@ export const look = async (
   const seen = new Set(
     keysIn(await tend.store.get(bookOf(tendy, place.channel))),
   );
-  const fresh = (blocks: readonly string[]): readonly string[] =>
-    blocks.filter((block) => !seen.has(shownKey(block)));
-  const inThread = fresh(thread === null ? [] : blocksOf(thread.words));
+  const freshIn = (words: string) =>
+    messagesIn(words)
+      .split(HEADS)
+      .flatMap((message) => {
+        const blocks = blocksOf(message);
+        const unseen = blocks.filter((block) => !seen.has(shownKey(block)));
+        if (unseen.length === 0) return [];
+        const stamp = STAMP.exec(message);
+        if (stamp === null) return [{ blocks: unseen, posts: [] }];
+        const by = WRITTEN_BY.exec(message.slice(0, stamp.index));
+        const known = seen.has(stamp[1]!);
+        const post: Post = {
+          ts: stamp[1]!,
+          by: by?.[1] ?? by?.[2] ?? null,
+          names: namesIn(message),
+          known,
+        };
+        return [{ blocks: known ? unseen : blocks, posts: [post] }];
+      });
+  const inThread = thread === null ? [] : freshIn(thread.words);
+  const inChannel = freshIn(channel.words);
+  const threadBlocks = inThread.flatMap(({ blocks }) => blocks);
   return {
     kind: "looked",
     news: {
-      thread: inThread,
-      channel: fresh(blocksOf(channel.words)).filter(
-        (block) => !inThread.includes(block),
-      ),
+      thread: threadBlocks,
+      channel: inChannel
+        .flatMap(({ blocks }) => blocks)
+        .filter((block) => !threadBlocks.includes(block)),
+      posts: [...inThread, ...inChannel].flatMap(({ posts }) => posts),
     },
+    read: messagesIn(channel.words)
+      .split(HEADS)
+      .filter((message) => message.startsWith("=== Message from "))
+      .map((message) => STAMP.exec(message)?.[1] ?? null),
   };
 };
 
@@ -203,6 +258,14 @@ export const whereWords = (place: Place): string =>
   place.thread === null
     ? `the Slack channel ${place.channel}`
     : `the Slack thread ${place.thread} of ${place.channel}`;
+
+export const newWhereWords = (place: Place, news: News): string => {
+  const where = whereWords(place);
+  if (place.thread === null || news.channel.length === 0) return where;
+  return news.thread.length === 0
+    ? `the channel of ${where}`
+    : `${where} and in its channel`;
+};
 
 export const forgetSeen = async (tend: Tend, tendy: TendyId): Promise<void> => {
   const books = (await tend.store.keys()).filter((key) =>
