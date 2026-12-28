@@ -75,7 +75,8 @@ const scopeCall = (pid: number, scope: string): readonly string[] => [
   "ssa(sv)a(sa(sv))",
   scope,
   "fail",
-  "5",
+  "6",
+  ...["Description", "s", "Tend and its agents"],
   ...["PIDs", "au", "1", String(pid)],
   ...["Delegate", "b", "true"],
   ...["Slice", "s", "tend.slice"],
@@ -85,8 +86,11 @@ const scopeCall = (pid: number, scope: string): readonly string[] => [
   "0",
 ];
 
+// When memory runs short the kernel ends the process with the highest score. The person's systemd starts with 100, and Tend and its agents end with it, so whatever an agent runs goes before it.
+const ENDED_BEFORE_SYSTEMD = "200";
+
 // The shell joins the group and then becomes the program, so its process id and all it starts are the program's.
-export const JOINS = '{ echo $$ > "$1"; } 2>/dev/null; shift; exec "$@"';
+export const JOINS = `{ echo $$ > "$1"; echo ${ENDED_BEFORE_SYSTEMD} > /proc/self/oom_score_adj; } 2>/dev/null; shift; exec "$@"`;
 
 const joining = (procs: string): AgentLaunch =>
   forAgents((cmd: Command) => [

@@ -85,7 +85,7 @@ describe("Tend's own share of the processor", () => {
     const [asked] = on.ran();
     expect([asked?.program, asked?.args.slice(5).join(" ")]).toEqual([
       "busctl",
-      "StartTransientUnit ssa(sv)a(sa(sv)) tend-42.scope fail 5 PIDs au 1 42 Delegate b true Slice s tend.slice CollectMode s inactive-or-failed TasksMax t 18446744073709551615 0",
+      "StartTransientUnit ssa(sv)a(sa(sv)) tend-42.scope fail 6 Description s Tend and its agents PIDs au 1 42 Delegate b true Slice s tend.slice CollectMode s inactive-or-failed TasksMax t 18446744073709551615 0",
     ]);
     expect(asked?.env).toContainEqual(["XDG_RUNTIME_DIR", "/run/user/1000"]);
     expect(words.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
@@ -199,4 +199,21 @@ describe("Tend's own share of the processor", () => {
       await rm(folder, { recursive: true, force: true });
     }
   });
+
+  test.if(process.platform === "linux")(
+    "what an agent runs is ended before the person's systemd when memory runs short, and so is all it starts",
+    () => {
+      const ran = Bun.spawnSync([
+        "/bin/sh",
+        "-c",
+        JOINS,
+        "sh",
+        "/dev/null",
+        "/bin/sh",
+        "-c",
+        "cat /proc/self/oom_score_adj; :",
+      ]);
+      expect(Number(ran.stdout.toString())).toBeGreaterThan(100);
+    },
+  );
 });
