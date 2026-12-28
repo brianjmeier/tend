@@ -34,6 +34,8 @@ export const ADD_ON = "tend.ts";
 
 export const ADD_ON_PATIENCE_MS = 150_000;
 
+const WHOLE_ANSWER_BYTES = 100_000;
+
 const HOLDING_NONE = [
   "--no-extensions",
   "--extension",
@@ -78,6 +80,9 @@ export default function (pi) {
     if (String(event.toolName).startsWith(OWN_TOOLS)) return undefined
     return judged({ tool: event.toolName, input: event.input, cwd: ctx.cwd })
   })
+  pi.on("tool_result", (event) => {
+    if (String(event.toolName).startsWith(OWN_TOOLS)) return uncut(event)
+  })
   let responseStartedAt = null
   pi.on("message_start", (event) => {
     if (event.message?.role === "assistant") responseStartedAt = Date.now()
@@ -91,6 +96,15 @@ export default function (pi) {
   pi.on("before_agent_start", (event) => {
     event.systemPromptOptions.sections.tend = GUIDANCE
   })
+}
+
+const uncut = ({ content, details, structuredContent }) => {
+  const blocks = structuredContent?.content
+  if (details?.fullOutputPath === undefined || !Array.isArray(blocks)) return undefined
+  if (!blocks.every(({ type }) => type === "text" || type === "image")) return undefined
+  const text = blocks.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\\n")
+  if (text === "" || Buffer.byteLength(text) > WHOLE_ANSWER_BYTES) return undefined
+  return { content: [{ type: "text", text }, ...content.filter(({ type }) => type === "image")], structuredContent }
 }
 
 const finishedReply = (message, responseStartedAt, endedAt) => {
@@ -165,6 +179,7 @@ export const addOn = (
     `const OWN_TOOLS =${JSON.stringify(`mcp__${server}__`)}`,
     `const GATE_SAYS = ${JSON.stringify(GATE_SAYS)}`,
     `const PATIENCE_MS = ${JSON.stringify(patienceMs)}`,
+    `const WHOLE_ANSWER_BYTES = ${JSON.stringify(WHOLE_ANSWER_BYTES)}`,
     `const LAST_REPLY_KEY = ${JSON.stringify(LAST_REPLY_KEY)}`,
     `const GUIDANCE = ${JSON.stringify(guidance)}`,
     ADD_ON_BODY,
