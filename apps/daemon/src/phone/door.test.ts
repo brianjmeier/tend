@@ -139,7 +139,16 @@ const RESOURCES = ["resources.read"];
 
 const HOME_SETTINGS = ["settings.list", "settings.change", "models.startsOn"];
 
-test("a paired phone may read and change Home's settings, ask where its reviewer starts, read what is leased and read a page's file, and nothing else is added: every other call stays refused at the door in words", () => {
+const STOP_AND_ATTACH = [
+  "tendies.stop",
+  "files.begin",
+  "files.append",
+  "files.complete",
+  "files.stop",
+  "files.discard",
+];
+
+test("a paired phone may read and change Home's settings, ask where its reviewer starts, read what is leased, read a page's file, stop a Tendy's turn and attach files, and nothing else is added: every other call stays refused at the door in words", () => {
   const passing = (Object.keys(PROCEDURES) as ProcedureName[]).filter(
     (name) => phoneWay("POST", `/v1/rpc/${name}`).kind === "app",
   );
@@ -152,8 +161,18 @@ test("a paired phone may read and change Home's settings, ask where its reviewer
         ]
       : null;
   expect([[...passing].sort(), [...PHONE_CALLS].sort(), served]).toEqual([
-    [...BEFORE_HOME_SETTINGS, ...HOME_SETTINGS, ...RESOURCES].sort(),
-    [...BEFORE_HOME_SETTINGS, ...HOME_SETTINGS, ...RESOURCES].sort(),
+    [
+      ...BEFORE_HOME_SETTINGS,
+      ...HOME_SETTINGS,
+      ...RESOURCES,
+      ...STOP_AND_ATTACH,
+    ].sort(),
+    [
+      ...BEFORE_HOME_SETTINGS,
+      ...HOME_SETTINGS,
+      ...RESOURCES,
+      ...STOP_AND_ATTACH,
+    ].sort(),
     [
       403,
       {

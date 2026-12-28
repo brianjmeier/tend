@@ -1401,12 +1401,8 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
         files: [await upload("receipt.jpg", "other bytes")],
       }),
     );
-    const outside = await phone.request("POST", "/v1/rpc/files.begin", {
+    const outside = await phone.request("POST", "/v1/rpc/terminals.open", {
       tendy: root,
-      upload: "one-upload",
-      name: "a.jpg",
-      mimeType: "image/jpeg",
-      sizeBytes: 1,
     });
     expect([sent.kind, again.kind, changed.kind, outside.status]).toEqual([
       "done",

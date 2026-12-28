@@ -424,6 +424,36 @@ test("a chat that waits shows what the person wrote for it that has not gone yet
   expect(waits()).toBe(0);
 });
 
+test("Stop is not offered on a kept copy, so what the person wrote before still goes and nothing is stopped from an older view", async () => {
+  const phone = await opened({
+    kept: {
+      [sendsOpenKey("window")]: JSON.stringify([MOSS]),
+      [sendsKey(MOSS, "window")]: keptText([
+        {
+          id: SayId.spelled("say-1"),
+          way: "talk",
+          words: "put jam on the shelf",
+          goes: "now",
+          pointed: [],
+          sight: null,
+          slots: [],
+          first: false,
+          handed: false,
+          travel: { kind: "held" },
+        },
+      ]),
+    },
+  });
+  await phone.presses(/^Moss/);
+  await body().findByRole("list", { name: "Written here" });
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await phone.rests(100);
+  await phone.lineUp();
+  for (let turn = 0; turn < 40 && phone.calls().length === 0; turn += 1)
+    await phone.rests(5_000);
+  expect(phone.calls()).toEqual(["tendies.say"]);
+});
+
 test("the list says nothing is new, and marks nothing as looked at, from an older copy", async () => {
   const phone = await opened();
   await phone.lineUp();
