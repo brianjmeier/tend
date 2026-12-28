@@ -3,28 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>For AI &#183; Tend docs</title>
+    <title>Agent skills &#183; Tend docs</title>
     <link rel="icon" href="../tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
+    <link rel="stylesheet" href="../site.css" />
     <link rel="stylesheet" href="docs.css" />
-    <script src="../theme-toggle.js"></script>
+    <script src="../site.js"></script>
   </head>
   <body data-page="ai">
     <header class="site-head">
-      <div class="wrap">
-        <a class="brand" href="index.html"
-          ><span class="wordmark"
-            ><span class="sr-only">Tend</span
-            ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-          ><span class="section">Docs</span></a
+      <div class="bar">
+        <a class="wordmark" href="../" aria-label="Tend home"
+          ><i class="sprout-t"></i>end</a
         >
+        <a class="docs-link" href="index.html">Docs</a>
         <nav class="site-nav" aria-label="Site">
-          <a href="../index.html"
-            ><span class="wordmark"
-              ><span class="sr-only">Tend</span
-              ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-            ></a
-          >
           <a href="https://github.com/brianjmeier/tend">GitHub</a>
         </nav>
       </div>
@@ -32,41 +25,27 @@
     <div class="docs">
       <nav class="sidebar" aria-label="Pages"></nav>
       <main class="page">
-        <h1>For AI</h1>
+        <h1 id="skills">Agent skills</h1>
         <p class="lede">
-          The skills Tend gives its agents, then every docs page in reading
-          order. Tend is in alpha: words, tools and the SDK change between
-          builds.
+          Read or copy the instructions Tend gives its agents. Each skill
+          describes how to use tools an agent already has.
         </p>
-        <h2 id="skills">Skills</h2>
-        <p>
-          Each skill comes from a shipped role or toolkit. The roles under a
-          skill use it by default. Adding a toolkit can give an agent more
-          skills. A skill describes how to work with tools the agent already
-          has. The
-          <a href="#toolkits-garden-work-and-dependencies"
-            >work and dependencies skill</a
-          >
-          explains when to keep working and when to wait.
-        </p>
-        <div class="ways" data-skills>
+        <nav class="resources" aria-label="Reference">
+          <a href="../llms.txt">Agent index</a>
+          <a href="../library.json">Skill library (JSON)</a>
+          <a href="#pages">All guides</a>
+        </nav>
+        <div data-skills>
           <!-- skills -->
         </div>
-        <p>
-          The same skills, as text: the
-          <a href="../llms.txt">agent index</a> (<code>llms.txt</code>) and the
-          <a href="../library.json">library as JSON</a>.
-        </p>
-
-        <h2 id="pages">Pages in order</h2>
-        <p>Each page in one line. Read them top to bottom.</p>
+        <h2 id="pages">All guides</h2>
         <ol class="plain-list">
           <li>
             <a href="install.html">Install and first run</a>: what Tend needs,
             how Home starts, and how each agent program signs in.
           </li>
           <li>
-            <a href="words.html">The words</a>: every Tend word, exactly as a
+            <a href="words.html">Glossary</a>: every Tend word, exactly as a
             Tendy reads it from <code>garden.about</code>.
           </li>
           <li>
@@ -152,15 +131,12 @@
     </div>
     <footer>
       <div class="wrap">
-        <span class="wordmark"
-          ><span class="sr-only">Tend</span
-          ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+        <span>© 2026 Tend</span>
+        <a href="https://github.com/brianjmeier/tend/blob/main/LICENSE"
+          >MIT license</a
         >
-        <span
-          >MIT licence &#183;
-          <a href="https://github.com/brianjmeier/tend">GitHub</a></span
-        >
-        <span>&#169; 2026</span>
+        <a href="support.html">Support</a>
+        <a href="privacy.html">Privacy</a>
       </div>
     </footer>
     <script src="../landed.js"></script>

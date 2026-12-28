@@ -6,25 +6,18 @@
     <title>Phone and relay &#183; Tend docs</title>
     <link rel="icon" href="../tendy/icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="../tendy/touch-icon.png" />
+    <link rel="stylesheet" href="../site.css" />
     <link rel="stylesheet" href="docs.css" />
-    <script src="../theme-toggle.js"></script>
+    <script src="../site.js"></script>
   </head>
   <body data-page="phone">
     <header class="site-head">
-      <div class="wrap">
-        <a class="brand" href="index.html"
-          ><span class="wordmark"
-            ><span class="sr-only">Tend</span
-            ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-          ><span class="section">Docs</span></a
+      <div class="bar">
+        <a class="wordmark" href="../" aria-label="Tend home"
+          ><i class="sprout-t"></i>end</a
         >
+        <a class="docs-link" href="index.html">Docs</a>
         <nav class="site-nav" aria-label="Site">
-          <a href="../index.html"
-            ><span class="wordmark"
-              ><span class="sr-only">Tend</span
-              ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
-            ></a
-          >
           <a href="https://github.com/brianjmeier/tend">GitHub</a>
         </nav>
       </div>
@@ -34,41 +27,30 @@
       <main class="page">
         <h1>Phone and relay</h1>
         <p class="lede">
-          See what’s waiting and answer questions from your phone or tablet.
-          Start with <a href="install.html">Tend on your computer</a>. Keep it
-          running while you’re away.
+          Keep <a href="install.html">Tend running on your computer</a> to
+          answer questions from a phone or tablet.
         </p>
-        <div class="cta-row">
+        <div class="cta-row phone-apps">
           <a
-            class="cta lead"
+            class="cta ios"
             href="https://apps.apple.com/app/tend-agent-gardens/id6847770979"
-            ><svg class="g"><use href="#g-phone" /></svg>iPhone and iPad</a
+            >Get Tend for iPhone and iPad</a
           >
-          <a class="cta" href="../phone/"
-            ><svg class="g"><use href="#g-phone" /></svg>Android</a
-          >
+          <a class="cta android" href="../phone/">Download for Android</a>
         </div>
-
-        <div class="card">
-          <p>
-            The line is sealed end to end before the relay sees it. A relay
-            cannot read what the phone and your computer say, and cannot pose as
-            your computer. It can drop a line, so choose a relay you trust to
-            stay up.
-          </p>
-          <p>
-            You don’t need a Tend account. Your computer and phone both connect
-            to the same relay. If yours is already running,
-            <a href="#pair">pair your phone</a>.
-          </p>
-        </div>
-
+        <p>
+          Your phone and computer connect through the same relay. You don’t need
+          a Tend account. If your relay is running,
+          <a href="#pair">skip to pairing</a>.
+        </p>
+        <p class="muted">
+          The connection is encrypted end to end. The relay can’t read messages
+          or impersonate your computer, but it can drop the connection.
+        </p>
         <h2 id="relay">1. Run a relay</h2>
         <p>
-          Tend runs no relay for you. A phone reaches a relay only over https,
-          so the relay needs https in front of it.
+          You host the relay. Your phone needs an HTTPS address to reach it.
         </p>
-
         <h3 id="relay-here">On your computer</h3>
         <p>
           In Settings, open <b>Machines and phone</b>, then <b>Phone</b>, and
@@ -316,15 +298,12 @@ bun run phone open iphone 'tend://...'</code></pre>
     </div>
     <footer>
       <div class="wrap">
-        <span class="wordmark"
-          ><span class="sr-only">Tend</span
-          ><span aria-hidden="true"><i class="sprout-t"></i>end</span></span
+        <span>© 2026 Tend</span>
+        <a href="https://github.com/brianjmeier/tend/blob/main/LICENSE"
+          >MIT license</a
         >
-        <span
-          >MIT licence &#183;
-          <a href="https://github.com/brianjmeier/tend">GitHub</a></span
-        >
-        <span>&#169; 2026</span>
+        <a href="support.html">Support</a>
+        <a href="privacy.html">Privacy</a>
       </div>
     </footer>
     <script src="../landed.js"></script>

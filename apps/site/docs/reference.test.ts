@@ -63,11 +63,15 @@ test("each role links to the same skill files it receives, with separate role in
   for (const path of paths) {
     const copy = index.querySelector(`[data-skill="../${path}"]`)!;
     const link = index.querySelector(`a[href="../${path}"]`)!;
+    const row = copy.closest("article")!;
+    expect(row.id).toBe(path.split("/").slice(1, -1).join("-"));
+    const summary = row.querySelector("details > summary")!;
+    expect(summary.textContent?.trim()).toBeTruthy();
+    expect(row.querySelector("details")!.hasAttribute("open")).toBe(false);
+    expect(summary.contains(copy) || summary.contains(link)).toBe(false);
     expect(copy.getAttribute("aria-label")).toStartWith("Copy skill");
     expect(link.getAttribute("aria-label")).toStartWith("SKILL.md");
-    expect(copy.closest("article")?.querySelector("pre")?.textContent).toBe(
-      files.get(path),
-    );
+    expect(row.querySelector("details pre")?.textContent).toBe(files.get(path));
     expect(files.get("llms.txt")).toContain(path);
   }
   expect(
@@ -114,7 +118,7 @@ test("the deploy copies every file the front page asks for", async () => {
   ).toEqual([]);
 });
 
-test("the AI door lists every docs page once, and every stop on the human map opens a real page and heading", async () => {
+test("Agent skills lists every guide once and each map link opens a real page and heading", async () => {
   const docs = new URL("./", import.meta.url);
   const pages = (await readdir(docs)).filter(
     (name) =>
@@ -168,6 +172,10 @@ test("the listener guides link to a playable listener demo in the public build",
     await Bun.file(demo).text(),
     "text/html",
   );
+  expect(
+    doc.querySelector('link[rel="stylesheet"][href="/site.css"]'),
+  ).not.toBeNull();
+  expect(doc.querySelector('script[src="/site.js"]')).not.toBeNull();
   const video = doc.querySelector("video")!;
   expect(doc.querySelector("noscript a")?.getAttribute("href")).toBe(
     video.getAttribute("src"),
@@ -180,5 +188,49 @@ test("the listener guides link to a playable listener demo in the public build",
     expect(
       Bun.file(new URL(".." + path, import.meta.url)).size,
     ).toBeGreaterThan(0);
+  }
+});
+
+test("the website, phone and guide headers use the same theme and one home link", async () => {
+  const docs = (await readdir(import.meta.dir)).filter((name) =>
+    name.endsWith(".html"),
+  );
+  const pages = [
+    "index.html",
+    "phone/index.html",
+    ...docs.map((name) => "docs/" + name),
+  ];
+  for (const name of pages) {
+    const source = await Bun.file(
+      new URL("../" + name, import.meta.url),
+    ).text();
+    const html = new browser.DOMParser().parseFromString(source, "text/html");
+    const prefix = name === "index.html" ? "" : "../";
+    expect(
+      html.querySelector(`link[rel="stylesheet"][href="${prefix}site.css"]`),
+    ).not.toBeNull();
+    expect(html.querySelector(`script[src="${prefix}site.js"]`)).not.toBeNull();
+    const brand = html.querySelectorAll("header a.wordmark");
+    expect(brand).toHaveLength(1);
+    expect(brand[0]!.getAttribute("href")).toBe(prefix || "#");
+    if (name.startsWith("docs/")) {
+      expect(
+        html.querySelector('.docs-link[href="index.html"]')?.textContent,
+      ).toBe("Docs");
+    }
+  }
+});
+
+test("the main download links and the final ones cover the same platforms", () => {
+  const front = new browser.DOMParser().parseFromString(
+    files.get("index.html")!,
+    "text/html",
+  );
+  for (const platform of ["desktop", "ios", "android"]) {
+    const links = [...front.querySelectorAll(`.downloads .lead.${platform}`)];
+    expect(links).toHaveLength(2);
+    const href = links[0]!.getAttribute("href");
+    expect(href).toBeTruthy();
+    expect(links[1]!.getAttribute("href")).toBe(href);
   }
 });
