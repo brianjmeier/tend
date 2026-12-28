@@ -578,7 +578,7 @@ enum Mac {
             return field
         }
         return begun.withLockUnchecked { $0 }.stands(window, looked, since: { part in
-            frame.flatMap { frame in settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), part) }, isUnread: { $0 == .unread }) }
+            frame.flatMap { frame in settled({ fields(like: looked, at: frame, of: app).since(FieldName(looked), part) }, isUnread: { $0 == FieldNow.unread }) }
         }, now: found)
     }
 
@@ -586,7 +586,7 @@ enum Mac {
     nonisolated static func now(_ looked: Question.Looked, at frame: CGRect?, of app: AXUIElement, everywhere: Bool = true) -> (is: FieldNow, part: AXUIElement?) {
         guard let frame else { return (.changed, nil) }
         let place = CGPoint(x: frame.minX + looked.x, y: frame.minY + looked.y)
-        return settled({ fields(like: looked, at: frame, of: app).now(FieldName(looked), at: place, everywhere: everywhere) }, isUnread: { $0.is == .unread })
+        return settled({ fields(like: looked, at: frame, of: app).now(FieldName(looked), at: place, everywhere: everywhere) }, isUnread: { $0.is == FieldNow.unread })
     }
 
     /// What is drawn anew while it is read cannot be read, and is there a moment later.
