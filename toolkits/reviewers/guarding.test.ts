@@ -38,6 +38,7 @@ import {
   reviewsSent,
   ROLES,
   shownAt,
+  shownAtWith,
   heldInput,
 } from "./fixtures";
 import reviewers, {
@@ -49,6 +50,7 @@ import reviewers, {
   WATCH,
 } from "./index";
 import {
+  adrWhy,
   askedWords,
   uncarriedWords,
   HELD_FOR_THE_PERSON,
@@ -62,6 +64,7 @@ import {
   reviewedAbout,
   staleWords,
   LOOKOUT_ENDS,
+  waitsWords,
   wouldGuardWords,
 } from "./words";
 
@@ -420,6 +423,46 @@ describe("with guardians handed, the guardian's garden takes the review", () => 
         expect(refusal(posted)).toStartWith("invalid:");
     });
   }
+
+  const decisions = settingsFor((_garden, id, now) => {
+    const value = id === "pr.adrLabel" ? "decision" : now;
+    return { here: value, now: value };
+  });
+
+  const askedByHand = async () => {
+    const planting = await plantedAs("hand", "builder", "both", decisions);
+    const { g, lookout, detailed, files } = planting;
+    detailed(opened(7, 1, KIM));
+    await g.advance(TAKE_MS);
+    const asked = await g.pressOn(lookout, {
+      region: RegionId.spelled("manual"),
+      at: 0,
+      label: "Review PR",
+      tool: "reviewers.request",
+      input: { pr: "#7" },
+    });
+    expect(refusal(asked)).toBe("done");
+    files();
+    for (let read = 0; read < 2; read++) detailed(opened(7, 1, KIM));
+    await g.advance(2 * TAKE_MS);
+    await g.acted();
+    const reviewer = planting.starts()[0]!.tendy;
+    return { ...planting, as: g.tendOf(reviewer) };
+  };
+
+  for (const [how, started] of [
+    ["a look", () => handedOver(decisions)],
+    ["the person's request before the first look", askedByHand],
+  ] as const)
+    test(`a guardian's Reviewer started by ${how} posts nothing once the Lookout's own label for decision records comes`, async () => {
+      const { g, as } = await started();
+      shownAtWith(g, 1, { labels: { nodes: [{ name: "decision" }] } });
+      const posted = await leave(g, as, 1, "approve", "Fine.");
+      expect([refusal(posted), reviewsSent(g)]).toEqual([
+        `invalid: ${waitsWords(adrWhy("decision"))}`,
+        [],
+      ] as never);
+    });
 
   test("the guardian's Reviewer reads the work, a reader beside it in the guardian's garden checks its finding, the review posts on GitHub, and a memory of it is kept in the Reviewer's own hand", async () => {
     const { g, as, reviewer, fern, files, parentOf } = await handedOver();

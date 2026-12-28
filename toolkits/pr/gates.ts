@@ -296,7 +296,10 @@ const unstacked = (facts: PrFacts, rulings: Rulings): Gate => {
   return gate("unstacked", true, `its base is ${facts.defaultBranch}`);
 };
 
-export const isAdr = (facts: PrFacts, rulings: Rulings): boolean => {
+export const isAdr = (
+  facts: Pick<PrFacts, "labels">,
+  rulings: Pick<Rulings, "adrLabel">,
+): boolean => {
   const label = rulings.adrLabel.toLowerCase();
   return (
     label !== "" && facts.labels.some((name) => name.toLowerCase() === label)

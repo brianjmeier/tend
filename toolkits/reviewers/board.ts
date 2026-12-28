@@ -65,6 +65,8 @@ const blockedWords = (intake: Intake): string | null => {
     return "Its checks fail.";
   if (intake.kind === "failing")
     return `The ${intake.checks.length === 1 ? "check" : "checks"} ${listed(intake.checks)} ${intake.checks.length === 1 ? "fails" : "fail"}.`;
+  if (intake.kind === "labelled")
+    return `It carries the label ${intake.label}, so Tend leaves its review to you.`;
   if (intake.kind === "unknown")
     return "GitHub has not said yet whether it merges cleanly.";
   return null;

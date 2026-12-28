@@ -1,4 +1,5 @@
 import {
+  filledSince,
   flag,
   isRecord,
   list,
@@ -14,12 +15,14 @@ export type Review = {
   readonly by: Author | null;
   readonly state: string;
   readonly head: string | null;
+  readonly submittedAt: string | null;
 };
 
 export type Comment = {
   readonly id: string;
   readonly by: Author;
   readonly body: string;
+  readonly at: string | null;
 };
 
 export type Facts = {
@@ -83,16 +86,38 @@ export const facts = shape<Facts>({
   failedChecks: list(text),
   requestedReviewers: list(text),
   reviews: list(
-    shape<Review>({ by: nullable(author), state: text, head: nullable(text) }),
+    filledSince(
+      { submittedAt: null },
+      shape<Review>({
+        by: nullable(author),
+        state: text,
+        head: nullable(text),
+        submittedAt: nullable(text),
+      }),
+    ),
   ),
-  comments: list(shape<Comment>({ id: text, by: author, body: text })),
+  comments: list(
+    filledSince(
+      { at: null },
+      shape<Comment>({ id: text, by: author, body: text, at: nullable(text) }),
+    ),
+  ),
 });
+
+/** The label leaves it to the person, whose review it waits on. */
+export type Labelled = {
+  readonly kind: "labelled";
+  readonly label: string;
+  readonly holds: boolean;
+  readonly verdicts: number;
+};
 
 export type Intake =
   | { readonly kind: "out" }
   | { readonly kind: "unknown" }
   | { readonly kind: "conflicts"; readonly base: string }
   | { readonly kind: "failing"; readonly checks: readonly string[] }
+  | Labelled
   | {
       readonly kind: "review";
       readonly round: number;
@@ -142,8 +167,7 @@ export const isOurs = (one: Facts, owner: string): boolean =>
   one.state === "open" &&
   !one.draft &&
   !isBot(one.author) &&
-  !same(one.author.login, owner) &&
-  !one.labels.some((label) => label.toLowerCase() === "adr");
+  !same(one.author.login, owner);
 
 export const roundAt = (one: Facts): number =>
   one.reviews.filter(
@@ -154,22 +178,48 @@ export const roundAt = (one: Facts): number =>
       review.head === one.head,
   ).length;
 
-export const intakeOf = (one: Facts, taken: readonly string[]): Intake => {
+const isSince = (at: string | null, verdict: Review | undefined): boolean =>
+  verdict === undefined ||
+  verdict.submittedAt === null ||
+  at === null ||
+  Date.parse(at) > Date.parse(verdict.submittedAt);
+
+/** `leaves` is the label that leaves this pull request to the person, or null. */
+export const intakeOf = (
+  one: Facts,
+  taken: readonly string[],
+  leaves: string | null,
+): Intake => {
   const owner = one.tend;
   if (owner === null || !isOurs(one, owner)) return OUT;
   const reviews = one.reviews.filter(
     (review) => byTend(review.by, owner) && review.state !== "PENDING",
   );
   const round = roundAt(one);
-  const standing =
-    reviews.filter((review) => VERDICTS.includes(review.state)).at(-1)
-      ?.state === "CHANGES_REQUESTED";
+  const verdicts = reviews.filter((review) => VERDICTS.includes(review.state));
+  const last = verdicts.at(-1);
+  const standing = last?.state === "CHANGES_REQUESTED";
+  const requested = one.requestedReviewers.some((login) =>
+    byTend({ login, bot: false }, owner),
+  );
+  if (leaves !== null) {
+    // A round that took an ask may never have ended, so only a verdict since closes one.
+    const open = asksOf(one, owner, []);
+    const asked =
+      requested ||
+      one.comments.some(({ id, at }) => open.includes(id) && isSince(at, last));
+    return asked || (standing && last.head !== one.head)
+      ? {
+          kind: "labelled",
+          label: leaves,
+          holds: standing,
+          verdicts: verdicts.filter((review) => review.head === one.head)
+            .length,
+        }
+      : OUT;
+  }
   const asks = asksOf(one, owner, taken);
-  const asked =
-    asks.length > 0 ||
-    one.requestedReviewers.some((login) =>
-      byTend({ login, bot: false }, owner),
-    );
+  const asked = asks.length > 0 || requested;
   if (
     !asked &&
     (round > 0 || (one.decision !== "REVIEW_REQUIRED" && !standing))

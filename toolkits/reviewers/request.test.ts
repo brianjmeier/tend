@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { RegionId } from "../../packages/protocol/src/index";
-import { submittedReview } from "../github/fixtures";
+import { drive, ends, submittedReview } from "../github/fixtures";
 import { STEPS } from "./progress";
 import { TAKE_MS } from "./index";
 import {
@@ -15,6 +15,7 @@ import {
   opened,
   plantedOn,
   refusal,
+  REPOSITORY,
   REVIEWS,
   reviewsSent,
   roundLetter,
@@ -86,6 +87,29 @@ describe("the person asks for a review from the garden's form", () => {
       planting.starts().map((one) => one.tendy),
       lettersTo(planting.g, reviewer),
     ]).toEqual(["done", [reviewer], [roundLetter(planting.g, 2, 2)]] as never);
+  });
+
+  test("a request whose repository git is slow to name when its review would start is not told that the repository moved", async () => {
+    const { g, head, detailed, starts } = plantedOn(false, "reviewers.desk");
+    const args = ["-C", "/source", "remote", "get-url", "origin"];
+    g.choose("repository", "/source");
+    g.world.processes.scriptOnce("git", args, ends(0, REPOSITORY));
+    detailed(opened(7, 1, KIM));
+    await g.advance(LOOKED);
+    const pressed = await g.pressOn(idOf(head), {
+      region: RegionId.spelled("manual"),
+      at: 0,
+      label: "Review PR",
+      tool: "reviewers.request",
+      input: { pr: "#7" },
+    });
+    expect(refusal(pressed)).toBe("done");
+    g.world.processes.scriptOnce("git", args, { kind: "runs" });
+    await drive(g, g.advance(TAKE_MS), 500, 19_500);
+    await g.advance(LOOKED);
+    const shown = g.reading(idOf(head), "reviewers.manual", {});
+    expect(JSON.stringify(shown)).toContain("Turn on watching for this garden");
+    expect(starts()).toEqual([]);
   });
 
   test("only the person's own press asks for one", async () => {

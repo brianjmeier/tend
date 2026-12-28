@@ -168,7 +168,8 @@ export const BEING_POSTED =
 export const RECORD_GONE =
   "this pull request is no longer kept in this garden, so nothing was done";
 
-export const ADR_WHY = "it carries the label adr";
+export const adrWhy = (label: string): string =>
+  `it carries the label ${label}`;
 
 export const TAKEN_OFF_BY_THE_PERSON = `Only the person can change this rule. Ask them to choose “Allow routine approvals” for this author under “${AUTHOR_RULES}”.`;
 
