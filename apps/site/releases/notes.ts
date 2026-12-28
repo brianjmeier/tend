@@ -183,7 +183,7 @@ export const releases = [
           {
             title: "Send a file and carry on",
             paragraphs: [
-              "The agenda for Thursday is ready. On your phone, you can now attach the PDF in the conversation itself, not only share it from another app. Press Send, and the message moves into the conversation and shows how much of the file has gone. You can start writing the next one.",
+              "The agenda for Thursday is ready. On your phone, you can now attach the PDF in the conversation itself, not only share it from another app. Press Send, and the message moves into the conversation and shows how much of the file has gone. You can start writing the next one. It works the same way on your computer.",
               "Then your train goes into a tunnel. In 0.0.25, you’d have to send the file again from the beginning. Now the message waits and continues where it stopped, even if you close Tend and open it again. Your computer keeps an unfinished file for up to a day.",
               "Spotted a mistake? Take back lets you edit the message and its files until your computer may have it.",
             ],
@@ -357,7 +357,7 @@ export const releases = [
             title: "Try a design before you keep it",
             paragraphs: [
               "You’re making plans for the weekend. Friday has food stalls, but a friend wants to dance. Tap Saturday on the poster to see what’s on that night.",
-              "Tend can show an interactive HTML design right on the board, on your computer, iPhone, iPad or Android. Open it on its own for more room, or pin a comment to ask for changes. A Tendy can suggest a place to keep it. Choose Add or Drop, then send your answer.",
+              "Tend can show an interactive HTML design right on the board, in its own look, on your computer, iPhone, iPad or Android. Open it on its own for more room, or pin a comment to ask for changes. A Tendy can suggest a place to keep it. Choose Add or Drop, then send your answer.",
             ],
             comparison: {
               labels: ["0.1.0 · Friday", "0.1.0 · Saturday"],
@@ -584,6 +584,7 @@ export const releases = [
               "You go back to a chat and start typing before your saved draft has loaded. Tend now keeps both, with the draft first.",
               "A list that a toolkit keeps on a board, like memories, now usually shows a change after about a second instead of up to a minute. Lists that ask GitHub or another computer keep their own pace.",
               "A Tendy can now ask you to sign in to a program, such as Google Cloud. If the program asks something first, you answer it on the same card.",
+              "When one Tendy leaves another a note, the chat now says “Note from” instead of “FYI from”, with “Not read yet” beside it until the note is read.",
             ],
           },
           {
