@@ -148,14 +148,6 @@ export const GOES_EARLY: Readonly<Partial<Record<ProcedureName, string>>> = {
   "person.activity": PHONES_OWN,
 };
 
-export const NOT_STOPPED_YET =
-  "Not stopped: the computer has not answered yet, so this may have ended already.";
-
-/** The calls refused before the gardens are here, each with what the person is told: they act on what the kept copy shows, which may have ended since. */
-export const REFUSED_EARLY: Readonly<Partial<Record<ProcedureName, string>>> = {
-  "tendies.stop": NOT_STOPPED_YET,
-};
-
 export type Remembering = {
   readonly client: RelayClient;
   readonly stop: () => void;
@@ -176,7 +168,6 @@ export const remembering = (
   let stopped = false;
   const { promise: here, resolve: settles } = Promise.withResolvers<boolean>();
   let current = false;
-  let arrived = false;
   const reads = new Map<string, Promise<unknown>>();
   void here.then((came) => {
     current = came;
@@ -231,21 +222,16 @@ export const remembering = (
   return {
     client: {
       ...line,
-      call: (name, input) => {
-        const early = REFUSED_EARLY[name];
-        if (!arrived && early !== undefined)
-          return Promise.resolve(refusal("unreachable", early));
-        return current || name in GOES_EARLY
+      call: (name, input) =>
+        current || name in GOES_EARLY
           ? line.call(name, input)
-          : whenHere(name, input);
-      },
+          : whenHere(name, input),
       live: async (ask, signal, seen) => {
         if (!(await here)) throw new Error(LINE_DOWN);
         return line.live(ask, signal, seen);
       },
       data: (signal, seen) =>
         line.data(signal, (now) => {
-          arrived = true;
           settles(true);
           saw(now);
           heard();
