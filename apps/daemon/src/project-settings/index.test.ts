@@ -17,6 +17,7 @@ import type { Asks, Stated } from "../asks/index";
 import { done } from "../../../../packages/tend/src/answers";
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake";
 import type { Writer } from "../state/index";
+import { cardOf } from "./card";
 import { projectAnswers } from "./index";
 
 const TENDY = TendyId.spelled("t-one");
@@ -370,6 +371,37 @@ test("what Tend does not use is said once for each project and list where nothin
     `${TENDY}: Tend does not use all this project brings for its agents: The setting later.`,
     `${OTHER}: Tend does not use all this project brings for its agents: In .claude: flows.`,
   ]);
+});
+
+test("the card says beside the yes what makes Tend ask again, and what does not", () => {
+  const card = cardOf(
+    {
+      project: SHOP,
+      folder: "/work/shop",
+      called: "acme/shop",
+      print: "a",
+      prints: ["a"],
+      shown: { kind: "rows", rows: [], folded: null },
+      notUsed: [],
+      tendies: [TENDY],
+      isAnswered: false,
+    },
+    FAKE_START,
+  );
+  expect(card).toMatchObject({
+    questions: [
+      {
+        options: [
+          {
+            label: "Use them",
+            consequence:
+              "Agents here start with what this card shows. Tend asks again when that changes, and usually when a script does that a command here names by its path, such as ./tools/check.sh. Other files, installed packages and what a script calls can change unnoticed.",
+          },
+          { label: "Leave them out" },
+        ],
+      },
+    ],
+  });
 });
 
 test("a start without a card says what is left out there too, with the tool servers that stay off, and a card says it by itself", async () => {
