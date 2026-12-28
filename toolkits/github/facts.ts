@@ -299,7 +299,10 @@ export type PrFacts = {
   readonly drafts: Drafts;
   readonly mergeMethods: readonly MergeMethod[] | null;
   readonly ci: Ci | null;
+  /** Those that keep nothing waiting, one that was skipped or ended without a result among them. */
   readonly passedChecks: readonly string[];
+  /** Those of them that ran and ended in success. */
+  readonly succeededChecks: readonly string[];
   readonly failedChecks: readonly string[];
   /** The red checks, where GitHub requires others and none of these. */
   readonly optionalRed: readonly string[];
@@ -1273,6 +1276,11 @@ const ciOfCheck = (one: Check): Ci => {
     : "red";
 };
 
+const isSuccess = (one: Check): boolean =>
+  one.kind === "status"
+    ? one.state === "SUCCESS"
+    : isComplete(one) && one.conclusion === "SUCCESS";
+
 const worst = (states: readonly Ci[]): Ci =>
   (["red", "running"] as const).find((bad) => states.includes(bad)) ?? "green";
 
@@ -1446,11 +1454,18 @@ export const ciOf = (
 ): {
   readonly ci: Ci | null;
   readonly passed: readonly string[];
+  readonly succeeded: readonly string[];
   readonly failed: readonly string[];
   readonly optionalRed: readonly string[];
   readonly checks: readonly CheckSeen[] | null;
 } => {
-  const none = { passed: [], failed: [], optionalRed: [], checks: null };
+  const none = {
+    passed: [],
+    succeeded: [],
+    failed: [],
+    optionalRed: [],
+    checks: null,
+  };
   if (read === null) return { ci: null, ...none };
   if (
     read.contexts === null ||
@@ -1477,6 +1492,9 @@ export const ciOf = (
   return {
     ci: worst(latest.map(ciOfCheck)),
     passed,
+    succeeded: passed.filter((name) =>
+      latest.every((one) => nameOf(one) !== name || isSuccess(one)),
+    ),
     failed: namesIn(latest, "red"),
     optionalRed: optionalRedIn(latest),
     checks: latest.map(seenOf),
@@ -1494,7 +1512,9 @@ export const factsOf = (
   behindBase: number | null,
   mergeMethods: readonly MergeMethod[] | null,
 ): PrFacts => {
-  const { ci, passed, failed, optionalRed, checks } = ciOf(raw.commits.rollup);
+  const { ci, passed, succeeded, failed, optionalRed, checks } = ciOf(
+    raw.commits.rollup,
+  );
   const dismissals =
     raw.timelineItems?.nodes.filter((one): one is Dismissal => one !== null) ??
     [];
@@ -1533,6 +1553,7 @@ export const factsOf = (
     mergeMethods,
     ci,
     passedChecks: passed,
+    succeededChecks: succeeded,
     failedChecks: failed,
     optionalRed,
     askedChecks: [],
@@ -1691,6 +1712,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   mergeMethods: nullable(list(words<MergeMethod>(MERGE_METHODS))),
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
+  succeededChecks: list(text),
   failedChecks: list(text),
   optionalRed: list(text),
   askedChecks: list(text),
@@ -1741,6 +1763,7 @@ const ADDED_SINCE_FIRST: Pick<
   | "body"
   | "behindBase"
   | "decision"
+  | "succeededChecks"
   | "failedChecks"
   | "optionalRed"
   | "askedChecks"
@@ -1759,6 +1782,7 @@ const ADDED_SINCE_FIRST: Pick<
   body: "",
   behindBase: null,
   decision: null,
+  succeededChecks: [],
   failedChecks: [],
   optionalRed: [],
   askedChecks: [],

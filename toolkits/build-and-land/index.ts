@@ -1778,7 +1778,8 @@ const landing = async (
     (readied.kind !== "refused" || readied.refusal.kind.kind !== "denied")
   )
     return readied;
-  const asked = own.value.some((one) => one.who === "person")
+  // Tend has it while it still is to ask the change's Tendy to explain it for that yes.
+  const asked = own.value.some(({ who }) => who === "person" || who === "tend")
     ? await tend.call("pr.askYes", refOf(pull))
     : LOOKED;
   if (asked.kind === "refused") return asked;

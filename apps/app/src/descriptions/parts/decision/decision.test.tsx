@@ -23,6 +23,11 @@ import {
   projectQuestionKey,
 } from "../../../../../../packages/protocol/src/index";
 import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake";
+import { handFacts } from "../../../../../../toolkits/github/fixtures";
+import { NO_AGREEMENT } from "../../../../../../toolkits/pr/agreement";
+import { decisionOf } from "../../../../../../toolkits/pr/decision";
+import type { Explaining } from "../../../../../../toolkits/pr/explained";
+import { DEFAULT_RULINGS } from "../../../../../../toolkits/pr/rulings";
 import type {
   Call,
   Question,
@@ -1133,6 +1138,82 @@ test("the decision draws read-only evidence before the choices with the report f
   expect(details?.open).toBe(true);
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }));
   expect(seen.acts).toEqual([answer("Per plan")]);
+});
+
+test("the card for a yes shows what changes, what could go wrong and what was checked with its details closed, or that nobody said", () => {
+  const head = "a".repeat(40);
+  const proof = {
+    what: "retry a payment",
+    head,
+    evidence: "bun test",
+    result: "One invoice came.",
+    by: "tendy:t-1",
+    at: 0,
+  };
+  const cardWith = (explaining: Explaining) => {
+    const agreement = {
+      ...NO_AGREEMENT,
+      terms: {
+        proof: [{ kind: "shown", what: proof.what } as const],
+        needsYou: [],
+        safe: [],
+        by: "tendy:t-1",
+        at: 0,
+      },
+      shown: [proof],
+    };
+    const { visual } = decisionOf(
+      {
+        manual: null,
+        agreement,
+        facts: handFacts({ head }),
+        rulings: DEFAULT_RULINGS,
+        now: 0,
+        blocked: false,
+        turn: [],
+        needs: [],
+        cleared: [],
+        older: [],
+        explaining,
+        unread: null,
+      },
+      [],
+      "Send each invoice once",
+      () => "Quill",
+    );
+    return drawnLive(DECIDES, withVisual(visual)).view;
+  };
+  const seen = (view: ReturnType<typeof cardWith>, words: string) => {
+    expect(view.getByText(words).closest("details")).toBeNull();
+    expect(view.getByText("The complete report").closest("details")?.open).toBe(
+      false,
+    );
+  };
+  const explained = cardWith({
+    kind: "said",
+    said: {
+      head,
+      changes: "Customers get one invoice.",
+      risk: "A customer could get none.",
+      checked: { kind: "shown", what: proof.what },
+      by: "tendy:t-1",
+    },
+  });
+  for (const words of [
+    "Send each invoice once",
+    "What changes for people",
+    "Customers get one invoice.",
+    "What could go wrong",
+    "A customer could get none.",
+    "What was checked",
+    "One invoice came. Quill ran this on this version.",
+    "Quill, who works on it, wrote this.",
+  ])
+    seen(explained, words);
+  explained.unmount();
+  const unsaid = cardWith({ kind: "nobody", why: "no Tendy works on it now" });
+  seen(unsaid, "Nobody explained the whole change: no Tendy works on it now.");
+  seen(unsaid, "retry a payment: One invoice came.");
 });
 
 test("an active visual falls back to the visible report, not a second set of actions", () => {

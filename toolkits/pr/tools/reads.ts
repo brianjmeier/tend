@@ -22,7 +22,7 @@ import type { PrFacts } from "../../github/facts";
 import {
   agreementHolds,
   holdsOf,
-  isManualHold,
+  isForYes,
   type Hold,
   type Judging,
 } from "../agreement";
@@ -133,11 +133,7 @@ const standing = (judging: Judging): Json => {
   const { who, line } = first;
   return {
     who,
-    line:
-      who !== "person" &&
-      later.some((one) => one.who === "person" && !isManualHold(one))
-        ? `${line}, then you`
-        : line,
+    line: who !== "person" && later.some(isForYes) ? `${line}, then you` : line,
   };
 };
 

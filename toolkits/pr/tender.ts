@@ -63,7 +63,7 @@ export const tendedOf = (ref: PrRef): Tended => ({
 });
 
 export const tenderOf = (
-  tend: Tend,
+  tend: Pick<Tend, "roster">,
   tending: Tending | null,
 ): TendyId | null =>
   tending !== null && alive(tend, tending.tendy) ? tending.tendy : null;

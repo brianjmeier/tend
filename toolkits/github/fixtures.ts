@@ -463,6 +463,7 @@ export const handFacts = (changes: Partial<PrFacts>): PrFacts => ({
   mergeMethods: null,
   ci: "green",
   passedChecks: ["unit"],
+  succeededChecks: ["unit"],
   failedChecks: [],
   optionalRed: [],
   askedChecks: [],
