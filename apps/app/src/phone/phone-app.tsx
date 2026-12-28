@@ -101,6 +101,7 @@ import {
 } from "./surface";
 import type { Camera } from "./camera";
 import { useNearby, type Looked } from "./nearby";
+import { OneSheet, useSheet } from "./sheets";
 import {
   codeLetters,
   PairingScreen,
@@ -278,7 +279,6 @@ type PairedProps = {
   readonly onAsk: (ask: SurfaceAsk) => Promise<Asked>;
   readonly onForget: () => void;
   readonly onLeave: () => Promise<void>;
-  readonly sheet: "free" | "taken";
 };
 
 function Paired(props: PairedProps) {
@@ -300,7 +300,6 @@ function Paired(props: PairedProps) {
     onAsk,
     onForget,
     onLeave,
-    sheet,
   } = props;
   const [opened] = useState(props.last);
   const state = useSyncExternalStore(client.watch, client.state);
@@ -336,7 +335,8 @@ function Paired(props: PairedProps) {
   const [asking, setAsking] = useState<{
     readonly time: string | null;
   } | null>(null);
-  if ((word === null || sheet === "taken") && asking !== null) setAsking(null);
+  const lineInFront = useSheet("line", asking !== null);
+  if ((word === null || !lineInFront) && asking !== null) setAsking(null);
   const [steady, setSteady] = useState(word);
   if (!sameLineWord(steady, word)) setSteady(word);
   const line = useMemo(
@@ -545,6 +545,7 @@ function OfferSheet({
   readonly onPress: (press: OfferPress) => void;
 }) {
   const dismissal = shown.presses.find(isDismissal);
+  useSheet("offer", true);
   return (
     <BottomSheet
       title={shown.title}
@@ -1139,31 +1140,21 @@ export function PhoneApp({
       />
     );
 
-  if (pairing === null || beat !== null)
-    return (
-      <>
-        <PairingScreen
-          words={words}
-          card={card}
-          looked={looked}
-          progress={progress === null ? null : words.pairing(progress)}
-          paired={pairing === null ? null : beat}
-          camera={camera}
-          every={every}
-          acts={acts}
-        />
-        {offerSheet}
-      </>
-    );
-  if (client === null || keeps === null || moving)
-    return (
-      <>
-        <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>
-        {offerSheet}
-      </>
-    );
-  return (
-    <>
+  const page =
+    pairing === null || beat !== null ? (
+      <PairingScreen
+        words={words}
+        card={card}
+        looked={looked}
+        progress={progress === null ? null : words.pairing(progress)}
+        paired={pairing === null ? null : beat}
+        camera={camera}
+        every={every}
+        acts={acts}
+      />
+    ) : client === null || keeps === null || moving ? (
+      <WindowWaits waits={WAITS_THERE}>{null}</WindowWaits>
+    ) : (
       <Paired
         key={pairing.device + pairing.route}
         words={words}
@@ -1186,9 +1177,12 @@ export function PhoneApp({
         onAsk={askNative}
         onForget={() => void forget("confirmed")}
         onLeave={leave}
-        sheet={offerSheet === null ? "free" : "taken"}
       />
+    );
+  return (
+    <OneSheet>
+      {page}
       {offerSheet}
-    </>
+    </OneSheet>
   );
 }
